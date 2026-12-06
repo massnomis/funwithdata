@@ -1,102 +1,52 @@
 """
-Data Manager — explicit control over the disk + memory cache layer.
+Data Manager (admin only): see and reset the on-disk schedule cache.
 
-Surfaces success/failure as toasts and gives a per-file status grid.
+Only listed in the navigation when the server runs with STRIDE_ADMIN=1.
 """
 from __future__ import annotations
 
 import os
-import time
-from datetime import datetime, timezone
-from typing import Callable
+from datetime import datetime
 
 import pandas as pd
 import streamlit as st
 
 from api_client import StrideAPIError
 from config import DISK_CACHE_DIR
-from ui_components import (
-    SidebarState,
-    get_agencies,
-    get_routes_today,
-    get_stops_today,
-    invalidate_reference_caches,
-)
+from ui_components import get_routes, get_stops, invalidate_reference_caches, israel_today, page_intro
 
 
-_CACHE_FILES = ("routes.json", "stops.json", "agencies.json")
+def render() -> None:
+    page_intro("Data cache", "Schedule files kept on disk, one folder per Israel date.")
 
-
-def render(_: SidebarState) -> None:
-    st.subheader("💾 Bulk Data Manager")
-    st.caption(
-        "Reference data (routes, stops, agencies) is cached to disk per UTC day "
-        "and held in memory for the session. Refresh manually after upstream changes."
-    )
-
-    _render_actions()
-    st.divider()
-    _render_cache_status()
-
-
-# ---------------------------------------------------------------------------
-
-def _render_actions() -> None:
-    cols = st.columns(4)
-    if cols[0].button("📥 Refresh routes", use_container_width=True):
-        _refresh("routes", get_routes_today)
-    if cols[1].button("📥 Refresh stops", use_container_width=True):
-        _refresh("stops", get_stops_today)
-    if cols[2].button("📥 Refresh agencies", use_container_width=True):
-        _refresh("agencies", get_agencies)
-    if cols[3].button("🗑️ Clear all caches", type="secondary", use_container_width=True):
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Reload route list", icon=":material/refresh:", width="stretch"):
         invalidate_reference_caches()
-        st.toast("All caches cleared.", icon="🧹")
-
-
-def _refresh(label: str, loader: Callable[[], list]) -> None:
-    """Single-cache refresh: drop in-memory + disk, re-fetch, time it."""
-    loader.clear()  # type: ignore[attr-defined]
-    path = os.path.join(
-        DISK_CACHE_DIR,
-        datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        f"{label}.json",
-    )
-    if os.path.exists(path):
-        os.remove(path)
-
-    with st.status(f"Refreshing {label}...", expanded=False) as status:
-        t0 = time.perf_counter()
         try:
-            data = loader()
+            n = len(get_routes())
+            st.toast(f"Route list reloaded: {n:,} variants.", icon="✅")
         except StrideAPIError as e:
-            status.update(label=f"Failed: {e}", state="error", expanded=True)
-            return
-        elapsed = time.perf_counter() - t0
-        status.update(
-            label=f"{label}: {len(data):,} records in {elapsed:.1f}s",
-            state="complete",
-        )
-        st.toast(f"{label.capitalize()} cache refreshed.", icon="✅")
+            st.error(f"Failed: {e}")
+    if c2.button("Load today's stops", icon=":material/place:", width="stretch"):
+        try:
+            st.toast(f"{len(get_stops(israel_today())):,} stops cached.", icon="✅")
+        except StrideAPIError as e:
+            st.error(f"Failed: {e}")
+    if c3.button("Clear memory caches", icon=":material/delete:", width="stretch"):
+        st.cache_data.clear()
+        st.toast("In-memory caches cleared.", icon="🧹")
 
-
-def _render_cache_status() -> None:
-    st.subheader("📦 Cache state")
-    folder = os.path.join(DISK_CACHE_DIR, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
-
-    rows: list[dict] = []
-    for name in _CACHE_FILES:
-        path = os.path.join(folder, name)
-        if os.path.exists(path):
-            size_mb = os.path.getsize(path) / (1024 * 1024)
-            mtime = datetime.fromtimestamp(os.path.getmtime(path))
-            rows.append({
-                "file": name,
-                "status": "✅ cached",
-                "size (MB)": round(size_mb, 2),
-                "modified": mtime.strftime("%Y-%m-%d %H:%M:%S"),
-            })
-        else:
-            rows.append({"file": name, "status": "❌ missing", "size (MB)": None, "modified": None})
-
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    rows = []
+    if os.path.isdir(DISK_CACHE_DIR):
+        for day in sorted(os.listdir(DISK_CACHE_DIR), reverse=True):
+            folder = os.path.join(DISK_CACHE_DIR, day)
+            if not os.path.isdir(folder):
+                continue
+            for name in sorted(os.listdir(folder)):
+                path = os.path.join(folder, name)
+                rows.append({
+                    "day": day, "file": name,
+                    "size (MB)": round(os.path.getsize(path) / 1e6, 2),
+                    "modified": datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M"),
+                })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")

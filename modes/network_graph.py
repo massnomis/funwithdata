@@ -1,223 +1,142 @@
 """
-Network Graph — port of the original `main_.py` (GTFS network grapher).
+Busiest corridors: from the planned timetable, which stop-to-stop segments in
+an area carry the most buses, and which stops see the most service.
 
-Pulls stops, routes, rides, and ride_stops for a chosen date+time window+bbox,
-builds a NetworkX graph weighted by service frequency, and renders it as a
-matplotlib figure plus an interactive map of stops.
-
-Uses `st.status` for step-by-step progress visible to the user, replacing the
-legacy ad-hoc `st.write` / `st.info` calls scattered through the original.
+Fetches only the stops inside the area (in parallel batches) instead of the
+whole country's timetable, so a view builds in seconds and is then cached for
+everyone for an hour.
 """
 from __future__ import annotations
 
-from datetime import date, time, timedelta
-from typing import Final
-
-import matplotlib.pyplot as plt
-import networkx as nx
+import altair as alt
+import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
 from api_client import StrideAPIError
-from data_processor import BBox, GTFSFrames, clean_gtfs_frames, gtfs_to_edge_weights
-from ui_components import SidebarState, get_client, report_api_error
+from config import CITY_PLACES, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
+from data_processor import busiest_stops, corridor_segments, volume_colors
+from ui_components import (
+    fetch_stop_visits,
+    hbar_chart,
+    hero,
+    israel_today,
+    map_deck,
+    page_intro,
+    ramp_legend,
+    report_api_error,
+    section,
+    stat_tiles,
+    tooltip_html,
+)
+
+MAX_WINDOW_HOURS = 3
 
 
-# Default geo window — Tel Aviv center.
-DEFAULT_BBOX: Final[BBox] = BBox(min_lat=32.05, max_lat=32.10, min_lon=34.76, max_lon=34.82)
-
-
-def render(state: SidebarState) -> None:
-    st.subheader("🌐 GTFS Network Graph")
-    st.caption("Build a frequency-weighted graph from scheduled service.")
-
-    params = _render_controls()
-    if not st.button("🚀 Build network", type="primary"):
-        st.info("Configure the date / time / bbox, then click **Build network**.")
-        return
-
-    frames = _fetch_and_clean(params)
-    if frames is None:
-        return
-
-    _show_summary(frames)
-    _render_graph(frames)
-    _render_stop_map(frames)
-
-
-# ---------------------------------------------------------------------------
-# Controls
-# ---------------------------------------------------------------------------
-
-class _NetworkParams:
-    __slots__ = ("date_str", "t_from", "t_to", "bbox")
-
-    def __init__(self, d: date, t_from: time, t_to: time, bbox: BBox) -> None:
-        self.date_str = d.isoformat()
-        self.t_from = t_from.strftime("%H:%M:%S")
-        self.t_to = t_to.strftime("%H:%M:%S")
-        self.bbox = bbox
-
-
-def _render_controls() -> _NetworkParams:
-    col1, col2 = st.columns(2)
-    with col1:
-        the_date = st.date_input("Service date", value=date(2026, 1, 13), key="ng_date")
-    with col2:
-        t_from, t_to = st.slider(
-            "Time window",
-            value=(time(6, 0), time(12, 0)),
-            min_value=time(0, 0),
-            max_value=time(23, 59),
-            step=timedelta(minutes=30),
-            format="HH:mm",
-            key="ng_window",
-        )
-
-    st.markdown("**Bounding box**")
-    c1, c2 = st.columns(2)
-    with c1:
-        min_lon = st.number_input("Min lon", value=DEFAULT_BBOX.min_lon, format="%.4f", key="ng_min_lon")
-        min_lat = st.number_input("Min lat", value=DEFAULT_BBOX.min_lat, format="%.4f", key="ng_min_lat")
-    with c2:
-        max_lon = st.number_input("Max lon", value=DEFAULT_BBOX.max_lon, format="%.4f", key="ng_max_lon")
-        max_lat = st.number_input("Max lat", value=DEFAULT_BBOX.max_lat, format="%.4f", key="ng_max_lat")
-
-    return _NetworkParams(
-        d=the_date,
-        t_from=t_from,
-        t_to=t_to,
-        bbox=BBox(min_lat=min_lat, max_lat=max_lat, min_lon=min_lon, max_lon=max_lon),
+def render() -> None:
+    page_intro(
+        "Busiest corridors",
+        "Which streets carry the most buses and which stops see the most service, "
+        "from today's planned timetable.",
     )
 
+    with st.form("corridors", border=False):
+        c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")
+        place_name = c_area.selectbox("Area", CITY_PLACES, key="cor_area")
+        h0, h1 = c_time.slider("Time of day", 0, 24, (7, 9), step=1, format="%d:00",
+                               help=f"Up to {MAX_WINDOW_HOURS} hours at a time.", key="cor_hours")
+        c_go.form_submit_button("Show", type="primary", width="stretch")
 
-# ---------------------------------------------------------------------------
-# Fetch & clean
-# ---------------------------------------------------------------------------
+    if h1 <= h0:
+        h1 = h0 + 1
+    if h1 - h0 > MAX_WINDOW_HOURS:
+        st.caption(f"Showing {h0:02d}:00–{h0 + MAX_WINDOW_HOURS:02d}:00 "
+                   f"(windows are capped at {MAX_WINDOW_HOURS} hours).")
+        h1 = h0 + MAX_WINDOW_HOURS
+    hours = h1 - h0
+    day = israel_today()
 
-def _fetch_and_clean(p: _NetworkParams) -> GTFSFrames | None:
-    """Run the four API calls inside a single `st.status` block."""
-    client = get_client()
-    iso_from = f"{p.date_str}T{p.t_from}+02:00"
-    iso_to = f"{p.date_str}T{p.t_to}+02:00"
-
-    with st.status("Building network from Stride API...", expanded=True) as status:
-        try:
-            status.update(label="Fetching stops...")
-            stops = client.list_all("gtfs_stops/list", {
-                "date_from": p.date_str, "date_to": p.date_str,
-            })
-            status.write(f"• {len(stops):,} stops returned")
-
-            status.update(label="Fetching routes...")
-            routes = client.list_all("gtfs_routes/list", {
-                "date_from": p.date_str, "date_to": p.date_str,
-            })
-            status.write(f"• {len(routes):,} routes returned")
-
-            status.update(label="Fetching rides in time window...")
-            rides = client.list_all("gtfs_rides/list", {
-                "start_time_from": iso_from, "start_time_to": iso_to,
-            })
-            status.write(f"• {len(rides):,} rides returned")
-
-            status.update(label="Fetching ride stops (this is the slow one)...")
-            stop_times = client.list_all("gtfs_ride_stops/list", {
-                "arrival_time_from": f"{p.date_str}T00:00:00+02:00",
-                "arrival_time_to": f"{p.date_str}T23:59:59+02:00",
-            })
-            status.write(f"• {len(stop_times):,} ride-stops returned")
-
-            status.update(label="Cleaning and aligning frames...")
-            frames = clean_gtfs_frames(stops, routes, rides, stop_times, bbox=p.bbox)
-
-        except StrideAPIError as e:
-            status.update(label="API request failed", state="error", expanded=True)
-            report_api_error(e, where="Network Graph")
-            return None
-
-        if frames is None:
-            status.update(label="No usable data after cleaning", state="error")
-            st.warning("Empty result. Try a wider bbox or a different date.")
-            return None
-
-        status.update(
-            label=(
-                f"Done · {len(frames.stops):,} stops · "
-                f"{len(frames.routes):,} routes · "
-                f"{len(frames.trips):,} trips · "
-                f"{len(frames.stop_times):,} stop-times"
-            ),
-            state="complete",
-        )
-        return frames
-
-
-# ---------------------------------------------------------------------------
-# Rendering
-# ---------------------------------------------------------------------------
-
-def _show_summary(frames: GTFSFrames) -> None:
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Stops", f"{len(frames.stops):,}")
-    c2.metric("Routes", f"{len(frames.routes):,}")
-    c3.metric("Trips", f"{len(frames.trips):,}")
-    c4.metric("Stop times", f"{len(frames.stop_times):,}")
-
-
-def _build_graph(frames: GTFSFrames) -> nx.Graph:
-    g = nx.Graph()
-    for _, stop in frames.stops.iterrows():
-        g.add_node(
-            stop["stop_id"],
-            pos=(float(stop["stop_lon"]), float(stop["stop_lat"])),
-            name=stop.get("stop_name", f"Stop {stop['stop_id']}"),
-        )
-    edges = gtfs_to_edge_weights(frames.stop_times)
-    for _, row in edges.iterrows():
-        if g.has_node(row["from_stop"]) and g.has_node(row["to_stop"]):
-            g.add_edge(row["from_stop"], row["to_stop"], weight=int(row["weight"]))
-    return g
-
-
-def _render_graph(frames: GTFSFrames) -> None:
-    st.subheader("📈 Network plot")
-    g = _build_graph(frames)
-    if g.number_of_edges() == 0:
-        st.warning("Graph has no edges — too little data to draw.")
+    try:
+        with st.spinner(f"Counting every scheduled bus at every stop around {place_name}. "
+                        "The first view of an area takes up to 20 seconds; after that it is instant."):
+            visits = fetch_stop_visits(place_name, day, h0, h1)
+    except StrideAPIError as e:
+        report_api_error(e, where="the timetable")
         return
 
-    pos = {n: g.nodes[n]["pos"] for n in g.nodes()}
-    weights = [g[u][v]["weight"] for u, v in g.edges()]
-    w_min, w_max = min(weights), max(weights)
-    if w_max > w_min:
-        widths = [2 + 6 * (w - w_min) / (w_max - w_min) for w in weights]
-    else:
-        widths = [3] * len(weights)
+    if visits.empty:
+        st.info("No buses are scheduled here in that window.", icon="🌙")
+        return
 
-    fig, ax = plt.subplots(figsize=(12, 10))
-    nx.draw_networkx_nodes(g, pos, ax=ax, node_size=40, node_color="#ff4d4f", alpha=0.85)
-    nx.draw_networkx_edges(g, pos, ax=ax, edge_color="#888", width=widths, alpha=0.55)
+    segments = corridor_segments(visits, hours)
+    stops = busiest_stops(visits, hours)
 
-    # Label only the busiest hubs.
-    hubs = sorted(g.degree, key=lambda kv: kv[1], reverse=True)[:8]
-    labels = {n: (g.nodes[n]["name"] or "")[:20] for n, _ in hubs}
-    nx.draw_networkx_labels(g, pos, labels=labels, font_size=9, ax=ax)
+    trips = visits["gtfs_ride_id"].nunique()
+    hero(f"{trips:,}", f"bus trips pass through central {place_name}",
+         f"Scheduled between {h0:02d}:00 and {h1:02d}:00 today, within 3 km of the centre.")
+    top_stop = stops.iloc[0]
+    top_seg = segments.iloc[0] if not segments.empty else None
+    stat_tiles([
+        ("Stops served", f"{len(stops):,}", None),
+        ("Lines", f"{visits['line'].nunique():,}" if "line" in visits else "–", None),
+        ("Busiest stop", f"{top_stop['per_hour']:.0f} buses/hour", str(top_stop["name"])),
+        ("Busiest segment", f"{top_seg['per_hour']:.0f} buses/hour" if top_seg is not None else "–",
+         f"{top_seg['from_name']} – {top_seg['to_name']}" if top_seg is not None else None),
+    ])
 
-    ax.set_title("Service-frequency-weighted stop network")
-    ax.set_xlabel("Longitude"); ax.set_ylabel("Latitude")
-    ax.grid(True, alpha=0.2)
-    st.pyplot(fig, clear_figure=True)
+    ramp_legend("Scheduled buses per hour",
+                f"{segments['per_hour'].min():g}" if not segments.empty else "0",
+                f"{segments['per_hour'].max():.0f}" if not segments.empty else "0",
+                VOLUME_RAMP)
+    _corridor_map(place_name, segments, stops)
 
-    st.markdown(
-        f"**Edges:** {g.number_of_edges():,} · "
-        f"**Avg degree:** {sum(dict(g.degree).values()) / max(g.number_of_nodes(), 1):.2f} · "
-        f"**Density:** {nx.density(g):.4f}"
-    )
+    c_stops, c_segs = st.columns(2, gap="large")
+    with c_stops:
+        section("Busiest stops", "Scheduled buses per hour.")
+        top = stops.head(10).copy()
+        top["label"] = top["name"].astype(str).str.slice(0, 38)
+        hbar_chart(top, label="label", value="per_hour", value_title="Buses per hour",
+                   tooltip=[alt.Tooltip("name:N", title="Stop"), alt.Tooltip("city:N", title="City"),
+                            alt.Tooltip("per_hour:Q", title="Buses per hour")])
+    with c_segs:
+        section("Busiest segments", "Stop-to-stop stretches, both directions combined.")
+        st.dataframe(
+            segments.head(25)[["from_name", "to_name", "per_hour"]],
+            hide_index=True, width="stretch", height=380,
+            column_config={
+                "from_name": st.column_config.TextColumn("Between"),
+                "to_name": st.column_config.TextColumn("And"),
+                "per_hour": st.column_config.NumberColumn("Buses/hour", format="%.0f"),
+            },
+        )
 
 
-def _render_stop_map(frames: GTFSFrames) -> None:
-    st.subheader("📍 Stop locations")
-    stops_for_map = frames.stops[["stop_lat", "stop_lon", "stop_name"]].rename(
-        columns={"stop_lat": "lat", "stop_lon": "lon"}
-    )
-    st.map(stops_for_map, use_container_width=True)
+def _corridor_map(place_name: str, segments: pd.DataFrame, stops: pd.DataFrame) -> None:
+    place = PLACES[place_name]
+    seg = segments.copy()
+    if not seg.empty:
+        peak = max(seg["per_hour"].max(), 1)
+        seg["color"] = volume_colors(seg["per_hour"])
+        seg["width"] = 1.5 + 8.5 * (seg["per_hour"] / peak) ** 0.5
+        seg["title"] = seg["per_hour"].map(lambda v: f"{v:.0f} buses/hour")
+        seg["detail"] = seg["from_name"].astype(str) + " – " + seg["to_name"].astype(str)
+        seg = seg.sort_values("per_hour")  # busiest drawn on top
+    st_rows = stops.assign(
+        title=stops["name"].astype(str),
+        detail=stops["per_hour"].map(lambda v: f"{v:.0f} buses/hour"),
+    )[["lon", "lat", "title", "detail"]]
+
+    layers = [
+        pdk.Layer("PathLayer", id="segments",
+                  data=seg[["path", "color", "width", "title", "detail"]].to_dict("records") if not seg.empty else [],
+                  get_path="path", get_color="color", get_width="width", width_units='"pixels"',
+                  cap_rounded=True, pickable=True, auto_highlight=True,
+                  highlight_color=[255, 255, 255, 80]),
+        pdk.Layer("ScatterplotLayer", id="stops", data=st_rows.to_dict("records"),
+                  get_position="[lon, lat]", get_fill_color=hex_to_rgb("#9c9c9c", 200),
+                  get_line_color=hex_to_rgb(SURFACE), stroked=True, get_radius=12,
+                  radius_min_pixels=1.5, radius_max_pixels=4, line_width_min_pixels=1,
+                  pickable=True),
+    ]
+    map_deck(layers, lat=place.lat, lon=place.lon, zoom=13.2, height=580,
+             tooltip=tooltip_html([("", "<bdi>{detail}</bdi>")], title="<bdi>{title}</bdi>"))

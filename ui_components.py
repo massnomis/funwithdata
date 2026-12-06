@@ -1,382 +1,548 @@
 """
-Reusable UI building blocks and the Streamlit caching boundary.
+Shared building blocks.
 
-This module is the only place that knows how to:
-    * instantiate the Stride client (memoized as a resource)
-    * cache reference data on disk + in memory
-    * cache short-lived live data with a TTL
-    * render shared widgets (sidebar, metric cards, fleet table, maps)
-
-Modes import these helpers instead of touching `streamlit.cache_*` directly,
-so caching policy stays in one place.
+* The Streamlit caching boundary: every Stride API call goes through a cached
+  function here, so all visitors share one upstream request per cache window.
+* Reusable widgets: page header, stat tiles, map, legend, bar chart, footer.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
+import shutil
+import threading
 import time
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
 
+import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from api_client import HealthStatus, StrideAPIError, StrideClient, StrideValidationError
+from api_client import StrideAPIError, StrideClient, StrideValidationError
 from config import (
+    AXIS,
     CACHE_TTL_LIVE_SEC,
     CACHE_TTL_REFERENCE_SEC,
+    CACHE_TTL_ROUTES_SEC,
     CACHE_TTL_SHAPE_SEC,
-    CITY_PRESETS,
-    DEFAULT_CITY,
     DISK_CACHE_DIR,
-    VizSettings,
+    DISK_CACHE_KEEP_DAYS,
+    GRID,
+    INK,
+    INK_2,
+    ISRAEL_TIMEZONE,
+    PLACES,
+    SERIES_1,
+    SURFACE,
 )
 from data_processor import (
-    BBox,
     RouteGeometry,
-    build_master_routes,
+    attach_route_info,
     build_route_geometry,
-    enrich_siri_with_routes,
+    build_routes_table,
     haversine_bbox,
     sanitize_siri,
 )
 
+log = logging.getLogger(__name__)
+
+FONT_STACK = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+
 
 # ===========================================================================
-#  Cached resources & data
+#  Time helpers
+# ===========================================================================
+
+def israel_now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz=ISRAEL_TIMEZONE)
+
+
+def israel_today() -> str:
+    return israel_now().strftime("%Y-%m-%d")
+
+
+# ===========================================================================
+#  API client
 # ===========================================================================
 
 @st.cache_resource(show_spinner=False)
 def get_client() -> StrideClient:
-    """One pooled HTTP client per Streamlit session."""
+    """One pooled HTTP client for the whole server process."""
     return StrideClient()
 
-
-@st.cache_data(ttl=60, show_spinner=False)
-def get_api_health() -> HealthStatus:
-    """Liveness probe — short TTL so we re-check after outages."""
-    return get_client().health()
-
-
-# ---------------------------------------------------------------------------
-# Reference data (routes / stops / agencies): long-lived, disk-backed
-# ---------------------------------------------------------------------------
-
-def _disk_cache_path(filename: str) -> str:
-    """`data/YYYY-MM-DD/<filename>` — partitioned by UTC date."""
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    folder = os.path.join(DISK_CACHE_DIR, day)
-    os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, filename)
-
-
-def _load_from_disk(filename: str) -> list[dict] | None:
-    path = _disk_cache_path(filename)
-    if not os.path.exists(path):
-        return None
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _save_to_disk(filename: str, data: list[dict]) -> str:
-    path = _disk_cache_path(filename)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    return path
-
-
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
-def get_routes_today() -> list[dict]:
-    """Today's routes. Reads disk first, falls back to API + writes disk."""
-    cached = _load_from_disk("routes.json")
-    if cached is not None:
-        return cached
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    data = get_client().list_all(
-        "gtfs_routes/list",
-        {"date_from": today, "date_to": today},
-    )
-    _save_to_disk("routes.json", data)
-    return data
-
-
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
-def get_stops_today() -> list[dict]:
-    cached = _load_from_disk("stops.json")
-    if cached is not None:
-        return cached
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    data = get_client().list_all(
-        "gtfs_stops/list",
-        {"date_from": today, "date_to": today},
-    )
-    _save_to_disk("stops.json", data)
-    return data
-
-
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
-def get_agencies() -> list[dict]:
-    cached = _load_from_disk("agencies.json")
-    if cached is not None:
-        return cached
-    data = get_client().list_all("gtfs_agencies/list", {})
-    _save_to_disk("agencies.json", data)
-    return data
-
-
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
-def get_master_routes() -> pd.DataFrame:
-    """Routes joined with agency names — the lookup table modes consume."""
-    return build_master_routes(get_routes_today(), get_agencies())
-
-
-def invalidate_reference_caches() -> None:
-    """Drop in-memory caches AND disk artifacts. Called by the Data Manager."""
-    get_routes_today.clear()
-    get_stops_today.clear()
-    get_agencies.clear()
-    get_master_routes.clear()
-    for name in ("routes.json", "stops.json", "agencies.json"):
-        path = _disk_cache_path(name)
-        if os.path.exists(path):
-            os.remove(path)
-
-
-# ---------------------------------------------------------------------------
-# Live data (SIRI): short TTL, no disk
-# ---------------------------------------------------------------------------
-
-# Stride's `siri_vehicle_locations/list` rejects limit=-1 with HTTP 500
-# ("due to abuse, maximum limit per request is 15000 items"). We send an
-# explicit cap. A 10-minute window in a city-scale radius rarely exceeds this.
-SIRI_HARD_LIMIT = 5000
-
-
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
-def fetch_live_siri(
-    lat: float, lon: float, radius_km: float, lookback_min: int
-) -> pd.DataFrame:
-    """SIRI vehicle locations within radius, parsed and sanitized."""
-    bbox = haversine_bbox(lat, lon, radius_km)
-    # Stride wants ISO-8601 with offset; let `pd.Timestamp` handle the formatting.
-    now = pd.Timestamp.now(tz="Asia/Jerusalem")
-    from_time = now - pd.Timedelta(minutes=lookback_min)
-    params: dict[str, Any] = {
-        "recorded_at_time_from": from_time.isoformat(),
-        "order_by": "recorded_at_time desc",
-        "limit": SIRI_HARD_LIMIT,
-        **bbox.as_api_params(),
-    }
-    # Single-shot; pagination would just repeat the same recent vehicles.
-    records = get_client().get("siri_vehicle_locations/list", params)
-    if not isinstance(records, list):
-        records = []
-    return sanitize_siri(records)
-
-
-# ---------------------------------------------------------------------------
-# Route shapes: mid-life TTL — they change rarely within a day
-# ---------------------------------------------------------------------------
-
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
-def fetch_route_geometry(route_id: int) -> RouteGeometry | None:
-    """Path + stops for one route's first ride today."""
-    client = get_client()
-    today = datetime.now(tz=None).date().isoformat()
-
-    rides = client.list_all("gtfs_rides/list", {
-        "gtfs_route__date_from": today,
-        "gtfs_route__date_to": today,
-        "gtfs_route_id": route_id,
-        "order_by": "start_time asc",
-    })
-    if not rides:
-        return None
-    ride_id = rides[0]["id"]
-
-    ride_stops = client.list_all("gtfs_ride_stops/list", {
-        "gtfs_ride_ids": str(ride_id),
-        "order_by": "stop_sequence",
-    })
-    return build_route_geometry(ride_id, ride_stops)
-
-
-def fetch_many_route_geometries(route_ids: list[int]) -> list[RouteGeometry]:
-    """Concurrent fan-out for "show all selected routes on the map".
-
-    Uses the cached single-route fetcher per id so partial cache hits remain cheap.
-    """
-    geoms: list[RouteGeometry] = []
-    if not route_ids:
-        return geoms
-    progress = st.progress(0.0, text=f"Loading {len(route_ids)} route shapes...")
-    for i, rid in enumerate(route_ids, start=1):
-        try:
-            geom = fetch_route_geometry(int(rid))
-        except (ValueError, TypeError, StrideAPIError):
-            geom = None
-        if geom is not None and geom.is_drawable:
-            geoms.append(geom)
-        progress.progress(i / len(route_ids), text=f"Loading route shapes ({i}/{len(route_ids)})")
-    progress.empty()
-    return geoms
-
-
-# ===========================================================================
-#  Shared UI widgets
-# ===========================================================================
-
-@dataclass
-class SidebarState:
-    """Snapshot of sidebar selections returned to the mode renderer."""
-    mode: str
-    viz: VizSettings
-    city: str
-    lat: float
-    lon: float
-    radius_km: float
-    lookback_min: int
-    auto_refresh: bool
-
-
-APP_MODES: tuple[str, ...] = (
-    "📡 Live Traffic",
-    "🗺️ Route Explorer",
-    "🌐 Network Graph",
-    "💾 Data Manager",
-    "🔍 API Explorer",
-)
-
-
-def render_sidebar() -> SidebarState:
-    """Build the sidebar and return user selections as a typed snapshot."""
-    with st.sidebar:
-        st.title("🚌 Stride Explorer")
-        st.caption("Israeli public transit, live.")
-
-        mode = st.radio("Mode", APP_MODES, key="app_mode")
-        st.divider()
-
-        # --- Viz settings, collapsed by default ---
-        with st.expander("🎨 Visualization", expanded=False):
-            viz = VizSettings(
-                dot_radius=st.slider("Stop radius (m)", 10, 500, 50, key="viz_dot"),
-                path_width=st.slider("Path width (m)", 5, 200, 30, key="viz_path"),
-                arrow_size=st.slider("Arrow size", 10, 100, 45, key="viz_arrow"),
-                pin_radius=st.slider("Pin radius (m)", 50, 1000, 150, key="viz_pin"),
-                max_paths=st.slider("Max paths drawn", 10, 500, 50, key="viz_max",
-                                    help="Cap on live route paths drawn simultaneously."),
-            )
-
-        # --- Location controls — only modes that need a center point ---
-        city = DEFAULT_CITY
-        lat, lon = CITY_PRESETS[DEFAULT_CITY].lat, CITY_PRESETS[DEFAULT_CITY].lon
-        radius_km = 2.0
-        lookback_min = 10
-        auto_refresh = False
-
-        if mode in ("📡 Live Traffic", "🗺️ Route Explorer"):
-            st.subheader("📍 Location")
-            city = st.selectbox(
-                "City preset",
-                list(CITY_PRESETS.keys()) + ["Custom"],
-                key="city_preset",
-            )
-            if city == "Custom":
-                lat = st.number_input("Latitude", value=32.0853, format="%.4f", key="custom_lat")
-                lon = st.number_input("Longitude", value=34.7818, format="%.4f", key="custom_lon")
-            else:
-                preset = CITY_PRESETS[city]
-                lat, lon = preset.lat, preset.lon
-
-        if mode == "📡 Live Traffic":
-            radius_km = st.slider("Scan radius (km)", 0.5, 10.0, 2.0, 0.5, key="live_radius")
-            lookback_min = st.slider("Lookback (min)", 1, 30, 10, key="live_lookback")
-            auto_refresh = st.toggle("Auto-refresh", value=False, key="live_auto",
-                                     help="Re-fetch SIRI every 20s.")
-
-        st.divider()
-        _render_health_badge()
-        st.caption("Data: Open Bus Stride API · Hasadna")
-
-        return SidebarState(
-            mode=mode, viz=viz, city=city, lat=lat, lon=lon,
-            radius_km=radius_km, lookback_min=lookback_min,
-            auto_refresh=auto_refresh,
-        )
-
-
-def _render_health_badge() -> None:
-    """Compact API status indicator at the bottom of the sidebar."""
-    health = get_api_health()
-    if health.ok and health.latency_ms is not None:
-        st.success(f"API online · {health.latency_ms:.0f} ms", icon="🟢")
-    else:
-        st.error(f"API offline: {health.detail}", icon="🔴")
-
-
-# ---------------------------------------------------------------------------
-# Result-status helpers — replaces ad-hoc print/expander/st.error blocks
-# ---------------------------------------------------------------------------
 
 def report_api_error(err: StrideAPIError, *, where: str) -> None:
     """Surface an API failure consistently. Caller decides whether to stop()."""
     if isinstance(err, StrideValidationError):
-        st.toast(f"Invalid request to {where}", icon="⚠️")
-        with st.expander(f"Validation error · {where}", expanded=False):
+        st.warning(f"The transit data service rejected the request for {where}.", icon="⚠️")
+        with st.expander("Details", expanded=False):
             st.json(err.details if err.details is not None else str(err))
     else:
-        st.toast(f"{where} failed: {err}", icon="❌")
+        st.warning(
+            f"The transit data service didn't answer in time ({where}). "
+            "It has slow spells; try again in a minute.",
+            icon="⏳",
+        )
 
 
-# ---------------------------------------------------------------------------
-# Map rendering — pydeck layers + Deck factory
-# ---------------------------------------------------------------------------
+# ===========================================================================
+#  Reference data on disk: data/<Israel date>/routes.json, stops.json
+# ===========================================================================
 
-def build_siri_icon_layer(siri: pd.DataFrame) -> pdk.Layer | None:
-    """Vehicle locations as directional Twemoji arrows."""
-    if siri.empty or "icon_data" not in siri.columns:
-        return None
-    # Drop rows without an icon descriptor (e.g. missing bearing).
-    drawable = siri[siri["icon_data"].notna()].copy()
-    if drawable.empty:
-        return None
-    return pdk.Layer(
-        "IconLayer",
-        data=drawable.to_dict("records"),
-        get_icon="icon_data",
-        get_size=4,
-        size_scale=8,
-        get_position="[lon, lat]",
-        pickable=True,
+_DAY_DIR = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _day_file(day: str, name: str) -> str:
+    return os.path.join(DISK_CACHE_DIR, day, name)
+
+
+def _write_json_atomic(path: str, data: list[dict]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _read_json(path: str) -> list[dict]:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _cached_days(name: str) -> list[str]:
+    if not os.path.isdir(DISK_CACHE_DIR):
+        return []
+    return sorted(
+        d for d in os.listdir(DISK_CACHE_DIR)
+        if _DAY_DIR.fullmatch(d) and os.path.exists(_day_file(d, name))
     )
 
 
-def build_paths_layer(
-    geometries: list[RouteGeometry], path_width: int
-) -> pdk.Layer | None:
-    if not geometries:
+def _prune_old_days() -> None:
+    days = sorted(d for d in os.listdir(DISK_CACHE_DIR) if _DAY_DIR.fullmatch(d))
+    for old in days[:-DISK_CACHE_KEEP_DAYS]:
+        shutil.rmtree(os.path.join(DISK_CACHE_DIR, old), ignore_errors=True)
+
+
+def _ensure_routes_file(client: StrideClient, day: str) -> bool:
+    """Download today's route list if it isn't on disk yet. True if present."""
+    path = _day_file(day, "routes.json")
+    if os.path.exists(path):
+        return True
+    data = client.list_all("gtfs_routes/list", {"date_from": day, "date_to": day})
+    if not data:  # the day's schedule isn't published yet
+        return False
+    _write_json_atomic(path, data)
+    _prune_old_days()
+    return True
+
+
+@st.cache_resource(show_spinner=False)
+def start_reference_warmer() -> threading.Thread:
+    """Background thread that keeps today's route list on disk.
+
+    Pages read the newest file available, so a visitor never waits for the
+    daily download: right after midnight they get yesterday's list (line
+    numbers barely change) until today's lands a few minutes later.
+    """
+    def loop() -> None:
+        client = StrideClient()
+        while True:
+            try:
+                _ensure_routes_file(client, israel_today())
+            except Exception:  # noqa: BLE001 - keep the thread alive
+                log.exception("route list refresh failed")
+            time.sleep(15 * 60)
+
+    thread = threading.Thread(target=loop, name="routes-warmer", daemon=True)
+    thread.start()
+    return thread
+
+
+@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, show_spinner=False)
+def get_routes() -> pd.DataFrame:
+    """Every route variant in the newest schedule on disk, with parsed endpoints."""
+    days = _cached_days("routes.json")
+    if not days:
+        _ensure_routes_file(get_client(), israel_today())
+        days = _cached_days("routes.json")
+        if not days:
+            return pd.DataFrame()
+    return build_routes_table(_read_json(_day_file(days[-1], "routes.json")))
+
+
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+def get_stops(day: str) -> pd.DataFrame:
+    """All stops in the schedule for `day` (≈30k rows, cached to disk)."""
+    path = _day_file(day, "stops.json")
+    if os.path.exists(path):
+        data = _read_json(path)
+    else:
+        data = get_client().list_all("gtfs_stops/list", {"date_from": day, "date_to": day})
+        if data:
+            _write_json_atomic(path, data)
+    df = pd.DataFrame(data)
+    if not df.empty:
+        df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
+        df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
+    return df
+
+
+def invalidate_reference_caches() -> None:
+    """Drop in-memory caches and today's files (admin tool)."""
+    get_routes.clear()
+    get_stops.clear()
+    for name in ("routes.json", "stops.json"):
+        path = _day_file(israel_today(), name)
+        if os.path.exists(path):
+            os.remove(path)
+
+
+# ===========================================================================
+#  Live positions
+# ===========================================================================
+
+def _siri_window(lookback_min: int) -> dict:
+    now = israel_now()
+    # An explicit upper bound keeps the query fast and excludes the feed's
+    # handful of pings stamped years in the future.
+    return {
+        "recorded_at_time_from": (now - pd.Timedelta(minutes=lookback_min)).isoformat(),
+        "recorded_at_time_to": now.isoformat(),
+        "order_by": "recorded_at_time desc",
+    }
+
+
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
+    """Every GPS ping in the area over the last `lookback_min` minutes."""
+    place = PLACES[place_name]
+    params = _siri_window(lookback_min)
+    if place.is_country:
+        params["limit"] = 15000  # API maximum
+    else:
+        params["limit"] = 5000
+        params.update(haversine_bbox(place.lat, place.lon, place.radius_km).as_api_params())
+    records = get_client().get("siri_vehicle_locations/list", params)
+    pings = sanitize_siri(records if isinstance(records, list) else [])
+    return attach_route_info(pings, get_routes()), israel_now()
+
+
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.DataFrame:
+    """Pings for specific line variants, anywhere in the country."""
+    client = get_client()
+
+    def one(line_ref: int) -> list[dict]:
+        params = {**_siri_window(lookback_min), "siri_routes__line_ref": int(line_ref), "limit": 2000}
+        data = client.get("siri_vehicle_locations/list", params)
+        return data if isinstance(data, list) else []
+
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(line_refs)))) as pool:
+        records = [row for chunk in pool.map(one, line_refs) for row in chunk]
+    return attach_route_info(sanitize_siri(records), get_routes())
+
+
+# ===========================================================================
+#  Schedules: route shapes, departures, stop visits
+# ===========================================================================
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
+    """Stops (in order) of the first scheduled trip of a route variant."""
+    client = get_client()
+    rides = client.get("gtfs_rides/list", {
+        "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc", "limit": 1,
+    })
+    if not rides:
         return None
-    from data_processor import palette_color
-    data = [
-        {"path": g.path, "color": list(palette_color(i))}
-        for i, g in enumerate(geometries)
-        if g.is_drawable
-    ]
-    if not data:
-        return None
-    return pdk.Layer(
-        "PathLayer",
-        data=data,
-        get_path="path",
-        get_width=path_width,
-        get_color="color",
-        width_min_pixels=2,
-        pickable=False,
+    ride_id = int(rides[0]["id"])
+    ride_stops = client.get("gtfs_ride_stops/list", {
+        "gtfs_ride_ids": ride_id, "order_by": "stop_sequence asc", "limit": 1000,
+    })
+    return build_route_geometry(ride_id, ride_stops or [])
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+def fetch_departures(gtfs_route_id: int) -> pd.Series:
+    """Scheduled departure times (Israel time) of a route variant's trips."""
+    rides = get_client().list_all("gtfs_rides/list", {
+        "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc",
+    })
+    times = pd.to_datetime(pd.Series([r.get("start_time") for r in rides]), errors="coerce", utc=True)
+    return times.dropna().dt.tz_convert(ISRAEL_TIMEZONE).sort_values().reset_index(drop=True)
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
+                      radius_km: float = 3.0) -> pd.DataFrame:
+    """Every scheduled bus arrival at stops in the area during the window."""
+    place = PLACES[place_name]
+    bbox = haversine_bbox(place.lat, place.lon, min(radius_km, place.radius_km or radius_km))
+    stops = get_stops(day)
+    if stops.empty:
+        return pd.DataFrame()
+    stop_ids = stops.loc[bbox.contains(stops["lat"], stops["lon"]), "id"].astype(int).tolist()
+    if not stop_ids:
+        return pd.DataFrame()
+
+    start = pd.Timestamp(f"{day} 00:00", tz=ISRAEL_TIMEZONE) + pd.Timedelta(hours=hour_from)
+    end = pd.Timestamp(f"{day} 00:00", tz=ISRAEL_TIMEZONE) + pd.Timedelta(hours=hour_to)
+    client = get_client()
+
+    def batch(ids: list[int]) -> list[dict]:
+        return client.list_all("gtfs_ride_stops/list", {
+            "gtfs_stop_ids": ",".join(map(str, ids)),
+            "arrival_time_from": start.isoformat(),
+            "arrival_time_to": end.isoformat(),
+        })
+
+    chunks = [stop_ids[i:i + 50] for i in range(0, len(stop_ids), 50)]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        rows = [row for chunk in pool.map(batch, chunks) for row in chunk]
+
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df = df.rename(columns={
+        "gtfs_stop__lat": "lat", "gtfs_stop__lon": "lon",
+        "gtfs_stop__name": "name", "gtfs_stop__city": "city",
+        "gtfs_route__route_short_name": "line",
+    })
+    df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
+    df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
+    return df.dropna(subset=["lat", "lon"])
+
+
+# ===========================================================================
+#  Widgets
+# ===========================================================================
+
+_CSS = f"""
+<style>
+.block-container {{ padding-top: 3.6rem; padding-bottom: 2.5rem; max-width: 1360px; }}
+h1, h2, h3 {{ letter-spacing: -0.01em; }}
+.page-title {{ font-size: 2.1rem; font-weight: 650; margin: 0 0 .15rem 0; color: {INK}; }}
+.page-sub {{ color: {INK_2}; font-size: 1.02rem; margin: 0 0 1.1rem 0; max-width: 60rem; }}
+.hero {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; margin: .2rem 0 .1rem 0; }}
+.hero-number {{ font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
+.hero-label {{ font-size: 1.3rem; color: {INK}; }}
+.hero-sub {{ color: {INK_2}; font-size: .92rem; margin-bottom: .9rem; }}
+.legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
+           margin: .35rem 0 .25rem 0; align-items: center; }}
+.legend .title {{ color: {INK}; font-weight: 600; }}
+.legend .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                margin-right: .4rem; vertical-align: -1px; box-shadow: 0 0 0 2px {SURFACE}; }}
+.legend .line {{ display: inline-block; width: 18px; height: 3px; border-radius: 2px;
+                 margin-right: .4rem; vertical-align: 3px; }}
+.legend .ramp {{ display: inline-block; width: 120px; height: 8px; border-radius: 4px;
+                 margin: 0 .4rem; vertical-align: 0; }}
+.section-title {{ font-size: 1.15rem; font-weight: 600; margin: 1.4rem 0 .2rem 0; color: {INK}; }}
+.section-sub {{ color: {INK_2}; font-size: .88rem; margin: 0 0 .5rem 0; }}
+.footer {{ color: {INK_2}; font-size: .82rem; border-top: 1px solid {GRID};
+           padding-top: .9rem; margin-top: 2.5rem; line-height: 1.6; }}
+.footer a {{ color: {INK_2}; }}
+div[data-testid="stMetric"] {{ background: {SURFACE}; }}
+div[data-testid="stMetricValue"] {{ font-size: 1.7rem; }}
+.rtl {{ direction: rtl; unicode-bidi: isolate; }}
+/* Phones: stat tiles two per row instead of one tall stack. */
+@media (max-width: 640px) {{
+  .block-container {{ padding-top: 3.2rem; }}
+  .hero-number {{ font-size: 52px; }}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
+    flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
+    flex: 1 1 calc(50% - .3rem) !important; width: calc(50% - .3rem) !important;
+    min-width: calc(50% - .3rem) !important; }}
+  div[data-testid="stMetricValue"] {{ font-size: 1.35rem; }}
+}}
+</style>
+"""
+
+
+def inject_css() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def _esc(text: object) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+def page_intro(title: str, subtitle: str) -> None:
+    st.markdown(
+        f"<div class='page-title'>{_esc(title)}</div><div class='page-sub'>{_esc(subtitle)}</div>",
+        unsafe_allow_html=True,
     )
 
+
+def section(title: str, subtitle: str | None = None) -> None:
+    html = f"<div class='section-title'>{_esc(title)}</div>"
+    if subtitle:
+        html += f"<div class='section-sub'>{_esc(subtitle)}</div>"
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def hero(number: str, label: str, sub: str) -> None:
+    """The page's single headline figure."""
+    st.markdown(
+        f"<div class='hero'><span class='hero-number'>{_esc(number)}</span>"
+        f"<span class='hero-label'>{_esc(label)}</span></div>"
+        f"<div class='hero-sub'>{_esc(sub)}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
+    """Row of bordered stat tiles: (label, value, help)."""
+    cols = st.columns(len(tiles))
+    for col, (label, value, help_text) in zip(cols, tiles):
+        col.metric(label, value, help=help_text, border=True)
+
+
+def legend(title: str, items: list[tuple[str, str, str]]) -> None:
+    """items: (label, hex colour, 'dot' | 'line')."""
+    parts = [f"<span class='title'>{_esc(title)}</span>"] if title else []
+    for label, color, kind in items:
+        parts.append(f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>")
+    st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
+
+
+def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...]) -> None:
+    gradient = ", ".join(colors)
+    st.markdown(
+        f"<div class='legend'><span class='title'>{_esc(title)}</span>"
+        f"<span>{_esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
+        f"{_esc(high)}</span></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def map_deck(
+    layers: list[pdk.Layer | None],
+    *,
+    lat: float,
+    lon: float,
+    zoom: float,
+    tooltip: dict | None = None,
+    height: int = 580,
+    key: str | None = None,
+    on_select: str = "ignore",
+):
+    """Dark basemap + layers. Keeping the view constant across reruns lets the
+    map keep the visitor's pan/zoom when the data refreshes."""
+    deck = pdk.Deck(
+        map_provider="carto",
+        map_style=pdk.map_styles.CARTO_DARK,
+        initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0),
+        layers=[layer for layer in layers if layer is not None],
+        tooltip=tooltip or False,
+    )
+    kwargs = {"height": height}
+    if key is not None:
+        kwargs["key"] = key
+    if on_select != "ignore":
+        kwargs.update(on_select=on_select, selection_mode="single-object")
+    return st.pydeck_chart(deck, **kwargs)
+
+
+def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
+    """Build a deck.gl tooltip from (label, {field}) pairs."""
+    body = "".join(
+        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>" for label, value in rows
+    )
+    head = f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>" if title else ""
+    return {
+        "html": f"<div style='font-family:{FONT_STACK};font-size:13px;line-height:1.5'>{head}{body}</div>",
+        "style": {"backgroundColor": SURFACE, "color": INK, "border": f"1px solid {GRID}",
+                  "borderRadius": "8px", "padding": "8px 10px"},
+    }
+
+
+def hbar_chart(
+    df: pd.DataFrame,
+    *,
+    label: str,
+    value: str,
+    value_title: str,
+    tooltip: list[alt.Tooltip],
+    keep_order: bool = False,
+) -> None:
+    """Ranked horizontal bars in the one-series colour.
+
+    keep_order=True keeps the rows as given (e.g. a trailing "Other" row)."""
+    if df.empty:
+        st.caption("Nothing to chart yet.")
+        return
+    height = 28 * len(df) + 40
+    chart = (
+        alt.Chart(df)
+        .mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
+        .encode(
+            y=alt.Y(f"{label}:N", sort=df[label].tolist() if keep_order else "-x", title=None,
+                    axis=alt.Axis(labelColor=INK, labelLimit=240, ticks=False, domain=False,
+                                  labelPadding=8, labelFontSize=12)),
+            x=alt.X(f"{value}:Q", title=value_title,
+                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
+                                  gridColor=GRID, domainColor=AXIS, tickColor=AXIS,
+                                  tickMinStep=1, format="~s")),
+            tooltip=tooltip,
+        )
+        .properties(height=height)
+        .configure(background="transparent", font=FONT_STACK)
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, theme=None, width="stretch")
+
+
+def column_chart(
+    df: pd.DataFrame,
+    *,
+    x: str,
+    y: str,
+    x_title: str,
+    y_title: str,
+    tooltip: list[alt.Tooltip],
+    height: int = 220,
+) -> None:
+    """Vertical bars (e.g. departures per hour) in the one-series colour."""
+    chart = (
+        alt.Chart(df)
+        .mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
+        .encode(
+            x=alt.X(f"{x}:O", title=x_title,
+                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
+                                  labelAngle=0, domainColor=AXIS, tickColor=AXIS)),
+            y=alt.Y(f"{y}:Q", title=y_title,
+                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
+                                  gridColor=GRID, domain=False, ticks=False, tickMinStep=1, format="d")),
+            tooltip=tooltip,
+        )
+        .properties(height=height)
+        .configure(background="transparent", font=FONT_STACK)
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, theme=None, width="stretch")
+
+
+def footer() -> None:
+    st.markdown(
+        "<div class='footer'>"
+        "Live positions and schedules from the "
+        "<a href='https://open-bus-stride-api.hasadna.org.il/docs' target='_blank'>Open Bus Stride API</a> "
+        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna (The Public Knowledge Workshop)</a>. "
+        "Buses report their position about once a minute, so the map runs a minute or two behind the street. "
+        "Route lines connect stops in order; they are not the exact streets driven."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Backwards-compatible helper used by the scratch _maptest.py
+# ---------------------------------------------------------------------------
 
 def build_user_pin_layer(lat: float, lon: float, radius: int) -> pdk.Layer:
     return pdk.Layer(
@@ -384,165 +550,9 @@ def build_user_pin_layer(lat: float, lon: float, radius: int) -> pdk.Layer:
         data=[{"lat": lat, "lon": lon}],
         get_position="[lon, lat]",
         get_radius=radius,
-        get_fill_color=[255, 0, 0, 180],
-        stroked=True,
-        get_line_color=[255, 255, 255],
-        get_line_width=2,
+        get_fill_color=[235, 98, 99, 200],
     )
 
 
-def build_stops_layer(
-    geometries: list[RouteGeometry], dot_radius: int
-) -> pdk.Layer | None:
-    if not geometries:
-        return None
-    from data_processor import palette_color
-    rows: list[dict] = []
-    for i, g in enumerate(geometries):
-        color = list(palette_color(i))
-        for stop in g.stops:
-            rows.append({**stop, "color": color})
-    if not rows:
-        return None
-    return pdk.Layer(
-        "ScatterplotLayer",
-        data=rows,
-        get_position="coordinates",
-        get_color="color",
-        get_radius=dot_radius * 2,
-        pickable=True,
-    )
-
-
-SIRI_TOOLTIP = {
-    "html": (
-        "<div style='font-family: sans-serif; padding: 4px 8px;'>"
-        "<b>Line:</b> {route_short_name}<br/>"
-        "<b>Destination:</b> {route_long_name}<br/>"
-        "<b>Speed:</b> {velocity} km/h<br/>"
-        "<b>Bearing:</b> {bearing}°"
-        "</div>"
-    ),
-    "style": {"backgroundColor": "rgba(15, 23, 42, 0.92)", "color": "white"},
-}
-
-STOP_TOOLTIP = {
-    "html": (
-        "<div style='font-family: sans-serif; padding: 4px 8px;'>"
-        "<b>Stop:</b> {name}<br/>"
-        "<b>Code:</b> {code}<br/>"
-        "<b>Sequence:</b> {seq}"
-        "</div>"
-    ),
-    "style": {"backgroundColor": "rgba(15, 23, 42, 0.92)", "color": "white"},
-}
-
-
-def render_deck(
-    layers: list[pdk.Layer],
-    *,
-    center_lat: float,
-    center_lon: float,
-    zoom: int = 13,
-    pitch: int = 45,
-    tooltip: dict | None = None,
-) -> None:
-    """Render a pydeck chart. None layers are silently dropped."""
-    actual = [layer for layer in layers if layer is not None]
-    if not actual:
-        st.info("Nothing to draw yet.", icon="🗺️")
-        return
-    st.pydeck_chart(
-        pdk.Deck(
-            map_style=None,
-            initial_view_state=pdk.ViewState(
-                latitude=center_lat, longitude=center_lon,
-                zoom=zoom, pitch=pitch,
-            ),
-            layers=actual,
-            tooltip=tooltip or {},
-        ),
-        use_container_width=True,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Fleet table
-# ---------------------------------------------------------------------------
-
-FLEET_PRIORITY_COLS = (
-    "route_short_name", "agency_name", "velocity", "compass_direction",
-    "recorded_at_time", "route_long_name", "lon", "lat", "line_ref",
-    "operator_ref", "bearing", "distance_from_journey_start", "siri_ride_stop_id",
-)
-
-
-def render_fleet_table(df: pd.DataFrame) -> None:
-    """Live fleet table with native Streamlit column configs."""
-    if df.empty:
-        st.info("No vehicles to show.")
-        return
-    visible_cols = [c for c in FLEET_PRIORITY_COLS if c in df.columns]
-    remaining = sorted(c for c in df.columns if c not in visible_cols)
-    final = visible_cols + remaining
-
-    st.dataframe(
-        df[final],
-        column_config={
-            "route_short_name": st.column_config.TextColumn("Line", width="small"),
-            "agency_name": st.column_config.TextColumn("Operator", width="medium"),
-            "velocity": st.column_config.ProgressColumn(
-                "Speed (km/h)", format="%d", min_value=0, max_value=120
-            ),
-            "compass_direction": st.column_config.TextColumn("Heading", width="small"),
-            "recorded_at_time": st.column_config.DatetimeColumn("Last signal", format="HH:mm:ss"),
-            "route_long_name": st.column_config.TextColumn("Description", width="large"),
-            "lat": st.column_config.NumberColumn("Lat", format="%.5f"),
-            "lon": st.column_config.NumberColumn("Lon", format="%.5f"),
-        },
-        hide_index=True,
-        use_container_width=True,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Metric cards — wrapped so colors/icons stay consistent
-# ---------------------------------------------------------------------------
-
-def render_metric_row(metrics: list[tuple[str, str, str | None]]) -> None:
-    """Render N metrics in equal-width columns.
-
-    Each tuple is `(label, value, delta_or_None)`.
-    """
-    if not metrics:
-        return
-    cols = st.columns(len(metrics))
-    for col, (label, value, delta) in zip(cols, metrics):
-        with col:
-            st.metric(label, value, delta=delta)
-
-
-# ---------------------------------------------------------------------------
-# Live-traffic enrichment helper used by the live mode (kept here so the
-# Streamlit cache lives next to its cousins)
-# ---------------------------------------------------------------------------
-
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
-def get_enriched_siri(
-    lat: float, lon: float, radius_km: float, lookback_min: int
-) -> pd.DataFrame:
-    """Fetch + sanitize + enrich SIRI in one cached call.
-
-    Caching key includes location/radius/lookback so distinct queries
-    don't collide. Short TTL ensures freshness.
-    """
-    raw = fetch_live_siri(lat, lon, radius_km, lookback_min)
-    if raw.empty:
-        return raw
-    enriched = enrich_siri_with_routes(raw, get_master_routes())
-    return enriched
-
-
-def now_local_str(fmt: str = "%H:%M:%S") -> str:
-    """Wall-clock time in Asia/Jerusalem, formatted for display."""
-    return pd.Timestamp.now(tz="Asia/Jerusalem").strftime(fmt)
+def render_deck(layers, *, center_lat, center_lon, zoom=13, pitch=0, tooltip=None) -> None:
+    map_deck(layers, lat=center_lat, lon=center_lon, zoom=zoom, tooltip=tooltip)

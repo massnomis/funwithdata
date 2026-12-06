@@ -1,59 +1,56 @@
 """
-Stride Explorer — top-level entry point.
+Stride Explorer: Israel's buses, live.
 
-Responsibilities (intentionally small):
-    1. Configure the Streamlit page
-    2. Render the sidebar (delegated to ui_components)
-    3. Dispatch to the chosen mode module
+Entry point. Configures the page, then hands off to the pages in `modes/`:
+    * Live map           – every bus right now (default page)
+    * Lines              – look up a line: route, stops, timetable, live buses
+    * Busiest corridors  – where scheduled service is densest
 
-The mode modules own their own data fetching, layout, and state. Caching
-policy lives in `ui_components`. This file should stay short.
+Run with:  streamlit run app.py
+Set STRIDE_ADMIN=1 to also list the cache and raw-API developer tools.
 """
 from __future__ import annotations
+
+import os
 
 import streamlit as st
 
 from modes import api_explorer, data_manager, live_traffic, network_graph, route_explorer
-from ui_components import SidebarState, render_sidebar
-
-# ---------------------------------------------------------------------------
-# Page setup — must happen before any other Streamlit call.
-# ---------------------------------------------------------------------------
+from ui_components import footer, inject_css, start_reference_warmer
 
 st.set_page_config(
-    page_title="Stride Explorer",
+    page_title="Stride Explorer · Israel's buses, live",
     page_icon="🚌",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
     menu_items={
-        "About": "Open Bus Stride API explorer · Israeli public transit · "
-                 "Data by Hasadna.",
+        "About": "Live positions and schedules of Israeli buses, from the Open Bus "
+                 "Stride API by Hasadna (The Public Knowledge Workshop).",
     },
 )
 
+inject_css()
+start_reference_warmer()
 
-# ---------------------------------------------------------------------------
-# Mode dispatch
-# ---------------------------------------------------------------------------
+pages = [
+    st.Page(live_traffic.render, title="Live map", icon=":material/map:", url_path="live", default=True),
+    st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
+    st.Page(network_graph.render, title="Busiest corridors", icon=":material/hub:", url_path="corridors"),
+]
+if os.environ.get("STRIDE_ADMIN") == "1":
+    pages += [
+        st.Page(data_manager.render, title="Data cache", icon=":material/storage:", url_path="data"),
+        st.Page(api_explorer.render, title="API explorer", icon=":material/terminal:", url_path="api"),
+    ]
 
-# Mapping of sidebar labels to renderer callables. Adding a mode = adding a row.
-_MODE_DISPATCH = {
-    "📡 Live Traffic":   live_traffic.render,
-    "🗺️ Route Explorer": route_explorer.render,
-    "🌐 Network Graph":  network_graph.render,
-    "💾 Data Manager":   data_manager.render,
-    "🔍 API Explorer":   api_explorer.render,
-}
+st.logo(
+    "data:image/svg+xml;utf8,"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+    "<rect x='3' y='3' width='18' height='15' rx='4' fill='%23338ced'/>"
+    "<rect x='6' y='6' width='12' height='6' rx='1.5' fill='%23191919'/>"
+    "<circle cx='8' cy='20' r='2' fill='%23efefef'/><circle cx='16' cy='20' r='2' fill='%23efefef'/></svg>",
+    size="large",
+)
 
-
-def main() -> None:
-    state: SidebarState = render_sidebar()
-    renderer = _MODE_DISPATCH.get(state.mode)
-    if renderer is None:
-        st.error(f"Unknown mode: {state.mode}")
-        st.stop()
-    renderer(state)
-
-
-if __name__ == "__main__":
-    main()
+st.navigation(pages, position="top").run()
+footer()

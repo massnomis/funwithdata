@@ -1,18 +1,13 @@
 """
 Data transformation layer.
 
-Pure-ish functions for cleaning, enriching, and reshaping Stride API responses
-into analysis-ready pandas frames. No Streamlit imports — call sites do their
-own caching with `@st.cache_data`.
-
-Performance: vectorized pandas everywhere. The legacy implementation used
-`DataFrame.apply(..., axis=1)` for SIRI enrichment and time parsing; both are
-O(n) Python loops that dominated runtime on >5k-row payloads. We replace them
-with merges and `pd.to_datetime`.
+Pure functions that turn Stride API payloads into tidy pandas frames. No
+Streamlit imports: callers do their own caching.
 """
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Iterable, NamedTuple
 
@@ -20,10 +15,12 @@ import numpy as np
 import pandas as pd
 
 from config import (
-    BEARING_ICONS,
     ISRAEL_LAT_RANGE,
     ISRAEL_LON_RANGE,
-    ROUTE_PALETTE,
+    OPERATOR_NAMES_EN,
+    SPEED_BANDS,
+    VOLUME_RAMP,
+    hex_to_rgb,
 )
 
 
@@ -41,496 +38,333 @@ class BBox(NamedTuple):
         """Stride uses suffix operators for ranges on lat/lon."""
         return {
             "lat__greater_or_equal": self.min_lat,
-            "lat__lower_or_equal":   self.max_lat,
+            "lat__lower_or_equal": self.max_lat,
             "lon__greater_or_equal": self.min_lon,
-            "lon__lower_or_equal":   self.max_lon,
+            "lon__lower_or_equal": self.max_lon,
         }
+
+    def contains(self, lat: pd.Series, lon: pd.Series) -> pd.Series:
+        return lat.between(self.min_lat, self.max_lat) & lon.between(self.min_lon, self.max_lon)
 
 
 def haversine_bbox(lat: float, lon: float, radius_km: float) -> BBox:
     """Approximate lat/lon envelope around a point. Good enough for filtering."""
     lat_delta = radius_km / 111.0
-    # 111 km/deg longitude at the equator, scaled by cos(latitude).
     cos_lat = max(math.cos(math.radians(lat)), 1e-6)
     lon_delta = abs(radius_km / (111.0 * cos_lat))
-    return BBox(
-        min_lat=lat - lat_delta,
-        max_lat=lat + lat_delta,
-        min_lon=lon - lon_delta,
-        max_lon=lon + lon_delta,
+    return BBox(lat - lat_delta, lat + lat_delta, lon - lon_delta, lon + lon_delta)
+
+
+# ---------------------------------------------------------------------------
+# Operators and route names
+# ---------------------------------------------------------------------------
+
+def operator_label(ref: object, hebrew_name: object = None) -> str:
+    """English operator name when we know it, else the feed's Hebrew name."""
+    try:
+        ref_int = int(ref)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        ref_int = None
+    if ref_int in OPERATOR_NAMES_EN:
+        return OPERATOR_NAMES_EN[ref_int]
+    if isinstance(hebrew_name, str) and hebrew_name.strip():
+        return hebrew_name.strip()
+    return "Unknown operator"
+
+
+# route_long_name looks like
+#   "<origin stop>-<origin city><-><destination stop>-<destination city>-<direction><alternative>"
+# e.g. "ת. מרכזית ירושלים/הורדה-ירושלים<->ת. רכבת תל אביב - סבידור/הורדה-תל אביב יפו-3#"
+_DIRECTION_SUFFIX = re.compile(r"-\d+[#\w]*$")
+
+
+def _split_stop_city(text: str) -> tuple[str, str]:
+    text = text.strip()
+    if "-" not in text:
+        return text, ""
+    stop, city = text.rsplit("-", 1)
+    return stop.strip(), city.strip()
+
+
+def split_route_long_name(name: object) -> tuple[str, str, str, str]:
+    """→ (origin stop, origin city, destination stop, destination city)."""
+    if not isinstance(name, str) or "<->" not in name:
+        return (str(name or ""), "", "", "")
+    origin, dest = name.split("<->", 1)
+    dest = _DIRECTION_SUFFIX.sub("", dest.strip())
+    return (*_split_stop_city(origin), *_split_stop_city(dest))
+
+
+def _end_label(stop: str, city: str, other_city: str) -> str:
+    """Short name for one end of a route: the city for intercity lines, else the stop."""
+    if city and city != other_city:
+        return city
+    return stop or city
+
+
+def build_routes_table(routes: list[dict]) -> pd.DataFrame:
+    """Today's routes with parsed endpoints and an English operator name."""
+    df = pd.DataFrame(routes)
+    if df.empty:
+        return df
+    parts = pd.DataFrame(
+        df["route_long_name"].map(split_route_long_name).tolist(),
+        columns=["origin_stop", "origin_city", "dest_stop", "dest_city"],
+        index=df.index,
     )
-
-
-def palette_color(index: int) -> tuple[int, int, int]:
-    """Pick a distinct RGB color for the Nth route on a map."""
-    return ROUTE_PALETTE[index % len(ROUTE_PALETTE)]
-
-
-# ---------------------------------------------------------------------------
-# Bearings — vectorized
-# ---------------------------------------------------------------------------
-
-# Boundaries in degrees for 8-point compass. Order matches `_COMPASS_LABELS`.
-_BEARING_BINS = np.array([0, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5, 360.001])
-_COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW", "N"]
-_COMPASS_EMOJI = {
-    "N":  "⬆️ N", "NE": "↗️ NE", "E":  "➡️ E",  "SE": "↘️ SE",
-    "S":  "⬇️ S", "SW": "↙️ SW", "W":  "⬅️ W",  "NW": "↖️ NW",
-}
-
-
-def bearing_to_compass(bearings: pd.Series) -> pd.Series:
-    """Vectorized: bearing degrees → 'N'/'NE'/... Returns NaN for missing input."""
-    cleaned = pd.to_numeric(bearings, errors="coerce") % 360
-    cats = pd.cut(cleaned, bins=_BEARING_BINS, labels=_COMPASS_LABELS, ordered=False)
-    # pd.cut with duplicate labels yields a Categorical; convert to plain strings.
-    return cats.astype("object").where(cleaned.notna(), other=None)
-
-
-def bearing_to_emoji(bearings: pd.Series) -> pd.Series:
-    """Vectorized: bearing degrees → human-readable arrow+letter."""
-    compass = bearing_to_compass(bearings)
-    return compass.map(_COMPASS_EMOJI).fillna("❓")
-
-
-def bearing_to_icon_descriptor(bearings: pd.Series) -> pd.Series:
-    """
-    Build a deck.gl IconLayer descriptor for each row.
-
-    deck.gl wants `{"url", "width", "height", "anchorY"}`. We emit one dict per
-    bearing or None where the bearing is missing.
-    """
-    compass = bearing_to_compass(bearings)
-
-    def _descriptor(direction: str | None) -> dict | None:
-        if direction is None or direction not in BEARING_ICONS:
-            return None
-        return {
-            "url": BEARING_ICONS[direction],
-            "width": 28,
-            "height": 28,
-            "anchorY": 28,
-        }
-
-    return compass.map(_descriptor)
+    df = pd.concat([df, parts], axis=1)
+    df["to_label"] = [
+        _end_label(s, c, oc) for s, c, oc in zip(df.dest_stop, df.dest_city, df.origin_city)
+    ]
+    df["from_label"] = [
+        _end_label(s, c, dc) for s, c, dc in zip(df.origin_stop, df.origin_city, df.dest_city)
+    ]
+    df["operator"] = [operator_label(r, h) for r, h in zip(df["operator_ref"], df["agency_name"])]
+    df["line_ref"] = pd.to_numeric(df["line_ref"], errors="coerce").astype("Int64")
+    df["route_short_name"] = df["route_short_name"].astype(str)
+    return df
 
 
 # ---------------------------------------------------------------------------
-# SIRI (live vehicle locations)
+# Live vehicle positions (SIRI)
 # ---------------------------------------------------------------------------
 
 SIRI_NUMERIC_COLS = ("lat", "lon", "bearing", "velocity")
 
 
-def sanitize_siri(records: Iterable[dict] | pd.DataFrame) -> pd.DataFrame:
-    """Normalize raw SIRI records into a tidy DataFrame.
+def sanitize_siri(records: Iterable[dict] | pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Normalise raw SIRI records.
 
-    * Coerces numerics
-    * Drops rows missing lat/lon
-    * Drops rows outside the Israel envelope (garbage GPS pings)
-    * De-duplicates on (vehicle, timestamp), keeping the latest record
+    * numeric coercion, drops rows without coordinates or outside Israel
+    * drops rows timestamped in the future (the feed carries some 2037/2038 junk)
+    * adds a stable `vehicle` id and de-duplicates (vehicle, timestamp)
     """
-    df = records if isinstance(records, pd.DataFrame) else pd.DataFrame(records)
+    df = records.copy() if isinstance(records, pd.DataFrame) else pd.DataFrame(list(records))
     if df.empty:
         return df
 
     for col in SIRI_NUMERIC_COLS:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
-
     df = df.dropna(subset=["lat", "lon"])
-    lat_lo, lat_hi = ISRAEL_LAT_RANGE
-    lon_lo, lon_hi = ISRAEL_LON_RANGE
-    df = df[
-        df["lat"].between(lat_lo, lat_hi) &
-        df["lon"].between(lon_lo, lon_hi)
-    ]
+    df = df[df["lat"].between(*ISRAEL_LAT_RANGE) & df["lon"].between(*ISRAEL_LON_RANGE)]
 
-    if "recorded_at_time" in df.columns:
-        df["recorded_at_time"] = pd.to_datetime(df["recorded_at_time"], errors="coerce", utc=True)
+    df["recorded_at_time"] = pd.to_datetime(df["recorded_at_time"], errors="coerce", utc=True)
+    now = now if now is not None else pd.Timestamp.now(tz="UTC")
+    df = df[df["recorded_at_time"].notna() & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))]
 
-    dedupe_cols = [c for c in ("siri_ride__vehicle_ref", "recorded_at_time") if c in df.columns]
-    if dedupe_cols and "recorded_at_time" in df.columns:
-        df = df.sort_values("recorded_at_time").drop_duplicates(subset=dedupe_cols, keep="last")
-    elif dedupe_cols:
-        df = df.drop_duplicates(subset=dedupe_cols, keep="last")
+    vehicle = df.get("siri_ride__vehicle_ref")
+    ride = df.get("siri_ride__id")
+    if vehicle is None:
+        vehicle = pd.Series(pd.NA, index=df.index)
+    fallback = ("ride-" + ride.astype(str)) if ride is not None else pd.Series("?", index=df.index)
+    df["vehicle"] = vehicle.astype("string").fillna(fallback.astype("string"))
 
+    df = df.sort_values("recorded_at_time").drop_duplicates(["vehicle", "recorded_at_time"], keep="last")
     return df.reset_index(drop=True)
 
 
-def enrich_siri_with_routes(siri: pd.DataFrame, master_routes: pd.DataFrame) -> pd.DataFrame:
-    """Attach `route_short_name`, `route_long_name`, `agency_name`, `gtfs_route_id` to SIRI rows.
+def attach_route_info(siri: pd.DataFrame, routes: pd.DataFrame) -> pd.DataFrame:
+    """Add line number, operator and destination to each SIRI ping via line_ref."""
+    if siri.empty:
+        return siri
+    out = siri.copy()
+    out["line_ref"] = pd.to_numeric(out.get("siri_route__line_ref"), errors="coerce").astype("Int64")
 
-    Two merges replace a per-row Python lookup:
-        1. By `gtfs_ride__gtfs_route_id` → exact route match (preferred)
-        2. By `line_ref` → fallback when the SIRI feed lacks the gtfs FK
-
-    The fallback uses the most-recent route variant per `line_ref`.
-    """
-    if siri.empty or master_routes.empty:
-        return siri.assign(
-            route_short_name="Unknown",
-            route_long_name="Unknown",
-            agency_name="Unknown",
-            gtfs_route_id=pd.NA,
+    wanted = ["id", "route_short_name", "operator", "to_label", "from_label",
+              "route_long_name", "route_mkt", "route_direction"]
+    if not routes.empty and "line_ref" in routes.columns:
+        lookup = (
+            routes.dropna(subset=["line_ref"])
+            .drop_duplicates("line_ref", keep="last")
+            .set_index("line_ref")[[c for c in wanted if c in routes.columns]]
+            .rename(columns={"id": "gtfs_route_id"})
         )
+        out = out.merge(lookup, left_on="line_ref", right_index=True, how="left")
 
-    cols = ["id", "line_ref", "route_short_name", "route_long_name", "agency_name"]
-    available = [c for c in cols if c in master_routes.columns]
-    routes = master_routes[available].copy()
-    if "line_ref" in routes.columns:
-        routes["line_ref"] = routes["line_ref"].astype(str)
+    for col in ("gtfs_route_id", "route_short_name", "operator", "to_label", "from_label",
+                "route_long_name", "route_mkt", "route_direction"):
+        if col not in out.columns:
+            out[col] = pd.NA
 
-    # Pick only the lookup columns the master frame actually carries.
-    lookup_targets = [c for c in ("route_short_name", "route_long_name", "agency_name")
-                      if c in routes.columns]
-
-    # --- Pass 1: exact gtfs_route_id match ---
-    if "gtfs_ride__gtfs_route_id" in siri.columns and "id" in routes.columns and lookup_targets:
-        primary = routes.rename(columns={"id": "gtfs_route_id"}).drop_duplicates("gtfs_route_id")
-        merged = siri.merge(
-            primary[["gtfs_route_id", *lookup_targets]],
-            left_on="gtfs_ride__gtfs_route_id",
-            right_on="gtfs_route_id",
-            how="left",
-            suffixes=("", "_p1"),
-        )
-    else:
-        merged = siri.copy()
-        if "gtfs_route_id" not in merged.columns:
-            merged["gtfs_route_id"] = pd.NA
-        for col in ("route_short_name", "route_long_name", "agency_name"):
-            if col not in merged.columns:
-                merged[col] = pd.NA
-
-    # --- Pass 2: line_ref fallback for rows that didn't match ---
-    if "line_ref" in routes.columns and lookup_targets and "id" in routes.columns:
-        rename_map = {"id": "gtfs_route_id_fb"} | {c: f"{c}_fb" for c in lookup_targets}
-        fallback = (
-            routes.sort_values("id", ascending=False)
-                  .drop_duplicates("line_ref")
-                  .rename(columns=rename_map)
-        )
-
-        # Coalesce siri_route__line_ref → line_ref (mirrors the legacy `or` logic).
-        siri_ref = merged["siri_route__line_ref"] if "siri_route__line_ref" in merged.columns else None
-        gtfs_ref = merged["line_ref"] if "line_ref" in merged.columns else None
-        if siri_ref is not None and gtfs_ref is not None:
-            siri_line_ref = siri_ref.astype("string").fillna(gtfs_ref.astype("string"))
-        elif siri_ref is not None:
-            siri_line_ref = siri_ref.astype("string")
-        elif gtfs_ref is not None:
-            siri_line_ref = gtfs_ref.astype("string")
-        else:
-            siri_line_ref = pd.Series([pd.NA] * len(merged), index=merged.index, dtype="string")
-        merged["_line_ref_key"] = siri_line_ref
-
-        fb_cols = ["line_ref", "gtfs_route_id_fb", *[f"{c}_fb" for c in lookup_targets]]
-        fb_cols = [c for c in fb_cols if c in fallback.columns]
-        merged = merged.merge(
-            fallback[fb_cols],
-            left_on="_line_ref_key",
-            right_on="line_ref",
-            how="left",
-            suffixes=("", "_fb_drop"),
-        )
-
-        for col in ("route_short_name", "route_long_name", "agency_name", "gtfs_route_id"):
-            fb_col = f"{col}_fb"
-            if fb_col in merged.columns and col in merged.columns:
-                merged[col] = merged[col].fillna(merged[fb_col])
-
-        drop_cols = [c for c in merged.columns if c.endswith(("_fb", "_fb_drop"))]
-        merged = merged.drop(columns=drop_cols + ["_line_ref_key"], errors="ignore")
-        # Avoid duplicate line_ref columns if both sides had one.
-        if "line_ref_x" in merged.columns and "line_ref_y" in merged.columns:
-            merged["line_ref"] = merged["line_ref_x"].fillna(merged["line_ref_y"])
-            merged = merged.drop(columns=["line_ref_x", "line_ref_y"], errors="ignore")
-
-    for col in ("route_short_name", "route_long_name", "agency_name"):
-        if col in merged.columns:
-            merged[col] = merged[col].fillna("Unknown")
-
-    return merged
-
-
-def downcast_for_display(df: pd.DataFrame) -> pd.DataFrame:
-    """Shrink memory footprint before passing into st.dataframe."""
-    if df.empty:
-        return df
-    out = df.copy()
-    for col in out.select_dtypes(include=["int64"]).columns:
-        out[col] = pd.to_numeric(out[col], downcast="integer")
-    for col in out.select_dtypes(include=["float64"]).columns:
-        out[col] = pd.to_numeric(out[col], downcast="float")
-    for col in out.select_dtypes(include=["object"]).columns:
-        # Categorical only when the column has meaningful repetition.
-        # Skip columns with unhashable values (e.g. dicts, lists).
-        try:
-            nunique = out[col].nunique(dropna=True)
-        except TypeError:
-            continue
-        if nunique and nunique / max(len(out), 1) < 0.5:
-            out[col] = out[col].astype("category")
+    op_ref = out.get("siri_route__operator_ref")
+    missing_op = out["operator"].isna()
+    if op_ref is not None and missing_op.any():
+        out.loc[missing_op, "operator"] = op_ref[missing_op].map(operator_label)
+    out["route_short_name"] = out["route_short_name"].fillna("?").astype(str)
+    out["to_label"] = out["to_label"].fillna("")
+    out["operator"] = out["operator"].fillna("Unknown operator")
     return out
 
 
-# ---------------------------------------------------------------------------
-# Routes (reference data)
-# ---------------------------------------------------------------------------
-
-def build_master_routes(routes: list[dict], agencies: list[dict]) -> pd.DataFrame:
-    """Routes lookup table with `agency_name` guaranteed present.
-
-    The `gtfs_routes/list` payload already carries `agency_name`. We only fall
-    back to the `gtfs_agencies/list` lookup for rows where it's missing.
-    """
-    if not routes:
-        return pd.DataFrame()
-
-    df = pd.DataFrame(routes)
-
-    # Ensure agency_name exists; fill gaps from the agencies table if available.
-    if "agency_name" not in df.columns:
-        df["agency_name"] = pd.NA
-
-    needs_fill = df["agency_name"].isna()
-    if needs_fill.any() and agencies:
-        agency_df = pd.DataFrame(agencies)
-        if {"operator_ref", "agency_name"}.issubset(agency_df.columns):
-            # Keep the most recent record per operator (sort by date if present).
-            sort_col = "date" if "date" in agency_df.columns else "operator_ref"
-            lookup = (
-                agency_df[["operator_ref", "agency_name", *( [sort_col] if sort_col != "operator_ref" else [] )]]
-                .dropna(subset=["operator_ref", "agency_name"])
-                .sort_values(sort_col)
-                .drop_duplicates(subset="operator_ref", keep="last")
-                .set_index("operator_ref")["agency_name"]
-            )
-            if "operator_ref" in df.columns:
-                fill = df["operator_ref"].map(lookup)
-                df["agency_name"] = df["agency_name"].fillna(fill)
-
-    df["agency_name"] = df["agency_name"].fillna("Unknown")
-    return df
+def latest_per_vehicle(pings: pd.DataFrame) -> pd.DataFrame:
+    """One row per vehicle: its most recent ping."""
+    if pings.empty:
+        return pings
+    return (
+        pings.sort_values("recorded_at_time")
+        .drop_duplicates("vehicle", keep="last")
+        .reset_index(drop=True)
+    )
 
 
-def filter_routes(
-    routes: pd.DataFrame,
-    *,
-    line_query: str | None = None,
-    agency: str | None = None,
-) -> pd.DataFrame:
-    """Filter the master routes table by either line number/text OR operator."""
-    if routes.empty:
-        return routes
+def speed_band_index(velocity: pd.Series) -> np.ndarray:
+    """km/h → index into SPEED_BANDS."""
+    v = pd.to_numeric(velocity, errors="coerce").fillna(0).clip(lower=0).to_numpy()
+    uppers = [b.upper_kmh for b in SPEED_BANDS[:-1]]
+    return np.searchsorted(uppers, v, side="right")
 
-    out = routes
-    if line_query:
-        q = line_query.strip().lower()
-        short = routes["route_short_name"].astype(str).str.lower()
-        long_ = routes["route_long_name"].astype(str).str.lower()
-        out = routes[short.eq(q) | long_.str.contains(q, na=False)]
-    elif agency:
-        out = routes[routes["agency_name"].eq(agency)]
-    else:
-        return routes.iloc[0:0]
-    return out.copy()
+
+def speed_band_labels() -> list[str]:
+    labels = []
+    lower = 0
+    for band in SPEED_BANDS:
+        if math.isinf(band.upper_kmh):
+            labels.append(f"{band.label} ({lower:g}+ km/h)")
+        elif lower == 0:
+            labels.append(f"{band.label} (under {band.upper_kmh:g} km/h)")
+        else:
+            labels.append(f"{band.label} ({lower:g}–{band.upper_kmh:g} km/h)")
+        lower = band.upper_kmh
+    return labels
+
+
+def build_trails(pings: pd.DataFrame, start: pd.Timestamp) -> list[dict]:
+    """Per-vehicle paths with timestamps (seconds since `start`) for a TripsLayer."""
+    if pings.empty:
+        return []
+    df = pings.sort_values("recorded_at_time")
+    seconds = (df["recorded_at_time"] - start).dt.total_seconds().round().astype(int)
+    df = df.assign(_t=seconds)
+    trails: list[dict] = []
+    for vehicle, g in df.groupby("vehicle", sort=False):
+        if len(g) < 2:
+            continue
+        trails.append({
+            "vehicle": str(vehicle),
+            "line_ref": None if pd.isna(g["line_ref"].iloc[-1]) else int(g["line_ref"].iloc[-1]),
+            "path": g[["lon", "lat"]].to_numpy().round(6).tolist(),
+            "timestamps": g["_t"].tolist(),
+        })
+    return trails
+
+
+def humanize_age(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return f"{seconds} s ago"
+    minutes = seconds // 60
+    return f"{minutes} min ago"
 
 
 # ---------------------------------------------------------------------------
-# Timetables / ride geometry
+# Route shapes (stops in order for one ride)
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class RouteGeometry:
-    """Geometric representation of one ride for a route."""
     ride_id: int
-    path: list[list[float]]                # [[lon, lat], ...] in stop order
-    stops: list[dict]                       # one dict per stop with name/code/seq/coords
+    path: list[list[float]]  # [[lon, lat], ...] in stop order
+    stops: list[dict]        # one dict per stop
 
     @property
     def is_drawable(self) -> bool:
         return len(self.path) >= 2
 
 
-def build_route_geometry(
-    ride_id: int,
-    ride_stops: list[dict],
-) -> RouteGeometry | None:
-    """Build path + stops from `gtfs_ride_stops/list` output for one ride."""
+def build_route_geometry(ride_id: int, ride_stops: list[dict]) -> RouteGeometry | None:
+    """Path + stop list from `gtfs_ride_stops/list` output for one ride."""
     if not ride_stops:
         return None
     df = pd.DataFrame(ride_stops)
-    df = df[df.get("gtfs_ride_id", ride_id) == ride_id]
-    lat = pd.to_numeric(df.get("gtfs_stop__lat"), errors="coerce")
-    lon = pd.to_numeric(df.get("gtfs_stop__lon"), errors="coerce")
-    valid = lat.notna() & lon.notna()
-    df = df[valid].copy()
-    df["gtfs_stop__lat"] = lat[valid]
-    df["gtfs_stop__lon"] = lon[valid]
-
+    df["lat"] = pd.to_numeric(df.get("gtfs_stop__lat"), errors="coerce")
+    df["lon"] = pd.to_numeric(df.get("gtfs_stop__lon"), errors="coerce")
+    df = df.dropna(subset=["lat", "lon"]).sort_values("stop_sequence")
     if df.empty:
         return None
 
-    df = df.sort_values("stop_sequence")
+    arrival = pd.to_datetime(df.get("arrival_time"), errors="coerce", utc=True)
+    start = arrival.min()
+    minutes = ((arrival - start).dt.total_seconds() / 60).round()
+
     stops = [
         {
-            "name": row.get("gtfs_stop__name", "Unknown"),
-            "code": row.get("gtfs_stop__code"),
-            "seq": int(row.get("stop_sequence", 0) or 0),
-            "time": row.get("arrival_time") or "N/A",
-            "coordinates": [float(row["gtfs_stop__lon"]), float(row["gtfs_stop__lat"])],
+            "seq": int(seq),
+            "name": str(name or "Unnamed stop"),
+            "city": str(city or ""),
+            "code": str(code or ""),
+            "minutes": None if pd.isna(m) else int(m),
+            "coordinates": [round(float(lon), 6), round(float(lat), 6)],
         }
-        for _, row in df.iterrows()
+        for seq, name, city, code, m, lon, lat in zip(
+            df["stop_sequence"], df.get("gtfs_stop__name"), df.get("gtfs_stop__city"),
+            df.get("gtfs_stop__code"), minutes, df["lon"], df["lat"],
+        )
     ]
-    path = [s["coordinates"] for s in stops]
-    return RouteGeometry(ride_id=ride_id, path=path, stops=stops)
+    return RouteGeometry(ride_id=ride_id, path=[s["coordinates"] for s in stops], stops=stops)
 
 
 # ---------------------------------------------------------------------------
-# GTFS network (for network analysis mode)
+# Corridors: how many scheduled buses run between neighbouring stops
 # ---------------------------------------------------------------------------
 
-class GTFSFrames(NamedTuple):
-    """Cleaned and aligned GTFS-shaped frames ready for graph construction."""
-    stops: pd.DataFrame
-    routes: pd.DataFrame
-    trips: pd.DataFrame
-    stop_times: pd.DataFrame
+def corridor_segments(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
+    """Undirected stop-to-stop segments with scheduled buses per hour."""
+    cols = ["gtfs_ride_id", "stop_sequence", "gtfs_stop_id", "lat", "lon", "name"]
+    if ride_stops.empty or not set(cols).issubset(ride_stops.columns):
+        return pd.DataFrame(columns=["a", "b", "path", "trips", "per_hour", "from_name", "to_name"])
+    df = ride_stops[cols].sort_values(["gtfs_ride_id", "stop_sequence"])
+    nxt = df.groupby("gtfs_ride_id").shift(-1)
+    seg = df.assign(
+        n_seq=nxt["stop_sequence"], n_stop=nxt["gtfs_stop_id"],
+        n_lat=nxt["lat"], n_lon=nxt["lon"], n_name=nxt["name"],
+    ).dropna(subset=["n_stop"])
+    seg = seg[(seg["n_seq"] - seg["stop_sequence"]) == 1]
+    if seg.empty:
+        return pd.DataFrame(columns=["a", "b", "path", "trips", "per_hour", "from_name", "to_name"])
 
-
-def _parse_iso_time_to_seconds(series: pd.Series) -> pd.Series:
-    """Vectorized: '2026-01-13T08:00:00+02:00' or '08:00:00' → seconds since midnight."""
-    parsed = pd.to_datetime(series, errors="coerce", utc=True)
-    if parsed.notna().any():
-        local = parsed.dt.tz_convert("Asia/Jerusalem")
-        seconds = local.dt.hour * 3600 + local.dt.minute * 60 + local.dt.second
-        return seconds.astype("Float64")
-
-    # Fallback path: plain HH:MM:SS strings without date.
-    s = series.astype("string").str.split(":", n=2, expand=True)
-    if s.shape[1] < 3:
-        return pd.Series([pd.NA] * len(series), index=series.index, dtype="Float64")
-    h = pd.to_numeric(s[0], errors="coerce")
-    m = pd.to_numeric(s[1], errors="coerce")
-    sec = pd.to_numeric(s[2], errors="coerce")
-    return (h * 3600 + m * 60 + sec).astype("Float64")
-
-
-def _seconds_to_hhmmss(series: pd.Series) -> pd.Series:
-    """Vectorized: seconds → 'HH:MM:SS'. NaN → '00:00:00'."""
-    s = series.fillna(0).astype("int64")
-    h = (s // 3600).astype(str).str.zfill(2)
-    m = ((s % 3600) // 60).astype(str).str.zfill(2)
-    sec = (s % 60).astype(str).str.zfill(2)
-    return h + ":" + m + ":" + sec
-
-
-def clean_gtfs_frames(
-    stops_raw: list[dict],
-    routes_raw: list[dict],
-    rides_raw: list[dict],
-    stop_times_raw: list[dict],
-    bbox: BBox | None = None,
-) -> GTFSFrames | None:
-    """Normalize raw Stride GTFS payloads to standard column names.
-
-    Returns None if any frame is empty after filtering — there's no graph to build.
-    """
-    stops = pd.DataFrame(stops_raw)
-    routes = pd.DataFrame(routes_raw)
-    rides = pd.DataFrame(rides_raw)
-    stop_times = pd.DataFrame(stop_times_raw)
-
-    if stops.empty or routes.empty or rides.empty or stop_times.empty:
-        return None
-
-    # --- Rename to GTFS-standard columns ---
-    stops = stops.rename(columns={
-        "id": "stop_id", "lat": "stop_lat", "lon": "stop_lon",
-        "name": "stop_name", "code": "stop_code", "city": "stop_city",
-    })
-    routes = routes.rename(columns={
-        "id": "route_id", "operator_ref": "agency_id",
-    })
-    rides = rides.rename(columns={
-        "id": "trip_id", "gtfs_route_id": "route_id",
-        "start_time": "trip_start_time", "end_time": "trip_end_time",
-    })
-    stop_times = stop_times.rename(columns={
-        "id": "stop_time_id", "gtfs_ride_id": "trip_id", "gtfs_stop_id": "stop_id",
-        "arrival_time": "arrival_time_raw", "departure_time": "departure_time_raw",
-    })
-
-    for col, df in [("stop_id", stops), ("route_id", routes),
-                    ("trip_id", rides), ("route_id", rides),
-                    ("trip_id", stop_times), ("stop_id", stop_times)]:
-        if col in df.columns:
-            df[col] = df[col].astype("string")
-
-    # --- Geographic filter ---
-    if bbox is not None and "stop_lat" in stops.columns:
-        stops = stops[
-            stops["stop_lat"].between(bbox.min_lat, bbox.max_lat) &
-            stops["stop_lon"].between(bbox.min_lon, bbox.max_lon)
-        ].copy()
-
-    # --- Vectorized time parsing ---
-    stop_times["arrival_time_sec"] = _parse_iso_time_to_seconds(stop_times["arrival_time_raw"])
-    stop_times["departure_time_sec"] = _parse_iso_time_to_seconds(stop_times["departure_time_raw"])
-    stop_times["departure_time_sec"] = (
-        stop_times["departure_time_sec"].fillna(stop_times["arrival_time_sec"])
+    seg = seg.assign(
+        a=np.minimum(seg["gtfs_stop_id"], seg["n_stop"]).astype(int),
+        b=np.maximum(seg["gtfs_stop_id"], seg["n_stop"]).astype(int),
     )
-    stop_times = stop_times.dropna(subset=["arrival_time_sec"]).copy()
-    stop_times["arrival_time"] = _seconds_to_hhmmss(stop_times["arrival_time_sec"])
-    stop_times["departure_time"] = _seconds_to_hhmmss(stop_times["departure_time_sec"])
-
-    if "stop_sequence" in stop_times.columns:
-        stop_times["stop_sequence"] = pd.to_numeric(
-            stop_times["stop_sequence"], errors="coerce"
-        ).fillna(0).astype(int)
-    else:
-        stop_times = stop_times.sort_values(["trip_id", "arrival_time_sec"])
-        stop_times["stop_sequence"] = stop_times.groupby("trip_id").cumcount() + 1
-
-    # --- Prune orphans ---
-    stop_times = stop_times[
-        stop_times["stop_id"].isin(stops["stop_id"]) &
-        stop_times["trip_id"].isin(rides["trip_id"])
+    grouped = (
+        seg.groupby(["a", "b"])
+        .agg(trips=("gtfs_ride_id", "nunique"),
+             lat1=("lat", "first"), lon1=("lon", "first"),
+             lat2=("n_lat", "first"), lon2=("n_lon", "first"),
+             from_name=("name", "first"), to_name=("n_name", "first"))
+        .reset_index()
+    )
+    grouped["per_hour"] = (grouped["trips"] / max(hours, 1e-9)).round(1)
+    grouped["path"] = [
+        [[round(a, 6), round(b, 6)], [round(c, 6), round(d, 6)]]
+        for a, b, c, d in zip(grouped.lon1, grouped.lat1, grouped.lon2, grouped.lat2)
     ]
-    valid_trips = stop_times["trip_id"].unique()
-    valid_stops = stop_times["stop_id"].unique()
-    trips = rides[rides["trip_id"].isin(valid_trips)].copy()
-    routes_pruned = routes[routes["route_id"].isin(trips["route_id"])].copy()
-    stops_pruned = stops[stops["stop_id"].isin(valid_stops)].copy()
+    return grouped.sort_values("trips", ascending=False).reset_index(drop=True)
 
-    if stops_pruned.empty or routes_pruned.empty or trips.empty or stop_times.empty:
-        return None
 
-    return GTFSFrames(
-        stops=stops_pruned,
-        routes=routes_pruned,
-        trips=trips,
-        stop_times=stop_times.reset_index(drop=True),
+def busiest_stops(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
+    if ride_stops.empty:
+        return pd.DataFrame(columns=["gtfs_stop_id", "name", "city", "trips", "per_hour"])
+    out = (
+        ride_stops.groupby("gtfs_stop_id")
+        .agg(name=("name", "first"), city=("city", "first"), trips=("gtfs_ride_id", "nunique"),
+             lat=("lat", "first"), lon=("lon", "first"))
+        .reset_index()
+        .sort_values("trips", ascending=False)
     )
+    out["per_hour"] = (out["trips"] / max(hours, 1e-9)).round(1)
+    return out.reset_index(drop=True)
 
 
-def gtfs_to_edge_weights(stop_times: pd.DataFrame) -> pd.DataFrame:
-    """Build (from_stop, to_stop, weight) edges across all trips.
-
-    Weight = number of trips traversing that consecutive-stop pair.
-    Vectorized: groupby + shift, no Python loop.
-    """
-    if stop_times.empty:
-        return pd.DataFrame(columns=["from_stop", "to_stop", "weight"])
-
-    df = stop_times.sort_values(["trip_id", "stop_sequence"]).copy()
-    df["to_stop"] = df.groupby("trip_id")["stop_id"].shift(-1)
-    edges = df.dropna(subset=["to_stop"])[["stop_id", "to_stop"]]
-    edges.columns = ["from_stop", "to_stop"]
-    return (
-        edges.groupby(["from_stop", "to_stop"], as_index=False)
-             .size()
-             .rename(columns={"size": "weight"})
-    )
+def volume_colors(values: pd.Series) -> list[list[int]]:
+    """Map values onto the sequential ramp (dim = few buses, bright = many)."""
+    if values.empty:
+        return []
+    v = values.astype(float)
+    lo, hi = v.min(), v.max()
+    span = hi - lo if hi > lo else 1.0
+    # Square-root scale: a few trunk corridors would otherwise wash everything else out.
+    t = np.sqrt((v - lo) / span)
+    idx = np.clip((t * (len(VOLUME_RAMP) - 1)).round().astype(int), 0, len(VOLUME_RAMP) - 1)
+    return [hex_to_rgb(VOLUME_RAMP[i], 235) for i in idx]

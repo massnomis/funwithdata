@@ -1,7 +1,7 @@
 """
 Raw API Explorer — pick an endpoint, edit JSON params, run, inspect the response.
 
-A no-frills debug tool. Useful when adding new modes: try queries here first.
+A no-frills debug tool (admin only: listed when the server runs with STRIDE_ADMIN=1).
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from api_client import StrideAPIError, StrideValidationError
-from ui_components import SidebarState, get_client, report_api_error
+from ui_components import get_client, page_intro, report_api_error
 
 
 _ENDPOINTS = (
@@ -25,9 +25,8 @@ _ENDPOINTS = (
 )
 
 
-def render(_: SidebarState) -> None:
-    st.subheader("🔍 API Explorer")
-    st.caption("Send raw requests to the Stride API. Output is shown as JSON and as a table.")
+def render() -> None:
+    page_intro("API explorer", "Send raw requests to the Stride API. Output is shown as JSON and as a table.")
 
     col_ep, col_params = st.columns([1, 2])
     endpoint = col_ep.selectbox("Endpoint", _ENDPOINTS, key="ax_endpoint")
@@ -74,7 +73,7 @@ def _render_response(data) -> None:
                 if len(data) > 5:
                     st.caption(f"Showing first 5 of {len(data):,} records.")
             with tab_table:
-                st.dataframe(pd.DataFrame(data), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(data), width="stretch", hide_index=True)
         else:
             st.info("Empty response.")
     else:
