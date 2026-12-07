@@ -5,9 +5,10 @@ Checks run on the live vehicle feed (siri_vehicle_locations), the same data the
 live map uses:
     * Delayed        – a ride first seen well after its scheduled start
     * Terminal wait  – a vehicle that stays at the same stop visit for too long
+    * Off-route      – a bus well away from its line's official GTFS shape,
+                       on more than one recent ping (one noisy fix is ignored)
 
-Missed trips and off-route buses are not checked yet: the live feed cannot be
-matched to the timetable, and it has no route shape to measure against.
+Missed trips are not checked yet: the live feed cannot be matched to the timetable.
 """
 
 from __future__ import annotations
@@ -25,7 +26,13 @@ from ui_components import (
     report_api_error,
     section,
     stat_tiles,
+    street_shapes,
 )
+
+OFF_ROUTE_M = 150.0  # GPS noise and map differences are well under this (99% of pings are within 50 m)
+OFF_ROUTE_CRITICAL_M = 400.0
+OFF_ROUTE_MIN_PINGS = 2  # off the route on at least this many recent pings
+OFF_ROUTE_RECENT_MIN = 10  # "recent" window for the off-route check
 
 DELAY_WARNING_SEC = 300  # first seen more than 5 min after scheduled start
 DELAY_CRITICAL_SEC = 900  # ... and more than 15 min
@@ -74,8 +81,9 @@ def render() -> None:
         )
         c_go.form_submit_button("Scan", type="primary", width="stretch")
 
+    shapes = street_shapes()
     try:
-        anomalies = _detect_anomalies(place_name, lookback_min)
+        anomalies = _detect_anomalies(place_name, lookback_min, shapes)
     except StrideAPIError as e:
         report_api_error(e, where="the live data")
         return
@@ -83,7 +91,7 @@ def render() -> None:
         return  # the warning was already shown
 
     if not anomalies:
-        st.info("No delayed buses or long terminal waits detected in this area.", icon="✅")
+        st.info("No delayed, off-route or long-waiting buses detected in this area.", icon="✅")
         return
 
     by_type: dict[str, int] = {}
@@ -101,11 +109,11 @@ def render() -> None:
         ]
     )
 
-    delayed, _missed, _offroute, waiting = st.tabs(
+    delayed, _missed, offroute, waiting = st.tabs(
         [
             f"⏱️ Delayed ({by_type.get('delayed', 0)})",
             "❌ Missed (not checked)",
-            "🛣️ Off-route (not checked)",
+            f"🛣️ Off-route ({by_type.get('off_route', 0)})",
             f"🛑 Waiting ({by_type.get('terminal_wait', 0)})",
         ]
     )
@@ -123,11 +131,22 @@ def render() -> None:
             icon="ℹ️",
         )
 
-    with _offroute:
-        st.info(
-            "Off-route buses are not checked yet: the live feed has no route shape to compare with.",
-            icon="ℹ️",
-        )
+    with offroute:
+        if shapes is None:
+            st.info(
+                "Route shapes are still being built, so off-route checks start after the first build.",
+                icon="ℹ️",
+            )
+        else:
+            off_route = [a for a in anomalies if a.type_name == "off_route"]
+            if off_route:
+                st.caption(
+                    f"Buses at least {OFF_ROUTE_M:.0f} m from their line's official route on "
+                    f"{OFF_ROUTE_MIN_PINGS} or more recent pings. A detour or a road closure can trigger this too."
+                )
+                _show_anomalies_table("Off-route buses", off_route)
+            else:
+                st.info("No buses off their route.", icon="✅")
 
     with waiting:
         waiting_anomalies = [a for a in anomalies if a.type_name == "terminal_wait"]
@@ -137,7 +156,7 @@ def render() -> None:
             st.info("No buses waiting excessively.", icon="✅")
 
 
-def _detect_anomalies(place_name: str, lookback_min: int) -> list[AnomalyType] | None:
+def _detect_anomalies(place_name: str, lookback_min: int, shapes) -> list[AnomalyType] | None:
     """Run every check on the live pings. Returns None if the data could not be analysed."""
     live, _ = fetch_live_pings(place_name, lookback_min)
     if live.empty:
@@ -145,10 +164,83 @@ def _detect_anomalies(place_name: str, lookback_min: int) -> list[AnomalyType] |
 
     window_start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=lookback_min)
     try:
-        return _detect_delayed_buses(live, window_start) + _detect_terminal_waiting(live)
+        return (
+            _detect_delayed_buses(live, window_start)
+            + _detect_terminal_waiting(live)
+            + _detect_off_route(live, shapes)
+        )
     except (KeyError, TypeError, ValueError) as e:
         st.warning(f"Could not analyze data: {e}")
         return None
+
+
+def _detect_off_route(live: pd.DataFrame, shapes) -> list[AnomalyType]:
+    """Buses away from their line's official GTFS shape on several recent pings.
+
+    The live ping's siri_route__line_ref is the GTFS route_id, so the shape for
+    that route is the reference. One far-off fix is GPS noise; a bus that stays
+    off the line for more than one ping is reported.
+    """
+    anomalies: list[AnomalyType] = []
+    if shapes is None:
+        return anomalies
+    vehicle_col = "vehicle" if "vehicle" in live.columns else "siri_ride__vehicle_ref"
+    needed = {"siri_route__line_ref", "lat", "lon", "recorded_at_time", vehicle_col}
+    if not needed.issubset(live.columns):
+        return anomalies
+
+    def off_metres(frame: pd.DataFrame) -> pd.Series:
+        return pd.Series(
+            [
+                shapes.distance_km(line, lat, lon) * 1000
+                for line, lat, lon in zip(frame["siri_route__line_ref"], frame["lat"], frame["lon"], strict=True)
+            ],
+            index=frame.index,
+            dtype="float64",
+        )
+
+    recent_from = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=OFF_ROUTE_RECENT_MIN)
+    recent = live.dropna(subset=["siri_route__line_ref", "lat", "lon", vehicle_col])
+    recent = recent[recent["recorded_at_time"] >= recent_from]
+    recent = recent[recent["siri_route__line_ref"].map(shapes.has).astype(bool)].copy()
+    if recent.empty:
+        return anomalies
+    recent["off_m"] = off_metres(recent)
+    recent = recent[recent["off_m"].notna()]
+
+    for vehicle, group in recent.sort_values("recorded_at_time").groupby(vehicle_col):
+        last = group.iloc[-1]
+        if last["off_m"] <= OFF_ROUTE_M:
+            continue  # back on the line: not off route now
+        off = group[group["off_m"] > OFF_ROUTE_M]
+        if len(off) < OFF_ROUTE_MIN_PINGS:
+            continue  # a single noisy fix
+        left_at = off["recorded_at_time"].min()
+        # Only a bus that was on its line and then left it. A bus that never matched
+        # its shape (a route-variant mismatch) is not a deviation, so it is skipped.
+        earlier = live[
+            (live[vehicle_col] == vehicle)
+            & (live["recorded_at_time"] < left_at)
+            & (live["siri_route__line_ref"] == last["siri_route__line_ref"])
+        ].dropna(subset=["lat", "lon"])
+        if earlier.empty or not (off_metres(earlier) <= OFF_ROUTE_M).any():
+            continue
+        minutes = (last["recorded_at_time"] - left_at).total_seconds() / 60
+        anomalies.append(
+            AnomalyType(
+                type_name="off_route",
+                severity="critical" if last["off_m"] > OFF_ROUTE_CRITICAL_M else "warning",
+                description=f"{last['off_m']:.0f} m from its route, off it for {minutes:.0f} min",
+                location=None,
+                bus_id=_text(vehicle),
+                line_ref=_whole(last["siri_route__line_ref"]),
+                lat=float(last["lat"]),
+                lon=float(last["lon"]),
+                timestamp=last["recorded_at_time"].astimezone(ISRAEL_TIMEZONE),
+                details={"off_m": float(last["off_m"]), "pings_off": int(len(off))},
+            )
+        )
+    return anomalies
 
 
 def _text(value) -> str | None:
