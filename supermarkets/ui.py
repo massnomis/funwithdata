@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import math
+import re
 
 import altair as alt
 import numpy as np
@@ -121,6 +122,31 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
          font-size: .85rem; font-weight: 600; border: 1px solid {GRID}; background: {SURFACE}; color: {INK}; }}
 .chip .d {{ width: 9px; height: 9px; border-radius: 50%; }}
 
+/* Notes and cards */
+.note {{ background: {SURFACE}; border: 1px solid {GRID}; border-radius: 10px; padding: .6rem .9rem;
+         margin: .2rem 0 .8rem 0; color: {INK_2}; line-height: 1.5; }}
+.note b {{ color: {INK}; }}
+.card-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .7rem;
+              margin: .4rem 0 1rem 0; }}
+.card {{ background: {SURFACE}; border: 1px solid {GRID}; border-radius: 14px; padding: .75rem .9rem;
+         display: flex; flex-direction: column; gap: .2rem; min-width: 0; }}
+.card .top {{ display: flex; justify-content: space-between; align-items: center; gap: .5rem; }}
+.card .emo {{ font-size: 1.45rem; line-height: 1; }}
+.card .badge {{ font-weight: 700; border-radius: 999px; padding: .08rem .55rem; font-size: .82rem;
+                white-space: nowrap; }}
+.card .badge.low {{ background: rgba(51,140,237,.17); color: #9dc8f7; }}
+.card .badge.high {{ background: rgba(235,98,99,.17); color: #f4a3a3; }}
+.card .badge.flat {{ background: #262626; color: {INK_2}; }}
+.card .name {{ color: {INK}; font-weight: 600; font-size: .93rem; line-height: 1.3; min-height: 2.6em;
+               overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }}
+.card .name.he {{ direction: rtl; text-align: right; }}
+.card .price {{ font-size: 1.55rem; font-weight: 650; color: {INK}; line-height: 1.15; }}
+.card .price small {{ font-size: .8rem; color: {INK_2}; font-weight: 500; }}
+.card .was {{ color: {INK_2}; font-size: .83rem; }}
+.card .was s {{ color: {INK_2}; }}
+.card .where {{ color: {INK_2}; font-size: .8rem; line-height: 1.4; }}
+.card .where b {{ color: {INK}; font-weight: 600; }}
+
 /* Phones */
 @media (max-width: 640px) {{
   .block-container {{ padding-top: 3.2rem; }}
@@ -185,6 +211,12 @@ def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...], mid: s
     )
 
 
+def cards(html_cards: list[str]) -> None:
+    """A responsive grid of .card blocks (built by the caller)."""
+    if html_cards:
+        st.markdown(f"<div class='card-grid'>{''.join(html_cards)}</div>", unsafe_allow_html=True)
+
+
 def chip(label: str, color: str) -> str:
     return f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>"
 
@@ -215,7 +247,10 @@ def footer() -> None:
         f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
         f"<a href='{API_DOCS}' target='_blank'>API</a>). "
         "Shelf prices are list prices; club and coupon discounts are shown separately under Deals. "
-        "Store locations are placed at their town's centre, so maps show towns, not street addresses."
+        "Stores are placed in their town or council, so maps show areas, not street addresses. "
+        "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
+        "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
+        "approximate."
         "</div>",
         unsafe_allow_html=True,
     )
@@ -278,6 +313,25 @@ def blue_rgb() -> list[int]:
     return [int(SERIES_1[i:i + 2], 16) for i in (1, 3, 5)]
 
 
+# On the dark basemap "more" reads as brighter: one blue hue running from a
+# muted navy (few) to pale blue (many), so large rural councils with a
+# store or two stay quiet.
+SEQ_DARK_TO_LIGHT: tuple[str, ...] = ("#1b2f4d", "#1f4f8f", "#2f7ad6", "#6aabf1", "#cce3fd")
+
+
+def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
+    """One-hue sequential fill for a magnitude (log scale by default, since
+    store counts run from 1 to a few hundred)."""
+    if value is None or not math.isfinite(value) or vmax <= 0:
+        return [90, 90, 90]
+    t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
+    t = max(0.0, min(1.0, t))
+    ramp = SEQ_DARK_TO_LIGHT
+    pos = t * (len(ramp) - 1)
+    i = min(int(pos), len(ramp) - 2)
+    return _mix(ramp[i], ramp[i + 1], pos - i)
+
+
 # ===========================================================================
 #  Maps
 # ===========================================================================
@@ -294,30 +348,34 @@ def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
     }
 
 
-def bubble_layer(df: pd.DataFrame, *, size_col: str, color_col: str | None = None,
-                 scale: float = 1500, pickable: bool = True) -> pdk.Layer:
-    """Town bubbles: area proportional to `size_col`, 1.5px surface ring."""
-    data = df.dropna(subset=["lat", "lon"]).copy()
-    data["_r"] = np.sqrt(data[size_col].clip(lower=1)) * scale
-    if color_col is None:
-        data["_c"] = [blue_rgb() + [175]] * len(data)
-    else:
-        data["_c"] = data[color_col].map(lambda c: list(c) + [215])
-    return pdk.Layer(
-        "ScatterplotLayer",
-        data=data,
-        get_position="[lon, lat]",
-        get_radius="_r",
-        get_fill_color="_c",
-        stroked=True,
-        get_line_color=[25, 25, 25, 255],
-        line_width_min_pixels=1.5,
-        radius_min_pixels=3,
-        radius_max_pixels=46,
-        pickable=pickable,
-        auto_highlight=True,
-        highlight_color=[239, 239, 239, 90],
+def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) -> list[pdk.Layer]:
+    """Municipal areas shaded by `values["_fill"]` (an RGB list per area_id),
+    over a faint outline of every other area so the country stays legible.
+    Tooltip placeholders ({column}) are read from `values`."""
+    import data as D  # local: ui stays importable without the data layer
+
+    parts = D.area_parts()
+    if parts.empty:
+        return []
+    fields = set(re.findall(r"{(\w+)}", tooltip.get("html", "")))
+    keep = ["area_id", "_fill"] + [c for c in values.columns if c in fields]
+    shaded = parts.merge(values[keep].drop_duplicates("area_id"), on="area_id")
+    for c in fields & set(shaded.columns):
+        shaded[c] = shaded[c].map(lambda v: "" if v is None or (isinstance(v, float) and not math.isfinite(v))
+                                  else v)
+    shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
+    shaded = shaded.drop(columns="_fill")
+    outline = pdk.Layer(
+        "PolygonLayer", data=parts[["polygon"]], get_polygon="polygon",
+        filled=True, get_fill_color=[255, 255, 255, 6],
+        stroked=True, get_line_color=[110, 110, 110, 120], line_width_min_pixels=0.6, pickable=False,
     )
+    layer = pdk.Layer(
+        "PolygonLayer", data=shaded, get_polygon="polygon", get_fill_color="_c",
+        stroked=True, get_line_color=[14, 14, 14, 235], line_width_min_pixels=0.8,
+        pickable=True, auto_highlight=True, highlight_color=[255, 255, 255, 70],
+    )
+    return [outline, layer]
 
 
 def map_deck(layers: list[pdk.Layer], *, tooltip: dict | None = None, height: int = 600,
@@ -337,19 +395,25 @@ def map_deck(layers: list[pdk.Layer], *, tooltip: dict | None = None, height: in
 
 
 def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
-    """Centre and zoom that fit the points in a map of about height x width
-    pixels (falls back to all of Israel)."""
-    pts = df.dropna(subset=["lat", "lon"])
-    if pts.empty:
-        return dict(ISRAEL_VIEW)
-    lat0, lat1 = pts["lat"].min(), pts["lat"].max()
-    lon0, lon1 = pts["lon"].min(), pts["lon"].max()
+    """Centre and zoom that fit the areas' bounds (or the points) in a map of
+    about height x width pixels (falls back to all of Israel)."""
+    if {"lat0", "lat1", "lon0", "lon1"} <= set(df.columns):
+        b = df.dropna(subset=["lat0", "lat1", "lon0", "lon1"])
+        if b.empty:
+            return dict(ISRAEL_VIEW)
+        lat0, lat1, lon0, lon1 = b["lat0"].min(), b["lat1"].max(), b["lon0"].min(), b["lon1"].max()
+    else:
+        pts = df.dropna(subset=["lat", "lon"])
+        if pts.empty:
+            return dict(ISRAEL_VIEW)
+        lat0, lat1 = pts["lat"].min(), pts["lat"].max()
+        lon0, lon1 = pts["lon"].min(), pts["lon"].max()
     lat_span = max(lat1 - lat0, 0.03) * 1.2 * 1.25   # Mercator stretch at ~32°N, plus margin
     lon_span = max(lon1 - lon0, 0.03) * 1.25
     # Web-mercator: 256 * 2^zoom pixels per 360 degrees of longitude.
     zoom_h = math.log2(height / lat_span * 360 / 256)
     zoom_w = math.log2(width / lon_span * 360 / 256)
-    zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.5))
+    zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.0))
     return dict(lat=(lat0 + lat1) / 2, lon=(lon0 + lon1) / 2, zoom=zoom)
 
 
@@ -397,13 +461,15 @@ def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
 
 def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mid: str = "median",
                 high: str = "max", tooltip: list, x_title: str = "Shelf price (₪)",
-                reference: float | None = None, reference_label: str = "typical") -> None:
+                reference: float | None = None, reference_label: str = "typical",
+                color: str | None = None, color_domain: list | None = None, color_range: list | None = None,
+                mid_suffix: str = "") -> None:
     """Per row: a hairline from cheapest to dearest store, a dot at the median,
     the median's price as a label. Optional dashed reference line."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
-    df = df.assign(_mid_label=df[mid].map(ils))
+    df = df.assign(_mid_label=df[mid].map(lambda v: ils(v) + mid_suffix))
     order = df[label].tolist()
     lo = float(df[low].min())
     hi = float(df[high].max())
@@ -416,7 +482,13 @@ def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mi
         x=alt.X(f"{low}:Q", scale=x_scale, title=x_title, axis=_axis_x(format=",.2f")), x2=f"{high}:Q")
     ends = base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{low}:Q") + \
         base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{high}:Q")
-    dot = base.mark_circle(color=SERIES_1, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(x=f"{mid}:Q")
+    if color:
+        dot = base.mark_circle(size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
+            x=f"{mid}:Q", color=alt.Color(f"{color}:N", scale=alt.Scale(domain=color_domain, range=color_range),
+                                          legend=None))
+    else:
+        dot = base.mark_circle(color=SERIES_1, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
+            x=f"{mid}:Q")
     text = base.mark_text(align="left", dx=8, color=INK_2, fontSize=11).encode(
         x=f"{high}:Q", text="_mid_label:N")
     layers = [rule, ends, dot, text]

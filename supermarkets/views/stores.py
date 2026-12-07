@@ -105,13 +105,15 @@ def render() -> None:
 
     left, right = st.columns([3, 2], gap="large")
     with left:
-        towns_df = D.city_summary(df)
+        towns_df = D.area_summary(df)
         view = ui.fit_view(towns_df) if (town != ALL or picked or text) else ui.ISRAEL_VIEW
-        ui.map_deck(
-            [ui.bubble_layer(towns_df, size_col="stores", scale=1300)],
-            tooltip=ui.tooltip_html([("Stores", "{stores}"), ("", "{brand_list}")], title="{city}"),
-            height=520, key=f"sf_map_{town}_{'-'.join(picked)}", **view,
-        )
+        vmax = float(towns_df["stores"].max()) if not towns_df.empty else 1.0
+        towns_df["_fill"] = towns_df["stores"].map(lambda v: ui.seq_rgb(v, vmax))
+        tip = ui.tooltip_html([("Stores", "{stores}"), ("Chains", "{brand_list}"), ("Includes", "{places}")],
+                              title="{area}")
+        ui.map_deck(ui.choropleth(towns_df, tooltip=tip), tooltip=tip,
+                    height=520, key=f"sf_map_{town}_{'-'.join(picked)}", **view)
+        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
     with right:
         by_banner = df.groupby("banner")["store_id"].count().sort_values(ascending=False).reset_index(
             name="stores").head(14)

@@ -5,11 +5,38 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import catalog as C
 import data as D
 import nav
+import produce as P
 import ui
 from config import PROJECT_SITE, STAPLES
 from osm_client import OSMError
+from views import deals as deals_view
+from views import season as season_view
+
+
+def _teasers() -> None:
+    """In season now and today's biggest bargains, side by side."""
+    summ = P.summary()
+    bargains = deals_view._bargains(35.0) if not C.products().empty else None
+    if summ.empty and (bargains is None or bargains.empty):
+        return
+    left, right = st.columns(2, gap="large")
+    with left:
+        if not summ.empty:
+            month = D.now_il().strftime("%B")
+            ui.section(f"In season this {month}", "Fruit and veg in their usual harvest, cheapest per kilo first.")
+            seasonal = summ[summ["in_season"] & ~summ["year_round"] & (summ["basis"] == "kg")]
+            pick = (seasonal if len(seasonal) >= 4 else summ[summ["basis"] == "kg"]).sort_values("typical").head(4)
+            ui.cards([season_view._card(r) for _, r in pick.iterrows()])
+            st.page_link(nav.page("season"), label="Every fruit & vegetable, per kilo", icon=":material/nutrition:")
+    with right:
+        if bargains is not None and not bargains.empty:
+            ui.section("Today's biggest bargains", "Single stores selling a product at least 35% under its "
+                       "typical price.")
+            ui.cards([deals_view._card(r) for _, r in bargains.drop_duplicates("name").head(4).iterrows()])
+            st.page_link(nav.page("deals"), label="All deals, by aisle", icon=":material/local_offer:")
 
 
 def _staple_tiles(pi: D.PriceIndex) -> None:
@@ -86,6 +113,7 @@ def render() -> None:
             staples = D.staples_prices(block=True)
     pi = D.price_index(staples)
     _staple_tiles(pi)
+    _teasers()
 
     # --- index teaser ------------------------------------------------------
     if not pi.index.empty:
@@ -130,24 +158,31 @@ def render() -> None:
                                alt.Tooltip("stores:Q", title="Stores")])
 
     # --- where ---------------------------------------------------------------
-    ui.section("Where the stores are", "Each bubble is a town; its area is the number of stores there. "
-               "Hover for the groups present. Right: the towns with the most competing groups.")
-    towns_df = D.city_summary(real_stores)
+    ui.section("Where the stores are", "Each town, local council and regional council shaded by its stores. "
+               "Hover an area for the chains there. Right: the places with the most competing groups.")
+    areas = D.area_summary(real_stores)
+    shade = st.segmented_control("Shade by", ["Stores", "Competing groups"], default="Stores",
+                                 key="ov_shade", label_visibility="collapsed")
+    col = "brands" if shade == "Competing groups" else "stores"
+    vmax = float(areas[col].max()) if not areas.empty else 1.0
+    areas["_fill"] = areas[col].map(lambda v: ui.seq_rgb(v, vmax, log=col == "stores"))
+    ui.ramp_legend("Stores in the area" if col == "stores" else "Retail groups with a store there",
+                   "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT, mid="unshaded = no store publishes prices")
     left, right = st.columns([3, 2], gap="large")
     with left:
         ui.map_deck(
-            [ui.bubble_layer(towns_df, size_col="stores", scale=1300)],
-            tooltip=ui.tooltip_html([("Stores", "{stores}"), ("Groups", "{brands}"), ("", "{brand_list}")],
-                                    title="{city}"),
-            height=640,
+            ui.choropleth(areas, tooltip=(tip := ui.tooltip_html(
+                [("Stores", "{stores}"), ("Groups", "{brands}"), ("Chains", "{brand_list}"),
+                 ("Includes", "{places}")], title="{area}"))),
+            tooltip=tip, height=640, key=f"ov_map_{col}",
         )
     with right:
-        comp = towns_df.sort_values(["brands", "stores"], ascending=False).head(18)
-        ui.hbar_chart(comp, label="city", value="brands", value_title="Retail groups with a store there",
+        comp = areas.sort_values(["brands", "stores"], ascending=False).head(18)
+        ui.hbar_chart(comp, label="area", value="brands", value_title="Retail groups with a store there",
                       keep_order=True, axis_fmt="d",
-                      tooltip=[alt.Tooltip("city:N", title="Town"), alt.Tooltip("brands:Q", title="Groups"),
+                      tooltip=[alt.Tooltip("area:N", title="Area"), alt.Tooltip("brands:Q", title="Groups"),
                                alt.Tooltip("stores:Q", title="Stores"), alt.Tooltip("brand_list:N", title="Biggest")])
-    unplaced = int((real_stores["lat"].isna()).sum())
+    unplaced = int((real_stores["area_id"].isna()).sum())
     if unplaced:
         st.caption(f"{unplaced} stores have no town in their chain's file (or one we couldn't place) "
                    "and are left off the map.")

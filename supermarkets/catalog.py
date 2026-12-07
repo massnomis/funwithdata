@@ -1,0 +1,313 @@
+"""
+The aisle catalogue and the deals scan.
+
+A background job searches a list of everyday words per aisle ("חלב",
+"שוקולד", "אבקת כביסה", ...), keeps the most widely sold products for each,
+prices every one at every store, and checks the big chains' promotions on the
+most popular. From that it finds:
+
+* store prices far below the product's national typical price,
+* banners whose usual price is well under everyone else's,
+* promotions whose per-item price beats the shelf price by a lot.
+
+It also gives the basket page a browsable list of products per aisle.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+import data as D
+from categories import CATEGORY_ORDER, categorize
+from config import CACHE_DIR
+from osm_client import OSMClient, OSMError, OSMNotFound
+
+log = logging.getLogger(__name__)
+
+PRODUCTS_FILE = os.path.join(CACHE_DIR, "catalog_products.parquet")
+STORE_DEALS_FILE = os.path.join(CACHE_DIR, "catalog_store_deals.parquet")
+BANNERS_FILE = os.path.join(CACHE_DIR, "catalog_banners.parquet")
+PROMOS_FILE = os.path.join(CACHE_DIR, "catalog_promos.parquet")
+REFRESH_H = 12
+JOB_PARALLEL = 4
+PER_TERM = 6                 # most widely sold products kept per search word
+MIN_FEEDS = 6                # ...listed by at least this many chain feeds
+PROMO_PRODUCTS = 60          # products whose promotions are checked
+PROMO_CHAINS = 6             # biggest chains checked per product
+STORE_DEAL_MIN_OFF = 20.0    # % under typical kept as a store-level deal
+
+TERMS: dict[str, tuple[str, ...]] = {
+    "dairy": ("חלב", "גבינה", "קוטג'", "יוגורט", "שמנת", "חמאה", "ביצים", "מעדן", "גבינה צהובה", "לבנה"),
+    "bakery": ("לחם", "פיתות", "חלה", "לחמניות", "טורטיה"),
+    "meat": ("חזה עוף", "שניצל", "נקניקיות", "סלמון", "בשר טחון", "פסטרמה", "כרעיים"),
+    "pantry": ("אורז", "פסטה", "שמן", "סוכר", "קמח", "רוטב", "טחינה", "חומוס", "קטשופ", "קורנפלקס", "ממרח",
+               "טונה", "פתיתים", "שימורי", "דבש", "תבלין", "מרק"),
+    "snacks": ("שוקולד", "במבה", "ביסלי", "עוגיות", "חטיף", "וופל", "בייגלה", "תפוצ'יפס", "קרקר"),
+    "drinks": ("מים מינרליים", "קולה", "מיץ", "סודה", "משקה", "נביעות"),
+    "coffee": ("קפה", "תה", "נס קפה", "קפסולות"),
+    "alcohol": ("יין", "בירה", "וודקה", "ערק"),
+    "frozen": ("גלידה", "פיצה", "ירקות קפואים", "בצק", "שלגון"),
+    "baby": ("חיתולים", "מטרנה", "מגבונים", "סימילאק"),
+    "cleaning": ("אבקת כביסה", "נוזל כלים", "נייר טואלט", "מגבות נייר", "שקיות אשפה", "אקונומיקה",
+                 "טבליות למדיח", "מרכך כביסה"),
+    "personal": ("שמפו", "משחת שיניים", "דאודורנט", "סבון", "תחבושות", "מרכך שיער"),
+}
+
+
+@dataclass
+class Status:
+    state: str = "idle"
+    step: str = ""
+    done: int = 0
+    total: int = 0
+    error: str = ""
+
+    @property
+    def progress(self) -> float:
+        return self.done / self.total if self.total else 0.0
+
+
+STATUS = Status()
+_LOCK = threading.Lock()
+_cache: dict[str, tuple[float, pd.DataFrame]] = {}
+
+
+def _age_h(path: str) -> float | None:
+    try:
+        return (time.time() - os.path.getmtime(path)) / 3600
+    except OSError:
+        return None
+
+
+def _retry(fn, tries: int = 3):
+    for attempt in range(tries):
+        try:
+            return fn()
+        except OSMNotFound:
+            return None
+        except OSMError:
+            if attempt == tries - 1:
+                return None
+            time.sleep(2 + attempt * 4)
+
+
+# ===========================================================================
+#  Build
+# ===========================================================================
+
+def _candidates(client: OSMClient) -> pd.DataFrame:
+    tasks = [(cat, term) for cat, terms in TERMS.items() for term in terms]
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "searching", "Finding popular products", 0, len(tasks)
+
+    def one(task):
+        cat, term = task
+        items = []
+        for off in (0, 100, 200):
+            res = _retry(lambda: client.search(term, limit=100, offset=off))
+            if not res:
+                break
+            items += res.get("items") or []
+            if not res.get("has_more"):
+                break
+        STATUS.done += 1
+        rows = [it for it in items if int(it.get("productBarcode") or 0) >= 10_000_000]
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows)
+        g = (df.groupby("productBarcode")
+             .agg(names=("productName", list), feeds=("productName", "size")).reset_index())
+        g["name"] = g["names"].map(D._best_name)
+        g["category"] = g["name"].map(categorize)
+        g = g[(g["feeds"] >= MIN_FEEDS) & (g["category"] == cat)]
+        # Names that start with the word ("חלב 3%") before ones that merely
+        # contain it ("שוקולד חלב"), then the most widely listed.
+        g["starts"] = g["name"].str.strip().str.startswith(term)
+        g = g.sort_values(["starts", "feeds"], ascending=False).head(PER_TERM)
+        g["term"] = term
+        return g.rename(columns={"productBarcode": "barcode"})[["barcode", "name", "category", "feeds", "term"]]
+
+    with ThreadPoolExecutor(JOB_PARALLEL) as ex:
+        parts = list(ex.map(one, tasks))
+    out = pd.concat([p for p in parts if not p.empty], ignore_index=True)
+    return out.sort_values("feeds", ascending=False).drop_duplicates("barcode", ignore_index=True)
+
+
+def build() -> None:
+    client = OSMClient(max_parallel=JOB_PARALLEL)
+    cands = _candidates(client)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "pricing", "Pricing them at every store", 0, len(cands)
+    priced: dict[int, D.ProductPrices] = {}
+    lock = threading.Lock()
+
+    def price_one(bc: int):
+        raw = _retry(lambda: client.cross_chain(int(bc)))
+        pp = D.prices_from_raw(int(bc), raw) if raw else None
+        with lock:
+            if pp is not None and not pp.empty and len(pp.stores) >= 30:
+                priced[int(bc)] = pp
+            STATUS.done += 1
+
+    with ThreadPoolExecutor(JOB_PARALLEL) as ex:
+        list(ex.map(price_one, cands["barcode"].astype(int)))
+
+    meta = cands.set_index("barcode")
+    products, store_deals, banners = [], [], []
+    for bc, pp in priced.items():
+        s = pp.stores
+        cheapest = s.iloc[0]
+        products.append({
+            "barcode": bc, "name": meta.at[bc, "name"] or pp.name, "category": meta.at[bc, "category"],
+            "term": meta.at[bc, "term"], "stores": int(s["store_id"].nunique()),
+            "banners": int(s["banner"].nunique()), "typical": pp.typical, "min": float(s["price"].min()),
+            "max": float(s["price"].max()), "p10": float(s["price"].quantile(0.1)),
+            "cheapest_banner": cheapest["banner"], "cheapest_store": cheapest["store_name"],
+            "cheapest_city": cheapest["city"],
+        })
+        cut = s[s["price"] <= pp.typical * (1 - STORE_DEAL_MIN_OFF / 100)]
+        for r in cut.itertuples():
+            store_deals.append({"barcode": bc, "store_id": r.store_id, "chain_id": r.chain_id, "price": r.price,
+                                "typical": pp.typical, "last_changed": r.last_changed})
+        for r in pp.chains.itertuples():
+            banners.append({"barcode": bc, "banner": r.banner, "brand": r.brand, "stores": r.stores,
+                            "median": r.median, "min": r.min, "typical": pp.typical,
+                            "vs_typical": r.vs_typical})
+
+    prod_df = pd.DataFrame(products)
+    top = prod_df.sort_values("stores", ascending=False).head(PROMO_PRODUCTS)["barcode"].tolist()
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "promotions", "Checking chains' promotions", 0, len(top)
+
+    def promo_fetch(barcode: int, chain_id: str) -> list[dict]:
+        res = _retry(lambda: client.promotions(barcode, chain_id=chain_id))
+        return (res or {}).get("promotions") or []
+
+    promo_rows = []
+    for bc in top:
+        try:
+            pr = D.product_promotions(priced[bc], max_chains=PROMO_CHAINS, fetch=promo_fetch, workers=JOB_PARALLEL)
+        except Exception:  # one bad product shouldn't sink the scan
+            log.exception("promotions for %s", bc)
+            pr = pd.DataFrame()
+        if not pr.empty:
+            pr = pr[pr["item_deal"]].copy()
+            pr["barcode"] = bc
+            pr["typical"] = priced[bc].typical
+            promo_rows.append(pr)
+        STATUS.done += 1
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    _write(prod_df, PRODUCTS_FILE)
+    _write(pd.DataFrame(store_deals), STORE_DEALS_FILE)
+    _write(pd.DataFrame(banners), BANNERS_FILE)
+    promos = pd.concat(promo_rows, ignore_index=True) if promo_rows else pd.DataFrame()
+    if not promos.empty:
+        promos["ends"] = pd.to_datetime(promos["ends"], utc=True, errors="coerce")
+    _write(promos, PROMOS_FILE)
+    _cache.clear()
+    log.info("catalog: %d products, %d store deals, %d promotions", len(prod_df), len(store_deals), len(promos))
+
+
+def _write(df: pd.DataFrame, path: str) -> None:
+    tmp = path + ".tmp"
+    df.to_parquet(tmp, index=False)
+    os.replace(tmp, path)
+
+
+def refresh(force: bool = False) -> None:
+    if not _LOCK.acquire(blocking=False):
+        return
+    try:
+        age = _age_h(PRODUCTS_FILE)
+        if force or age is None or age > REFRESH_H:
+            build()
+        STATUS.state, STATUS.error = "idle", ""
+    except Exception as exc:
+        log.exception("catalog refresh failed")
+        STATUS.state, STATUS.error = "error", str(exc)
+    finally:
+        _LOCK.release()
+
+
+def is_building() -> bool:
+    return _LOCK.locked()
+
+
+def built_age() -> float | None:
+    return _age_h(PRODUCTS_FILE)
+
+
+# ===========================================================================
+#  Reading
+# ===========================================================================
+
+def _read(path: str) -> pd.DataFrame:
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return pd.DataFrame()
+    hit = _cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    df = pd.read_parquet(path)
+    _cache[path] = (mtime, df)
+    return df
+
+
+def products() -> pd.DataFrame:
+    df = _read(PRODUCTS_FILE)
+    if df.empty:
+        return df
+    df = df.copy()
+    df["order"] = df["category"].map(CATEGORY_ORDER)
+    return df.sort_values(["order", "stores"], ascending=[True, False], ignore_index=True)
+
+
+def store_deals() -> pd.DataFrame:
+    """Store prices well under the product's national typical price."""
+    deals = _read(STORE_DEALS_FILE)
+    prods = _read(PRODUCTS_FILE)
+    if deals.empty or prods.empty:
+        return pd.DataFrame()
+    st = D.stores_df()[["store_id", "store_name", "address", "city", "area_id", "brand", "banner"]]
+    df = deals.merge(st, on="store_id", how="left").merge(
+        prods[["barcode", "name", "category", "stores"]], on="barcode", how="left")
+    ch = D.chains_df().set_index("chain_id")
+    df["banner"] = df["banner"].fillna(df["chain_id"].map(ch["banner"]))
+    df["brand"] = df["brand"].fillna(df["chain_id"].map(ch["brand"]))
+    df["off"] = (1 - df["price"] / df["typical"]) * 100
+    df["save"] = df["typical"] - df["price"]
+    return df.sort_values("off", ascending=False, ignore_index=True)
+
+
+def banner_deals(min_off: float = 10.0) -> pd.DataFrame:
+    """Banners whose usual price for a product is well under the national
+    typical price."""
+    b = _read(BANNERS_FILE)
+    prods = _read(PRODUCTS_FILE)
+    if b.empty or prods.empty:
+        return pd.DataFrame()
+    b = b.merge(prods[["barcode", "name", "category"]], on="barcode", how="left")
+    b = b[(b["vs_typical"] <= -min_off) & (b["stores"] >= 3)].copy()
+    b["off"] = -b["vs_typical"]
+    return b.sort_values("off", ascending=False, ignore_index=True)
+
+
+def promo_deals() -> pd.DataFrame:
+    p = _read(PROMOS_FILE)
+    prods = _read(PRODUCTS_FILE)
+    if p.empty or prods.empty:
+        return pd.DataFrame()
+    p = p.merge(prods[["barcode", "name", "category"]], on="barcode", how="left")
+    p = p[p["ends"].isna() | (p["ends"] >= pd.Timestamp.now(tz="UTC"))].copy()
+    p["off_typical"] = (1 - p["per_unit"] / p["typical"]) * 100
+    return p.sort_values("saving_pct", ascending=False, ignore_index=True)
+
+
+__all__ = ["STATUS", "refresh", "products", "store_deals", "banner_deals", "promo_deals", "is_building",
+           "built_age", "np"]

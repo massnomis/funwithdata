@@ -9,6 +9,7 @@ import streamlit as st
 import data as D
 import nav
 import ui
+from categories import CATEGORY_EMOJI, categorize, category_name
 from config import SEARCH_SUGGESTIONS, STAPLE_EMOJI, STAPLE_LABELS, STAPLES
 from osm_client import OSMError
 
@@ -49,14 +50,22 @@ def _search_block() -> int | None:
     if D.is_barcode(query) and len(results) == 1:
         return int(results.iloc[0]["barcode"])
 
-    shown = results.head(40)
+    results = results.assign(cat=results["name"].map(categorize))
+    cats = [c for c in dict.fromkeys(results["cat"]) if c]
+    if len(cats) > 1:
+        only = st.pills("Aisle", cats, selection_mode="multi", key=f"pc_cats_{query}", format_func=category_name,
+                        label_visibility="collapsed")
+        if only:
+            results = results[results["cat"].isin(only)]
+    shown = results.head(40).assign(aisle=lambda d: d["cat"].map(category_name))
     st.caption(f"{len(results)} products match; the most widely listed first. Pick one to compare prices.")
     event = st.dataframe(
-        shown[["name", "manufacturer", "feeds", "barcode"]],
+        shown[["name", "aisle", "manufacturer", "feeds", "barcode"]],
         hide_index=True, on_select="rerun", selection_mode="single-row",
         key=f"pc_results_{query}", height=min(36 * len(shown) + 40, 330),
         column_config={
             "name": st.column_config.TextColumn("Product", width="large"),
+            "aisle": st.column_config.TextColumn("Aisle", width="small"),
             "manufacturer": st.column_config.TextColumn("Maker", width="medium"),
             "feeds": st.column_config.ProgressColumn(
                 "Listed by", help="How many chain feeds list this barcode in the search results",
@@ -111,8 +120,10 @@ def _render_product(barcode: int) -> None:
         meta.append(ui.rtl(maker))
     if barcode in STAPLE_LABELS:
         meta.append(ui.esc(STAPLE_LABELS[barcode]))
+    cat = categorize(pp.name)
+    meta.append(category_name(cat))
     meta.append(f"{n_stores:,} stores · {n_banners} banners")
-    ui.product_card(pp.name, " · ".join(meta), STAPLE_EMOJI.get(barcode, "🛒"))
+    ui.product_card(pp.name, " · ".join(meta), STAPLE_EMOJI.get(barcode, CATEGORY_EMOJI.get(cat, "🛒")))
 
     # --- where -------------------------------------------------------------
     town_counts = (pp.stores[pp.stores["city_key"] != ""].groupby(["city_key", "city"])["store_id"].nunique()
@@ -183,33 +194,33 @@ def _by_banner(pp: D.ProductPrices, local: pd.DataFrame, typical: float) -> None
 
 
 def _by_town(pp: D.ProductPrices) -> None:
-    towns = D.city_prices(pp)
+    towns = D.area_prices(pp)
     if towns.empty:
         st.caption("No town information for these stores.")
         return
     limit = min(30.0, max(5.0, float(towns["vs_typical"].abs().quantile(0.9))))
-    towns["_rgb"] = towns["vs_typical"].map(lambda v: ui.diverging_rgb(v, limit))
+    towns["_fill"] = towns["vs_typical"].map(lambda v: ui.diverging_rgb(v, limit))
     towns["_median"] = towns["median"].map(ui.ils)
     towns["_min"] = towns["min"].map(ui.ils)
     towns["_vs"] = towns["vs_typical"].map(lambda v: ui.pct(v, 1))
-    ui.section("Price by town", f"Bubble colour: a town's typical price against the national typical "
-               f"({ui.ils(pp.typical)}); area: stores selling it there.")
-    ui.ramp_legend("Typical price in town", f"cheaper ({ui.pct(-limit)})", f"pricier ({ui.pct(limit)})",
-                   ("#338ced", "#383838", "#eb6263"), mid="gray = about typical")
+    ui.section("Price by town", f"Each town or council shaded by its typical price against the national "
+               f"typical ({ui.ils(pp.typical)}). Hover for the cheapest store there.")
+    ui.ramp_legend("Typical price in the area", f"cheaper ({ui.pct(-limit)})", f"pricier ({ui.pct(limit)})",
+                   ("#338ced", "#383838", "#eb6263"), mid="gray = about typical · unshaded = not sold there")
     left, right = st.columns([3, 2], gap="large")
     with left:
-        ui.map_deck(
-            [ui.bubble_layer(towns, size_col="stores", color_col="_rgb", scale=1700)],
-            tooltip=ui.tooltip_html([("Typical", "{_median}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}"),
-                                     ("at", "{cheapest_banner}"), ("Stores", "{stores}")], title="{city}"),
-            height=600, key=f"pc_map_{pp.barcode}",
-        )
+        tip = ui.tooltip_html([("Typical", "{_median}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}"),
+                               ("at", "{cheapest_banner}"), ("in", "{cheapest_city}"), ("Stores", "{stores}")],
+                              title="{area}")
+        ui.map_deck(ui.choropleth(towns, tooltip=tip), tooltip=tip, height=600, key=f"pc_map_{pp.barcode}")
     with right:
         st.dataframe(
-            towns.sort_values(["min", "median"])[["city", "min", "median", "stores", "cheapest_banner"]],
+            towns.sort_values(["min", "median"])[["area", "min", "median", "vs_typical", "stores",
+                                                  "cheapest_banner"]],
             hide_index=True, height=600,
-            column_config=_money_cols({"city": "Town", "min": "Cheapest", "median": "Typical", "stores": "Stores",
-                                       "cheapest_banner": "Cheapest at"}),
+            column_config=_money_cols({"area": "Town / council", "min": "Cheapest", "median": "Typical",
+                                       "stores": "Stores", "cheapest_banner": "Cheapest at"})
+            | {"vs_typical": st.column_config.NumberColumn("vs. national", format="%+.1f%%")},
         )
 
 

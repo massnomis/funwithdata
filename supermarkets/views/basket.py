@@ -1,196 +1,523 @@
-"""Basket: price a shopping list across banners and stores."""
+"""Basket: build a shopping list and find where it costs least.
+
+Items can be single products, "any of these" groups (each store is charged
+for the cheapest one it lists), or fresh produce by the kilo. Lists can be
+started from ready-made baskets, browsed by aisle, imported from CSV and
+shared as a link."""
 from __future__ import annotations
 
+import io
 import math
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
 
+import catalog as C
 import data as D
 import nav
+import produce as P
 import ui
+from categories import CATEGORIES, PRODUCE_BY_KEY, category_name, categorize
 from config import STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
-ANYWHERE = "Anywhere in Israel"
+# ---------------------------------------------------------------------------
+# Ready-made baskets. Packaged goods are given as search words; each resolves
+# to the most widely sold matching product. Produce is (key, kilos or units).
+# ---------------------------------------------------------------------------
+PRESETS: dict[str, dict] = {
+    "staples": {"title": "🧺 The 16 staples", "about": "The everyday items behind the price index."},
+    "breakfast": {
+        "title": "🍳 Breakfast for the week",
+        "about": "Milk, bread, eggs, cheese, coffee, cereal, and salad vegetables.",
+        "terms": [(7290004131074, "🥛"), ("לחם אחיד", "🍞"), ("ביצים", "🥚"), (7290000052311, "🧀"),
+                  (7290000041445, "🧀"), (7290116932033, "🧈"), (8801055724284, "☕"), ("קורנפלקס", "🥣"),
+                  ("לבנה", "🥛")],
+        "produce": [("tomato", 1.0), ("cucumber", 1.0), ("pepper", 0.5)],
+    },
+    "shabbat": {
+        "title": "🕯️ Friday-night dinner",
+        "about": "Challah, wine, chicken, rice, dips, and vegetables to roast.",
+        "terms": [("חלה", "🍞"), ("יין", "🍷"), ("חזה עוף", "🍗"), ("אורז", "🍚"), (7290104061417, "🥣"),
+                  ("טחינה", "🥣"), ("שמן קנולה", "🫒"), ("מים מינרליים", "💧")],
+        "produce": [("potato", 2.0), ("carrot", 1.0), ("onion", 1.0), ("sweet_potato", 1.0), ("lemon", 0.5)],
+    },
+    "bbq": {
+        "title": "🔥 Mangal (BBQ)",
+        "about": "Meat, pitas, dips, drinks and salad for a barbecue.",
+        "terms": [("כרעיים", "🍗"), ("נקניקיות", "🌭"), ("בשר טחון", "🥩"), ("פיתות", "🫓"), (7290104061417, "🥣"),
+                  ("טחינה", "🥣"), (7290110115364, "🥤"), ("בירה", "🍺"), ("תפוצ'יפס", "🥔")],
+        "produce": [("tomato", 1.5), ("cucumber", 1.5), ("onion", 1.0), ("pepper", 1.0), ("watermelon", 5.0)],
+    },
+    "fruitveg": {
+        "title": "🥕 Weekly fruit & veg box",
+        "about": "A family's fresh produce for a week, by the kilo.",
+        "produce": [("tomato", 2.0), ("cucumber", 2.0), ("onion", 1.0), ("potato", 2.0), ("carrot", 1.0),
+                    ("pepper", 1.0), ("banana", 1.5), ("apple", 1.5), ("orange", 2.0), ("avocado", 1.0),
+                    ("lemon", 0.5), ("clementine", 1.5)],
+    },
+    "baby": {
+        "title": "🍼 Baby supplies",
+        "about": "Nappies, formula, wipes, and some bananas.",
+        "terms": [("חיתולים", "🧷"), ("מטרנה", "🍼"), ("מגבונים", "🧻"), ("סימילאק", "🍼")],
+        "produce": [("banana", 1.0)],
+    },
+    "cleaning": {
+        "title": "🧽 Cleaning cupboard",
+        "about": "Laundry, dishes, paper goods and bin bags.",
+        "terms": [("אבקת כביסה", "🧺"), ("מרכך כביסה", "🧺"), ("נוזל כלים", "🍽️"), ("טבליות למדיח", "🍽️"),
+                  ("נייר טואלט", "🧻"), ("מגבות נייר", "🧻"), ("שקיות אשפה", "🗑️"), ("אקונומיקה", "🧴")],
+    },
+    "party": {
+        "title": "🎉 Snacks for a party",
+        "about": "Crisps, Bamba, chocolate, cookies and drinks.",
+        "terms": [(7290000066318, "🥜"), ("ביסלי", "🥨"), ("תפוצ'יפס", "🥔"), ("שוקולד", "🍫"), ("עוגיות", "🍪"),
+                  ("וופל", "🧇"), (7290110115364, "🥤"), ("מיץ", "🧃"), ("מים מינרליים", "💧")],
+    },
+}
 
 
-def _adder() -> None:
-    with st.container(border=True):
-        st.markdown("**Add a product**")
-        q = st.text_input("Product", key="bk_query", label_visibility="collapsed", icon=":material/search:",
-                          placeholder="Search in Hebrew or paste a barcode")
-        if not q.strip():
-            return
+_TERM_CATEGORY = {t: cat for cat, terms in C.TERMS.items() for t in terms}
+
+
+def _best_match(df: pd.DataFrame, term: str, name_col: str, rank_col: str) -> pd.Series | None:
+    """Prefer products in the term's aisle whose name starts with the term."""
+    if df.empty:
+        return None
+    word = term.split()[0]
+    expected = _TERM_CATEGORY.get(term) or _TERM_CATEGORY.get(word)
+    if expected:
+        df = df[df[name_col].map(categorize) == expected]
+    starts = df[df[name_col].str.strip().str.startswith(term)]
+    pool = starts if not starts.empty else df
+    return pool.sort_values(rank_col, ascending=False).iloc[0] if not pool.empty else None
+
+
+@D.cached(3 * 3600, maxsize=256)
+def _resolve_term(term: str | int) -> tuple[int, str] | None:
+    """A barcode as given, or the most widely sold product for a search word."""
+    if isinstance(term, int):
+        if term in STAPLE_LABELS:
+            return term, STAPLE_LABELS[term]
+        info = D.product_info(term) or {}
+        return term, str(info.get("productName") or term)
+    prods = C.products()
+    if not prods.empty:
+        hit = _best_match(prods[prods["term"] == term], term, "name", "stores")
+        if hit is not None and str(hit["name"]).strip().startswith(term):
+            return int(hit["barcode"]), str(hit["name"])
+    try:
+        res = D.search_products(term)
+    except OSMError:
+        return None
+    hit = _best_match(res, term, "name", "feeds")
+    return (int(hit["barcode"]), str(hit["name"])) if hit is not None else None
+
+
+def _preset_items(key: str) -> list[dict]:
+    if key == "staples":
+        return [{"barcodes": [bc], "label": f"{STAPLE_EMOJI[bc]} {STAPLE_LABELS[bc]}", "qty": 1}
+                for bc in STAPLE_LABELS]
+    spec = PRESETS[key]
+    terms = spec.get("terms", [])
+    with ThreadPoolExecutor(4) as ex:
+        hits = list(ex.map(lambda t: _resolve_term(t[0]), terms))
+    items = []
+    for (_, emoji), hit in zip(terms, hits):
+        if hit:
+            items.append({"barcodes": [hit[0]], "label": f"{emoji} {hit[1]}", "qty": 1})
+    for pkey, qty in spec.get("produce", []):
+        p = PRODUCE_BY_KEY[pkey]
+        items.append({"kind": "produce", "key": pkey, "label": p.label, "qty": qty})
+    return items
+
+
+# ---------------------------------------------------------------------------
+#  Adding items
+# ---------------------------------------------------------------------------
+
+def _tab_search() -> None:
+    q = st.text_input("Product", key="bk_query", label_visibility="collapsed", icon=":material/search:",
+                      placeholder="Search in Hebrew (חלב, במבה, שמפו…) or paste a barcode")
+    if not q.strip():
+        st.caption("Tick one product to add it, or several interchangeable ones (say, any brand of 1 L milk) "
+                   "to add them as one line that each store fills with its cheapest.")
+        return
+    try:
+        with st.spinner("Searching…"):
+            res = D.search_products(q).head(40).copy()
+    except OSMError as err:
+        ui.report_error(err, "the search")
+        return
+    if res.empty:
+        st.caption("No match. Try a shorter word.")
+        return
+    res["aisle"] = res["name"].map(lambda n: category_name(categorize(n)))
+    event = st.dataframe(
+        res[["name", "aisle", "feeds", "barcode"]], hide_index=True, height=260, key=f"bk_res_{q}",
+        on_select="rerun", selection_mode="multi-row",
+        column_config={"name": st.column_config.TextColumn("Product", width="large"), "aisle": "Aisle",
+                       "feeds": st.column_config.NumberColumn("Chains", help="Chain price feeds listing it"),
+                       "barcode": st.column_config.NumberColumn("Barcode", format="%d")},
+    )
+    rows = event.selection.rows if event and event.selection else []
+    picked = res.iloc[rows] if rows else res.iloc[0:0]
+    c1, c2, c3 = st.columns([1, 2, 2], vertical_alignment="bottom")
+    qty = c1.number_input("Qty", 1, 50, 1, key=f"bk_qty_{q}")
+    if c2.button(f"Add {len(picked) or ''} separately".replace("  ", " "), icon=":material/add:",
+                 type="primary", disabled=picked.empty, width="stretch", key=f"bk_add_{q}"):
+        for r in picked.itertuples():
+            bc = int(r.barcode)
+            label = f"{STAPLE_EMOJI[bc]} {STAPLE_LABELS[bc]}" if bc in STAPLE_LABELS else r.name
+            nav.basket_add(bc, label, qty)
+        st.toast(f"Added {len(picked)} item{'s' if len(picked) != 1 else ''}", icon=":material/shopping_cart:")
+        st.rerun()
+    if c3.button("Add as one: any of these", icon=":material/join:", disabled=len(picked) < 2,
+                 width="stretch", key=f"bk_any_{q}",
+                 help="One basket line. Each store is charged for the cheapest of these it sells."):
+        label = f"Any of: {picked.iloc[0]['name']} (+{len(picked) - 1})"
+        nav.basket_add_any(picked["barcode"].astype(int).tolist(), label, qty)
+        st.toast("Added one 'any of' line", icon=":material/join:")
+        st.rerun()
+
+
+def _building_note(module, what: str) -> None:
+    s = module.STATUS
+    if module.is_building() and s.total:
+        st.progress(s.progress, text=f"{what}: {s.step.lower()}… {s.done:,} of {s.total:,}")
+    else:
+        st.info(f"{what} isn't ready yet. It's collected in the background; check back in a few minutes.",
+                icon=":material/hourglass_top:")
+
+
+def _tab_aisles() -> None:
+    prods = C.products()
+    if prods.empty:
+        _building_note(C, "The aisle list")
+        return
+    cats = [k for k, _, _ in CATEGORIES if k in set(prods["category"])]
+    aisle = st.pills("Aisle", cats, default=cats[0], key="bk_aisle", format_func=category_name,
+                     label_visibility="collapsed")
+    if not aisle:
+        return
+    df = prods[prods["category"] == aisle][["name", "typical", "min", "stores", "cheapest_banner", "barcode"]]
+    event = st.dataframe(
+        df, hide_index=True, height=260, key=f"bk_aisle_tbl_{aisle}", on_select="rerun",
+        selection_mode="multi-row",
+        column_config={"name": st.column_config.TextColumn("Product", width="large"),
+                       "typical": st.column_config.NumberColumn("Typical", format="₪%.2f"),
+                       "min": st.column_config.NumberColumn("Lowest", format="₪%.2f"),
+                       "stores": st.column_config.NumberColumn("Stores", format="%d"),
+                       "cheapest_banner": "Cheapest at",
+                       "barcode": st.column_config.NumberColumn("Barcode", format="%d")},
+    )
+    rows = event.selection.rows if event and event.selection else []
+    c1, c2 = st.columns([1, 3], vertical_alignment="bottom")
+    qty = c1.number_input("Qty", 1, 50, 1, key=f"bk_aqty_{aisle}")
+    if c2.button(f"Add {len(rows)} selected" if rows else "Tick products to add", icon=":material/add:",
+                 type="primary", disabled=not rows, width="stretch", key=f"bk_aadd_{aisle}"):
+        for r in df.iloc[rows].itertuples():
+            nav.basket_add(int(r.barcode), r.name, qty)
+        st.toast(f"Added {len(rows)}", icon=":material/shopping_cart:")
+        st.rerun()
+    st.caption(f"The most widely sold products in each aisle ({len(prods):,} in all), refreshed twice a day.")
+
+
+def _tab_produce() -> None:
+    summ = P.summary()
+    if summ.empty:
+        _building_note(P, "Fruit & veg prices")
+        return
+    summ = summ.set_index("key")
+    keys = summ.sort_values(["kind", "item"]).index.tolist()
+
+    def fmt(k: str) -> str:
+        r = summ.loc[k]
+        unit = "kg" if r["basis"] == "kg" else "unit"
+        return f"{r['label']} · ~{ui.ils(r['typical'])}/{unit}"
+
+    c1, c2, c3 = st.columns([3, 1.2, 1.3], vertical_alignment="bottom")
+    key = c1.selectbox("Fruit or vegetable", keys, format_func=fmt, key="bk_prod")
+    by_kg = summ.loc[key, "basis"] == "kg"
+    qty = c2.number_input("Kilos" if by_kg else "Units", min_value=0.25 if by_kg else 1.0, max_value=30.0,
+                          value=1.0, step=0.25 if by_kg else 1.0, key=f"bk_pqty_{key}")
+    if c3.button("Add", icon=":material/add:", type="primary", width="stretch", key=f"bk_padd_{key}"):
+        nav.basket_add_produce(key, summ.loc[key, "label"], float(qty))
+        st.toast(f"Added {summ.loc[key, 'label']}", icon=":material/shopping_cart:")
+        st.rerun()
+    st.caption("Priced at each store by its cheapest everyday (non-organic) variety, per kilo or per unit.")
+
+
+def _tab_presets() -> None:
+    mode = st.segmented_control("When loading", ["Replace my basket", "Add to my basket"],
+                                default="Replace my basket", key="bk_preset_mode", label_visibility="collapsed")
+    cols = st.columns(2)
+    for i, (key, spec) in enumerate(PRESETS.items()):
+        with cols[i % 2]:
+            if st.button(spec["title"], key=f"bk_preset_{key}", width="stretch", help=spec["about"]):
+                with st.spinner("Picking the products…"):
+                    items = _preset_items(key)
+                if mode == "Add to my basket":
+                    nav.set_basket(nav.basket() + items)
+                else:
+                    nav.set_basket(items)
+                st.rerun()
+    st.caption("Packaged items are the most widely sold match for each; swap any of them by searching.")
+
+
+def _tab_share() -> None:
+    items = nav.basket()
+    enc = nav.encode(items)
+    base = str(getattr(st.context, "url", "") or "").split("?")[0]
+    if items:
+        st.markdown("**Share this basket**")
+        st.code(f"{base}?b={urllib.parse.quote(enc, safe='|~,')}" if base else f"?b={enc}", language=None,
+                wrap_lines=True)
+        df = pd.DataFrame([{"label": it["label"], "qty": it["qty"], "kind": it["kind"],
+                            "barcodes": " ".join(str(b) for b in it["barcodes"]), "produce": it.get("key") or ""}
+                           for it in items])
+        st.download_button("Download as CSV", df.to_csv(index=False).encode("utf-8-sig"), "basket.csv",
+                           "text/csv", icon=":material/download:")
+    up = st.file_uploader("Import a CSV (columns: label, qty, barcodes, produce)", type=["csv"], key="bk_upload")
+    if up is not None and st.button("Load it", icon=":material/upload:", key="bk_upload_go"):
         try:
-            with st.spinner("Searching…"):
-                res = D.search_products(q).head(25)
-        except OSMError as err:
-            ui.report_error(err, "the search")
+            df = pd.read_csv(io.BytesIO(up.getvalue()), dtype=str).fillna("")
+        except (ValueError, UnicodeDecodeError) as exc:
+            st.error(f"Couldn't read that file: {exc}")
             return
-        if res.empty:
-            st.caption("No match. Try a shorter word.")
-            return
-        c1, c2, c3 = st.columns([5, 1, 1.4], vertical_alignment="bottom")
-        pick = c1.selectbox("Match", res.index, key=f"bk_pick_{q}", label_visibility="collapsed",
-                            format_func=lambda i: f"{res.loc[i, 'name']}  ·  {res.loc[i, 'barcode']}")
-        qty = c2.number_input("Qty", 1, 50, 1, key=f"bk_qty_{q}")
-        if c3.button("Add", icon=":material/add:", type="primary", key=f"bk_add_{q}", width="stretch"):
-            row = res.loc[pick]
-            bc = int(row["barcode"])
-            label = f"{STAPLE_EMOJI[bc]} {STAPLE_LABELS[bc]}" if bc in STAPLE_LABELS else row["name"]
-            nav.basket_add(bc, label, int(qty))
-            st.toast(f"Added {label}", icon=":material/shopping_cart:")
-            st.rerun()
+        new = []
+        for r in df.to_dict("records"):
+            qty = float(r.get("qty") or 1)
+            if r.get("produce") in PRODUCE_BY_KEY:
+                new.append({"kind": "produce", "key": r["produce"], "label": r.get("label") or r["produce"],
+                            "qty": qty})
+            else:
+                bcs = [int(b) for b in str(r.get("barcodes") or r.get("barcode") or "").replace(",", " ").split()
+                       if b.isdigit()]
+                if bcs:
+                    new.append({"barcodes": bcs, "label": r.get("label") or str(bcs[0]), "qty": qty})
+        nav.set_basket(new)
+        st.rerun()
 
 
 def _editor() -> None:
     items = nav.basket()
-    df = pd.DataFrame(items)[["label", "qty", "barcode"]]
-    df.insert(0, "remove", False)
+    df = pd.DataFrame([{
+        "remove": False, "label": it["label"], "qty": it["qty"],
+        "what": ("by the kilo / unit" if it["kind"] == "produce"
+                 else (f"any of {len(it['barcodes'])}" if len(it["barcodes"]) > 1 else str(it["barcodes"][0]))),
+        "id": it["id"],
+    } for it in items])
     edited = st.data_editor(
-        df, hide_index=True, key=f"bk_editor_{len(items)}_{sum(int(i['barcode']) for i in items) % 99991}",
+        df, hide_index=True, key=f"bk_editor_{nav.encode(items).__hash__() % 999983}",
+        column_order=["remove", "label", "qty", "what"],
         column_config={
             "remove": st.column_config.CheckboxColumn("✕", help="Tick to remove", width="small"),
-            "label": st.column_config.TextColumn("Item", disabled=True, width="large"),
-            "qty": st.column_config.NumberColumn("Qty", min_value=1, max_value=50, step=1, width="small"),
-            "barcode": st.column_config.NumberColumn("Barcode", format="%d", disabled=True),
+            "label": st.column_config.TextColumn("Item", width="large", help="Click to rename"),
+            "qty": st.column_config.NumberColumn("Qty / kg", min_value=0.25, max_value=50, step=0.25, format="%g",
+                                                 width="small"),
+            "what": st.column_config.TextColumn("Product", disabled=True),
         },
     )
-    new = [{"barcode": int(r.barcode), "label": r.label, "qty": int(r.qty or 1)}
-           for r in edited.itertuples() if not r.remove]
-    if new != items:
+    by_id = {it["id"]: it for it in items}
+    new = []
+    for r in edited.itertuples():
+        if r.remove:
+            continue
+        it = dict(by_id[r.id])
+        it["label"] = str(r.label or it["label"])
+        it["qty"] = float(r.qty or 1)
+        new.append(it)
+    if [(i["id"], i["label"], i["qty"]) for i in new] != [(i["id"], i["label"], i["qty"]) for i in items]:
         st.session_state["basket"] = new
         st.rerun()
 
 
-def render() -> None:
-    ui.page_intro("Basket", "Build a shopping list and find where the whole basket costs least: which banner "
-                  "is cheapest overall, and which store in your town.")
+# ---------------------------------------------------------------------------
+#  Results
+# ---------------------------------------------------------------------------
 
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        _adder()
-    with right, st.container(border=True):
-        st.markdown("**Quick start**")
-        b1, b2 = st.columns(2)
-        if b1.button("Load the 16 staples", icon=":material/playlist_add:", width="stretch"):
-            nav.basket_load_staples()
-            st.rerun()
-        if b2.button("Clear basket", icon=":material/delete_sweep:", width="stretch", disabled=not nav.basket()):
-            nav.basket_clear()
-            st.rerun()
-        st.caption("Add items from here or from any product's Price check page.")
-
-    items = nav.basket()
-    if not items:
-        st.info("Your basket is empty. Load the staples or add products to compare.",
-                icon=":material/shopping_cart:")
-        return
-
-    ui.section(f"Your basket · {len(items)} item{'s' if len(items) != 1 else ''}")
-    _editor()
-
-    barcodes = [int(it["barcode"]) for it in items]
-    with st.spinner(f"Pricing {len(barcodes)} items at every store…"):
-        prices = D.many_product_prices(barcodes)
-    missing = [it["label"] for it in items if int(it["barcode"]) not in prices]
-    if missing:
-        st.warning("Couldn't load prices for: " + ", ".join(missing), icon=":material/warning:")
-    res = D.compute_basket(items, prices)
-    if res.stores.empty:
-        st.warning("No store lists any of these items right now.")
-        return
-
-    towns = (res.stores[res.stores["city"] != ""].groupby("city")["store_id"].count()
-             .sort_values(ascending=False))
-    c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
-    where = c1.selectbox("Where are you shopping?", [ANYWHERE] + towns.index.tolist(), key="bk_town",
-                         format_func=lambda c: c if c == ANYWHERE else f"{c} · {towns[c]} stores")
+def _results(res: D.BasketResult) -> None:
     n = res.n_items
+    all_stores = res.stores
+    towns = all_stores[all_stores["city"] != ""].groupby("city")["store_id"].count().sort_values(ascending=False)
+    brands = all_stores.groupby("brand")["store_id"].count().sort_values(ascending=False)
+
+    ui.section("Where to shop", "Narrow to your towns and the chains you'd go to.")
+    c1, c2, c3 = st.columns([2, 2, 2], vertical_alignment="bottom")
+    where = c1.multiselect("Towns", towns.index.tolist(), key="bk_towns", placeholder="Anywhere in Israel",
+                           format_func=lambda c: f"{c} · {towns[c]}")
+    chains = c2.multiselect("Chains", brands.index.tolist(), key="bk_chains", placeholder="Any chain",
+                            format_func=lambda b: f"{b} · {brands[b]}")
     default_min = max(1, math.ceil(n * 0.75))
-    min_items = c2.slider("Compare stores that carry at least", 1, n, value=min(default_min, n),
+    min_items = c3.slider("Compare stores that carry at least", 1, n, value=min(default_min, n),
                           key=f"bk_min_{n}", format=f"%d of {n} items",
                           help="Few stores list every item of a long basket. Items a store doesn't list are "
                                "counted at their national typical price, so stores stay comparable.") if n > 1 else 1
-    local = res.stores if where == ANYWHERE else res.stores[res.stores["city"] == where]
-    place = "in Israel" if where == ANYWHERE else f"in {where}"
+    local = all_stores
+    if where:
+        local = local[local["city"].isin(where)]
+    if chains:
+        local = local[local["brand"].isin(chains)]
+    place = "in Israel" if not where else ("in " + ", ".join(where[:3]) + ("…" if len(where) > 3 else ""))
+    if local.empty:
+        st.info("No store matches those towns and chains.")
+        return
     pool = local[local["carried"] >= min_items].sort_values(["est_total", "carried"], ascending=[True, False])
 
     if pool.empty:
         best_cov = int(local["carried"].max())
         ui.hero(f"{best_cov} of {n}", f"items is the most any store {place} carries",
-                "Lower the 'carry at least' setting, remove a rarely stocked item, or widen the town.")
-    else:
-        best = pool.iloc[0]
-        saving = (1 - best["est_total"] / res.typical_total) * 100 if res.typical_total else np.nan
-        cover = ("carries everything" if best["carried"] == n else
-                 f"carries {int(best['carried'])} of {n}; the rest counted at typical prices")
-        sub = (f"at <b>{ui.esc(best['banner'])}</b>, {ui.rtl(best['store_name'])}"
-               + (f", {ui.rtl(best['city'])}" if best["city"] else "")
-               + f" ({cover}) · the same basket at typical prices: <b>{ui.ils(res.typical_total)}</b>")
-        if np.isfinite(saving) and saving > 0.5:
-            sub += (f" · <span class='good'>you save {ui.ils(res.typical_total - best['est_total'])} "
-                    f"({saving:.0f}%)</span>")
-        ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", sub)
+                "Lower the 'carry at least' setting, remove a rarely stocked item, or widen the towns.")
+        return
+    best = pool.iloc[0]
+    saving = (1 - best["est_total"] / res.typical_total) * 100 if res.typical_total else np.nan
+    cover = ("carries everything" if best["carried"] == n else
+             f"carries {int(best['carried'])} of {n}; the rest counted at typical prices")
+    sub = (f"at <b>{ui.esc(best['banner'])}</b>, {ui.rtl(best['store_name'])}"
+           + (f", {ui.rtl(best['city'])}" if best["city"] else "")
+           + f" ({cover}) · the same basket at typical prices: <b>{ui.ils(res.typical_total)}</b>")
+    if np.isfinite(saving) and saving > 0.5:
+        sub += (f" · <span class='good'>you save {ui.ils(res.typical_total - best['est_total'])} "
+                f"({saving:.0f}%)</span>")
+    ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", sub)
+    if "אילת" in str(best["city"]):
+        st.caption("Eilat is a VAT-free zone, so its stores' shelf prices are about 15% lower. Pick your own "
+                   "towns above for a fair comparison.")
 
-        priciest = pool.iloc[-1]
-        full = int((local["carried"] == n).sum())
-        ui.stat_tiles([
-            ("Typical basket", ui.ils(res.typical_total), "Sum of each item's national typical price × quantity."),
-            ("Most expensive store", ui.ils(priciest["est_total"]), f"{priciest['banner']}, {priciest['store_name']}"),
-            ("Cheapest vs dearest", ui.ils(priciest["est_total"] - best["est_total"]),
-             "What you'd save at the cheapest store versus the most expensive one compared."),
-            ("Stores compared", f"{len(pool):,}", f"{full:,} {place} list every item."),
-        ])
+    priciest = pool.iloc[-1]
+    full = int((local["carried"] == n).sum())
+    ui.stat_tiles([
+        ("Typical basket", ui.ils(res.typical_total), "Each item's national typical price × quantity."),
+        ("Most expensive store", ui.ils(priciest["est_total"]), f"{priciest['banner']}, {priciest['store_name']}"),
+        ("Cheapest vs dearest", ui.ils(priciest["est_total"] - best["est_total"]),
+         "What you'd save at the cheapest store versus the most expensive one compared."),
+        ("Stores compared", f"{len(pool):,}", f"{full:,} {place} list every item."),
+    ])
 
-        banners = D.banner_baskets(pool, res.typical_total)
-        ui.section("Basket total by banner", "Line: cheapest to dearest store of the banner; dot and label: "
-                   "its typical basket. Dashed: the basket at national typical prices.")
-        ui.range_chart(
-            banners.head(30), x_title="Basket total (₪)", reference=res.typical_total, reference_label="typical",
-            tooltip=[alt.Tooltip("banner:N", title="Banner"), alt.Tooltip("stores:Q", title="Stores"),
-                     alt.Tooltip("carried:Q", title=f"Items listed (median, of {n})", format=".0f"),
-                     alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
-                     alt.Tooltip("median:Q", title="Typical store (₪)", format=",.2f"),
-                     alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
-                     alt.Tooltip("vs_typical:Q", title="vs. typical (%)", format="+.1f")],
-        )
-        if len(banners) > 30:
-            st.caption(f"The 30 cheapest of {len(banners)} banners.")
+    banners = D.banner_baskets(pool, res.typical_total)
+    ui.section("Basket total by banner", "Line: cheapest to dearest store of the banner; dot and label: "
+               "its typical basket. Dashed: the basket at national typical prices.")
+    ui.range_chart(
+        banners.head(30), x_title="Basket total (₪)", reference=res.typical_total, reference_label="typical",
+        tooltip=[alt.Tooltip("banner:N", title="Banner"), alt.Tooltip("stores:Q", title="Stores"),
+                 alt.Tooltip("carried:Q", title=f"Items listed (median, of {n})", format=".0f"),
+                 alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
+                 alt.Tooltip("median:Q", title="Typical store (₪)", format=",.2f"),
+                 alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
+                 alt.Tooltip("vs_typical:Q", title="vs. typical (%)", format="+.1f")],
+    )
+    if len(banners) > 30:
+        st.caption(f"The 30 cheapest of {len(banners)} banners.")
 
-        ui.section("Cheapest stores", f"The 50 cheapest stores {place}. 'Missing' items are counted at their "
-                   "national typical price.")
-        top = pool.head(50).copy()
-        top["vs_typical"] = (top["est_total"] / res.typical_total - 1) * 100
-        st.dataframe(
-            top[["est_total", "vs_typical", "carried", "banner", "store_name", "address", "city", "missing"]],
-            hide_index=True,
-            column_config={
-                "est_total": st.column_config.NumberColumn("Basket", format="₪%.2f"),
-                "vs_typical": st.column_config.NumberColumn("vs. typical", format="%+.1f%%"),
-                "carried": st.column_config.ProgressColumn("Items listed", format=f"%d of {n}",
-                                                           min_value=0, max_value=n),
-                "banner": "Banner", "store_name": "Store", "address": "Address", "city": "Town",
-                "missing": "Missing",
-            },
-        )
+    if n >= 3:
+        pairs = D.best_store_pairs(res, pool)
+        ui.section("Split it between two stores", "Buy each item at whichever of two stores in the same town "
+                   "sells it for less. The best pairs, and what they save over the cheapest single store there.")
+        if pairs.empty:
+            st.caption("No pair of stores in the same town beats shopping at one store for this basket.")
+        else:
+            top = pairs.iloc[0]
+            st.markdown(
+                f"<div class='note'>Best split: <b>{ui.ils(top['total'])}</b> in {ui.rtl(top['city'])}, "
+                f"<span class='good'>{ui.ils(top['save'])} less</span> than the cheapest single store there "
+                f"({ui.ils(top['single'])}).</div>", unsafe_allow_html=True)
+            st.dataframe(
+                pairs[["city", "total", "save", "store_a", "items_a", "store_b", "items_b", "list_a", "list_b"]],
+                hide_index=True,
+                column_config={
+                    "city": "Town", "total": st.column_config.NumberColumn("Split total", format="₪%.2f"),
+                    "save": st.column_config.NumberColumn("You save", format="₪%.2f"),
+                    "store_a": "Store 1", "items_a": st.column_config.NumberColumn("Items", format="%d"),
+                    "store_b": "Store 2", "items_b": st.column_config.NumberColumn("Items", format="%d"),
+                    "list_a": "Buy at store 1", "list_b": "Buy at store 2",
+                },
+            )
 
-    ui.section("Item by item", "Each item's typical price and the banner where it's cheapest (by that "
-               "banner's typical price).")
-    items_df = res.items.copy()
-    items_df["line"] = items_df["typical"] * items_df["qty"]
+    ui.section("Cheapest stores", f"The 50 cheapest stores {place}. 'Missing' items are counted at their "
+               "national typical price.")
+    top = pool.head(50).copy()
+    top["vs_typical"] = (top["est_total"] / res.typical_total - 1) * 100
     st.dataframe(
-        items_df[["label", "qty", "typical", "line", "cheapest_banner", "cheapest_price", "stores"]],
+        top[["est_total", "vs_typical", "carried", "banner", "store_name", "address", "city", "missing"]],
         hide_index=True,
         column_config={
-            "label": st.column_config.TextColumn("Item", width="large"), "qty": "Qty",
+            "est_total": st.column_config.NumberColumn("Basket", format="₪%.2f"),
+            "vs_typical": st.column_config.NumberColumn("vs. typical", format="%+.1f%%"),
+            "carried": st.column_config.ProgressColumn("Items listed", format=f"%d of {n}",
+                                                       min_value=0, max_value=n),
+            "banner": "Banner", "store_name": "Store", "address": "Address", "city": "Town",
+            "missing": "Missing",
+        },
+    )
+
+
+def render() -> None:
+    nav.sync_url()
+    ui.page_intro("Basket", "Build a shopping list, from single products, 'any of these' groups or fruit and "
+                  "veg by the kilo, and find the cheapest banner, store, or pair of stores for all of it.")
+
+    tabs = st.tabs([":material/search: Search", ":material/category: Aisles", ":material/nutrition: Fruit & veg",
+                    ":material/shopping_basket: Ready-made", ":material/share: Share & import"])
+    with tabs[0]:
+        _tab_search()
+    with tabs[1]:
+        _tab_aisles()
+    with tabs[2]:
+        _tab_produce()
+    with tabs[3]:
+        _tab_presets()
+    with tabs[4]:
+        _tab_share()
+
+    items = nav.basket()
+    if not items:
+        st.info("Your basket is empty. Start from a ready-made basket, or add products from the tabs above or "
+                "from any product's Price check page.", icon=":material/shopping_cart:")
+        return
+
+    head, clear = st.columns([5, 1], vertical_alignment="bottom")
+    with head:
+        ui.section(f"Your basket · {len(items)} item{'s' if len(items) != 1 else ''}")
+    if clear.button("Clear", icon=":material/delete_sweep:", width="stretch"):
+        nav.basket_clear()
+        st.rerun()
+    _editor()
+
+    barcodes = sorted({b for it in items if it["kind"] == "product" for b in it["barcodes"]})
+    with st.spinner(f"Pricing {len(items)} items at every store…"):
+        prices = D.many_product_prices(barcodes) if barcodes else {}
+        produce_std = P.main_basis(P.standard()) if any(it["kind"] == "produce" for it in items) else None
+    res = D.compute_basket(items, prices, produce_std)
+    unpriced = res.items[res.items["stores"] == 0]["label"].tolist() if not res.items.empty else []
+    if unpriced:
+        st.warning("No current prices for: " + ", ".join(unpriced) + ". They're left out of the totals.",
+                   icon=":material/warning:")
+    if res.stores.empty:
+        st.warning("No store lists any of these items right now.")
+        return
+    _results(res)
+
+    ui.section("Item by item", "Each item's typical price, and the banner where it's cheapest (by that "
+               "banner's typical price).")
+    items_df = res.items.copy()
+    st.dataframe(
+        items_df[["label", "qty", "unit", "typical", "line_typical", "cheapest_banner", "cheapest_price", "stores",
+                  "options"]],
+        hide_index=True,
+        column_config={
+            "label": st.column_config.TextColumn("Item", width="large"),
+            "qty": st.column_config.NumberColumn("Qty", format="%g"), "unit": "Per",
             "typical": st.column_config.NumberColumn("Typical", format="₪%.2f"),
-            "line": st.column_config.NumberColumn("× qty", format="₪%.2f"),
+            "line_typical": st.column_config.NumberColumn("× qty", format="₪%.2f"),
             "cheapest_banner": "Cheapest at",
             "cheapest_price": st.column_config.NumberColumn("There", format="₪%.2f"),
             "stores": st.column_config.NumberColumn("Stores selling", format="%d"),
+            "options": st.column_config.NumberColumn("Options", format="%d",
+                                                     help="Products that count for this line"),
         },
     )

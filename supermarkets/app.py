@@ -6,7 +6,9 @@ every Israeli food chain must publish daily). Pages live in views/:
 
     Overview     – the market at a glance, staples prices, where stores are
     Price check  – any product: every chain's and store's price, deals
-    Basket       – price a shopping list; cheapest banner and store per town
+    In season    – fruit & veg per kilo at every store; what's cheap and falling
+    Deals        – the deepest store-level discounts and promotions, by aisle
+    Basket       – price a shopping list; cheapest banner, store or store pair
     Price index  – 16 staples across banners, ranked
     Stores       – store finder with a per-store shelf search
     Chains       – one retail group's banners, footprint and freshness
@@ -21,9 +23,10 @@ import logging
 import streamlit as st
 
 import data
+import jobs
 import nav
 import ui
-from views import basket, chains, overview, pipeline, price_check, price_index, stores
+from views import basket, chains, deals, overview, pipeline, price_check, price_index, season, stores
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -40,11 +43,14 @@ st.set_page_config(
 
 ui.inject_css()
 data.start_warmer()
+jobs.start()
 
 nav.PAGES.update({
     "overview": st.Page(overview.render, title="Overview", icon=":material/storefront:",
                         url_path="overview", default=True),
     "prices": st.Page(price_check.render, title="Price check", icon=":material/sell:", url_path="prices"),
+    "season": st.Page(season.render, title="In season", icon=":material/nutrition:", url_path="season"),
+    "deals": st.Page(deals.render, title="Deals", icon=":material/local_offer:", url_path="deals"),
     "basket": st.Page(basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"),
     "index": st.Page(price_index.render, title="Price index", icon=":material/leaderboard:", url_path="index"),
     "stores": st.Page(stores.render, title="Stores", icon=":material/map:", url_path="stores"),

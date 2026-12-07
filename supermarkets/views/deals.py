@@ -1,0 +1,235 @@
+"""Deals: the deepest discounts we can find right now."""
+from __future__ import annotations
+
+import altair as alt
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+import catalog as C
+import nav
+import produce as P
+import ui
+from categories import CATEGORIES, CATEGORY_EMOJI, category_name
+from config import INK_2
+
+
+def _status() -> bool:
+    if not C.products().empty:
+        age = C.built_age()
+        note = f"Scanned {age:.0f} h ago" if age is not None and age >= 1 else "Scanned just now"
+        if C.is_building():
+            note += " · rescanning now"
+        st.caption(f"{note}: the most widely sold products in every aisle, at every store, plus the big chains' "
+                   "promotions on the most popular of them; fruit & veg from the In-season data.")
+        return True
+    s = C.STATUS
+    if C.is_building() and s.total:
+        st.progress(s.progress, text=f"Scanning for the first time: {s.step.lower()}… {s.done:,} of {s.total:,}")
+    else:
+        st.info("The deals scan runs in the background (the first one takes about 15 minutes). Check back soon.",
+                icon=":material/hourglass_top:")
+    return False
+
+
+def _bargains(min_off: float) -> pd.DataFrame:
+    """Store-level prices far under typical: packaged goods and produce."""
+    parts = []
+    sd = C.store_deals()
+    if not sd.empty:
+        sd = sd.assign(unit="", kind="product")
+        parts.append(sd[["barcode", "name", "category", "price", "typical", "off", "save", "banner", "brand",
+                         "store_name", "city", "area_id", "unit", "kind", "last_changed"]]
+                     .rename(columns={"last_changed": "updated"}))
+    pdeals = P.deals(min_off=min_off)
+    if not pdeals.empty:
+        pdeals = pdeals.assign(
+            barcode=pdeals["barcode"], category=pdeals["kind"], save=pdeals["typical"] - pdeals["price"],
+            unit=np.where(pdeals["basis"] == "kg", "/kg", "/unit"), kind="produce",
+            name=pdeals["item"] + " · " + pdeals["name"])
+        parts.append(pdeals[["barcode", "name", "category", "price", "typical", "off", "save", "banner", "brand",
+                             "store_name", "city", "area_id", "unit", "kind", "updated"]])
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts, ignore_index=True)
+    df = df[df["off"] >= min_off]
+    return df.sort_values("off", ascending=False, ignore_index=True)
+
+
+def _card(r) -> str:
+    emo = CATEGORY_EMOJI.get(r["category"], "🛒")
+    he = "he" if r["kind"] == "product" else ""
+    return (
+        f"<div class='card'><div class='top'><span class='emo'>{emo}</span>"
+        f"<span class='badge low'>−{r['off']:.0f}%</span></div>"
+        f"<div class='name {he}'>{ui.esc(r['name'])}</div>"
+        f"<div class='price'>{ui.ils(r['price'])}<small>{ui.esc(r['unit'])}</small></div>"
+        f"<div class='was'>usually <s>{ui.ils(r['typical'])}</s> · save {ui.ils(r['save'])}</div>"
+        f"<div class='where'><b>{ui.esc(r['banner'])}</b>, {ui.rtl(r['store_name'])}"
+        + (f", {ui.rtl(r['city'])}" if isinstance(r["city"], str) and r["city"] else "")
+        + "</div></div>"
+    )
+
+
+def render() -> None:
+    ui.page_intro("Deals", "The deepest discounts right now: single stores selling a product far under its usual "
+                  "price, chains that are cheapest across the board for it, promotions that cut the most, and fruit "
+                  "& veg going cheap.")
+    if not _status():
+        return
+
+    cats = [k for k, _, _ in CATEGORIES if k != "other"]
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    picked = c1.pills("Aisles", cats, selection_mode="multi", key="dl_cats", format_func=category_name,
+                      label_visibility="collapsed")
+    min_off = c2.slider("At least this much off", 15, 70, 30, 5, format="%d%%", key="dl_min")
+
+    store = _bargains(float(min_off))
+    promos = C.promo_deals()
+    chains_cheap = C.banner_deals(min_off=max(10.0, float(min_off) / 2))
+    if picked:
+        store = store[store["category"].isin(picked)] if not store.empty else store
+        promos = promos[promos["category"].isin(picked)] if not promos.empty else promos
+        chains_cheap = chains_cheap[chains_cheap["category"].isin(picked)] if not chains_cheap.empty else chains_cheap
+    if not promos.empty:
+        promos = promos[promos["saving_pct"] >= min_off]
+
+    towns = sorted(store["city"].dropna().loc[lambda s: s != ""].unique().tolist()) if not store.empty else []
+    brands = sorted(set(store["brand"].dropna()) | set(promos.get("banner", pd.Series(dtype=str)).dropna()
+                                                      .map(lambda b: b.split(" · ")[0]))) if not store.empty else []
+    f1, f2 = st.columns(2)
+    where = f1.multiselect("Towns", towns, key="dl_towns", placeholder="Anywhere in Israel")
+    chains = f2.multiselect("Chains", brands, key="dl_chains", placeholder="Any chain")
+    if where and not store.empty:
+        store = store[store["city"].isin(where)]
+    if chains:
+        if not store.empty:
+            store = store[store["brand"].isin(chains)]
+        if not promos.empty:
+            promos = promos[promos["banner"].map(lambda b: b.split(" · ")[0]).isin(chains)]
+        if not chains_cheap.empty:
+            chains_cheap = chains_cheap[chains_cheap["brand"].isin(chains)]
+
+    if store.empty and promos.empty:
+        st.info("No deals match these filters. Try a lower discount or more aisles.")
+        return
+
+    best_per_product = store.drop_duplicates("name") if not store.empty else store
+    if not best_per_product.empty:
+        top = best_per_product.iloc[0]
+        ui.hero(f"−{top['off']:.0f}%", f"{ui.esc(top['name'])}",
+                f"<b>{ui.ils(top['price'])}{ui.esc(top['unit'])}</b> at {ui.esc(top['banner'])}, "
+                f"{ui.rtl(top['store_name'])}" + (f", {ui.rtl(top['city'])}" if top["city"] else "")
+                + f" · usually {ui.ils(top['typical'])}")
+    ui.stat_tiles([
+        ("Store bargains", f"{len(store):,}", f"Store prices at least {min_off}% under the product's typical price."),
+        ("Products", f"{best_per_product['name'].nunique() if not store.empty else 0:,}",
+         "Different products with at least one such store."),
+        ("Promotions", f"{len(promos):,}", f"Chain promotions cutting the shelf price by {min_off}% or more."),
+        ("Cheap chains", f"{chains_cheap['banner'].nunique() if not chains_cheap.empty else 0:,}",
+         "Banners whose usual price for a product is well under everyone else's."),
+    ])
+    st.markdown("<div class='note'>Prices are as the chains publish them. A price far under typical is sometimes "
+                "a clearance, a pack-size mix-up or a typo in the file, so <b>check on the shelf</b>. Store prices "
+                "come from each chain's file; they don't include club or coupon deals.</div>",
+                unsafe_allow_html=True)
+
+    tabs = st.tabs([":material/storefront: Store bargains", ":material/sell: Promotions",
+                    ":material/trending_down: Cheapest chains", ":material/bar_chart: By aisle"])
+    with tabs[0]:
+        if store.empty:
+            st.caption("No store prices this far under typical for these filters.")
+        else:
+            ui.section("Biggest bargains", "One card per product: its single cheapest store.")
+            ui.cards([_card(r) for _, r in best_per_product.head(16).iterrows()])
+            ui.section("Every store bargain", f"{len(store):,} store prices, deepest discount first.")
+            q = st.text_input("Filter", key="dl_q", placeholder="Filter by product, banner, store or town",
+                              label_visibility="collapsed", icon=":material/filter_list:")
+            tbl = store
+            if q:
+                hay = (tbl["name"].fillna("") + " " + tbl["banner"].fillna("") + " " + tbl["store_name"].fillna("")
+                       + " " + tbl["city"].fillna(""))
+                tbl = tbl[hay.str.contains(q, case=False, regex=False)]
+            tbl = tbl.assign(aisle=tbl["category"].map(category_name))
+            st.dataframe(
+                tbl[["off", "name", "aisle", "price", "unit", "typical", "save", "banner", "store_name", "city",
+                     "updated"]],
+                hide_index=True, height=480,
+                column_config={
+                    "off": st.column_config.ProgressColumn("Off", format="%.0f%%", min_value=0, max_value=80),
+                    "name": st.column_config.TextColumn("Product", width="large"), "aisle": "Aisle",
+                    "price": st.column_config.NumberColumn("Price", format="₪%.2f"), "unit": "Per",
+                    "typical": st.column_config.NumberColumn("Usually", format="₪%.2f"),
+                    "save": st.column_config.NumberColumn("Save", format="₪%.2f"),
+                    "banner": "Banner", "store_name": "Store", "city": "Town",
+                    "updated": st.column_config.DatetimeColumn("Price set", format="D MMM"),
+                },
+            )
+    with tabs[1]:
+        if promos.empty:
+            st.caption(f"No promotions cut {min_off}% or more for these filters.")
+        else:
+            ui.section("Promotions", "Each chain's current deals on the most popular products. 'Per item' is what "
+                       "one works out to under the deal; 'Off' compares it with that chain's shelf price. Club and "
+                       "coupon deals need a membership or coupon.")
+            p = promos.assign(aisle=promos["category"].map(category_name))
+            st.dataframe(
+                p[["saving_pct", "name", "aisle", "banner", "deal", "kind", "buy", "pay", "per_unit", "shelf",
+                   "branches", "ends"]],
+                hide_index=True, height=480,
+                column_config={
+                    "saving_pct": st.column_config.ProgressColumn("Off", format="%.0f%%", min_value=0, max_value=80),
+                    "name": st.column_config.TextColumn("Product", width="medium"), "aisle": "Aisle",
+                    "banner": "Chain", "deal": st.column_config.TextColumn("Deal", width="medium"), "kind": "Type",
+                    "buy": st.column_config.NumberColumn("Buy", format="%d"),
+                    "pay": st.column_config.NumberColumn("Pay", format="₪%.2f"),
+                    "per_unit": st.column_config.NumberColumn("Per item", format="₪%.2f"),
+                    "shelf": st.column_config.NumberColumn("Shelf", format="₪%.2f"),
+                    "branches": st.column_config.NumberColumn("Branches", format="%d"),
+                    "ends": st.column_config.DatetimeColumn("Ends", format="D MMM"),
+                },
+            )
+    with tabs[2]:
+        if chains_cheap.empty:
+            st.caption("No banner prices a product this far under everyone else for these filters.")
+        else:
+            ui.section("Chains that are cheapest across the board", "Banners whose typical price for a product, "
+                       "over all their stores, is well under the product's typical price nationally.")
+            cc = chains_cheap.assign(aisle=chains_cheap["category"].map(category_name))
+            st.dataframe(
+                cc[["off", "name", "aisle", "banner", "median", "typical", "min", "stores"]],
+                hide_index=True, height=460,
+                column_config={
+                    "off": st.column_config.ProgressColumn("Under typical", format="%.0f%%", min_value=0,
+                                                           max_value=60),
+                    "name": st.column_config.TextColumn("Product", width="large"), "aisle": "Aisle",
+                    "banner": "Banner", "median": st.column_config.NumberColumn("Its typical", format="₪%.2f"),
+                    "typical": st.column_config.NumberColumn("National typical", format="₪%.2f"),
+                    "min": st.column_config.NumberColumn("Its cheapest store", format="₪%.2f"),
+                    "stores": st.column_config.NumberColumn("Stores", format="%d"),
+                },
+            )
+            leaders = (chains_cheap.groupby("banner")["barcode"].nunique().sort_values(ascending=False)
+                       .head(15).reset_index(name="products"))
+            ui.section("Who has the most of them", "Products each banner sells well under the national typical.")
+            ui.hbar_chart(leaders, label="banner", value="products", value_title="Products", keep_order=True,
+                          axis_fmt="d", tooltip=[alt.Tooltip("banner:N", title="Banner"),
+                                                 alt.Tooltip("products:Q", title="Products")])
+    with tabs[3]:
+        if store.empty:
+            st.caption("Nothing to chart.")
+        else:
+            by = (store.groupby("category").agg(deals=("name", "size"), products=("name", "nunique"),
+                                                best=("off", "max")).reset_index())
+            by["aisle"] = by["category"].map(category_name)
+            by = by.sort_values("deals", ascending=False)
+            ui.section("Bargains by aisle", "Store prices at least this far under typical, per aisle.")
+            ui.hbar_chart(by, label="aisle", value="deals", value_title="Store bargains", keep_order=True,
+                          axis_fmt="d", tooltip=[alt.Tooltip("aisle:N", title="Aisle"),
+                                                 alt.Tooltip("deals:Q", title="Store bargains"),
+                                                 alt.Tooltip("products:Q", title="Products"),
+                                                 alt.Tooltip("best:Q", title="Deepest (%)", format=".0f")])
+
+    st.markdown(f"<span style='color:{INK_2};font-size:.85rem'>Want the full picture for one product?</span>",
+                unsafe_allow_html=True)
+    st.page_link(nav.page("prices"), label="Open Price check", icon=":material/sell:")

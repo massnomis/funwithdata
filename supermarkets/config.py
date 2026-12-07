@@ -35,6 +35,8 @@ TTL_TIMELINE: Final[int] = 20 * 60       # ingestion timelines
 APP_DIR: Final[str] = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
 CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
+AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "areas.geojson")
+TOWN_AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "town_areas.json")
 ISRAEL_TZ: Final[str] = "Asia/Jerusalem"
 
 # ---------------------------------------------------------------------------
@@ -169,13 +171,13 @@ STAPLES: Final[tuple[tuple[int, str, str], ...]] = (
     (7290000041445, "Cottage cheese 5%", "🧀"),
     (7290116932033, "Tnuva butter, 200 g", "🧈"),
     (7290000052311, "Emek yellow cheese, 15%", "🧀"),
-    (7290000497112, "Sliced standard bread", "🍞"),
+    (7290107974073, "Mana white-flour tortillas", "🌯"),
     (7290000066318, "Bamba peanut snack, 80 g", "🥜"),
     (8076800195057, "Barilla spaghetti no. 5, 500 g", "🍝"),
     (7290000211503, "Sugat white sugar, 1 kg", "🍬"),
-    (7290010259977, "Canola oil", "🫒"),
-    (7290010328253, "Achva raw tahini, 500 g", "🥣"),
-    (7290000176093, "Turkish coffee, ground", "☕"),
+    (7290017105895, "Yachin chickpeas, 560 g can", "🫘"),
+    (7290104061417, "Achla hummus with tahini, 400 g", "🥣"),
+    (8801055724284, "Nescafé Taster's Choice, 200 g", "☕"),
     (7290110115364, "Coca-Cola, 6 × 1.5 L", "🥤"),
     (7290110115043, "Prigat lemon-mint drink, 1.5 L", "🍋"),
     (7290113192478, "Pickled cucumbers in brine", "🥒"),

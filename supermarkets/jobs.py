@@ -1,0 +1,69 @@
+"""
+Background jobs: the produce prices (In season) and the aisle scan (Deals,
+basket aisles). One thread per process; each job checks its own schedule, so
+the loop can wake often. A lock file in cache/ keeps two processes (say, the
+app and a manual run) from building the same thing at once.
+"""
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+import threading
+import time
+from typing import Iterator
+
+import catalog
+import produce
+from config import CACHE_DIR
+
+log = logging.getLogger(__name__)
+
+STALE_LOCK_SEC = 3 * 3600
+_started = False
+_start_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def file_lock(name: str) -> Iterator[bool]:
+    path = os.path.join(CACHE_DIR, f".{name}.lock")
+    try:
+        if time.time() - os.path.getmtime(path) < STALE_LOCK_SEC:
+            yield False
+            return
+    except OSError:
+        pass
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    with open(path, "w") as f:
+        f.write(str(os.getpid()))
+    try:
+        yield True
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
+def run_once() -> None:
+    for name, module in (("produce", produce), ("catalog", catalog)):
+        try:
+            with file_lock(name) as mine:
+                if mine:
+                    module.refresh()
+        except Exception:  # keep the loop alive
+            log.exception("%s job failed", name)
+
+
+def start() -> None:
+    global _started
+    with _start_lock:
+        if _started:
+            return
+        _started = True
+
+    def loop() -> None:
+        time.sleep(15)            # let the store directory load first
+        while True:
+            run_once()
+            time.sleep(900)
+
+    threading.Thread(target=loop, name="osm-jobs", daemon=True).start()

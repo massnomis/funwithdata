@@ -79,17 +79,21 @@ def render() -> None:
         },
     )
 
-    ui.section("Where it operates", "Towns with its stores; area is the number of stores.")
-    towns = D.city_summary(bstores)
+    ui.section("Where it operates", "Towns and councils with its stores, shaded by how many.")
+    towns = D.area_summary(bstores)
+    vmax = float(towns["stores"].max()) if not towns.empty else 1.0
+    towns["_fill"] = towns["stores"].map(lambda v: ui.seq_rgb(v, vmax))
+    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
     left, right = st.columns([3, 2], gap="large")
     with left:
-        ui.map_deck([ui.bubble_layer(towns, size_col="stores", scale=1700)],
-                    tooltip=ui.tooltip_html([("Stores", "{stores}")], title="{city}"),
+        tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")
+        ui.map_deck(ui.choropleth(towns, tooltip=tip), tooltip=tip,
                     height=520, key=f"ch_map_{brand}", **ui.fit_view(towns))
     with right:
-        ui.hbar_chart(towns.head(15), label="city", value="stores", value_title="Stores", keep_order=True,
-                      axis_fmt="d", tooltip=[alt.Tooltip("city:N", title="Town"),
-                                             alt.Tooltip("stores:Q", title="Stores")])
+        ui.hbar_chart(towns.head(15), label="area", value="stores", value_title="Stores", keep_order=True,
+                      axis_fmt="d", tooltip=[alt.Tooltip("area:N", title="Town / council"),
+                                             alt.Tooltip("stores:Q", title="Stores"),
+                                             alt.Tooltip("places:N", title="Includes")])
 
     with st.expander(f"All {len(bstores):,} stores", icon=":material/list:"):
         st.dataframe(
