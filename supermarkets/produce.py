@@ -15,6 +15,7 @@ internal code, priced per kg. So the produce data is collected in two steps:
 Each pricing run also appends a daily snapshot, so a price history builds up
 from the day the app started.
 """
+
 from __future__ import annotations
 
 import json
@@ -26,10 +27,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+import data as D
 import numpy as np
 import pandas as pd
-
-import data as D
 from categories import PRODUCE, PRODUCE_BY_KEY, PRODUCE_QUERIES, match_produce
 from config import CACHE_DIR, OUTLIER_LOW
 from osm_client import OSMClient, OSMError
@@ -43,14 +43,29 @@ DISCOVER_EVERY_H = 24 * 7
 PRICE_EVERY_H = 6
 JOB_PARALLEL = 4
 MAX_PAGES = 4
-PER_KG_RANGE = (0.9, 250.0)       # sanity range for a kilo of produce, ₪
+PER_KG_RANGE = (0.9, 250.0)  # sanity range for a kilo of produce, ₪
 PER_UNIT_RANGE = (0.9, 80.0)
 # Chains that sell loose produce, one store searched each. Pharmacies,
 # fuel-station shops and delivery-only feeds are left out.
 GROCERY_BRANDS = (
-    "Shufersal", "Rami Levy", "Carrefour", "Victory", "Yohananof", "Tiv Taam", "Fresh Market", "City Market",
-    "Osher Ad", "Hazi Hinam", "Keshet Teamim", "Stop Market", "Politzer", "Salach Dabach", "King Store",
-    "Netiv HaHesed", "Super Yuda", "Zol VeBegadol",
+    "Shufersal",
+    "Rami Levy",
+    "Carrefour",
+    "Victory",
+    "Yohananof",
+    "Tiv Taam",
+    "Fresh Market",
+    "City Market",
+    "Osher Ad",
+    "Hazi Hinam",
+    "Keshet Teamim",
+    "Stop Market",
+    "Politzer",
+    "Salach Dabach",
+    "King Store",
+    "Netiv HaHesed",
+    "Super Yuda",
+    "Zol VeBegadol",
 )
 ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
 
@@ -59,9 +74,10 @@ ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
 #  Job status (read by the pages to show progress)
 # ===========================================================================
 
+
 @dataclass
 class Status:
-    state: str = "idle"          # idle | discovering | pricing | error
+    state: str = "idle"  # idle | discovering | pricing | error
     step: str = ""
     done: int = 0
     total: int = 0
@@ -90,6 +106,7 @@ def _job_client() -> OSMClient:
 # ===========================================================================
 #  Step 1: discovery
 # ===========================================================================
+
 
 def _basis(item: dict) -> tuple[str, float] | None:
     """('kg', kilos) or ('unit', units) that one shelf price buys."""
@@ -121,7 +138,9 @@ def _pick_stores() -> list[dict]:
         if cand.empty:
             continue
         cand = cand.sort_values("last_seen", ascending=False)
-        picks.append({"brand": brand, "chain_id": top["chain_id"], "store_id": cand.iloc[0]["store_id"]})
+        picks.append(
+            {"brand": brand, "chain_id": top["chain_id"], "store_id": cand.iloc[0]["store_id"]}
+        )
     return picks
 
 
@@ -147,7 +166,12 @@ def discover() -> dict:
     client = _job_client()
     picks = _pick_stores()
     tasks = [(p, q) for p in picks for q in PRODUCE_QUERIES]
-    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "discovering", "Finding produce at each chain", 0, len(tasks)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
+        "discovering",
+        "Finding produce at each chain",
+        0,
+        len(tasks),
+    )
     records: dict[str, dict] = {}
     lock = threading.Lock()
 
@@ -163,18 +187,29 @@ def discover() -> dict:
             found.append((it, prod, basis))
         with lock:
             for it, prod, basis in found:
-                rec = records.setdefault(it["id"], {
-                    "id": it["id"], "barcode": int(it.get("productBarcode") or 0),
-                    "key": prod.key, "name": it.get("productName", "").strip(),
-                    "basis": basis[0], "amount": basis[1], "brands": [],
-                })
+                rec = records.setdefault(
+                    it["id"],
+                    {
+                        "id": it["id"],
+                        "barcode": int(it.get("productBarcode") or 0),
+                        "key": prod.key,
+                        "name": it.get("productName", "").strip(),
+                        "basis": basis[0],
+                        "amount": basis[1],
+                        "brands": [],
+                    },
+                )
                 if pick["brand"] not in rec["brands"]:
                     rec["brands"].append(pick["brand"])
             STATUS.done += 1
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, tasks))
-    payload = {"built_at": D.now_il().isoformat(), "stores": picks, "records": list(records.values())}
+    payload = {
+        "built_at": D.now_il().isoformat(),
+        "stores": picks,
+        "records": list(records.values()),
+    }
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = RECORDS_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -196,10 +231,16 @@ def _load_records() -> dict | None:
 #  Step 2: pricing
 # ===========================================================================
 
+
 def _is_internal(barcode: int) -> bool:
     """Chain-internal codes are reused by other chains for other things."""
     s = str(barcode)
-    return barcode < 100_000_000 or s.startswith("7290000000") or s.startswith("999") or s.startswith("2")
+    return (
+        barcode < 100_000_000
+        or s.startswith("7290000000")
+        or s.startswith("999")
+        or s.startswith("2")
+    )
 
 
 def _batches(records: list[dict], size: int = 20) -> list[list[dict]]:
@@ -223,7 +264,12 @@ def price() -> pd.DataFrame:
     chains = D.chains_df().set_index("chain_id")
     live = set(chains.index[chains["is_live"]])
     batches = _batches(records)
-    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "pricing", "Pricing produce at every store", 0, len(batches)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
+        "pricing",
+        "Pricing produce at every store",
+        0,
+        len(batches),
+    )
     rows: list[dict] = []
     lock = threading.Lock()
 
@@ -252,10 +298,20 @@ def price() -> pd.DataFrame:
                     p = float(sp.get("totalPrice") or 0)
                     if p <= 0:
                         continue
-                    out.append({"key": rec["key"], "barcode": rec["barcode"], "name": rec["name"],
-                                "basis": rec["basis"], "amount": rec["amount"], "chain_id": cid,
-                                "store_id": sp.get("storeId"), "shelf": p, "current": bool(sp.get("isCurrent")),
-                                "updated": sp.get("lastUpdated")})
+                    out.append(
+                        {
+                            "key": rec["key"],
+                            "barcode": rec["barcode"],
+                            "name": rec["name"],
+                            "basis": rec["basis"],
+                            "amount": rec["amount"],
+                            "chain_id": cid,
+                            "store_id": sp.get("storeId"),
+                            "shelf": p,
+                            "current": bool(sp.get("isCurrent")),
+                            "updated": sp.get("lastUpdated"),
+                        }
+                    )
         with lock:
             rows.extend(out)
             STATUS.done += 1
@@ -283,7 +339,9 @@ def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
     raw["price"] = raw["shelf"] / raw["amount"].where(raw["amount"] > 0, 1.0)
     lo_kg, hi_kg = PER_KG_RANGE
     lo_u, hi_u = PER_UNIT_RANGE
-    ok = np.where(raw["basis"] == "kg", raw["price"].between(lo_kg, hi_kg), raw["price"].between(lo_u, hi_u))
+    ok = np.where(
+        raw["basis"] == "kg", raw["price"].between(lo_kg, hi_kg), raw["price"].between(lo_u, hi_u)
+    )
     raw = raw[ok].drop_duplicates(["barcode", "chain_id", "store_id", "updated", "shelf"])
     raw = raw.sort_values("updated")
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=30)
@@ -296,16 +354,26 @@ def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
         before = g[g["updated"] < now_row["updated"]]
         prev = before.iloc[-1] if not before.empty else None
         old = g[g["updated"] <= cutoff]
-        p30 = old.iloc[-1]["price"] if not old.empty else (now_row["price"] if now_row["updated"] <= cutoff
-                                                           else np.nan)
-        out.append({
-            "key": now_row["key"], "barcode": bc, "name": now_row["name"], "basis": now_row["basis"],
-            "chain_id": cid, "store_id": sid, "price": round(float(now_row["price"]), 3),
-            "updated": now_row["updated"],
-            "prev_price": round(float(prev["price"]), 3) if prev is not None else np.nan,
-            "prev_updated": prev["updated"] if prev is not None else pd.NaT,
-            "price_30d": round(float(p30), 3) if np.isfinite(p30) else np.nan,
-        })
+        p30 = (
+            old.iloc[-1]["price"]
+            if not old.empty
+            else (now_row["price"] if now_row["updated"] <= cutoff else np.nan)
+        )
+        out.append(
+            {
+                "key": now_row["key"],
+                "barcode": bc,
+                "name": now_row["name"],
+                "basis": now_row["basis"],
+                "chain_id": cid,
+                "store_id": sid,
+                "price": round(float(now_row["price"]), 3),
+                "updated": now_row["updated"],
+                "prev_price": round(float(prev["price"]), 3) if prev is not None else np.nan,
+                "prev_updated": prev["updated"] if prev is not None else pd.NaT,
+                "price_30d": round(float(p30), 3) if np.isfinite(p30) else np.nan,
+            }
+        )
     df = pd.DataFrame(out)
     # Drop unit mix-ups: a store price far from the item's median.
     med = df.groupby(["key", "basis"])["price"].transform("median")
@@ -325,8 +393,11 @@ def _append_history(df: pd.DataFrame) -> None:
     snap = {}
     for (key, basis), g in std.groupby(["key", "basis"]):
         by_chain = g.groupby("chain_id")["price"].median()
-        snap[f"{key}|{basis}"] = {"typical": round(float(g["price"].median()), 2),
-                                  "cheapest_chain": round(float(by_chain.min()), 2), "stores": int(len(g))}
+        snap[f"{key}|{basis}"] = {
+            "typical": round(float(g["price"].median()), 2),
+            "cheapest_chain": round(float(by_chain.min()), 2),
+            "stores": int(len(g)),
+        }
     hist[today] = snap
     for day in sorted(hist)[:-400]:
         hist.pop(day)
@@ -339,6 +410,7 @@ def _append_history(df: pd.DataFrame) -> None:
 # ===========================================================================
 #  Background refresh
 # ===========================================================================
+
 
 def refresh(force: bool = False) -> None:
     """Rediscover weekly, reprice every few hours. Safe to call often."""
@@ -405,15 +477,20 @@ def _standard(df: pd.DataFrame) -> pd.DataFrame:
     d = df[~df["name"].str.contains(ORGANIC)] if "organic" not in df else df[~df["organic"]]
     if d.empty:
         return d
-    cover = (d.groupby(["key", "basis", "chain_id", "barcode"])
-             .agg(n=("store_id", "nunique"), med=("price", "median")).reset_index())
+    cover = (
+        d.groupby(["key", "basis", "chain_id", "barcode"])
+        .agg(n=("store_id", "nunique"), med=("price", "median"))
+        .reset_index()
+    )
     # Among the varieties most of the chain's stores carry (at least 40% as
     # widely as its most common one), the cheapest: the loose, everyday kind
     # rather than a packed premium one.
     top_n = cover.groupby(["key", "basis", "chain_id"])["n"].transform("max")
     cover = cover[cover["n"] >= top_n * 0.4]
     best = cover.sort_values("med").drop_duplicates(["key", "basis", "chain_id"])
-    return d.merge(best[["key", "basis", "chain_id", "barcode"]], on=["key", "basis", "chain_id", "barcode"])
+    return d.merge(
+        best[["key", "basis", "chain_id", "barcode"]], on=["key", "basis", "chain_id", "barcode"]
+    )
 
 
 def standard() -> pd.DataFrame:
@@ -443,28 +520,51 @@ def summary() -> pd.DataFrame:
         by_brand = g.groupby("brand")["price"].median().sort_values()
         cheapest_store = g.loc[g["price"].idxmin()]
         both = g.dropna(subset=["price_30d"])
-        move = (both["price"] / both["price_30d"] - 1) * 100 if not both.empty else pd.Series(dtype=float)
-        recent = g[(g["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=21)) & g["prev_price"].notna()]
+        move = (
+            (both["price"] / both["price_30d"] - 1) * 100
+            if not both.empty
+            else pd.Series(dtype=float)
+        )
+        recent = g[
+            (g["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=21))
+            & g["prev_price"].notna()
+        ]
         cuts = int((recent["price"] < recent["prev_price"]).sum())
         rises = int((recent["price"] > recent["prev_price"]).sum())
-        rows.append({
-            "key": key, "item": p.en, "he": p.he, "emoji": p.emoji, "kind": p.kind, "label": p.label,
-            "basis": g["basis"].iloc[0], "typical": float(g["price"].median()),
-            "cheapest_brand": by_brand.index[0], "cheapest_brand_price": float(by_brand.iloc[0]),
-            "dearest_brand": by_brand.index[-1], "dearest_brand_price": float(by_brand.iloc[-1]),
-            "min": float(g["price"].min()), "cheapest_store": cheapest_store["store_name"],
-            "cheapest_store_banner": cheapest_store["banner"], "cheapest_store_city": cheapest_store["city"],
-            "stores": int(g["store_id"].nunique()), "chains": int(g["brand"].nunique()),
-            # Most stores keep a price for weeks, so a median would read 0%;
-            # a trimmed mean shows the drift across all of them.
-            "move_30d": float(_trimmed_mean(move)) if len(move) >= 5 else np.nan,
-            "move_n": int(len(move)), "cuts_21d": cuts, "rises_21d": rises,
-            # Of the stores that changed the price in the last three weeks:
-            # % raising minus % cutting (-100 = every change was a cut).
-            "net_move": (rises - cuts) / (rises + cuts) * 100 if rises + cuts >= 8 else np.nan,
-            "in_season": month in p.months, "year_round": len(p.months) == 12,
-            "months": p.months,
-        })
+        rows.append(
+            {
+                "key": key,
+                "item": p.en,
+                "he": p.he,
+                "emoji": p.emoji,
+                "kind": p.kind,
+                "label": p.label,
+                "basis": g["basis"].iloc[0],
+                "typical": float(g["price"].median()),
+                "cheapest_brand": by_brand.index[0],
+                "cheapest_brand_price": float(by_brand.iloc[0]),
+                "dearest_brand": by_brand.index[-1],
+                "dearest_brand_price": float(by_brand.iloc[-1]),
+                "min": float(g["price"].min()),
+                "cheapest_store": cheapest_store["store_name"],
+                "cheapest_store_banner": cheapest_store["banner"],
+                "cheapest_store_city": cheapest_store["city"],
+                "stores": int(g["store_id"].nunique()),
+                "chains": int(g["brand"].nunique()),
+                # Most stores keep a price for weeks, so a median would read 0%;
+                # a trimmed mean shows the drift across all of them.
+                "move_30d": float(_trimmed_mean(move)) if len(move) >= 5 else np.nan,
+                "move_n": int(len(move)),
+                "cuts_21d": cuts,
+                "rises_21d": rises,
+                # Of the stores that changed the price in the last three weeks:
+                # % raising minus % cutting (-100 = every change was a cut).
+                "net_move": (rises - cuts) / (rises + cuts) * 100 if rises + cuts >= 8 else np.nan,
+                "in_season": month in p.months,
+                "year_round": len(p.months) == 12,
+                "months": p.months,
+            }
+        )
     out = pd.DataFrame(rows)
     return out.sort_values(["kind", "typical"], ignore_index=True)
 
@@ -472,7 +572,7 @@ def summary() -> pd.DataFrame:
 def _trimmed_mean(x: pd.Series, cut: float = 0.05) -> float:
     x = x.clip(-60, 60).sort_values()
     k = int(len(x) * cut)
-    return float(x.iloc[k:len(x) - k].mean()) if len(x) > 2 * k else float(x.mean())
+    return float(x.iloc[k : len(x) - k].mean()) if len(x) > 2 * k else float(x.mean())
 
 
 def brand_matrix() -> pd.DataFrame:
@@ -480,7 +580,11 @@ def brand_matrix() -> pd.DataFrame:
     std = main_basis(standard())
     if std.empty:
         return pd.DataFrame()
-    m = std.groupby(["key", "brand"]).agg(price=("price", "median"), stores=("store_id", "nunique")).reset_index()
+    m = (
+        std.groupby(["key", "brand"])
+        .agg(price=("price", "median"), stores=("store_id", "nunique"))
+        .reset_index()
+    )
     typical = std.groupby("key")["price"].median().rename("typical")
     m = m.merge(typical, on="key")
     m["vs_typical"] = (m["price"] / m["typical"] - 1) * 100
@@ -534,5 +638,18 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
     return hits.sort_values("off", ascending=False, ignore_index=True)
 
 
-__all__ = ["PRODUCE", "STATUS", "refresh", "prices", "summary", "brand_matrix", "varieties", "history", "deals",
-           "is_building", "built_age", "standard", "main_basis"]
+__all__ = [
+    "PRODUCE",
+    "STATUS",
+    "refresh",
+    "prices",
+    "summary",
+    "brand_matrix",
+    "varieties",
+    "history",
+    "deals",
+    "is_building",
+    "built_age",
+    "standard",
+    "main_basis",
+]

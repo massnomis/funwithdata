@@ -5,7 +5,7 @@ Israel's grocery prices, in the open. A Streamlit app on top of the
 prices, stores and promotions that every Israeli food chain must publish daily
 under the Food Industry Competition Law (2014).
 
-Live at **https://supermarkets.targetedrlf.space**.
+Hosting and the domain are described in the repository's root README.
 
 ## Pages
 
@@ -47,8 +47,8 @@ the number of stores or by price against the national typical.
 ## Run
 
 ```bash
-pip install streamlit pandas altair pydeck pyarrow requests
-echo 'OSM_API_TOKEN = "<your token>"' > .streamlit/secrets.toml   # or export OSM_API_TOKEN
+pip install -r requirements.txt
+export OSM_API_TOKEN="<your token>"     # or put OSM_API_TOKEN = "..." in .streamlit/secrets.toml
 streamlit run app.py
 ```
 
@@ -59,8 +59,11 @@ other page works immediately.
 ## Rebuilding the map assets
 
 ```bash
-python3.11 tools/build_city_coords.py   # locality points, from ../stops.json
-python3.11 tools/build_areas.py         # municipal boundaries from OpenStreetMap (Overpass)
+python3 tools/build_city_coords.py --stops path/to/stops.json   # locality points
+python3 tools/build_areas.py                                    # municipal boundaries (Overpass)
 ```
+
+`stops.json` is a list of stops with `city`, `lat` and `lon` fields, for example a
+dump of the bus stops from the [Stride API](https://open-bus-stride-api.hasadna.org.il/).
 
 Map data © OpenStreetMap contributors, ODbL.

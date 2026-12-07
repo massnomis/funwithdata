@@ -16,17 +16,27 @@ every Israeli food chain must publish daily). Pages live in views/:
 
 Run (from this folder):  streamlit run app.py
 """
+
 from __future__ import annotations
 
 import logging
 
-import streamlit as st
-
 import data
 import jobs
 import nav
+import streamlit as st
 import ui
-from views import basket, chains, deals, overview, pipeline, price_check, price_index, season, stores
+from views import (
+    basket,
+    chains,
+    deals,
+    overview,
+    pipeline,
+    price_check,
+    price_index,
+    season,
+    stores,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -37,7 +47,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
     menu_items={
         "About": "Prices, stores and promotions published by Israel's food chains, via the "
-                 "Open Israeli Supermarkets API (openisraelisupermarkets.co.il).",
+        "Open Israeli Supermarkets API (openisraelisupermarkets.co.il).",
     },
 )
 
@@ -45,19 +55,42 @@ ui.inject_css()
 data.start_warmer()
 jobs.start()
 
-nav.PAGES.update({
-    "overview": st.Page(overview.render, title="Overview", icon=":material/storefront:",
-                        url_path="overview", default=True),
-    "prices": st.Page(price_check.render, title="Price check", icon=":material/sell:", url_path="prices"),
-    "season": st.Page(season.render, title="In season", icon=":material/nutrition:", url_path="season"),
-    "deals": st.Page(deals.render, title="Deals", icon=":material/local_offer:", url_path="deals"),
-    "basket": st.Page(basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"),
-    "index": st.Page(price_index.render, title="Price index", icon=":material/leaderboard:", url_path="index"),
-    "stores": st.Page(stores.render, title="Stores", icon=":material/map:", url_path="stores"),
-    "chains": st.Page(chains.render, title="Chains", icon=":material/apartment:", url_path="chains"),
-    "pipeline": st.Page(pipeline.render, title="Data pipeline", icon=":material/monitor_heart:",
-                        url_path="pipeline"),
-})
+nav.PAGES.update(
+    {
+        "overview": st.Page(
+            overview.render,
+            title="Overview",
+            icon=":material/storefront:",
+            url_path="overview",
+            default=True,
+        ),
+        "prices": st.Page(
+            price_check.render, title="Price check", icon=":material/sell:", url_path="prices"
+        ),
+        "season": st.Page(
+            season.render, title="In season", icon=":material/nutrition:", url_path="season"
+        ),
+        "deals": st.Page(
+            deals.render, title="Deals", icon=":material/local_offer:", url_path="deals"
+        ),
+        "basket": st.Page(
+            basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"
+        ),
+        "index": st.Page(
+            price_index.render, title="Price index", icon=":material/leaderboard:", url_path="index"
+        ),
+        "stores": st.Page(stores.render, title="Stores", icon=":material/map:", url_path="stores"),
+        "chains": st.Page(
+            chains.render, title="Chains", icon=":material/apartment:", url_path="chains"
+        ),
+        "pipeline": st.Page(
+            pipeline.render,
+            title="Data pipeline",
+            icon=":material/monitor_heart:",
+            url_path="pipeline",
+        ),
+    }
+)
 
 st.logo(
     "data:image/svg+xml;utf8,"

@@ -16,6 +16,7 @@ Writes assets/areas.geojson and assets/town_areas.json. Run:
 
 Map data © OpenStreetMap contributors (ODbL).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,9 +42,11 @@ MIRRORS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 )
-QUERY = ('[out:json][timeout:300];'
-         'relation["boundary"="administrative"]["admin_level"="8"](29.4,34.2,33.4,35.95);out geom;')
-SIMPLIFY_DEG = 0.0006     # ~60 m
+QUERY = (
+    "[out:json][timeout:300];"
+    'relation["boundary"="administrative"]["admin_level"="8"](29.4,34.2,33.4,35.95);out geom;'
+)
+SIMPLIFY_DEG = 0.0006  # ~60 m
 PREFIXES = ("מועצה אזורית ", "מועצה מקומית ", "עיריית ", "עירית ")
 
 
@@ -52,7 +55,9 @@ def fetch() -> dict:
     last = None
     for url in MIRRORS:
         try:
-            req = urllib.request.Request(url, data=data, headers={"User-Agent": "supermarket-explorer/1.0"})
+            req = urllib.request.Request(
+                url, data=data, headers={"User-Agent": "supermarket-explorer/1.0"}
+            )
             with urllib.request.urlopen(req, timeout=400) as resp:
                 return json.loads(resp.read())
         except Exception as exc:  # try the next mirror
@@ -85,7 +90,7 @@ def relation_geometry(rel: dict):
 def short_name(name: str) -> str:
     for p in PREFIXES:
         if name.startswith(p):
-            return name[len(p):]
+            return name[len(p) :]
     return name
 
 
@@ -93,7 +98,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", help="A saved Overpass JSON response (skips the download)")
     args = ap.parse_args()
-    raw = json.load(open(args.raw, encoding="utf-8")) if args.raw else fetch()
+    if args.raw:
+        with open(args.raw, encoding="utf-8") as f:
+            raw = json.load(f)
+    else:
+        raw = fetch()
 
     with open(CITY_COORDS_FILE, encoding="utf-8") as f:
         towns = {k: Point(v[1], v[0]) for k, v in json.load(f).items()}
@@ -105,14 +114,16 @@ def main() -> None:
         if geom is None or geom.is_empty:
             continue
         name_he = tags.get("name:he") or tags.get("name") or ""
-        areas.append({
-            "id": f"r{rel['id']}",
-            "name_he": name_he,
-            "short_he": short_name(name_he),
-            "name_en": tags.get("name:en") or "",
-            "regional": name_he.startswith("מועצה אזורית"),
-            "geom": geom,
-        })
+        areas.append(
+            {
+                "id": f"r{rel['id']}",
+                "name_he": name_he,
+                "short_he": short_name(name_he),
+                "name_en": tags.get("name:en") or "",
+                "regional": name_he.startswith("מועצה אזורית"),
+                "geom": geom,
+            }
+        )
 
     tree = STRtree([a["geom"] for a in areas])
     by_name = {}
@@ -137,20 +148,35 @@ def main() -> None:
         g = a["geom"].simplify(SIMPLIFY_DEG, preserve_topology=True)
         gj = json.loads(json.dumps(mapping(g)), parse_float=lambda s: round(float(s), 5))
         c = a["geom"].representative_point()
-        features.append({
-            "type": "Feature",
-            "properties": {"area_id": a["id"], "name_he": a["short_he"], "full_he": a["name_he"],
-                           "name_en": a["name_en"], "regional": a["regional"],
-                           "lat": round(c.y, 5), "lon": round(c.x, 5)},
-            "geometry": gj,
-        })
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {
+                    "area_id": a["id"],
+                    "name_he": a["short_he"],
+                    "full_he": a["name_he"],
+                    "name_en": a["name_en"],
+                    "regional": a["regional"],
+                    "lat": round(c.y, 5),
+                    "lon": round(c.x, 5),
+                },
+                "geometry": gj,
+            }
+        )
     os.makedirs(ASSETS, exist_ok=True)
     with open(os.path.join(ASSETS, "areas.geojson"), "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": features}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump(
+            {"type": "FeatureCollection", "features": features},
+            f,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
     with open(os.path.join(ASSETS, "town_areas.json"), "w", encoding="utf-8") as f:
         json.dump(town_area, f, ensure_ascii=False, separators=(",", ":"))
     size = os.path.getsize(os.path.join(ASSETS, "areas.geojson")) / 1e6
-    print(f"{len(features)} areas ({size:.1f} MB), {len(town_area)} of {len(towns)} localities placed")
+    print(
+        f"{len(features)} areas ({size:.1f} MB), {len(town_area)} of {len(towns)} localities placed"
+    )
 
 
 if __name__ == "__main__":

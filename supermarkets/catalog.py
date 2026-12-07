@@ -12,6 +12,7 @@ most popular. From that it finds:
 
 It also gives the basket page a browsable list of products per aisle.
 """
+
 from __future__ import annotations
 
 import logging
@@ -21,10 +22,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+import data as D
 import numpy as np
 import pandas as pd
-
-import data as D
 from categories import CATEGORY_ORDER, categorize
 from config import CACHE_DIR
 from osm_client import OSMClient, OSMError, OSMNotFound
@@ -37,26 +37,62 @@ BANNERS_FILE = os.path.join(CACHE_DIR, "catalog_banners.parquet")
 PROMOS_FILE = os.path.join(CACHE_DIR, "catalog_promos.parquet")
 REFRESH_H = 12
 JOB_PARALLEL = 4
-PER_TERM = 6                 # most widely sold products kept per search word
-MIN_FEEDS = 6                # ...listed by at least this many chain feeds
-PROMO_PRODUCTS = 60          # products whose promotions are checked
-PROMO_CHAINS = 6             # biggest chains checked per product
-STORE_DEAL_MIN_OFF = 20.0    # % under typical kept as a store-level deal
+PER_TERM = 6  # most widely sold products kept per search word
+MIN_FEEDS = 6  # ...listed by at least this many chain feeds
+PROMO_PRODUCTS = 60  # products whose promotions are checked
+PROMO_CHAINS = 6  # biggest chains checked per product
+STORE_DEAL_MIN_OFF = 20.0  # % under typical kept as a store-level deal
 
 TERMS: dict[str, tuple[str, ...]] = {
-    "dairy": ("חלב", "גבינה", "קוטג'", "יוגורט", "שמנת", "חמאה", "ביצים", "מעדן", "גבינה צהובה", "לבנה"),
+    "dairy": (
+        "חלב",
+        "גבינה",
+        "קוטג'",
+        "יוגורט",
+        "שמנת",
+        "חמאה",
+        "ביצים",
+        "מעדן",
+        "גבינה צהובה",
+        "לבנה",
+    ),
     "bakery": ("לחם", "פיתות", "חלה", "לחמניות", "טורטיה"),
     "meat": ("חזה עוף", "שניצל", "נקניקיות", "סלמון", "בשר טחון", "פסטרמה", "כרעיים"),
-    "pantry": ("אורז", "פסטה", "שמן", "סוכר", "קמח", "רוטב", "טחינה", "חומוס", "קטשופ", "קורנפלקס", "ממרח",
-               "טונה", "פתיתים", "שימורי", "דבש", "תבלין", "מרק"),
+    "pantry": (
+        "אורז",
+        "פסטה",
+        "שמן",
+        "סוכר",
+        "קמח",
+        "רוטב",
+        "טחינה",
+        "חומוס",
+        "קטשופ",
+        "קורנפלקס",
+        "ממרח",
+        "טונה",
+        "פתיתים",
+        "שימורי",
+        "דבש",
+        "תבלין",
+        "מרק",
+    ),
     "snacks": ("שוקולד", "במבה", "ביסלי", "עוגיות", "חטיף", "וופל", "בייגלה", "תפוצ'יפס", "קרקר"),
     "drinks": ("מים מינרליים", "קולה", "מיץ", "סודה", "משקה", "נביעות"),
     "coffee": ("קפה", "תה", "נס קפה", "קפסולות"),
     "alcohol": ("יין", "בירה", "וודקה", "ערק"),
     "frozen": ("גלידה", "פיצה", "ירקות קפואים", "בצק", "שלגון"),
     "baby": ("חיתולים", "מטרנה", "מגבונים", "סימילאק"),
-    "cleaning": ("אבקת כביסה", "נוזל כלים", "נייר טואלט", "מגבות נייר", "שקיות אשפה", "אקונומיקה",
-                 "טבליות למדיח", "מרכך כביסה"),
+    "cleaning": (
+        "אבקת כביסה",
+        "נוזל כלים",
+        "נייר טואלט",
+        "מגבות נייר",
+        "שקיות אשפה",
+        "אקונומיקה",
+        "טבליות למדיח",
+        "מרכך כביסה",
+    ),
     "personal": ("שמפו", "משחת שיניים", "דאודורנט", "סבון", "תחבושות", "מרכך שיער"),
 }
 
@@ -102,15 +138,21 @@ def _retry(fn, tries: int = 3):
 #  Build
 # ===========================================================================
 
+
 def _candidates(client: OSMClient) -> pd.DataFrame:
     tasks = [(cat, term) for cat, terms in TERMS.items() for term in terms]
-    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "searching", "Finding popular products", 0, len(tasks)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
+        "searching",
+        "Finding popular products",
+        0,
+        len(tasks),
+    )
 
     def one(task):
         cat, term = task
         items = []
         for off in (0, 100, 200):
-            res = _retry(lambda: client.search(term, limit=100, offset=off))
+            res = _retry(lambda off=off: client.search(term, limit=100, offset=off))
             if not res:
                 break
             items += res.get("items") or []
@@ -121,8 +163,11 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
         if not rows:
             return pd.DataFrame()
         df = pd.DataFrame(rows)
-        g = (df.groupby("productBarcode")
-             .agg(names=("productName", list), feeds=("productName", "size")).reset_index())
+        g = (
+            df.groupby("productBarcode")
+            .agg(names=("productName", list), feeds=("productName", "size"))
+            .reset_index()
+        )
         g["name"] = g["names"].map(D._best_name)
         g["category"] = g["name"].map(categorize)
         g = g[(g["feeds"] >= MIN_FEEDS) & (g["category"] == cat)]
@@ -131,7 +176,9 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
         g["starts"] = g["name"].str.strip().str.startswith(term)
         g = g.sort_values(["starts", "feeds"], ascending=False).head(PER_TERM)
         g["term"] = term
-        return g.rename(columns={"productBarcode": "barcode"})[["barcode", "name", "category", "feeds", "term"]]
+        return g.rename(columns={"productBarcode": "barcode"})[
+            ["barcode", "name", "category", "feeds", "term"]
+        ]
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         parts = list(ex.map(one, tasks))
@@ -142,7 +189,12 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
 def build() -> None:
     client = OSMClient(max_parallel=JOB_PARALLEL)
     cands = _candidates(client)
-    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "pricing", "Pricing them at every store", 0, len(cands)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
+        "pricing",
+        "Pricing them at every store",
+        0,
+        len(cands),
+    )
     priced: dict[int, D.ProductPrices] = {}
     lock = threading.Lock()
 
@@ -162,26 +214,57 @@ def build() -> None:
     for bc, pp in priced.items():
         s = pp.stores
         cheapest = s.iloc[0]
-        products.append({
-            "barcode": bc, "name": meta.at[bc, "name"] or pp.name, "category": meta.at[bc, "category"],
-            "term": meta.at[bc, "term"], "stores": int(s["store_id"].nunique()),
-            "banners": int(s["banner"].nunique()), "typical": pp.typical, "min": float(s["price"].min()),
-            "max": float(s["price"].max()), "p10": float(s["price"].quantile(0.1)),
-            "cheapest_banner": cheapest["banner"], "cheapest_store": cheapest["store_name"],
-            "cheapest_city": cheapest["city"],
-        })
+        products.append(
+            {
+                "barcode": bc,
+                "name": meta.at[bc, "name"] or pp.name,
+                "category": meta.at[bc, "category"],
+                "term": meta.at[bc, "term"],
+                "stores": int(s["store_id"].nunique()),
+                "banners": int(s["banner"].nunique()),
+                "typical": pp.typical,
+                "min": float(s["price"].min()),
+                "max": float(s["price"].max()),
+                "p10": float(s["price"].quantile(0.1)),
+                "cheapest_banner": cheapest["banner"],
+                "cheapest_store": cheapest["store_name"],
+                "cheapest_city": cheapest["city"],
+            }
+        )
         cut = s[s["price"] <= pp.typical * (1 - STORE_DEAL_MIN_OFF / 100)]
         for r in cut.itertuples():
-            store_deals.append({"barcode": bc, "store_id": r.store_id, "chain_id": r.chain_id, "price": r.price,
-                                "typical": pp.typical, "last_changed": r.last_changed})
+            store_deals.append(
+                {
+                    "barcode": bc,
+                    "store_id": r.store_id,
+                    "chain_id": r.chain_id,
+                    "price": r.price,
+                    "typical": pp.typical,
+                    "last_changed": r.last_changed,
+                }
+            )
         for r in pp.chains.itertuples():
-            banners.append({"barcode": bc, "banner": r.banner, "brand": r.brand, "stores": r.stores,
-                            "median": r.median, "min": r.min, "typical": pp.typical,
-                            "vs_typical": r.vs_typical})
+            banners.append(
+                {
+                    "barcode": bc,
+                    "banner": r.banner,
+                    "brand": r.brand,
+                    "stores": r.stores,
+                    "median": r.median,
+                    "min": r.min,
+                    "typical": pp.typical,
+                    "vs_typical": r.vs_typical,
+                }
+            )
 
     prod_df = pd.DataFrame(products)
     top = prod_df.sort_values("stores", ascending=False).head(PROMO_PRODUCTS)["barcode"].tolist()
-    STATUS.state, STATUS.step, STATUS.done, STATUS.total = "promotions", "Checking chains' promotions", 0, len(top)
+    STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
+        "promotions",
+        "Checking chains' promotions",
+        0,
+        len(top),
+    )
 
     def promo_fetch(barcode: int, chain_id: str) -> list[dict]:
         res = _retry(lambda: client.promotions(barcode, chain_id=chain_id))
@@ -190,7 +273,9 @@ def build() -> None:
     promo_rows = []
     for bc in top:
         try:
-            pr = D.product_promotions(priced[bc], max_chains=PROMO_CHAINS, fetch=promo_fetch, workers=JOB_PARALLEL)
+            pr = D.product_promotions(
+                priced[bc], max_chains=PROMO_CHAINS, fetch=promo_fetch, workers=JOB_PARALLEL
+            )
         except Exception:  # one bad product shouldn't sink the scan
             log.exception("promotions for %s", bc)
             pr = pd.DataFrame()
@@ -210,7 +295,12 @@ def build() -> None:
         promos["ends"] = pd.to_datetime(promos["ends"], utc=True, errors="coerce")
     _write(promos, PROMOS_FILE)
     _cache.clear()
-    log.info("catalog: %d products, %d store deals, %d promotions", len(prod_df), len(store_deals), len(promos))
+    log.info(
+        "catalog: %d products, %d store deals, %d promotions",
+        len(prod_df),
+        len(store_deals),
+        len(promos),
+    )
 
 
 def _write(df: pd.DataFrame, path: str) -> None:
@@ -246,6 +336,7 @@ def built_age() -> float | None:
 #  Reading
 # ===========================================================================
 
+
 def _read(path: str) -> pd.DataFrame:
     try:
         mtime = os.path.getmtime(path)
@@ -276,7 +367,8 @@ def store_deals() -> pd.DataFrame:
         return pd.DataFrame()
     st = D.stores_df()[["store_id", "store_name", "address", "city", "area_id", "brand", "banner"]]
     df = deals.merge(st, on="store_id", how="left").merge(
-        prods[["barcode", "name", "category", "stores"]], on="barcode", how="left")
+        prods[["barcode", "name", "category", "stores"]], on="barcode", how="left"
+    )
     ch = D.chains_df().set_index("chain_id")
     df["banner"] = df["banner"].fillna(df["chain_id"].map(ch["banner"]))
     df["brand"] = df["brand"].fillna(df["chain_id"].map(ch["brand"]))
@@ -309,5 +401,14 @@ def promo_deals() -> pd.DataFrame:
     return p.sort_values("saving_pct", ascending=False, ignore_index=True)
 
 
-__all__ = ["STATUS", "refresh", "products", "store_deals", "banner_deals", "promo_deals", "is_building",
-           "built_age", "np"]
+__all__ = [
+    "STATUS",
+    "refresh",
+    "products",
+    "store_deals",
+    "banner_deals",
+    "promo_deals",
+    "is_building",
+    "built_age",
+    "np",
+]

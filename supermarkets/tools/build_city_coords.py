@@ -1,14 +1,17 @@
 """
 Build assets/city_coords.json: one point per Israeli locality, the median of
-its bus stops' coordinates, from the repo's GTFS stop list (../../stops.json).
+its bus stops' coordinates.
 
 Store feeds carry a city name but no coordinates, so the maps place each store
-at its city's point. Run from anywhere:
+at its city's point. The input is a JSON list of stops with "city", "lat" and
+"lon" fields (for example a dump of the Stride API's stops). Run from anywhere:
 
-    python3.11 supermarkets/tools/build_city_coords.py
+    python3.11 tools/build_city_coords.py --stops path/to/stops.json
 """
+
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import statistics
@@ -21,11 +24,12 @@ sys.path.insert(0, APP)
 
 from config import CITY_COORDS_FILE, norm_city  # noqa: E402
 
-STOPS = os.path.join(os.path.dirname(APP), "stops.json")
-
 
 def main() -> None:
-    with open(STOPS, encoding="utf-8") as f:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    parser.add_argument("--stops", required=True, help="JSON list of stops with city/lat/lon")
+    args = parser.parse_args()
+    with open(args.stops, encoding="utf-8") as f:
         stops = json.load(f)
     points: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for stop in stops:
@@ -33,9 +37,12 @@ def main() -> None:
         if city and lat and lon and 29.3 < lat < 33.5 and 34.1 < lon < 35.95:
             points[norm_city(city)].append((lat, lon))
     coords = {
-        city: [round(statistics.median(p[0] for p in pts), 5),
-               round(statistics.median(p[1] for p in pts), 5)]
-        for city, pts in sorted(points.items()) if city
+        city: [
+            round(statistics.median(p[0] for p in pts), 5),
+            round(statistics.median(p[1] for p in pts), 5),
+        ]
+        for city, pts in sorted(points.items())
+        if city
     }
     os.makedirs(os.path.dirname(CITY_COORDS_FILE), exist_ok=True)
     with open(CITY_COORDS_FILE, "w", encoding="utf-8") as f:

@@ -10,14 +10,13 @@ charged for the cheapest one it lists). A produce item is priced per kilo
 The basket is mirrored into the page address (?b=...) so it can be shared
 or bookmarked.
 """
+
 from __future__ import annotations
 
 import uuid
 
 import streamlit as st
-
 from categories import PRODUCE_BY_KEY
-from config import STAPLES
 
 PAGES: dict[str, st.Page] = {}
 
@@ -28,16 +27,25 @@ def page(name: str) -> st.Page:
 
 # --- basket (per visitor session) -------------------------------------------
 
+
 def _norm(it: dict) -> dict:
     """Accept the old {'barcode', 'label', 'qty'} shape too."""
     kind = it.get("kind") or ("produce" if it.get("key") else "product")
-    barcodes = [int(b) for b in (it.get("barcodes") or ([it["barcode"]] if it.get("barcode") else []))]
+    barcodes = [
+        int(b) for b in (it.get("barcodes") or ([it["barcode"]] if it.get("barcode") else []))
+    ]
     if kind == "produce":
         iid = it.get("id") or f"f:{it['key']}"
     else:
         iid = it.get("id") or ("p:" + ".".join(str(b) for b in barcodes))
-    return {"id": iid, "label": str(it.get("label") or iid), "qty": float(it.get("qty") or 1),
-            "kind": kind, "barcodes": barcodes, "key": it.get("key")}
+    return {
+        "id": iid,
+        "label": str(it.get("label") or iid),
+        "qty": float(it.get("qty") or 1),
+        "kind": kind,
+        "barcodes": barcodes,
+        "key": it.get("key"),
+    }
 
 
 def basket() -> list[dict]:
@@ -66,16 +74,20 @@ def basket_add(barcode: int, label: str, qty: float = 1) -> None:
 
 def basket_add_any(barcodes: list[int], label: str, qty: float = 1) -> None:
     """One line that any of these products satisfies."""
-    _merge(_norm({"barcodes": sorted({int(b) for b in barcodes}), "label": label, "qty": qty,
-                  "id": "a:" + uuid.uuid4().hex[:8] if len(barcodes) > 1 else None}))
+    _merge(
+        _norm(
+            {
+                "barcodes": sorted({int(b) for b in barcodes}),
+                "label": label,
+                "qty": qty,
+                "id": "a:" + uuid.uuid4().hex[:8] if len(barcodes) > 1 else None,
+            }
+        )
+    )
 
 
 def basket_add_produce(key: str, label: str, qty: float) -> None:
     _merge(_norm({"kind": "produce", "key": key, "label": label, "qty": qty}))
-
-
-def basket_load_staples() -> None:
-    set_basket([{"barcodes": [bc], "label": f"{emoji} {label}", "qty": 1} for bc, label, emoji in STAPLES])
 
 
 def basket_clear() -> None:
@@ -98,7 +110,11 @@ def encode(items: list[dict]) -> str:
         if it["kind"] == "produce":
             parts.append(_SEP_FIELD.join(["f", it["key"], qty]))
         else:
-            parts.append(_SEP_FIELD.join(["p", ",".join(str(b) for b in it["barcodes"]), qty, _safe(it["label"])]))
+            parts.append(
+                _SEP_FIELD.join(
+                    ["p", ",".join(str(b) for b in it["barcodes"]), qty, _safe(it["label"])]
+                )
+            )
     return _SEP_ITEM.join(parts)
 
 
@@ -114,12 +130,24 @@ def decode(text: str) -> list[dict]:
             if f[0] == "f":
                 p = PRODUCE_BY_KEY.get(f[1])
                 if p is not None:
-                    out.append(_norm({"kind": "produce", "key": f[1], "qty": qty, "label": label or p.label}))
+                    out.append(
+                        _norm(
+                            {"kind": "produce", "key": f[1], "qty": qty, "label": label or p.label}
+                        )
+                    )
             elif f[0] == "p":
                 bcs = [int(b) for b in f[1].split(",") if b.strip().isdigit()]
                 if bcs:
-                    out.append(_norm({"barcodes": bcs, "qty": qty, "label": label or str(bcs[0]),
-                                      "id": ("a:" + uuid.uuid4().hex[:8]) if len(bcs) > 1 else None}))
+                    out.append(
+                        _norm(
+                            {
+                                "barcodes": bcs,
+                                "qty": qty,
+                                "label": label or str(bcs[0]),
+                                "id": ("a:" + uuid.uuid4().hex[:8]) if len(bcs) > 1 else None,
+                            }
+                        )
+                    )
         except (ValueError, KeyError):
             continue
     return out

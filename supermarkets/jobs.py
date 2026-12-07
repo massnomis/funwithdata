@@ -4,6 +4,7 @@ basket aisles). One thread per process; each job checks its own schedule, so
 the loop can wake often. A lock file in cache/ keeps two processes (say, the
 app and a manual run) from building the same thing at once.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -11,7 +12,7 @@ import logging
 import os
 import threading
 import time
-from typing import Iterator
+from collections.abc import Iterator
 
 import catalog
 import produce
@@ -61,7 +62,7 @@ def start() -> None:
         _started = True
 
     def loop() -> None:
-        time.sleep(15)            # let the store directory load first
+        time.sleep(15)  # let the store directory load first
         while True:
             run_once()
             time.sleep(900)
