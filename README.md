@@ -11,7 +11,11 @@ the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
 |---|---|
 | **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. |
 | **Lines** | Type a line number (or open `/lines?line=480`). When several lines share the number, each is listed with its kind (city, regional or intercity bus, light rail, train, cable car...), where it runs and, with your location on, how far it is from you, nearest first, on a list and a clickable map. Then see the route and stops on a map, the vehicles on it right now, your nearest stop and when the next one is due there, today's departures by hour and the full stop list. |
-| **Busiest corridors** | For a city and a time window, the stop-to-stop segments and stops with the most scheduled buses per hour. |
+| **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
+
+Routes are drawn along the streets they actually use, and stop and city names
+are in English, both from the Ministry of Transport's official GTFS feed (see
+below).
 
 ## Run it
 
@@ -22,6 +26,24 @@ streamlit run app.py
 
 Set `STRIDE_ADMIN=1` to also list two developer pages: the on-disk cache and a
 raw API explorer.
+
+On first start the app builds `data/gtfs/` (street shapes and English names,
+about 25 seconds, see below); until then routes are drawn stop to stop and
+names are in Hebrew. To build it by hand: `python gtfs_feed.py`.
+
+## Street shapes and English names
+
+The Stride API has no route shapes and no English names, so `gtfs_feed.py`
+reads them from the Ministry's GTFS zip
+(`https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip`). It
+fetches only `shapes.txt`, `trips.txt` and `translations.txt` out of the
+157 MB zip with HTTP range requests (about 65 MB), picks each route's most
+common shape, simplifies it to within 4 m, and saves compact numpy arrays
+(about 20 MB) plus a Hebrew → English name table. GTFS `route_id` is the same
+number as Stride's `line_ref`, which joins the two. The background thread
+checks the feed's version every three hours and rebuilds in a separate
+process when it changes, so the web server never holds the large CSVs.
+Trains have no shapes in the feed and are drawn station to station.
 
 ## How it stays fast
 
@@ -37,6 +59,8 @@ raw API explorer.
   batches, instead of downloading the country's timetable.
 * Timetable queries for stops also filter on the stop's date, which lets the
   API use its index (about 0.2 s instead of 10 s for the stops near you).
+* Street shapes and names are local files, so drawing a route or measuring
+  how far a line is from you needs no API call at all.
 
 ## Code layout
 
@@ -44,6 +68,7 @@ raw API explorer.
 app.py             page setup and navigation
 config.py          endpoints, cache times, places, operator names, colours
 api_client.py      pooled, retrying HTTP client for the Stride API
+gtfs_feed.py       street shapes + English names from the official GTFS feed
 data_processor.py  pure pandas transforms (no Streamlit)
 ui_components.py   cached data access + shared widgets (maps, charts, tiles)
 modes/             one module per page
@@ -64,6 +89,8 @@ have moved about 150 m, so it doesn't redraw constantly.
 ## Caveats
 
 * Buses report about once a minute, so the map runs a minute or two behind.
-* Route lines join the stops in order; they are not the exact streets driven.
-* In the line chooser, the closest few lines are measured to their nearest
-  stop; the rest are estimated from where they start and end ("about").
+* Early in the day the API knows today's trips before it fills in their start
+  times, so departures are read from the timetable at each line's first stop.
+* In the line chooser, distances from you are to the line's street route.
+  Lines without a shape (trains) are estimated from where they start and end
+  ("about").

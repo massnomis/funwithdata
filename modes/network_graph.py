@@ -27,6 +27,7 @@ from ui_components import (
     report_api_error,
     section,
     stat_tiles,
+    street_shapes,
     tooltip_html,
 )
 
@@ -68,7 +69,7 @@ def render() -> None:
         st.info("No buses are scheduled here in that window.", icon="🌙")
         return
 
-    segments = corridor_segments(visits, hours)
+    segments = corridor_segments(visits, hours, street_shapes())
     stops = busiest_stops(visits, hours)
 
     trips = visits["gtfs_ride_id"].nunique()
@@ -95,6 +96,8 @@ def render() -> None:
         section("Busiest stops", "Scheduled buses per hour.")
         top = stops.head(10).copy()
         top["label"] = top["name"].astype(str).str.slice(0, 38)
+        dup = top["label"].duplicated(keep=False)
+        top.loc[dup, "label"] += ", " + top.loc[dup, "city"].astype(str)
         hbar_chart(top, label="label", value="per_hour", value_title="Buses per hour",
                    tooltip=[alt.Tooltip("name:N", title="Stop"), alt.Tooltip("city:N", title="City"),
                             alt.Tooltip("per_hour:Q", title="Buses per hour")])
@@ -104,9 +107,9 @@ def render() -> None:
             segments.head(25)[["from_name", "to_name", "per_hour"]],
             hide_index=True, width="stretch", height=380,
             column_config={
-                "from_name": st.column_config.TextColumn("Between"),
-                "to_name": st.column_config.TextColumn("And"),
-                "per_hour": st.column_config.NumberColumn("Buses/hour", format="%.0f"),
+                "from_name": st.column_config.TextColumn("Between", width="medium"),
+                "to_name": st.column_config.TextColumn("And", width="medium"),
+                "per_hour": st.column_config.NumberColumn("Buses/hour", format="%.0f", width="small"),
             },
         )
 

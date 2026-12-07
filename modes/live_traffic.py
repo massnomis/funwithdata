@@ -66,8 +66,10 @@ from ui_components import (
     page_intro,
     report_api_error,
     section,
+    english_names,
     rounded,
     stat_tiles,
+    street_shapes,
     tooltip_html,
     you_are_here_layers,
 )
@@ -249,12 +251,19 @@ def _live_body(place: Place, lookback: int) -> None:
         section("Busiest lines right now", "Buses currently on the road, per line.")
         top_lines = (
             buses.groupby("line_key")
-            .agg(line=("line", "first"), operator=("operator", "first"), buses=("vehicle", "count"))
+            .agg(line=("line", "first"), operator=("operator", "first"), buses=("vehicle", "count"),
+                 to=("to_label", "first"))
             .reset_index()
             .sort_values(["buses", "line"], ascending=[False, True])
             .head(10)
         )
         top_lines["label"] = "Line " + top_lines["line"] + " · " + top_lines["operator"]
+        # Two different lines can share a number and operator; tell them apart
+        # (bars with the same label would otherwise be drawn as one).
+        dup = top_lines["label"].duplicated(keep=False)
+        top_lines.loc[dup, "label"] += " · to " + top_lines.loc[dup, "to"].astype(str)
+        dup = top_lines["label"].duplicated(keep=False)
+        top_lines.loc[dup, "label"] += " (" + top_lines.loc[dup, "line_key"].astype(str) + ")"
         hbar_chart(top_lines, label="label", value="buses", value_title="Buses on the road",
                    tooltip=[alt.Tooltip("label:N", title="Line"), alt.Tooltip("buses:Q", title="Buses")])
     with c_ops:
@@ -374,9 +383,6 @@ def _map_layers(
 
     layers: list[pdk.Layer | None] = []
 
-    if followed:
-        layers += _route_layers(buses.loc[is_hl, "gtfs_route_id"])
-
     if not is_country:
         start = now_utc - pd.Timedelta(minutes=lookback)
         trail_pings = pings if not followed else pings[pings["line_key"] == followed]
@@ -416,6 +422,23 @@ def _map_layers(
     ))
 
     if followed:
+        # The route goes over the other (grey) buses so it reads as one line,
+        # and the followed line's buses go on top again.
+        layers += _route_layers(buses.loc[is_hl, ["gtfs_route_id", "line_ref"]])
+        layers.append(pdk.Layer(
+            "ScatterplotLayer",
+            id="buses_followed",
+            data=[r for r in records if r["line_key"] == followed],
+            get_position="[lon, lat]",
+            get_fill_color="color",
+            get_radius=90,
+            radius_min_pixels=3.5,
+            radius_max_pixels=8,
+            stroked=True,
+            get_line_color=hex_to_rgb(SURFACE),
+            line_width_min_pixels=2,
+            pickable=False,
+        ))
         layers.append(pdk.Layer(
             "TextLayer",
             id="labels",
@@ -435,23 +458,28 @@ def _map_layers(
     return layers
 
 
-def _route_layers(route_ids: pd.Series) -> list[pdk.Layer]:
-    ids = [int(x) for x in route_ids.dropna().unique()[:4]]
+def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
+    """The followed line's route (both directions) along the streets, and its stops."""
+    pairs = routes.dropna(subset=["gtfs_route_id"]).drop_duplicates("gtfs_route_id").head(4)
+    shapes = street_shapes()
     paths, stops = [], []
-    for rid in ids:
+    for rid, line_ref in zip(pairs["gtfs_route_id"], pairs["line_ref"]):
         try:
-            shape = fetch_route_shape(rid)
+            shape = fetch_route_shape(int(rid))
         except StrideAPIError:
-            continue
-        if shape is None or not shape.is_drawable:
-            continue
-        paths.append({"path": shape.path})
-        stops += [{"coordinates": s["coordinates"], "name": s["name"]} for s in shape.stops]
+            shape = None
+        street = shapes.path(line_ref) if shapes is not None else None
+        if street:
+            paths.append({"path": street})
+        elif shape is not None and shape.is_drawable:
+            paths.append({"path": shape.path})
+        if shape is not None:
+            stops += [{"coordinates": s["coordinates"], "name": s["name"]} for s in shape.stops]
     if not paths:
         return []
     return [
         pdk.Layer("PathLayer", id="route", data=paths, get_path="path",
-                  get_color=hex_to_rgb(HIGHLIGHT, 150), width_min_pixels=3,
+                  get_color=hex_to_rgb(HIGHLIGHT, 210), width_min_pixels=3,
                   cap_rounded=True, joint_rounded=True),
         pdk.Layer("ScatterplotLayer", id="route_stops", data=stops, get_position="coordinates",
                   get_fill_color=hex_to_rgb(SURFACE), get_line_color=hex_to_rgb(HIGHLIGHT),
@@ -483,11 +511,13 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
     except StrideAPIError as e:
         report_api_error(e, where="the timetable at stops near you")
         return
-    board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, pings)
+    names = english_names()
+    board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, pings, names=names)
     if board.empty:
         nearest = stops.iloc[0]
         st.caption(f"No buses are scheduled at the {len(stops)} stops near you (nearest: "
-                   f"{nearest['name']}, {format_distance(nearest['dist_km'])}) in the next "
+                   f"{iso(names.get(nearest['name'], nearest['name']))}, "
+                   f"{format_distance(nearest['dist_km'])}) in the next "
                    f"{NEARBY_WINDOW_MIN} minutes.")
         return
     st.dataframe(

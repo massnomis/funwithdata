@@ -32,10 +32,17 @@ st.set_page_config(
 inject_css()
 start_reference_warmer()
 
+
+def _live_alias() -> None:
+    """/live (the old address of the live map) opens the live map."""
+    live_traffic.render()
+
+
 pages = [
-    st.Page(live_traffic.render, title="Live map", icon=":material/map:", url_path="live", default=True),
+    st.Page(live_traffic.render, title="Live map", icon=":material/map:", url_path="home", default=True),
     st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
     st.Page(network_graph.render, title="Busiest corridors", icon=":material/hub:", url_path="corridors"),
+    st.Page(_live_alias, title="Live map", url_path="live", visibility="hidden"),
 ]
 if os.environ.get("STRIDE_ADMIN") == "1":
     pages += [

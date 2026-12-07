@@ -45,9 +45,11 @@ from ui_components import (
     map_deck,
     newest_stops_day,
     page_intro,
+    english_names,
     report_api_error,
     section,
     stat_tiles,
+    street_shapes,
     tooltip_html,
     you_are_here_layers,
 )
@@ -122,11 +124,13 @@ def _line_groups(matches: pd.DataFrame, here: dict | None) -> pd.DataFrame:
     except StrideAPIError:
         by_stop, by_city = {}, {}
     point = (float(here["lat"]), float(here["lon"])) if here else None
-    groups = summarize_line_groups(matches, by_stop, by_city, point)
-    if point is not None and len(groups) > 1:
-        # The estimate above uses only the two ends; measure the closest few
-        # properly, to their nearest stop.
-        ids = tuple(int(r) for r in groups["route_id"].head(REFINE_NEAREST))
+    shapes = street_shapes()
+    groups = summarize_line_groups(matches, by_stop, by_city, point, shapes)
+    if point is not None and len(groups) > 1 and not groups["away_exact"].all():
+        # Lines without a street shape were estimated from their two ends;
+        # measure the closest few of those to their nearest stop instead.
+        todo = groups[~groups["away_exact"]].head(REFINE_NEAREST)
+        ids = tuple(int(r) for r in todo["route_id"])
         groups = refine_line_distances(groups, fetch_route_shapes(ids), point)
     return groups
 
@@ -139,7 +143,7 @@ def _choice_label(row: pd.Series) -> str:
 
 
 def _away_text(row: pd.Series) -> str:
-    """'350 m from you' when measured to a real stop, 'about 4 km from you' when estimated."""
+    """'350 m from you' when measured to the route, 'about 4 km from you' when estimated."""
     if row["away_exact"]:
         return f"{format_distance(row['away_km'])} from you"
     return f"about {format_distance(row['away_km'])} from you"
@@ -183,8 +187,7 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
         if pd.notna(row["length_km"]) and row["length_km"] >= 1:
             extra.append(f"{format_distance(row['length_km'])} end to end as the crow flies")
         if pd.notna(row["away_km"]):
-            extra.append(("nearest stop " if row["away_exact"] else "")
-                         + _away_text(row))
+            extra.append(("passes " if row["away_exact"] else "") + _away_text(row))
         if extra:
             facts.append(f"<span style='color:{INK_2}'>{' · '.join(extra).capitalize()}</span>")
         st.markdown("<br>".join(facts), unsafe_allow_html=True)
@@ -227,8 +230,9 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
     away = placed.apply(lambda r: _away_text(r) if pd.notna(r["away_km"]) else "", axis=1)
     records = pd.DataFrame({
         "key": placed["key"],
-        "path": [[[a, b], [c, d]] for a, b, c, d in
-                 zip(placed["o_lon"], placed["o_lat"], placed["d_lon"], placed["d_lat"])],
+        # Along the streets when the feed has the line's shape, else end to end.
+        "path": [p if isinstance(p, list) and len(p) >= 2 else [[a, b], [c, d]] for p, a, b, c, d in
+                 zip(placed["path"], placed["o_lon"], placed["o_lat"], placed["d_lon"], placed["d_lat"])],
         "title": placed["kind"] + " · " + placed["operator"],
         "area": placed["area"],
         "away": away,
@@ -237,11 +241,12 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
     })
     ends = pd.concat([
         records.assign(position=[p[0] for p in records["path"]]),
-        records.assign(position=[p[1] for p in records["path"]]),
+        records.assign(position=[p[-1] for p in records["path"]]),
     ]).drop(columns="path").to_dict("records")
 
-    lats = placed[["o_lat", "d_lat"]].to_numpy().ravel().tolist()
-    lons = placed[["o_lon", "d_lon"]].to_numpy().ravel().tolist()
+    every = [pt for p in records["path"] for pt in p]
+    lons = [pt[0] for pt in every]
+    lats = [pt[1] for pt in every]
     if here:
         lats.append(float(here["lat"]))
         lons.append(float(here["lon"]))
@@ -292,7 +297,8 @@ def _pick_variant(variants: pd.DataFrame) -> pd.Series:
 def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: dict | None) -> None:
     try:
         shape = fetch_route_shape(int(v["id"]))
-        departures = fetch_departures(int(v["id"]))
+        first_stop = shape.stops[0].get("stop_id") if shape and shape.stops else None
+        departures = fetch_departures(int(v["id"]), first_stop, str(v.get("date") or israel_today())[:10])
         refs = tuple(int(x) for x in variants["line_ref"].dropna().unique())
         line_pings = fetch_line_pings(refs, 10)
     except StrideAPIError as e:
@@ -339,7 +345,7 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         items.append(("You", INK, "ring"))
     legend("", items)
     if shape and shape.is_drawable:
-        _line_map(shape, this_way, other_way, here, mine)
+        _line_map(shape, v["line_ref"], this_way, other_way, here, mine)
     else:
         st.info("No stop list for this variant today.")
 
@@ -369,7 +375,7 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
                 stops, hide_index=True, width="stretch", height=min(420, 36 * len(stops) + 40),
                 column_config={
                     "seq": st.column_config.NumberColumn("#", width="small"),
-                    "name": st.column_config.TextColumn("Stop", width="medium"),
+                    "name": st.column_config.TextColumn("Stop", width="large"),
                     "city": st.column_config.TextColumn("City", width="small"),
                     "minutes": st.column_config.NumberColumn("Min", format="+%d", width="small"),
                     "you": st.column_config.TextColumn("", width="small"),
@@ -428,7 +434,8 @@ def _your_stop_callout(v: pd.Series, mine: dict, line_pings: pd.DataFrame, here:
         except StrideAPIError:
             rows = []
         rows = [r for r in rows if str(r.get("gtfs_ride__gtfs_route_id")) == str(int(v["id"]))]
-        board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, line_pings)
+        board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, line_pings,
+                                        names=english_names())
     if board.empty:
         st.info(f"{where}. Nothing more on this direction stops there in the next 3 hours.",
                 icon=":material/near_me:")
@@ -457,10 +464,12 @@ def _fit_view(points: list[list[float]], width: int = 1100, height: int = 520) -
     return (min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2, max(6.6, min(15.0, zoom))
 
 
-def _line_map(shape, this_way: pd.DataFrame, other_way: pd.DataFrame,
+def _line_map(shape, line_ref, this_way: pd.DataFrame, other_way: pd.DataFrame,
               here: dict | None, mine: dict | None) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
-    fit = list(shape.path) + ([[float(here["lon"]), float(here["lat"])]] if near else [])
+    shapes = street_shapes()
+    route = (shapes.path(line_ref) if shapes is not None else None) or shape.path
+    fit = list(route) + ([[float(here["lon"]), float(here["lat"])]] if near else [])
     lat, lon, zoom = _fit_view(fit)
     now_utc = pd.Timestamp.now(tz="UTC")
 
@@ -482,7 +491,7 @@ def _line_map(shape, this_way: pd.DataFrame, other_way: pd.DataFrame,
     buses = bus_records(other_way, hex_to_rgb(MUTED, 220)) + bus_records(this_way, hex_to_rgb(HIGHLIGHT, 245))
 
     layers = [
-        pdk.Layer("PathLayer", id="route", data=[{"path": shape.path}], get_path="path",
+        pdk.Layer("PathLayer", id="route", data=[{"path": route}], get_path="path",
                   get_color=hex_to_rgb(SERIES_1, 220), width_min_pixels=3,
                   cap_rounded=True, joint_rounded=True),
     ]

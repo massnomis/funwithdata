@@ -12,6 +12,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +24,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import gtfs_feed
 from api_client import StrideAPIError, StrideClient, StrideValidationError
 from config import (
     AXIS,
@@ -53,6 +56,7 @@ from data_processor import (
     haversine_bbox,
     place_lookup,
     sanitize_siri,
+    translate,
 )
 
 log = logging.getLogger(__name__)
@@ -160,6 +164,41 @@ def _ensure_stops_file(client: StrideClient, day: str) -> bool:
     return True
 
 
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _refresh_street_shapes() -> None:
+    """Rebuild data/gtfs/ when the Ministry's feed has a new version.
+
+    The build reads ~300 MB of CSV, so it runs in its own process and the
+    web server's memory stays small. Pages pick the new copy up by version."""
+    current = gtfs_feed.read_meta(os.path.join(_APP_DIR, gtfs_feed.OUT_DIR)).get("version")
+    if current and current == gtfs_feed.remote_version():
+        return
+    subprocess.run([sys.executable, "gtfs_feed.py"], cwd=_APP_DIR, timeout=30 * 60,
+                   check=True, capture_output=True)
+
+
+def street_shapes() -> gtfs_feed.StreetShapes | None:
+    """Street geometry per line (None until the first build finishes)."""
+    return _load_street_shapes(gtfs_feed.read_meta().get("version", ""))
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def _load_street_shapes(version: str) -> gtfs_feed.StreetShapes | None:
+    return gtfs_feed.StreetShapes.load() if version else None
+
+
+def english_names() -> dict[str, str]:
+    """Hebrew → English stop, city and operator names from the official feed."""
+    return _load_english_names(gtfs_feed.read_meta().get("version", ""))
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def _load_english_names(version: str) -> dict[str, str]:
+    return gtfs_feed.load_names() if version else {}
+
+
 @st.cache_resource(show_spinner=False)
 def start_reference_warmer() -> threading.Thread:
     """Background thread that keeps today's route and stop lists on disk.
@@ -170,6 +209,7 @@ def start_reference_warmer() -> threading.Thread:
     """
     def loop() -> None:
         client = StrideClient()
+        last_feed_check = 0.0
         while True:
             day = israel_today()
             try:
@@ -177,6 +217,12 @@ def start_reference_warmer() -> threading.Thread:
                     _ensure_stops_file(client, day)
             except Exception:  # noqa: BLE001 - keep the thread alive
                 log.exception("reference data refresh failed")
+            if time.time() - last_feed_check > 3 * 3600:
+                last_feed_check = time.time()
+                try:
+                    _refresh_street_shapes()
+                except Exception:  # noqa: BLE001
+                    log.exception("street shapes refresh failed")
             time.sleep(15 * 60)
 
     thread = threading.Thread(target=loop, name="routes-warmer", daemon=True)
@@ -193,7 +239,7 @@ def get_routes() -> pd.DataFrame:
         days = _cached_days("routes.json")
         if not days:
             return pd.DataFrame()
-    return build_routes_table(_read_json(_day_file(days[-1], "routes.json")))
+    return build_routes_table(_read_json(_day_file(days[-1], "routes.json")), english_names())
 
 
 @st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
@@ -308,7 +354,7 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
 #  Schedules: route shapes, departures, stop visits
 # ===========================================================================
 
-def _route_shape(client: StrideClient, gtfs_route_id: int) -> RouteGeometry | None:
+def _route_shape(client: StrideClient, gtfs_route_id: int, names: dict | None = None) -> RouteGeometry | None:
     rides = client.get("gtfs_rides/list", {
         "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc", "limit": 1,
     })
@@ -318,23 +364,24 @@ def _route_shape(client: StrideClient, gtfs_route_id: int) -> RouteGeometry | No
     ride_stops = client.get("gtfs_ride_stops/list", {
         "gtfs_ride_ids": ride_id, "order_by": "stop_sequence asc", "limit": 1000,
     })
-    return build_route_geometry(ride_id, ride_stops or [])
+    return build_route_geometry(ride_id, ride_stops or [], names)
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
 def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
     """Stops (in order) of the first scheduled trip of a route variant."""
-    return _route_shape(get_client(), gtfs_route_id)
+    return _route_shape(get_client(), gtfs_route_id, english_names())
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
 def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeometry | None]:
     """Several route shapes at once, in parallel (a failed one is None)."""
     client = get_client()
+    names = english_names()
 
     def one(rid: int) -> RouteGeometry | None:
         try:
-            return _route_shape(client, rid)
+            return _route_shape(client, rid, names)
         except StrideAPIError:
             return None
 
@@ -345,12 +392,32 @@ def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeomet
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
-def fetch_departures(gtfs_route_id: int) -> pd.Series:
-    """Scheduled departure times (Israel time) of a route variant's trips."""
-    rides = get_client().list_all("gtfs_rides/list", {
-        "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc",
-    })
-    times = pd.to_datetime(pd.Series([r.get("start_time") for r in rides]), errors="coerce", utc=True)
+def fetch_departures(gtfs_route_id: int, first_stop_id: int | None = None,
+                     day: str | None = None) -> pd.Series:
+    """Scheduled departure times (Israel time) of a route variant's trips.
+
+    Read from the timetable at the first stop when it is known: early in the
+    day the API has today's trips but hasn't filled in their start times yet."""
+    client = get_client()
+    times = pd.Series(dtype="datetime64[ns, UTC]")
+    if first_stop_id is not None and day:
+        start = pd.Timestamp(f"{day} 00:00", tz=ISRAEL_TIMEZONE)
+        rows = client.list_all("gtfs_ride_stops/list", {
+            "gtfs_stop_ids": int(first_stop_id),
+            "gtfs_ride__gtfs_route_id": int(gtfs_route_id),
+            "arrival_time_from": start.isoformat(),
+            "arrival_time_to": (start + pd.Timedelta(hours=30)).isoformat(),
+            "gtfs_stop__date_from": day,
+            "gtfs_stop__date_to": day,
+        })
+        times = pd.to_datetime(pd.Series([r.get("departure_time") or r.get("arrival_time") for r in rows],
+                                         dtype=object), errors="coerce", utc=True)
+    if times.dropna().empty:
+        rides = client.list_all("gtfs_rides/list", {
+            "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc",
+        })
+        times = pd.to_datetime(pd.Series([r.get("start_time") for r in rides], dtype=object),
+                               errors="coerce", utc=True)
     return times.dropna().dt.tz_convert(ISRAEL_TIMEZONE).sort_values().reset_index(drop=True)
 
 
@@ -410,6 +477,10 @@ def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
     })
     df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
     df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
+    names = english_names()
+    for col in ("name", "city"):
+        if col in df.columns:
+            df[col] = df[col].map(lambda x: translate(x, names))
     return df.dropna(subset=["lat", "lon"])
 
 
@@ -632,7 +703,9 @@ def footer() -> None:
         "<a href='https://open-bus-stride-api.hasadna.org.il/docs' target='_blank'>Open Bus Stride API</a> "
         "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna (The Public Knowledge Workshop)</a>. "
         "Buses report their position about once a minute, so the map runs a minute or two behind the street. "
-        "Route lines connect stops in order; they are not the exact streets driven."
+        "Routes follow the streets as published in the "
+        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport's GTFS feed</a>, "
+        "which also supplies the English stop and city names; trains are drawn station to station."
         "</div>",
         unsafe_allow_html=True,
     )

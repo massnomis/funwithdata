@@ -110,7 +110,15 @@ def format_distance(km: float | None) -> str:
 # Operators and route names
 # ---------------------------------------------------------------------------
 
-def operator_label(ref: object, hebrew_name: object = None) -> str:
+def translate(text: object, names: dict | None) -> str:
+    """English name from the official feed's translations, else the text as is."""
+    t = "" if text is None or (isinstance(text, float) and math.isnan(text)) else str(text).strip()
+    if not names or not t:
+        return t
+    return names.get(t, t)
+
+
+def operator_label(ref: object, hebrew_name: object = None, names: dict | None = None) -> str:
     """English operator name when we know it, else the feed's Hebrew name."""
     try:
         ref_int = int(ref)  # type: ignore[arg-type]
@@ -119,7 +127,7 @@ def operator_label(ref: object, hebrew_name: object = None) -> str:
     if ref_int in OPERATOR_NAMES_EN:
         return OPERATOR_NAMES_EN[ref_int]
     if isinstance(hebrew_name, str) and hebrew_name.strip():
-        return hebrew_name.strip()
+        return translate(hebrew_name, names)
     return "Unknown operator"
 
 
@@ -153,24 +161,32 @@ def _end_label(stop: str, city: str, other_city: str) -> str:
     return stop or city
 
 
-def build_routes_table(routes: list[dict]) -> pd.DataFrame:
-    """Today's routes with parsed endpoints and an English operator name."""
+_END_COLS = ["origin_stop", "origin_city", "dest_stop", "dest_city"]
+
+
+def build_routes_table(routes: list[dict], names: dict | None = None) -> pd.DataFrame:
+    """Today's routes with parsed endpoints and an English operator name.
+
+    With `names` (Hebrew → English), stop and city names are in English; the
+    original Hebrew stays in the `*_he` columns."""
     df = pd.DataFrame(routes)
     if df.empty:
         return df
     parts = pd.DataFrame(
         df["route_long_name"].map(split_route_long_name).tolist(),
-        columns=["origin_stop", "origin_city", "dest_stop", "dest_city"],
+        columns=_END_COLS,
         index=df.index,
     )
-    df = pd.concat([df, parts], axis=1)
+    for col in _END_COLS:
+        df[f"{col}_he"] = parts[col]
+        df[col] = [translate(x, names) for x in parts[col]]
     df["to_label"] = [
         _end_label(s, c, oc) for s, c, oc in zip(df.dest_stop, df.dest_city, df.origin_city)
     ]
     df["from_label"] = [
         _end_label(s, c, dc) for s, c, dc in zip(df.origin_stop, df.origin_city, df.dest_city)
     ]
-    df["operator"] = [operator_label(r, h) for r, h in zip(df["operator_ref"], df["agency_name"])]
+    df["operator"] = [operator_label(r, h, names) for r, h in zip(df["operator_ref"], df["agency_name"])]
     df["line_ref"] = pd.to_numeric(df["line_ref"], errors="coerce").astype("Int64")
     df["route_short_name"] = df["route_short_name"].astype(str)
     return df
@@ -227,18 +243,29 @@ def summarize_line_groups(
     by_stop: dict,
     by_city: dict,
     here: tuple[float, float] | None = None,
+    shapes=None,
 ) -> pd.DataFrame:
     """One row per distinct line (route_mkt) among `matches`.
 
     Columns: key, operator, kind, area, end_a / end_b (stop, city), the two end
-    positions, length end-to-end, and `away_km` (distance from `here` to the
-    straight line joining the ends) when a location is given."""
+    positions, `path` (along the streets, when `shapes` knows the line), length
+    end-to-end, and `away_km` from `here` when a location is given: to the
+    street route itself (`away_exact`), else to the straight line between the
+    ends."""
     rows = []
     for mkt, g in matches.groupby("route_mkt", sort=False):
         g = g.sort_values(["route_direction", "route_alternative", "id"])
         first = g.iloc[0]
-        o_lat, o_lon = _locate(first["origin_stop"], first["origin_city"], by_stop, by_city)
-        d_lat, d_lon = _locate(first["dest_stop"], first["dest_city"], by_stop, by_city)
+        pts = shapes.points(first["line_ref"]) if shapes is not None else None
+        if pts is not None and len(pts) >= 2:
+            (o_lon, o_lat), (d_lon, d_lat) = pts[0], pts[-1]
+            path = np.round(pts, 6).tolist()
+        else:
+            o_lat, o_lon = _locate(first.get("origin_stop_he", first["origin_stop"]),
+                                   first.get("origin_city_he", first["origin_city"]), by_stop, by_city)
+            d_lat, d_lon = _locate(first.get("dest_stop_he", first["dest_stop"]),
+                                   first.get("dest_city_he", first["dest_city"]), by_stop, by_city)
+            path = None
         length = float(distance_km(o_lat, o_lon, d_lat, d_lon)) if np.isfinite([o_lat, d_lat]).all() else None
         oc, dc = first["origin_city"], first["dest_city"]
         area = f"{oc} ↔ {dc}" if (oc and dc and oc != dc) else (oc or dc or first["to_label"])
@@ -247,6 +274,8 @@ def summarize_line_groups(
         rows.append({
             "key": str(mkt),
             "route_id": int(first["id"]),
+            "line_ref": first["line_ref"],
+            "path": path,
             "line": first["route_short_name"],
             "operator": first["operator"],
             "kind": line_type(first.get("route_type"), first.get("operator_ref"), oc, dc, length),
@@ -260,6 +289,7 @@ def summarize_line_groups(
     out = pd.DataFrame(rows)
     if out.empty:
         return out
+    out["away_exact"] = False
     if here is not None:
         lat, lon = here
         o_ok = out["o_lat"].notna()
@@ -267,11 +297,16 @@ def summarize_line_groups(
         d_lon = out["d_lon"].fillna(out["o_lon"])
         away = distance_to_segment_km(lat, lon, out["o_lat"], out["o_lon"], d_lat, d_lon)
         out["away_km"] = np.where(o_ok, away, np.nan)
+        if shapes is not None:
+            exact = [shapes.distance_km(r, lat, lon) if p is not None else np.nan
+                     for r, p in zip(out["line_ref"], out["path"])]
+            has = np.isfinite(exact)
+            out.loc[has, "away_km"] = np.asarray(exact)[has]
+            out.loc[has, "away_exact"] = True
         out = out.sort_values(["away_km", "area", "operator"], na_position="last")
     else:
         out["away_km"] = np.nan
         out = out.sort_values(["kind", "area", "operator"])
-    out["away_exact"] = False
     return out.reset_index(drop=True)
 
 
@@ -448,7 +483,7 @@ class RouteGeometry:
         return len(self.path) >= 2
 
 
-def build_route_geometry(ride_id: int, ride_stops: list[dict]) -> RouteGeometry | None:
+def build_route_geometry(ride_id: int, ride_stops: list[dict], names: dict | None = None) -> RouteGeometry | None:
     """Path + stop list from `gtfs_ride_stops/list` output for one ride."""
     if not ride_stops:
         return None
@@ -466,8 +501,8 @@ def build_route_geometry(ride_id: int, ride_stops: list[dict]) -> RouteGeometry 
     stops = [
         {
             "seq": int(seq),
-            "name": str(name or "Unnamed stop"),
-            "city": str(city or ""),
+            "name": translate(name, names) or "Unnamed stop",
+            "city": translate(city, names),
             "code": str(code or ""),
             "stop_id": None if pd.isna(sid) else int(sid),
             "minutes": None if pd.isna(m) else int(m),
@@ -486,9 +521,14 @@ def build_route_geometry(ride_id: int, ride_stops: list[dict]) -> RouteGeometry 
 # Corridors: how many scheduled buses run between neighbouring stops
 # ---------------------------------------------------------------------------
 
-def corridor_segments(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
-    """Undirected stop-to-stop segments with scheduled buses per hour."""
-    cols = ["gtfs_ride_id", "stop_sequence", "gtfs_stop_id", "lat", "lon", "name"]
+def corridor_segments(ride_stops: pd.DataFrame, hours: float, shapes=None) -> pd.DataFrame:
+    """Undirected stop-to-stop segments with scheduled buses per hour.
+
+    With `shapes`, each segment's `path` follows the street (cut out of one of
+    the lines that drives it); otherwise it is a straight stop-to-stop line."""
+    if "gtfs_route__line_ref" not in ride_stops.columns:
+        ride_stops = ride_stops.assign(gtfs_route__line_ref=pd.NA)
+    cols = ["gtfs_ride_id", "stop_sequence", "gtfs_stop_id", "lat", "lon", "name", "gtfs_route__line_ref"]
     if ride_stops.empty or not set(cols).issubset(ride_stops.columns):
         return pd.DataFrame(columns=["a", "b", "path", "trips", "per_hour", "from_name", "to_name"])
     df = ride_stops[cols].sort_values(["gtfs_ride_id", "stop_sequence"])
@@ -510,24 +550,32 @@ def corridor_segments(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
         .agg(trips=("gtfs_ride_id", "nunique"),
              lat1=("lat", "first"), lon1=("lon", "first"),
              lat2=("n_lat", "first"), lon2=("n_lon", "first"),
-             from_name=("name", "first"), to_name=("n_name", "first"))
+             from_name=("name", "first"), to_name=("n_name", "first"),
+             line_ref=("gtfs_route__line_ref", "first"))
         .reset_index()
     )
     grouped["per_hour"] = (grouped["trips"] / max(hours, 1e-9)).round(1)
-    grouped["path"] = [
-        [[round(a, 6), round(b, 6)], [round(c, 6), round(d, 6)]]
-        for a, b, c, d in zip(grouped.lon1, grouped.lat1, grouped.lon2, grouped.lat2)
-    ]
+    paths = []
+    for a, b, c, d, ref in zip(grouped.lon1, grouped.lat1, grouped.lon2, grouped.lat2, grouped.line_ref):
+        street = shapes.between(ref, (b, a), (d, c)) if shapes is not None else None
+        paths.append(street or [[round(a, 6), round(b, 6)], [round(c, 6), round(d, 6)]])
+    grouped["path"] = paths
     return grouped.sort_values("trips", ascending=False).reset_index(drop=True)
 
 
 def busiest_stops(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
+    """Scheduled buses per hour at each stop.
+
+    Stops with the same name in the same city (usually the two sides of a
+    street) count as one place, so every name appears once."""
     if ride_stops.empty:
-        return pd.DataFrame(columns=["gtfs_stop_id", "name", "city", "trips", "per_hour"])
+        return pd.DataFrame(columns=["name", "city", "trips", "per_hour", "lat", "lon"])
+    df = ride_stops.assign(name=ride_stops["name"].fillna("Unnamed stop"),
+                           city=ride_stops["city"].fillna("") if "city" in ride_stops else "")
     out = (
-        ride_stops.groupby("gtfs_stop_id")
-        .agg(name=("name", "first"), city=("city", "first"), trips=("gtfs_ride_id", "nunique"),
-             lat=("lat", "first"), lon=("lon", "first"))
+        df.groupby(["name", "city"])
+        .agg(trips=("gtfs_ride_id", "nunique"), lat=("lat", "mean"), lon=("lon", "mean"),
+             platforms=("gtfs_stop_id", "nunique"))
         .reset_index()
         .sort_values("trips", ascending=False)
     )
@@ -572,6 +620,7 @@ def nearby_departures_board(
     now: pd.Timestamp,
     live_pings: pd.DataFrame | None = None,
     live_max_age_s: int = 240,
+    names: dict | None = None,
 ) -> pd.DataFrame:
     """A departures board for the stops around `here`.
 
@@ -593,9 +642,11 @@ def nearby_departures_board(
 
     df["walk_km"] = distance_km(here[0], here[1], df["lat"], df["lon"])
     ends = df["gtfs_route__route_long_name"].map(split_route_long_name)
-    df["to_label"] = [_end_label(e[2], e[3], e[1]) for e in ends]
-    df["operator"] = [operator_label(r, h) for r, h in
+    df["to_label"] = [_end_label(translate(e[2], names), translate(e[3], names), translate(e[1], names))
+                      for e in ends]
+    df["operator"] = [operator_label(r, h, names) for r, h in
                       zip(df["gtfs_route__operator_ref"], df["gtfs_route__agency_name"])]
+    df["stop_name"] = [translate(x, names) for x in df["gtfs_stop__name"]]
     df["line"] = df["gtfs_route__route_short_name"].astype(str)
     df["trip"] = _gtfs_trip(df["gtfs_ride__journey_ref"])
     df["dir_key"] = df["gtfs_route__route_mkt"].astype(str) + "|" + df["gtfs_route__route_direction"].astype(str) \
@@ -641,7 +692,7 @@ def nearby_departures_board(
             "line": first["line"],
             "operator": first["operator"],
             "to": first["to_label"],
-            "stop": first["gtfs_stop__name"],
+            "stop": first["stop_name"],
             "walk": format_distance(first["walk_km"]),
             "walk_km": first["walk_km"],
             "next_min": float(first["mins"]),
