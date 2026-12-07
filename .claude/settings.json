@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openbus": {
+      "command": "npx",
+      "args": ["-y", "@skills-il/openbus-mcp"]
+    }
+  }
+}

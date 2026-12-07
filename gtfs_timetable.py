@@ -235,7 +235,7 @@ def _pair_paths(rows: dict[str, np.ndarray], pair: np.ndarray, n_pairs: int,
             if not (np.isfinite(m0) and np.isfinite(m1)) or abs(m1 - m0) < 1:
                 continue
             a, b = st[k], st[k + 1]
-            if abs(m1 - m0) > 3 * _straight_m(lat[a], lon[a], lat[b], lon[b]) + 400:
+            if abs(m1 - m0) > 5 * _straight_m(lat[a], lon[a], lat[b], lon[b]) + 1000:
                 continue
             paths[p] = _cut(pts, d, m0, m1)
 

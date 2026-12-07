@@ -37,7 +37,7 @@ from ui_components import (
 
 AREAS = list(PLACES)          # "All of Israel" first, then the cities
 API_MAX_WINDOW_HOURS = 3      # only for the slow fallback
-COUNTRY_MAP_SEGMENTS = 12_000  # the country map draws this many of the busiest stretches
+COUNTRY_MAP_SEGMENTS = 25_000  # the country map draws this many of the busiest stretches (inc. intercity)
 CITY_MAP_SEGMENTS = 20_000     # a city never has this many; effectively "all"
 COUNTRY_MAP_STOPS = 150
 
@@ -119,7 +119,7 @@ def render() -> None:
                    "Zoom in, or pick a city to see every street.")
 
     if cities is not None and place.is_country:
-        c_cities, c_stops = st.columns(2, gap="large")
+        c_cities, c_stops = st.columns(2, gap="small")
         with c_cities:
             section("Busiest cities", "Scheduled bus trips per hour that stop there.")
             top = cities.head(10)
@@ -130,7 +130,7 @@ def render() -> None:
             _busiest_stops_chart(stops, with_city=True)
         _segments_table(segments, with_city=True)
     else:
-        c_stops, c_segs = st.columns(2, gap="large")
+        c_stops, c_segs = st.columns(2, gap="small")
         with c_stops:
             _busiest_stops_chart(stops, with_city=False)
         with c_segs:

@@ -15,7 +15,7 @@ import os
 
 import streamlit as st
 
-from modes import api_explorer, data_manager, live_traffic, network_graph, route_explorer
+from modes import api_explorer, data_manager, live_traffic, network_graph, route_explorer, suspicious_activity
 from ui_components import footer, inject_css, start_reference_warmer
 
 st.set_page_config(
@@ -42,6 +42,7 @@ pages = [
     st.Page(live_traffic.render, title="Live map", icon=":material/map:", url_path="home", default=True),
     st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
     st.Page(network_graph.render, title="Busiest corridors", icon=":material/hub:", url_path="corridors"),
+    st.Page(suspicious_activity.render, title="Suspicious Activity", icon=":material/warning:", url_path="suspicious"),
     st.Page(_live_alias, title="Live map", url_path="live", visibility="hidden"),
 ]
 if os.environ.get("STRIDE_ADMIN") == "1":
