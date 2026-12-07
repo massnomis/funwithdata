@@ -19,6 +19,7 @@ supermarkets/.streamlit/secrets.toml
 
 # Runtime caches that the apps build on first start
 /buses/data/
+/data/
 /supermarkets/cache/
 /katzrin_real_estate/*.csv
 

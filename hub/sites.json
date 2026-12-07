@@ -1,0 +1,37 @@
+{
+  "groups": [
+    {"id": "ziondata", "title": "ziondata.link", "lead": "Small data projects, each one a separate app."},
+    {"id": "targetedrlf", "title": "targetedrlf.space", "lead": "The other sites: the main website and its preview, plus the sign-in-only dashboards."}
+  ],
+  "sites": [
+    {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Stride Explorer",
+     "desc": "Where Israel's buses are right now, every line's route and stops, the busiest corridors, and suspicious activity.",
+     "url": "https://bus.ziondata.link/", "embed": true},
+    {"id": "supermarkets", "group": "ziondata", "emoji": "🛒", "name": "Supermarket Explorer",
+     "desc": "Grocery prices, stores and promotions from every Israeli chain, by product, town and season.",
+     "url": "https://supermarkets.ziondata.link/", "embed": true},
+    {"id": "planes", "group": "ziondata", "emoji": "✈️", "name": "Sky over Israel",
+     "desc": "The Israeli fleet overhead, who owns and operates it, and what's inbound to Ben Gurion.",
+     "url": "https://planes.ziondata.link/", "embed": true},
+    {"id": "flights", "group": "ziondata", "emoji": "📡", "name": "Live aircraft radar",
+     "desc": "Aircraft near any point, with trails, origins and destinations, and military aircraft worldwide.",
+     "url": "https://flights.ziondata.link/", "embed": true},
+    {"id": "mappingaliya", "group": "ziondata", "emoji": "🗺️", "name": "Mapping aliyah",
+     "desc": "Planned.", "url": "https://mappingaliya.ziondata.link/", "planned": true},
+    {"id": "nadlan", "group": "ziondata", "emoji": "🏘️", "name": "Real-estate data",
+     "desc": "Planned.", "url": "https://nadlan.ziondata.link/", "planned": true},
+
+    {"id": "main", "group": "targetedrlf", "emoji": "🏠", "name": "Main website",
+     "desc": "The main site.", "url": "https://targetedrlf.space/", "embed": true},
+    {"id": "dev", "group": "targetedrlf", "emoji": "🧪", "name": "Website preview",
+     "desc": "The same site under the dev name, for trying changes.", "url": "https://dev.targetedrlf.space/", "embed": true},
+    {"id": "dash", "group": "targetedrlf", "emoji": "📊", "name": "Dashboard",
+     "desc": "Personal dashboard. Sign-in required.", "url": "https://dash.targetedrlf.space/", "embed": false},
+    {"id": "money", "group": "targetedrlf", "emoji": "💷", "name": "Money",
+     "desc": "Money tools. Sign-in required.", "url": "https://money.targetedrlf.space/", "embed": false},
+    {"id": "money2", "group": "targetedrlf", "emoji": "💰", "name": "Money 2",
+     "desc": "Money tools, second version. Sign-in required.", "url": "https://money2.targetedrlf.space/", "embed": false},
+    {"id": "fix", "group": "targetedrlf", "emoji": "🛠️", "name": "Fix bot",
+     "desc": "Chat that edits the other sites. Sign-in required.", "url": "https://fix.targetedrlf.space/", "embed": false}
+  ]
+}

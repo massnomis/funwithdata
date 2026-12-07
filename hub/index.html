@@ -3,66 +3,198 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ziondata.link</title>
-  <meta name="description" content="Small data projects: Israeli buses, grocery prices, live aircraft and open real-estate data.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='3' width='18' height='18' rx='4' fill='%23338ced'/%3E%3C/svg%3E">
+  <title>ziondata.link · all the sites</title>
+  <meta name="description" content="Every site in one place: live status and each project loaded on this page.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
   <style>
-    :root { color-scheme: dark; --bg: #0b0b0b; --card: #191919; --line: #303030; --ink: #efefef; --ink-2: #9c9c9c; --accent: #338ced; }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 960px; margin: 0 auto; padding: 4rem 1.25rem 3rem; }
-    h1 { font-size: 2.2rem; margin: 0 0 .4rem; letter-spacing: -0.01em; }
-    .lead { color: var(--ink-2); margin: 0 0 2.5rem; max-width: 42rem; }
-    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-    a.card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.3rem; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
-    a.card:hover, a.card:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
-    a.card h2 { font-size: 1.1rem; margin: 0 0 .35rem; }
-    a.card p { color: var(--ink-2); margin: 0; font-size: .95rem; }
-    a.card .host { display: block; margin-top: .8rem; color: #84b9f3; font-size: .85rem; }
-    footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
-    footer a { color: #84b9f3; }
+    :root{
+      --bg:#070f26; --card:#0e1b40; --card2:#132352; --line:rgba(255,255,255,.09);
+      --ink:#f4f6fb; --mute:#93a4c9; --blue:#3d7dff; --gold:#e6c36a;
+      --green:#3ddc97; --amber:#ffb84d; --red:#ff4d6d; --grey:#6f86b3;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0}
+    body{background:radial-gradient(1100px 520px at 85% -12%, rgba(0,56,184,.35), transparent 70%), var(--bg);
+      color:var(--ink); font:15px/1.5 -apple-system,"Segoe UI",system-ui,Helvetica,Arial,sans-serif; min-height:100vh}
+    .stripe{height:5px;background:linear-gradient(90deg,#0038b8 0 33.3%,#fff 33.3% 66.6%,#0038b8 66.6%)}
+    header{max-width:1320px;margin:0 auto;padding:26px 24px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    h1{margin:0;font-size:30px;letter-spacing:-.01em}
+    .lead{margin:6px 0 0;color:var(--mute);max-width:44rem}
+    .summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+    .chip b{color:var(--ink)}
+    .dot{width:9px;height:9px;border-radius:50%;background:var(--grey);flex:none}
+    .dot.up{background:var(--green);box-shadow:0 0 0 3px rgba(61,220,151,.15)}
+    .dot.redirect{background:var(--blue)}
+    .dot.sign-in{background:var(--gold)}
+    .dot.down{background:var(--red)}
+    .dot.planned{background:var(--grey)}
+    .dot.unknown{background:var(--grey)}
+    button.refresh{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;color:var(--ink)}
+    button.refresh:hover{border-color:var(--blue)}
+    nav.jump{max-width:1320px;margin:12px auto 0;padding:0 24px;display:flex;gap:8px;flex-wrap:wrap}
+    nav.jump a{color:var(--mute);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+    nav.jump a:hover{color:var(--ink);border-color:var(--blue)}
+    nav.jump a .dot{display:inline-block;margin-right:6px;vertical-align:middle;width:7px;height:7px}
+    main{max-width:1320px;margin:0 auto;padding:18px 24px 40px}
+    .group{margin:26px 0 12px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+    .group h2{margin:0;font-size:18px;letter-spacing:.02em}
+    .group p{margin:0;color:var(--mute);font-size:14px}
+    .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+    article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+    .site-h{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+    .site-h .emo{font-size:20px}
+    .site-h h3{margin:0;font-size:16px;flex:1;min-width:0}
+    .state{font-size:12px;color:var(--mute);white-space:nowrap}
+    .site-h a.open{font-size:13px;color:var(--gold);text-decoration:none;white-space:nowrap}
+    .site-h a.open:hover{text-decoration:underline}
+    .site-d{margin:0;padding:0 16px 12px;color:var(--mute);font-size:13.5px}
+    .host{padding:0 16px 10px;font-size:12px;color:#7f93bf;font-variant-numeric:tabular-nums}
+    iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
+    .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
+    .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
+    footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13px}
+    footer a{color:var(--gold);text-decoration:none}
+    .warn{max-width:1320px;margin:10px auto 0;padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
+    .warn[hidden]{display:none}
   </style>
 </head>
 <body>
-  <main>
+<div class="stripe"></div>
+
+<header>
+  <div>
     <h1>ziondata.link</h1>
-    <p class="lead">A few small data projects, each one a separate app. Pick one to open it.</p>
-    <nav class="grid" aria-label="Projects">
-      <a class="card" href="https://buses.ziondata.link">
-        <h2>🚌 Stride Explorer</h2>
-        <p>Where Israel's buses are right now, every line's route and stops, and the busiest corridors.</p>
-        <span class="host">buses.ziondata.link</span>
-      </a>
-      <a class="card" href="https://supermarkets.ziondata.link">
-        <h2>🛒 Supermarket Explorer</h2>
-        <p>Grocery prices, stores and promotions from every Israeli chain, by product, town and season.</p>
-        <span class="host">supermarkets.ziondata.link</span>
-      </a>
-      <a class="card" href="https://flights.ziondata.link">
-        <h2>✈️ Live aircraft radar</h2>
-        <p>Aircraft near any point, with trails, origins and destinations, and military aircraft worldwide.</p>
-        <span class="host">flights.ziondata.link</span>
-      </a>
-      <a class="card" href="https://katzrin.ziondata.link">
-        <h2>🏘️ Katzrin real estate</h2>
-        <p>Real-estate transactions for Katzrin from the data.gov.il open-data store, as a table and CSV.</p>
-        <span class="host">katzrin.ziondata.link</span>
-      </a>
-      <a class="card" href="https://telaviv.ziondata.link">
-        <h2>📍 Tel Aviv real-estate heatmap</h2>
-        <p>Recorded real-estate deals in one Tel Aviv neighbourhood, as a heatmap, a table and a price history.</p>
-        <span class="host">telaviv.ziondata.link</span>
-      </a>
-      <a class="card" href="https://mappingaliya.ziondata.link">
-        <h2>🗺️ Mapping Aliyah</h2>
-        <p>When each town, kibbutz, moshav and village was founded, from the First Aliyah to today.</p>
-        <span class="host">mappingaliya.ziondata.link</span>
-      </a>
-    </nav>
-    <footer>
-      Source code: <a href="https://github.com/massnomis/funwithdata">github.com/massnomis/funwithdata</a>.
-      Each project credits its own data source on its page.
-    </footer>
-  </main>
+    <p class="lead">Every site in one place: live status, and each project loaded below. Sign-in pages and planned projects are listed without a preview.</p>
+  </div>
+  <div class="summary">
+    <span class="chip" id="chip-up"><span class="dot"></span><b>–</b> up</span>
+    <span class="chip" id="chip-checked">checking…</span>
+    <button class="refresh" id="refresh" type="button">Refresh status</button>
+  </div>
+</header>
+
+<div class="warn" id="warn" hidden></div>
+<nav class="jump" id="jump" aria-label="Jump to a site"></nav>
+
+<main id="main"></main>
+
+<footer>
+  <div>Status checks the public address of each site every 30 seconds. Previews are the live sites themselves.
+  Source code: <a href="https://github.com/massnomis/funwithdata">github.com/massnomis/funwithdata</a>.
+  Each project credits its own data source on its page.</div>
+</footer>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const LABEL = {up:'Up', redirect:'Redirects', 'sign-in':'Sign-in required', down:'Down', planned:'Planned', unknown:'Checking…'};
+  let sites = [], groups = [], status = null;
+
+  function stateOf(site) {
+    if (site.planned) return 'planned';
+    return status?.sites?.[site.id]?.state || 'unknown';
+  }
+
+  function hostOf(url) { try { return new URL(url).host; } catch { return url; } }
+
+  function card(site) {
+    const st = stateOf(site);
+    const code = status?.sites?.[site.id]?.code;
+    const ms = status?.sites?.[site.id]?.ms;
+    const detail = st === 'planned' ? '' : code ? ` · HTTP ${code}${ms != null ? ' in ' + ms + ' ms' : ''}` : '';
+    const showFrame = site.embed && !site.planned && st !== 'down';
+    const body = showFrame
+      ? `<iframe src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
+        (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
+        (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
+    return `<article class="site" id="site-${esc(site.id)}">
+      <div class="site-h"><span class="emo" aria-hidden="true">${esc(site.emoji || '')}</span>
+        <h3>${esc(site.name)}</h3>
+        <span class="dot ${st}" title="${LABEL[st]}"></span><span class="state">${LABEL[st]}${esc(detail)}</span>
+        ${site.planned ? '' : `<a class="open" href="${esc(site.url)}" target="_blank" rel="noopener">Open ↗</a>`}
+      </div>
+      <p class="site-d">${esc(site.desc)}</p>
+      <div class="host">${esc(hostOf(site.url))}</div>
+      ${body}
+    </article>`;
+  }
+
+  // Built once: the embedded sites are not reloaded when the status refreshes.
+  function build() {
+    const byGroup = groups.map(g => {
+      const items = sites.filter(s => s.group === g.id);
+      return `<section aria-labelledby="g-${g.id}">
+        <div class="group"><h2 id="g-${g.id}">${esc(g.title)}</h2><p>${esc(g.lead)}</p></div>
+        <div class="grid">${items.map(card).join('')}</div>
+      </section>`;
+    });
+    $('main').innerHTML = byGroup.join('');
+    $('jump').innerHTML = sites.map(s =>
+      `<a href="#site-${esc(s.id)}"><span class="dot"></span>${esc(s.name)}</a>`).join('');
+    updateStatus();
+  }
+
+  // Only the indicators change on each refresh.
+  function detail(site) {
+    const st = stateOf(site);
+    const info = status?.sites?.[site.id];
+    if (st === 'planned' || !info?.code) return '';
+    return ` · HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}`;
+  }
+
+  function updateStatus() {
+    for (const s of sites) {
+      const st = stateOf(s);
+      const el = document.getElementById('site-' + s.id);
+      if (el) {
+        const dot = el.querySelector('.dot');
+        dot.className = 'dot ' + st;
+        dot.title = LABEL[st];
+        el.querySelector('.state').textContent = LABEL[st] + detail(s);
+      }
+      const link = $('jump').querySelector(`a[href="#site-${s.id}"] .dot`);
+      if (link) link.className = 'dot ' + st;
+    }
+    const live = sites.filter(s => !s.planned);
+    const up = live.filter(s => ['up', 'redirect', 'sign-in'].includes(stateOf(s))).length;
+    $('chip-up').innerHTML = `<span class="dot"></span><b>${up}</b> of ${live.length} up`;
+    $('chip-checked').textContent = status?.checked
+      ? 'checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', second: '2-digit'}) + ' IL'
+      : 'status unavailable';
+  }
+
+  async function loadStatus() {
+    try {
+      const r = await fetch('/api/status', {cache: 'no-store'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      status = await r.json();
+      $('warn').hidden = true;
+    } catch (err) {
+      status = null;
+      $('warn').hidden = false;
+      $('warn').textContent = 'Live status is unavailable right now (the status service is not reachable). The sites below still work.';
+    }
+    updateStatus();
+  }
+
+  async function init() {
+    const r = await fetch('/sites.json', {cache: 'no-store'});
+    const cfg = await r.json();
+    sites = cfg.sites; groups = cfg.groups;
+    build();
+    loadStatus();
+    setInterval(loadStatus, 30000);
+    $('refresh').addEventListener('click', loadStatus);
+  }
+
+  init().catch(err => {
+    $('main').innerHTML = `<p class="warn">Could not load the site list: ${esc(String(err))}</p>`;
+  });
+})();
+</script>
 </body>
 </html>
