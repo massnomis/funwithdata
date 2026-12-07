@@ -27,8 +27,8 @@ MAX_ROUTE_LOOKUPS = 30  # per refresh, so a busy sky cannot flood the route serv
 USER_AGENT = "funwithdata-flight-radar/1.0"
 NUMERIC_FIELDS = ("lat", "lon", "alt_baro", "gs", "track")
 REQUIRED_FIELDS = (*NUMERIC_FIELDS, "hex", "flight", "r", "t")
-# ICAO codes of Israeli carriers: El Al, Arkia, Israir, Sun d'Or
-ISRAELI_PREFIXES = ("ELY", "AIZ", "ISR", "SDR")
+# ICAO codes of Israeli carriers: El Al, Arkia, Israir, Sun d'Or, Air Haifa
+ISRAELI_PREFIXES = ("ELY", "AIZ", "ISR", "SDR", "HFA")
 
 _session = requests.Session()
 _session.headers["User-Agent"] = USER_AGENT
@@ -104,10 +104,12 @@ def route_summary(route: dict) -> dict[str, Any]:
     return {
         "From": origin.get("iata_code") or "???",
         "From_Name": origin.get("name") or "Unknown",
+        "From_City": origin.get("municipality") or "",
         "From_lat": origin.get("latitude"),
         "From_lon": origin.get("longitude"),
         "To": destination.get("iata_code") or "???",
         "To_Name": destination.get("name") or "Unknown",
+        "To_City": destination.get("municipality") or "",
         "To_lat": destination.get("latitude"),
         "To_lon": destination.get("longitude"),
         "Airline": airline.get("name") or "",
@@ -118,6 +120,29 @@ def route_summary(route: dict) -> dict[str, Any]:
 def is_israeli(callsign: str, airline_country: str = "") -> bool:
     """True for an Israeli carrier, by its registered country or its callsign prefix."""
     return airline_country == "IL" or str(callsign)[:3].upper() in ISRAELI_PREFIXES
+
+
+def distance_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in nautical miles."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    h = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, h)))
+
+
+def route_progress(
+    from_lat: float, from_lon: float, to_lat: float, to_lon: float, lat: float, lon: float
+) -> float:
+    """How far along its route an aircraft is, from 0 (at origin) to 1 (at destination).
+
+    Distance flown over distance flown plus distance to go, so a plane off the straight
+    line still gets a sensible figure.
+    """
+    flown = distance_nm(from_lat, from_lon, lat, lon)
+    to_go = distance_nm(lat, lon, to_lat, to_lon)
+    if flown + to_go == 0:
+        return 1.0
+    return max(0.0, min(1.0, flown / (flown + to_go)))
 
 
 def great_circle(

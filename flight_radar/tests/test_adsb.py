@@ -60,6 +60,25 @@ def test_great_circle_same_place_is_two_points():
     assert adsb.great_circle(32.0, 34.0, 32.0, 34.0) == [[34.0, 32.0], [34.0, 32.0]]
 
 
+def test_distance_tlv_to_cdg_is_about_1780_nm():
+    assert adsb.distance_nm(32.0114, 34.8867, 49.0128, 2.55) == pytest.approx(1780, abs=15)
+
+
+def test_route_progress_at_origin_halfway_and_destination():
+    cdg, tlv = (49.0128, 2.55), (32.0114, 34.8867)
+    assert adsb.route_progress(*cdg, *tlv, *cdg) == pytest.approx(0)
+    assert adsb.route_progress(*cdg, *tlv, *tlv) == pytest.approx(1)
+    middle = adsb.great_circle(*cdg, *tlv, points=2)[1]  # [lon, lat]
+    assert adsb.route_progress(*cdg, *tlv, middle[1], middle[0]) == pytest.approx(0.5, abs=0.01)
+
+
+def test_route_summary_has_city_names():
+    route = {"origin": {"iata_code": "ETM", "municipality": "Eilat"}}
+    summary = adsb.route_summary(route)
+    assert summary["From_City"] == "Eilat"
+    assert summary["To_City"] == ""
+
+
 def test_aircraft_frame_handles_ground_and_missing_columns():
     records = [
         {
