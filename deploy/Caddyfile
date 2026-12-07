@@ -26,3 +26,7 @@ flights.ziondata.link {
 katzrin.ziondata.link {
 	reverse_proxy katzrin:8501
 }
+
+telaviv.ziondata.link {
+	reverse_proxy tel-aviv-real-estate:8501
+}

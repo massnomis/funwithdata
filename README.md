@@ -10,14 +10,15 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | katzrin.ziondata.link | data.gov.il open data (needs a dataset ID) |
+| Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | telaviv.ziondata.link | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
 
 The front page at **ziondata.link** lives in [`hub/`](hub/index.html).
 
 **Separate projects, not one app:**
 
 * **Live aircraft radar** (`flight_radar/`) is the flight-tracking app above. It is its own project.
-* **Mapping aliyah** is a different project from the aircraft radar. Its code is not in this
-  repository yet, so it has no folder or deployment here.
+* **Mapping aliyah** is a different project from the aircraft radar. It is parked: its code is
+  not in this repository, so it has no folder or deployment here.
 
 ## Repository layout
 
@@ -26,6 +27,7 @@ buses/                  Stride Explorer (Streamlit app)
 supermarkets/           Supermarket Explorer (Streamlit app)
 flight_radar/           live aircraft radar (Streamlit app)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
+tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
 hub/                    static front page for ziondata.link
 deploy/Caddyfile        routes each subdomain to its app, with HTTPS
 docker-compose.yml      runs all of the above on one server
@@ -37,7 +39,7 @@ ruff.toml               shared lint and format settings
 Each project runs from its own folder:
 
 ```bash
-cd buses                    # or supermarkets, flight_radar, katzrin_real_estate
+cd buses                    # or supermarkets, flight_radar, katzrin_real_estate, tel_aviv_real_estate
 pip install -r requirements.txt
 streamlit run app.py
 ```
@@ -69,6 +71,7 @@ HTTPS certificates automatically.
    | `supermarkets` | server IP |
    | `flights` | server IP |
    | `katzrin` | server IP |
+   | `telaviv` | server IP |
 
    Ports 80 and 443 must be open on the server.
 
