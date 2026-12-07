@@ -17,6 +17,7 @@ Hosting and the domain are described in the repository's root README.
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
 | Basket | A shopping list priced at every store. Items can be single products, "any of these" groups, or produce by the kilo. Start from ready-made baskets, browse by aisle, filter by towns and chains, split the list between two stores, share it as a link, or import and export CSV. |
 | Price index | The 16 staples across banners, ranked. |
+| Meat & cheese | Beef and cheese per kilo at every banner, compared on the same products. Products come from searching the chains for beef and cheese words, kept only when the pack size is known. |
 | Stores | Store finder with a per-store shelf search. |
 | Chains | One retail group's banners, footprint and feed freshness. |
 | Data pipeline | How fresh each chain's feed is and what was processed lately. |

@@ -1,0 +1,137 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import data as D  # noqa: E402
+import meat_cheese as MC  # noqa: E402
+from data import ProductPrices  # noqa: E402
+
+
+def prices(barcode, name, rows):
+    """A ProductPrices from (store_id, banner, price) tuples."""
+    stores = pd.DataFrame(
+        [
+            {
+                "store_id": sid,
+                "banner": banner,
+                "brand": banner,
+                "store_name": f"{banner} {sid}",
+                "city": "Tel Aviv",
+                "price": price,
+            }
+            for sid, banner, price in rows
+        ]
+    )
+    return ProductPrices(barcode, name, "", stores, pd.DataFrame())
+
+
+def test_wanted_needs_a_match_and_no_exclusion():
+    assert MC.wanted("סטייק אנטריקוט בקר 500 גרם", ("בקר",), ("עוף",))
+    assert not MC.wanted("סטייק עוף", ("סטייק",), ("עוף",))
+    assert not MC.wanted("גבינה בטעם פיצה", ("גבינ",), ("טעם",))
+
+
+def test_per_kilo_divides_the_shelf_price_by_the_pack_weight():
+    pp = prices(1, "גבינה צהובה 500 גרם", [("s1", "A", 25.0), ("s2", "B", 30.0)])
+    rows = MC.per_kilo_rows(pp, kilos=0.5)
+    assert sorted(rows["per_kg"]) == [50.0, 60.0]
+    assert list(rows.columns) == MC.ROW_COLS
+
+
+def test_per_kilo_is_empty_without_stores_or_pack_size():
+    assert MC.per_kilo_rows(prices(1, "x", []), 1.0).empty
+    assert MC.per_kilo_rows(prices(1, "x", [("s1", "A", 10.0)]), 0).empty
+
+
+def test_banner_index_compares_banners_on_the_same_products():
+    # Product 1: national median 100/kg. Product 2: median 50/kg.
+    # Banner A is 10% under on both; banner B is 20% over on both.
+    rows = pd.concat(
+        [
+            MC.per_kilo_rows(
+                prices(1, "p1", [("s1", "A", 90.0), ("s2", "B", 120.0), ("s3", "C", 100.0)]), 1.0
+            ),
+            MC.per_kilo_rows(
+                prices(2, "p2", [("s1", "A", 45.0), ("s2", "B", 60.0), ("s3", "C", 50.0)]), 1.0
+            ),
+        ],
+        ignore_index=True,
+    )
+    idx = MC.banner_index(rows, min_products=2)
+    by = idx.set_index("banner")
+    assert by.loc["A", "index"] == pytest.approx(90.0)
+    assert by.loc["B", "index"] == pytest.approx(120.0)
+    assert idx.iloc[0]["banner"] == "A"
+    assert by.loc["A", "products"] == 2
+
+
+def test_banner_index_drops_banners_with_too_few_products():
+    rows = MC.per_kilo_rows(prices(1, "p1", [("s1", "A", 90.0), ("s2", "B", 100.0)]), 1.0)
+    assert MC.banner_index(rows, min_products=2).empty
+    assert list(MC.banner_index(rows, min_products=1)["banner"]) == ["A", "B"]
+
+
+def test_product_summary_reports_typical_and_cheapest():
+    rows = pd.concat(
+        [
+            MC.per_kilo_rows(
+                prices(7, "אנטריקוט", [("s1", "A", 80.0), ("s2", "B", 100.0), ("s3", "C", 120.0)]),
+                1.0,
+            )
+        ],
+        ignore_index=True,
+    )
+    summary = MC.product_summary(rows).iloc[0]
+    assert summary["typical_kg"] == pytest.approx(100.0)
+    assert summary["cheapest_kg"] == pytest.approx(80.0)
+    assert summary["cheapest_banner"] == "A"
+    assert summary["stores"] == 3
+
+
+def test_find_products_keeps_the_most_listed_matches_per_kilo(monkeypatch):
+    def item(barcode, name, feeds_for=1, weighted=False, uom="G", qty=500):
+        return [
+            {
+                "productBarcode": barcode,
+                "productName": name,
+                "isWeighted": "1" if weighted else "0",
+                "unitOfMeasure": uom,
+                "productQuantity": qty,
+            }
+        ] * feeds_for
+
+    hits = (
+        item(10_000_001, "גבינה צהובה 500 גרם", feeds_for=5)
+        + item(10_000_002, "גבינה צהובה 250 גרם", feeds_for=2, qty=250)
+        + item(10_000_003, "גבינה בטעם פיצה 200 גרם", feeds_for=9)
+        + item(10_000_004, "קוטג' 250 גרם יח", feeds_for=3, uom="יח", qty=1)
+        + item(42, "קוד פנימי גבינה 500 גרם", feeds_for=9)
+    )
+    monkeypatch.setattr(D, "raw_search_items", lambda term: hits)
+    kilos = MC.find_products(("גבינה צהובה",), ("גבינ",), ("טעם",), per_term=5)
+    assert kilos == {10_000_001: 0.5, 10_000_002: 0.25}
+
+
+def test_find_products_accepts_weighted_items_as_one_kilo(monkeypatch):
+    hits = [
+        {
+            "productBarcode": 10_000_009,
+            "productName": "אנטריקוט בקר",
+            "isWeighted": "1",
+            "unitOfMeasure": "",
+            "productQuantity": 0,
+        }
+    ]
+    monkeypatch.setattr(D, "raw_search_items", lambda term: hits)
+    assert MC.find_products(("אנטריקוט",), ("בקר",), ()) == {10_000_009: 1.0}
+
+
+def test_load_with_nothing_found_returns_empty_frames(monkeypatch):
+    monkeypatch.setattr(MC, "find_products", lambda *a, **k: {})
+    rows, products = MC.load("cheese")
+    assert rows.empty and products.empty
+    assert list(rows.columns) == MC.ROW_COLS

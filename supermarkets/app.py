@@ -10,6 +10,7 @@ every Israeli food chain must publish daily). Pages live in views/:
     Deals        – the deepest store-level discounts and promotions, by aisle
     Basket       – price a shopping list; cheapest banner, store or store pair
     Price index  – 16 staples across banners, ranked
+    Meat & cheese – beef and cheese per kilo, banners compared on the same products
     Stores       – store finder with a per-store shelf search
     Chains       – one retail group's banners, footprint and freshness
     Pipeline     – how fresh each feed is, what was processed lately
@@ -30,6 +31,7 @@ from views import (
     basket,
     chains,
     deals,
+    meat_cheese,
     overview,
     pipeline,
     price_check,
@@ -78,6 +80,12 @@ nav.PAGES.update(
         ),
         "index": st.Page(
             price_index.render, title="Price index", icon=":material/leaderboard:", url_path="index"
+        ),
+        "meat": st.Page(
+            meat_cheese.render,
+            title="Meat & cheese",
+            icon=":material/restaurant:",
+            url_path="meat",
         ),
         "stores": st.Page(stores.render, title="Stores", icon=":material/map:", url_path="stores"),
         "chains": st.Page(

@@ -481,6 +481,13 @@ def _search_raw(query: str, store_id: str | None) -> list[dict]:
     return [item for p in pages for item in (p.get("items") or [])]
 
 
+def raw_search_items(query: str) -> list[dict]:
+    """Every search hit for `query` across all chains, one row per chain feed,
+    with the pack fields the per-kilo maths needs."""
+    query = query.strip()
+    return _search_raw(query, None) if query else []
+
+
 def _best_name(names: list[str]) -> str:
     cleaned = [_LEADING_JUNK.sub("", n).strip() for n in names if n]
     cleaned = [n for n in cleaned if n] or [n for n in names if n] or [""]
