@@ -82,6 +82,30 @@ PLACES: Final[dict[str, Place]] = {p.name: p for p in (
 DEFAULT_PLACE: Final[str] = "Tel Aviv"
 CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
 
+# "Near me": the area around the visitor's own location (browser geolocation).
+NEAR_ME: Final[str] = "Near me"
+NEAR_ME_RADIUS_KM: Final[float] = 2.5
+NEAR_ME_ZOOM: Final[float] = 14.0
+NEARBY_STOPS_RADIUS_M: Final[int] = 450   # stops within a short walk
+NEARBY_STOPS_MAX: Final[int] = 12
+NEARBY_WINDOW_MIN: Final[int] = 45        # "next buses" look this far ahead
+
+# GTFS route_type → what the line is. Buses (3) are split further into city,
+# regional and intercity by where they start and end (see data_processor).
+ROUTE_TYPE_NAMES: Final[dict[str, str]] = {
+    "0": "Light rail",
+    "1": "Metro",
+    "2": "Train",
+    "4": "Ferry",
+    "5": "Cable car",
+    "6": "Cable car",
+    "7": "Funicular",
+    "8": "Shared taxi",
+    "715": "On-demand bus",
+}
+# Ends this far apart (km) or more make a bus "intercity" rather than "regional".
+INTERCITY_MIN_KM: Final[float] = 25.0
+
 # How far back the live map looks. Buses report roughly once a minute, so a few
 # minutes catches every active bus and draws a short trail behind it.
 LOOKBACK_CHOICES_MIN: Final[list[int]] = [5, 10, 20]

@@ -15,6 +15,7 @@ import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Callable
 
 import altair as alt
 import pandas as pd
@@ -34,16 +35,23 @@ from config import (
     INK,
     INK_2,
     ISRAEL_TIMEZONE,
+    NEAR_ME_RADIUS_KM,
+    NEARBY_STOPS_MAX,
+    NEARBY_STOPS_RADIUS_M,
+    NEARBY_WINDOW_MIN,
     PLACES,
     SERIES_1,
     SURFACE,
+    hex_to_rgb,
 )
 from data_processor import (
     RouteGeometry,
     attach_route_info,
     build_route_geometry,
     build_routes_table,
+    distance_km,
     haversine_bbox,
+    place_lookup,
     sanitize_siri,
 )
 
@@ -140,9 +148,21 @@ def _ensure_routes_file(client: StrideClient, day: str) -> bool:
     return True
 
 
+def _ensure_stops_file(client: StrideClient, day: str) -> bool:
+    """Download today's stop list if it isn't on disk yet. True if present."""
+    path = _day_file(day, "stops.json")
+    if os.path.exists(path):
+        return True
+    data = client.list_all("gtfs_stops/list", {"date_from": day, "date_to": day})
+    if not data:
+        return False
+    _write_json_atomic(path, data)
+    return True
+
+
 @st.cache_resource(show_spinner=False)
 def start_reference_warmer() -> threading.Thread:
-    """Background thread that keeps today's route list on disk.
+    """Background thread that keeps today's route and stop lists on disk.
 
     Pages read the newest file available, so a visitor never waits for the
     daily download: right after midnight they get yesterday's list (line
@@ -151,10 +171,12 @@ def start_reference_warmer() -> threading.Thread:
     def loop() -> None:
         client = StrideClient()
         while True:
+            day = israel_today()
             try:
-                _ensure_routes_file(client, israel_today())
+                if _ensure_routes_file(client, day):
+                    _ensure_stops_file(client, day)
             except Exception:  # noqa: BLE001 - keep the thread alive
-                log.exception("route list refresh failed")
+                log.exception("reference data refresh failed")
             time.sleep(15 * 60)
 
     thread = threading.Thread(target=loop, name="routes-warmer", daemon=True)
@@ -191,6 +213,31 @@ def get_stops(day: str) -> pd.DataFrame:
     return df
 
 
+def newest_stops_day() -> str:
+    """Today if its stop list is on disk, else the newest day that is."""
+    days = _cached_days("stops.json")
+    today = israel_today()
+    return today if (today in days or not days) else days[-1]
+
+
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+def get_place_lookup(day: str) -> tuple[dict, dict]:
+    """(stop name, city) → (lat, lon) and city → (lat, lon) for placing lines on a map."""
+    return place_lookup(get_stops(day))
+
+
+def nearby_stops(lat: float, lon: float, day: str,
+                 radius_m: int = NEARBY_STOPS_RADIUS_M, limit: int = NEARBY_STOPS_MAX) -> pd.DataFrame:
+    """The stops closest to a point (today's stop ids), nearest first."""
+    stops = get_stops(day)
+    if stops.empty:
+        return stops
+    box = haversine_bbox(lat, lon, radius_m / 1000)
+    near = stops[box.contains(stops["lat"], stops["lon"])].copy()
+    near["dist_km"] = distance_km(lat, lon, near["lat"], near["lon"])
+    return near[near["dist_km"] <= radius_m / 1000].nsmallest(limit, "dist_km")
+
+
 def invalidate_reference_caches() -> None:
     """Drop in-memory caches and today's files (admin tool)."""
     get_routes.clear()
@@ -216,19 +263,30 @@ def _siri_window(lookback_min: int) -> dict:
     }
 
 
+def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
+    params = _siri_window(lookback_min)
+    if box is None:
+        params["limit"] = 15000  # API maximum
+    else:
+        params["limit"] = 5000
+        params.update(box.as_api_params())
+    records = get_client().get("siri_vehicle_locations/list", params)
+    pings = sanitize_siri(records if isinstance(records, list) else [])
+    return attach_route_info(pings, get_routes()), israel_now()
+
+
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
 def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
     """Every GPS ping in the area over the last `lookback_min` minutes."""
     place = PLACES[place_name]
-    params = _siri_window(lookback_min)
-    if place.is_country:
-        params["limit"] = 15000  # API maximum
-    else:
-        params["limit"] = 5000
-        params.update(haversine_bbox(place.lat, place.lon, place.radius_km).as_api_params())
-    records = get_client().get("siri_vehicle_locations/list", params)
-    pings = sanitize_siri(records if isinstance(records, list) else [])
-    return attach_route_info(pings, get_routes()), israel_now()
+    box = None if place.is_country else haversine_bbox(place.lat, place.lon, place.radius_km)
+    return _fetch_live(box, lookback_min)
+
+
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+def fetch_live_pings_near(lat: float, lon: float, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
+    """Every GPS ping around a point. Round lat/lon (≈100 m) so neighbours share the cache."""
+    return _fetch_live(haversine_bbox(lat, lon, NEAR_ME_RADIUS_KM), lookback_min)
 
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
@@ -250,10 +308,7 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
 #  Schedules: route shapes, departures, stop visits
 # ===========================================================================
 
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
-def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
-    """Stops (in order) of the first scheduled trip of a route variant."""
-    client = get_client()
+def _route_shape(client: StrideClient, gtfs_route_id: int) -> RouteGeometry | None:
     rides = client.get("gtfs_rides/list", {
         "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc", "limit": 1,
     })
@@ -267,6 +322,29 @@ def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
+    """Stops (in order) of the first scheduled trip of a route variant."""
+    return _route_shape(get_client(), gtfs_route_id)
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeometry | None]:
+    """Several route shapes at once, in parallel (a failed one is None)."""
+    client = get_client()
+
+    def one(rid: int) -> RouteGeometry | None:
+        try:
+            return _route_shape(client, rid)
+        except StrideAPIError:
+            return None
+
+    if not gtfs_route_ids:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(8, len(gtfs_route_ids))) as pool:
+        return dict(zip(gtfs_route_ids, pool.map(one, gtfs_route_ids)))
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
 def fetch_departures(gtfs_route_id: int) -> pd.Series:
     """Scheduled departure times (Israel time) of a route variant's trips."""
     rides = get_client().list_all("gtfs_rides/list", {
@@ -274,6 +352,22 @@ def fetch_departures(gtfs_route_id: int) -> pd.Series:
     })
     times = pd.to_datetime(pd.Series([r.get("start_time") for r in rides]), errors="coerce", utc=True)
     return times.dropna().dt.tz_convert(ISRAEL_TIMEZONE).sort_values().reset_index(drop=True)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_nearby_arrivals(stop_ids: tuple[int, ...], day: str, from_minute: pd.Timestamp,
+                          window_min: int = NEARBY_WINDOW_MIN) -> list[dict]:
+    """Scheduled arrivals at these stops from `from_minute` for `window_min` minutes."""
+    if not stop_ids:
+        return []
+    # The stop-date filter turns a ~10 s query into a ~0.2 s one.
+    return get_client().list_all("gtfs_ride_stops/list", {
+        "gtfs_stop_ids": ",".join(map(str, stop_ids)),
+        "arrival_time_from": from_minute.isoformat(),
+        "arrival_time_to": (from_minute + pd.Timedelta(minutes=window_min)).isoformat(),
+        "gtfs_stop__date_from": day,
+        "gtfs_stop__date_to": day,
+    })
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
@@ -298,6 +392,8 @@ def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
             "gtfs_stop_ids": ",".join(map(str, ids)),
             "arrival_time_from": start.isoformat(),
             "arrival_time_to": end.isoformat(),
+            "gtfs_stop__date_from": day,
+            "gtfs_stop__date_to": day,
         })
 
     chunks = [stop_ids[i:i + 50] for i in range(0, len(stop_ids), 50)]
@@ -336,6 +432,8 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .legend .title {{ color: {INK}; font-weight: 600; }}
 .legend .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%;
                 margin-right: .4rem; vertical-align: -1px; box-shadow: 0 0 0 2px {SURFACE}; }}
+.legend .ring {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem;
+                 vertical-align: -1px; border: 2.5px solid {INK}; background: {SURFACE} !important; }}
 .legend .line {{ display: inline-block; width: 18px; height: 3px; border-radius: 2px;
                  margin-right: .4rem; vertical-align: 3px; }}
 .legend .ramp {{ display: inline-block; width: 120px; height: 8px; border-radius: 4px;
@@ -403,7 +501,7 @@ def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
 
 
 def legend(title: str, items: list[tuple[str, str, str]]) -> None:
-    """items: (label, hex colour, 'dot' | 'line')."""
+    """items: (label, hex colour, 'dot' | 'line' | 'ring')."""
     parts = [f"<span class='title'>{_esc(title)}</span>"] if title else []
     for label, color, kind in items:
         parts.append(f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>")
@@ -556,3 +654,190 @@ def build_user_pin_layer(lat: float, lon: float, radius: int) -> pdk.Layer:
 
 def render_deck(layers, *, center_lat, center_lon, zoom=13, pitch=0, tooltip=None) -> None:
     map_deck(layers, lat=center_lat, lon=center_lon, zoom=zoom, tooltip=tooltip)
+
+
+# ===========================================================================
+#  The visitor's location (browser geolocation)
+# ===========================================================================
+# A small custom component: a "Use my location" button that asks the browser
+# for the position, keeps watching it while the page is open, and reports it
+# back only when it has meaningfully changed (so a phone on a moving bus
+# doesn't rerun the page every second). The last position is kept in session
+# state under MY_LOCATION, so every page can use it.
+
+MY_LOCATION = "my_location"
+
+_GEO_HTML = """
+<div class="geo" data-state="off">
+  <button type="button" class="go" aria-live="polite">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/>
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7" class="ring"/></svg>
+    <span class="label">Use my location</span>
+  </button>
+  <button type="button" class="stop" title="Stop using my location" aria-label="Stop using my location">✕</button>
+</div>
+<div class="msg" role="status"></div>
+"""
+
+_GEO_CSS = f"""
+:host {{ display: block; }}
+.geo {{ display: flex; gap: 6px; align-items: stretch; }}
+button {{ font: inherit; font-family: {FONT_STACK}; font-size: 14px; cursor: pointer; border-radius: 10px;
+          border: 1px solid #474747; background: {SURFACE}; color: {INK}; min-height: 40px; }}
+button:hover {{ border-color: {SERIES_1}; }}
+button:focus-visible {{ outline: 2px solid {SERIES_1}; outline-offset: 2px; }}
+.go {{ flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px;
+       white-space: nowrap; }}
+.go svg {{ width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }}
+.go svg circle:first-child {{ fill: currentColor; stroke: none; }}
+.stop {{ width: 40px; display: none; color: {INK_2}; }}
+.geo[data-state="on"] .stop {{ display: block; }}
+.geo[data-state="on"] .go {{ border-color: {SERIES_1}; color: {INK}; }}
+.geo[data-state="on"] .go svg {{ color: {SERIES_1}; }}
+.geo[data-state="wait"] .go {{ color: {INK_2}; }}
+.geo[data-state="wait"] .go svg {{ animation: spin 1.2s linear infinite; }}
+@keyframes spin {{ to {{ transform: rotate(360deg); }} }}
+.msg {{ color: {INK_2}; font-family: {FONT_STACK}; font-size: 12.5px; line-height: 1.35; margin-top: 4px; }}
+.msg:empty {{ display: none; }}
+"""
+
+_GEO_JS = """
+export default function (component) {
+  const { data, setStateValue, parentElement } = component;
+  const root = parentElement;
+  const box = root.querySelector('.geo');
+  const label = root.querySelector('.label');
+  const msg = root.querySelector('.msg');
+  const geo = navigator.geolocation;
+
+  // Streamlit calls this function again on every rerun; keep the watcher on
+  // the element so it survives and is started only once.
+  const st = root.__geo || (root.__geo = { watchId: null, last: null });
+
+  const fmtAcc = (m) => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+  const show = (state, text) => { box.dataset.state = state; label.textContent = text; };
+  const meters = (a, b) => {
+    const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
+    return Math.hypot(x, y) * 6371000;
+  };
+
+  function send(cur) {
+    st.last = cur;
+    setStateValue('location', { lat: +cur.lat.toFixed(5), lon: +cur.lon.toFixed(5),
+                                accuracy: Math.round(cur.acc), ts: cur.t });
+  }
+
+  function onPos(p) {
+    const cur = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
+    show('on', 'Using your location · ±' + fmtAcc(cur.acc));
+    msg.textContent = '';
+    const last = st.last;
+    if (!last) return send(cur);
+    const moved = meters(last, cur), age = cur.t - last.t;
+    const sharper = last.acc > 80 && cur.acc < last.acc / 2;
+    if ((moved > 150 && age > 20000) || (moved > 40 && age > 120000) || sharper) send(cur);
+  }
+
+  function onErr(e) {
+    stopWatch();
+    show('off', 'Use my location');
+    msg.textContent = e.code === 1
+      ? 'Location is blocked for this site. Allow it in your browser settings, then try again.'
+      : e.code === 3 ? "Couldn't get a fix in time. Try again." : "Your device couldn't work out where you are.";
+    if (st.last || data.active) { st.last = null; setStateValue('location', null); }
+  }
+
+  function stopWatch() {
+    if (st.watchId !== null && geo) geo.clearWatch(st.watchId);
+    st.watchId = null;
+  }
+
+  function start() {
+    if (!geo) { msg.textContent = "This browser can't share its location."; return; }
+    if (!window.isSecureContext) { msg.textContent = 'Location needs a secure (https) page.'; return; }
+    if (st.watchId !== null) return;
+    msg.textContent = '';
+    if (box.dataset.state !== 'on') show('wait', 'Finding you…');
+    st.watchId = geo.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 15000, timeout: 25000 });
+  }
+
+  root.querySelector('.go').onclick = start;
+  root.querySelector('.stop').onclick = () => {
+    stopWatch();
+    st.last = null;
+    show('off', 'Use my location');
+    setStateValue('location', null);
+  };
+
+  if (data && data.active) {
+    // Already on in this session (e.g. on another page): resume without
+    // re-sending the same position.
+    if (!st.last && data.last) st.last = { lat: data.last.lat, lon: data.last.lon,
+                                           acc: data.last.accuracy || 50, t: Date.now() };
+    if (box.dataset.state === 'off') show('on', 'Using your location · ±' + fmtAcc(st.last ? st.last.acc : 50));
+    start();
+  } else if (st.watchId === null) {
+    show('off', 'Use my location');
+  }
+
+  return () => stopWatch();
+}
+"""
+
+_geolocation = st.components.v2.component("stride_geolocation", html=_GEO_HTML, css=_GEO_CSS, js=_GEO_JS)
+
+
+def my_location() -> dict | None:
+    """{'lat', 'lon', 'accuracy', 'ts'} once the visitor has shared it, else None."""
+    loc = st.session_state.get(MY_LOCATION)
+    if isinstance(loc, dict) and loc.get("lat") is not None and loc.get("lon") is not None:
+        return loc
+    return None
+
+
+def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None) -> dict | None:
+    """Render the 'Use my location' button; return the current location (or None).
+
+    `key` must be unique per page. `on_first_fix` runs (as a callback) the
+    first time a location arrives, e.g. to switch the page to 'Near me'."""
+    current = my_location()
+
+    def changed() -> None:
+        state = st.session_state.get(key) or {}
+        try:
+            loc = state.get("location") if hasattr(state, "get") else state["location"]
+        except (KeyError, TypeError):
+            loc = None
+        had = my_location() is not None
+        st.session_state[MY_LOCATION] = loc if isinstance(loc, dict) else None
+        if loc and not had and on_first_fix is not None:
+            on_first_fix()
+
+    _geolocation(key=key, data={"active": current is not None, "last": current},
+                 on_location_change=changed, width="stretch")
+    return my_location()
+
+
+def rounded(loc: dict, places: int = 3) -> tuple[float, float]:
+    """Location rounded to ≈100 m: stable cache keys and map centre while walking."""
+    return round(float(loc["lat"]), places), round(float(loc["lon"]), places)
+
+
+def you_are_here_layers(loc: dict | None) -> list[pdk.Layer]:
+    """Accuracy circle + a ringed dot, distinct from the solid bus dots."""
+    if not loc:
+        return []
+    point = [{"position": [float(loc["lon"]), float(loc["lat"])],
+              "accuracy": float(min(max(loc.get("accuracy") or 30, 10), 3000))}]
+    return [
+        pdk.Layer("ScatterplotLayer", id="me_accuracy", data=point, get_position="position",
+                  get_radius="accuracy", get_fill_color=hex_to_rgb(INK, 22), stroked=True,
+                  get_line_color=hex_to_rgb(INK, 90), line_width_min_pixels=1),
+        pdk.Layer("ScatterplotLayer", id="me", data=point, get_position="position",
+                  get_radius=1, radius_min_pixels=8, radius_max_pixels=8,
+                  get_fill_color=hex_to_rgb(SURFACE), stroked=True,
+                  get_line_color=hex_to_rgb(INK), line_width_min_pixels=3),
+        pdk.Layer("ScatterplotLayer", id="me_core", data=point, get_position="position",
+                  get_radius=1, radius_min_pixels=3, radius_max_pixels=3,
+                  get_fill_color=hex_to_rgb(INK)),
+    ]

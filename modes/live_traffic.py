@@ -2,6 +2,9 @@
 Live map: every bus in the chosen area, coloured by speed, with a short trail
 behind it. Click a bus (or pick a line) to follow that line.
 
+"Near me" uses the visitor's own location: the buses around them and a
+departures board for the stops within a short walk.
+
 The data section is a fragment, so auto-refresh re-runs only the map and the
 numbers, not the whole page. The map's starting view never changes between
 refreshes, so a visitor's pan and zoom survive each update.
@@ -23,7 +26,13 @@ from config import (
     LIVE_REFRESH_EVERY,
     LOOKBACK_CHOICES_MIN,
     MUTED,
+    NEAR_ME,
+    NEAR_ME_RADIUS_KM,
+    NEAR_ME_ZOOM,
+    NEARBY_STOPS_RADIUS_M,
+    NEARBY_WINDOW_MIN,
     PLACES,
+    Place,
     SPEED_BANDS,
     SURFACE,
     SERIES_1,
@@ -31,7 +40,10 @@ from config import (
 )
 from data_processor import (
     build_trails,
+    format_distance,
     humanize_age,
+    iso,
+    nearby_departures_board,
     latest_per_vehicle,
     speed_band_index,
     speed_band_labels,
@@ -39,16 +51,25 @@ from data_processor import (
 from ui_components import (
     FONT_STACK,
     fetch_live_pings,
+    fetch_live_pings_near,
+    fetch_nearby_arrivals,
     fetch_route_shape,
     hbar_chart,
     hero,
+    israel_now,
+    israel_today,
     legend,
+    location_control,
     map_deck,
+    my_location,
+    nearby_stops,
     page_intro,
     report_api_error,
     section,
+    rounded,
     stat_tiles,
     tooltip_html,
+    you_are_here_layers,
 )
 
 ALL_LINES = "__all__"
@@ -67,12 +88,24 @@ def render() -> None:
         "Click any bus to follow its line.",
     )
 
-    c_area, c_window, c_auto = st.columns([2.2, 2, 1.2], vertical_alignment="bottom")
+    c_area, c_window, c_auto, c_loc = st.columns([2, 1.7, 1.1, 1.8], vertical_alignment="bottom")
+    with c_loc:
+        here = location_control("geo_live", on_first_fix=_switch_to_near_me)
+    areas = [NEAR_ME, *PLACES]
     place_name = c_area.selectbox(
-        "Area", list(PLACES), index=list(PLACES).index(DEFAULT_PLACE),
+        "Area", areas, index=areas.index(DEFAULT_PLACE),
         key="area", bind="query-params",
     )
-    place = PLACES[place_name]
+    if place_name == NEAR_ME:
+        if here is None:
+            st.info("Tap **Use my location** to see the buses around you and the next buses at "
+                    "the stops near you. Your location is only used to look up what's around you "
+                    "while this page is open; it isn't saved.", icon=":material/near_me:")
+            return
+        lat, lon = rounded(here)
+        place = Place(NEAR_ME, lat, lon, zoom=NEAR_ME_ZOOM, radius_km=NEAR_ME_RADIUS_KM)
+    else:
+        place = PLACES[place_name]
     if place.is_country:
         c_window.segmented_control(
             "Show the last", [COUNTRY_LOOKBACK_MIN], default=COUNTRY_LOOKBACK_MIN,
@@ -90,29 +123,38 @@ def render() -> None:
                          help=f"Updates every {LIVE_REFRESH_EVERY.rstrip('s')} seconds.")
 
     if auto:
-        _live_auto(place_name, lookback)
+        _live_auto(place, lookback)
     else:
-        _live_manual(place_name, lookback)
+        _live_manual(place, lookback)
+
+
+def _switch_to_near_me() -> None:
+    st.session_state["area"] = NEAR_ME
 
 
 @st.fragment(run_every=LIVE_REFRESH_EVERY)
-def _live_auto(place_name: str, lookback: int) -> None:
-    _live_body(place_name, lookback)
+def _live_auto(place: Place, lookback: int) -> None:
+    _live_body(place, lookback)
 
 
 @st.fragment
-def _live_manual(place_name: str, lookback: int) -> None:
+def _live_manual(place: Place, lookback: int) -> None:
     if st.button("Refresh now", icon=":material/refresh:"):
         fetch_live_pings.clear()
-    _live_body(place_name, lookback)
+        fetch_live_pings_near.clear()
+    _live_body(place, lookback)
 
 
 # ---------------------------------------------------------------------------
 
-def _live_body(place_name: str, lookback: int) -> None:
-    place = PLACES[place_name]
+def _live_body(place: Place, lookback: int) -> None:
+    near_me = place.name == NEAR_ME
+    here = my_location()
     try:
-        pings, fetched_at = fetch_live_pings(place_name, lookback)
+        if near_me:
+            pings, fetched_at = fetch_live_pings_near(place.lat, place.lon, lookback)
+        else:
+            pings, fetched_at = fetch_live_pings(place.name, lookback)
     except StrideAPIError as e:
         report_api_error(e, where="live bus positions")
         return
@@ -121,6 +163,8 @@ def _live_body(place_name: str, lookback: int) -> None:
     if buses.empty:
         st.info("No buses have reported in this area in the last few minutes. "
                 "Late at night and on Shabbat most lines don't run.", icon="🌙")
+        if near_me:
+            _nearby_board(place, here, pings)
         return
 
     now_utc = pd.Timestamp.now(tz="UTC")
@@ -128,7 +172,12 @@ def _live_body(place_name: str, lookback: int) -> None:
     pings = pings.assign(line_key=_line_keys(pings))
 
     # ---- Headline ---------------------------------------------------------
-    where = "across Israel" if place.is_country else f"around {place_name}"
+    if place.is_country:
+        where = "across Israel"
+    elif near_me:
+        where = f"within {NEAR_ME_RADIUS_KM:g} km of you"
+    else:
+        where = f"around {place.name}"
     newest_age = (now_utc - buses["recorded_at_time"].max()).total_seconds()
     hero(
         f"{len(buses):,}",
@@ -169,15 +218,18 @@ def _live_body(place_name: str, lookback: int) -> None:
                       icon=":material/close:")
 
     # ---- Map ----------------------------------------------------------------
+    you = [("You", INK, "ring")] if here else []
     if highlight:
         line = buses.loc[buses["line_key"] == followed, "line"].iloc[0]
         legend("", [(f"Line {line}", HIGHLIGHT, "dot"), ("Route", HIGHLIGHT, "line"),
-                    ("Other buses", MUTED, "dot")])
+                    ("Other buses", MUTED, "dot"), *you])
     else:
-        legend("Speed", [(lbl, band.color, "dot") for lbl, band in zip(speed_band_labels(), SPEED_BANDS)])
+        legend("Speed", [(lbl, band.color, "dot") for lbl, band in zip(speed_band_labels(), SPEED_BANDS)]
+               + you)
 
     layers = _map_layers(pings, buses, followed if highlight else None, place.is_country,
                          lookback, now_utc)
+    layers += you_are_here_layers(here)
     map_deck(
         layers, lat=place.lat, lon=place.lon, zoom=place.zoom,
         tooltip=tooltip_html(
@@ -187,6 +239,9 @@ def _live_body(place_name: str, lookback: int) -> None:
         ),
         key=MAP_KEY, on_select="rerun",
     )
+
+    if near_me:
+        _nearby_board(place, here, pings)
 
     # ---- Rankings -----------------------------------------------------------
     c_lines, c_ops = st.columns(2, gap="large")
@@ -267,7 +322,7 @@ def _line_options(buses: pd.DataFrame) -> tuple[list[str], dict[str, str]]:
     labels = {ALL_LINES: "All lines"}
     for row in per_line.itertuples():
         plural = "bus" if row.n == 1 else "buses"
-        labels[row.line_key] = f"Line {row.line} · {row.operator} ({row.n} {plural})"
+        labels[row.line_key] = f"Line {row.line} · {iso(row.operator)} ({row.n} {plural})"
     return [ALL_LINES, *per_line["line_key"].tolist()], labels
 
 
@@ -403,3 +458,52 @@ def _route_layers(route_ids: pd.Series) -> list[pdk.Layer]:
                   stroked=True, get_radius=25, radius_min_pixels=2.5, radius_max_pixels=5,
                   line_width_min_pixels=1.5),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Next buses at the stops near you
+# ---------------------------------------------------------------------------
+
+def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
+    section("Next buses near you",
+            f"Every line stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
+            f"{NEARBY_WINDOW_MIN} minutes, at its closest stop. Due times are from the timetable; "
+            "“Live” shows how far the bus still is from the stop when we can see it.")
+    if here is None:
+        return
+    day = israel_today()
+    now = israel_now()
+    try:
+        stops = nearby_stops(place.lat, place.lon, day)
+        if stops.empty:
+            st.caption(f"There are no bus stops within {NEARBY_STOPS_RADIUS_M} m of you.")
+            return
+        rows = fetch_nearby_arrivals(tuple(int(i) for i in stops["id"]), day,
+                                     now.floor("min") - pd.Timedelta(minutes=1))
+    except StrideAPIError as e:
+        report_api_error(e, where="the timetable at stops near you")
+        return
+    board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, pings)
+    if board.empty:
+        nearest = stops.iloc[0]
+        st.caption(f"No buses are scheduled at the {len(stops)} stops near you (nearest: "
+                   f"{nearest['name']}, {format_distance(nearest['dist_km'])}) in the next "
+                   f"{NEARBY_WINDOW_MIN} minutes.")
+        return
+    st.dataframe(
+        board[["line", "to", "next", "live", "later", "stop", "walk", "operator"]],
+        hide_index=True, width="stretch", height=min(460, 35 * len(board) + 38),
+        column_config={
+            "line": st.column_config.TextColumn("Line", width="small"),
+            "to": st.column_config.TextColumn("To", width="medium"),
+            "next": st.column_config.TextColumn("Due", width="small",
+                                                help="When the next bus is due at the stop, per the timetable."),
+            "live": st.column_config.TextColumn("Live", width="small",
+                                                help="Where that bus is now, when we can see it: how far it "
+                                                     "still has to go along its route to the stop."),
+            "later": st.column_config.TextColumn("Then", width="small"),
+            "stop": st.column_config.TextColumn("Stop", width="medium"),
+            "walk": st.column_config.TextColumn("Walk", width="small", help="Straight-line distance."),
+            "operator": st.column_config.TextColumn("Operator", width="small"),
+        },
+    )
