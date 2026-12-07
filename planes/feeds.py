@@ -35,6 +35,28 @@ def haversine_nm(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * r * math.asin(math.sqrt(h))
 
 
+COMPASS = ["north", "north-north-east", "north-east", "east-north-east", "east",
+           "east-south-east", "south-east", "south-south-east", "south",
+           "south-south-west", "south-west", "west-south-west", "west",
+           "west-north-west", "north-west", "north-north-west"]
+
+
+def bearing_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Initial compass bearing from a to b, in degrees clockwise from north."""
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    x = math.sin(lo2 - lo1) * math.cos(la2)
+    y = math.cos(la1) * math.sin(la2) - math.sin(la1) * math.cos(la2) * math.cos(lo2 - lo1)
+    return (math.degrees(math.atan2(x, y)) + 360) % 360
+
+
+def where_text(dist_nm: float, bearing: float) -> str:
+    """Plain-language position relative to Ben Gurion, e.g. '42 nm (78 km) north-west of Ben Gurion'."""
+    if dist_nm < 1:
+        return "at Ben Gurion airport"
+    direction = COMPASS[round(bearing / 22.5) % 16]
+    return f"{round(dist_nm)} nm ({round(dist_nm * 1.852)} km) {direction} of Ben Gurion"
+
+
 def fetch_live(timeout: float = 8.0) -> tuple[list[dict], int | None]:
     url = ADSB_POINT.format(lat=CENTER[0], lon=CENTER[1], radius=RADIUS_NM)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -84,6 +106,7 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
     operator = OPERATORS.get(prefix) or (entry.get("owner") if israeli else None)
 
     dist = haversine_nm((lat, lon), TLV)
+    where = where_text(dist, bearing_deg(TLV, (lat, lon)))
     if on_ground:
         phase = "On ground"
     elif dist <= 40 and alt <= 10000 and baro < 0:
@@ -114,6 +137,7 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
         "emergency": emergency,
         "baro": round(baro),
         "dist_tlv": round(dist, 1),
+        "where": where,
         "phase": phase,
         "eta_min": eta,
         # Low descent near Ben Gurion: used to count approximate arrivals.
@@ -162,6 +186,7 @@ def schedule_status() -> dict:
     Until a schedule provider is connected, the dashboard says so rather than guessing."""
     return {
         "connected": False,
-        "message": "On-time status needs a flight schedule feed (scheduled vs estimated times). "
-                   "ADS-B only knows where planes are. Add a schedule API key and it will fill in here.",
+        "message": "On-time status is not connected yet. It needs a flight-timetable service, "
+                   "because the live radar only shows where planes are, not when they were due. "
+                   "Once a timetable key is added, this table fills in with scheduled and actual times.",
     }

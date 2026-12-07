@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sky over Israel · שמיים של ישראל</title>
+<title>Sky over Israel · live aircraft</title>
 <meta name="description" content="Live aircraft over Israel: the Israeli fleet, ownership, inbound flights to Ben Gurion.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -30,8 +30,7 @@
   .brand{display:flex;align-items:center;gap:14px}
   .brand svg{width:44px;height:44px;filter:drop-shadow(0 0 8px rgba(230,195,106,.35))}
   h1{margin:0;font-size:24px;letter-spacing:.2px;font-weight:700}
-  h1 .he{font-size:18px;color:var(--gold);margin-inline-start:10px;font-weight:600}
-  .sub{margin:2px 0 0;color:var(--mute);font-size:13px}
+  .sub{margin:2px 0 0;color:var(--mute);font-size:13px;max-width:52rem}
   .status{display:flex;align-items:center;gap:10px;color:var(--mute);font-variant-numeric:tabular-nums}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(61,220,151,.7);animation:ping 2s infinite}
   .dot.delayed{background:var(--amber);animation:none}
@@ -48,7 +47,14 @@
   .kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px 16px}
   .kpi .n{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.1}
   .kpi .l{color:var(--mute);font-size:12px;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
+  .kpi .hint{font-size:11.5px;color:#7f93bf;margin-top:6px;line-height:1.35}
   .kpi.gold .n{color:var(--gold)} .kpi.blue .n{color:var(--blue2)} .kpi.red .n{color:var(--red)}
+  .glossary{margin-bottom:14px;padding:12px 16px}
+  .glossary summary{cursor:pointer;font-weight:650;color:#dfe7ff;font-size:14px}
+  .glossary dl{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:7px 16px;margin:12px 0 2px}
+  .glossary dt{color:var(--gold);font-weight:600}
+  .glossary dd{margin:0;color:var(--mute)}
+  .glossary dd b{color:#dfe7ff}
   .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;grid-auto-rows:minmax(120px,auto)}
   .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0;overflow:hidden}
   .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
@@ -56,6 +62,8 @@
   .span-2{grid-column:span 2}
   .span-2-row{grid-row:span 2}
   #map{height:520px;border-radius:12px;overflow:hidden;background:#0a1330}
+  .map-note{margin:8px 0 0;line-height:1.4}
+  .map-note b{color:#dfe7ff}
   .muted{color:var(--mute)} .small{font-size:12px}
   .legend{display:flex;gap:12px;font-size:12px;color:var(--mute);flex-wrap:wrap}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:5px;vertical-align:middle}
@@ -108,6 +116,7 @@
   @media (max-width:720px){
     .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .grid{grid-template-columns:1fr} .span-2{grid-column:auto}
     #map{height:380px} h1{font-size:20px} header,main{padding-inline:14px}
+    .glossary dl{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -118,8 +127,8 @@
   <div class="brand">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z" fill="none" stroke="#e6c36a" stroke-width="1.6" stroke-linejoin="round"/></svg>
     <div>
-      <h1>Sky over Israel <span class="he" dir="rtl">שמיים של ישראל</span></h1>
-      <p class="sub">Live aircraft over Israel, the Israeli fleet, and what's landing at Ben Gurion · community ADS-B receivers</p>
+      <h1>Sky over Israel</h1>
+      <p class="sub">Live view of the planes over Israel, with Israeli and El Al aircraft picked out and the ones coming in to land at Ben Gurion airport. Updates every 10 seconds.</p>
     </div>
   </div>
   <div class="status">
@@ -134,14 +143,31 @@
   <div id="alarm" class="alarm" hidden role="alert"></div>
 
   <section class="kpis" aria-label="Summary">
-    <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view</div></div>
-    <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli registered</div></div>
-    <div class="kpi"><div class="n" id="k-elal">–</div><div class="l">El Al in view</div></div>
-    <div class="kpi"><div class="n" id="k-other">–</div><div class="l">Other Israeli</div></div>
-    <div class="kpi gold"><div class="n" id="k-inbound">–</div><div class="l">Inbound to TLV</div></div>
-    <div class="kpi"><div class="n" id="k-landed">–</div><div class="l">Low descents at TLV today</div></div>
-    <div class="kpi"><div class="n" id="k-ground">–</div><div class="l">On the ground</div></div>
+    <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view</div><div class="hint">Planes the radar can see within 250 nm of the middle of Israel, right now</div></div>
+    <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli registered</div><div class="hint">Planes with an Israeli tail number (4X-), any airline</div></div>
+    <div class="kpi"><div class="n" id="k-elal">–</div><div class="l">El Al in view</div><div class="hint">El Al flights (flight code starts ELY)</div></div>
+    <div class="kpi"><div class="n" id="k-other">–</div><div class="l">Other Israeli</div><div class="hint">Israeli planes flown by other airlines</div></div>
+    <div class="kpi gold"><div class="n" id="k-inbound">–</div><div class="l">Inbound to TLV</div><div class="hint">Israeli planes coming down toward Ben Gurion airport</div></div>
+    <div class="kpi"><div class="n" id="k-landed">–</div><div class="l">Low descents at TLV today</div><div class="hint">Israeli planes seen low near Ben Gurion today: a rough landing count</div></div>
+    <div class="kpi"><div class="n" id="k-ground">–</div><div class="l">On the ground</div><div class="hint">Planes reporting they are on the ground in the area</div></div>
   </section>
+
+  <details class="card glossary" open>
+    <summary>What the numbers mean</summary>
+    <dl>
+      <dt>Aircraft in view</dt><dd>Every plane the radar can see within 250 nautical miles (460 km) of the middle of Israel, right now.</dd>
+      <dt>Israeli registered</dt><dd>Planes whose tail number starts with <b>4X-</b>, the Israeli prefix, whichever airline flies them.</dd>
+      <dt>El Al / other Israeli</dt><dd>El Al flights have flight codes starting <b>ELY</b>. Other Israeli planes include Air Haifa (<b>HFA</b>) and Arkia (<b>AIZ</b>).</dd>
+      <dt>Inbound to TLV</dt><dd>Israeli planes within 40 nm (74 km) of Ben Gurion airport, below 10,000 ft and going down.</dd>
+      <dt>Low descents at TLV today</dt><dd>Israeli planes seen below 1,500 ft within 6 nm (11 km) of Ben Gurion today. A rough count of landings, not official figures.</dd>
+      <dt>On the ground</dt><dd>Planes reporting that they are on the ground inside the area, mostly at airports.</dd>
+      <dt>TLV</dt><dd>Ben Gurion airport, near Tel Aviv. The gold pin on the map.</dd>
+      <dt>ft, kt, nm</dt><dd>Units. Feet for height (1 ft ≈ 0.3 m). Knots for speed (1 kt ≈ 1.85 km/h). Nautical miles for distance (1 nm ≈ 1.85 km).</dd>
+      <dt>ETA</dt><dd>Estimated minutes until landing, worked out from the plane's distance and speed. Not a timetable.</dd>
+      <dt>Flight code</dt><dd>The code a plane broadcasts with its position, for example ELY5428 or HFA704.</dd>
+      <dt>Squawk</dt><dd>A four-digit code the plane's transponder sends. <b>7700</b> = general emergency, <b>7600</b> = radio failure, <b>7500</b> = hijack.</dd>
+    </dl>
+  </details>
 
   <section class="grid">
     <div class="card span-2 span-2-row">
@@ -156,6 +182,7 @@
         </div>
       </div>
       <div id="map" role="region" aria-label="Map of aircraft over Israel"></div>
+      <p class="muted small map-note">The gold <b>TLV</b> pin is Ben Gurion airport. The dashed gold circle is the edge of the radar area, 250 nm from the middle of Israel; planes outside it are not shown. Click a plane in the lists to fly to it on the map.</p>
     </div>
 
     <div class="card span-2-row">
@@ -164,50 +191,50 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Ownership</h2><span class="muted small">Israeli-registered aircraft in view</span></div>
+      <div class="card-h"><h2>Ownership</h2><span class="muted small">Israeli planes in view, by airline</span></div>
       <div class="donut-wrap"><canvas id="donut" aria-label="Ownership breakdown"></canvas></div>
       <div id="ops" class="bars"></div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Altitude</h2><span class="muted small">all aircraft in view</span></div>
+      <div class="card-h"><h2>Altitude</h2><span class="muted small">how high all planes in view are (feet)</span></div>
       <canvas id="bands" height="220" aria-label="Altitude bands"></canvas>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Inbound to Ben Gurion</h2><span class="muted small">closest first</span></div>
+      <div class="card-h"><h2>Inbound to Ben Gurion</h2><span class="muted small">soonest first · ETA = estimated minutes to land</span></div>
       <div id="inbound" class="list" style="max-height:240px"></div>
     </div>
 
     <div class="card">
       <div class="card-h"><h2>On time</h2><span class="pill warn">Not connected</span></div>
       <p class="muted small" id="sched" style="margin:0"></p>
-      <table class="sched-table" aria-label="On-time board (waiting for a schedule feed)">
+      <table class="sched-table" aria-label="On-time board (waiting for a timetable service)">
         <thead><tr><th>Flight</th><th>Scheduled</th><th>Estimated</th><th>Status</th></tr></thead>
-        <tbody><tr><td class="empty" colspan="4">Waiting for a schedule feed</td></tr></tbody>
+        <tbody><tr><td class="empty" colspan="4">Waiting for a timetable service</td></tr></tbody>
       </table>
       <ol class="steps">
-        <li>Get an API key from a flight-schedule provider (for example AeroDataBox or AviationStack).</li>
-        <li>Give the key to the planes app so it can fetch scheduled and estimated times for Israeli flights.</li>
+        <li>Sign up for a flight-timetable service (for example AeroDataBox or AviationStack) and get an API key.</li>
+        <li>Give the key to the planes app, which then fills in scheduled and estimated times for Israeli flights.</li>
       </ol>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Watch</h2><span class="muted small">Israeli aircraft entering and leaving</span></div>
+      <div class="card-h"><h2>Watch</h2><span class="muted small">Israeli planes entering or leaving the area</span></div>
       <ol id="events" class="ticker"><li class="muted">Waiting for the first update…</li></ol>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Low descents at TLV</h2><span class="muted small">approximate</span></div>
+      <div class="card-h"><h2>Low descents at TLV</h2><span class="muted small">rough count, not official landings</span></div>
       <ol id="landings" class="ticker"><li class="muted">None recorded yet today.</li></ol>
     </div>
   </section>
 </main>
 
 <footer>
-  <div>Positions: community ADS-B feed (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Aircraft registry: ADS-B Exchange basic aircraft database, Israeli 4X- registrations.
-  Map tiles © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
-  <div><b>Approximate:</b> “Low descents at TLV” are aircraft seen descending below 1,500 ft within 6 nm of the airport, not official landings. Owner names are only shown where the registry lists one; operators are read from callsign prefixes (ELY El Al, HFA Air Haifa, AIZ Arkia). On-time status needs a schedule feed. Military flights are not filtered out.</div>
+  <div>Plane positions come from the community ADS-B radar network (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Plane details such as type and owner come from the public ADS-B Exchange aircraft database, Israeli registrations only.
+  Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
+  <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one. Airline names come from flight codes (ELY El Al, HFA Air Haifa, AIZ Arkia). On-time times need a timetable service that is not connected yet. Military flights are not filtered out.</div>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -228,12 +255,24 @@
   };
 
   const colorOf = p => p.emergency ? COL.red : p.group === 'el_al' ? COL.el_al : p.group === 'israeli' ? COL.israeli : COL.foreign;
-  const opLabel = p => p.operator || (p.israeli ? 'Israeli registration' : 'Foreign carrier');
-  const altText = p => p.on_ground ? 'on ground' : N.format(p.alt) + ' ft';
-  const label = p => p.flight || p.reg || p.hex;
+  const opLabel = p => p.operator || (p.israeli ? 'Israeli-registered, airline not identified' : 'Foreign airline');
+  const altText = p => p.on_ground ? 'on the ground' : N.format(p.alt) + ' ft';
+  const speedText = p => `${N.format(p.gs)} kt (${N.format(Math.round(p.gs * 1.852))} km/h)`;
+  const label = p => p.flight || p.reg || 'Unidentified plane';
+  const typeText = p => p.type || 'type unknown';
+  // Plain-English phase names. The internal keys stay the same (they drive the colour classes).
+  const PHASE = {
+    'Inbound TLV': 'Coming in to land', 'Leaving TLV': 'Climbing out near Ben Gurion',
+    'Enroute': 'Flying through the area', 'On ground': 'On the ground',
+  };
+  const phaseText = p => PHASE[p.phase] || p.phase;
+  // Only the emergency squawk codes have a fixed meaning.
+  const SQUAWK = {'7500': 'hijack', '7600': 'radio failure', '7700': 'general emergency'};
+  const squawkText = p => p.squawk ? `code ${p.squawk}${SQUAWK[p.squawk] ? ' · ' + SQUAWK[p.squawk] : ''}` : 'no emergency code';
   const tipHtml = p => `<b>${esc(label(p))}</b>${p.reg && p.flight ? ' · ' + esc(p.reg) : ''}<br>` +
-    `${esc(p.type || '?')} · ${altText(p)} · ${N.format(p.gs)} kt<br>${esc(opLabel(p))} · ${esc(p.phase)}` +
-    (p.eta_min != null ? ` · ETA ${p.eta_min} min` : '');
+    `${esc(typeText(p))} · ${altText(p)} · ${speedText(p)}<br>${esc(opLabel(p))} · ${esc(phaseText(p))}` +
+    (p.eta_min != null ? ` · about ${p.eta_min} min to land` : '') +
+    `<br><span class="muted">${esc(p.where)}</span>`;
   const timeOf = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'}) : '–';
 
   function initMap() {
@@ -245,12 +284,12 @@
     L.circle([31.6, 34.9], {radius: 250 * 1852, color: COL.gold, weight: 1, dashArray: '6 8', fill: false, opacity: .45}).addTo(map);
     L.marker([32.0114, 34.8867], {
       icon: L.divIcon({className: 'tlv-wrap', html: '<div class="tlv-pin">TLV</div>', iconSize: [44, 22], iconAnchor: [22, 11]})
-    }).addTo(map).bindTooltip('Ben Gurion airport');
+    }).addTo(map).bindTooltip('Ben Gurion airport (TLV)');
     S.map = map;
     // Worldwide layer: every aircraft OpenSky sees, as dots on one canvas (over 10,000 of them).
     S.world = L.layerGroup().addTo(map);
     S.worldRenderer = L.canvas({padding: 0.5});
-    L.control.layers(null, {'Worldwide aircraft (every 15 min)': S.world}, {collapsed: false}).addTo(map);
+    L.control.layers(null, {'Show every plane worldwide (updates every 15 min)': S.world}, {collapsed: false}).addTo(map);
     const note = L.control({position: 'bottomleft'});
     note.onAdd = () => {
       const d = L.DomUtil.create('div');
@@ -308,10 +347,11 @@
     $('fleet').innerHTML = mine.length ? mine.map(p => `
       <button class="row" data-hex="${esc(p.hex)}" type="button">
         <span class="row-main"><b>${esc(p.reg || p.hex)}</b> <span class="muted">${esc(p.flight || '')}</span><br>
-          <span class="muted small">${esc(p.type || '?')}${p.model ? ' · ' + esc(p.model) : ''} · ${esc(opLabel(p))}</span></span>
-        <span class="row-side">${esc(altText(p))}<br><span class="muted small">${N.format(p.gs)} kt</span></span>
-        <span class="tag ${slug(p.phase)}">${esc(p.phase)}${p.eta_min != null ? ' · ' + p.eta_min + ' min' : ''}</span>
-      </button>`).join('') : '<p class="muted">No Israeli-registered aircraft in view right now.</p>';
+          <span class="muted small">${esc(typeText(p))}${p.model ? ' · ' + esc(p.model) : ''} · ${esc(opLabel(p))}</span><br>
+          <span class="muted small">${esc(p.where)}</span></span>
+        <span class="row-side">${esc(altText(p))}<br><span class="muted small">${speedText(p)}</span></span>
+        <span class="tag ${slug(p.phase)}">${esc(phaseText(p))}${p.eta_min != null ? ' · about ' + p.eta_min + ' min to land' : ''}</span>
+      </button>`).join('') : '<p class="muted">No Israeli-registered planes in view right now.</p>';
   }
 
   function renderInbound(planes) {
@@ -320,8 +360,9 @@
     $('inbound').innerHTML = list.length ? list.map(p => `
       <button class="row" data-hex="${esc(p.hex)}" type="button">
         <span class="row-main"><b>${esc(label(p))}</b> <span class="muted small">${esc(p.reg || '')}</span><br>
-          <span class="muted small">${esc(p.type || '?')} · ${esc(opLabel(p))}</span></span>
-        <span class="row-side">${p.eta_min != null ? p.eta_min + ' min' : '–'}<br><span class="muted small">${p.dist_tlv} nm · ${esc(altText(p))}</span></span>
+          <span class="muted small">${esc(typeText(p))} · ${esc(opLabel(p))}</span><br>
+          <span class="muted small">${esc(p.where)}</span></span>
+        <span class="row-side">${p.eta_min != null ? 'about ' + p.eta_min + ' min' : 'time unknown'}<br><span class="muted small">${esc(altText(p))}</span></span>
       </button>`).join('') : '<p class="muted">Nothing on approach to Ben Gurion right now.</p>';
   }
 
@@ -333,21 +374,21 @@
       S.events.length = Math.min(S.events.length, 14);
     };
     if (S.prevIsraeli) {
-      for (const h of israeli) if (!S.prevIsraeli.has(h)) push(`${S.names.get(h) || h} entered the watch area`, 'in');
-      for (const h of S.prevIsraeli) if (!israeli.has(h)) push(`${S.names.get(h) || h} left the watch area`, 'out');
-      for (const h of emergency) if (!S.prevEmergency.has(h)) push(`⚠ Emergency squawk from ${S.names.get(h) || h}`, 'alert');
+      for (const h of israeli) if (!S.prevIsraeli.has(h)) push(`${S.names.get(h) || 'An Israeli plane'} entered the area`, 'in');
+      for (const h of S.prevIsraeli) if (!israeli.has(h)) push(`${S.names.get(h) || 'An Israeli plane'} left the area`, 'out');
+      for (const h of emergency) if (!S.prevEmergency.has(h)) push(`⚠ Emergency code from ${S.names.get(h) || 'a plane'}`, 'alert');
     }
     S.prevIsraeli = israeli;
     S.prevEmergency = emergency;
     $('events').innerHTML = S.events.length ? S.events.map(e =>
       `<li class="${e.kind}"><span class="muted small">${e.at.toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'})}</span> ${esc(e.text)}</li>`
-    ).join('') : '<li class="muted">Quiet so far. Entries appear when Israeli aircraft enter or leave the area.</li>';
+    ).join('') : '<li class="muted">Quiet so far. Entries appear when Israeli planes enter or leave the area.</li>';
   }
 
   function renderLandings(landings) {
     const rows = (landings?.recent || []).map(r =>
       `<li class="landed"><span class="muted small">${timeOf(new Date(r.seen_at * 1000).toISOString())}</span> ` +
-      `${esc(r.reg || r.flight || 'Unknown')}${r.israeli ? ' <span class="muted small">Israeli</span>' : ''}${r.flight && r.reg ? ' · ' + esc(r.flight) : ''}</li>`);
+      `${esc(r.reg || r.flight || 'Unidentified plane')}${r.israeli ? ' <span class="muted small">Israeli</span>' : ''}${r.flight && r.reg ? ' · ' + esc(r.flight) : ''}</li>`);
     $('landings').innerHTML = rows.length ? rows.join('') : '<li class="muted">None recorded yet today.</li>';
   }
 
@@ -393,7 +434,7 @@
     const max = Math.max(1, ...s.operators.map(o => o.count));
     $('ops').innerHTML = s.operators.length ? s.operators.map(o =>
       `<div class="bar"><span>${esc(o.label)}</span><i style="width:${(o.count / max * 100).toFixed(1)}%"></i><b>${o.count}</b></div>`
-    ).join('') : '<p class="muted small" style="margin:0">No Israeli operator callsigns in view.</p>';
+    ).join('') : '<p class="muted small" style="margin:0">No Israeli airline flight codes in view right now.</p>';
   }
 
   function renderAlarm(planes) {
@@ -401,7 +442,7 @@
     const box = $('alarm');
     if (!em.length) { box.hidden = true; return; }
     box.hidden = false;
-    box.textContent = '⚠ Emergency squawk: ' + em.map(p => `${label(p)} (${p.squawk || 'emergency'})`).join(', ');
+    box.textContent = '⚠ Emergency: ' + em.map(p => `${label(p)} (${p.squawk ? squawkText(p) : 'emergency reported'})`).join(', ');
   }
 
   function renderSchedule(sch) {
@@ -410,7 +451,7 @@
 
   function setStatus(kind, detail) {
     $('dot').className = 'dot' + (kind === 'live' ? '' : ' ' + kind);
-    $('status').textContent = kind === 'live' ? 'Live' : kind === 'delayed' ? 'Delayed, showing last good data' : 'Offline, retrying';
+    $('status').textContent = kind === 'live' ? 'Live' : kind === 'delayed' ? 'Delayed, showing the last good data' : 'Offline, retrying';
     $('status').title = detail || '';
   }
 
@@ -446,16 +487,16 @@
     for (const a of rows) {
       const gold = isIL(a);
       if (gold) il++;
-      const alt = a[iAlt] === 'ground' ? 'on ground' : a[iAlt] == null ? '?' : N.format(a[iAlt]) + ' ft';
+      const alt = a[iAlt] === 'ground' ? 'on the ground' : a[iAlt] == null ? 'height unknown' : N.format(a[iAlt]) + ' ft';
       L.circleMarker([a[iLat], a[iLon]], {
         renderer: S.worldRenderer, radius: gold ? 4 : 1.6, stroke: false,
         fillOpacity: gold ? 0.95 : 0.55, fillColor: gold ? COL.gold : COL.mute
-      }).bindTooltip(`<b>${esc(a[iFl] || a[iHex])}</b><br>${alt} · ${N.format(a[iGs] || 0)} kt<br>` +
-                     `${esc(a[iCountry] || '')} · worldwide snapshot`)
+      }).bindTooltip(`<b>${esc(a[iFl] || 'Unidentified plane')}</b><br>${alt} · ${N.format(a[iGs] || 0)} kt<br>` +
+                     `${esc(a[iCountry] || 'country unknown')} · from the worldwide snapshot, not live`)
         .addTo(S.world);
     }
     $('world-note').textContent = doc.fetched_at
-      ? `Worldwide: ${N.format(rows.length)} aircraft (${il} Israeli carriers in gold) · snapshot ${timeOf(doc.fetched_at)}`
+      ? `Worldwide: ${N.format(rows.length)} planes, ${il} Israeli (gold) · taken ${timeOf(doc.fetched_at)} Israel time`
       : 'Worldwide: waiting for the first snapshot';
   }
 
@@ -497,7 +538,7 @@
     $('clock').textContent = new Date().toLocaleString('en-GB', {
       timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short',
       hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-    }) + ' IL';
+    }) + ' Israel time';
   }
 
   initMap();
