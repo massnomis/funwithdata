@@ -15,7 +15,7 @@ import nav
 import produce as P
 import ui
 from categories import PRODUCE_BY_KEY
-from config import INK, INK_2, SERIES_1, SURFACE
+from config import DIV_HIGH, DIV_LOW, DIV_MID, INK, INK_2, SERIES_1, SURFACE
 
 SEASON_IN, SEASON_ALL, SEASON_OUT = "In season now", "All year", "Out of season"
 SEASON_COLORS = {SEASON_IN: SERIES_1, SEASON_ALL: "#a6a6a6", SEASON_OUT: "#5a5a5a"}
@@ -190,7 +190,7 @@ def _detail(summ: pd.DataFrame) -> None:
             areas["_min"] = areas["min"].map(lambda v: f"{ui.ils(v)}/{unit}")
             areas["_vs"] = areas["vs"].map(lambda v: ui.pct(v, 1))
             ui.ramp_legend(f"Typical price per {unit} in the area", f"cheaper ({ui.pct(-limit)})",
-                           f"pricier ({ui.pct(limit)})", ("#338ced", "#383838", "#eb6263"),
+                           f"pricier ({ui.pct(limit)})", (DIV_LOW, DIV_MID, DIV_HIGH),
                            mid="unshaded = not sold there")
             tip = ui.tooltip_html([("Typical", "{_med}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}"),
                                    ("Stores", "{stores}")], title="{area}")
@@ -228,7 +228,7 @@ def _detail(summ: pd.DataFrame) -> None:
                 x=alt.X("date:T", title=None, axis=ui._axis_x(format="%d %b", grid=False)),
                 y=alt.Y("price:Q", title=f"₪ per {unit}", axis=ui._axis_x(format=",.2f")),
                 color=alt.Color("series:N", scale=alt.Scale(domain=["Typical store", "Cheapest chain"],
-                                                            range=[SERIES_1, "#e76624"]),
+                                                            range=["#a6a6a6", SERIES_1]),
                                 legend=alt.Legend(orient="top", title=None, labelColor=INK)),
                 tooltip=[alt.Tooltip("date:T", title="Day", format="%d %b %Y"),
                          alt.Tooltip("series:N", title=""), alt.Tooltip("price:Q", title="₪", format=",.2f")],
@@ -292,7 +292,7 @@ def render() -> None:
         _price_chart(df, "unit")
 
     ui.section("Which way prices are moving", "Of the stores that changed an item's price in the last three "
-               "weeks: the share that raised it minus the share that cut it. Blue (cuts) usually means the crop "
+               "weeks: the share that raised it minus the share that cut it. Green (cuts) usually means the crop "
                "is coming into season; red, that it's ending.")
     moves = df.dropna(subset=["net_move"]).sort_values("net_move")
     if moves.empty:
@@ -310,7 +310,7 @@ def render() -> None:
     _calendar(df.sort_values(["kind", "item"]))
 
     ui.section("Which chain is cheapest for what", "Each chain's typical price against the item's typical "
-               "price across all chains. Blue is cheaper, red pricier.")
+               "price across all chains. Green is cheaper, red pricier.")
     m = P.brand_matrix()
     m = m[m["key"].isin(df["key"])]
     if not m.empty:

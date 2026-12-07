@@ -51,7 +51,8 @@ PLACEHOLDER_NAMES: Final[frozenset[str]] = frozenset({"מחנות (חסר בקו
 LIVE_FEED_DAYS: Final[int] = 21
 
 # ---------------------------------------------------------------------------
-# Look & feel: the validated dark palette shared with Stride Explorer.
+# Look & feel: dark surfaces, green (cheaper / good) and red (pricier / bad).
+# Stride Explorer keeps its own blue palette; this app no longer shares it.
 # ---------------------------------------------------------------------------
 PAGE_BG: Final[str] = "#0b0b0b"
 SURFACE: Final[str] = "#191919"
@@ -59,28 +60,32 @@ INK: Final[str] = "#efefef"
 INK_2: Final[str] = "#9c9c9c"
 GRID: Final[str] = "#303030"
 AXIS: Final[str] = "#474747"
-GOOD_TEXT: Final[str] = "#53c556"
+# Two brand hues. Green = cheaper, good, in season. Red = pricier, bad.
+# Green is kept lighter than red (OKLab L 0.75 vs 0.63) so the pair still
+# separates for red-green colour blindness. Every use also carries a label or arrow.
+GREEN: Final[str] = "#4ccb7a"
+RED: Final[str] = "#e5484d"
+GOOD_TEXT: Final[str] = GREEN
 
-# Categorical slots, fixed order (dark steps). Never cycled.
-SERIES: Final[tuple[str, ...]] = (
-    "#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263",
-)
+# Categorical slots. Only two hues exist on this scale, so a third series
+# needs a different encoding (labels or small multiples), not a third colour.
+SERIES: Final[tuple[str, ...]] = (GREEN, RED)
 SERIES_1: Final[str] = SERIES[0]
 
-# Sequential blue ramp (magnitude), light -> dark steps of one hue.
-SEQ_BLUE: Final[tuple[str, ...]] = (
-    "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e",
+# Sequential green ramp (magnitude), light -> dark steps of one hue.
+SEQ_GREEN: Final[tuple[str, ...]] = (
+    "#d4f5df", "#a8e9bd", "#7ddba0", "#4ccb7a", "#2fa35a", "#1f7a43", "#135230",
 )
-# Diverging: cheaper (blue) <-> pricier (red), gray midpoint for "typical".
-DIV_LOW: Final[str] = "#338ced"
+# Diverging: cheaper (green) <-> pricier (red), gray midpoint for "typical".
+DIV_LOW: Final[str] = GREEN
 DIV_MID: Final[str] = "#383838"
-DIV_HIGH: Final[str] = "#eb6263"
+DIV_HIGH: Final[str] = RED
 
 # Status (reserved; always shipped with an icon + label).
-STATUS_GOOD: Final[str] = "#0aac23"
-STATUS_WARNING: Final[str] = "#fbb315"
-STATUS_SERIOUS: Final[str] = "#f18a59"
-STATUS_CRITICAL: Final[str] = "#dc3c3d"
+STATUS_GOOD: Final[str] = GREEN
+STATUS_WARNING: Final[str] = "#f4a3a3"
+STATUS_SERIOUS: Final[str] = "#ef6f73"
+STATUS_CRITICAL: Final[str] = RED
 
 # ---------------------------------------------------------------------------
 # Chain names. The feeds name chains in Hebrew (and sometimes not at all), so

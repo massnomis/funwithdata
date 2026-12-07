@@ -63,7 +63,7 @@ st.logo(
     "data:image/svg+xml;utf8,"
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
     "<path d='M2.5 4h2.6l2.3 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.2' "
-    "fill='none' stroke='%23338ced' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+    "fill='none' stroke='%234ccb7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
     "<circle cx='9.5' cy='19.5' r='1.7' fill='%23efefef'/><circle cx='17' cy='19.5' r='1.7' fill='%23efefef'/></svg>",
     size="large",
 )

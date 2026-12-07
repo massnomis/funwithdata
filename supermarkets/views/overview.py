@@ -122,7 +122,7 @@ def render() -> None:
         ui.section(
             "Who's cheapest for the staples",
             "Each banner's typical price for the staples it carries, against the national typical. The six "
-            "cheapest and four priciest banners with at least 5 stores; blue is cheaper, red pricier.",
+            "cheapest and four priciest banners with at least 5 stores; green is cheaper, red pricier.",
         )
         ui.diverging_bars(
             show, label="banner", value="vs_typical", x_title="Versus the national typical price (%)",

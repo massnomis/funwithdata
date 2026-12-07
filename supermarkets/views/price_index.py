@@ -50,7 +50,7 @@ def render() -> None:
         ("Priciest vs cheapest", f"+{gap:.0f}%", "How much more the same staples cost at the priciest banner."),
     ])
 
-    ui.section("Index by banner", "Blue: cheaper than typical. Red: pricier. Hover for how many staples and "
+    ui.section("Index by banner", "Green: cheaper than typical. Red: pricier. Hover for how many staples and "
                "stores each figure rests on.")
     ui.diverging_bars(
         idx, label="banner", value="vs_typical", x_title="Versus the national typical price (%)",

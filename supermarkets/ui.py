@@ -1,7 +1,7 @@
 """
 Shared widgets for Supermarket Explorer: page chrome, stat tiles, maps and
 the chart helpers. Charts follow one system: thin marks with rounded data
-ends, recessive grid, one blue for single series, blue<->red (gray middle)
+ends, recessive grid, one green for single series, green<->red (gray middle)
 for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from config import (
     INK_2,
     PROJECT_GITHUB,
     PROJECT_SITE,
-    SEQ_BLUE,
+    SEQ_GREEN,
     SERIES_1,
     SURFACE,
 )
@@ -134,8 +134,8 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 .card .emo {{ font-size: 1.45rem; line-height: 1; }}
 .card .badge {{ font-weight: 700; border-radius: 999px; padding: .08rem .55rem; font-size: .82rem;
                 white-space: nowrap; }}
-.card .badge.low {{ background: rgba(51,140,237,.17); color: #9dc8f7; }}
-.card .badge.high {{ background: rgba(235,98,99,.17); color: #f4a3a3; }}
+.card .badge.low {{ background: rgba(76,203,122,.17); color: #a8e9bd; }}
+.card .badge.high {{ background: rgba(229,72,77,.17); color: #f4a3a3; }}
 .card .badge.flat {{ background: #262626; color: {INK_2}; }}
 .card .name {{ color: {INK}; font-weight: 600; font-size: .93rem; line-height: 1.3; min-height: 2.6em;
                overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }}
@@ -302,21 +302,17 @@ def _mix(c1: str, c2: str, t: float) -> list[int]:
 
 
 def diverging_rgb(value: float, limit: float) -> list[int]:
-    """Blue (cheaper) <- gray -> red (pricier), clamped at +-limit."""
+    """Green (cheaper) <- gray -> red (pricier), clamped at +-limit."""
     if value is None or not math.isfinite(value):
         return [90, 90, 90]
     t = max(-1.0, min(1.0, value / limit))
     return _mix(DIV_MID, DIV_LOW, -t) if t < 0 else _mix(DIV_MID, DIV_HIGH, t)
 
 
-def blue_rgb() -> list[int]:
-    return [int(SERIES_1[i:i + 2], 16) for i in (1, 3, 5)]
-
-
-# On the dark basemap "more" reads as brighter: one blue hue running from a
-# muted navy (few) to pale blue (many), so large rural councils with a
+# On the dark basemap "more" reads as brighter: one green hue running from a
+# muted dark green (few) to pale green (many), so large rural councils with a
 # store or two stay quiet.
-SEQ_DARK_TO_LIGHT: tuple[str, ...] = ("#1b2f4d", "#1f4f8f", "#2f7ad6", "#6aabf1", "#cce3fd")
+SEQ_DARK_TO_LIGHT: tuple[str, ...] = ("#16301f", "#1d5f35", "#2b8f4f", "#4ccb7a", "#d4f5df")
 
 
 def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
@@ -442,7 +438,7 @@ def _show(chart: alt.Chart | alt.LayerChart) -> None:
 def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
                tooltip: list, fmt: str = ",.0f", axis_fmt: str = "~s", keep_order: bool = False,
                show_values: bool = True) -> None:
-    """Ranked horizontal bars in the single-series blue, value at the bar end."""
+    """Ranked horizontal bars in the single-series green, value at the bar end."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -502,7 +498,7 @@ def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mi
 
 def diverging_bars(df: pd.DataFrame, *, label: str, value: str, tooltip: list, x_title: str,
                    fmt: str = "+.1f", suffix: str = "%") -> None:
-    """Deviation bars from zero: blue = cheaper than typical, red = pricier."""
+    """Deviation bars from zero: green = cheaper than typical, red = pricier."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -530,7 +526,7 @@ def diverging_bars(df: pd.DataFrame, *, label: str, value: str, tooltip: list, x
 
 def heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, x_order: list, y_order: list,
             tooltip: list, limit: float = 30, x_title: str | None = None) -> None:
-    """Diverging cells (blue cheaper, gray typical, red pricier), 2px gaps."""
+    """Diverging cells (green cheaper, gray typical, red pricier), 2px gaps."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -565,7 +561,7 @@ def histogram(values: pd.Series, *, title: str, reference: float | None = None, 
 
 
 def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list, value_title: str) -> None:
-    """Sequential blue on dark: near-zero recedes into the surface, more = brighter."""
+    """Sequential green on dark: near-zero recedes into the surface, more = brighter."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -576,7 +572,7 @@ def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list,
         y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y(labelFontSize=11)),
         color=alt.condition(
             alt.datum[value] > 0,
-            alt.Color(f"{value}:Q", scale=alt.Scale(domain=[0, vmax], range=list(reversed(SEQ_BLUE[2:])),
+            alt.Color(f"{value}:Q", scale=alt.Scale(domain=[0, vmax], range=list(reversed(SEQ_GREEN[2:])),
                                                      type="sqrt"), legend=None, title=value_title),
             alt.value("#222222"),
         ),

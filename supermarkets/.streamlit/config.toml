@@ -1,19 +1,20 @@
-# Look & feel for Supermarket Explorer: the same validated dark palette as
-# Stride Explorer (chart surface #191919, page #0b0b0b, ink #efefef / #9c9c9c).
+# Look & feel for Supermarket Explorer: dark surfaces (chart surface #191919,
+# page #0b0b0b, ink #efefef / #9c9c9c) with green (cheaper) and red (pricier).
+# Keep these values in step with GREEN / RED in config.py.
 
 [theme]
 base = "dark"
-primaryColor = "#338ced"
+primaryColor = "#4ccb7a"
 backgroundColor = "#0b0b0b"
 secondaryBackgroundColor = "#191919"
 textColor = "#efefef"
 borderColor = "#303030"
-linkColor = "#84b9f3"
+linkColor = "#7ddba0"
 font = "system-ui, -apple-system, Segoe UI, sans-serif"
 headingFont = "system-ui, -apple-system, Segoe UI, sans-serif"
 baseRadius = "10px"
 showWidgetBorder = true
-chartCategoricalColors = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+chartCategoricalColors = ["#4ccb7a", "#e5484d"]
 
 [client]
 toolbarMode = "minimal"

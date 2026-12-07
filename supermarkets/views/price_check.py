@@ -10,7 +10,7 @@ import data as D
 import nav
 import ui
 from categories import CATEGORY_EMOJI, categorize, category_name
-from config import SEARCH_SUGGESTIONS, STAPLE_EMOJI, STAPLE_LABELS, STAPLES
+from config import DIV_HIGH, DIV_LOW, DIV_MID, SEARCH_SUGGESTIONS, STAPLE_EMOJI, STAPLE_LABELS, STAPLES
 from osm_client import OSMError
 
 ALL_ISRAEL = "All of Israel"
@@ -206,7 +206,7 @@ def _by_town(pp: D.ProductPrices) -> None:
     ui.section("Price by town", f"Each town or council shaded by its typical price against the national "
                f"typical ({ui.ils(pp.typical)}). Hover for the cheapest store there.")
     ui.ramp_legend("Typical price in the area", f"cheaper ({ui.pct(-limit)})", f"pricier ({ui.pct(limit)})",
-                   ("#338ced", "#383838", "#eb6263"), mid="gray = about typical · unshaded = not sold there")
+                   (DIV_LOW, DIV_MID, DIV_HIGH), mid="gray = about typical · unshaded = not sold there")
     left, right = st.columns([3, 2], gap="large")
     with left:
         tip = ui.tooltip_html([("Typical", "{_median}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}"),
