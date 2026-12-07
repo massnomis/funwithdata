@@ -56,11 +56,11 @@ def _bargains(min_off: float) -> pd.DataFrame:
     return df.sort_values("off", ascending=False, ignore_index=True)
 
 
-def _card(r) -> str:
+def _card(r) -> ui.Markup:
     emo = CATEGORY_EMOJI.get(r["category"], "🛒")
     he = "he" if r["kind"] == "product" else ""
-    return (
-        f"<div class='card'><div class='top'><span class='emo'>{emo}</span>"
+    return ui.markup(
+        f"<div class='card'><div class='top'><span class='emo'>{ui.esc(emo)}</span>"
         f"<span class='badge low'>−{r['off']:.0f}%</span></div>"
         f"<div class='name {he}'>{ui.esc(r['name'])}</div>"
         f"<div class='price'>{ui.ils(r['price'])}<small>{ui.esc(r['unit'])}</small></div>"
@@ -117,10 +117,10 @@ def render() -> None:
     best_per_product = store.drop_duplicates("name") if not store.empty else store
     if not best_per_product.empty:
         top = best_per_product.iloc[0]
-        ui.hero(f"−{top['off']:.0f}%", f"{ui.esc(top['name'])}",
-                f"<b>{ui.ils(top['price'])}{ui.esc(top['unit'])}</b> at {ui.esc(top['banner'])}, "
-                f"{ui.rtl(top['store_name'])}" + (f", {ui.rtl(top['city'])}" if top["city"] else "")
-                + f" · usually {ui.ils(top['typical'])}")
+        ui.hero(f"−{top['off']:.0f}%", top["name"],
+                ui.markup(f"<b>{ui.ils(top['price'])}{ui.esc(top['unit'])}</b> at {ui.esc(top['banner'])}, "
+                          f"{ui.rtl(top['store_name'])}" + (f", {ui.rtl(top['city'])}" if top["city"] else "")
+                          + f" · usually {ui.ils(top['typical'])}"))
     ui.stat_tiles([
         ("Store bargains", f"{len(store):,}", f"Store prices at least {min_off}% under the product's typical price."),
         ("Products", f"{best_per_product['name'].nunique() if not store.empty else 0:,}",
@@ -129,10 +129,9 @@ def render() -> None:
         ("Cheap chains", f"{chains_cheap['banner'].nunique() if not chains_cheap.empty else 0:,}",
          "Banners whose usual price for a product is well under everyone else's."),
     ])
-    st.markdown("<div class='note'>Prices are as the chains publish them. A price far under typical is sometimes "
+    ui.render_html(ui.markup("<div class='note'>Prices are as the chains publish them. A price far under typical is sometimes "
                 "a clearance, a pack-size mix-up or a typo in the file, so <b>check on the shelf</b>. Store prices "
-                "come from each chain's file; they don't include club or coupon deals.</div>",
-                unsafe_allow_html=True)
+                "come from each chain's file; they don't include club or coupon deals.</div>"))
 
     tabs = st.tabs([":material/storefront: Store bargains", ":material/sell: Promotions",
                     ":material/trending_down: Cheapest chains", ":material/bar_chart: By aisle"])
@@ -230,6 +229,5 @@ def render() -> None:
                                                  alt.Tooltip("products:Q", title="Products"),
                                                  alt.Tooltip("best:Q", title="Deepest (%)", format=".0f")])
 
-    st.markdown(f"<span style='color:{INK_2};font-size:.85rem'>Want the full picture for one product?</span>",
-                unsafe_allow_html=True)
+    ui.render_html(ui.markup(f"<span style='color:{INK_2};font-size:.85rem'>Want the full picture for one product?</span>"))
     st.page_link(nav.page("prices"), label="Open Price check", icon=":material/sell:")

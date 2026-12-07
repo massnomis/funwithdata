@@ -31,7 +31,7 @@ import pandas as pd
 
 import data as D
 from categories import PRODUCE, PRODUCE_BY_KEY, PRODUCE_QUERIES, match_produce
-from config import CACHE_DIR
+from config import CACHE_DIR, OUTLIER_LOW
 from osm_client import OSMClient, OSMError
 
 log = logging.getLogger(__name__)
@@ -523,6 +523,9 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
         return pd.DataFrame()
     typical = std.groupby("key")["price"].median().rename("typical")
     d = std.merge(typical, on="key")
+    # Like-for-like guard: a price below OUTLIER_LOW of the typical is almost always a
+    # loose-vs-packed or unit mix-up, not a deal. The price check drops the same ones.
+    d = d[d["price"] >= d["typical"] * OUTLIER_LOW].copy()
     d["off"] = (1 - d["price"] / d["typical"]) * 100
     d["cut"] = (1 - d["price"] / d["prev_price"]) * 100
     recent = d["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=14)

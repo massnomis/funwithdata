@@ -372,7 +372,7 @@ def _results(res: D.BasketResult) -> None:
     if pool.empty:
         best_cov = int(local["carried"].max())
         ui.hero(f"{best_cov} of {n}", f"items is the most any store {place} carries",
-                "Lower the 'carry at least' setting, remove a rarely stocked item, or widen the towns.")
+                ui.markup("Lower the 'carry at least' setting, remove a rarely stocked item, or widen the towns."))
         return
     best = pool.iloc[0]
     saving = (1 - best["est_total"] / res.typical_total) * 100 if res.typical_total else np.nan
@@ -384,7 +384,7 @@ def _results(res: D.BasketResult) -> None:
     if np.isfinite(saving) and saving > 0.5:
         sub += (f" · <span class='good'>you save {ui.ils(res.typical_total - best['est_total'])} "
                 f"({saving:.0f}%)</span>")
-    ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", sub)
+    ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", ui.markup(sub))
     if "אילת" in str(best["city"]):
         st.caption("Eilat is a VAT-free zone, so its stores' shelf prices are about 15% lower. Pick your own "
                    "towns above for a fair comparison.")
@@ -422,10 +422,10 @@ def _results(res: D.BasketResult) -> None:
             st.caption("No pair of stores in the same town beats shopping at one store for this basket.")
         else:
             top = pairs.iloc[0]
-            st.markdown(
+            ui.render_html(ui.markup(
                 f"<div class='note'>Best split: <b>{ui.ils(top['total'])}</b> in {ui.rtl(top['city'])}, "
                 f"<span class='good'>{ui.ils(top['save'])} less</span> than the cheapest single store there "
-                f"({ui.ils(top['single'])}).</div>", unsafe_allow_html=True)
+                f"({ui.ils(top['single'])}).</div>"))
             st.dataframe(
                 pairs[["city", "total", "save", "store_a", "items_a", "store_b", "items_b", "list_a", "list_b"]],
                 hide_index=True,

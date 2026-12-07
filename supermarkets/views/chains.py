@@ -35,10 +35,10 @@ def render() -> None:
     he_names = sorted({n for n in banners["name_he"] if n})
     ui.hero(
         f"{int(row['stores']):,}", f"{brand} stores",
-        f"<b>{int(row['banners'])}</b> banner{'s' if row['banners'] != 1 else ''} in <b>{int(row['cities'])}</b> "
+        ui.markup(f"<b>{int(row['banners'])}</b> banner{'s' if row['banners'] != 1 else ''} in <b>{int(row['cities'])}</b> "
         f"towns · <b>{row['per_store']:,.0f}</b> products listed per store on average · "
         f"newest file {D.ago(row['last_update'])}"
-        + (f" · in the feeds: {', '.join(ui.rtl(n) for n in he_names[:3])}" if he_names else ""),
+        + (f" · in the feeds: {', '.join(ui.rtl(n) for n in he_names[:3])}" if he_names else "")),
     )
 
     # Staples index for this group's banners (if the warm data is there).

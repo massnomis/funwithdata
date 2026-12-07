@@ -18,8 +18,8 @@ def _store_detail(store: pd.Series) -> None:
     addr = ", ".join(x for x in (store["address"], store["city"]) if x)
     ui.product_card(
         store["store_name"],
-        f"{ui.esc(store['banner'])} · store #{store['store_number']}"
-        + (f" · {ui.rtl(addr)}" if addr else "") + f" · last file {last}",
+        ui.markup(f"{ui.esc(store['banner'])} · store #{ui.esc(store['store_number'])}"
+        + (f" · {ui.rtl(addr)}" if addr else "") + f" · last file {ui.esc(last)}"),
         "🏪",
     )
     st.markdown("**Search this store's shelf**")

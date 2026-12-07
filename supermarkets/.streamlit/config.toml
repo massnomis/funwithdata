@@ -24,3 +24,5 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+# Compress data pushed over the websocket (the buses app saw about 5x smaller payloads).
+enableWebsocketCompression = true

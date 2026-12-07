@@ -7,7 +7,7 @@ import streamlit as st
 
 import data as D
 import ui
-from config import INK_2, STATUS_CRITICAL, STATUS_GOOD, STATUS_WARNING
+from config import AXIS, GRID, INK, INK_2, STATUS_CRITICAL, STATUS_GOOD, STATUS_WARNING
 from osm_client import OSMError
 
 STATUS_COLORS = {"Fresh": STATUS_GOOD, "Late": STATUS_WARNING, "Stale": STATUS_CRITICAL}
@@ -20,7 +20,7 @@ def _freshness_chart(df: pd.DataFrame) -> None:
     d["_updated"] = d["last_update"].dt.tz_convert(D.ISRAEL_TZ).dt.strftime("%a %d %b, %H:%M")
     base = alt.Chart(d).encode(
         y=alt.Y("banner:N", sort=d["banner"].tolist(), title=None,
-                axis=alt.Axis(labelColor="#efefef", labelLimit=260, ticks=False, domain=False, labelPadding=8)),
+                axis=alt.Axis(labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8)),
         tooltip=[alt.Tooltip("banner:N", title="Feed"), alt.Tooltip("status:N", title="Status"),
                  alt.Tooltip("hours:Q", title="Hours since newest file", format=".1f"),
                  alt.Tooltip("_updated:N", title="Newest file (Israel time)"),
@@ -28,8 +28,8 @@ def _freshness_chart(df: pd.DataFrame) -> None:
     )
     bars = base.mark_bar(size=12, cornerRadiusEnd=4).encode(
         x=alt.X("hours:Q", title="Hours since the newest file", scale=alt.Scale(type="symlog"),
-                axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal", gridColor="#303030",
-                              domainColor="#474747", values=[0, 1, 3, 6, 12, 24, 48, 96, 240, 720, 2000])),
+                axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal", gridColor=GRID,
+                              domainColor=AXIS, values=[0, 1, 3, 6, 12, 24, 48, 96, 240, 720, 2000])),
         color=alt.Color("status:N", scale=alt.Scale(domain=list(STATUS_COLORS), range=list(STATUS_COLORS.values())),
                         legend=None),
     )
@@ -55,12 +55,12 @@ def render() -> None:
     color = {"healthy": STATUS_GOOD, "degraded": STATUS_WARNING}.get(status, STATUS_CRITICAL)
     icon = {"healthy": "✓", "degraded": "!"}.get(status, "✕")
     last = pd.to_datetime(raw.get("lastOverallUpdate"), utc=True, errors="coerce")
-    st.markdown(ui.chip(f"{icon} Pipeline {status}", color), unsafe_allow_html=True)
+    ui.render_html(ui.chip(f"{icon} Pipeline {status}", color))
     n = feeds["status"].value_counts()
     ui.hero(D.ago(last), "since the newest file was processed",
-            f"<b>{raw.get('totalChains', len(feeds))}</b> chain feeds · <b>{n.get('Fresh', 0)}</b> updated within "
+            ui.markup(f"<b>{raw.get('totalChains', len(feeds))}</b> chain feeds · <b>{n.get('Fresh', 0)}</b> updated within "
             f"a day · <b>{n.get('Late', 0)}</b> late (1–3 days) · <b>{n.get('Stale', 0) + n.get('No data', 0)}</b> "
-            f"stale or empty")
+            f"stale or empty"))
     ui.stat_tiles([
         ("Price rows held", ui.compact(feeds["price_rows"].sum()), "Price records stored for all feeds, incl. history."),
         ("Shelf prices current", ui.compact(feeds["listings_now"].sum()), "Rows in each feed's latest price file."),

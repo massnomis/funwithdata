@@ -115,15 +115,15 @@ def _render_product(barcode: int) -> None:
     maker = pp.manufacturer or info.get("manufacturerOrImporterName") or ""
     n_stores = pp.stores["store_id"].nunique()
     n_banners = pp.stores["banner"].nunique()
-    meta = [f"Barcode <code>{barcode}</code>"]
+    meta = [f"Barcode <code>{ui.esc(barcode)}</code>"]
     if maker:
         meta.append(ui.rtl(maker))
     if barcode in STAPLE_LABELS:
         meta.append(ui.esc(STAPLE_LABELS[barcode]))
     cat = categorize(pp.name)
-    meta.append(category_name(cat))
+    meta.append(ui.esc(category_name(cat)))
     meta.append(f"{n_stores:,} stores · {n_banners} banners")
-    ui.product_card(pp.name, " · ".join(meta), STAPLE_EMOJI.get(barcode, CATEGORY_EMOJI.get(cat, "🛒")))
+    ui.product_card(pp.name, ui.markup(" · ".join(meta)), STAPLE_EMOJI.get(barcode, CATEGORY_EMOJI.get(cat, "🛒")))
 
     # --- where -------------------------------------------------------------
     town_counts = (pp.stores[pp.stores["city_key"] != ""].groupby(["city_key", "city"])["store_id"].nunique()
@@ -144,7 +144,7 @@ def _render_product(barcode: int) -> None:
            + f" · typical price {place}: <b>{ui.ils(typical_local)}</b>")
     if np.isfinite(saving) and saving >= 0.5:
         sub += f" · <span class='good'>{saving:.0f}% below typical</span>"
-    ui.hero(ui.ils(best["price"]), f"cheapest shelf price {place}", sub)
+    ui.hero(ui.ils(best["price"]), f"cheapest shelf price {place}", ui.markup(sub))
 
     priciest = local.iloc[-1]
     spread = (priciest["price"] / best["price"] - 1) * 100 if best["price"] else np.nan
@@ -260,11 +260,10 @@ def _deals(pp: D.ProductPrices) -> None:
     other = promos[~promos["item_deal"]]
     if not item.empty:
         best = item.iloc[0]
-        st.markdown(
+        ui.render_html(ui.markup(
             f"<div class='hero-sub'>Best deal: <b>{ui.ils(best['per_unit'])}</b> per unit at "
             f"<b>{ui.esc(best['banner'])}</b> ({ui.rtl(best['deal'])}), "
-            f"<span class='good'>{best['saving_pct']:.0f}% off</span> its shelf price.</div>",
-            unsafe_allow_html=True)
+            f"<span class='good'>{best['saving_pct']:.0f}% off</span> its shelf price.</div>"))
         st.dataframe(
             item[["banner", "deal", "kind", "buy", "pay", "per_unit", "shelf", "saving_pct", "branches", "ends"]],
             hide_index=True,

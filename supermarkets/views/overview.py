@@ -54,11 +54,10 @@ def _staple_tiles(pi: D.PriceIndex) -> None:
                     price = ui.ils(t["typical"])
                 else:
                     sub, price = "No current prices", "—"
-                st.markdown(
-                    f"<div class='tile-emoji'>{emoji}</div><div class='tile-label'>{ui.esc(label)}</div>"
-                    f"<div class='tile-price'>{price}</div><div class='tile-sub'>{sub}</div>",
-                    unsafe_allow_html=True,
-                )
+                ui.render_html(ui.markup(
+                    f"<div class='tile-emoji'>{ui.esc(emoji)}</div><div class='tile-label'>{ui.esc(label)}</div>"
+                    f"<div class='tile-price'>{price}</div><div class='tile-sub'>{sub}</div>"
+                ))
                 st.page_link(nav.page("prices"), label="Compare every store", icon=":material/arrow_forward:",
                              query_params={"barcode": str(bc)})
 
@@ -66,9 +65,9 @@ def _staple_tiles(pi: D.PriceIndex) -> None:
 def render() -> None:
     ui.page_intro(
         "Israel's supermarkets, in the open",
-        "By law, every Israeli food chain publishes its prices, stores and promotions every day. "
-        f"The <a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project collects "
-        "those files; this app turns them into answers: what things cost, who is cheapest, and where.",
+        ui.markup("By law, every Israeli food chain publishes its prices, stores and promotions every day. "
+                  f"The <a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a> project collects "
+                  "those files; this app turns them into answers: what things cost, who is cheapest, and where."),
     )
     try:
         chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df()
@@ -81,8 +80,8 @@ def render() -> None:
     towns = real_stores.loc[real_stores["city_key"] != "", "city_key"].nunique()
     ui.hero(
         f"{len(real_stores):,}", "stores publishing their prices",
-        f"<b>{len(brands)}</b> retail groups running <b>{len(real)}</b> store banners in <b>{towns}</b> towns "
-        f"· <b>{ui.compact(real['listings'].sum())}</b> shelf prices on file right now",
+        ui.markup(f"<b>{len(brands)}</b> retail groups running <b>{len(real)}</b> store banners in <b>{towns}</b> towns "
+        f"· <b>{ui.compact(real['listings'].sum())}</b> shelf prices on file right now"),
     )
 
     try:

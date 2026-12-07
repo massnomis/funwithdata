@@ -38,9 +38,9 @@ def render() -> None:
     best, worst = idx.iloc[0], idx.iloc[-1]
     ui.hero(
         f"{best['index']:.0f}", f"{best['banner']}: the cheapest for staples",
-        f"<b>{abs(best['vs_typical']):.1f}% below</b> the national typical across the {int(best['items'])} "
+        ui.markup(f"<b>{abs(best['vs_typical']):.1f}% below</b> the national typical across the {int(best['items'])} "
         f"staples it carries · the priciest, <b>{ui.esc(worst['banner'])}</b>, sits at {worst['index']:.0f} "
-        f"({worst['vs_typical']:+.1f}%)".replace("-", "−"),
+        f"({worst['vs_typical']:+.1f}%)".replace("-", "−")),
     )
     gap = (worst["index"] / best["index"] - 1) * 100
     ui.stat_tiles([

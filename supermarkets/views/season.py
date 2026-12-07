@@ -15,10 +15,12 @@ import nav
 import produce as P
 import ui
 from categories import PRODUCE_BY_KEY
-from config import DIV_HIGH, DIV_LOW, DIV_MID, INK, INK_2, SERIES_1, SURFACE
+from config import (
+    DIV_HIGH, DIV_LOW, DIV_MID, EMPTY_CELL, FAINT_SERIES, INK, INK_2, MUTED_SERIES, SERIES_1, SURFACE,
+)
 
 SEASON_IN, SEASON_ALL, SEASON_OUT = "In season now", "All year", "Out of season"
-SEASON_COLORS = {SEASON_IN: SERIES_1, SEASON_ALL: "#a6a6a6", SEASON_OUT: "#5a5a5a"}
+SEASON_COLORS = {SEASON_IN: SERIES_1, SEASON_ALL: MUTED_SERIES, SEASON_OUT: FAINT_SERIES}
 MONTHS = [calendar.month_abbr[m] for m in range(1, 13)]
 
 
@@ -51,12 +53,12 @@ def _move_badge(r) -> str:
     return f"<span class='badge flat' title='{cuts} cuts, {rises} rises in 3 weeks'>≈ mixed</span>"
 
 
-def _card(r) -> str:
+def _card(r) -> ui.Markup:
     unit = _unit(r["basis"])
     season = "🌱 in season" if r["in_season"] and not r["year_round"] else (
         "all year" if r["year_round"] else "out of season")
-    return (
-        f"<div class='card'><div class='top'><span class='emo'>{r['emoji']}</span>{_move_badge(r)}</div>"
+    return ui.markup(
+        f"<div class='card'><div class='top'><span class='emo'>{ui.esc(r['emoji'])}</span>{_move_badge(r)}</div>"
         f"<div class='name'>{ui.esc(r['item'])} <span style='color:{INK_2};font-weight:500'>· "
         f"{ui.rtl(r['he'])}</span></div>"
         f"<div class='price'>{ui.ils(r['typical'])}<small> /{unit} typical</small></div>"
@@ -103,7 +105,7 @@ def _calendar(df: pd.DataFrame) -> None:
                  alt.Tooltip("state:N", title="")],
     )
     cells = base.mark_rect(cornerRadius=3, stroke=SURFACE, strokeWidth=2).encode(
-        color=alt.Color("on:Q", scale=alt.Scale(domain=[0, 1], range=["#232323", SERIES_1]), legend=None))
+        color=alt.Color("on:Q", scale=alt.Scale(domain=[0, 1], range=[EMPTY_CELL, SERIES_1]), legend=None))
     now = alt.Chart(pd.DataFrame({"month": [MONTHS[month - 1]]})).mark_rect(
         fillOpacity=0, stroke=INK, strokeWidth=1.5, cornerRadius=4).encode(x=alt.X("month:N", sort=MONTHS))
     ui._show(alt.layer(cells, now).properties(height=22 * len(order) + 40))
@@ -141,8 +143,8 @@ def _detail(summ: pd.DataFrame) -> None:
     p = PRODUCE_BY_KEY[key]
     unit = _unit(r["basis"])
     ui.product_card(f"{p.en} · {p.he}",
-                    f"Usual Israeli season: <b>{_months_text(p.months)}</b> · sold at {int(r['stores']):,} stores "
-                    f"of {int(r['chains'])} chains · priced per {unit}", p.emoji)
+                    ui.markup(f"Usual Israeli season: <b>{_months_text(p.months)}</b> · sold at {int(r['stores']):,} stores "
+                              f"of {int(r['chains'])} chains · priced per {unit}"), p.emoji)
     move = r["move_30d"]
     ui.stat_tiles([
         (f"Typical per {unit}", ui.ils(r["typical"]), "Median over every store's everyday variety."),
@@ -228,7 +230,7 @@ def _detail(summ: pd.DataFrame) -> None:
                 x=alt.X("date:T", title=None, axis=ui._axis_x(format="%d %b", grid=False)),
                 y=alt.Y("price:Q", title=f"₪ per {unit}", axis=ui._axis_x(format=",.2f")),
                 color=alt.Color("series:N", scale=alt.Scale(domain=["Typical store", "Cheapest chain"],
-                                                            range=["#a6a6a6", SERIES_1]),
+                                                            range=[MUTED_SERIES, SERIES_1]),
                                 legend=alt.Legend(orient="top", title=None, labelColor=INK)),
                 tooltip=[alt.Tooltip("date:T", title="Day", format="%d %b %Y"),
                          alt.Tooltip("series:N", title=""), alt.Tooltip("price:Q", title="₪", format=",.2f")],
@@ -259,9 +261,9 @@ def render() -> None:
     biggest_drop = biggest_drop.iloc[0] if not biggest_drop.empty and biggest_drop.iloc[0]["net_move"] < 0 else None
     if cheapest is not None:
         ui.hero(f"{ui.ils(cheapest['typical'])}/kg",
-                f"{cheapest['emoji']} {ui.esc(cheapest['item'])}: the cheapest {noun} this {month}",
-                f"cheapest at <b>{ui.esc(cheapest['cheapest_brand'])}</b> "
-                f"({ui.ils(cheapest['cheapest_brand_price'])}/kg typical there)")
+                f"{cheapest['emoji']} {cheapest['item']}: the cheapest {noun} this {month}",
+                ui.markup(f"cheapest at <b>{ui.esc(cheapest['cheapest_brand'])}</b> "
+                          f"({ui.ils(cheapest['cheapest_brand_price'])}/kg typical there)"))
     ui.stat_tiles([
         (f"In season in {month}", f"{len(in_now)}", ", ".join(in_now.sort_values("typical")["item"].head(6))
          or "Nothing seasonal this month"),

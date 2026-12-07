@@ -81,7 +81,8 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 value = fn(*args)
                 store[args] = (time.monotonic(), value)
             except Exception as exc:  # keep serving the old value
-                log.warning("background refresh of %s%r failed: %s", fn.__name__, args, exc)
+                log.warning("background refresh of %s%r failed (%s: %s)", fn.__name__, args,
+                            type(exc).__name__, exc)
             finally:
                 with guard:
                     refreshing.discard(args)
@@ -109,9 +110,10 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                     value = fn(*args)
                 except OSMNotFound:
                     raise
-                except Exception:
+                except Exception as exc:
                     if hit:
-                        log.warning("%s%r refresh failed; serving the previous value", fn.__name__, args)
+                        log.warning("%s%r refresh failed (%s: %s); serving the previous value",
+                                    fn.__name__, args, type(exc).__name__, exc)
                         return hit[1]
                     raise
                 store[args] = (time.monotonic(), value)

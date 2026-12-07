@@ -87,6 +87,21 @@ STATUS_WARNING: Final[str] = "#f4a3a3"
 STATUS_SERIOUS: Final[str] = "#ef6f73"
 STATUS_CRITICAL: Final[str] = RED
 
+# Neutral marks: counts and prices are not a judgement, so they are not green.
+NEUTRAL: Final[str] = "#9a9a9a"
+MUTED_SERIES: Final[str] = "#a6a6a6"
+FAINT_SERIES: Final[str] = "#5a5a5a"
+# RED as text is 4.49:1 on the surface (below AA), so red text uses BAD_TEXT.
+BAD_TEXT: Final[str] = "#f4a3a3"
+GREEN_TINT: Final[str] = "rgba(76,203,122,.17)"
+RED_TINT: Final[str] = "rgba(229,72,77,.17)"
+# Chart and card neutrals that used to be literals in ui.py and the views.
+RAISED_SURFACE: Final[str] = "#262626"
+RULE_GREY: Final[str] = "#6b6b6b"
+TICK_GREY: Final[str] = "#8a8a8a"
+EMPTY_CELL: Final[str] = "#222222"
+NO_DATA_RGB: Final[tuple[int, int, int]] = (90, 90, 90)
+
 # ---------------------------------------------------------------------------
 # Chain names. The feeds name chains in Hebrew (and sometimes not at all), so
 # brands are keyed by their GS1 chain code, which every feed carries.

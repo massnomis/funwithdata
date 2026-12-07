@@ -1,7 +1,7 @@
 """
 Shared widgets for Supermarket Explorer: page chrome, stat tiles, maps and
 the chart helpers. Charts follow one system: thin marks with rounded data
-ends, recessive grid, one green for single series, green<->red (gray middle)
+ends, recessive grid, neutral grey for single series, green<->red (gray middle)
 for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
 """
 from __future__ import annotations
@@ -19,18 +19,26 @@ import streamlit as st
 from config import (
     API_DOCS,
     AXIS,
+    BAD_TEXT,
     DIV_HIGH,
     DIV_LOW,
     DIV_MID,
+    EMPTY_CELL,
     GOOD_TEXT,
+    GREEN_TINT,
     GRID,
     INK,
     INK_2,
+    NEUTRAL,
+    NO_DATA_RGB,
     PROJECT_GITHUB,
     PROJECT_SITE,
+    RAISED_SURFACE,
+    RED_TINT,
+    RULE_GREY,
     SEQ_GREEN,
-    SERIES_1,
     SURFACE,
+    TICK_GREY,
 )
 from osm_client import OSMError
 
@@ -43,6 +51,23 @@ ISRAEL_VIEW = dict(lat=31.45, lon=35.0, zoom=7.0)
 
 def esc(text: object) -> str:
     return html.escape(str(text), quote=True)
+
+
+class Markup(str):
+    """HTML that is safe to render: every value spliced into it went through esc()
+    or is a literal from this code. Only Markup reaches the page as HTML."""
+
+
+def markup(text: str) -> Markup:
+    """Mark text as reviewed HTML. Escape every interpolated value with esc() first."""
+    return Markup(text)
+
+
+def render_html(content: Markup) -> None:
+    """Render reviewed HTML. Plain strings are refused, so raw values cannot reach the page."""
+    if not isinstance(content, Markup):
+        raise TypeError("render_html needs ui.markup(...): escape values with ui.esc(...) first")
+    st.markdown(content, unsafe_allow_html=True)
 
 
 def ils(value: float | None, decimals: int = 2) -> str:
@@ -66,8 +91,8 @@ def compact(n: float) -> str:
     return f"{n:,.0f}"
 
 
-def rtl(text: object) -> str:
-    return f"<span dir='rtl' class='rtl'>{esc(text)}</span>"
+def rtl(text: object) -> Markup:
+    return markup(f"<span dir='rtl' class='rtl'>{esc(text)}</span>")
 
 
 # ===========================================================================
@@ -108,7 +133,7 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 .pcard .emoji {{ font-size: 2.4rem; line-height: 1; }}
 .pcard .pname {{ font-size: 1.45rem; font-weight: 650; color: {INK}; line-height: 1.25; }}
 .pcard .pmeta {{ color: {INK_2}; font-size: .9rem; margin-top: .2rem; }}
-.pcard code {{ color: {INK}; background: #262626; padding: 0 .35rem; border-radius: 5px; }}
+.pcard code {{ color: {INK}; background: {RAISED_SURFACE}; padding: 0 .35rem; border-radius: 5px; }}
 
 /* Staple tiles */
 .tile-emoji {{ font-size: 1.7rem; line-height: 1; margin-bottom: .35rem; }}
@@ -134,9 +159,9 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 .card .emo {{ font-size: 1.45rem; line-height: 1; }}
 .card .badge {{ font-weight: 700; border-radius: 999px; padding: .08rem .55rem; font-size: .82rem;
                 white-space: nowrap; }}
-.card .badge.low {{ background: rgba(76,203,122,.17); color: #a8e9bd; }}
-.card .badge.high {{ background: rgba(229,72,77,.17); color: #f4a3a3; }}
-.card .badge.flat {{ background: #262626; color: {INK_2}; }}
+.card .badge.low {{ background: {GREEN_TINT}; color: {GOOD_TEXT}; }}
+.card .badge.high {{ background: {RED_TINT}; color: {BAD_TEXT}; }}
+.card .badge.flat {{ background: {RAISED_SURFACE}; color: {INK_2}; }}
 .card .name {{ color: {INK}; font-weight: 600; font-size: .93rem; line-height: 1.3; min-height: 2.6em;
                overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }}
 .card .name.he {{ direction: rtl; text-align: right; }}
@@ -157,6 +182,7 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
     flex: 1 1 calc(50% - .3rem) !important; width: calc(50% - .3rem) !important;
     min-width: calc(50% - .3rem) !important; }}
+  [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
   div[data-testid="stMetricValue"] {{ font-size: 1.3rem; }}
 }}
 </style>
@@ -164,28 +190,32 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 
 
 def inject_css() -> None:
-    st.markdown(_CSS, unsafe_allow_html=True)
+    render_html(markup(_CSS))
 
 
-def page_intro(title: str, subtitle: str) -> None:
-    st.markdown(f"<div class='page-title'>{esc(title)}</div><div class='page-sub'>{subtitle}</div>",
-                unsafe_allow_html=True)
+def page_intro(title: str, subtitle: str | Markup) -> None:
+    """Title and subtitle. A plain subtitle is escaped; pass ui.markup(...) to allow a link."""
+    sub = subtitle if isinstance(subtitle, Markup) else esc(subtitle)
+    render_html(markup(f"<div class='page-title'>{esc(title)}</div><div class='page-sub'>{sub}</div>"))
 
 
-def section(title: str, subtitle: str | None = None) -> None:
+def section(title: str, subtitle: str | Markup | None = None) -> None:
     out = f"<div class='section-title'>{esc(title)}</div>"
     if subtitle:
-        out += f"<div class='section-sub'>{subtitle}</div>"
-    st.markdown(out, unsafe_allow_html=True)
+        sub = subtitle if isinstance(subtitle, Markup) else esc(subtitle)
+        out += f"<div class='section-sub'>{sub}</div>"
+    render_html(markup(out))
 
 
-def hero(number: str, label: str, sub_html: str = "") -> None:
-    st.markdown(
+def hero(number: str, label: str, sub_html: Markup | None = None) -> None:
+    """Big number over a label. The label is escaped here; pass `sub_html` as ui.markup(...)."""
+    if sub_html is not None and not isinstance(sub_html, Markup):
+        raise TypeError("hero sub_html needs ui.markup(...)")
+    render_html(markup(
         f"<div class='hero'><span class='hero-number'>{esc(number)}</span>"
         f"<span class='hero-label'>{esc(label)}</span></div>"
-        + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else ""),
-        unsafe_allow_html=True,
-    )
+        + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else "")
+    ))
 
 
 def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
@@ -197,37 +227,39 @@ def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
 def legend(title: str, items: list[tuple[str, str]]) -> None:
     parts = [f"<span class='title'>{esc(title)}</span>"] if title else []
     parts += [f"<span><span class='dot' style='background:{c}'></span>{esc(lbl)}</span>" for lbl, c in items]
-    st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
+    render_html(markup(f"<div class='legend'>{''.join(parts)}</div>"))
 
 
 def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...], mid: str | None = None) -> None:
     gradient = ", ".join(colors)
     mid_html = f"<span>· {esc(mid)}</span>" if mid else ""
-    st.markdown(
+    render_html(markup(
         f"<div class='legend'><span class='title'>{esc(title)}</span>"
         f"<span>{esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
-        f"{esc(high)}</span>{mid_html}</div>",
-        unsafe_allow_html=True,
-    )
+        f"{esc(high)}</span>{mid_html}</div>"
+    ))
 
 
-def cards(html_cards: list[str]) -> None:
-    """A responsive grid of .card blocks (built by the caller)."""
+def cards(html_cards: list[Markup]) -> None:
+    """A responsive grid of .card blocks, each built with ui.markup(...)."""
+    if not all(isinstance(card, Markup) for card in html_cards):
+        raise TypeError("cards need ui.markup(...) blocks")
     if html_cards:
-        st.markdown(f"<div class='card-grid'>{''.join(html_cards)}</div>", unsafe_allow_html=True)
+        render_html(markup(f"<div class='card-grid'>{''.join(html_cards)}</div>"))
 
 
-def chip(label: str, color: str) -> str:
-    return f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>"
+def chip(label: str, color: str) -> Markup:
+    return markup(f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>")
 
 
-def product_card(name: str, meta_html: str, emoji: str = "🛒") -> None:
-    st.markdown(
-        f"<div class='pcard'><div class='emoji'>{emoji}</div><div>"
+def product_card(name: str, meta_html: Markup, emoji: str = "🛒") -> None:
+    if not isinstance(meta_html, Markup):
+        raise TypeError("product_card meta needs ui.markup(...)")
+    render_html(markup(
+        f"<div class='pcard'><div class='emoji'>{esc(emoji)}</div><div>"
         f"<div class='pname' dir='rtl' style='text-align:left'>{esc(name)}</div>"
-        f"<div class='pmeta'>{meta_html}</div></div></div>",
-        unsafe_allow_html=True,
-    )
+        f"<div class='pmeta'>{meta_html}</div></div></div>"
+    ))
 
 
 def report_error(err: Exception, where: str) -> None:
@@ -239,7 +271,7 @@ def report_error(err: Exception, where: str) -> None:
 
 
 def footer() -> None:
-    st.markdown(
+    render_html(markup(
         "<div class='footer'>"
         "Prices, stores and promotions are the chains' own files, published under Israel's "
         "Food Industry Competition Law (2014) and collected by the "
@@ -251,9 +283,8 @@ def footer() -> None:
         "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
         "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
         "approximate."
-        "</div>",
-        unsafe_allow_html=True,
-    )
+        "</div>"
+    ))
 
 
 # ===========================================================================
@@ -304,7 +335,7 @@ def _mix(c1: str, c2: str, t: float) -> list[int]:
 def diverging_rgb(value: float, limit: float) -> list[int]:
     """Green (cheaper) <- gray -> red (pricier), clamped at +-limit."""
     if value is None or not math.isfinite(value):
-        return [90, 90, 90]
+        return list(NO_DATA_RGB)
     t = max(-1.0, min(1.0, value / limit))
     return _mix(DIV_MID, DIV_LOW, -t) if t < 0 else _mix(DIV_MID, DIV_HIGH, t)
 
@@ -319,7 +350,7 @@ def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
     """One-hue sequential fill for a magnitude (log scale by default, since
     store counts run from 1 to a few hundred)."""
     if value is None or not math.isfinite(value) or vmax <= 0:
-        return [90, 90, 90]
+        return list(NO_DATA_RGB)
     t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
     t = max(0.0, min(1.0, t))
     ramp = SEQ_DARK_TO_LIGHT
@@ -356,9 +387,10 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     fields = set(re.findall(r"{(\w+)}", tooltip.get("html", "")))
     keep = ["area_id", "_fill"] + [c for c in values.columns if c in fields]
     shaded = parts.merge(values[keep].drop_duplicates("area_id"), on="area_id")
+    # pydeck inserts tooltip values as HTML, so escape them: a name cannot inject markup.
     for c in fields & set(shaded.columns):
         shaded[c] = shaded[c].map(lambda v: "" if v is None or (isinstance(v, float) and not math.isfinite(v))
-                                  else v)
+                                  else esc(v))
     shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
     shaded = shaded.drop(columns="_fill")
     outline = pdk.Layer(
@@ -438,7 +470,7 @@ def _show(chart: alt.Chart | alt.LayerChart) -> None:
 def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
                tooltip: list, fmt: str = ",.0f", axis_fmt: str = "~s", keep_order: bool = False,
                show_values: bool = True) -> None:
-    """Ranked horizontal bars in the single-series green, value at the bar end."""
+    """Ranked horizontal bars in one neutral grey, value at the bar end."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -448,7 +480,7 @@ def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
         x=alt.X(f"{value}:Q", title=value_title, axis=_axis_x(format=axis_fmt, tickMinStep=1)),
         tooltip=tooltip,
     )
-    chart = base.mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
+    chart = base.mark_bar(color=NEUTRAL, cornerRadiusEnd=4, size=14)
     if show_values:
         chart = chart + base.mark_text(align="left", dx=5, color=INK_2, fontSize=11).encode(
             text=alt.Text(f"{value}:Q", format=fmt))
@@ -474,16 +506,16 @@ def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mi
     pad = (hi - lo) * 0.08 or hi * 0.1 or 1
     x_scale = alt.Scale(domain=[max(0, lo - pad), hi + pad * 2.2], nice=False, zero=False)
     base = alt.Chart(df).encode(y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()), tooltip=tooltip)
-    rule = base.mark_rule(color="#6b6b6b", strokeWidth=2, strokeCap="round").encode(
+    rule = base.mark_rule(color=RULE_GREY, strokeWidth=2, strokeCap="round").encode(
         x=alt.X(f"{low}:Q", scale=x_scale, title=x_title, axis=_axis_x(format=",.2f")), x2=f"{high}:Q")
-    ends = base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{low}:Q") + \
-        base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{high}:Q")
+    ends = base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(x=f"{low}:Q") + \
+        base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(x=f"{high}:Q")
     if color:
         dot = base.mark_circle(size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
             x=f"{mid}:Q", color=alt.Color(f"{color}:N", scale=alt.Scale(domain=color_domain, range=color_range),
                                           legend=None))
     else:
-        dot = base.mark_circle(color=SERIES_1, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
+        dot = base.mark_circle(color=NEUTRAL, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
             x=f"{mid}:Q")
     text = base.mark_text(align="left", dx=8, color=INK_2, fontSize=11).encode(
         x=f"{high}:Q", text="_mid_label:N")
@@ -544,7 +576,7 @@ def heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, x_order: list, y_or
 
 def histogram(values: pd.Series, *, title: str, reference: float | None = None, maxbins: int = 30) -> None:
     d = pd.DataFrame({"v": values.astype(float)})
-    bars = alt.Chart(d).mark_bar(color=SERIES_1, cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
+    bars = alt.Chart(d).mark_bar(color=NEUTRAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
                                  stroke=SURFACE, strokeWidth=1).encode(
         x=alt.X("v:Q", bin=alt.Bin(maxbins=maxbins), title=title, axis=_axis_x(format=",.2f")),
         y=alt.Y("count():Q", title="Stores", axis=_axis_x(domain=False, ticks=False, format="d", tickMinStep=1)),
@@ -574,7 +606,7 @@ def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list,
             alt.datum[value] > 0,
             alt.Color(f"{value}:Q", scale=alt.Scale(domain=[0, vmax], range=list(reversed(SEQ_GREEN[2:])),
                                                      type="sqrt"), legend=None, title=value_title),
-            alt.value("#222222"),
+            alt.value(EMPTY_CELL),
         ),
         tooltip=tooltip,
     ).properties(height=18 * len(y_order) + 40)
@@ -583,7 +615,7 @@ def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list,
 
 def column_chart(df: pd.DataFrame, *, x: str, y: str, y_title: str, tooltip: list, temporal: bool = True,
                  height: int = 220, fmt: str = "~s") -> None:
-    chart = alt.Chart(df).mark_bar(color=SERIES_1, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+    chart = alt.Chart(df).mark_bar(color=NEUTRAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
         x=alt.X(f"{x}:{'T' if temporal else 'O'}", title=None,
                 axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8) if temporal
                 else _axis_x(labelAngle=0, grid=False)),
