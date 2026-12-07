@@ -4,6 +4,7 @@ the chart helpers. Charts follow one system: thin marks with rounded data
 ends, recessive grid, neutral grey for single series, green<->red (gray middle)
 for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
 """
+
 from __future__ import annotations
 
 import html
@@ -15,7 +16,6 @@ import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from config import (
     API_DOCS,
     AXIS,
@@ -48,6 +48,7 @@ ISRAEL_VIEW = dict(lat=31.45, lon=35.0, zoom=7.0)
 # ===========================================================================
 #  Formatting
 # ===========================================================================
+
 
 def esc(text: object) -> str:
     return html.escape(str(text), quote=True)
@@ -196,7 +197,9 @@ def inject_css() -> None:
 def page_intro(title: str, subtitle: str | Markup) -> None:
     """Title and subtitle. A plain subtitle is escaped; pass ui.markup(...) to allow a link."""
     sub = subtitle if isinstance(subtitle, Markup) else esc(subtitle)
-    render_html(markup(f"<div class='page-title'>{esc(title)}</div><div class='page-sub'>{sub}</div>"))
+    render_html(
+        markup(f"<div class='page-title'>{esc(title)}</div><div class='page-sub'>{sub}</div>")
+    )
 
 
 def section(title: str, subtitle: str | Markup | None = None) -> None:
@@ -211,33 +214,42 @@ def hero(number: str, label: str, sub_html: Markup | None = None) -> None:
     """Big number over a label. The label is escaped here; pass `sub_html` as ui.markup(...)."""
     if sub_html is not None and not isinstance(sub_html, Markup):
         raise TypeError("hero sub_html needs ui.markup(...)")
-    render_html(markup(
-        f"<div class='hero'><span class='hero-number'>{esc(number)}</span>"
-        f"<span class='hero-label'>{esc(label)}</span></div>"
-        + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else "")
-    ))
+    render_html(
+        markup(
+            f"<div class='hero'><span class='hero-number'>{esc(number)}</span>"
+            f"<span class='hero-label'>{esc(label)}</span></div>"
+            + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else "")
+        )
+    )
 
 
 def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
     cols = st.columns(len(tiles))
-    for col, (label, value, help_text) in zip(cols, tiles):
+    for col, (label, value, help_text) in zip(cols, tiles, strict=False):
         col.metric(label, value, help=help_text, border=True)
 
 
 def legend(title: str, items: list[tuple[str, str]]) -> None:
     parts = [f"<span class='title'>{esc(title)}</span>"] if title else []
-    parts += [f"<span><span class='dot' style='background:{c}'></span>{esc(lbl)}</span>" for lbl, c in items]
+    parts += [
+        f"<span><span class='dot' style='background:{c}'></span>{esc(lbl)}</span>"
+        for lbl, c in items
+    ]
     render_html(markup(f"<div class='legend'>{''.join(parts)}</div>"))
 
 
-def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...], mid: str | None = None) -> None:
+def ramp_legend(
+    title: str, low: str, high: str, colors: tuple[str, ...], mid: str | None = None
+) -> None:
     gradient = ", ".join(colors)
     mid_html = f"<span>· {esc(mid)}</span>" if mid else ""
-    render_html(markup(
-        f"<div class='legend'><span class='title'>{esc(title)}</span>"
-        f"<span>{esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
-        f"{esc(high)}</span>{mid_html}</div>"
-    ))
+    render_html(
+        markup(
+            f"<div class='legend'><span class='title'>{esc(title)}</span>"
+            f"<span>{esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
+            f"{esc(high)}</span>{mid_html}</div>"
+        )
+    )
 
 
 def cards(html_cards: list[Markup]) -> None:
@@ -249,51 +261,61 @@ def cards(html_cards: list[Markup]) -> None:
 
 
 def chip(label: str, color: str) -> Markup:
-    return markup(f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>")
+    return markup(
+        f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>"
+    )
 
 
 def product_card(name: str, meta_html: Markup, emoji: str = "🛒") -> None:
     if not isinstance(meta_html, Markup):
         raise TypeError("product_card meta needs ui.markup(...)")
-    render_html(markup(
-        f"<div class='pcard'><div class='emoji'>{esc(emoji)}</div><div>"
-        f"<div class='pname' dir='rtl' style='text-align:left'>{esc(name)}</div>"
-        f"<div class='pmeta'>{meta_html}</div></div></div>"
-    ))
+    render_html(
+        markup(
+            f"<div class='pcard'><div class='emoji'>{esc(emoji)}</div><div>"
+            f"<div class='pname' dir='rtl' style='text-align:left'>{esc(name)}</div>"
+            f"<div class='pmeta'>{meta_html}</div></div></div>"
+        )
+    )
 
 
 def report_error(err: Exception, where: str) -> None:
     if isinstance(err, OSMError) and err.status in (502, 503, 504, None):
-        st.warning(f"The supermarket data service didn't answer in time ({where}). "
-                   "It has slow spells; try again in a minute.", icon="⏳")
+        st.warning(
+            f"The supermarket data service didn't answer in time ({where}). "
+            "It has slow spells; try again in a minute.",
+            icon="⏳",
+        )
     else:
         st.warning(f"Couldn't load {where}: {err}", icon="⚠️")
 
 
 def footer() -> None:
-    render_html(markup(
-        "<div class='footer'>"
-        "Prices, stores and promotions are the chains' own files, published under Israel's "
-        "Food Industry Competition Law (2014) and collected by the "
-        f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project "
-        f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
-        f"<a href='{API_DOCS}' target='_blank'>API</a>). "
-        "Shelf prices are list prices; club and coupon discounts are shown separately under Deals. "
-        "Stores are placed in their town or council, so maps show areas, not street addresses. "
-        "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
-        "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
-        "approximate."
-        "</div>"
-    ))
+    render_html(
+        markup(
+            "<div class='footer'>"
+            "Prices, stores and promotions are the chains' own files, published under Israel's "
+            "Food Industry Competition Law (2014) and collected by the "
+            f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project "
+            f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
+            f"<a href='{API_DOCS}' target='_blank'>API</a>). "
+            "Shelf prices are list prices; club and coupon discounts are shown separately under Deals. "
+            "Stores are placed in their town or council, so maps show areas, not street addresses. "
+            "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
+            "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
+            "approximate."
+            "</div>"
+        )
+    )
 
 
 # ===========================================================================
 #  Colour helpers (OKLab interpolation for map fills)
 # ===========================================================================
 
+
 def _hex_rgb(hex_color: str) -> tuple[float, float, float]:
     h = hex_color.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
+    return tuple(int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
 
 
 def _to_lin(c: float) -> float:
@@ -310,9 +332,11 @@ def _oklab(rgb):
     l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
     m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
     s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
-    return (0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
-            1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
-            0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_)
+    return (
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    )
 
 
 def _from_oklab(lab):
@@ -328,7 +352,7 @@ def _from_oklab(lab):
 
 def _mix(c1: str, c2: str, t: float) -> list[int]:
     a, b = _oklab(_hex_rgb(c1)), _oklab(_hex_rgb(c2))
-    lab = tuple(x + (y - x) * t for x, y in zip(a, b))
+    lab = tuple(x + (y - x) * t for x, y in zip(a, b, strict=False))
     return [round(v * 255) for v in _from_oklab(lab)]
 
 
@@ -363,15 +387,26 @@ def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
 #  Maps
 # ===========================================================================
 
+
 def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
     body = "".join(
-        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>" for label, value in rows
+        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>"
+        for label, value in rows
     )
-    head = f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>" if title else ""
+    head = (
+        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>"
+        if title
+        else ""
+    )
     return {
         "html": f"<div style='font-family:{FONT};font-size:13px;line-height:1.5;max-width:320px'>{head}{body}</div>",
-        "style": {"backgroundColor": SURFACE, "color": INK, "border": f"1px solid {GRID}",
-                  "borderRadius": "8px", "padding": "8px 10px"},
+        "style": {
+            "backgroundColor": SURFACE,
+            "color": INK,
+            "border": f"1px solid {GRID}",
+            "borderRadius": "8px",
+            "padding": "8px 10px",
+        },
     }
 
 
@@ -389,30 +424,53 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     shaded = parts.merge(values[keep].drop_duplicates("area_id"), on="area_id")
     # pydeck inserts tooltip values as HTML, so escape them: a name cannot inject markup.
     for c in fields & set(shaded.columns):
-        shaded[c] = shaded[c].map(lambda v: "" if v is None or (isinstance(v, float) and not math.isfinite(v))
-                                  else esc(v))
+        shaded[c] = shaded[c].map(
+            lambda v: "" if v is None or (isinstance(v, float) and not math.isfinite(v)) else esc(v)
+        )
     shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
     shaded = shaded.drop(columns="_fill")
     outline = pdk.Layer(
-        "PolygonLayer", data=parts[["polygon"]], get_polygon="polygon",
-        filled=True, get_fill_color=[255, 255, 255, 6],
-        stroked=True, get_line_color=[110, 110, 110, 120], line_width_min_pixels=0.6, pickable=False,
+        "PolygonLayer",
+        data=parts[["polygon"]],
+        get_polygon="polygon",
+        filled=True,
+        get_fill_color=[255, 255, 255, 6],
+        stroked=True,
+        get_line_color=[110, 110, 110, 120],
+        line_width_min_pixels=0.6,
+        pickable=False,
     )
     layer = pdk.Layer(
-        "PolygonLayer", data=shaded, get_polygon="polygon", get_fill_color="_c",
-        stroked=True, get_line_color=[14, 14, 14, 235], line_width_min_pixels=0.8,
-        pickable=True, auto_highlight=True, highlight_color=[255, 255, 255, 70],
+        "PolygonLayer",
+        data=shaded,
+        get_polygon="polygon",
+        get_fill_color="_c",
+        stroked=True,
+        get_line_color=[14, 14, 14, 235],
+        line_width_min_pixels=0.8,
+        pickable=True,
+        auto_highlight=True,
+        highlight_color=[255, 255, 255, 70],
     )
     return [outline, layer]
 
 
-def map_deck(layers: list[pdk.Layer], *, tooltip: dict | None = None, height: int = 600,
-             lat: float = ISRAEL_VIEW["lat"], lon: float = ISRAEL_VIEW["lon"], zoom: float = ISRAEL_VIEW["zoom"],
-             key: str | None = None) -> None:
+def map_deck(
+    layers: list[pdk.Layer],
+    *,
+    tooltip: dict | None = None,
+    height: int = 600,
+    lat: float = ISRAEL_VIEW["lat"],
+    lon: float = ISRAEL_VIEW["lon"],
+    zoom: float = ISRAEL_VIEW["zoom"],
+    key: str | None = None,
+) -> None:
     deck = pdk.Deck(
         map_provider="carto",
         map_style=pdk.map_styles.CARTO_DARK,
-        initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0),
+        initial_view_state=pdk.ViewState(
+            latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0
+        ),
         layers=layers,
         tooltip=tooltip or False,
     )
@@ -436,7 +494,7 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
             return dict(ISRAEL_VIEW)
         lat0, lat1 = pts["lat"].min(), pts["lat"].max()
         lon0, lon1 = pts["lon"].min(), pts["lon"].max()
-    lat_span = max(lat1 - lat0, 0.03) * 1.2 * 1.25   # Mercator stretch at ~32°N, plus margin
+    lat_span = max(lat1 - lat0, 0.03) * 1.2 * 1.25  # Mercator stretch at ~32°N, plus margin
     lon_span = max(lon1 - lon0, 0.03) * 1.25
     # Web-mercator: 256 * 2^zoom pixels per 360 degrees of longitude.
     zoom_h = math.log2(height / lat_span * 360 / 256)
@@ -449,15 +507,25 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
 #  Charts
 # ===========================================================================
 
+
 def _axis_y(**kw) -> alt.Axis:
-    base = dict(labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8, labelFontSize=12)
+    base = dict(
+        labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8, labelFontSize=12
+    )
     base.update(kw)
     return alt.Axis(**base)
 
 
 def _axis_x(**kw) -> alt.Axis:
-    base = dict(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal", gridColor=GRID,
-                domainColor=AXIS, tickColor=AXIS, labelFontSize=11)
+    base = dict(
+        labelColor=INK_2,
+        titleColor=INK_2,
+        titleFontWeight="normal",
+        gridColor=GRID,
+        domainColor=AXIS,
+        tickColor=AXIS,
+        labelFontSize=11,
+    )
     base.update(kw)
     return alt.Axis(**base)
 
@@ -467,14 +535,25 @@ def _show(chart: alt.Chart | alt.LayerChart) -> None:
     st.altair_chart(chart, theme=None, width="stretch")
 
 
-def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
-               tooltip: list, fmt: str = ",.0f", axis_fmt: str = "~s", keep_order: bool = False,
-               show_values: bool = True) -> None:
+def hbar_chart(
+    df: pd.DataFrame,
+    *,
+    label: str,
+    value: str,
+    value_title: str,
+    tooltip: list,
+    fmt: str = ",.0f",
+    axis_fmt: str = "~s",
+    keep_order: bool = False,
+    show_values: bool = True,
+) -> None:
     """Ranked horizontal bars in one neutral grey, value at the bar end."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
-    order = df[label].tolist() if keep_order else alt.EncodingSortField(field=value, order="descending")
+    order = (
+        df[label].tolist() if keep_order else alt.EncodingSortField(field=value, order="descending")
+    )
     base = alt.Chart(df).encode(
         y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()),
         x=alt.X(f"{value}:Q", title=value_title, axis=_axis_x(format=axis_fmt, tickMinStep=1)),
@@ -483,15 +562,27 @@ def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
     chart = base.mark_bar(color=NEUTRAL, cornerRadiusEnd=4, size=14)
     if show_values:
         chart = chart + base.mark_text(align="left", dx=5, color=INK_2, fontSize=11).encode(
-            text=alt.Text(f"{value}:Q", format=fmt))
+            text=alt.Text(f"{value}:Q", format=fmt)
+        )
     _show(chart.properties(height=26 * len(df) + 44))
 
 
-def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mid: str = "median",
-                high: str = "max", tooltip: list, x_title: str = "Shelf price (₪)",
-                reference: float | None = None, reference_label: str = "typical",
-                color: str | None = None, color_domain: list | None = None, color_range: list | None = None,
-                mid_suffix: str = "") -> None:
+def range_chart(
+    df: pd.DataFrame,
+    *,
+    label: str = "banner",
+    low: str = "min",
+    mid: str = "median",
+    high: str = "max",
+    tooltip: list,
+    x_title: str = "Shelf price (₪)",
+    reference: float | None = None,
+    reference_label: str = "typical",
+    color: str | None = None,
+    color_domain: list | None = None,
+    color_range: list | None = None,
+    mid_suffix: str = "",
+) -> None:
     """Per row: a hairline from cheapest to dearest store, a dot at the median,
     the median's price as a label. Optional dashed reference line."""
     if df.empty:
@@ -505,31 +596,56 @@ def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mi
         lo, hi = min(lo, reference), max(hi, reference)
     pad = (hi - lo) * 0.08 or hi * 0.1 or 1
     x_scale = alt.Scale(domain=[max(0, lo - pad), hi + pad * 2.2], nice=False, zero=False)
-    base = alt.Chart(df).encode(y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()), tooltip=tooltip)
+    base = alt.Chart(df).encode(
+        y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()), tooltip=tooltip
+    )
     rule = base.mark_rule(color=RULE_GREY, strokeWidth=2, strokeCap="round").encode(
-        x=alt.X(f"{low}:Q", scale=x_scale, title=x_title, axis=_axis_x(format=",.2f")), x2=f"{high}:Q")
-    ends = base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(x=f"{low}:Q") + \
-        base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(x=f"{high}:Q")
+        x=alt.X(f"{low}:Q", scale=x_scale, title=x_title, axis=_axis_x(format=",.2f")),
+        x2=f"{high}:Q",
+    )
+    ends = base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(
+        x=f"{low}:Q"
+    ) + base.mark_tick(color=TICK_GREY, thickness=2, size=10).encode(x=f"{high}:Q")
     if color:
         dot = base.mark_circle(size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
-            x=f"{mid}:Q", color=alt.Color(f"{color}:N", scale=alt.Scale(domain=color_domain, range=color_range),
-                                          legend=None))
+            x=f"{mid}:Q",
+            color=alt.Color(
+                f"{color}:N", scale=alt.Scale(domain=color_domain, range=color_range), legend=None
+            ),
+        )
     else:
-        dot = base.mark_circle(color=NEUTRAL, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
-            x=f"{mid}:Q")
+        dot = base.mark_circle(
+            color=NEUTRAL, size=110, opacity=1, stroke=SURFACE, strokeWidth=2
+        ).encode(x=f"{mid}:Q")
     text = base.mark_text(align="left", dx=8, color=INK_2, fontSize=11).encode(
-        x=f"{high}:Q", text="_mid_label:N")
+        x=f"{high}:Q", text="_mid_label:N"
+    )
     layers = [rule, ends, dot, text]
     if reference is not None and math.isfinite(reference):
-        ref = alt.Chart(pd.DataFrame({"x": [reference], "t": [f"{reference_label} ₪{reference:,.2f}"]}))
-        layers.insert(0, ref.mark_rule(color=INK_2, strokeDash=[4, 4], strokeWidth=1).encode(x="x:Q"))
-        layers.append(ref.mark_text(align="left", dx=4, dy=-6, color=INK_2, fontSize=11, baseline="bottom")
-                      .encode(x="x:Q", y=alt.value(0), text="t:N"))
+        ref = alt.Chart(
+            pd.DataFrame({"x": [reference], "t": [f"{reference_label} ₪{reference:,.2f}"]})
+        )
+        layers.insert(
+            0, ref.mark_rule(color=INK_2, strokeDash=[4, 4], strokeWidth=1).encode(x="x:Q")
+        )
+        layers.append(
+            ref.mark_text(
+                align="left", dx=4, dy=-6, color=INK_2, fontSize=11, baseline="bottom"
+            ).encode(x="x:Q", y=alt.value(0), text="t:N")
+        )
     _show(alt.layer(*layers).properties(height=26 * len(df) + 50))
 
 
-def diverging_bars(df: pd.DataFrame, *, label: str, value: str, tooltip: list, x_title: str,
-                   fmt: str = "+.1f", suffix: str = "%") -> None:
+def diverging_bars(
+    df: pd.DataFrame,
+    *,
+    label: str,
+    value: str,
+    tooltip: list,
+    x_title: str,
+    fmt: str = "+.1f",
+    suffix: str = "%",
+) -> None:
     """Deviation bars from zero: green = cheaper than typical, red = pricier."""
     if df.empty:
         st.caption("Nothing to chart.")
@@ -543,83 +659,188 @@ def diverging_bars(df: pd.DataFrame, *, label: str, value: str, tooltip: list, x
         tooltip=tooltip,
     )
     bars = base.mark_bar(size=14, cornerRadiusEnd=4).encode(
-        x=alt.X(f"{value}:Q", title=x_title, scale=alt.Scale(domain=[-lim, lim]),
-                axis=_axis_x(format="+~f", tickCount=7)),
-        color=alt.Color("_side:N", scale=alt.Scale(domain=["Cheaper than typical", "Pricier than typical"],
-                                                   range=[DIV_LOW, DIV_HIGH]), legend=None),
+        x=alt.X(
+            f"{value}:Q",
+            title=x_title,
+            scale=alt.Scale(domain=[-lim, lim]),
+            axis=_axis_x(format="+~f", tickCount=7),
+        ),
+        color=alt.Color(
+            "_side:N",
+            scale=alt.Scale(
+                domain=["Cheaper than typical", "Pricier than typical"], range=[DIV_LOW, DIV_HIGH]
+            ),
+            legend=None,
+        ),
     )
-    txt_neg = base.transform_filter(alt.datum[value] < 0).mark_text(align="right", dx=-5, color=INK_2,
-                                                                     fontSize=11).encode(x=f"{value}:Q", text="_txt:N")
-    txt_pos = base.transform_filter(alt.datum[value] >= 0).mark_text(align="left", dx=5, color=INK_2,
-                                                                      fontSize=11).encode(x=f"{value}:Q", text="_txt:N")
+    txt_neg = (
+        base.transform_filter(alt.datum[value] < 0)
+        .mark_text(align="right", dx=-5, color=INK_2, fontSize=11)
+        .encode(x=f"{value}:Q", text="_txt:N")
+    )
+    txt_pos = (
+        base.transform_filter(alt.datum[value] >= 0)
+        .mark_text(align="left", dx=5, color=INK_2, fontSize=11)
+        .encode(x=f"{value}:Q", text="_txt:N")
+    )
     zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=AXIS, strokeWidth=1).encode(x="x:Q")
     _show(alt.layer(zero, bars, txt_neg, txt_pos).properties(height=26 * len(d) + 44))
 
 
-def heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, x_order: list, y_order: list,
-            tooltip: list, limit: float = 30, x_title: str | None = None) -> None:
+def heatmap(
+    df: pd.DataFrame,
+    *,
+    x: str,
+    y: str,
+    value: str,
+    x_order: list,
+    y_order: list,
+    tooltip: list,
+    limit: float = 30,
+    x_title: str | None = None,
+) -> None:
     """Diverging cells (green cheaper, gray typical, red pricier), 2px gaps."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
-    chart = alt.Chart(df).mark_rect(cornerRadius=3, stroke=SURFACE, strokeWidth=2).encode(
-        x=alt.X(f"{x}:N", sort=x_order, title=x_title,
-                axis=alt.Axis(labelColor=INK, labelAngle=-38, labelLimit=190, ticks=False, domain=False,
-                              orient="top", labelFontSize=11, titleColor=INK_2)),
-        y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y()),
-        color=alt.Color(f"{value}:Q", scale=alt.Scale(domain=[-limit, 0, limit], range=[DIV_LOW, DIV_MID, DIV_HIGH],
-                                                     clamp=True, interpolate="lab"), legend=None),
-        tooltip=tooltip,
-    ).properties(height=max(260, 27 * len(y_order) + 150))
+    chart = (
+        alt.Chart(df)
+        .mark_rect(cornerRadius=3, stroke=SURFACE, strokeWidth=2)
+        .encode(
+            x=alt.X(
+                f"{x}:N",
+                sort=x_order,
+                title=x_title,
+                axis=alt.Axis(
+                    labelColor=INK,
+                    labelAngle=-38,
+                    labelLimit=190,
+                    ticks=False,
+                    domain=False,
+                    orient="top",
+                    labelFontSize=11,
+                    titleColor=INK_2,
+                ),
+            ),
+            y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y()),
+            color=alt.Color(
+                f"{value}:Q",
+                scale=alt.Scale(
+                    domain=[-limit, 0, limit],
+                    range=[DIV_LOW, DIV_MID, DIV_HIGH],
+                    clamp=True,
+                    interpolate="lab",
+                ),
+                legend=None,
+            ),
+            tooltip=tooltip,
+        )
+        .properties(height=max(260, 27 * len(y_order) + 150))
+    )
     _show(chart)
 
 
-def histogram(values: pd.Series, *, title: str, reference: float | None = None, maxbins: int = 30) -> None:
+def histogram(
+    values: pd.Series, *, title: str, reference: float | None = None, maxbins: int = 30
+) -> None:
     d = pd.DataFrame({"v": values.astype(float)})
-    bars = alt.Chart(d).mark_bar(color=NEUTRAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
-                                 stroke=SURFACE, strokeWidth=1).encode(
-        x=alt.X("v:Q", bin=alt.Bin(maxbins=maxbins), title=title, axis=_axis_x(format=",.2f")),
-        y=alt.Y("count():Q", title="Stores", axis=_axis_x(domain=False, ticks=False, format="d", tickMinStep=1)),
-        tooltip=[alt.Tooltip("v:Q", bin=alt.Bin(maxbins=maxbins), title="Price (₪)", format=",.2f"),
-                 alt.Tooltip("count():Q", title="Stores")],
+    bars = (
+        alt.Chart(d)
+        .mark_bar(
+            color=NEUTRAL,
+            cornerRadiusTopLeft=3,
+            cornerRadiusTopRight=3,
+            stroke=SURFACE,
+            strokeWidth=1,
+        )
+        .encode(
+            x=alt.X("v:Q", bin=alt.Bin(maxbins=maxbins), title=title, axis=_axis_x(format=",.2f")),
+            y=alt.Y(
+                "count():Q",
+                title="Stores",
+                axis=_axis_x(domain=False, ticks=False, format="d", tickMinStep=1),
+            ),
+            tooltip=[
+                alt.Tooltip("v:Q", bin=alt.Bin(maxbins=maxbins), title="Price (₪)", format=",.2f"),
+                alt.Tooltip("count():Q", title="Stores"),
+            ],
+        )
     )
     layers = [bars]
     if reference is not None and math.isfinite(reference):
         ref = alt.Chart(pd.DataFrame({"x": [reference], "t": [f"typical ₪{reference:,.2f}"]}))
-        layers += [ref.mark_rule(color=INK, strokeDash=[4, 4]).encode(x="x:Q"),
-                   ref.mark_text(align="left", dx=5, dy=4, baseline="top", color=INK, fontSize=11)
-                   .encode(x="x:Q", y=alt.value(0), text="t:N")]
+        layers += [
+            ref.mark_rule(color=INK, strokeDash=[4, 4]).encode(x="x:Q"),
+            ref.mark_text(align="left", dx=5, dy=4, baseline="top", color=INK, fontSize=11).encode(
+                x="x:Q", y=alt.value(0), text="t:N"
+            ),
+        ]
     _show(alt.layer(*layers).properties(height=240))
 
 
-def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list, value_title: str) -> None:
+def time_heatmap(
+    df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list, value_title: str
+) -> None:
     """Sequential green on dark: near-zero recedes into the surface, more = brighter."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
     y_order = df.groupby(y)[value].sum().sort_values(ascending=False).index.tolist()
     vmax = float(df[value].max()) or 1
-    chart = alt.Chart(df).mark_rect(cornerRadius=2, stroke=SURFACE, strokeWidth=1.5).encode(
-        x=alt.X(f"{x}:T", title=None, axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8)),
-        y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y(labelFontSize=11)),
-        color=alt.condition(
-            alt.datum[value] > 0,
-            alt.Color(f"{value}:Q", scale=alt.Scale(domain=[0, vmax], range=list(reversed(SEQ_GREEN[2:])),
-                                                     type="sqrt"), legend=None, title=value_title),
-            alt.value(EMPTY_CELL),
-        ),
-        tooltip=tooltip,
-    ).properties(height=18 * len(y_order) + 40)
+    chart = (
+        alt.Chart(df)
+        .mark_rect(cornerRadius=2, stroke=SURFACE, strokeWidth=1.5)
+        .encode(
+            x=alt.X(
+                f"{x}:T",
+                title=None,
+                axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8),
+            ),
+            y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y(labelFontSize=11)),
+            color=alt.condition(
+                alt.datum[value] > 0,
+                alt.Color(
+                    f"{value}:Q",
+                    scale=alt.Scale(
+                        domain=[0, vmax], range=list(reversed(SEQ_GREEN[2:])), type="sqrt"
+                    ),
+                    legend=None,
+                    title=value_title,
+                ),
+                alt.value(EMPTY_CELL),
+            ),
+            tooltip=tooltip,
+        )
+        .properties(height=18 * len(y_order) + 40)
+    )
     _show(chart)
 
 
-def column_chart(df: pd.DataFrame, *, x: str, y: str, y_title: str, tooltip: list, temporal: bool = True,
-                 height: int = 220, fmt: str = "~s") -> None:
-    chart = alt.Chart(df).mark_bar(color=NEUTRAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
-        x=alt.X(f"{x}:{'T' if temporal else 'O'}", title=None,
-                axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8) if temporal
-                else _axis_x(labelAngle=0, grid=False)),
-        y=alt.Y(f"{y}:Q", title=y_title, axis=_axis_x(domain=False, ticks=False, format=fmt)),
-        tooltip=tooltip,
-    ).properties(height=height)
+def column_chart(
+    df: pd.DataFrame,
+    *,
+    x: str,
+    y: str,
+    y_title: str,
+    tooltip: list,
+    temporal: bool = True,
+    height: int = 220,
+    fmt: str = "~s",
+) -> None:
+    chart = (
+        alt.Chart(df)
+        .mark_bar(color=NEUTRAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+        .encode(
+            x=alt.X(
+                f"{x}:{'T' if temporal else 'O'}",
+                title=None,
+                axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8)
+                if temporal
+                else _axis_x(labelAngle=0, grid=False),
+            ),
+            y=alt.Y(f"{y}:Q", title=y_title, axis=_axis_x(domain=False, ticks=False, format=fmt)),
+            tooltip=tooltip,
+        )
+        .properties(height=height)
+    )
     _show(chart)

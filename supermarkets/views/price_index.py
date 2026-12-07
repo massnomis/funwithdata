@@ -1,11 +1,11 @@
 """Price index: the staples basket across banners."""
+
 from __future__ import annotations
 
 import altair as alt
-import streamlit as st
-
 import data as D
 import nav
+import streamlit as st
 import ui
 from config import DIV_HIGH, DIV_LOW, DIV_MID, INDEX_MIN_ITEMS, STAPLES
 
@@ -28,56 +28,117 @@ def render() -> None:
         st.warning("The staples' prices aren't available right now. Try again in a minute.")
         return
 
-    size = st.segmented_control("Banners", list(SIZES), default="5+ stores", key="ix_size",
-                                help="Leave out small banners, where one store's prices decide the index.") \
+    size = (
+        st.segmented_control(
+            "Banners",
+            list(SIZES),
+            default="5+ stores",
+            key="ix_size",
+            help="Leave out small banners, where one store's prices decide the index.",
+        )
         or "5+ stores"
+    )
     idx = pi.index[pi.index["stores"] >= SIZES[size]].reset_index(drop=True)
     if idx.empty:
         st.info("No banners of that size.")
         return
     best, worst = idx.iloc[0], idx.iloc[-1]
     ui.hero(
-        f"{best['index']:.0f}", f"{best['banner']}: the cheapest for staples",
-        ui.markup(f"<b>{abs(best['vs_typical']):.1f}% below</b> the national typical across the {int(best['items'])} "
-        f"staples it carries · the priciest, <b>{ui.esc(worst['banner'])}</b>, sits at {worst['index']:.0f} "
-        f"({worst['vs_typical']:+.1f}%)".replace("-", "−")),
+        f"{best['index']:.0f}",
+        f"{best['banner']}: the cheapest for staples",
+        ui.markup(
+            f"<b>{abs(best['vs_typical']):.1f}% below</b> the national typical across the {int(best['items'])} "
+            f"staples it carries · the priciest, <b>{ui.esc(worst['banner'])}</b>, sits at {worst['index']:.0f} "
+            f"({worst['vs_typical']:+.1f}%)".replace("-", "−")
+        ),
     )
     gap = (worst["index"] / best["index"] - 1) * 100
-    ui.stat_tiles([
-        ("Banners ranked", f"{len(idx)}", f"Banners carrying at least {INDEX_MIN_ITEMS} of the 16 staples ({size.lower()})."),
-        ("Cheapest", f"{best['index']:.1f}", best["banner"]),
-        ("Priciest", f"{worst['index']:.1f}", worst["banner"]),
-        ("Priciest vs cheapest", f"+{gap:.0f}%", "How much more the same staples cost at the priciest banner."),
-    ])
-
-    ui.section("Index by banner", "Green: cheaper than typical. Red: pricier. Hover for how many staples and "
-               "stores each figure rests on.")
-    ui.diverging_bars(
-        idx, label="banner", value="vs_typical", x_title="Versus the national typical price (%)",
-        tooltip=[alt.Tooltip("banner:N", title="Banner"), alt.Tooltip("brand:N", title="Group"),
-                 alt.Tooltip("index:Q", title="Index", format=".1f"),
-                 alt.Tooltip("items:Q", title="Staples carried"), alt.Tooltip("stores:Q", title="Stores")],
+    ui.stat_tiles(
+        [
+            (
+                "Banners ranked",
+                f"{len(idx)}",
+                f"Banners carrying at least {INDEX_MIN_ITEMS} of the 16 staples ({size.lower()}).",
+            ),
+            ("Cheapest", f"{best['index']:.1f}", best["banner"]),
+            ("Priciest", f"{worst['index']:.1f}", worst["banner"]),
+            (
+                "Priciest vs cheapest",
+                f"+{gap:.0f}%",
+                "How much more the same staples cost at the priciest banner.",
+            ),
+        ]
     )
 
-    ui.section("Item by item", "Each cell: the banner's typical price for that item against the national "
-               "typical. Banners in index order; empty cells are items the banner doesn't list.")
-    ui.ramp_legend("Price vs. typical", "30% cheaper", "30% pricier", (DIV_LOW, DIV_MID, DIV_HIGH),
-                   mid="gray = typical")
+    ui.section(
+        "Index by banner",
+        "Green: cheaper than typical. Red: pricier. Hover for how many staples and "
+        "stores each figure rests on.",
+    )
+    ui.diverging_bars(
+        idx,
+        label="banner",
+        value="vs_typical",
+        x_title="Versus the national typical price (%)",
+        tooltip=[
+            alt.Tooltip("banner:N", title="Banner"),
+            alt.Tooltip("brand:N", title="Group"),
+            alt.Tooltip("index:Q", title="Index", format=".1f"),
+            alt.Tooltip("items:Q", title="Staples carried"),
+            alt.Tooltip("stores:Q", title="Stores"),
+        ],
+    )
+
+    ui.section(
+        "Item by item",
+        "Each cell: the banner's typical price for that item against the national "
+        "typical. Banners in index order; empty cells are items the banner doesn't list.",
+    )
+    ui.ramp_legend(
+        "Price vs. typical",
+        "30% cheaper",
+        "30% pricier",
+        (DIV_LOW, DIV_MID, DIV_HIGH),
+        mid="gray = typical",
+    )
     cells = pi.cells[pi.cells["banner"].isin(idx["banner"])]
     x_order = [f"{e} {lbl}" for _, lbl, e in STAPLES]
     ui.heatmap(
-        cells, x="item", y="banner", value="pct", x_order=x_order, y_order=idx["banner"].tolist(),
-        tooltip=[alt.Tooltip("banner:N", title="Banner"), alt.Tooltip("item:N", title="Item"),
-                 alt.Tooltip("median:Q", title="Typical here (₪)", format=",.2f"),
-                 alt.Tooltip("typical:Q", title="National typical (₪)", format=",.2f"),
-                 alt.Tooltip("pct:Q", title="Difference (%)", format="+.1f"),
-                 alt.Tooltip("stores:Q", title="Stores")],
+        cells,
+        x="item",
+        y="banner",
+        value="pct",
+        x_order=x_order,
+        y_order=idx["banner"].tolist(),
+        tooltip=[
+            alt.Tooltip("banner:N", title="Banner"),
+            alt.Tooltip("item:N", title="Item"),
+            alt.Tooltip("median:Q", title="Typical here (₪)", format=",.2f"),
+            alt.Tooltip("typical:Q", title="National typical (₪)", format=",.2f"),
+            alt.Tooltip("pct:Q", title="Difference (%)", format="+.1f"),
+            alt.Tooltip("stores:Q", title="Stores"),
+        ],
     )
 
-    ui.section("The staples", "Picked because 650 to 1,700 stores in 35 to 60 chains list each one.")
+    ui.section(
+        "The staples", "Picked because 650 to 1,700 stores in 35 to 60 chains list each one."
+    )
     t = pi.typical
     st.dataframe(
-        t[["item", "name_he", "typical", "min", "max", "stores", "chains", "cheapest", "cheapest_price", "barcode"]],
+        t[
+            [
+                "item",
+                "name_he",
+                "typical",
+                "min",
+                "max",
+                "stores",
+                "chains",
+                "cheapest",
+                "cheapest_price",
+                "barcode",
+            ]
+        ],
         hide_index=True,
         column_config={
             "item": st.column_config.TextColumn("Item", width="medium"),
@@ -85,14 +146,19 @@ def render() -> None:
             "typical": st.column_config.NumberColumn("Typical", format="₪%.2f"),
             "min": st.column_config.NumberColumn("Cheapest", format="₪%.2f"),
             "max": st.column_config.NumberColumn("Dearest", format="₪%.2f"),
-            "stores": "Stores", "chains": "Banners", "cheapest": "Cheapest banner",
+            "stores": "Stores",
+            "chains": "Banners",
+            "cheapest": "Cheapest banner",
             "cheapest_price": st.column_config.NumberColumn("Its price", format="₪%.2f"),
             "barcode": st.column_config.NumberColumn("Barcode", format="%d"),
         },
     )
     c1, c2 = st.columns(2)
-    c1.page_link(nav.page("basket"), label="Price these staples in your town (Basket)",
-                 icon=":material/shopping_cart:")
+    c1.page_link(
+        nav.page("basket"),
+        label="Price these staples in your town (Basket)",
+        icon=":material/shopping_cart:",
+    )
     with st.expander("How the index works", icon=":material/help:"):
         st.markdown(
             f"""

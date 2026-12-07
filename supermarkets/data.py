@@ -9,6 +9,7 @@ Data access and transforms for Supermarket Explorer.
   the app usable.
 * Everything below the fetchers is plain pandas: no Streamlit.
 """
+
 from __future__ import annotations
 
 import functools
@@ -19,13 +20,13 @@ import re
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
-
 from config import (
     AREAS_FILE,
     BRANDS,
@@ -42,13 +43,13 @@ from config import (
     STAPLE_LABELS,
     STAPLES,
     SUB_CHAINS,
+    TOWN_AREAS_FILE,
     TTL_HEALTH,
     TTL_PRICES,
     TTL_PROMOS,
     TTL_REFERENCE,
     TTL_SEARCH,
     TTL_TIMELINE,
-    TOWN_AREAS_FILE,
     norm_city,
 )
 from osm_client import OSMClient, OSMError, OSMNotFound
@@ -62,6 +63,7 @@ STAPLE_SET = frozenset(bc for bc, _, _ in STAPLES)
 #  Process-wide TTL cache
 # ===========================================================================
 
+
 def cached(ttl: float, maxsize: int = 256) -> Callable:
     """Memoise on positional args for `ttl` seconds, shared across threads.
 
@@ -70,6 +72,7 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
       refreshes it (stale-while-revalidate), so nobody waits on a refresh.
     * Exceptions are not cached; if a refresh fails, the old value stays.
     """
+
     def deco(fn: Callable) -> Callable:
         store: dict[tuple, tuple[float, Any]] = {}
         key_locks: dict[tuple, threading.Lock] = {}
@@ -81,8 +84,13 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 value = fn(*args)
                 store[args] = (time.monotonic(), value)
             except Exception as exc:  # keep serving the old value
-                log.warning("background refresh of %s%r failed (%s: %s)", fn.__name__, args,
-                            type(exc).__name__, exc)
+                log.warning(
+                    "background refresh of %s%r failed (%s: %s)",
+                    fn.__name__,
+                    args,
+                    type(exc).__name__,
+                    exc,
+                )
             finally:
                 with guard:
                     refreshing.discard(args)
@@ -97,8 +105,9 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                     start = args not in refreshing
                     refreshing.add(args)
                 if start:
-                    threading.Thread(target=refresh, args=(args,), daemon=True,
-                                     name=f"refresh-{fn.__name__}").start()
+                    threading.Thread(
+                        target=refresh, args=(args,), daemon=True, name=f"refresh-{fn.__name__}"
+                    ).start()
                 return hit[1]
             with guard:
                 lock = key_locks.setdefault(args, threading.Lock())
@@ -112,8 +121,13 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                     raise
                 except Exception as exc:
                     if hit:
-                        log.warning("%s%r refresh failed (%s: %s); serving the previous value",
-                                    fn.__name__, args, type(exc).__name__, exc)
+                        log.warning(
+                            "%s%r refresh failed (%s: %s); serving the previous value",
+                            fn.__name__,
+                            args,
+                            type(exc).__name__,
+                            exc,
+                        )
                         return hit[1]
                     raise
                 store[args] = (time.monotonic(), value)
@@ -130,6 +144,7 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
         wrapper.peek = peek
         wrapper.clear = store.clear
         return wrapper
+
     return deco
 
 
@@ -199,6 +214,7 @@ def _with_disk(name: str, ttl: float, fetch: Callable[[], Any]) -> Any:
 #  Time
 # ===========================================================================
 
+
 def now_il() -> pd.Timestamp:
     return pd.Timestamp.now(tz=ISRAEL_TZ)
 
@@ -220,6 +236,7 @@ def ago(ts: pd.Timestamp | None) -> str:
 # ===========================================================================
 #  Reference data: chains, banners, stores, city points
 # ===========================================================================
+
 
 @functools.lru_cache(maxsize=1)
 def city_coords() -> dict[str, tuple[float, float]]:
@@ -247,9 +264,20 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
         polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
         xs = [pt[0] for poly in polys for pt in poly[0]]
         ys = [pt[1] for poly in polys for pt in poly[0]]
-        meta.append({"area_id": p["area_id"], "area": p["full_he"] or p["name_he"], "area_short": p["name_he"],
-                     "regional": bool(p["regional"]), "lat": p["lat"], "lon": p["lon"],
-                     "lon0": min(xs), "lat0": min(ys), "lon1": max(xs), "lat1": max(ys)})
+        meta.append(
+            {
+                "area_id": p["area_id"],
+                "area": p["full_he"] or p["name_he"],
+                "area_short": p["name_he"],
+                "regional": bool(p["regional"]),
+                "lat": p["lat"],
+                "lon": p["lon"],
+                "lon0": min(xs),
+                "lat0": min(ys),
+                "lon1": max(xs),
+                "lat1": max(ys),
+            }
+        )
         parts += [{"area_id": p["area_id"], "polygon": poly} for poly in polys]
     return pd.DataFrame(meta), pd.DataFrame(parts), town_area
 
@@ -275,10 +303,18 @@ def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=cols)
     out = (
         st.groupby("area_id")
-        .agg(stores=("store_id", "count"), brands=("brand", "nunique"),
-             brand_list=("brand", lambda s: ", ".join(b for b, _ in Counter(s).most_common(6))
-                         + ("…" if s.nunique() > 6 else "")),
-             places=("city", _localities))
+        .agg(
+            stores=("store_id", "count"),
+            brands=("brand", "nunique"),
+            brand_list=(
+                "brand",
+                lambda s: (
+                    ", ".join(b for b, _ in Counter(s).most_common(6))
+                    + ("…" if s.nunique() > 6 else "")
+                ),
+            ),
+            places=("city", _localities),
+        )
         .reset_index()
         .merge(area_meta(), on="area_id", how="left")
     )
@@ -287,7 +323,9 @@ def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
 
 @cached(TTL_REFERENCE, maxsize=2)
 def _chains_raw() -> list[dict]:
-    return _with_disk("chains.json", TTL_REFERENCE, lambda: client().chains(stores=True, stats=True))
+    return _with_disk(
+        "chains.json", TTL_REFERENCE, lambda: client().chains(stores=True, stats=True)
+    )
 
 
 def _clean_name(text: str | None) -> str:
@@ -319,35 +357,42 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
         stats = entry.get("statistics") or {}
         code, sub = int(ch.get("chainCode") or 0), int(ch.get("subChainCode") or 0)
         brand, banner = _banner_name(code, sub, ch.get("chainName", ""), ch.get("subChainName", ""))
-        chain_rows.append({
-            "chain_id": ch.get("id"),
-            "chain_code": code,
-            "sub_code": sub,
-            "brand": brand,
-            "banner": banner,
-            "name_he": _clean_name(ch.get("chainName")),
-            "sub_he": _clean_name(ch.get("subChainName")),
-            "stores": int(stats.get("storeCount") or ch.get("storeCount") or 0),
-            "listings": int(stats.get("currentProductListings") or 0),
-            "observed_at": ch.get("observedAt"),
-        })
+        chain_rows.append(
+            {
+                "chain_id": ch.get("id"),
+                "chain_code": code,
+                "sub_code": sub,
+                "brand": brand,
+                "banner": banner,
+                "name_he": _clean_name(ch.get("chainName")),
+                "sub_he": _clean_name(ch.get("subChainName")),
+                "stores": int(stats.get("storeCount") or ch.get("storeCount") or 0),
+                "listings": int(stats.get("currentProductListings") or 0),
+                "observed_at": ch.get("observedAt"),
+            }
+        )
         for s in entry.get("stores") or []:
             addr = s.get("address") or {}
-            store_rows.append({
-                "store_id": s.get("id"),
-                "chain_id": ch.get("id"),
-                "store_number": s.get("storeNumber"),
-                "store_name": _clean_name(s.get("storeName")) or f"Store {s.get('storeNumber')}",
-                "address": _clean_name(addr.get("storeAddress")),
-                "city": _clean_name(addr.get("city")),
-                "postal": addr.get("postalCode") or None,
-                "precision": addr.get("locationPrecision") or "",
-                "last_seen": s.get("lastObservedAt"),
-            })
+            store_rows.append(
+                {
+                    "store_id": s.get("id"),
+                    "chain_id": ch.get("id"),
+                    "store_number": s.get("storeNumber"),
+                    "store_name": _clean_name(s.get("storeName"))
+                    or f"Store {s.get('storeNumber')}",
+                    "address": _clean_name(addr.get("storeAddress")),
+                    "city": _clean_name(addr.get("city")),
+                    "postal": addr.get("postalCode") or None,
+                    "precision": addr.get("locationPrecision") or "",
+                    "last_seen": s.get("lastObservedAt"),
+                }
+            )
 
     chains = pd.DataFrame(chain_rows)
     chains["observed_at"] = pd.to_datetime(chains["observed_at"], utc=True, errors="coerce")
-    chains["per_store"] = (chains["listings"] / chains["stores"].where(chains["stores"] > 0)).round(0)
+    chains["per_store"] = (chains["listings"] / chains["stores"].where(chains["stores"] > 0)).round(
+        0
+    )
     # The code-0 feed and empty placeholder feeds aren't real retailers.
     chains["is_real"] = (chains["chain_code"] > 0) & (chains["listings"] > 0)
     # A feed that stopped publishing weeks ago still has "current" prices in
@@ -360,10 +405,13 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     rank = chains.groupby("banner").cumcount()
     chains.loc[rank == 1, "banner"] = chains.loc[rank == 1, "banner"] + " (other feed)"
     chains.loc[rank > 1, "banner"] = chains.loc[rank > 1].apply(
-        lambda r: f"{r['banner']} (feed {r['sub_code']})", axis=1)
+        lambda r: f"{r['banner']} (feed {r['sub_code']})", axis=1
+    )
 
     stores = pd.DataFrame(store_rows)
-    stores = stores.merge(chains[["chain_id", "brand", "banner", "is_real"]], on="chain_id", how="left")
+    stores = stores.merge(
+        chains[["chain_id", "brand", "banner", "is_real"]], on="chain_id", how="left"
+    )
     stores["last_seen"] = pd.to_datetime(stores["last_seen"], utc=True, errors="coerce")
     stores["city_key"] = stores["city"].map(norm_city)
     coords = city_coords()
@@ -387,13 +435,6 @@ def stores_df() -> pd.DataFrame:
     return _chains_and_stores()[1]
 
 
-def reference_age() -> str:
-    age = _disk_age("chains.json")
-    if age is None:
-        return "unknown"
-    return ago(pd.Timestamp.now(tz="UTC") - pd.Timedelta(seconds=age))
-
-
 def brands_df() -> pd.DataFrame:
     """One row per retail group (chain code)."""
     ch = chains_df()
@@ -403,8 +444,12 @@ def brands_df() -> pd.DataFrame:
     cities = st[st["city_key"] != ""].groupby("brand")["city_key"].nunique()
     out = (
         ch.groupby("brand")
-        .agg(stores=("stores", "sum"), listings=("listings", "sum"), banners=("chain_id", "count"),
-             last_update=("observed_at", "max"))
+        .agg(
+            stores=("stores", "sum"),
+            listings=("listings", "sum"),
+            banners=("chain_id", "count"),
+            last_update=("observed_at", "max"),
+        )
         .reset_index()
     )
     out["cities"] = out["brand"].map(cities).fillna(0).astype(int)
@@ -461,10 +506,17 @@ def search_products(query: str, store_id: str | None = None) -> pd.DataFrame:
             return pd.DataFrame()
         if not prod:
             return pd.DataFrame()
-        return pd.DataFrame([{
-            "barcode": int(prod.get("productBarcode") or query), "name": _best_name([prod.get("productName", "")]),
-            "manufacturer": prod.get("manufacturerOrImporterName") or "", "feeds": 1, "score": 1.0,
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "barcode": int(prod.get("productBarcode") or query),
+                    "name": _best_name([prod.get("productName", "")]),
+                    "manufacturer": prod.get("manufacturerOrImporterName") or "",
+                    "feeds": 1,
+                    "score": 1.0,
+                }
+            ]
+        )
 
     items = _search_raw(query, store_id)
     rows = [it for it in items if int(it.get("productBarcode") or 0) >= 10_000_000]
@@ -474,9 +526,14 @@ def search_products(query: str, store_id: str | None = None) -> pd.DataFrame:
     q = query.lower()
     out = (
         df.groupby("productBarcode")
-        .agg(names=("productName", list), feeds=("productName", "size"),
-             manufacturer=("manufacturerOrImporterName",
-                           lambda s: next((m for m in s if m and m not in PLACEHOLDER_NAMES), "")))
+        .agg(
+            names=("productName", list),
+            feeds=("productName", "size"),
+            manufacturer=(
+                "manufacturerOrImporterName",
+                lambda s: next((m for m in s if m and m not in PLACEHOLDER_NAMES), ""),
+            ),
+        )
         .reset_index()
         .rename(columns={"productBarcode": "barcode"})
     )
@@ -509,9 +566,9 @@ class ProductPrices:
     barcode: int
     name: str
     manufacturer: str
-    stores: pd.DataFrame                 # one row per store, outliers removed
-    outliers: pd.DataFrame               # rows dropped as unit mix-ups
-    typical: float = float("nan")        # median across stores
+    stores: pd.DataFrame  # one row per store, outliers removed
+    outliers: pd.DataFrame  # rows dropped as unit mix-ups
+    typical: float = float("nan")  # median across stores
     chains: pd.DataFrame = field(default_factory=pd.DataFrame)  # per banner
 
     @property
@@ -531,17 +588,21 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     rows = []
     for ch in raw.get("chainComparison") or []:
         for sp in ch.get("storePrices") or []:
-            rows.append({
-                "chain_id": ch.get("chainId"),
-                "store_id": sp.get("storeId"),
-                "store_name_feed": _clean_name(sp.get("storeName")),
-                "store_number": sp.get("storeNumber"),
-                "city_feed": _clean_name(sp.get("city")),
-                "price": float(sp.get("totalPrice") or 0),
-                "unit_price": float(sp.get("unitPrice") or 0),
-                "last_changed": sp.get("lastUpdated"),
-            })
-    name = _best_name([raw.get("productName") or ""]) or STAPLE_LABELS.get(int(barcode), str(barcode))
+            rows.append(
+                {
+                    "chain_id": ch.get("chainId"),
+                    "store_id": sp.get("storeId"),
+                    "store_name_feed": _clean_name(sp.get("storeName")),
+                    "store_number": sp.get("storeNumber"),
+                    "city_feed": _clean_name(sp.get("city")),
+                    "price": float(sp.get("totalPrice") or 0),
+                    "unit_price": float(sp.get("unitPrice") or 0),
+                    "last_changed": sp.get("lastUpdated"),
+                }
+            )
+    name = _best_name([raw.get("productName") or ""]) or STAPLE_LABELS.get(
+        int(barcode), str(barcode)
+    )
     empty = pd.DataFrame()
     if not rows:
         return ProductPrices(int(barcode), name, raw.get("manufacturer") or "", empty, empty)
@@ -554,8 +615,20 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     is_out = (df["price"] < med * OUTLIER_LOW) | (df["price"] > med * OUTLIER_HIGH)
     outliers, df = df[is_out], df[~is_out]
 
-    st = stores_df()[["store_id", "store_name", "address", "city", "city_key", "area_id", "lat", "lon", "brand",
-                      "banner"]]
+    st = stores_df()[
+        [
+            "store_id",
+            "store_name",
+            "address",
+            "city",
+            "city_key",
+            "area_id",
+            "lat",
+            "lon",
+            "brand",
+            "banner",
+        ]
+    ]
     df = df.merge(st, on="store_id", how="left")
     ch = chains_df().set_index("chain_id")
     # Stores missing from the directory still have a chain; fill from it.
@@ -569,7 +642,9 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
 
     typical = float(df["price"].median()) if not df.empty else float("nan")
     chains = banner_summary(df, typical)
-    return ProductPrices(int(barcode), name, raw.get("manufacturer") or "", df, outliers, typical, chains)
+    return ProductPrices(
+        int(barcode), name, raw.get("manufacturer") or "", df, outliers, typical, chains
+    )
 
 
 def banner_summary(df: pd.DataFrame, typical: float) -> pd.DataFrame:
@@ -577,8 +652,12 @@ def banner_summary(df: pd.DataFrame, typical: float) -> pd.DataFrame:
         return pd.DataFrame()
     out = (
         df.groupby(["banner", "brand"])
-        .agg(stores=("store_id", "nunique"), min=("price", "min"), median=("price", "median"),
-             max=("price", "max"))
+        .agg(
+            stores=("store_id", "nunique"),
+            min=("price", "min"),
+            median=("price", "median"),
+            max=("price", "max"),
+        )
         .reset_index()
     )
     out["vs_typical"] = (out["median"] / typical - 1) * 100
@@ -587,6 +666,7 @@ def banner_summary(df: pd.DataFrame, typical: float) -> pd.DataFrame:
 
 def many_product_prices(barcodes: list[int], workers: int = 6) -> dict[int, ProductPrices]:
     """Fetch several barcodes in parallel. Failed ones are left out."""
+
     def one(bc: int) -> tuple[int, ProductPrices | None]:
         try:
             return bc, product_prices(bc)
@@ -603,14 +683,29 @@ def area_prices(pp: ProductPrices) -> pd.DataFrame:
     df = pp.stores.dropna(subset=["area_id"])
     if df.empty:
         return pd.DataFrame()
-    cheapest = df.loc[df.groupby("area_id")["price"].idxmin(), ["area_id", "banner", "store_name", "city"]]
+    cheapest = df.loc[
+        df.groupby("area_id")["price"].idxmin(), ["area_id", "banner", "store_name", "city"]
+    ]
     out = (
         df.groupby("area_id")
-        .agg(stores=("store_id", "nunique"), min=("price", "min"), median=("price", "median"),
-             places=("city", _localities))
+        .agg(
+            stores=("store_id", "nunique"),
+            min=("price", "min"),
+            median=("price", "median"),
+            places=("city", _localities),
+        )
         .reset_index()
-        .merge(cheapest.rename(columns={"banner": "cheapest_banner", "store_name": "cheapest_store",
-                                        "city": "cheapest_city"}), on="area_id", how="left")
+        .merge(
+            cheapest.rename(
+                columns={
+                    "banner": "cheapest_banner",
+                    "store_name": "cheapest_store",
+                    "city": "cheapest_city",
+                }
+            ),
+            on="area_id",
+            how="left",
+        )
         .merge(area_meta(), on="area_id", how="left")
     )
     out["vs_typical"] = (out["median"] / pp.typical - 1) * 100
@@ -620,6 +715,7 @@ def area_prices(pp: ProductPrices) -> pd.DataFrame:
 # ===========================================================================
 #  Promotions
 # ===========================================================================
+
 
 @cached(TTL_PROMOS, maxsize=600)
 def _promos_raw(barcode: int, chain_id: str) -> list[dict]:
@@ -645,14 +741,23 @@ def _deal_unit_price(desc: str, qty: int, pay: float, shelf: float) -> float:
     return pay / qty
 
 
-def product_promotions(pp: ProductPrices, max_chains: int = 16,
-                       fetch: Callable[[int, str], list[dict]] | None = None, workers: int = 6) -> pd.DataFrame:
+def product_promotions(
+    pp: ProductPrices,
+    max_chains: int = 16,
+    fetch: Callable[[int, str], list[dict]] | None = None,
+    workers: int = 6,
+) -> pd.DataFrame:
     """Current deals on this product, per banner. Banners are queried one by one
     (the API attributes deals only when filtered by chain), biggest first."""
     if pp.empty:
         return pd.DataFrame()
-    top = (pp.stores.groupby("chain_id")["store_id"].nunique().sort_values(ascending=False)
-           .head(max_chains).index.tolist())
+    top = (
+        pp.stores.groupby("chain_id")["store_id"]
+        .nunique()
+        .sort_values(ascending=False)
+        .head(max_chains)
+        .index.tolist()
+    )
     fetch = fetch or _promos_raw
 
     def one(cid: str) -> tuple[str, list[dict]]:
@@ -673,32 +778,45 @@ def product_promotions(pp: ProductPrices, max_chains: int = 16,
             end = _parse_ts(p.get("promotion_end_datetime"))
             if pd.notna(end) and end < now:
                 continue
-            items = [it for g in p.get("promotion_groups") or [] for it in g.get("promotion_items") or []
-                     if str(it.get("product_barcode")) == str(pp.barcode)]
+            items = [
+                it
+                for g in p.get("promotion_groups") or []
+                for it in g.get("promotion_items") or []
+                if str(it.get("product_barcode")) == str(pp.barcode)
+            ]
             item = items[0] if items else {}
             qty = max(int(item.get("min_quantity") or p.get("minimum_quantity_for_promo") or 1), 1)
             pay = float(item.get("discounted_price") or 0)
             shelf = float(banner_median.get(cid, np.nan))
             desc = (p.get("promotion_description") or "").strip()
             per_unit = _deal_unit_price(desc, qty, pay, shelf)
-            is_item_deal = bool(pay > 0 and np.isfinite(shelf) and per_unit < shelf * 0.995
-                                and per_unit > shelf * 0.05)
-            kind = "Coupon" if "קופון" in desc else ("Club" if (p.get("clubs") or "").strip() or "מועדון" in desc
-                                                       else "Deal")
-            rows.append({
-                "chain_id": cid,
-                "banner": ch["banner"].get(cid, cid),
-                "deal": desc,
-                "kind": kind,
-                "buy": qty,
-                "pay": pay if pay > 0 else np.nan,
-                "per_unit": per_unit,
-                "shelf": shelf,
-                "saving_pct": (1 - per_unit / shelf) * 100 if is_item_deal else np.nan,
-                "item_deal": is_item_deal,
-                "min_basket": float(p.get("minimum_purchase_amount") or 0) or np.nan,
-                "ends": end,
-            })
+            is_item_deal = bool(
+                pay > 0
+                and np.isfinite(shelf)
+                and per_unit < shelf * 0.995
+                and per_unit > shelf * 0.05
+            )
+            kind = (
+                "Coupon"
+                if "קופון" in desc
+                else ("Club" if (p.get("clubs") or "").strip() or "מועדון" in desc else "Deal")
+            )
+            rows.append(
+                {
+                    "chain_id": cid,
+                    "banner": ch["banner"].get(cid, cid),
+                    "deal": desc,
+                    "kind": kind,
+                    "buy": qty,
+                    "pay": pay if pay > 0 else np.nan,
+                    "per_unit": per_unit,
+                    "shelf": shelf,
+                    "saving_pct": (1 - per_unit / shelf) * 100 if is_item_deal else np.nan,
+                    "item_deal": is_item_deal,
+                    "min_basket": float(p.get("minimum_purchase_amount") or 0) or np.nan,
+                    "ends": end,
+                }
+            )
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows)
@@ -706,8 +824,14 @@ def product_promotions(pp: ProductPrices, max_chains: int = 16,
     keys = ["chain_id", "banner", "deal", "kind", "buy", "pay", "item_deal"]
     out = (
         df.groupby(keys, dropna=False)
-        .agg(branches=("deal", "size"), per_unit=("per_unit", "first"), shelf=("shelf", "first"),
-             saving_pct=("saving_pct", "first"), min_basket=("min_basket", "first"), ends=("ends", "max"))
+        .agg(
+            branches=("deal", "size"),
+            per_unit=("per_unit", "first"),
+            shelf=("shelf", "first"),
+            saving_pct=("saving_pct", "first"),
+            min_basket=("min_basket", "first"),
+            ends=("ends", "max"),
+        )
         .reset_index()
     )
     return out.sort_values(["item_deal", "per_unit"], ascending=[False, True], ignore_index=True)
@@ -717,11 +841,12 @@ def product_promotions(pp: ProductPrices, max_chains: int = 16,
 #  Basket
 # ===========================================================================
 
+
 @dataclass
 class BasketResult:
-    items: pd.DataFrame        # one row per basket item: typical, cheapest banner, stores selling it
-    stores: pd.DataFrame       # one row per store: total (own prices), est_total, carried, missing
-    lines: pd.DataFrame        # store_id x item id -> line price (best option x qty)
+    items: pd.DataFrame  # one row per basket item: typical, cheapest banner, stores selling it
+    stores: pd.DataFrame  # one row per store: total (own prices), est_total, carried, missing
+    lines: pd.DataFrame  # store_id x item id -> line price (best option x qty)
     typical_total: float
     n_items: int
 
@@ -732,8 +857,13 @@ def banner_baskets(stores: pd.DataFrame, typical_total: float) -> pd.DataFrame:
         return pd.DataFrame()
     out = (
         stores.groupby(["banner", "brand"])
-        .agg(stores=("store_id", "count"), min=("est_total", "min"), median=("est_total", "median"),
-             max=("est_total", "max"), carried=("carried", "median"))
+        .agg(
+            stores=("store_id", "count"),
+            min=("est_total", "min"),
+            median=("est_total", "median"),
+            max=("est_total", "max"),
+            carried=("carried", "median"),
+        )
         .reset_index()
         .sort_values("median", ignore_index=True)
     )
@@ -775,8 +905,9 @@ def _produce_lines(item: dict, produce_std: pd.DataFrame | None) -> tuple[pd.Dat
     return g[_STORE_META + ["price", "option"]], float(g["price"].median()), str(g["basis"].iloc[0])
 
 
-def compute_basket(basket: list[dict], prices: dict[int, ProductPrices],
-                   produce_std: pd.DataFrame | None = None) -> BasketResult:
+def compute_basket(
+    basket: list[dict], prices: dict[int, ProductPrices], produce_std: pd.DataFrame | None = None
+) -> BasketResult:
     """basket items: {'id', 'label', 'qty', 'kind': 'product'|'produce',
     'barcodes': [...], 'key': produce key}.
 
@@ -794,14 +925,25 @@ def compute_basket(basket: list[dict], prices: dict[int, ProductPrices],
         else:
             best, typical = _product_lines(it, prices)
             unit = "×"
-        row = {"id": it["id"], "label": it["label"], "qty": qty, "unit": unit, "typical": typical,
-               "line_typical": typical * qty if np.isfinite(typical) else np.nan,
-               "options": len(it.get("barcodes") or []) or 1, "cheapest_banner": "—",
-               "cheapest_price": np.nan, "stores": 0}
+        row = {
+            "id": it["id"],
+            "label": it["label"],
+            "qty": qty,
+            "unit": unit,
+            "typical": typical,
+            "line_typical": typical * qty if np.isfinite(typical) else np.nan,
+            "options": len(it.get("barcodes") or []) or 1,
+            "cheapest_banner": "—",
+            "cheapest_price": np.nan,
+            "stores": 0,
+        }
         if not best.empty:
             by_banner = best.groupby("banner")["price"].median().sort_values()
-            row.update(cheapest_banner=by_banner.index[0], cheapest_price=float(by_banner.iloc[0]),
-                       stores=int(best["store_id"].nunique()))
+            row.update(
+                cheapest_banner=by_banner.index[0],
+                cheapest_price=float(by_banner.iloc[0]),
+                stores=int(best["store_id"].nunique()),
+            )
             part = best.copy()
             part["item"] = it["id"]
             part["line"] = part["price"] * qty
@@ -818,20 +960,35 @@ def compute_basket(basket: list[dict], prices: dict[int, ProductPrices],
     long = pd.concat(lines, ignore_index=True).drop_duplicates(["store_id", "item"])
     stores = (
         long.groupby("store_id")
-        .agg(store_name=("store_name", "first"), banner=("banner", "first"), brand=("brand", "first"),
-             city=("city", "first"), area_id=("area_id", "first"), address=("address", "first"),
-             total=("line", "sum"), carried=("item", "nunique"), have=("item", lambda s: set(s)))
+        .agg(
+            store_name=("store_name", "first"),
+            banner=("banner", "first"),
+            brand=("brand", "first"),
+            city=("city", "first"),
+            area_id=("area_id", "first"),
+            address=("address", "first"),
+            total=("line", "sum"),
+            carried=("item", "nunique"),
+            have=("item", lambda s: set(s)),
+        )
         .reset_index()
     )
     priced = set(items.loc[items["stores"] > 0, "id"])
     labels = {it["id"]: it["label"] for it in basket if it["id"] in priced}
-    typical_line = {r.id: float(r.line_typical) for r in items.itertuples() if np.isfinite(r.line_typical)}
+    typical_line = {
+        r.id: float(r.line_typical) for r in items.itertuples() if np.isfinite(r.line_typical)
+    }
     all_items = set(labels)
-    stores["missing"] = stores["have"].map(lambda have: ", ".join(labels[i] for i in labels if i not in have))
-    stores["filled"] = stores["have"].map(lambda have: sum(typical_line.get(i, 0.0) for i in all_items - have))
+    stores["missing"] = stores["have"].map(
+        lambda have: ", ".join(labels[i] for i in labels if i not in have)
+    )
+    stores["filled"] = stores["have"].map(
+        lambda have: sum(typical_line.get(i, 0.0) for i in all_items - have)
+    )
     stores["est_total"] = stores["total"] + stores["filled"]
-    stores = stores.drop(columns="have").sort_values(["est_total", "carried"], ascending=[True, False],
-                                                     ignore_index=True)
+    stores = stores.drop(columns="have").sort_values(
+        ["est_total", "carried"], ascending=[True, False], ignore_index=True
+    )
     matrix = long.pivot_table(index="store_id", columns="item", values="line", aggfunc="min")
     return BasketResult(items, stores, matrix, typical_total, n_items)
 
@@ -850,10 +1007,10 @@ def best_store_pairs(res: BasketResult, pool: pd.DataFrame, top: int = 10) -> pd
         grp = grp.sort_values("est_total").head(80)
         if len(grp) < 2:
             continue
-        m = res.lines.reindex(grp["store_id"]).to_numpy(dtype=float)        # S x I
+        m = res.lines.reindex(grp["store_id"]).to_numpy(dtype=float)  # S x I
         n = len(grp)
         ia, ib = np.triu_indices(n, k=1)
-        a, b = m[ia], m[ib]                                                   # P x I
+        a, b = m[ia], m[ib]  # P x I
         best = np.fmin(a, b)
         covered = np.isfinite(best)
         total = np.where(covered, best, typ).sum(axis=1)
@@ -862,17 +1019,31 @@ def best_store_pairs(res: BasketResult, pool: pd.DataFrame, top: int = 10) -> pd
         if total[k] >= single - 0.5:
             continue
         ra, rb = grp.iloc[ia[k]], grp.iloc[ib[k]]
-        from_a = [labels[j] for j in range(len(item_ids))
-                  if np.isfinite(a[k, j]) and (not np.isfinite(b[k, j]) or a[k, j] <= b[k, j])]
-        from_b = [labels[j] for j in range(len(item_ids))
-                  if np.isfinite(b[k, j]) and (not np.isfinite(a[k, j]) or b[k, j] < a[k, j])]
-        out.append({
-            "city": city, "total": float(total[k]), "single": single, "save": single - float(total[k]),
-            "covered": int(covered[k].sum()),
-            "store_a": f"{ra['banner']} · {ra['store_name']}", "store_b": f"{rb['banner']} · {rb['store_name']}",
-            "items_a": len(from_a), "items_b": len(from_b),
-            "list_a": ", ".join(from_a), "list_b": ", ".join(from_b),
-        })
+        from_a = [
+            labels[j]
+            for j in range(len(item_ids))
+            if np.isfinite(a[k, j]) and (not np.isfinite(b[k, j]) or a[k, j] <= b[k, j])
+        ]
+        from_b = [
+            labels[j]
+            for j in range(len(item_ids))
+            if np.isfinite(b[k, j]) and (not np.isfinite(a[k, j]) or b[k, j] < a[k, j])
+        ]
+        out.append(
+            {
+                "city": city,
+                "total": float(total[k]),
+                "single": single,
+                "save": single - float(total[k]),
+                "covered": int(covered[k].sum()),
+                "store_a": f"{ra['banner']} · {ra['store_name']}",
+                "store_b": f"{rb['banner']} · {rb['store_name']}",
+                "items_a": len(from_a),
+                "items_b": len(from_b),
+                "list_a": ", ".join(from_a),
+                "list_b": ", ".join(from_b),
+            }
+        )
     if not out:
         return pd.DataFrame()
     return pd.DataFrame(out).sort_values("total", ignore_index=True).head(top)
@@ -881,6 +1052,7 @@ def best_store_pairs(res: BasketResult, pool: pd.DataFrame, top: int = 10) -> pd
 # ===========================================================================
 #  Staples price index
 # ===========================================================================
+
 
 def staples_prices(block: bool = True) -> dict[int, ProductPrices] | None:
     """Prices for the staples basket. With block=False, returns None unless
@@ -893,8 +1065,8 @@ def staples_prices(block: bool = True) -> dict[int, ProductPrices] | None:
 
 @dataclass
 class PriceIndex:
-    index: pd.DataFrame    # banner, brand, items, stores, index, vs_typical
-    cells: pd.DataFrame    # banner x item: median, typical, pct
+    index: pd.DataFrame  # banner, brand, items, stores, index, vs_typical
+    cells: pd.DataFrame  # banner x item: median, typical, pct
     typical: pd.DataFrame  # item: typical price, cheapest/priciest banner
 
 
@@ -909,13 +1081,22 @@ def price_index(prices: dict[int, ProductPrices]) -> PriceIndex:
         per["barcode"], per["item"], per["typical"] = bc, f"{emoji} {label}", pp.typical
         per["pct"] = (per["median"] / pp.typical - 1) * 100
         cells.append(per)
-        typical_rows.append({
-            "barcode": bc, "item": f"{emoji} {label}", "label": label, "emoji": emoji, "typical": pp.typical,
-            "min": float(pp.stores["price"].min()), "max": float(pp.stores["price"].max()),
-            "stores": int(pp.stores["store_id"].nunique()), "chains": int(pp.chains["banner"].nunique()),
-            "cheapest": pp.chains.iloc[0]["banner"], "cheapest_price": float(pp.chains.iloc[0]["median"]),
-            "name_he": pp.name,
-        })
+        typical_rows.append(
+            {
+                "barcode": bc,
+                "item": f"{emoji} {label}",
+                "label": label,
+                "emoji": emoji,
+                "typical": pp.typical,
+                "min": float(pp.stores["price"].min()),
+                "max": float(pp.stores["price"].max()),
+                "stores": int(pp.stores["store_id"].nunique()),
+                "chains": int(pp.chains["banner"].nunique()),
+                "cheapest": pp.chains.iloc[0]["banner"],
+                "cheapest_price": float(pp.chains.iloc[0]["median"]),
+                "name_he": pp.name,
+            }
+        )
     if not cells:
         return PriceIndex(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())
     cells_df = pd.concat(cells, ignore_index=True)
@@ -925,7 +1106,9 @@ def price_index(prices: dict[int, ProductPrices]) -> PriceIndex:
     cells_df["log_ratio"] = np.log(cells_df["median"] / cells_df["typical"])
     idx = (
         cells_df.groupby(["banner", "brand"])
-        .agg(items=("barcode", "nunique"), stores=("stores", "max"), log_ratio=("log_ratio", "mean"))
+        .agg(
+            items=("barcode", "nunique"), stores=("stores", "max"), log_ratio=("log_ratio", "mean")
+        )
         .reset_index()
     )
     idx = idx[idx["items"] >= INDEX_MIN_ITEMS].copy()
@@ -940,6 +1123,7 @@ def price_index(prices: dict[int, ProductPrices]) -> PriceIndex:
 #  Pipeline health
 # ===========================================================================
 
+
 @cached(TTL_HEALTH, maxsize=2)
 def _pipeline_raw() -> dict:
     return client().pipeline()
@@ -951,11 +1135,17 @@ def pipeline() -> tuple[dict, pd.DataFrame]:
     df = pd.DataFrame(rows)
     if df.empty:
         return raw, df
-    df = df.rename(columns={
-        "chainId": "chain_id", "lastUpdate": "last_update", "hoursSinceUpdate": "hours",
-        "PromoListingCount": "promo_rows", "productListingCount": "price_rows", "storeCount": "stores",
-        "isStale": "stale",
-    })
+    df = df.rename(
+        columns={
+            "chainId": "chain_id",
+            "lastUpdate": "last_update",
+            "hoursSinceUpdate": "hours",
+            "PromoListingCount": "promo_rows",
+            "productListingCount": "price_rows",
+            "storeCount": "stores",
+            "isStale": "stale",
+        }
+    )
     df["last_update"] = pd.to_datetime(df["last_update"], utc=True, errors="coerce")
     ch = chains_df().set_index("chain_id")
     df["banner"] = df["chain_id"].map(ch["banner"]).fillna(df.get("chainName", ""))
@@ -964,7 +1154,8 @@ def pipeline() -> tuple[dict, pd.DataFrame]:
     df["hours"] = pd.to_numeric(df["hours"], errors="coerce")
     df["status"] = np.select(
         [df["last_update"].isna(), df["hours"] <= 26, df["hours"] <= 72],
-        ["No data", "Fresh", "Late"], default="Stale",
+        ["No data", "Fresh", "Late"],
+        default="Stale",
     )
     return raw, df.sort_values("hours", na_position="last", ignore_index=True)
 
@@ -1018,9 +1209,13 @@ def _rows_timeline_raw(start: str, end: str, bucket: int) -> dict:
 def files_timeline(hours: int = 48, bucket: int = 60) -> pd.DataFrame:
     raw = _files_timeline_raw(*_window(hours), bucket)
     rows = [
-        {"site": site_label(t.get("extractedFromSite", "")), "start": b.get("bucketStart"),
-         "files": int(b.get("fileCount") or 0)}
-        for t in raw.get("timelines") or [] for b in t.get("buckets") or []
+        {
+            "site": site_label(t.get("extractedFromSite", "")),
+            "start": b.get("bucketStart"),
+            "files": int(b.get("fileCount") or 0),
+        }
+        for t in raw.get("timelines") or []
+        for b in t.get("buckets") or []
     ]
     df = pd.DataFrame(rows)
     if not df.empty:
@@ -1031,9 +1226,14 @@ def files_timeline(hours: int = 48, bucket: int = 60) -> pd.DataFrame:
 def rows_timeline(hours: int = 48, bucket: int = 60) -> pd.DataFrame:
     raw = _rows_timeline_raw(*_window(hours), bucket)
     rows = [
-        {"site": site_label(t.get("extractedFromSite", "")), "start": b.get("bucketStart"),
-         "loaded": int(b.get("totalLoadedFromFile") or 0), "published": int(b.get("totalPublishedRecords") or 0)}
-        for t in raw.get("timelines") or [] for b in t.get("buckets") or []
+        {
+            "site": site_label(t.get("extractedFromSite", "")),
+            "start": b.get("bucketStart"),
+            "loaded": int(b.get("totalLoadedFromFile") or 0),
+            "published": int(b.get("totalPublishedRecords") or 0),
+        }
+        for t in raw.get("timelines") or []
+        for b in t.get("buckets") or []
     ]
     df = pd.DataFrame(rows)
     if not df.empty:

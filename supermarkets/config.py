@@ -2,6 +2,7 @@
 Settings for Supermarket Explorer: the API, cache times, colours, chain names
 and the staples basket. Pure constants and tiny pure helpers; no Streamlit.
 """
+
 from __future__ import annotations
 
 import os
@@ -18,19 +19,19 @@ PROJECT_GITHUB: Final[str] = "https://github.com/OpenIsraeliSupermarkets"
 
 CONNECT_TIMEOUT_SEC: Final[float] = 10.0
 READ_TIMEOUT_SEC: Final[float] = 75.0
-MAX_PARALLEL_REQUESTS: Final[int] = 6   # politeness cap on concurrent upstream calls
-SEARCH_PAGE_SIZE: Final[int] = 100       # the API's maximum `limit`
-SEARCH_PAGES: Final[int] = 3             # pages fetched in parallel per search
+MAX_PARALLEL_REQUESTS: Final[int] = 6  # politeness cap on concurrent upstream calls
+SEARCH_PAGE_SIZE: Final[int] = 100  # the API's maximum `limit`
+SEARCH_PAGES: Final[int] = 3  # pages fetched in parallel per search
 
 # ---------------------------------------------------------------------------
 # Cache lifetimes (seconds). Prices are published a few times a day.
 # ---------------------------------------------------------------------------
-TTL_REFERENCE: Final[int] = 6 * 3600     # chains + stores
-TTL_PRICES: Final[int] = 4 * 3600        # cross-chain comparison per barcode
+TTL_REFERENCE: Final[int] = 6 * 3600  # chains + stores
+TTL_PRICES: Final[int] = 4 * 3600  # cross-chain comparison per barcode
 TTL_SEARCH: Final[int] = 6 * 3600
 TTL_PROMOS: Final[int] = 4 * 3600
-TTL_HEALTH: Final[int] = 10 * 60         # pipeline status / freshness
-TTL_TIMELINE: Final[int] = 20 * 60       # ingestion timelines
+TTL_HEALTH: Final[int] = 10 * 60  # pipeline status / freshness
+TTL_TIMELINE: Final[int] = 20 * 60  # ingestion timelines
 
 APP_DIR: Final[str] = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
@@ -74,7 +75,13 @@ SERIES_1: Final[str] = SERIES[0]
 
 # Sequential green ramp (magnitude), light -> dark steps of one hue.
 SEQ_GREEN: Final[tuple[str, ...]] = (
-    "#d4f5df", "#a8e9bd", "#7ddba0", "#4ccb7a", "#2fa35a", "#1f7a43", "#135230",
+    "#d4f5df",
+    "#a8e9bd",
+    "#7ddba0",
+    "#4ccb7a",
+    "#2fa35a",
+    "#1f7a43",
+    "#135230",
 )
 # Diverging: cheaper (green) <-> pricier (red), gray midpoint for "typical".
 DIV_LOW: Final[str] = GREEN

@@ -1,11 +1,11 @@
 """Data pipeline: how fresh each feed is and what was processed lately."""
+
 from __future__ import annotations
 
 import altair as alt
+import data as D
 import pandas as pd
 import streamlit as st
-
-import data as D
 import ui
 from config import AXIS, GRID, INK, INK_2, STATUS_CRITICAL, STATUS_GOOD, STATUS_WARNING
 from osm_client import OSMError
@@ -19,23 +19,51 @@ def _freshness_chart(df: pd.DataFrame) -> None:
     d["label"] = d.apply(lambda r: f"{STATUS_ICONS[r['status']]} {r['hours']:.0f} h", axis=1)
     d["_updated"] = d["last_update"].dt.tz_convert(D.ISRAEL_TZ).dt.strftime("%a %d %b, %H:%M")
     base = alt.Chart(d).encode(
-        y=alt.Y("banner:N", sort=d["banner"].tolist(), title=None,
-                axis=alt.Axis(labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8)),
-        tooltip=[alt.Tooltip("banner:N", title="Feed"), alt.Tooltip("status:N", title="Status"),
-                 alt.Tooltip("hours:Q", title="Hours since newest file", format=".1f"),
-                 alt.Tooltip("_updated:N", title="Newest file (Israel time)"),
-                 alt.Tooltip("stores:Q", title="Stores")],
+        y=alt.Y(
+            "banner:N",
+            sort=d["banner"].tolist(),
+            title=None,
+            axis=alt.Axis(
+                labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8
+            ),
+        ),
+        tooltip=[
+            alt.Tooltip("banner:N", title="Feed"),
+            alt.Tooltip("status:N", title="Status"),
+            alt.Tooltip("hours:Q", title="Hours since newest file", format=".1f"),
+            alt.Tooltip("_updated:N", title="Newest file (Israel time)"),
+            alt.Tooltip("stores:Q", title="Stores"),
+        ],
     )
     bars = base.mark_bar(size=12, cornerRadiusEnd=4).encode(
-        x=alt.X("hours:Q", title="Hours since the newest file", scale=alt.Scale(type="symlog"),
-                axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal", gridColor=GRID,
-                              domainColor=AXIS, values=[0, 1, 3, 6, 12, 24, 48, 96, 240, 720, 2000])),
-        color=alt.Color("status:N", scale=alt.Scale(domain=list(STATUS_COLORS), range=list(STATUS_COLORS.values())),
-                        legend=None),
+        x=alt.X(
+            "hours:Q",
+            title="Hours since the newest file",
+            scale=alt.Scale(type="symlog"),
+            axis=alt.Axis(
+                labelColor=INK_2,
+                titleColor=INK_2,
+                titleFontWeight="normal",
+                gridColor=GRID,
+                domainColor=AXIS,
+                values=[0, 1, 3, 6, 12, 24, 48, 96, 240, 720, 2000],
+            ),
+        ),
+        color=alt.Color(
+            "status:N",
+            scale=alt.Scale(domain=list(STATUS_COLORS), range=list(STATUS_COLORS.values())),
+            legend=None,
+        ),
     )
-    text = base.mark_text(align="left", dx=5, color=INK_2, fontSize=11).encode(x="hours:Q", text="label:N")
-    chart = (bars + text).properties(height=22 * len(d) + 50).configure(background="transparent", font=ui.FONT) \
+    text = base.mark_text(align="left", dx=5, color=INK_2, fontSize=11).encode(
+        x="hours:Q", text="label:N"
+    )
+    chart = (
+        (bars + text)
+        .properties(height=22 * len(d) + 50)
+        .configure(background="transparent", font=ui.FONT)
         .configure_view(strokeWidth=0)
+    )
     st.altair_chart(chart, theme=None, width="stretch")
 
 
@@ -57,21 +85,51 @@ def render() -> None:
     last = pd.to_datetime(raw.get("lastOverallUpdate"), utc=True, errors="coerce")
     ui.render_html(ui.chip(f"{icon} Pipeline {status}", color))
     n = feeds["status"].value_counts()
-    ui.hero(D.ago(last), "since the newest file was processed",
-            ui.markup(f"<b>{raw.get('totalChains', len(feeds))}</b> chain feeds · <b>{n.get('Fresh', 0)}</b> updated within "
+    ui.hero(
+        D.ago(last),
+        "since the newest file was processed",
+        ui.markup(
+            f"<b>{raw.get('totalChains', len(feeds))}</b> chain feeds · <b>{n.get('Fresh', 0)}</b> updated within "
             f"a day · <b>{n.get('Late', 0)}</b> late (1–3 days) · <b>{n.get('Stale', 0) + n.get('No data', 0)}</b> "
-            f"stale or empty"))
-    ui.stat_tiles([
-        ("Price rows held", ui.compact(feeds["price_rows"].sum()), "Price records stored for all feeds, incl. history."),
-        ("Shelf prices current", ui.compact(feeds["listings_now"].sum()), "Rows in each feed's latest price file."),
-        ("Promotion rows", ui.compact(feeds["promo_rows"].sum()), "Deal records held, one per deal per branch."),
-        ("Stores covered", f"{int(feeds['stores'].sum()):,}", "Stores across all feeds."),
-    ])
+            f"stale or empty"
+        ),
+    )
+    ui.stat_tiles(
+        [
+            (
+                "Price rows held",
+                ui.compact(feeds["price_rows"].sum()),
+                "Price records stored for all feeds, incl. history.",
+            ),
+            (
+                "Shelf prices current",
+                ui.compact(feeds["listings_now"].sum()),
+                "Rows in each feed's latest price file.",
+            ),
+            (
+                "Promotion rows",
+                ui.compact(feeds["promo_rows"].sum()),
+                "Deal records held, one per deal per branch.",
+            ),
+            ("Stores covered", f"{int(feeds['stores'].sum()):,}", "Stores across all feeds."),
+        ]
+    )
 
-    ui.section("Freshness by feed", "Hours since each feed's newest file (log scale). Daily files are normal; "
-               "some chains publish several times a day.")
-    ui.legend("", [(f"{STATUS_ICONS[s]} {s}{' (≤ 26 h)' if s == 'Fresh' else ' (≤ 3 days)' if s == 'Late' else ''}", c)
-                   for s, c in STATUS_COLORS.items()])
+    ui.section(
+        "Freshness by feed",
+        "Hours since each feed's newest file (log scale). Daily files are normal; "
+        "some chains publish several times a day.",
+    )
+    ui.legend(
+        "",
+        [
+            (
+                f"{STATUS_ICONS[s]} {s}{' (≤ 26 h)' if s == 'Fresh' else ' (≤ 3 days)' if s == 'Late' else ''}",
+                c,
+            )
+            for s, c in STATUS_COLORS.items()
+        ],
+    )
     _freshness_chart(feeds)
 
     try:
@@ -81,39 +139,87 @@ def render() -> None:
         ui.report_error(err, "the processing timeline")
         return
 
-    ui.section("Files processed per hour, last 48 hours", "One row per source site; brighter = more files "
-               "that hour. Dark cells: nothing processed.")
+    ui.section(
+        "Files processed per hour, last 48 hours",
+        "One row per source site; brighter = more files that hour. Dark cells: nothing processed.",
+    )
     if not files.empty:
         active = files.groupby("site")["files"].sum()
         files = files[files["site"].isin(active[active > 0].index)]
-        ui.time_heatmap(files, x="start", y="site", value="files", value_title="Files",
-                        tooltip=[alt.Tooltip("site:N", title="Source"),
-                                 alt.Tooltip("start:T", title="Hour", format="%a %d %b, %H:%M"),
-                                 alt.Tooltip("files:Q", title="Files")])
-        st.caption(f"{int(files['files'].sum()):,} files from {files['site'].nunique()} sources in 48 hours.")
+        ui.time_heatmap(
+            files,
+            x="start",
+            y="site",
+            value="files",
+            value_title="Files",
+            tooltip=[
+                alt.Tooltip("site:N", title="Source"),
+                alt.Tooltip("start:T", title="Hour", format="%a %d %b, %H:%M"),
+                alt.Tooltip("files:Q", title="Files"),
+            ],
+        )
+        st.caption(
+            f"{int(files['files'].sum()):,} files from {files['site'].nunique()} sources in 48 hours."
+        )
 
     if not rows.empty:
         per_hour = rows.groupby("start", as_index=False)[["loaded", "published"]].sum()
-        ui.section("Rows published per hour", "Price and promotion rows parsed from those files and published "
-                   "to the API.")
-        ui.column_chart(per_hour, x="start", y="published", y_title="Rows",
-                        tooltip=[alt.Tooltip("start:T", title="Hour", format="%a %d %b, %H:%M"),
-                                 alt.Tooltip("published:Q", title="Rows published", format=","),
-                                 alt.Tooltip("loaded:Q", title="Rows read", format=",")])
-        top = rows.groupby("site", as_index=False)["published"].sum().sort_values("published", ascending=False)
+        ui.section(
+            "Rows published per hour",
+            "Price and promotion rows parsed from those files and published to the API.",
+        )
+        ui.column_chart(
+            per_hour,
+            x="start",
+            y="published",
+            y_title="Rows",
+            tooltip=[
+                alt.Tooltip("start:T", title="Hour", format="%a %d %b, %H:%M"),
+                alt.Tooltip("published:Q", title="Rows published", format=","),
+                alt.Tooltip("loaded:Q", title="Rows read", format=","),
+            ],
+        )
+        top = (
+            rows.groupby("site", as_index=False)["published"]
+            .sum()
+            .sort_values("published", ascending=False)
+        )
         top = top[top["published"] > 0].head(15)
-        ui.hbar_chart(top, label="site", value="published", value_title="Rows published in 48 h", keep_order=True,
-                      fmt="~s", tooltip=[alt.Tooltip("site:N", title="Source"),
-                                         alt.Tooltip("published:Q", title="Rows", format=",")])
+        ui.hbar_chart(
+            top,
+            label="site",
+            value="published",
+            value_title="Rows published in 48 h",
+            keep_order=True,
+            fmt="~s",
+            tooltip=[
+                alt.Tooltip("site:N", title="Source"),
+                alt.Tooltip("published:Q", title="Rows", format=","),
+            ],
+        )
 
     with st.expander("All feeds", icon=":material/table:"):
         st.dataframe(
-            feeds[["banner", "status", "hours", "last_update", "stores", "listings_now", "price_rows", "promo_rows"]],
+            feeds[
+                [
+                    "banner",
+                    "status",
+                    "hours",
+                    "last_update",
+                    "stores",
+                    "listings_now",
+                    "price_rows",
+                    "promo_rows",
+                ]
+            ],
             hide_index=True,
             column_config={
-                "banner": "Feed", "status": "Status",
+                "banner": "Feed",
+                "status": "Status",
                 "hours": st.column_config.NumberColumn("Hours since", format="%.1f"),
-                "last_update": st.column_config.DatetimeColumn("Newest file", format="D MMM, HH:mm"),
+                "last_update": st.column_config.DatetimeColumn(
+                    "Newest file", format="D MMM, HH:mm"
+                ),
                 "stores": "Stores",
                 "listings_now": st.column_config.NumberColumn("Current prices", format="localized"),
                 "price_rows": st.column_config.NumberColumn("Price rows held", format="localized"),
