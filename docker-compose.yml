@@ -23,6 +23,7 @@ services:
       - flight-radar
       - katzrin
       - tel-aviv-real-estate
+      - mapping-aliyah
 
   buses:
     build: ./buses
@@ -44,6 +45,10 @@ services:
 
   tel-aviv-real-estate:
     build: ./tel_aviv_real_estate
+    restart: unless-stopped
+
+  mapping-aliyah:
+    build: ./mapping_aliyah
     restart: unless-stopped
 
   katzrin:

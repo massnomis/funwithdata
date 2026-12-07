@@ -16,7 +16,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
 | Katzrin real estate | `katzrin_real_estate/` | not served | Blocked: needs a data.gov.il dataset ID |
 | Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Blocked: no usable data source (see 6) |
-| Mapping aliyah | none | `mappingaliya.ziondata.link` answers 404 | Parked, no code in the repo |
+| Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
@@ -31,15 +31,15 @@ maps each hostname to a local port.
 | bus.ziondata.link | 8720 | `com.funwithdata.buses` | `~/funwithdata/buses/app.py` (cwd `buses/`) | `~/Library/Logs/funwithdata-buses.log` |
 | supermarkets.ziondata.link | 8730 | `com.funwithdata.supermarkets` | `~/funwithdata/supermarkets/app.py` | `~/Library/Logs/funwithdata-supermarkets.log` |
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
+| mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
 - `ziondata.link` and `www` are 301-redirected to `bus.ziondata.link` by a **Cloudflare Redirect
   Rule** (in the dashboard, not in the tunnel config).
-- `mappingaliya.ziondata.link` (planned port 8740) and `nadlan.ziondata.link` (planned port 8760)
-  have DNS but answer 404 until something is deployed.
+- `nadlan.ziondata.link` (planned port 8760) has DNS but answers 404 until something is deployed.
 - **Two checkouts on the Mac:**
-  - `~/funwithdata` on `main`: buses, supermarkets, planes.
+  - `~/funwithdata` on `main`: buses, supermarkets, planes, mapping aliyah.
   - `~/funwithdata-flights` on branch `flights-live`, which tracks `origin/main`: flight radar only.
 - `planes` and `flight_radar` share the worldwide OpenSky snapshot through
   `~/funwithdata-data/world_aircraft.json`, refreshed at most every 15 minutes (OpenSky's free limit).
@@ -130,6 +130,21 @@ Secrets, never commit or paste these:
 **Flight radar** (`flight_radar/`) and **Sky over Israel** (`planes/`)
 - Flight radar: Israel view, Israeli airlines in gold, routes, and a worldwide layer from OpenSky.
 - Planes: its own HTTP server and a static page. See `planes/README.md` for its features and limits.
+
+**Mapping Aliyah** (`mapping_aliyah/`)
+- A map of every locality coloured by founding era (Old Yishuv, the five aliyot, statehood,
+  1967 onward). Hover cards show the settlement movement, Wikidata's "founded by", population and
+  the CBS socioeconomic cluster (the "wealth" measure). Main industry is not shown: no open
+  per-locality source exists.
+- Data is prebuilt into `data/localities.geojson.gz` (0.7 MB, committed), so the app needs only
+  Streamlit, pandas, pydeck and Altair. Rebuild with `tools/build_data.py`
+  (needs shapely, pyproj and requests); see `mapping_aliyah/README.md`.
+- Sources: CBS localities 2023 and socioeconomic clusters (data.gov.il datastore API; the
+  e.data.gov.il file links return 403), CBS dictionary API for code labels, OpenStreetMap through
+  public Overpass mirrors (only `maps.mail.ru` answered reliably; `overpass-api.de` did not),
+  Wikidata's `wbgetentities` API (the SPARQL endpoint timed out).
+- 559 of 1,708 places have no founding year, mostly Arab and Palestinian towns that are
+  centuries old. 254 have a circle instead of a real outline.
 
 **Katzrin real estate** (`katzrin_real_estate/`)
 - The ID in the original script returns 404. No real-estate deal dataset exists on data.gov.il

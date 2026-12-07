@@ -30,3 +30,7 @@ katzrin.ziondata.link {
 telaviv.ziondata.link {
 	reverse_proxy tel-aviv-real-estate:8501
 }
+
+mappingaliya.ziondata.link {
+	reverse_proxy mapping-aliyah:8501
+}

@@ -10,6 +10,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
+| Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | not deployed | data.gov.il open data (needs a dataset ID) |
 | Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | not deployed | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
 
@@ -22,8 +23,8 @@ is an unused alternative.
 **Separate projects, not one app:**
 
 * **Live aircraft radar** (`flight_radar/`) is the flight-tracking app above. It is its own project.
-* **Mapping aliyah** is a different project from the aircraft radar. It is parked: its code is
-  not in this repository, so it has no folder or deployment here.
+* **Mapping Aliyah** (`mapping_aliyah/`) is a different project from the aircraft radar: a map of
+  when each place was founded.
 
 ## Repository layout
 
@@ -33,6 +34,7 @@ supermarkets/           Supermarket Explorer (Streamlit app)
 flight_radar/           live aircraft radar (Streamlit app)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
 tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
+mapping_aliyah/         founding years of every locality, on a map (Streamlit app)
 hub/                    static front page for ziondata.link
 deploy/Caddyfile        routes each subdomain to its app, with HTTPS
 docker-compose.yml      runs all of the above on one server

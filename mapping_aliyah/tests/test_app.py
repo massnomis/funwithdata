@@ -1,0 +1,80 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import mapdata  # noqa: E402
+
+
+def _collection():
+    def feature(key, founded, family="Kibbutz", region="Israel", socio=None):
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [35, 32]},
+            "properties": {
+                "key": key,
+                "founded": founded,
+                "family": family,
+                "region": region,
+                "era": "x",
+                "colour": [1, 2, 3],
+                "population": None,
+                "socio_cluster": socio,
+            },
+        }
+
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            feature("old", 1700),
+            feature("first", 1885, socio=3),
+            feature("new", 1990, family="Moshav"),
+            feature("undated", None, region="West Bank"),
+        ],
+    }
+
+
+def test_mask_filters_by_year_kind_and_area():
+    df = mapdata.frame(_collection())
+    keep = mapdata.mask(df, (1800, 1900), include_undated=False)
+    assert df[keep]["key"].tolist() == ["old", "first"]  # 1700 counts as 1800
+    keep = mapdata.mask(df, (1950, 2000), include_undated=True)
+    assert df[keep]["key"].tolist() == ["new", "undated"]
+    keep = mapdata.mask(df, (1800, 2000), True, families=["Kibbutz"], regions=["Israel"])
+    assert df[keep]["key"].tolist() == ["old", "first"]
+
+
+def test_subset_sets_fill_by_colouring():
+    collection = _collection()
+    keep = pd.Series([False, True, False, True])
+    by_era = mapdata.subset(collection, keep, "era")
+    assert [f["properties"]["fill"] for f in by_era["features"]] == [[1, 2, 3], [1, 2, 3]]
+    by_socio = mapdata.subset(collection, keep, "socio")
+    fills = [f["properties"]["fill"] for f in by_socio["features"]]
+    assert fills[0] == mapdata.socio_colour(3) and fills[1] == mapdata.socio_colour(None)
+    assert "fill" not in collection["features"][1]["properties"]  # input untouched
+
+
+@pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_built_data_is_well_formed():
+    collection = mapdata.load()
+    df = mapdata.frame(collection)
+    assert len(df) > 1000
+    assert df["key"].is_unique
+    assert df["founded"].notna().sum() > 1000
+    assert set(df["era"]) <= set(mapdata.era_counts(df)["era"])
+
+
+@pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_app_renders():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert not at.exception
+    assert at.title[0].value == "Mapping Aliyah"
+    at.segmented_control[0].set_value("socio").run()
+    assert not at.exception
