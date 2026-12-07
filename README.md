@@ -9,10 +9,15 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Stride Explorer | [`buses/`](buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | buses.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol |
-| Car TCO | [`car_tco/`](car_tco/README.md) | Five-year cost of a petrol car against an electric one (Hebrew UI) | cars.ziondata.link | Assumptions entered by the user, petrol price history |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | katzrin.ziondata.link | data.gov.il open data (needs a dataset ID) |
 
 The front page at **ziondata.link** lives in [`hub/`](hub/index.html).
+
+**Separate projects, not one app:**
+
+* **Live aircraft radar** (`flight_radar/`) is the flight-tracking app above. It is its own project.
+* **Mapping aliyah** is a different project from the aircraft radar. Its code is not in this
+  repository yet, so it has no folder or deployment here.
 
 ## Repository layout
 
@@ -20,7 +25,6 @@ The front page at **ziondata.link** lives in [`hub/`](hub/index.html).
 buses/                  Stride Explorer (Streamlit app)
 supermarkets/           Supermarket Explorer (Streamlit app)
 flight_radar/           live aircraft radar (Streamlit app)
-car_tco/                petrol vs electric TCO (Streamlit app)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
 hub/                    static front page for ziondata.link
 deploy/Caddyfile        routes each subdomain to its app, with HTTPS
@@ -33,7 +37,7 @@ ruff.toml               shared lint and format settings
 Each project runs from its own folder:
 
 ```bash
-cd car_tco                  # or buses, supermarkets, flight_radar, katzrin_real_estate
+cd buses                    # or supermarkets, flight_radar, katzrin_real_estate
 pip install -r requirements.txt
 streamlit run app.py
 ```
@@ -41,7 +45,7 @@ streamlit run app.py
 Tests (where a project has them):
 
 ```bash
-cd car_tco
+cd buses
 pip install -r requirements-dev.txt
 python -m pytest
 ```
@@ -51,7 +55,7 @@ Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 
 ## Deploy to ziondata.link
 
-One Linux server with Docker is enough for all five apps. Caddy in front gets
+One Linux server with Docker is enough for all the apps. Caddy in front gets
 HTTPS certificates automatically.
 
 1. **DNS.** At the domain's registrar, add an `A` record for each name below
@@ -64,7 +68,6 @@ HTTPS certificates automatically.
    | `buses` | server IP |
    | `supermarkets` | server IP |
    | `flights` | server IP |
-   | `cars` | server IP |
    | `katzrin` | server IP |
 
    Ports 80 and 443 must be open on the server.

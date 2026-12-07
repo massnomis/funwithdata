@@ -21,7 +21,6 @@ services:
       - buses
       - supermarkets
       - flight-radar
-      - car-tco
       - katzrin
 
   buses:
@@ -40,10 +39,6 @@ services:
 
   flight-radar:
     build: ./flight_radar
-    restart: unless-stopped
-
-  car-tco:
-    build: ./car_tco
     restart: unless-stopped
 
   katzrin:
