@@ -1,0 +1,32 @@
+# Caddy serves the hub and reverse-proxies each Streamlit app on its own subdomain.
+# Certificates are issued automatically once the DNS records point at this server.
+
+ziondata.link {
+	root * /srv/hub
+	file_server
+	encode zstd gzip
+}
+
+www.ziondata.link {
+	redir https://ziondata.link{uri} permanent
+}
+
+buses.ziondata.link {
+	reverse_proxy buses:8501
+}
+
+supermarkets.ziondata.link {
+	reverse_proxy supermarkets:8501
+}
+
+flights.ziondata.link {
+	reverse_proxy flight-radar:8501
+}
+
+cars.ziondata.link {
+	reverse_proxy car-tco:8501
+}
+
+katzrin.ziondata.link {
+	reverse_proxy katzrin:8501
+}

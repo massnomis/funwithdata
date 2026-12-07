@@ -1,31 +1,29 @@
-# Python bytecode
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Virtual environments
+.pytest_cache/
+.ruff_cache/
 .venv/
 venv/
 env/
-
-# Disk cache (DISK_CACHE_DIR = "data"): date-stamped GTFS/SIRI fetches
-/data/*/
-
-# Distribution / packaging
+*.egg-info/
 build/
 dist/
-*.egg-info/
 
-# Environment / secrets
+# Secrets and local settings (never commit these; see .env.example)
 .env
 .env.*
+!.env.example
+.streamlit/secrets.toml
+supermarkets/.streamlit/secrets.toml
 
-# Editor / OS cruft
+# Runtime caches that the apps build on first start
+/buses/data/
+/supermarkets/cache/
+/katzrin_real_estate/*.csv
+
+# Editor / OS
 .DS_Store
 *.swp
 .idea/
 .vscode/
-
-# Supermarket Explorer: API token and on-disk API cache
-supermarkets/.streamlit/secrets.toml
-supermarkets/cache/

@@ -1,0 +1,59 @@
+# Runs every project and the front door (Caddy) on one server.
+#   cp .env.example .env   # then fill in the secrets
+#   docker compose up -d --build
+
+name: funwithdata
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./hub:/srv/hub:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - buses
+      - supermarkets
+      - flight-radar
+      - car-tco
+      - katzrin
+
+  buses:
+    build: ./buses
+    restart: unless-stopped
+    volumes:
+      - buses_data:/app/data
+
+  supermarkets:
+    build: ./supermarkets
+    restart: unless-stopped
+    environment:
+      OSM_API_TOKEN: ${OSM_API_TOKEN:?set OSM_API_TOKEN in .env}
+    volumes:
+      - supermarkets_cache:/app/cache
+
+  flight-radar:
+    build: ./flight_radar
+    restart: unless-stopped
+
+  car-tco:
+    build: ./car_tco
+    restart: unless-stopped
+
+  katzrin:
+    build: ./katzrin_real_estate
+    restart: unless-stopped
+    environment:
+      DATA_GOV_RESOURCE_ID: ${DATA_GOV_RESOURCE_ID:-}
+
+volumes:
+  buses_data:
+  supermarkets_cache:
+  caddy_data:
+  caddy_config:

@@ -1,96 +1,115 @@
-# Stride Explorer: Israel's buses, live
+# funwithdata
 
-A Streamlit app that shows where Israel's buses are right now, looks up any
-line, and maps the busiest corridors in the planned timetable. Data comes from
-the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
-[Hasadna (The Public Knowledge Workshop)](https://www.hasadna.org.il/).
+Small data projects, one folder each, all served from **ziondata.link**. Each
+project is a self-contained Streamlit app with its own requirements, tests and
+Dockerfile. They share only the lint settings in `ruff.toml`.
 
-## Pages
+| Project | Folder | What it does | Live at | Data source |
+|---|---|---|---|---|
+| Stride Explorer | [`buses/`](buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | buses.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
+| Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
+| Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol |
+| Car TCO | [`car_tco/`](car_tco/README.md) | Five-year cost of a petrol car against an electric one (Hebrew UI) | cars.ziondata.link | Assumptions entered by the user, petrol price history |
+| Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | katzrin.ziondata.link | data.gov.il open data (needs a dataset ID) |
 
-| Page | What it shows |
-|---|---|
-| **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. |
-| **Lines** | Type a line number (or open `/lines?line=480`). When several lines share the number, each is listed with its kind (city, regional or intercity bus, light rail, train, cable car...), where it runs and, with your location on, how far it is from you, nearest first, on a list and a clickable map. Then see the route and stops on a map, the vehicles on it right now, your nearest stop and when the next one is due there, today's departures by hour and the full stop list. |
-| **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
+The front page at **ziondata.link** lives in [`hub/`](hub/index.html).
 
-Routes are drawn along the streets they actually use, and stop and city names
-are in English, both from the Ministry of Transport's official GTFS feed (see
-below).
+## Repository layout
 
-## Run it
+```
+buses/                  Stride Explorer (Streamlit app)
+supermarkets/           Supermarket Explorer (Streamlit app)
+flight_radar/           live aircraft radar (Streamlit app)
+car_tco/                petrol vs electric TCO (Streamlit app)
+katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
+hub/                    static front page for ziondata.link
+deploy/Caddyfile        routes each subdomain to its app, with HTTPS
+docker-compose.yml      runs all of the above on one server
+ruff.toml               shared lint and format settings
+```
+
+## Run one project locally
+
+Each project runs from its own folder:
 
 ```bash
+cd car_tco                  # or buses, supermarkets, flight_radar, katzrin_real_estate
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Set `STRIDE_ADMIN=1` to also list two developer pages: the on-disk cache and a
-raw API explorer.
+Tests (where a project has them):
 
-On first start the app builds `data/gtfs/` (street shapes and English names,
-about 25 seconds, see below); until then routes are drawn stop to stop and
-names are in Hebrew. To build it by hand: `python gtfs_feed.py`.
-
-## Street shapes and English names
-
-The Stride API has no route shapes and no English names, so `gtfs_feed.py`
-reads them from the Ministry's GTFS zip
-(`https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip`). It
-fetches only `shapes.txt`, `trips.txt` and `translations.txt` out of the
-157 MB zip with HTTP range requests (about 65 MB), picks each route's most
-common shape, simplifies it to within 4 m, and saves compact numpy arrays
-(about 20 MB) plus a Hebrew → English name table. GTFS `route_id` is the same
-number as Stride's `line_ref`, which joins the two. The background thread
-checks the feed's version every three hours and rebuilds in a separate
-process when it changes, so the web server never holds the large CSVs.
-Trains have no shapes in the feed and are drawn station to station.
-
-## How it stays fast
-
-* All API calls go through cached functions in `ui_components.py`, shared by
-  every visitor: live positions are fetched at most once per 25 seconds per
-  area, timetables once an hour.
-* A background thread keeps today's route list in `data/<date>/routes.json`,
-  so no visitor waits for the daily download.
-* Live queries carry an explicit time window, which keeps them fast and drops
-  the feed's few pings stamped years in the future.
-* Each bus is counted once (its latest ping), not once per GPS report.
-* The corridors page asks only for the stops inside the area, in parallel
-  batches, instead of downloading the country's timetable.
-* Timetable queries for stops also filter on the stop's date, which lets the
-  API use its index (about 0.2 s instead of 10 s for the stops near you).
-* Street shapes and names are local files, so drawing a route or measuring
-  how far a line is from you needs no API call at all.
-
-## Code layout
-
-```
-app.py             page setup and navigation
-config.py          endpoints, cache times, places, operator names, colours
-api_client.py      pooled, retrying HTTP client for the Stride API
-gtfs_feed.py       street shapes + English names from the official GTFS feed
-data_processor.py  pure pandas transforms (no Streamlit)
-ui_components.py   cached data access + shared widgets (maps, charts, tiles)
-modes/             one module per page
+```bash
+cd car_tco
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-`buspp.py`, `main_.py`, `supermarket.py` and `live.html` are earlier
-stand-alone experiments and aren't part of the app.
+Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
+`supermarkets/.streamlit/secrets.toml` (not committed).
 
-## Your location
+## Deploy to ziondata.link
 
-*Use my location* asks the browser for its position (the page must be served
-over https). The position is kept only in the visitor's session on the server
-while the page is open, rounded to about 100 m for lookups, and is used to ask
-the Stride API for the buses and stops around it. It isn't written anywhere.
-On a phone the button keeps following you, but only re-runs the page after you
-have moved about 150 m, so it doesn't redraw constantly.
+One Linux server with Docker is enough for all five apps. Caddy in front gets
+HTTPS certificates automatically.
 
-## Caveats
+1. **DNS.** At the domain's registrar, add an `A` record for each name below
+   pointing at the server's public IP address:
 
-* Buses report about once a minute, so the map runs a minute or two behind.
-* Early in the day the API knows today's trips before it fills in their start
-  times, so departures are read from the timetable at each line's first stop.
-* In the line chooser, distances from you are to the line's street route.
-  Lines without a shape (trains) are estimated from where they start and end
-  ("about").
+   | Name | Points to |
+   |---|---|
+   | `ziondata.link` | server IP |
+   | `www` | server IP (redirects to the apex) |
+   | `buses` | server IP |
+   | `supermarkets` | server IP |
+   | `flights` | server IP |
+   | `cars` | server IP |
+   | `katzrin` | server IP |
+
+   Ports 80 and 443 must be open on the server.
+
+2. **Secrets.** On the server, in the repository folder:
+
+   ```bash
+   cp .env.example .env
+   # fill in OSM_API_TOKEN (and DATA_GOV_RESOURCE_ID once known)
+   ```
+
+3. **Start.**
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   docker compose logs -f caddy
+   ```
+
+4. **Update.** After pulling new commits on `main`:
+
+   ```bash
+   git pull
+   docker compose up -d --build
+   ```
+
+Caddy only issues certificates for names whose DNS already points at the server,
+so give the DNS records a few minutes before the first start.
+
+## Conventions
+
+* One folder per project. Nothing in a project imports from another project.
+* Each project pins its runtime needs in its own `requirements.txt`, and keeps
+  tests in `tests/`.
+* Format and lint with `ruff` from the repository root:
+
+  ```bash
+  pip install ruff
+  ruff format . && ruff check .
+  ```
+
+* Changes go to `main`.
+
+## History
+
+This repository started as Stride Explorer alone. Its earlier stand-alone
+experiments (`buspp.py`, `main_.py`, `supermarket.py`, `live.html`) were removed
+in the restructure. They remain in git history, at commit `60ff885`.
