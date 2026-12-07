@@ -260,15 +260,8 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType]) -> None:
     ]
     df = pd.DataFrame(data)
 
-    def color_severity(val: str) -> str:
-        if val == "CRITICAL":
-            return "background-color: #ff4444"
-        if val == "WARNING":
-            return "background-color: #ffaa44"
-        return ""
-
     st.dataframe(
-        df.style.map(color_severity, subset=["Severity"]),
-        width="stretch",
+        df,
+        use_container_width=True,
         hide_index=True,
     )
