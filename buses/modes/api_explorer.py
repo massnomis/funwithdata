@@ -3,16 +3,15 @@ Raw API Explorer — pick an endpoint, edit JSON params, run, inspect the respon
 
 A no-frills debug tool (admin only: listed when the server runs with STRIDE_ADMIN=1).
 """
+
 from __future__ import annotations
 
 import json
 
 import pandas as pd
 import streamlit as st
-
 from api_client import StrideAPIError, StrideValidationError
 from ui_components import get_client, page_intro, report_api_error
-
 
 _ENDPOINTS = (
     "gtfs_agencies/list",
@@ -26,7 +25,10 @@ _ENDPOINTS = (
 
 
 def render() -> None:
-    page_intro("API explorer", "Send raw requests to the Stride API. Output is shown as JSON and as a table.")
+    page_intro(
+        "API explorer",
+        "Send raw requests to the Stride API. Output is shown as JSON and as a table.",
+    )
 
     col_ep, col_params = st.columns([1, 2])
     endpoint = col_ep.selectbox("Endpoint", _ENDPOINTS, key="ax_endpoint")
@@ -36,7 +38,7 @@ def render() -> None:
         value=default_params,
         key="ax_params",
         height=120,
-        help="Object of query parameters, e.g. `{\"date_from\": \"2026-01-13\", \"limit\": 10}`",
+        help='Object of query parameters, e.g. `{"date_from": "2026-01-13", "limit": 10}`',
     )
 
     if not st.button("▶️ Run query", type="primary"):

@@ -5,6 +5,7 @@ Shared building blocks.
   function here, so all visitors share one upstream request per cache window.
 * Reusable widgets: page header, stat tiles, map, legend, bar chart, footer.
 """
+
 from __future__ import annotations
 
 import json
@@ -16,17 +17,16 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable
 
 import altair as alt
+import gtfs_feed
+import gtfs_timetable
 import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
-import gtfs_feed
-import gtfs_timetable
 from api_client import StrideAPIError, StrideClient, StrideValidationError
 from config import (
     AXIS,
@@ -53,9 +53,9 @@ from data_processor import (
     RouteGeometry,
     attach_route_info,
     build_route_geometry,
+    build_routes_table,
     busiest_stops,
     corridor_segments,
-    build_routes_table,
     distance_km,
     haversine_bbox,
     place_lookup,
@@ -72,6 +72,7 @@ FONT_STACK = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 #  Time helpers
 # ===========================================================================
 
+
 def israel_now() -> pd.Timestamp:
     return pd.Timestamp.now(tz=ISRAEL_TIMEZONE)
 
@@ -83,6 +84,7 @@ def israel_today() -> str:
 # ===========================================================================
 #  API client
 # ===========================================================================
+
 
 @st.cache_resource(show_spinner=False)
 def get_client() -> StrideClient:
@@ -124,7 +126,7 @@ def _write_json_atomic(path: str, data: list[dict]) -> None:
 
 
 def _read_json(path: str) -> list[dict]:
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -132,7 +134,8 @@ def _cached_days(name: str) -> list[str]:
     if not os.path.isdir(DISK_CACHE_DIR):
         return []
     return sorted(
-        d for d in os.listdir(DISK_CACHE_DIR)
+        d
+        for d in os.listdir(DISK_CACHE_DIR)
         if _DAY_DIR.fullmatch(d) and os.path.exists(_day_file(d, name))
     )
 
@@ -182,15 +185,22 @@ def _refresh_gtfs(check_feed: bool) -> None:
     when `check_feed` (a HEAD request, every few hours). The build reads
     ~1 GB of CSV, so it runs in its own process and the web server's memory
     stays small. Pages pick the new copies up by version."""
-    missing = [d for d in gtfs_timetable.wanted_days() if not gtfs_timetable.is_built(d, _DAYS_ROOT)]
+    missing = [
+        d for d in gtfs_timetable.wanted_days() if not gtfs_timetable.is_built(d, _DAYS_ROOT)
+    ]
     if not missing:
         if not check_feed:
             return
         current = gtfs_feed.read_meta(os.path.join(_APP_DIR, gtfs_feed.OUT_DIR)).get("version")
         if current and current == gtfs_feed.remote_version():
             return
-    subprocess.run([sys.executable, "gtfs_feed.py"], cwd=_APP_DIR, timeout=30 * 60,
-                   check=True, capture_output=True)
+    subprocess.run(
+        [sys.executable, "gtfs_feed.py"],
+        cwd=_APP_DIR,
+        timeout=30 * 60,
+        check=True,
+        capture_output=True,
+    )
 
 
 def street_shapes() -> gtfs_feed.StreetShapes | None:
@@ -221,6 +231,7 @@ def start_reference_warmer() -> threading.Thread:
     daily download: right after midnight they get yesterday's list (line
     numbers barely change) until today's lands a few minutes later.
     """
+
     def loop() -> None:
         client = StrideClient()
         last_feed_check = 0.0
@@ -287,8 +298,13 @@ def get_place_lookup(day: str) -> tuple[dict, dict]:
     return place_lookup(get_stops(day))
 
 
-def nearby_stops(lat: float, lon: float, day: str,
-                 radius_m: int = NEARBY_STOPS_RADIUS_M, limit: int = NEARBY_STOPS_MAX) -> pd.DataFrame:
+def nearby_stops(
+    lat: float,
+    lon: float,
+    day: str,
+    radius_m: int = NEARBY_STOPS_RADIUS_M,
+    limit: int = NEARBY_STOPS_MAX,
+) -> pd.DataFrame:
     """The stops closest to a point (today's stop ids), nearest first."""
     stops = get_stops(day)
     if stops.empty:
@@ -312,6 +328,7 @@ def invalidate_reference_caches() -> None:
 # ===========================================================================
 #  Live positions
 # ===========================================================================
+
 
 def _siri_window(lookback_min: int) -> dict:
     now = israel_now()
@@ -345,7 +362,9 @@ def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, 
 
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
-def fetch_live_pings_near(lat: float, lon: float, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
+def fetch_live_pings_near(
+    lat: float, lon: float, lookback_min: int
+) -> tuple[pd.DataFrame, pd.Timestamp]:
     """Every GPS ping around a point. Round lat/lon (≈100 m) so neighbours share the cache."""
     return _fetch_live(haversine_bbox(lat, lon, NEAR_ME_RADIUS_KM), lookback_min)
 
@@ -356,7 +375,11 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
     client = get_client()
 
     def one(line_ref: int) -> list[dict]:
-        params = {**_siri_window(lookback_min), "siri_routes__line_ref": int(line_ref), "limit": 2000}
+        params = {
+            **_siri_window(lookback_min),
+            "siri_routes__line_ref": int(line_ref),
+            "limit": 2000,
+        }
         data = client.get("siri_vehicle_locations/list", params)
         return data if isinstance(data, list) else []
 
@@ -369,16 +392,29 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
 #  Schedules: route shapes, departures, stop visits
 # ===========================================================================
 
-def _route_shape(client: StrideClient, gtfs_route_id: int, names: dict | None = None) -> RouteGeometry | None:
-    rides = client.get("gtfs_rides/list", {
-        "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc", "limit": 1,
-    })
+
+def _route_shape(
+    client: StrideClient, gtfs_route_id: int, names: dict | None = None
+) -> RouteGeometry | None:
+    rides = client.get(
+        "gtfs_rides/list",
+        {
+            "gtfs_route_id": int(gtfs_route_id),
+            "order_by": "start_time asc",
+            "limit": 1,
+        },
+    )
     if not rides:
         return None
     ride_id = int(rides[0]["id"])
-    ride_stops = client.get("gtfs_ride_stops/list", {
-        "gtfs_ride_ids": ride_id, "order_by": "stop_sequence asc", "limit": 1000,
-    })
+    ride_stops = client.get(
+        "gtfs_ride_stops/list",
+        {
+            "gtfs_ride_ids": ride_id,
+            "order_by": "stop_sequence asc",
+            "limit": 1000,
+        },
+    )
     return build_route_geometry(ride_id, ride_stops or [], names)
 
 
@@ -403,12 +439,13 @@ def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeomet
     if not gtfs_route_ids:
         return {}
     with ThreadPoolExecutor(max_workers=min(8, len(gtfs_route_ids))) as pool:
-        return dict(zip(gtfs_route_ids, pool.map(one, gtfs_route_ids)))
+        return dict(zip(gtfs_route_ids, pool.map(one, gtfs_route_ids), strict=False))
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
-def fetch_departures(gtfs_route_id: int, first_stop_id: int | None = None,
-                     day: str | None = None) -> pd.Series:
+def fetch_departures(
+    gtfs_route_id: int, first_stop_id: int | None = None, day: str | None = None
+) -> pd.Series:
     """Scheduled departure times (Israel time) of a route variant's trips.
 
     Read from the timetable at the first stop when it is known: early in the
@@ -417,44 +454,65 @@ def fetch_departures(gtfs_route_id: int, first_stop_id: int | None = None,
     times = pd.Series(dtype="datetime64[ns, UTC]")
     if first_stop_id is not None and day:
         start = pd.Timestamp(f"{day} 00:00", tz=ISRAEL_TIMEZONE)
-        rows = client.list_all("gtfs_ride_stops/list", {
-            "gtfs_stop_ids": int(first_stop_id),
-            "gtfs_ride__gtfs_route_id": int(gtfs_route_id),
-            "arrival_time_from": start.isoformat(),
-            "arrival_time_to": (start + pd.Timedelta(hours=30)).isoformat(),
-            "gtfs_stop__date_from": day,
-            "gtfs_stop__date_to": day,
-        })
-        times = pd.to_datetime(pd.Series([r.get("departure_time") or r.get("arrival_time") for r in rows],
-                                         dtype=object), errors="coerce", utc=True)
+        rows = client.list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": int(first_stop_id),
+                "gtfs_ride__gtfs_route_id": int(gtfs_route_id),
+                "arrival_time_from": start.isoformat(),
+                "arrival_time_to": (start + pd.Timedelta(hours=30)).isoformat(),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
+        times = pd.to_datetime(
+            pd.Series(
+                [r.get("departure_time") or r.get("arrival_time") for r in rows], dtype=object
+            ),
+            errors="coerce",
+            utc=True,
+        )
     if times.dropna().empty:
-        rides = client.list_all("gtfs_rides/list", {
-            "gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc",
-        })
-        times = pd.to_datetime(pd.Series([r.get("start_time") for r in rides], dtype=object),
-                               errors="coerce", utc=True)
+        rides = client.list_all(
+            "gtfs_rides/list",
+            {
+                "gtfs_route_id": int(gtfs_route_id),
+                "order_by": "start_time asc",
+            },
+        )
+        times = pd.to_datetime(
+            pd.Series([r.get("start_time") for r in rides], dtype=object), errors="coerce", utc=True
+        )
     return times.dropna().dt.tz_convert(ISRAEL_TIMEZONE).sort_values().reset_index(drop=True)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def fetch_nearby_arrivals(stop_ids: tuple[int, ...], day: str, from_minute: pd.Timestamp,
-                          window_min: int = NEARBY_WINDOW_MIN) -> list[dict]:
+def fetch_nearby_arrivals(
+    stop_ids: tuple[int, ...],
+    day: str,
+    from_minute: pd.Timestamp,
+    window_min: int = NEARBY_WINDOW_MIN,
+) -> list[dict]:
     """Scheduled arrivals at these stops from `from_minute` for `window_min` minutes."""
     if not stop_ids:
         return []
     # The stop-date filter turns a ~10 s query into a ~0.2 s one.
-    return get_client().list_all("gtfs_ride_stops/list", {
-        "gtfs_stop_ids": ",".join(map(str, stop_ids)),
-        "arrival_time_from": from_minute.isoformat(),
-        "arrival_time_to": (from_minute + pd.Timedelta(minutes=window_min)).isoformat(),
-        "gtfs_stop__date_from": day,
-        "gtfs_stop__date_to": day,
-    })
+    return get_client().list_all(
+        "gtfs_ride_stops/list",
+        {
+            "gtfs_stop_ids": ",".join(map(str, stop_ids)),
+            "arrival_time_from": from_minute.isoformat(),
+            "arrival_time_to": (from_minute + pd.Timedelta(minutes=window_min)).isoformat(),
+            "gtfs_stop__date_from": day,
+            "gtfs_stop__date_to": day,
+        },
+    )
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
-def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
-                      radius_km: float = 3.0) -> pd.DataFrame:
+def fetch_stop_visits(
+    place_name: str, day: str, hour_from: int, hour_to: int, radius_km: float = 3.0
+) -> pd.DataFrame:
     """Every scheduled bus arrival at stops in the area during the window."""
     place = PLACES[place_name]
     bbox = haversine_bbox(place.lat, place.lon, min(radius_km, place.radius_km or radius_km))
@@ -470,26 +528,33 @@ def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
     client = get_client()
 
     def batch(ids: list[int]) -> list[dict]:
-        return client.list_all("gtfs_ride_stops/list", {
-            "gtfs_stop_ids": ",".join(map(str, ids)),
-            "arrival_time_from": start.isoformat(),
-            "arrival_time_to": end.isoformat(),
-            "gtfs_stop__date_from": day,
-            "gtfs_stop__date_to": day,
-        })
+        return client.list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": ",".join(map(str, ids)),
+                "arrival_time_from": start.isoformat(),
+                "arrival_time_to": end.isoformat(),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
 
-    chunks = [stop_ids[i:i + 50] for i in range(0, len(stop_ids), 50)]
+    chunks = [stop_ids[i : i + 50] for i in range(0, len(stop_ids), 50)]
     with ThreadPoolExecutor(max_workers=6) as pool:
         rows = [row for chunk in pool.map(batch, chunks) for row in chunk]
 
     df = pd.DataFrame(rows)
     if df.empty:
         return df
-    df = df.rename(columns={
-        "gtfs_stop__lat": "lat", "gtfs_stop__lon": "lon",
-        "gtfs_stop__name": "name", "gtfs_stop__city": "city",
-        "gtfs_route__route_short_name": "line",
-    })
+    df = df.rename(
+        columns={
+            "gtfs_stop__lat": "lat",
+            "gtfs_stop__lon": "lon",
+            "gtfs_stop__name": "name",
+            "gtfs_stop__city": "city",
+            "gtfs_route__route_short_name": "line",
+        }
+    )
     df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
     df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
     names = english_names()
@@ -511,7 +576,9 @@ def day_timetable(day: str) -> tuple[gtfs_timetable.DayTimetable, pd.DataFrame] 
     meta = gtfs_timetable.read_day_meta(day, _DAYS_ROOT)
     if not meta:
         return None
-    return _load_day_timetable(day, meta.get("built_at", ""), gtfs_feed.read_meta().get("version", ""))
+    return _load_day_timetable(
+        day, meta.get("built_at", ""), gtfs_feed.read_meta().get("version", "")
+    )
 
 
 @st.cache_resource(show_spinner=False, max_entries=3)
@@ -527,8 +594,9 @@ def _load_day_timetable(day: str, built_at: str, names_version: str):
     return table, stops
 
 
-def corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
-                  max_paths: int) -> dict | None:
+def corridor_view(
+    place_name: str, day: str, hour_from: int, hour_to: int, max_paths: int
+) -> dict | None:
     """Trips, busiest stops, cities and stop-to-stop stretches for an area and
     time window (None until the day's timetable is built). Stretches come
     busiest first; the first `max_paths` carry their street path for the map."""
@@ -539,8 +607,9 @@ def corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=48, show_spinner=False)
-def _corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
-                   max_paths: int, built_at: str) -> dict | None:
+def _corridor_view(
+    place_name: str, day: str, hour_from: int, hour_to: int, max_paths: int, built_at: str
+) -> dict | None:
     loaded = day_timetable(day)
     if loaded is None:
         return None
@@ -548,26 +617,43 @@ def _corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
     place = PLACES[place_name]
     area = None
     if not place.is_country:
-        box = haversine_bbox(place.lat, place.lon, min(CORRIDOR_RADIUS_KM, place.radius_km or CORRIDOR_RADIUS_KM))
+        box = haversine_bbox(
+            place.lat, place.lon, min(CORRIDOR_RADIUS_KM, place.radius_km or CORRIDOR_RADIUS_KM)
+        )
         area = box.contains(stops["lat"], stops["lon"]).to_numpy()
     w = table.window(hour_from, hour_to, area)
     hours = max(hour_to - hour_from, 1)
 
     visited = stops.iloc[w.stops["stop"].to_numpy()]
     by_stop = (
-        pd.DataFrame({"name": visited["name_en"].to_numpy(), "city": visited["city_en"].to_numpy(),
-                      "lat": visited["lat"].to_numpy(), "lon": visited["lon"].to_numpy(),
-                      "trips": w.stops["visits"].to_numpy()})
+        pd.DataFrame(
+            {
+                "name": visited["name_en"].to_numpy(),
+                "city": visited["city_en"].to_numpy(),
+                "lat": visited["lat"].to_numpy(),
+                "lon": visited["lon"].to_numpy(),
+                "trips": w.stops["visits"].to_numpy(),
+            }
+        )
         .groupby(["name", "city"], as_index=False)
-        .agg(trips=("trips", "sum"), lat=("lat", "mean"), lon=("lon", "mean"), platforms=("lat", "size"))
+        .agg(
+            trips=("trips", "sum"),
+            lat=("lat", "mean"),
+            lon=("lon", "mean"),
+            platforms=("lat", "size"),
+        )
         .sort_values("trips", ascending=False, ignore_index=True)
     )
     by_stop["per_hour"] = (by_stop["trips"] / hours).round(1)
 
     names = english_names()
     cities = w.cities.assign(city=w.cities["city"].map(lambda x: translate(x, names)))
-    cities = (cities[cities["city"] != ""].groupby("city", as_index=False)["trips"].sum()
-              .sort_values("trips", ascending=False, ignore_index=True))
+    cities = (
+        cities[cities["city"] != ""]
+        .groupby("city", as_index=False)["trips"]
+        .sum()
+        .sort_values("trips", ascending=False, ignore_index=True)
+    )
     cities["per_hour"] = (cities["trips"] / hours).round(1)
 
     pairs = w.pairs.sort_values("trips", ascending=False, ignore_index=True)
@@ -575,18 +661,29 @@ def _corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
     b = np.asarray(table.pair_b)[pairs["pair"].to_numpy()]
     city_a = stops["city_en"].to_numpy()[a]
     city_b = stops["city_en"].to_numpy()[b]
-    segments = pd.DataFrame({
-        "from_name": stops["name_en"].to_numpy()[a],
-        "to_name": stops["name_en"].to_numpy()[b],
-        "city": np.where((city_a == city_b) | (city_b == ""), city_a,
-                         np.where(city_a == "", city_b, city_a + " / " + city_b)),
-        "trips": pairs["trips"].to_numpy(),
-    })
+    segments = pd.DataFrame(
+        {
+            "from_name": stops["name_en"].to_numpy()[a],
+            "to_name": stops["name_en"].to_numpy()[b],
+            "city": np.where(
+                (city_a == city_b) | (city_b == ""),
+                city_a,
+                np.where(city_a == "", city_b, city_a + " / " + city_b),
+            ),
+            "trips": pairs["trips"].to_numpy(),
+        }
+    )
     segments["per_hour"] = (segments["trips"] / hours).round(1)
-    segments["path"] = [table.pair_path(int(p)) for p in pairs["pair"].to_numpy()[:max_paths]] + \
-        [None] * max(0, len(pairs) - max_paths)
-    return {"trips": w.trips, "lines": w.lines, "stops": by_stop, "cities": cities,
-            "segments": segments}
+    segments["path"] = [table.pair_path(int(p)) for p in pairs["pair"].to_numpy()[:max_paths]] + [
+        None
+    ] * max(0, len(pairs) - max_paths)
+    return {
+        "trips": w.trips,
+        "lines": w.lines,
+        "stops": by_stop,
+        "cities": cities,
+        "segments": segments,
+    }
 
 
 def corridor_view_from_api(place_name: str, day: str, hour_from: int, hour_to: int) -> dict | None:
@@ -598,9 +695,13 @@ def corridor_view_from_api(place_name: str, day: str, hour_from: int, hour_to: i
     hours = hour_to - hour_from
     segments = corridor_segments(visits, hours, street_shapes())
     segments["city"] = ""
-    return {"trips": int(visits["gtfs_ride_id"].nunique()),
-            "lines": int(visits["line"].nunique()) if "line" in visits else 0,
-            "stops": busiest_stops(visits, hours), "cities": None, "segments": segments}
+    return {
+        "trips": int(visits["gtfs_ride_id"].nunique()),
+        "lines": int(visits["line"].nunique()) if "line" in visits else 0,
+        "stops": busiest_stops(visits, hours),
+        "cities": None,
+        "segments": segments,
+    }
 
 
 # ===========================================================================
@@ -656,7 +757,7 @@ def inject_css() -> None:
 
 
 def _esc(text: object) -> str:
-    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def page_intro(title: str, subtitle: str) -> None:
@@ -686,7 +787,7 @@ def hero(number: str, label: str, sub: str) -> None:
 def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
     """Row of bordered stat tiles: (label, value, help)."""
     cols = st.columns(len(tiles))
-    for col, (label, value, help_text) in zip(cols, tiles):
+    for col, (label, value, help_text) in zip(cols, tiles, strict=False):
         col.metric(label, value, help=help_text, border=True)
 
 
@@ -694,7 +795,9 @@ def legend(title: str, items: list[tuple[str, str, str]]) -> None:
     """items: (label, hex colour, 'dot' | 'line' | 'ring')."""
     parts = [f"<span class='title'>{_esc(title)}</span>"] if title else []
     for label, color, kind in items:
-        parts.append(f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>")
+        parts.append(
+            f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>"
+        )
     st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
 
 
@@ -724,7 +827,9 @@ def map_deck(
     deck = pdk.Deck(
         map_provider="carto",
         map_style=pdk.map_styles.CARTO_DARK,
-        initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0),
+        initial_view_state=pdk.ViewState(
+            latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0
+        ),
         layers=[layer for layer in layers if layer is not None],
         tooltip=tooltip or False,
     )
@@ -739,13 +844,23 @@ def map_deck(
 def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
     """Build a deck.gl tooltip from (label, {field}) pairs."""
     body = "".join(
-        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>" for label, value in rows
+        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>"
+        for label, value in rows
     )
-    head = f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>" if title else ""
+    head = (
+        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>"
+        if title
+        else ""
+    )
     return {
         "html": f"<div style='font-family:{FONT_STACK};font-size:13px;line-height:1.5'>{head}{body}</div>",
-        "style": {"backgroundColor": SURFACE, "color": INK, "border": f"1px solid {GRID}",
-                  "borderRadius": "8px", "padding": "8px 10px"},
+        "style": {
+            "backgroundColor": SURFACE,
+            "color": INK,
+            "border": f"1px solid {GRID}",
+            "borderRadius": "8px",
+            "padding": "8px 10px",
+        },
     }
 
 
@@ -769,13 +884,33 @@ def hbar_chart(
         alt.Chart(df)
         .mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
         .encode(
-            y=alt.Y(f"{label}:N", sort=df[label].tolist() if keep_order else "-x", title=None,
-                    axis=alt.Axis(labelColor=INK, labelLimit=240, ticks=False, domain=False,
-                                  labelPadding=8, labelFontSize=12)),
-            x=alt.X(f"{value}:Q", title=value_title,
-                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
-                                  gridColor=GRID, domainColor=AXIS, tickColor=AXIS,
-                                  tickMinStep=1, format="~s")),
+            y=alt.Y(
+                f"{label}:N",
+                sort=df[label].tolist() if keep_order else "-x",
+                title=None,
+                axis=alt.Axis(
+                    labelColor=INK,
+                    labelLimit=240,
+                    ticks=False,
+                    domain=False,
+                    labelPadding=8,
+                    labelFontSize=12,
+                ),
+            ),
+            x=alt.X(
+                f"{value}:Q",
+                title=value_title,
+                axis=alt.Axis(
+                    labelColor=INK_2,
+                    titleColor=INK_2,
+                    titleFontWeight="normal",
+                    gridColor=GRID,
+                    domainColor=AXIS,
+                    tickColor=AXIS,
+                    tickMinStep=1,
+                    format="~s",
+                ),
+            ),
             tooltip=tooltip,
         )
         .properties(height=height)
@@ -800,12 +935,32 @@ def column_chart(
         alt.Chart(df)
         .mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
         .encode(
-            x=alt.X(f"{x}:O", title=x_title,
-                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
-                                  labelAngle=0, domainColor=AXIS, tickColor=AXIS)),
-            y=alt.Y(f"{y}:Q", title=y_title,
-                    axis=alt.Axis(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal",
-                                  gridColor=GRID, domain=False, ticks=False, tickMinStep=1, format="d")),
+            x=alt.X(
+                f"{x}:O",
+                title=x_title,
+                axis=alt.Axis(
+                    labelColor=INK_2,
+                    titleColor=INK_2,
+                    titleFontWeight="normal",
+                    labelAngle=0,
+                    domainColor=AXIS,
+                    tickColor=AXIS,
+                ),
+            ),
+            y=alt.Y(
+                f"{y}:Q",
+                title=y_title,
+                axis=alt.Axis(
+                    labelColor=INK_2,
+                    titleColor=INK_2,
+                    titleFontWeight="normal",
+                    gridColor=GRID,
+                    domain=False,
+                    ticks=False,
+                    tickMinStep=1,
+                    format="d",
+                ),
+            ),
             tooltip=tooltip,
         )
         .properties(height=height)
@@ -828,24 +983,6 @@ def footer() -> None:
         "</div>",
         unsafe_allow_html=True,
     )
-
-
-# ---------------------------------------------------------------------------
-# Backwards-compatible helper used by the scratch _maptest.py
-# ---------------------------------------------------------------------------
-
-def build_user_pin_layer(lat: float, lon: float, radius: int) -> pdk.Layer:
-    return pdk.Layer(
-        "ScatterplotLayer",
-        data=[{"lat": lat, "lon": lon}],
-        get_position="[lon, lat]",
-        get_radius=radius,
-        get_fill_color=[235, 98, 99, 200],
-    )
-
-
-def render_deck(layers, *, center_lat, center_lon, zoom=13, pitch=0, tooltip=None) -> None:
-    map_deck(layers, lat=center_lat, lon=center_lon, zoom=zoom, tooltip=tooltip)
 
 
 # ===========================================================================
@@ -976,7 +1113,9 @@ export default function (component) {
 }
 """
 
-_geolocation = st.components.v2.component("stride_geolocation", html=_GEO_HTML, css=_GEO_CSS, js=_GEO_JS)
+_geolocation = st.components.v2.component(
+    "stride_geolocation", html=_GEO_HTML, css=_GEO_CSS, js=_GEO_JS
+)
 
 
 def my_location() -> dict | None:
@@ -1005,8 +1144,12 @@ def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None
         if loc and not had and on_first_fix is not None:
             on_first_fix()
 
-    _geolocation(key=key, data={"active": current is not None, "last": current},
-                 on_location_change=changed, width="stretch")
+    _geolocation(
+        key=key,
+        data={"active": current is not None, "last": current},
+        on_location_change=changed,
+        width="stretch",
+    )
     return my_location()
 
 
@@ -1019,17 +1162,45 @@ def you_are_here_layers(loc: dict | None) -> list[pdk.Layer]:
     """Accuracy circle + a ringed dot, distinct from the solid bus dots."""
     if not loc:
         return []
-    point = [{"position": [float(loc["lon"]), float(loc["lat"])],
-              "accuracy": float(min(max(loc.get("accuracy") or 30, 10), 3000))}]
+    point = [
+        {
+            "position": [float(loc["lon"]), float(loc["lat"])],
+            "accuracy": float(min(max(loc.get("accuracy") or 30, 10), 3000)),
+        }
+    ]
     return [
-        pdk.Layer("ScatterplotLayer", id="me_accuracy", data=point, get_position="position",
-                  get_radius="accuracy", get_fill_color=hex_to_rgb(INK, 22), stroked=True,
-                  get_line_color=hex_to_rgb(INK, 90), line_width_min_pixels=1),
-        pdk.Layer("ScatterplotLayer", id="me", data=point, get_position="position",
-                  get_radius=1, radius_min_pixels=8, radius_max_pixels=8,
-                  get_fill_color=hex_to_rgb(SURFACE), stroked=True,
-                  get_line_color=hex_to_rgb(INK), line_width_min_pixels=3),
-        pdk.Layer("ScatterplotLayer", id="me_core", data=point, get_position="position",
-                  get_radius=1, radius_min_pixels=3, radius_max_pixels=3,
-                  get_fill_color=hex_to_rgb(INK)),
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="me_accuracy",
+            data=point,
+            get_position="position",
+            get_radius="accuracy",
+            get_fill_color=hex_to_rgb(INK, 22),
+            stroked=True,
+            get_line_color=hex_to_rgb(INK, 90),
+            line_width_min_pixels=1,
+        ),
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="me",
+            data=point,
+            get_position="position",
+            get_radius=1,
+            radius_min_pixels=8,
+            radius_max_pixels=8,
+            get_fill_color=hex_to_rgb(SURFACE),
+            stroked=True,
+            get_line_color=hex_to_rgb(INK),
+            line_width_min_pixels=3,
+        ),
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="me_core",
+            data=point,
+            get_position="position",
+            get_radius=1,
+            radius_min_pixels=3,
+            radius_max_pixels=3,
+            get_fill_color=hex_to_rgb(INK),
+        ),
     ]

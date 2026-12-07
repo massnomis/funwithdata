@@ -22,6 +22,7 @@ Run `python gtfs_feed.py` to build (it skips the work when nothing is
 stale). The app runs it in a subprocess, so the large CSVs never sit in the
 web server's memory. Nothing here imports Streamlit.
 """
+
 from __future__ import annotations
 
 import io
@@ -38,7 +39,6 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import requests
-
 from config import DISK_CACHE_DIR
 
 GTFS_URL = "https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip"
@@ -50,6 +50,7 @@ _BLOCK = 8 << 20
 # ---------------------------------------------------------------------------
 # Reading single files out of the remote zip
 # ---------------------------------------------------------------------------
+
 
 class _RemoteFile(io.RawIOBase):
     """A seekable, read-only view of a remote file, fetched in 8 MB ranges."""
@@ -83,16 +84,18 @@ class _RemoteFile(io.RawIOBase):
             end = min(self.size, start + _BLOCK) - 1
             for attempt in range(4):
                 try:
-                    r = self.session.get(self.url, headers={"Range": f"bytes={start}-{end}"}, timeout=180)
+                    r = self.session.get(
+                        self.url, headers={"Range": f"bytes={start}-{end}"}, timeout=180
+                    )
                     r.raise_for_status()
                     if len(r.content) != end - start + 1:
-                        raise IOError("short range read")
+                        raise OSError("short range read")
                     self._cache[i] = r.content
                     break
-                except (requests.RequestException, IOError):
+                except (OSError, requests.RequestException):
                     if attempt == 3:
                         raise
-                    time.sleep(2 ** attempt)
+                    time.sleep(2**attempt)
         return self._cache[i]
 
     def read(self, n: int = -1) -> bytes:
@@ -102,7 +105,7 @@ class _RemoteFile(io.RawIOBase):
         while n > 0 and self.pos < self.size:
             block = self._block(self.pos // _BLOCK)
             offset = self.pos % _BLOCK
-            chunk = block[offset:offset + n]
+            chunk = block[offset : offset + n]
             out += chunk
             self.pos += len(chunk)
             n -= len(chunk)
@@ -110,7 +113,7 @@ class _RemoteFile(io.RawIOBase):
 
     def readinto(self, buffer) -> int:
         data = self.read(len(buffer))
-        buffer[:len(data)] = data
+        buffer[: len(data)] = data
         return len(data)
 
 
@@ -133,6 +136,7 @@ def _extract(names: list[str], dest: str, session: requests.Session) -> None:
 # Building the compact store
 # ---------------------------------------------------------------------------
 
+
 def _simplify_mask(x: np.ndarray, y: np.ndarray, tolerance: float) -> np.ndarray:
     """Douglas–Peucker on projected metres; True for points to keep."""
     n = len(x)
@@ -144,7 +148,7 @@ def _simplify_mask(x: np.ndarray, y: np.ndarray, tolerance: float) -> np.ndarray
         if b <= a + 1:
             continue
         dx, dy = x[b] - x[a], y[b] - y[a]
-        px, py = x[a + 1:b] - x[a], y[a + 1:b] - y[a]
+        px, py = x[a + 1 : b] - x[a], y[a + 1 : b] - y[a]
         length = math.hypot(dx, dy)
         if length == 0:
             dist = np.hypot(px, py)
@@ -160,18 +164,34 @@ def _simplify_mask(x: np.ndarray, y: np.ndarray, tolerance: float) -> np.ndarray
 
 
 def _build_shapes(trips_csv: str, shapes_csv: str):
-    trips = pd.read_csv(trips_csv, usecols=["route_id", "shape_id"], encoding="utf-8-sig",
-                        dtype={"route_id": "int64", "shape_id": "float64"}).dropna()
+    trips = pd.read_csv(
+        trips_csv,
+        usecols=["route_id", "shape_id"],
+        encoding="utf-8-sig",
+        dtype={"route_id": "int64", "shape_id": "float64"},
+    ).dropna()
     trips["shape_id"] = trips["shape_id"].astype("int64")
     # A route's most common shape stands for the route.
-    rep = (trips.groupby(["route_id", "shape_id"]).size().rename("n").reset_index()
-           .sort_values(["route_id", "n"], ascending=[True, False])
-           .drop_duplicates("route_id"))
+    rep = (
+        trips.groupby(["route_id", "shape_id"])
+        .size()
+        .rename("n")
+        .reset_index()
+        .sort_values(["route_id", "n"], ascending=[True, False])
+        .drop_duplicates("route_id")
+    )
     wanted = np.sort(rep["shape_id"].unique())
 
-    pts = pd.read_csv(shapes_csv, encoding="utf-8-sig",
-                      dtype={"shape_id": "int64", "shape_pt_lat": "float64",
-                             "shape_pt_lon": "float64", "shape_pt_sequence": "int64"})
+    pts = pd.read_csv(
+        shapes_csv,
+        encoding="utf-8-sig",
+        dtype={
+            "shape_id": "int64",
+            "shape_pt_lat": "float64",
+            "shape_pt_lon": "float64",
+            "shape_pt_sequence": "int64",
+        },
+    )
     pts = pts[pts["shape_id"].isin(wanted)].sort_values(["shape_id", "shape_pt_sequence"])
     sid = pts["shape_id"].to_numpy()
     lat = pts["shape_pt_lat"].to_numpy()
@@ -181,7 +201,7 @@ def _build_shapes(trips_csv: str, shapes_csv: str):
     starts = np.flatnonzero(np.r_[True, sid[1:] != sid[:-1]])
     ends = np.r_[starts[1:], len(sid)]
     shape_ids, offsets, coords, dists = [], [0], [], []
-    for s, e in zip(starts, ends):
+    for s, e in zip(starts, ends, strict=False):
         if e - s < 2:
             continue
         la, lo = lat[s:e], lon[s:e]
@@ -212,7 +232,11 @@ def _build_names(translations_csv: str) -> dict[str, str]:
     t = pd.read_csv(translations_csv, dtype=str, encoding="utf-8-sig", keep_default_na=False)
     en = t[(t["lang"].str.upper() == "EN") & (t["translation"].str.strip() != "")]
     en = en.drop_duplicates("trans_id")
-    return {k.strip(): v.strip() for k, v in zip(en["trans_id"], en["translation"]) if k.strip()}
+    return {
+        k.strip(): v.strip()
+        for k, v in zip(en["trans_id"], en["translation"], strict=False)
+        if k.strip()
+    }
 
 
 def build(force: bool = False, out_dir: str = OUT_DIR) -> bool:
@@ -260,15 +284,18 @@ def _build_shape_store(raw: str, version: str, out_dir: str) -> None:
         with open(os.path.join(work, "names_en.json"), "w", encoding="utf-8") as f:
             json.dump(names, f, ensure_ascii=False)
         with open(os.path.join(work, "meta.json"), "w", encoding="utf-8") as f:
-            json.dump({
-                "version": version,
-                "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                "routes": int(len(arrays["route_ids"])),
-                "shapes": int(len(arrays["shape_offsets"]) - 1),
-                "points": int(len(arrays["coords"])),
-                "names": len(names),
-                "build_s": round(time.time() - t1, 1),
-            }, f)
+            json.dump(
+                {
+                    "version": version,
+                    "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                    "routes": int(len(arrays["route_ids"])),
+                    "shapes": int(len(arrays["shape_offsets"]) - 1),
+                    "points": int(len(arrays["coords"])),
+                    "names": len(names),
+                    "build_s": round(time.time() - t1, 1),
+                },
+                f,
+            )
 
         # Swap the new copy in.
         old = None
@@ -284,8 +311,15 @@ def _build_shape_store(raw: str, version: str, out_dir: str) -> None:
             shutil.rmtree(work, ignore_errors=True)
 
 
-_FILES = ("route_ids.npy", "route_shape.npy", "shape_offsets.npy", "coords.npy", "dist.npy",
-          "names_en.json", "meta.json")
+_FILES = (
+    "route_ids.npy",
+    "route_shape.npy",
+    "shape_offsets.npy",
+    "coords.npy",
+    "dist.npy",
+    "names_en.json",
+    "meta.json",
+)
 
 
 def _complete(out_dir: str) -> bool:
@@ -304,6 +338,7 @@ def read_meta(out_dir: str = OUT_DIR) -> dict:
 # Using the store
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class StreetShapes:
     """Street geometry per line_ref, from the official GTFS shapes."""
@@ -316,13 +351,21 @@ class StreetShapes:
     version: str
 
     @classmethod
-    def load(cls, out_dir: str = OUT_DIR) -> "StreetShapes | None":
+    def load(cls, out_dir: str = OUT_DIR) -> StreetShapes | None:
         if not _complete(out_dir):
             return None
-        arr = {n: np.load(os.path.join(out_dir, f"{n}.npy"), mmap_mode="r")
-               for n in ("route_ids", "route_shape", "shape_offsets", "coords", "dist")}
-        return cls(arr["route_ids"], arr["route_shape"], arr["shape_offsets"], arr["coords"],
-                   arr["dist"], read_meta(out_dir).get("version", ""))
+        arr = {
+            n: np.load(os.path.join(out_dir, f"{n}.npy"), mmap_mode="r")
+            for n in ("route_ids", "route_shape", "shape_offsets", "coords", "dist")
+        }
+        return cls(
+            arr["route_ids"],
+            arr["route_shape"],
+            arr["shape_offsets"],
+            arr["coords"],
+            arr["dist"],
+            read_meta(out_dir).get("version", ""),
+        )
 
     def _span(self, line_ref: object) -> tuple[int, int] | None:
         try:
@@ -340,7 +383,9 @@ class StreetShapes:
 
     def points(self, line_ref: object) -> np.ndarray | None:
         span = self._span(line_ref)
-        return None if span is None else np.asarray(self.coords[span[0]:span[1]], dtype=np.float64)
+        return (
+            None if span is None else np.asarray(self.coords[span[0] : span[1]], dtype=np.float64)
+        )
 
     def path(self, line_ref: object) -> list[list[float]] | None:
         """[[lon, lat], ...] following the streets, or None if unknown."""
@@ -353,8 +398,8 @@ class StreetShapes:
         if span is None or not (np.isfinite(from_m) and np.isfinite(to_m)):
             return None
         lo, hi = sorted((float(from_m), float(to_m)))
-        pts = np.asarray(self.coords[span[0]:span[1]], dtype=np.float64)
-        d = np.asarray(self.dist[span[0]:span[1]], dtype=np.float64)
+        pts = np.asarray(self.coords[span[0] : span[1]], dtype=np.float64)
+        d = np.asarray(self.dist[span[0] : span[1]], dtype=np.float64)
         if hi - lo < 1 or lo > d[-1] + 50:
             return None
         hi = min(hi, float(d[-1]))
@@ -367,7 +412,9 @@ class StreetShapes:
         return np.round(out, 6).tolist()
 
     @staticmethod
-    def _project(pts: np.ndarray, d: np.ndarray, lat: float, lon: float) -> tuple[np.ndarray, np.ndarray]:
+    def _project(
+        pts: np.ndarray, d: np.ndarray, lat: float, lon: float
+    ) -> tuple[np.ndarray, np.ndarray]:
         """For each piece of the line: (metres from the point, metres along the route)."""
         kx = 111_320.0 * math.cos(math.radians(lat))
         x, y = (pts[:, 0] - lon) * kx, (pts[:, 1] - lat) * 110_574.0
@@ -385,13 +432,18 @@ class StreetShapes:
         span = self._span(line_ref)
         if span is None or span[1] - span[0] < 2:
             return float("nan")
-        pts = np.asarray(self.coords[span[0]:span[1]], dtype=np.float64)
-        d = np.asarray(self.dist[span[0]:span[1]], dtype=np.float64)
+        pts = np.asarray(self.coords[span[0] : span[1]], dtype=np.float64)
+        d = np.asarray(self.dist[span[0] : span[1]], dtype=np.float64)
         off, _ = self._project(pts, d, lat, lon)
         return float(off.min()) / 1000
 
-    def between(self, line_ref: object, a: tuple[float, float], b: tuple[float, float],
-                max_off_m: float = 60.0) -> list[list[float]] | None:
+    def between(
+        self,
+        line_ref: object,
+        a: tuple[float, float],
+        b: tuple[float, float],
+        max_off_m: float = 60.0,
+    ) -> list[list[float]] | None:
         """The street path from point a to point b ((lat, lon) each) along a route.
 
         None when either point is not on the route, or the cut looks wrong
@@ -399,8 +451,8 @@ class StreetShapes:
         span = self._span(line_ref)
         if span is None or span[1] - span[0] < 2:
             return None
-        pts = np.asarray(self.coords[span[0]:span[1]], dtype=np.float64)
-        d = np.asarray(self.dist[span[0]:span[1]], dtype=np.float64)
+        pts = np.asarray(self.coords[span[0] : span[1]], dtype=np.float64)
+        d = np.asarray(self.dist[span[0] : span[1]], dtype=np.float64)
         off_a, along_a = self._project(pts, d, *a)
         i = int(off_a.argmin())
         if off_a[i] > max_off_m:
@@ -414,8 +466,9 @@ class StreetShapes:
         if off_b[j] > max_off_m:
             return None
         m_b = float(along_b[j])
-        straight = math.hypot((b[1] - a[1]) * 111_320.0 * math.cos(math.radians(a[0])),
-                              (b[0] - a[0]) * 110_574.0)
+        straight = math.hypot(
+            (b[1] - a[1]) * 111_320.0 * math.cos(math.radians(a[0])), (b[0] - a[0]) * 110_574.0
+        )
         if m_b - m_a > 3 * straight + 400:
             return None
         return self.segment(line_ref, m_a, m_b)

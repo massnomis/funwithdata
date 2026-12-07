@@ -9,13 +9,13 @@ The data section is a fragment, so auto-refresh re-runs only the map and the
 numbers, not the whole page. The map's starting view never changes between
 refreshes, so a visitor's pan and zoom survive each update.
 """
+
 from __future__ import annotations
 
 import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from api_client import StrideAPIError
 from config import (
     COUNTRY_LOOKBACK_MIN,
@@ -32,10 +32,10 @@ from config import (
     NEARBY_STOPS_RADIUS_M,
     NEARBY_WINDOW_MIN,
     PLACES,
-    Place,
+    SERIES_1,
     SPEED_BANDS,
     SURFACE,
-    SERIES_1,
+    Place,
     hex_to_rgb,
 )
 from data_processor import (
@@ -43,13 +43,14 @@ from data_processor import (
     format_distance,
     humanize_age,
     iso,
-    nearby_departures_board,
     latest_per_vehicle,
+    nearby_departures_board,
     speed_band_index,
     speed_band_labels,
 )
 from ui_components import (
     FONT_STACK,
+    english_names,
     fetch_live_pings,
     fetch_live_pings_near,
     fetch_nearby_arrivals,
@@ -65,9 +66,8 @@ from ui_components import (
     nearby_stops,
     page_intro,
     report_api_error,
-    section,
-    english_names,
     rounded,
+    section,
     stat_tiles,
     street_shapes,
     tooltip_html,
@@ -95,14 +95,20 @@ def render() -> None:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
     areas = [NEAR_ME, *PLACES]
     place_name = c_area.selectbox(
-        "Area", areas, index=areas.index(DEFAULT_PLACE),
-        key="area", bind="query-params",
+        "Area",
+        areas,
+        index=areas.index(DEFAULT_PLACE),
+        key="area",
+        bind="query-params",
     )
     if place_name == NEAR_ME:
         if here is None:
-            st.info("Tap **Use my location** to see the buses around you and the next buses at "
-                    "the stops near you. Your location is only used to look up what's around you "
-                    "while this page is open; it isn't saved.", icon=":material/near_me:")
+            st.info(
+                "Tap **Use my location** to see the buses around you and the next buses at "
+                "the stops near you. Your location is only used to look up what's around you "
+                "while this page is open; it isn't saved.",
+                icon=":material/near_me:",
+            )
             return
         lat, lon = rounded(here)
         place = Place(NEAR_ME, lat, lon, zoom=NEAR_ME_ZOOM, radius_km=NEAR_ME_RADIUS_KM)
@@ -110,19 +116,34 @@ def render() -> None:
         place = PLACES[place_name]
     if place.is_country:
         c_window.segmented_control(
-            "Show the last", [COUNTRY_LOOKBACK_MIN], default=COUNTRY_LOOKBACK_MIN,
-            format_func=lambda m: f"{m} min", disabled=True, key="mins_country",
+            "Show the last",
+            [COUNTRY_LOOKBACK_MIN],
+            default=COUNTRY_LOOKBACK_MIN,
+            format_func=lambda m: f"{m} min",
+            disabled=True,
+            key="mins_country",
             help="The whole-country view always shows the last 5 minutes.",
         )
         lookback = COUNTRY_LOOKBACK_MIN
     else:
-        lookback = c_window.segmented_control(
-            "Show the last", LOOKBACK_CHOICES_MIN, default=DEFAULT_LOOKBACK_MIN,
-            format_func=lambda m: f"{m} min", required=True, key="mins",
-            help="Buses seen in this window. Longer windows draw longer trails.",
-        ) or DEFAULT_LOOKBACK_MIN
-    auto = c_auto.toggle("Auto-refresh", value=True, key="auto",
-                         help=f"Updates every {LIVE_REFRESH_EVERY.rstrip('s')} seconds.")
+        lookback = (
+            c_window.segmented_control(
+                "Show the last",
+                LOOKBACK_CHOICES_MIN,
+                default=DEFAULT_LOOKBACK_MIN,
+                format_func=lambda m: f"{m} min",
+                required=True,
+                key="mins",
+                help="Buses seen in this window. Longer windows draw longer trails.",
+            )
+            or DEFAULT_LOOKBACK_MIN
+        )
+    auto = c_auto.toggle(
+        "Auto-refresh",
+        value=True,
+        key="auto",
+        help=f"Updates every {LIVE_REFRESH_EVERY.rstrip('s')} seconds.",
+    )
 
     if auto:
         _live_auto(place, lookback)
@@ -149,6 +170,7 @@ def _live_manual(place: Place, lookback: int) -> None:
 
 # ---------------------------------------------------------------------------
 
+
 def _live_body(place: Place, lookback: int) -> None:
     near_me = place.name == NEAR_ME
     here = my_location()
@@ -163,8 +185,11 @@ def _live_body(place: Place, lookback: int) -> None:
 
     buses = latest_per_vehicle(pings)
     if buses.empty:
-        st.info("No buses have reported in this area in the last few minutes. "
-                "Late at night and on Shabbat most lines don't run.", icon="🌙")
+        st.info(
+            "No buses have reported in this area in the last few minutes. "
+            "Late at night and on Shabbat most lines don't run.",
+            icon="🌙",
+        )
         if near_me:
             _nearby_board(place, here, pings)
         return
@@ -189,15 +214,27 @@ def _live_body(place: Place, lookback: int) -> None:
     )
     moving = buses["velocity"] >= SPEED_BANDS[0].upper_kmh
     typical = buses.loc[moving, "velocity"].median()
-    stat_tiles([
-        ("Lines running", f"{buses['line_key'].nunique():,}", "Distinct lines with at least one bus reporting."),
-        ("Moving right now", f"{moving.mean():.0%}",
-         f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; the rest are at stops, "
-         "lights or terminals."),
-        ("Typical speed", f"{typical:.0f} km/h" if pd.notna(typical) else "–",
-         "Median speed of the buses that are moving."),
-        ("Operators", f"{buses['operator'].nunique():,}", "Bus companies with buses in view."),
-    ])
+    stat_tiles(
+        [
+            (
+                "Lines running",
+                f"{buses['line_key'].nunique():,}",
+                "Distinct lines with at least one bus reporting.",
+            ),
+            (
+                "Moving right now",
+                f"{moving.mean():.0%}",
+                f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; the rest are at stops, "
+                "lights or terminals.",
+            ),
+            (
+                "Typical speed",
+                f"{typical:.0f} km/h" if pd.notna(typical) else "–",
+                "Median speed of the buses that are moving.",
+            ),
+            ("Operators", f"{buses['operator'].nunique():,}", "Bus companies with buses in view."),
+        ]
+    )
 
     # ---- Follow a line ------------------------------------------------------
     options, labels = _line_options(buses)
@@ -207,7 +244,10 @@ def _live_body(place: Place, lookback: int) -> None:
 
     c_pick, c_link = st.columns([2.2, 3.2], vertical_alignment="bottom")
     followed = c_pick.selectbox(
-        "Follow a line", options, format_func=lambda k: labels[k], key=LINE_KEY,
+        "Follow a line",
+        options,
+        format_func=lambda k: labels[k],
+        key=LINE_KEY,
         help="Highlights that line's buses and draws its route. You can also click a bus on the map.",
     )
     highlight = followed != ALL_LINES
@@ -216,30 +256,53 @@ def _live_body(place: Place, lookback: int) -> None:
         c_link.markdown(
             f"[Timetable and every stop for line {sample['line']} →](/lines?line={sample['line']})"
         )
-        c_pick.button("Show all lines", on_click=_clear_follow, type="tertiary",
-                      icon=":material/close:")
+        c_pick.button(
+            "Show all lines", on_click=_clear_follow, type="tertiary", icon=":material/close:"
+        )
 
     # ---- Map ----------------------------------------------------------------
     you = [("You", INK, "ring")] if here else []
     if highlight:
         line = buses.loc[buses["line_key"] == followed, "line"].iloc[0]
-        legend("", [(f"Line {line}", HIGHLIGHT, "dot"), ("Route", HIGHLIGHT, "line"),
-                    ("Other buses", MUTED, "dot"), *you])
+        legend(
+            "",
+            [
+                (f"Line {line}", HIGHLIGHT, "dot"),
+                ("Route", HIGHLIGHT, "line"),
+                ("Other buses", MUTED, "dot"),
+                *you,
+            ],
+        )
     else:
-        legend("Speed", [(lbl, band.color, "dot") for lbl, band in zip(speed_band_labels(), SPEED_BANDS)]
-               + you)
+        legend(
+            "Speed",
+            [
+                (lbl, band.color, "dot")
+                for lbl, band in zip(speed_band_labels(), SPEED_BANDS, strict=False)
+            ]
+            + you,
+        )
 
-    layers = _map_layers(pings, buses, followed if highlight else None, place.is_country,
-                         lookback, now_utc)
+    layers = _map_layers(
+        pings, buses, followed if highlight else None, place.is_country, lookback, now_utc
+    )
     layers += you_are_here_layers(here)
     map_deck(
-        layers, lat=place.lat, lon=place.lon, zoom=place.zoom,
+        layers,
+        lat=place.lat,
+        lon=place.lon,
+        zoom=place.zoom,
         tooltip=tooltip_html(
-            [("To", "<bdi>{to_label}</bdi>"), ("Speed", "{speed_txt}"),
-             ("Reported", "{age}"), ("Bus", "{vehicle}")],
+            [
+                ("To", "<bdi>{to_label}</bdi>"),
+                ("Speed", "{speed_txt}"),
+                ("Reported", "{age}"),
+                ("Bus", "{vehicle}"),
+            ],
             title="Line {line} · {operator}",
         ),
-        key=MAP_KEY, on_select="rerun",
+        key=MAP_KEY,
+        on_select="rerun",
     )
 
     if near_me:
@@ -251,8 +314,12 @@ def _live_body(place: Place, lookback: int) -> None:
         section("Busiest lines right now", "Buses currently on the road, per line.")
         top_lines = (
             buses.groupby("line_key")
-            .agg(line=("line", "first"), operator=("operator", "first"), buses=("vehicle", "count"),
-                 to=("to_label", "first"))
+            .agg(
+                line=("line", "first"),
+                operator=("operator", "first"),
+                buses=("vehicle", "count"),
+                to=("to_label", "first"),
+            )
             .reset_index()
             .sort_values(["buses", "line"], ascending=[False, True])
             .head(10)
@@ -264,8 +331,13 @@ def _live_body(place: Place, lookback: int) -> None:
         top_lines.loc[dup, "label"] += " · to " + top_lines.loc[dup, "to"].astype(str)
         dup = top_lines["label"].duplicated(keep=False)
         top_lines.loc[dup, "label"] += " (" + top_lines.loc[dup, "line_key"].astype(str) + ")"
-        hbar_chart(top_lines, label="label", value="buses", value_title="Buses on the road",
-                   tooltip=[alt.Tooltip("label:N", title="Line"), alt.Tooltip("buses:Q", title="Buses")])
+        hbar_chart(
+            top_lines,
+            label="label",
+            value="buses",
+            value_title="Buses on the road",
+            tooltip=[alt.Tooltip("label:N", title="Line"), alt.Tooltip("buses:Q", title="Buses")],
+        )
     with c_ops:
         section("Buses by operator", "Who is running the buses in view.")
         ops = buses["operator"].value_counts()
@@ -274,21 +346,34 @@ def _live_body(place: Place, lookback: int) -> None:
         ops_df = pd.DataFrame({"operator": top.index, "buses": top.values})
         if other:
             ops_df.loc[len(ops_df)] = [f"Other ({len(ops) - 7} operators)", int(other)]
-        hbar_chart(ops_df, label="operator", value="buses", value_title="Buses on the road", keep_order=True,
-                   tooltip=[alt.Tooltip("operator:N", title="Operator"), alt.Tooltip("buses:Q", title="Buses")])
+        hbar_chart(
+            ops_df,
+            label="operator",
+            value="buses",
+            value_title="Buses on the road",
+            keep_order=True,
+            tooltip=[
+                alt.Tooltip("operator:N", title="Operator"),
+                alt.Tooltip("buses:Q", title="Buses"),
+            ],
+        )
 
     with st.expander(f"All {len(buses):,} buses as a table"):
         table = buses.sort_values(["line_num", "line", "operator"])[
             ["line", "operator", "to_label", "velocity", "age", "vehicle"]
         ]
         st.dataframe(
-            table, hide_index=True, width="stretch", height=380,
+            table,
+            hide_index=True,
+            width="stretch",
+            height=380,
             column_config={
                 "line": st.column_config.TextColumn("Line", width="small"),
                 "operator": st.column_config.TextColumn("Operator"),
                 "to_label": st.column_config.TextColumn("Heading to", width="large"),
-                "velocity": st.column_config.ProgressColumn("Speed (km/h)", format="%d",
-                                                            min_value=0, max_value=100),
+                "velocity": st.column_config.ProgressColumn(
+                    "Speed (km/h)", format="%d", min_value=0, max_value=100
+                ),
                 "age": st.column_config.TextColumn("Last report"),
                 "vehicle": st.column_config.TextColumn("Bus number"),
             },
@@ -298,6 +383,7 @@ def _live_body(place: Place, lookback: int) -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _line_keys(df: pd.DataFrame) -> pd.Series:
     """Stable id for a line (both directions): its 'makat' number, else the line_ref."""
@@ -323,8 +409,13 @@ def _decorate(buses: pd.DataFrame, now_utc: pd.Timestamp) -> pd.DataFrame:
 def _line_options(buses: pd.DataFrame) -> tuple[list[str], dict[str, str]]:
     per_line = (
         buses.groupby("line_key")
-        .agg(line=("line", "first"), operator=("operator", "first"),
-             to=("to_label", "first"), n=("vehicle", "count"), num=("line_num", "first"))
+        .agg(
+            line=("line", "first"),
+            operator=("operator", "first"),
+            to=("to_label", "first"),
+            n=("vehicle", "count"),
+            num=("line_num", "first"),
+        )
         .reset_index()
         .sort_values(["num", "line", "operator"])
     )
@@ -389,72 +480,80 @@ def _map_layers(
         trails = build_trails(trail_pings, start)
         trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(SERIES_1, 150)
         if trails:
-            layers.append(pdk.Layer(
-                "TripsLayer",
-                id="trails",
-                data=trails,
-                get_path="path",
-                get_timestamps="timestamps",
-                get_color=trail_rgb,
-                width_min_pixels=2,
-                cap_rounded=True,
-                joint_rounded=True,
-                fade_trail=True,
-                trail_length=lookback * 60,
-                current_time=int((now_utc - start).total_seconds()),
-            ))
+            layers.append(
+                pdk.Layer(
+                    "TripsLayer",
+                    id="trails",
+                    data=trails,
+                    get_path="path",
+                    get_timestamps="timestamps",
+                    get_color=trail_rgb,
+                    width_min_pixels=2,
+                    cap_rounded=True,
+                    joint_rounded=True,
+                    fade_trail=True,
+                    trail_length=lookback * 60,
+                    current_time=int((now_utc - start).total_seconds()),
+                )
+            )
 
-    layers.append(pdk.Layer(
-        "ScatterplotLayer",
-        id="buses",
-        data=records,
-        get_position="[lon, lat]",
-        get_fill_color="color",
-        get_radius=90,
-        radius_min_pixels=2.2 if is_country else 3.5,
-        radius_max_pixels=8,
-        stroked=True,
-        get_line_color=hex_to_rgb(SURFACE),
-        line_width_min_pixels=1 if is_country else 2,
-        pickable=True,
-        auto_highlight=True,
-        highlight_color=[255, 255, 255, 90],
-    ))
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="buses",
+            data=records,
+            get_position="[lon, lat]",
+            get_fill_color="color",
+            get_radius=90,
+            radius_min_pixels=2.2 if is_country else 3.5,
+            radius_max_pixels=8,
+            stroked=True,
+            get_line_color=hex_to_rgb(SURFACE),
+            line_width_min_pixels=1 if is_country else 2,
+            pickable=True,
+            auto_highlight=True,
+            highlight_color=[255, 255, 255, 90],
+        )
+    )
 
     if followed:
         # The route goes over the other (grey) buses so it reads as one line,
         # and the followed line's buses go on top again.
         layers += _route_layers(buses.loc[is_hl, ["gtfs_route_id", "line_ref"]])
-        layers.append(pdk.Layer(
-            "ScatterplotLayer",
-            id="buses_followed",
-            data=[r for r in records if r["line_key"] == followed],
-            get_position="[lon, lat]",
-            get_fill_color="color",
-            get_radius=90,
-            radius_min_pixels=3.5,
-            radius_max_pixels=8,
-            stroked=True,
-            get_line_color=hex_to_rgb(SURFACE),
-            line_width_min_pixels=2,
-            pickable=False,
-        ))
-        layers.append(pdk.Layer(
-            "TextLayer",
-            id="labels",
-            data=[r for r in records if r["line_key"] == followed],
-            get_position="[lon, lat]",
-            get_text="line",
-            get_size=12,
-            get_color=hex_to_rgb(INK),
-            get_pixel_offset=[0, -16],
-            background=True,
-            get_background_color=hex_to_rgb(SURFACE, 235),
-            background_padding=[5, 2, 5, 2],
-            font_family=f'"{FONT_STACK}"',
-            font_weight=600,
-            character_set='"auto"',
-        ))
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                id="buses_followed",
+                data=[r for r in records if r["line_key"] == followed],
+                get_position="[lon, lat]",
+                get_fill_color="color",
+                get_radius=90,
+                radius_min_pixels=3.5,
+                radius_max_pixels=8,
+                stroked=True,
+                get_line_color=hex_to_rgb(SURFACE),
+                line_width_min_pixels=2,
+                pickable=False,
+            )
+        )
+        layers.append(
+            pdk.Layer(
+                "TextLayer",
+                id="labels",
+                data=[r for r in records if r["line_key"] == followed],
+                get_position="[lon, lat]",
+                get_text="line",
+                get_size=12,
+                get_color=hex_to_rgb(INK),
+                get_pixel_offset=[0, -16],
+                background=True,
+                get_background_color=hex_to_rgb(SURFACE, 235),
+                background_padding=[5, 2, 5, 2],
+                font_family=f'"{FONT_STACK}"',
+                font_weight=600,
+                character_set='"auto"',
+            )
+        )
     return layers
 
 
@@ -463,7 +562,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
     pairs = routes.dropna(subset=["gtfs_route_id"]).drop_duplicates("gtfs_route_id").head(4)
     shapes = street_shapes()
     paths, stops = [], []
-    for rid, line_ref in zip(pairs["gtfs_route_id"], pairs["line_ref"]):
+    for rid, line_ref in zip(pairs["gtfs_route_id"], pairs["line_ref"], strict=False):
         try:
             shape = fetch_route_shape(int(rid))
         except StrideAPIError:
@@ -478,13 +577,29 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
     if not paths:
         return []
     return [
-        pdk.Layer("PathLayer", id="route", data=paths, get_path="path",
-                  get_color=hex_to_rgb(HIGHLIGHT, 210), width_min_pixels=3,
-                  cap_rounded=True, joint_rounded=True),
-        pdk.Layer("ScatterplotLayer", id="route_stops", data=stops, get_position="coordinates",
-                  get_fill_color=hex_to_rgb(SURFACE), get_line_color=hex_to_rgb(HIGHLIGHT),
-                  stroked=True, get_radius=25, radius_min_pixels=2.5, radius_max_pixels=5,
-                  line_width_min_pixels=1.5),
+        pdk.Layer(
+            "PathLayer",
+            id="route",
+            data=paths,
+            get_path="path",
+            get_color=hex_to_rgb(HIGHLIGHT, 210),
+            width_min_pixels=3,
+            cap_rounded=True,
+            joint_rounded=True,
+        ),
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="route_stops",
+            data=stops,
+            get_position="coordinates",
+            get_fill_color=hex_to_rgb(SURFACE),
+            get_line_color=hex_to_rgb(HIGHLIGHT),
+            stroked=True,
+            get_radius=25,
+            radius_min_pixels=2.5,
+            radius_max_pixels=5,
+            line_width_min_pixels=1.5,
+        ),
     ]
 
 
@@ -492,11 +607,14 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
 # Next buses at the stops near you
 # ---------------------------------------------------------------------------
 
+
 def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
-    section("Next buses near you",
-            f"Every line stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
-            f"{NEARBY_WINDOW_MIN} minutes, at its closest stop. Due times are from the timetable; "
-            "“Live” shows how far the bus still is from the stop when we can see it.")
+    section(
+        "Next buses near you",
+        f"Every line stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
+        f"{NEARBY_WINDOW_MIN} minutes, at its closest stop. Due times are from the timetable; "
+        "“Live” shows how far the bus still is from the stop when we can see it.",
+    )
     if here is None:
         return
     day = israel_today()
@@ -506,34 +624,49 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         if stops.empty:
             st.caption(f"There are no bus stops within {NEARBY_STOPS_RADIUS_M} m of you.")
             return
-        rows = fetch_nearby_arrivals(tuple(int(i) for i in stops["id"]), day,
-                                     now.floor("min") - pd.Timedelta(minutes=1))
+        rows = fetch_nearby_arrivals(
+            tuple(int(i) for i in stops["id"]), day, now.floor("min") - pd.Timedelta(minutes=1)
+        )
     except StrideAPIError as e:
         report_api_error(e, where="the timetable at stops near you")
         return
     names = english_names()
-    board = nearby_departures_board(rows, (float(here["lat"]), float(here["lon"])), now, pings, names=names)
+    board = nearby_departures_board(
+        rows, (float(here["lat"]), float(here["lon"])), now, pings, names=names
+    )
     if board.empty:
         nearest = stops.iloc[0]
-        st.caption(f"No buses are scheduled at the {len(stops)} stops near you (nearest: "
-                   f"{iso(names.get(nearest['name'], nearest['name']))}, "
-                   f"{format_distance(nearest['dist_km'])}) in the next "
-                   f"{NEARBY_WINDOW_MIN} minutes.")
+        st.caption(
+            f"No buses are scheduled at the {len(stops)} stops near you (nearest: "
+            f"{iso(names.get(nearest['name'], nearest['name']))}, "
+            f"{format_distance(nearest['dist_km'])}) in the next "
+            f"{NEARBY_WINDOW_MIN} minutes."
+        )
         return
     st.dataframe(
         board[["line", "to", "next", "live", "later", "stop", "walk", "operator"]],
-        hide_index=True, width="stretch", height=min(460, 35 * len(board) + 38),
+        hide_index=True,
+        width="stretch",
+        height=min(460, 35 * len(board) + 38),
         column_config={
             "line": st.column_config.TextColumn("Line", width="small"),
             "to": st.column_config.TextColumn("To", width="medium"),
-            "next": st.column_config.TextColumn("Due", width="small",
-                                                help="When the next bus is due at the stop, per the timetable."),
-            "live": st.column_config.TextColumn("Live", width="small",
-                                                help="Where that bus is now, when we can see it: how far it "
-                                                     "still has to go along its route to the stop."),
+            "next": st.column_config.TextColumn(
+                "Due",
+                width="small",
+                help="When the next bus is due at the stop, per the timetable.",
+            ),
+            "live": st.column_config.TextColumn(
+                "Live",
+                width="small",
+                help="Where that bus is now, when we can see it: how far it "
+                "still has to go along its route to the stop.",
+            ),
             "later": st.column_config.TextColumn("Then", width="small"),
             "stop": st.column_config.TextColumn("Stop", width="medium"),
-            "walk": st.column_config.TextColumn("Walk", width="small", help="Straight-line distance."),
+            "walk": st.column_config.TextColumn(
+                "Walk", width="small", help="Straight-line distance."
+            ),
             "operator": st.column_config.TextColumn("Operator", width="small"),
         },
     )

@@ -1,0 +1,96 @@
+# Stride Explorer: Israel's buses, live
+
+A Streamlit app that shows where Israel's buses are right now, looks up any
+line, and maps the busiest corridors in the planned timetable. Data comes from
+the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
+[Hasadna (The Public Knowledge Workshop)](https://www.hasadna.org.il/).
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. |
+| **Lines** | Type a line number (or open `/lines?line=480`). When several lines share the number, each is listed with its kind (city, regional or intercity bus, light rail, train, cable car...), where it runs and, with your location on, how far it is from you, nearest first, on a list and a clickable map. Then see the route and stops on a map, the vehicles on it right now, your nearest stop and when the next one is due there, today's departures by hour and the full stop list. |
+| **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
+
+Routes are drawn along the streets they actually use, and stop and city names
+are in English, both from the Ministry of Transport's official GTFS feed (see
+below).
+
+## Run it
+
+From this folder:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Set `STRIDE_ADMIN=1` to also list two developer pages: the on-disk cache and a
+raw API explorer.
+
+On first start the app builds `data/gtfs/` (street shapes and English names,
+about 25 seconds, see below); until then routes are drawn stop to stop and
+names are in Hebrew. To build it by hand: `python gtfs_feed.py`.
+
+## Street shapes and English names
+
+The Stride API has no route shapes and no English names, so `gtfs_feed.py`
+reads them from the Ministry's GTFS zip
+(`https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip`). It
+fetches only `shapes.txt`, `trips.txt` and `translations.txt` out of the
+157 MB zip with HTTP range requests (about 65 MB), picks each route's most
+common shape, simplifies it to within 4 m, and saves compact numpy arrays
+(about 20 MB) plus a Hebrew → English name table. GTFS `route_id` is the same
+number as Stride's `line_ref`, which joins the two. The background thread
+checks the feed's version every three hours and rebuilds in a separate
+process when it changes, so the web server never holds the large CSVs.
+Trains have no shapes in the feed and are drawn station to station.
+
+## How it stays fast
+
+* All API calls go through cached functions in `ui_components.py`, shared by
+  every visitor: live positions are fetched at most once per 25 seconds per
+  area, timetables once an hour.
+* A background thread keeps today's route list in `data/<date>/routes.json`,
+  so no visitor waits for the daily download.
+* Live queries carry an explicit time window, which keeps them fast and drops
+  the feed's few pings stamped years in the future.
+* Each bus is counted once (its latest ping), not once per GPS report.
+* The corridors page asks only for the stops inside the area, in parallel
+  batches, instead of downloading the country's timetable.
+* Timetable queries for stops also filter on the stop's date, which lets the
+  API use its index (about 0.2 s instead of 10 s for the stops near you).
+* Street shapes and names are local files, so drawing a route or measuring
+  how far a line is from you needs no API call at all.
+
+## Code layout
+
+```
+app.py             page setup and navigation
+config.py          endpoints, cache times, places, operator names, colours
+api_client.py      pooled, retrying HTTP client for the Stride API
+gtfs_feed.py       street shapes + English names from the official GTFS feed
+data_processor.py  pure pandas transforms (no Streamlit)
+ui_components.py   cached data access + shared widgets (maps, charts, tiles)
+modes/             one module per page
+```
+
+
+## Your location
+
+*Use my location* asks the browser for its position (the page must be served
+over https). The position is kept only in the visitor's session on the server
+while the page is open, rounded to about 100 m for lookups, and is used to ask
+the Stride API for the buses and stops around it. It isn't written anywhere.
+On a phone the button keeps following you, but only re-runs the page after you
+have moved about 150 m, so it doesn't redraw constantly.
+
+## Caveats
+
+* Buses report about once a minute, so the map runs a minute or two behind.
+* Early in the day the API knows today's trips before it fills in their start
+  times, so departures are read from the timetable at each line's first stop.
+* In the line chooser, distances from you are to the line's street route.
+  Lines without a shape (trains) are estimated from where they start and end
+  ("about").

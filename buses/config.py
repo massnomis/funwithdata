@@ -5,6 +5,7 @@ and the colour palette.
 Keep this module dependency-free so any other module can import it without
 side effects.
 """
+
 from __future__ import annotations
 
 import math
@@ -33,10 +34,10 @@ HARD_PAGE_LIMIT: Final[int] = 50
 # one upstream call per TTL window.
 
 CACHE_TTL_REFERENCE_SEC: Final[int] = 60 * 60 * 12  # stops list (per day)
-CACHE_TTL_ROUTES_SEC: Final[int] = 60 * 10          # re-read routes file from disk
-CACHE_TTL_SHAPE_SEC: Final[int] = 60 * 60           # route shapes / timetables
-CACHE_TTL_LIVE_SEC: Final[int] = 25                 # live vehicle positions
-LIVE_REFRESH_EVERY: Final[str] = "30s"              # auto-refresh cadence
+CACHE_TTL_ROUTES_SEC: Final[int] = 60 * 10  # re-read routes file from disk
+CACHE_TTL_SHAPE_SEC: Final[int] = 60 * 60  # route shapes / timetables
+CACHE_TTL_LIVE_SEC: Final[int] = 25  # live vehicle positions
+LIVE_REFRESH_EVERY: Final[str] = "30s"  # auto-refresh cadence
 
 DISK_CACHE_DIR: Final[str] = "data"
 DISK_CACHE_KEEP_DAYS: Final[int] = 3
@@ -65,19 +66,22 @@ class Place:
         return self.radius_km is None
 
 
-PLACES: Final[dict[str, Place]] = {p.name: p for p in (
-    Place("All of Israel", 32.0, 35.0, zoom=7.15, radius_km=None),
-    Place("Tel Aviv", 32.0853, 34.7818),
-    Place("Jerusalem", 31.7780, 35.2100),
-    Place("Haifa", 32.8000, 35.0000),
-    Place("Be'er Sheva", 31.2529, 34.7914),
-    Place("Rishon LeZion", 31.9730, 34.7925),
-    Place("Petah Tikva", 32.0840, 34.8878),
-    Place("Bnei Brak", 32.0807, 34.8338),
-    Place("Netanya", 32.3215, 34.8532),
-    Place("Ashdod", 31.8014, 34.6435),
-    Place("Eilat", 29.5577, 34.9519, zoom=13.0, radius_km=3.0),
-)}
+PLACES: Final[dict[str, Place]] = {
+    p.name: p
+    for p in (
+        Place("All of Israel", 32.0, 35.0, zoom=7.15, radius_km=None),
+        Place("Tel Aviv", 32.0853, 34.7818),
+        Place("Jerusalem", 31.7780, 35.2100),
+        Place("Haifa", 32.8000, 35.0000),
+        Place("Be'er Sheva", 31.2529, 34.7914),
+        Place("Rishon LeZion", 31.9730, 34.7925),
+        Place("Petah Tikva", 32.0840, 34.8878),
+        Place("Bnei Brak", 32.0807, 34.8338),
+        Place("Netanya", 32.3215, 34.8532),
+        Place("Ashdod", 31.8014, 34.6435),
+        Place("Eilat", 29.5577, 34.9519, zoom=13.0, radius_km=3.0),
+    )
+}
 
 DEFAULT_PLACE: Final[str] = "Tel Aviv"
 CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
@@ -86,9 +90,9 @@ CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_countr
 NEAR_ME: Final[str] = "Near me"
 NEAR_ME_RADIUS_KM: Final[float] = 2.5
 NEAR_ME_ZOOM: Final[float] = 14.0
-NEARBY_STOPS_RADIUS_M: Final[int] = 450   # stops within a short walk
+NEARBY_STOPS_RADIUS_M: Final[int] = 450  # stops within a short walk
 NEARBY_STOPS_MAX: Final[int] = 12
-NEARBY_WINDOW_MIN: Final[int] = 45        # "next buses" look this far ahead
+NEARBY_WINDOW_MIN: Final[int] = 45  # "next buses" look this far ahead
 
 # GTFS route_type → what the line is. Buses (3) are split further into city,
 # regional and intercity by where they start and end (see data_processor).
@@ -159,9 +163,9 @@ INK_2: Final[str] = "#9c9c9c"
 GRID: Final[str] = "#303030"
 AXIS: Final[str] = "#474747"
 
-SERIES_1: Final[str] = "#338ced"   # blue: the one-series colour (bars, routes)
+SERIES_1: Final[str] = "#338ced"  # blue: the one-series colour (bars, routes)
 HIGHLIGHT: Final[str] = "#e76624"  # orange: the line you picked / live buses on it
-MUTED: Final[str] = "#5c5c5c"      # everything that isn't the highlighted line
+MUTED: Final[str] = "#5c5c5c"  # everything that isn't the highlighted line
 
 
 @dataclass(frozen=True)
@@ -182,13 +186,22 @@ SPEED_BANDS: Final[tuple[SpeedBand, ...]] = (
 
 # Sequential ramp for "how many buses" (corridor map), dim → bright on dark.
 VOLUME_RAMP: Final[tuple[str, ...]] = (
-    "#1757ac", "#1b64be", "#2370cd", "#257de0", "#338ced",
-    "#519ced", "#6aabf1", "#84b9f3", "#9dc8f7", "#b6d5f8", "#cce3fd",
+    "#1757ac",
+    "#1b64be",
+    "#2370cd",
+    "#257de0",
+    "#338ced",
+    "#519ced",
+    "#6aabf1",
+    "#84b9f3",
+    "#9dc8f7",
+    "#b6d5f8",
+    "#cce3fd",
 )
 
 
 def hex_to_rgb(hex_color: str, alpha: int | None = None) -> list[int]:
     """'#338ced' → [51, 140, 237] (or with alpha)."""
     h = hex_color.lstrip("#")
-    rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    rgb = [int(h[i : i + 2], 16) for i in (0, 2, 4)]
     return rgb + [alpha] if alpha is not None else rgb

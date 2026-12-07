@@ -11,24 +11,24 @@ The client is intentionally Streamlit-agnostic. Streamlit caching wrappers
 live in `data_processor.py` / `ui_components.py` so this layer remains
 unit-testable in isolation.
 """
+
 from __future__ import annotations
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
-
 from config import (
     API_BASE_URL,
     BATCH_SIZE,
     HARD_PAGE_LIMIT,
     REQUEST_TIMEOUT_SEC,
 )
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ Params = Mapping[str, Any]
 # ---------------------------------------------------------------------------
 # Exception hierarchy — let callers distinguish transient from fatal
 # ---------------------------------------------------------------------------
+
 
 class StrideAPIError(Exception):
     """Base error for all client failures."""
@@ -64,6 +65,7 @@ class StrideServerError(StrideAPIError):
 # Health probe result
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class HealthStatus:
     ok: bool
@@ -74,6 +76,7 @@ class HealthStatus:
 # ---------------------------------------------------------------------------
 # Client
 # ---------------------------------------------------------------------------
+
 
 class StrideClient:
     """Connection-pooled HTTP client for the Stride API.
@@ -171,7 +174,7 @@ class StrideClient:
         """
         out: list[JSON] = []
         offset = 0
-        for page in range(HARD_PAGE_LIMIT):
+        for _ in range(HARD_PAGE_LIMIT):
             page_params = dict(params or {})
             page_params["offset"] = offset
             page_params["limit"] = page_size
@@ -188,40 +191,11 @@ class StrideClient:
         else:
             log.warning(
                 "list_all(%s) hit HARD_PAGE_LIMIT=%d (%d rows). Narrow your filters.",
-                endpoint, HARD_PAGE_LIMIT, len(out),
+                endpoint,
+                HARD_PAGE_LIMIT,
+                len(out),
             )
         return out
-
-    def fan_out(
-        self,
-        calls: Iterable[tuple[str, Params]],
-        *,
-        max_workers: int = 8,
-    ) -> list[tuple[Params, Any | StrideAPIError]]:
-        """Issue many GETs concurrently.
-
-        Returns a list of `(params, result_or_exception)` tuples in completion
-        order — not input order. Exceptions are returned, not raised, so a
-        single slow/failed route doesn't kill the batch.
-        """
-        calls = list(calls)
-        results: list[tuple[Params, Any | StrideAPIError]] = []
-        if not calls:
-            return results
-
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            future_to_input = {
-                pool.submit(self.get, ep, params): params for ep, params in calls
-            }
-            for fut in as_completed(future_to_input):
-                params = future_to_input[fut]
-                try:
-                    results.append((params, fut.result()))
-                except StrideAPIError as e:
-                    results.append((params, e))
-                except Exception as e:  # noqa: BLE001 - surface unexpected to caller
-                    results.append((params, StrideAPIError(str(e))))
-        return results
 
     # ------------------------------------------------------------------
     # Health

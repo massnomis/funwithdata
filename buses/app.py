@@ -9,13 +9,21 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
 Run with:  streamlit run app.py
 Set STRIDE_ADMIN=1 to also list the cache and raw-API developer tools.
 """
+
 from __future__ import annotations
 
 import os
 
 import streamlit as st
 
-from modes import api_explorer, data_manager, live_traffic, network_graph, route_explorer, suspicious_activity
+from modes import (
+    api_explorer,
+    data_manager,
+    live_traffic,
+    network_graph,
+    route_explorer,
+    suspicious_activity,
+)
 from ui_components import footer, inject_css, start_reference_warmer
 
 st.set_page_config(
@@ -25,7 +33,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
     menu_items={
         "About": "Live positions and schedules of Israeli buses, from the Open Bus "
-                 "Stride API by Hasadna (The Public Knowledge Workshop).",
+        "Stride API by Hasadna (The Public Knowledge Workshop).",
     },
 )
 
@@ -39,16 +47,44 @@ def _live_alias() -> None:
 
 
 pages = [
-    st.Page(live_traffic.render, title="Live map", icon=":material/map:", url_path="home", default=True),
-    st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
-    st.Page(network_graph.render, title="Busiest corridors", icon=":material/hub:", url_path="corridors"),
-    st.Page(suspicious_activity.render, title="Suspicious Activity", icon=":material/warning:", url_path="suspicious"),
+    st.Page(
+        live_traffic.render,
+        title="Live map",
+        icon=":material/map:",
+        url_path="home",
+        default=True,
+    ),
+    st.Page(
+        route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"
+    ),
+    st.Page(
+        network_graph.render,
+        title="Busiest corridors",
+        icon=":material/hub:",
+        url_path="corridors",
+    ),
+    st.Page(
+        suspicious_activity.render,
+        title="Suspicious Activity",
+        icon=":material/warning:",
+        url_path="suspicious",
+    ),
     st.Page(_live_alias, title="Live map", url_path="live", visibility="hidden"),
 ]
 if os.environ.get("STRIDE_ADMIN") == "1":
     pages += [
-        st.Page(data_manager.render, title="Data cache", icon=":material/storage:", url_path="data"),
-        st.Page(api_explorer.render, title="API explorer", icon=":material/terminal:", url_path="api"),
+        st.Page(
+            data_manager.render,
+            title="Data cache",
+            icon=":material/storage:",
+            url_path="data",
+        ),
+        st.Page(
+            api_explorer.render,
+            title="API explorer",
+            icon=":material/terminal:",
+            url_path="api",
+        ),
     ]
 
 st.logo(

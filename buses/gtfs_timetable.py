@@ -27,6 +27,7 @@ about streets, and the feed has no track shapes for them.
 
 Nothing here imports Streamlit.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -45,7 +46,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pcsv
-
 from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
@@ -56,13 +56,23 @@ _DAY = 86_400
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _CITY_RE = re.compile(r"עיר:\s*(.*?)\s*(?:רציף:|קומה:|$)")
 _ROW_ARRAYS = ("inst", "stop", "minute", "pair")
-_FILES = (*(f"{n}.npy" for n in _ROW_ARRAYS), "inst_route.npy", "routes.parquet", "stops.parquet",
-          "pair_a.npy", "pair_b.npy", "pair_offsets.npy", "pair_coords.npy", "meta.json")
+_FILES = (
+    *(f"{n}.npy" for n in _ROW_ARRAYS),
+    "inst_route.npy",
+    "routes.parquet",
+    "stops.parquet",
+    "pair_a.npy",
+    "pair_b.npy",
+    "pair_offsets.npy",
+    "pair_coords.npy",
+    "meta.json",
+)
 
 
 # ---------------------------------------------------------------------------
 # Which days, and whether they are built
 # ---------------------------------------------------------------------------
+
 
 def israel_day(offset_days: int = 0) -> str:
     today = dt.datetime.now(ZoneInfo(ISRAEL_TIMEZONE)).date()
@@ -92,8 +102,11 @@ def is_built(day: str, root: str = DAYS_DIR) -> bool:
 
 def days_to_build(version: str, root: str = DAYS_DIR) -> list[str]:
     """Wanted days that are missing or were built from an older feed."""
-    return [d for d in wanted_days()
-            if not is_built(d, root) or read_day_meta(d, root).get("version") != version]
+    return [
+        d
+        for d in wanted_days()
+        if not is_built(d, root) or read_day_meta(d, root).get("version") != version
+    ]
 
 
 def prune_old_days(root: str = DAYS_DIR, keep_from: str | None = None) -> None:
@@ -110,6 +123,7 @@ def prune_old_days(root: str = DAYS_DIR, keep_from: str | None = None) -> None:
 # Building
 # ---------------------------------------------------------------------------
 
+
 def _active_services(cal: pd.DataFrame, day: dt.date) -> np.ndarray:
     ds = day.strftime("%Y%m%d")
     m = (cal[_WEEKDAYS[day.weekday()]] == 1) & (cal["start_date"] <= ds) & (cal["end_date"] >= ds)
@@ -117,19 +131,31 @@ def _active_services(cal: pd.DataFrame, day: dt.date) -> np.ndarray:
 
 
 def _read_stops(path: str) -> pd.DataFrame:
-    s = pd.read_csv(path, encoding="utf-8-sig", keep_default_na=False,
-                    usecols=["stop_id", "stop_code", "stop_name", "stop_desc", "stop_lat", "stop_lon"],
-                    dtype={"stop_id": "int64", "stop_code": str, "stop_name": str, "stop_desc": str,
-                           "stop_lat": "float64", "stop_lon": "float64"})
+    s = pd.read_csv(
+        path,
+        encoding="utf-8-sig",
+        keep_default_na=False,
+        usecols=["stop_id", "stop_code", "stop_name", "stop_desc", "stop_lat", "stop_lon"],
+        dtype={
+            "stop_id": "int64",
+            "stop_code": str,
+            "stop_name": str,
+            "stop_desc": str,
+            "stop_lat": "float64",
+            "stop_lon": "float64",
+        },
+    )
     city = s["stop_desc"].str.extract(_CITY_RE, expand=False).fillna("").str.strip()
-    return pd.DataFrame({
-        "stop_id": s["stop_id"].to_numpy(np.int64),
-        "code": s["stop_code"].str.strip(),
-        "name": s["stop_name"].str.strip(),
-        "city": city,
-        "lat": s["stop_lat"].to_numpy(np.float64),
-        "lon": s["stop_lon"].to_numpy(np.float64),
-    })
+    return pd.DataFrame(
+        {
+            "stop_id": s["stop_id"].to_numpy(np.int64),
+            "code": s["stop_code"].str.strip(),
+            "name": s["stop_name"].str.strip(),
+            "city": city,
+            "lat": s["stop_lat"].to_numpy(np.float64),
+            "lon": s["stop_lon"].to_numpy(np.float64),
+        }
+    )
 
 
 def _read_stop_times(path: str, trip_ids: pd.Index, stop_ids: pd.Index) -> dict[str, np.ndarray]:
@@ -137,10 +163,16 @@ def _read_stop_times(path: str, trip_ids: pd.Index, stop_ids: pd.Index) -> dict[
     stop index and sequence, ordered by (trip, sequence)."""
     opts = pcsv.ConvertOptions(
         include_columns=["trip_id", "departure_time", "stop_id", "stop_sequence"],
-        column_types={"trip_id": pa.string(), "departure_time": pa.string(),
-                      "stop_id": pa.int64(), "stop_sequence": pa.int32()})
-    reader = pcsv.open_csv(path, read_options=pcsv.ReadOptions(block_size=64 << 20),
-                           convert_options=opts)
+        column_types={
+            "trip_id": pa.string(),
+            "departure_time": pa.string(),
+            "stop_id": pa.int64(),
+            "stop_sequence": pa.int32(),
+        },
+    )
+    reader = pcsv.open_csv(
+        path, read_options=pcsv.ReadOptions(block_size=64 << 20), convert_options=opts
+    )
     parts: dict[str, list[np.ndarray]] = {"trip": [], "sec": [], "stop": [], "seq": []}
     for batch in reader:
         trip = trip_ids.get_indexer(batch.column("trip_id").to_pandas())
@@ -148,8 +180,10 @@ def _read_stop_times(path: str, trip_ids: pd.Index, stop_ids: pd.Index) -> dict[
         if not keep.any():
             continue
         hms = pc.split_pattern(batch.column("departure_time"), ":")
-        sec = sum(pc.cast(pc.list_element(hms, i), pa.int32()).to_numpy(zero_copy_only=False) * k
-                  for i, k in ((0, 3600), (1, 60), (2, 1)))
+        sec = sum(
+            pc.cast(pc.list_element(hms, i), pa.int32()).to_numpy(zero_copy_only=False) * k
+            for i, k in ((0, 3600), (1, 60), (2, 1))
+        )
         stop = stop_ids.get_indexer(batch.column("stop_id").to_numpy())
         keep &= stop >= 0
         parts["trip"].append(trip[keep].astype(np.int32))
@@ -196,20 +230,32 @@ def _cut(pts: np.ndarray, d: np.ndarray, m0: float, m1: float) -> np.ndarray:
 
 
 def _straight_m(a_lat: float, a_lon: float, b_lat: float, b_lon: float) -> float:
-    return math.hypot((b_lon - a_lon) * 111_320.0 * math.cos(math.radians(a_lat)),
-                      (b_lat - a_lat) * 110_574.0)
+    return math.hypot(
+        (b_lon - a_lon) * 111_320.0 * math.cos(math.radians(a_lat)), (b_lat - a_lat) * 110_574.0
+    )
 
 
-def _pair_paths(rows: dict[str, np.ndarray], pair: np.ndarray, n_pairs: int,
-                inst_route_id: np.ndarray, stops: pd.DataFrame, shapes) -> tuple[np.ndarray, np.ndarray]:
+def _pair_paths(
+    rows: dict[str, np.ndarray],
+    pair: np.ndarray,
+    n_pairs: int,
+    inst_route_id: np.ndarray,
+    stops: pd.DataFrame,
+    shapes,
+) -> tuple[np.ndarray, np.ndarray]:
     """A street path for every stretch, cut out of the busiest line that drives it."""
     lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
     inst, stop = rows["inst"], rows["stop"]
     starts = np.flatnonzero(pair >= 0)
     df = pd.DataFrame({"pair": pair[starts], "route": inst_route_id[inst[starts]], "row": starts})
-    rep = (df.groupby(["pair", "route"], sort=False).agg(n=("row", "size"), row=("row", "min"))
-           .reset_index().sort_values(["pair", "n"], ascending=[True, False])
-           .drop_duplicates("pair").set_index("pair")["row"])
+    rep = (
+        df.groupby(["pair", "route"], sort=False)
+        .agg(n=("row", "size"), row=("row", "min"))
+        .reset_index()
+        .sort_values(["pair", "n"], ascending=[True, False])
+        .drop_duplicates("pair")
+        .set_index("pair")["row"]
+    )
     rep_row = rep.reindex(range(n_pairs)).to_numpy()
 
     # Trips are numbered 0..n-1 in row order, so trip i's rows are bounds[i]:bounds[i+1].
@@ -223,8 +269,8 @@ def _pair_paths(rows: dict[str, np.ndarray], pair: np.ndarray, n_pairs: int,
         span = shapes._span(inst_route_id[i]) if shapes is not None else None
         if span is None:
             continue
-        pts = np.asarray(shapes.coords[span[0]:span[1]], dtype=np.float64)
-        d = np.asarray(shapes.dist[span[0]:span[1]], dtype=np.float64)
+        pts = np.asarray(shapes.coords[span[0] : span[1]], dtype=np.float64)
+        d = np.asarray(shapes.dist[span[0] : span[1]], dtype=np.float64)
         if len(pts) < 2:
             continue
         st = stop[s:e]
@@ -251,15 +297,24 @@ def _pair_paths(rows: dict[str, np.ndarray], pair: np.ndarray, n_pairs: int,
     return np.asarray(offsets, dtype=np.int64), np.concatenate(coords)
 
 
-def _build_day(day: str, base: dict[str, np.ndarray], trip_service: np.ndarray,
-               trip_route: np.ndarray, cal: pd.DataFrame, routes: pd.DataFrame,
-               stops: pd.DataFrame, shapes, version: str, root: str) -> dict:
+def _build_day(
+    day: str,
+    base: dict[str, np.ndarray],
+    trip_service: np.ndarray,
+    trip_route: np.ndarray,
+    cal: pd.DataFrame,
+    routes: pd.DataFrame,
+    stops: pd.DataFrame,
+    shapes,
+    version: str,
+    root: str,
+) -> dict:
     d = dt.date.fromisoformat(day)
     today = np.isin(trip_service, _active_services(cal, d))
     yesterday = np.isin(trip_service, _active_services(cal, d - dt.timedelta(days=1)))
     trip, sec = base["trip"], base["sec"]
-    a = today[trip] & (sec < _DAY)           # today's trips, before midnight
-    b = yesterday[trip] & (sec >= _DAY)      # last night's trips, after midnight
+    a = today[trip] & (sec < _DAY)  # today's trips, before midnight
+    b = yesterday[trip] & (sec >= _DAY)  # last night's trips, after midnight
     n_trips = len(trip_service)
     inst_raw = np.concatenate([trip[a], trip[b] + n_trips])  # already in (trip, seq) order
     rows = {
@@ -293,9 +348,15 @@ def _build_day(day: str, base: dict[str, np.ndarray], trip_service: np.ndarray,
         np.save(os.path.join(work, "pair_coords.npy"), coords)
         routes.to_parquet(os.path.join(work, "routes.parquet"), index=False)
         stops.to_parquet(os.path.join(work, "stops.parquet"), index=False)
-        meta = {"day": day, "version": version, "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                "rows": int(len(stop)), "trips": int(len(uniq)), "pairs": int(len(pair_keys)),
-                "path_points": int(len(coords))}
+        meta = {
+            "day": day,
+            "version": version,
+            "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "rows": int(len(stop)),
+            "trips": int(len(uniq)),
+            "pairs": int(len(pair_keys)),
+            "path_points": int(len(coords)),
+        }
         with open(os.path.join(work, "meta.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f)
         target = day_dir(day, root)
@@ -316,20 +377,32 @@ def _build_day(day: str, base: dict[str, np.ndarray], trip_service: np.ndarray,
 def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS_DIR) -> list[dict]:
     """Build the stores for `days` from extracted GTFS files in `raw`."""
     os.makedirs(root, exist_ok=True)
-    cal = pd.read_csv(os.path.join(raw, "calendar.txt"), encoding="utf-8-sig",
-                      dtype={"service_id": "int64", "start_date": str, "end_date": str})
-    routes = pd.read_csv(os.path.join(raw, "routes.txt"), encoding="utf-8-sig", keep_default_na=False,
-                         usecols=["route_id", "agency_id", "route_short_name", "route_desc", "route_type"],
-                         dtype=str)
+    cal = pd.read_csv(
+        os.path.join(raw, "calendar.txt"),
+        encoding="utf-8-sig",
+        dtype={"service_id": "int64", "start_date": str, "end_date": str},
+    )
+    routes = pd.read_csv(
+        os.path.join(raw, "routes.txt"),
+        encoding="utf-8-sig",
+        keep_default_na=False,
+        usecols=["route_id", "agency_id", "route_short_name", "route_desc", "route_type"],
+        dtype=str,
+    )
     routes = routes[routes["route_type"].str.strip() != RAIL_ROUTE_TYPE].reset_index(drop=True)
     # route_desc is "<licence number>-<direction>-<variant>": one licence number per line,
     # so it tells line 1 in Haifa apart from line 1 in Ashdod.
     routes["line_key"] = routes["route_desc"].str.split("-").str[0].str.strip()
     blank = routes["line_key"] == ""
-    routes.loc[blank, "line_key"] = routes.loc[blank, "agency_id"] + "/" + routes.loc[blank, "route_short_name"]
-    trips = pd.read_csv(os.path.join(raw, "trips.txt"), encoding="utf-8-sig",
-                        usecols=["route_id", "service_id", "trip_id"],
-                        dtype={"route_id": str, "service_id": "int64", "trip_id": str})
+    routes.loc[blank, "line_key"] = (
+        routes.loc[blank, "agency_id"] + "/" + routes.loc[blank, "route_short_name"]
+    )
+    trips = pd.read_csv(
+        os.path.join(raw, "trips.txt"),
+        encoding="utf-8-sig",
+        usecols=["route_id", "service_id", "trip_id"],
+        dtype={"route_id": str, "service_id": "int64", "trip_id": str},
+    )
     wanted = set()
     for day in days:
         d = dt.date.fromisoformat(day)
@@ -341,12 +414,15 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
     trips = trips[trips["route"] >= 0].reset_index(drop=True)
     stops = _read_stops(os.path.join(raw, "stops.txt"))
 
-    base = _read_stop_times(os.path.join(raw, "stop_times.txt"),
-                            pd.Index(trips["trip_id"]), pd.Index(stops["stop_id"]))
+    base = _read_stop_times(
+        os.path.join(raw, "stop_times.txt"), pd.Index(trips["trip_id"]), pd.Index(stops["stop_id"])
+    )
     trip_service = trips["service_id"].to_numpy(np.int64)
     trip_route = trips["route"].to_numpy(np.int32)
-    out = [_build_day(day, base, trip_service, trip_route, cal, routes, stops, shapes, version, root)
-           for day in days]
+    out = [
+        _build_day(day, base, trip_service, trip_route, cal, routes, stops, shapes, version, root)
+        for day in days
+    ]
     prune_old_days(root)
     return out
 
@@ -355,14 +431,16 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
 # Using a day's store
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class Window:
     """What runs in an area during a time window."""
+
     trips: int
     lines: int
-    stops: pd.DataFrame     # stop index, visits
-    pairs: pd.DataFrame     # pair index, trips (both directions)
-    cities: pd.DataFrame    # Hebrew city, trips that stop there
+    stops: pd.DataFrame  # stop index, visits
+    pairs: pd.DataFrame  # pair index, trips (both directions)
+    cities: pd.DataFrame  # Hebrew city, trips that stop there
 
 
 @dataclass(frozen=True)
@@ -382,20 +460,30 @@ class DayTimetable:
     pair_coords: np.ndarray
 
     @classmethod
-    def load(cls, day: str, root: str = DAYS_DIR) -> "DayTimetable | None":
+    def load(cls, day: str, root: str = DAYS_DIR) -> DayTimetable | None:
         if not is_built(day, root):
             return None
         base = day_dir(day, root)
-        arr = {n: np.load(os.path.join(base, f"{n}.npy"), mmap_mode="r")
-               for n in (*_ROW_ARRAYS, "inst_route", "pair_a", "pair_b", "pair_offsets", "pair_coords")}
-        return cls(day=day, version=read_day_meta(day, root).get("version", ""),
-                   routes=pd.read_parquet(os.path.join(base, "routes.parquet")),
-                   stops=pd.read_parquet(os.path.join(base, "stops.parquet")),
-                   **arr)
+        arr = {
+            n: np.load(os.path.join(base, f"{n}.npy"), mmap_mode="r")
+            for n in (*_ROW_ARRAYS, "inst_route", "pair_a", "pair_b", "pair_offsets", "pair_coords")
+        }
+        return cls(
+            day=day,
+            version=read_day_meta(day, root).get("version", ""),
+            routes=pd.read_parquet(os.path.join(base, "routes.parquet")),
+            stops=pd.read_parquet(os.path.join(base, "stops.parquet")),
+            **arr,
+        )
 
     def in_box(self, lat_range: tuple[float, float], lon_range: tuple[float, float]) -> np.ndarray:
         lat, lon = self.stops["lat"].to_numpy(), self.stops["lon"].to_numpy()
-        return (lat >= lat_range[0]) & (lat <= lat_range[1]) & (lon >= lon_range[0]) & (lon <= lon_range[1])
+        return (
+            (lat >= lat_range[0])
+            & (lat <= lat_range[1])
+            & (lon >= lon_range[0])
+            & (lon <= lon_range[1])
+        )
 
     def window(self, hour_from: int, hour_to: int, area: np.ndarray | None = None) -> Window:
         """Trips, stop visits and stretch traversals leaving a stop in [from, to) hours.
@@ -431,11 +519,16 @@ class DayTimetable:
         city_codes, city_names = pd.factorize(self.stops["city"])
         key = np.unique(inst.astype(np.int64) * (len(city_names) + 1) + city_codes[st])
         per_city = np.bincount(key % (len(city_names) + 1), minlength=len(city_names) + 1)
-        nz = np.flatnonzero(per_city[:len(city_names)])
+        nz = np.flatnonzero(per_city[: len(city_names)])
         cities = pd.DataFrame({"city": np.asarray(city_names)[nz], "trips": per_city[nz]})
 
-        return Window(trips=int(len(active)), lines=int(len(set(lines))),
-                      stops=stops, pairs=pairs, cities=cities)
+        return Window(
+            trips=int(len(active)),
+            lines=int(len(set(lines))),
+            stops=stops,
+            pairs=pairs,
+            cities=cities,
+        )
 
     def pair_path(self, p: int, decimals: int = 5) -> list[list[float]]:
         s, e = int(self.pair_offsets[p]), int(self.pair_offsets[p + 1])

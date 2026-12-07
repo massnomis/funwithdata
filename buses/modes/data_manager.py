@@ -3,6 +3,7 @@ Data Manager (admin only): see and reset the on-disk schedule cache.
 
 Only listed in the navigation when the server runs with STRIDE_ADMIN=1.
 """
+
 from __future__ import annotations
 
 import os
@@ -10,10 +11,15 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
-
 from api_client import StrideAPIError
 from config import DISK_CACHE_DIR
-from ui_components import get_routes, get_stops, invalidate_reference_caches, israel_today, page_intro
+from ui_components import (
+    get_routes,
+    get_stops,
+    invalidate_reference_caches,
+    israel_today,
+    page_intro,
+)
 
 
 def render() -> None:
@@ -44,9 +50,14 @@ def render() -> None:
                 continue
             for name in sorted(os.listdir(folder)):
                 path = os.path.join(folder, name)
-                rows.append({
-                    "day": day, "file": name,
-                    "size (MB)": round(os.path.getsize(path) / 1e6, 2),
-                    "modified": datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M"),
-                })
+                rows.append(
+                    {
+                        "day": day,
+                        "file": name,
+                        "size (MB)": round(os.path.getsize(path) / 1e6, 2),
+                        "modified": datetime.fromtimestamp(os.path.getmtime(path)).strftime(
+                            "%Y-%m-%d %H:%M"
+                        ),
+                    }
+                )
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")

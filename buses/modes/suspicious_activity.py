@@ -4,6 +4,7 @@ Suspicious Activity: detect anomalies in live bus operations.
 Shows delayed buses, missed trips, off-route buses, and long terminal waits
 by comparing planned timetables against live vehicle positions and passages.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -50,6 +51,7 @@ from ui_components import (
 
 class AnomalyType(NamedTuple):
     """An anomaly detected in live bus operations."""
+
     type_name: str
     severity: str  # critical, warning, info
     description: str
@@ -105,20 +107,24 @@ def render() -> None:
         by_type[a.type_name] = by_type.get(a.type_name, 0) + 1
         by_severity[a.severity] = by_severity.get(a.severity, 0) + 1
 
-    stat_tiles([
-        ("Total anomalies", f"{len(anomalies)}", None),
-        ("Critical", f"{by_severity.get('critical', 0)}", None),
-        ("Warnings", f"{by_severity.get('warning', 0)}", None),
-        ("Info", f"{by_severity.get('info', 0)}", None),
-    ])
+    stat_tiles(
+        [
+            ("Total anomalies", f"{len(anomalies)}", None),
+            ("Critical", f"{by_severity.get('critical', 0)}", None),
+            ("Warnings", f"{by_severity.get('warning', 0)}", None),
+            ("Info", f"{by_severity.get('info', 0)}", None),
+        ]
+    )
 
     # Tabs for each anomaly type
-    delayed, missed, offroute, waiting = st.tabs([
-        f"⏱️ Delayed ({by_type.get('delayed', 0)})",
-        f"❌ Missed ({by_type.get('missed', 0)})",
-        f"🛣️ Off-route ({by_type.get('off_route', 0)})",
-        f"🛑 Waiting ({by_type.get('terminal_wait', 0)})",
-    ])
+    delayed, missed, offroute, waiting = st.tabs(
+        [
+            f"⏱️ Delayed ({by_type.get('delayed', 0)})",
+            f"❌ Missed ({by_type.get('missed', 0)})",
+            f"🛣️ Off-route ({by_type.get('off_route', 0)})",
+            f"🛑 Waiting ({by_type.get('terminal_wait', 0)})",
+        ]
+    )
 
     delayed_anomalies = [a for a in anomalies if a.type_name == "delayed"]
     missed_anomalies = [a for a in anomalies if a.type_name == "missed"]
@@ -174,23 +180,31 @@ def _detect_anomalies(place: Place, lookback_min: int) -> list[AnomalyType]:
             "recorded_at__gte": window_start,
         }
         if bbox:
-            params.update({
-                "lat__gte": bbox.min_lat,
-                "lat__lte": bbox.max_lat,
-                "lon__gte": bbox.min_lon,
-                "lon__lte": bbox.max_lon,
-            })
+            params.update(
+                {
+                    "lat__gte": bbox.min_lat,
+                    "lat__lte": bbox.max_lat,
+                    "lon__gte": bbox.min_lon,
+                    "lon__lte": bbox.max_lon,
+                }
+            )
 
-        live_data = client.list_all("siri_vehicle_locations/list", params, page_size=1000)
+        live_data = client.list_all(
+            "siri_vehicle_locations/list", params, page_size=1000
+        )
         if not live_data:
             return []
 
         # Get scheduled trips for today
         today = israel_today()
-        trips = client.list_all("gtfs_rides/list", {
-            "scheduled_start_date": today,
-            "limit": 5000,
-        }, page_size=1000)
+        trips = client.list_all(
+            "gtfs_rides/list",
+            {
+                "scheduled_start_date": today,
+                "limit": 5000,
+            },
+            page_size=1000,
+        )
 
         if not trips:
             return []
@@ -212,7 +226,9 @@ def _detect_anomalies(place: Place, lookback_min: int) -> list[AnomalyType]:
     return anomalies
 
 
-def _detect_delayed_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame, now: dt.datetime) -> list[AnomalyType]:
+def _detect_delayed_buses(
+    live_df: pd.DataFrame, routes_df: pd.DataFrame, now: dt.datetime
+) -> list[AnomalyType]:
     """Detect buses that are significantly behind schedule."""
     anomalies: list[AnomalyType] = []
 
@@ -231,18 +247,22 @@ def _detect_delayed_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame, now: d
                 bus_id = str(row.get("siri_ride__vehicle_ref", ""))
                 line_ref = row.get("siri_route__line_ref")
 
-                anomalies.append(AnomalyType(
-                    type_name="delayed",
-                    severity=severity,
-                    description=f"Bus is {abs(delay_sec)//60} min {'late' if delay_sec > 0 else 'early'}",
-                    location=row.get("gtfs_stop__name"),
-                    bus_id=bus_id,
-                    line_ref=int(line_ref) if line_ref else None,
-                    lat=row.get("gtfs_stop__lat"),
-                    lon=row.get("gtfs_stop__lon"),
-                    timestamp=pd.to_datetime(row.get("recorded_at"), utc=True).astimezone(ISRAEL_TIMEZONE),
-                    details={"delay_sec": delay_sec},
-                ))
+                anomalies.append(
+                    AnomalyType(
+                        type_name="delayed",
+                        severity=severity,
+                        description=f"Bus is {abs(delay_sec) // 60} min {'late' if delay_sec > 0 else 'early'}",
+                        location=row.get("gtfs_stop__name"),
+                        bus_id=bus_id,
+                        line_ref=int(line_ref) if line_ref else None,
+                        lat=row.get("gtfs_stop__lat"),
+                        lon=row.get("gtfs_stop__lon"),
+                        timestamp=pd.to_datetime(
+                            row.get("recorded_at"), utc=True
+                        ).astimezone(ISRAEL_TIMEZONE),
+                        details={"delay_sec": delay_sec},
+                    )
+                )
         except (KeyError, TypeError, ValueError):
             continue
 
@@ -263,33 +283,45 @@ def _detect_missed_trips(
 
     try:
         # Group live data by ride to find which trips are running
-        running_rides = set(live_df["siri_ride__id"].dropna().unique()) if "siri_ride__id" in live_df.columns else set()
+        running_rides = (
+            set(live_df["siri_ride__id"].dropna().unique())
+            if "siri_ride__id" in live_df.columns
+            else set()
+        )
 
         for _, trip in trips_df.iterrows():
             if trip.get("siri_ride__id") not in running_rides:
                 # Check if this trip should have started by now
-                start_time = pd.to_datetime(trip.get("scheduled_start_time"), unit='s', utc=True)
+                start_time = pd.to_datetime(
+                    trip.get("scheduled_start_time"), unit="s", utc=True
+                )
                 if start_time < cutoff:
-                    line_ref = trip.get("siri_route__line_ref") or trip.get("gtfs_ride__gtfs_route_id")
-                    anomalies.append(AnomalyType(
-                        type_name="missed",
-                        severity="warning",
-                        description="Scheduled trip did not run",
-                        location=None,
-                        bus_id=None,
-                        line_ref=int(line_ref) if line_ref else None,
-                        lat=None,
-                        lon=None,
-                        timestamp=start_time.astimezone(ISRAEL_TIMEZONE),
-                        details={"trip_id": str(trip.get("siri_ride__id"))},
-                    ))
+                    line_ref = trip.get("siri_route__line_ref") or trip.get(
+                        "gtfs_ride__gtfs_route_id"
+                    )
+                    anomalies.append(
+                        AnomalyType(
+                            type_name="missed",
+                            severity="warning",
+                            description="Scheduled trip did not run",
+                            location=None,
+                            bus_id=None,
+                            line_ref=int(line_ref) if line_ref else None,
+                            lat=None,
+                            lon=None,
+                            timestamp=start_time.astimezone(ISRAEL_TIMEZONE),
+                            details={"trip_id": str(trip.get("siri_ride__id"))},
+                        )
+                    )
     except (KeyError, TypeError, ValueError):
         pass
 
     return anomalies
 
 
-def _detect_off_route_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> list[AnomalyType]:
+def _detect_off_route_buses(
+    live_df: pd.DataFrame, routes_df: pd.DataFrame
+) -> list[AnomalyType]:
     """Detect buses whose GPS positions are far from their planned route."""
     anomalies: list[AnomalyType] = []
 
@@ -298,7 +330,9 @@ def _detect_off_route_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> l
 
     try:
         # Latest position per vehicle
-        latest = live_df.sort_values("recorded_at").groupby("siri_ride__vehicle_ref").tail(1)
+        latest = (
+            live_df.sort_values("recorded_at").groupby("siri_ride__vehicle_ref").tail(1)
+        )
 
         # Check distance from planned stop
         MAX_DIST_KM = 2.0  # 2km threshold
@@ -318,25 +352,31 @@ def _detect_off_route_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> l
                     bus_id = str(row.get("siri_ride__vehicle_ref", ""))
                     line_ref = row.get("siri_route__line_ref")
 
-                    anomalies.append(AnomalyType(
-                        type_name="off_route",
-                        severity="info" if dist_km < 5 else "warning",
-                        description=f"Bus is {dist_km:.1f} km from stop",
-                        location=row.get("gtfs_stop__name"),
-                        bus_id=bus_id,
-                        line_ref=int(line_ref) if line_ref else None,
-                        lat=lat,
-                        lon=lon,
-                        timestamp=pd.to_datetime(row.get("recorded_at"), utc=True).astimezone(ISRAEL_TIMEZONE),
-                        details={"distance_km": dist_km},
-                    ))
+                    anomalies.append(
+                        AnomalyType(
+                            type_name="off_route",
+                            severity="info" if dist_km < 5 else "warning",
+                            description=f"Bus is {dist_km:.1f} km from stop",
+                            location=row.get("gtfs_stop__name"),
+                            bus_id=bus_id,
+                            line_ref=int(line_ref) if line_ref else None,
+                            lat=lat,
+                            lon=lon,
+                            timestamp=pd.to_datetime(
+                                row.get("recorded_at"), utc=True
+                            ).astimezone(ISRAEL_TIMEZONE),
+                            details={"distance_km": dist_km},
+                        )
+                    )
     except (KeyError, TypeError, ValueError):
         pass
 
     return anomalies
 
 
-def _detect_terminal_waiting(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> list[AnomalyType]:
+def _detect_terminal_waiting(
+    live_df: pd.DataFrame, routes_df: pd.DataFrame
+) -> list[AnomalyType]:
     """Detect buses waiting at stops for too long (> 10 minutes)."""
     anomalies: list[AnomalyType] = []
 
@@ -345,7 +385,9 @@ def _detect_terminal_waiting(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> 
 
     try:
         # Group by vehicle and stop, find duration at stop
-        grouped = live_df.sort_values("recorded_at").groupby(["siri_ride__vehicle_ref", "gtfs_stop_id"])
+        grouped = live_df.sort_values("recorded_at").groupby(
+            ["siri_ride__vehicle_ref", "gtfs_stop_id"]
+        )
 
         for (vehicle_ref, stop_id), group in grouped:
             if len(group) < 2:
@@ -360,18 +402,20 @@ def _detect_terminal_waiting(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> 
                 bus_id = str(vehicle_ref or "")
                 line_ref = latest_row.get("siri_route__line_ref")
 
-                anomalies.append(AnomalyType(
-                    type_name="terminal_wait",
-                    severity="info",
-                    description=f"Bus waiting {duration_min:.0f} minutes",
-                    location=latest_row.get("gtfs_stop__name"),
-                    bus_id=bus_id,
-                    line_ref=int(line_ref) if line_ref else None,
-                    lat=latest_row.get("gtfs_stop__lat"),
-                    lon=latest_row.get("gtfs_stop__lon"),
-                    timestamp=last_time.astimezone(ISRAEL_TIMEZONE),
-                    details={"wait_minutes": duration_min},
-                ))
+                anomalies.append(
+                    AnomalyType(
+                        type_name="terminal_wait",
+                        severity="info",
+                        description=f"Bus waiting {duration_min:.0f} minutes",
+                        location=latest_row.get("gtfs_stop__name"),
+                        bus_id=bus_id,
+                        line_ref=int(line_ref) if line_ref else None,
+                        lat=latest_row.get("gtfs_stop__lat"),
+                        lon=latest_row.get("gtfs_stop__lon"),
+                        timestamp=last_time.astimezone(ISRAEL_TIMEZONE),
+                        details={"wait_minutes": duration_min},
+                    )
+                )
     except (KeyError, TypeError, ValueError):
         pass
 
@@ -384,15 +428,17 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType]) -> None:
 
     data = []
     for a in anomalies:
-        data.append({
-            "Severity": a.severity.upper(),
-            "Type": a.type_name.replace("_", " ").title(),
-            "Description": a.description,
-            "Location": a.location or "—",
-            "Bus ID": a.bus_id or "—",
-            "Line": a.line_ref or "—",
-            "Time": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
-        })
+        data.append(
+            {
+                "Severity": a.severity.upper(),
+                "Type": a.type_name.replace("_", " ").title(),
+                "Description": a.description,
+                "Location": a.location or "—",
+                "Bus ID": a.bus_id or "—",
+                "Line": a.line_ref or "—",
+                "Time": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
+            }
+        )
 
     df = pd.DataFrame(data)
 
@@ -418,13 +464,15 @@ def _show_anomalies_map(title: str, anomalies: list[AnomalyType]) -> None:
     points = []
     for a in anomalies:
         if a.lat and a.lon:
-            points.append({
-                "lat": float(a.lat),
-                "lon": float(a.lon),
-                "bus": a.bus_id or "?",
-                "line": str(a.line_ref or "?"),
-                "distance_km": a.details.get("distance_km", 0),
-            })
+            points.append(
+                {
+                    "lat": float(a.lat),
+                    "lon": float(a.lon),
+                    "bus": a.bus_id or "?",
+                    "line": str(a.line_ref or "?"),
+                    "distance_km": a.details.get("distance_km", 0),
+                }
+            )
 
     if points:
         points_df = pd.DataFrame(points)
@@ -450,9 +498,11 @@ def _show_anomalies_map(title: str, anomalies: list[AnomalyType]) -> None:
             "style": {"backgroundColor": "rgba(0, 0, 0, 0.8)", "color": "white"},
         }
 
-        st.pydeck_chart(pdk.Deck(
-            layers=[layer],
-            initial_view_state=view,
-            tooltip=tooltip,
-            map_style="mapbox://styles/mapbox/light-v9",
-        ))
+        st.pydeck_chart(
+            pdk.Deck(
+                layers=[layer],
+                initial_view_state=view,
+                tooltip=tooltip,
+                map_style="mapbox://styles/mapbox/light-v9",
+            )
+        )
