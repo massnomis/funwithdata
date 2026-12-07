@@ -15,7 +15,6 @@ import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from api_client import StrideAPIError
 from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
 from data_processor import volume_colors
@@ -134,9 +133,7 @@ def render() -> None:
             (
                 "Busiest stretch",
                 f"{top_seg['per_hour']:.0f} buses/hour" if top_seg is not None else "–",
-                f"{top_seg['from_name']} – {top_seg['to_name']}"
-                if top_seg is not None
-                else None,
+                f"{top_seg['from_name']} – {top_seg['to_name']}" if top_seg is not None else None,
             ),
         ]
     )
@@ -205,9 +202,7 @@ def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
 
 
 def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
-    section(
-        "Busiest stretches", "Between neighbouring stops, both directions combined."
-    )
+    section("Busiest stretches", "Between neighbouring stops, both directions combined.")
     cols = ["from_name", "to_name", *(["city"] if with_city else []), "per_hour"]
     st.dataframe(
         segments.head(25)[cols],
@@ -218,9 +213,7 @@ def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
             "from_name": st.column_config.TextColumn("Between", width="medium"),
             "to_name": st.column_config.TextColumn("And", width="medium"),
             "city": st.column_config.TextColumn("City", width="small"),
-            "per_hour": st.column_config.NumberColumn(
-                "Buses/hour", format="%.0f", width="small"
-            ),
+            "per_hour": st.column_config.NumberColumn("Buses/hour", format="%.0f", width="small"),
         },
     )
 
@@ -234,9 +227,7 @@ def _corridor_map(place_name: str, segments: pd.DataFrame, stops: pd.DataFrame) 
         seg["color"] = volume_colors(seg["per_hour"])
         seg["width"] = (thin + thick * (seg["per_hour"] / peak) ** 0.5).round(1)
         seg["title"] = seg["per_hour"].map(lambda v: f"{v:.0f} buses/hour")
-        seg["detail"] = (
-            seg["from_name"].astype(str) + " – " + seg["to_name"].astype(str)
-        )
+        seg["detail"] = seg["from_name"].astype(str) + " – " + seg["to_name"].astype(str)
         seg = seg.sort_values("per_hour")  # busiest drawn on top
     shown = stops.head(COUNTRY_MAP_STOPS) if place.is_country else stops
     st_rows = shown.assign(

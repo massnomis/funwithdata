@@ -10,30 +10,19 @@ from __future__ import annotations
 import datetime as dt
 from typing import NamedTuple
 
-import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from api_client import StrideAPIError
 from config import (
     DEFAULT_LOOKBACK_MIN,
-    HIGHLIGHT,
-    INK,
     ISRAEL_TIMEZONE,
-    MUTED,
     PLACES,
     Place,
-    SURFACE,
-    hex_to_rgb,
 )
 from data_processor import (
     distance_km,
-    distance_to_segment_km,
-    format_distance,
     haversine_bbox,
-    humanize_age,
-    iso,
 )
 from ui_components import (
     get_client,
@@ -44,8 +33,6 @@ from ui_components import (
     report_api_error,
     section,
     stat_tiles,
-    map_deck,
-    tooltip_html,
 )
 
 
@@ -189,9 +176,7 @@ def _detect_anomalies(place: Place, lookback_min: int) -> list[AnomalyType]:
                 }
             )
 
-        live_data = client.list_all(
-            "siri_vehicle_locations/list", params, page_size=1000
-        )
+        live_data = client.list_all("siri_vehicle_locations/list", params, page_size=1000)
         if not live_data:
             return []
 
@@ -257,9 +242,9 @@ def _detect_delayed_buses(
                         line_ref=int(line_ref) if line_ref else None,
                         lat=row.get("gtfs_stop__lat"),
                         lon=row.get("gtfs_stop__lon"),
-                        timestamp=pd.to_datetime(
-                            row.get("recorded_at"), utc=True
-                        ).astimezone(ISRAEL_TIMEZONE),
+                        timestamp=pd.to_datetime(row.get("recorded_at"), utc=True).astimezone(
+                            ISRAEL_TIMEZONE
+                        ),
                         details={"delay_sec": delay_sec},
                     )
                 )
@@ -292,9 +277,7 @@ def _detect_missed_trips(
         for _, trip in trips_df.iterrows():
             if trip.get("siri_ride__id") not in running_rides:
                 # Check if this trip should have started by now
-                start_time = pd.to_datetime(
-                    trip.get("scheduled_start_time"), unit="s", utc=True
-                )
+                start_time = pd.to_datetime(trip.get("scheduled_start_time"), unit="s", utc=True)
                 if start_time < cutoff:
                     line_ref = trip.get("siri_route__line_ref") or trip.get(
                         "gtfs_ride__gtfs_route_id"
@@ -319,9 +302,7 @@ def _detect_missed_trips(
     return anomalies
 
 
-def _detect_off_route_buses(
-    live_df: pd.DataFrame, routes_df: pd.DataFrame
-) -> list[AnomalyType]:
+def _detect_off_route_buses(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> list[AnomalyType]:
     """Detect buses whose GPS positions are far from their planned route."""
     anomalies: list[AnomalyType] = []
 
@@ -330,9 +311,7 @@ def _detect_off_route_buses(
 
     try:
         # Latest position per vehicle
-        latest = (
-            live_df.sort_values("recorded_at").groupby("siri_ride__vehicle_ref").tail(1)
-        )
+        latest = live_df.sort_values("recorded_at").groupby("siri_ride__vehicle_ref").tail(1)
 
         # Check distance from planned stop
         MAX_DIST_KM = 2.0  # 2km threshold
@@ -362,9 +341,9 @@ def _detect_off_route_buses(
                             line_ref=int(line_ref) if line_ref else None,
                             lat=lat,
                             lon=lon,
-                            timestamp=pd.to_datetime(
-                                row.get("recorded_at"), utc=True
-                            ).astimezone(ISRAEL_TIMEZONE),
+                            timestamp=pd.to_datetime(row.get("recorded_at"), utc=True).astimezone(
+                                ISRAEL_TIMEZONE
+                            ),
                             details={"distance_km": dist_km},
                         )
                     )
@@ -374,9 +353,7 @@ def _detect_off_route_buses(
     return anomalies
 
 
-def _detect_terminal_waiting(
-    live_df: pd.DataFrame, routes_df: pd.DataFrame
-) -> list[AnomalyType]:
+def _detect_terminal_waiting(live_df: pd.DataFrame, routes_df: pd.DataFrame) -> list[AnomalyType]:
     """Detect buses waiting at stops for too long (> 10 minutes)."""
     anomalies: list[AnomalyType] = []
 
@@ -389,7 +366,7 @@ def _detect_terminal_waiting(
             ["siri_ride__vehicle_ref", "gtfs_stop_id"]
         )
 
-        for (vehicle_ref, stop_id), group in grouped:
+        for (vehicle_ref, _stop_id), group in grouped:
             if len(group) < 2:
                 continue
 

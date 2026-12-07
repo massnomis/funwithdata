@@ -15,7 +15,6 @@ from __future__ import annotations
 import os
 
 import streamlit as st
-
 from modes import (
     api_explorer,
     data_manager,
@@ -54,9 +53,7 @@ pages = [
         url_path="home",
         default=True,
     ),
-    st.Page(
-        route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"
-    ),
+    st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
     st.Page(
         network_graph.render,
         title="Busiest corridors",
