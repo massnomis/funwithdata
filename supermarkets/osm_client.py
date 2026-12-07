@@ -1,0 +1,123 @@
+"""
+A small, pooled, retrying client for the Open Israeli Supermarkets API.
+
+The token never leaves the server: it is read from the OSM_API_TOKEN
+environment variable or from .streamlit/secrets.toml (gitignored).
+"""
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import tomllib
+from typing import Any
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from config import API_BASE, APP_DIR, CONNECT_TIMEOUT_SEC, MAX_PARALLEL_REQUESTS, READ_TIMEOUT_SEC
+
+log = logging.getLogger(__name__)
+
+
+class OSMError(RuntimeError):
+    """The API failed or timed out."""
+
+    def __init__(self, message: str, *, status: int | None = None, path: str = ""):
+        super().__init__(message)
+        self.status = status
+        self.path = path
+
+
+class OSMNotFound(OSMError):
+    """404: nothing under that key (e.g. an unknown barcode)."""
+
+
+def load_token() -> str:
+    token = os.environ.get("OSM_API_TOKEN", "").strip()
+    if token:
+        return token
+    secrets = os.path.join(APP_DIR, ".streamlit", "secrets.toml")
+    if os.path.exists(secrets):
+        with open(secrets, "rb") as f:
+            token = str(tomllib.load(f).get("OSM_API_TOKEN", "")).strip()
+    if not token:
+        raise OSMError("No API token: set OSM_API_TOKEN or add it to supermarkets/.streamlit/secrets.toml")
+    return token
+
+
+class OSMClient:
+    def __init__(self, token: str | None = None, base: str = API_BASE):
+        self.base = base.rstrip("/")
+        self.session = requests.Session()
+        self.session.headers.update({
+            "Authorization": f"Bearer {token or load_token()}",
+            "Accept": "application/json",
+            "User-Agent": "supermarket-explorer/1.0",
+        })
+        retry = Retry(
+            total=3, connect=3, read=2, backoff_factor=0.8,
+            status_forcelist=(429, 502, 503, 504), allowed_methods=("GET",),
+            respect_retry_after_header=True, raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry, pool_connections=4, pool_maxsize=MAX_PARALLEL_REQUESTS * 2)
+        self.session.mount("https://", adapter)
+        self._gate = threading.BoundedSemaphore(MAX_PARALLEL_REQUESTS)
+
+    def get(self, path: str, params: dict[str, Any] | None = None, *, read_timeout: float = READ_TIMEOUT_SEC) -> Any:
+        url = f"{self.base}{path}"
+        clean = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
+        with self._gate:
+            try:
+                resp = self.session.get(url, params=clean, timeout=(CONNECT_TIMEOUT_SEC, read_timeout))
+            except requests.RequestException as exc:
+                log.warning("GET %s failed: %s", path, exc)
+                raise OSMError(f"Network error: {exc.__class__.__name__}", path=path) from exc
+        if resp.status_code == 404:
+            raise OSMNotFound("Not found", status=404, path=path)
+        if resp.status_code >= 400:
+            log.warning("GET %s -> %s %s", path, resp.status_code, resp.text[:200])
+            raise OSMError(f"HTTP {resp.status_code}", status=resp.status_code, path=path)
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise OSMError("Response was not JSON", status=resp.status_code, path=path) from exc
+
+    # --- endpoints -------------------------------------------------------
+    def chains(self, *, stores: bool = False, stats: bool = False) -> list[dict]:
+        params = {"includeStores": "true" if stores else None, "includeStats": "true" if stats else None}
+        return self.get("/chains/", params).get("chains", [])
+
+    def search(self, query: str, *, limit: int = 100, offset: int = 0, store_id: str | None = None,
+               chain_id: str | None = None) -> dict:
+        return self.get("/products/search", {"query": query, "limit": limit, "offset": offset,
+                                             "store_id": store_id, "chain_id": chain_id})
+
+    def barcode(self, barcode: int | str) -> dict:
+        return self.get(f"/products/barcode/{barcode}").get("product") or {}
+
+    def cross_chain(self, barcode: int | str, *, current_only: bool = True) -> dict:
+        return self.get(f"/analytics/price-comparison/cross-chain/{barcode}",
+                        {"current_only": "true" if current_only else "false"})
+
+    def promotions(self, barcode: int | str, *, chain_id: str | None = None, store_id: str | None = None) -> dict:
+        return self.get(f"/analytics/promotions/product/{barcode}",
+                        {"chain_id": chain_id, "store_id": store_id, "current_only": "true"})
+
+    def pipeline(self) -> dict:
+        return self.get("/health/pipeline")
+
+    def processing_timeline(self, start: str, end: str, bucket_minutes: int) -> dict:
+        return self.get("/health/processing-timeline",
+                        {"start_time": start, "end_time": end, "bucket_minutes": bucket_minutes})
+
+    def row_timeline(self, start: str, end: str, bucket_minutes: int) -> dict:
+        return self.get("/health/row-processing-timeline",
+                        {"start_time": start, "end_time": end, "bucket_minutes": bucket_minutes})
+
+    def status_facets(self, days: int = 1) -> dict:
+        return self.get("/status-logs/facets", {"days": days})
+
+    def ready(self) -> dict:
+        return self.get("/health/ready", read_timeout=15)

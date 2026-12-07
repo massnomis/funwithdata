@@ -1,0 +1,103 @@
+"""Chains: one retail group's banners, footprint, prices and freshness."""
+from __future__ import annotations
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+import data as D
+import nav
+import ui
+from osm_client import OSMError
+
+
+def render() -> None:
+    ui.page_intro("Chains", "A profile of each retail group publishing prices: its store banners, where it "
+                  "operates, how it prices the staples, and how fresh its files are.")
+    try:
+        brands = D.brands_df()
+        chains, stores = D.chains_df(), D.stores_df()
+    except OSMError as err:
+        ui.report_error(err, "the chain list")
+        st.stop()
+
+    names = brands["brand"].tolist()
+    wanted = st.query_params.get("brand")
+    default = names.index(wanted) if wanted in names else 0
+    brand = st.selectbox("Chain", names, index=default, key="ch_brand",
+                         format_func=lambda b: f"{b} · {int(brands.set_index('brand').loc[b, 'stores'])} stores")
+    if brand != wanted:
+        st.query_params["brand"] = brand
+
+    row = brands.set_index("brand").loc[brand]
+    banners = chains[(chains["brand"] == brand) & chains["is_real"]].sort_values("stores", ascending=False)
+    bstores = stores[(stores["brand"] == brand) & (stores["is_real"] == True)]  # noqa: E712
+    he_names = sorted({n for n in banners["name_he"] if n})
+    ui.hero(
+        f"{int(row['stores']):,}", f"{brand} stores",
+        f"<b>{int(row['banners'])}</b> banner{'s' if row['banners'] != 1 else ''} in <b>{int(row['cities'])}</b> "
+        f"towns · <b>{row['per_store']:,.0f}</b> products listed per store on average · "
+        f"newest file {D.ago(row['last_update'])}"
+        + (f" · in the feeds: {', '.join(ui.rtl(n) for n in he_names[:3])}" if he_names else ""),
+    )
+
+    # Staples index for this group's banners (if the warm data is there).
+    staples = D.staples_prices(block=False)
+    if staples is not None:
+        pi = D.price_index(staples)
+        mine = pi.index[pi.index["brand"] == brand]
+        if not mine.empty:
+            ui.section("Staples price index", "100 = the national typical price for the 16 staples. "
+                       "Below 100 is cheaper.")
+            ui.diverging_bars(
+                mine, label="banner", value="vs_typical", x_title="Versus the national typical price (%)",
+                tooltip=[alt.Tooltip("banner:N", title="Banner"), alt.Tooltip("index:Q", title="Index", format=".1f"),
+                         alt.Tooltip("items:Q", title="Staples carried"), alt.Tooltip("stores:Q", title="Stores")],
+            )
+            rank = pi.index.reset_index(drop=True)
+            places = [f"{b} ranks {int(rank.index[rank['banner'] == b][0]) + 1} of {len(rank)}"
+                      for b in mine["banner"]]
+            st.caption(" · ".join(places))
+
+    ui.section("Banners", "Each banner is a separate price feed: its own stores and its own prices.")
+    try:
+        _, feeds = D.pipeline()
+        fresh = feeds.set_index("chain_id")[["status", "hours", "promo_rows"]]
+    except (OSMError, KeyError):
+        fresh = pd.DataFrame(columns=["status", "hours", "promo_rows"])
+    table = banners.join(fresh, on="chain_id")
+    st.dataframe(
+        table[["banner", "sub_he", "stores", "listings", "per_store", "promo_rows", "observed_at", "status"]],
+        hide_index=True,
+        column_config={
+            "banner": "Banner", "sub_he": "Name in the feed", "stores": "Stores",
+            "listings": st.column_config.NumberColumn("Shelf prices", format="localized"),
+            "per_store": st.column_config.NumberColumn("Per store", format="localized"),
+            "promo_rows": st.column_config.NumberColumn("Deal rows", format="localized"),
+            "observed_at": st.column_config.DatetimeColumn("Newest file", format="D MMM, HH:mm"),
+            "status": "Freshness",
+        },
+    )
+
+    ui.section("Where it operates", "Towns with its stores; area is the number of stores.")
+    towns = D.city_summary(bstores)
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        ui.map_deck([ui.bubble_layer(towns, size_col="stores", scale=1700)],
+                    tooltip=ui.tooltip_html([("Stores", "{stores}")], title="{city}"),
+                    height=520, key=f"ch_map_{brand}", **ui.fit_view(towns))
+    with right:
+        ui.hbar_chart(towns.head(15), label="city", value="stores", value_title="Stores", keep_order=True,
+                      axis_fmt="d", tooltip=[alt.Tooltip("city:N", title="Town"),
+                                             alt.Tooltip("stores:Q", title="Stores")])
+
+    with st.expander(f"All {len(bstores):,} stores", icon=":material/list:"):
+        st.dataframe(
+            bstores.sort_values(["city", "store_name"])[["banner", "store_name", "address", "city", "store_number",
+                                                         "last_seen"]],
+            hide_index=True,
+            column_config={"banner": "Banner", "store_name": "Store", "address": "Address", "city": "Town",
+                           "store_number": st.column_config.NumberColumn("No.", format="%d"),
+                           "last_seen": st.column_config.DatetimeColumn("Last file", format="D MMM, HH:mm")},
+        )
+    st.page_link(nav.page("stores"), label="Search a store's shelf in the Store finder", icon=":material/map:")

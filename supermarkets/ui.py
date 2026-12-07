@@ -1,0 +1,525 @@
+"""
+Shared widgets for Supermarket Explorer: page chrome, stat tiles, maps and
+the chart helpers. Charts follow one system: thin marks with rounded data
+ends, recessive grid, one blue for single series, blue<->red (gray middle)
+for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
+"""
+from __future__ import annotations
+
+import html
+import math
+
+import altair as alt
+import numpy as np
+import pandas as pd
+import pydeck as pdk
+import streamlit as st
+
+from config import (
+    API_DOCS,
+    AXIS,
+    DIV_HIGH,
+    DIV_LOW,
+    DIV_MID,
+    GOOD_TEXT,
+    GRID,
+    INK,
+    INK_2,
+    PROJECT_GITHUB,
+    PROJECT_SITE,
+    SEQ_BLUE,
+    SERIES_1,
+    SURFACE,
+)
+from osm_client import OSMError
+
+FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+ISRAEL_VIEW = dict(lat=31.45, lon=35.0, zoom=7.0)
+
+# ===========================================================================
+#  Formatting
+# ===========================================================================
+
+def esc(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def ils(value: float | None, decimals: int = 2) -> str:
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return "—"
+    return f"₪{value:,.{decimals}f}"
+
+
+def pct(value: float | None, decimals: int = 0, signed: bool = True) -> str:
+    if value is None or not math.isfinite(value):
+        return "—"
+    sign = "+" if signed and value > 0 else ("−" if value < 0 else "")
+    return f"{sign}{abs(value):.{decimals}f}%"
+
+
+def compact(n: float) -> str:
+    n = float(n)
+    for div, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if abs(n) >= div:
+            return f"{n / div:.1f}".rstrip("0").rstrip(".") + suffix
+    return f"{n:,.0f}"
+
+
+def rtl(text: object) -> str:
+    return f"<span dir='rtl' class='rtl'>{esc(text)}</span>"
+
+
+# ===========================================================================
+#  Page chrome
+# ===========================================================================
+
+_CSS = f"""
+<style>
+.block-container {{ padding-top: 3.6rem; padding-bottom: 2.5rem; max-width: 1380px; }}
+h1, h2, h3 {{ letter-spacing: -0.01em; }}
+.page-title {{ font-size: 2.1rem; font-weight: 650; margin: 0 0 .15rem 0; color: {INK}; }}
+.page-sub {{ color: {INK_2}; font-size: 1.02rem; margin: 0 0 1.1rem 0; max-width: 62rem; line-height: 1.5; }}
+.hero {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; margin: .2rem 0 .1rem 0; }}
+.hero-number {{ font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
+.hero-label {{ font-size: 1.3rem; color: {INK}; }}
+.hero-sub {{ color: {INK_2}; font-size: .95rem; margin-bottom: .9rem; line-height: 1.5; }}
+.hero-sub b {{ color: {INK}; font-weight: 600; }}
+.good {{ color: {GOOD_TEXT}; }}
+.legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
+           margin: .35rem 0 .25rem 0; align-items: center; }}
+.legend .title {{ color: {INK}; font-weight: 600; }}
+.legend .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                margin-right: .4rem; vertical-align: -1px; box-shadow: 0 0 0 2px {SURFACE}; }}
+.legend .ramp {{ display: inline-block; width: 140px; height: 8px; border-radius: 4px;
+                 margin: 0 .45rem; vertical-align: 0; }}
+.section-title {{ font-size: 1.15rem; font-weight: 600; margin: 1.5rem 0 .2rem 0; color: {INK}; }}
+.section-sub {{ color: {INK_2}; font-size: .88rem; margin: 0 0 .55rem 0; line-height: 1.5; }}
+.footer {{ color: {INK_2}; font-size: .82rem; border-top: 1px solid {GRID};
+           padding-top: .9rem; margin-top: 2.5rem; line-height: 1.65; }}
+.footer a {{ color: {INK_2}; }}
+div[data-testid="stMetric"] {{ background: {SURFACE}; }}
+div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
+.rtl {{ direction: rtl; unicode-bidi: isolate; }}
+
+/* Product header */
+.pcard {{ display: flex; gap: 1rem; align-items: center; background: {SURFACE}; border: 1px solid {GRID};
+          border-radius: 14px; padding: .9rem 1.1rem; margin: .4rem 0 1rem 0; }}
+.pcard .emoji {{ font-size: 2.4rem; line-height: 1; }}
+.pcard .pname {{ font-size: 1.45rem; font-weight: 650; color: {INK}; line-height: 1.25; }}
+.pcard .pmeta {{ color: {INK_2}; font-size: .9rem; margin-top: .2rem; }}
+.pcard code {{ color: {INK}; background: #262626; padding: 0 .35rem; border-radius: 5px; }}
+
+/* Staple tiles */
+.tile-emoji {{ font-size: 1.7rem; line-height: 1; margin-bottom: .35rem; }}
+.tile-label {{ color: {INK}; font-weight: 600; font-size: .95rem; line-height: 1.3; min-height: 2.5em; }}
+.tile-price {{ color: {INK}; font-size: 1.75rem; font-weight: 650; margin: .25rem 0 .05rem 0; }}
+.tile-sub {{ color: {INK_2}; font-size: .82rem; line-height: 1.45; min-height: 2.9em; }}
+.tile-sub b {{ color: {INK}; font-weight: 600; }}
+
+/* Status chips (icon + label, never colour alone) */
+.chip {{ display: inline-flex; align-items: center; gap: .35rem; padding: .12rem .6rem; border-radius: 999px;
+         font-size: .85rem; font-weight: 600; border: 1px solid {GRID}; background: {SURFACE}; color: {INK}; }}
+.chip .d {{ width: 9px; height: 9px; border-radius: 50%; }}
+
+/* Phones */
+@media (max-width: 640px) {{
+  .block-container {{ padding-top: 3.2rem; }}
+  .hero-number {{ font-size: 50px; }}
+  .page-title {{ font-size: 1.7rem; }}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
+    flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
+    flex: 1 1 calc(50% - .3rem) !important; width: calc(50% - .3rem) !important;
+    min-width: calc(50% - .3rem) !important; }}
+  div[data-testid="stMetricValue"] {{ font-size: 1.3rem; }}
+}}
+</style>
+"""
+
+
+def inject_css() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def page_intro(title: str, subtitle: str) -> None:
+    st.markdown(f"<div class='page-title'>{esc(title)}</div><div class='page-sub'>{subtitle}</div>",
+                unsafe_allow_html=True)
+
+
+def section(title: str, subtitle: str | None = None) -> None:
+    out = f"<div class='section-title'>{esc(title)}</div>"
+    if subtitle:
+        out += f"<div class='section-sub'>{subtitle}</div>"
+    st.markdown(out, unsafe_allow_html=True)
+
+
+def hero(number: str, label: str, sub_html: str = "") -> None:
+    st.markdown(
+        f"<div class='hero'><span class='hero-number'>{esc(number)}</span>"
+        f"<span class='hero-label'>{esc(label)}</span></div>"
+        + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else ""),
+        unsafe_allow_html=True,
+    )
+
+
+def stat_tiles(tiles: list[tuple[str, str, str | None]]) -> None:
+    cols = st.columns(len(tiles))
+    for col, (label, value, help_text) in zip(cols, tiles):
+        col.metric(label, value, help=help_text, border=True)
+
+
+def legend(title: str, items: list[tuple[str, str]]) -> None:
+    parts = [f"<span class='title'>{esc(title)}</span>"] if title else []
+    parts += [f"<span><span class='dot' style='background:{c}'></span>{esc(lbl)}</span>" for lbl, c in items]
+    st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
+
+
+def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...], mid: str | None = None) -> None:
+    gradient = ", ".join(colors)
+    mid_html = f"<span>· {esc(mid)}</span>" if mid else ""
+    st.markdown(
+        f"<div class='legend'><span class='title'>{esc(title)}</span>"
+        f"<span>{esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
+        f"{esc(high)}</span>{mid_html}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def chip(label: str, color: str) -> str:
+    return f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>"
+
+
+def product_card(name: str, meta_html: str, emoji: str = "🛒") -> None:
+    st.markdown(
+        f"<div class='pcard'><div class='emoji'>{emoji}</div><div>"
+        f"<div class='pname' dir='rtl' style='text-align:left'>{esc(name)}</div>"
+        f"<div class='pmeta'>{meta_html}</div></div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def report_error(err: Exception, where: str) -> None:
+    if isinstance(err, OSMError) and err.status in (502, 503, 504, None):
+        st.warning(f"The supermarket data service didn't answer in time ({where}). "
+                   "It has slow spells; try again in a minute.", icon="⏳")
+    else:
+        st.warning(f"Couldn't load {where}: {err}", icon="⚠️")
+
+
+def footer() -> None:
+    st.markdown(
+        "<div class='footer'>"
+        "Prices, stores and promotions are the chains' own files, published under Israel's "
+        "Food Industry Competition Law (2014) and collected by the "
+        f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project "
+        f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
+        f"<a href='{API_DOCS}' target='_blank'>API</a>). "
+        "Shelf prices are list prices; club and coupon discounts are shown separately under Deals. "
+        "Store locations are placed at their town's centre, so maps show towns, not street addresses."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ===========================================================================
+#  Colour helpers (OKLab interpolation for map fills)
+# ===========================================================================
+
+def _hex_rgb(hex_color: str) -> tuple[float, float, float]:
+    h = hex_color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _to_lin(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _from_lin(c: float) -> float:
+    c = max(0.0, min(1.0, c))
+    return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def _oklab(rgb):
+    r, g, b = (_to_lin(c) for c in rgb)
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+            1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+            0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_)
+
+
+def _from_oklab(lab):
+    L, a, b = lab
+    l_ = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    r = 4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_
+    g = -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_
+    bb = -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_
+    return tuple(_from_lin(c) for c in (r, g, bb))
+
+
+def _mix(c1: str, c2: str, t: float) -> list[int]:
+    a, b = _oklab(_hex_rgb(c1)), _oklab(_hex_rgb(c2))
+    lab = tuple(x + (y - x) * t for x, y in zip(a, b))
+    return [round(v * 255) for v in _from_oklab(lab)]
+
+
+def diverging_rgb(value: float, limit: float) -> list[int]:
+    """Blue (cheaper) <- gray -> red (pricier), clamped at +-limit."""
+    if value is None or not math.isfinite(value):
+        return [90, 90, 90]
+    t = max(-1.0, min(1.0, value / limit))
+    return _mix(DIV_MID, DIV_LOW, -t) if t < 0 else _mix(DIV_MID, DIV_HIGH, t)
+
+
+def blue_rgb() -> list[int]:
+    return [int(SERIES_1[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+# ===========================================================================
+#  Maps
+# ===========================================================================
+
+def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
+    body = "".join(
+        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>" for label, value in rows
+    )
+    head = f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>" if title else ""
+    return {
+        "html": f"<div style='font-family:{FONT};font-size:13px;line-height:1.5;max-width:320px'>{head}{body}</div>",
+        "style": {"backgroundColor": SURFACE, "color": INK, "border": f"1px solid {GRID}",
+                  "borderRadius": "8px", "padding": "8px 10px"},
+    }
+
+
+def bubble_layer(df: pd.DataFrame, *, size_col: str, color_col: str | None = None,
+                 scale: float = 1500, pickable: bool = True) -> pdk.Layer:
+    """Town bubbles: area proportional to `size_col`, 1.5px surface ring."""
+    data = df.dropna(subset=["lat", "lon"]).copy()
+    data["_r"] = np.sqrt(data[size_col].clip(lower=1)) * scale
+    if color_col is None:
+        data["_c"] = [blue_rgb() + [175]] * len(data)
+    else:
+        data["_c"] = data[color_col].map(lambda c: list(c) + [215])
+    return pdk.Layer(
+        "ScatterplotLayer",
+        data=data,
+        get_position="[lon, lat]",
+        get_radius="_r",
+        get_fill_color="_c",
+        stroked=True,
+        get_line_color=[25, 25, 25, 255],
+        line_width_min_pixels=1.5,
+        radius_min_pixels=3,
+        radius_max_pixels=46,
+        pickable=pickable,
+        auto_highlight=True,
+        highlight_color=[239, 239, 239, 90],
+    )
+
+
+def map_deck(layers: list[pdk.Layer], *, tooltip: dict | None = None, height: int = 600,
+             lat: float = ISRAEL_VIEW["lat"], lon: float = ISRAEL_VIEW["lon"], zoom: float = ISRAEL_VIEW["zoom"],
+             key: str | None = None) -> None:
+    deck = pdk.Deck(
+        map_provider="carto",
+        map_style=pdk.map_styles.CARTO_DARK,
+        initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0),
+        layers=layers,
+        tooltip=tooltip or False,
+    )
+    kwargs = {"height": height}
+    if key:
+        kwargs["key"] = key
+    st.pydeck_chart(deck, **kwargs)
+
+
+def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
+    """Centre and zoom that fit the points in a map of about height x width
+    pixels (falls back to all of Israel)."""
+    pts = df.dropna(subset=["lat", "lon"])
+    if pts.empty:
+        return dict(ISRAEL_VIEW)
+    lat0, lat1 = pts["lat"].min(), pts["lat"].max()
+    lon0, lon1 = pts["lon"].min(), pts["lon"].max()
+    lat_span = max(lat1 - lat0, 0.03) * 1.2 * 1.25   # Mercator stretch at ~32°N, plus margin
+    lon_span = max(lon1 - lon0, 0.03) * 1.25
+    # Web-mercator: 256 * 2^zoom pixels per 360 degrees of longitude.
+    zoom_h = math.log2(height / lat_span * 360 / 256)
+    zoom_w = math.log2(width / lon_span * 360 / 256)
+    zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.5))
+    return dict(lat=(lat0 + lat1) / 2, lon=(lon0 + lon1) / 2, zoom=zoom)
+
+
+# ===========================================================================
+#  Charts
+# ===========================================================================
+
+def _axis_y(**kw) -> alt.Axis:
+    base = dict(labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8, labelFontSize=12)
+    base.update(kw)
+    return alt.Axis(**base)
+
+
+def _axis_x(**kw) -> alt.Axis:
+    base = dict(labelColor=INK_2, titleColor=INK_2, titleFontWeight="normal", gridColor=GRID,
+                domainColor=AXIS, tickColor=AXIS, labelFontSize=11)
+    base.update(kw)
+    return alt.Axis(**base)
+
+
+def _show(chart: alt.Chart | alt.LayerChart) -> None:
+    chart = chart.configure(background="transparent", font=FONT).configure_view(strokeWidth=0)
+    st.altair_chart(chart, theme=None, width="stretch")
+
+
+def hbar_chart(df: pd.DataFrame, *, label: str, value: str, value_title: str,
+               tooltip: list, fmt: str = ",.0f", axis_fmt: str = "~s", keep_order: bool = False,
+               show_values: bool = True) -> None:
+    """Ranked horizontal bars in the single-series blue, value at the bar end."""
+    if df.empty:
+        st.caption("Nothing to chart.")
+        return
+    order = df[label].tolist() if keep_order else alt.EncodingSortField(field=value, order="descending")
+    base = alt.Chart(df).encode(
+        y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()),
+        x=alt.X(f"{value}:Q", title=value_title, axis=_axis_x(format=axis_fmt, tickMinStep=1)),
+        tooltip=tooltip,
+    )
+    chart = base.mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
+    if show_values:
+        chart = chart + base.mark_text(align="left", dx=5, color=INK_2, fontSize=11).encode(
+            text=alt.Text(f"{value}:Q", format=fmt))
+    _show(chart.properties(height=26 * len(df) + 44))
+
+
+def range_chart(df: pd.DataFrame, *, label: str = "banner", low: str = "min", mid: str = "median",
+                high: str = "max", tooltip: list, x_title: str = "Shelf price (₪)",
+                reference: float | None = None, reference_label: str = "typical") -> None:
+    """Per row: a hairline from cheapest to dearest store, a dot at the median,
+    the median's price as a label. Optional dashed reference line."""
+    if df.empty:
+        st.caption("Nothing to chart.")
+        return
+    df = df.assign(_mid_label=df[mid].map(ils))
+    order = df[label].tolist()
+    lo = float(df[low].min())
+    hi = float(df[high].max())
+    if reference is not None and math.isfinite(reference):
+        lo, hi = min(lo, reference), max(hi, reference)
+    pad = (hi - lo) * 0.08 or hi * 0.1 or 1
+    x_scale = alt.Scale(domain=[max(0, lo - pad), hi + pad * 2.2], nice=False, zero=False)
+    base = alt.Chart(df).encode(y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()), tooltip=tooltip)
+    rule = base.mark_rule(color="#6b6b6b", strokeWidth=2, strokeCap="round").encode(
+        x=alt.X(f"{low}:Q", scale=x_scale, title=x_title, axis=_axis_x(format=",.2f")), x2=f"{high}:Q")
+    ends = base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{low}:Q") + \
+        base.mark_tick(color="#8a8a8a", thickness=2, size=10).encode(x=f"{high}:Q")
+    dot = base.mark_circle(color=SERIES_1, size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(x=f"{mid}:Q")
+    text = base.mark_text(align="left", dx=8, color=INK_2, fontSize=11).encode(
+        x=f"{high}:Q", text="_mid_label:N")
+    layers = [rule, ends, dot, text]
+    if reference is not None and math.isfinite(reference):
+        ref = alt.Chart(pd.DataFrame({"x": [reference], "t": [f"{reference_label} ₪{reference:,.2f}"]}))
+        layers.insert(0, ref.mark_rule(color=INK_2, strokeDash=[4, 4], strokeWidth=1).encode(x="x:Q"))
+        layers.append(ref.mark_text(align="left", dx=4, dy=-6, color=INK_2, fontSize=11, baseline="bottom")
+                      .encode(x="x:Q", y=alt.value(0), text="t:N"))
+    _show(alt.layer(*layers).properties(height=26 * len(df) + 50))
+
+
+def diverging_bars(df: pd.DataFrame, *, label: str, value: str, tooltip: list, x_title: str,
+                   fmt: str = "+.1f", suffix: str = "%") -> None:
+    """Deviation bars from zero: blue = cheaper than typical, red = pricier."""
+    if df.empty:
+        st.caption("Nothing to chart.")
+        return
+    d = df.copy()
+    d["_side"] = np.where(d[value] < 0, "Cheaper than typical", "Pricier than typical")
+    d["_txt"] = d[value].map(lambda v: f"{v:{fmt}}{suffix}".replace("-", "−"))
+    lim = float(d[value].abs().max()) * 1.25 or 1
+    base = alt.Chart(d).encode(
+        y=alt.Y(f"{label}:N", sort=d[label].tolist(), title=None, axis=_axis_y()),
+        tooltip=tooltip,
+    )
+    bars = base.mark_bar(size=14, cornerRadiusEnd=4).encode(
+        x=alt.X(f"{value}:Q", title=x_title, scale=alt.Scale(domain=[-lim, lim]),
+                axis=_axis_x(format="+~f", tickCount=7)),
+        color=alt.Color("_side:N", scale=alt.Scale(domain=["Cheaper than typical", "Pricier than typical"],
+                                                   range=[DIV_LOW, DIV_HIGH]), legend=None),
+    )
+    txt_neg = base.transform_filter(alt.datum[value] < 0).mark_text(align="right", dx=-5, color=INK_2,
+                                                                     fontSize=11).encode(x=f"{value}:Q", text="_txt:N")
+    txt_pos = base.transform_filter(alt.datum[value] >= 0).mark_text(align="left", dx=5, color=INK_2,
+                                                                      fontSize=11).encode(x=f"{value}:Q", text="_txt:N")
+    zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=AXIS, strokeWidth=1).encode(x="x:Q")
+    _show(alt.layer(zero, bars, txt_neg, txt_pos).properties(height=26 * len(d) + 44))
+
+
+def heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, x_order: list, y_order: list,
+            tooltip: list, limit: float = 30, x_title: str | None = None) -> None:
+    """Diverging cells (blue cheaper, gray typical, red pricier), 2px gaps."""
+    if df.empty:
+        st.caption("Nothing to chart.")
+        return
+    chart = alt.Chart(df).mark_rect(cornerRadius=3, stroke=SURFACE, strokeWidth=2).encode(
+        x=alt.X(f"{x}:N", sort=x_order, title=x_title,
+                axis=alt.Axis(labelColor=INK, labelAngle=-38, labelLimit=190, ticks=False, domain=False,
+                              orient="top", labelFontSize=11, titleColor=INK_2)),
+        y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y()),
+        color=alt.Color(f"{value}:Q", scale=alt.Scale(domain=[-limit, 0, limit], range=[DIV_LOW, DIV_MID, DIV_HIGH],
+                                                     clamp=True, interpolate="lab"), legend=None),
+        tooltip=tooltip,
+    ).properties(height=max(260, 27 * len(y_order) + 150))
+    _show(chart)
+
+
+def histogram(values: pd.Series, *, title: str, reference: float | None = None, maxbins: int = 30) -> None:
+    d = pd.DataFrame({"v": values.astype(float)})
+    bars = alt.Chart(d).mark_bar(color=SERIES_1, cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
+                                 stroke=SURFACE, strokeWidth=1).encode(
+        x=alt.X("v:Q", bin=alt.Bin(maxbins=maxbins), title=title, axis=_axis_x(format=",.2f")),
+        y=alt.Y("count():Q", title="Stores", axis=_axis_x(domain=False, ticks=False, format="d", tickMinStep=1)),
+        tooltip=[alt.Tooltip("v:Q", bin=alt.Bin(maxbins=maxbins), title="Price (₪)", format=",.2f"),
+                 alt.Tooltip("count():Q", title="Stores")],
+    )
+    layers = [bars]
+    if reference is not None and math.isfinite(reference):
+        ref = alt.Chart(pd.DataFrame({"x": [reference], "t": [f"typical ₪{reference:,.2f}"]}))
+        layers += [ref.mark_rule(color=INK, strokeDash=[4, 4]).encode(x="x:Q"),
+                   ref.mark_text(align="left", dx=5, dy=4, baseline="top", color=INK, fontSize=11)
+                   .encode(x="x:Q", y=alt.value(0), text="t:N")]
+    _show(alt.layer(*layers).properties(height=240))
+
+
+def time_heatmap(df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list, value_title: str) -> None:
+    """Sequential blue on dark: near-zero recedes into the surface, more = brighter."""
+    if df.empty:
+        st.caption("Nothing to chart.")
+        return
+    y_order = df.groupby(y)[value].sum().sort_values(ascending=False).index.tolist()
+    vmax = float(df[value].max()) or 1
+    chart = alt.Chart(df).mark_rect(cornerRadius=2, stroke=SURFACE, strokeWidth=1.5).encode(
+        x=alt.X(f"{x}:T", title=None, axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8)),
+        y=alt.Y(f"{y}:N", sort=y_order, title=None, axis=_axis_y(labelFontSize=11)),
+        color=alt.condition(
+            alt.datum[value] > 0,
+            alt.Color(f"{value}:Q", scale=alt.Scale(domain=[0, vmax], range=list(reversed(SEQ_BLUE[2:])),
+                                                     type="sqrt"), legend=None, title=value_title),
+            alt.value("#222222"),
+        ),
+        tooltip=tooltip,
+    ).properties(height=18 * len(y_order) + 40)
+    _show(chart)
+
+
+def column_chart(df: pd.DataFrame, *, x: str, y: str, y_title: str, tooltip: list, temporal: bool = True,
+                 height: int = 220, fmt: str = "~s") -> None:
+    chart = alt.Chart(df).mark_bar(color=SERIES_1, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+        x=alt.X(f"{x}:{'T' if temporal else 'O'}", title=None,
+                axis=_axis_x(format="%a %H:%M", labelAngle=0, grid=False, tickCount=8) if temporal
+                else _axis_x(labelAngle=0, grid=False)),
+        y=alt.Y(f"{y}:Q", title=y_title, axis=_axis_x(domain=False, ticks=False, format=fmt)),
+        tooltip=tooltip,
+    ).properties(height=height)
+    _show(chart)

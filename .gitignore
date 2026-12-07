@@ -25,3 +25,7 @@ dist/
 *.swp
 .idea/
 .vscode/
+
+# Supermarket Explorer: API token and on-disk API cache
+supermarkets/.streamlit/secrets.toml
+supermarkets/cache/

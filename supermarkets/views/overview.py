@@ -1,0 +1,153 @@
+"""Overview: the market at a glance."""
+from __future__ import annotations
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+import data as D
+import nav
+import ui
+from config import PROJECT_SITE, STAPLES
+from osm_client import OSMError
+
+
+def _staple_tiles(pi: D.PriceIndex) -> None:
+    typ = pi.typical.set_index("barcode") if not pi.typical.empty else pd.DataFrame()
+    per_row = 4
+    rows = [STAPLES[i:i + per_row] for i in range(0, len(STAPLES), per_row)]
+    for row in rows:
+        cols = st.columns(per_row)
+        for col, (bc, label, emoji) in zip(cols, row):
+            with col.container(border=True):
+                if bc in typ.index:
+                    t = typ.loc[bc]
+                    sub = (f"from <b>{ui.ils(t['cheapest_price'])}</b> at {ui.esc(t['cheapest'])}"
+                           f"<br>{int(t['stores']):,} stores · range {ui.ils(t['min'])}–{ui.ils(t['max'])}")
+                    price = ui.ils(t["typical"])
+                else:
+                    sub, price = "No current prices", "—"
+                st.markdown(
+                    f"<div class='tile-emoji'>{emoji}</div><div class='tile-label'>{ui.esc(label)}</div>"
+                    f"<div class='tile-price'>{price}</div><div class='tile-sub'>{sub}</div>",
+                    unsafe_allow_html=True,
+                )
+                st.page_link(nav.page("prices"), label="Compare every store", icon=":material/arrow_forward:",
+                             query_params={"barcode": str(bc)})
+
+
+def render() -> None:
+    ui.page_intro(
+        "Israel's supermarkets, in the open",
+        "By law, every Israeli food chain publishes its prices, stores and promotions every day. "
+        f"The <a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project collects "
+        "those files; this app turns them into answers: what things cost, who is cheapest, and where.",
+    )
+    try:
+        chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df()
+    except OSMError as err:
+        ui.report_error(err, "the chain and store list")
+        st.stop()
+
+    real = chains[chains["is_real"]]
+    real_stores = stores[stores["is_real"] == True]  # noqa: E712
+    towns = real_stores.loc[real_stores["city_key"] != "", "city_key"].nunique()
+    ui.hero(
+        f"{len(real_stores):,}", "stores publishing their prices",
+        f"<b>{len(brands)}</b> retail groups running <b>{len(real)}</b> store banners in <b>{towns}</b> towns "
+        f"· <b>{ui.compact(real['listings'].sum())}</b> shelf prices on file right now",
+    )
+
+    try:
+        health, feeds = D.pipeline()
+    except OSMError:
+        health, feeds = {}, pd.DataFrame()
+    last = pd.to_datetime(health.get("lastOverallUpdate"), utc=True, errors="coerce") if health else None
+    ui.stat_tiles([
+        ("Shelf prices on file", ui.compact(real["listings"].sum()),
+         "One row per product per store, from each chain's latest full price file."),
+        ("Promotion records", ui.compact(feeds["promo_rows"].sum()) if not feeds.empty else "—",
+         "Deal rows currently held for all chains (one per deal per branch)."),
+        ("Feeds updated in a day", f"{health.get('chainsWithRecentData', '—')} of {health.get('totalChains', '—')}",
+         "Chain feeds whose newest file is under 24 hours old."),
+        ("Newest file processed", D.ago(last) if last is not None else "—",
+         "When the pipeline last finished processing any chain's file."),
+    ])
+
+    # --- staples -----------------------------------------------------------
+    ui.section(
+        "What everyday items cost",
+        "The typical shelf price (the median across every store that sells it) of 16 staples, and the "
+        "banner where each is cheapest.",
+    )
+    staples = D.staples_prices(block=False)
+    if staples is None:
+        with st.spinner("Collecting staples prices from about 1,500 stores…"):
+            staples = D.staples_prices(block=True)
+    pi = D.price_index(staples)
+    _staple_tiles(pi)
+
+    # --- index teaser ------------------------------------------------------
+    if not pi.index.empty:
+        idx = pi.index[pi.index["stores"] >= 5]
+        show = pd.concat([idx.head(6), idx.tail(4)]).drop_duplicates("banner")
+        ui.section(
+            "Who's cheapest for the staples",
+            "Each banner's typical price for the staples it carries, against the national typical. The six "
+            "cheapest and four priciest banners with at least 5 stores; blue is cheaper, red pricier.",
+        )
+        ui.diverging_bars(
+            show, label="banner", value="vs_typical", x_title="Versus the national typical price (%)",
+            tooltip=[alt.Tooltip("banner:N", title="Banner"),
+                     alt.Tooltip("index:Q", title="Index (100 = typical)", format=".1f"),
+                     alt.Tooltip("items:Q", title="Staples carried"),
+                     alt.Tooltip("stores:Q", title="Stores")],
+        )
+        st.page_link(nav.page("index"), label="Full price index and item-by-item heatmap",
+                     icon=":material/leaderboard:")
+
+    # --- who runs the stores -------------------------------------------------
+    ui.section("Who runs the stores", "Retail groups by store count, and how big a typical shelf is: "
+               "the average number of products each group lists per store.")
+    top = brands.head(14)
+    rest = brands.iloc[14:]
+    left, right = st.columns(2, gap="large")
+    with left:
+        df = top[["brand", "stores", "banners", "cities"]]
+        if not rest.empty:
+            df = pd.concat([df, pd.DataFrame([{"brand": f"Other {len(rest)} groups", "stores": rest["stores"].sum(),
+                                               "banners": rest["banners"].sum(), "cities": None}])],
+                           ignore_index=True)
+        ui.hbar_chart(df, label="brand", value="stores", value_title="Stores", keep_order=True,
+                      tooltip=[alt.Tooltip("brand:N", title="Group"), alt.Tooltip("stores:Q", title="Stores"),
+                               alt.Tooltip("banners:Q", title="Banners"), alt.Tooltip("cities:Q", title="Towns")])
+    with right:
+        df = top.sort_values("per_store", ascending=False)[["brand", "per_store", "stores"]]
+        ui.hbar_chart(df, label="brand", value="per_store", value_title="Products listed per store (average)",
+                      keep_order=True, fmt=",.0f",
+                      tooltip=[alt.Tooltip("brand:N", title="Group"),
+                               alt.Tooltip("per_store:Q", title="Products per store", format=",.0f"),
+                               alt.Tooltip("stores:Q", title="Stores")])
+
+    # --- where ---------------------------------------------------------------
+    ui.section("Where the stores are", "Each bubble is a town; its area is the number of stores there. "
+               "Hover for the groups present. Right: the towns with the most competing groups.")
+    towns_df = D.city_summary(real_stores)
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        ui.map_deck(
+            [ui.bubble_layer(towns_df, size_col="stores", scale=1300)],
+            tooltip=ui.tooltip_html([("Stores", "{stores}"), ("Groups", "{brands}"), ("", "{brand_list}")],
+                                    title="{city}"),
+            height=640,
+        )
+    with right:
+        comp = towns_df.sort_values(["brands", "stores"], ascending=False).head(18)
+        ui.hbar_chart(comp, label="city", value="brands", value_title="Retail groups with a store there",
+                      keep_order=True, axis_fmt="d",
+                      tooltip=[alt.Tooltip("city:N", title="Town"), alt.Tooltip("brands:Q", title="Groups"),
+                               alt.Tooltip("stores:Q", title="Stores"), alt.Tooltip("brand_list:N", title="Biggest")])
+    unplaced = int((real_stores["lat"].isna()).sum())
+    if unplaced:
+        st.caption(f"{unplaced} stores have no town in their chain's file (or one we couldn't place) "
+                   "and are left off the map.")

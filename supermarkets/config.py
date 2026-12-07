@@ -1,0 +1,214 @@
+"""
+Settings for Supermarket Explorer: the API, cache times, colours, chain names
+and the staples basket. Pure constants and tiny pure helpers; no Streamlit.
+"""
+from __future__ import annotations
+
+import os
+import re
+from typing import Final
+
+# ---------------------------------------------------------------------------
+# API
+# ---------------------------------------------------------------------------
+API_BASE: Final[str] = "https://data.openisraelisupermarkets.co.il"
+API_DOCS: Final[str] = "https://data.openisraelisupermarkets.co.il/docs"
+PROJECT_SITE: Final[str] = "https://www.openisraelisupermarkets.co.il"
+PROJECT_GITHUB: Final[str] = "https://github.com/OpenIsraeliSupermarkets"
+
+CONNECT_TIMEOUT_SEC: Final[float] = 10.0
+READ_TIMEOUT_SEC: Final[float] = 75.0
+MAX_PARALLEL_REQUESTS: Final[int] = 6   # politeness cap on concurrent upstream calls
+SEARCH_PAGE_SIZE: Final[int] = 100       # the API's maximum `limit`
+SEARCH_PAGES: Final[int] = 3             # pages fetched in parallel per search
+
+# ---------------------------------------------------------------------------
+# Cache lifetimes (seconds). Prices are published a few times a day.
+# ---------------------------------------------------------------------------
+TTL_REFERENCE: Final[int] = 6 * 3600     # chains + stores
+TTL_PRICES: Final[int] = 4 * 3600        # cross-chain comparison per barcode
+TTL_SEARCH: Final[int] = 6 * 3600
+TTL_PROMOS: Final[int] = 4 * 3600
+TTL_HEALTH: Final[int] = 10 * 60         # pipeline status / freshness
+TTL_TIMELINE: Final[int] = 20 * 60       # ingestion timelines
+
+APP_DIR: Final[str] = os.path.dirname(os.path.abspath(__file__))
+CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
+CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
+ISRAEL_TZ: Final[str] = "Asia/Jerusalem"
+
+# ---------------------------------------------------------------------------
+# Data cleaning
+# ---------------------------------------------------------------------------
+# A store price this far from the product's national median is almost always
+# a unit mix-up (a case priced as one item, or a per-100g price), not a deal.
+OUTLIER_LOW: Final[float] = 0.35
+OUTLIER_HIGH: Final[float] = 3.0
+PLACEHOLDER_NAMES: Final[frozenset[str]] = frozenset({"מחנות (חסר בקובץ)", "''", '""', "-", "0"})
+# Feeds whose newest file is older than this are left out of price comparisons.
+LIVE_FEED_DAYS: Final[int] = 21
+
+# ---------------------------------------------------------------------------
+# Look & feel: the validated dark palette shared with Stride Explorer.
+# ---------------------------------------------------------------------------
+PAGE_BG: Final[str] = "#0b0b0b"
+SURFACE: Final[str] = "#191919"
+INK: Final[str] = "#efefef"
+INK_2: Final[str] = "#9c9c9c"
+GRID: Final[str] = "#303030"
+AXIS: Final[str] = "#474747"
+GOOD_TEXT: Final[str] = "#53c556"
+
+# Categorical slots, fixed order (dark steps). Never cycled.
+SERIES: Final[tuple[str, ...]] = (
+    "#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263",
+)
+SERIES_1: Final[str] = SERIES[0]
+
+# Sequential blue ramp (magnitude), light -> dark steps of one hue.
+SEQ_BLUE: Final[tuple[str, ...]] = (
+    "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e",
+)
+# Diverging: cheaper (blue) <-> pricier (red), gray midpoint for "typical".
+DIV_LOW: Final[str] = "#338ced"
+DIV_MID: Final[str] = "#383838"
+DIV_HIGH: Final[str] = "#eb6263"
+
+# Status (reserved; always shipped with an icon + label).
+STATUS_GOOD: Final[str] = "#0aac23"
+STATUS_WARNING: Final[str] = "#fbb315"
+STATUS_SERIOUS: Final[str] = "#f18a59"
+STATUS_CRITICAL: Final[str] = "#dc3c3d"
+
+# ---------------------------------------------------------------------------
+# Chain names. The feeds name chains in Hebrew (and sometimes not at all), so
+# brands are keyed by their GS1 chain code, which every feed carries.
+# ---------------------------------------------------------------------------
+BRANDS: Final[dict[int, str]] = {
+    7290027600007: "Shufersal",
+    7290058140886: "Rami Levy",
+    7290055700007: "Carrefour",
+    7290172900007: "Super-Pharm",
+    7290696200003: "Victory",
+    7290873255550: "Tiv Taam",
+    7290803800003: "Yohananof",
+    7290103152017: "Osher Ad",
+    7290644700005: "Paz Yellow",
+    7290492000005: "Dor Alon",
+    7290700100008: "Hazi Hinam",
+    7290058160839: "Netiv HaHesed",
+    7290058156016: "Super Sapir group",
+    7290875100001: "Bareket",
+    7290058177776: "Super Yuda",
+    7290639000004: "Stop Market",
+    7290000000003: "City Market",
+    7290058266241: "City Market HQ",
+    7290058288090: "City Market Kiryat Gat",
+    7291059100008: "Politzer",
+    7290876100000: "Fresh Market",
+    7290785400000: "Keshet Teamim",
+    7290058148776: "Shuk HaIr",
+    7290058134977: "Shefa Birkat Hashem",
+    7290058197699: "Good Pharm",
+    7290058249350: "Wolt Market",
+    7290058108879: "King Store",
+    7290058159628: "Maayan 2000",
+    7290058173198: "Zol VeBegadol",
+    7290058289400: "K.T. Import",
+    5144744100002: "Meshnat Yosef",
+    7290526500006: "Salach Dabach",
+}
+
+# Banner (sub-chain) names in English where the brand runs several formats.
+SUB_CHAINS: Final[dict[tuple[int, int], str]] = {
+    (7290027600007, 1): "Sheli",
+    (7290027600007, 2): "Deal",
+    (7290027600007, 3): "Shaarei Revaha",
+    (7290027600007, 5): "Be",
+    (7290027600007, 6): "Yesh Hesed",
+    (7290027600007, 7): "Express",
+    (7290027600007, 8): "Yuniverse",
+    (7290027600007, 15): "Yesh BaShchuna",
+    (7290027600007, 18): "Yesh Good",
+    (7290027600007, 32): "Cash & Carry",
+    (7290492000005, 1): "AM:PM",
+    (7290492000005, 2): "Alonit Mini Super",
+    (7290492000005, 3): "Super Alonit",
+    (7290492000005, 4): "Kibbutz & Moshav",
+    (7290492000005, 5): "HaMarket",
+    (7290058160839, 2): "Bar-Kol",
+    (7290058160839, 6): "Netiv",
+    (7290058160839, 9): "Shira Market",
+    (7290058160839, 10): "Express Mehadrin",
+    (7290875100001, 1): "Bareket",
+    (7290875100001, 2): "Bareket Shchunati",
+    (7290058156016, 1): "Super Sapir",
+    (7290058156016, 2): "Sapir BaShchuna",
+    (7290058156016, 3): "Neto Hisachon",
+    (7290058156016, 4): "D.M.",
+    (7290058156016, 8): "Super Sapir franchise",
+    (7290058156016, 9): "Sapir BaShchuna franchise",
+    (7290058156016, 10): "Neto BaShchuna",
+    (7290058156016, 12): "Wolt",
+    (7290058156016, 15): "Kinyan franchise",
+    (7290058156016, 16): "Kinyan Sapir BaShchuna",
+    (7290058156016, 17): "Kinyan Super Sapir",
+    (7290058156016, 18): "Sapir Plus",
+    (7290058156016, 19): "Pharm Plus",
+    (7290058156016, 24): "Sapir City",
+    (7290644700005, 0): "Yellow (old feed)",
+}
+
+# ---------------------------------------------------------------------------
+# The staples basket: everyday items each carried by 600-1,700 stores in
+# 35-60 chains (picked from the API's own coverage numbers, Dec 2026).
+# (barcode, English label, emoji)
+# ---------------------------------------------------------------------------
+STAPLES: Final[tuple[tuple[int, str, str], ...]] = (
+    (7290004131074, "Milk 3%, 1 L carton", "🥛"),
+    (7290000041445, "Cottage cheese 5%", "🧀"),
+    (7290116932033, "Tnuva butter, 200 g", "🧈"),
+    (7290000052311, "Emek yellow cheese, 15%", "🧀"),
+    (7290000497112, "Sliced standard bread", "🍞"),
+    (7290000066318, "Bamba peanut snack, 80 g", "🥜"),
+    (8076800195057, "Barilla spaghetti no. 5, 500 g", "🍝"),
+    (7290000211503, "Sugat white sugar, 1 kg", "🍬"),
+    (7290010259977, "Canola oil", "🫒"),
+    (7290010328253, "Achva raw tahini, 500 g", "🥣"),
+    (7290000176093, "Turkish coffee, ground", "☕"),
+    (7290110115364, "Coca-Cola, 6 × 1.5 L", "🥤"),
+    (7290110115043, "Prigat lemon-mint drink, 1.5 L", "🍋"),
+    (7290113192478, "Pickled cucumbers in brine", "🥒"),
+    (7290116530482, "Cornflakes snack-bag pack", "🥣"),
+    (7290111341984, "Lily moist toilet paper, 4-pack", "🧻"),
+)
+STAPLE_LABELS: Final[dict[int, str]] = {bc: label for bc, label, _ in STAPLES}
+STAPLE_EMOJI: Final[dict[int, str]] = {bc: emoji for bc, _, emoji in STAPLES}
+
+# The price index only ranks banners that carry at least this many staples.
+INDEX_MIN_ITEMS: Final[int] = 10
+
+# Suggestions shown under the search box (Hebrew queries work best).
+SEARCH_SUGGESTIONS: Final[tuple[tuple[str, str], ...]] = (
+    ("קוטג'", "cottage cheese"),
+    ("במבה", "Bamba"),
+    ("חומוס", "hummus"),
+    ("נוטלה", "Nutella"),
+    ("קפה עלית", "Elite coffee"),
+    ("חיתולים", "diapers"),
+    ("שוקולד פרה", "Para chocolate"),
+    ("מים מינרליים", "mineral water"),
+)
+
+# ---------------------------------------------------------------------------
+# City names: the feeds and the bus-stop list spell some cities differently
+# ("קריית"/"קרית", hyphens, quotes). Both sides go through this.
+# ---------------------------------------------------------------------------
+_CITY_PUNCT = re.compile(r"[\"'`׳״]")
+_CITY_SPACE = re.compile(r"[\s\-–־]+")
+
+
+def norm_city(name: str | None) -> str:
+    text = (name or "").strip().replace("קריית", "קרית")
+    text = _CITY_PUNCT.sub("", text)
+    return _CITY_SPACE.sub(" ", text).strip()
