@@ -4,27 +4,60 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import adsb  # noqa: E402
+import pytest
 
-AIRPORTS = [
-    {"iata": "TLV", "name": "Ben Gurion", "location": "Tel Aviv"},
-    {"iata": "LHR", "name": "Heathrow", "location": "London"},
-]
+FLIGHTROUTE = {
+    "airline": {"name": "El Al Israel Airlines", "country_iso": "IL"},
+    "origin": {
+        "iata_code": "CDG",
+        "name": "Charles de Gaulle",
+        "latitude": 49.0128,
+        "longitude": 2.55,
+    },
+    "destination": {
+        "iata_code": "TLV",
+        "name": "Ben Gurion",
+        "latitude": 32.0114,
+        "longitude": 34.8867,
+    },
+}
 
 
-def test_parse_routes_list_shape():
-    payload = [{"callsign": "ELY1", "_airports": AIRPORTS}, {"callsign": "", "_airports": AIRPORTS}]
-    found = adsb.parse_routes(payload)
-    assert list(found) == ["ELY1"]
+def test_route_summary_has_codes_names_coordinates_and_airline():
+    summary = adsb.route_summary(FLIGHTROUTE)
+    assert summary["From"] == "CDG"
+    assert summary["To"] == "TLV"
+    assert summary["From_lat"] == 49.0128
+    assert summary["To_lon"] == 34.8867
+    assert summary["Airline"] == "El Al Israel Airlines"
+    assert summary["airline_country"] == "IL"
 
 
-def test_parse_routes_dict_shape_with_list_values():
-    payload = {"ELY1": [{"_airports": AIRPORTS}], "BAD": {"no": "airports"}}
-    assert list(adsb.parse_routes(payload)) == ["ELY1"]
+def test_route_summary_fills_missing_parts():
+    summary = adsb.route_summary({"origin": {"iata_code": "ETM", "name": "Ramon"}})
+    assert summary["From"] == "ETM"
+    assert summary["To"] == "???"
+    assert summary["To_Name"] == "Unknown"
+    assert summary["To_lat"] is None
+    assert summary["Airline"] == ""
 
 
-def test_route_summary_fills_missing_airports():
-    summary = adsb.route_summary({"_airports": AIRPORTS[:1]})
-    assert summary == {"From": "TLV", "From_Name": "Ben Gurion", "To": "???", "To_Name": "Unknown"}
+def test_is_israeli_by_country_or_callsign_prefix():
+    assert adsb.is_israeli("ELY84", "")  # El Al by callsign
+    assert adsb.is_israeli("AIZ828", "")  # Arkia by callsign
+    assert adsb.is_israeli("XYZ1", "IL")  # any carrier registered in Israel
+    assert not adsb.is_israeli("BAW1", "GB")
+
+
+def test_great_circle_starts_and_ends_at_the_airports():
+    path = adsb.great_circle(32.0114, 34.8867, 49.0128, 2.55, points=8)
+    assert len(path) == 9
+    assert path[0] == pytest.approx([34.8867, 32.0114])
+    assert path[-1] == pytest.approx([2.55, 49.0128])
+
+
+def test_great_circle_same_place_is_two_points():
+    assert adsb.great_circle(32.0, 34.0, 32.0, 34.0) == [[34.0, 32.0], [34.0, 32.0]]
 
 
 def test_aircraft_frame_handles_ground_and_missing_columns():
@@ -60,12 +93,12 @@ def test_route_cache_fetches_once_and_remembers_misses():
 
     def fake_fetch(callsigns):
         calls.append(list(callsigns))
-        return {"ELY1": {"_airports": AIRPORTS}} if "ELY1" in callsigns else {}
+        return {"ELY1": FLIGHTROUTE} if "ELY1" in callsigns else {}
 
     cache = adsb.RouteCache(fetch=fake_fetch)
     first = cache.lookup(["ELY1", "XYZ9"])
     assert set(first) == {"ELY1"}
-    assert first["ELY1"]["To"] == "LHR"
+    assert first["ELY1"]["To"] == "TLV"
 
     second = cache.lookup(["ELY1", "XYZ9"])
     assert second == first
@@ -83,3 +116,28 @@ def test_route_cache_does_not_cache_failures():
     assert cache.lookup(["ELY1"]) == {}
     cache.lookup(["ELY1"])
     assert len(calls) == 2
+
+
+def test_route_cache_limits_lookups_per_call():
+    calls = []
+
+    def fake_fetch(callsigns):
+        calls.append(list(callsigns))
+        return {}
+
+    cache = adsb.RouteCache(fetch=fake_fetch)
+    callsigns = [f"CS{i}" for i in range(adsb.MAX_ROUTE_LOOKUPS + 5)]
+    cache.lookup(callsigns)
+    assert len(calls[0]) == adsb.MAX_ROUTE_LOOKUPS
+    cache.lookup(callsigns)
+    assert len(calls[1]) == 5, "the callsigns skipped the first time are looked up next"
+
+
+def test_routes_treats_404_as_no_route(monkeypatch):
+    monkeypatch.setattr(adsb, "_route_lookup", lambda cs: (True, None))
+    assert adsb.routes(["ZZZ1"]) == {}
+
+
+def test_routes_returns_none_when_every_lookup_failed(monkeypatch):
+    monkeypatch.setattr(adsb, "_route_lookup", lambda cs: (False, None))
+    assert adsb.routes(["ELY1", "AIZ2"]) is None
