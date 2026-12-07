@@ -1,4 +1,4 @@
-"""Client for the adsb.lol aircraft API. No Streamlit here, so it can be tested alone.
+"""Client for the adsb.lol aircraft API and the adsbdb route lookup. No Streamlit here, so it can be tested alone.
 
 Every call returns plain Python data, or ``None`` when the request failed. An empty
 list or dict means the API answered with nothing, so the caller can tell the two apart.
@@ -7,10 +7,12 @@ list or dict means the API answered with nothing, so the caller can tell the two
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import pandas as pd
 import requests
@@ -18,11 +20,15 @@ import requests
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.adsb.lol"
+ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 TIMEOUT_S = 8
 ROUTE_TTL_S = 3600
+MAX_ROUTE_LOOKUPS = 30  # per refresh, so a busy sky cannot flood the route service
 USER_AGENT = "funwithdata-flight-radar/1.0"
 NUMERIC_FIELDS = ("lat", "lon", "alt_baro", "gs", "track")
 REQUIRED_FIELDS = (*NUMERIC_FIELDS, "hex", "flight", "r", "t")
+# ICAO codes of Israeli carriers: El Al, Arkia, Israir, Sun d'Or
+ISRAELI_PREFIXES = ("ELY", "AIZ", "ISR", "SDR")
 
 _session = requests.Session()
 _session.headers["User-Agent"] = USER_AGENT
@@ -56,59 +62,94 @@ def military() -> list[dict] | None:
     return _aircraft(_request("GET", "/v2/mil"))
 
 
+def _route_lookup(callsign: str) -> tuple[bool, dict | None]:
+    """``(answered, flightroute)``. ``answered`` is False when the request failed."""
+    try:
+        response = _session.get(ROUTE_URL.format(callsign=quote(callsign)), timeout=TIMEOUT_S)
+        if response.status_code == 404:  # the service does not know this callsign
+            return True, None
+        response.raise_for_status()
+        flightroute = response.json().get("response", {}).get("flightroute")
+        return True, flightroute if isinstance(flightroute, dict) else None
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        log.warning("route lookup for %s failed: %s", callsign, exc)
+        return False, None
+
+
 def routes(callsigns: list[str]) -> dict[str, dict] | None:
-    """Origin and destination airports for each callsign. ``None`` if the request failed."""
+    """Flight route records (origin, destination, airline) for the callsigns that have one.
+
+    ``None`` if every lookup failed. A callsign that fails on its own is left out.
+    """
     if not callsigns:
         return {}
-    body = {"planes": [{"callsign": c, "lat": 0, "lng": 0} for c in callsigns]}
-    payload = _request("POST", "/api/0/routeset", json=body)
-    if payload is None:
-        return None
-    return parse_routes(payload)
-
-
-def parse_routes(payload: Any) -> dict[str, dict]:
-    """Route records keyed by callsign.
-
-    The API answers either with a list of route objects that carry a ``callsign``, or with
-    a dict keyed by callsign, whose values are a route object or a one-item list of them.
-    """
-    if isinstance(payload, list):
-        items = [(item.get("callsign"), item) for item in payload if isinstance(item, dict)]
-    elif isinstance(payload, dict):
-        items = []
-        for callsign, info in payload.items():
-            if isinstance(info, list):
-                info = info[0] if info else None
-            items.append((callsign, info))
-    else:
-        return {}
-
     found: dict[str, dict] = {}
-    for callsign, info in items:
-        if callsign and isinstance(info, dict) and info.get("_airports"):
-            found[str(callsign).strip()] = info
+    answered = 0
+    for callsign in callsigns:
+        ok, route = _route_lookup(callsign)
+        if ok:
+            answered += 1
+            if route:
+                found[callsign] = route
+    if answered == 0:
+        return None
     return found
 
 
-def route_summary(route: dict) -> dict[str, str]:
-    """Origin and destination codes and names, from a route record."""
-    airports = route.get("_airports") or []
-    origin = airports[0] if len(airports) > 0 else {}
-    destination = airports[1] if len(airports) > 1 else {}
+def route_summary(route: dict) -> dict[str, Any]:
+    """Codes, names, coordinates and airline of a route record. Missing parts are blank."""
+    origin = route.get("origin") or {}
+    destination = route.get("destination") or {}
+    airline = route.get("airline") or {}
     return {
-        "From": origin.get("iata") or "???",
+        "From": origin.get("iata_code") or "???",
         "From_Name": origin.get("name") or "Unknown",
-        "To": destination.get("iata") or "???",
+        "From_lat": origin.get("latitude"),
+        "From_lon": origin.get("longitude"),
+        "To": destination.get("iata_code") or "???",
         "To_Name": destination.get("name") or "Unknown",
+        "To_lat": destination.get("latitude"),
+        "To_lon": destination.get("longitude"),
+        "Airline": airline.get("name") or "",
+        "airline_country": airline.get("country_iso") or "",
     }
 
 
+def is_israeli(callsign: str, airline_country: str = "") -> bool:
+    """True for an Israeli carrier, by its registered country or its callsign prefix."""
+    return airline_country == "IL" or str(callsign)[:3].upper() in ISRAELI_PREFIXES
+
+
+def great_circle(
+    from_lat: float, from_lon: float, to_lat: float, to_lon: float, points: int = 64
+) -> list[list[float]]:
+    """Points ``[lon, lat]`` along the shortest path over the Earth between two places."""
+    p1, l1 = math.radians(from_lat), math.radians(from_lon)
+    p2, l2 = math.radians(to_lat), math.radians(to_lon)
+    d = 2 * math.asin(
+        math.sqrt(math.sin((p2 - p1) / 2) ** 2
+                  + math.cos(p1) * math.cos(p2) * math.sin((l2 - l1) / 2) ** 2)
+    )
+    if d == 0:
+        return [[from_lon, from_lat], [to_lon, to_lat]]
+    path = []
+    for i in range(points + 1):
+        f = i / points
+        a = math.sin((1 - f) * d) / math.sin(d)
+        b = math.sin(f * d) / math.sin(d)
+        x = a * math.cos(p1) * math.cos(l1) + b * math.cos(p2) * math.cos(l2)
+        y = a * math.cos(p1) * math.sin(l1) + b * math.cos(p2) * math.sin(l2)
+        z = a * math.sin(p1) + b * math.sin(p2)
+        path.append([math.degrees(math.atan2(y, x)), math.degrees(math.atan2(z, math.hypot(x, y)))])
+    return path
+
+
 class RouteCache:
-    """Origin and destination per callsign, shared by every visitor.
+    """Route summaries per callsign, shared by every visitor.
 
     A flight without a known route is remembered too, so it is not asked for again on
-    every refresh. A failed request caches nothing, so it is retried next time.
+    every refresh. A failed request caches nothing, so it is retried next time. At most
+    ``MAX_ROUTE_LOOKUPS`` new callsigns are looked up per call; the rest wait for the next.
     """
 
     def __init__(self, fetch: Callable[[list[str]], dict[str, dict] | None] = routes) -> None:
@@ -120,7 +161,7 @@ class RouteCache:
         """Route summaries (see ``route_summary``) for the callsigns that have one."""
         now = time.time()
         with self._lock:
-            missing = [c for c in callsigns if self._stale(c, now)]
+            missing = [c for c in callsigns if self._stale(c, now)][:MAX_ROUTE_LOOKUPS]
         if missing:
             fetched = self._fetch(missing)  # the network call happens outside the lock
             if fetched is not None:
