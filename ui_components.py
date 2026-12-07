@@ -20,11 +20,13 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
 import gtfs_feed
+import gtfs_timetable
 from api_client import StrideAPIError, StrideClient, StrideValidationError
 from config import (
     AXIS,
@@ -51,6 +53,8 @@ from data_processor import (
     RouteGeometry,
     attach_route_info,
     build_route_geometry,
+    busiest_stops,
+    corridor_segments,
     build_routes_table,
     distance_km,
     haversine_bbox,
@@ -167,14 +171,24 @@ def _ensure_stops_file(client: StrideClient, day: str) -> bool:
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-def _refresh_street_shapes() -> None:
-    """Rebuild data/gtfs/ when the Ministry's feed has a new version.
+_DAYS_ROOT = os.path.join(_APP_DIR, gtfs_timetable.DAYS_DIR)
 
-    The build reads ~300 MB of CSV, so it runs in its own process and the
-    web server's memory stays small. Pages pick the new copy up by version."""
-    current = gtfs_feed.read_meta(os.path.join(_APP_DIR, gtfs_feed.OUT_DIR)).get("version")
-    if current and current == gtfs_feed.remote_version():
-        return
+
+def _refresh_gtfs(check_feed: bool) -> None:
+    """Rebuild data/gtfs/ (shapes, names) and data/gtfs_days/ (today's and
+    tomorrow's timetable) when they are stale.
+
+    A missing day is noticed locally on every pass; a new feed version only
+    when `check_feed` (a HEAD request, every few hours). The build reads
+    ~1 GB of CSV, so it runs in its own process and the web server's memory
+    stays small. Pages pick the new copies up by version."""
+    missing = [d for d in gtfs_timetable.wanted_days() if not gtfs_timetable.is_built(d, _DAYS_ROOT)]
+    if not missing:
+        if not check_feed:
+            return
+        current = gtfs_feed.read_meta(os.path.join(_APP_DIR, gtfs_feed.OUT_DIR)).get("version")
+        if current and current == gtfs_feed.remote_version():
+            return
     subprocess.run([sys.executable, "gtfs_feed.py"], cwd=_APP_DIR, timeout=30 * 60,
                    check=True, capture_output=True)
 
@@ -217,12 +231,13 @@ def start_reference_warmer() -> threading.Thread:
                     _ensure_stops_file(client, day)
             except Exception:  # noqa: BLE001 - keep the thread alive
                 log.exception("reference data refresh failed")
-            if time.time() - last_feed_check > 3 * 3600:
+            check_feed = time.time() - last_feed_check > 3 * 3600
+            if check_feed:
                 last_feed_check = time.time()
-                try:
-                    _refresh_street_shapes()
-                except Exception:  # noqa: BLE001
-                    log.exception("street shapes refresh failed")
+            try:
+                _refresh_gtfs(check_feed)
+            except Exception:  # noqa: BLE001
+                log.exception("GTFS refresh failed")
             time.sleep(15 * 60)
 
     thread = threading.Thread(target=loop, name="routes-warmer", daemon=True)
@@ -482,6 +497,110 @@ def fetch_stop_visits(place_name: str, day: str, hour_from: int, hour_to: int,
         if col in df.columns:
             df[col] = df[col].map(lambda x: translate(x, names))
     return df.dropna(subset=["lat", "lon"])
+
+
+# ---------------------------------------------------------------------------
+# Busiest corridors from the precomputed national timetable
+# ---------------------------------------------------------------------------
+
+CORRIDOR_RADIUS_KM = 3.0
+
+
+def day_timetable(day: str) -> tuple[gtfs_timetable.DayTimetable, pd.DataFrame] | None:
+    """The day's timetable store and its stops with English names (None until built)."""
+    meta = gtfs_timetable.read_day_meta(day, _DAYS_ROOT)
+    if not meta:
+        return None
+    return _load_day_timetable(day, meta.get("built_at", ""), gtfs_feed.read_meta().get("version", ""))
+
+
+@st.cache_resource(show_spinner=False, max_entries=3)
+def _load_day_timetable(day: str, built_at: str, names_version: str):
+    table = gtfs_timetable.DayTimetable.load(day, _DAYS_ROOT)
+    if table is None:
+        return None
+    names = english_names()
+    stops = table.stops.assign(
+        name_en=table.stops["name"].map(lambda x: translate(x, names) or "Unnamed stop"),
+        city_en=table.stops["city"].map(lambda x: translate(x, names)),
+    )
+    return table, stops
+
+
+def corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
+                  max_paths: int) -> dict | None:
+    """Trips, busiest stops, cities and stop-to-stop stretches for an area and
+    time window (None until the day's timetable is built). Stretches come
+    busiest first; the first `max_paths` carry their street path for the map."""
+    built_at = gtfs_timetable.read_day_meta(day, _DAYS_ROOT).get("built_at")
+    if not built_at:
+        return None
+    return _corridor_view(place_name, day, hour_from, hour_to, max_paths, built_at)
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=48, show_spinner=False)
+def _corridor_view(place_name: str, day: str, hour_from: int, hour_to: int,
+                   max_paths: int, built_at: str) -> dict | None:
+    loaded = day_timetable(day)
+    if loaded is None:
+        return None
+    table, stops = loaded
+    place = PLACES[place_name]
+    area = None
+    if not place.is_country:
+        box = haversine_bbox(place.lat, place.lon, min(CORRIDOR_RADIUS_KM, place.radius_km or CORRIDOR_RADIUS_KM))
+        area = box.contains(stops["lat"], stops["lon"]).to_numpy()
+    w = table.window(hour_from, hour_to, area)
+    hours = max(hour_to - hour_from, 1)
+
+    visited = stops.iloc[w.stops["stop"].to_numpy()]
+    by_stop = (
+        pd.DataFrame({"name": visited["name_en"].to_numpy(), "city": visited["city_en"].to_numpy(),
+                      "lat": visited["lat"].to_numpy(), "lon": visited["lon"].to_numpy(),
+                      "trips": w.stops["visits"].to_numpy()})
+        .groupby(["name", "city"], as_index=False)
+        .agg(trips=("trips", "sum"), lat=("lat", "mean"), lon=("lon", "mean"), platforms=("lat", "size"))
+        .sort_values("trips", ascending=False, ignore_index=True)
+    )
+    by_stop["per_hour"] = (by_stop["trips"] / hours).round(1)
+
+    names = english_names()
+    cities = w.cities.assign(city=w.cities["city"].map(lambda x: translate(x, names)))
+    cities = (cities[cities["city"] != ""].groupby("city", as_index=False)["trips"].sum()
+              .sort_values("trips", ascending=False, ignore_index=True))
+    cities["per_hour"] = (cities["trips"] / hours).round(1)
+
+    pairs = w.pairs.sort_values("trips", ascending=False, ignore_index=True)
+    a = np.asarray(table.pair_a)[pairs["pair"].to_numpy()]
+    b = np.asarray(table.pair_b)[pairs["pair"].to_numpy()]
+    city_a = stops["city_en"].to_numpy()[a]
+    city_b = stops["city_en"].to_numpy()[b]
+    segments = pd.DataFrame({
+        "from_name": stops["name_en"].to_numpy()[a],
+        "to_name": stops["name_en"].to_numpy()[b],
+        "city": np.where((city_a == city_b) | (city_b == ""), city_a,
+                         np.where(city_a == "", city_b, city_a + " / " + city_b)),
+        "trips": pairs["trips"].to_numpy(),
+    })
+    segments["per_hour"] = (segments["trips"] / hours).round(1)
+    segments["path"] = [table.pair_path(int(p)) for p in pairs["pair"].to_numpy()[:max_paths]] + \
+        [None] * max(0, len(pairs) - max_paths)
+    return {"trips": w.trips, "lines": w.lines, "stops": by_stop, "cities": cities,
+            "segments": segments}
+
+
+def corridor_view_from_api(place_name: str, day: str, hour_from: int, hour_to: int) -> dict | None:
+    """The same, from the Stride API stop by stop (cities only; used until the
+    timetable store is built)."""
+    visits = fetch_stop_visits(place_name, day, hour_from, hour_to, CORRIDOR_RADIUS_KM)
+    if visits.empty:
+        return None
+    hours = hour_to - hour_from
+    segments = corridor_segments(visits, hours, street_shapes())
+    segments["city"] = ""
+    return {"trips": int(visits["gtfs_ride_id"].nunique()),
+            "lines": int(visits["line"].nunique()) if "line" in visits else 0,
+            "stops": busiest_stops(visits, hours), "cities": None, "segments": segments}
 
 
 # ===========================================================================

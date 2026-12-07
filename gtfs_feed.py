@@ -15,9 +15,12 @@ compact copy on disk:
     data/gtfs/names_en.json     Hebrew name → English name (stops, cities, operators)
     data/gtfs/meta.json         feed version, build time, counts
 
-Run `python gtfs_feed.py` to build (it skips the work when the feed hasn't
-changed). The app runs it in a subprocess once a day, so the large CSVs never
-sit in the web server's memory. Nothing here imports Streamlit.
+The same run also boils the national timetable down for today and tomorrow
+(see gtfs_timetable.py), which the Busiest corridors page reads.
+
+Run `python gtfs_feed.py` to build (it skips the work when nothing is
+stale). The app runs it in a subprocess, so the large CSVs never sit in the
+web server's memory. Nothing here imports Streamlit.
 """
 from __future__ import annotations
 
@@ -213,26 +216,44 @@ def _build_names(translations_csv: str) -> dict[str, str]:
 
 
 def build(force: bool = False, out_dir: str = OUT_DIR) -> bool:
-    """Refresh the store if the feed changed. True when a new copy was written."""
+    """Refresh what changed: the shapes and names when the feed has a new
+    version, and the timetable for today and tomorrow (gtfs_timetable) when
+    either is missing or older than the feed. True when anything was written."""
+    import gtfs_timetable  # here, not at the top: it imports this module's helpers
+
     session = requests.Session()
     session.headers["User-Agent"] = "stride-explorer/1.0 (shapes and names cache)"
     version = remote_version(session)
     meta = read_meta(out_dir)
-    if not force and meta.get("version") == version and _complete(out_dir):
+    shapes_stale = force or meta.get("version") != version or not _complete(out_dir)
+    days = gtfs_timetable.wanted_days() if force else gtfs_timetable.days_to_build(version)
+    if not shapes_stale and not days:
         return False
 
     parent = os.path.dirname(os.path.abspath(out_dir))
     os.makedirs(parent, exist_ok=True)
+    raw = tempfile.mkdtemp(prefix="gtfs-raw-", dir=parent)
+    try:
+        wanted = set(gtfs_timetable.SOURCE_FILES if days else ())
+        if shapes_stale:
+            wanted |= {"trips.txt", "shapes.txt", "translations.txt"}
+        _extract(sorted(wanted), raw, session)
+        if shapes_stale:
+            _build_shape_store(raw, version, out_dir)
+        if days:
+            gtfs_timetable.build_days(raw, days, StreetShapes.load(out_dir), version)
+        return True
+    finally:
+        shutil.rmtree(raw, ignore_errors=True)
+
+
+def _build_shape_store(raw: str, version: str, out_dir: str) -> None:
+    parent = os.path.dirname(os.path.abspath(out_dir))
     work = tempfile.mkdtemp(prefix="gtfs-build-", dir=parent)
     try:
-        raw = os.path.join(work, "raw")
-        os.makedirs(raw)
-        t0 = time.time()
-        _extract(["trips.txt", "shapes.txt", "translations.txt"], raw, session)
         t1 = time.time()
         arrays = _build_shapes(os.path.join(raw, "trips.txt"), os.path.join(raw, "shapes.txt"))
         names = _build_names(os.path.join(raw, "translations.txt"))
-        shutil.rmtree(raw)
 
         for name, arr in arrays.items():
             np.save(os.path.join(work, f"{name}.npy"), arr)
@@ -246,7 +267,6 @@ def build(force: bool = False, out_dir: str = OUT_DIR) -> bool:
                 "shapes": int(len(arrays["shape_offsets"]) - 1),
                 "points": int(len(arrays["coords"])),
                 "names": len(names),
-                "download_s": round(t1 - t0, 1),
                 "build_s": round(time.time() - t1, 1),
             }, f)
 
@@ -259,7 +279,6 @@ def build(force: bool = False, out_dir: str = OUT_DIR) -> bool:
         os.replace(work, out_dir)
         if old:
             shutil.rmtree(old, ignore_errors=True)
-        return True
     finally:
         if os.path.exists(work):
             shutil.rmtree(work, ignore_errors=True)
