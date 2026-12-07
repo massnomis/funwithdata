@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky over Israel · שמיים של ישראל</title>
+<meta name="description" content="Live aircraft over Israel: the Israeli fleet, ownership, inbound flights to Ben Gurion.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#070f26; --card:#0e1b40; --card2:#132352; --line:rgba(255,255,255,.08);
+    --blue:#0038b8; --blue2:#3d7dff; --white:#f4f6fb; --gold:#e6c36a;
+    --mute:#93a4c9; --red:#ff4d6d; --green:#3ddc97; --amber:#ffb84d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1100px 520px at 85% -12%, rgba(0,56,184,.38), transparent 70%),
+      radial-gradient(900px 500px at -10% 110%, rgba(230,195,106,.08), transparent 70%),
+      var(--bg);
+    color:var(--white); font:14px/1.45 -apple-system,"Segoe UI",system-ui,Helvetica,Arial,sans-serif;
+    min-height:100%;
+  }
+  /* Flag stripe: blue, white, blue */
+  .stripe{height:5px;background:linear-gradient(90deg,var(--blue) 0 33.3%,#fff 33.3% 66.6%,var(--blue) 66.6%)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:18px 26px 8px;max-width:1500px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:14px}
+  .brand svg{width:44px;height:44px;filter:drop-shadow(0 0 8px rgba(230,195,106,.35))}
+  h1{margin:0;font-size:24px;letter-spacing:.2px;font-weight:700}
+  h1 .he{font-size:18px;color:var(--gold);margin-inline-start:10px;font-weight:600}
+  .sub{margin:2px 0 0;color:var(--mute);font-size:13px}
+  .status{display:flex;align-items:center;gap:10px;color:var(--mute);font-variant-numeric:tabular-nums}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(61,220,151,.7);animation:ping 2s infinite}
+  .dot.delayed{background:var(--amber);animation:none}
+  .dot.offline{background:var(--red);animation:none}
+  @keyframes ping{0%{box-shadow:0 0 0 0 rgba(61,220,151,.6)}70%{box-shadow:0 0 0 9px rgba(61,220,151,0)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .alarm{max-width:1500px;margin:8px auto 0;padding:10px 16px;border-radius:12px;background:rgba(255,77,109,.14);
+    border:1px solid rgba(255,77,109,.6);color:#ffd6de;font-weight:600}
+  .alarm[hidden]{display:none}
+
+  main{max-width:1500px;margin:0 auto;padding:12px 26px 28px}
+  .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .kpi .n{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.1}
+  .kpi .l{color:var(--mute);font-size:12px;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
+  .kpi.gold .n{color:var(--gold)} .kpi.blue .n{color:var(--blue2)} .kpi.red .n{color:var(--red)}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;grid-auto-rows:minmax(120px,auto)}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0;overflow:hidden}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .card h2{margin:0;font-size:14px;letter-spacing:.3px;text-transform:uppercase;color:#dfe7ff}
+  .span-2{grid-column:span 2}
+  .span-2-row{grid-row:span 2}
+  #map{height:520px;border-radius:12px;overflow:hidden;background:#0a1330}
+  .muted{color:var(--mute)} .small{font-size:12px}
+  .legend{display:flex;gap:12px;font-size:12px;color:var(--mute);flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:5px;vertical-align:middle}
+  .list{display:flex;flex-direction:column;gap:6px;max-height:460px;overflow:auto;padding-inline-end:4px}
+  .row{all:unset;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:9px 10px;border-radius:10px;
+    background:rgba(255,255,255,.035);border:1px solid var(--line)}
+  .row:hover,.row:focus-visible{background:rgba(61,125,255,.12);border-color:rgba(61,125,255,.5)}
+  .row-main{min-width:0} .row-side{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{grid-column:1 / -1;justify-self:start;font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:#dfe7ff}
+  .tag.inbound-tlv{background:rgba(230,195,106,.18);color:var(--gold)}
+  .tag.leaving-tlv{background:rgba(61,125,255,.18);color:#bcd3ff}
+  .tag.on-ground{background:rgba(147,164,201,.15);color:var(--mute)}
+  .tag.enroute{background:rgba(61,220,151,.14);color:#b9f5dc}
+  .donut-wrap{height:190px;display:flex;justify-content:center}
+  .bars{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+  .bar{display:grid;grid-template-columns:110px 1fr 30px;align-items:center;gap:8px;font-size:12px}
+  .bar i{display:block;height:8px;border-radius:6px;background:linear-gradient(90deg,var(--blue2),var(--gold));min-width:2px}
+  .bar b{text-align:end;font-variant-numeric:tabular-nums}
+  .ticker{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;max-height:250px;overflow:auto}
+  .ticker li{padding:7px 10px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid var(--line);font-size:13px}
+  .ticker li.in{border-color:rgba(61,220,151,.35)} .ticker li.out{border-color:rgba(147,164,201,.3)}
+  .ticker li.alert{border-color:rgba(255,77,109,.6);color:#ffd6de}
+  .ticker li.landed{border-color:rgba(230,195,106,.4)}
+  .pill{font-size:11px;padding:3px 9px;border-radius:999px;font-weight:600;white-space:nowrap}
+  .pill.warn{background:rgba(255,184,77,.15);color:var(--amber);border:1px solid rgba(255,184,77,.4)}
+  .sched-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;color:var(--mute)}
+  .sched-table th,.sched-table td{text-align:start;padding:6px 4px;border-bottom:1px dashed var(--line)}
+  .sched-table td.empty{text-align:center;padding:16px 4px;font-style:italic}
+  .steps{margin:10px 0 0;padding-inline-start:18px;color:var(--mute);font-size:12.5px}
+  .steps code{color:#dfe7ff}
+  canvas{max-width:100%}
+  .leaflet-container canvas{max-width:none}  /* Leaflet panes are 0 px wide; the rule above would hide map canvases */
+  .plane-wrap{background:none;border:0}
+  .plane{width:28px;height:28px}
+  .plane svg{width:100%;height:100%;display:block;filter:drop-shadow(0 0 3px rgba(0,0,0,.7));transform-origin:50% 50%}
+  .plane.alarm svg{animation:pulse .9s infinite}
+  .tlv-wrap{background:none;border:0}
+  .tlv-pin{background:var(--gold);color:#0a1330;font-weight:800;font-size:11px;border-radius:7px;padding:3px 7px;text-align:center;
+    box-shadow:0 0 0 3px rgba(230,195,106,.25),0 4px 12px rgba(0,0,0,.4)}
+  .leaflet-container{background:#0a1330;font-family:inherit}
+  .dark-tiles{filter:invert(1) hue-rotate(190deg) saturate(.55) brightness(.62) contrast(1.05)}
+  .leaflet-tooltip{background:rgba(7,15,38,.92);color:var(--white);border:1px solid var(--line);box-shadow:none;font-size:12px;border-radius:9px}
+  .leaflet-tooltip-top:before{border-top-color:rgba(7,15,38,.92)}
+  .leaflet-control-attribution{background:rgba(7,15,38,.7)!important;color:var(--mute)!important}
+  .leaflet-control-attribution a{color:var(--gold)!important}
+  .leaflet-control-zoom a{background:var(--card2)!important;color:var(--white)!important;border-color:var(--line)!important}
+  footer{max-width:1500px;margin:0 auto;padding:4px 26px 30px;color:var(--mute);font-size:12px;line-height:1.6}
+  footer a{color:var(--gold);text-decoration:none}
+  @media (max-width:1180px){ .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .grid{grid-template-columns:repeat(2,minmax(0,1fr))} .span-2{grid-column:span 2} }
+  @media (max-width:720px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .grid{grid-template-columns:1fr} .span-2{grid-column:auto}
+    #map{height:380px} h1{font-size:20px} header,main{padding-inline:14px}
+  }
+</style>
+</head>
+<body>
+<div class="stripe"></div>
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z" fill="none" stroke="#e6c36a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <div>
+      <h1>Sky over Israel <span class="he" dir="rtl">שמיים של ישראל</span></h1>
+      <p class="sub">Live aircraft over Israel, the Israeli fleet, and what's landing at Ben Gurion · community ADS-B receivers</p>
+    </div>
+  </div>
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <span id="status">Connecting…</span>
+    <span>·</span>
+    <span id="clock"></span>
+  </div>
+</header>
+
+<main>
+  <div id="alarm" class="alarm" hidden role="alert"></div>
+
+  <section class="kpis" aria-label="Summary">
+    <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view</div></div>
+    <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli registered</div></div>
+    <div class="kpi"><div class="n" id="k-elal">–</div><div class="l">El Al in view</div></div>
+    <div class="kpi"><div class="n" id="k-other">–</div><div class="l">Other Israeli</div></div>
+    <div class="kpi gold"><div class="n" id="k-inbound">–</div><div class="l">Inbound to TLV</div></div>
+    <div class="kpi"><div class="n" id="k-landed">–</div><div class="l">Low descents at TLV today</div></div>
+    <div class="kpi"><div class="n" id="k-ground">–</div><div class="l">On the ground</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-2 span-2-row">
+      <div class="card-h">
+        <h2>Airspace</h2>
+        <div class="legend">
+          <span><i style="background:#3d7dff"></i>El Al</span>
+          <span><i style="background:#f4f6fb"></i>Israeli registration</span>
+          <span><i style="background:#6f86b3"></i>Foreign</span>
+          <span><i style="background:#ff4d6d"></i>Emergency</span>
+          <span><i style="background:#e6c36a"></i>Ben Gurion</span>
+        </div>
+      </div>
+      <div id="map" role="region" aria-label="Map of aircraft over Israel"></div>
+    </div>
+
+    <div class="card span-2-row">
+      <div class="card-h"><h2>Our fleet overhead</h2><span class="muted small" id="fleet-count"></span></div>
+      <div id="fleet" class="list" aria-live="polite"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Ownership</h2><span class="muted small">Israeli-registered aircraft in view</span></div>
+      <div class="donut-wrap"><canvas id="donut" aria-label="Ownership breakdown"></canvas></div>
+      <div id="ops" class="bars"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Altitude</h2><span class="muted small">all aircraft in view</span></div>
+      <canvas id="bands" height="220" aria-label="Altitude bands"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Inbound to Ben Gurion</h2><span class="muted small">closest first</span></div>
+      <div id="inbound" class="list" style="max-height:240px"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>On time</h2><span class="pill warn">Not connected</span></div>
+      <p class="muted small" id="sched" style="margin:0"></p>
+      <table class="sched-table" aria-label="On-time board (waiting for a schedule feed)">
+        <thead><tr><th>Flight</th><th>Scheduled</th><th>Estimated</th><th>Status</th></tr></thead>
+        <tbody><tr><td class="empty" colspan="4">Waiting for a schedule feed</td></tr></tbody>
+      </table>
+      <ol class="steps">
+        <li>Get an API key from a flight-schedule provider (for example AeroDataBox or AviationStack).</li>
+        <li>Give the key to the planes app so it can fetch scheduled and estimated times for Israeli flights.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Watch</h2><span class="muted small">Israeli aircraft entering and leaving</span></div>
+      <ol id="events" class="ticker"><li class="muted">Waiting for the first update…</li></ol>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Low descents at TLV</h2><span class="muted small">approximate</span></div>
+      <ol id="landings" class="ticker"><li class="muted">None recorded yet today.</li></ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>Positions: community ADS-B feed (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Aircraft registry: ADS-B Exchange basic aircraft database, Israeli 4X- registrations.
+  Map tiles © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
+  <div><b>Approximate:</b> “Low descents at TLV” are aircraft seen descending below 1,500 ft within 6 nm of the airport, not official landings. Owner names are only shown where the registry lists one; operators are read from callsign prefixes (ELY El Al, HFA Air Haifa, AIZ Arkia). On-time status needs a schedule feed. Military flights are not filtered out.</div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  const TZ = 'Asia/Jerusalem';
+  const N = new Intl.NumberFormat('en-GB');
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const slug = s => String(s || '').toLowerCase().replace(/\s+/g, '-');
+  const COL = {el_al:'#3d7dff', israeli:'#f4f6fb', foreign:'#6f86b3', red:'#ff4d6d', gold:'#e6c36a', blue2:'#3d7dff', mute:'#93a4c9'};
+  const PLANE = 'M12 2 L13.5 9 L22 14 L22 16 L13.5 13.5 L13.5 19 L16 21 L16 22.5 L12 21.5 L8 22.5 L8 21 L10.5 19 L10.5 13.5 L2 16 L2 14 L10.5 9 Z';
+
+  const S = {
+    map: null, markers: new Map(), byHex: new Map(), names: new Map(),
+    prevIsraeli: null, prevEmergency: new Set(), events: [], charts: {},
+  };
+
+  const colorOf = p => p.emergency ? COL.red : p.group === 'el_al' ? COL.el_al : p.group === 'israeli' ? COL.israeli : COL.foreign;
+  const opLabel = p => p.operator || (p.israeli ? 'Israeli registration' : 'Foreign carrier');
+  const altText = p => p.on_ground ? 'on ground' : N.format(p.alt) + ' ft';
+  const label = p => p.flight || p.reg || p.hex;
+  const tipHtml = p => `<b>${esc(label(p))}</b>${p.reg && p.flight ? ' · ' + esc(p.reg) : ''}<br>` +
+    `${esc(p.type || '?')} · ${altText(p)} · ${N.format(p.gs)} kt<br>${esc(opLabel(p))} · ${esc(p.phase)}` +
+    (p.eta_min != null ? ` · ETA ${p.eta_min} min` : '');
+  const timeOf = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'}) : '–';
+
+  function initMap() {
+    const map = L.map('map', {zoomControl: true, scrollWheelZoom: false}).setView([31.5, 34.9], 5);
+    // OpenStreetMap tiles, darkened with CSS (see .dark-tiles): no API key needed.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 12, className: 'dark-tiles', attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    L.circle([31.6, 34.9], {radius: 250 * 1852, color: COL.gold, weight: 1, dashArray: '6 8', fill: false, opacity: .45}).addTo(map);
+    L.marker([32.0114, 34.8867], {
+      icon: L.divIcon({className: 'tlv-wrap', html: '<div class="tlv-pin">TLV</div>', iconSize: [44, 22], iconAnchor: [22, 11]})
+    }).addTo(map).bindTooltip('Ben Gurion airport');
+    S.map = map;
+    // Worldwide layer: every aircraft OpenSky sees, as dots on one canvas (over 10,000 of them).
+    S.world = L.layerGroup().addTo(map);
+    S.worldRenderer = L.canvas({padding: 0.5});
+    L.control.layers(null, {'Worldwide aircraft (every 15 min)': S.world}, {collapsed: false}).addTo(map);
+    const note = L.control({position: 'bottomleft'});
+    note.onAdd = () => {
+      const d = L.DomUtil.create('div');
+      d.id = 'world-note';
+      d.style.cssText = 'background:rgba(7,15,38,.85);color:#93a4c9;padding:3px 8px;border-radius:6px;font-size:12px';
+      d.textContent = 'Worldwide: loading…';
+      return d;
+    };
+    note.addTo(map);
+    // Leaflet measures the container once; redo that after layout settles and on resize.
+    const fit = () => map.invalidateSize();
+    window.addEventListener('resize', fit);
+    window.addEventListener('load', fit);
+    setTimeout(fit, 300);
+  }
+
+  function updateMap(planes) {
+    const seen = new Set();
+    for (const p of planes) {
+      seen.add(p.hex);
+      const icon = L.divIcon({
+        className: 'plane-wrap',
+        html: `<div class="plane${p.emergency ? ' alarm' : ''}" style="transform:rotate(${p.track}deg)">` +
+              `<svg viewBox="0 0 24 24"><path d="${PLANE}" fill="${colorOf(p)}" stroke="#070f26" stroke-width="${p.israeli ? 1 : .5}"/></svg></div>`,
+        iconSize: [28, 28], iconAnchor: [14, 14]
+      });
+      let m = S.markers.get(p.hex);
+      if (!m) {
+        m = L.marker([p.lat, p.lon], {icon, zIndexOffset: p.israeli ? 1000 : 0}).addTo(S.map);
+        m.on('click', () => focusPlane(p.hex));
+        S.markers.set(p.hex, m);
+      } else {
+        m.setLatLng([p.lat, p.lon]);
+        m.setIcon(icon);
+        m.setZIndexOffset(p.israeli ? 1000 : 0);
+      }
+      if (m.getTooltip()) m.setTooltipContent(tipHtml(p)); else m.bindTooltip(tipHtml(p));
+    }
+    for (const [hex, m] of S.markers) {
+      if (!seen.has(hex)) { S.map.removeLayer(m); S.markers.delete(hex); }
+    }
+  }
+
+  function focusPlane(hex) {
+    const p = S.byHex.get(hex);
+    if (!p) return;
+    S.map.flyTo([p.lat, p.lon], 10, {duration: .8});
+    const m = S.markers.get(hex);
+    if (m) setTimeout(() => m.openTooltip(), 900);
+  }
+
+  function renderFleet(planes) {
+    const mine = planes.filter(p => p.israeli).sort((a, b) => (a.on_ground - b.on_ground) || (b.alt - a.alt));
+    $('fleet-count').textContent = `${mine.length} in view`;
+    $('fleet').innerHTML = mine.length ? mine.map(p => `
+      <button class="row" data-hex="${esc(p.hex)}" type="button">
+        <span class="row-main"><b>${esc(p.reg || p.hex)}</b> <span class="muted">${esc(p.flight || '')}</span><br>
+          <span class="muted small">${esc(p.type || '?')}${p.model ? ' · ' + esc(p.model) : ''} · ${esc(opLabel(p))}</span></span>
+        <span class="row-side">${esc(altText(p))}<br><span class="muted small">${N.format(p.gs)} kt</span></span>
+        <span class="tag ${slug(p.phase)}">${esc(p.phase)}${p.eta_min != null ? ' · ' + p.eta_min + ' min' : ''}</span>
+      </button>`).join('') : '<p class="muted">No Israeli-registered aircraft in view right now.</p>';
+  }
+
+  function renderInbound(planes) {
+    const list = planes.filter(p => p.phase === 'Inbound TLV')
+      .sort((a, b) => (a.eta_min ?? 1e9) - (b.eta_min ?? 1e9)).slice(0, 8);
+    $('inbound').innerHTML = list.length ? list.map(p => `
+      <button class="row" data-hex="${esc(p.hex)}" type="button">
+        <span class="row-main"><b>${esc(label(p))}</b> <span class="muted small">${esc(p.reg || '')}</span><br>
+          <span class="muted small">${esc(p.type || '?')} · ${esc(opLabel(p))}</span></span>
+        <span class="row-side">${p.eta_min != null ? p.eta_min + ' min' : '–'}<br><span class="muted small">${p.dist_tlv} nm · ${esc(altText(p))}</span></span>
+      </button>`).join('') : '<p class="muted">Nothing on approach to Ben Gurion right now.</p>';
+  }
+
+  function trackEvents(planes) {
+    const israeli = new Set(planes.filter(p => p.israeli).map(p => p.hex));
+    const emergency = new Set(planes.filter(p => p.emergency).map(p => p.hex));
+    const push = (text, kind) => {
+      S.events.unshift({at: new Date(), text, kind});
+      S.events.length = Math.min(S.events.length, 14);
+    };
+    if (S.prevIsraeli) {
+      for (const h of israeli) if (!S.prevIsraeli.has(h)) push(`${S.names.get(h) || h} entered the watch area`, 'in');
+      for (const h of S.prevIsraeli) if (!israeli.has(h)) push(`${S.names.get(h) || h} left the watch area`, 'out');
+      for (const h of emergency) if (!S.prevEmergency.has(h)) push(`⚠ Emergency squawk from ${S.names.get(h) || h}`, 'alert');
+    }
+    S.prevIsraeli = israeli;
+    S.prevEmergency = emergency;
+    $('events').innerHTML = S.events.length ? S.events.map(e =>
+      `<li class="${e.kind}"><span class="muted small">${e.at.toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'})}</span> ${esc(e.text)}</li>`
+    ).join('') : '<li class="muted">Quiet so far. Entries appear when Israeli aircraft enter or leave the area.</li>';
+  }
+
+  function renderLandings(landings) {
+    const rows = (landings?.recent || []).map(r =>
+      `<li class="landed"><span class="muted small">${timeOf(new Date(r.seen_at * 1000).toISOString())}</span> ` +
+      `${esc(r.reg || r.flight || 'Unknown')}${r.israeli ? ' <span class="muted small">Israeli</span>' : ''}${r.flight && r.reg ? ' · ' + esc(r.flight) : ''}</li>`);
+    $('landings').innerHTML = rows.length ? rows.join('') : '<li class="muted">None recorded yet today.</li>';
+  }
+
+  function renderKpis(d) {
+    const s = d.summary;
+    $('k-total').textContent = N.format(s.total);
+    $('k-israeli').textContent = N.format(s.israeli);
+    $('k-elal').textContent = N.format(s.el_al);
+    $('k-other').textContent = N.format(s.other_israeli);
+    $('k-inbound').textContent = N.format(s.inbound_tlv);
+    $('k-landed').textContent = N.format(d.landings.today.israeli);
+    $('k-ground').textContent = N.format(s.on_ground);
+  }
+
+  function renderCharts(s) {
+    const donutData = [s.el_al, s.other_israeli, s.foreign];
+    if (!S.charts.donut) {
+      S.charts.donut = new Chart($('donut'), {
+        type: 'doughnut',
+        data: {labels: ['El Al', 'Other Israeli', 'Foreign'], datasets: [{
+          data: donutData, backgroundColor: [COL.el_al, COL.israeli, COL.foreign], borderColor: '#0e1b40', borderWidth: 3}]},
+        options: {cutout: '66%', animation: {duration: 350},
+          plugins: {legend: {position: 'bottom', labels: {color: '#c9d4f1', boxWidth: 10, font: {size: 11}}}}}
+      });
+    } else {
+      S.charts.donut.data.datasets[0].data = donutData;
+      S.charts.donut.update('none');
+    }
+    const bands = s.bands.map(b => b.count);
+    if (!S.charts.bands) {
+      S.charts.bands = new Chart($('bands'), {
+        type: 'bar',
+        data: {labels: s.bands.map(b => b.label), datasets: [{
+          data: bands, backgroundColor: 'rgba(61,125,255,.75)', borderRadius: 6, borderSkipped: false}]},
+        options: {animation: {duration: 350}, plugins: {legend: {display: false}},
+          scales: {x: {ticks: {color: COL.mute, font: {size: 10}}, grid: {display: false}},
+                   y: {ticks: {color: COL.mute, precision: 0}, grid: {color: 'rgba(255,255,255,.06)'}}}}
+      });
+    } else {
+      S.charts.bands.data.datasets[0].data = bands;
+      S.charts.bands.update('none');
+    }
+    const max = Math.max(1, ...s.operators.map(o => o.count));
+    $('ops').innerHTML = s.operators.length ? s.operators.map(o =>
+      `<div class="bar"><span>${esc(o.label)}</span><i style="width:${(o.count / max * 100).toFixed(1)}%"></i><b>${o.count}</b></div>`
+    ).join('') : '<p class="muted small" style="margin:0">No Israeli operator callsigns in view.</p>';
+  }
+
+  function renderAlarm(planes) {
+    const em = planes.filter(p => p.emergency);
+    const box = $('alarm');
+    if (!em.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.textContent = '⚠ Emergency squawk: ' + em.map(p => `${label(p)} (${p.squawk || 'emergency'})`).join(', ');
+  }
+
+  function renderSchedule(sch) {
+    $('sched').textContent = sch?.message || '';
+  }
+
+  function setStatus(kind, detail) {
+    $('dot').className = 'dot' + (kind === 'live' ? '' : ' ' + kind);
+    $('status').textContent = kind === 'live' ? 'Live' : kind === 'delayed' ? 'Delayed, showing last good data' : 'Offline, retrying';
+    $('status').title = detail || '';
+  }
+
+  function render(d) {
+    S.byHex = new Map(d.planes.map(p => [p.hex, p]));
+    for (const p of d.planes) S.names.set(p.hex, label(p));
+    updateMap(d.planes);
+    trackEvents(d.planes);
+    renderKpis(d);
+    renderFleet(d.planes);
+    renderInbound(d.planes);
+    renderCharts(d.summary);
+    renderLandings(d.landings);
+    renderAlarm(d.planes);
+    renderSchedule(d.schedule);
+    $('status').dataset.updated = d.fetched_at || '';
+  }
+
+  // Israeli carriers by callsign prefix: El Al, Arkia, Israir, Sun d'Or, Air Haifa.
+  const WORLD_ISRAELI = ['ELY', 'AIZ', 'ISR', 'SDR', 'HFA'];
+
+  function drawWorld(doc) {
+    const f = doc.fields || [];
+    const at = k => f.indexOf(k);
+    const iHex = at('hex'), iFl = at('flight'), iLat = at('lat'), iLon = at('lon'),
+          iAlt = at('alt_baro'), iGs = at('gs'), iCountry = at('country');
+    const isIL = a => WORLD_ISRAELI.includes(String(a[iFl] || '').slice(0, 3).toUpperCase());
+    // Aircraft already on the live layer are skipped; Israeli carriers are drawn last, on top.
+    const rows = (doc.aircraft || []).filter(a => !S.byHex.has(a[iHex]));
+    rows.sort((a, b) => isIL(a) - isIL(b));
+    S.world.clearLayers();
+    let il = 0;
+    for (const a of rows) {
+      const gold = isIL(a);
+      if (gold) il++;
+      const alt = a[iAlt] === 'ground' ? 'on ground' : a[iAlt] == null ? '?' : N.format(a[iAlt]) + ' ft';
+      L.circleMarker([a[iLat], a[iLon]], {
+        renderer: S.worldRenderer, radius: gold ? 4 : 1.6, stroke: false,
+        fillOpacity: gold ? 0.95 : 0.55, fillColor: gold ? COL.gold : COL.mute
+      }).bindTooltip(`<b>${esc(a[iFl] || a[iHex])}</b><br>${alt} · ${N.format(a[iGs] || 0)} kt<br>` +
+                     `${esc(a[iCountry] || '')} · worldwide snapshot`)
+        .addTo(S.world);
+    }
+    $('world-note').textContent = doc.fetched_at
+      ? `Worldwide: ${N.format(rows.length)} aircraft (${il} Israeli carriers in gold) · snapshot ${timeOf(doc.fetched_at)}`
+      : 'Worldwide: waiting for the first snapshot';
+  }
+
+  async function pollWorld() {
+    try {
+      const r = await fetch('/api/world', {cache: 'no-store'});
+      if (r.ok) drawWorld(await r.json());
+    } catch (err) {
+      // keep the last worldwide layer
+    } finally {
+      setTimeout(pollWorld, 5 * 60 * 1000);  // the snapshot itself changes every 15 min
+    }
+  }
+
+  async function poll() {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch('/api/live', {cache: 'no-store', signal: ctl.signal});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      render(d);
+      setStatus(d.stale ? 'delayed' : 'live', d.error || '');
+    } catch (err) {
+      setStatus('offline', String(err));
+    } finally {
+      clearTimeout(timer);
+      setTimeout(poll, 10000);
+    }
+  }
+
+  // Delegated clicks on fleet / inbound rows.
+  document.addEventListener('click', e => {
+    const row = e.target.closest('[data-hex]');
+    if (row) focusPlane(row.dataset.hex);
+  });
+
+  function tickClock() {
+    $('clock').textContent = new Date().toLocaleString('en-GB', {
+      timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }) + ' IL';
+  }
+
+  initMap();
+  tickClock();
+  setInterval(tickClock, 1000);
+  poll();
+  setTimeout(pollWorld, 2000);  // after the first live poll, so live aircraft aren't drawn twice
+})();
+</script>
+</body>
+</html>
