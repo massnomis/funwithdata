@@ -17,7 +17,7 @@
      "desc": "Aircraft near any point, with trails, origins and destinations, and military aircraft worldwide.",
      "url": "https://flights.ziondata.link/", "embed": true},
     {"id": "mappingaliya", "group": "ziondata", "emoji": "🗺️", "name": "Mapping aliyah",
-     "desc": "Planned.", "url": "https://mappingaliya.ziondata.link/", "planned": true},
+     "desc": "When each town, kibbutz, moshav and village was founded, from the First Aliyah to today.", "url": "https://mappingaliya.ziondata.link/", "embed": true},
     {"id": "nadlan", "group": "ziondata", "emoji": "🏘️", "name": "Real-estate data",
      "desc": "Planned.", "url": "https://nadlan.ziondata.link/", "planned": true},
 
