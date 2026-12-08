@@ -19,6 +19,7 @@ import streamlit as st
 import cbs
 import colors
 import geo
+import lotteries
 import urban
 from db import DEFAULT_PATH, Store
 
@@ -63,6 +64,14 @@ def boundaries() -> dict:
 @st.cache_data(ttl=3600, show_spinner=False)
 def urban_cities() -> tuple[pd.DataFrame, dict]:
     return urban.load()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def lottery_records() -> tuple[pd.DataFrame | None, str]:
+    try:
+        return lotteries.fetch(), ""
+    except Exception as exc:  # data.gov.il down: the rest of the app still works
+        return None, exc.__class__.__name__
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -196,9 +205,9 @@ else:
 
 # -- tabs ------------------------------------------------------------------------------------------
 
-tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_cbs, tab_about = st.tabs(
+tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_cbs, tab_about = st.tabs(
     ["Map", "Rankings", "Place explorer", "Compare towns", "Extra room cost",
-     "Urban renewal", "National index (CBS)", "About the data"]
+     "Urban renewal", "Discounted lotteries", "National index (CBS)", "About the data"]
 )
 
 # -- Map -------------------------------------------------------------------------------------------
@@ -451,6 +460,98 @@ with tab_urban:
         column_config={"Homes in pipeline": st.column_config.NumberColumn(format="%d")},
     )
 
+# -- Discounted lotteries --------------------------------------------------------------------------
+
+with tab_lot:
+    st.markdown(
+        "**Discounted new-build homes (Mechir LaMishtaken), by lottery.** The Housing Ministry publishes "
+        "the price per square metre for each subsidised lottery on data.gov.il. These are new homes sold "
+        "at a discount, **not resale prices**, so they are not comparable with the figures on the other tabs."
+    )
+    recs, err = lottery_records()
+    if recs is None:
+        st.warning(f"data.gov.il is not reachable right now ({err}). Try again later.")
+    else:
+        lot = lotteries.by_town(recs)
+        all_lots = recs.drop_duplicates("LotteryId")
+        a, b, c, d = st.columns(4)
+        a.metric("Lotteries", f"{len(all_lots):,}")
+        b.metric("Towns", f"{len(lot):,}")
+        c.metric("Homes offered", f"{int(lot['units'].sum()):,}")
+        d.metric("Median ₪ per m² (all)", f"₪{recs['price_m2'].median():,.0f}")
+        towns_lot = lot.copy()
+        place_rows = places("settlement", "buy", "all", stamp)[["id", "label", "settlement_name", "lat", "lon"]]
+        place_rows = place_rows.assign(key=place_rows["settlement_name"].map(urban.normalize))
+        linked = towns_lot.merge(place_rows.drop_duplicates("key"), on="key", how="left")
+        linked = linked.set_index(towns_lot.index)
+        linked["id"] = linked["id"].fillna(-1)
+        linked["label"] = linked["label"].fillna(linked["town"])
+        linked["settlement_name"] = linked["town"]
+        linked["price"] = linked["median_price_m2"]
+        map_towns = linked.dropna(subset=["lat", "lon"])
+        values = map_towns["median_price_m2"]
+        if map_towns.empty:
+            st.info("No lottery towns could be placed on the map.")
+        else:
+            boundary = boundaries()
+            covered = geo.coverage(map_towns, boundary)
+            fc = geo.choropleth(map_towns[covered], values[covered], boundary, False,
+                                lambda v: f"₪{v:,.0f} per m² (median)")
+            pts = map_towns[~covered].copy()
+            pts["rgba"] = colors.scale(pts["median_price_m2"])
+            pts["text"] = [f"₪{v:,.0f}/m²" for v in pts["median_price_m2"]]
+            deck = pdk.Deck(
+                layers=[
+                    pdk.Layer("GeoJsonLayer", fc, filled=True, stroked=True, pickable=True,
+                              get_fill_color="properties.fill", get_line_color=[20, 20, 20, 220],
+                              line_width_min_pixels=0.6, auto_highlight=True),
+                    pdk.Layer("ScatterplotLayer", pts, get_position="[lon, lat]", get_fill_color="rgba",
+                              get_radius=900, radius_min_pixels=3, radius_max_pixels=14, pickable=True,
+                              get_line_color=[20, 20, 20, 200], line_width_min_pixels=1),
+                ],
+                initial_view_state=ISRAEL_VIEW, map_style=None,
+                tooltip={"html": "<b>{properties.label}{label}</b><br/>{properties.value_text}{text}",
+                         "style": TOOLTIP_STYLE},
+            )
+            left, right = st.columns([3, 1.5])
+            with left:
+                st.pydeck_chart(deck, height=600)
+            with right:
+                st.markdown("**Median ₪ per m²**")
+                legend(values, False, lambda v: f"₪{v / 1e3:,.0f}K")
+                st.caption(f"{int(covered.sum())} towns drawn as polygons, {len(pts)} as points. "
+                           "Only the towns in the lottery list are shaded.")
+        st.subheader("Towns")
+        query = st.text_input("Search towns", "", key="lot_q")
+        view = lot[lot["town"].str.contains(query, case=False, na=False)] if query else lot
+        table = pd.DataFrame({
+            "Town": view["town"],
+            "Median ₪ per m²": view["median_price_m2"],
+            "Lowest": view["min_price_m2"],
+            "Highest": view["max_price_m2"],
+            "Lotteries": view["lotteries"],
+            "Homes offered": view["units"],
+            "Applicants per home": view["demand"],
+            "Latest lottery": view["latest"].dt.date,
+        })
+        st.dataframe(table, hide_index=True, height=420, width="stretch", column_config={
+            "Median ₪ per m²": st.column_config.NumberColumn(format="₪%d"),
+            "Lowest": st.column_config.NumberColumn(format="₪%d"),
+            "Highest": st.column_config.NumberColumn(format="₪%d"),
+            "Applicants per home": st.column_config.NumberColumn(format="%.0f"),
+            "Homes offered": st.column_config.NumberColumn(format="%d"),
+        })
+        st.download_button("Download CSV", table.to_csv(index=False).encode("utf-8-sig"),
+                           file_name="discounted_lotteries_by_town.csv", mime="text/csv")
+        if not lot.empty:
+            pick = st.selectbox("Projects in", lot["town"].tolist())
+            st.dataframe(lotteries.projects(recs, pick), hide_index=True, width="stretch", column_config={
+                "price_m2": st.column_config.NumberColumn("₪ per m²", format="₪%d"),
+                "units": st.column_config.NumberColumn("Homes", format="%d"),
+                "subscribers": st.column_config.NumberColumn("Applicants", format="%d"),
+                "date": st.column_config.DatetimeColumn("Lottery date", format="YYYY-MM-DD"),
+            })
+
 # -- CBS -------------------------------------------------------------------------------------------
 
 with tab_cbs:
@@ -490,9 +591,14 @@ Towns with a municipal boundary are drawn as polygons; the rest are points.
   publication. Matched to towns by name, so some towns show no figure.
 - **Price indices:** Central Bureau of Statistics, api.cbs.gov.il.
 
+### Discounted lotteries
+Ministry of Construction and Housing, "נתונים תקופתיים - תכנית דירה בהנחה" on data.gov.il, read through the
+official datastore API. These are subsidised new-build homes sold by lottery. Their per-m² price is the one
+the Ministry publishes. They are not resale prices, and they are not comparable with the other tabs.
+
 ### What it does not show
-- **Price per square metre, balcony size, land price, floor, building age.** These exist only in the
-  individual deal records. The site serves those behind a bot check, so they are not collected, and
+- **Resale price per square metre, balcony size, land price, floor, building age.** These exist only in
+  the individual deal records. (The discounted-lottery tab shows the Ministry's price per m² for new subsidised homes only.) The site serves those behind a bot check, so they are not collected, and
   nothing here estimates them. The GovMap deal endpoints also now require a reCAPTCHA token.
 - **Asking prices.** These are reported deals.
 - Places with few deals have noisy averages.

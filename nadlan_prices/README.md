@@ -52,3 +52,9 @@ Source extract: Geofabrik, `israel-and-palestine`. Towns without a polygon stay 
 Hebrew name.
 
 Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
+
+## Discounted lotteries
+
+`lotteries.py` reads "נתונים תקופתיים - תכנית דירה בהנחה" (Ministry of Construction and Housing) from the
+data.gov.il datastore API, resource `7c8255d0-49ef-49db-8904-4cf917586031`. It has the published price per m²
+for subsidised new-build lotteries. These are not resale prices. The app caches the fetch for a day.

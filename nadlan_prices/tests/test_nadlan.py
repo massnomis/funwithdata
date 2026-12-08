@@ -178,3 +178,25 @@ def test_boundaries_build_and_join(tmp_path):
     assert all(len(f["properties"]["fill"]) == 4 for f in fc["features"])
     # the merged polygon has both parts
     assert fc["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+def test_lotteries_parse_and_town_summary():
+    import lotteries
+    recs = [
+        {"LotteryId": 1, "ProjectId": 10, "LamasName": "יהוד", "PriceForMeter": "18,000.00",
+         "LotteryHousingUnits": 10, "Subscribers": 100, "Winners": 10, "LotteryExecutionDate": "2024-01-01 10:00:00"},
+        {"LotteryId": 1, "ProjectId": 10, "LamasName": "יהוד", "PriceForMeter": "18,000.00",
+         "LotteryHousingUnits": 10, "Subscribers": 100, "Winners": 10, "LotteryExecutionDate": "2024-01-01 10:00:00"},
+        {"LotteryId": 2, "ProjectId": 11, "LamasName": "יהוד", "PriceForMeter": "20,000.00",
+         "LotteryHousingUnits": 30, "Subscribers": 300, "Winners": 30, "LotteryExecutionDate": "2024-06-01 10:00:00"},
+        {"LotteryId": 3, "ProjectId": 12, "LamasName": "בית שמש", "PriceForMeter": "-",
+         "LotteryHousingUnits": 5, "Subscribers": 5, "Winners": 5, "LotteryExecutionDate": "2024-06-01 10:00:00"},
+    ]
+    df = lotteries.parse(recs)
+    assert df["price_m2"].isna().sum() == 1
+    t = lotteries.by_town(df).set_index("town")
+    assert t.loc["יהוד", "units"] == 40  # each lottery counted once
+    assert t.loc["יהוד", "lotteries"] == 2
+    assert t.loc["יהוד", "median_price_m2"] == 19000
+    assert t.loc["יהוד", "demand"] == 10
+    assert "בית שמש" not in t.index  # no price, so not summarised
