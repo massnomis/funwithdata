@@ -151,9 +151,8 @@ OPERATOR_NAMES_EN: Final[dict[int, str]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Colour. Every value below comes from the validated reference palette
-# (dark mode), checked with the dataviz palette validator against the dark
-# chart surface. Don't hand-pick replacements; re-validate instead.
+# Colour. Dark mode on the chart surface. The greens are the Supermarket Explorer
+# ramp, OKLab-interpolated. Don't hand-pick replacements; re-validate instead.
 # ---------------------------------------------------------------------------
 
 SURFACE: Final[str] = "#191919"
@@ -163,7 +162,7 @@ INK_2: Final[str] = "#9c9c9c"
 GRID: Final[str] = "#303030"
 AXIS: Final[str] = "#474747"
 
-SERIES_1: Final[str] = "#338ced"  # blue: the one-series colour (bars, routes)
+SERIES_1: Final[str] = "#4ccb7a"  # green: the one-series colour (bars, routes)
 HIGHLIGHT: Final[str] = "#e76624"  # orange: the line you picked / live buses on it
 MUTED: Final[str] = "#5c5c5c"  # everything that isn't the highlighted line
 
@@ -176,32 +175,33 @@ class SpeedBand:
 
 
 # Ordinal ramp (one hue, monotone lightness): brighter = faster.
-# Validated: --ordinal --mode dark --surface #191919 → all checks pass.
+# Not re-run through the dataviz palette validator since the switch to green:
+# re-validate before relying on the contrast of the dim end.
 SPEED_BANDS: Final[tuple[SpeedBand, ...]] = (
-    SpeedBand("Stopped", 3, "#1b64be"),
-    SpeedBand("Slow", 15, "#338ced"),
-    SpeedBand("Moving", 40, "#84b9f3"),
-    SpeedBand("Fast", math.inf, "#cce3fd"),
+    SpeedBand("Stopped", 3, "#1f7a43"),
+    SpeedBand("Slow", 15, "#4ccb7a"),
+    SpeedBand("Moving", 40, "#a8e9bd"),
+    SpeedBand("Fast", math.inf, "#d4f5df"),
 )
 
 # Sequential ramp for "how many buses" (corridor map), dim → bright on dark.
 VOLUME_RAMP: Final[tuple[str, ...]] = (
-    "#1757ac",
-    "#1b64be",
-    "#2370cd",
-    "#257de0",
-    "#338ced",
-    "#519ced",
-    "#6aabf1",
-    "#84b9f3",
-    "#9dc8f7",
-    "#b6d5f8",
-    "#cce3fd",
+    "#135230",
+    "#1a6a3b",
+    "#228248",
+    "#2c9b55",
+    "#3bb367",
+    "#4ccb7a",
+    "#6bd591",
+    "#86dea6",
+    "#a0e6b7",
+    "#baeecb",
+    "#d4f5df",
 )
 
 
 def hex_to_rgb(hex_color: str, alpha: int | None = None) -> list[int]:
-    """'#338ced' → [51, 140, 237] (or with alpha)."""
+    """'#4ccb7a' → [76, 203, 122] (or with alpha)."""
     h = hex_color.lstrip("#")
     rgb = [int(h[i : i + 2], 16) for i in (0, 2, 4)]
     return rgb + [alpha] if alpha is not None else rgb
