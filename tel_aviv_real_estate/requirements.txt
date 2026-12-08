@@ -3,4 +3,3 @@ pandas>=2.1
 requests>=2.31
 folium>=0.17
 streamlit-folium>=0.22
-geopy>=2.4

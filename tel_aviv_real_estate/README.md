@@ -12,7 +12,9 @@ open data. Filter by sale year, kind of property (homes only by default) and pri
   September 2024.
 * **Locations:** records name a street but no house number. Each of the 537 streets is placed
   at its centre once, using OpenStreetMap's Nominatim geocoder, and the results are committed
-  to `data/street_coordinates.csv`. The app never geocodes; it reads that file.
+  to `data/street_coordinates.csv`. The app never geocodes; it reads that file. **486 streets
+  are placed.** The other 51 are not found under their name or the spellings the script tries,
+  and they hold about 8% of deals. Those deals are counted and listed as off the map.
 
 The app does not use nadlan.gov.il's live deal feed. That feed needs a signed token and a
 reCAPTCHA check on each request, so the old endpoint this project used no longer returns data.
@@ -36,8 +38,10 @@ python scripts/geocode_streets.py
 ```
 
 It looks up only the streets missing from the file, one per second, as Nominatim's usage policy
-asks. Streets it cannot place stay in the file with empty coordinates, and their deals are left
-off the map.
+asks, and saves as it goes, so a stopped run resumes. Streets it cannot place stay in the file
+with empty coordinates. A second pass tries other spellings of those (honorifics removed, and
+"family given" order). If Nominatim keeps refusing, the run stops without marking streets as not
+found.
 
 ## Tests
 
@@ -64,7 +68,7 @@ python -m pytest
 ```
 app.py                       the Streamlit page: filters, map, table, notes
 deals.py                     the odata.org.il client (paging, errors) and deal cleaning
-geo.py                       rate-limited geocoder and joining coordinates to deals
+geo.py                       rate-limited Nominatim client and joining coordinates to deals
 scripts/geocode_streets.py   one-time street placement into data/street_coordinates.csv
 data/street_coordinates.csv  committed street coordinates
 tests/                       checks on the client, the cleaning, the geocoding and the page

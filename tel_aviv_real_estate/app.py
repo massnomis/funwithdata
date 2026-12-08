@@ -118,7 +118,7 @@ else:
     heat = [[r.lat, r.lon, r.price / 1_000_000] for r in on_map.itertuples()]
     HeatMap(heat, radius=18, blur=14).add_to(fmap)
     # returned_objects=[] stops map panning from rerunning the whole page.
-    st_folium(fmap, height=600, returned_objects=[])
+    st_folium(fmap, height=600, use_container_width=True, returned_objects=[])
     st.caption(
         "Heat shows where deals were recorded, weighted by price. Each deal is placed on its "
         "street's centre, not its door."
