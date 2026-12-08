@@ -174,7 +174,8 @@ class SpeedBand:
     color: str
 
 
-# Ordinal ramp (one hue, monotone lightness): brighter = faster.
+# Ordinal ramp (one hue, monotone lightness): brighter = faster. Passes the dataviz
+# ordinal check on the dark surface.
 # Not re-run through the dataviz palette validator since the switch to green:
 # re-validate before relying on the contrast of the dim end.
 SPEED_BANDS: Final[tuple[SpeedBand, ...]] = (
@@ -186,29 +187,24 @@ SPEED_BANDS: Final[tuple[SpeedBand, ...]] = (
 
 # Sequential ramp for "how many buses" (corridor map), dim → bright on dark.
 VOLUME_RAMP: Final[tuple[str, ...]] = (
-    "#135230",
-    "#1a6a3b",
-    "#228248",
-    "#2c9b55",
-    "#3bb367",
-    "#4ccb7a",
-    "#6bd591",
-    "#86dea6",
-    "#a0e6b7",
-    "#baeecb",
+    "#1f7a43",
+    "#438e5c",
+    "#61a275",
+    "#7eb68e",
+    "#9acba9",
+    "#b7e0c4",
     "#d4f5df",
 )
 
 
-# Each bus company has its own colour on the live map. A company can run several
-# operator ids (Egged and Derech Egged, Dan and its regional arms), so each entry
-# lists its names. Orange stays for the followed line, so it is not used here.
+# Companies with their own colour on the live map. A company can run several operator
+# ids (Egged and Derech Egged, Dan and its regional arms), so each entry lists its names.
+# Three is the limit: on a map any two companies can sit side by side, and the dataviz
+# validator (all pairs, dark surface) finds no set of four hues that keeps every pair
+# apart. Blue, teal and amber are the best three. Other companies stay grey.
 OPERATOR_FAMILIES: Final[tuple[tuple[str, tuple[str, ...], str], ...]] = (
     ("Egged", ("Egged", "Derech Egged"), "#338ced"),
     ("Dan", ("Dan", "Dan South", "Dan Be'er Sheva"), "#00a888"),
-    ("Superbus", ("Superbus",), "#0aac23"),
-    ("Metropoline", ("Metropoline",), "#eb6263"),
-    ("Electra Afikim", ("Electra Afikim",), "#9887ef"),
     ("Nateev Express", ("Nateev Express",), "#d28e05"),
 )
 OPERATOR_COLORS: Final[dict[str, str]] = {

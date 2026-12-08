@@ -872,8 +872,10 @@ def hbar_chart(
     value_title: str,
     tooltip: list[alt.Tooltip],
     keep_order: bool = False,
+    colors: dict[str, str] | None = None,
 ) -> None:
-    """Ranked horizontal bars in the one-series colour.
+    """Ranked horizontal bars in the one-series colour, or in `colors` (label -> hex)
+    when given, so each bar can carry its own colour.
 
     keep_order=True keeps the rows as given (e.g. a trailing "Other" row)."""
     if df.empty:
@@ -882,8 +884,14 @@ def hbar_chart(
     height = 28 * len(df) + 40
     chart = (
         alt.Chart(df)
-        .mark_bar(color=SERIES_1, cornerRadiusEnd=4, size=14)
+        .mark_bar(cornerRadiusEnd=4, size=14)
         .encode(
+            color=(
+                alt.Color(f"{label}:N", scale=alt.Scale(domain=list(colors), range=list(colors.values())),
+                          legend=None)
+                if colors
+                else alt.value(SERIES_1)
+            ),
             y=alt.Y(
                 f"{label}:N",
                 sort=df[label].tolist() if keep_order else "-x",

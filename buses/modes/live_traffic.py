@@ -356,6 +356,7 @@ def _live_body(place: Place, lookback: int) -> None:
             value="buses",
             value_title="Buses on the road",
             keep_order=True,
+            colors={op: OPERATOR_COLORS.get(op, OTHER_OPERATOR_COLOR) for op in ops_df["operator"]},
             tooltip=[
                 alt.Tooltip("operator:N", title="Operator"),
                 alt.Tooltip("buses:Q", title="Buses"),
