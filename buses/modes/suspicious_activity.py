@@ -338,9 +338,11 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType]) -> None:
     """Display anomalies in a sortable table."""
     section(title, f"{len(anomalies)} anomalies detected.")
 
+    # A coloured marker instead of pandas .style, which needs jinja2 (not in requirements).
+    marker = {"CRITICAL": "🔴", "WARNING": "🟠"}
     data = [
         {
-            "Severity": a.severity.upper(),
+            "Severity": f"{marker.get(a.severity.upper(), '⚪')} {a.severity.upper()}",
             "Type": a.type_name.replace("_", " ").title(),
             "Description": a.description,
             "Location": a.location or "—",
@@ -350,17 +352,4 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType]) -> None:
         }
         for a in anomalies
     ]
-    df = pd.DataFrame(data)
-
-    def color_severity(val: str) -> str:
-        if val == "CRITICAL":
-            return "background-color: #ff4444"
-        if val == "WARNING":
-            return "background-color: #ffaa44"
-        return ""
-
-    st.dataframe(
-        df.style.map(color_severity, subset=["Severity"]),
-        width="stretch",
-        hide_index=True,
-    )
+    st.dataframe(pd.DataFrame(data), width="stretch", hide_index=True)
