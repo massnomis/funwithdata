@@ -1,32 +1,21 @@
-# Tel Aviv real-estate heatmap
+# Tel Aviv–Yafo real-estate deals
 
-Shows the real-estate deals recorded for one Tel Aviv neighbourhood on a
-heatmap, with a table of the deals and their prices.
+A heatmap and table of the sales recorded in Tel Aviv–Yafo, from the Israel Tax Authority's
+open data. Filter by sale year, kind of property (homes only by default) and price.
 
-* **Deals** come from the deal records behind nadlan.gov.il, the Israel Tax Authority's
-  real-estate site.
-* **Streets are placed on the map** with OpenStreetMap's Nominatim geocoder, one
-  request per second as its usage policy asks. Each distinct street is looked up
-  once and the result is cached for a day. Deals on streets that cannot be found
-  are left off the map and counted in a note under the table.
+## Where the data comes from
 
-## Neighbourhood ID
+* **Deals:** the *nadlan* dataset on [odata.org.il](https://www.odata.org.il/dataset/nadlan),
+  published by the Israel Tax Authority under Creative Commons Attribution. The app reads it
+  through the portal's CKAN datastore API, filtered to `city_name` = `תל אביב -יפו`
+  (the spelling the dataset uses). About 34,200 Tel Aviv records, sales from 1998 to
+  September 2024.
+* **Locations:** records name a street but no house number. Each of the 537 streets is placed
+  at its centre once, using OpenStreetMap's Nominatim geocoder, and the results are committed
+  to `data/street_coordinates.csv`. The app never geocodes; it reads that file.
 
-Type the neighbourhood ID in the sidebar (the default is an example ID from the
-original script). Press **Fetch and map**. Results stay on screen while you move
-the map, and the deals are cached for six hours.
-
-## Known limits
-
-* **The live endpoint was not verified.** While this was written, requests from the
-  development sandbox to `www.nadlan.gov.il/Nadlan.REST/Main/GetAssestAndDeals`
-  were redirected to a static page instead of returning data. The code is tested
-  against fake responses only. Check the page with a real ID before relying on it.
-* A redirect or other non-200 answer is reported as an error and is not retried.
-  Server errors (HTTP 5xx) and network errors are retried up to three times.
-* The geocoder is given `"<street>, Tel Aviv, Israel"`. This is right for a
-  Tel Aviv neighbourhood only. Other cities need the `CITY` value in `app.py` changed.
-* Heatmap weights are the deal price in millions of shekels.
+The app does not use nadlan.gov.il's live deal feed. That feed needs a signed token and a
+reCAPTCHA check on each request, so the old endpoint this project used no longer returns data.
 
 ## Run it
 
@@ -35,18 +24,48 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Tests (no network; the API and the geocoder are faked):
+The deals are fetched on first load and cached for a day.
+
+## Rebuild the street table
+
+Needed only when the dataset changes and new streets appear:
+
+```bash
+pip install -r requirements.txt
+python scripts/geocode_streets.py
+```
+
+It looks up only the streets missing from the file, one per second, as Nominatim's usage policy
+asks. Streets it cannot place stay in the file with empty coordinates, and their deals are left
+off the map.
+
+## Tests
+
+No network is needed; the datastore and the geocoder are faked.
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+## Known limits
+
+* **The dataset ends in September 2024** in the copy the portal serves. The page says so.
+* **Streets, not addresses.** Every deal sits at its street's centre, so a long street spreads
+  its deals along its length.
+* **Area and building year** are as recorded; some are missing or implausible in the source.
+  `dealnature` is the field the dataset uses for area in m². The rooms field is empty in this
+  dataset, so the app does not show rooms.
+* The dataset holds a floor as a Hebrew word (for example *חמישית*, fifth); the app shows it as
+  recorded.
+
 ## Layout
 
 ```
-app.py            the Streamlit page: source, map, table
-nadlan.py         the nadlan.gov.il client (retries, errors) and deal cleaning
-geo.py            street geocoding (rate-limited) and joining coordinates to deals
-tests/            checks on the client, the cleaning and the geocoding
+app.py                       the Streamlit page: filters, map, table, notes
+deals.py                     the odata.org.il client (paging, errors) and deal cleaning
+geo.py                       rate-limited geocoder and joining coordinates to deals
+scripts/geocode_streets.py   one-time street placement into data/street_coordinates.csv
+data/street_coordinates.csv  committed street coordinates
+tests/                       checks on the client, the cleaning, the geocoding and the page
 ```
