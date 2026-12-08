@@ -21,6 +21,7 @@ services:
       - buses
       - supermarkets
       - flight-radar
+      - nadlan
       - katzrin
       - tel-aviv-real-estate
       - mapping-aliyah
@@ -43,6 +44,13 @@ services:
     build: ./flight_radar
     restart: unless-stopped
 
+  # Fill the database first: docker compose run --rm nadlan python crawl.py
+  nadlan:
+    build: ./nadlan_prices
+    restart: unless-stopped
+    volumes:
+      - nadlan_data:/app/data
+
   tel-aviv-real-estate:
     build: ./tel_aviv_real_estate
     restart: unless-stopped
@@ -60,5 +68,6 @@ services:
 volumes:
   buses_data:
   supermarkets_cache:
+  nadlan_data:
   caddy_data:
   caddy_config:

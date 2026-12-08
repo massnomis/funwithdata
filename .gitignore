@@ -28,3 +28,4 @@ supermarkets/.streamlit/secrets.toml
 *.swp
 .idea/
 .vscode/
+/nadlan_prices/data/

@@ -8,6 +8,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 |---|---|---|---|---|
 | Stride Explorer | [`buses/`](buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | bus.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
+| Israel property prices | [`nadlan_prices/`](nadlan_prices/README.md) | Average sale price and rent by rooms for every town and neighbourhood, map and rankings (no per-m² data: not public) | nadlan.ziondata.link | nadlan.gov.il public pages, CBS |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
@@ -31,6 +32,7 @@ is an unused alternative.
 ```
 buses/                  Stride Explorer (Streamlit app)
 supermarkets/           Supermarket Explorer (Streamlit app)
+nadlan_prices/          property prices by town and neighbourhood (Streamlit app + crawler)
 flight_radar/           live aircraft radar (Streamlit app)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
 tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
@@ -77,6 +79,7 @@ HTTPS certificates automatically.
    | `buses` | server IP |
    | `supermarkets` | server IP |
    | `flights` | server IP |
+   | `nadlan` | server IP |
    | `katzrin` | server IP |
    | `telaviv` | server IP |
 

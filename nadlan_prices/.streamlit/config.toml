@@ -1,0 +1,22 @@
+# Same dark surfaces as the other ziondata apps; teal accent for the price maps.
+[theme]
+base = "dark"
+primaryColor = "#4cc9b0"
+backgroundColor = "#0b0b0b"
+secondaryBackgroundColor = "#191919"
+textColor = "#efefef"
+borderColor = "#303030"
+linkColor = "#8fe0cf"
+font = "system-ui, -apple-system, Segoe UI, sans-serif"
+headingFont = "system-ui, -apple-system, Segoe UI, sans-serif"
+baseRadius = "10px"
+showWidgetBorder = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false

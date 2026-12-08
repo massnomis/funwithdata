@@ -1,0 +1,136 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import cbs
+import colors
+import crawl
+import source
+from db import Store
+
+DOC = {
+    "settlementID": 5000, "settlementName": "Tel Aviv", "x": 180000, "y": 665000, "version": "01-01-2026",
+    "trends": {
+        "rooms": [
+            {"numRooms": 3, "graphData": [
+                {"year": 2025, "month": 3, "settlementPrice": 2000000, "countryPrice": 1500000},
+                {"year": 2025, "month": 6, "settlementPrice": float("nan"), "countryPrice": "1600000"}],
+             "summary": {"lastYearAvgPrice": 2100000, "priceDifferencePercentage": 3.5}},
+            {"numRooms": 4, "graphData": [], "summary": {"lastYearAvgPrice": 3000000}},
+        ],
+        "indexes": {"yield": 2.8, "priceIncreases": 4.1},
+    },
+    "otherNeighborhoods": [{"id": 7, "title": "Old North"}],
+}
+
+
+def test_parse_json_handles_bom_and_nan():
+    assert source.parse_json(b'\xef\xbb\xbf{"a": NaN, "b": 1}') == {"a": None, "b": 1}
+
+
+def test_itm_to_wgs84_lands_in_israel():
+    lat, lon = source.itm_to_wgs84(180000, 665000)
+    assert 31 < lat < 34 and 34 < lon < 36
+    assert source.itm_to_wgs84(None, 1) is None
+
+
+def test_settlement_ids():
+    idx = {"a": [1, 2, 5000], "b": [3, 4, 5000], "c": [1, 1, 3000], "d": "junk", "e": [1, 2, 0]}
+    assert source.settlement_ids(idx) == [3000, 5000]
+
+
+def test_parse_page():
+    page = source.parse_page("settlement", "buy", DOC)
+    assert page["id"] == 5000 and page["lat"] and page["neighborhoods"] == [(7, "Old North")]
+    assert page["series"][0] == ("3", 2025, 3, 2000000.0, 1500000.0)
+    assert page["series"][1][3] is None and page["series"][1][4] == 1600000.0
+    assert ("4", 3000000.0, None) in page["summary"]
+    assert page["indexes"]["yield"] == 2.8
+
+
+def test_parse_page_requires_id():
+    with pytest.raises(ValueError):
+        source.parse_page("settlement", "buy", {})
+
+
+class FakeResponse:
+    def __init__(self, status, content=b"{}"):
+        self.status_code, self.content = status, content
+
+
+class FakeSession:
+    def __init__(self, *responses):
+        self.headers, self.responses, self.calls = {}, list(responses), 0
+
+    def get(self, url, timeout):
+        self.calls += 1
+        return self.responses.pop(0)
+
+
+def test_client_missing_file_is_none_and_delay_applies():
+    sleeps, now = [], [100.0]
+    client = source.Client(5, FakeSession(FakeResponse(403), FakeResponse(200, b'{"x": 1}')),
+                           sleep=sleeps.append, clock=lambda: now[0])
+    assert client.get("a") is None
+    assert client.get("b") == {"x": 1}
+    assert sleeps == [5.0]
+
+
+def test_client_server_error_raises():
+    client = source.Client(0, FakeSession(FakeResponse(500)), sleep=lambda s: None)
+    with pytest.raises(source.SourceError):
+        client.get("a")
+
+
+def test_store_roundtrip_and_tables(tmp_path):
+    st = Store(tmp_path / "t.sqlite")
+    st.save_page("settlement", "buy", source.parse_page("settlement", "buy", DOC))
+    assert st.is_fresh("settlement", 5000, "buy", 1)
+    assert not st.is_fresh("settlement", 5000, "rent", 1)
+    assert st.neighborhood_ids() == [7]
+    t = st.places_table("settlement", "buy", "3")
+    assert t.loc[0, "price"] == 2100000 and t.loc[0, "country_price"] == 1600000
+    assert t.loc[0, "yield"] == 2.8
+    assert len(st.series_table("settlement", 5000, "buy", "3")) == 2
+    assert st.coverage()["settlements"] == 1
+    st.save_page("settlement", "buy", source.parse_page("settlement", "buy", DOC))  # idempotent
+    assert len(st.series_table("settlement", 5000, "buy", "3")) == 2
+
+
+def test_crawl_stops_when_everything_is_refused(tmp_path):
+    st = Store(tmp_path / "t.sqlite")
+    st.save_settlement_ids(list(range(1, 100)))
+    client = source.Client(0, FakeSession(*[FakeResponse(403)] * 99), sleep=lambda s: None)
+    with pytest.raises(crawl.Stop):
+        crawl.run(st, client, only="settlements", log=lambda m: None, sleep=lambda s: None)
+
+
+def test_crawl_skips_fresh_pages(tmp_path):
+    st = Store(tmp_path / "t.sqlite")
+    st.save_settlement_ids([5000])
+    st.save_page("settlement", "buy", source.parse_page("settlement", "buy", DOC))
+    sess = FakeSession(FakeResponse(404))  # only the rent page is requested
+    tally = crawl.run(st, source.Client(0, sess, sleep=lambda s: None), only="settlements",
+                      log=lambda m: None, sleep=lambda s: None)
+    assert sess.calls == 1 and tally.skipped == 1 and tally.missing == 1
+
+
+def test_colors_scale_and_missing():
+    out = colors.scale(pd.Series([1.0, 2.0, 3.0, None]))
+    assert len(out) == 4 and out[3][:3] == list(colors.GREY)
+    div = colors.scale(pd.Series([-5.0, 0.0, 5.0]), diverging=True)
+    assert div[0][0] > div[2][0]  # falling is warmer than rising
+
+
+def test_cbs_parse_and_rebase():
+    doc = {"month": [{"code": 60100, "name": "x", "date": [
+        {"year": 2026, "month": 2, "percent": 1.0, "currBase": {"value": 110.0}},
+        {"year": 2026, "month": 1, "percent": 0.5, "currBase": {"value": 100.0}}]}]}
+    df = cbs.parse(doc)
+    assert set(df["region"]) == {"North"}
+    rb = cbs.rebase(df, pd.Timestamp(2026, 1, 1))
+    assert rb["rebased"].max() == pytest.approx(110.0)

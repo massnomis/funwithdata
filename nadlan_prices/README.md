@@ -1,0 +1,36 @@
+# Israel property prices
+
+Streamlit app at **nadlan.ziondata.link**: a map, rankings and a place explorer for average sale
+prices and rents by number of rooms (3, 4, 5, all) in every town and neighbourhood, plus the cost of
+moving up a room and the CBS district price indices.
+
+## What is and is not here
+
+Source: the static JSON files behind the town and neighbourhood pages of nadlan.gov.il (Israel Tax
+Authority). They carry the last-12-month average price/rent by rooms, quarterly history, change,
+rental yield and coordinates.
+
+**Not here: price per square metre, balcony, land.** Those are only in individual deal records,
+which the site serves behind a bot check; this project does not touch them. The "extra room" figure
+is derived (4-room average minus 3-room average in the same place) and bundles extra area.
+
+## Collect the data
+
+```bash
+python crawl.py                  # ~2,100 requests at 5 s each, about 3 hours; resumable
+python crawl.py --only settlements --max 20   # small trial
+```
+
+One request at a time with the 5 s delay in the site's robots.txt, an honest User-Agent, stops if the
+site refuses a run of requests. Pages fetched in the last 25 days are skipped; the data changes
+about monthly. Output: `data/nadlan.sqlite` (git-ignored; override with `NADLAN_DB`).
+
+## Run
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+python -m pytest tests
+```
+
+Modules: `source.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.

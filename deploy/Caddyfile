@@ -23,6 +23,10 @@ flights.ziondata.link {
 	reverse_proxy flight-radar:8501
 }
 
+nadlan.ziondata.link {
+	reverse_proxy nadlan:8501
+}
+
 katzrin.ziondata.link {
 	reverse_proxy katzrin:8501
 }
