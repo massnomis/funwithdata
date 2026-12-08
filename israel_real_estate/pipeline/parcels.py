@@ -68,14 +68,14 @@ def _summarise(item: dict, target: str) -> dict:
     ident = item.get("identity", {})
     addresses = ident.get("addresses") or []
     neighbourhoods = sorted({a["neighbourhood"] for a in addresses if a.get("neighbourhood")})
-    geometry = item.get("geometry")
+    geometry = item.get("geometry")  # a GeoJSON string, or None when the register has no shape
     return {
         "settlement_code": str((ident.get("settlement") or {}).get("code", "")),
         "settlement": (ident.get("settlement") or {}).get("name"),
         "point": ident.get("point"),
         "neighbourhoods": neighbourhoods,
-        "geojson": geometry.get("geojson") if isinstance(geometry, dict) else None,
-        "legal_area": geometry.get("legal_area") if isinstance(geometry, dict) else None,
+        "geojson": geometry if isinstance(geometry, str) else None,
+        "legal_area": item.get("legal_area"),
         "matches_target": str((ident.get("settlement") or {}).get("code", "")) == target,
     }
 

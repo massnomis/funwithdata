@@ -35,4 +35,4 @@ def test_year_view_applies_threshold_and_district():
 def test_app_renders_without_exception():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     assert not at.exception
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 6

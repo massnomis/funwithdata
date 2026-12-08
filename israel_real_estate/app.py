@@ -261,6 +261,83 @@ def audit_tab(tables: dict) -> None:
     st.markdown(body)
 
 
+@st.cache_data(show_spinner=False)
+def load_parcels(code: str) -> dict | None:
+    import gzip
+
+    path = DATA / "parcels" / f"{code}_parcels.geojson.gz"
+    if not path.exists():
+        return None
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        collection = json.load(f)
+    coverage = json.loads((DATA / "parcels" / f"{code}_coverage.json").read_text(encoding="utf-8"))
+    return {"features": collection["features"], "coverage": coverage}
+
+
+def parcels_tab(code: str = "5000") -> None:
+    data = load_parcels(code)
+    if data is None:
+        st.info("Parcel polygons for this city have not been built yet.")
+        return
+    cov = data["coverage"]
+    year = cov["latest_full_year"]
+    value_col = st.radio(
+        "Price measure",
+        [f"median_ppm_{year}_nis", "median_ppm_nis"],
+        format_func=lambda c: (
+            f"Median ₪ per m², {year}"
+            if c.endswith(f"{year}_nis")
+            else "Median ₪ per m², all years"
+        ),
+        horizontal=True,
+    )
+    features = []
+    for f in data["features"]:
+        props = dict(f["properties"])
+        if value_col not in props:
+            continue
+        props["tooltip"] = (
+            f"Parcel {props['gush']}/{props['chelka']}"
+            f"{' · ' + props['neighbourhoods'] if props.get('neighbourhoods') else ''}\n"
+            f"Median per m²: {props[value_col]:,} ₪\n"
+            f"Clean sales: {props.get('clean_sales', 0):,}"
+        )
+        features.append({**f, "properties": props})
+    if not features:
+        st.info("No parcels with clean sales for this measure.")
+        return
+    values = pd.Series([f["properties"][value_col] for f in features])
+    cuts = bins_for(values)
+    for f in features:
+        f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)
+    layer = pdk.Layer(
+        "GeoJsonLayer",
+        data={"type": "FeatureCollection", "features": features},
+        get_fill_color="properties.colour",
+        get_line_color=[60, 60, 60, 120],
+        line_width_min_pixels=0.3,
+        pickable=True,
+        filled=True,
+    )
+    lons = [f["properties"]["lon"] for f in features]
+    lats = [f["properties"]["lat"] for f in features]
+    deck = pdk.Deck(
+        layers=[layer],
+        initial_view_state=pdk.ViewState(
+            latitude=sum(lats) / len(lats), longitude=sum(lons) / len(lons), zoom=12.5
+        ),
+        map_style="light",
+        tooltip={"text": "{tooltip}"},
+    )
+    st.pydeck_chart(deck, height=640)
+    st.caption(
+        f"{len(features):,} parcels with polygons and clean sales. "
+        f"Clean sales placed on a parcel: {cov['clean_sales_placed_on_parcel']:,} of {cov['clean_sales']:,} "
+        f"({cov['clean_share_placed']:.0%}). Parcels not in the register, or matched to another town, "
+        f"are left out. Source: nadlan parcel geometry via over.org.il."
+    )
+
+
 def about_tab() -> None:
     st.markdown(
         """
@@ -317,11 +394,13 @@ def main() -> None:
         query = st.text_input("Find a locality", "")
         st.caption(f"Archive built {audit['generated_at'][:10]}. Latest full year: {latest_full}.")
 
-    map_t, trends_t, table_t, audit_t, about_t = st.tabs(
-        ["Map", "Trends", "Localities", "Audit", "About"]
+    map_t, parcels_t, trends_t, table_t, audit_t, about_t = st.tabs(
+        ["Map", "Parcels (Tel Aviv)", "Trends", "Localities", "Audit", "About"]
     )
     with map_t:
         map_tab(tables, year, min_clean, districts, metric)
+    with parcels_t:
+        parcels_tab("5000")
     with trends_t:
         trends_tab(tables, metric, districts, latest_full)
     with table_t:
