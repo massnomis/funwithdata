@@ -51,6 +51,17 @@ python build_boundaries.py osm_admin8.geojson
 Source extract: Geofabrik, `israel-and-palestine`. Towns without a polygon stay as points. Matching is by
 Hebrew name.
 
+### Neighbourhood polygons
+
+`sources/neighbourhoods.geojson` is built from the Israel Mapping Center neighbourhood layer
+(over.org.il, dataset f6a7046f-921d-4fe2-b82d-b4eadc9c8a9b; GeoJSON download):
+
+```bash
+python3.11 build_neighbourhoods.py neighbourhoods.geojson
+```
+
+Matching to nadlan neighbourhoods is by normalised town and neighbourhood name (about 61% match).
+
 Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
 
 ## Discounted lotteries

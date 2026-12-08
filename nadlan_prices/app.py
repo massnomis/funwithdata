@@ -65,6 +65,11 @@ def boundaries() -> dict:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
+def neighbourhood_boundaries() -> dict:
+    return geo.load_neighbourhoods()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
 def urban_cities() -> tuple[pd.DataFrame, dict]:
     return urban.load()
 
@@ -214,7 +219,10 @@ with st.sidebar:
     rooms = st.selectbox("Apartment size", room_options, format_func=ROOM_LABELS.get)
     metric_keys = [k for k in METRICS if not (k == "yield" and rent)
                    and not (k == "units_pipeline" and level == "neighborhood")]
-    metric = st.selectbox("Colour by", metric_keys, format_func=lambda k: metric_label(k, rent))
+    # Neighbourhoods open on the green-red change view; towns keep the price view.
+    default_metric = metric_keys.index("change_pct") if level == "neighborhood" and "change_pct" in metric_keys else 0
+    metric = st.selectbox("Colour by", metric_keys, index=default_metric, key=f"metric_{level}",
+                          format_func=lambda k: metric_label(k, rent))
     st.divider()
     st.caption(f"Data: {cover['settlements']} towns, {cover['neighborhoods']} neighbourhoods, "
                f"{cover['data_version'] or 'n/a'}.")
@@ -256,7 +264,17 @@ with tab_map:
             ))
             points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
         else:
-            points = shown_df.dropna(subset=["lat", "lon"]).copy()
+            nb_bnd = neighbourhood_boundaries()
+            covered = geo.neighbourhood_coverage(shown_df, nb_bnd)
+            poly_fc = geo.neighbourhood_choropleth(shown_df[covered], values[covered], nb_bnd, diverging,
+                                                   lambda v: fmt(v))
+            if poly_fc["features"]:
+                layers.append(pdk.Layer(
+                    "GeoJsonLayer", poly_fc, filled=True, stroked=True, pickable=True,
+                    get_fill_color="properties.fill", get_line_color=[20, 20, 20, 200],
+                    line_width_min_pixels=0.4, auto_highlight=True, highlight_color=[255, 255, 255, 80],
+                ))
+            points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
         if not points.empty:
             pv = values.reindex(points.index)
             points["rgba"] = colors.scale(pv, diverging)
@@ -279,8 +297,13 @@ with tab_map:
             st.markdown(f"**{METRICS[metric]['rent_label' if rent and metric == 'price' else 'label']}**, "
                         f"{ROOM_LABELS[rooms].lower()}")
             legend(values, diverging, lambda v: fmt(v) if kind != "ratio" else f"×{v + 1:.2f}")
-            n_poly = int(geo.coverage(shown_df, boundaries()).sum()) if level == "settlement" else 0
-            st.caption(f"{n_poly} municipalities drawn as polygons, {len(points)} places as points. "
+            if level == "settlement":
+                n_poly = int(geo.coverage(shown_df, boundaries()).sum())
+                n_unit = "municipalities"
+            else:
+                n_poly = int(geo.neighbourhood_coverage(shown_df, neighbourhood_boundaries()).sum())
+                n_unit = "neighbourhoods"
+            st.caption(f"{n_poly} {n_unit} drawn as polygons, {len(points)} places as points. "
                        "Grey: no figure. Colours span the 5th–95th percentile.")
             st.metric("Median", fmt(values.median()))
             ranked = shown_df.assign(v=values).dropna(subset=["v"]).sort_values("v", ascending=False)
@@ -722,6 +745,10 @@ Towns with a municipal boundary are drawn as polygons; the rest are points.
 ### Other sources
 - **Municipality polygons:** OpenStreetMap contributors, admin_level 8 boundaries, from the Geofabrik
   extract of Israel and Palestine (ODbL). Simplified for the map. Some West Bank boundaries are contested.
+- **Neighbourhood polygons:** Israel Mapping Center (המרכז למיפוי ישראל), via the over.org.il layer
+  "שכונות — המרכז למיפוי ישראל" (2,988 polygons). The source says the layer is for information
+  only and is not a valid legal reference. Matched to nadlan neighbourhoods by town and name; about
+  61% of nadlan neighbourhoods match, the rest show as points.
 - **Urban renewal:** mitar.co.il, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not an official
   publication. Matched to towns by name, so some towns show no figure.
 - **Price indices:** Central Bureau of Statistics, api.cbs.gov.il.
