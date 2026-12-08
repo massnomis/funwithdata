@@ -134,3 +134,17 @@ def test_cbs_parse_and_rebase():
     assert set(df["region"]) == {"North"}
     rb = cbs.rebase(df, pd.Timestamp(2026, 1, 1))
     assert rb["rebased"].max() == pytest.approx(110.0)
+
+
+def test_urban_join_matches_spellings():
+    import urban
+    cities = pd.DataFrame([{"key": urban.normalize("קריית מוצקין"), "name": "קריית מוצקין", "units_pipeline": 10}])
+    towns = pd.DataFrame([{"id": 1, "settlement_name": "קרית מוצקין"}, {"id": 2, "settlement_name": "תל אביב -יפו"}])
+    out = urban.join(towns, cities)
+    assert out.loc[0, "units_pipeline"] == 10 and pd.isna(out.loc[1, "units_pipeline"])
+
+
+def test_urban_file_loads():
+    import urban
+    df, meta = urban.load()
+    assert len(df) == 81 and meta["license"].endswith("/by/4.0/")

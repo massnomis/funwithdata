@@ -33,4 +33,14 @@ streamlit run app.py
 python -m pytest tests
 ```
 
-Modules: `source.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
+## Urban renewal
+
+`sources/mitar_cities.json` is mitar.co.il's city file (CC BY 4.0, attribution in the app). Refresh it
+from https://mitar.co.il/data/cities.json. It is joined to towns by name, so only about a tenth match so far.
+
+## Not done: polygons
+
+The map is still points. Town boundaries need an open polygon source; the OpenStreetMap Overpass
+servers were down when this was tried.
+
+Modules: `source.py`, `urban.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.

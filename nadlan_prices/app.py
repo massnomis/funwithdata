@@ -13,6 +13,7 @@ import streamlit as st
 
 import cbs
 import colors
+import urban
 from db import DEFAULT_PATH, Store
 
 st.set_page_config(page_title="Israel property prices", page_icon="🏠", layout="wide")
@@ -40,6 +41,11 @@ def store() -> Store:
 @st.cache_data(ttl=300, show_spinner=False)
 def places(kind: str, market: str, rooms: str, stamp: str) -> pd.DataFrame:
     return store().places_table(kind, market, rooms)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def urban_cities() -> tuple[pd.DataFrame, dict]:
+    return urban.load()
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -142,8 +148,9 @@ def metric_format(m: str):
     }[m]
 
 
-tab_map, tab_rank, tab_place, tab_rooms, tab_cbs, tab_about = st.tabs(
-    ["Map", "Rankings", "Place explorer", "Extra room cost", "National index (CBS)", "About the data"]
+tab_map, tab_rank, tab_place, tab_rooms, tab_cbs, tab_urban, tab_about = st.tabs(
+    ["Map", "Rankings", "Place explorer", "Extra room cost", "National index (CBS)",
+     "Urban renewal", "About the data"]
 )
 
 with tab_map:
@@ -315,6 +322,31 @@ with tab_cbs:
         st.dataframe(last[["date", "index", "month_pct"]].rename(
             columns={"date": "Latest month", "index": "Index", "month_pct": "Monthly change (%)"}),
             use_container_width=True)
+
+with tab_urban:
+    cities, meta = urban_cities()
+    st.markdown(
+        "**Urban renewal projects by city**: how many homes are in renewal projects, and how long "
+        "approval takes. From mitar.co.il, which compiles the Planning Administration and the "
+        "Government Urban Renewal Authority registries. Not an official publication."
+    )
+    towns = places("settlement", "buy", "all", stamp)
+    joined = urban.join(towns, cities.rename(columns={"name": "city"}))
+    matched = joined["units_pipeline"].notna().sum()
+    st.caption(f"Matched to {matched} of {len(cities)} cities by name. Source: {meta['attribution']}, "
+               f"generated {str(meta['generated_at'])[:10]}.")
+    shown = cities.sort_values("units_pipeline", ascending=False)
+    st.dataframe(
+        pd.DataFrame({
+            "City": shown["name"],
+            "Homes in pipeline": shown["units_pipeline"],
+            "Projects": shown["projects_total"],
+            "Projects in execution": shown["projects_in_execution"],
+            "Median days to approval": shown["median_deposit_to_approval_days"],
+        }),
+        hide_index=True, height=560, use_container_width=True,
+        column_config={"Homes in pipeline": st.column_config.NumberColumn(format="%d")},
+    )
 
 with tab_about:
     st.markdown(
