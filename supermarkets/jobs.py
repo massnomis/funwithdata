@@ -1,6 +1,6 @@
 """
-Background jobs: the produce prices (In season) and the aisle scan (Deals,
-basket aisles). One thread per process; each job checks its own schedule, so
+Background jobs: the wholesale market survey (Wholesale), the produce prices
+(In season) and the aisle scan (Deals, basket aisles). One thread per process; each job checks its own schedule, so
 the loop can wake often. A lock file in cache/ keeps two processes (say, the
 app and a manual run) from building the same thing at once.
 """
@@ -16,6 +16,7 @@ from collections.abc import Iterator
 
 import catalog
 import produce
+import wholesale
 from config import CACHE_DIR
 
 log = logging.getLogger(__name__)
@@ -45,7 +46,8 @@ def file_lock(name: str) -> Iterator[bool]:
 
 
 def run_once() -> None:
-    for name, module in (("produce", produce), ("catalog", catalog)):
+    # Wholesale first: it is quick, and the morning survey should show up promptly.
+    for name, module in (("wholesale", wholesale), ("produce", produce), ("catalog", catalog)):
         try:
             with file_lock(name) as mine:
                 if mine:

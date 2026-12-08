@@ -14,6 +14,7 @@ Hosting and the domain are described in the repository's root README.
 | Overview | The market at a glance: stores, chains, 16 staples' typical prices, what's in season, today's biggest bargains, and a map of where the stores are. |
 | Price check | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
 | In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, and the cheapest chain for each. |
+| Wholesale | The Ministry of Agriculture's daily wholesale prices at the Tzrifin market (and weekly at Jerusalem): each fruit and vegetable's wholesale price beside its typical supermarket price, a wholesale produce index, today's full price board, the month's biggest moves, and any item's price history. |
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
 | Basket | A shopping list priced at every store. Items can be single products, "any of these" groups, or produce by the kilo. Start from ready-made baskets, browse by aisle, filter by towns and chains, split the list between two stores, share it as a link, or import and export CSV. |
 | Price index | The 16 staples across banners, ranked. |
@@ -41,7 +42,14 @@ the number of stores or by price against the national typical.
 * `catalog.py`: twice a day, finds the most widely sold products in every aisle
   and prices them everywhere. It also checks the big chains' promotions on the
   most popular ones. This feeds Deals and the basket's aisle browser.
-* `jobs.py`: runs both in a background thread, with a lock file so two
+* `wholesale.py`: the Ministry of Agriculture's wholesale market survey
+  ([מחירי תוצרת הארץ](https://prices.moag.gov.il)), from the JSON API behind
+  that site. It checks for a new survey every half hour, keeps about 13 months
+  of daily Tzrifin prices (backfilled on the first run, in seconds), and sets a
+  supermarket shelf price beside each item: across stores, the median of each
+  store's cheapest plain, fresh version, by exact plain-name match, so pickled,
+  prepared or packaged-salad products don't count.
+* `jobs.py`: runs all three in a background thread, with a lock file so two
   processes never build the same thing at once.
 * `views/`: one module per page; `ui.py` holds shared widgets, maps and charts.
 

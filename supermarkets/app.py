@@ -7,6 +7,8 @@ every Israeli food chain must publish daily). Pages live in views/:
     Overview     – the market at a glance, staples prices, where stores are
     Price check  – any product: every chain's and store's price, deals
     In season    – fruit & veg per kilo at every store; what's cheap and falling
+    Wholesale    – the Ministry of Agriculture's daily wholesale market prices,
+                   and the gap between market and shelf
     Deals        – the deepest store-level discounts and promotions, by aisle
     Basket       – price a shopping list; cheapest banner, store or store pair
     Price index  – 16 staples across banners, ranked
@@ -38,6 +40,7 @@ from views import (
     price_index,
     season,
     stores,
+    wholesale,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -71,6 +74,12 @@ nav.PAGES.update(
         ),
         "season": st.Page(
             season.render, title="In season", icon=":material/nutrition:", url_path="season"
+        ),
+        "wholesale": st.Page(
+            wholesale.render,
+            title="Wholesale",
+            icon=":material/agriculture:",
+            url_path="wholesale",
         ),
         "deals": st.Page(
             deals.render, title="Deals", icon=":material/local_offer:", url_path="deals"
