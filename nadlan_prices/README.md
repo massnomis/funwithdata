@@ -82,4 +82,17 @@ capped week is split into days. The download is resumable.
 python over_deals.py --from 2024-01-01 --to today   # about 150 weekly windows, roughly 1.5 to 2 hours
 ```
 
+Earlier years come from the site's SQL console, one full-table export per year, saved as
+`data/over_deals_csv/over_deals_YYYY.csv` (git-ignored). `over_history.py` loads them into the same `deals`
+table, one transaction per year, and replaces a year's rows when run again. The app keeps about five
+years, so it loads 2022 and 2023 by default; 2024 and later are skipped because the API covers them.
+Older exports stay on disk but are not loaded:
+
+```bash
+python over_history.py                  # 2022–2023 files
+python over_history.py --from-year 2019 # go further back, if ever needed
+```
+
+Don't run `over_deals.py` with a `--from` before 2024 after this, or those years will be stored twice.
+
 `deals.py` holds the filters and medians. Price per m² is the source's normalised figure.

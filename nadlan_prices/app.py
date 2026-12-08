@@ -618,7 +618,7 @@ with tab_deals:
     else:
         st.caption(f"{n_deals:,} deals loaded, from {first} to {last}. Apartments and houses only.")
         c1, c2, c3 = st.columns(3)
-        period = c1.selectbox("Period", [12, 24, 36], index=0, format_func=lambda m: f"Last {m} months")
+        period = c1.selectbox("Period", [12, 24, 36, 60], index=0, format_func=lambda m: f"Last {m} months")
         rooms_pick = c2.selectbox("Rooms", ["All", "2", "3", "4", "5+"])
         min_deals = c3.number_input("Fewest deals to show a place", 1, 100, 5)
         since = (_date.fromisoformat(last) - _td(days=period * 30)).isoformat()

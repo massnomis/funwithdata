@@ -248,3 +248,82 @@ def test_over_deals_row_shape():
     import over_deals as O
     row = O._row({"date": "2026-07-26", "amount": 3420000, "addresses": ["א", "ב"], "rooms": 3})
     assert row[0] == "2026-07-26" and row[14] == "א; ב" and len(row) == 15
+
+
+def test_over_history_dates_and_console_row_mapping():
+    import over_history as H
+    assert H.iso_date("21/02/2024") == "2024-02-21"
+    assert H.iso_date("31.12.1998") == "1998-12-31"
+    assert H.iso_date("2024-02-21") == "2024-02-21"
+    assert H.iso_date("") is None and H.iso_date("Feb 2024") is None
+
+    row = H.row_for_deals({
+        "deal_date": "26/06/2024", "deal_amount": "6200000", "declared_amount": "6200000",
+        "deal_nature": "דירה בבית קומות", "asset_area": "121", "room_num": "5", "year_built": "1990",
+        "portion": "0.500", "settlement": "ראש העין", "settlement_code": "2640", "gush": "5485",
+        "chelka": "007", "sub_chelka": "",
+    })
+    assert row[0] == "2024-06-26" and row[1] == 6200000.0 and row[3] == "דירה בבית קומות"
+    assert row[4] == 121.0 and row[5] == 5.0 and row[6] == 1990 and row[7] == 0.5
+    assert row[8] == pytest.approx(6200000 / (121 * 0.5))
+    assert row[10] == "2640" and row[11] == "5485" and row[12] == "007" and row[13] is None and row[14] is None
+
+    blank = H.row_for_deals({"deal_date": "01/01/1999", "deal_amount": "0", "asset_area": "0",
+                             "portion": "1", "year_built": "0"})
+    assert blank[8] is None and blank[6] is None
+    assert H.row_for_deals({"deal_date": "n/a"}) is None
+
+
+def test_over_history_loads_a_year_and_replaces_it(tmp_path):
+    import sqlite3
+    import over_history as H
+    import over_deals as O
+
+    csv_path = tmp_path / "over_deals_1999.csv"
+    csv_path.write_text(
+        "﻿settlement_code,settlement,gush,chelka,sub_chelka,deal_date,deal_amount,declared_amount,"
+        "deal_nature,portion,year_built,asset_area,room_num,scraped_at,first_seen\n"
+        "2011,ינון,6649,251,003,14/04/1999,93891,93891,קרקע,1.000,0,0,0,x,y\n"
+        "2011,ינון,6649,251,004,,100,100,דירה,1.000,1990,80,3,x,y\n"
+        "2011,ינון,6649,252,005,03/11/1999,200000,200000,דירה,0.500,1990,100,4,x,y\n",
+        encoding="utf-8",
+    )
+    db_path = tmp_path / "nadlan.sqlite"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(O.SCHEMA)
+    # an API row for 2024 must not be touched by loading 1999
+    conn.execute("INSERT INTO deals (date, amount, settlement_code) VALUES ('2024-02-01', 5, '2011')")
+    conn.commit()
+
+    assert H.load_file(conn, csv_path, 1999) == (2, 1)
+    assert H.load_file(conn, csv_path, 1999) == (2, 1)  # loading again replaces, it does not double
+    assert conn.execute("SELECT COUNT(*) FROM deals WHERE date LIKE '1999-%'").fetchone()[0] == 2
+    assert conn.execute("SELECT COUNT(*) FROM deals WHERE date = '2024-02-01'").fetchone()[0] == 1
+    conn.close()
+
+
+def test_over_history_skips_api_years(tmp_path, capsys):
+    import over_history as H
+    (tmp_path / "over_deals_2024.csv").write_text("settlement_code\n", encoding="utf-8")
+    (tmp_path / "over_deals_2023.csv").write_text(
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2023,100\n", encoding="utf-8")
+    H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite")])
+    out = capsys.readouterr().out
+    assert "over_deals_2024.csv: skipped" in out
+    assert "over_deals_2023.csv: 1 deals stored" in out
+
+
+def test_over_history_keeps_only_the_window(tmp_path, capsys):
+    import over_history as H
+    (tmp_path / "over_deals_2021.csv").write_text(
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2021,100\n", encoding="utf-8")
+    (tmp_path / "over_deals_2022.csv").write_text(
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2022,100\n", encoding="utf-8")
+    H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite")])
+    out = capsys.readouterr().out
+    assert H.KEEP_FROM_YEAR == 2022
+    assert "over_deals_2021.csv: skipped, before 2022" in out
+    assert "over_deals_2022.csv: 1 deals stored" in out
+    # --from-year brings older years back on request
+    H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite"), "--from-year", "2021"])
+    assert "over_deals_2021.csv: 1 deals stored" in capsys.readouterr().out
