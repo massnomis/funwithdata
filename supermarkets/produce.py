@@ -68,6 +68,14 @@ GROCERY_BRANDS = (
     "Zol VeBegadol",
 )
 ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
+# Loose (from a bin, by weight) and packed produce are priced very differently, so a
+# deal is only compared with the same kind of pack. Names mark the kind when they can.
+LOOSE = re.compile(r"תפזורת")
+PACKED = re.compile(r"ארוז|מארז|מגשית|שקית|אריזה")
+# Processed forms share a key with the fresh fruit (dried prunes, pitted packs, sushi
+# ginger), so they are left out of deal comparisons altogether.
+PROCESSED = re.compile(r"יבש|מיובש|ללא גלעין|ללא גרעין|לסושי|דל סוכר|קפוא|טבעפרוסט")
+LIKE_FOR_LIKE_MIN_CHAINS = 3  # a pack kind needs this many chains to set a typical price
 
 
 # ===========================================================================
@@ -619,16 +627,31 @@ def history() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _pack_kind(name: object) -> str:
+    text = str(name)
+    if LOOSE.search(text):
+        return "loose"
+    if PACKED.search(text):
+        return "packed"
+    return "unmarked"
+
+
 def deals(min_off: float = 30.0) -> pd.DataFrame:
     """Store prices at least `min_off`% under the item's typical price, and
     big recent price cuts."""
     std = main_basis(standard())
     if std.empty:
         return pd.DataFrame()
-    typical = std.groupby("key")["price"].median().rename("typical")
-    d = std.merge(typical, on="key")
-    # Like-for-like guard: a price below OUTLIER_LOW of the typical is almost always a
-    # loose-vs-packed or unit mix-up, not a deal. The price check drops the same ones.
+    # Like-for-like: a store price is compared only with the typical price of the same
+    # kind of pack, and only where enough chains sell that kind to set one.
+    std = std[~std["name"].astype(str).str.contains(PROCESSED)]
+    std = std.assign(_kind=std["name"].map(_pack_kind))
+    grouped = std.groupby(["key", "_kind"])
+    std = std.assign(typical=grouped["price"].transform("median"),
+                     _chains=grouped["chain_id"].transform("nunique"))
+    d = std[std["_chains"] >= LIKE_FOR_LIKE_MIN_CHAINS].copy()
+    # Unit guard: a price below OUTLIER_LOW of the typical is almost always a unit
+    # mix-up (per kilo against per item, say), not a deal. The price check drops the same.
     d = d[d["price"] >= d["typical"] * OUTLIER_LOW].copy()
     d["off"] = (1 - d["price"] / d["typical"]) * 100
     d["cut"] = (1 - d["price"] / d["prev_price"]) * 100
