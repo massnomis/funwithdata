@@ -201,11 +201,13 @@ VOLUME_RAMP: Final[tuple[str, ...]] = (
 # ids (Egged and Derech Egged, Dan and its regional arms), so each entry lists its names.
 # Three is the limit: on a map any two companies can sit side by side, and the dataviz
 # validator (all pairs, dark surface) finds no set of four hues that keeps every pair
-# apart. Blue, teal and amber are the best three. Other companies stay grey.
+# apart. The three are from the app's own categorical theme (chartCategoricalColors in
+# .streamlit/config.toml), chosen to pass every pair check with no warnings. Green is left
+# out (it is the one-series accent) and so is orange (the picked line). Others stay grey.
 OPERATOR_FAMILIES: Final[tuple[tuple[str, tuple[str, ...], str], ...]] = (
-    ("Egged", ("Egged", "Derech Egged"), "#338ced"),
+    ("Egged", ("Egged", "Derech Egged"), "#d28e05"),
     ("Dan", ("Dan", "Dan South", "Dan Be'er Sheva"), "#00a888"),
-    ("Nateev Express", ("Nateev Express",), "#d28e05"),
+    ("Nateev Express", ("Nateev Express",), "#9887ef"),
 )
 OPERATOR_COLORS: Final[dict[str, str]] = {
     name: color for _, names, color in OPERATOR_FAMILIES for name in names
