@@ -60,3 +60,14 @@ def test_typical_is_kept_apart_by_pack_kind():
     assert loose["typical"].iloc[0] == 14.0
     assert loose["_chains"].iloc[0] == 1
     assert out[out["_kind"] == "packed"]["typical"].iloc[0] == 6.0
+
+
+def test_pack_kind_reads_loose_packed_and_weighed_names():
+    assert produce._pack_kind("גזר תפזורת") == "loose"
+    assert produce._pack_kind("ענב ירוק מחיר לפי משקל") == "loose"
+    assert produce._pack_kind("מלפפון ארוז") == "packed"
+    assert produce._pack_kind("פטריות שמפיניון 400 גרם") == "packed"
+    assert produce._pack_kind('תמר מג\'הול 1 ק"ג') == "packed"
+    assert produce._pack_kind("שום פנינה 200 גר") == "packed"
+    assert produce._pack_kind("מלפפון") == "unmarked"
+    assert produce._pack_kind("אוכמניות") == "unmarked"

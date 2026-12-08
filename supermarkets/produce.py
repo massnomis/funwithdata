@@ -76,8 +76,10 @@ GROCERY_BRANDS = (
 ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
 # Loose (from a bin, by weight) and packed produce are priced very differently, so a
 # deal is only compared with the same kind of pack. Names mark the kind when they can.
-LOOSE = re.compile(r"תפזורת")
+LOOSE = re.compile(r"תפזורת|לפי משקל")
 PACKED = re.compile(r"ארוז|מארז|מגשית|שקית|אריזה")
+# A net weight or volume in the name ("500 גרם", "1 ק\"ג") means a pre-weighed pack.
+WEIGHED = re.compile(r"\d\s*(?:גרם|גר(?![א-ת])|ג׳|ג'|ק\"ג|ק״ג|קג|מ\"ל|מ״ל|ליטר)")
 LIKE_FOR_LIKE_MIN_CHAINS = 3  # a pack kind needs this many chains to set a typical price
 # A shelf price under this share of the Ministry's wholesale price for the same item and
 # unit is a unit or pack mix-up, not a deal. Between this and 1.0 the deal is kept.
@@ -675,7 +677,7 @@ def _pack_kind(name: object) -> str:
     text = str(name)
     if LOOSE.search(text):
         return "loose"
-    if PACKED.search(text):
+    if PACKED.search(text) or WEIGHED.search(text):
         return "packed"
     return "unmarked"
 
