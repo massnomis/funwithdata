@@ -21,6 +21,7 @@ import adsb
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import schedule
 import world_feed
 
 DEFAULT_LAT, DEFAULT_LON = 31.5, 34.9  # centre of Israel
@@ -327,6 +328,69 @@ def card_html(r) -> str:
     )
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def schedule_table() -> pd.DataFrame | None:
+    """The Airports Authority flight table, refreshed every five minutes. None if unreachable."""
+    try:
+        return schedule.fetch()
+    except Exception:  # data.gov.il down: the live map still works without the schedule
+        log.warning("schedule fetch failed", exc_info=True)
+        return None
+
+
+def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None:
+    """Scheduled times and status for the Israeli flights in the air, matched by flight number."""
+    rows = []
+    for r in il.itertuples():
+        leg = schedule.match(r.flight, table, now)
+        if leg is None:
+            continue
+        delay = schedule.delay_minutes(leg)
+        rows.append({
+            "Flight": r.flight,
+            "Route": f"{r.From} → {r.To}",
+            "Scheduled": leg["scheduled"].strftime("%H:%M"),
+            "Expected": leg["expected"].strftime("%H:%M") if pd.notna(leg["expected"]) else "",
+            "Delay (min)": delay,
+            "Status": leg["status"].title(),
+            "Terminal": leg["terminal"],
+        })
+    if not rows:
+        st.caption("No Israeli flight in the air matches a scheduled leg in the Airports Authority table.")
+        return
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+        "Delay (min)": st.column_config.NumberColumn(format="%+d"),
+    })
+    st.caption("Matched by airline and flight number, to the scheduled leg nearest now. "
+               "Times are Israel local time. Source: Israel Airports Authority, data.gov.il.")
+
+
+def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
+    """Ben Gurion-style board: arrivals and departures around now, from the Airports Authority table."""
+    if table is None:
+        st.warning("The Airports Authority table is not reachable right now. Try again in a few minutes.")
+        return
+    board = schedule.board(table, now)
+    if board.empty:
+        st.info("No flights in the table for this time window.")
+        return
+    which = st.radio("Show", ["All", "Arrivals", "Departures"], horizontal=True, key="board_which")
+    if which != "All":
+        board = board[board["direction"] == ("A" if which == "Arrivals" else "D")]
+    view = pd.DataFrame({
+        "Time": board["scheduled"].dt.strftime("%a %H:%M"),
+        "Expected": board["expected"].dt.strftime("%H:%M").fillna(""),
+        "": board["direction"].map({"A": "Arrival", "D": "Departure"}),
+        "Flight": board["airline"] + " " + board["number"],
+        "Airline": board["operator"].str.title(),
+        "Other airport": board["other_city"].str.title() + " (" + board["other_iata"] + ")",
+        "Status": board["status"].str.title(),
+        "Terminal": board["terminal"],
+    })
+    st.dataframe(view, hide_index=True, height=520, width="stretch")
+    st.caption("Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il.")
+
+
 def israeli_flights(df: pd.DataFrame) -> None:
     il = df[df["is_il"]]
     if il.empty:
@@ -458,7 +522,8 @@ def live_view(
         border=True,
     )
 
-    tab_map, tab_il, tab_all, tab_mil = st.tabs(["🗺️ Map", "🇮🇱 Israeli flights", "📋 All aircraft", "🛩️ Military"])
+    tab_map, tab_il, tab_board, tab_all, tab_mil = st.tabs(
+        ["🗺️ Map", "🇮🇱 Israeli flights", "🛬 Ben Gurion board", "📋 All aircraft", "🛩️ Military"])
     with tab_map:
         view = (lat, lon, VIEWS[view_name][2]) if view_name.startswith("🇮🇱") else VIEWS[view_name]
         visible = set(shown["hex"])
@@ -485,7 +550,15 @@ def live_view(
             unsafe_allow_html=True,
         )
     with tab_il:
+        table = schedule_table()
+        now_local = datetime.now(TZ)
+        if table is not None:
+            il_air = airborne[airborne["is_il"]]
+            with st.expander("Scheduled times for these flights", expanded=not il_air.empty):
+                schedule_panel(il_air, table, now_local)
         israeli_flights(df)
+    with tab_board:
+        board_tab(schedule_table(), datetime.now(TZ))
     with tab_all:
         all_aircraft(shown)
     with tab_mil:

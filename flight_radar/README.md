@@ -39,3 +39,10 @@ tests/           checks on the parsing and the cache
 * Route lookups are cached for an hour per callsign, and a flight without a known
   route is not asked for again.
 * Aircraft on the ground are drawn at altitude 0 and flagged `on_ground`.
+
+## Ben Gurion schedule
+
+`schedule.py` reads the Israel Airports Authority flight table on data.gov.il (resource
+`e83f763b-b7d7-479e-b172-ae981ddc6de5`, licence "Other (Open)"). The Israeli flights tab shows the scheduled
+and expected time of each matched flight, and the "Ben Gurion board" tab lists arrivals and departures
+around now. A flight is matched by airline and flight number, to the scheduled leg nearest now within 12 hours.
