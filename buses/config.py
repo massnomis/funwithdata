@@ -200,6 +200,26 @@ VOLUME_RAMP: Final[tuple[str, ...]] = (
 )
 
 
+# Each bus company has its own colour on the live map. A company can run several
+# operator ids (Egged and Derech Egged, Dan and its regional arms), so each entry
+# lists its names. Orange stays for the followed line, so it is not used here.
+OPERATOR_FAMILIES: Final[tuple[tuple[str, tuple[str, ...], str], ...]] = (
+    ("Egged", ("Egged", "Derech Egged"), "#338ced"),
+    ("Dan", ("Dan", "Dan South", "Dan Be'er Sheva"), "#00a888"),
+    ("Superbus", ("Superbus",), "#0aac23"),
+    ("Metropoline", ("Metropoline",), "#eb6263"),
+    ("Electra Afikim", ("Electra Afikim",), "#9887ef"),
+    ("Nateev Express", ("Nateev Express",), "#d28e05"),
+)
+OPERATOR_COLORS: Final[dict[str, str]] = {
+    name: color for _, names, color in OPERATOR_FAMILIES for name in names
+}
+OTHER_OPERATOR_COLOR: Final[str] = "#9a9a9a"  # every other company
+
+# Dot radius in metres by speed band (same order as SPEED_BANDS): faster is bigger.
+SPEED_RADIUS_M: Final[tuple[float, ...]] = (60, 90, 120, 150)
+
+
 def hex_to_rgb(hex_color: str, alpha: int | None = None) -> list[int]:
     """'#4ccb7a' → [76, 203, 122] (or with alpha)."""
     h = hex_color.lstrip("#")

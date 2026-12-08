@@ -33,7 +33,11 @@ from config import (
     NEARBY_WINDOW_MIN,
     PLACES,
     SERIES_1,
+    OPERATOR_COLORS,
+    OPERATOR_FAMILIES,
+    OTHER_OPERATOR_COLOR,
     SPEED_BANDS,
+    SPEED_RADIUS_M,
     SURFACE,
     Place,
     hex_to_rgb,
@@ -78,7 +82,8 @@ ALL_LINES = "__all__"
 MAP_KEY = "live_map"
 LINE_KEY = "follow"
 
-_BAND_RGB = [hex_to_rgb(b.color, 235) for b in SPEED_BANDS]
+_OPERATOR_RGB = {name: hex_to_rgb(color, 235) for name, color in OPERATOR_COLORS.items()}
+_OTHER_OPERATOR_RGB = hex_to_rgb(OTHER_OPERATOR_COLOR, 235)
 _HIGHLIGHT_RGB = hex_to_rgb(HIGHLIGHT, 245)
 _MUTED_RGB = hex_to_rgb(MUTED, 170)
 
@@ -275,13 +280,12 @@ def _live_body(place: Place, lookback: int) -> None:
         )
     else:
         legend(
-            "Speed",
-            [
-                (lbl, band.color, "dot")
-                for lbl, band in zip(speed_band_labels(), SPEED_BANDS, strict=False)
-            ]
+            "Company",
+            [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
+            + [("Other companies", OTHER_OPERATOR_COLOR, "dot")]
             + you,
         )
+        st.caption("Bigger dots are faster: " + " · ".join(speed_band_labels()) + ".")
 
     layers = _map_layers(
         pings, buses, followed if highlight else None, place.is_country, lookback, now_utc
@@ -465,10 +469,11 @@ def _map_layers(
         colors = [(_HIGHLIGHT_RGB if h else _MUTED_RGB) for h in is_hl]
     else:
         is_hl = pd.Series(False, index=buses.index)
-        colors = [_BAND_RGB[b] for b in buses["band"]]
+        colors = [_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB) for op in buses["operator"]]
 
+    radii = [SPEED_RADIUS_M[b] for b in buses["band"]]
     cols = ["lon", "lat", "line", "operator", "to_label", "speed_txt", "age", "vehicle", "line_key"]
-    records = buses[cols].assign(color=colors).to_dict("records")
+    records = buses[cols].assign(color=colors, radius=radii).to_dict("records")
     # Draw the followed line last so its buses sit on top.
     records.sort(key=lambda r: r["line_key"] == followed)
 
@@ -504,7 +509,7 @@ def _map_layers(
             data=records,
             get_position="[lon, lat]",
             get_fill_color="color",
-            get_radius=90,
+            get_radius="radius",
             radius_min_pixels=2.2 if is_country else 3.5,
             radius_max_pixels=8,
             stroked=True,
@@ -527,7 +532,7 @@ def _map_layers(
                 data=[r for r in records if r["line_key"] == followed],
                 get_position="[lon, lat]",
                 get_fill_color="color",
-                get_radius=90,
+                get_radius="radius",
                 radius_min_pixels=3.5,
                 radius_max_pixels=8,
                 stroked=True,
