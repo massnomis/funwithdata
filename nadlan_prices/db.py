@@ -186,18 +186,31 @@ class Store:
                    FROM neighborhood_rent r JOIN places p ON p.kind='neighborhood' AND p.id = r.id"""
             )
             df["change_pct"] = None
+            df["price_as_of"] = None
             df["yield"] = None
             df["country_price"] = None
         else:
+            # The price is the last-year average. Where that is empty (no sales in the last year),
+            # fall back to the newest monthly price in the series, and say which month it is from.
             df = self._frame(
                 """SELECT p.kind, p.id, p.name, p.settlement_id, p.settlement_name, p.lat, p.lon,
-                          s.last_year_avg AS price, s.change_pct AS change_pct,
+                          COALESCE(s.last_year_avg, f.price) AS price,
+                          CASE WHEN s.last_year_avg IS NULL THEN f.as_of END AS price_as_of,
+                          CASE WHEN s.last_year_avg IS NULL THEN NULL ELSE s.change_pct END AS change_pct,
                           i.yield AS yield, i.price_increase AS price_increase
                    FROM places p
                    LEFT JOIN summary s ON s.kind=p.kind AND s.id=p.id AND s.market=? AND s.rooms=?
                    LEFT JOIN indexes i ON i.kind=p.kind AND i.id=p.id AND i.market='buy'
+                   LEFT JOIN (
+                       SELECT r.kind, r.id, r.price, printf('%04d-%02d', r.year, r.month) AS as_of
+                       FROM series r
+                       JOIN (SELECT kind, id, MAX(year*100+month) AS ym FROM series
+                             WHERE market=? AND rooms=? AND price IS NOT NULL GROUP BY kind, id) m
+                         ON m.kind=r.kind AND m.id=r.id AND m.ym=r.year*100+r.month
+                       WHERE r.market=? AND r.rooms=?
+                   ) f ON f.kind=p.kind AND f.id=p.id
                    WHERE p.kind=?""",
-                (market, rooms, kind),
+                (market, rooms, market, rooms, market, rooms, kind),
             )
             nation = self._frame(
                 """SELECT kind, id, country_price FROM (

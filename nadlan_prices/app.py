@@ -332,6 +332,8 @@ with tab_rank:
             "× Israel avg": table["vs_country"],
             "Homes in renewal": table["units_pipeline"],
         })
+        if table["price_as_of"].notna().any():
+            out["Price from"] = table["price_as_of"]  # last known month, for places with no recent sales
         if rent:
             out = out.drop(columns=["Yield (%)"])
         st.dataframe(
@@ -381,7 +383,11 @@ with tab_place:
         idx = db.place_index(level, pid, "buy")
         c3.metric("Rental yield", "n/a" if idx["yield"] is None or pd.isna(idx["yield"]) else f"{idx['yield']:.1f}%")
         c4.metric("Against Israel", fmt_ratio(row["vs_country"]))
-        if pd.isna(row["price"]):
+        if pd.notna(row["price_as_of"]):
+            when = pd.to_datetime(row["price_as_of"] + "-01").strftime("%B %Y")
+            st.caption(f"No sales in the last year for {row['label']} at this size. The price shown is the "
+                       f"last known one, from {when}, so there is no change over the last year.")
+        elif pd.isna(row["price"]):
             st.caption(f"No {'rent' if rent else 'sale'} figures for {row['label']} at this size in the "
                        "source data, so the charts below show only the Israel average.")
         if level == "settlement" and pd.notna(row["units_pipeline"]):
