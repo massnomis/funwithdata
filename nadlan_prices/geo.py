@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 
 import pandas as pd
+from shapely.geometry import Point, shape
+from shapely.strtree import STRtree
 
 import colors
 from urban import normalize
@@ -36,43 +38,76 @@ def load_neighbourhoods(path: Path = NEIGHBOURHOOD_PATH) -> dict:
     return doc
 
 
+def neighbourhood_matches(places: pd.DataFrame, boundaries: dict) -> dict[int, object]:
+    """Map each neighbourhood polygon (by feature index) to one row of ``places`` (by its index label).
+
+    Two passes. First, a polygon takes the row with the same town and neighbourhood name. Then a row
+    with no name match takes the first unclaimed polygon of its town that contains its point. Each row
+    is used at most once, so no two polygons share one figure. Rows that match neither stay points.
+    """
+    feats = boundaries["features"]
+    sett = [normalize(f["properties"]["settlement"]) for f in feats]
+    by_key: dict[str, list[int]] = {}
+    for i, f in enumerate(feats):
+        by_key.setdefault(f["properties"]["key"], []).append(i)
+    matches: dict[int, object] = {}
+    claimed: set = set()
+    sk = places["settlement_name"].fillna("").map(normalize)
+    nk = places["name"].fillna("").map(normalize)
+    for label, s, n in zip(places.index, sk, nk, strict=True):
+        for i in by_key.get(f"{s}|{n}", []):
+            if i not in matches:
+                matches[i] = label
+                claimed.add(label)
+    # spatial pass: unclaimed rows with a point, against polygons of the same town
+    shapes = [shape(f["geometry"]) for f in feats]
+    tree = STRtree(shapes)
+    taken = set(matches)
+    for label, s, lat, lon in zip(places.index, sk, places.get("lat", pd.Series(index=places.index, dtype=float)),
+                                  places.get("lon", pd.Series(index=places.index, dtype=float)), strict=True):
+        if label in claimed or pd.isna(lat) or pd.isna(lon):
+            continue
+        pt = Point(lon, lat)
+        for j in tree.query(pt):
+            j = int(j)
+            if j in taken or sett[j] != s or not shapes[j].contains(pt):
+                continue
+            matches[j] = label
+            taken.add(j)
+            claimed.add(label)
+            break
+    return matches
+
+
 def neighbourhood_coverage(places: pd.DataFrame, boundaries: dict) -> pd.Series:
-    """True for each neighbourhood row (settlement_name, name) that has a polygon."""
-    keys = {f["properties"]["key"] for f in boundaries["features"]}
-    row_keys = places["settlement_name"].fillna("").map(normalize) + "|" + places["name"].fillna("").map(normalize)
-    return row_keys.isin(keys)
+    """True for each row of ``places`` that has a polygon (by name or by point)."""
+    used = set(neighbourhood_matches(places, boundaries).values())
+    return pd.Series([label in used for label in places.index], index=places.index, dtype=bool)
 
 
 def neighbourhood_choropleth(places: pd.DataFrame, values: pd.Series, boundaries: dict, diverging: bool,
                              label_fmt) -> dict:
     """A FeatureCollection of neighbourhood polygons filled by ``values`` (aligned to ``places``).
 
-    A polygon with no figure is drawn grey. Several polygons can share one name; each gets the figure.
+    Only polygons matched to a row are drawn; a matched row with no figure is drawn grey.
     """
-    row_keys = (places["settlement_name"].fillna("").map(normalize) + "|"
-                + places["name"].fillna("").map(normalize))
-    labels = dict(zip(row_keys, places["name"]))
-    settlements = dict(zip(row_keys, places["settlement_name"]))
-    value_by_key = {}
-    for k, v in zip(row_keys, values):
-        if k not in value_by_key or pd.isna(value_by_key[k]):
-            value_by_key[k] = v
-    keys = [k for k in value_by_key]
-    fill_values = pd.Series([value_by_key[k] for k in keys], index=keys, dtype="float64")
-    fills = dict(zip(keys, colors.scale(fill_values, diverging)))
+    matches = neighbourhood_matches(places, boundaries)
+    feats = boundaries["features"]
+    idx = list(matches)
+    vals = pd.Series([values.get(matches[i]) for i in idx], index=range(len(idx)), dtype="float64")
+    fills = colors.scale(vals, diverging)
     out = []
-    for feat in boundaries["features"]:
-        key = feat["properties"]["key"]
-        if key not in value_by_key:
-            continue
-        v = value_by_key[key]
+    for k, i in enumerate(idx):
+        f = feats[i]
+        row = matches[i]
+        v = vals.iloc[k]
         out.append({
             "type": "Feature",
-            "geometry": feat["geometry"],
+            "geometry": f["geometry"],
             "properties": {
-                "label": f"{labels[key]}, {settlements[key]}",
+                "label": f"{places.loc[row, 'name']}, {places.loc[row, 'settlement_name']}",
                 "value_text": "n/a" if pd.isna(v) else label_fmt(v),
-                "fill": fills.get(key, [90, 90, 90, 120]),
+                "fill": fills[k],
                 "extra": "",
             },
         })

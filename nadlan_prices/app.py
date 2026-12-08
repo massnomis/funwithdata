@@ -266,8 +266,7 @@ with tab_map:
         else:
             nb_bnd = neighbourhood_boundaries()
             covered = geo.neighbourhood_coverage(shown_df, nb_bnd)
-            poly_fc = geo.neighbourhood_choropleth(shown_df[covered], values[covered], nb_bnd, diverging,
-                                                   lambda v: fmt(v))
+            poly_fc = geo.neighbourhood_choropleth(shown_df, values, nb_bnd, diverging, lambda v: fmt(v))
             if poly_fc["features"]:
                 layers.append(pdk.Layer(
                     "GeoJsonLayer", poly_fc, filled=True, stroked=True, pickable=True,
@@ -301,7 +300,7 @@ with tab_map:
                 n_poly = int(geo.coverage(shown_df, boundaries()).sum())
                 n_unit = "municipalities"
             else:
-                n_poly = int(geo.neighbourhood_coverage(shown_df, neighbourhood_boundaries()).sum())
+                n_poly = len(geo.neighbourhood_matches(shown_df, neighbourhood_boundaries()))
                 n_unit = "neighbourhoods"
             st.caption(f"{n_poly} {n_unit} drawn as polygons, {len(points)} places as points. "
                        "Grey: no figure. Colours span the 5th–95th percentile.")
@@ -369,7 +368,9 @@ with tab_place:
         st.info("No places yet.")
     else:
         names = df.sort_values("label")
-        choice = st.selectbox("Place", names.index, format_func=lambda i: names.loc[i, "label"])
+        # Keyed by level: a choice made under Towns must not carry over to Neighbourhoods.
+        choice = st.selectbox("Place", names.index, format_func=lambda i, n=names: n.loc[i, "label"],
+                              key=f"place_{level}")
         row = names.loc[choice]
         pid = int(row["id"])
         c1, c2, c3, c4 = st.columns(4)
@@ -415,7 +416,7 @@ with tab_compare:
         options = towns.sort_values("label")
         picked = st.multiselect(f"Up to {MAX_COMPARE} towns", options.index.tolist(),
                                 default=options.index.tolist()[:2],
-                                format_func=lambda i: options.loc[i, "label"], max_selections=MAX_COMPARE)
+                                format_func=lambda i, o=options: o.loc[i, "label"], max_selections=MAX_COMPARE)
         if picked:
             sel = options.loc[picked]
             table = pd.DataFrame({
@@ -682,7 +683,7 @@ with tab_deals:
                 else:
                     names = places_df.sort_values("settlement")
                     pick = st.selectbox("Place", names["key"].tolist(),
-                                        format_func=lambda k: names.loc[names["key"] == k, "settlement"].iloc[0])
+                                        format_func=lambda k, n=names: n.loc[n["key"] == k, "settlement"].iloc[0])
                     qd = dealmod.quarterly(d, pick)
                     if qd.empty:
                         st.info("No deals here in this period.")
@@ -697,7 +698,7 @@ with tab_deals:
                 else:
                     names = places_df.sort_values("settlement")
                     pick2 = st.selectbox("Place", names["key"].tolist(), key="recent_pick",
-                                         format_func=lambda k: names.loc[names["key"] == k, "settlement"].iloc[0])
+                                         format_func=lambda k, n=names: n.loc[n["key"] == k, "settlement"].iloc[0])
                     rec = d[d["key"] == pick2].sort_values("date", ascending=False).head(300)
                     st.dataframe(pd.DataFrame({
                         "Date": rec["date"].dt.date, "Price": rec["amount"], "Area m²": rec["area_sqm"],

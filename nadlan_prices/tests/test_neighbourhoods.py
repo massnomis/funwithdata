@@ -62,3 +62,33 @@ def test_real_file_loads():
     bnd = geo.load_neighbourhoods()
     assert len(bnd["features"]) > 2900
     assert all("key" in f["properties"] for f in bnd["features"][:50])
+
+
+def test_point_inside_polygon_matches_when_name_differs(tmp_path):
+    out = tmp_path / "out.geojson"
+    build_neighbourhoods.build(_source(tmp_path), out)
+    bnd = geo.load_neighbourhoods(out)
+    # the point sits inside the 'בנה ביתך' square (35.0-35.01, 32.0-32.01) but has another name
+    places = pd.DataFrame({
+        "settlement_name": ["מנחמיה"],
+        "name": ["שם אחר"],
+        "lat": [32.005], "lon": [35.005],
+    }, index=[7])
+    matches = geo.neighbourhood_matches(places, bnd)
+    assert list(matches.values()) == [7]
+    assert geo.neighbourhood_coverage(places, bnd).tolist() == [True]
+
+
+def test_each_row_used_once(tmp_path):
+    out = tmp_path / "out.geojson"
+    build_neighbourhoods.build(_source(tmp_path), out)
+    bnd = geo.load_neighbourhoods(out)
+    # two rows with the same name inside one polygon: only one may claim it
+    places = pd.DataFrame({
+        "settlement_name": ["מנחמיה", "מנחמיה"],
+        "name": ["בנה ביתך", "בנה ביתך"],
+        "lat": [32.005, 32.006], "lon": [35.005, 35.006],
+    }, index=[1, 2])
+    matches = geo.neighbourhood_matches(places, bnd)
+    assert len(matches) == 1
+    assert len(set(matches.values())) == 1
