@@ -431,6 +431,8 @@ def render() -> None:
     summ = P.summary()
     if not summ.empty:
         _follow_item_link(summ)
+    # Fruit is the first view; a link to an item sets the switch before this runs.
+    st.session_state.setdefault("ss_kind", "Fruit")
     kind = (
         st.segmented_control(
             "Show",
