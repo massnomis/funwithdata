@@ -28,6 +28,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -78,6 +79,9 @@ ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
 LOOSE = re.compile(r"תפזורת")
 PACKED = re.compile(r"ארוז|מארז|מגשית|שקית|אריזה")
 LIKE_FOR_LIKE_MIN_CHAINS = 3  # a pack kind needs this many chains to set a typical price
+# A shelf price under this share of the Ministry's wholesale price for the same item and
+# unit is a unit or pack mix-up, not a deal. Between this and 1.0 the deal is kept.
+MARKET_FLOOR = 0.6
 
 
 # ===========================================================================
@@ -218,7 +222,7 @@ def discover() -> dict:
     payload = {
         "built_at": D.now_il().isoformat(),
         "stores": picks,
-        "records": list(records.values()),
+        "records": _keep_fresh(records.values(), "discovery"),
     }
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = RECORDS_FILE + ".tmp"
@@ -235,6 +239,30 @@ def _load_records() -> dict | None:
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def _keep_fresh(records, stage: str) -> list[dict]:
+    """The records that are plain fresh produce. Pickles, salads, tins and frozen bags
+    are left out before they are priced, which saves a store lookup for each. The
+    names left out are logged, most common first, so a fresh name the allow-list drops
+    by mistake shows up in the log."""
+    kept: list[dict] = []
+    left_out: Counter[str] = Counter()
+    for rec in records:
+        if is_fresh(rec["key"], rec["name"]):
+            kept.append(rec)
+        else:
+            left_out[rec["name"]] += 1
+    if left_out:
+        top = ", ".join(f"{name} (×{n})" for name, n in left_out.most_common(8))
+        log.info(
+            "produce fresh filter (%s): kept %d, left out %d; most often: %s",
+            stage,
+            len(kept),
+            sum(left_out.values()),
+            top,
+        )
+    return kept
 
 
 # ===========================================================================
@@ -269,7 +297,8 @@ def _batches(records: list[dict], size: int = 20) -> list[list[dict]]:
 def price() -> pd.DataFrame:
     """Price every discovered record at every store. Writes PRICES_FILE."""
     payload = _load_records() or discover()
-    records = payload["records"]
+    # A records file written before the fresh-only rule still holds processed products.
+    records = _keep_fresh(payload["records"], "pricing")
     client = _job_client()
     chains = D.chains_df().set_index("chain_id")
     live = set(chains.index[chains["is_live"]])
@@ -668,6 +697,12 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
     # Unit guard: a price below OUTLIER_LOW of the typical is almost always a unit
     # mix-up (per kilo against per item, say), not a deal. The price check drops the same.
     d = d[d["price"] >= d["typical"] * OUTLIER_LOW].copy()
+    # Market check: items with a wholesale twin must not sell far under the wholesale price.
+    from wholesale import market_floor  # noqa: PLC0415 (the wholesale module reads its cache)
+    floor = market_floor()
+    if not floor.empty:
+        d = d.merge(floor, on=["key", "basis"], how="left")
+        d = d[d["wholesale"].isna() | (d["price"] >= d["wholesale"] * MARKET_FLOOR)].drop(columns="wholesale")
     d["off"] = (1 - d["price"] / d["typical"]) * 100
     d["cut"] = (1 - d["price"] / d["prev_price"]) * 100
     recent = d["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=14)

@@ -143,12 +143,13 @@ def _market_to_shelf(mk: pd.DataFrame) -> None:
         ui.markup(
             "<div class='note'>Of every <b>₪10</b> paid at the till for these fruits and "
             f"vegetables, the typical wholesale price is about <b>₪{share:.2f}</b>. "
-            "<b>Wholesale</b> is what a shop's buyer pays a wholesaler at the market (the median of "
-            "the varieties surveyed, class A where graded). <b>Shelf</b> is, across the "
-            "supermarkets that sell it, the median of each store's cheapest plain, fresh version: "
-            "not organic, not prepared. Fresh produce carries no VAT, so the gap pays for "
-            "transport, sorting, waste, the shop's costs and its margin, not profit alone. Shops "
-            "hold a price for weeks while the market moves daily, so a single day's gap swings.</div>"
+            "<b>Wholesale</b> is what a shop's buyer pays a wholesaler at the market: the median of "
+            "the varieties surveyed, each one's median over the last week's market days (class A "
+            "where graded). <b>Shelf</b> is, across the supermarkets that sell it, the median of "
+            "each store's cheapest fresh version: not organic, not prepared, not cherry tomatoes. "
+            "Fresh produce carries no VAT, so the gap pays for transport, sorting, waste, the "
+            "shop's costs and its margin, not profit alone. Shops hold a price for weeks, so the "
+            "gap moves slowly.</div>"
         )
     )
     ui.legend("", [("Wholesale (Tzrifin)", WHOLESALE_DOT), ("Supermarket shelf", SHELF_DOT)])
@@ -276,6 +277,12 @@ def _board(hist: pd.DataFrame) -> None:
     if lat.empty:
         st.caption("No survey from this market yet.")
         return
+    full = st.toggle(
+        "All columns",
+        key="ws_full",
+        help="Adds the three-month trend, the year average, the grade, the unit and the "
+        "Hebrew name. The default is the few columns that fit a phone.",
+    )
     d = lat.copy()
     if cat != ALL:
         d = d[d["category"] == cat]
@@ -293,9 +300,14 @@ def _board(hist: pd.DataFrame) -> None:
         "Class A · premium " + d["price_m"].map(lambda v: ui.ils(v)),
         d["grade"],
     )
-    # Numbers first, so a phone shows them without scrolling sideways.
-    cols = ["item", "price", "change", "vs_month", "vs_year", "variety", "per", "grade_txt", "name"]
+    # Item and variety in one column, and the numbers next to it, so a phone shows
+    # them without scrolling sideways.
+    d["board_item"] = np.where(d["variety"] != "", d["item"] + " — " + d["variety"], d["item"])
+    cols = ["board_item", "price", "change", "vs_month"]
+    if full:
+        cols += ["vs_year", "per", "grade_txt", "name"]
     config = {
+        "board_item": st.column_config.TextColumn("Item"),
         "item": st.column_config.TextColumn("Item"),
         "variety": st.column_config.TextColumn("Variety"),
         "name": st.column_config.TextColumn("Hebrew name"),
@@ -333,7 +345,8 @@ def _board(hist: pd.DataFrame) -> None:
         d["trend"] = np.where(
             is_a, d["product_id"].map(spark["price_a"]), d["product_id"].map(spark["price_m"])
         )
-        cols.insert(5, "trend")
+        if full:
+            cols.append("trend")
         config["trend"] = st.column_config.LineChartColumn("Last 3 months", width="medium")
     st.caption(
         f"{W.MARKETS[site]} survey of {W.survey_date(site):%A %-d %B %Y} · {len(d)} items · "
@@ -464,8 +477,10 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
     ui._show(chart)
     key = lat.loc[lat["product_id"] == pid, "key"]
     if not key.empty and key.iloc[0]:
+        # Opens In season on this item (its ?item= link), not on the first one.
         st.page_link(
             nav.page("season"),
             label="See this item at every supermarket on In season",
             icon=":material/nutrition:",
+            query_params={"item": key.iloc[0]},
         )

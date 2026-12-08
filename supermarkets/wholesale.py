@@ -524,70 +524,18 @@ def index(site: int = 1, min_products: int = 30) -> pd.DataFrame:
 #  From market to shelf
 # ===========================================================================
 
-# Per item, the plain Hebrew names a shop gives the fresh, everyday version.
-# A shelf product counts only if its whole name is one of these words plus
-# harmless descriptors (colour, origin, packed/loose, variety): so "חציל" counts
-# and "חציל במיונז 250 גרם" or "עגבניות מרוסקות" do not.
-_PLAIN = {
-    "tomato": ("עגבניה", "עגבנייה", "עגבניות"),
-    "cucumber": ("מלפפון", "מלפפונים"),
-    "pepper": ("פלפל", "פלפלים"),
-    "carrot": ("גזר",),
-    "onion": ("בצל", "בצלים"),
-    "potato": ("תפוח אדמה", "תפוחי אדמה", 'תפו"א', "תפוא"),
-    "sweet_potato": ("בטטה", "בטטות"),
-    "eggplant": ("חציל", "חצילים"),
-    "zucchini": ("קישוא", "קישואים"),
-    "cabbage": ("כרוב",),
-    "cauliflower": ("כרובית",),
-    "broccoli": ("ברוקולי",),
-    "lettuce": ("חסה",),
-    "beet": ("סלק",),
-    "radish": ("צנון", "צנונית", "צנוניות"),
-    "kohlrabi": ("קולרבי",),
-    "fennel": ("שומר",),
-    "garlic": ("שום",),
-    "pumpkin": ("דלעת",),
-    "green_beans": ("שעועית ירוקה",),
-    "artichoke": ("ארטישוק",),
-    "scallion": ("בצל ירוק",),
-    "orange": ("תפוז", "תפוזים"),
-    "clementine": ("קלמנטינה", "קלמנטינות", "מנדרינה", "מנדרינות"),
-    "grapefruit": ("אשכולית", "אשכוליות"),
-    "pomelo": ("פומלה", "פומלית"),
-    "lemon": ("לימון", "לימונים"),
-    "avocado": ("אבוקדו",),
-    "banana": ("בננה", "בננות"),
-    "watermelon": ("אבטיח",),
-    "melon": ("מלון",),
-    "pear": ("אגס", "אגסים"),
-    "apple": ("תפוח", "תפוחים", "תפוח עץ", "תפוחי עץ"),
-    "persimmon": ("אפרסמון",),
-    "pomegranate": ("רימון", "רימונים"),
-    "kiwi": ("קיווי",),
-    "grapes": ("ענבים", "ענב"),
-    "plum": ("שזיף", "שזיפים"),
-    "pineapple": ("אננס",),
-    "passion": ("פסיפלורה",),
-    "guava": ("גויאבה", "גויאבות"),
-}
-_HARMLESS = (
-    "טרי טריה טריות טריים מובחר מובחרת מובחרים ארוז ארוזה ארוזים תפזורת בתפזורת במשקל משקל "
-    "לפי ישראל ישראלי ישראלית מקומי מקומית יבוא סוג א ק אדום אדומה אדומים אדומות ירוק ירוקה "
-    "ירוקים ירוקות צהוב צהובה צהובים לבן לבנה לבנים יבש יבשה גדול גדולה גדולים גדולות חממה "
-    "שדה כתום כתומה בהיר בהירים כהה כהים עגול עגולה עגולות מארז מגש במגש בשקית שקית "
-    "גאלה גלה גרני סמית סמיט פינק ליידי זהוב דלישס סטרקינג חרמון אנה יונתן "
-    "האס אטינגר ריד פינקרטון נאבל מורקוט אור ולנסיה טבורי שמוטי "
-    "קרימסון סקרלוטה תמר אשכולות גליה ספדונה קוסציה דזירה"
-).split()
-_HARMLESS_RX = "|".join(sorted((re.escape(w) for w in _HARMLESS), key=len, reverse=True))
-_PLAIN_RX = {
-    key: re.compile(
-        rf"^(?:{'|'.join(sorted((re.escape(w) for w in words), key=len, reverse=True))})"
-        rf"(?:\s+(?:{_HARMLESS_RX}))*$"
-    )
-    for key, words in _PLAIN.items()
-}
+# The market items with a shelf twin to compare them with. The shelf side is the
+# fresh version of each: fresh_names.is_fresh, which produce.prices() already applies.
+COMPARABLE = frozenset(
+    "tomato cucumber pepper carrot onion potato sweet_potato eggplant zucchini cabbage "
+    "cauliflower broccoli lettuce beet radish kohlrabi fennel garlic pumpkin green_beans "
+    "artichoke scallion orange clementine grapefruit pomelo lemon avocado banana watermelon "
+    "melon pear apple persimmon pomegranate kiwi grapes plum pineapple passion guava".split()
+)
+# Cherry tomatoes are dearer than the plain ones, so both sides leave them out.
+_CHERRY = re.compile("שרי")
+# The wholesale side is the median over the market days of the last this many days.
+WEEK_DAYS = 7
 
 
 # Sold so differently in the two places that the prices don't compare.
@@ -601,29 +549,27 @@ NOT_COMPARABLE = {
 }
 
 
-def _plain(name: str) -> str:
-    n = re.sub(r"[()\[\]'׳*.,\-/]+", " ", str(name))
-    n = re.sub(r"\s+", " ", n).strip()
-    return n
+def _week_prices(site: int = 1) -> pd.Series:
+    """Per variety: the median of its price over the market days in the last
+    WEEK_DAYS calendar days, the latest survey day included."""
+    s = series(daily(site))
+    if s.empty:
+        return pd.Series(dtype=float)
+    last = s["date"].max()
+    recent = s[s["date"] > last - pd.Timedelta(days=WEEK_DAYS)]
+    return recent.groupby("product_id")["price"].median()
 
 
 def shelf_prices() -> pd.DataFrame:
-    """Per item and basis: across supermarkets, the median of each store's
-    cheapest plain, fresh version of it (organic left out)."""
+    """Per item and basis: across supermarkets, the median of each store's cheapest
+    fresh version of it (organic and cherry tomatoes left out)."""
     import produce  # noqa: PLC0415 (the produce module loads the store directory)
 
-    df = produce.prices()
+    df = produce.prices()  # already fresh produce only (fresh_names.is_fresh)
     if df.empty:
         return pd.DataFrame()
-    d = df[~df["organic"] & df["key"].isin(list(_PLAIN))]
-    names = d[["key", "name"]].drop_duplicates()
-    names = names[
-        [
-            bool(_PLAIN_RX[k].match(_plain(n)))
-            for k, n in zip(names["key"], names["name"], strict=True)
-        ]
-    ]
-    d = d.merge(names, on=["key", "name"])
+    d = df[~df["organic"] & df["key"].isin(COMPARABLE)]
+    d = d[~d["name"].str.contains(_CHERRY)]
     per_store = d.groupby(["key", "basis", "store_id"])["price"].min().reset_index()
     out = (
         per_store.groupby(["key", "basis"])
@@ -637,17 +583,14 @@ def shelf_prices() -> pd.DataFrame:
     return out[out["stores"] >= MIN_SHELF_STORES]
 
 
-def markup(site: int = 1) -> pd.DataFrame:
-    """One row per fruit or vegetable sold both ways on the same basis (per kg
-    or per unit): the wholesale price, the typical shelf price, and the gap.
-
-    Wholesale is the median of the item's surveyed varieties (class A where
-    graded, else premium). Cherry tomatoes are left out of tomatoes, as the
-    shelf side only counts plain tomatoes."""
+def _whole(site: int = 1) -> pd.DataFrame:
+    """Per item and basis, the wholesale median over its surveyed varieties, for the
+    items that compare with a shelf twin (NOT_COMPARABLE items are left out)."""
     lat = latest(site)
     if lat.empty:
         return pd.DataFrame()
-    w = lat[(lat["key"] != "") & lat["price"].notna() & ~lat["name"].str.contains("שרי")]
+    w = lat[(lat["key"] != "") & lat["price"].notna() & ~lat["name"].str.contains(_CHERRY)].copy()
+    w["price"] = w["product_id"].map(_week_prices(site)).fillna(w["price"])
     whole = (
         w.groupby(["key", "basis"])
         .agg(
@@ -658,6 +601,33 @@ def markup(site: int = 1) -> pd.DataFrame:
         )
         .reset_index()
     )
+    keep = [
+        (k, b) not in NOT_COMPARABLE and (k, "*") not in NOT_COMPARABLE
+        for k, b in zip(whole["key"], whole["basis"], strict=True)
+    ]
+    return whole[keep].reset_index(drop=True)
+
+
+def market_floor(site: int = 1) -> pd.DataFrame:
+    """Per item and basis, the wholesale median that markup() uses. The produce deals
+    check their shelf prices against it: far under the market's price is a unit mix-up."""
+    whole = _whole(site)
+    if whole.empty:
+        return pd.DataFrame(columns=["key", "basis", "wholesale"])
+    return whole[["key", "basis", "wholesale"]]
+
+
+def markup(site: int = 1) -> pd.DataFrame:
+    """One row per fruit or vegetable sold both ways on the same basis (per kg
+    or per unit): the wholesale price, the typical shelf price, and the gap.
+
+    Wholesale is the median of the item's surveyed varieties (class A where graded,
+    else premium), each variety's price its median over the week's market days, so a
+    single survey day that swings does not move the gap. Cherry tomatoes are left out
+    on both sides."""
+    whole = _whole(site)
+    if whole.empty:
+        return pd.DataFrame()
     shelf = shelf_prices()
     if shelf.empty:
         return pd.DataFrame()
