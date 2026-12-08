@@ -433,7 +433,17 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
         )
         .encode(
             x=alt.X(
-                "date:T", title=None, axis=ui._axis_x(format="%b %Y", labelAngle=0, grid=False)
+                "date:T",
+                title=None,
+                axis=ui._axis_x(
+                    format="%b %Y",
+                    labelAngle=0,
+                    grid=False,
+                    # Whole months only, or Vega can label one month twice.
+                    tickCount=(
+                        "month" if view == "Daily, past year" else {"interval": "month", "step": 3}
+                    ),
+                ),
             ),
             y=alt.Y(
                 "price:Q", title="₪", scale=alt.Scale(zero=False), axis=ui._axis_x(format=",.2f")
