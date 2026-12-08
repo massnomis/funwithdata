@@ -148,3 +148,33 @@ def test_urban_file_loads():
     import urban
     df, meta = urban.load()
     assert len(df) == 81 and meta["license"].endswith("/by/4.0/")
+
+
+def test_boundaries_build_and_join(tmp_path):
+    import json
+
+    import build_boundaries
+    import geo
+
+    src = tmp_path / "m.geojson"
+    sq = lambda x, y: [[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]  # noqa: E731
+    src.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"MUN_HEB": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.0, 31.0)]}},
+        {"type": "Feature", "properties": {"MUN_HEB": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.02, 31.0)]}},
+        {"type": "Feature", "properties": {"MUN_HEB": "קרית ים"}, "geometry": {"type": "Polygon", "coordinates": [sq(35.0, 32.0)]}},
+    ]}), encoding="utf-8")
+    out = tmp_path / "o.geojson"
+    assert build_boundaries.build(src, out) == 2
+    b = geo.load(out)
+    towns = pd.DataFrame([
+        {"id": 1, "label": "נוה מדבר", "settlement_name": "נווה מדבר", "price": 1.0, "lat": 31.0, "lon": 34.0},
+        {"id": 2, "label": "כפר", "settlement_name": "כפר לא קיים", "price": 2.0, "lat": 31.0, "lon": 34.0},
+        {"id": 3, "label": "קריית ים", "settlement_name": "קרית ים", "price": 3.0, "lat": 32.0, "lon": 35.0},
+    ], index=[10, 11, 12])
+    cov = geo.coverage(towns, b)
+    assert cov.tolist() == [True, False, True]
+    fc = geo.choropleth(towns[cov], towns.loc[cov, "price"], b, False, lambda v: f"{v:.0f}")
+    assert len(fc["features"]) == 2
+    assert all(len(f["properties"]["fill"]) == 4 for f in fc["features"])
+    # the merged polygon has both parts
+    assert fc["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")

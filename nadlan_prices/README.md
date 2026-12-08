@@ -38,9 +38,11 @@ python -m pytest tests
 `sources/mitar_cities.json` is mitar.co.il's city file (CC BY 4.0, attribution in the app). Refresh it
 from https://mitar.co.il/data/cities.json. It is joined to towns by name, so only about a tenth match so far.
 
-## Not done: polygons
+## Polygons
 
-The map is still points. Town boundaries need an open polygon source; the OpenStreetMap Overpass
-servers were down when this was tried.
+Towns with a municipal boundary are drawn as polygons. `sources/municipalities.geojson` is built from
+[idoivri/israel-municipalities-polygons](https://github.com/idoivri/israel-municipalities-polygons) by
+`python build_boundaries.py <path to municipalities.geojson>`. That repo states no licence, so check its
+terms before reusing the file. Towns without a polygon stay as points. Matching is by name.
 
-Modules: `source.py`, `urban.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
+Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
