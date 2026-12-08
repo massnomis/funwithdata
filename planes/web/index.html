@@ -92,6 +92,9 @@
   .sched-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;color:var(--mute)}
   .sched-table th,.sched-table td{text-align:start;padding:6px 4px;border-bottom:1px dashed var(--line)}
   .sched-table td.empty{text-align:center;padding:16px 4px;font-style:italic}
+  .sched-table td.late{color:#e88a7a}
+  .sched-table td.early{color:#7fd6b0}
+  .sched-table td.ontime{color:var(--mute)}
   .steps{margin:10px 0 0;padding-inline-start:18px;color:var(--mute);font-size:12.5px}
   .steps code{color:#dfe7ff}
   canvas{max-width:100%}
@@ -207,16 +210,12 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>On time</h2><span class="pill warn">Not connected</span></div>
+      <div class="card-h"><h2>On time</h2><span class="pill" id="sched-pill">Waiting</span></div>
       <p class="muted small" id="sched" style="margin:0"></p>
-      <table class="sched-table" aria-label="On-time board (waiting for a timetable service)">
-        <thead><tr><th>Flight</th><th>Scheduled</th><th>Estimated</th><th>Status</th></tr></thead>
-        <tbody><tr><td class="empty" colspan="4">Waiting for a timetable service</td></tr></tbody>
+      <table class="sched-table" aria-label="Israeli flights with scheduled and expected times">
+        <thead><tr><th>Flight</th><th>Scheduled</th><th>Expected</th><th>Delay</th><th>Status</th></tr></thead>
+        <tbody id="sched-body"><tr><td class="empty" colspan="5">Waiting for the timetable</td></tr></tbody>
       </table>
-      <ol class="steps">
-        <li>Sign up for a flight-timetable service (for example AeroDataBox or AviationStack) and get an API key.</li>
-        <li>Give the key to the planes app, which then fills in scheduled and estimated times for Israeli flights.</li>
-      </ol>
     </div>
 
     <div class="card">
@@ -234,7 +233,7 @@
 <footer>
   <div>Plane positions come from the community ADS-B radar network (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Plane details such as type and owner come from the public ADS-B Exchange aircraft database, Israeli registrations only.
   Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
-  <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one. Airline names come from flight codes (ELY El Al, HFA Air Haifa, AIZ Arkia). On-time times need a timetable service that is not connected yet. Military flights are not filtered out.</div>
+  <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one. Airline names come from flight codes (ELY El Al, HFA Air Haifa, AIZ Arkia). On-time times come from the Airports Authority table, matched by flight number, so a match can be wrong when a number is reused. Military flights are not filtered out.</div>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -446,7 +445,30 @@
   }
 
   function renderSchedule(sch) {
-    $('sched').textContent = sch?.message || '';
+    const pill = $('sched-pill');
+    const body = $('sched-body');
+    if (!sch || !sch.connected) {
+      pill.className = 'pill warn';
+      pill.textContent = 'Unavailable';
+      $('sched').textContent = sch?.message || '';
+      body.innerHTML = '<tr><td class="empty" colspan="5">No timetable right now</td></tr>';
+      return;
+    }
+    pill.className = 'pill';
+    pill.textContent = 'Airports Authority';
+    $('sched').textContent = sch.message;
+    const rows = (sch.matched || []).slice(0, 25);
+    if (!rows.length) {
+      body.innerHTML = '<tr><td class="empty" colspan="5">No Israeli flight in the air matches the timetable right now</td></tr>';
+      return;
+    }
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    body.innerHTML = rows.map(r => {
+      const d = r.delay_min;
+      const delay = d == null ? '' : (d > 0 ? `+${d} min` : d < 0 ? `${d} min` : 'on time');
+      const cls = d == null ? '' : (d > 15 ? 'late' : d < -5 ? 'early' : 'ontime');
+      return `<tr><td>${esc(r.flight)}</td><td>${esc(r.scheduled)}</td><td>${esc(r.expected)}</td><td class="${cls}">${esc(delay)}</td><td>${esc(r.status)}</td></tr>`;
+    }).join('');
   }
 
   function setStatus(kind, detail) {

@@ -19,7 +19,7 @@ inbound to Ben Gurion. Served at **https://planes.ziondata.link** on port 8750.
 - **Altitude** bands and **inbound to Ben Gurion** with ETAs.
 - **Watch**: Israeli aircraft entering and leaving the area, and emergency squawks.
 - **Low descents at TLV**: approximate, see below.
-- **On time**: needs a schedule feed (see below).
+- **On time**: scheduled and expected times for Israeli flights in the air, from the Israel Airports Authority table (`timetable.py`).
 
 ## How it works
 
@@ -29,6 +29,31 @@ inbound to Ben Gurion. Served at **https://planes.ziondata.link** on port 8750.
   many browsers are open. If the upstream fails, the last good snapshot is served and marked
   stale.
 - `store.py`: SQLite log of low descents near Ben Gurion, kept per Israel day.
+- `timetable.py`: the Airports Authority flight table (data.gov.il), matching and board. Refreshed every 5 minutes.
+- `web/index.html`: the dashboard (Leaflet, Chart.js). Polls `/api/live` every 10 s.
+- `tools/fetch_aircraft_db.py`: builds `data/israeli_registry.json` from the public ADS-B
+  Exchange aircraft database (503 Israeli registrations, with owner where listed).
+
+## Honest limits
+
+- **On-time status** comes from the Airports Authority flight table on data.gov.il. It is matched by airline and
+  flight number to the scheduled leg nearest now, within 12 hours. A reused flight number can match the wrong leg.
+  Callsigns with no known airline code are not matched.
+- **Ownership**: El Al, other Israeli, and foreign, plus operators by callsign.
+- **Altitude** bands and **inbound to Ben Gurion** with ETAs.
+- **Watch**: Israeli aircraft entering and leaving the area, and emergency squawks.
+- **Low descents at TLV**: approximate, see below.
+- **On time**: scheduled and expected times for Israeli flights in the air, from the Israel Airports Authority table (`timetable.py`).
+
+## How it works
+
+- `feeds.py`: fetches positions from the community ADS-B feed (adsb.lol), normalises them
+  and derives operator, phase, distance and ETA.
+- `server.py`: stdlib-only HTTP server. Polls the upstream at most every 8 s no matter how
+  many browsers are open. If the upstream fails, the last good snapshot is served and marked
+  stale.
+- `store.py`: SQLite log of low descents near Ben Gurion, kept per Israel day.
+- `timetable.py`: the Airports Authority flight table (data.gov.il), matching and board. Refreshed every 5 minutes.
 - `web/index.html`: the dashboard (Leaflet, Chart.js). Polls `/api/live` every 10 s.
 - `tools/fetch_aircraft_db.py`: builds `data/israeli_registry.json` from the public ADS-B
   Exchange aircraft database (503 Israeli registrations, with owner where listed).

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import feeds
 import store
+import timetable
 import world_feed
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +26,9 @@ REGISTRY = DATA / "israeli_registry.json"
 LOG_DB = DATA / "landings.sqlite"
 HOST, PORT = "127.0.0.1", 8750
 TTL = 8.0
+RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
+RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
+TIMETABLE_TTL = 300.0  # the Airports Authority table changes slowly
 TZ = ZoneInfo("Asia/Jerusalem")
 
 log = logging.getLogger("planes")
@@ -32,18 +36,37 @@ log = logging.getLogger("planes")
 
 class Board:
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # snapshot() calls _timetable(), which takes the same lock
         self._snap: dict | None = None
         self._at = 0.0
         self._error: str | None = None
+        self._retry_at = 0.0
+        self._legs: list[dict] | None = None
+        self._legs_at = 0.0
+        self._legs_error: str | None = None
         self.registry = feeds.load_registry(REGISTRY)
         self.landings = store.LandingLog(LOG_DB)
         if not self.registry:
             log.warning("no registry at %s; run tools/fetch_aircraft_db.py for owner details", REGISTRY)
 
+    def _timetable(self) -> list[dict] | None:
+        """The Airports Authority legs, refetched every few minutes; the last good copy is kept."""
+        with self._lock:
+            if self._legs is None or time.time() - self._legs_at >= TIMETABLE_TTL:
+                try:
+                    self._legs = timetable.fetch()
+                    self._legs_at = time.time()
+                    self._legs_error = None
+                except Exception as exc:
+                    self._legs_error = f"{type(exc).__name__}: {exc}"
+                    self._legs_at = time.time()  # do not retry on every request
+                    log.warning("timetable fetch failed: %s", self._legs_error)
+            return self._legs
+
     def snapshot(self) -> dict:
         with self._lock:
-            if self._snap is None or time.time() - self._at >= TTL:
+            now = time.time()
+            if (self._snap is None or now - self._at >= TTL) and now >= self._retry_at:
                 try:
                     ac, now_ms = feeds.fetch_live()
                     planes = [p for p in (feeds.normalize(a, self.registry) for a in ac) if p]
@@ -59,7 +82,10 @@ class Board:
                     self._error = None
                 except Exception as exc:  # network, JSON, anything upstream
                     self._error = f"{type(exc).__name__}: {exc}"
-                    log.warning("live feed failed: %s", self._error)
+                    limited = "429" in str(exc)
+                    self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
+                    log.warning("live feed failed: %s (retry in %ds)", self._error,
+                                RATE_LIMIT_RETRY_S if limited else RETRY_S)
             base = self._snap or {"fetched_at": None, "feed_time_ms": None, "planes": [], "summary": feeds.summarize([])}
             return {
                 **base,
@@ -70,7 +96,8 @@ class Board:
                 "airport": {"name": "Ben Gurion (TLV)", "lat": feeds.TLV[0], "lon": feeds.TLV[1]},
                 "landings": {"today": self.landings.counts_today(), "recent": self.landings.recent()},
                 "registry": {"loaded": bool(self.registry), "entries": len(self.registry)},
-                "schedule": feeds.schedule_status(),
+                "schedule": timetable.summary(base["planes"], self._timetable(), datetime.now(TZ),
+                                              self._legs_error),
             }
 
 
