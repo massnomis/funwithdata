@@ -200,3 +200,51 @@ def test_lotteries_parse_and_town_summary():
     assert t.loc["יהוד", "median_price_m2"] == 19000
     assert t.loc["יהוד", "demand"] == 10
     assert "בית שמש" not in t.index  # no price, so not summarised
+
+
+def test_over_deals_split_capped_week_and_resume(tmp_path):
+    import sqlite3
+    from datetime import date
+
+    import over_deals as O
+
+    class Resp:
+        def __init__(self, status, body=None, headers=None):
+            self.status_code, self._body, self.headers = status, body or {}, headers or {}
+
+        def json(self):
+            return self._body
+
+    class Sess:
+        headers = {}
+
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, params, timeout):
+            self.calls.append(params)
+            start, end = params["date_from"], params["date_to"]
+            if start != end:  # any window longer than a day is capped
+                return Resp(200, {"total": 10000, "total_capped": True, "data": []})
+            row = {"date": start, "amount": 1.0, "price_per_sqm_normalized": 100, "settlement": "X",
+                   "addresses": ["a", "b"]}
+            return Resp(200, {"total": 1, "total_capped": False, "data": [row]})
+
+    conn = sqlite3.connect(tmp_path / "d.sqlite")
+    sess = Sess()
+    n = O.run(conn, date(2024, 3, 1), date(2024, 3, 7), log=lambda m: None, sleep=lambda s: None, session=sess)
+    assert n == 7  # one deal per day, no duplicates
+    assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 7
+    assert conn.execute("SELECT rows FROM deal_windows WHERE start='2024-03-01' AND end='2024-03-07'").fetchone()[0] == 7
+    # a rerun fetches nothing new
+    sess2 = Sess()
+    assert O.run(conn, date(2024, 3, 1), date(2024, 3, 7), log=lambda m: None, sleep=lambda s: None,
+                 session=sess2) == 0
+    assert sess2.calls == []
+    assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 7
+
+
+def test_over_deals_row_shape():
+    import over_deals as O
+    row = O._row({"date": "2026-07-26", "amount": 3420000, "addresses": ["א", "ב"], "rooms": 3})
+    assert row[0] == "2026-07-26" and row[14] == "א; ב" and len(row) == 15

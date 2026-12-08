@@ -1,0 +1,194 @@
+"""Resale deals from the Tax Authority, through the over.org.il public API.
+
+    python over_deals.py --from 2024-01-01 --to today     # weekly windows, resumable
+
+Source: Over (over.org.il), which publishes the Tax Authority's deal records (dataset fd06f5ae).
+Its docs say use is open for any purpose, and that high-volume use should keep a local copy.
+That is what this does: each weekly window is fetched once and stored in the local database.
+
+Limits it respects: 200 rows per request; a query reports at most 10,000 rows in total, so a
+week that is capped is split into single days; one request at a time with a pause; on 429 it waits
+for Retry-After. Deal values are declared amounts, not verified market prices.
+No Streamlit here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sqlite3
+import sys
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import requests
+
+import db as nadlan_db
+
+API = "https://www.over.org.il/api/deals/search"
+USER_AGENT = "funwithdata-nadlan/1.0 (+https://nadlan.ziondata.link)"
+PAGE = 200
+CAP = 10000
+PAUSE_S = 2.0
+TIMEOUT_S = 60
+MAX_FAILURES = 5
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS deals (
+    date TEXT NOT NULL, amount REAL, declared_amount REAL, nature TEXT, area_sqm REAL, rooms REAL,
+    year_built INTEGER, portion_fraction REAL, price_per_sqm_normalized REAL,
+    settlement TEXT, settlement_code TEXT, gush TEXT, helka TEXT, sub_parcel TEXT, addresses TEXT
+);
+CREATE INDEX IF NOT EXISTS deals_date ON deals(date);
+CREATE INDEX IF NOT EXISTS deals_settlement ON deals(settlement);
+CREATE TABLE IF NOT EXISTS deal_windows (
+    start TEXT NOT NULL, end TEXT NOT NULL, rows INTEGER NOT NULL, done_at TEXT NOT NULL,
+    PRIMARY KEY (start, end)
+);
+"""
+
+
+class Stop(Exception):
+    """The download stopped on purpose; the message says why."""
+
+
+class Capped(Exception):
+    """This window has more than CAP rows, so it must be split."""
+
+
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+
+
+def _get(session: requests.Session, params: dict, sleep) -> dict:
+    failures = 0
+    limited = 0
+    while True:
+        try:
+            r = session.get(API, params=params, timeout=TIMEOUT_S)
+        except requests.RequestException as exc:
+            failures += 1
+            if failures >= MAX_FAILURES:
+                raise Stop(f"network: {exc}") from exc
+            sleep(30)
+            continue
+        if r.status_code == 429:
+            limited += 1
+            if limited >= 20:
+                raise Stop("still rate-limited (429) after 20 waits")
+            try:
+                wait = int(r.headers.get("Retry-After") or 60)
+            except ValueError:
+                wait = 60
+            sleep(min(wait, 600))
+            continue
+        if r.status_code == 200:
+            return r.json()
+        failures += 1
+        if failures >= MAX_FAILURES:
+            raise Stop(f"HTTP {r.status_code} for {params}")
+        sleep(30)
+
+
+def fetch_window(session: requests.Session, start: date, end: date, sleep=time.sleep) -> list[dict]:
+    """Every deal dated from start to end inclusive. Raises Capped if the window is too big."""
+    params = {"date_from": start.isoformat(), "date_to": end.isoformat(), "limit": PAGE, "offset": 0}
+    first = _get(session, params, sleep)
+    total = first.get("total") or 0
+    if first.get("total_capped") or total >= CAP:
+        raise Capped()
+    rows = list(first.get("data") or [])
+    while len(rows) < total:
+        sleep(PAUSE_S)
+        params["offset"] = len(rows)
+        page = _get(session, params, sleep).get("data") or []
+        if not page:
+            break
+        rows.extend(page)
+    return rows
+
+
+def _row(d: dict) -> tuple:
+    return (
+        d.get("date"), d.get("amount"), d.get("declared_amount"), d.get("nature"), d.get("area_sqm"),
+        d.get("rooms"), d.get("year_built"), d.get("portion_fraction"), d.get("price_per_sqm_normalized"),
+        d.get("settlement"), d.get("settlement_code"), d.get("gush"), d.get("helka"), d.get("sub_parcel"),
+        "; ".join(d.get("addresses") or []),
+    )
+
+
+def store(conn: sqlite3.Connection, start: date, end: date, rows: list[dict]) -> None:
+    with conn:
+        conn.executemany("INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows])
+        conn.execute("INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+                     (start.isoformat(), end.isoformat(), len(rows), datetime.now().isoformat(timespec="seconds")))
+
+
+def done_windows(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    return {(s, e) for s, e in conn.execute("SELECT start, end FROM deal_windows")}
+
+
+def windows(start: date, end: date, days: int = 7):
+    cur = start
+    while cur <= end:
+        yield cur, min(cur + timedelta(days=days - 1), end)
+        cur += timedelta(days=days)
+
+
+def run(conn: sqlite3.Connection, start: date, end: date, *, log=print, sleep=time.sleep,
+        session: requests.Session | None = None) -> int:
+    session = session or requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    ensure_schema(conn)
+    done = done_windows(conn)
+    total = 0
+    pending = [w for w in windows(start, end) if (w[0].isoformat(), w[1].isoformat()) not in done]
+    log(f"{len(pending)} weekly windows to fetch")
+    for i, (s, e) in enumerate(pending, 1):
+        try:
+            rows = fetch_window(session, s, e, sleep)
+        except Capped:
+            new = 0
+            for day in windows(s, e, days=1):
+                if (day[0].isoformat(), day[1].isoformat()) in done:
+                    continue  # stored by an earlier, interrupted run
+                rows_day = fetch_window(session, day[0], day[1], sleep)  # one day is never capped
+                store(conn, day[0], day[1], rows_day)
+                new += len(rows_day)
+                sleep(PAUSE_S)
+            with conn:  # the week is done once all its days are stored
+                conn.execute("INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+                             (s.isoformat(), e.isoformat(), new, datetime.now().isoformat(timespec="seconds")))
+            total += new
+            log(f"  {i}/{len(pending)} {s}..{e} split by day: {new} deals")
+            sleep(PAUSE_S)
+            continue
+        store(conn, s, e, rows)
+        total += len(rows)
+        log(f"  {i}/{len(pending)} {s}..{e}: {len(rows)} deals")
+        sleep(PAUSE_S)
+    return total
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--from", dest="start", default="2024-01-01")
+    p.add_argument("--to", dest="end", default="today")
+    args = p.parse_args()
+    start = date.fromisoformat(args.start)
+    end = date.today() if args.end == "today" else date.fromisoformat(args.end)
+    conn = sqlite3.connect(nadlan_db.DEFAULT_PATH)
+    conn.execute("PRAGMA journal_mode=WAL")
+    try:
+        n = run(conn, start, end, log=lambda m: print(m, flush=True))
+        print(f"done: {n} deals stored this run")
+    except Stop as exc:
+        print(f"stopped: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

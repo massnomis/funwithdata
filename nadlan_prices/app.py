@@ -18,8 +18,11 @@ import streamlit as st
 
 import cbs
 import colors
+import deals as dealmod
 import geo
 import lotteries
+import sqlite3
+from datetime import date as _date, timedelta as _td
 import urban
 from db import DEFAULT_PATH, Store
 
@@ -64,6 +67,27 @@ def boundaries() -> dict:
 @st.cache_data(ttl=3600, show_spinner=False)
 def urban_cities() -> tuple[pd.DataFrame, dict]:
     return urban.load()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def resale_deals(since: str, stamp: str) -> pd.DataFrame:
+    conn = sqlite3.connect(DEFAULT_PATH)
+    try:
+        return dealmod.apartments(dealmod.load(conn, _date.fromisoformat(since)))
+    finally:
+        conn.close()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def deal_span() -> tuple[str | None, str | None, int]:
+    conn = sqlite3.connect(DEFAULT_PATH)
+    try:
+        row = conn.execute("SELECT MIN(date), MAX(date), COUNT(*) FROM deals").fetchone()
+        return row[0], row[1], row[2]
+    except sqlite3.OperationalError:  # the table appears once the deals download has started
+        return None, None, 0
+    finally:
+        conn.close()
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -205,9 +229,9 @@ else:
 
 # -- tabs ------------------------------------------------------------------------------------------
 
-tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_cbs, tab_about = st.tabs(
+tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_deals, tab_cbs, tab_about = st.tabs(
     ["Map", "Rankings", "Place explorer", "Compare towns", "Extra room cost",
-     "Urban renewal", "Discounted lotteries", "National index (CBS)", "About the data"]
+     "Urban renewal", "Discounted lotteries", "Resale deals", "National index (CBS)", "About the data"]
 )
 
 # -- Map -------------------------------------------------------------------------------------------
@@ -552,6 +576,117 @@ with tab_lot:
                 "date": st.column_config.DatetimeColumn("Lottery date", format="YYYY-MM-DD"),
             })
 
+# -- Resale deals ----------------------------------------------------------------------------------
+
+with tab_deals:
+    first, last, n_deals = deal_span()
+    st.markdown(
+        "**Resale deals, from the Tax Authority** (via over.org.il). Each row is a sale as declared to the "
+        "Tax Authority. The figures are medians, and a row can be a whole building."
+    )
+    if not n_deals:
+        st.info("The deals table is still empty. The download runs in the background; check back later.")
+    else:
+        st.caption(f"{n_deals:,} deals loaded, from {first} to {last}. Apartments and houses only.")
+        c1, c2, c3 = st.columns(3)
+        period = c1.selectbox("Period", [12, 24, 36], index=0, format_func=lambda m: f"Last {m} months")
+        rooms_pick = c2.selectbox("Rooms", ["All", "2", "3", "4", "5+"])
+        min_deals = c3.number_input("Fewest deals to show a place", 1, 100, 5)
+        since = (_date.fromisoformat(last) - _td(days=period * 30)).isoformat()
+        d_all = resale_deals(since, str(n_deals))
+        d = d_all
+        if rooms_pick != "All":
+            d = d[d["rooms"] >= 5] if rooms_pick == "5+" else d[d["rooms"] == float(rooms_pick)]
+        if d.empty:
+            st.info("No deals match these filters.")
+        else:
+            places_df = dealmod.by_place(d)
+            places_df = places_df[places_df["deals"] >= min_deals]
+            kpi = st.columns(4)
+            kpi[0].metric("Deals in view", f"{len(d):,}")
+            kpi[1].metric("Places", f"{len(places_df):,}")
+            kpi[2].metric("Median ₪ per m²", f"₪{d['ppm'].median():,.0f}")
+            kpi[3].metric("Median price", fmt_money(d["amount"].median()))
+
+            map_tab, rank_tab, trend_tab, recent_tab = st.tabs(["Map", "Places", "Trend", "Recent deals"])
+            with map_tab:
+                bnd = boundaries()
+                if places_df.empty:
+                    st.info("No place has enough deals yet. Lower the threshold.")
+                else:
+                    towns = places_df.rename(columns={"settlement": "settlement_name"}).copy()
+                    towns["id"] = range(len(towns))
+                    towns["label"] = towns["settlement_name"]
+                    towns["price"] = towns["median_ppm"]
+                    towns = towns.set_index(towns.index)
+                    covered = geo.coverage(towns, bnd)
+                    vals = towns["median_ppm"]
+                    fc = geo.choropleth(towns[covered], vals[covered], bnd, False,
+                                        lambda v: f"₪{v:,.0f} per m² (median)")
+                    layers = [pdk.Layer("GeoJsonLayer", fc, filled=True, stroked=True, pickable=True,
+                                        get_fill_color="properties.fill", get_line_color=[20, 20, 20, 220],
+                                        line_width_min_pixels=0.6, auto_highlight=True)]
+                    st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=ISRAEL_VIEW, map_style=None,
+                                             tooltip={"html": "<b>{properties.label}</b><br/>{properties.value_text}",
+                                                      "style": TOOLTIP_STYLE}),
+                                    height=600)
+                    left, right = st.columns([3, 1.2])
+                    with left:
+                        st.caption(f"{int(covered.sum())} places with a municipal boundary are shaded. "
+                                   f"The other {int((~covered).sum())} places appear in the Places tab.")
+                    with right:
+                        legend(vals[covered], False, lambda v: f"₪{v / 1e3:,.0f}K")
+            with rank_tab:
+                q = st.text_input("Search places", "", key="deal_q")
+                table = places_df[places_df["settlement"].str.contains(q, case=False, na=False)] if q else places_df
+                out = table.rename(columns={
+                    "settlement": "Place", "deals": "Deals", "median_amount": "Median price",
+                    "median_ppm": "Median ₪ per m²", "median_area": "Median m²",
+                    "median_rooms": "Median rooms", "latest": "Latest deal"})
+                st.dataframe(out.drop(columns=["key"]), hide_index=True, height=520, width="stretch",
+                             column_config={
+                                 "Median price": st.column_config.NumberColumn(format="₪%d"),
+                                 "Median ₪ per m²": st.column_config.NumberColumn(format="₪%d"),
+                                 "Median m²": st.column_config.NumberColumn(format="%.0f"),
+                                 "Median rooms": st.column_config.NumberColumn(format="%.1f"),
+                                 "Latest deal": st.column_config.DateColumn(format="YYYY-MM-DD"),
+                             })
+                st.download_button("Download CSV", out.drop(columns=["key"]).to_csv(index=False).encode("utf-8-sig"),
+                                   file_name="resale_deals_by_place.csv", mime="text/csv")
+            with trend_tab:
+                if places_df.empty:
+                    st.info("Nothing to show.")
+                else:
+                    names = places_df.sort_values("settlement")
+                    pick = st.selectbox("Place", names["key"].tolist(),
+                                        format_func=lambda k: names.loc[names["key"] == k, "settlement"].iloc[0])
+                    qd = dealmod.quarterly(d, pick)
+                    if qd.empty:
+                        st.info("No deals here in this period.")
+                    else:
+                        st.line_chart(qd.set_index("quarter")[["median_ppm"]].rename(
+                            columns={"median_ppm": "Median ₪ per m²"}), color=[ACCENT], height=300)
+                        st.bar_chart(qd.set_index("quarter")[["deals"]].rename(columns={"deals": "Deals"}),
+                                     color="#7a7a7a", height=160)
+            with recent_tab:
+                if places_df.empty:
+                    st.info("Nothing to show.")
+                else:
+                    names = places_df.sort_values("settlement")
+                    pick2 = st.selectbox("Place", names["key"].tolist(), key="recent_pick",
+                                         format_func=lambda k: names.loc[names["key"] == k, "settlement"].iloc[0])
+                    rec = d[d["key"] == pick2].sort_values("date", ascending=False).head(300)
+                    st.dataframe(pd.DataFrame({
+                        "Date": rec["date"].dt.date, "Price": rec["amount"], "Area m²": rec["area_sqm"],
+                        "Rooms": rec["rooms"], "₪ per m²": rec["ppm"], "Built": rec["year_built"],
+                        "Type": rec["nature"], "Address": rec["addresses"].fillna(""),
+                    }), hide_index=True, height=480, width="stretch", column_config={
+                        "Price": st.column_config.NumberColumn(format="₪%d"),
+                        "₪ per m²": st.column_config.NumberColumn(format="₪%d"),
+                        "Area m²": st.column_config.NumberColumn(format="%.0f"),
+                        "Rooms": st.column_config.NumberColumn(format="%.1f"),
+                    })
+
 # -- CBS -------------------------------------------------------------------------------------------
 
 with tab_cbs:
@@ -590,6 +725,14 @@ Towns with a municipal boundary are drawn as polygons; the rest are points.
 - **Urban renewal:** mitar.co.il, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not an official
   publication. Matched to towns by name, so some towns show no figure.
 - **Price indices:** Central Bureau of Statistics, api.cbs.gov.il.
+
+### Resale deals
+Tax Authority deal records, as published on over.org.il (dataset fd06f5ae), read through its public API and
+stored locally. Its caveats, which apply here too: the records are keyed by block and parcel, not by
+sub-parcel. Addresses come from linking to Nadlan LaAm, so many parcels, mostly outside big cities, have no
+address. About 17% of deals have no settlement code, so places are matched by name. The deal value is the
+amount declared to the Tax Authority, not a verified market price, and one row can be a whole building.
+Price per m² is the published normalised figure: area × the share sold.
 
 ### Discounted lotteries
 Ministry of Construction and Housing, "נתונים תקופתיים - תכנית דירה בהנחה" on data.gov.il, read through the

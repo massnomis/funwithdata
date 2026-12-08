@@ -58,3 +58,17 @@ Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse
 `lotteries.py` reads "נתונים תקופתיים - תכנית דירה בהנחה" (Ministry of Construction and Housing) from the
 data.gov.il datastore API, resource `7c8255d0-49ef-49db-8904-4cf917586031`. It has the published price per m²
 for subsidised new-build lotteries. These are not resale prices. The app caches the fetch for a day.
+
+## Resale deals (over.org.il)
+
+`over_deals.py` downloads the Tax Authority's resale deal records through the public API of
+over.org.il (dataset `fd06f5ae-8a4f-4120-b275-8a514ad23499`), in weekly windows, into the `deals` table.
+The site's docs say use is open for any purpose and that high-volume use should keep a local copy, so the
+app reads only from that copy. The API returns 200 rows per request and reports at most 10,000 per query; a
+capped week is split into days. The download is resumable.
+
+```bash
+python over_deals.py --from 2024-01-01 --to today   # about 150 weekly windows, roughly 1.5 to 2 hours
+```
+
+`deals.py` holds the filters and medians. Price per m² is the source's normalised figure.
