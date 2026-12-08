@@ -159,9 +159,9 @@ def test_boundaries_build_and_join(tmp_path):
     src = tmp_path / "m.geojson"
     sq = lambda x, y: [[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]  # noqa: E731
     src.write_text(json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"MUN_HEB": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.0, 31.0)]}},
-        {"type": "Feature", "properties": {"MUN_HEB": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.02, 31.0)]}},
-        {"type": "Feature", "properties": {"MUN_HEB": "קרית ים"}, "geometry": {"type": "Polygon", "coordinates": [sq(35.0, 32.0)]}},
+        {"type": "Feature", "properties": {"name:he": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.0, 31.0)]}},
+        {"type": "Feature", "properties": {"name:he": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.02, 31.0)]}},
+        {"type": "Feature", "properties": {"name:he": "קרית ים"}, "geometry": {"type": "Polygon", "coordinates": [sq(35.0, 32.0)]}},
     ]}), encoding="utf-8")
     out = tmp_path / "o.geojson"
     assert build_boundaries.build(src, out) == 2

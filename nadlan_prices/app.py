@@ -3,7 +3,7 @@
 Data
 - Average sale prices and rents by number of rooms, per town and neighbourhood: the public pages of
   nadlan.gov.il (Israel Tax Authority), collected politely by crawl.py.
-- Municipality polygons: idoivri/israel-municipalities-polygons, simplified (sources/).
+- Municipality polygons: OpenStreetMap (ODbL), admin_level 8, simplified (sources/).
 - Urban renewal by city: mitar.co.il (CC BY 4.0), sources/mitar_cities.json.
 - Price indices: Central Bureau of Statistics.
 
@@ -484,8 +484,8 @@ the public pages of nadlan.gov.il (Israel Tax Authority), dated {cover['data_ver
 Towns with a municipal boundary are drawn as polygons; the rest are points.
 
 ### Other sources
-- **Municipality polygons:** [idoivri/israel-municipalities-polygons](https://github.com/idoivri/israel-municipalities-polygons),
-  simplified for the map. The repository states no licence; check its terms before reusing them.
+- **Municipality polygons:** OpenStreetMap contributors, admin_level 8 boundaries, from the Geofabrik
+  extract of Israel and Palestine (ODbL). Simplified for the map. Some West Bank boundaries are contested.
 - **Urban renewal:** mitar.co.il, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not an official
   publication. Matched to towns by name, so some towns show no figure.
 - **Price indices:** Central Bureau of Statistics, api.cbs.gov.il.

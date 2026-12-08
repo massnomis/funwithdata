@@ -1,10 +1,14 @@
-"""Build sources/municipalities.geojson from idoivri/israel-municipalities-polygons.
+"""Build sources/municipalities.geojson from OpenStreetMap admin_level=8 boundaries.
 
-    python build_boundaries.py /path/to/israel-municipalities-polygons/municipalities.geojson
+    python build_boundaries.py osm_admin8.geojson
 
-One feature per municipality name (several polygons with the same name are merged), simplified to
-about 30 m so the file stays small. Coordinates are WGS84, from the source file.
-The source repo states no licence; check its terms before redistributing.
+The input is an extract of OSM relations with boundary=administrative and admin_level=8, with their
+Hebrew name (name:he) in the properties. Extract it from the Geofabrik Israel and Palestine file with
+extract_osm.py. Features without a Hebrew name are dropped. One feature per name (several polygons
+with the same name are merged), simplified to about 30 m.
+
+Licence: OpenStreetMap data, ODbL. Attribution: "© OpenStreetMap contributors".
+The extract also contains West Bank localities; their boundaries are contested.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ def build(src: Path, out: Path = OUT) -> int:
     doc = json.loads(src.read_text(encoding="utf-8"))
     groups: dict[str, list] = {}
     for feat in doc["features"]:
-        name = (feat.get("properties") or {}).get("MUN_HEB")
+        name = (feat.get("properties") or {}).get("name:he")
         if name:
             groups.setdefault(name.strip(), []).append(shape(feat["geometry"]))
     features = []
@@ -56,4 +60,4 @@ def _round(obj):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    print(f"wrote {build(Path(sys.argv[1]))} municipalities to {OUT}")
+    print(f"wrote {build(Path(sys.argv[1]))} boundaries to {OUT}")

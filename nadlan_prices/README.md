@@ -41,8 +41,14 @@ from https://mitar.co.il/data/cities.json. It is joined to towns by name, so onl
 ## Polygons
 
 Towns with a municipal boundary are drawn as polygons. `sources/municipalities.geojson` is built from
-[idoivri/israel-municipalities-polygons](https://github.com/idoivri/israel-municipalities-polygons) by
-`python build_boundaries.py <path to municipalities.geojson>`. That repo states no licence, so check its
-terms before reusing the file. Towns without a polygon stay as points. Matching is by name.
+OpenStreetMap admin_level 8 boundaries (ODbL, © OpenStreetMap contributors):
+
+```bash
+python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson   # needs: pip install osmium
+python build_boundaries.py osm_admin8.geojson
+```
+
+Source extract: Geofabrik, `israel-and-palestine`. Towns without a polygon stay as points. Matching is by
+Hebrew name.
 
 Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
