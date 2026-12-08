@@ -369,8 +369,10 @@ with tab_place:
     else:
         names = df.sort_values("label")
         # Keyed by level: a choice made under Towns must not carry over to Neighbourhoods.
+        # Open on the first place that has a price at this size, not on an empty one.
+        priced = names["price"].notna().to_numpy()
         choice = st.selectbox("Place", names.index, format_func=lambda i, n=names: n.loc[i, "label"],
-                              key=f"place_{level}")
+                              index=int(priced.argmax()) if priced.any() else 0, key=f"place_{level}")
         row = names.loc[choice]
         pid = int(row["id"])
         c1, c2, c3, c4 = st.columns(4)
@@ -379,6 +381,9 @@ with tab_place:
         idx = db.place_index(level, pid, "buy")
         c3.metric("Rental yield", "n/a" if idx["yield"] is None or pd.isna(idx["yield"]) else f"{idx['yield']:.1f}%")
         c4.metric("Against Israel", fmt_ratio(row["vs_country"]))
+        if pd.isna(row["price"]):
+            st.caption(f"No {'rent' if rent else 'sale'} figures for {row['label']} at this size in the "
+                       "source data, so the charts below show only the Israel average.")
         if level == "settlement" and pd.notna(row["units_pipeline"]):
             st.info(
                 f"Urban renewal (mitar): {row['units_pipeline']:,.0f} homes in the pipeline, "
