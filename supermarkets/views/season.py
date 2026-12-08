@@ -351,7 +351,9 @@ def _detail(summ: pd.DataFrame) -> None:
             },
         )
         st.caption(
-            "Per-kilo prices for packed items are worked out from the pack weight in the chain's file."
+            "Fresh produce only: jars, tins, salads, dried fruit and frozen packs named after "
+            "the item are left out. Per-kilo prices for packed items are worked out from the pack "
+            "weight in the chain's file."
         )
     with tabs[4]:
         hist = P.history()

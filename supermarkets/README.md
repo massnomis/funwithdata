@@ -39,6 +39,11 @@ the number of stores or by price against the national typical.
   store of each big chain for every fruit and vegetable weekly. It prices those
   products at every store every 6 hours, recording each store's previous price
   and a daily snapshot.
+* `fresh_names.py`: the search also finds pickles, salads, tins and frozen bags
+  named after the item ("מלפפון במלח", "חציל במיונז"). A product counts as fresh
+  only if every word after the item's name is one fresh produce is described
+  with (colour, size, variety, origin, pack, grower, chain), so anything else is
+  left out of every produce price.
 * `catalog.py`: twice a day, finds the most widely sold products in every aisle
   and prices them everywhere. It also checks the big chains' promotions on the
   most popular ones. This feeds Deals and the basket's aisle browser.

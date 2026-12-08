@@ -12,6 +12,10 @@ internal code, priced per kg. So the produce data is collected in two steps:
    =false) gives each store's previous price, so we can tell which prices
    are falling, which is how a crop coming into season shows up.
 
+Only the fresh item counts: the search also finds pickles, salads, tins and
+frozen bags named after the fruit or vegetable ("מלפפון במלח", "חציל במיונז"), and
+fresh_names.is_fresh leaves those out before any price is worked out.
+
 Each pricing run also appends a daily snapshot, so a price history builds up
 from the day the app started.
 """
@@ -32,6 +36,7 @@ import numpy as np
 import pandas as pd
 from categories import PRODUCE, PRODUCE_BY_KEY, PRODUCE_QUERIES, match_produce
 from config import CACHE_DIR, OUTLIER_LOW
+from fresh_names import is_fresh
 from osm_client import OSMClient, OSMError
 
 log = logging.getLogger(__name__)
@@ -72,9 +77,6 @@ ORGANIC = re.compile(r"אורגני|ביו\b|BIO", re.IGNORECASE)
 # deal is only compared with the same kind of pack. Names mark the kind when they can.
 LOOSE = re.compile(r"תפזורת")
 PACKED = re.compile(r"ארוז|מארז|מגשית|שקית|אריזה")
-# Processed forms share a key with the fresh fruit (dried prunes, pitted packs, sushi
-# ginger), so they are left out of deal comparisons altogether.
-PROCESSED = re.compile(r"יבש|מיובש|ללא גלעין|ללא גרעין|לסושי|דל סוכר|קפוא|טבעפרוסט")
 LIKE_FOR_LIKE_MIN_CHAINS = 3  # a pack kind needs this many chains to set a typical price
 
 
@@ -337,9 +339,21 @@ def price() -> pd.DataFrame:
     return df
 
 
+def _fresh_only(df: pd.DataFrame) -> pd.DataFrame:
+    """Rows whose product is the fresh fruit or vegetable, not a jar, tin, salad or
+    frozen bag of it."""
+    if df.empty:
+        return df
+    keep = [is_fresh(k, n) for k, n in zip(df["key"], df["name"].astype(str), strict=True)]
+    return df[keep]
+
+
 def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
     """One row per (product, chain, store): the current price per kg (or per
     unit), the previous price and the price 30 days ago."""
+    # Before the outlier guard below: with salads and pickles in, eggplant's median
+    # came out at ₪28 a kilo and the real ₪5 eggplants were thrown out as outliers.
+    raw = _fresh_only(raw)
     if raw.empty:
         return pd.DataFrame()
     raw["updated"] = pd.to_datetime(raw["updated"], utc=True, errors="coerce")
@@ -464,7 +478,8 @@ def prices() -> pd.DataFrame:
     hit = _frame_cache.get("prices")
     if hit is not None and hit[0] == mtime:
         return hit[1]
-    df = pd.read_parquet(PRICES_FILE)
+    # Files written before the fresh-only rule still hold processed products.
+    df = _fresh_only(pd.read_parquet(PRICES_FILE))
     st = D.stores_df()[["store_id", "store_name", "address", "city", "area_id", "brand", "banner"]]
     df = df.merge(st, on="store_id", how="left")
     ch = D.chains_df().set_index("chain_id")
@@ -643,8 +658,8 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
     if std.empty:
         return pd.DataFrame()
     # Like-for-like: a store price is compared only with the typical price of the same
-    # kind of pack, and only where enough chains sell that kind to set one.
-    std = std[~std["name"].astype(str).str.contains(PROCESSED)]
+    # kind of pack, and only where enough chains sell that kind to set one. (Processed
+    # products are already gone: prices() keeps fresh produce only.)
     std = std.assign(_kind=std["name"].map(_pack_kind))
     grouped = std.groupby(["key", "_kind"])
     std = std.assign(typical=grouped["price"].transform("median"),
