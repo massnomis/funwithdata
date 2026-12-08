@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import pandas as pd
+
 import produce  # noqa: E402
 
 
@@ -27,3 +29,34 @@ def test_keep_fresh_is_silent_when_nothing_is_left_out(caplog):
         kept = produce._keep_fresh(records, "test")
     assert kept == records
     assert "fresh filter" not in caplog.text
+
+
+def _rows(chain, prices, key="radish", kind="packed"):
+    return [
+        {"key": key, "_kind": kind, "chain_id": chain, "price": p, "store_id": f"{chain}-{i}"}
+        for i, p in enumerate(prices)
+    ]
+
+
+def test_typical_counts_each_chain_once_not_each_store():
+    # Chain A has 20 stores at 19.75; B, C and D have one store each at 7.25.
+    std = pd.DataFrame(
+        _rows("A", [19.75] * 20) + _rows("B", [7.25]) + _rows("C", [7.25]) + _rows("D", [7.25])
+    )
+    out = produce._with_typical(std)
+    assert (out["typical"] == 7.25).all()
+    assert (out["_chains"] == 4).all()
+
+
+def test_typical_is_kept_apart_by_pack_kind():
+    std = pd.DataFrame(
+        _rows("A", [7.25], kind="packed")
+        + _rows("B", [6.0], kind="packed")
+        + _rows("C", [5.5], kind="packed")
+        + _rows("A", [14.0], kind="loose")
+    )
+    out = produce._with_typical(std)
+    loose = out[out["_kind"] == "loose"]
+    assert loose["typical"].iloc[0] == 14.0
+    assert loose["_chains"].iloc[0] == 1
+    assert out[out["_kind"] == "packed"]["typical"].iloc[0] == 6.0

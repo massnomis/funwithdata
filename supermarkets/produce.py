@@ -680,6 +680,20 @@ def _pack_kind(name: object) -> str:
     return "unmarked"
 
 
+def _with_typical(std: pd.DataFrame) -> pd.DataFrame:
+    """Adds `typical` (the item's price for its pack kind) and `_chains` (how many chains
+    sell that kind). Each chain counts once: the typical is the median of the chains' own
+    medians. A median over store rows lets one chain with many stores set it alone."""
+    per_chain = std.groupby(["key", "_kind", "chain_id"])["price"].median().rename("chain_med")
+    by_kind = per_chain.reset_index().groupby(["key", "_kind"])
+    typical = by_kind["chain_med"].median().rename("typical").reset_index()
+    chains = by_kind["chain_id"].nunique().rename("_chains").reset_index()
+    base = std.drop(columns=[c for c in ("typical", "_chains") if c in std.columns])
+    return base.merge(typical, on=["key", "_kind"], how="left").merge(
+        chains, on=["key", "_kind"], how="left"
+    )
+
+
 def deals(min_off: float = 30.0) -> pd.DataFrame:
     """Store prices at least `min_off`% under the item's typical price, and
     big recent price cuts."""
@@ -689,10 +703,7 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
     # Like-for-like: a store price is compared only with the typical price of the same
     # kind of pack, and only where enough chains sell that kind to set one. (Processed
     # products are already gone: prices() keeps fresh produce only.)
-    std = std.assign(_kind=std["name"].map(_pack_kind))
-    grouped = std.groupby(["key", "_kind"])
-    std = std.assign(typical=grouped["price"].transform("median"),
-                     _chains=grouped["chain_id"].transform("nunique"))
+    std = _with_typical(std.assign(_kind=std["name"].map(_pack_kind)))
     d = std[std["_chains"] >= LIKE_FOR_LIKE_MIN_CHAINS].copy()
     # Unit guard: a price below OUTLIER_LOW of the typical is almost always a unit
     # mix-up (per kilo against per item, say), not a deal. The price check drops the same.
