@@ -1,0 +1,18 @@
+{
+  "settlement_code": "5000",
+  "archive_rows": 250853,
+  "clean_sales": 100133,
+  "clean_sales_placed_on_parcel": 3530,
+  "clean_share_placed": 0.0353,
+  "parcels_in_archive": 21602,
+  "parcels_with_polygon": 462,
+  "parcels_with_polygon_and_clean_sales": 411,
+  "parcels_with_neighbourhood_name": 377,
+  "deal_rows_by_parcel_status": {
+    "not_fetched": 242306,
+    "ok": 7677,
+    "not_found": 868,
+    "other_settlement": 2
+  },
+  "latest_full_year": 2025
+}
