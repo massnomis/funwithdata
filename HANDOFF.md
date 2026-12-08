@@ -31,15 +31,18 @@ maps each hostname to a local port.
 | bus.ziondata.link | 8720 | `com.funwithdata.buses` | `~/funwithdata/buses/app.py` (cwd `buses/`) | `~/Library/Logs/funwithdata-buses.log` |
 | supermarkets.ziondata.link | 8730 | `com.funwithdata.supermarkets` | `~/funwithdata/supermarkets/app.py` | `~/Library/Logs/funwithdata-supermarkets.log` |
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
-| mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
+| mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
 - `ziondata.link` and `www` are 301-redirected to `bus.ziondata.link` by a **Cloudflare Redirect
   Rule** (in the dashboard, not in the tunnel config).
 - `nadlan.ziondata.link` (planned port 8760) has DNS but answers 404 until something is deployed.
-- **Two checkouts on the Mac:**
-  - `~/funwithdata` on `main`: buses, supermarkets, planes, mapping aliyah.
+- **Three checkouts on the Mac:**
+  - `~/funwithdata` on `main`: buses, supermarkets, planes.
+  - `~/funwithdata-aliyah`, a detached worktree at the reviewed commit: mapping aliyah only.
+    To update it, fetch, review the new commit, then `git -C ~/funwithdata-aliyah checkout --detach <sha>`
+    and `launchctl kickstart -k gui/501/com.funwithdata.mappingaliya`.
   - `~/funwithdata-flights` on branch `flights-live`, which tracks `origin/main`: flight radar only.
 - `planes` and `flight_radar` share the worldwide OpenSky snapshot through
   `~/funwithdata-data/world_aircraft.json`, refreshed at most every 15 minutes (OpenSky's free limit).
