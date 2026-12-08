@@ -185,6 +185,28 @@ def _price_chart(df: pd.DataFrame, basis: str) -> None:
     )
 
 
+_KIND_LABEL = {"fruit": "Fruit", "veg": "Vegetables"}
+
+
+def _follow_item_link(summ: pd.DataFrame) -> None:
+    """A link such as /season?item=tomato opens on that item, with the Fruit or
+    Vegetables switch set to the item's own kind. Once per link, so the switch and the
+    item menu can still be changed afterwards."""
+    pre = st.query_params.get("item")
+    kinds = summ.drop_duplicates("key").set_index("key")["kind"]
+    if pre in kinds.index and pre != st.session_state.get("ss_linked"):
+        st.session_state["ss_linked"] = pre
+        st.session_state["ss_kind"] = _KIND_LABEL.get(kinds[pre], "Fruit")
+        st.session_state["ss_item"] = pre
+
+
+def _write_item_to_link() -> None:
+    """Keep the address on the item shown, so a reload or a shared link opens the same
+    item (and a later link to another item is not mistaken for the old one)."""
+    if st.session_state.get("ss_item"):
+        st.query_params["item"] = st.session_state["ss_item"]
+
+
 def _detail(summ: pd.DataFrame) -> None:
     ui.section(
         "Look closer",
@@ -193,13 +215,12 @@ def _detail(summ: pd.DataFrame) -> None:
     )
     keys = summ["key"].tolist()
     labels = summ.set_index("key")["label"]
-    pre = st.query_params.get("item")
     key = st.selectbox(
         "Fruit or vegetable",
         keys,
-        index=keys.index(pre) if pre in keys else 0,
         format_func=lambda k: labels[k],
         key="ss_item",
+        on_change=_write_item_to_link,
         label_visibility="collapsed",
     )
     r = summ.set_index("key").loc[key]
@@ -408,11 +429,12 @@ def render() -> None:
     if not _status():
         return
     summ = P.summary()
+    if not summ.empty:
+        _follow_item_link(summ)
     kind = (
         st.segmented_control(
             "Show",
             ["Fruit", "Vegetables", "Both"],
-            default="Fruit",
             key="ss_kind",
             label_visibility="collapsed",
         )

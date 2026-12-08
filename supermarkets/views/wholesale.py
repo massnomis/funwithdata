@@ -130,8 +130,8 @@ def _headline(lat: pd.DataFrame, day: pd.Timestamp, mk: pd.DataFrame) -> None:
 def _market_to_shelf(mk: pd.DataFrame) -> None:
     ui.section(
         "From market to shelf",
-        "This morning's wholesale price at Tzrifin beside the typical supermarket price, per kilo "
-        "unless marked per unit. Sorted by the gap.",
+        "The wholesale price at Tzrifin (the week's median) beside the typical supermarket price, "
+        "per kilo unless marked per unit. Sorted by the gap.",
     )
     if mk.empty:
         st.caption(
@@ -303,22 +303,23 @@ def _board(hist: pd.DataFrame) -> None:
     # Item and variety in one column, and the numbers next to it, so a phone shows
     # them without scrolling sideways.
     d["board_item"] = np.where(d["variety"] != "", d["item"] + " — " + d["variety"], d["item"])
-    cols = ["board_item", "price", "change", "vs_month"]
+    cols = ["board_item", "price", "change"]
     if full:
-        cols += ["vs_year", "per", "grade_txt", "name"]
+        cols += ["vs_month", "vs_year", "per", "grade_txt", "name"]
     config = {
-        "board_item": st.column_config.TextColumn("Item"),
+        "board_item": st.column_config.TextColumn("Item", width="medium"),
         "item": st.column_config.TextColumn("Item"),
         "variety": st.column_config.TextColumn("Variety"),
         "name": st.column_config.TextColumn("Hebrew name"),
         "per": st.column_config.TextColumn("Per", width="small"),
-        "price": st.column_config.NumberColumn("Price", format="₪%.2f"),
+        "price": st.column_config.NumberColumn("Price", format="₪%.2f", width="small"),
         "grade_txt": st.column_config.TextColumn("Grade"),
         "change": st.column_config.NumberColumn(
-            "Since last survey",
+            "Change",
             format="%+.0f%%",
-            help="Against the previous market day; for an item missing that day, against the "
-            "last day it was priced.",
+            width="small",
+            help="Since the previous market day (against the last day it was priced, for an item "
+            "missing that day).",
         ),
         "vs_month": st.column_config.NumberColumn("vs month avg", format="%+.0f%%"),
         "vs_year": st.column_config.NumberColumn("vs year avg", format="%+.0f%%"),
