@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -169,6 +170,15 @@ def great_circle(
     return path
 
 
+_ROUTE_CALLSIGN = re.compile(r"^[A-Z]{3}\d{1,4}[A-Z]?$")
+
+
+def is_route_callsign(callsign: str) -> bool:
+    """True for airline-style callsigns (ELY1234, THY21). Registrations and short codes are skipped:
+    the route service answers them with an error, and asking again each refresh only adds load."""
+    return bool(_ROUTE_CALLSIGN.match(str(callsign or "").strip().upper()))
+
+
 class RouteCache:
     """Route summaries per callsign, shared by every visitor.
 
@@ -186,7 +196,7 @@ class RouteCache:
         """Route summaries (see ``route_summary``) for the callsigns that have one."""
         now = time.time()
         with self._lock:
-            missing = [c for c in callsigns if self._stale(c, now)][:MAX_ROUTE_LOOKUPS]
+            missing = [c for c in callsigns if is_route_callsign(c) and self._stale(c, now)][:MAX_ROUTE_LOOKUPS]
         if missing:
             fetched = self._fetch(missing)  # the network call happens outside the lock
             if fetched is not None:

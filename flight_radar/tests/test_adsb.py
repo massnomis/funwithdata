@@ -145,7 +145,7 @@ def test_route_cache_limits_lookups_per_call():
         return {}
 
     cache = adsb.RouteCache(fetch=fake_fetch)
-    callsigns = [f"CS{i}" for i in range(adsb.MAX_ROUTE_LOOKUPS + 5)]
+    callsigns = [f"ELY{i}" for i in range(adsb.MAX_ROUTE_LOOKUPS + 5)]
     cache.lookup(callsigns)
     assert len(calls[0]) == adsb.MAX_ROUTE_LOOKUPS
     cache.lookup(callsigns)
@@ -160,3 +160,12 @@ def test_routes_treats_404_as_no_route(monkeypatch):
 def test_routes_returns_none_when_every_lookup_failed(monkeypatch):
     monkeypatch.setattr(adsb, "_route_lookup", lambda cs: (False, None))
     assert adsb.routes(["ELY1", "AIZ2"]) is None
+
+
+def test_route_callsign_filter():
+    assert adsb.is_route_callsign("ELY1234")
+    assert adsb.is_route_callsign("THY21")
+    assert not adsb.is_route_callsign("DE")
+    assert not adsb.is_route_callsign("N12345")
+    assert not adsb.is_route_callsign("")
+    assert not adsb.is_route_callsign(None)
