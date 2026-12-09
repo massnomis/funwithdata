@@ -53,7 +53,7 @@ AISLES: dict[str, dict] = {
 }
 
 PER_TERM = 8  # most widely listed products kept per search word
-MIN_PRODUCTS = 3  # a banner needs this many of the products to be ranked
+MIN_PRODUCTS = 5  # a banner needs this many of the products to be ranked (3 let a 3-product banner top the headline)
 MIN_BARCODE = 10_000_000  # shorter numbers are internal codes, not products
 
 
