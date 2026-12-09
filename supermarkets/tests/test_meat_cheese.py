@@ -135,3 +135,28 @@ def test_load_with_nothing_found_returns_empty_frames(monkeypatch):
     rows, products = MC.load("cheese")
     assert rows.empty and products.empty
     assert list(rows.columns) == MC.ROW_COLS
+
+
+def test_load_drops_excluded_names_shown_by_the_price_record(monkeypatch):
+    # The search listing said "בקר", but the price record names a ready meal.
+    from types import SimpleNamespace
+
+    stores = pd.DataFrame(
+        {
+            "store_id": [1],
+            "banner": ["X"],
+            "brand": ["X"],
+            "store_name": ["S"],
+            "city": ["C"],
+            "price": [50.0],
+        }
+    )
+    prices = {
+        10_000_020: SimpleNamespace(barcode=10_000_020, name="מנה עסקית צלי בקר", stores=stores),
+        10_000_021: SimpleNamespace(barcode=10_000_021, name="כתף בקר", stores=stores),
+    }
+    monkeypatch.setattr(MC, "find_products", lambda *a, **k: {10_000_020: 0.5, 10_000_021: 0.5})
+    monkeypatch.setattr(MC.D, "many_product_prices", lambda barcodes: prices)
+    rows, products = MC.load("beef")
+    assert list(products["product"]) == ["כתף בקר"]
+    assert set(rows["barcode"]) == {10_000_021}

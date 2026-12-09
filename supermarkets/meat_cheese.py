@@ -29,7 +29,9 @@ AISLES: dict[str, dict] = {
         "label": "Beef",
         "search": ("בשר בקר", "אנטריקוט", "סטייק", "צלי בקר", "חזה בקר", "כתף בקר"),
         "match": ("בקר", "אנטריקוט", "סטייק"),
-        "exclude": ("עוף", "הודו", "טעם", "פיצה", "קבב"),
+        # "דגנים" cereal bar, "יפס" steak chips, "חינקלי"/"גיוזה" dumplings, "מנה עסקית"
+        # ready meals, "ביונד" plant-based strips. Ground beef for kebab is real beef, so no "קבב".
+        "exclude": ("עוף", "הודו", "טעם", "פיצה", "דגנים", "יפס", "חינקלי", "גיוזה", "מנה עסקית", "ביונד"),
     },
     "cheese": {
         "label": "Cheese",
@@ -46,7 +48,7 @@ AISLES: dict[str, dict] = {
             "ריקוטה",
         ),
         "match": ("גבינ", "קשקבל", "מוצרל", "פרמזן", "בולגרית", "צפתית", "קוטג", "ריקוטה"),
-        "exclude": ("טעם", "פיצה", "במבה", "ביסלי", "חטיף", "פופקורן", "עוגי"),
+        "exclude": ("טעם", "פיצה", "במבה", "ביסלי", "חטיף", "פופקורן", "עוגי", "רביולי", "טורטליני", "פסטה", "פסטו"),
     },
 }
 
@@ -167,6 +169,11 @@ def load(aisle: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     spec = AISLES[aisle]
     kilos = find_products(spec["search"], spec["match"], spec["exclude"])
     prices = D.many_product_prices(list(kilos)) if kilos else {}
+    # The search listing and the price record can carry different names, so the
+    # exclusions are checked again on the name the table shows.
+    prices = {
+        bc: pp for bc, pp in prices.items() if not any(x in (pp.name or "") for x in spec["exclude"])
+    }
     frames = [per_kilo_rows(pp, kilos[bc]) for bc, pp in prices.items()]
     rows = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=ROW_COLS)
     return rows, product_summary(rows)
