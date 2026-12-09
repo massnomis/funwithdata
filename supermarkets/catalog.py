@@ -42,6 +42,15 @@ MIN_FEEDS = 6  # ...listed by at least this many chain feeds
 PROMO_PRODUCTS = 60  # products whose promotions are checked
 PROMO_CHAINS = 6  # biggest chains checked per product
 STORE_DEAL_MIN_OFF = 20.0  # % under typical kept as a store-level deal
+# A store price counts as a confirmed bargain only when at least this many stores
+# (itself included) sell the product within AGREE_BAND of that price, and it is
+# no deeper than CONFIRMED_MAX_OFF under typical: a lone price far under everyone
+# else's, or an 80%-off line, is far more often a typo or a clearance than a deal.
+MIN_AGREE = 2
+AGREE_BAND = 0.10
+CONFIRMED_MAX_OFF = 55.0
+HERO_MIN_AGREE = 3  # the headline bargain must be backed by at least this many stores
+MAX_PRICE_AGE_DAYS = 365  # a price the store set longer ago than this is a forgotten line
 
 TERMS: dict[str, tuple[str, ...]] = {
     "dairy": (
@@ -94,6 +103,37 @@ TERMS: dict[str, tuple[str, ...]] = {
         "מרכך כביסה",
     ),
     "personal": ("שמפו", "משחת שיניים", "דאודורנט", "סבון", "תחבושות", "מרכך שיער"),
+}
+
+
+# English for the search words above: the chains name products in Hebrew only, so a product
+# is shown as "Snack · <its Hebrew name>", the word being the one it was found under.
+TERM_EN: dict[str, str] = {
+    "חלב": "Milk", "גבינה": "Cheese", "קוטג'": "Cottage cheese", "יוגורט": "Yogurt",
+    "שמנת": "Cream", "חמאה": "Butter", "ביצים": "Eggs", "מעדן": "Dairy dessert",
+    "גבינה צהובה": "Yellow cheese", "לבנה": "Labneh",
+    "לחם": "Bread", "פיתות": "Pita", "חלה": "Challah", "לחמניות": "Rolls", "טורטיה": "Tortillas",
+    "חזה עוף": "Chicken breast", "שניצל": "Schnitzel", "נקניקיות": "Sausages", "סלמון": "Salmon",
+    "בשר טחון": "Ground beef", "פסטרמה": "Pastrami", "כרעיים": "Chicken legs",
+    "אורז": "Rice", "פסטה": "Pasta", "שמן": "Cooking oil", "סוכר": "Sugar", "קמח": "Flour",
+    "רוטב": "Sauce", "טחינה": "Tahini", "חומוס": "Hummus", "קטשופ": "Ketchup",
+    "קורנפלקס": "Cornflakes", "ממרח": "Spread", "טונה": "Tuna", "פתיתים": "Ptitim",
+    "שימורי": "Canned food", "דבש": "Honey", "תבלין": "Spices", "מרק": "Soup",
+    "שוקולד": "Chocolate", "במבה": "Bamba", "ביסלי": "Bissli", "עוגיות": "Cookies",
+    "חטיף": "Snack", "וופל": "Wafers", "בייגלה": "Pretzels", "תפוצ'יפס": "Potato chips",
+    "קרקר": "Crackers",
+    "מים מינרליים": "Mineral water", "קולה": "Cola", "מיץ": "Juice", "סודה": "Soda",
+    "משקה": "Drink", "נביעות": "Mineral water",
+    "קפה": "Coffee", "תה": "Tea", "נס קפה": "Instant coffee", "קפסולות": "Coffee capsules",
+    "יין": "Wine", "בירה": "Beer", "וודקה": "Vodka", "ערק": "Arak",
+    "גלידה": "Ice cream", "פיצה": "Pizza", "ירקות קפואים": "Frozen vegetables", "בצק": "Dough",
+    "שלגון": "Ice pop",
+    "חיתולים": "Diapers", "מטרנה": "Infant formula", "מגבונים": "Wipes", "סימילאק": "Infant formula",
+    "אבקת כביסה": "Laundry powder", "נוזל כלים": "Dish soap", "נייר טואלט": "Toilet paper",
+    "מגבות נייר": "Paper towels", "שקיות אשפה": "Trash bags", "אקונומיקה": "Bleach",
+    "טבליות למדיח": "Dishwasher tablets", "מרכך כביסה": "Fabric softener",
+    "שמפו": "Shampoo", "משחת שיניים": "Toothpaste", "דאודורנט": "Deodorant", "סבון": "Soap",
+    "תחבושות": "Pads", "מרכך שיער": "Conditioner",
 }
 
 
@@ -359,21 +399,53 @@ def products() -> pd.DataFrame:
     return df.sort_values(["order", "stores"], ascending=[True, False], ignore_index=True)
 
 
+def _agreeing_stores(df: pd.DataFrame) -> pd.Series:
+    """Per row: how many stores sell the same product within AGREE_BAND of its
+    price (itself included)."""
+    out = pd.Series(1, index=df.index, dtype="int64")
+    for _, g in df.groupby("barcode"):
+        p = np.sort(g["price"].to_numpy(dtype=float))
+        lo = np.searchsorted(p, g["price"].to_numpy(dtype=float) * (1 - AGREE_BAND), side="left")
+        hi = np.searchsorted(p, g["price"].to_numpy(dtype=float) * (1 + AGREE_BAND), side="right")
+        out.loc[g.index] = hi - lo
+    return out
+
+
 def store_deals() -> pd.DataFrame:
-    """Store prices well under the product's national typical price."""
+    """Store prices well under the product's national typical price, from feeds
+    that are still publishing. `confirmed` marks the ones other stores back up."""
     deals = _read(STORE_DEALS_FILE)
     prods = _read(PRODUCTS_FILE)
     if deals.empty or prods.empty:
         return pd.DataFrame()
-    st = D.stores_df()[["store_id", "store_name", "address", "city", "area_id", "brand", "banner"]]
+    st = D.stores_df()[
+        [
+            "store_id",
+            "store_name",
+            "address",
+            "city",
+            "city_en",
+            "store_en",
+            "area_id",
+            "brand",
+            "banner",
+            "feed_at",
+            "products",
+        ]
+    ]
     df = deals.merge(st, on="store_id", how="left").merge(
-        prods[["barcode", "name", "category", "stores"]], on="barcode", how="left"
+        prods[["barcode", "name", "category", "stores", "term"]], on="barcode", how="left"
     )
+    df["name_en"] = df["term"].map(TERM_EN).fillna("")
     ch = D.chains_df().set_index("chain_id")
     df["banner"] = df["banner"].fillna(df["chain_id"].map(ch["banner"]))
     df["brand"] = df["brand"].fillna(df["chain_id"].map(ch["brand"]))
+    df = df[df["chain_id"].map(ch["is_live"]).fillna(False).astype(bool)].reset_index(drop=True)
     df["off"] = (1 - df["price"] / df["typical"]) * 100
     df["save"] = df["typical"] - df["price"]
+    df["agree"] = _agreeing_stores(df)
+    recent = df["last_changed"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=MAX_PRICE_AGE_DAYS)
+    df["confirmed"] = (df["agree"] >= MIN_AGREE) & (df["off"] <= CONFIRMED_MAX_OFF) & recent
     return df.sort_values("off", ascending=False, ignore_index=True)
 
 
@@ -384,8 +456,11 @@ def banner_deals(min_off: float = 10.0) -> pd.DataFrame:
     prods = _read(PRODUCTS_FILE)
     if b.empty or prods.empty:
         return pd.DataFrame()
-    b = b.merge(prods[["barcode", "name", "category"]], on="barcode", how="left")
-    b = b[(b["vs_typical"] <= -min_off) & (b["stores"] >= 3)].copy()
+    b = b.merge(prods[["barcode", "name", "category", "term"]], on="barcode", how="left")
+    b["name_en"] = b["term"].map(TERM_EN).fillna("")
+    b["banner"] = b["banner"].replace(D.ALIASES)
+    live = set(D.chains_df().loc[lambda c: c["is_live"], "banner"])
+    b = b[(b["vs_typical"] <= -min_off) & (b["stores"] >= 3) & b["banner"].isin(live)].copy()
     b["off"] = -b["vs_typical"]
     return b.sort_values("off", ascending=False, ignore_index=True)
 
@@ -395,7 +470,11 @@ def promo_deals() -> pd.DataFrame:
     prods = _read(PRODUCTS_FILE)
     if p.empty or prods.empty:
         return pd.DataFrame()
-    p = p.merge(prods[["barcode", "name", "category"]], on="barcode", how="left")
+    p = p.merge(prods[["barcode", "name", "category", "term"]], on="barcode", how="left")
+    p["name_en"] = p["term"].map(TERM_EN).fillna("")
+    ch = D.chains_df().set_index("chain_id")
+    p["banner"] = p["chain_id"].map(ch["banner"]).fillna(p["banner"].replace(D.ALIASES))
+    p = p[p["chain_id"].map(ch["is_live"]).fillna(False).astype(bool)]
     p = p[p["ends"].isna() | (p["ends"] >= pd.Timestamp.now(tz="UTC"))].copy()
     p["off_typical"] = (1 - p["per_unit"] / p["typical"]) * 100
     return p.sort_values("saving_pct", ascending=False, ignore_index=True)

@@ -180,7 +180,7 @@ def _price_chart(df: pd.DataFrame, basis: str) -> None:
             alt.Tooltip("dearest_brand:N", title="Dearest chain"),
             alt.Tooltip("dearest_brand_price:Q", title="…its typical (₪)", format=",.2f"),
             alt.Tooltip("season:N", title="Season"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
         ],
     )
 
@@ -296,7 +296,7 @@ def _detail(summ: pd.DataFrame) -> None:
             mid_suffix=f"/{unit}",
             tooltip=[
                 alt.Tooltip("brand:N", title="Chain"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
                 alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
                 alt.Tooltip("median:Q", title="Typical (₪)", format=",.2f"),
                 alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
@@ -336,14 +336,31 @@ def _detail(summ: pd.DataFrame) -> None:
                 ],
                 title="{area}",
             )
+            dots = g.drop_duplicates("store_id")
+            dot_fill = [ui.diverging_rgb((p / r["typical"] - 1) * 100, limit) for p in dots["price"]]
+            dot_tips = [
+                ui.store_tip(
+                    d, price=d["price"], unit=f"/{unit}", median=r["typical"], date=d["updated"]
+                )
+                for d in dots.to_dict("records")
+            ]
             ui.map_deck(
-                ui.choropleth(areas, tooltip=tip), tooltip=tip, height=560, key=f"ss_map_{key}"
+                ui.choropleth(areas, tooltip=tip)
+                + ui.store_dots(dots, fill=dot_fill, tips=dot_tips, outline=(235, 235, 235, 170)),
+                height=560,
+                key=f"ss_map_{key}",
             )
     with tabs[2]:
         towns = sorted(g["city"].dropna().loc[lambda s: s != ""].unique().tolist())
-        town = st.selectbox("Town", ["Anywhere"] + towns, key=f"ss_town_{key}")
+        town = st.selectbox(
+            "Town",
+            ["Anywhere"] + towns,
+            key=f"ss_town_{key}",
+            format_func=lambda t: t if t == "Anywhere" else ui.town_text(t),
+        )
         cheap = g if town == "Anywhere" else g[g["city"] == town]
         cheap = cheap.sort_values("price").head(40)
+        cheap = cheap.assign(city=cheap["city"].map(ui.town_text))
         st.dataframe(
             cheap[["price", "name", "banner", "store_name", "city", "updated"]],
             hide_index=True,
@@ -368,7 +385,7 @@ def _detail(summ: pd.DataFrame) -> None:
                 "organic": "Organic",
                 "price": st.column_config.NumberColumn("Typical", format="₪%.2f"),
                 "low": st.column_config.NumberColumn("Lowest", format="₪%.2f"),
-                "stores": st.column_config.NumberColumn("Stores", format="%d"),
+                "stores": st.column_config.NumberColumn("Stores", format="localized"),
             },
         )
         st.caption(
@@ -543,8 +560,8 @@ def render() -> None:
             fmt="+.0f",
             tooltip=[
                 alt.Tooltip("item:N", title="Item"),
-                alt.Tooltip("cuts_21d:Q", title="Stores that cut the price"),
-                alt.Tooltip("rises_21d:Q", title="Stores that raised it"),
+                alt.Tooltip("cuts_21d:Q", title="Stores that cut the price", format=","),
+                alt.Tooltip("rises_21d:Q", title="Stores that raised it", format=","),
                 alt.Tooltip("move_30d:Q", title="Avg. change over 30 days (%)", format="+.1f"),
             ],
         )
@@ -582,7 +599,7 @@ def render() -> None:
                 alt.Tooltip("brand:N", title="Chain"),
                 alt.Tooltip("_p:N", title="Typical there"),
                 alt.Tooltip("vs_typical:Q", title="vs. all chains (%)", format="+.1f"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
             ],
         )
         st.caption("Chains ordered cheapest first, by their median across items.")

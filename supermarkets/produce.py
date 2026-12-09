@@ -511,9 +511,29 @@ def prices() -> pd.DataFrame:
         return hit[1]
     # Files written before the fresh-only rule still hold processed products.
     df = _fresh_only(pd.read_parquet(PRICES_FILE))
-    st = D.stores_df()[["store_id", "store_name", "address", "city", "area_id", "brand", "banner"]]
+    st = D.stores_df()[
+        [
+            "store_id",
+            "store_name",
+            "address",
+            "city",
+            "city_en",
+            "store_en",
+            "area_id",
+            "brand",
+            "banner",
+            "dot_lat",
+            "dot_lon",
+            "feed_at",
+            "products",
+            "is_live",
+        ]
+    ]
     df = df.merge(st, on="store_id", how="left")
     ch = D.chains_df().set_index("chain_id")
+    # A feed that has stopped publishing (see LIVE_FEED_DAYS) no longer counts toward
+    # prices, "cheapest at" or the deals, even if the price file was built before it went quiet.
+    df = df[df["chain_id"].map(ch["is_live"]).fillna(False).astype(bool)].copy()
     df["brand"] = df["brand"].fillna(df["chain_id"].map(ch["brand"]))
     df["banner"] = df["banner"].fillna(df["chain_id"].map(ch["banner"]))
     df["organic"] = df["name"].str.contains(ORGANIC)

@@ -325,7 +325,7 @@ def _tab_aisles() -> None:
             "name": st.column_config.TextColumn("Product", width="large"),
             "typical": st.column_config.NumberColumn("Typical", format="₪%.2f"),
             "min": st.column_config.NumberColumn("Lowest", format="₪%.2f"),
-            "stores": st.column_config.NumberColumn("Stores", format="%d"),
+            "stores": st.column_config.NumberColumn("Stores", format="localized"),
             "cheapest_banner": "Cheapest at",
             "barcode": st.column_config.NumberColumn("Barcode", format="%d"),
         },
@@ -553,7 +553,7 @@ def _results(res: D.BasketResult) -> None:
         towns.index.tolist(),
         key="bk_towns",
         placeholder="Anywhere in Israel",
-        format_func=lambda c: f"{c} · {towns[c]}",
+        format_func=lambda c: f"{ui.plain_bilingual(D.town_en(c), c)} · {towns[c]:,}",
     )
     chains = c2.multiselect(
         "Chains",
@@ -612,8 +612,7 @@ def _results(res: D.BasketResult) -> None:
         else f"carries {int(best['carried'])} of {n}; the rest counted at typical prices"
     )
     sub = (
-        f"at <b>{ui.esc(best['banner'])}</b>, {ui.rtl(best['store_name'])}"
-        + (f", {ui.rtl(best['city'])}" if best["city"] else "")
+        f"at {ui.place(best['banner'], best['store_name'], best['city'], D.town_en(best['city']))}"
         + f" ({cover}) · the same basket at typical prices: <b>{ui.ils(res.typical_total)}</b>"
     )
     if np.isfinite(saving) and saving > 0.5:
@@ -640,7 +639,12 @@ def _results(res: D.BasketResult) -> None:
             (
                 "Most expensive store",
                 ui.ils(priciest["est_total"]),
-                f"{priciest['banner']}, {priciest['store_name']}",
+                ui.plain_place(
+                    priciest["banner"],
+                    priciest["store_name"],
+                    priciest["city"],
+                    D.town_en(priciest["city"]),
+                ),
             ),
             (
                 "Cheapest vs dearest",
@@ -664,7 +668,7 @@ def _results(res: D.BasketResult) -> None:
         reference_label="typical",
         tooltip=[
             alt.Tooltip("banner:N", title="Banner"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
             alt.Tooltip("carried:Q", title=f"Items listed (median, of {n})", format=".0f"),
             alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
             alt.Tooltip("median:Q", title="Typical store (₪)", format=",.2f"),
@@ -690,11 +694,12 @@ def _results(res: D.BasketResult) -> None:
             top = pairs.iloc[0]
             ui.render_html(
                 ui.markup(
-                    f"<div class='note'>Best split: <b>{ui.ils(top['total'])}</b> in {ui.rtl(top['city'])}, "
+                    f"<div class='note'>Best split: <b>{ui.ils(top['total'])}</b> in {ui.town(top['city'], D.town_en(top['city']))}, "
                     f"<span class='good'>{ui.ils(top['save'])} less</span> than the cheapest single store there "
                     f"({ui.ils(top['single'])}).</div>"
                 )
             )
+            pairs = pairs.assign(city=pairs["city"].map(ui.town_text))
             st.dataframe(
                 pairs[
                     [
@@ -715,9 +720,9 @@ def _results(res: D.BasketResult) -> None:
                     "total": st.column_config.NumberColumn("Split total", format="₪%.2f"),
                     "save": st.column_config.NumberColumn("You save", format="₪%.2f"),
                     "store_a": "Store 1",
-                    "items_a": st.column_config.NumberColumn("Items", format="%d"),
+                    "items_a": st.column_config.NumberColumn("Items", format="localized"),
                     "store_b": "Store 2",
-                    "items_b": st.column_config.NumberColumn("Items", format="%d"),
+                    "items_b": st.column_config.NumberColumn("Items", format="localized"),
                     "list_a": "Buy at store 1",
                     "list_b": "Buy at store 2",
                 },
@@ -730,6 +735,7 @@ def _results(res: D.BasketResult) -> None:
     )
     top = pool.head(50).copy()
     top["vs_typical"] = (top["est_total"] / res.typical_total - 1) * 100
+    top["city"] = top["city"].map(ui.town_text)
     st.dataframe(
         top[
             [
@@ -851,7 +857,7 @@ def render() -> None:
             "line_typical": st.column_config.NumberColumn("× qty", format="₪%.2f"),
             "cheapest_banner": "Cheapest at",
             "cheapest_price": st.column_config.NumberColumn("There", format="₪%.2f"),
-            "stores": st.column_config.NumberColumn("Stores selling", format="%d"),
+            "stores": st.column_config.NumberColumn("Stores selling", format="localized"),
             "options": st.column_config.NumberColumn(
                 "Options", format="%d", help="Products that count for this line"
             ),

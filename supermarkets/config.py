@@ -48,8 +48,9 @@ ISRAEL_TZ: Final[str] = "Asia/Jerusalem"
 OUTLIER_LOW: Final[float] = 0.35
 OUTLIER_HIGH: Final[float] = 3.0
 PLACEHOLDER_NAMES: Final[frozenset[str]] = frozenset({"מחנות (חסר בקובץ)", "''", '""', "-", "0"})
-# Feeds whose newest file is older than this are left out of price comparisons.
-LIVE_FEED_DAYS: Final[int] = 21
+# Feeds whose newest file is older than this are left out of the headline counts,
+# the price comparisons and "cheapest at" (the Data pipeline page lists them).
+LIVE_FEED_DAYS: Final[int] = 7
 
 # ---------------------------------------------------------------------------
 # Look & feel: dark surfaces, green (cheaper / good) and red (pricier / bad).
@@ -153,7 +154,7 @@ SUB_CHAINS: Final[dict[tuple[int, int], str]] = {
     (7290027600007, 1): "Sheli",
     (7290027600007, 2): "Deal",
     (7290027600007, 3): "Shaarei Revaha",
-    (7290027600007, 5): "Be",
+    (7290027600007, 5): "Shufersal Be",
     (7290027600007, 6): "Yesh Hesed",
     (7290027600007, 7): "Express",
     (7290027600007, 8): "Yuniverse",
@@ -185,8 +186,12 @@ SUB_CHAINS: Final[dict[tuple[int, int], str]] = {
     (7290058156016, 18): "Sapir Plus",
     (7290058156016, 19): "Pharm Plus",
     (7290058156016, 24): "Sapir City",
-    (7290644700005, 0): "Yellow (old feed)",
+    (7290644700005, 0): "Paz Yellow (old feed)",
 }
+
+# Shorter brand names used as the prefix of a banner ("Sapir · Wolt"), so labels
+# fit in charts. A banner whose own name already holds the prefix stands alone.
+BANNER_PREFIX: Final[dict[int, str]] = {7290058156016: "Sapir"}
 
 # ---------------------------------------------------------------------------
 # The staples basket: everyday items each carried by 600-1,700 stores in

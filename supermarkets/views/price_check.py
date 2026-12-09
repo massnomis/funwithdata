@@ -179,14 +179,14 @@ def _render_product(barcode: int) -> None:
     # --- where -------------------------------------------------------------
     town_counts = (
         pp.stores[pp.stores["city_key"] != ""]
-        .groupby(["city_key", "city"])["store_id"]
+        .groupby(["city_key", "city", "city_en"])["store_id"]
         .nunique()
         .reset_index()
         .sort_values("store_id", ascending=False)
     )
     options = [ALL_ISRAEL] + town_counts["city_key"].tolist()
     labels = {ALL_ISRAEL: ALL_ISRAEL} | {
-        r.city_key: f"{r.city} · {r.store_id} store{'s' if r.store_id != 1 else ''}"
+        r.city_key: f"{ui.plain_bilingual(r.city_en, r.city)} · {r.store_id:,} store{'s' if r.store_id != 1 else ''}"
         for r in town_counts.itertuples()
     }
     where = st.selectbox(
@@ -197,14 +197,17 @@ def _render_product(barcode: int) -> None:
         help="Narrows every view below to one town. Towns are listed by how many stores sell it.",
     )
     local = pp.stores if where == ALL_ISRAEL else pp.stores[pp.stores["city_key"] == where]
-    place = "in Israel" if where == ALL_ISRAEL else f"in {local['city'].iloc[0]}"
+    place = (
+        "in Israel"
+        if where == ALL_ISRAEL
+        else f"in {local['city_en'].iloc[0] or ui.iso(local['city'].iloc[0])}"
+    )
 
     best = local.iloc[0]
     typical_local = float(local["price"].median())
     saving = (1 - best["price"] / typical_local) * 100 if typical_local else np.nan
     sub = (
-        f"at <b>{ui.esc(best['banner'])}</b>, {ui.rtl(best['store_name'])}"
-        + (f", {ui.rtl(best['city'])}" if best["city"] else "")
+        f"at {ui.place(best['banner'], best['store_name'], best['city'], best['city_en'])}"
         + f" · typical price {place}: <b>{ui.ils(typical_local)}</b>"
     )
     if np.isfinite(saving) and saving >= 0.5:
@@ -223,7 +226,12 @@ def _render_product(barcode: int) -> None:
             (
                 "Most expensive",
                 ui.ils(priciest["price"]),
-                f"{priciest['banner']}, {priciest['store_name']}",
+                ui.plain_place(
+                    priciest["banner"],
+                    priciest["store_name"],
+                    priciest["city"],
+                    priciest["city_en"],
+                ),
             ),
             (
                 "Price gap",
@@ -270,7 +278,7 @@ def _by_banner(pp: D.ProductPrices, local: pd.DataFrame, typical: float) -> None
         reference=typical,
         tooltip=[
             alt.Tooltip("banner:N", title="Banner"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
             alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
             alt.Tooltip("median:Q", title="Typical (₪)", format=",.2f"),
             alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
@@ -310,7 +318,8 @@ def _by_town(pp: D.ProductPrices) -> None:
     ui.section(
         "Price by town",
         f"Each town or council shaded by its typical price against the national "
-        f"typical ({ui.ils(pp.typical)}). Hover for the cheapest store there.",
+        f"typical ({ui.ils(pp.typical)}). Hover an area for its cheapest store, or a dot for one "
+        "store's price, how it compares with the median, and when it was set.",
     )
     ui.ramp_legend(
         "Typical price in the area",
@@ -332,8 +341,16 @@ def _by_town(pp: D.ProductPrices) -> None:
             ],
             title="{area}",
         )
+        st_ = pp.stores
+        dot_fill = [ui.diverging_rgb((p / pp.typical - 1) * 100, limit) for p in st_["price"]]
+        dot_tips = [
+            ui.store_tip(r, price=r["price"], median=pp.typical, date=r["last_changed"])
+            for r in st_.to_dict("records")
+        ]
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip), tooltip=tip, height=600, key=f"pc_map_{pp.barcode}"
+            ui.choropleth(towns, tooltip=tip) + ui.store_dots(st_, fill=dot_fill, tips=dot_tips, outline=(235, 235, 235, 170)),
+            height=600,
+            key=f"pc_map_{pp.barcode}",
         )
     with right:
         st.dataframe(
@@ -375,11 +392,13 @@ def _every_store(local: pd.DataFrame) -> None:
             + " "
             + df["city"].fillna("")
             + " "
+            + df["city_en"].fillna("")
+            + " "
             + df["address"].fillna("")
         )
         df = df[hay.str.contains(q, case=False, regex=False)]
     st.dataframe(
-        df[["price", "banner", "store_name", "address", "city", "last_changed"]],
+        df[["price", "banner", "store_name", "address", "city_en", "city", "last_changed"]],
         hide_index=True,
         height=520,
         column_config=_money_cols(
@@ -388,7 +407,8 @@ def _every_store(local: pd.DataFrame) -> None:
                 "banner": "Banner",
                 "store_name": "Store",
                 "address": "Address",
-                "city": "Town",
+                "city_en": "Town",
+                "city": "Town (Hebrew)",
             }
         )
         | {"last_changed": st.column_config.DateColumn("Price set", format="D MMM YYYY")},

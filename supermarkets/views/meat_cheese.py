@@ -91,8 +91,8 @@ def render() -> None:
             alt.Tooltip("banner:N", title="Banner"),
             alt.Tooltip("brand:N", title="Group"),
             alt.Tooltip("index:Q", title="Index", format=".1f"),
-            alt.Tooltip("products:Q", title="Products compared"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("products:Q", title="Products compared", format=","),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
         ],
     )
 
@@ -110,7 +110,7 @@ def render() -> None:
             "cheapest_kg": st.column_config.NumberColumn("Lowest ₪/kg", format="₪%.2f"),
             "cheapest_banner": "Cheapest banner",
             "cheapest_store": "Cheapest store",
-            "stores": st.column_config.NumberColumn("Stores", format="%d"),
+            "stores": st.column_config.NumberColumn("Stores", format="localized"),
         },
     )
     st.caption(

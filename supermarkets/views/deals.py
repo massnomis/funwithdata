@@ -44,12 +44,15 @@ def _bargains(min_off: float) -> pd.DataFrame:
     parts = []
     sd = C.store_deals()
     if not sd.empty:
-        sd = sd.assign(unit="", kind="product")
+        # Only prices other stores back up (see catalog.store_deals): a lone price far under
+        # everyone else's is more often a typo or a clearance than a real bargain.
+        sd = sd[sd["confirmed"]].assign(unit="", kind="product")
         parts.append(
             sd[
                 [
                     "barcode",
                     "name",
+                    "name_en",
                     "category",
                     "price",
                     "typical",
@@ -58,7 +61,13 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "banner",
                     "brand",
                     "store_name",
+                    "store_en",
                     "city",
+                    "city_en",
+                    "address",
+                    "feed_at",
+                    "products",
+                    "agree",
                     "area_id",
                     "unit",
                     "kind",
@@ -68,19 +77,30 @@ def _bargains(min_off: float) -> pd.DataFrame:
         )
     pdeals = P.deals(min_off=min_off)
     if not pdeals.empty:
+        # Same rule as for packaged goods: backed by another store, not a typo-deep cut, and
+        # priced by the store within the last year.
+        pdeals = pdeals.assign(agree=C._agreeing_stores(pdeals))
+        pdeals = pdeals[
+            (pdeals["agree"] >= C.MIN_AGREE)
+            & (pdeals["off"] <= C.CONFIRMED_MAX_OFF)
+            & (pdeals["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=C.MAX_PRICE_AGE_DAYS))
+        ]
+    if not pdeals.empty:
         pdeals = pdeals.assign(
             barcode=pdeals["barcode"],
             category=pdeals["kind"],
             save=pdeals["typical"] - pdeals["price"],
             unit=np.where(pdeals["basis"] == "kg", "/kg", "/unit"),
             kind="produce",
-            name=pdeals["item"] + " · " + pdeals["name"],
+            name_en=pdeals["item"],
+            name=pdeals["name"],
         )
         parts.append(
             pdeals[
                 [
                     "barcode",
                     "name",
+                    "name_en",
                     "category",
                     "price",
                     "typical",
@@ -89,7 +109,13 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "banner",
                     "brand",
                     "store_name",
+                    "store_en",
                     "city",
+                    "city_en",
+                    "address",
+                    "feed_at",
+                    "products",
+                    "agree",
                     "area_id",
                     "unit",
                     "kind",
@@ -104,18 +130,47 @@ def _bargains(min_off: float) -> pd.DataFrame:
     return df.sort_values("off", ascending=False, ignore_index=True)
 
 
+def _name_html(r) -> ui.Markup:
+    """English first: 'Snack · CLIF חטיף…' (the chains name products in Hebrew only, so the
+    English is the word the product was found under) or 'Apples · תפוחים' for produce.
+    Hebrew is isolated so it cannot reorder the numbers around it."""
+    return ui.bilingual(r.get("name_en", ""), r["name"])
+
+
+def _where(r) -> ui.Markup:
+    return ui.place(r["banner"], r["store_name"], r["city"], r.get("city_en", ""))
+
+
 def _card(r) -> ui.Markup:
     emo = CATEGORY_EMOJI.get(r["category"], "🛒")
-    he = "he" if r["kind"] == "product" else ""
     return ui.markup(
         f"<div class='card'><div class='top'><span class='emo'>{ui.esc(emo)}</span>"
         f"<span class='badge low'>−{r['off']:.0f}%</span></div>"
-        f"<div class='name {he}'>{ui.esc(r['name'])}</div>"
+        f"<div class='name'>{_name_html(r)}</div>"
         f"<div class='price'>{ui.ils(r['price'])}<small>{ui.esc(r['unit'])}</small></div>"
         f"<div class='was'>usually <s>{ui.ils(r['typical'])}</s> · save {ui.ils(r['save'])}</div>"
-        f"<div class='where'><b>{ui.esc(r['banner'])}</b>, {ui.rtl(r['store_name'])}"
-        + (f", {ui.rtl(r['city'])}" if isinstance(r["city"], str) and r["city"] else "")
-        + "</div></div>"
+        f"<div class='where'>{_where(r)}</div></div>"
+    )
+
+
+def _featured(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per product (per fruit or vegetable) for the hero and the cards: the deepest
+    confirmed discount first, but a product with an English name or brand edges ahead of a
+    Hebrew-only one (a few points). Products backed by only two stores come after the rest
+    at the same depth, and never lead."""
+    if df.empty:
+        return df
+    key = df["name"].where(df["kind"] != "produce", df["name_en"])
+    one = df.assign(_key=key).drop_duplicates("_key")
+    english = one["name"].map(ui.has_english) | (one["kind"] == "produce")
+    bonus = english.astype(float) * 6.0
+    one = one.assign(_rank=one["off"] + bonus)
+    strong = one["agree"] >= C.HERO_MIN_AGREE
+    return pd.concat(
+        [
+            one[strong].sort_values("_rank", ascending=False),
+            one[~strong].sort_values("_rank", ascending=False),
+        ]
     )
 
 
@@ -171,7 +226,13 @@ def render() -> None:
         else []
     )
     f1, f2 = st.columns(2)
-    where = f1.multiselect("Towns", towns, key="dl_towns", placeholder="Anywhere in Israel")
+    where = f1.multiselect(
+        "Towns",
+        towns,
+        key="dl_towns",
+        placeholder="Anywhere in Israel",
+        format_func=ui.town_text,
+    )
     chains = f2.multiselect("Chains", brands, key="dl_chains", placeholder="Any chain")
     if where and not store.empty:
         store = store[store["city"].isin(where)]
@@ -187,17 +248,15 @@ def render() -> None:
         st.info("No deals match these filters. Try a lower discount or more aisles.")
         return
 
-    best_per_product = store.drop_duplicates("name") if not store.empty else store
+    best_per_product = _featured(store)
     if not best_per_product.empty:
         top = best_per_product.iloc[0]
         ui.hero(
             f"−{top['off']:.0f}%",
-            top["name"],
+            _name_html(top),
             ui.markup(
-                f"<b>{ui.ils(top['price'])}{ui.esc(top['unit'])}</b> at {ui.esc(top['banner'])}, "
-                f"{ui.rtl(top['store_name'])}"
-                + (f", {ui.rtl(top['city'])}" if top["city"] else "")
-                + f" · usually {ui.ils(top['typical'])}"
+                f"<b>{ui.ils(top['price'])}{ui.esc(top['unit'])}</b> at {_where(top)}"
+                f" · usually {ui.ils(top['typical'])} · confirmed at {int(top['agree'])} stores"
             ),
         )
     ui.stat_tiles(
@@ -228,7 +287,10 @@ def render() -> None:
         ui.markup(
             "<div class='note'>Prices are as the chains publish them. A price far under typical is sometimes "
             "a clearance, a pack-size mix-up or a typo in the file, so <b>check on the shelf</b>. Store prices "
-            "come from each chain's file; they don't include club or coupon deals.</div>"
+            "come from each chain's file; they don't include club or coupon deals. Only prices that at least "
+            f"{C.MIN_AGREE} stores agree on (within {C.AGREE_BAND:.0%}), set within the last year, "
+            f"no more than {C.CONFIRMED_MAX_OFF:.0f}% under typical, and from chains still publishing, "
+            "are counted as store bargains.</div>"
         )
     )
 
@@ -244,7 +306,11 @@ def render() -> None:
         if store.empty:
             st.caption("No store prices this far under typical for these filters.")
         else:
-            ui.section("Biggest bargains", "One card per product: its single cheapest store.")
+            ui.section(
+                "Biggest bargains",
+                "One card per product: its deepest confirmed discount. Products with an English "
+                "name or brand are favoured slightly.",
+            )
             ui.cards([_card(r) for _, r in best_per_product.head(16).iterrows()])
             ui.section(
                 "Every store bargain", f"{len(store):,} store prices, deepest discount first."
@@ -268,7 +334,15 @@ def render() -> None:
                     + tbl["city"].fillna("")
                 )
                 tbl = tbl[hay.str.contains(q, case=False, regex=False)]
-            tbl = tbl.assign(aisle=tbl["category"].map(category_name))
+            tbl = tbl.assign(
+                name=[ui.plain_bilingual(e, n) for e, n in zip(tbl["name_en"], tbl["name"], strict=False)],
+                aisle=tbl["category"].map(category_name),
+                store=[
+                    ui.plain_place(r.banner, r.store_name, r.city, r.city_en)
+                    for r in tbl.itertuples()
+                ],
+                town=tbl["city"].map(ui.town_text),
+            )
             st.dataframe(
                 tbl[
                     [
@@ -279,9 +353,9 @@ def render() -> None:
                         "unit",
                         "typical",
                         "save",
-                        "banner",
-                        "store_name",
-                        "city",
+                        "agree",
+                        "store",
+                        "town",
                         "updated",
                     ]
                 ],
@@ -297,9 +371,13 @@ def render() -> None:
                     "unit": "Per",
                     "typical": st.column_config.NumberColumn("Usually", format="₪%.2f"),
                     "save": st.column_config.NumberColumn("Save", format="₪%.2f"),
-                    "banner": "Banner",
-                    "store_name": "Store",
-                    "city": "Town",
+                    "agree": st.column_config.NumberColumn(
+                        "Stores agree",
+                        format="localized",
+                        help="Stores selling it within 10% of this price.",
+                    ),
+                    "store": "Store",
+                    "town": "Town",
                     "updated": st.column_config.DatetimeColumn("Price set", format="D MMM"),
                 },
             )
@@ -313,7 +391,13 @@ def render() -> None:
                 "one works out to under the deal; 'Off' compares it with that chain's shelf price. Club and "
                 "coupon deals need a membership or coupon.",
             )
-            p = promos.assign(aisle=promos["category"].map(category_name))
+            p = promos.assign(
+                aisle=promos["category"].map(category_name),
+                name=[
+                    ui.plain_bilingual(e, n)
+                    for e, n in zip(promos["name_en"], promos["name"], strict=False)
+                ],
+            )
             st.dataframe(
                 p[
                     [
@@ -342,11 +426,11 @@ def render() -> None:
                     "banner": "Chain",
                     "deal": st.column_config.TextColumn("Deal", width="medium"),
                     "kind": "Type",
-                    "buy": st.column_config.NumberColumn("Buy", format="%d"),
+                    "buy": st.column_config.NumberColumn("Buy", format="localized"),
                     "pay": st.column_config.NumberColumn("Pay", format="₪%.2f"),
                     "per_unit": st.column_config.NumberColumn("Per item", format="₪%.2f"),
                     "shelf": st.column_config.NumberColumn("Shelf", format="₪%.2f"),
-                    "branches": st.column_config.NumberColumn("Branches", format="%d"),
+                    "branches": st.column_config.NumberColumn("Branches", format="localized"),
                     "ends": st.column_config.DatetimeColumn("Ends", format="D MMM"),
                 },
             )
@@ -359,7 +443,13 @@ def render() -> None:
                 "Banners whose typical price for a product, "
                 "over all their stores, is well under the product's typical price nationally.",
             )
-            cc = chains_cheap.assign(aisle=chains_cheap["category"].map(category_name))
+            cc = chains_cheap.assign(
+                aisle=chains_cheap["category"].map(category_name),
+                name=[
+                    ui.plain_bilingual(e, n)
+                    for e, n in zip(chains_cheap["name_en"], chains_cheap["name"], strict=False)
+                ],
+            )
             st.dataframe(
                 cc[["off", "name", "aisle", "banner", "median", "typical", "min", "stores"]],
                 hide_index=True,
@@ -374,7 +464,7 @@ def render() -> None:
                     "median": st.column_config.NumberColumn("Its typical", format="₪%.2f"),
                     "typical": st.column_config.NumberColumn("National typical", format="₪%.2f"),
                     "min": st.column_config.NumberColumn("Its cheapest store", format="₪%.2f"),
-                    "stores": st.column_config.NumberColumn("Stores", format="%d"),
+                    "stores": st.column_config.NumberColumn("Stores", format="localized"),
                 },
             )
             leaders = (
@@ -397,7 +487,7 @@ def render() -> None:
                 axis_fmt="d",
                 tooltip=[
                     alt.Tooltip("banner:N", title="Banner"),
-                    alt.Tooltip("products:Q", title="Products"),
+                    alt.Tooltip("products:Q", title="Products", format=","),
                 ],
             )
     with tabs[3]:
@@ -423,8 +513,8 @@ def render() -> None:
                 axis_fmt="d",
                 tooltip=[
                     alt.Tooltip("aisle:N", title="Aisle"),
-                    alt.Tooltip("deals:Q", title="Store bargains"),
-                    alt.Tooltip("products:Q", title="Products"),
+                    alt.Tooltip("deals:Q", title="Store bargains", format=","),
+                    alt.Tooltip("products:Q", title="Products", format=","),
                     alt.Tooltip("best:Q", title="Deepest (%)", format=".0f"),
                 ],
             )

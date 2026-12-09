@@ -15,15 +15,17 @@ ALL = "All towns"
 
 def _store_detail(store: pd.Series) -> None:
     last = D.ago(store["last_seen"]) if pd.notna(store["last_seen"]) else "unknown"
+    en = store.get("store_en") or store["banner"]
     addr = ", ".join(x for x in (store["address"], store["city"]) if x)
     ui.product_card(
-        store["store_name"],
+        en,
         ui.markup(
-            f"{ui.esc(store['banner'])} · store #{ui.esc(store['store_number'])}"
-            + (f" · {ui.rtl(addr)}" if addr else "")
+            f"{ui.bdi(store['store_name'])} · {ui.esc(store['banner'])} · store #{ui.esc(store['store_number'])}"
+            + (f" · {ui.bdi(addr)}" if addr else "")
             + f" · last file {ui.esc(last)}"
         ),
         "🏪",
+        rtl_name=False,
     )
     st.markdown("**Search this store's shelf**")
     q = st.text_input(
@@ -100,31 +102,34 @@ def _store_detail(store: pd.Series) -> None:
 def render() -> None:
     ui.page_intro(
         "Stores",
-        "Every store that publishes its prices. Filter by town or chain, see where they "
-        "are, and search any store's shelf.",
+        "Every store that publishes its prices (feeds with no new file for a week are left out). "
+        "Filter by town or chain, hover a dot for the store's details, and search any store's shelf.",
     )
     try:
         stores = D.stores_df()
     except OSMError as err:
         ui.report_error(err, "the store list")
         st.stop()
-    stores = stores[stores["is_real"] == True]  # noqa: E712
+    stores = stores[stores["is_live"]]  # feeds that stopped publishing are left out
 
     towns = stores.loc[stores["city"] != "", "city"].value_counts()
+    en_of = stores.drop_duplicates("city").set_index("city")["city_en"]
     brands = stores["brand"].value_counts()
     c1, c2, c3 = st.columns([2, 3, 2])
     town = c1.selectbox(
         "Town",
         [ALL] + towns.index.tolist(),
         key="sf_town",
-        format_func=lambda t: t if t == ALL else f"{t} · {towns[t]}",
+        format_func=lambda t: t
+        if t == ALL
+        else f"{ui.plain_bilingual(en_of.get(t, ''), t)} · {towns[t]:,}",
     )
     picked = c2.multiselect(
         "Chains",
         brands.index.tolist(),
         key="sf_brands",
         placeholder="All chains",
-        format_func=lambda b: f"{b} · {brands[b]}",
+        format_func=lambda b: f"{b} · {brands[b]:,}",
     )
     text = c3.text_input(
         "Name or street",
@@ -145,6 +150,8 @@ def render() -> None:
             + df["address"].fillna("")
             + " "
             + df["banner"].fillna("")
+            + " "
+            + df["city_en"].fillna("")
         )
         df = df[hay.str.contains(text, case=False, regex=False)]
 
@@ -167,12 +174,15 @@ def render() -> None:
         vmax = float(towns_df["stores"].max()) if not towns_df.empty else 1.0
         towns_df["_fill"] = towns_df["stores"].map(lambda v: ui.seq_rgb(v, vmax))
         tip = ui.tooltip_html(
-            [("Stores", "{stores}"), ("Chains", "{brand_list}"), ("Includes", "{places}")],
+            [
+                ("Stores", "{stores}"),
+                ("Chains", "{brand_list}"),
+                ("Includes", "{places}"),
+            ],
             title="{area}",
         )
         ui.map_deck(
-            ui.choropleth(towns_df, tooltip=tip),
-            tooltip=tip,
+            ui.choropleth(towns_df, tooltip=tip) + ui.store_dots(df),
             height=520,
             key=f"sf_map_{town}_{'-'.join(picked)}",
             **view,
@@ -195,7 +205,7 @@ def render() -> None:
             axis_fmt="d",
             tooltip=[
                 alt.Tooltip("banner:N", title="Banner"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
             ],
         )
 
@@ -205,6 +215,7 @@ def render() -> None:
             "banner",
             "store_name",
             "address",
+            "city_en",
             "city",
             "postal",
             "store_number",
@@ -223,7 +234,8 @@ def render() -> None:
             "banner": "Banner",
             "store_name": "Store",
             "address": "Address",
-            "city": "Town",
+            "city_en": "Town",
+            "city": "Town (Hebrew)",
             "postal": st.column_config.NumberColumn("Postcode", format="%d"),
             "store_number": st.column_config.NumberColumn("No.", format="%d"),
             "last_seen": st.column_config.DatetimeColumn("Last file", format="D MMM, HH:mm"),

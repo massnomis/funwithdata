@@ -96,6 +96,81 @@ def rtl(text: object) -> Markup:
     return markup(f"<span dir='rtl' class='rtl'>{esc(text)}</span>")
 
 
+def bdi(text: object) -> Markup:
+    """Hebrew (or any right-to-left text) isolated, so it cannot reorder the numbers
+    and English words around it."""
+    return markup(f"<bdi dir='rtl' class='he'>{esc(text)}</bdi>")
+
+
+def bilingual(en: object, he: object) -> Markup:
+    """'Oranges · תפוזים': English first, the Hebrew isolated. Either may be empty."""
+    en, he = str(en or "").strip(), str(he or "").strip()
+    if en and he and en != he:
+        return markup(f"{esc(en)} · {bdi(he)}")
+    return markup(esc(en) if en else (bdi(he) if he else ""))
+
+
+def town(city: object, city_en: object = "") -> Markup:
+    """A town as 'Dimona · דימונה' when the app has its English name."""
+    return bilingual(city_en, city)
+
+
+def _txt(v: object) -> str:
+    return v.strip() if isinstance(v, str) else ""
+
+
+def place(banner: object, store_name: object, city: object, city_en: object = "") -> Markup:
+    """Where a store is: '<b>Super-Pharm</b> · Dimona · סופר-פארם דימונה'. The town is
+    never said twice: when the Hebrew store name already holds it, the town is not added."""
+    name, c, en = _txt(store_name), _txt(city), _txt(city_en)
+    parts = [f"<b>{esc(banner)}</b>"]
+    if en:
+        parts.append(esc(en))
+    if name and name != c:
+        parts.append(str(bdi(name)))
+    if c and not en and c not in name:
+        parts.append(str(bdi(c)))
+    return markup(" · ".join(parts))
+
+
+def iso(text: object) -> str:
+    """Plain-text isolation for Hebrew inside English text (widgets that cannot show HTML)."""
+    t = str(text or "").strip()
+    return f"\u2068{t}\u2069" if t else ""
+
+
+def plain_bilingual(en: object, he: object) -> str:
+    """'Dimona · דימונה' as plain text, the Hebrew isolated."""
+    en, he = str(en or "").strip(), str(he or "").strip()
+    if en and he and en != he:
+        return f"{en} · {iso(he)}"
+    return en or iso(he)
+
+
+def town_text(city: object) -> str:
+    """Plain-text town for tables and pickers: 'Dimona · דימונה', or just the Hebrew."""
+    import data as D  # local: ui stays importable without the data layer
+
+    return plain_bilingual(D.town_en(city), city) if isinstance(city, str) and city else ""
+
+
+def plain_place(banner: object, store_name: object, city: object, city_en: object = "") -> str:
+    """Plain-text version of place(): 'Super-Pharm Dimona', or the isolated Hebrew name."""
+    en = _txt(city_en)
+    if en:
+        return f"{banner} {en}"
+    name, c = _txt(store_name), _txt(city)
+    text = f"{banner}, {iso(name)}" if name else str(banner)
+    return text + (f", {iso(c)}" if c and c not in name else "")
+
+
+_LATIN = re.compile(r"[A-Za-z]{2,}")
+
+
+def has_english(text: object) -> bool:
+    return bool(_LATIN.search(str(text or "")))
+
+
 # ===========================================================================
 #  Page chrome
 # ===========================================================================
@@ -127,6 +202,11 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 div[data-testid="stMetric"] {{ background: {SURFACE}; }}
 div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 .rtl {{ direction: rtl; unicode-bidi: isolate; }}
+bdi.he {{ unicode-bidi: isolate; }}
+/* Map tooltips: with this Streamlit/deck.gl the tooltip is shifted up by the map's own height
+   (it lands above the map, often off screen). Anchoring it at the map's bottom edge puts it
+   back beside the pointer. */
+.deck-tooltip {{ top: 100% !important; left: 0 !important; margin: 14px 0 0 14px; max-width: 360px; }}
 
 /* Product header */
 .pcard {{ display: flex; gap: 1rem; align-items: center; background: {SURFACE}; border: 1px solid {GRID};
@@ -185,6 +265,14 @@ div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
     min-width: calc(50% - .3rem) !important; }}
   [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
   div[data-testid="stMetricValue"] {{ font-size: 1.3rem; }}
+  /* On phones the 11-page top nav folds into a bare ">>" icon: make it a labelled Menu button. */
+  button[data-testid="stExpandSidebarButton"] {{
+    width: auto !important; height: auto !important; padding: .3rem .85rem !important;
+    border: 1px solid {AXIS} !important; border-radius: 999px !important;
+    background: {SURFACE} !important; opacity: 1 !important; }}
+  button[data-testid="stExpandSidebarButton"] > span {{ display: none !important; }}
+  button[data-testid="stExpandSidebarButton"]::after {{
+    content: "\\2630  Menu"; color: {INK}; font-size: .92rem; font-weight: 600; white-space: nowrap; }}
 }}
 </style>
 """
@@ -210,14 +298,15 @@ def section(title: str, subtitle: str | Markup | None = None) -> None:
     render_html(markup(out))
 
 
-def hero(number: str, label: str, sub_html: Markup | None = None) -> None:
-    """Big number over a label. The label is escaped here; pass `sub_html` as ui.markup(...)."""
+def hero(number: str, label: str | Markup, sub_html: Markup | None = None) -> None:
+    """Big number over a label. A plain label is escaped here; pass `sub_html` (and a
+    label with Hebrew in it) as ui.markup(...)."""
     if sub_html is not None and not isinstance(sub_html, Markup):
         raise TypeError("hero sub_html needs ui.markup(...)")
     render_html(
         markup(
             f"<div class='hero'><span class='hero-number'>{esc(number)}</span>"
-            f"<span class='hero-label'>{esc(label)}</span></div>"
+            f"<span class='hero-label'>{label if isinstance(label, Markup) else esc(label)}</span></div>"
             + (f"<div class='hero-sub'>{sub_html}</div>" if sub_html else "")
         )
     )
@@ -266,13 +355,13 @@ def chip(label: str, color: str) -> Markup:
     )
 
 
-def product_card(name: str, meta_html: Markup, emoji: str = "🛒") -> None:
+def product_card(name: str, meta_html: Markup, emoji: str = "🛒", rtl_name: bool = True) -> None:
     if not isinstance(meta_html, Markup):
         raise TypeError("product_card meta needs ui.markup(...)")
     render_html(
         markup(
             f"<div class='pcard'><div class='emoji'>{esc(emoji)}</div><div>"
-            f"<div class='pname' dir='rtl' style='text-align:left'>{esc(name)}</div>"
+            f"<div class='pname' {'dir=rtl ' if rtl_name else ''}style='text-align:left'>{esc(name)}</div>"
             f"<div class='pmeta'>{meta_html}</div></div></div>"
         )
     )
@@ -388,26 +477,66 @@ def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
 # ===========================================================================
 
 
+_TIP_STYLE = {
+    "backgroundColor": SURFACE,
+    "color": INK,
+    "border": f"1px solid {GRID}",
+    "borderRadius": "8px",
+    "padding": "8px 10px",
+}
+# deck.gl shows a field's value as text (it escapes any HTML in it), so a tooltip is a fixed
+# template with slots: a title (_t), a sub-line (_s) and up to TIP_ROWS label/value rows
+# (_k0/_v0 ...). Every layer of every map fills the same slots, so a map can mix area shapes
+# and store dots. Hebrew in a value is wrapped in Unicode isolates (ui.iso), not <bdi>.
+TIP_ROWS = 10
+_TIP_BODY = "".join(
+    f"<div style='display:{{_d{i}}}'><span style='color:{INK_2}'>{{_k{i}}}</span>&nbsp; {{_v{i}}}</div>"
+    for i in range(TIP_ROWS)
+)
+MAP_TIP = {
+    "html": (
+        f"<div style=\"font-family:{FONT};font-size:13px;line-height:1.5;max-width:340px\">"
+        "<div style='font-weight:650;font-size:14px'>{_t}</div>"
+        f"<div style='color:{INK_2};display:{{_sd}};margin-bottom:2px'>{{_s}}</div>" + _TIP_BODY + "</div>"
+    ),
+    "style": _TIP_STYLE,
+}
+
+
+def tip_fields(
+    title: str, rows: list[tuple[str, str]], sub: str = "", prefix: str = "_"
+) -> dict[str, str]:
+    """Plain-text values for the MAP_TIP slots. Empty rows are hidden."""
+    rows = [(k, v) for k, v in rows if v not in (None, "")][:TIP_ROWS]
+    out = {"_t": title, "_s": sub, "_sd": "block" if sub else "none"}
+    for i in range(TIP_ROWS):
+        k, v = rows[i] if i < len(rows) else ("", "")
+        out[f"_k{i}"], out[f"_v{i}"], out[f"_d{i}"] = k, v, "block" if v else "none"
+    return out
+
+
 def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
-    body = "".join(
-        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>"
-        for label, value in rows
-    )
-    head = (
-        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>"
-        if title
-        else ""
-    )
-    return {
-        "html": f"<div style='font-family:{FONT};font-size:13px;line-height:1.5;max-width:320px'>{head}{body}</div>",
-        "style": {
-            "backgroundColor": SURFACE,
-            "color": INK,
-            "border": f"1px solid {GRID}",
-            "borderRadius": "8px",
-            "padding": "8px 10px",
-        },
-    }
+    """An area tooltip *template* for choropleth(): `{column}` placeholders are filled from
+    each area's row when the layer is built. The title "{area}" also gets the area's
+    Hebrew name underneath. Values are plain text (a row's value may be "{a} · {b}")."""
+    return {"rows": rows, "title": title or "", "sub": "{area_he}" if title == "{area}" else ""}
+
+
+_HEBREW_FIELDS = {"area_he", "places", "cheapest_city", "cheapest_store"}
+
+
+def _fill(template: str, row: dict) -> str:
+    return re.sub(r"{(\w+)}", lambda m: str(row.get(m.group(1), "")), template)
+
+
+def _clean(v: object) -> str:
+    if v is None or (isinstance(v, float) and not math.isfinite(v)):
+        return ""
+    if isinstance(v, float) and v == int(v):
+        return f"{int(v):,}"
+    if isinstance(v, (int, np.integer)):
+        return f"{int(v):,}"
+    return str(v)
 
 
 def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) -> list[pdk.Layer]:
@@ -419,16 +548,24 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     parts = D.area_parts()
     if parts.empty:
         return []
-    fields = set(re.findall(r"{(\w+)}", tooltip.get("html", "")))
+    rows_t, title_t, sub_t = tooltip["rows"], tooltip["title"], tooltip["sub"]
+    texts = [title_t, sub_t] + [v for _, v in rows_t]
+    fields = {f for t in texts for f in re.findall(r"{(\w+)}", t)}
     keep = ["area_id", "_fill"] + [c for c in values.columns if c in fields]
     shaded = parts.merge(values[keep].drop_duplicates("area_id"), on="area_id")
-    # pydeck inserts tooltip values as HTML, so escape them: a name cannot inject markup.
-    for c in fields & set(shaded.columns):
-        shaded[c] = shaded[c].map(
-            lambda v: "" if v is None or (isinstance(v, float) and not math.isfinite(v)) else esc(v)
+    tips = []
+    for r in shaded.drop(columns=["polygon"]).to_dict("records"):
+        vals = {c: (iso(_clean(r.get(c))) if c in _HEBREW_FIELDS else _clean(r.get(c))) for c in fields}
+        tips.append(
+            tip_fields(
+                _fill(title_t, vals),
+                [(k, _fill(v, vals)) for k, v in rows_t],
+                _fill(sub_t, vals),
+            )
         )
+    shaded = pd.concat([shaded.reset_index(drop=True), pd.DataFrame(tips)], axis=1)
     shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
-    shaded = shaded.drop(columns="_fill")
+    shaded = shaded[["polygon", "_c"] + list(tips[0])] if tips else shaded
     outline = pdk.Layer(
         "PolygonLayer",
         data=parts[["polygon"]],
@@ -455,10 +592,108 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     return [outline, layer]
 
 
+def store_tip(
+    r: dict,
+    *,
+    price: float | None = None,
+    unit: str = "",
+    median: float | None = None,
+    date: object = None,
+) -> dict[str, str]:
+    """Everything worth knowing about one store, as tooltip slots. `r` is a row of
+    D.stores_df() (or a price table joined to it); price/median/date are for price maps."""
+    import data as D  # local: ui stays importable without the data layer
+
+    def val(k: str) -> str:
+        v = r.get(k)
+        return "" if v is None or (isinstance(v, float) and not math.isfinite(v)) else str(v)
+
+    banner, brand = val("banner"), val("brand")
+    he_name, city, city_en = val("store_name"), val("city"), val("city_en")
+    rows: list[tuple[str, str]] = []
+    if price is not None and math.isfinite(price):
+        rows.append(("Price", f"{ils(price)}{unit}"))
+        if median is not None and math.isfinite(median) and median > 0:
+            rel = (price / median - 1) * 100
+            rows.append(("vs. median", f"{pct(rel, 1)} (median {ils(median)}{unit})"))
+        if date is not None and not pd.isna(date):
+            rows.append(("Price set", pd.Timestamp(date).strftime("%-d %b %Y")))
+    rows.append(("Chain", brand))
+    if banner and banner != brand:
+        rows.append(("Banner", banner))
+    rows.append(("Town", plain_bilingual(city_en, city)))
+    if val("address"):
+        rows.append(("Address", iso(val("address"))))
+    feed_at = r.get("feed_at")
+    if feed_at is not None and not pd.isna(feed_at):
+        late = " (stale feed)" if r.get("is_live", True) is False else ""
+        rows.append(("Price feed", f"newest file {D.ago(pd.Timestamp(feed_at))}{late}"))
+    prod = r.get("products")
+    if prod is not None and not pd.isna(prod) and float(prod) > 0:
+        rows.append(("On file", f"about {float(prod):,.0f} products"))
+    return tip_fields(val("store_en") or banner, rows, iso(he_name))
+
+
+def store_dots(
+    df: pd.DataFrame,
+    *,
+    fill=None,
+    tips: list[dict] | None = None,
+    radius: float = 150,
+    outline: tuple[int, int, int, int] = (14, 14, 14, 220),
+) -> list[pdk.Layer]:
+    """One pickable dot per store (positioned around its town centre; see
+    data._spread), each with a full tooltip. `df` needs dot_lat/dot_lon; `fill` is one
+    RGBA colour or a list per row; `tips` the tooltip HTML per row (default: store_tip)."""
+    ok = (df["dot_lat"].notna() & df["dot_lon"].notna()).to_numpy()
+    if not ok.any():
+        return []
+    d = df[ok]
+    if tips is None:
+        tips = [store_tip(r) for r in d.to_dict("records")]
+    else:
+        tips = [t for t, keep in zip(tips, ok, strict=False) if keep]
+    col = fill if fill is not None else [235, 235, 235, 200]
+    if isinstance(col, list) and col and isinstance(col[0], (list, tuple)):
+        cols = [list(c)[:3] + [235] for c, keep in zip(col, ok, strict=False) if keep]
+    else:
+        cols = [col] * len(d)
+    data = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "lat": d["dot_lat"].astype(float).to_numpy(),
+                    "lon": d["dot_lon"].astype(float).to_numpy(),
+                    "_c": cols,
+                }
+            ),
+            pd.DataFrame(tips),
+        ],
+        axis=1,
+    )
+    return [
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=data,
+            get_position="[lon, lat]",
+            get_fill_color="_c",
+            get_radius=radius,
+            radius_min_pixels=3,
+            radius_max_pixels=11,
+            stroked=True,
+            get_line_color=list(outline),
+            line_width_min_pixels=0.8,
+            pickable=True,
+            auto_highlight=True,
+            highlight_color=[255, 255, 255, 120],
+        )
+    ]
+
+
 def map_deck(
     layers: list[pdk.Layer],
     *,
-    tooltip: dict | None = None,
+    tooltip: dict | None = None,  # kept for old callers: every map uses MAP_TIP
     height: int = 600,
     lat: float = ISRAEL_VIEW["lat"],
     lon: float = ISRAEL_VIEW["lon"],
@@ -472,7 +707,7 @@ def map_deck(
             latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0
         ),
         layers=layers,
-        tooltip=tooltip or False,
+        tooltip=MAP_TIP,
     )
     kwargs = {"height": height}
     if key:
@@ -510,7 +745,7 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
 
 def _axis_y(**kw) -> alt.Axis:
     base = dict(
-        labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8, labelFontSize=12
+        labelColor=INK, labelLimit=320, ticks=False, domain=False, labelPadding=8, labelFontSize=12
     )
     base.update(kw)
     return alt.Axis(**base)

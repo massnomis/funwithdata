@@ -8,6 +8,7 @@ import nav
 import pandas as pd
 import streamlit as st
 import ui
+from config import LIVE_FEED_DAYS
 from osm_client import OSMError
 
 
@@ -25,6 +26,8 @@ def render() -> None:
         st.stop()
 
     names = brands["brand"].tolist()
+    by_brand = brands.set_index("brand")
+    cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=LIVE_FEED_DAYS)
     wanted = st.query_params.get("brand")
     default = names.index(wanted) if wanted in names else 0
     brand = st.selectbox(
@@ -32,7 +35,8 @@ def render() -> None:
         names,
         index=default,
         key="ch_brand",
-        format_func=lambda b: f"{b} · {int(brands.set_index('brand').loc[b, 'stores'])} stores",
+        format_func=lambda b: f"{b} · {int(by_brand.loc[b, 'stores']):,} stores"
+        + (" · no recent feed" if by_brand.loc[b, "last_update"] < cutoff else ""),
     )
     if brand != wanted:
         st.query_params["brand"] = brand
@@ -50,9 +54,20 @@ def render() -> None:
             f"<b>{int(row['banners'])}</b> banner{'s' if row['banners'] != 1 else ''} in <b>{int(row['cities'])}</b> "
             f"towns · <b>{row['per_store']:,.0f}</b> products listed per store on average · "
             f"newest file {D.ago(row['last_update'])}"
-            + (f" · in the feeds: {', '.join(ui.rtl(n) for n in he_names[:3])}" if he_names else "")
+            + (
+                f" · Hebrew name in the feeds: {', '.join(str(ui.bdi(n)) for n in he_names[:3])}"
+                if he_names
+                else ""
+            )
         ),
     )
+    if row["last_update"] < cutoff:
+        st.warning(
+            f"{brand} has not published a new file for {D.ago(row['last_update']).replace(' ago', '')}, "
+            f"so it is left out of the headline numbers, price comparisons and \"cheapest at\" "
+            f"(feeds older than {LIVE_FEED_DAYS} days).",
+            icon=":material/schedule:",
+        )
 
     # Staples index for this group's banners (if the warm data is there).
     staples = D.staples_prices(block=False)
@@ -72,8 +87,8 @@ def render() -> None:
                 tooltip=[
                     alt.Tooltip("banner:N", title="Banner"),
                     alt.Tooltip("index:Q", title="Index", format=".1f"),
-                    alt.Tooltip("items:Q", title="Staples carried"),
-                    alt.Tooltip("stores:Q", title="Stores"),
+                    alt.Tooltip("items:Q", title="Staples carried", format=","),
+                    alt.Tooltip("stores:Q", title="Stores", format=","),
                 ],
             )
             rank = pi.index.reset_index(drop=True)
@@ -125,10 +140,11 @@ def render() -> None:
     ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
     left, right = st.columns([3, 2], gap="large")
     with left:
-        tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")
+        tip = ui.tooltip_html(
+            [("Stores", "{stores}"), ("Includes", "{places}")], title="{area}"
+        )
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip),
-            tooltip=tip,
+            ui.choropleth(towns, tooltip=tip) + ui.store_dots(bstores),
             height=520,
             key=f"ch_map_{brand}",
             **ui.fit_view(towns),
@@ -143,7 +159,7 @@ def render() -> None:
             axis_fmt="d",
             tooltip=[
                 alt.Tooltip("area:N", title="Town / council"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
                 alt.Tooltip("places:N", title="Includes"),
             ],
         )
@@ -151,14 +167,15 @@ def render() -> None:
     with st.expander(f"All {len(bstores):,} stores", icon=":material/list:"):
         st.dataframe(
             bstores.sort_values(["city", "store_name"])[
-                ["banner", "store_name", "address", "city", "store_number", "last_seen"]
+                ["banner", "store_name", "address", "city_en", "city", "store_number", "last_seen"]
             ],
             hide_index=True,
             column_config={
                 "banner": "Banner",
                 "store_name": "Store",
                 "address": "Address",
-                "city": "Town",
+                "city_en": "Town",
+                "city": "Town (Hebrew)",
                 "store_number": st.column_config.NumberColumn("No.", format="%d"),
                 "last_seen": st.column_config.DatetimeColumn("Last file", format="D MMM, HH:mm"),
             },

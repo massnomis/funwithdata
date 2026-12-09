@@ -47,11 +47,11 @@ def _label(r) -> str:
 
 def render() -> None:
     ui.page_intro(
-        "Wholesale market",
+        "Wholesale",
         ui.markup(
             "What greengrocers and supermarkets pay for fruit and vegetables at Tzrifin, Israel's "
             "main wholesale market, surveyed every market morning by the Ministry of Agriculture "
-            f"(<a href='{W.SOURCE_SITE}' target='_blank'>מחירי תוצרת הארץ</a>), and how far the "
+            f"(<a href='{W.SOURCE_SITE}' target='_blank'><bdi dir='rtl'>מחירי תוצרת הארץ</bdi></a>), and how far the "
             "supermarket shelf sits above it."
         ),
     )
@@ -207,7 +207,7 @@ def _market_to_shelf(mk: pd.DataFrame) -> None:
                 "share": st.column_config.ProgressColumn(
                     "Wholesale share of shelf", format="%.0f%%", min_value=0, max_value=100
                 ),
-                "stores": st.column_config.NumberColumn("Stores", format="%d"),
+                "stores": st.column_config.NumberColumn("Stores", format="localized"),
                 "names": st.column_config.TextColumn("Wholesale varieties (Hebrew)", width="large"),
             },
         )
@@ -228,7 +228,7 @@ def _index() -> None:
     tip = [
         alt.Tooltip("date:T", title="Market day", format="%a %-d %b %Y"),
         alt.Tooltip("index:Q", title="Index", format=".1f"),
-        alt.Tooltip("products:Q", title="Items priced"),
+        alt.Tooltip("products:Q", title="Items priced", format=","),
     ]
     base = alt.Chart(d).encode(
         x=alt.X(

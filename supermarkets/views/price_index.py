@@ -84,8 +84,8 @@ def render() -> None:
             alt.Tooltip("banner:N", title="Banner"),
             alt.Tooltip("brand:N", title="Group"),
             alt.Tooltip("index:Q", title="Index", format=".1f"),
-            alt.Tooltip("items:Q", title="Staples carried"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("items:Q", title="Staples carried", format=","),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
         ],
     )
 
@@ -116,7 +116,7 @@ def render() -> None:
             alt.Tooltip("median:Q", title="Typical here (₪)", format=",.2f"),
             alt.Tooltip("typical:Q", title="National typical (₪)", format=",.2f"),
             alt.Tooltip("pct:Q", title="Difference (%)", format="+.1f"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
         ],
     )
 

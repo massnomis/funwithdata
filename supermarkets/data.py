@@ -15,6 +15,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -29,6 +30,7 @@ import numpy as np
 import pandas as pd
 from config import (
     AREAS_FILE,
+    BANNER_PREFIX,
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
@@ -267,7 +269,8 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
         meta.append(
             {
                 "area_id": p["area_id"],
-                "area": p["full_he"] or p["name_he"],
+                "area": p.get("name_en") or p["full_he"] or p["name_he"],
+                "area_he": p["full_he"] or p["name_he"],
                 "area_short": p["name_he"],
                 "regional": bool(p["regional"]),
                 "lat": p["lat"],
@@ -284,6 +287,22 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
 
 def area_meta() -> pd.DataFrame:
     return _area_data()[0]
+
+
+@functools.lru_cache(maxsize=1)
+def _town_en() -> dict[str, str]:
+    """Normalised Hebrew town name -> English name, for towns that are an area of
+    their own (a village inside a regional council has no English name here)."""
+    meta = area_meta()
+    if meta.empty:
+        return {}
+    ok = meta[~meta["regional"]]
+    return {norm_city(h): e for h, e in zip(ok["area_short"], ok["area"], strict=False)}
+
+
+def town_en(city: object) -> str:
+    """English name of a Hebrew town, or '' when the app has none."""
+    return _town_en().get(norm_city(city if isinstance(city, str) else ""), "")
 
 
 def area_parts() -> pd.DataFrame:
@@ -333,16 +352,19 @@ def _clean_name(text: str | None) -> str:
     return "" if text in PLACEHOLDER_NAMES else text
 
 
-def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str, str]:
-    """(brand, banner) display names."""
+def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str, str, str]:
+    """(brand, banner, legacy banner): display names. The legacy name is what the
+    background scans saved before banners were renamed, so old cache rows can be mapped."""
     brand = BRANDS.get(code) or _clean_name(parent_he) or f"Chain {code}"
     sub_en = SUB_CHAINS.get((code, sub))
     if sub_en:
-        return brand, sub_en if sub_en.lower() == brand.lower() else f"{brand} · {sub_en}"
+        legacy = sub_en if sub_en.lower() == brand.lower() else f"{brand} · {sub_en}"
+        prefix = BANNER_PREFIX.get(code, brand)
+        return brand, sub_en if prefix.lower() in sub_en.lower() else f"{prefix} · {sub_en}", legacy
     sub_he = _clean_name(sub_he)
     if sub_he and sub_he != _clean_name(parent_he) and sub_he.lower() != brand.lower():
-        return brand, f"{brand} · {sub_he}"
-    return brand, brand
+        return brand, f"{brand} · {sub_he}", f"{brand} · {sub_he}"
+    return brand, brand, brand
 
 
 def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -356,7 +378,9 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
         ch = entry.get("chain") or {}
         stats = entry.get("statistics") or {}
         code, sub = int(ch.get("chainCode") or 0), int(ch.get("subChainCode") or 0)
-        brand, banner = _banner_name(code, sub, ch.get("chainName", ""), ch.get("subChainName", ""))
+        brand, banner, legacy = _banner_name(
+            code, sub, ch.get("chainName", ""), ch.get("subChainName", "")
+        )
         chain_rows.append(
             {
                 "chain_id": ch.get("id"),
@@ -364,6 +388,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
                 "sub_code": sub,
                 "brand": brand,
                 "banner": banner,
+                "legacy": legacy,
                 "name_he": _clean_name(ch.get("chainName")),
                 "sub_he": _clean_name(ch.get("subChainName")),
                 "stores": int(stats.get("storeCount") or ch.get("storeCount") or 0),
@@ -403,9 +428,22 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     # a small or leftover one). The biggest keeps the name; others are marked.
     chains = chains.sort_values(["is_real", "stores"], ascending=False, ignore_index=True)
     rank = chains.groupby("banner").cumcount()
-    chains.loc[rank == 1, "banner"] = chains.loc[rank == 1, "banner"] + " (other feed)"
-    chains.loc[rank > 1, "banner"] = chains.loc[rank > 1].apply(
-        lambda r: f"{r['banner']} (feed {r['sub_code']})", axis=1
+    chains["legacy"] = np.where(
+        rank == 0,
+        chains["legacy"],
+        np.where(
+            rank == 1,
+            chains["legacy"] + " (other feed)",
+            chains["legacy"] + " (feed " + chains["sub_code"].astype(str) + ")",
+        ),
+    )
+    chains.loc[rank >= 1, "banner"] = chains.loc[rank >= 1, "banner"] + (
+        " (feed " + (rank[rank >= 1] + 1).astype(str) + ")"
+    )
+    ALIASES.clear()
+    ALIASES.update(dict(zip(chains["legacy"], chains["banner"], strict=False)))
+    ALIASES.update(
+        {"Shufersal · Be": "Shufersal Be", "Paz Yellow · Yellow (old feed)": "Paz Yellow (old feed)"}
     )
 
     stores = pd.DataFrame(store_rows)
@@ -414,17 +452,49 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     stores["last_seen"] = pd.to_datetime(stores["last_seen"], utc=True, errors="coerce")
     stores["city_key"] = stores["city"].map(norm_city)
+    stores["city_en"] = stores["city_key"].map(_town_en())
+    stores["city_en"] = stores["city_en"].fillna("")
+    stores = stores.merge(
+        chains[["chain_id", "is_live", "observed_at", "per_store"]].rename(
+            columns={"observed_at": "feed_at", "per_store": "products"}
+        ),
+        on="chain_id",
+        how="left",
+    )
+    stores["is_live"] = stores["is_live"].fillna(False).astype(bool)
+    stores["store_en"] = np.where(
+        stores["city_en"] != "", stores["banner"].fillna("") + ", " + stores["city_en"], ""
+    )
     coords = city_coords()
     stores["lat"] = stores["city_key"].map(lambda c: coords.get(c, (np.nan, np.nan))[0])
     stores["lon"] = stores["city_key"].map(lambda c: coords.get(c, (np.nan, np.nan))[1])
     stores["area_id"] = stores["city_key"].map(_area_data()[2])
+    stores["dot_lat"], stores["dot_lon"] = _spread(stores)
 
     _frames_cache.clear()
     _frames_cache[id(raw)] = (chains, stores)
     return chains, stores
 
 
+def _spread(stores: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Dot positions: the stores of one town fanned out around its centre (a
+    sunflower spiral), since the feeds give a town, not a street position."""
+    lat, lon = stores["lat"].copy(), stores["lon"].copy()
+    golden = math.pi * (3 - math.sqrt(5))
+    for _, idx in stores.groupby("city_key").indices.items():
+        n = len(idx)
+        if n < 2:
+            continue
+        for k, i in enumerate(idx):
+            r = 0.0011 * math.sqrt(k + 0.5)  # degrees: about 120 m per sqrt(store)
+            a = k * golden
+            lat.iat[i] = lat.iat[i] + r * math.sin(a)
+            lon.iat[i] = lon.iat[i] + r * math.cos(a) * 1.18
+    return lat, lon
+
+
 _frames_cache: dict[int, tuple[pd.DataFrame, pd.DataFrame]] = {}
+ALIASES: dict[str, str] = {}  # banner name used by older cache files -> current name
 
 
 def chains_df() -> pd.DataFrame:
@@ -435,12 +505,13 @@ def stores_df() -> pd.DataFrame:
     return _chains_and_stores()[1]
 
 
-def brands_df() -> pd.DataFrame:
-    """One row per retail group (chain code)."""
+def brands_df(live_only: bool = False) -> pd.DataFrame:
+    """One row per retail group (chain code). With live_only, feeds that have
+    stopped publishing (see LIVE_FEED_DAYS) are left out of every count."""
     ch = chains_df()
-    ch = ch[ch["is_real"]]
+    ch = ch[ch["is_live"] if live_only else ch["is_real"]]
     st = stores_df()
-    st = st[st["is_real"] == True]  # noqa: E712
+    st = st[st["is_live"] if live_only else (st["is_real"] == True)]  # noqa: E712
     cities = st[st["city_key"] != ""].groupby("brand")["city_key"].nunique()
     out = (
         ch.groupby("brand")
@@ -632,8 +703,14 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
             "area_id",
             "lat",
             "lon",
+            "dot_lat",
+            "dot_lon",
             "brand",
             "banner",
+            "city_en",
+            "store_en",
+            "feed_at",
+            "products",
         ]
     ]
     df = df.merge(st, on="store_id", how="left")
@@ -644,6 +721,8 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     df["store_name"] = df["store_name"].fillna(df["store_name_feed"])
     df["city"] = df["city"].fillna(df["city_feed"]).fillna("")
     df["city_key"] = df["city_key"].fillna(df["city"].map(norm_city))
+    df["city_en"] = df["city_en"].fillna(df["city"].map(town_en)).fillna("")
+    df["store_en"] = df["store_en"].fillna("")
     df["area_id"] = df["area_id"].fillna(df["city_key"].map(_area_data()[2]))
     df = df.drop(columns=["store_name_feed", "city_feed"]).sort_values("price", ignore_index=True)
 
@@ -1159,6 +1238,8 @@ def pipeline() -> tuple[dict, pd.DataFrame]:
     df["brand"] = df["chain_id"].map(ch["brand"]).fillna(df.get("chainName", ""))
     df["listings_now"] = df["chain_id"].map(ch["listings"]).fillna(0).astype(int)
     df["hours"] = pd.to_numeric(df["hours"], errors="coerce")
+    df["is_live"] = df["chain_id"].map(ch["is_live"]).fillna(False).astype(bool)
+    df["is_real"] = df["chain_id"].map(ch["is_real"]).fillna(False).astype(bool)
     df["status"] = np.select(
         [df["last_update"].isna(), df["hours"] <= 26, df["hours"] <= 72],
         ["No data", "Fresh", "Late"],

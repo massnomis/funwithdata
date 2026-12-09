@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import altair as alt
 import data as D
+import numpy as np
 import pandas as pd
 import streamlit as st
 import ui
-from config import AXIS, GRID, INK, INK_2, STATUS_CRITICAL, STATUS_GOOD, STATUS_WARNING
+from config import (
+    AXIS,
+    GRID,
+    INK,
+    INK_2,
+    LIVE_FEED_DAYS,
+    STATUS_CRITICAL,
+    STATUS_GOOD,
+    STATUS_WARNING,
+)
 from osm_client import OSMError
 
 STATUS_COLORS = {"Fresh": STATUS_GOOD, "Late": STATUS_WARNING, "Stale": STATUS_CRITICAL}
@@ -24,7 +34,7 @@ def _freshness_chart(df: pd.DataFrame) -> None:
             sort=d["banner"].tolist(),
             title=None,
             axis=alt.Axis(
-                labelColor=INK, labelLimit=260, ticks=False, domain=False, labelPadding=8
+                labelColor=INK, labelLimit=320, ticks=False, domain=False, labelPadding=8
             ),
         ),
         tooltip=[
@@ -32,7 +42,7 @@ def _freshness_chart(df: pd.DataFrame) -> None:
             alt.Tooltip("status:N", title="Status"),
             alt.Tooltip("hours:Q", title="Hours since newest file", format=".1f"),
             alt.Tooltip("_updated:N", title="Newest file (Israel time)"),
-            alt.Tooltip("stores:Q", title="Stores"),
+            alt.Tooltip("stores:Q", title="Stores", format=","),
         ],
     )
     bars = base.mark_bar(size=12, cornerRadiusEnd=4).encode(
@@ -85,10 +95,19 @@ def render() -> None:
     last = pd.to_datetime(raw.get("lastOverallUpdate"), utc=True, errors="coerce")
     ui.render_html(ui.chip(f"{icon} Pipeline {status}", color))
     n = feeds["status"].value_counts()
+    cut_h = LIVE_FEED_DAYS * 24
+    stale = feeds[feeds["hours"].isna() | (feeds["hours"] > cut_h)].sort_values(
+        "hours", ascending=False, na_position="first"
+    )
+    newest = feeds["last_update"].max()
     ui.hero(
         D.ago(last),
-        "since the newest file was processed",
+        "the pipeline last processed a file",
         ui.markup(
+            "That is the pipeline's own clock, not the age of the chains' prices: "
+            f"the newest file any chain published is <b>{ui.esc(D.ago(newest))}</b>, and "
+            f"<b>{len(stale)}</b> feeds have published nothing for over {LIVE_FEED_DAYS} days "
+            "(listed below).<br>"
             f"<b>{raw.get('totalChains', len(feeds))}</b> chain feeds · <b>{n.get('Fresh', 0)}</b> updated within "
             f"a day · <b>{n.get('Late', 0)}</b> late (1–3 days) · <b>{n.get('Stale', 0) + n.get('No data', 0)}</b> "
             f"stale or empty"
@@ -114,6 +133,31 @@ def render() -> None:
             ("Stores covered", f"{int(feeds['stores'].sum()):,}", "Stores across all feeds."),
         ]
     )
+
+    if not stale.empty:
+        ui.section(
+            f"Stale feeds: no new file for over {LIVE_FEED_DAYS} days",
+            "These feeds are left out of the headline counts, the price comparisons, \"cheapest at\" "
+            "and the deals; their old prices are not shown as current.",
+        )
+        st_tbl = stale.assign(
+            days=(stale["hours"] / 24).round(0),
+            kind=np.where(stale["is_real"], "Left out of the counts", "Empty or placeholder feed"),
+        )
+        st.dataframe(
+            st_tbl[["banner", "days", "last_update", "stores", "listings_now", "kind"]],
+            hide_index=True,
+            column_config={
+                "banner": "Feed",
+                "days": st.column_config.NumberColumn("Days since newest file", format="%d"),
+                "last_update": st.column_config.DatetimeColumn(
+                    "Newest file", format="D MMM YYYY"
+                ),
+                "stores": st.column_config.NumberColumn("Stores", format="localized"),
+                "listings_now": st.column_config.NumberColumn("Old prices", format="localized"),
+                "kind": "Status",
+            },
+        )
 
     ui.section(
         "Freshness by feed",
@@ -155,7 +199,7 @@ def render() -> None:
             tooltip=[
                 alt.Tooltip("site:N", title="Source"),
                 alt.Tooltip("start:T", title="Hour", format="%a %d %b, %H:%M"),
-                alt.Tooltip("files:Q", title="Files"),
+                alt.Tooltip("files:Q", title="Files", format=","),
             ],
         )
         st.caption(

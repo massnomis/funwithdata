@@ -10,7 +10,7 @@ import pandas as pd
 import produce as P
 import streamlit as st
 import ui
-from config import PROJECT_SITE, STAPLES
+from config import LIVE_FEED_DAYS, PROJECT_SITE, STAPLES
 from osm_client import OSMError
 
 from views import deals as deals_view
@@ -47,12 +47,13 @@ def _teasers() -> None:
         if bargains is not None and not bargains.empty:
             ui.section(
                 "Today's biggest bargains",
-                "Single stores selling a product at least 35% under its typical price.",
+                "Single stores selling a product at least 35% under its typical price, confirmed by "
+                "other stores' prices.",
             )
             ui.cards(
                 [
                     deals_view._card(r)
-                    for _, r in bargains.drop_duplicates("name").head(4).iterrows()
+                    for _, r in deals_view._featured(bargains).head(4).iterrows()
                 ]
             )
             st.page_link(
@@ -93,21 +94,23 @@ def _staple_tiles(pi: D.PriceIndex) -> None:
 
 def render() -> None:
     ui.page_intro(
-        "Israel's supermarkets, in the open",
+        "Supermarket Explorer",
         ui.markup(
-            "By law, every Israeli food chain publishes its prices, stores and promotions every day. "
+            "Israel's grocery prices, in the open. By law, every Israeli food chain publishes its prices, stores and promotions every day. "
             f"The <a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a> project collects "
             "those files; this app turns them into answers: what things cost, who is cheapest, and where."
         ),
     )
     try:
-        chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df()
+        chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df(live_only=True)
     except OSMError as err:
         ui.report_error(err, "the chain and store list")
         st.stop()
 
-    real = chains[chains["is_real"]]
-    real_stores = stores[stores["is_real"] == True]  # noqa: E712
+    # Headline numbers count only feeds still publishing (newest file within LIVE_FEED_DAYS).
+    real = chains[chains["is_live"]]
+    real_stores = stores[stores["is_live"]]
+    n_stale = int((chains["is_real"] & ~chains["is_live"]).sum())
     towns = real_stores.loc[real_stores["city_key"] != "", "city_key"].nunique()
     ui.hero(
         f"{len(real_stores):,}",
@@ -115,6 +118,12 @@ def render() -> None:
         ui.markup(
             f"<b>{len(brands)}</b> retail groups running <b>{len(real)}</b> store banners in <b>{towns}</b> towns "
             f"· <b>{ui.compact(real['listings'].sum())}</b> shelf prices on file right now"
+            + (
+                f"<br>Counts leave out {n_stale} feeds whose newest file is more than "
+                f"{LIVE_FEED_DAYS} days old (see Data pipeline)."
+                if n_stale
+                else ""
+            )
         ),
     )
 
@@ -142,12 +151,14 @@ def render() -> None:
             (
                 "Feeds updated in a day",
                 f"{health.get('chainsWithRecentData', '—')} of {health.get('totalChains', '—')}",
-                "Chain feeds whose newest file is under 24 hours old.",
+                "Chain feeds whose newest published file is under 24 hours old.",
             ),
             (
-                "Newest file processed",
+                "Pipeline last ran",
                 D.ago(last) if last is not None else "—",
-                "When the pipeline last finished processing any chain's file.",
+                "When the data pipeline last finished processing any chain's file. This is the "
+                "pipeline's own clock, not how old the chains' prices are: each chain's feed age is "
+                "on the Data pipeline page.",
             ),
         ]
     )
@@ -183,8 +194,8 @@ def render() -> None:
             tooltip=[
                 alt.Tooltip("banner:N", title="Banner"),
                 alt.Tooltip("index:Q", title="Index (100 = typical)", format=".1f"),
-                alt.Tooltip("items:Q", title="Staples carried"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("items:Q", title="Staples carried", format=","),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
             ],
         )
         st.page_link(
@@ -229,9 +240,9 @@ def render() -> None:
             keep_order=True,
             tooltip=[
                 alt.Tooltip("brand:N", title="Group"),
-                alt.Tooltip("stores:Q", title="Stores"),
-                alt.Tooltip("banners:Q", title="Banners"),
-                alt.Tooltip("cities:Q", title="Towns"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
+                alt.Tooltip("banners:Q", title="Banners", format=","),
+                alt.Tooltip("cities:Q", title="Towns", format=","),
             ],
         )
     with right:
@@ -246,15 +257,16 @@ def render() -> None:
             tooltip=[
                 alt.Tooltip("brand:N", title="Group"),
                 alt.Tooltip("per_store:Q", title="Products per store", format=",.0f"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
             ],
         )
 
     # --- where ---------------------------------------------------------------
     ui.section(
         "Where the stores are",
-        "Each town, local council and regional council shaded by its stores. "
-        "Hover an area for the chains there. Right: the places with the most competing groups.",
+        "Each town, local council and regional council shaded by its stores. Hover an area for "
+        "the chains there, or a dot for one store. The dots sit around their town's centre: the "
+        "feeds give a town, not a street position. Right: the places with the most competing groups.",
     )
     areas = D.area_summary(real_stores)
     shade = st.segmented_control(
@@ -276,22 +288,17 @@ def render() -> None:
     )
     left, right = st.columns([3, 2], gap="large")
     with left:
+        tip = ui.tooltip_html(
+            [
+                ("Stores", "{stores}"),
+                ("Groups", "{brands}"),
+                ("Chains", "{brand_list}"),
+                ("Includes", "{places}"),
+            ],
+            title="{area}",
+        )
         ui.map_deck(
-            ui.choropleth(
-                areas,
-                tooltip=(
-                    tip := ui.tooltip_html(
-                        [
-                            ("Stores", "{stores}"),
-                            ("Groups", "{brands}"),
-                            ("Chains", "{brand_list}"),
-                            ("Includes", "{places}"),
-                        ],
-                        title="{area}",
-                    )
-                ),
-            ),
-            tooltip=tip,
+            ui.choropleth(areas, tooltip=tip) + ui.store_dots(real_stores),
             height=640,
             key=f"ov_map_{col}",
         )
@@ -306,8 +313,8 @@ def render() -> None:
             axis_fmt="d",
             tooltip=[
                 alt.Tooltip("area:N", title="Area"),
-                alt.Tooltip("brands:Q", title="Groups"),
-                alt.Tooltip("stores:Q", title="Stores"),
+                alt.Tooltip("brands:Q", title="Groups", format=","),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
                 alt.Tooltip("brand_list:N", title="Biggest"),
             ],
         )
