@@ -25,6 +25,7 @@ from urllib.parse import quote
 import requests
 
 from . import fetch as F
+from . import runlog
 
 API = "https://www.over.org.il/api/deals/govmap/search"
 USER_AGENT = "funwithdata-israel-real-estate/1.0 (open-data audit)"
@@ -53,14 +54,17 @@ def _seen(path: Path) -> set[int]:
 
 def _get(session: requests.Session, url: str) -> requests.Response:
     """Retry server errors and rate limits with backoff; fail loudly after that."""
+    last = "no response"
     for attempt in range(MAX_ATTEMPTS):
         try:
             r = session.get(url, headers={"User-Agent": USER_AGENT}, timeout=120)
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            last = f"{type(exc).__name__}: {str(exc)[:120]}"
             time.sleep(min(60, 2**attempt))
             continue
         if r.status_code == 200:
             return r
+        last = f"HTTP {r.status_code}"
         if r.status_code == 429:
             time.sleep(float(r.headers.get("Retry-After", 60)))
             continue
@@ -68,7 +72,7 @@ def _get(session: requests.Session, url: str) -> requests.Response:
             time.sleep(min(60, 2**attempt))
             continue
         raise RuntimeError(f"HTTP {r.status_code} for {url}")
-    raise PageFailed(url)
+    raise PageFailed(f"{MAX_ATTEMPTS} attempts, last {last}")
 
 
 class PageFailed(RuntimeError):
@@ -81,6 +85,7 @@ def fetch(settlement: str) -> dict:
     seen = _seen(out)
     session = requests.Session()
     added = 0
+    pages = 0
     gaps: list[dict] = []
     with out.open("a", encoding="utf-8") as f:
         for sort in ("date_asc", "date_desc"):
@@ -92,8 +97,9 @@ def fetch(settlement: str) -> dict:
                 )
                 try:
                     r = _get(session, url)
-                except PageFailed:
+                except PageFailed as exc:
                     gaps.append({"sort": sort, "offset": offset})
+                    runlog.beat(f"gap {sort} offset {offset}: {exc}")
                     offset += PAGE
                     continue
                 rows = r.json().get("data", [])
@@ -104,6 +110,12 @@ def fetch(settlement: str) -> dict:
                     f.write(json.dumps(row, ensure_ascii=False) + "\n")
                     added += 1
                 f.flush()
+                pages += 1
+                if pages % 25 == 0:
+                    runlog.beat(
+                        f"{sort} offset {offset:,}: {len(seen):,} rows kept, "
+                        f"{len(gaps)} gaps so far"
+                    )
                 if len(rows) < PAGE:
                     break
                 offset += PAGE
@@ -124,4 +136,7 @@ if __name__ == "__main__":
         raise SystemExit(
             "usage: python -m pipeline.govmap_deals <settlement name as GovMap writes it>"
         )
-    print(json.dumps(fetch(sys.argv[1]), ensure_ascii=False, indent=2))
+    runlog.install(f"govmap {sys.argv[1]}")
+    result = fetch(sys.argv[1])
+    runlog.done()
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)

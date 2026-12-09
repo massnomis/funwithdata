@@ -26,6 +26,7 @@ import pandas as pd
 import requests
 
 from . import fetch as F
+from . import runlog
 
 API = "https://www.over.org.il/api/nadlan/parcel"
 USER_AGENT = "funwithdata-israel-real-estate/1.0 (open-data audit)"
@@ -151,9 +152,13 @@ def run(settlement_code: str) -> dict:
             record = fetch_one(session, gush, chelka, settlement_code)
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
             f.flush()
-            if i % 500 == 0:
+            if record["status"] in ("error", "gave_up") or record["status"].startswith("http_"):
+                runlog.beat(
+                    f"parcel {gush}/{chelka}: {record['status']} {record.get('detail', '')}".rstrip()
+                )
+            if i % 250 == 0:
                 rate = i / (time.time() - started) * 60
-                print(f"  {i:,}/{len(todo):,} ({rate:.0f}/min)", flush=True)
+                runlog.beat(f"  {i:,}/{len(todo):,} ({rate:.0f}/min)")
             spare = REQUEST_INTERVAL - (time.time() - t0)
             if spare > 0:
                 time.sleep(spare)
@@ -169,4 +174,7 @@ def run(settlement_code: str) -> dict:
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         raise SystemExit("usage: python -m pipeline.parcels <settlement_code>")
-    print(run(sys.argv[1]))
+    runlog.install(f"parcels {sys.argv[1]}")
+    result = run(sys.argv[1])
+    runlog.done()
+    print(result, flush=True)
