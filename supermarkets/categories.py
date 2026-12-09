@@ -887,6 +887,75 @@ PRODUCE: Final[tuple[Produce, ...]] = (
     ),
     Produce("guava", "Guava", "גויאבה", "🍐", "fruit", r"גויאב", ("גויאב",), (9, 10, 11, 12)),
     Produce("lychee", "Lychee", "ליצ'י", "🔴", "fruit", r"ליצ'?י\b", ("ליצ",), (6, 7, 8)),
+    Produce(
+        "anona",
+        "Custard apple (Anona)",
+        "אנונה",
+        "🍏",
+        "fruit",
+        r"אנונ(ה|ות)\b",
+        ("אנונ",),
+        (9, 10, 11, 12, 1, 2),
+    ),
+    # --- exotic ------------------------------------------------------------
+    Produce(
+        "dragonfruit",
+        "Dragon fruit",
+        "פיטאיה",
+        "🐉",
+        "fruit",
+        r"(פיטאי(ה|ות)|פיטהי(ה|ות)|דרגון פרוט)\b",
+        ("פיטאי", "פיטהי", "דרגון פרו"),
+        (7, 8, 9, 10, 11),
+    ),
+    Produce("durian", "Durian", "דוריאן", "🟢", "fruit", r"דוריאן\b", ("דוריאן",), _ALL),
+    Produce(
+        "carambola",
+        "Star fruit",
+        "קרמבולה",
+        "⭐",
+        "fruit",
+        r"קרמבול(ה|ות)\b",
+        ("קרמבול",),
+        (10, 11, 12, 1, 2, 3),
+    ),
+    Produce(
+        "papaya",
+        "Papaya",
+        "פפאיה",
+        "🧡",
+        "fruit",
+        r"(פפאי|פאפאי|פאפי)(ה|ות)\b",
+        ("פפאי", "פאפאי", "פאפי"),
+        _ALL,
+    ),
+    Produce(
+        "prickly_pear",
+        "Prickly pear",
+        "סברס",
+        "🌵",
+        "fruit",
+        r"סבר(ס|סים)\b",
+        ("סברס",),
+        (7, 8, 9, 10),
+    ),
+    Produce(
+        "feijoa", "Feijoa", "פיג'ויה", "🥚", "fruit", r"פיג'ו(י|א)ה\b", ("פיג'וי",), (9, 10, 11, 12)
+    ),
+    Produce(
+        "jackfruit",
+        "Jackfruit",
+        "ג'ק פרוט",
+        "🟡",
+        "fruit",
+        r"ג'ק ?פרוט\b",
+        ("ג'ק פרוט", "ג'קפרוט"),
+        _ALL,
+    ),
+    Produce("longan", "Longan", "לונגן", "🟤", "fruit", r"לונג(ן|אן)\b", ("לונגן",), (7, 8, 9)),
+    Produce(
+        "mulberry", "Mulberries", "תות עץ", "🫐", "fruit", r"תות(י)? עץ\b", ("תות עץ",), (4, 5, 6)
+    ),
     # --- orchard ---------------------------------------------------------
     Produce(
         "apple",
@@ -1153,7 +1222,7 @@ PRODUCE: Final[tuple[Produce, ...]] = (
 PRODUCE_BY_KEY: Final[dict[str, Produce]] = {p.key: p for p in PRODUCE}
 # Specific patterns first: "בצל ירוק" before "בצל", potatoes before apples.
 _PRODUCE_ORDER = sorted(
-    PRODUCE, key=lambda p: (p.key not in {"scallion", "potato", "sweet_potato"}, 0)
+    PRODUCE, key=lambda p: (p.key not in {"scallion", "potato", "sweet_potato", "mulberry"}, 0)
 )
 _PRODUCE_RX: Final[list[tuple[Produce, re.Pattern]]] = [
     (p, re.compile(r"^" + p.pattern)) for p in _PRODUCE_ORDER

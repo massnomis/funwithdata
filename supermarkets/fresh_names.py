@@ -56,6 +56,16 @@ _KEY_WORDS = {
     "banana": "",
     "mango": "מאיה קיט שלי טומי",
     "pineapple": "",
+    "anona": "צרימויה שרימויה",
+    "dragonfruit": "דרגון פרוט",
+    "durian": "",
+    "carambola": "",
+    "papaya": "",
+    "prickly_pear": "מקולף מקולפים",
+    "feijoa": "",
+    "jackfruit": "",
+    "longan": "",
+    "mulberry": "",
     "kiwi": "זהוב גולד סאן גרין בראשית פירו",
     "apple": "עץ גאלה גלה גרני סמית סמיט פינק ליידי פינקריספי מוזהב זהוב דלישס "
     "סטרקינג סטארקינג חרמון אנה ענה יונתן קנזי פוג'י פוגי ברייבורן נאשי גרנד לוליפופ "
@@ -113,7 +123,7 @@ _KEY_WORDS = {
 # Items sold tinned, dried or as salads under a bare name with a pack weight:
 # for these, a weight in grams on the label means it is not fresh.
 _PACKED_IS_PROCESSED = frozenset(
-    "apricot plum cherry lychee peach pineapple fig mango "
+    "apricot plum cherry lychee peach pineapple fig mango papaya "
     "eggplant beet corn artichoke cabbage lettuce okra".split()
 )
 # Items whose big bags are frozen: a pack of at least this many grams is not fresh.
