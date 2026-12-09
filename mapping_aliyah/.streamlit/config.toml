@@ -1,0 +1,27 @@
+# Look & feel for Mapping Aliyah (same dark palette as the other apps). Colours come from a validated dark palette
+# (chart surface #191919, page #0b0b0b, ink #efefef / #9c9c9c, accent a map-friendly blue).
+
+[theme]
+base = "dark"
+primaryColor = "#6aabf1"
+backgroundColor = "#0b0b0b"
+secondaryBackgroundColor = "#191919"
+textColor = "#efefef"
+borderColor = "#303030"
+linkColor = "#9cc8ff"
+font = "system-ui, -apple-system, Segoe UI, sans-serif"
+headingFont = "system-ui, -apple-system, Segoe UI, sans-serif"
+baseRadius = "10px"
+showWidgetBorder = true
+chartCategoricalColors = ["#6aabf1", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false
+# Map layers are large JSON; compressing the websocket cuts them ~5x on the wire.
+enableWebsocketCompression = true

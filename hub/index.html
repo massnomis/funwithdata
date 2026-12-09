@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ziondata.link · all the sites</title>
-  <meta name="description" content="Every site in one place: live status and each project loaded on this page.">
+  <title>ziondata.link · open data projects about Israel</title>
+  <meta name="description" content="Open-data projects about Israel: buses, supermarkets, aircraft, the founding of every locality, and property prices.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
   <style>
     :root{
@@ -43,10 +43,12 @@
     .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
     @media (max-width:980px){.grid{grid-template-columns:1fr}}
     article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
-    .site-h{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
-    .site-h .emo{font-size:20px}
-    .site-h h3{margin:0;font-size:16px;flex:1;min-width:0}
-    .state{font-size:12px;color:var(--mute);white-space:nowrap}
+    .site-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center;padding:14px 16px 6px}
+    .site-h .emo{font-size:20px;grid-row:1 / span 2}
+    .site-h h3{margin:0;font-size:16px;min-width:0;overflow-wrap:anywhere}
+    .site-h .open{grid-row:1 / span 2;grid-column:3}
+    .status{grid-column:2;display:flex;align-items:center;gap:6px;min-width:0}
+    .state{font-size:12px;color:var(--mute)}
     .site-h a.open{font-size:13px;color:var(--gold);text-decoration:none;white-space:nowrap}
     .site-h a.open:hover{text-decoration:underline}
     .site-d{margin:0;padding:0 16px 12px;color:var(--mute);font-size:13.5px}
@@ -66,7 +68,7 @@
 <header>
   <div>
     <h1>ziondata.link</h1>
-    <p class="lead">Every site in one place: live status, and each project loaded below. Sign-in pages and planned projects are listed without a preview.</p>
+    <p class="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
   </div>
   <div class="summary">
     <span class="chip" id="chip-up"><span class="dot"></span><b>–</b> up</span>
@@ -81,16 +83,17 @@
 <main id="main"></main>
 
 <footer>
-  <div>Status checks the public address of each site every 30 seconds. Previews are the live sites themselves.
-  Source code: <a href="https://github.com/massnomis/funwithdata">github.com/massnomis/funwithdata</a>.
-  Each project credits its own data source on its page.</div>
+  <div>Status is checked every 30 seconds. Previews are the live sites themselves. Each project credits its own data source on its page.
+  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code (GitHub)</a></div>
 </footer>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Up', redirect:'Redirects', 'sign-in':'Sign-in required', down:'Down', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const ALL = new URLSearchParams(location.search).get('all') === '1';
+  const Q = ALL ? '?all=1' : '';
   let sites = [], groups = [], status = null;
 
   function stateOf(site) {
@@ -102,9 +105,7 @@
 
   function card(site) {
     const st = stateOf(site);
-    const code = status?.sites?.[site.id]?.code;
-    const ms = status?.sites?.[site.id]?.ms;
-    const detail = st === 'planned' ? '' : code ? ` · HTTP ${code}${ms != null ? ' in ' + ms + ' ms' : ''}` : '';
+    const tip = techTip(site);
     const showFrame = site.embed && !site.planned && st !== 'down';
     const body = showFrame
       ? `<iframe src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
@@ -114,8 +115,8 @@
     return `<article class="site" id="site-${esc(site.id)}">
       <div class="site-h"><span class="emo" aria-hidden="true">${esc(site.emoji || '')}</span>
         <h3>${esc(site.name)}</h3>
-        <span class="dot ${st}" title="${LABEL[st]}"></span><span class="state">${LABEL[st]}${esc(detail)}</span>
         ${site.planned ? '' : `<a class="open" href="${esc(site.url)}" target="_blank" rel="noopener">Open ↗</a>`}
+        <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${LABEL[st]}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
       <div class="host">${esc(hostOf(site.url))}</div>
@@ -138,14 +139,15 @@
     updateStatus();
   }
 
-  // Only the indicators change on each refresh.
-  function detail(site) {
+  // Technical detail lives in the hover text, not on the card.
+  function techTip(site) {
     const st = stateOf(site);
     const info = status?.sites?.[site.id];
-    if (st === 'planned' || !info?.code) return '';
-    return ` · HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}`;
+    if (st === 'planned' || !info?.code) return LABEL[st];
+    return `${LABEL[st]}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}`;
   }
 
+  // Only the indicators change on each refresh.
   function updateStatus() {
     for (const s of sites) {
       const st = stateOf(s);
@@ -153,23 +155,26 @@
       if (el) {
         const dot = el.querySelector('.dot');
         dot.className = 'dot ' + st;
-        dot.title = LABEL[st];
-        el.querySelector('.state').textContent = LABEL[st] + detail(s);
+        el.querySelector('.status').title = techTip(s);
+        el.querySelector('.state').textContent = LABEL[st];
       }
       const link = $('jump').querySelector(`a[href="#site-${s.id}"] .dot`);
       if (link) link.className = 'dot ' + st;
     }
-    const live = sites.filter(s => !s.planned);
-    const up = live.filter(s => ['up', 'redirect', 'sign-in'].includes(stateOf(s))).length;
-    $('chip-up').innerHTML = `<span class="dot"></span><b>${up}</b> of ${live.length} up`;
+    // Sign-in pages are not "up": they are counted separately (owner view only).
+    const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
+    const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
+    const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
+    $('chip-up').innerHTML = `<span class="dot up"></span><b>${up}</b> of ${live.length} up` +
+      (ALL && signIn ? ` · <b>${signIn}</b> sign-in` : '');
     $('chip-checked').textContent = status?.checked
-      ? 'checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', second: '2-digit'}) + ' IL'
+      ? 'Status checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time'
       : 'status unavailable';
   }
 
   async function loadStatus() {
     try {
-      const r = await fetch('/api/status', {cache: 'no-store'});
+      const r = await fetch('/api/status' + Q, {cache: 'no-store'});
       if (!r.ok) throw new Error('HTTP ' + r.status);
       status = await r.json();
       $('warn').hidden = true;
@@ -182,7 +187,7 @@
   }
 
   async function init() {
-    const r = await fetch('/sites.json', {cache: 'no-store'});
+    const r = await fetch('/sites.json' + Q, {cache: 'no-store'});
     const cfg = await r.json();
     sites = cfg.sites; groups = cfg.groups;
     build();

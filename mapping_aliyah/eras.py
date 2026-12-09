@@ -4,8 +4,8 @@ Eras follow the conventional periods of Jewish immigration (the aliyot) and
 the main turning points after 1948. CBS gives a founding year, not a date, so
 1948 sits wholly in the statehood era.
 
-The colours are one blue ramp, darkest for the oldest era, so age reads as
-depth. Places with no recorded founding year are neutral grey.
+The colours are one blue ramp on a dark basemap, brightest for the oldest era,
+so older places glow and newer ones sink into the page. Places with no recorded founding year are neutral grey.
 """
 
 from __future__ import annotations
@@ -22,16 +22,16 @@ class Era:
 
 
 ERAS: tuple[Era, ...] = (
-    Era("Before 1882 (Old Yishuv)", None, 1881, "#0e3d7e"),
-    Era("1882–1903 First Aliyah", 1882, 1903, "#0f4a96"),
-    Era("1904–1918 Second Aliyah and WWI", 1904, 1918, "#1757ac"),
-    Era("1919–1923 Third Aliyah", 1919, 1923, "#1b64be"),
-    Era("1924–1928 Fourth Aliyah", 1924, 1928, "#2370cd"),
-    Era("1929–1939 Fifth Aliyah", 1929, 1939, "#257de0"),
-    Era("1940–1947 WWII and Aliyah Bet", 1940, 1947, "#338ced"),
-    Era("1948–1951 Statehood and mass immigration", 1948, 1951, "#519ced"),
-    Era("1952–1966", 1952, 1966, "#6aabf1"),
-    Era("1967 onward", 1967, None, "#84b9f3"),
+    Era("Before 1882 (Old Yishuv)", None, 1881, "#d6e9ff"),
+    Era("1882–1903 First Aliyah", 1882, 1903, "#b9d8ff"),
+    Era("1904–1918 Second Aliyah and WWI", 1904, 1918, "#9cc8ff"),
+    Era("1919–1923 Third Aliyah", 1919, 1923, "#80b8fb"),
+    Era("1924–1928 Fourth Aliyah", 1924, 1928, "#68a8f6"),
+    Era("1929–1939 Fifth Aliyah", 1929, 1939, "#5199f0"),
+    Era("1940–1947 WWII and Aliyah Bet", 1940, 1947, "#3f8be8"),
+    Era("1948–1951 Statehood and mass immigration", 1948, 1951, "#337ddf"),
+    Era("1952–1966", 1952, 1966, "#2b70d2"),
+    Era("1967 onward", 1967, None, "#2a64c0"),
 )
 
 UNDATED = Era("Year not recorded", None, None, "#a3a3a3")

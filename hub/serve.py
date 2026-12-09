@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import sys
 import threading
 import time
 import urllib.error
@@ -18,10 +20,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
-HOST, PORT = "127.0.0.1", 8790
+HOST, PORT = "127.0.0.1", int(os.environ.get("HUB_PORT", "8790"))  # or: serve.py --port N
 TTL = 30.0
 UA = "ziondata-hub/1.0"
 TZ = ZoneInfo("Asia/Jerusalem")
@@ -64,10 +67,34 @@ def probe(site: dict) -> dict:
     return {"state": state, "code": code, "ms": ms}
 
 
-def status() -> dict:
+def load_config(show_all: bool = False) -> dict:
+    """sites.json; without show_all the private groups and their sites are left out entirely."""
+    cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
+    if show_all:
+        return cfg
+    hidden = {g["id"] for g in cfg["groups"] if g.get("private")}
+    return {
+        "groups": [g for g in cfg["groups"] if g["id"] not in hidden],
+        "sites": [s for s in cfg["sites"] if s["group"] not in hidden],
+    }
+
+
+def wants_all(path: str) -> bool:
+    return parse_qs(urlsplit(path).query).get("all", [""])[0] == "1"
+
+
+def status(show_all: bool = False) -> dict:
+    full = _status()
+    if show_all:
+        return full
+    ids = {s["id"] for s in load_config(False)["sites"]}
+    return {"checked": full["checked"], "sites": {k: v for k, v in full["sites"].items() if k in ids}}
+
+
+def _status() -> dict:
     with _lock:
         if _cache["data"] is None or time.time() - _cache["at"] >= TTL:
-            sites = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))["sites"]
+            sites = load_config(True)["sites"]
             with ThreadPoolExecutor(max_workers=8) as pool:
                 results = list(pool.map(probe, sites))
             _cache["data"] = {
@@ -96,12 +123,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
+        show_all = wants_all(self.path)
         if path in ("/", "/index.html"):
             return self._send(200, (ROOT / "index.html").read_bytes(), CONTENT_TYPES[".html"])
         if path == "/sites.json":
-            return self._send(200, (ROOT / "sites.json").read_bytes(), CONTENT_TYPES[".json"])
+            return self._send(200, json.dumps(load_config(show_all), ensure_ascii=False).encode("utf-8"),
+                              CONTENT_TYPES[".json"])
         if path == "/api/status":
-            return self._send(200, json.dumps(status(), ensure_ascii=False).encode("utf-8"),
+            return self._send(200, json.dumps(status(show_all), ensure_ascii=False).encode("utf-8"),
                               CONTENT_TYPES[".json"])
         if path == "/api/health":
             return self._send(200, b'{"ok": true}', CONTENT_TYPES[".json"])
@@ -115,6 +144,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    global PORT
+    if "--port" in sys.argv:
+        PORT = int(sys.argv[sys.argv.index("--port") + 1])
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     log.info("ziondata.link hub on http://%s:%d", HOST, PORT)
     httpd.serve_forever()

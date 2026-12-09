@@ -14,20 +14,22 @@ DATA = Path(__file__).resolve().parent / "data" / "localities.geojson.gz"
 # The slider's floor. Anything founded earlier counts as this year.
 FIRST_YEAR = 1800
 
-# Socioeconomic cluster 1 (lowest) .. 10 (highest), one blue ramp light -> dark.
+# Socioeconomic cluster 1 (lowest) .. 10 (highest), one blue ramp dim -> bright (brighter = better off, readable on a dark map).
 SOCIO_RAMP = (
-    "#84b9f3",
-    "#6aabf1",
-    "#519ced",
-    "#338ced",
-    "#257de0",
-    "#2370cd",
-    "#1b64be",
-    "#1757ac",
-    "#0f4a96",
-    "#0e3d7e",
+    "#1d4f94",
+    "#2763b5",
+    "#2f78d2",
+    "#4a8ee0",
+    "#63a1ea",
+    "#7db3f1",
+    "#97c5f7",
+    "#b1d6fb",
+    "#cbe6ff",
+    "#e6f3ff",
 )
 NO_DATA = UNDATED.hex
+# The built data bakes in colours from an older palette; the era label picks the current one.
+ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
 
 
 def load(path: Path = DATA) -> dict:
@@ -70,15 +72,16 @@ def socio_colour(cluster) -> list[int]:
 
 # Hover card row labels, in display order.
 TOOLTIP_ROWS = (
+    "Kind",
+    "Area",
     "Founded",
     "Era",
-    "Kind",
-    "Movement",
+    "Year source",
     "Founded by",
-    "Religion",
     "Population",
     "Socioeconomic cluster",
-    "Area",
+    "Movement",
+    "Religion",
     "Outline",
 )
 
@@ -93,9 +96,8 @@ def tooltip_lines(p: dict) -> dict[str, str]:
     The map escapes what it substitutes, so these are text, not HTML. A row
     with nothing to say is an empty string and takes no space.
     """
-    founded = p.get("founded_text") or ""
-    if p.get("year_source"):
-        founded += f" ({p['year_source']})"
+    founded = p.get("founded_text") or "year not recorded"
+    year_source = p.get("year_source") or ("" if p.get("founded_text") else "none in open data")
     population = p.get("population")
     if not _blank(population):
         population = f"{int(population):,}"
@@ -104,16 +106,20 @@ def tooltip_lines(p: dict) -> dict[str, str]:
     socio = p.get("socio_cluster")
     if not _blank(socio):
         socio = f"{int(socio)} of 10 ({p.get('socio_source', '')})"
+    kind = p.get("type") or ""
+    if p.get("family") and p.get("family") not in kind:
+        kind = f"{p['family']} ({kind})" if kind else p["family"]
     values = (
+        kind,
+        p.get("region"),
         founded,
         p.get("era"),
-        p.get("type"),
-        p.get("movement"),
+        year_source,
         p.get("founded_by"),
-        p.get("religion"),
         population,
         socio,
-        p.get("region"),
+        p.get("movement"),
+        p.get("religion"),
         p.get("outline"),
     )
     lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}
@@ -130,7 +136,9 @@ def subset(collection: dict, keep: pd.Series, colour_by: str = "era") -> dict:
             continue
         props = dict(feature["properties"])
         props["fill"] = (
-            socio_colour(props.get("socio_cluster")) if colour_by == "socio" else props["colour"]
+            socio_colour(props.get("socio_cluster"))
+            if colour_by == "socio"
+            else ERA_FILL.get(props.get("era"), props["colour"])
         )
         features.append({**feature, "properties": props})
     return {"type": "FeatureCollection", "features": features}

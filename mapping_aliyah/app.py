@@ -7,6 +7,7 @@ The data is built ahead of time by tools/build_data.py.
 from __future__ import annotations
 
 import html
+from datetime import datetime
 
 import altair as alt
 import mapdata
@@ -15,15 +16,51 @@ import pydeck as pdk
 import streamlit as st
 from eras import ERAS, UNDATED, era_for
 
-st.set_page_config(page_title="Mapping Aliyah", page_icon=":material/map:", layout="wide")
+st.set_page_config(
+    page_title="Mapping Aliyah",
+    page_icon=":material/map:",
+    layout="wide",
+    initial_sidebar_state="auto",
+)
 
-TEXT_SECONDARY = "#666666"
+TEXT_SECONDARY = "#9c9c9c"
+
+st.markdown(
+    """
+<style>
+/* Shown behind the map until it draws (the map is a large layer and can take a few seconds). */
+[data-testid="stDeckGlJsonChart"] { background:#111; border-radius:10px; position:relative; min-height:360px; }
+[data-testid="stDeckGlJsonChart"]::before {
+  content:"Loading the map…"; position:absolute; inset:0; display:flex; align-items:center;
+  justify-content:center; color:#9c9c9c; font-size:15px; z-index:0; }
+@media (max-width: 640px) {
+  .block-container { padding-top:2.5rem; }
+  .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:wrap; gap:.25rem .5rem; }
+  .st-key-stats [data-testid="stColumn"] { min-width:calc(50% - .5rem) !important; flex:1 1 calc(50% - .5rem) !important; }
+  .st-key-stats [data-testid="stMetricValue"] { font-size:1.3rem; }
+  .st-key-stats [data-testid="stMetricLabel"] p { font-size:.75rem; }
+  h1 { font-size:1.8rem !important; }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_data(show_spinner="Loading localities…")
 def load() -> tuple[dict, pd.DataFrame]:
     collection = mapdata.load()
     return collection, mapdata.frame(collection)
+
+
+@st.cache_data(show_spinner=False)
+def map_features(years, colour_by, include_undated, families, regions) -> dict:
+    """The filtered map layer with hover text, cached per filter combination."""
+    keep = mapdata.mask(df, years, include_undated, list(families), list(regions))
+    features = mapdata.subset(collection, keep, colour_by)
+    for f in features["features"]:
+        f["properties"].update(mapdata.tooltip_lines(f["properties"]))
+    return features
 
 
 def legend(items: list[tuple[str, str, int | None]]) -> None:
@@ -41,18 +78,24 @@ def legend(items: list[tuple[str, str, int | None]]) -> None:
     )
 
 
+DATA_DATE = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime).strftime("%-d %B %Y")
 collection, df = load()
 
 st.title("Mapping Aliyah")
 st.caption(
-    "When each town, kibbutz, moshav and village was founded, with who founded it "
-    "and how well off it is today, where open data records it."
+    "When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin and "
+    "Palestinian towns, kibbutzim and moshavim, in Israel, the Golan Heights, the West Bank "
+    "and the Gaza Strip, with who founded them and their socioeconomic cluster, where open data records it."
+)
+st.caption(
+    f"Data as of {DATA_DATE} · Sources: Israel Central Bureau of Statistics (localities 2023, "
+    "socioeconomic clusters 2019), Wikidata, OpenStreetMap contributors. Details under the map."
 )
 
 # ------------------------------------------------------------------ filters
 last_year = int(df["founded"].max())
-c1, c2, c3 = st.columns([3, 2, 2])
-with c1:
+st.sidebar.header("Filters")
+with st.sidebar:
     years = st.slider(
         "Founded between",
         min_value=mapdata.FIRST_YEAR,
@@ -60,7 +103,6 @@ with c1:
         value=(mapdata.FIRST_YEAR, last_year),
         help=f"Places founded before {mapdata.FIRST_YEAR} count as {mapdata.FIRST_YEAR}.",
     )
-with c2:
     colour_by = st.segmented_control(
         "Colour by",
         ["era", "socio"],
@@ -68,7 +110,6 @@ with c2:
         required=True,
         format_func={"era": "Founding era", "socio": "Socioeconomic cluster"}.get,
     )
-with c3:
     include_undated = st.toggle(
         "Show places with no recorded year",
         value=True,
@@ -77,30 +118,15 @@ with c3:
 
 families_all = list(dict.fromkeys(df["family"]))
 regions_all = list(dict.fromkeys(df["region"]))
-c4, c5 = st.columns(2)
-with c4:
+with st.sidebar:
     families = st.multiselect("Kind of place", families_all, default=families_all)
-with c5:
     regions = st.multiselect("Area", regions_all, default=regions_all)
 
 keep = mapdata.mask(df, years, include_undated, families, regions)
 shown = df[keep]
 
-# ------------------------------------------------------------------ headline numbers
-dated = shown["founded"].dropna()
-s1, s2, s3, s4 = st.columns(4)
-s1.metric("Places shown", f"{len(shown):,}")
-s2.metric("With a founding year", f"{len(dated):,}")
-s3.metric("Median founding year", f"{int(dated.median())}" if len(dated) else "–")
-s4.metric(
-    "Founded since 1948",
-    f"{int((dated >= 1948).sum()):,}" if len(dated) else "–",
-)
-
 # ------------------------------------------------------------------ map
-features = mapdata.subset(collection, keep, colour_by)
-for f in features["features"]:
-    f["properties"].update(mapdata.tooltip_lines(f["properties"]))
+features = map_features(years, colour_by, include_undated, tuple(families), tuple(regions))
 
 layer = pdk.Layer(
     "GeoJsonLayer",
@@ -110,7 +136,7 @@ layer = pdk.Layer(
     filled=True,
     get_fill_color="properties.fill",
     opacity=0.85,
-    get_line_color=[255, 255, 255],
+    get_line_color=[255, 255, 255, 70],
     line_width_min_pixels=0.5,
     auto_highlight=True,
     highlight_color=[242, 166, 0, 200],
@@ -118,20 +144,22 @@ layer = pdk.Layer(
 deck = pdk.Deck(
     layers=[layer],
     initial_view_state=pdk.ViewState(latitude=31.75, longitude=35.05, zoom=7.4),
-    map_style="light",
+    map_style="dark",
     tooltip={
-        "html": "<div style='font-size:14px;font-weight:600'>{name}</div>"
-        + "<div style='margin-bottom:4px'>{tt_names}</div>"
+        "html": "<div style='font-size:15px;font-weight:600'>{name}</div>"
+        + "<div style='margin-bottom:4px;font-size:14px'>{tt_names}</div>"
         + "".join(f"<div>{{tt_{i}}}</div>" for i in range(1, len(mapdata.TOOLTIP_ROWS) + 1)),
         "style": {
             "backgroundColor": "#191919",
             "color": "#efefef",
+            "border": "1px solid #303030",
             "fontSize": "12px",
             "maxWidth": "340px",
         },
     },
 )
-st.pydeck_chart(deck, height=760)
+st.caption("Hover or tap a place for details. Filters are in the side panel (the arrow at the top left on a phone).")
+st.pydeck_chart(deck, height=620)
 
 if colour_by == "socio":
     legend(
@@ -145,6 +173,18 @@ if colour_by == "socio":
 else:
     counts = mapdata.era_counts(shown)
     legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
+
+# ------------------------------------------------------------------ headline numbers
+dated = shown["founded"].dropna()
+with st.container(key="stats"):
+    s1, s2, s3, s4 = st.columns(4)
+    s1.metric("Places shown", f"{len(shown):,}")
+    s2.metric("With a founding year", f"{len(dated):,}")
+    s3.metric("Median founding year", f"{int(dated.median())}" if len(dated) else "–")
+    s4.metric(
+        "Founded since 1948",
+        f"{int((dated >= 1948).sum()):,}" if len(dated) else "–",
+    )
 
 # ------------------------------------------------------------------ foundings per year
 st.subheader("Foundings per year")
