@@ -16,6 +16,15 @@ import pandas as pd
 
 DEFAULT_PATH = Path(os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite"))
 
+
+def default_path() -> Path:
+    """The database path, read from NADLAN_DB each time (DEFAULT_PATH is fixed at import)."""
+    return Path(os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite"))
+
+
+PLACE_COLUMNS = ["kind", "id", "name", "settlement_id", "settlement_name", "lat", "lon", "price",
+                 "price_as_of", "change_pct", "yield", "price_increase", "country_price", "label", "vs_country"]
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS places (
     kind TEXT NOT NULL, id INTEGER NOT NULL, name TEXT, settlement_id INTEGER,
@@ -58,8 +67,8 @@ def now_iso() -> str:
 
 
 class Store:
-    def __init__(self, path: Path | str = DEFAULT_PATH) -> None:
-        self.path = Path(path)
+    def __init__(self, path: Path | str | None = None) -> None:
+        self.path = Path(path) if path is not None else default_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._db = sqlite3.connect(self.path, check_same_thread=False)
@@ -178,17 +187,20 @@ class Store:
         Neighbourhood rent exists only as one overall figure (``rooms == "all"``).
         """
         if kind == "neighborhood" and market == "rent":
-            if rooms != "all":
-                return pd.DataFrame()
+            if rooms != "all":  # no per-size figures exist: an empty table with the usual columns
+                return pd.DataFrame({c: pd.Series(dtype="object" if c in ("kind", "name", "settlement_name",
+                                                                         "price_as_of", "label") else "float64")
+                                     for c in PLACE_COLUMNS})
             df = self._frame(
                 """SELECT 'neighborhood' AS kind, p.id, p.name, p.settlement_id, p.settlement_name,
                           p.lat, p.lon, r.price AS price
                    FROM neighborhood_rent r JOIN places p ON p.kind='neighborhood' AND p.id = r.id"""
             )
-            df["change_pct"] = None
+            df["change_pct"] = float("nan")
             df["price_as_of"] = None
-            df["yield"] = None
-            df["country_price"] = None
+            df["yield"] = float("nan")
+            df["price_increase"] = float("nan")
+            df["country_price"] = float("nan")
         else:
             # The price is the last-year average. Where that is empty (no sales in the last year),
             # fall back to the newest monthly price in the series, and say which month it is from.

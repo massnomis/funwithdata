@@ -33,7 +33,7 @@ def normalize(name: str | None) -> str:
     if not name:
         return ""
     s = str(name).replace("קריית", "קרית").replace("יפו", "")
-    return re.sub(r"[\s\-–'\"׳״.,()]", "", s)
+    return re.sub(r"[\s*\-–'\"׳״.,()]", "", s)
 
 
 def join(towns: pd.DataFrame, cities: pd.DataFrame) -> pd.DataFrame:

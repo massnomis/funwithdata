@@ -8,7 +8,7 @@ The source's own caveats are in the About tab. No Streamlit here.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -55,3 +55,48 @@ def quarterly(df: pd.DataFrame, settlement_key: str | None = None) -> pd.DataFra
             .agg(deals=("amount", "size"), median_ppm=("ppm", "median"), median_amount=("amount", "median"))
             .reset_index()
             .sort_values("quarter"))
+
+
+# Fewest resale deals in the last 12 months for a place to appear in a ranking. Small places have
+# noisy averages (a handful of sales can set the "average"). Per size the bar is lower.
+MIN_DEALS = {"all": 30, "3": 10, "4": 10, "5": 10}
+
+
+def counts_last_year(conn: sqlite3.Connection) -> tuple[dict[tuple[str, str], int], str | None]:
+    """Apartment deals in the 12 months up to the newest deal, per (normalised town, size), and that date.
+
+    Size is "all", or "3"/"4"/"5" for the deal's room count rounded to a whole number.
+    """
+    try:
+        newest = conn.execute("SELECT MAX(date) FROM deals").fetchone()[0]
+    except sqlite3.OperationalError:
+        return {}, None
+    if not newest:
+        return {}, None
+    d = apartments(load(conn, date.fromisoformat(newest) - timedelta(days=365)))
+    if d.empty:
+        return {}, newest
+    out: dict[tuple[str, str], int] = {}
+    for key, n in d.groupby("key").size().items():
+        out[(key, "all")] = int(n)
+    rounded = d["rooms"].round()
+    for r in (3, 4, 5):
+        for key, n in d[rounded == r].groupby("key").size().items():
+            out[(key, str(r))] = int(n)
+    return out, newest
+
+
+def deal_count(counts: dict[tuple[str, str], int], key: str, rooms: str) -> int | None:
+    """The deal count for a town key, or None when the deals data has no such town.
+
+    The Tax Authority sometimes cuts a long name short, so a unique longer key that starts with the
+    town's key counts as the same town.
+    """
+    if not key:
+        return None
+    if (key, "all") in counts:
+        return counts.get((key, rooms), 0)
+    longer = {k for k, size in counts if size == "all" and k.startswith(key) and len(key) >= 8}
+    if len(longer) == 1:
+        return counts.get((longer.pop(), rooms), 0)
+    return None

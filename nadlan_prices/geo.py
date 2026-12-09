@@ -86,10 +86,11 @@ def neighbourhood_coverage(places: pd.DataFrame, boundaries: dict) -> pd.Series:
 
 
 def neighbourhood_choropleth(places: pd.DataFrame, values: pd.Series, boundaries: dict, diverging: bool,
-                             label_fmt) -> dict:
+                             label_fmt, tips: dict | None = None) -> dict:
     """A FeatureCollection of neighbourhood polygons filled by ``values`` (aligned to ``places``).
 
-    Only polygons matched to a row are drawn; a matched row with no figure is drawn grey.
+    Only polygons matched to a row are drawn; a matched row with no figure is drawn grey. ``tips``
+    gives the tooltip properties per row (by index label), see present.tooltip.
     """
     matches = neighbourhood_matches(places, boundaries)
     feats = boundaries["features"]
@@ -106,9 +107,10 @@ def neighbourhood_choropleth(places: pd.DataFrame, values: pd.Series, boundaries
             "geometry": f["geometry"],
             "properties": {
                 "label": f"{places.loc[row, 'name']}, {places.loc[row, 'settlement_name']}",
-                "value_text": "n/a" if pd.isna(v) else label_fmt(v),
+                "value_text": "–" if pd.isna(v) else label_fmt(v),
                 "fill": fills[k],
                 "extra": "",
+                **(tips.get(row) or {} if tips is not None else {}),
             },
         })
     return {"type": "FeatureCollection", "features": out}
@@ -121,11 +123,11 @@ def coverage(towns: pd.DataFrame, boundaries: dict) -> pd.Series:
 
 
 def choropleth(towns: pd.DataFrame, values: pd.Series, boundaries: dict, diverging: bool,
-               label_fmt, detail: dict[str, str] | None = None) -> dict:
+               label_fmt, detail: dict[str, str] | None = None, tips: dict | None = None) -> dict:
     """A FeatureCollection of the towns that have a polygon, filled by ``values``.
 
     ``towns`` keeps its index; ``values`` is aligned to it. ``detail`` gives extra tooltip lines
-    per town id, e.g. the urban-renewal figure.
+    per town id, e.g. the urban-renewal figure. ``tips`` gives the tooltip properties per town (by index label), see present.tooltip.
     """
     by_key = {}
     for i, row in towns.iterrows():
@@ -138,7 +140,7 @@ def choropleth(towns: pd.DataFrame, values: pd.Series, boundaries: dict, divergi
             continue
         i = ids[0]
         v = values.get(i)
-        text = "n/a" if pd.isna(v) else label_fmt(v)
+        text = "–" if pd.isna(v) else label_fmt(v)
         out.append({
             "type": "Feature",
             "geometry": feat["geometry"],
@@ -147,6 +149,7 @@ def choropleth(towns: pd.DataFrame, values: pd.Series, boundaries: dict, divergi
                 "value_text": text,
                 "fill": fills.get(i, [90, 90, 90, 120]),
                 "extra": (detail or {}).get(str(towns.loc[i, "id"]), ""),
+                **((tips.get(i) or {}) if tips is not None else {}),
             },
         })
     return {"type": "FeatureCollection", "features": out}

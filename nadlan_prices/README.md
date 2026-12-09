@@ -96,3 +96,14 @@ python over_history.py --from-year 2019 # go further back, if ever needed
 Don't run `over_deals.py` with a `--from` before 2024 after this, or those years will be stored twice.
 
 `deals.py` holds the filters and medians. Price per m² is the source's normalised figure.
+
+## Display notes
+
+- `present.py` formats money, counts, dates ("17 Sep 2026") and names. Hebrew is wrapped in Unicode isolates
+  so numbers next to it keep their order. English town names are in `sources/locality_names_en.json`
+  (rebuild with `python build_names.py ../mapping_aliyah/data/localities.geojson.gz`).
+- Rankings and Top 5 only include places with at least `deals.MIN_DEALS` resale deals in the last 12 months.
+- Map tooltips are filled from plain-text properties (`present.tooltip`). `app.py` carries a small CSS fix so
+  Streamlit's map tooltips appear next to the pointer instead of off screen.
+- `tests/test_app_combinations.py` runs the whole app on a synthetic database for every Market x Level x
+  size x colour choice.
