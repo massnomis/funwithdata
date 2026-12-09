@@ -1,0 +1,40 @@
+{
+  "built_at": "2026-12-08T09:37:49+00:00",
+  "python": "3.13.18",
+  "inputs": {
+    "archive_sha256": "91abe794b7d9c358e6cd520651836203dfd36b07bb7b7bc9cbb3d811076811ac",
+    "archive_retrieved_at": "2026-12-08T09:25:32+00:00",
+    "cbs_sha256": "6544163ffb7ec215bee416c27e14ad85d1b7e13515135b87bd7c4629a4a579f8"
+  },
+  "latest_full_year": 2025,
+  "outputs": {
+    "audit.md": {
+      "bytes": 8062,
+      "sha256": "c11266ee6b1449cb0af97297ab45cf279499026e4759edbf8d8b7aeac0b90ae5"
+    },
+    "locality_year.csv": {
+      "bytes": 3421506,
+      "sha256": "b6e64d01482f694662a8dfed460f24a470ad8b764d1b3ed26f442cbf39b203ed"
+    },
+    "reasons.csv": {
+      "bytes": 180,
+      "sha256": "c978b1924944c7bb00c5b692eda5f6772a1e688251d9066b0a6f38e818aae0ec"
+    },
+    "district_year.csv": {
+      "bytes": 17082,
+      "sha256": "7cf7bf6ca694edc53cafa9f6ec3df9d898f105fea2015d4a9a96c25438efacf1"
+    },
+    "localities.csv": {
+      "bytes": 246591,
+      "sha256": "1b22b01b4220694c689b76eb8587010da2ec2fb21e152b8d0b81194326e5d8f2"
+    },
+    "audit.json": {
+      "bytes": 19778,
+      "sha256": "7975db888857f71d04bc2bd68b06cb2210240bbbd95874ea38520260ae362c80"
+    },
+    "national_year.csv": {
+      "bytes": 2059,
+      "sha256": "4b0d968dbe6c2f8178fda7455512d3681a613545819580e9bacad58004a51882"
+    }
+  }
+}

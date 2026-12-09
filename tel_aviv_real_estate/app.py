@@ -1,106 +1,166 @@
-"""Tel Aviv real-estate deals on a heatmap, from the nadlan.gov.il deal records.
+"""Tel Aviv–Yafo real-estate deals on a heatmap, from the Tax Authority's open data.
 
-Enter a neighbourhood ID in the sidebar and press "Fetch and map".
+Data: the "nadlan" dataset on odata.org.il (Creative Commons Attribution). Deals are
+placed by street, because the records carry no house number.
 
 Run with:  streamlit run app.py
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import deals
 import folium
 import pandas as pd
 import streamlit as st
+from deals import DealsError
 from folium.plugins import HeatMap
-from geo import attach_coordinates, locate_street, make_geocoder
-from nadlan import NadlanError, fetch_deals, parse_deals
 from streamlit_folium import st_folium
 
-CITY = "Tel Aviv"
+STREETS_FILE = Path(__file__).resolve().parent / "data" / "street_coordinates.csv"
 DEFAULT_CENTRE = (32.0853, 34.7818)
-DEFAULT_NEIGHBOURHOOD = "65210050"
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
-def load_deals(neighborhood_id: str) -> pd.DataFrame:
-    return parse_deals(fetch_deals(neighborhood_id))
+@st.cache_data(ttl=24 * 3600, show_spinner="Loading deals from odata.org.il…")
+def load_deals() -> pd.DataFrame:
+    return deals.parse_deals(deals.fetch_city_deals())
 
 
-@st.cache_resource
-def geocoder():
-    return make_geocoder()
+@st.cache_data(show_spinner=False)
+def load_streets() -> pd.DataFrame | None:
+    if not STREETS_FILE.exists():
+        return None
+    table = pd.read_csv(STREETS_FILE)
+    return table.dropna(subset=["lat", "lon"]).reset_index(drop=True)
 
 
-# Failed lookups are cached too, for a day, so a street that cannot be placed
-# is not retried on every rerun.
-@st.cache_data(ttl=24 * 3600, show_spinner=False)
-def coordinates(street: str) -> tuple[float, float] | None:
-    return locate_street(street, CITY, geocoder())
-
-
-st.set_page_config(page_title="Tel Aviv real-estate heatmap", layout="wide")
-st.title("📍 Tel Aviv real-estate heatmap")
-
-st.sidebar.header("Source")
-neighborhood_input = st.sidebar.text_input(
-    "Neighbourhood ID",
-    value=DEFAULT_NEIGHBOURHOOD,
-    help="The neighbourhood ID used by nadlan.gov.il.",
+st.set_page_config(
+    page_title="Tel Aviv real-estate deals", page_icon=":material/home:", layout="wide"
 )
-if st.sidebar.button("Fetch and map", type="primary"):
-    st.session_state["neighborhood"] = neighborhood_input.strip()
-
-neighborhood = st.session_state.get("neighborhood")
-if not neighborhood:
-    st.info("Enter a neighbourhood ID in the sidebar and press **Fetch and map**.")
-    st.stop()
+st.title("Tel Aviv–Yafo real-estate deals")
+st.caption(
+    "Recorded sales from the Israel Tax Authority, by street. Source: odata.org.il "
+    "(nadlan dataset, Creative Commons Attribution)."
+)
 
 try:
-    with st.spinner("Fetching deals from nadlan.gov.il…"):
-        deals = load_deals(neighborhood)
-except NadlanError as exc:
+    all_deals = load_deals()
+except DealsError as exc:
     st.error(str(exc))
     st.stop()
 
-if deals.empty:
-    st.warning("No deals found for this ID.")
+if all_deals.empty:
+    st.warning("The open-data service returned no deals for Tel Aviv–Yafo.")
     st.stop()
 
-streets = sorted(deals["street"].unique())
-progress = st.progress(0.0, text="Locating streets…")
-located_streets: dict[str, tuple[float, float] | None] = {}
-for i, street in enumerate(streets, start=1):
-    located_streets[street] = coordinates(street)
-    progress.progress(i / len(streets), text=f"Locating streets… {i}/{len(streets)}")
-progress.empty()
+streets = load_streets()
+if streets is None:
+    st.error(
+        "The street coordinates file is missing. Run `python scripts/geocode_streets.py` "
+        "to build data/street_coordinates.csv."
+    )
+    st.stop()
+placed = {
+    street: (lat, lon)
+    for street, lat, lon in zip(streets["street"], streets["lat"], streets["lon"], strict=True)
+}
 
-mapped = attach_coordinates(deals, located_streets)
-col_deals, col_streets, col_mapped = st.columns(3)
-col_deals.metric("Deals", f"{len(deals):,}")
-col_streets.metric("Streets", f"{len(streets):,}")
-col_mapped.metric("Deals on the map", f"{len(mapped):,}")
+# ------------------------------------------------------------------ filters
+first_year = int(all_deals["date"].dt.year.min())
+last_year = int(all_deals["date"].dt.year.max())
+kinds_all = sorted(all_deals["kind"].unique())
 
-if mapped.empty:
-    st.warning("None of the streets could be placed on the map.")
+with st.sidebar:
+    st.header("Filters")
+    years = st.slider("Sale year", first_year, last_year, (2015, last_year))
+    homes_only = st.toggle(
+        "Homes only", value=True, help="Apartments, detached and two-family houses."
+    )
+    kinds = (
+        sorted(deals.HOME_KINDS & set(kinds_all))
+        if homes_only
+        else st.multiselect("Kind of property", kinds_all, default=kinds_all)
+    )
+    price_max = int(all_deals["price"].quantile(0.99) // 100_000 * 100_000)
+    max_price = st.slider(
+        "Price up to (₪ millions)",
+        0.0,
+        round(price_max / 1_000_000, 1),
+        round(price_max / 1_000_000, 1),
+        step=0.1,
+        help="The top 1% of prices is off the scale by default.",
+    )
+
+shown = all_deals[
+    all_deals["date"].dt.year.between(*years)
+    & all_deals["kind"].isin(kinds)
+    & (all_deals["price"] <= max_price * 1_000_000)
+].copy()
+shown["lat"] = shown["street"].map(lambda s: placed.get(s, (None, None))[0])
+shown["lon"] = shown["street"].map(lambda s: placed.get(s, (None, None))[1])
+on_map = shown.dropna(subset=["lat", "lon"])
+
+# ------------------------------------------------------------------ headline numbers
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Deals", f"{len(shown):,}")
+m2.metric("Streets", f"{shown['street'].nunique():,}")
+m3.metric("Median price", f"₪{shown['price'].median():,.0f}" if len(shown) else "–")
+m4.metric(
+    "Median area", f"{shown['area_m2'].median():,.0f} m²" if shown["area_m2"].notna().any() else "–"
+)
+
+# ------------------------------------------------------------------ map
+if on_map.empty:
+    st.warning("No deals in this selection can be placed on the map.")
 else:
-    centre = (mapped["lat"].mean(), mapped["lon"].mean())
-    fmap = folium.Map(location=centre, zoom_start=14)
-    heat = [[r.lat, r.lon, r.price / 1_000_000] for r in mapped.itertuples()]
-    HeatMap(heat, radius=20, blur=15).add_to(fmap)
+    fmap = folium.Map(location=(on_map["lat"].mean(), on_map["lon"].mean()), zoom_start=14)
+    heat = [[r.lat, r.lon, r.price / 1_000_000] for r in on_map.itertuples()]
+    HeatMap(heat, radius=18, blur=14).add_to(fmap)
     # returned_objects=[] stops map panning from rerunning the whole page.
-    st_folium(fmap, height=600, returned_objects=[])
+    st_folium(fmap, height=600, use_container_width=True, returned_objects=[])
+    st.caption(
+        "Heat shows where deals were recorded, weighted by price. Each deal is placed on its "
+        "street's centre, not its door."
+    )
 
+if len(on_map) < len(shown):
+    st.caption(
+        f"{len(shown) - len(on_map):,} deals are not on the map: their street has no coordinates "
+        "in data/street_coordinates.csv."
+    )
+
+# ------------------------------------------------------------------ table
 st.subheader("Deals")
 st.dataframe(
-    deals,
+    shown.sort_values("date", ascending=False)[
+        ["date", "street", "kind", "price", "area_m2", "floor", "building_year"]
+    ],
     hide_index=True,
     width="stretch",
     column_config={
-        "street": "Street",
-        "price": st.column_config.NumberColumn("Price (₪)", format="₪%d"),
         "date": st.column_config.DatetimeColumn("Date", format="DD/MM/YYYY"),
+        "street": "Street",
+        "kind": "Kind",
+        "price": st.column_config.NumberColumn("Price (₪)", format="₪%d"),
+        "area_m2": st.column_config.NumberColumn("Area (m²)", format="%.0f"),
+        "floor": "Floor",
+        "building_year": st.column_config.NumberColumn("Built", format="%d"),
     },
 )
-if not mapped.empty and len(mapped) < len(deals):
-    st.caption(
-        f"{len(deals) - len(mapped):,} deals are not on the map: their street was not found."
+
+with st.expander("About this data"):
+    st.markdown(
+        f"""
+- **Source:** the nadlan dataset on [odata.org.il](https://www.odata.org.il/dataset/nadlan),
+  published by the Israel Tax Authority under Creative Commons Attribution.
+- **Coverage:** Tel Aviv–Yafo records, sales dated {first_year} to {last_year}. The most recent
+  sale in this copy is {all_deals["date"].max():%d/%m/%Y}, so the dataset is not current.
+- **Location:** records name a street but no house number. Each street is placed at its centre
+  using OpenStreetMap's Nominatim geocoder, once, into `data/street_coordinates.csv`.
+- **Area** is the floor area in m² as recorded. **Built** is the building year as recorded.
+  Some values are missing or implausible in the source.
+- **Not the live nadlan.gov.il site:** that site's deal feed needs a signed token and a
+  reCAPTCHA check, so this app reads the published dataset instead.
+"""
     )
