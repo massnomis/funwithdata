@@ -185,7 +185,10 @@ def _results_list(lines: pd.DataFrame) -> None:
     st.session_state["_result_rows"] = shown[["key", "line"]].to_dict("records")
     table = pd.DataFrame(
         {
-            "Line": shown["line_name"].str.removeprefix("Line ").to_numpy(),
+            "Line": [
+                "–" if pd.isna(v) or str(v).strip().lower() in ("", "nan", "line nan") else str(v).removeprefix("Line ")
+                for v in shown["line_name"]
+            ],
             "Operator": shown["operator"].map(iso).to_numpy(),
             "Type": shown["service"].to_numpy(),
             "Kind": [
@@ -511,12 +514,20 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         return
     live = latest_per_vehicle(line_pings)
 
+    name = str(v.get("line_name") or "").strip()
+    if not name or name.lower() in ("nan", "line nan", info["kind"].lower()):
+        ends = [str(c) for c in (v.get("origin_city"), v.get("dest_city")) if c and str(c).lower() != "nan"]
+        title = " ↔ ".join(ends) if ends else info["kind"]
+    else:
+        title = name
+    kind_part = "" if title == info["kind"] else f" · {esc(info['kind'])}"
+
     def place(stop: str, city: str, stop_he: str) -> str:
         return bilingual(stop) + (f", {bilingual(city)}" if city else "")
 
     st.markdown(
-        f"<div style='font-size:1.6rem;font-weight:650;margin-top:.6rem'>{esc(v['line_name'])}"
-        f" <span style='color:{INK_2};font-weight:400'>· {bilingual(v['operator'])} · {esc(info['kind'])}</span></div>"
+        f"<div style='font-size:1.6rem;font-weight:650;margin-top:.6rem'>{esc(title)}"
+        f" <span style='color:{INK_2};font-weight:400'>· {bilingual(v['operator'])}{kind_part}</span></div>"
         f"<div style='color:{INK_2};margin-bottom:.8rem'>From {place(v['origin_stop'], v['origin_city'], v.get('origin_stop_he'))}"
         f" to {place(v['dest_stop'], v['dest_city'], v.get('dest_stop_he'))}</div>",
         unsafe_allow_html=True,
