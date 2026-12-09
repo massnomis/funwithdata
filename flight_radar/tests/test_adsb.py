@@ -169,3 +169,17 @@ def test_route_callsign_filter():
     assert not adsb.is_route_callsign("N12345")
     assert not adsb.is_route_callsign("")
     assert not adsb.is_route_callsign(None)
+
+
+def test_sdr_is_not_israeli_and_sun_dor_is_ero():
+    assert not adsb.is_israeli("SDR28ML", "SE")  # City Airline of Sweden
+    assert adsb.is_israeli("ERO12", "")  # Sun d'Or
+    assert adsb.is_israeli("ISR512", "") and adsb.is_israeli("HFA704", "")
+
+
+def test_is_israeli_aircraft_matches_sky_over_israel():
+    assert adsb.is_israeli_aircraft(reg="4X-EKP")
+    assert adsb.is_israeli_aircraft(hex_id="738123")
+    assert adsb.is_israeli_aircraft(callsign="AIZ828")
+    assert not adsb.is_israeli_aircraft(hex_id="4a1234", reg="SE-RJA", callsign="SDR28ML")
+    assert not adsb.is_israeli_aircraft(hex_id="not-hex")

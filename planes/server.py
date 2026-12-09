@@ -5,8 +5,10 @@ matter how many browsers are open; if the upstream fails, the last good snapshot
 is served and marked stale."""
 from __future__ import annotations
 
+import argparse
 import json
 import logging
+import os
 import threading
 import time
 from datetime import datetime
@@ -24,7 +26,7 @@ WEB = ROOT / "web"
 DATA = ROOT / "data"
 REGISTRY = DATA / "israeli_registry.json"
 LOG_DB = DATA / "landings.sqlite"
-HOST, PORT = "127.0.0.1", 8750
+HOST, PORT = "127.0.0.1", int(os.environ.get("PLANES_PORT", "8750"))
 TTL = 8.0
 RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
 RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
@@ -44,6 +46,8 @@ class Board:
         self._legs: list[dict] | None = None
         self._legs_at = 0.0
         self._legs_error: str | None = None
+        self._rate_limited = False
+        self.routes = feeds.RouteCache()
         self.registry = feeds.load_registry(REGISTRY)
         self.landings = store.LandingLog(LOG_DB)
         if not self.registry:
@@ -63,6 +67,19 @@ class Board:
                     log.warning("timetable fetch failed: %s", self._legs_error)
             return self._legs
 
+    def _feed_state(self, base: dict) -> dict:
+        """What the page should say about the live feed: ok, empty (no Israeli aircraft), delayed or down."""
+        last_good = base["fetched_at"]
+        if self._error and self._snap is None:
+            state = "down"
+        elif self._error:
+            state = "delayed"
+        elif base["summary"]["israeli"] == 0:
+            state = "no_israeli"
+        else:
+            state = "ok"
+        return {"state": state, "rate_limited": self._rate_limited, "last_good": last_good}
+
     def snapshot(self) -> dict:
         with self._lock:
             now = time.time()
@@ -80,15 +97,23 @@ class Board:
                     }
                     self._at = time.time()
                     self._error = None
+                    self._rate_limited = False
                 except Exception as exc:  # network, JSON, anything upstream
                     self._error = f"{type(exc).__name__}: {exc}"
                     limited = "429" in str(exc)
+                    self._rate_limited = limited
                     self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
                     log.warning("live feed failed: %s (retry in %ds)", self._error,
                                 RATE_LIMIT_RETRY_S if limited else RETRY_S)
             base = self._snap or {"fetched_at": None, "feed_time_ms": None, "planes": [], "summary": feeds.summarize([])}
+            planes = base["planes"]
+            ask = sorted((p for p in planes if p["flight"]), key=lambda p: (not p["israeli"], p["dist_tlv"]))
+            self.routes.want([p["flight"] for p in ask])
+            planes = [{**p, "route": self.routes.get(p["flight"]) if p["flight"] else None} for p in planes]
             return {
                 **base,
+                "planes": planes,
+                "feed": self._feed_state(base),
                 "stale": self._error is not None,
                 "error": self._error,
                 "radius_nm": feeds.RADIUS_NM,
@@ -145,7 +170,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    global BOARD
+    global BOARD, PORT
+    parser = argparse.ArgumentParser(description="Sky over Israel")
+    parser.add_argument("--port", type=int, default=PORT, help="port to listen on (default 8750, or PLANES_PORT)")
+    PORT = parser.parse_args().port
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     BOARD = Board()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)

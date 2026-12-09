@@ -50,9 +50,11 @@ class LandingLog:
             ).fetchone()
         return {"all": row[0], "israeli": row[1]}
 
-    def recent(self, limit: int = 8) -> list[dict]:
+    def recent(self, limit: int = 12) -> list[dict]:
+        """Today's low descents, newest first: the same set that counts_today() counts."""
         with self._lock:
             rows = self._con.execute(
-                "SELECT reg, flight, israeli, seen_at FROM landings ORDER BY seen_at DESC LIMIT ?", (limit,)
+                "SELECT reg, flight, israeli, seen_at FROM landings WHERE day = ? ORDER BY seen_at DESC LIMIT ?",
+                (today_key(), limit),
             ).fetchall()
         return [{"reg": r[0], "flight": r[1], "israeli": bool(r[2]), "seen_at": r[3]} for r in rows]

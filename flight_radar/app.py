@@ -30,13 +30,16 @@ TRAIL_POINTS = 20
 TZ = ZoneInfo("Asia/Jerusalem")
 GOLD, INK, MUTED, RED = "#e6c36a", "#efefef", "#9c9c9c", "#eb6263"  # GOLD = theme primaryColor
 GOLD_RGB = [230, 195, 106]
-AIRLINE_NAMES = {"ELY": "El Al", "AIZ": "Arkia", "ISR": "Israir", "SDR": "Sun d'Or", "HFA": "Air Haifa"}
+AIRLINE_NAMES = {"ELY": "El Al", "AIZ": "Arkia", "ISR": "Israir", "ERO": "Sun d'Or", "HFA": "Air Haifa"}
+NOTABLE_SQUAWKS = {"7500": "hijack", "7600": "radio failure", "7700": "general emergency",
+                   "7400": "lost control link", "7777": "military intercept"}
+COMPASS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 VIEWS = {  # label: (latitude, longitude, zoom); the Israel view follows the live centre
     "🇮🇱 Israel": (DEFAULT_LAT, DEFAULT_LON, 6.2),
-    "🌍 Europe & Middle East": (40.0, 24.0, 3.4),
+    "🌍 Europe & ME": (40.0, 24.0, 3.4),
     "🌐 World": (25.0, 15.0, 1.2),
 }
-DEFAULT_VIEW = "🌍 Europe & Middle East"
+DEFAULT_VIEW = "🌍 Europe & ME"
 ROUTE_COLUMNS = (
     "From",
     "To",
@@ -52,17 +55,20 @@ ROUTE_COLUMNS = (
     "To_lon",
 )
 # Only these columns go to the browser for the map: the worldwide layer has over 10,000 rows.
-MAP_COLUMNS = ["lon", "lat", "angle", "flight", "Airline", "Route", "alt_text", "gs_text"]
+# "head" and "tip" are the finished hover/tap text (plain strings) so the map needs nothing else.
+MAP_COLUMNS = ["lon", "lat", "angle", "head", "tip"]
 TOOLTIP = {
-    "html": "<b>{flight}</b> <span style='color:#9c9c9c'>{Airline}</span><br/>{Route}"
-    "<br/><span style='color:#9c9c9c'>{alt_text} · {gs_text}</span>",
+    "html": "<b>{head}</b><br/>{tip}",
     "style": {
         "backgroundColor": "#191919",
         "color": INK,
         "fontSize": "12px",
+        "lineHeight": "1.45",
         "border": "1px solid #303030",
         "borderRadius": "8px",
-        "padding": "6px 9px",
+        "padding": "7px 10px",
+        "maxWidth": "270px",
+        "whiteSpace": "pre-line",
     },
 }
 # A plane pointing north, drawn here so the map needs no outside images.
@@ -70,6 +76,12 @@ PLANE_PATH = (
     "M12 2 L13.5 9 L22 14 L22 16 L13.5 13.5 L13.5 19 L16 21 L16 22.5 L12 21.5 L8 22.5 "
     "L8 21 L10.5 19 L10.5 13.5 L2 16 L2 14 L10.5 9 Z"
 )
+
+LIVE_HELP = "LIVE: the position comes from adsb.lol, within the live radius, and is a few seconds old."
+SNAPSHOT_HELP = ("SNAPSHOT: the position comes from the OpenSky worldwide snapshot, up to 15 minutes old, "
+                 "so the plane has moved on since. Outside the live radius there is nothing fresher.")
+STATUS_HELP = ("Final: the Airports Authority has confirmed the expected time. It does not mean the plane is on final approach. "
+               "Not Final: the expected time can still change. Landed / Departed: it has happened.")
 
 log = logging.getLogger("flight_radar")
 
@@ -116,6 +128,16 @@ CSS = """
 .fr-bar {height: 4px; background: #303030; border-radius: 2px; overflow: hidden;}
 .fr-bar div {height: 100%; background: #e6c36a;}
 .fr-meta {font-size: .78rem; color: #9c9c9c; margin-top: 8px;}
+.fr-tag[title], .fr-help {cursor: help;}
+.fr-note {font-size: .78rem; color: #9c9c9c; margin: .4rem 0 .2rem; line-height: 1.5;}
+.fr-note b {color: #efefef; font-weight: 600;}
+@media (max-width: 640px) {
+  .fr-hero h1 {font-size: 1.7rem;}
+  [data-testid="stSegmentedControl"] {width: 100%;}
+  [data-testid="stSegmentedControl"] > div, [data-testid="stSegmentedControl"] [role="group"] {width: 100%;}
+  [data-testid="stSegmentedControl"] button {flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px;
+    font-size: .78rem; white-space: nowrap;}
+}
 </style>
 """
 
@@ -179,6 +201,77 @@ def decorate(df: pd.DataFrame) -> pd.DataFrame:
         errors="coerce",
     )
     return df
+
+
+def _val(row: dict, key: str):
+    """A row value, or None when it is missing or NaN."""
+    v = row.get(key)
+    return None if v is None or (not isinstance(v, str) and pd.isna(v)) else v
+
+
+def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
+    """Everything known about one aircraft, as the hover/tap text on the map: a heading and a body.
+
+    pydeck shows column values as plain text (it escapes HTML), so these are plain strings; the tooltip
+    template adds the bold heading and the body keeps its line breaks (white-space: pre-line).
+
+    Live aircraft carry registration, type, vertical rate, squawk and last-seen age. Rows from the
+    worldwide snapshot do not (OpenSky gives position, speed and heading only), so those lines are left out
+    and the footer says so."""
+    e = str
+    flight = _val(row, "flight") or _val(row, "r") or "Unidentified aircraft"
+    key = schedule.split_callsign(str(flight))
+    head = f"{key[0]} {key[1]} · {flight}" if key else str(flight)
+    lines = []
+    airline = _val(row, "Airline")
+    lines.append(e(airline) if airline else "Airline not known")
+    reg_type = " · ".join(e(str(v)) for v in (_val(row, "r"), _val(row, "t")) if v)
+    if reg_type:
+        lines.append(reg_type)
+    if _val(row, "From") not in (None, "---"):
+        o = _val(row, "From_City") or _val(row, "From")
+        d = _val(row, "To_City") or _val(row, "To")
+        lines.append(f"{e(str(o))} ({e(str(row['From']))}) → {e(str(d))} ({e(str(row['To']))})")
+    else:
+        lines.append("Route not known")
+    on_ground = bool(row.get("on_ground"))
+    track = _val(row, "track") or 0
+    lines.append(f"{e(str(row.get('alt_text', '')))} · {e(str(row.get('gs_text', '')))} · "
+                 f"heading {round(track) % 360}° {COMPASS8[round(track / 45) % 8]}")
+    rate = _val(row, "baro_rate")
+    rate = _val(row, "geom_rate") if rate is None else rate
+    if not on_ground and rate is not None:
+        rate = float(rate)
+        word = "climbing" if rate > 100 else "descending" if rate < -100 else "level flight"
+        lines.append(f"{word} {abs(round(rate)):,} ft/min" if word != "level flight" else word)
+    nm = adsb.distance_nm(row["lat"], row["lon"], *adsb.TLV)
+    lines.append(f"{nm:,.0f} nm ({nm * 1.852:,.0f} km) from Ben Gurion")
+    squawk = str(_val(row, "squawk") or "")
+    if squawk in NOTABLE_SQUAWKS:
+        lines.append(f"Squawk {squawk}: {NOTABLE_SQUAWKS[squawk]}")
+    if row.get("world"):
+        lines.append(f"Snapshot taken {snapshot_clock} Israel time, not live; the plane has moved since. "
+                     "Registration, type and vertical rate are not in it.")
+    else:
+        seen = _val(row, "seen_pos")
+        if seen is None:
+            seen = _val(row, "seen")
+        if seen is not None:
+            lines.append(f"Last seen {'just now' if float(seen) < 3 else str(round(float(seen))) + ' s ago'}")
+    return head, "\n".join(lines)
+
+
+def airport_pins(df: pd.DataFrame) -> pd.DataFrame:
+    """Ben Gurion plus the origin and destination airports of Israeli flights, for the map."""
+    pins = {"TLV": (adsb.TLV[1], adsb.TLV[0], "Ben Gurion Airport")}
+    for side in ("From", "To"):
+        sub = df[df["is_il"] & df[f"{side}_lat"].notna()]
+        for code, name, la, lo in zip(sub[side], sub[f"{side}_Name"], sub[f"{side}_lat"], sub[f"{side}_lon"], strict=True):
+            pins.setdefault(code, (lo, la, name))
+    return pd.DataFrame(
+        [{"lon": lo, "lat": la, "head": str(name), "tip": f"Airport {code}"}
+         for code, (lo, la, name) in pins.items()]
+    )
 
 
 def update_trails(df: pd.DataFrame) -> dict[str, list[list[float]]]:
@@ -263,6 +356,21 @@ def civil_map(
         )
     layers.append(
         pdk.Layer(
+            "ScatterplotLayer",
+            airport_pins(df),
+            get_position="[lon, lat]",
+            get_fill_color=[*GOLD_RGB, 60],
+            get_line_color=[*GOLD_RGB, 230],
+            stroked=True,
+            line_width_min_pixels=2,
+            get_radius=6000,
+            radius_min_pixels=5,
+            radius_max_pixels=9,
+            pickable=True,
+        )
+    )
+    layers.append(
+        pdk.Layer(
             "IconLayer",
             planes[MAP_COLUMNS].assign(
                 icon_data=[ICON_ISRAELI if il else ICON_LIVE for il in planes["is_il"]],
@@ -280,12 +388,17 @@ def civil_map(
 
 def military_map(df: pd.DataFrame, lat: float, lon: float) -> pdk.Deck:
     df = df.assign(
+        Airline="Military aircraft",
+        alt_text=[f"{int(a):,} ft" if not g else "on ground" for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)],
+        gs_text=[f"{int(s)} kt" for s in df["gs"]],
+        From="---",
+        world=False,
+    )
+    df = df.assign(
         icon_data=[ICON_MILITARY] * len(df),
         angle=(360 - df["track"]) % 360,
-        Airline=df["t"].fillna(""),
-        Route=df["r"].fillna(""),
-        alt_text=[f"{int(a):,} ft" for a in df["alt_baro"]],
-        gs_text=[f"{int(s)} kt" for s in df["gs"]],
+        head=[tip_text(r)[0] for r in df.to_dict("records")],
+        tip=[tip_text(r)[1] for r in df.to_dict("records")],
     )
     layer = pdk.Layer(
         "IconLayer",
@@ -309,14 +422,25 @@ def card_html(r) -> str:
     e = html.escape
     known = r.From != "---"
     pct = None if pd.isna(r.progress) else int(r.progress)
-    tag = '<span class="fr-tag live">LIVE</span>' if not r.world else '<span class="fr-tag">SNAPSHOT</span>'
+    tag = (
+        f'<span class="fr-tag live" title="{html.escape(LIVE_HELP)}">LIVE</span>'
+        if not r.world
+        else f'<span class="fr-tag" title="{html.escape(SNAPSHOT_HELP)}">SNAPSHOT</span>'
+    )
     start = f"<div><b>{e(r.From)}</b><small>{e(r.From_City or '')}</small></div>" if known else "<div><b>—</b></div>"
     end = (
         f"<div class='end'><b>{e(r.To)}</b><small>{e(r.To_City or '')}</small></div>"
         if known
         else "<div class='end'><b>—</b></div>"
     )
-    progress = f"{pct}% of the way" if pct is not None else "route not known"
+    if r.on_ground and pct is not None and pct >= 90:
+        progress = "Landed"
+    elif r.on_ground and pct is not None and pct <= 10:
+        progress = "On the ground, not yet departed"
+    elif r.on_ground:
+        progress = "On the ground"
+    else:
+        progress = f"{pct}% of the way" if pct is not None else "route not known"
     return (
         "<div class='fr-card'>"
         f"<div class='fr-top'><span class='fr-flight'>{e(r.flight)}</span>"
@@ -360,9 +484,12 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
         return
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
         "Delay (min)": st.column_config.NumberColumn(format="%+d"),
+        "Status": st.column_config.TextColumn(help=STATUS_HELP),
     })
     st.caption("Matched by airline and flight number, to the scheduled leg nearest now. "
-               "Times are Israel local time. Source: Israel Airports Authority, data.gov.il.")
+               "Times are Israel local time. Source: Israel Airports Authority, data.gov.il. "
+               "Status: **Final** means the Airports Authority has confirmed the expected time (not that the "
+               "plane is on final approach); **Not Final** means it can still change.")
 
 
 def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
@@ -387,8 +514,18 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
         "Status": board["status"].str.title(),
         "Terminal": board["terminal"],
     })
-    st.dataframe(view, hide_index=True, height=520, width="stretch")
-    st.caption("Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il.")
+    st.dataframe(view, hide_index=True, height=520, width="stretch",
+                 column_config={"Status": st.column_config.TextColumn(help=STATUS_HELP)})
+    st.caption("Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il. "
+               "Status: **Final** means the expected time is confirmed (not that the plane is on final approach); "
+               "**Not Final** means it can still change; **Landed** and **Departed** have happened.")
+
+
+def inbound_israeli(df: pd.DataFrame) -> pd.DataFrame:
+    """Israeli airline flights in the air whose destination is Ben Gurion, at any distance.
+
+    The one definition behind both the KPI and the list header."""
+    return df[df["is_il"] & ~df["on_ground"] & (df["To"] == "TLV")]
 
 
 def israeli_flights(df: pd.DataFrame) -> None:
@@ -396,11 +533,13 @@ def israeli_flights(df: pd.DataFrame) -> None:
     if il.empty:
         st.info("No Israeli flights in view right now.")
         return
+    air = il[~il["on_ground"]]
     groups = [
-        ("Inbound to Ben Gurion", il[il["To"] == "TLV"].sort_values("progress", ascending=False)),
-        ("Outbound from Ben Gurion", il[(il["From"] == "TLV") & (il["To"] != "TLV")].sort_values("progress")),
-        ("Other routes", il[(il["From"] != "TLV") & (il["To"] != "TLV") & (il["From"] != "---")]),
-        ("Route not known", il[il["From"] == "---"]),
+        ("Inbound to Ben Gurion", inbound_israeli(df).sort_values("progress", ascending=False)),
+        ("Outbound from Ben Gurion", air[(air["From"] == "TLV") & (air["To"] != "TLV")].sort_values("progress")),
+        ("Other routes", air[(air["From"] != "TLV") & (air["To"] != "TLV") & (air["From"] != "---")]),
+        ("Route not known", air[air["From"] == "---"]),
+        ("On the ground (landed or about to leave)", il[il["on_ground"]]),
     ]
     for title, rows in groups:
         if rows.empty:
@@ -410,6 +549,11 @@ def israeli_flights(df: pd.DataFrame) -> None:
             f"<div class='fr-section'>{title} · {len(rows)}</div><div class='fr-grid'>{cards}</div>",
             unsafe_allow_html=True,
         )
+    st.markdown(
+        f"<div class='fr-note'><b>LIVE</b>: {html.escape(LIVE_HELP.split(': ', 1)[1])} "
+        f"<b>SNAPSHOT</b>: {html.escape(SNAPSHOT_HELP.split(': ', 1)[1])}</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def all_aircraft(df: pd.DataFrame) -> None:
@@ -506,16 +650,43 @@ def live_view(
         {c for c, w in zip(df["flight"], df["world"], strict=True) if c and (not w or adsb.is_israeli(c))}
     )
     df = decorate(add_routes(df, route_cache().lookup(wanted)))
+    snapshot_clock = clock(world_at)
+    texts = [tip_text(r, snapshot_clock) for r in df.to_dict("records")]
+    df["head"], df["tip"] = [t[0] for t in texts], [t[1] for t in texts]
     trails = update_trails(df[~df["world"]])  # world positions are 15 minutes apart
     shown = df[df["is_il"]] if only_israeli else df
 
     airborne = df[~df["on_ground"]]
-    kpis = st.columns(5)
-    kpis[0].metric("Israeli flights in the air", int(airborne["is_il"].sum()), border=True)
-    kpis[1].metric("Inbound to Ben Gurion", int((airborne["To"] == "TLV").sum()), border=True)
-    kpis[2].metric("Outbound from Ben Gurion", int((airborne["From"] == "TLV").sum()), border=True)
-    kpis[3].metric(f"Live within {radius_nm} NM", int((~df["world"]).sum()), border=True)
-    kpis[4].metric(
+    il_air = airborne[airborne["is_il"]]
+    # Same rule as Sky over Israel (4X- tail, Israeli ICAO address or Israeli airline), within the live radius.
+    near = df[[
+        adsb.distance_nm(la, lo, lat, lon) <= radius_nm and adsb.is_israeli_aircraft(h, r, f, k or "")
+        for la, lo, h, r, f, k in zip(df["lat"], df["lon"], df["hex"], df["r"].fillna(""), df["flight"],
+                                      df["airline_country"], strict=True)
+    ]]
+    row1 = st.columns(3)
+    row1[0].metric(
+        "Israeli airlines airborne (worldwide)", len(il_air), border=True,
+        help="Flights of El Al, Arkia, Israir, Sun d'Or and Air Haifa in the air anywhere in the world. "
+             "Positions outside the live radius come from a snapshot up to 15 minutes old.",
+    )
+    row1[1].metric(
+        "Israeli flights to Ben Gurion (any distance)", len(inbound_israeli(df)), border=True,
+        help="Israeli airline flights in the air whose destination is Ben Gurion, wherever they are now. "
+             "The same flights as the 'Inbound to Ben Gurion' list on the Israeli flights tab.",
+    )
+    row1[2].metric(
+        f"Israeli aircraft within {radius_nm} NM", len(near), border=True,
+        help=f"Aircraft within {radius_nm} NM of the live centre with a 4X- tail, an Israeli ICAO address or an "
+             "Israeli airline flight code, including those on the ground. The same rule as Sky over Israel, "
+             "so the two numbers can be compared.",
+    )
+    row2 = st.columns(3)
+    row2[0].metric("Israeli flights from Ben Gurion", int((il_air["From"] == "TLV").sum()), border=True,
+                   help="Israeli airline flights in the air whose origin is Ben Gurion.")
+    row2[1].metric(f"Live within {radius_nm} NM", int((~df["world"]).sum()), border=True,
+                   help="Every aircraft the live feed (adsb.lol) sees within the radius, any airline.")
+    row2[2].metric(
         "Worldwide",
         f"{int(df['world'].sum()):,}" if show_world else "off",
         help="Every aircraft the OpenSky Network sees, refreshed every 15 minutes (its free limit).",
@@ -553,7 +724,6 @@ def live_view(
         table = schedule_table()
         now_local = datetime.now(TZ)
         if table is not None:
-            il_air = airborne[airborne["is_il"]]
             with st.expander("Scheduled times for these flights", expanded=not il_air.empty):
                 schedule_panel(il_air, table, now_local)
         israeli_flights(df)
@@ -574,7 +744,7 @@ def main() -> None:
     )
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(
-        "<div class='fr-hero'><h1>✈️ Sky Radar</h1>"
+        "<div class='fr-hero'><h1>Sky Radar</h1>"
         "<p>Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, "
         "live over Israel and worldwide.</p></div>",
         unsafe_allow_html=True,

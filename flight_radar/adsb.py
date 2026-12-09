@@ -27,9 +27,16 @@ ROUTE_TTL_S = 3600
 MAX_ROUTE_LOOKUPS = 30  # per refresh, so a busy sky cannot flood the route service
 USER_AGENT = "funwithdata-flight-radar/1.0"
 NUMERIC_FIELDS = ("lat", "lon", "alt_baro", "gs", "track")
+OPTIONAL_FIELDS = ("baro_rate", "geom_rate", "squawk", "seen_pos", "seen", "emergency")
 REQUIRED_FIELDS = (*NUMERIC_FIELDS, "hex", "flight", "r", "t")
-# ICAO codes of Israeli carriers: El Al, Arkia, Israir, Sun d'Or, Air Haifa
-ISRAELI_PREFIXES = ("ELY", "AIZ", "ISR", "SDR", "HFA")
+# ICAO codes of Israeli carriers, checked against adsbdb's airline table (country IL there):
+# ELY El Al, AIZ Arkia, ISR Israir, ERO Sun d'Or. HFA Air Haifa (IATA E2) is not in adsbdb; its code
+# comes from the Wikipedia/CAPA airline profile and 4X-IHA flies as HFA704. SDR is NOT Israeli:
+# it is City Airline of Sweden (callsign SWEDESTAR), which this list used to count as Sun d'Or.
+ISRAELI_PREFIXES = ("ELY", "AIZ", "ISR", "ERO", "HFA")
+# Israel's block of ICAO 24-bit aircraft addresses (ICAO Annex 10): 738000 to 73FFFF.
+ISRAELI_HEX_RANGE = (0x738000, 0x73FFFF)
+TLV = (32.0114, 34.8867)  # Ben Gurion airport
 
 _session = requests.Session()
 _session.headers["User-Agent"] = USER_AGENT
@@ -121,6 +128,18 @@ def route_summary(route: dict) -> dict[str, Any]:
 def is_israeli(callsign: str, airline_country: str = "") -> bool:
     """True for an Israeli carrier, by its registered country or its callsign prefix."""
     return airline_country == "IL" or str(callsign)[:3].upper() in ISRAELI_PREFIXES
+
+
+def is_israeli_aircraft(hex_id: str = "", reg: str = "", callsign: str = "", airline_country: str = "") -> bool:
+    """Same rule as Sky over Israel: a 4X- tail, an Israeli ICAO address, or an Israeli airline.
+
+    Wider than ``is_israeli`` (which is about airlines): it also catches private and state aircraft."""
+    if str(reg or "").upper().startswith("4X-") or is_israeli(callsign, airline_country):
+        return True
+    try:
+        return ISRAELI_HEX_RANGE[0] <= int(str(hex_id), 16) <= ISRAELI_HEX_RANGE[1]
+    except (TypeError, ValueError):
+        return False
 
 
 def distance_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -222,7 +241,7 @@ def aircraft_frame(records: list[dict]) -> pd.DataFrame:
     aircraft on the ground: they get altitude 0 and ``on_ground`` set to True.
     """
     df = pd.DataFrame(records)
-    for column in REQUIRED_FIELDS:
+    for column in (*REQUIRED_FIELDS, *OPTIONAL_FIELDS):
         if column not in df.columns:
             df[column] = None
 
