@@ -102,15 +102,13 @@ Secrets, never commit or paste these:
 
 1. **Uncommitted edits by another session** in `~/funwithdata/buses/modes/suspicious_activity.py`
    (about +105 lines, not on GitHub). Leave them to that session. Don't stage, stash or discard them.
-2. **Old bus cache to delete.** The bus app now caches in `~/funwithdata/buses/data/`, and the old
-   168 MB `~/funwithdata/data/` is unused. The cloud session wasn't allowed to delete it. Run:
-   `rm -rf ~/funwithdata/data`
-3. **Stash** `stash@{0}` in `~/funwithdata` holds the earlier uncommitted edits to
-   `supermarkets/HANDOFF.md` and `supermarkets/README.md`. Their useful content is folded into
-   this file (section 7), so the stash can be dropped with `git -C ~/funwithdata stash drop` once
-   you've checked it.
-4. **Backup** `~/Library/LaunchAgents/com.funwithdata.buses.plist.bak-20261207` points at the old
-   root `app.py`. It's only a rollback copy and can be deleted.
+2. ~~Old bus cache~~ **Done 9 Dec:** the unused 168 MB `~/funwithdata/data/` was removed. The bus
+   app caches in `buses/data/`, and `planes/` uses `planes/data/`.
+3. ~~Stash~~ **Done 9 Dec:** the stale `stash@{0}` (old domain names, already in section 7) was dropped.
+4. ~~Backup plist~~ **Done 9 Dec:** `com.funwithdata.buses.plist.bak-20261207` was deleted.
+5. ~~Unpushed local history~~ **Done 9 Dec:** the diverged local `main` was merged with origin
+   (`ddf4067`, which includes PR #2, Israel real estate) and pushed. Every commit from this Mac is on
+   GitHub. Before the next change, `git fetch` and check `git status -sb`.
 
 ## 6. Per-project status and notes
 
@@ -207,9 +205,9 @@ Traps:
 
 ## 9. Suggested next steps
 
-1. Check `https://supermarkets.ziondata.link/meat`, and tune `AISLES` if non-beef or non-cheese
-   items appear.
-2. Delete `~/funwithdata/data` and drop the old stash (section 5).
+1. ~~Check `/meat`~~ **Done 9 Dec:** beef and cheese lists were checked by name. Exclusions added for
+   ready meals, dumplings, snacks, pasta and plant-based strips. A banner now needs 5 products to rank.
+2. ~~Delete `~/funwithdata/data` and drop the old stash~~ **Done 9 Dec** (section 5).
 3. Decide the real-estate route: an exported file from the official service, or a request to the
    Tax Authority. Then deploy on `nadlan.ziondata.link` (port 8760, already reserved in the tunnel).
 4. Find the Katzrin dataset ID, or fold Katzrin into the real-estate app above.
