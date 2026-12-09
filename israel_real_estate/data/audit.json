@@ -1,0 +1,786 @@
+{
+  "generated_at": "2026-12-08T09:37:34+00:00",
+  "source": {
+    "name": "over.org.il archive of gov.il deal records (Tax Authority, מיסוי מקרקעין)",
+    "retrieved_at": "2026-12-08T09:25:32+00:00",
+    "sha256": "91abe794b7d9c358e6cd520651836203dfd36b07bb7b7bc9cbb3d811076811ac",
+    "bytes": 520017818,
+    "schema_total_rows": 3217592,
+    "licence": "Not stated by the source. Reuse of the underlying gov.il data needs checking before any public release."
+  },
+  "rows": {
+    "read": 3217592,
+    "schema_total": 3217592,
+    "matches_schema_total": true,
+    "duplicate_full_rows": 0,
+    "duplicate_deal_keys_dropped": 0,
+    "after_dedupe": 3217592,
+    "parse_failures": {
+      "deal_date": 0,
+      "deal_amount": 0,
+      "declared_amount": 0,
+      "portion": 0,
+      "asset_area": 0,
+      "room_num": 0,
+      "year_built": 0,
+      "first_seen": 0,
+      "scraped_at": 0
+    }
+  },
+  "dates": {
+    "deal_date_min": "1998-01-01T00:00:00",
+    "deal_date_max": "2026-09-17T00:00:00",
+    "first_seen_min": "2026-09-18T10:03:25.311197+00:00",
+    "first_seen_max": "2026-09-19T11:21:49.851975+00:00",
+    "scraped_at_min": "2026-07-04T16:20:45.510688+00:00",
+    "scraped_at_max": "2026-09-19T11:07:39.013275+00:00",
+    "distinct_scrape_days": 72,
+    "latest_full_year": 2025,
+    "first_seen_day_first": "2026-09-18",
+    "rows_first_seen_on_first_day": 2492861,
+    "rows_first_seen_after_scraped_at": 3217592
+  },
+  "codes": {
+    "blank_code_rows": 47732,
+    "distinct_codes": 1117,
+    "codes_matched_to_cbs": 1116,
+    "unmatched_codes": [
+      {
+        "settlement_code": "3400",
+        "archive_name": "חברון",
+        "rows": 27
+      }
+    ],
+    "name_mismatch_codes": 61,
+    "name_mismatch_examples": [
+      {
+        "settlement_code": "1042",
+        "archive": "אבו עמאר )שבט(",
+        "cbs": "אבו עמאר (שבט)",
+        "rows": 2
+      },
+      {
+        "settlement_code": "1083",
+        "archive": "תושיה",
+        "cbs": "תושייה",
+        "rows": 69
+      },
+      {
+        "settlement_code": "1104",
+        "archive": "פוריה - כפר עבודה",
+        "cbs": "פורייה - כפר עבודה",
+        "rows": 224
+      },
+      {
+        "settlement_code": "1105",
+        "archive": "פוריה - נווה עובד",
+        "cbs": "פורייה - נווה עובד",
+        "rows": 411
+      },
+      {
+        "settlement_code": "1111",
+        "archive": "צופיה",
+        "cbs": "צופייה",
+        "rows": 2
+      },
+      {
+        "settlement_code": "1114",
+        "archive": "שריגים )לי-און(",
+        "cbs": "שריגים (לי-און)",
+        "rows": 356
+      },
+      {
+        "settlement_code": "1130",
+        "archive": "כפר רוזנואלד )זרעית(",
+        "cbs": "כפר רוזנואלד (זרעית)",
+        "rows": 22
+      },
+      {
+        "settlement_code": "1195",
+        "archive": "ניצנה )קהילת חינוך(",
+        "cbs": "ניצנה (קהילת חינוך)",
+        "rows": 24
+      },
+      {
+        "settlement_code": "1265",
+        "archive": "שומריה",
+        "cbs": "שומרייה",
+        "rows": 6
+      },
+      {
+        "settlement_code": "1313",
+        "archive": "פוריה עילית",
+        "cbs": "פורייה עילית",
+        "rows": 818
+      }
+    ],
+    "cbs_localities": 1484,
+    "cbs_localities_without_deals": 368,
+    "cbs_localities_without_point": 165
+  },
+  "deal_kinds": [
+    {
+      "deal_nature": "דירה בבית קומות",
+      "rows": 1972801,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "ד. מגורים",
+      "rows": 320040,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "מגורים",
+      "rows": 272934,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "ללא תיכנון",
+      "rows": 98312,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קוטג' דו משפחתי",
+      "rows": 84234,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "קוטג' חד משפחתי",
+      "rows": 55412,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "לא מעובדת",
+      "rows": 52807,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קרקע",
+      "rows": 52726,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "משרד",
+      "rows": 42044,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "חנות",
+      "rows": 36391,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בית בודד",
+      "rows": 30158,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "בניין",
+      "rows": 29738,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קומבינציה",
+      "rows": 27851,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מחסנים",
+      "rows": 27523,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "דירת גן",
+      "rows": 26940,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "תעשיה",
+      "rows": 19645,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "חניה",
+      "rows": 9133,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "במשק חקלאי-נחלה",
+      "rows": 8726,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "דירת גג",
+      "rows": 7061,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "קוטג' טורי",
+      "rows": 6504,
+      "counted_as_home": true
+    },
+    {
+      "deal_nature": "מלאכה",
+      "rows": 6491,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מסחרי + משרדים",
+      "rows": 5614,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "דירת נופש",
+      "rows": 3193,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "אופציה",
+      "rows": 2944,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מסחרי + מגורים",
+      "rows": 2730,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בניני ציבור",
+      "rows": 2339,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קבוצת רכישה - קרקע מ",
+      "rows": 2103,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "שלחין",
+      "rows": 1986,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מלונאות",
+      "rows": 1860,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "משרדים + מגורים",
+      "rows": 1016,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מלונאות ונופש",
+      "rows": 1014,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "דיור מוגן",
+      "rows": 774,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "משק חקלאי",
+      "rows": 756,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "פרדס",
+      "rows": 753,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "תעשייה",
+      "rows": 668,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "תחנת דלק",
+      "rows": 526,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בעל + זכויות מים",
+      "rows": 505,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "פעולה באיגוד",
+      "rows": 444,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "חלוקה/יחוד דירות",
+      "rows": 224,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בית אבות",
+      "rows": 208,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "מבנים חקלאיים",
+      "rows": 169,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "ניוד זכויות בניה",
+      "rows": 123,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בתהליכי תכנון",
+      "rows": 71,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קרקע ל-8 יחידות ומעל",
+      "rows": 71,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "- מהות-",
+      "rows": 16,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "בניה שאינה לחקלאות",
+      "rows": 13,
+      "counted_as_home": false
+    },
+    {
+      "deal_nature": "קבוצת רכישה - חקלאית",
+      "rows": 1,
+      "counted_as_home": false
+    }
+  ],
+  "portion": {
+    "rows_full_share": 2221128,
+    "rows_partial_share": 996464,
+    "rows_zero_share": 77232
+  },
+  "area": {
+    "zero_or_blank": 587217,
+    "median_nonzero_m2": 95.0,
+    "p99_nonzero_m2": 3446.0
+  },
+  "amounts": {
+    "declared_differs_from_deal": 257978,
+    "declared_zero": 4469,
+    "deal_amount_max": 8945820686.0,
+    "largest_amounts": [
+      {
+        "settlement": "",
+        "deal_date": "2023-12-11",
+        "deal_amount_nis": 8945820686.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "תעשיה",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "רמת חובב",
+        "deal_date": "2020-06-10",
+        "deal_amount_nis": 4373868004.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "תעשיה",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "פתח תקווה",
+        "deal_date": "2023-03-31",
+        "deal_amount_nis": 1932000000.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "חנות",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "",
+        "deal_date": "2025-12-31",
+        "deal_amount_nis": 1728000000.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "חנות",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "אליקים",
+        "deal_date": "2021-12-27",
+        "deal_amount_nis": 1599957000.0,
+        "asset_area_m2": 1700000.0,
+        "deal_nature": "ללא תיכנון",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "רמלה",
+        "deal_date": "2021-09-13",
+        "deal_amount_nis": 1518181818.0,
+        "asset_area_m2": 274000.0,
+        "deal_nature": "מסחרי + משרדים",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2021-08-24",
+        "deal_amount_nis": 1403025486.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "ללא תיכנון",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2022-04-10",
+        "deal_amount_nis": 1318354651.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "ללא תיכנון",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2021-08-23",
+        "deal_amount_nis": 1264172742.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "ללא תיכנון",
+        "price_reason": "not_home"
+      },
+      {
+        "settlement": "תנובות",
+        "deal_date": "2024-12-31",
+        "deal_amount_nis": 1252379800.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "תעשיה",
+        "price_reason": "not_home"
+      }
+    ],
+    "largest_home_sales": [
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2021-12-02",
+        "deal_amount_nis": 936294732.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "הרצלייה",
+        "deal_date": "2022-12-28",
+        "deal_amount_nis": 923991012.0,
+        "asset_area_m2": 1.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2025-03-19",
+        "deal_amount_nis": 810279009.0,
+        "asset_area_m2": 1.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2025-03-19",
+        "deal_amount_nis": 772146450.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2025-03-19",
+        "deal_amount_nis": 768036129.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "אביטל",
+        "deal_date": "2010-06-15",
+        "deal_amount_nis": 708005000.0,
+        "asset_area_m2": 652.0,
+        "deal_nature": "מגורים",
+        "price_reason": "price_per_m2_implausible"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2025-03-19",
+        "deal_amount_nis": 703871623.0,
+        "asset_area_m2": 1.0,
+        "deal_nature": "מגורים",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "ירושלים",
+        "deal_date": "2003-04-30",
+        "deal_amount_nis": 677967000.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "דירה בבית קומות",
+        "price_reason": "area_missing_or_implausible"
+      },
+      {
+        "settlement": "תל אביב -יפו",
+        "deal_date": "2010-04-15",
+        "deal_amount_nis": 648432000.0,
+        "asset_area_m2": 0.0,
+        "deal_nature": "מגורים",
+        "price_reason": "partial_share"
+      },
+      {
+        "settlement": "ירושלים",
+        "deal_date": "2023-01-16",
+        "deal_amount_nis": 637500000.0,
+        "asset_area_m2": 1.0,
+        "deal_nature": "מגורים",
+        "price_reason": "partial_share"
+      }
+    ]
+  },
+  "home_waterfall": [
+    {
+      "rule": "partial_share",
+      "dropped": 717275
+    },
+    {
+      "rule": "date_unparseable",
+      "dropped": 0
+    },
+    {
+      "rule": "no_settlement_code",
+      "dropped": 25059
+    },
+    {
+      "rule": "area_missing_or_implausible",
+      "dropped": 231035
+    },
+    {
+      "rule": "amount_implausible",
+      "dropped": 496
+    },
+    {
+      "rule": "price_per_m2_implausible",
+      "dropped": 22307
+    },
+    {
+      "rule": "clean",
+      "dropped": 0,
+      "kept": 1779912
+    }
+  ],
+  "home_rows": 2776084,
+  "clean_home_sales": 1779912,
+  "by_year": [
+    {
+      "year": 1998,
+      "rows": 82715,
+      "home_rows": 62546,
+      "clean_home_sales": 42233,
+      "partial_year": false
+    },
+    {
+      "year": 1999,
+      "rows": 95453,
+      "home_rows": 72471,
+      "clean_home_sales": 46114,
+      "partial_year": false
+    },
+    {
+      "year": 2000,
+      "rows": 82006,
+      "home_rows": 66840,
+      "clean_home_sales": 36516,
+      "partial_year": false
+    },
+    {
+      "year": 2001,
+      "rows": 83701,
+      "home_rows": 69554,
+      "clean_home_sales": 40960,
+      "partial_year": false
+    },
+    {
+      "year": 2002,
+      "rows": 81506,
+      "home_rows": 66393,
+      "clean_home_sales": 42180,
+      "partial_year": false
+    },
+    {
+      "year": 2003,
+      "rows": 76695,
+      "home_rows": 65571,
+      "clean_home_sales": 39978,
+      "partial_year": false
+    },
+    {
+      "year": 2004,
+      "rows": 83916,
+      "home_rows": 75550,
+      "clean_home_sales": 41181,
+      "partial_year": false
+    },
+    {
+      "year": 2005,
+      "rows": 89064,
+      "home_rows": 79386,
+      "clean_home_sales": 38627,
+      "partial_year": false
+    },
+    {
+      "year": 2006,
+      "rows": 96352,
+      "home_rows": 86404,
+      "clean_home_sales": 38461,
+      "partial_year": false
+    },
+    {
+      "year": 2007,
+      "rows": 110308,
+      "home_rows": 99501,
+      "clean_home_sales": 63363,
+      "partial_year": false
+    },
+    {
+      "year": 2008,
+      "rows": 104601,
+      "home_rows": 93521,
+      "clean_home_sales": 61171,
+      "partial_year": false
+    },
+    {
+      "year": 2009,
+      "rows": 112991,
+      "home_rows": 101908,
+      "clean_home_sales": 67115,
+      "partial_year": false
+    },
+    {
+      "year": 2010,
+      "rows": 119163,
+      "home_rows": 106465,
+      "clean_home_sales": 68616,
+      "partial_year": false
+    },
+    {
+      "year": 2011,
+      "rows": 98613,
+      "home_rows": 86095,
+      "clean_home_sales": 55227,
+      "partial_year": false
+    },
+    {
+      "year": 2012,
+      "rows": 115817,
+      "home_rows": 103152,
+      "clean_home_sales": 68133,
+      "partial_year": false
+    },
+    {
+      "year": 2013,
+      "rows": 127775,
+      "home_rows": 113762,
+      "clean_home_sales": 74887,
+      "partial_year": false
+    },
+    {
+      "year": 2014,
+      "rows": 118613,
+      "home_rows": 104552,
+      "clean_home_sales": 66880,
+      "partial_year": false
+    },
+    {
+      "year": 2015,
+      "rows": 139718,
+      "home_rows": 124406,
+      "clean_home_sales": 82385,
+      "partial_year": false
+    },
+    {
+      "year": 2016,
+      "rows": 129903,
+      "home_rows": 114264,
+      "clean_home_sales": 75397,
+      "partial_year": false
+    },
+    {
+      "year": 2017,
+      "rows": 118103,
+      "home_rows": 101498,
+      "clean_home_sales": 63456,
+      "partial_year": false
+    },
+    {
+      "year": 2018,
+      "rows": 122389,
+      "home_rows": 103710,
+      "clean_home_sales": 67005,
+      "partial_year": false
+    },
+    {
+      "year": 2019,
+      "rows": 129224,
+      "home_rows": 112244,
+      "clean_home_sales": 74886,
+      "partial_year": false
+    },
+    {
+      "year": 2020,
+      "rows": 130596,
+      "home_rows": 112690,
+      "clean_home_sales": 75720,
+      "partial_year": false
+    },
+    {
+      "year": 2021,
+      "rows": 189300,
+      "home_rows": 166442,
+      "clean_home_sales": 115295,
+      "partial_year": false
+    },
+    {
+      "year": 2022,
+      "rows": 151985,
+      "home_rows": 129395,
+      "clean_home_sales": 86192,
+      "partial_year": false
+    },
+    {
+      "year": 2023,
+      "rows": 107510,
+      "home_rows": 87518,
+      "clean_home_sales": 58219,
+      "partial_year": false
+    },
+    {
+      "year": 2024,
+      "rows": 141525,
+      "home_rows": 119157,
+      "clean_home_sales": 82976,
+      "partial_year": false
+    },
+    {
+      "year": 2025,
+      "rows": 127591,
+      "home_rows": 105775,
+      "clean_home_sales": 71040,
+      "partial_year": false
+    },
+    {
+      "year": 2026,
+      "rows": 50459,
+      "home_rows": 45314,
+      "clean_home_sales": 35699,
+      "partial_year": true
+    }
+  ],
+  "limits": [
+    "Price uses deal_amount. declared_amount differs in a minority of rows and is reported above, not used.",
+    "Per-m² figures use asset_area, which the archive leaves at zero or blank for many rows; those rows are excluded from per-m² figures only.",
+    "Only full-ownership rows (portion = 1) are priced. A share of a unit is not a per-unit price.",
+    "Home sales with an unparseable deal date are excluded from every price figure, since they cannot be placed in a year.",
+    "Prices are nominal ₪ at the time of each deal. No inflation adjustment is applied.",
+    "Plausibility limits are judgement calls (see README). Changing them changes the counts in the waterfall.",
+    "Settlement codes are joined to CBS by code, not by name. Archive spellings differ from CBS for some codes; the CBS spelling is shown.",
+    "Codes CBS does not list (3400, Hebron) stay in the locality tables with no CBS name, district or map point.",
+    "Rows with a blank settlement code (צהל) cannot be placed in a locality, so they are never counted as clean sales."
+  ]
+}
