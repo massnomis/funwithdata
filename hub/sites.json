@@ -5,7 +5,7 @@
   ],
   "sites": [
     {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Stride Explorer",
-     "desc": "Where Israel's buses are right now, every line's route and stops, the busiest corridors, and suspicious activity.",
+     "desc": "Where Israel's buses are right now, every line's route and stops, the busiest corridors, and unusual delays.",
      "url": "https://bus.ziondata.link/", "embed": true},
     {"id": "supermarkets", "group": "ziondata", "emoji": "🛒", "name": "Supermarket Explorer",
      "desc": "Grocery prices, stores and promotions from every Israeli chain, by product, town and season.",

@@ -1,5 +1,6 @@
 """
-Suspicious Activity: flag unusual behaviour in live bus operations.
+Unusual delays (formerly "Suspicious Activity", still reachable at /suspicious):
+flag unusual behaviour in live bus operations.
 
 Checks run on the live vehicle feed (siri_vehicle_locations), the same data the
 live map uses:
@@ -17,16 +18,22 @@ import datetime as dt
 from typing import NamedTuple
 
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 from api_client import StrideAPIError
-from config import DEFAULT_LOOKBACK_MIN, ISRAEL_TIMEZONE, PLACES
+from config import DEFAULT_LOOKBACK_MIN, ISRAEL_TIMEZONE, PLACES, SURFACE, hex_to_rgb
+from data_processor import bilingual_text, iso
 from ui_components import (
     fetch_live_pings,
+    get_routes,
+    legend,
+    map_deck,
     page_intro,
     report_api_error,
     section,
     stat_tiles,
     street_shapes,
+    tooltip_html,
 )
 
 OFF_ROUTE_M = 150.0  # GPS noise and map differences are well under this (99% of pings are within 50 m)
@@ -56,11 +63,30 @@ class AnomalyType(NamedTuple):
     details: dict
 
 
+SEVERITY_LABEL = {"critical": "Large", "warning": "Moderate", "info": "Minor"}
+SEVERITY_MARK = {"critical": "🟠", "warning": "🟡", "info": "⚪"}
+TYPE_LABEL = {"delayed": "Late start", "off_route": "Off its route", "terminal_wait": "Long wait"}
+TYPE_COLOR = {"delayed": "#d28e05", "off_route": "#9887ef", "terminal_wait": "#00a888"}
+SCANNED_KEY = "delays_scanned"
+
+EXPLAINER = (
+    "This page compares live bus positions with the timetable and picks out buses that look "
+    f"unusual: a bus first seen more than {DELAY_WARNING_SEC // 60} minutes after its scheduled "
+    f"start (only trips whose start we saw are judged), a bus that stays at one stop for over "
+    f"{WAIT_LIMIT_MIN} minutes, and a bus that is more than {OFF_ROUTE_M:.0f} m from its line's "
+    f"published route on at least {OFF_ROUTE_MIN_PINGS} recent reports. These are signals from "
+    "public GPS data, which can be noisy: a diversion, roadworks or a driver break can look like "
+    "a problem when it is not. Missed trips are not checked, because live rides cannot yet be "
+    "matched to the timetable."
+)
+
+
 def render() -> None:
     page_intro(
-        "Suspicious Activity",
-        "Live anomalies: delayed buses and long terminal waits.",
+        "Unusual delays",
+        "Buses running late, waiting long at a stop or off their usual route, right now.",
     )
+    st.markdown(f"<div class='page-sub'>{EXPLAINER}</div>", unsafe_allow_html=True)
 
     with st.form("suspicious", border=False):
         c_place, c_lookback, c_go = st.columns([2, 2, 0.8], vertical_alignment="bottom")
@@ -79,7 +105,16 @@ def render() -> None:
             format="%d min",
             key="susp_lookback",
         )
-        c_go.form_submit_button("Scan", type="primary", width="stretch")
+        if c_go.form_submit_button("Scan", type="primary", width="stretch"):
+            st.session_state[SCANNED_KEY] = True
+
+    if not st.session_state.get(SCANNED_KEY):
+        st.info(
+            "Nothing has been scanned yet. Choose an area and how far back to look, then press "
+            "**Scan**. Results appear here as a map and a list of the buses concerned.",
+            icon=":material/manage_search:",
+        )
+        return
 
     shapes = street_shapes()
     try:
@@ -91,9 +126,14 @@ def render() -> None:
         return  # the warning was already shown
 
     if not anomalies:
-        st.info("No delayed, off-route or long-waiting buses detected in this area.", icon="✅")
+        st.info(
+            "No late starts, long waits or buses off their route were found in this area "
+            f"in the last {lookback_min} minutes.",
+            icon="✅",
+        )
         return
 
+    info = _line_info()
     by_type: dict[str, int] = {}
     by_severity: dict[str, int] = {}
     for a in anomalies:
@@ -102,34 +142,30 @@ def render() -> None:
 
     stat_tiles(
         [
-            ("Total anomalies", f"{len(anomalies)}", None),
-            ("Critical", f"{by_severity.get('critical', 0)}", None),
-            ("Warnings", f"{by_severity.get('warning', 0)}", None),
-            ("Info", f"{by_severity.get('info', 0)}", None),
+            ("Buses flagged", f"{len(anomalies):,}", None),
+            ("Large", f"{by_severity.get('critical', 0):,}", "Over 15 minutes late, or over 400 m off the route."),
+            ("Moderate", f"{by_severity.get('warning', 0):,}", "5 to 15 minutes late, or 150 to 400 m off the route."),
+            ("Minor", f"{by_severity.get('info', 0):,}", "Long waits at a stop."),
         ]
     )
 
-    delayed, _missed, offroute, waiting = st.tabs(
+    legend("", [(TYPE_LABEL[t], c, "dot") for t, c in TYPE_COLOR.items()])
+    _anomaly_map(anomalies, info, place_name)
+
+    delayed, offroute, waiting = st.tabs(
         [
-            f"⏱️ Delayed ({by_type.get('delayed', 0)})",
-            "❌ Missed (not checked)",
-            f"🛣️ Off-route ({by_type.get('off_route', 0)})",
-            f"🛑 Waiting ({by_type.get('terminal_wait', 0)})",
+            f"⏱️ Late starts ({by_type.get('delayed', 0):,})",
+            f"🛣️ Off route ({by_type.get('off_route', 0):,})",
+            f"🛑 Long waits ({by_type.get('terminal_wait', 0):,})",
         ]
     )
 
     with delayed:
         delayed_anomalies = [a for a in anomalies if a.type_name == "delayed"]
         if delayed_anomalies:
-            _show_anomalies_table("Delayed buses", delayed_anomalies)
+            _show_anomalies_table("Late starts", delayed_anomalies, info)
         else:
-            st.info("No delayed buses detected.", icon="✅")
-
-    with _missed:
-        st.info(
-            "Missed trips are not checked yet: live rides cannot be matched to the timetable.",
-            icon="ℹ️",
-        )
+            st.info("No late starts found.", icon="✅")
 
     with offroute:
         if shapes is None:
@@ -142,18 +178,82 @@ def render() -> None:
             if off_route:
                 st.caption(
                     f"Buses at least {OFF_ROUTE_M:.0f} m from their line's official route on "
-                    f"{OFF_ROUTE_MIN_PINGS} or more recent pings. A detour or a road closure can trigger this too."
+                    f"{OFF_ROUTE_MIN_PINGS} or more recent reports. A detour or a road closure can cause this too."
                 )
-                _show_anomalies_table("Off-route buses", off_route)
+                _show_anomalies_table("Off route", off_route, info)
             else:
-                st.info("No buses off their route.", icon="✅")
+                st.info("No buses found off their route.", icon="✅")
 
     with waiting:
         waiting_anomalies = [a for a in anomalies if a.type_name == "terminal_wait"]
         if waiting_anomalies:
-            _show_anomalies_table("Terminal waiting", waiting_anomalies)
+            _show_anomalies_table("Long waits", waiting_anomalies, info)
         else:
-            st.info("No buses waiting excessively.", icon="✅")
+            st.info("No long waits found.", icon="✅")
+
+
+def _line_info() -> dict[int, dict]:
+    """line_ref → line name, operator and destination (English and Hebrew)."""
+    routes = get_routes()
+    if routes.empty:
+        return {}
+    r = routes.dropna(subset=["line_ref"]).drop_duplicates("line_ref", keep="last")
+    return {
+        int(ref): {"line": ln, "operator": op, "to": to, "to_he": he}
+        for ref, ln, op, to, he in zip(
+            r["line_ref"], r["line_name"], r["operator"], r["to_label"], r["to_label_he"], strict=False
+        )
+    }
+
+
+def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str) -> None:
+    place = PLACES[place_name]
+    rows = []
+    for a in anomalies:
+        if a.lat is None or a.lon is None:
+            continue
+        line = info.get(a.line_ref or -1, {})
+        rows.append(
+            {
+                "lon": a.lon,
+                "lat": a.lat,
+                "color": hex_to_rgb(TYPE_COLOR[a.type_name], 230),
+                "title_html": f"{line.get('line', 'Line ?')} · {bilingual_text(line.get('operator', ''))}",
+                "to_html": "To " + (bilingual_text(line.get("to"), line.get("to_he")) or "unknown"),
+                "info": "\n".join(
+                    [
+                        f"{TYPE_LABEL[a.type_name]} ({SEVERITY_LABEL[a.severity].lower()}): {a.description}",
+                        f"Last report {a.timestamp:%H:%M}" + (f" · vehicle {a.bus_id}" if a.bus_id else "")
+                        if a.timestamp
+                        else (f"Vehicle {a.bus_id}" if a.bus_id else ""),
+                    ]
+                ),
+            }
+        )
+    layer = pdk.Layer(
+        "ScatterplotLayer",
+        id="unusual",
+        data=rows,
+        get_position="[lon, lat]",
+        get_fill_color="color",
+        get_line_color=hex_to_rgb(SURFACE),
+        stroked=True,
+        get_radius=90,
+        radius_min_pixels=6,
+        radius_max_pixels=11,
+        line_width_min_pixels=2,
+        pickable=True,
+        auto_highlight=True,
+        highlight_color=[255, 255, 255, 90],
+    )
+    map_deck(
+        [layer],
+        lat=place.lat,
+        lon=place.lon,
+        zoom=place.zoom,
+        height=460,
+        tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
+    )
 
 
 def _detect_anomalies(place_name: str, lookback_min: int, shapes) -> list[AnomalyType] | None:
@@ -334,22 +434,21 @@ def _detect_terminal_waiting(live: pd.DataFrame) -> list[AnomalyType]:
     return anomalies
 
 
-def _show_anomalies_table(title: str, anomalies: list[AnomalyType]) -> None:
-    """Display anomalies in a sortable table."""
-    section(title, f"{len(anomalies)} anomalies detected.")
-
-    # A coloured marker instead of pandas .style, which needs jinja2 (not in requirements).
-    marker = {"CRITICAL": "🔴", "WARNING": "🟠"}
-    data = [
-        {
-            "Severity": f"{marker.get(a.severity.upper(), '⚪')} {a.severity.upper()}",
-            "Type": a.type_name.replace("_", " ").title(),
-            "Description": a.description,
-            "Location": a.location or "—",
-            "Bus ID": a.bus_id or "—",
-            "Line": a.line_ref or "—",
-            "Time": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
-        }
-        for a in anomalies
-    ]
+def _show_anomalies_table(title: str, anomalies: list[AnomalyType], info: dict) -> None:
+    """Display what was found in a sortable table."""
+    section(title, f"{len(anomalies):,} found.")
+    data = []
+    for a in anomalies:
+        line = info.get(a.line_ref or -1, {})
+        data.append(
+            {
+                "Size": f"{SEVERITY_MARK.get(a.severity, '⚪')} {SEVERITY_LABEL.get(a.severity, '')}",
+                "What we saw": a.description,
+                "Line": line.get("line", "Line ?").removeprefix("Line "),
+                "Operator": iso(line.get("operator", "")) or "—",
+                "Heading to": bilingual_text(line.get("to"), line.get("to_he")) or "—",
+                "Vehicle": a.bus_id or "—",
+                "Last report": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
+            }
+        )
     st.dataframe(pd.DataFrame(data), width="stretch", hide_index=True)

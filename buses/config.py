@@ -70,7 +70,7 @@ PLACES: Final[dict[str, Place]] = {
     p.name: p
     for p in (
         Place("All of Israel", 32.0, 35.0, zoom=7.15, radius_km=None),
-        Place("Tel Aviv", 32.0853, 34.7818),
+        Place("Tel Aviv-Yafo", 32.0853, 34.7818),
         Place("Jerusalem", 31.7780, 35.2100),
         Place("Haifa", 32.8000, 35.0000),
         Place("Be'er Sheva", 31.2529, 34.7914),
@@ -83,7 +83,10 @@ PLACES: Final[dict[str, Place]] = {
     )
 }
 
-DEFAULT_PLACE: Final[str] = "Tel Aviv"
+DEFAULT_PLACE: Final[str] = "Tel Aviv-Yafo"
+# The one spelling used everywhere (the feed says "Tel Aviv Yafo", "Tel Aviv-Jaffa", ...).
+CITY_TEL_AVIV: Final[str] = "Tel Aviv-Yafo"
+LEGACY_PLACE_NAMES: Final[dict[str, str]] = {"Tel Aviv": "Tel Aviv-Yafo"}  # old links keep working
 CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
 
 # "Near me": the area around the visitor's own location (browser geolocation).
@@ -107,6 +110,32 @@ ROUTE_TYPE_NAMES: Final[dict[str, str]] = {
     "8": "Shared taxi",
     "715": "On-demand bus",
 }
+# Every GTFS route_type the app can show, as a "type of service", in the order the filters list
+# them. Buses are route_type 3 (split into city / regional / intercity as a line kind).
+SERVICE_TYPES: Final[tuple[str, ...]] = (
+    "Bus",
+    "On-demand bus",
+    "Train",
+    "Light rail",
+    "Cable car",
+    "Underground funicular",
+    "Shared taxi",
+    "Metro",
+    "Funicular",
+    "Ferry",
+)
+# Which of those the Stride live feed reports positions for (checked against the feed: it carries
+# buses, on-demand buses, Israel Railways trains and the Jerusalem light rail, and nothing
+# for cable cars, funiculars or shared taxis, which are timetable-only here).
+LIVE_TRACKED_SERVICES: Final[frozenset[str]] = frozenset(
+    {"Bus", "On-demand bus", "Train", "Light rail"}
+)
+# Line kinds for buses; "Night line" is a flag worked out from the timetable (a line whose
+# trips mostly leave between 23:00 and 05:00).
+LINE_KINDS: Final[tuple[str, ...]] = ("City bus", "Regional bus", "Intercity bus", "Night line")
+NIGHT_START_MIN: Final[int] = 23 * 60
+NIGHT_END_MIN: Final[int] = 5 * 60
+NIGHT_SHARE: Final[float] = 0.8
 # Ends this far apart (km) or more make a bus "intercity" rather than "regional".
 INTERCITY_MIN_KM: Final[float] = 25.0
 
@@ -147,6 +176,15 @@ OPERATOR_NAMES_EN: Final[dict[int, str]] = {
     37: "Extra",
     38: "Extra Jerusalem",
     40: "United Tours",
+    22: "Tevel",
+    39: "Dan Nativim",
+    42: "Jerusalem-Ramallah joint service",
+    44: "Jerusalem-Abu Tor/Anata joint service",
+    45: "Jerusalem-Al-Wast joint service",
+    49: "Jerusalem-Issawiya/Shu'afat joint service",
+    50: "Jerusalem-South joint service",
+    51: "Jerusalem-Tzur Baher joint service",
+    91: "Metro Taxi lines",
     135: "Derech Egged",
 }
 

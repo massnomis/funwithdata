@@ -16,6 +16,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 from config import (
+    CITY_TEL_AVIV,
     INTERCITY_MIN_KM,
     ISRAEL_LAT_RANGE,
     ISRAEL_LON_RANGE,
@@ -112,12 +113,65 @@ def format_distance(km: float | None) -> str:
 # ---------------------------------------------------------------------------
 
 
+_TEL_AVIV = re.compile(r"\bTel[ -]Aviv[ -](?:Yafo|Yaffo|Jaffa|Jafo)\b", re.IGNORECASE)
+
+
+def _lookup(t: str, names: dict) -> str | None:
+    """The translation of `t`: exact, then with the feed's two spellings of the
+    Hebrew abbreviation mark (the stop list says ר''ל, the translations ר"ל)."""
+    hit = names.get(t)
+    if hit:
+        return hit
+    if "''" in t:
+        hit = names.get(t.replace("''", '"'))
+    elif '"' in t:
+        hit = names.get(t.replace('"', "''"))
+    return hit or None
+
+
 def translate(text: object, names: dict | None) -> str:
-    """English name from the official feed's translations, else the text as is."""
+    """English name from the official feed's translations, else the text as is.
+
+    A "corner/corner" stop missing as a whole is translated corner by corner
+    when every part is known. "Tel Aviv Yafo", "Tel Aviv-Jaffa"... all come out
+    as one spelling."""
     t = "" if text is None or (isinstance(text, float) and math.isnan(text)) else str(text).strip()
     if not names or not t:
         return t
-    return names.get(t, t)
+    hit = _lookup(t, names)
+    if hit is None and "/" in t:
+        parts = [_lookup(p.strip(), names) for p in t.split("/")]
+        if all(parts):
+            hit = "/".join(parts)  # type: ignore[arg-type]
+    return _TEL_AVIV.sub(CITY_TEL_AVIV, hit if hit is not None else t)
+
+
+def esc(text: object) -> str:
+    """HTML-escape for tooltips and markdown."""
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def bilingual(en: object, he: object = None) -> str:
+    """HTML for a place name: 'English · עברית' (Hebrew isolated) when the Hebrew adds
+    something, the isolated Hebrew when there is no English, else just the English."""
+    e = "" if en is None or (isinstance(en, float) and math.isnan(en)) else str(en).strip()
+    h = "" if he is None or (isinstance(he, float) and math.isnan(he)) else str(he).strip()
+    if e and _HEBREW.search(e):  # never translated: the "English" is Hebrew too
+        return f"<bdi>{esc(e)}</bdi>"
+    if e and h and h != e and _HEBREW.search(h):
+        return f"{esc(e)} · <bdi>{esc(h)}</bdi>"
+    return esc(e or h)
+
+
+def bilingual_text(en: object, he: object = None) -> str:
+    """The same for plain text (tables): Hebrew wrapped in Unicode isolates."""
+    e = "" if en is None or (isinstance(en, float) and math.isnan(en)) else str(en).strip()
+    h = "" if he is None or (isinstance(he, float) and math.isnan(he)) else str(he).strip()
+    if e and _HEBREW.search(e):
+        return iso(e)
+    if e and h and h != e and _HEBREW.search(h):
+        return f"{e} · {iso(h)}"
+    return e or iso(h)
 
 
 def operator_label(ref: object, hebrew_name: object = None, names: dict | None = None) -> str:
@@ -131,6 +185,27 @@ def operator_label(ref: object, hebrew_name: object = None, names: dict | None =
     if isinstance(hebrew_name, str) and hebrew_name.strip():
         return translate(hebrew_name, names)
     return "Unknown operator"
+
+
+def service_type(route_type: object, operator_ref: object = None) -> str:
+    """Type of service from GTFS route_type: Bus, Train, Light rail, Cable car, ..."""
+    rt = str(route_type).strip()
+    try:
+        if int(operator_ref) == CARMELIT_OPERATOR:  # type: ignore[arg-type]
+            return "Underground funicular"
+    except (TypeError, ValueError):
+        pass
+    if rt in ROUTE_TYPE_NAMES:
+        return ROUTE_TYPE_NAMES[rt]
+    return "Bus"
+
+
+def line_name(short_name: object, service: object = "Bus") -> str:
+    """'Line 480', or the service ('Train') for the lines that have no number."""
+    t = "" if short_name is None or (isinstance(short_name, float) and math.isnan(short_name)) else str(short_name).strip()
+    if t and t.lower() not in ("nan", "none", "null", "?"):
+        return f"Line {t}"
+    return str(service) if service and str(service) != "Bus" else "Line"
 
 
 # route_long_name looks like
@@ -194,8 +269,31 @@ def build_routes_table(routes: list[dict], names: dict | None = None) -> pd.Data
         operator_label(r, h, names)
         for r, h in zip(df["operator_ref"], df["agency_name"], strict=False)
     ]
+    df["to_label_he"] = [
+        _end_label(s, c, oc)
+        for s, c, oc in zip(df.dest_stop_he, df.dest_city_he, df.origin_city_he, strict=False)
+    ]
     df["line_ref"] = pd.to_numeric(df["line_ref"], errors="coerce").astype("Int64")
-    df["route_short_name"] = df["route_short_name"].astype(str)
+    short = df["route_short_name"].fillna("").astype(str).str.strip()
+    df["route_short_name"] = short.where(~short.str.lower().isin(["nan", "none", "null"]), "")
+    df["service"] = [
+        service_type(t, o) for t, o in zip(df["route_type"], df["operator_ref"], strict=False)
+    ]
+    df["line_name"] = [
+        line_name(n, svc) for n, svc in zip(df["route_short_name"], df["service"], strict=False)
+    ]
+    # Trains have no line number and no 'makat': one line per pair of end stations.
+    no_mkt = df["route_mkt"].isna() | (df["route_mkt"].astype(str).str.strip() == "")
+    if no_mkt.any():
+        df.loc[no_mkt, "route_mkt"] = (
+            df.loc[no_mkt, "service"].str.lower().str.replace(" ", "-")
+            + "|"
+            + df.loc[no_mkt, "origin_stop_he"]
+            + ">"
+            + df.loc[no_mkt, "dest_stop_he"]
+        )
+        for col, fill in (("route_direction", "1"), ("route_alternative", "#")):
+            df.loc[df[col].isna(), col] = fill
     return df
 
 
@@ -347,6 +445,90 @@ def summarize_line_groups(
     return out.reset_index(drop=True)
 
 
+def build_line_catalog(
+    routes: pd.DataFrame, shapes=None, night_keys: Iterable[str] = ()
+) -> pd.DataFrame:
+    """One row per line (route_mkt) in today's schedule, for the line finders.
+
+    Columns: key, line, line_name, operator, operator_ref, service (type of
+    service from GTFS route_type), kind (City / Regional / Intercity bus, else the
+    service), night (True for lines in `night_keys`), area, variants.
+    End-to-end length comes from the street shapes when there are any."""
+    cols = ["key", "line", "line_name", "operator", "operator_ref", "service", "kind", "night", "area", "variants"]
+    if routes.empty or "route_mkt" not in routes.columns:
+        return pd.DataFrame(columns=cols)
+    r = routes.sort_values(["route_mkt", "route_direction", "route_alternative", "id"])
+    variants = r.groupby("route_mkt", sort=False).size()
+    first = r.drop_duplicates("route_mkt").reset_index(drop=True)
+    length = np.full(len(first), np.nan)
+    if shapes is not None:
+        for i, ref in enumerate(first["line_ref"]):
+            span = shapes._span(ref)
+            if span is not None and span[1] - span[0] >= 2:
+                (o_lon, o_lat), (d_lon, d_lat) = shapes.coords[span[0]], shapes.coords[span[1] - 1]
+                length[i] = float(distance_km(o_lat, o_lon, d_lat, d_lon))
+    kinds = [
+        line_type(rt, op, oc, dc, ln if np.isfinite(ln) else None)
+        for rt, op, oc, dc, ln in zip(
+            first["route_type"],
+            first["operator_ref"],
+            first["origin_city"],
+            first["dest_city"],
+            length,
+            strict=False,
+        )
+    ]
+    night = set(night_keys)
+    oc, dc = first["origin_city"], first["dest_city"]
+    area = [
+        f"{a} ↔ {b}" if (a and b and a != b) else (a or b or t)
+        for a, b, t in zip(oc, dc, first["to_label"], strict=False)
+    ]
+    return pd.DataFrame(
+        {
+            "key": first["route_mkt"].astype(str),
+            "line": first["route_short_name"],
+            "line_name": first["line_name"],
+            "operator": first["operator"],
+            "operator_ref": first["operator_ref"],
+            "service": first["service"],
+            "kind": kinds,
+            "night": first["route_mkt"].astype(str).isin(night),
+            "area": area,
+            "variants": variants.reindex(first["route_mkt"]).to_numpy(),
+        }
+    )
+
+
+def filter_catalog(
+    cat: pd.DataFrame,
+    *,
+    operators: Iterable[str] = (),
+    services: Iterable[str] = (),
+    kinds: Iterable[str] = (),
+) -> pd.DataFrame:
+    """Lines matching the filters. An empty selection means 'all'; the selections
+    are combined with AND, the values inside one selection with OR. 'Night line'
+    in `kinds` matches the night flag, the other kinds match the line's kind."""
+    out = cat
+    operators, services, kinds = list(operators), list(services), list(kinds)
+    if operators:
+        out = out[out["operator"].isin(operators)]
+    if services:
+        out = out[out["service"].isin(services)]
+    if kinds:
+        m = out["kind"].isin([k for k in kinds if k != "Night line"])
+        if "Night line" in kinds:
+            m = m | out["night"]
+        out = out[m]
+    return out
+
+
+def facet_counts(cat: pd.DataFrame, column: str) -> pd.Series:
+    """Number of lines per value of `column`, biggest first."""
+    return cat[column].value_counts()
+
+
 def nearest_stop_km(shape: RouteGeometry | None, lat: float, lon: float) -> float:
     """Distance from a point to the closest stop of a route (km); NaN without stops."""
     if shape is None or not shape.stops:
@@ -435,9 +617,12 @@ def attach_route_info(siri: pd.DataFrame, routes: pd.DataFrame) -> pd.DataFrame:
         "operator",
         "to_label",
         "from_label",
+        "to_label_he",
         "route_long_name",
         "route_mkt",
         "route_direction",
+        "service",
+        "line_name",
     ]
     if not routes.empty and "line_ref" in routes.columns:
         lookup = (
@@ -454,9 +639,12 @@ def attach_route_info(siri: pd.DataFrame, routes: pd.DataFrame) -> pd.DataFrame:
         "operator",
         "to_label",
         "from_label",
+        "to_label_he",
         "route_long_name",
         "route_mkt",
         "route_direction",
+        "service",
+        "line_name",
     ):
         if col not in out.columns:
             out[col] = pd.NA
@@ -466,6 +654,9 @@ def attach_route_info(siri: pd.DataFrame, routes: pd.DataFrame) -> pd.DataFrame:
     if op_ref is not None and missing_op.any():
         out.loc[missing_op, "operator"] = op_ref[missing_op].map(operator_label)
     out["route_short_name"] = out["route_short_name"].fillna("?").astype(str)
+    out["service"] = out["service"].fillna("Bus")
+    out["line_name"] = out["line_name"].fillna("Line ?")
+    out["to_label_he"] = out["to_label_he"].fillna("")
     out["to_label"] = out["to_label"].fillna("")
     out["operator"] = out["operator"].fillna("Unknown operator")
     return out
@@ -527,6 +718,90 @@ def build_trails(pings: pd.DataFrame, start: pd.Timestamp) -> list[dict]:
     return trails
 
 
+def ride_start_delay(
+    pings: pd.DataFrame,
+    window_start: pd.Timestamp,
+    *,
+    start_distance_m: float = 1000.0,
+    max_late_s: float = 2 * 3600,
+) -> pd.Series:
+    """Minutes late at the start of each ride (index: siri_ride__id), where we know.
+
+    Known when the first ping we have of the ride came from near its start and
+    after the window opened (so we saw it set off, not join mid-route). The delay
+    is that first ping's time minus the scheduled start; early buses count as 0."""
+    need = {"siri_ride__id", "siri_ride__scheduled_start_time", "distance_from_journey_start"}
+    if pings.empty or not need.issubset(pings.columns):
+        return pd.Series(dtype="float64")
+    df = pings.dropna(subset=["siri_ride__id", "siri_ride__scheduled_start_time"])
+    first = df.sort_values("recorded_at_time").drop_duplicates("siri_ride__id", keep="first")
+    scheduled = pd.to_datetime(first["siri_ride__scheduled_start_time"], utc=True, errors="coerce")
+    late = (first["recorded_at_time"] - scheduled).dt.total_seconds()
+    dist = pd.to_numeric(first["distance_from_journey_start"], errors="coerce")
+    ok = (
+        scheduled.notna()
+        & (dist <= start_distance_m)
+        & (first["recorded_at_time"] > window_start + pd.Timedelta(minutes=2))
+        & (late <= max_late_s)
+    )
+    out = (late[ok].clip(lower=0) / 60).round()
+    out.index = first.loc[ok, "siri_ride__id"].to_numpy()
+    return out
+
+
+def _delay_text(sched: str, delay) -> str:
+    if not sched:
+        return ""
+    txt = f"Scheduled start {sched}"
+    if delay is not None and delay == delay:
+        txt += " · left on time" if delay < 3 else f" · left {delay:.0f} min late"
+    return txt
+
+
+def bus_tooltip_fields(
+    buses: pd.DataFrame, now_utc: pd.Timestamp, pings: pd.DataFrame, lookback_min: int
+) -> pd.DataFrame:
+    """Tooltip HTML for one row per vehicle (its latest ping, route info attached):
+    title_html (line · operator), to_html (destination, English · Hebrew),
+    info (speed, report age, scheduled start and start delay when known, vehicle)."""
+    if buses.empty:
+        return pd.DataFrame(columns=["title_html", "to_html", "info"], index=buses.index)
+    age_s = (now_utc - buses["recorded_at_time"]).dt.total_seconds()
+    speed = buses["velocity"].fillna(0).clip(lower=0).round().astype(int)
+    delay = ride_start_delay(pings, now_utc - pd.Timedelta(minutes=lookback_min))
+    if "siri_ride__scheduled_start_time" in buses.columns:
+        sched = (
+            pd.to_datetime(buses["siri_ride__scheduled_start_time"], utc=True, errors="coerce")
+            .dt.tz_convert("Asia/Jerusalem")
+            .dt.strftime("%H:%M")
+            .fillna("")
+        )
+    else:
+        sched = pd.Series("", index=buses.index)
+    if "siri_ride__id" in buses.columns and not delay.empty:
+        ride_delay = buses["siri_ride__id"].map(delay)
+    else:
+        ride_delay = pd.Series(np.nan, index=buses.index)
+    info = []
+    for sp, a, sc, dl, v in zip(speed, age_s, sched, ride_delay, buses["vehicle"], strict=False):
+        rows = [f"{sp:,} km/h · reported {humanize_age(a)}", _delay_text(sc, dl), f"Vehicle {v}"]
+        info.append("\n".join(r for r in rows if r))
+    return pd.DataFrame(
+        {
+            "title_html": [
+                f"{n} · {bilingual_text(o)}"
+                for n, o in zip(buses["line_name"], buses["operator"], strict=False)
+            ],
+            "to_html": [
+                "To " + (bilingual_text(a, b) or "unknown")
+                for a, b in zip(buses["to_label"], buses["to_label_he"], strict=False)
+            ],
+            "info": info,
+        },
+        index=buses.index,
+    )
+
+
 def humanize_age(seconds: float) -> str:
     seconds = max(0, int(seconds))
     if seconds < 60:
@@ -572,6 +847,7 @@ def build_route_geometry(
         {
             "seq": int(seq),
             "name": translate(name, names) or "Unnamed stop",
+            "name_he": "" if pd.isna(name) else str(name).strip(),
             "city": translate(city, names),
             "code": str(code or ""),
             "stop_id": None if pd.isna(sid) else int(sid),

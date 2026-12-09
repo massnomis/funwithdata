@@ -30,6 +30,9 @@ import streamlit as st
 from api_client import StrideAPIError, StrideClient, StrideValidationError
 from config import (
     AXIS,
+    NIGHT_END_MIN,
+    NIGHT_SHARE,
+    NIGHT_START_MIN,
     CACHE_TTL_LIVE_SEC,
     CACHE_TTL_REFERENCE_SEC,
     CACHE_TTL_ROUTES_SEC,
@@ -40,24 +43,32 @@ from config import (
     INK,
     INK_2,
     ISRAEL_TIMEZONE,
+    LINE_KINDS,
+    LIVE_TRACKED_SERVICES,
     NEAR_ME_RADIUS_KM,
     NEARBY_STOPS_MAX,
     NEARBY_STOPS_RADIUS_M,
     NEARBY_WINDOW_MIN,
     PLACES,
     SERIES_1,
+    SERVICE_TYPES,
     SURFACE,
     hex_to_rgb,
 )
 from data_processor import (
     RouteGeometry,
     attach_route_info,
+    bilingual,
+    build_line_catalog,
     build_route_geometry,
     build_routes_table,
     busiest_stops,
+    esc,
     corridor_segments,
     distance_km,
+    filter_catalog,
     haversine_bbox,
+    iso,
     place_lookup,
     sanitize_siri,
     translate,
@@ -266,6 +277,84 @@ def get_routes() -> pd.DataFrame:
         if not days:
             return pd.DataFrame()
     return build_routes_table(_read_json(_day_file(days[-1], "routes.json")), english_names())
+
+
+def _timetable_day() -> str | None:
+    """Today's timetable store if built, else the newest built day."""
+    for day in (*gtfs_timetable.wanted_days(), gtfs_timetable.israel_day(-1)):
+        if gtfs_timetable.is_built(day, _DAYS_ROOT):
+            return day
+    return None
+
+
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+def _night_line_keys(day: str, built_at: str) -> frozenset[str]:
+    """Lines (route_mkt) whose trips mostly leave their first stop between 23:00 and 05:00."""
+    loaded = day_timetable(day)
+    if loaded is None:
+        return frozenset()
+    table, _ = loaded
+    inst = np.asarray(table.inst)
+    first = np.flatnonzero(np.r_[True, inst[1:] != inst[:-1]])
+    start = np.asarray(table.minute)[first].astype(np.int32)
+    night = (start >= NIGHT_START_MIN) | (start < NIGHT_END_MIN)
+    keys = table.routes["line_key"].to_numpy()[np.asarray(table.inst_route)]
+    df = pd.DataFrame({"key": keys, "night": night})
+    share = df.groupby("key")["night"].mean()
+    return frozenset(share.index[share >= NIGHT_SHARE])
+
+
+@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, show_spinner=False)
+def _line_catalog(version: str, day: str | None, built_at: str) -> pd.DataFrame:
+    keys = _night_line_keys(day, built_at) if day else frozenset()
+    return build_line_catalog(get_routes(), street_shapes(), keys)
+
+
+def line_catalog() -> pd.DataFrame:
+    """Every line in today's schedule with its operator, service type and kind."""
+    day = _timetable_day()
+    built_at = gtfs_timetable.read_day_meta(day, _DAYS_ROOT).get("built_at", "") if day else ""
+    return _line_catalog(gtfs_feed.read_meta().get("version", ""), day, built_at)
+
+
+NATURAL_SPLIT = re.compile(r"(\d+)")
+
+
+def natural_key(text: str) -> list:
+    return [int(t) if t.isdigit() else t for t in NATURAL_SPLIT.split(str(text))]
+
+
+def join_lines(names: list[str], limit: int = 14) -> str:
+    """'1, 5, 18, 25 +9 more' for a tooltip."""
+    uniq = sorted({n for n in names if n}, key=natural_key)
+    shown = ", ".join(uniq[:limit])
+    return shown + (f" +{len(uniq) - limit} more" if len(uniq) > limit else "")
+
+
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=64, show_spinner=False)
+def lines_at_stops(codes: tuple[str, ...]) -> dict[str, str]:
+    """Stop code → the lines serving it today ('1, 5, 18 +3 more'), from the timetable store."""
+    day = _timetable_day()
+    loaded = day_timetable(day) if day else None
+    if loaded is None or not codes:
+        return {}
+    table, stops = loaded
+    idx = np.flatnonzero(stops["code"].isin(set(codes)).to_numpy())
+    if not len(idx):
+        return {}
+    want = np.zeros(len(stops), dtype=bool)
+    want[idx] = True
+    rows = np.flatnonzero(want[np.asarray(table.stop)])
+    pairs = pd.DataFrame(
+        {
+            "stop": np.asarray(table.stop)[rows],
+            "route": np.asarray(table.inst_route)[np.asarray(table.inst)[rows]],
+        }
+    ).drop_duplicates()
+    short = table.routes["route_short_name"].to_numpy()
+    pairs["line"] = short[pairs["route"].to_numpy()]
+    pairs["code"] = stops["code"].to_numpy()[pairs["stop"].to_numpy()]
+    return {c: join_lines(g["line"].tolist()) for c, g in pairs.groupby("code")}
 
 
 @st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
@@ -629,6 +718,8 @@ def _corridor_view(
         pd.DataFrame(
             {
                 "name": visited["name_en"].to_numpy(),
+                "name_he": visited["name"].to_numpy(),
+                "code": visited["code"].to_numpy(),
                 "city": visited["city_en"].to_numpy(),
                 "lat": visited["lat"].to_numpy(),
                 "lon": visited["lon"].to_numpy(),
@@ -637,6 +728,8 @@ def _corridor_view(
         )
         .groupby(["name", "city"], as_index=False)
         .agg(
+            name_he=("name_he", "first"),
+            code=("code", lambda c: ", ".join(sorted({x for x in c if x})[:4])),
             trips=("trips", "sum"),
             lat=("lat", "mean"),
             lon=("lon", "mean"),
@@ -645,6 +738,27 @@ def _corridor_view(
         .sort_values("trips", ascending=False, ignore_index=True)
     )
     by_stop["per_hour"] = (by_stop["trips"] / hours).round(1)
+
+    # Which lines stop where, and run on each stretch, in this window.
+    minute, stop_arr = np.asarray(table.minute), np.asarray(table.stop)
+    row_mask = (minute >= hour_from * 60) & (minute < hour_to * 60)
+    if area is not None:
+        row_mask &= area[stop_arr]
+    rows = np.flatnonzero(row_mask)
+    n_routes = len(table.routes)
+    route_of_row = np.asarray(table.inst_route)[np.asarray(table.inst)[rows]].astype(np.int64)
+    short = table.routes["route_short_name"].to_numpy()
+    uniq = np.unique(stop_arr[rows].astype(np.int64) * n_routes + route_of_row)
+    lines_df = pd.DataFrame(
+        {
+            "name": stops["name_en"].to_numpy()[uniq // n_routes],
+            "city": stops["city_en"].to_numpy()[uniq // n_routes],
+            "line": short[uniq % n_routes],
+        }
+    )
+    stop_lines = lines_df.groupby(["name", "city"])["line"].agg(lambda x: join_lines(list(x)))
+    by_stop = by_stop.merge(stop_lines.rename("lines"), on=["name", "city"], how="left")
+    by_stop["lines"] = by_stop["lines"].fillna("")
 
     names = english_names()
     cities = w.cities.assign(city=w.cities["city"].map(lambda x: translate(x, names)))
@@ -674,6 +788,25 @@ def _corridor_view(
         }
     )
     segments["per_hour"] = (segments["trips"] / hours).round(1)
+    segments["from_he"] = stops["name"].to_numpy()[a]
+    segments["to_he"] = stops["name"].to_numpy()[b]
+    day_w = w if (hour_from, hour_to) == (0, 24) else table.window(0, 24, area)
+    per_day = np.zeros(len(table.pair_a), dtype=np.int64)
+    per_day[day_w.pairs["pair"].to_numpy()] = day_w.pairs["trips"].to_numpy()
+    segments["per_day"] = per_day[pairs["pair"].to_numpy()]
+    drawn_pairs = pairs["pair"].to_numpy()[:max_paths]
+    in_draw = np.zeros(len(table.pair_a), dtype=bool)
+    in_draw[drawn_pairs] = True
+    pr_rows = np.asarray(table.pair)[rows]
+    keep = pr_rows >= 0
+    keep[keep] = in_draw[pr_rows[keep]]
+    pk = np.unique(pr_rows[keep].astype(np.int64) * n_routes + route_of_row[keep])
+    seg_lines = (
+        pd.DataFrame({"pair": pk // n_routes, "line": short[pk % n_routes]})
+        .groupby("pair")["line"]
+        .agg(lambda x: join_lines(list(x)))
+    )
+    segments["lines"] = [seg_lines.get(int(p), "") for p in pairs["pair"].to_numpy()]
     segments["path"] = [table.pair_path(int(p)) for p in pairs["pair"].to_numpy()[:max_paths]] + [
         None
     ] * max(0, len(pairs) - max_paths)
@@ -737,9 +870,18 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 div[data-testid="stMetric"] {{ background: {SURFACE}; }}
 div[data-testid="stMetricValue"] {{ font-size: 1.7rem; }}
 .rtl {{ direction: rtl; unicode-bidi: isolate; }}
+.deck-widget-container {{ position: absolute !important; inset: 0; width: 100%; height: 100%; pointer-events: none; }}
+[data-testid='stDeckGlJsonChart'] div {{ overflow: visible !important; }}
+.brand {{ color: {INK_2}; font-size: .85rem; letter-spacing: .02em; margin: 0 0 .5rem 0; }}
+.brand b {{ color: {SERIES_1}; font-weight: 650; letter-spacing: .01em; }}
+/* The page switcher for phones: the top navigation collapses to an unlabelled icon there. */
+.st-key-mobile_nav {{ display: none; }}
+@media (max-width: 640px) {{
+  .st-key-mobile_nav {{ display: block; margin: 0 0 .6rem 0; }}
+}}
 /* Phones: stat tiles two per row instead of one tall stack. */
 @media (max-width: 640px) {{
-  .block-container {{ padding-top: 3.2rem; }}
+  .block-container {{ padding-top: 3.2rem; padding-left: 1rem; padding-right: 1rem; }}
   .hero-number {{ font-size: 52px; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
     flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
@@ -758,6 +900,108 @@ def inject_css() -> None:
 
 def _esc(text: object) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def brand_bar() -> None:
+    """The app's name, at the top of every page (the hub calls it Stride Explorer)."""
+    st.markdown(
+        "<div class='brand'><b>Stride Explorer</b> · Israel's buses, live</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def mobile_menu(pages: list, current) -> None:
+    """A labelled page switcher that shows only on phones (CSS above hides it on
+    wider screens), because Streamlit's top navigation folds into a bare icon there."""
+    titles = [p.title for p in pages]
+
+    def go() -> None:
+        picked = st.session_state.get("mobile_menu")
+        if picked in titles and picked != current.title:
+            st.switch_page(pages[titles.index(picked)])
+
+    # Back to the page we are on at every run, so it never goes stale after navigating
+    # with the top bar. (The callback above runs before this, when the visitor picks.)
+    st.session_state["mobile_menu"] = current.title if current.title in titles else titles[0]
+    with st.container(key="mobile_nav"):
+        st.selectbox(
+            "Menu: go to page",
+            titles,
+            key="mobile_menu",
+            on_change=go,
+            help="The page menu at the top folds into an icon on small screens; this is the same list.",
+        )
+
+
+LIVE_NOTE = (
+    "Live positions exist for buses, on-demand buses, trains and light rail. Cable cars, "
+    "funiculars and shared taxis are shown from the timetable only."
+)
+
+
+def line_filters(lines: pd.DataFrame, prefix: str) -> tuple[pd.DataFrame, bool]:
+    """Three multiselects (operator, type of service, line kind) that narrow `lines`
+    (one row per line, columns operator / service / kind / night).
+
+    Nothing selected means "all". Each list shows how many lines each choice would
+    leave given the other two filters. Returns (filtered lines, any filter active)."""
+    keys = {"op": f"{prefix}_op", "svc": f"{prefix}_svc", "kind": f"{prefix}_kind"}
+    sel = {k: list(st.session_state.get(key) or []) for k, key in keys.items()}
+
+    def others(skip: str) -> pd.DataFrame:
+        return filter_catalog(
+            lines,
+            operators=[] if skip == "op" else sel["op"],
+            services=[] if skip == "svc" else sel["svc"],
+            kinds=[] if skip == "kind" else sel["kind"],
+        )
+
+    ops = others("op")["operator"].value_counts()
+    svc = others("svc")["service"].value_counts()
+    base = others("kind")
+    kind = {k: int((base["kind"] == k).sum()) for k in LINE_KINDS if k != "Night line"}
+    kind["Night line"] = int(base["night"].sum())
+
+    all_ops = lines["operator"].value_counts()
+    op_opts = sorted(
+        {o for o in ops.index} | set(sel["op"]), key=lambda o: (-int(all_ops.get(o, 0)), str(o))
+    )
+    svc_opts = [o for o in SERVICE_TYPES if svc.get(o, 0) > 0 or o in sel["svc"]]
+    kind_opts = [o for o in LINE_KINDS if kind.get(o, 0) > 0 or o in sel["kind"]]
+    for k, opts in (("op", op_opts), ("svc", svc_opts), ("kind", kind_opts)):
+        st.session_state[keys[k]] = [v for v in sel[k] if v in opts]
+        sel[k] = st.session_state[keys[k]]
+
+    c1, c2, c3 = st.columns(3)
+    c1.multiselect(
+        "Operator",
+        op_opts,
+        key=keys["op"],
+        format_func=lambda o: f"{iso(o)} ({int(ops.get(o, 0)):,})",
+        placeholder="All operators",
+    )
+    c2.multiselect(
+        "Type of service",
+        svc_opts,
+        key=keys["svc"],
+        format_func=lambda o: f"{o} ({int(svc.get(o, 0)):,})",
+        placeholder="All types",
+        help=LIVE_NOTE,
+    )
+    c3.multiselect(
+        "Line kind",
+        kind_opts,
+        key=keys["kind"],
+        format_func=lambda o: f"{o} ({kind.get(o, 0):,})",
+        placeholder="All kinds",
+        help="City, regional and intercity are from where a bus line starts and ends. "
+        "Night lines are those whose trips mostly leave between 23:00 and 05:00.",
+    )
+    active = any(sel.values())
+    return (
+        filter_catalog(lines, operators=sel["op"], services=sel["svc"], kinds=sel["kind"]),
+        active,
+    )
 
 
 def page_intro(title: str, subtitle: str) -> None:
@@ -842,13 +1086,18 @@ def map_deck(
 
 
 def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
-    """Build a deck.gl tooltip from (label, {field}) pairs."""
+    """Build a deck.gl tooltip from (label, {field}) pairs. A row with no label is just
+    its value, so a field can carry its own wording and an empty one takes no room.
+    deck.gl escapes the field values, so they are plain text: a "\\n" in a value is a line
+    break, and Hebrew should be wrapped in isolates (data_processor.bilingual_text)."""
     body = "".join(
-        f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; {value}</div>"
+        (f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; <bdi>{value}</bdi></div>")
+        if label
+        else f"<div><bdi>{value}</bdi></div>"
         for label, value in rows
     )
     head = (
-        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>{title}</div>"
+        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'><bdi>{title}</bdi></div>"
         if title
         else ""
     )
@@ -860,6 +1109,8 @@ def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
             "border": f"1px solid {GRID}",
             "borderRadius": "8px",
             "padding": "8px 10px",
+            "maxWidth": "320px",
+            "whiteSpace": "pre-line",
         },
     }
 
@@ -898,7 +1149,7 @@ def hbar_chart(
                 title=None,
                 axis=alt.Axis(
                     labelColor=INK,
-                    labelLimit=240,
+                    labelLimit=420,
                     ticks=False,
                     domain=False,
                     labelPadding=8,
@@ -916,7 +1167,7 @@ def hbar_chart(
                     domainColor=AXIS,
                     tickColor=AXIS,
                     tickMinStep=1,
-                    format="~s",
+                    format=",.0f",
                 ),
             ),
             tooltip=tooltip,
@@ -966,7 +1217,7 @@ def column_chart(
                     domain=False,
                     ticks=False,
                     tickMinStep=1,
-                    format="d",
+                    format=",d",
                 ),
             ),
             tooltip=tooltip,

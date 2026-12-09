@@ -5,6 +5,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Live map           – every bus right now (default page)
     * Lines              – look up a line: route, stops, timetable, live buses
     * Busiest corridors  – where scheduled service is densest
+    * Unusual delays     – buses running late, waiting long or off their route
 
 Run with:  streamlit run app.py
 Set STRIDE_ADMIN=1 to also list the cache and raw-API developer tools.
@@ -23,7 +24,7 @@ from modes import (
     route_explorer,
     suspicious_activity,
 )
-from ui_components import footer, inject_css, start_reference_warmer
+from ui_components import brand_bar, footer, inject_css, mobile_menu, start_reference_warmer
 
 st.set_page_config(
     page_title="Stride Explorer · Israel's buses, live",
@@ -45,6 +46,11 @@ def _live_alias() -> None:
     live_traffic.render()
 
 
+def _delays_alias() -> None:
+    """/suspicious (the old address of Unusual delays) opens the same page."""
+    suspicious_activity.render()
+
+
 pages = [
     st.Page(
         live_traffic.render,
@@ -62,10 +68,12 @@ pages = [
     ),
     st.Page(
         suspicious_activity.render,
-        title="Suspicious Activity",
-        icon=":material/warning:",
-        url_path="suspicious",
+        title="Unusual delays",
+        icon=":material/schedule:",
+        url_path="delays",
     ),
+    # The page used to be called "Suspicious activity" at /suspicious: old links keep working.
+    st.Page(_delays_alias, title="Unusual delays", url_path="suspicious", visibility="hidden"),
     st.Page(_live_alias, title="Live map", url_path="live", visibility="hidden"),
 ]
 if os.environ.get("STRIDE_ADMIN") == "1":
@@ -93,5 +101,8 @@ st.logo(
     size="large",
 )
 
-st.navigation(pages, position="top").run()
+nav = st.navigation(pages, position="top")
+brand_bar()
+mobile_menu(pages[:4], nav)
+nav.run()
 footer()

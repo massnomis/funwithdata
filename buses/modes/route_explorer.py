@@ -18,9 +18,22 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 from api_client import StrideAPIError
-from config import HIGHLIGHT, INK, INK_2, MUTED, SERIES_1, SURFACE, hex_to_rgb
+from config import (
+    HIGHLIGHT,
+    INK,
+    INK_2,
+    LIVE_TRACKED_SERVICES,
+    MUTED,
+    SERIES_1,
+    SURFACE,
+    hex_to_rgb,
+)
 from data_processor import (
+    bilingual,
+    bilingual_text,
+    bus_tooltip_fields,
     distance_km,
+    esc,
     format_distance,
     humanize_age,
     iso,
@@ -30,6 +43,7 @@ from data_processor import (
     summarize_line_groups,
 )
 from ui_components import (
+    LIVE_NOTE,
     column_chart,
     english_names,
     fetch_departures,
@@ -42,6 +56,9 @@ from ui_components import (
     israel_now,
     israel_today,
     legend,
+    line_catalog,
+    line_filters,
+    lines_at_stops,
     location_control,
     map_deck,
     newest_stops_day,
@@ -55,9 +72,9 @@ from ui_components import (
 )
 
 EXAMPLES = [
-    ("480", "Tel Aviv – Jerusalem"),
+    ("480", "Tel Aviv-Yafo – Jerusalem"),
     ("1", "city lines everywhere"),
-    ("405", "Tel Aviv – Jerusalem"),
+    ("405", "Tel Aviv-Yafo – Jerusalem"),
     ("18", "Jerusalem"),
     ("947", "Haifa – Jerusalem"),
 ]
@@ -65,6 +82,9 @@ EXAMPLES = [
 PICK_KEY = "line_pick"
 KIND_KEY = "line_kind"
 CHOOSER_MAP_KEY = "line_chooser_map"
+OPEN_KEY = "open_line"  # a line opened from the results list that has no number (trains)
+RESULTS_KEY = "line_results"
+RESULTS_MAX = 400
 CHOOSER_MAP_HEIGHT = 430
 ALL_KINDS = "All"
 REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
@@ -73,14 +93,15 @@ REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
 def render() -> None:
     page_intro(
         "Lines",
-        "Look up any line: what kind it is, where it runs, every stop, today's "
-        "departures, and where its buses are right now.",
+        "Find a line by number, operator or type of service, then see where it runs, every "
+        "stop, today's departures and where its vehicles are right now.",
     )
 
     routes = get_routes()
     if routes.empty:
         st.warning("Today's schedule hasn't loaded yet. Try again in a minute.", icon="⏳")
         return
+    catalog = line_catalog()
 
     c_q, _, c_loc = st.columns([1.2, 1.6, 1.3], vertical_alignment="bottom")
     query = c_q.text_input(
@@ -88,33 +109,133 @@ def render() -> None:
     ).strip()
     with c_loc:
         here = location_control("geo_lines", on_first_fix=_nearest_first)
+    if query:
+        st.session_state.pop(OPEN_KEY, None)
 
-    if not query:
-        st.markdown("Try one of these:")
-        cols = st.columns(len(EXAMPLES))
-        for col, (num, hint) in zip(cols, EXAMPLES, strict=False):
-            col.button(f"Line {num}", help=hint, on_click=_set_line, args=(num,), width="stretch")
-        return
+    # The filters narrow whatever the search finds (or the whole schedule without a search).
+    in_search = (
+        catalog[catalog["line"].str.casefold() == query.casefold()] if query else catalog
+    )
+    st.markdown("**Narrow the lines**")
+    allowed, filtered = line_filters(in_search, "lf_lines")
+    st.caption(LIVE_NOTE)
 
-    matches = routes[routes["route_short_name"].str.casefold() == query.casefold()]
-    if matches.empty:
-        st.info(f"There's no line {query} in today's schedule.", icon="🔎")
+    opened = st.session_state.get(OPEN_KEY)
+    if not query and opened:
+        matches = routes[routes["route_mkt"].astype(str) == opened]
+        st.button("Back to the list", on_click=st.session_state.pop, args=(OPEN_KEY,), icon=":material/arrow_back:")
+    elif not query:
+        if filtered:
+            _results_list(allowed)
+        else:
+            st.markdown("Try one of these, or use the filters above to browse every line:")
+            cols = st.columns(len(EXAMPLES))
+            for col, (num, hint) in zip(cols, EXAMPLES, strict=False):
+                col.button(
+                    f"Line {num}", help=hint, on_click=_set_line, args=(num,), width="stretch"
+                )
         return
+    else:
+        matches = routes[routes["route_short_name"].str.casefold() == query.casefold()]
+        if matches.empty:
+            st.info(f"There's no line {query} in today's schedule.", icon="🔎")
+            return
+        matches = matches[matches["route_mkt"].astype(str).isin(set(allowed["key"]))]
+        if matches.empty:
+            st.info(
+                f"Line {query} exists, but none of the lines numbered {query} match these filters. "
+                "Clear a filter to see them.",
+                icon="🔎",
+            )
+            return
 
     groups = _line_groups(matches, here)
-    chosen = _choose_line(groups, query, here)
+    chosen = _choose_line(groups, query or "", here)
     info = groups.loc[groups["key"] == chosen].iloc[0]
     group = matches[matches["route_mkt"].astype(str) == chosen]
-    variants = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(
-        drop=True
+    ordered = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(drop=True)
+    # Trains: dozens of trips share each pair of end stations; one entry per direction.
+    variants = (
+        ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
+        if info["kind"] == "Train"
+        else ordered
     )
     variant = _pick_variant(variants)
 
-    _render_line(variant, variants, info, here)
+    _render_line(variant, ordered if info["kind"] == "Train" else variants, info, here)
 
 
 def _set_line(num: str) -> None:
     st.session_state["line"] = num
+
+
+def _results_list(lines: pd.DataFrame) -> None:
+    """Every line that matches the filters, as a list to open one from."""
+    if lines.empty:
+        st.info("No lines match these filters.", icon="🔎")
+        return
+    lines = lines.assign(
+        _num=pd.to_numeric(lines["line"].str.extract(r"(\d+)")[0], errors="coerce")
+    ).sort_values(["operator", "service", "_num", "line", "area"], na_position="last")
+    section(
+        f"{len(lines):,} lines match",
+        "Pick a row to open that line: its route, every stop, departures and live vehicles.",
+    )
+    shown = lines.head(RESULTS_MAX)
+    st.session_state["_result_rows"] = shown[["key", "line"]].to_dict("records")
+    table = pd.DataFrame(
+        {
+            "Line": shown["line_name"].str.removeprefix("Line ").to_numpy(),
+            "Operator": shown["operator"].map(iso).to_numpy(),
+            "Type": shown["service"].to_numpy(),
+            "Kind": [
+                f"{k} · night" if n else k
+                for k, n in zip(shown["kind"], shown["night"], strict=False)
+            ],
+            "Runs": shown["area"].map(iso).to_numpy(),
+            "Live": [
+                "Live" if sv in LIVE_TRACKED_SERVICES else "Timetable only"
+                for sv in shown["service"]
+            ],
+        }
+    )
+    st.dataframe(
+        table,
+        hide_index=True,
+        width="stretch",
+        height=min(440, 36 * len(table) + 40),
+        key=RESULTS_KEY,
+        on_select=_open_result,
+        selection_mode="single-row",
+        column_config={
+            "Line": st.column_config.TextColumn("Line", width="small"),
+            "Operator": st.column_config.TextColumn("Operator", width="medium"),
+            "Type": st.column_config.TextColumn("Type", width="small"),
+            "Kind": st.column_config.TextColumn("Kind", width="medium"),
+            "Runs": st.column_config.TextColumn("Runs", width="large"),
+            "Live": st.column_config.TextColumn("Positions", width="small"),
+        },
+    )
+    if len(lines) > RESULTS_MAX:
+        st.caption(f"Showing the first {RESULTS_MAX:,}. Narrow the filters or search a number.")
+
+
+def _open_result() -> None:
+    """A row picked in the results list opens that line."""
+    try:
+        rows = st.session_state[RESULTS_KEY].selection.rows
+    except (KeyError, AttributeError):
+        return
+    if not rows:
+        return
+    item = st.session_state.get("_result_rows", [])[rows[0]]
+    st.session_state.pop(PICK_KEY, None)
+    st.session_state.pop(KIND_KEY, None)
+    if item["line"]:
+        st.session_state["line"] = item["line"]
+        st.session_state[PICK_KEY] = item["key"]
+    else:
+        st.session_state[OPEN_KEY] = item["key"]
 
 
 def _nearest_first() -> None:
@@ -163,24 +284,11 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
     if len(groups) == 1:
         return groups["key"].iloc[0]
 
-    kinds = groups["kind"].value_counts()
     title = f"{len(groups)} different lines are numbered {query}"
     hint = "Nearest to you first. " if here else "Share your location to sort them by distance. "
     section(title, hint + "Pick one from the list, or click it on the map.")
 
     shown = groups
-    if len(kinds) > 1:
-        options = [ALL_KINDS, *kinds.index.tolist()]
-        if st.session_state.get(KIND_KEY) not in options:
-            st.session_state[KIND_KEY] = ALL_KINDS
-        kind = st.pills(
-            "Kind of line",
-            options,
-            key=KIND_KEY,
-            format_func=lambda k: f"All ({len(groups)})" if k == ALL_KINDS else f"{k} ({kinds[k]})",
-        )
-        if kind and kind != ALL_KINDS:
-            shown = groups[groups["kind"] == kind]
     keys = shown["key"].tolist()
 
     c_list, c_map = st.columns([1, 1.45], gap="medium")
@@ -260,9 +368,26 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
                     strict=False,
                 )
             ],
-            "title": placed["kind"] + " · " + placed["operator"],
-            "area": placed["area"],
-            "away": away,
+            "title": [
+                f"{k} · {bilingual_text(o)}"
+                for k, o in zip(placed["kind"], placed["operator"], strict=False)
+            ],
+            "area": [bilingual_text(a) for a in placed["area"]],
+            "ends": [
+                f"{bilingual_text(a)} to {bilingual_text(b)}"
+                for a, b in zip(placed["end_a"], placed["end_b"], strict=False)
+            ],
+            "away": [
+                " · ".join(
+                    t
+                    for t in (
+                        f"{n:,} route variant{'s' if n != 1 else ''}",
+                        a,
+                    )
+                    if t
+                )
+                for n, a in zip(placed["variants"], away, strict=False)
+            ],
             "color": [
                 hex_to_rgb(HIGHLIGHT, 255) if p else hex_to_rgb(SERIES_1, 200)
                 for p in placed["is_pick"]
@@ -329,7 +454,9 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
         height=CHOOSER_MAP_HEIGHT,
         key=CHOOSER_MAP_KEY,
         on_select="rerun",
-        tooltip=tooltip_html([("", "<bdi>{area}</bdi>"), ("", "{away}")], title="{title}"),
+        tooltip=tooltip_html(
+            [("", "{area}"), ("", "{ends}"), ("", "{away}")], title="{title}"
+        ),
     )
 
 
@@ -376,26 +503,30 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         departures = fetch_departures(
             int(v["id"]), first_stop, str(v.get("date") or israel_today())[:10]
         )
-        refs = tuple(int(x) for x in variants["line_ref"].dropna().unique())
+        is_train = info["kind"] == "Train"
+        refs = tuple(int(x) for x in variants["line_ref"].dropna().unique())[:40]
         line_pings = fetch_line_pings(refs, 10)
     except StrideAPIError as e:
-        report_api_error(e, where=f"line {v['route_short_name']}")
+        report_api_error(e, where=str(v["line_name"]).lower())
         return
     live = latest_per_vehicle(line_pings)
 
+    def place(stop: str, city: str, stop_he: str) -> str:
+        return bilingual(stop) + (f", {bilingual(city)}" if city else "")
+
     st.markdown(
-        f"<div style='font-size:1.6rem;font-weight:650;margin-top:.6rem'>Line {v['route_short_name']}"
-        f" <span style='color:{INK_2};font-weight:400'>· {v['operator']} · {info['kind']}</span></div>"
-        f"<div style='color:{INK_2};margin-bottom:.8rem'>From <bdi>{v['origin_stop']}"
-        f"{', ' + v['origin_city'] if v['origin_city'] else ''}</bdi> to <bdi>{v['dest_stop']}"
-        f"{', ' + v['dest_city'] if v['dest_city'] else ''}</bdi></div>",
+        f"<div style='font-size:1.6rem;font-weight:650;margin-top:.6rem'>{esc(v['line_name'])}"
+        f" <span style='color:{INK_2};font-weight:400'>· {bilingual(v['operator'])} · {esc(info['kind'])}</span></div>"
+        f"<div style='color:{INK_2};margin-bottom:.8rem'>From {place(v['origin_stop'], v['origin_city'], v.get('origin_stop_he'))}"
+        f" to {place(v['dest_stop'], v['dest_city'], v.get('dest_stop_he'))}</div>",
         unsafe_allow_html=True,
     )
 
     now = israel_now()
     noun = _vehicle(info["kind"])
-    this_way = live[live["line_ref"] == v["line_ref"]] if not live.empty else live
-    other_way = live[live["line_ref"] != v["line_ref"]] if not live.empty else live
+    own = set(refs) if is_train else {int(v["line_ref"])}
+    this_way = live[live["line_ref"].isin(own)] if not live.empty else live
+    other_way = live[~live["line_ref"].isin(own)] if not live.empty else live
     trip_min = shape.stops[-1]["minutes"] if shape and shape.stops else None
     upcoming = departures[departures > now] if not departures.empty else departures
 
@@ -403,12 +534,20 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         [
             (
                 "Running now",
-                f"{len(this_way)}",
+                f"{len(this_way):,}",
                 f"{noun.capitalize()}s on this direction that reported in the last 10 minutes.",
             ),
-            ("Stops", f"{len(shape.stops)}" if shape else "–", None),
-            ("Trips today", f"{len(departures)}", "Scheduled departures in today's timetable."),
-            ("Trip time", f"{trip_min} min" if trip_min else "–", "Scheduled, first stop to last."),
+            ("Stops", f"{len(shape.stops):,}" if shape else "–", None),
+            (
+                "Trips today",
+                f"{len(departures):,}",
+                "Scheduled departures in today's timetable.",
+            ),
+            (
+                "Trip time",
+                f"{trip_min:,} min" if trip_min else "–",
+                "Scheduled, first stop to last.",
+            ),
             (
                 "Next departure",
                 f"{upcoming.iloc[0]:%H:%M}" if not upcoming.empty else "None today",
@@ -432,7 +571,7 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         items.append(("You", INK, "ring"))
     legend("", items)
     if shape and shape.is_drawable:
-        _line_map(shape, v["line_ref"], this_way, other_way, here, mine)
+        _line_map(shape, v["line_ref"], this_way, other_way, here, mine, departures, now, line_pings)
     else:
         st.info("No stop list for this variant today.")
 
@@ -464,7 +603,12 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
     with c_stops:
         section("Stops", "In order, with scheduled minutes from the first stop.")
         if shape:
-            stops = pd.DataFrame(shape.stops)[["seq", "name", "city", "minutes"]]
+            stops = pd.DataFrame(shape.stops)
+            stops["stop"] = [
+                bilingual_text(n, h) for n, h in zip(stops["name"], stops["name_he"], strict=False)
+            ]
+            stops["city"] = stops["city"].map(iso)
+            stops = stops[["seq", "stop", "city", "code", "minutes"]]
             if mine is not None:
                 stops["you"] = [
                     "◉ nearest to you" if i == mine["index"] else "" for i in range(len(stops))
@@ -476,8 +620,9 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
                 height=min(420, 36 * len(stops) + 40),
                 column_config={
                     "seq": st.column_config.NumberColumn("#", width="small"),
-                    "name": st.column_config.TextColumn("Stop", width="large"),
-                    "city": st.column_config.TextColumn("City", width="small"),
+                    "stop": st.column_config.TextColumn("Stop", width="large"),
+                    "city": st.column_config.TextColumn("City", width="medium"),
+                    "code": st.column_config.TextColumn("Code", width="small"),
                     "minutes": st.column_config.NumberColumn("Min", format="+%d", width="small"),
                     "you": st.column_config.TextColumn("", width="small"),
                 },
@@ -590,6 +735,9 @@ def _line_map(
     other_way: pd.DataFrame,
     here: dict | None,
     mine: dict | None,
+    departures: pd.Series,
+    now: pd.Timestamp,
+    line_pings: pd.DataFrame,
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
@@ -601,24 +749,48 @@ def _line_map(
     def bus_records(df: pd.DataFrame, color: list[int]) -> list[dict]:
         if df.empty:
             return []
-        age = (now_utc - df["recorded_at_time"]).dt.total_seconds()
+        df = df.reset_index(drop=True)
+        tip = bus_tooltip_fields(df, now_utc, line_pings, 10)
         return pd.DataFrame(
             {
                 "lon": df["lon"],
                 "lat": df["lat"],
-                "title": "Line " + df["route_short_name"] + " to " + df["to_label"],
-                "detail": df["velocity"].fillna(0).round().astype(int).astype(str)
-                + " km/h · "
-                + [humanize_age(a) for a in age],
+                "title_html": tip["title_html"],
+                "to_html": tip["to_html"],
+                "info": tip["info"],
                 "color": [color] * len(df),
             }
         ).to_dict("records")
 
+    codes = tuple(s["code"] for s in shape.stops if s.get("code"))
+    served = lines_at_stops(codes)
+    total = len(shape.stops)
+    first_deps = departures.reset_index(drop=True) if not departures.empty else departures
+
+    def next_here(minutes: int | None) -> str:
+        """The next three times this line calls at the stop, from the first-stop timetable."""
+        if minutes is None or first_deps.empty:
+            return ""
+        due = first_deps + pd.Timedelta(minutes=int(minutes))
+        due = due[due > now].head(3)
+        return "Next here: " + ", ".join(f"{t:%H:%M}" for t in due) if len(due) else ""
+
     stops = [
         {
             "coordinates": s["coordinates"],
-            "title": f"{s['seq']}. {s['name']}",
-            "detail": (f"+{s['minutes']} min" if s["minutes"] is not None else ""),
+            "title_html": bilingual_text(s["name"], s.get("name_he"))
+            + (f", {bilingual_text(s['city'])}" if s.get("city") else ""),
+            "to_html": f"Stop {s['seq']:,} of {total:,}"
+            + (f" · code {s['code']}" if s.get("code") else "")
+            + (f" · +{s['minutes']:,} min from the first stop" if s["minutes"] is not None else ""),
+            "info": "\n".join(
+                t
+                for t in (
+                    next_here(s["minutes"]),
+                    f"Lines here: {served[s['code']]}" if served.get(s.get("code")) else "",
+                )
+                if t
+            ),
         }
         for s in shape.stops
     ]
@@ -694,5 +866,5 @@ def _line_map(
         lon=lon,
         zoom=zoom,
         height=520,
-        tooltip=tooltip_html([("", "<bdi>{detail}</bdi>")], title="<bdi>{title}</bdi>"),
+        tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
     )

@@ -17,7 +17,7 @@ import pydeck as pdk
 import streamlit as st
 from api_client import StrideAPIError
 from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
-from data_processor import volume_colors
+from data_processor import bilingual_text, iso, volume_colors
 from ui_components import (
     CORRIDOR_RADIUS_KM,
     corridor_view,
@@ -42,6 +42,7 @@ COUNTRY_MAP_SEGMENTS = (
 )
 CITY_MAP_SEGMENTS = 20_000  # a city never has this many; effectively "all"
 COUNTRY_MAP_STOPS = 150
+HOURS = [f"{h:02d}:00" for h in range(25)]  # one time format everywhere: HH:MM, 24-hour
 
 
 def render() -> None:
@@ -54,9 +55,10 @@ def render() -> None:
     with st.form("corridors", border=False):
         c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")
         place_name = c_area.selectbox("Area", AREAS, key="cor_area")
-        h0, h1 = c_time.slider(
-            "Time of day", 0, 24, (7, 9), step=1, format="%d:00", key="cor_hours"
+        t0, t1 = c_time.select_slider(
+            "Time of day", options=HOURS, value=("07:00", "09:00"), key="cor_hours"
         )
+        h0, h1 = int(t0[:2]), int(t1[:2])
         c_go.form_submit_button("Show", type="primary", width="stretch")
 
     if h1 <= h0:
@@ -129,10 +131,10 @@ def render() -> None:
         [
             ("Stops served", f"{len(stops):,}", None),
             ("Lines", f"{data['lines']:,}", None),
-            ("Busiest stop", f"{top_stop['per_hour']:.0f} buses/hour", str(stop_where)),
+            ("Busiest stop", f"{top_stop['per_hour']:,.0f} buses/hour", str(stop_where)),
             (
                 "Busiest stretch",
-                f"{top_seg['per_hour']:.0f} buses/hour" if top_seg is not None else "–",
+                f"{top_seg['per_hour']:,.0f} buses/hour" if top_seg is not None else "–",
                 f"{top_seg['from_name']} – {top_seg['to_name']}" if top_seg is not None else None,
             ),
         ]
@@ -142,10 +144,10 @@ def render() -> None:
     ramp_legend(
         "Scheduled buses per hour",
         f"{drawn['per_hour'].min():g}" if not drawn.empty else "0",
-        f"{drawn['per_hour'].max():.0f}" if not drawn.empty else "0",
+        f"{drawn['per_hour'].max():,.0f}" if not drawn.empty else "0",
         VOLUME_RAMP,
     )
-    _corridor_map(place_name, drawn, stops)
+    _corridor_map(place_name, drawn, stops, (h0, h1))
     if len(drawn) < len(segments):
         st.caption(
             f"The map shows the {len(drawn):,} busiest of {len(segments):,} stop-to-stop "
@@ -165,7 +167,7 @@ def render() -> None:
                 value_title="Bus trips per hour",
                 tooltip=[
                     alt.Tooltip("city:N", title="City"),
-                    alt.Tooltip("per_hour:Q", title="Bus trips per hour"),
+                    alt.Tooltip("per_hour:Q", title="Bus trips per hour", format=",.1f"),
                 ],
             )
         with c_stops:
@@ -182,12 +184,12 @@ def render() -> None:
 def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
     section("Busiest stops", "Scheduled buses per hour.")
     top = stops.head(10).copy()
-    top["label"] = top["name"].astype(str).str.slice(0, 38)
+    top["label"] = top["name"].astype(str).map(iso)
     if with_city:
-        top["label"] = top["label"] + ", " + top["city"].astype(str)
+        top["label"] = top["label"] + ", " + top["city"].astype(str).map(iso)
     else:
         dup = top["label"].duplicated(keep=False)
-        top.loc[dup, "label"] += ", " + top.loc[dup, "city"].astype(str)
+        top.loc[dup, "label"] += ", " + top.loc[dup, "city"].astype(str).map(iso)
     hbar_chart(
         top,
         label="label",
@@ -196,7 +198,8 @@ def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
         tooltip=[
             alt.Tooltip("name:N", title="Stop"),
             alt.Tooltip("city:N", title="City"),
-            alt.Tooltip("per_hour:Q", title="Buses per hour"),
+            alt.Tooltip("per_hour:Q", title="Buses per hour", format=",.1f"),
+            alt.Tooltip("trips:Q", title="Trips in the window", format=","),
         ],
     )
 
@@ -204,43 +207,84 @@ def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
 def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
     section("Busiest stretches", "Between neighbouring stops, both directions combined.")
     cols = ["from_name", "to_name", *(["city"] if with_city else []), "per_hour"]
+    shown = segments.head(25).assign(
+        from_name=lambda d: [bilingual_text(a) for a in d["from_name"]],
+        to_name=lambda d: [bilingual_text(a) for a in d["to_name"]],
+    )
     st.dataframe(
-        segments.head(25)[cols],
+        shown[cols],
         hide_index=True,
         width="stretch",
         height=380,
         column_config={
-            "from_name": st.column_config.TextColumn("Between", width="medium"),
-            "to_name": st.column_config.TextColumn("And", width="medium"),
+            "from_name": st.column_config.TextColumn("Between", width="large"),
+            "to_name": st.column_config.TextColumn("And", width="large"),
             "city": st.column_config.TextColumn("City", width="small"),
-            "per_hour": st.column_config.NumberColumn("Buses/hour", format="%.0f", width="small"),
+            "per_hour": st.column_config.NumberColumn("Buses/hour", format="localized", width="small"),
         },
     )
 
 
-def _corridor_map(place_name: str, segments: pd.DataFrame, stops: pd.DataFrame) -> None:
+def _corridor_map(
+    place_name: str, segments: pd.DataFrame, stops: pd.DataFrame, hours: tuple[int, int]
+) -> None:
     place = PLACES[place_name]
     seg = segments.copy()
+    window = f"{hours[0]:02d}:00-{hours[1]:02d}:00"
     if not seg.empty:
         peak = max(seg["per_hour"].max(), 1)
         thin, thick = (0.8, 4.2) if place.is_country else (1.5, 8.5)
         seg["color"] = volume_colors(seg["per_hour"])
         seg["width"] = (thin + thick * (seg["per_hour"] / peak) ** 0.5).round(1)
-        seg["title"] = seg["per_hour"].map(lambda v: f"{v:.0f} buses/hour")
-        seg["detail"] = seg["from_name"].astype(str) + " – " + seg["to_name"].astype(str)
+        seg["title_html"] = [
+            f"{bilingual_text(a, h1)} – {bilingual_text(b, h2)}"
+            for a, b, h1, h2 in zip(
+                seg["from_name"],
+                seg["to_name"],
+                seg.get("from_he", seg["from_name"]),
+                seg.get("to_he", seg["to_name"]),
+                strict=False,
+            )
+        ]
+        per_day = seg["per_day"] if "per_day" in seg else pd.Series(0, index=seg.index)
+        lines = seg["lines"] if "lines" in seg else pd.Series("", index=seg.index)
+        city = seg["city"] if "city" in seg else pd.Series("", index=seg.index)
+        seg["place"] = [bilingual_text(c) for c in city]
+        seg["detail"] = [
+            f"{ph:,.0f} buses/hour · {t:,} trips {window}"
+            + (f" · {d:,} a day" if d else "")
+            for ph, t, d in zip(seg["per_hour"], seg["trips"], per_day, strict=False)
+        ]
+        seg["lines_html"] = [f"Lines: {x}" if x else "" for x in lines]
         seg = seg.sort_values("per_hour")  # busiest drawn on top
     shown = stops.head(COUNTRY_MAP_STOPS) if place.is_country else stops
-    st_rows = shown.assign(
-        title=shown["name"].astype(str)
-        + (", " + shown["city"].astype(str) if place.is_country else ""),
-        detail=shown["per_hour"].map(lambda v: f"{v:.0f} buses/hour"),
-    )[["lon", "lat", "title", "detail"]]
+    codes = shown["code"] if "code" in shown else pd.Series("", index=shown.index)
+    lines_col = shown["lines"] if "lines" in shown else pd.Series("", index=shown.index)
+    he = shown["name_he"] if "name_he" in shown else shown["name"]
+    st_rows = pd.DataFrame(
+        {
+            "lon": shown["lon"],
+            "lat": shown["lat"],
+            "title_html": [bilingual_text(n, h) for n, h in zip(shown["name"], he, strict=False)],
+            "place": [
+                bilingual_text(c) + (f" · stop {cd}" if cd else "")
+                for c, cd in zip(shown["city"], codes, strict=False)
+            ],
+            "detail": [
+                f"{ph:,.0f} buses/hour · {t:,} trips {window}"
+                for ph, t in zip(shown["per_hour"], shown["trips"], strict=False)
+            ],
+            "lines_html": [f"Lines: {x}" if x else "" for x in lines_col],
+        }
+    )
 
     layers = [
         pdk.Layer(
             "PathLayer",
             id="segments",
-            data=seg[["path", "color", "width", "title", "detail"]].to_dict("records")
+            data=seg[["path", "color", "width", "title_html", "place", "detail", "lines_html"]].to_dict(
+                "records"
+            )
             if not seg.empty
             else [],
             get_path="path",
@@ -277,5 +321,7 @@ def _corridor_map(place_name: str, segments: pd.DataFrame, stops: pd.DataFrame) 
         lon=lon,
         zoom=zoom,
         height=height,
-        tooltip=tooltip_html([("", "<bdi>{detail}</bdi>")], title="<bdi>{title}</bdi>"),
+        tooltip=tooltip_html(
+            [("", "{place}"), ("", "{detail}"), ("", "{lines_html}")], title="{title_html}"
+        ),
     )

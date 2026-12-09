@@ -13,6 +13,7 @@ refreshes, so a visitor's pan and zoom survive each update.
 from __future__ import annotations
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -23,6 +24,7 @@ from config import (
     DEFAULT_PLACE,
     HIGHLIGHT,
     INK,
+    LEGACY_PLACE_NAMES,
     LIVE_REFRESH_EVERY,
     LOOKBACK_CHOICES_MIN,
     MUTED,
@@ -43,7 +45,9 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import (
+    bilingual_text,
     build_trails,
+    bus_tooltip_fields,
     format_distance,
     humanize_age,
     iso,
@@ -63,7 +67,11 @@ from ui_components import (
     hero,
     israel_now,
     israel_today,
+    LIVE_NOTE,
     legend,
+    line_catalog,
+    line_filters,
+    lines_at_stops,
     location_control,
     map_deck,
     my_location,
@@ -99,6 +107,8 @@ def render() -> None:
     with c_loc:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
     areas = [NEAR_ME, *PLACES]
+    if st.session_state.get("area") in LEGACY_PLACE_NAMES:  # old links said "Tel Aviv"
+        st.session_state["area"] = LEGACY_PLACE_NAMES[st.session_state["area"]]
     place_name = c_area.selectbox(
         "Area",
         areas,
@@ -200,7 +210,8 @@ def _live_body(place: Place, lookback: int) -> None:
         return
 
     now_utc = pd.Timestamp.now(tz="UTC")
-    buses = _decorate(buses, now_utc)
+    catalog = line_catalog()
+    buses = _decorate(buses, now_utc, pings, lookback, catalog)
     pings = pings.assign(line_key=_line_keys(pings))
 
     # ---- Headline ---------------------------------------------------------
@@ -214,7 +225,7 @@ def _live_body(place: Place, lookback: int) -> None:
     hero(
         f"{len(buses):,}",
         f"buses on the road {where}",
-        f"Seen in the last {lookback} minutes · updated {fetched_at:%H:%M:%S} Israel time · "
+        f"Seen in the last {lookback} minutes · updated {fetched_at:%H:%M} Israel time · "
         f"newest report {humanize_age(newest_age)}",
     )
     moving = buses["velocity"] >= SPEED_BANDS[0].upper_kmh
@@ -242,10 +253,22 @@ def _live_body(place: Place, lookback: int) -> None:
     )
 
     # ---- Follow a line ------------------------------------------------------
-    options, labels = _line_options(buses)
-    _apply_map_click(options)
-    if st.session_state.get(LINE_KEY, ALL_LINES) not in options:
+    per_line = _per_line(buses)
+    _apply_map_click(set(per_line["line_key"]))
+    labels = _line_labels(per_line)
+    st.markdown("**Find a line to follow**")
+    shown, filtered = line_filters(per_line, "lf")
+    options = [ALL_LINES, *shown["line_key"].tolist()]
+    current = st.session_state.get(LINE_KEY, ALL_LINES)
+    if current not in options and current in labels:
+        options.append(current)  # a bus you clicked stays followed even if the filters skip it
+    if current not in options:
         st.session_state[LINE_KEY] = ALL_LINES
+    if filtered:
+        st.caption(
+            f"{len(shown):,} of {len(per_line):,} lines on the road match these filters. "
+            + LIVE_NOTE
+        )
 
     c_pick, c_link = st.columns([2.2, 3.2], vertical_alignment="bottom")
     followed = c_pick.selectbox(
@@ -258,9 +281,8 @@ def _live_body(place: Place, lookback: int) -> None:
     highlight = followed != ALL_LINES
     if highlight:
         sample = buses.loc[buses["line_key"] == followed].iloc[0]
-        c_link.markdown(
-            f"[Timetable and every stop for line {sample['line']} →](/lines?line={sample['line']})"
-        )
+        link = f"/lines?line={sample['line']}" if sample["line"] not in ("", "?") else "/lines"
+        c_link.markdown(f"[Timetable and every stop for {sample['line_name'].lower()} →]({link})")
         c_pick.button(
             "Show all lines", on_click=_clear_follow, type="tertiary", icon=":material/close:"
         )
@@ -268,11 +290,11 @@ def _live_body(place: Place, lookback: int) -> None:
     # ---- Map ----------------------------------------------------------------
     you = [("You", INK, "ring")] if here else []
     if highlight:
-        line = buses.loc[buses["line_key"] == followed, "line"].iloc[0]
+        line = buses.loc[buses["line_key"] == followed, "line_name"].iloc[0]
         legend(
             "",
             [
-                (f"Line {line}", HIGHLIGHT, "dot"),
+                (line, HIGHLIGHT, "dot"),
                 ("Route", HIGHLIGHT, "line"),
                 ("Other buses", MUTED, "dot"),
                 *you,
@@ -297,13 +319,8 @@ def _live_body(place: Place, lookback: int) -> None:
         lon=place.lon,
         zoom=place.zoom,
         tooltip=tooltip_html(
-            [
-                ("To", "<bdi>{to_label}</bdi>"),
-                ("Speed", "{speed_txt}"),
-                ("Reported", "{age}"),
-                ("Bus", "{vehicle}"),
-            ],
-            title="Line {line} · {operator}",
+            [("", "{to_html}"), ("", "{info}")],
+            title="{title_html}",
         ),
         key=MAP_KEY,
         on_select="rerun",
@@ -319,7 +336,7 @@ def _live_body(place: Place, lookback: int) -> None:
         top_lines = (
             buses.groupby("line_key")
             .agg(
-                line=("line", "first"),
+                line=("line_name", "first"),
                 operator=("operator", "first"),
                 buses=("vehicle", "count"),
                 to=("to_label", "first"),
@@ -328,7 +345,7 @@ def _live_body(place: Place, lookback: int) -> None:
             .sort_values(["buses", "line"], ascending=[False, True])
             .head(10)
         )
-        top_lines["label"] = "Line " + top_lines["line"] + " · " + top_lines["operator"]
+        top_lines["label"] = top_lines["line"] + " · " + top_lines["operator"].map(iso)
         # Two different lines can share a number and operator; tell them apart
         # (bars with the same label would otherwise be drawn as one).
         dup = top_lines["label"].duplicated(keep=False)
@@ -340,7 +357,10 @@ def _live_body(place: Place, lookback: int) -> None:
             label="label",
             value="buses",
             value_title="Buses on the road",
-            tooltip=[alt.Tooltip("label:N", title="Line"), alt.Tooltip("buses:Q", title="Buses")],
+            tooltip=[
+                alt.Tooltip("label:N", title="Line"),
+                alt.Tooltip("buses:Q", title="Buses", format=","),
+            ],
         )
     with c_ops:
         section("Buses by operator", "Who is running the buses in view.")
@@ -359,28 +379,31 @@ def _live_body(place: Place, lookback: int) -> None:
             colors={op: OPERATOR_COLORS.get(op, OTHER_OPERATOR_COLOR) for op in ops_df["operator"]},
             tooltip=[
                 alt.Tooltip("operator:N", title="Operator"),
-                alt.Tooltip("buses:Q", title="Buses"),
+                alt.Tooltip("buses:Q", title="Buses", format=","),
             ],
         )
 
     with st.expander(f"All {len(buses):,} buses as a table"):
-        table = buses.sort_values(["line_num", "line", "operator"])[
-            ["line", "operator", "to_label", "velocity", "age", "vehicle"]
-        ]
+        table = buses.sort_values(["line_num", "line", "operator"]).assign(
+            to_text=lambda d: [bilingual_text(a, b) for a, b in zip(d["to_label"], d["to_label_he"], strict=False)],
+            operator_text=lambda d: d["operator"].map(iso),
+            speed=lambda d: d["velocity"].round().astype(int),
+        )[["line_name", "operator_text", "service", "to_text", "speed", "age", "vehicle"]]
         st.dataframe(
             table,
             hide_index=True,
             width="stretch",
             height=380,
             column_config={
-                "line": st.column_config.TextColumn("Line", width="small"),
-                "operator": st.column_config.TextColumn("Operator"),
-                "to_label": st.column_config.TextColumn("Heading to", width="large"),
-                "velocity": st.column_config.ProgressColumn(
+                "line_name": st.column_config.TextColumn("Line", width="small"),
+                "operator_text": st.column_config.TextColumn("Operator"),
+                "service": st.column_config.TextColumn("Type", width="small"),
+                "to_text": st.column_config.TextColumn("Heading to", width="large"),
+                "speed": st.column_config.ProgressColumn(
                     "Speed (km/h)", format="%d", min_value=0, max_value=100
                 ),
                 "age": st.column_config.TextColumn("Last report"),
-                "vehicle": st.column_config.TextColumn("Bus number"),
+                "vehicle": st.column_config.TextColumn("Vehicle number"),
             },
         )
 
@@ -397,41 +420,72 @@ def _line_keys(df: pd.DataFrame) -> pd.Series:
     return mkt.fillna(fallback)
 
 
-def _decorate(buses: pd.DataFrame, now_utc: pd.Timestamp) -> pd.DataFrame:
+def _decorate(
+    buses: pd.DataFrame,
+    now_utc: pd.Timestamp,
+    pings: pd.DataFrame,
+    lookback: int,
+    catalog: pd.DataFrame,
+) -> pd.DataFrame:
     age_s = (now_utc - buses["recorded_at_time"]).dt.total_seconds()
     velocity = buses["velocity"].fillna(0).clip(lower=0)
+    line_key = _line_keys(buses)
+    kind_of = dict(zip(catalog["key"], catalog["kind"], strict=False)) if not catalog.empty else {}
+    night_of = dict(zip(catalog["key"], catalog["night"], strict=False)) if not catalog.empty else {}
+    speed = velocity.round().astype(int)
+    ages = [humanize_age(s) for s in age_s]
+    tip = bus_tooltip_fields(buses, now_utc, pings, lookback)
+    has_number = ~buses["route_short_name"].isin(["", "?"])
     return buses.assign(
         velocity=velocity,
-        line=buses["route_short_name"],
+        line=buses["route_short_name"].where(has_number, buses["service"]),
         line_num=pd.to_numeric(buses["route_short_name"].str.extract(r"(\d+)")[0], errors="coerce"),
-        line_key=_line_keys(buses),
-        speed_txt=velocity.round().astype(int).astype(str) + " km/h",
-        age=[humanize_age(s) for s in age_s],
+        line_key=line_key,
+        kind=line_key.map(kind_of).fillna(buses["service"]),
+        night=line_key.map(night_of).fillna(False).astype(bool),
+        speed_txt=speed.astype(str) + " km/h",
+        age=ages,
         band=speed_band_index(velocity),
+        **{
+            col: tip[col].to_numpy() for col in ("title_html", "to_html", "info")
+        },
     )
 
 
-def _line_options(buses: pd.DataFrame) -> tuple[list[str], dict[str, str]]:
-    per_line = (
+_UNIT = {"Train": "train", "Light rail": "tram", "Cable car": "cabin"}
+
+
+def _per_line(buses: pd.DataFrame) -> pd.DataFrame:
+    """One row per line on the road, with what the filters need."""
+    return (
         buses.groupby("line_key")
         .agg(
             line=("line", "first"),
+            line_name=("line_name", "first"),
             operator=("operator", "first"),
+            service=("service", "first"),
+            kind=("kind", "first"),
+            night=("night", "first"),
             to=("to_label", "first"),
             n=("vehicle", "count"),
             num=("line_num", "first"),
         )
         .reset_index()
         .sort_values(["num", "line", "operator"])
+        .reset_index(drop=True)
     )
+
+
+def _line_labels(per_line: pd.DataFrame) -> dict[str, str]:
     labels = {ALL_LINES: "All lines"}
     for row in per_line.itertuples():
-        plural = "bus" if row.n == 1 else "buses"
-        labels[row.line_key] = f"Line {row.line} · {iso(row.operator)} ({row.n} {plural})"
-    return [ALL_LINES, *per_line["line_key"].tolist()], labels
+        unit = _UNIT.get(row.service, "bus")
+        plural = unit if row.n == 1 else ("buses" if unit == "bus" else unit + "s")
+        labels[row.line_key] = f"{row.line_name} · {iso(row.operator)} ({row.n:,} {plural})"
+    return labels
 
 
-def _apply_map_click(options: list[str]) -> None:
+def _apply_map_click(options: set[str]) -> None:
     """Turn a click on a bus into 'follow this line' (before the selectbox exists)."""
     state = st.session_state.get(MAP_KEY)
     objects = {}
@@ -473,7 +527,7 @@ def _map_layers(
         colors = [_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB) for op in buses["operator"]]
 
     radii = [SPEED_RADIUS_M[b] for b in buses["band"]]
-    cols = ["lon", "lat", "line", "operator", "to_label", "speed_txt", "age", "vehicle", "line_key"]
+    cols = ["lon", "lat", "line", "title_html", "to_html", "info", "vehicle", "line_key"]
     records = buses[cols].assign(color=colors, radius=radii).to_dict("records")
     # Draw the followed line last so its buses sit on top.
     records.sort(key=lambda r: r["line_key"] == followed)
@@ -579,7 +633,19 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
         elif shape is not None and shape.is_drawable:
             paths.append({"path": shape.path})
         if shape is not None:
-            stops += [{"coordinates": s["coordinates"], "name": s["name"]} for s in shape.stops]
+            lines = lines_at_stops(tuple(s["code"] for s in shape.stops if s.get("code")))
+            total = len(shape.stops)
+            stops += [
+                {
+                    "coordinates": s["coordinates"],
+                    "title_html": bilingual_text(s["name"], s.get("name_he")),
+                    "to_html": f"Stop {s['seq']:,} of {total:,}"
+                    + (f" · code {s['code']}" if s.get("code") else "")
+                    + (f" · +{s['minutes']:,} min from the start" if s.get("minutes") is not None else ""),
+                    "info": f"Lines here: {lines[s['code']]}" if lines.get(s.get("code")) else "",
+                }
+                for s in shape.stops
+            ]
     if not paths:
         return []
     return [
@@ -605,6 +671,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             radius_min_pixels=2.5,
             radius_max_pixels=5,
             line_width_min_pixels=1.5,
+            pickable=True,
         ),
     ]
 
