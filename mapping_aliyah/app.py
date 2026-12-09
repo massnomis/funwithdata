@@ -28,6 +28,10 @@ TEXT_SECONDARY = "#9c9c9c"
 st.markdown(
     """
 <style>
+/* Streamlit leaves the map's tooltip layer in the page flow, so tooltips land a map-height too high.
+   Pinning the layer over the map puts them next to the pointer. */
+.deck-widget-container{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}
+[data-testid='stDeckGlJsonChart'] div{overflow:visible !important}
 /* Shown behind the map until it draws (the map is a large layer and can take a few seconds). */
 [data-testid="stDeckGlJsonChart"] { background:#111; border-radius:10px; position:relative; min-height:360px; }
 [data-testid="stDeckGlJsonChart"]::before {

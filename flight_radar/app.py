@@ -99,6 +99,10 @@ ICON_ISRAELI, ICON_LIVE, ICON_MILITARY = plane_icon(GOLD), plane_icon(INK), plan
 
 CSS = """
 <style>
+/* Streamlit leaves the map's tooltip layer in the page flow, so tooltips land a map-height too high.
+   Pinning the layer over the map puts them next to the pointer. */
+.deck-widget-container{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}
+[data-testid='stDeckGlJsonChart'] div{overflow:visible !important}
 .block-container {padding-top: 3.2rem; padding-bottom: 2rem; max-width: 1500px;}
 .fr-hero h1 {font-size: 2.1rem; margin: 0; padding: 0; letter-spacing: -0.02em;}
 .fr-hero p {color: #9c9c9c; margin: .15rem 0 .9rem;}
