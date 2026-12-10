@@ -32,7 +32,7 @@ maps each hostname to a local port.
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
-| nadlan.ziondata.link | 8760 | existing nadlan agent | `nadlan_prices/app.py` in a separate worktree | |
+| nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
@@ -48,8 +48,10 @@ maps each hostname to a local port.
     To update it, fetch, review the new commit, then `git -C ~/funwithdata-aliyah checkout --detach <sha>`
     and `launchctl kickstart -k gui/501/com.funwithdata.mappingaliya`.
   - `~/funwithdata-flights` on branch `flights-live`, which tracks `origin/main`: flight radar only.
-  - Nadlan: a separate worktree whose launchd agent runs `streamlit run app.py --server.port 8760`
-    with cwd `nadlan_prices/`. Confirm that worktree's path on the Mac before updating it.
+  - `~/funwithdata-nadlan` on branch `nadlan-prices`: nadlan only. Its agent runs
+    `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/`. Data lives in
+    `nadlan_prices/data/nadlan.sqlite` there (checked 10 Dec: crawl complete, 2169 indexes;
+    579,070 deals, over.org.il deals through 2026-12-08 plus the yearly history CSVs).
     This change does not move the hostname, the port, or the entry file.
 - `planes` and `flight_radar` share the worldwide OpenSky snapshot through
   `~/funwithdata-data/world_aircraft.json`, refreshed at most every 15 minutes (OpenSky's free limit).
