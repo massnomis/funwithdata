@@ -52,6 +52,7 @@ def test_route_cache_background_and_negative_caching():
         if not cache._busy and cache.get("ELY2") is None and len(calls) == 2:
             break
         import time
+
         time.sleep(0.05)
     assert sorted(calls) == ["ELY1", "ELY2"]
     assert cache.get("ELY1")["to"] == "JFK"

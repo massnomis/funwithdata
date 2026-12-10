@@ -1,5 +1,5 @@
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,18 +13,33 @@ NOW = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
 
 
 def rec(op, num, ad, sched, exp, status="ON TIME", city="LONDON"):
-    return {"CHOPER": op, "CHFLTN": num, "CHAORD": ad, "CHSTOL": sched, "CHPTOL": exp,
-            "CHLOC1": "LHR", "CHLOC1D": "LONDON - HEATHROW", "CHLOC1T": city, "CHLOCCT": "UNITED KINGDOM",
-            "CHTERM": 3, "CHRMINE": status, "CHOPERD": "EL AL"}
+    return {
+        "CHOPER": op,
+        "CHFLTN": num,
+        "CHAORD": ad,
+        "CHSTOL": sched,
+        "CHPTOL": exp,
+        "CHLOC1": "LHR",
+        "CHLOC1D": "LONDON - HEATHROW",
+        "CHLOC1T": city,
+        "CHLOCCT": "UNITED KINGDOM",
+        "CHTERM": 3,
+        "CHRMINE": status,
+        "CHOPERD": "EL AL",
+    }
 
 
 def table():
-    return schedule.parse([
-        rec("LY", "0001", "A", "2026-12-08T09:30:00", "2026-12-08T09:50:00", "LANDED"),
-        rec("LY", "0001", "D", "2026-12-08T14:00:00", "2026-12-08T14:00:00"),
-        rec("6H", "512", "A", "2026-12-08T11:00:00", "2026-12-08T10:40:00", "ON TIME", "PARIS"),
-        rec("LY", "9999", "A", "2026-12-01T09:00:00", "2026-12-01T09:00:00"),  # far away, not a match
-    ])
+    return schedule.parse(
+        [
+            rec("LY", "0001", "A", "2026-12-08T09:30:00", "2026-12-08T09:50:00", "LANDED"),
+            rec("LY", "0001", "D", "2026-12-08T14:00:00", "2026-12-08T14:00:00"),
+            rec("6H", "512", "A", "2026-12-08T11:00:00", "2026-12-08T10:40:00", "ON TIME", "PARIS"),
+            rec(
+                "LY", "9999", "A", "2026-12-01T09:00:00", "2026-12-01T09:00:00"
+            ),  # far away, not a match
+        ]
+    )
 
 
 def test_split_callsign():

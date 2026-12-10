@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pandas as pd
 import requests
-
 from urban import normalize
 
 RESOURCE_ID = "7c8255d0-49ef-49db-8904-4cf917586031"
@@ -23,8 +22,12 @@ TIMEOUT_S = 60
 
 def fetch(limit: int = 5000) -> pd.DataFrame:
     """All lottery records, with the price per m2 as a number. Raises on network errors."""
-    r = requests.get(DATASTORE, params={"resource_id": RESOURCE_ID, "limit": limit},
-                     headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_S)
+    r = requests.get(
+        DATASTORE,
+        params={"resource_id": RESOURCE_ID, "limit": limit},
+        headers={"User-Agent": USER_AGENT},
+        timeout=TIMEOUT_S,
+    )
     r.raise_for_status()
     doc = r.json()
     if not doc.get("success"):
@@ -36,8 +39,9 @@ def parse(records: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(records)
     if df.empty:
         return df
-    df["price_m2"] = pd.to_numeric(df["PriceForMeter"].astype(str).str.replace(",", "", regex=False),
-                                   errors="coerce")
+    df["price_m2"] = pd.to_numeric(
+        df["PriceForMeter"].astype(str).str.replace(",", "", regex=False), errors="coerce"
+    )
     df["units"] = pd.to_numeric(df["LotteryHousingUnits"], errors="coerce")
     df["subscribers"] = pd.to_numeric(df["Subscribers"], errors="coerce")
     df["winners"] = pd.to_numeric(df["Winners"], errors="coerce")
@@ -56,18 +60,26 @@ def by_town(df: pd.DataFrame) -> pd.DataFrame:
     """
     priced = df.dropna(subset=["price_m2"])
     lots = priced.drop_duplicates("LotteryId")
-    price = lots.groupby(["key", "town"]).agg(
-        median_price_m2=("price_m2", "median"),
-        min_price_m2=("price_m2", "min"),
-        max_price_m2=("price_m2", "max"),
-        latest=("date", "max"),
-    ).reset_index()
-    counts = lots.groupby(["key", "town"]).agg(
-        lotteries=("LotteryId", "nunique"),
-        projects=("ProjectId", "nunique"),
-        units=("units", "sum"),
-        subscribers=("subscribers", "sum"),
-    ).reset_index()
+    price = (
+        lots.groupby(["key", "town"])
+        .agg(
+            median_price_m2=("price_m2", "median"),
+            min_price_m2=("price_m2", "min"),
+            max_price_m2=("price_m2", "max"),
+            latest=("date", "max"),
+        )
+        .reset_index()
+    )
+    counts = (
+        lots.groupby(["key", "town"])
+        .agg(
+            lotteries=("LotteryId", "nunique"),
+            projects=("ProjectId", "nunique"),
+            units=("units", "sum"),
+            subscribers=("subscribers", "sum"),
+        )
+        .reset_index()
+    )
     g = price.merge(counts, on=["key", "town"])
     g["demand"] = g["subscribers"] / g["units"]
     return g.sort_values("median_price_m2", ascending=False)
@@ -75,6 +87,14 @@ def by_town(df: pd.DataFrame) -> pd.DataFrame:
 
 def projects(df: pd.DataFrame, town: str) -> pd.DataFrame:
     sub = df[df["town"] == town].dropna(subset=["price_m2"])
-    cols = ["ProjectName", "Neighborhood", "ProviderName", "price_m2", "units", "subscribers",
-            "ProjectStatus", "date"]
+    cols = [
+        "ProjectName",
+        "Neighborhood",
+        "ProviderName",
+        "price_m2",
+        "units",
+        "subscribers",
+        "ProjectStatus",
+        "date",
+    ]
     return sub[cols].sort_values("date", ascending=False)

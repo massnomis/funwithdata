@@ -732,10 +732,13 @@ def deals(min_off: float = 30.0) -> pd.DataFrame:
     d = d[d["price"] >= d["typical"] * OUTLIER_LOW].copy()
     # Market check: items with a wholesale twin must not sell far under the wholesale price.
     from wholesale import market_floor  # noqa: PLC0415 (the wholesale module reads its cache)
+
     floor = market_floor()
     if not floor.empty:
         d = d.merge(floor, on=["key", "basis"], how="left")
-        d = d[d["wholesale"].isna() | (d["price"] >= d["wholesale"] * MARKET_FLOOR)].drop(columns="wholesale")
+        d = d[d["wholesale"].isna() | (d["price"] >= d["wholesale"] * MARKET_FLOOR)].drop(
+            columns="wholesale"
+        )
     d["off"] = (1 - d["price"] / d["typical"]) * 100
     d["cut"] = (1 - d["price"] / d["prev_price"]) * 100
     recent = d["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=14)

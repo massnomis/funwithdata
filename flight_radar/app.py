@@ -20,8 +20,8 @@ from zoneinfo import ZoneInfo
 import adsb
 import pandas as pd
 import pydeck as pdk
-import streamlit as st
 import schedule
+import streamlit as st
 import world_feed
 
 DEFAULT_LAT, DEFAULT_LON = 31.5, 34.9  # centre of Israel
@@ -30,9 +30,20 @@ TRAIL_POINTS = 20
 TZ = ZoneInfo("Asia/Jerusalem")
 GOLD, INK, MUTED, RED = "#e6c36a", "#efefef", "#9c9c9c", "#eb6263"  # GOLD = theme primaryColor
 GOLD_RGB = [230, 195, 106]
-AIRLINE_NAMES = {"ELY": "El Al", "AIZ": "Arkia", "ISR": "Israir", "ERO": "Sun d'Or", "HFA": "Air Haifa"}
-NOTABLE_SQUAWKS = {"7500": "hijack", "7600": "radio failure", "7700": "general emergency",
-                   "7400": "lost control link", "7777": "military intercept"}
+AIRLINE_NAMES = {
+    "ELY": "El Al",
+    "AIZ": "Arkia",
+    "ISR": "Israir",
+    "ERO": "Sun d'Or",
+    "HFA": "Air Haifa",
+}
+NOTABLE_SQUAWKS = {
+    "7500": "hijack",
+    "7600": "radio failure",
+    "7700": "general emergency",
+    "7400": "lost control link",
+    "7777": "military intercept",
+}
 COMPASS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 VIEWS = {  # label: (latitude, longitude, zoom); the Israel view follows the live centre
     "🇮🇱 Israel": (DEFAULT_LAT, DEFAULT_LON, 6.2),
@@ -77,11 +88,17 @@ PLANE_PATH = (
     "L8 21 L10.5 19 L10.5 13.5 L2 16 L2 14 L10.5 9 Z"
 )
 
-LIVE_HELP = "LIVE: the position comes from adsb.lol, within the live radius, and is a few seconds old."
-SNAPSHOT_HELP = ("SNAPSHOT: the position comes from the OpenSky worldwide snapshot, up to 15 minutes old, "
-                 "so the plane has moved on since. Outside the live radius there is nothing fresher.")
-STATUS_HELP = ("Final: the Airports Authority has confirmed the expected time. It does not mean the plane is on final approach. "
-               "Not Final: the expected time can still change. Landed / Departed: it has happened.")
+LIVE_HELP = (
+    "LIVE: the position comes from adsb.lol, within the live radius, and is a few seconds old."
+)
+SNAPSHOT_HELP = (
+    "SNAPSHOT: the position comes from the OpenSky worldwide snapshot, up to 15 minutes old, "
+    "so the plane has moved on since. Outside the live radius there is nothing fresher."
+)
+STATUS_HELP = (
+    "Final: the Airports Authority has confirmed the expected time. It does not mean the plane is on final approach. "
+    "Not Final: the expected time can still change. Landed / Departed: it has happened."
+)
 
 log = logging.getLogger("flight_radar")
 
@@ -181,7 +198,8 @@ def add_routes(df: pd.DataFrame, routes: dict[str, dict]) -> pd.DataFrame:
         fallback = "---" if column in ("From", "To") else None
         df[column] = [row.get(column, fallback) for row in found]
     df["is_il"] = [
-        adsb.is_israeli(c, k or "") for c, k in zip(df["flight"], df["airline_country"], strict=True)
+        adsb.is_israeli(c, k or "")
+        for c, k in zip(df["flight"], df["airline_country"], strict=True)
     ]
     return df
 
@@ -193,9 +211,12 @@ def decorate(df: pd.DataFrame) -> pd.DataFrame:
         a or (AIRLINE_NAMES.get(c[:3].upper(), "") if il else "")
         for a, c, il in zip(df["Airline"].fillna(""), df["flight"], df["is_il"], strict=True)
     ]
-    df["Route"] = [f"{f} → {t}" if f != "---" else "" for f, t in zip(df["From"], df["To"], strict=True)]
+    df["Route"] = [
+        f"{f} → {t}" if f != "---" else "" for f, t in zip(df["From"], df["To"], strict=True)
+    ]
     df["alt_text"] = [
-        "on ground" if g else f"{int(a):,} ft" for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)
+        "on ground" if g else f"{int(a):,} ft"
+        for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)
     ]
     df["gs_text"] = [f"{int(s)} kt" for s in df["gs"]]
     df["angle"] = (360 - df["track"]) % 360  # deck.gl turns icons anticlockwise
@@ -205,7 +226,13 @@ def decorate(df: pd.DataFrame) -> pd.DataFrame:
             if pd.notna(fa) and pd.notna(ta)
             else None
             for fa, fo, ta, to, la, lo in zip(
-                df["From_lat"], df["From_lon"], df["To_lat"], df["To_lon"], df["lat"], df["lon"], strict=True
+                df["From_lat"],
+                df["From_lon"],
+                df["To_lat"],
+                df["To_lon"],
+                df["lat"],
+                df["lon"],
+                strict=True,
             )
         ],
         errors="coerce",
@@ -246,8 +273,10 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
         lines.append("Route not known")
     on_ground = bool(row.get("on_ground"))
     track = _val(row, "track") or 0
-    lines.append(f"{e(str(row.get('alt_text', '')))} · {e(str(row.get('gs_text', '')))} · "
-                 f"heading {round(track) % 360}° {COMPASS8[round(track / 45) % 8]}")
+    lines.append(
+        f"{e(str(row.get('alt_text', '')))} · {e(str(row.get('gs_text', '')))} · "
+        f"heading {round(track) % 360}° {COMPASS8[round(track / 45) % 8]}"
+    )
     rate = _val(row, "baro_rate")
     rate = _val(row, "geom_rate") if rate is None else rate
     if not on_ground and rate is not None:
@@ -260,14 +289,18 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
     if squawk in NOTABLE_SQUAWKS:
         lines.append(f"Squawk {squawk}: {NOTABLE_SQUAWKS[squawk]}")
     if row.get("world"):
-        lines.append(f"Snapshot taken {snapshot_clock} Israel time, not live; the plane has moved since. "
-                     "Registration, type and vertical rate are not in it.")
+        lines.append(
+            f"Snapshot taken {snapshot_clock} Israel time, not live; the plane has moved since. "
+            "Registration, type and vertical rate are not in it."
+        )
     else:
         seen = _val(row, "seen_pos")
         if seen is None:
             seen = _val(row, "seen")
         if seen is not None:
-            lines.append(f"Last seen {'just now' if float(seen) < 3 else str(round(float(seen))) + ' s ago'}")
+            lines.append(
+                f"Last seen {'just now' if float(seen) < 3 else str(round(float(seen))) + ' s ago'}"
+            )
     return head, "\n".join(lines)
 
 
@@ -276,11 +309,15 @@ def airport_pins(df: pd.DataFrame) -> pd.DataFrame:
     pins = {"TLV": (adsb.TLV[1], adsb.TLV[0], "Ben Gurion Airport")}
     for side in ("From", "To"):
         sub = df[df["is_il"] & df[f"{side}_lat"].notna()]
-        for code, name, la, lo in zip(sub[side], sub[f"{side}_Name"], sub[f"{side}_lat"], sub[f"{side}_lon"], strict=True):
+        for code, name, la, lo in zip(
+            sub[side], sub[f"{side}_Name"], sub[f"{side}_lat"], sub[f"{side}_lon"], strict=True
+        ):
             pins.setdefault(code, (lo, la, name))
     return pd.DataFrame(
-        [{"lon": lo, "lat": la, "head": str(name), "tip": f"Airport {code}"}
-         for code, (lo, la, name) in pins.items()]
+        [
+            {"lon": lo, "lat": la, "head": str(name), "tip": f"Airport {code}"}
+            for code, (lo, la, name) in pins.items()
+        ]
     )
 
 
@@ -399,7 +436,10 @@ def civil_map(
 def military_map(df: pd.DataFrame, lat: float, lon: float) -> pdk.Deck:
     df = df.assign(
         Airline="Military aircraft",
-        alt_text=[f"{int(a):,} ft" if not g else "on ground" for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)],
+        alt_text=[
+            f"{int(a):,} ft" if not g else "on ground"
+            for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)
+        ],
         gs_text=[f"{int(s)} kt" for s in df["gs"]],
         From="---",
         world=False,
@@ -437,7 +477,11 @@ def card_html(r) -> str:
         if not r.world
         else f'<span class="fr-tag" title="{html.escape(SNAPSHOT_HELP)}">SNAPSHOT</span>'
     )
-    start = f"<div><b>{e(r.From)}</b><small>{e(r.From_City or '')}</small></div>" if known else "<div><b>—</b></div>"
+    start = (
+        f"<div><b>{e(r.From)}</b><small>{e(r.From_City or '')}</small></div>"
+        if known
+        else "<div><b>—</b></div>"
+    )
     end = (
         f"<div class='end'><b>{e(r.To)}</b><small>{e(r.To_City or '')}</small></div>"
         if known
@@ -480,32 +524,45 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
         if leg is None:
             continue
         delay = schedule.delay_minutes(leg)
-        rows.append({
-            "Flight": r.flight,
-            "Route": f"{r.From} → {r.To}",
-            "Scheduled": leg["scheduled"].strftime("%H:%M"),
-            "Expected": leg["expected"].strftime("%H:%M") if pd.notna(leg["expected"]) else "",
-            "Delay (min)": delay,
-            "Status": leg["status"].title(),
-            "Terminal": leg["terminal"],
-        })
+        rows.append(
+            {
+                "Flight": r.flight,
+                "Route": f"{r.From} → {r.To}",
+                "Scheduled": leg["scheduled"].strftime("%H:%M"),
+                "Expected": leg["expected"].strftime("%H:%M") if pd.notna(leg["expected"]) else "",
+                "Delay (min)": delay,
+                "Status": leg["status"].title(),
+                "Terminal": leg["terminal"],
+            }
+        )
     if not rows:
-        st.caption("No Israeli flight in the air matches a scheduled leg in the Airports Authority table.")
+        st.caption(
+            "No Israeli flight in the air matches a scheduled leg in the Airports Authority table."
+        )
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
-        "Delay (min)": st.column_config.NumberColumn(format="%+d"),
-        "Status": st.column_config.TextColumn(help=STATUS_HELP),
-    })
-    st.caption("Matched by airline and flight number, to the scheduled leg nearest now. "
-               "Times are Israel local time. Source: Israel Airports Authority, data.gov.il. "
-               "Status: **Final** means the Airports Authority has confirmed the expected time (not that the "
-               "plane is on final approach); **Not Final** means it can still change.")
+    st.dataframe(
+        pd.DataFrame(rows),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Delay (min)": st.column_config.NumberColumn(format="%+d"),
+            "Status": st.column_config.TextColumn(help=STATUS_HELP),
+        },
+    )
+    st.caption(
+        "Matched by airline and flight number, to the scheduled leg nearest now. "
+        "Times are Israel local time. Source: Israel Airports Authority, data.gov.il. "
+        "Status: **Final** means the Airports Authority has confirmed the expected time (not that the "
+        "plane is on final approach); **Not Final** means it can still change."
+    )
 
 
 def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
     """Ben Gurion-style board: arrivals and departures around now, from the Airports Authority table."""
     if table is None:
-        st.warning("The Airports Authority table is not reachable right now. Try again in a few minutes.")
+        st.warning(
+            "The Airports Authority table is not reachable right now. Try again in a few minutes."
+        )
         return
     board = schedule.board(table, now)
     if board.empty:
@@ -514,21 +571,30 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
     which = st.radio("Show", ["All", "Arrivals", "Departures"], horizontal=True, key="board_which")
     if which != "All":
         board = board[board["direction"] == ("A" if which == "Arrivals" else "D")]
-    view = pd.DataFrame({
-        "Time": board["scheduled"].dt.strftime("%a %H:%M"),
-        "Expected": board["expected"].dt.strftime("%H:%M").fillna(""),
-        "": board["direction"].map({"A": "Arrival", "D": "Departure"}),
-        "Flight": board["airline"] + " " + board["number"],
-        "Airline": board["operator"].str.title(),
-        "Other airport": board["other_city"].str.title() + " (" + board["other_iata"] + ")",
-        "Status": board["status"].str.title(),
-        "Terminal": board["terminal"],
-    })
-    st.dataframe(view, hide_index=True, height=520, width="stretch",
-                 column_config={"Status": st.column_config.TextColumn(help=STATUS_HELP)})
-    st.caption("Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il. "
-               "Status: **Final** means the expected time is confirmed (not that the plane is on final approach); "
-               "**Not Final** means it can still change; **Landed** and **Departed** have happened.")
+    view = pd.DataFrame(
+        {
+            "Time": board["scheduled"].dt.strftime("%a %H:%M"),
+            "Expected": board["expected"].dt.strftime("%H:%M").fillna(""),
+            "": board["direction"].map({"A": "Arrival", "D": "Departure"}),
+            "Flight": board["airline"] + " " + board["number"],
+            "Airline": board["operator"].str.title(),
+            "Other airport": board["other_city"].str.title() + " (" + board["other_iata"] + ")",
+            "Status": board["status"].str.title(),
+            "Terminal": board["terminal"],
+        }
+    )
+    st.dataframe(
+        view,
+        hide_index=True,
+        height=520,
+        width="stretch",
+        column_config={"Status": st.column_config.TextColumn(help=STATUS_HELP)},
+    )
+    st.caption(
+        "Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il. "
+        "Status: **Final** means the expected time is confirmed (not that the plane is on final approach); "
+        "**Not Final** means it can still change; **Landed** and **Departed** have happened."
+    )
 
 
 def inbound_israeli(df: pd.DataFrame) -> pd.DataFrame:
@@ -546,8 +612,14 @@ def israeli_flights(df: pd.DataFrame) -> None:
     air = il[~il["on_ground"]]
     groups = [
         ("Inbound to Ben Gurion", inbound_israeli(df).sort_values("progress", ascending=False)),
-        ("Outbound from Ben Gurion", air[(air["From"] == "TLV") & (air["To"] != "TLV")].sort_values("progress")),
-        ("Other routes", air[(air["From"] != "TLV") & (air["To"] != "TLV") & (air["From"] != "---")]),
+        (
+            "Outbound from Ben Gurion",
+            air[(air["From"] == "TLV") & (air["To"] != "TLV")].sort_values("progress"),
+        ),
+        (
+            "Other routes",
+            air[(air["From"] != "TLV") & (air["To"] != "TLV") & (air["From"] != "---")],
+        ),
         ("Route not known", air[air["From"] == "---"]),
         ("On the ground (landed or about to leave)", il[il["on_ground"]]),
     ]
@@ -579,7 +651,9 @@ def all_aircraft(df: pd.DataFrame) -> None:
             "alt_baro": st.column_config.NumberColumn("Altitude", format="%d ft"),
             "gs": st.column_config.NumberColumn("Speed", format="%d kt"),
             "track": st.column_config.NumberColumn("Heading", format="%d°"),
-            "progress": st.column_config.ProgressColumn("Progress", min_value=0, max_value=100, format="%d%%"),
+            "progress": st.column_config.ProgressColumn(
+                "Progress", min_value=0, max_value=100, format="%d%%"
+            ),
             "Seen": st.column_config.TextColumn("Seen"),
         },
         hide_index=True,
@@ -652,7 +726,11 @@ def live_view(
     df["world"] = df["world"].fillna(False).astype(bool)
     # Routes for live aircraft, and for Israeli carriers anywhere in the world.
     wanted = sorted(
-        {c for c, w in zip(df["flight"], df["world"], strict=True) if c and (not w or adsb.is_israeli(c))}
+        {
+            c
+            for c, w in zip(df["flight"], df["world"], strict=True)
+            if c and (not w or adsb.is_israeli(c))
+        }
     )
     df = decorate(add_routes(df, route_cache().lookup(wanted)))
     snapshot_clock = clock(world_at)
@@ -663,39 +741,64 @@ def live_view(
     query = (find or "").strip()
     listed = (
         shown[adsb.query_mask(shown, query, ("flight", "Airline", "Route", "r", "hex", "t"))]
-        if query else shown
+        if query
+        else shown
     )
 
     airborne = df[~df["on_ground"]]
     il_air = airborne[airborne["is_il"]]
     # Same rule as Sky over Israel (4X- tail, Israeli ICAO address or Israeli airline), within the live radius.
-    near = df[[
-        adsb.distance_nm(la, lo, lat, lon) <= radius_nm and adsb.is_israeli_aircraft(h, r, f, k or "")
-        for la, lo, h, r, f, k in zip(df["lat"], df["lon"], df["hex"], df["r"].fillna(""), df["flight"],
-                                      df["airline_country"], strict=True)
-    ]]
+    near = df[
+        [
+            adsb.distance_nm(la, lo, lat, lon) <= radius_nm
+            and adsb.is_israeli_aircraft(h, r, f, k or "")
+            for la, lo, h, r, f, k in zip(
+                df["lat"],
+                df["lon"],
+                df["hex"],
+                df["r"].fillna(""),
+                df["flight"],
+                df["airline_country"],
+                strict=True,
+            )
+        ]
+    ]
     row1 = st.columns(3)
     row1[0].metric(
-        "Israeli airlines airborne (worldwide)", len(il_air), border=True,
+        "Israeli airlines airborne (worldwide)",
+        len(il_air),
+        border=True,
         help="Flights of El Al, Arkia, Israir, Sun d'Or and Air Haifa in the air anywhere in the world. "
-             "Positions outside the live radius come from a snapshot up to 15 minutes old.",
+        "Positions outside the live radius come from a snapshot up to 15 minutes old.",
     )
     row1[1].metric(
-        "Israeli flights to Ben Gurion (any distance)", len(inbound_israeli(df)), border=True,
+        "Israeli flights to Ben Gurion (any distance)",
+        len(inbound_israeli(df)),
+        border=True,
         help="Israeli airline flights in the air whose destination is Ben Gurion, wherever they are now. "
-             "The same flights as the 'Inbound to Ben Gurion' list on the Israeli flights tab.",
+        "The same flights as the 'Inbound to Ben Gurion' list on the Israeli flights tab.",
     )
     row1[2].metric(
-        f"Israeli aircraft within {radius_nm} NM", len(near), border=True,
+        f"Israeli aircraft within {radius_nm} NM",
+        len(near),
+        border=True,
         help=f"Aircraft within {radius_nm} NM of the live centre with a 4X- tail, an Israeli ICAO address or an "
-             "Israeli airline flight code, including those on the ground. The same rule as Sky over Israel, "
-             "so the two numbers can be compared.",
+        "Israeli airline flight code, including those on the ground. The same rule as Sky over Israel, "
+        "so the two numbers can be compared.",
     )
     row2 = st.columns(3)
-    row2[0].metric("Israeli flights from Ben Gurion", int((il_air["From"] == "TLV").sum()), border=True,
-                   help="Israeli airline flights in the air whose origin is Ben Gurion.")
-    row2[1].metric(f"Live within {radius_nm} NM", int((~df["world"]).sum()), border=True,
-                   help="Every aircraft the live feed (adsb.lol) sees within the radius, any airline.")
+    row2[0].metric(
+        "Israeli flights from Ben Gurion",
+        int((il_air["From"] == "TLV").sum()),
+        border=True,
+        help="Israeli airline flights in the air whose origin is Ben Gurion.",
+    )
+    row2[1].metric(
+        f"Live within {radius_nm} NM",
+        int((~df["world"]).sum()),
+        border=True,
+        help="Every aircraft the live feed (adsb.lol) sees within the radius, any airline.",
+    )
     row2[2].metric(
         "Worldwide",
         f"{int(df['world'].sum()):,}" if show_world else "off",
@@ -710,10 +813,13 @@ def live_view(
             "The numbers above still count everyone."
         )
         if listed.empty:
-            st.info("Nothing matches. Try a flight code such as ELY, an airline, or an airport code such as CDG.")
+            st.info(
+                "Nothing matches. Try a flight code such as ELY, an airline, or an airport code such as CDG."
+            )
 
     tab_map, tab_il, tab_board, tab_all, tab_mil = st.tabs(
-        ["🗺️ Map", "🇮🇱 Israeli flights", "🛬 Ben Gurion board", "📋 All aircraft", "🛩️ Military"])
+        ["🗺️ Map", "🇮🇱 Israeli flights", "🛬 Ben Gurion board", "📋 All aircraft", "🛩️ Military"]
+    )
     with tab_map:
         view = (lat, lon, VIEWS[view_name][2]) if view_name.startswith("🇮🇱") else VIEWS[view_name]
         visible = set(listed["hex"])
@@ -744,7 +850,8 @@ def live_view(
         now_local = datetime.now(TZ)
         panel = (
             il_air[adsb.query_mask(il_air, query, ("flight", "Airline", "Route", "r", "hex", "t"))]
-            if query else il_air
+            if query
+            else il_air
         )
         if table is not None:
             with st.expander("Scheduled times for these flights", expanded=not panel.empty):
@@ -778,11 +885,15 @@ def main() -> None:
     controls = st.columns([2.4, 1, 1, 1], vertical_alignment="center")
     with controls[0]:
         view_name = (
-            st.segmented_control("Map view", list(VIEWS), default=DEFAULT_VIEW, label_visibility="collapsed")
+            st.segmented_control(
+                "Map view", list(VIEWS), default=DEFAULT_VIEW, label_visibility="collapsed"
+            )
             or DEFAULT_VIEW
         )
     with controls[1]:
-        show_world = st.toggle("Worldwide", value=True, help="Every aircraft OpenSky sees, every 15 minutes")
+        show_world = st.toggle(
+            "Worldwide", value=True, help="Every aircraft OpenSky sees, every 15 minutes"
+        )
     with controls[2]:
         only_israeli = st.toggle("Israeli only", value=False)
     with controls[3]:
@@ -808,7 +919,9 @@ def main() -> None:
         )
 
     refreshing = st.fragment(run_every=refresh_s)(live_view)
-    refreshing(lat, lon, radius_nm, view_name, show_world, only_israeli, show_routes, show_military, find)
+    refreshing(
+        lat, lon, radius_nm, view_name, show_world, only_israeli, show_routes, show_military, find
+    )
 
 
 main()

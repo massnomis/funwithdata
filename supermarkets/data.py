@@ -443,7 +443,10 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     ALIASES.clear()
     ALIASES.update(dict(zip(chains["legacy"], chains["banner"], strict=False)))
     ALIASES.update(
-        {"Shufersal · Be": "Shufersal Be", "Paz Yellow · Yellow (old feed)": "Paz Yellow (old feed)"}
+        {
+            "Shufersal · Be": "Shufersal Be",
+            "Paz Yellow · Yellow (old feed)": "Paz Yellow (old feed)",
+        }
     )
 
     stores = pd.DataFrame(store_rows)

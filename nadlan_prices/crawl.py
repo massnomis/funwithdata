@@ -21,7 +21,9 @@ from dataclasses import dataclass, field
 import source
 from db import Store
 
-MAX_CONSECUTIVE_MISSING = 30  # a file store that denies everything is blocking us, not missing files
+MAX_CONSECUTIVE_MISSING = (
+    30  # a file store that denies everything is blocking us, not missing files
+)
 MAX_CONSECUTIVE_ERRORS = 5
 RETRY_PAUSE_S = 60
 
@@ -40,8 +42,14 @@ class Tally:
 
 
 def fetch_one(
-    store: Store, client: source.Client, kind: str, market: str, pid: int, tally: Tally,
-    sleep: Callable[[float], None], run: dict,
+    store: Store,
+    client: source.Client,
+    kind: str,
+    market: str,
+    pid: int,
+    tally: Tally,
+    sleep: Callable[[float], None],
+    run: dict,
 ) -> None:
     """Fetch and store one page, retrying passing errors. Tracks runs of misses and errors."""
     for attempt in range(1, 4):
@@ -65,7 +73,9 @@ def fetch_one(
         tally.missing += 1
         run["missing"] += 1
         if run["missing"] >= MAX_CONSECUTIVE_MISSING:
-            raise Stop(f"{run['missing']} files in a row were refused: blocked, or the paths changed")
+            raise Stop(
+                f"{run['missing']} files in a row were refused: blocked, or the paths changed"
+            )
         return
     run["missing"] = 0
     store.save_page(kind, market, source.parse_page(kind, market, doc))
@@ -73,8 +83,16 @@ def fetch_one(
 
 
 def crawl_step(
-    store: Store, client: source.Client, kind: str, market: str, ids: list[int], *,
-    refresh_days: float, limit: int | None, tally: Tally, log: Callable[[str], None],
+    store: Store,
+    client: source.Client,
+    kind: str,
+    market: str,
+    ids: list[int],
+    *,
+    refresh_days: float,
+    limit: int | None,
+    tally: Tally,
+    log: Callable[[str], None],
     sleep: Callable[[float], None],
 ) -> None:
     run = {"missing": 0, "errors": 0}
@@ -86,12 +104,19 @@ def crawl_step(
     for n, pid in enumerate(todo, 1):
         fetch_one(store, client, kind, market, pid, tally, sleep, run)
         if n % 25 == 0 or n == len(todo):
-            log(f"  {kind} {market} {n}/{len(todo)} (fetched {tally.fetched}, missing {tally.missing})")
+            log(
+                f"  {kind} {market} {n}/{len(todo)} (fetched {tally.fetched}, missing {tally.missing})"
+            )
 
 
 def run(
-    store: Store, client: source.Client, *, only: str | None = None, refresh_days: float = 25,
-    limit: int | None = None, log: Callable[[str], None] = print,
+    store: Store,
+    client: source.Client,
+    *,
+    only: str | None = None,
+    refresh_days: float = 25,
+    limit: int | None = None,
+    log: Callable[[str], None] = print,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Tally:
     tally = Tally()
@@ -114,27 +139,55 @@ def run(
         if not ids:
             log(f"no {kind} ids yet; run the settlement step first")
             continue
-        crawl_step(store, client, kind, market, ids, refresh_days=refresh_days, limit=limit,
-                   tally=tally, log=log, sleep=sleep)
-    log(f"done: fetched {tally.fetched}, missing {tally.missing}, skipped {tally.skipped}, errors {tally.errors}")
+        crawl_step(
+            store,
+            client,
+            kind,
+            market,
+            ids,
+            refresh_days=refresh_days,
+            limit=limit,
+            tally=tally,
+            log=log,
+            sleep=sleep,
+        )
+    log(
+        f"done: fetched {tally.fetched}, missing {tally.missing}, skipped {tally.skipped}, errors {tally.errors}"
+    )
     return tally
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("--only", choices=["settlements", "neighborhoods"])
-    parser.add_argument("--max", type=int, dest="limit", help="fetch at most this many pages per step")
+    parser.add_argument(
+        "--max", type=int, dest="limit", help="fetch at most this many pages per step"
+    )
     parser.add_argument("--refresh-days", type=float, default=25)
-    parser.add_argument("--delay", type=float, default=source.CRAWL_DELAY_S,
-                        help="seconds between requests (default 5, the site's request; do not go lower)")
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=source.CRAWL_DELAY_S,
+        help="seconds between requests (default 5, the site's request; do not go lower)",
+    )
     args = parser.parse_args()
     if args.delay < source.CRAWL_DELAY_S:
-        print(f"refusing a delay under {source.CRAWL_DELAY_S} s: it is what the site asks for", file=sys.stderr)
+        print(
+            f"refusing a delay under {source.CRAWL_DELAY_S} s: it is what the site asks for",
+            file=sys.stderr,
+        )
         return 2
     store = Store()
     try:
-        run(store, source.Client(delay_s=args.delay), only=args.only,
-            refresh_days=args.refresh_days, limit=args.limit)
+        run(
+            store,
+            source.Client(delay_s=args.delay),
+            only=args.only,
+            refresh_days=args.refresh_days,
+            limit=args.limit,
+        )
     except Stop as exc:
         print(f"stopped: {exc}", file=sys.stderr)
         return 1

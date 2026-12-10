@@ -220,7 +220,9 @@ def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
             "from_name": st.column_config.TextColumn("Between", width="large"),
             "to_name": st.column_config.TextColumn("And", width="large"),
             "city": st.column_config.TextColumn("City", width="small"),
-            "per_hour": st.column_config.NumberColumn("Buses/hour", format="localized", width="small"),
+            "per_hour": st.column_config.NumberColumn(
+                "Buses/hour", format="localized", width="small"
+            ),
         },
     )
 
@@ -251,8 +253,7 @@ def _corridor_map(
         city = seg["city"] if "city" in seg else pd.Series("", index=seg.index)
         seg["place"] = [bilingual_text(c) for c in city]
         seg["detail"] = [
-            f"{ph:,.0f} buses/hour · {t:,} trips {window}"
-            + (f" · {d:,} a day" if d else "")
+            f"{ph:,.0f} buses/hour · {t:,} trips {window}" + (f" · {d:,} a day" if d else "")
             for ph, t, d in zip(seg["per_hour"], seg["trips"], per_day, strict=False)
         ]
         seg["lines_html"] = [f"Lines: {x}" if x else "" for x in lines]
@@ -282,9 +283,9 @@ def _corridor_map(
         pdk.Layer(
             "PathLayer",
             id="segments",
-            data=seg[["path", "color", "width", "title_html", "place", "detail", "lines_html"]].to_dict(
-                "records"
-            )
+            data=seg[
+                ["path", "color", "width", "title_html", "place", "detail", "lines_html"]
+            ].to_dict("records")
             if not seg.empty
             else [],
             get_path="path",

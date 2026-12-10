@@ -137,7 +137,7 @@ def render() -> None:
     if not stale.empty:
         ui.section(
             f"Stale feeds: no new file for over {LIVE_FEED_DAYS} days",
-            "These feeds are left out of the headline counts, the price comparisons, \"cheapest at\" "
+            'These feeds are left out of the headline counts, the price comparisons, "cheapest at" '
             "and the deals; their old prices are not shown as current.",
         )
         st_tbl = stale.assign(
@@ -150,9 +150,7 @@ def render() -> None:
             column_config={
                 "banner": "Feed",
                 "days": st.column_config.NumberColumn("Days since newest file", format="%d"),
-                "last_update": st.column_config.DatetimeColumn(
-                    "Newest file", format="D MMM YYYY"
-                ),
+                "last_update": st.column_config.DatetimeColumn("Newest file", format="D MMM YYYY"),
                 "stores": st.column_config.NumberColumn("Stores", format="localized"),
                 "listings_now": st.column_config.NumberColumn("Old prices", format="localized"),
                 "kind": "Status",

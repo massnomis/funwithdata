@@ -337,7 +337,9 @@ def _detail(summ: pd.DataFrame) -> None:
                 title="{area}",
             )
             dots = g.drop_duplicates("store_id")
-            dot_fill = [ui.diverging_rgb((p / r["typical"] - 1) * 100, limit) for p in dots["price"]]
+            dot_fill = [
+                ui.diverging_rgb((p / r["typical"] - 1) * 100, limit) for p in dots["price"]
+            ]
             dot_tips = [
                 ui.store_tip(
                     d, price=d["price"], unit=f"/{unit}", median=r["typical"], date=d["updated"]

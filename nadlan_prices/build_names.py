@@ -84,7 +84,9 @@ def build(src: Path, out: Path = OUT) -> int:
             names.setdefault(normalize(p["name_he"]), p["name"])
     for he, en in EXTRA.items():
         names[normalize(he)] = en
-    out.write_text(json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8")
+    out.write_text(
+        json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8"
+    )
     return len(names)
 
 

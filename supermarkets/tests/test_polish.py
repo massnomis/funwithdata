@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import pandas as pd
-import pytest
-
 import catalog as C
 import data as D
+import pandas as pd
+import pytest
 import ui
 
 
@@ -72,7 +71,15 @@ def test_store_tip_has_names_price_and_freshness():
     }
     f = ui.store_tip(row, price=6.0, median=5.0, date=pd.Timestamp("2026-12-01"))
     text = " ".join(str(v) for v in f.values())
-    for needle in ("Super-Pharm, Dimona", "סופר-פארם דימונה", "₪6.00", "+20.0%", "1 Dec 2026", "3 h ago", "12,000"):
+    for needle in (
+        "Super-Pharm, Dimona",
+        "סופר-פארם דימונה",
+        "₪6.00",
+        "+20.0%",
+        "1 Dec 2026",
+        "3 h ago",
+        "12,000",
+    ):
         assert needle in text, needle
 
 

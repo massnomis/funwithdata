@@ -35,8 +35,10 @@ def render() -> None:
         names,
         index=default,
         key="ch_brand",
-        format_func=lambda b: f"{b} · {int(by_brand.loc[b, 'stores']):,} stores"
-        + (" · no recent feed" if by_brand.loc[b, "last_update"] < cutoff else ""),
+        format_func=lambda b: (
+            f"{b} · {int(by_brand.loc[b, 'stores']):,} stores"
+            + (" · no recent feed" if by_brand.loc[b, "last_update"] < cutoff else "")
+        ),
     )
     if brand != wanted:
         st.query_params["brand"] = brand
@@ -64,7 +66,7 @@ def render() -> None:
     if row["last_update"] < cutoff:
         st.warning(
             f"{brand} has not published a new file for {D.ago(row['last_update']).replace(' ago', '')}, "
-            f"so it is left out of the headline numbers, price comparisons and \"cheapest at\" "
+            f'so it is left out of the headline numbers, price comparisons and "cheapest at" '
             f"(feeds older than {LIVE_FEED_DAYS} days).",
             icon=":material/schedule:",
         )
@@ -140,9 +142,7 @@ def render() -> None:
     ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
     left, right = st.columns([3, 2], gap="large")
     with left:
-        tip = ui.tooltip_html(
-            [("Stores", "{stores}"), ("Includes", "{places}")], title="{area}"
-        )
+        tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")
         ui.map_deck(
             ui.choropleth(towns, tooltip=tip) + ui.store_dots(bstores),
             height=520,

@@ -13,13 +13,26 @@ import source
 from db import Store
 
 DOC = {
-    "settlementID": 5000, "settlementName": "Tel Aviv", "x": 180000, "y": 665000, "version": "01-01-2026",
+    "settlementID": 5000,
+    "settlementName": "Tel Aviv",
+    "x": 180000,
+    "y": 665000,
+    "version": "01-01-2026",
     "trends": {
         "rooms": [
-            {"numRooms": 3, "graphData": [
-                {"year": 2025, "month": 3, "settlementPrice": 2000000, "countryPrice": 1500000},
-                {"year": 2025, "month": 6, "settlementPrice": float("nan"), "countryPrice": "1600000"}],
-             "summary": {"lastYearAvgPrice": 2100000, "priceDifferencePercentage": 3.5}},
+            {
+                "numRooms": 3,
+                "graphData": [
+                    {"year": 2025, "month": 3, "settlementPrice": 2000000, "countryPrice": 1500000},
+                    {
+                        "year": 2025,
+                        "month": 6,
+                        "settlementPrice": float("nan"),
+                        "countryPrice": "1600000",
+                    },
+                ],
+                "summary": {"lastYearAvgPrice": 2100000, "priceDifferencePercentage": 3.5},
+            },
             {"numRooms": 4, "graphData": [], "summary": {"lastYearAvgPrice": 3000000}},
         ],
         "indexes": {"yield": 2.8, "priceIncreases": 4.1},
@@ -73,8 +86,12 @@ class FakeSession:
 
 def test_client_missing_file_is_none_and_delay_applies():
     sleeps, now = [], [100.0]
-    client = source.Client(5, FakeSession(FakeResponse(403), FakeResponse(200, b'{"x": 1}')),
-                           sleep=sleeps.append, clock=lambda: now[0])
+    client = source.Client(
+        5,
+        FakeSession(FakeResponse(403), FakeResponse(200, b'{"x": 1}')),
+        sleep=sleeps.append,
+        clock=lambda: now[0],
+    )
     assert client.get("a") is None
     assert client.get("b") == {"x": 1}
     assert sleeps == [5.0]
@@ -114,8 +131,13 @@ def test_crawl_skips_fresh_pages(tmp_path):
     st.save_settlement_ids([5000])
     st.save_page("settlement", "buy", source.parse_page("settlement", "buy", DOC))
     sess = FakeSession(FakeResponse(404))  # only the rent page is requested
-    tally = crawl.run(st, source.Client(0, sess, sleep=lambda s: None), only="settlements",
-                      log=lambda m: None, sleep=lambda s: None)
+    tally = crawl.run(
+        st,
+        source.Client(0, sess, sleep=lambda s: None),
+        only="settlements",
+        log=lambda m: None,
+        sleep=lambda s: None,
+    )
     assert sess.calls == 1 and tally.skipped == 1 and tally.missing == 1
 
 
@@ -127,9 +149,18 @@ def test_colors_scale_and_missing():
 
 
 def test_cbs_parse_and_rebase():
-    doc = {"month": [{"code": 60100, "name": "x", "date": [
-        {"year": 2026, "month": 2, "percent": 1.0, "currBase": {"value": 110.0}},
-        {"year": 2026, "month": 1, "percent": 0.5, "currBase": {"value": 100.0}}]}]}
+    doc = {
+        "month": [
+            {
+                "code": 60100,
+                "name": "x",
+                "date": [
+                    {"year": 2026, "month": 2, "percent": 1.0, "currBase": {"value": 110.0}},
+                    {"year": 2026, "month": 1, "percent": 0.5, "currBase": {"value": 100.0}},
+                ],
+            }
+        ]
+    }
     df = cbs.parse(doc)
     assert set(df["region"]) == {"North"}
     rb = cbs.rebase(df, pd.Timestamp(2026, 1, 1))
@@ -138,14 +169,20 @@ def test_cbs_parse_and_rebase():
 
 def test_urban_join_matches_spellings():
     import urban
-    cities = pd.DataFrame([{"key": urban.normalize("קריית מוצקין"), "name": "קריית מוצקין", "units_pipeline": 10}])
-    towns = pd.DataFrame([{"id": 1, "settlement_name": "קרית מוצקין"}, {"id": 2, "settlement_name": "תל אביב -יפו"}])
+
+    cities = pd.DataFrame(
+        [{"key": urban.normalize("קריית מוצקין"), "name": "קריית מוצקין", "units_pipeline": 10}]
+    )
+    towns = pd.DataFrame(
+        [{"id": 1, "settlement_name": "קרית מוצקין"}, {"id": 2, "settlement_name": "תל אביב -יפו"}]
+    )
     out = urban.join(towns, cities)
     assert out.loc[0, "units_pipeline"] == 10 and pd.isna(out.loc[1, "units_pipeline"])
 
 
 def test_urban_file_loads():
     import urban
+
     df, meta = urban.load()
     assert len(df) == 81 and meta["license"].endswith("/by/4.0/")
 
@@ -158,19 +195,63 @@ def test_boundaries_build_and_join(tmp_path):
 
     src = tmp_path / "m.geojson"
     sq = lambda x, y: [[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]  # noqa: E731
-    src.write_text(json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"name:he": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.0, 31.0)]}},
-        {"type": "Feature", "properties": {"name:he": "נווה מדבר"}, "geometry": {"type": "Polygon", "coordinates": [sq(34.02, 31.0)]}},
-        {"type": "Feature", "properties": {"name:he": "קרית ים"}, "geometry": {"type": "Polygon", "coordinates": [sq(35.0, 32.0)]}},
-    ]}), encoding="utf-8")
+    src.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"name:he": "נווה מדבר"},
+                        "geometry": {"type": "Polygon", "coordinates": [sq(34.0, 31.0)]},
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {"name:he": "נווה מדבר"},
+                        "geometry": {"type": "Polygon", "coordinates": [sq(34.02, 31.0)]},
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {"name:he": "קרית ים"},
+                        "geometry": {"type": "Polygon", "coordinates": [sq(35.0, 32.0)]},
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     out = tmp_path / "o.geojson"
     assert build_boundaries.build(src, out) == 2
     b = geo.load(out)
-    towns = pd.DataFrame([
-        {"id": 1, "label": "נוה מדבר", "settlement_name": "נווה מדבר", "price": 1.0, "lat": 31.0, "lon": 34.0},
-        {"id": 2, "label": "כפר", "settlement_name": "כפר לא קיים", "price": 2.0, "lat": 31.0, "lon": 34.0},
-        {"id": 3, "label": "קריית ים", "settlement_name": "קרית ים", "price": 3.0, "lat": 32.0, "lon": 35.0},
-    ], index=[10, 11, 12])
+    towns = pd.DataFrame(
+        [
+            {
+                "id": 1,
+                "label": "נוה מדבר",
+                "settlement_name": "נווה מדבר",
+                "price": 1.0,
+                "lat": 31.0,
+                "lon": 34.0,
+            },
+            {
+                "id": 2,
+                "label": "כפר",
+                "settlement_name": "כפר לא קיים",
+                "price": 2.0,
+                "lat": 31.0,
+                "lon": 34.0,
+            },
+            {
+                "id": 3,
+                "label": "קריית ים",
+                "settlement_name": "קרית ים",
+                "price": 3.0,
+                "lat": 32.0,
+                "lon": 35.0,
+            },
+        ],
+        index=[10, 11, 12],
+    )
     cov = geo.coverage(towns, b)
     assert cov.tolist() == [True, False, True]
     fc = geo.choropleth(towns[cov], towns.loc[cov, "price"], b, False, lambda v: f"{v:.0f}")
@@ -182,15 +263,48 @@ def test_boundaries_build_and_join(tmp_path):
 
 def test_lotteries_parse_and_town_summary():
     import lotteries
+
     recs = [
-        {"LotteryId": 1, "ProjectId": 10, "LamasName": "יהוד", "PriceForMeter": "18,000.00",
-         "LotteryHousingUnits": 10, "Subscribers": 100, "Winners": 10, "LotteryExecutionDate": "2024-01-01 10:00:00"},
-        {"LotteryId": 1, "ProjectId": 10, "LamasName": "יהוד", "PriceForMeter": "18,000.00",
-         "LotteryHousingUnits": 10, "Subscribers": 100, "Winners": 10, "LotteryExecutionDate": "2024-01-01 10:00:00"},
-        {"LotteryId": 2, "ProjectId": 11, "LamasName": "יהוד", "PriceForMeter": "20,000.00",
-         "LotteryHousingUnits": 30, "Subscribers": 300, "Winners": 30, "LotteryExecutionDate": "2024-06-01 10:00:00"},
-        {"LotteryId": 3, "ProjectId": 12, "LamasName": "בית שמש", "PriceForMeter": "-",
-         "LotteryHousingUnits": 5, "Subscribers": 5, "Winners": 5, "LotteryExecutionDate": "2024-06-01 10:00:00"},
+        {
+            "LotteryId": 1,
+            "ProjectId": 10,
+            "LamasName": "יהוד",
+            "PriceForMeter": "18,000.00",
+            "LotteryHousingUnits": 10,
+            "Subscribers": 100,
+            "Winners": 10,
+            "LotteryExecutionDate": "2024-01-01 10:00:00",
+        },
+        {
+            "LotteryId": 1,
+            "ProjectId": 10,
+            "LamasName": "יהוד",
+            "PriceForMeter": "18,000.00",
+            "LotteryHousingUnits": 10,
+            "Subscribers": 100,
+            "Winners": 10,
+            "LotteryExecutionDate": "2024-01-01 10:00:00",
+        },
+        {
+            "LotteryId": 2,
+            "ProjectId": 11,
+            "LamasName": "יהוד",
+            "PriceForMeter": "20,000.00",
+            "LotteryHousingUnits": 30,
+            "Subscribers": 300,
+            "Winners": 30,
+            "LotteryExecutionDate": "2024-06-01 10:00:00",
+        },
+        {
+            "LotteryId": 3,
+            "ProjectId": 12,
+            "LamasName": "בית שמש",
+            "PriceForMeter": "-",
+            "LotteryHousingUnits": 5,
+            "Subscribers": 5,
+            "Winners": 5,
+            "LotteryExecutionDate": "2024-06-01 10:00:00",
+        },
     ]
     df = lotteries.parse(recs)
     assert df["price_m2"].isna().sum() == 1
@@ -226,58 +340,111 @@ def test_over_deals_split_capped_week_and_resume(tmp_path):
             start, end = params["date_from"], params["date_to"]
             if start != end:  # any window longer than a day is capped
                 return Resp(200, {"total": 10000, "total_capped": True, "data": []})
-            row = {"date": start, "amount": 1.0, "price_per_sqm_normalized": 100, "settlement": "X",
-                   "addresses": ["a", "b"]}
+            row = {
+                "date": start,
+                "amount": 1.0,
+                "price_per_sqm_normalized": 100,
+                "settlement": "X",
+                "addresses": ["a", "b"],
+            }
             return Resp(200, {"total": 1, "total_capped": False, "data": [row]})
 
     conn = sqlite3.connect(tmp_path / "d.sqlite")
     sess = Sess()
-    n = O.run(conn, date(2024, 3, 1), date(2024, 3, 7), log=lambda m: None, sleep=lambda s: None, session=sess)
+    n = O.run(
+        conn,
+        date(2024, 3, 1),
+        date(2024, 3, 7),
+        log=lambda m: None,
+        sleep=lambda s: None,
+        session=sess,
+    )
     assert n == 7  # one deal per day, no duplicates
     assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 7
-    assert conn.execute("SELECT rows FROM deal_windows WHERE start='2024-03-01' AND end='2024-03-07'").fetchone()[0] == 7
+    assert (
+        conn.execute(
+            "SELECT rows FROM deal_windows WHERE start='2024-03-01' AND end='2024-03-07'"
+        ).fetchone()[0]
+        == 7
+    )
     # a rerun fetches nothing new
     sess2 = Sess()
-    assert O.run(conn, date(2024, 3, 1), date(2024, 3, 7), log=lambda m: None, sleep=lambda s: None,
-                 session=sess2) == 0
+    assert (
+        O.run(
+            conn,
+            date(2024, 3, 1),
+            date(2024, 3, 7),
+            log=lambda m: None,
+            sleep=lambda s: None,
+            session=sess2,
+        )
+        == 0
+    )
     assert sess2.calls == []
     assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 7
 
 
 def test_over_deals_row_shape():
     import over_deals as O
+
     row = O._row({"date": "2026-07-26", "amount": 3420000, "addresses": ["א", "ב"], "rooms": 3})
     assert row[0] == "2026-07-26" and row[14] == "א; ב" and len(row) == 15
 
 
 def test_over_history_dates_and_console_row_mapping():
     import over_history as H
+
     assert H.iso_date("21/02/2024") == "2024-02-21"
     assert H.iso_date("31.12.1998") == "1998-12-31"
     assert H.iso_date("2024-02-21") == "2024-02-21"
     assert H.iso_date("") is None and H.iso_date("Feb 2024") is None
 
-    row = H.row_for_deals({
-        "deal_date": "26/06/2024", "deal_amount": "6200000", "declared_amount": "6200000",
-        "deal_nature": "דירה בבית קומות", "asset_area": "121", "room_num": "5", "year_built": "1990",
-        "portion": "0.500", "settlement": "ראש העין", "settlement_code": "2640", "gush": "5485",
-        "chelka": "007", "sub_chelka": "",
-    })
+    row = H.row_for_deals(
+        {
+            "deal_date": "26/06/2024",
+            "deal_amount": "6200000",
+            "declared_amount": "6200000",
+            "deal_nature": "דירה בבית קומות",
+            "asset_area": "121",
+            "room_num": "5",
+            "year_built": "1990",
+            "portion": "0.500",
+            "settlement": "ראש העין",
+            "settlement_code": "2640",
+            "gush": "5485",
+            "chelka": "007",
+            "sub_chelka": "",
+        }
+    )
     assert row[0] == "2024-06-26" and row[1] == 6200000.0 and row[3] == "דירה בבית קומות"
     assert row[4] == 121.0 and row[5] == 5.0 and row[6] == 1990 and row[7] == 0.5
     assert row[8] == pytest.approx(6200000 / (121 * 0.5))
-    assert row[10] == "2640" and row[11] == "5485" and row[12] == "007" and row[13] is None and row[14] is None
+    assert (
+        row[10] == "2640"
+        and row[11] == "5485"
+        and row[12] == "007"
+        and row[13] is None
+        and row[14] is None
+    )
 
-    blank = H.row_for_deals({"deal_date": "01/01/1999", "deal_amount": "0", "asset_area": "0",
-                             "portion": "1", "year_built": "0"})
+    blank = H.row_for_deals(
+        {
+            "deal_date": "01/01/1999",
+            "deal_amount": "0",
+            "asset_area": "0",
+            "portion": "1",
+            "year_built": "0",
+        }
+    )
     assert blank[8] is None and blank[6] is None
     assert H.row_for_deals({"deal_date": "n/a"}) is None
 
 
 def test_over_history_loads_a_year_and_replaces_it(tmp_path):
     import sqlite3
-    import over_history as H
+
     import over_deals as O
+    import over_history as H
 
     csv_path = tmp_path / "over_deals_1999.csv"
     csv_path.write_text(
@@ -292,7 +459,9 @@ def test_over_history_loads_a_year_and_replaces_it(tmp_path):
     conn = sqlite3.connect(db_path)
     conn.executescript(O.SCHEMA)
     # an API row for 2024 must not be touched by loading 1999
-    conn.execute("INSERT INTO deals (date, amount, settlement_code) VALUES ('2024-02-01', 5, '2011')")
+    conn.execute(
+        "INSERT INTO deals (date, amount, settlement_code) VALUES ('2024-02-01', 5, '2011')"
+    )
     conn.commit()
 
     assert H.load_file(conn, csv_path, 1999) == (2, 1)
@@ -304,9 +473,11 @@ def test_over_history_loads_a_year_and_replaces_it(tmp_path):
 
 def test_over_history_skips_api_years(tmp_path, capsys):
     import over_history as H
+
     (tmp_path / "over_deals_2024.csv").write_text("settlement_code\n", encoding="utf-8")
     (tmp_path / "over_deals_2023.csv").write_text(
-        "settlement_code,deal_date,deal_amount\n2011,05/05/2023,100\n", encoding="utf-8")
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2023,100\n", encoding="utf-8"
+    )
     H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite")])
     out = capsys.readouterr().out
     assert "over_deals_2024.csv: skipped" in out
@@ -315,10 +486,13 @@ def test_over_history_skips_api_years(tmp_path, capsys):
 
 def test_over_history_keeps_only_the_window(tmp_path, capsys):
     import over_history as H
+
     (tmp_path / "over_deals_2021.csv").write_text(
-        "settlement_code,deal_date,deal_amount\n2011,05/05/2021,100\n", encoding="utf-8")
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2021,100\n", encoding="utf-8"
+    )
     (tmp_path / "over_deals_2022.csv").write_text(
-        "settlement_code,deal_date,deal_amount\n2011,05/05/2022,100\n", encoding="utf-8")
+        "settlement_code,deal_date,deal_amount\n2011,05/05/2022,100\n", encoding="utf-8"
+    )
     H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite")])
     out = capsys.readouterr().out
     assert H.KEEP_FROM_YEAR == 2022
@@ -332,12 +506,24 @@ def test_over_history_keeps_only_the_window(tmp_path, capsys):
 def test_deals_csv_has_english_headers_and_a_bom():
     import deals as dealmod
 
-    df = pd.DataFrame({
-        "date": pd.to_datetime(["2026-03-01"]), "settlement": ["קצרין"], "settlement_code": [4100],
-        "addresses": ["דליות 1"], "nature": ["דירה בבית קומות"], "amount": [1_200_000.0],
-        "area_sqm": [80.0], "ppm": [15_000.0], "rooms": [4.0], "year_built": [1985],
-        "gush": [1], "helka": [2], "key": ["קצרין"], "quarter": pd.to_datetime(["2026-01-01"]),
-    })
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-03-01"]),
+            "settlement": ["קצרין"],
+            "settlement_code": [4100],
+            "addresses": ["דליות 1"],
+            "nature": ["דירה בבית קומות"],
+            "amount": [1_200_000.0],
+            "area_sqm": [80.0],
+            "ppm": [15_000.0],
+            "rooms": [4.0],
+            "year_built": [1985],
+            "gush": [1],
+            "helka": [2],
+            "key": ["קצרין"],
+            "quarter": pd.to_datetime(["2026-01-01"]),
+        }
+    )
     raw = dealmod.to_csv(df)
     assert raw.startswith(b"\xef\xbb\xbf")
     header, row = raw.decode("utf-8-sig").splitlines()

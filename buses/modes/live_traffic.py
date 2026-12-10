@@ -13,7 +13,6 @@ refreshes, so a visitor's pan and zoom survive each update.
 from __future__ import annotations
 
 import altair as alt
-import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -33,11 +32,10 @@ from config import (
     NEAR_ME_ZOOM,
     NEARBY_STOPS_RADIUS_M,
     NEARBY_WINDOW_MIN,
-    PLACES,
-    SERIES_1,
     OPERATOR_COLORS,
     OPERATOR_FAMILIES,
     OTHER_OPERATOR_COLOR,
+    PLACES,
     SPEED_BANDS,
     SPEED_RADIUS_M,
     SURFACE,
@@ -58,6 +56,7 @@ from data_processor import (
 )
 from ui_components import (
     FONT_STACK,
+    LIVE_NOTE,
     english_names,
     fetch_live_pings,
     fetch_live_pings_near,
@@ -67,7 +66,6 @@ from ui_components import (
     hero,
     israel_now,
     israel_today,
-    LIVE_NOTE,
     legend,
     line_catalog,
     line_filters,
@@ -310,7 +308,9 @@ def _live_body(place: Place, lookback: int) -> None:
         # Route lines are drawn only in an area view, and only once the street shapes are built.
         routes_drawn = not place.is_country and street_shapes() is not None
         st.caption(
-            "Bigger dots are faster: " + " · ".join(speed_band_labels()) + "."
+            "Bigger dots are faster: "
+            + " · ".join(speed_band_labels())
+            + "."
             + (" Thin lines are the routes along the streets." if routes_drawn else "")
         )
 
@@ -390,7 +390,9 @@ def _live_body(place: Place, lookback: int) -> None:
 
     with st.expander(f"All {len(buses):,} buses as a table"):
         table = buses.sort_values(["line_num", "line", "operator"]).assign(
-            to_text=lambda d: [bilingual_text(a, b) for a, b in zip(d["to_label"], d["to_label_he"], strict=False)],
+            to_text=lambda d: [
+                bilingual_text(a, b) for a, b in zip(d["to_label"], d["to_label_he"], strict=False)
+            ],
             operator_text=lambda d: d["operator"].map(iso),
             speed=lambda d: d["velocity"].round().astype(int),
         )[["line_name", "operator_text", "service", "to_text", "speed", "age", "vehicle"]]
@@ -436,7 +438,9 @@ def _decorate(
     velocity = buses["velocity"].fillna(0).clip(lower=0)
     line_key = _line_keys(buses)
     kind_of = dict(zip(catalog["key"], catalog["kind"], strict=False)) if not catalog.empty else {}
-    night_of = dict(zip(catalog["key"], catalog["night"], strict=False)) if not catalog.empty else {}
+    night_of = (
+        dict(zip(catalog["key"], catalog["night"], strict=False)) if not catalog.empty else {}
+    )
     speed = velocity.round().astype(int)
     ages = [humanize_age(s) for s in age_s]
     tip = bus_tooltip_fields(buses, now_utc, pings, lookback)
@@ -451,9 +455,7 @@ def _decorate(
         speed_txt=speed.astype(str) + " km/h",
         age=ages,
         band=speed_band_index(velocity),
-        **{
-            col: tip[col].to_numpy() for col in ("title_html", "to_html", "info")
-        },
+        **{col: tip[col].to_numpy() for col in ("title_html", "to_html", "info")},
     )
 
 
@@ -698,7 +700,11 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
                     "title_html": bilingual_text(s["name"], s.get("name_he")),
                     "to_html": f"Stop {s['seq']:,} of {total:,}"
                     + (f" · code {s['code']}" if s.get("code") else "")
-                    + (f" · +{s['minutes']:,} min from the start" if s.get("minutes") is not None else ""),
+                    + (
+                        f" · +{s['minutes']:,} min from the start"
+                        if s.get("minutes") is not None
+                        else ""
+                    ),
                     "info": f"Lines here: {lines[s['code']]}" if lines.get(s.get("code")) else "",
                 }
                 for s in shape.stops

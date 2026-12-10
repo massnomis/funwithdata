@@ -1,6 +1,7 @@
 """Small SQLite log of low descents near Ben Gurion (LLBG), kept per Israel day so
 the day's count survives restarts. Approximate: it counts planes seen descending
 within 6 nm of the airport below 1,500 ft, not official landings."""
+
 from __future__ import annotations
 
 import sqlite3
@@ -32,8 +33,11 @@ class LandingLog:
 
     def record(self, planes: list[dict]) -> None:
         day = today_key()
-        rows = [(day, p["hex"], p["reg"], p["flight"], int(p["israeli"]), int(time.time()))
-                for p in planes if p["low_descent"]]
+        rows = [
+            (day, p["hex"], p["reg"], p["flight"], int(p["israeli"]), int(time.time()))
+            for p in planes
+            if p["low_descent"]
+        ]
         if not rows:
             return
         with self._lock:
@@ -46,7 +50,8 @@ class LandingLog:
     def counts_today(self) -> dict:
         with self._lock:
             row = self._con.execute(
-                "SELECT COUNT(*), COALESCE(SUM(israeli), 0) FROM landings WHERE day = ?", (today_key(),)
+                "SELECT COUNT(*), COALESCE(SUM(israeli), 0) FROM landings WHERE day = ?",
+                (today_key(),),
             ).fetchone()
         return {"all": row[0], "israeli": row[1]}
 

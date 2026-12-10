@@ -83,7 +83,10 @@ def _bargains(min_off: float) -> pd.DataFrame:
         pdeals = pdeals[
             (pdeals["agree"] >= C.MIN_AGREE)
             & (pdeals["off"] <= C.CONFIRMED_MAX_OFF)
-            & (pdeals["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=C.MAX_PRICE_AGE_DAYS))
+            & (
+                pdeals["updated"]
+                >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=C.MAX_PRICE_AGE_DAYS)
+            )
         ]
     if not pdeals.empty:
         pdeals = pdeals.assign(
@@ -335,7 +338,10 @@ def render() -> None:
                 )
                 tbl = tbl[hay.str.contains(q, case=False, regex=False)]
             tbl = tbl.assign(
-                name=[ui.plain_bilingual(e, n) for e, n in zip(tbl["name_en"], tbl["name"], strict=False)],
+                name=[
+                    ui.plain_bilingual(e, n)
+                    for e, n in zip(tbl["name_en"], tbl["name"], strict=False)
+                ],
                 aisle=tbl["category"].map(category_name),
                 store=[
                     ui.plain_place(r.banner, r.store_name, r.city, r.city_en)

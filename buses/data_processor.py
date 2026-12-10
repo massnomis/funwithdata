@@ -202,7 +202,11 @@ def service_type(route_type: object, operator_ref: object = None) -> str:
 
 def line_name(short_name: object, service: object = "Bus") -> str:
     """'Line 480', or the service ('Train') for the lines that have no number."""
-    t = "" if short_name is None or (isinstance(short_name, float) and math.isnan(short_name)) else str(short_name).strip()
+    t = (
+        ""
+        if short_name is None or (isinstance(short_name, float) and math.isnan(short_name))
+        else str(short_name).strip()
+    )
     if t and t.lower() not in ("nan", "none", "null", "?"):
         return f"Line {t}"
     return str(service) if service and str(service) != "Bus" else "Line"
@@ -454,7 +458,18 @@ def build_line_catalog(
     service from GTFS route_type), kind (City / Regional / Intercity bus, else the
     service), night (True for lines in `night_keys`), area, variants.
     End-to-end length comes from the street shapes when there are any."""
-    cols = ["key", "line", "line_name", "operator", "operator_ref", "service", "kind", "night", "area", "variants"]
+    cols = [
+        "key",
+        "line",
+        "line_name",
+        "operator",
+        "operator_ref",
+        "service",
+        "kind",
+        "night",
+        "area",
+        "variants",
+    ]
     if routes.empty or "route_mkt" not in routes.columns:
         return pd.DataFrame(columns=cols)
     r = routes.sort_values(["route_mkt", "route_direction", "route_alternative", "id"])
