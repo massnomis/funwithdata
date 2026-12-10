@@ -30,10 +30,7 @@ def scale(values: pd.Series, diverging: bool = False) -> list[list[int]]:
     else:
         lo, hi, stops = clean.quantile(0.05), clean.quantile(0.95), SEQUENTIAL
     span = (hi - lo) or 1.0
-    return [
-        [*GREY, 120] if pd.isna(v) else [*_blend(stops, (v - lo) / span), 215]
-        for v in values
-    ]
+    return [[*GREY, 120] if pd.isna(v) else [*_blend(stops, (v - lo) / span), 215] for v in values]
 
 
 def legend_stops(values: pd.Series, diverging: bool = False, n: int = 5) -> list[tuple[float, str]]:

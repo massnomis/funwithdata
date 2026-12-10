@@ -31,17 +31,25 @@ def build(src: Path, out: Path = OUT) -> int:
         geom = shape(feat["geometry"]).simplify(TOLERANCE_DEG, preserve_topology=True)
         if geom.is_empty:
             continue
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "settlement": (props.get("setl_name") or "").strip(),
-                "name": (props.get("fname") or "").strip(),
-            },
-            "geometry": _round(mapping(geom)),
-        })
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {
+                    "settlement": (props.get("setl_name") or "").strip(),
+                    "name": (props.get("fname") or "").strip(),
+                },
+                "geometry": _round(mapping(geom)),
+            }
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"type": "FeatureCollection", "features": features},
-                              ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    out.write_text(
+        json.dumps(
+            {"type": "FeatureCollection", "features": features},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        encoding="utf-8",
+    )
     return len(features)
 
 

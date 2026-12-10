@@ -5,7 +5,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
-
 import produce  # noqa: E402
 
 
@@ -67,7 +66,7 @@ def test_pack_kind_reads_loose_packed_and_weighed_names():
     assert produce._pack_kind("ענב ירוק מחיר לפי משקל") == "loose"
     assert produce._pack_kind("מלפפון ארוז") == "packed"
     assert produce._pack_kind("פטריות שמפיניון 400 גרם") == "packed"
-    assert produce._pack_kind('תמר מג\'הול 1 ק"ג') == "packed"
+    assert produce._pack_kind("תמר מג'הול 1 ק\"ג") == "packed"
     assert produce._pack_kind("שום פנינה 200 גר") == "packed"
     assert produce._pack_kind("מלפפון") == "unmarked"
     assert produce._pack_kind("אוכמניות") == "unmarked"

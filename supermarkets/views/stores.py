@@ -120,9 +120,9 @@ def render() -> None:
         "Town",
         [ALL] + towns.index.tolist(),
         key="sf_town",
-        format_func=lambda t: t
-        if t == ALL
-        else f"{ui.plain_bilingual(en_of.get(t, ''), t)} · {towns[t]:,}",
+        format_func=lambda t: (
+            t if t == ALL else f"{ui.plain_bilingual(en_of.get(t, ''), t)} · {towns[t]:,}"
+        ),
     )
     picked = c2.multiselect(
         "Chains",

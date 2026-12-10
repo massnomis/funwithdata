@@ -6,6 +6,7 @@ API; licence as published on data.gov.il ("Other (Open)"). It covers a rolling w
 A plane is matched to a scheduled leg by airline and flight number, to the leg nearest now, within
 12 hours. Callsigns with no known airline code are not matched rather than guessed.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,11 +23,31 @@ MATCH_WINDOW = timedelta(hours=12)
 
 # ICAO airline code (start of a callsign) -> IATA code (start of a flight number).
 ICAO_TO_IATA = {
-    "ELY": "LY", "AIZ": "IZ", "ISR": "6H",
-    "AMX": "AM", "DAL": "DL", "UAL": "UA", "AAL": "AA", "BAW": "BA", "DLH": "LH",
-    "AFR": "AF", "KLM": "KL", "SAS": "SK", "THY": "TK", "UAE": "EK", "ETD": "EY",
-    "QTR": "QR", "RYR": "FR", "EZY": "U2", "WZZ": "W6", "PGT": "PC", "SWR": "LX",
-    "AUA": "OS", "ACA": "AC", "MSR": "MS", "ETH": "ET",
+    "ELY": "LY",
+    "AIZ": "IZ",
+    "ISR": "6H",
+    "AMX": "AM",
+    "DAL": "DL",
+    "UAL": "UA",
+    "AAL": "AA",
+    "BAW": "BA",
+    "DLH": "LH",
+    "AFR": "AF",
+    "KLM": "KL",
+    "SAS": "SK",
+    "THY": "TK",
+    "UAE": "EK",
+    "ETD": "EY",
+    "QTR": "QR",
+    "RYR": "FR",
+    "EZY": "U2",
+    "WZZ": "W6",
+    "PGT": "PC",
+    "SWR": "LX",
+    "AUA": "OS",
+    "ACA": "AC",
+    "MSR": "MS",
+    "ETH": "ET",
 }
 _IATA = set(ICAO_TO_IATA.values())
 _ICAO_CS = re.compile(r"^([A-Z]{3})(\d{1,4})[A-Z]?$")
@@ -57,19 +78,21 @@ def parse(records: list[dict]) -> list[dict]:
         sched = _time(r.get("CHSTOL"))
         if sched is None:
             continue
-        legs.append({
-            "airline": str(r.get("CHOPER", "")).strip().upper(),
-            "number": str(r.get("CHFLTN", "")).strip().lstrip("0"),
-            "direction": str(r.get("CHAORD", "")).strip().upper(),  # D departure, A arrival
-            "scheduled": sched,
-            "expected": _time(r.get("CHPTOL")),
-            "other_iata": str(r.get("CHLOC1", "")).strip(),
-            "other_city": str(r.get("CHLOC1T", "")).strip().title(),
-            "other_name": str(r.get("CHLOC1D", "")).strip(),
-            "terminal": str(r.get("CHTERM", "")).strip(),
-            "status": str(r.get("CHRMINE", "")).strip().title(),
-            "operator": str(r.get("CHOPERD", "")).strip().title(),
-        })
+        legs.append(
+            {
+                "airline": str(r.get("CHOPER", "")).strip().upper(),
+                "number": str(r.get("CHFLTN", "")).strip().lstrip("0"),
+                "direction": str(r.get("CHAORD", "")).strip().upper(),  # D departure, A arrival
+                "scheduled": sched,
+                "expected": _time(r.get("CHPTOL")),
+                "other_iata": str(r.get("CHLOC1", "")).strip(),
+                "other_city": str(r.get("CHLOC1T", "")).strip().title(),
+                "other_name": str(r.get("CHLOC1D", "")).strip(),
+                "terminal": str(r.get("CHTERM", "")).strip(),
+                "status": str(r.get("CHRMINE", "")).strip().title(),
+                "operator": str(r.get("CHOPERD", "")).strip().title(),
+            }
+        )
     return legs
 
 
@@ -110,7 +133,9 @@ def delay_minutes(leg: dict) -> int | None:
 def board(legs: list[dict], now: datetime, back_h: int = 2, ahead_h: int = 6) -> list[dict]:
     naive = now.replace(tzinfo=None)
     lo, hi = naive - timedelta(hours=back_h), naive + timedelta(hours=ahead_h)
-    return sorted((leg for leg in legs if lo <= leg["scheduled"] <= hi), key=lambda leg: leg["scheduled"])
+    return sorted(
+        (leg for leg in legs if lo <= leg["scheduled"] <= hi), key=lambda leg: leg["scheduled"]
+    )
 
 
 def _row(leg: dict, flight: str | None = None) -> dict:
@@ -122,7 +147,9 @@ def _row(leg: dict, flight: str | None = None) -> dict:
         "expected": leg["expected"].strftime("%H:%M") if leg.get("expected") else "",
         "delay_min": delay,
         "status": leg["status"],
-        "other": f"{leg['other_city']} ({leg['other_iata']})" if leg["other_city"] else leg["other_iata"],
+        "other": f"{leg['other_city']} ({leg['other_iata']})"
+        if leg["other_city"]
+        else leg["other_iata"],
         "terminal": leg["terminal"],
     }
 
@@ -130,8 +157,13 @@ def _row(leg: dict, flight: str | None = None) -> dict:
 def summary(planes: list[dict], legs: list[dict] | None, now: datetime, error: str | None) -> dict:
     """What the dashboard shows: matched Israeli flights in the air, and the board around now."""
     if legs is None:
-        return {"connected": False, "error": error, "matched": [], "board": [],
-                "message": "The Airports Authority table is not reachable right now."}
+        return {
+            "connected": False,
+            "error": error,
+            "matched": [],
+            "board": [],
+            "message": "The Airports Authority table is not reachable right now.",
+        }
     matched = []
     for p in planes:
         if not p.get("israeli"):
@@ -150,5 +182,5 @@ def summary(planes: list[dict], legs: list[dict] | None, now: datetime, error: s
         "matched": matched,
         "board": rows,
         "message": "Scheduled and expected times from the Israel Airports Authority, matched by airline and "
-                   "flight number. Times are Israel local time.",
+        "flight number. Times are Israel local time.",
     }

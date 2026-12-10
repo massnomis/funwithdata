@@ -16,7 +16,6 @@ from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
-
 from urban import normalize
 
 MISSING = "–"
@@ -174,11 +173,21 @@ def _tip_template() -> str:
 TIP_HTML = _tip_template()  # one template for every map; the values are plain text set per place
 
 
-def tooltip(title: str, rows: list[tuple[str, str]], headline: tuple[str, str] | None = None,
-            footer: str = "", sub: str = "") -> dict[str, str]:
+def tooltip(
+    title: str,
+    rows: list[tuple[str, str]],
+    headline: tuple[str, str] | None = None,
+    footer: str = "",
+    sub: str = "",
+) -> dict[str, str]:
     """The properties one map tooltip needs (plain text; the map fills TIP_HTML with them)."""
-    props = {"title": title, "sub": sub, "hk": f"{headline[0]}:" if headline else "",
-             "hv": headline[1] if headline else "", "foot": footer}
+    props = {
+        "title": title,
+        "sub": sub,
+        "hk": f"{headline[0]}:" if headline else "",
+        "hv": headline[1] if headline else "",
+        "foot": footer,
+    }
     for i in range(TIP_ROWS):
         k, v = rows[i] if i < len(rows) else ("", "")
         props[f"k{i}"], props[f"v{i}"] = (f"{k}:" if k else ""), v
@@ -212,7 +221,11 @@ def default_picks(frame: pd.DataFrame, level: str, n: int = 3) -> list:
         chosen = list(rank[rank.notna()].sort_values().index[:n])
         rest = deals.drop(chosen).sort_values(ascending=False, na_position="last")
         return chosen + list(rest.index[: n - len(chosen)])
-    top_town = (priced.assign(_d=deals.fillna(0)).sort_values("_d", ascending=False)["settlement_name"].iloc[0])
+    top_town = (
+        priced.assign(_d=deals.fillna(0))
+        .sort_values("_d", ascending=False)["settlement_name"]
+        .iloc[0]
+    )
     sub = priced[priced["settlement_name"] == top_town].sort_values("name")
     return list(sub.index[:n])
 

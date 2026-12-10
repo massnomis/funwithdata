@@ -8,6 +8,7 @@ select = ["E", "W", "F", "B", "UP", "SIM", "I"]
 ignore = [
     "E501",
     "SIM108", # ternaries are not always clearer
+    "SIM905", # "a b c".split() is clearer than a long list literal for word lists
 ]
 
 [lint.per-file-ignores]

@@ -4,6 +4,7 @@ derived fields the dashboard needs (operator, phase, distance to Ben Gurion).
 
 Positions only: the free ADS-B feed has no schedules, so on-time status is a
 separate, optional schedule feed (see schedule_status)."""
+
 from __future__ import annotations
 
 import json
@@ -19,9 +20,9 @@ from pathlib import Path
 
 ADSB_POINT = "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"
 UA = "sky-over-israel/1.0 (personal dashboard)"
-CENTER = (31.6, 34.9)        # middle of Israel
-RADIUS_NM = 250              # the feed's maximum radius
-TLV = (32.0114, 34.8867)     # Ben Gurion airport (LLBG)
+CENTER = (31.6, 34.9)  # middle of Israel
+RADIUS_NM = 250  # the feed's maximum radius
+TLV = (32.0114, 34.8867)  # Ben Gurion airport (LLBG)
 
 # Israeli airlines by ICAO callsign prefix. Checked against adsbdb's airline table
 # (api.adsbdb.com/v0/airline/<code>): ELY El Al, AIZ Arkia, ISR Israir and ERO Sun d'Or are all
@@ -39,21 +40,41 @@ OPERATORS = ISRAELI_AIRLINES
 # Israel's block of ICAO 24-bit aircraft addresses (ICAO Annex 10, Vol. III): 738000 to 73FFFF.
 ISRAELI_HEX_RANGE = (0x738000, 0x73FFFF)
 EMERGENCY_SQUAWKS = {"7500", "7600", "7700"}
-NOTABLE_SQUAWKS = EMERGENCY_SQUAWKS | {"7400", "7777"}  # 7400 lost drone link, 7777 military intercept
+NOTABLE_SQUAWKS = EMERGENCY_SQUAWKS | {
+    "7400",
+    "7777",
+}  # 7400 lost drone link, 7777 military intercept
 ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 
 
 def haversine_nm(a: tuple[float, float], b: tuple[float, float]) -> float:
     r = 3440.065
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    h = (
+        math.sin((la2 - la1) / 2) ** 2
+        + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    )
     return 2 * r * math.asin(math.sqrt(h))
 
 
-COMPASS = ["north", "north-north-east", "north-east", "east-north-east", "east",
-           "east-south-east", "south-east", "south-south-east", "south",
-           "south-south-west", "south-west", "west-south-west", "west",
-           "west-north-west", "north-west", "north-north-west"]
+COMPASS = [
+    "north",
+    "north-north-east",
+    "north-east",
+    "east-north-east",
+    "east",
+    "east-south-east",
+    "south-east",
+    "south-south-east",
+    "south",
+    "south-south-west",
+    "south-west",
+    "west-south-west",
+    "west",
+    "west-north-west",
+    "north-west",
+    "north-north-west",
+]
 
 
 def bearing_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -105,10 +126,12 @@ _AIRLINE_CALLSIGN = re.compile(r"^[A-Z]{3}\d{1,4}[A-Z]?$")
 
 def fetch_route(callsign: str, timeout: float = 6.0) -> tuple[bool, dict | None]:
     """(answered, route) from adsbdb. A 404 is an answer: no route known for this callsign."""
-    req = urllib.request.Request(ROUTE_URL.format(callsign=urllib.parse.quote(callsign)), headers={"User-Agent": UA})
+    req = urllib.request.Request(
+        ROUTE_URL.format(callsign=urllib.parse.quote(callsign)), headers={"User-Agent": UA}
+    )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            fr = (json.load(resp).get("response") or {})
+            fr = json.load(resp).get("response") or {}
     except urllib.error.HTTPError as exc:
         return exc.code == 404, None
     except Exception:
@@ -154,8 +177,11 @@ class RouteCache:
         """Start a background pass for callsigns not cached (or expired). Returns at once."""
         now = time.time()
         with self._lock:
-            todo = [c for c in dict.fromkeys(callsigns) if _AIRLINE_CALLSIGN.match(c)
-                    and (c not in self._items or self._items[c][0] <= now)][: self.MAX_PER_PASS]
+            todo = [
+                c
+                for c in dict.fromkeys(callsigns)
+                if _AIRLINE_CALLSIGN.match(c) and (c not in self._items or self._items[c][0] <= now)
+            ][: self.MAX_PER_PASS]
             if not todo or self._busy:
                 return
             self._busy = True
@@ -247,7 +273,9 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
         "track": round(float(track)) % 360,
         "squawk": squawk or None,
         "squawk_notable": squawk in NOTABLE_SQUAWKS,
-        "seen_s": round(float(ac["seen_pos"] if ac.get("seen_pos") is not None else (ac.get("seen") or 0)), 1),
+        "seen_s": round(
+            float(ac["seen_pos"] if ac.get("seen_pos") is not None else (ac.get("seen") or 0)), 1
+        ),
         "emergency": emergency,
         "baro": round(baro),
         "dist_tlv": round(dist, 1),
@@ -301,6 +329,6 @@ def schedule_status() -> dict:
     return {
         "connected": False,
         "message": "On-time status is not connected yet. It needs a flight-timetable service, "
-                   "because the live radar only shows where planes are, not when they were due. "
-                   "Once a timetable key is added, this table fills in with scheduled and actual times.",
+        "because the live radar only shows where planes are, not when they were due. "
+        "Once a timetable key is added, this table fills in with scheduled and actual times.",
     }

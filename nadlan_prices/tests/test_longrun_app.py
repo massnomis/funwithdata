@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_legend_without_cut_points_does_not_crash():
     assert "not enough data" in longrun.legend_html([], "₪ per m²")
-    assert longrun.legend_html([1.0, 2.0, 3.0, 4.0], "₪").count("background:rgb") == len(longrun.PALETTE)
+    assert longrun.legend_html([1.0, 2.0, 3.0, 4.0], "₪").count("background:rgb") == len(
+        longrun.PALETTE
+    )
 
 
 def test_colour_bins_are_monotonic():

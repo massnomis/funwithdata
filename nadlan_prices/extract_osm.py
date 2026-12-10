@@ -4,7 +4,10 @@
 
 Licence of the output: ODbL, (c) OpenStreetMap contributors.
 """
-import json, sys
+
+import json
+import sys
+
 import osmium
 from shapely import wkb
 from shapely.geometry import mapping
@@ -14,6 +17,7 @@ OUT = sys.argv[2]
 fab = osmium.geom.WKBFactory()
 feats = []
 
+
 class H(osmium.SimpleHandler):
     def area(self, a):
         t = a.tags
@@ -22,12 +26,26 @@ class H(osmium.SimpleHandler):
         try:
             g = wkb.loads(fab.create_multipolygon(a), hex=True)
         except Exception as e:
-            print("skip", a.id, e, file=sys.stderr); return
-        feats.append({"type": "Feature", "properties": {
-            "osm_id": a.id, "name:he": t.get("name:he", ""), "name": t.get("name", "")},
-            "geometry": mapping(g)})
+            print("skip", a.id, e, file=sys.stderr)
+            return
+        feats.append(
+            {
+                "type": "Feature",
+                "properties": {
+                    "osm_id": a.id,
+                    "name:he": t.get("name:he", ""),
+                    "name": t.get("name", ""),
+                },
+                "geometry": mapping(g),
+            }
+        )
+
 
 h = H()
 h.apply_file(SRC, locations=True)
-json.dump({"type": "FeatureCollection", "features": feats}, open(OUT, "w", encoding="utf-8"), ensure_ascii=False)
+json.dump(
+    {"type": "FeatureCollection", "features": feats},
+    open(OUT, "w", encoding="utf-8"),
+    ensure_ascii=False,
+)
 print("features", len(feats))

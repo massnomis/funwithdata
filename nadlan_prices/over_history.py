@@ -72,7 +72,11 @@ def row_for_deals(r: dict) -> tuple | None:
     amount = num(r.get("deal_amount"))
     area = num(r.get("asset_area"))
     portion = num(r.get("portion"))
-    ppm = amount / (area * portion) if amount and area and portion and amount > 0 and area > 0 and portion > 0 else None
+    ppm = (
+        amount / (area * portion)
+        if amount and area and portion and amount > 0 and area > 0 and portion > 0
+        else None
+    )
     year_built = num(r.get("year_built"))
     return (
         date,
@@ -111,21 +115,33 @@ def load_file(conn: sqlite3.Connection, path: Path, year: int) -> tuple[int, int
                 raise ValueError(f"{path.name}: row dated {out[0]} is not in {year}")
             rows.append(out)
     with conn:  # one transaction per year
-        conn.execute("DELETE FROM deals WHERE date >= ? AND date < ?", (f"{year}-01-01", f"{year + 1}-01-01"))
+        conn.execute(
+            "DELETE FROM deals WHERE date >= ? AND date < ?", (f"{year}-01-01", f"{year + 1}-01-01")
+        )
         conn.executemany(INSERT, rows)
     return len(rows), skipped
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--dir", type=Path, default=DEFAULT_DIR, help="folder with over_deals_YYYY.csv files")
-    p.add_argument("--db", type=Path, default=Path(nadlan_db.DEFAULT_PATH), help="the nadlan database")
-    p.add_argument("--from-year", type=int, default=KEEP_FROM_YEAR,
-                   help=f"first year to load (default {KEEP_FROM_YEAR})")
+    p.add_argument(
+        "--dir", type=Path, default=DEFAULT_DIR, help="folder with over_deals_YYYY.csv files"
+    )
+    p.add_argument(
+        "--db", type=Path, default=Path(nadlan_db.DEFAULT_PATH), help="the nadlan database"
+    )
+    p.add_argument(
+        "--from-year",
+        type=int,
+        default=KEEP_FROM_YEAR,
+        help=f"first year to load (default {KEEP_FROM_YEAR})",
+    )
     args = p.parse_args(argv)
 
     files = sorted(
-        (y, path) for path in args.dir.glob("over_deals_*.csv") if (y := year_of_file(path)) is not None
+        (y, path)
+        for path in args.dir.glob("over_deals_*.csv")
+        if (y := year_of_file(path)) is not None
     )
     if not files:
         print(f"no over_deals_YYYY.csv files in {args.dir}", file=sys.stderr)
@@ -143,7 +159,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{path.name}: skipped, before {args.from_year}")
                 continue
             stored, skipped = load_file(conn, path, year)
-            print(f"{path.name}: {stored:,} deals stored, {skipped:,} skipped (no readable date)", flush=True)
+            print(
+                f"{path.name}: {stored:,} deals stored, {skipped:,} skipped (no readable date)",
+                flush=True,
+            )
     finally:
         conn.close()
     return 0

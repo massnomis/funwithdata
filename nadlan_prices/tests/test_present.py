@@ -1,6 +1,5 @@
 import sqlite3
 import sys
-from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -44,7 +43,9 @@ def test_english_names_with_hebrew_second():
     assert pr.english("תל אביב -יפו") == "Tel Aviv - Yafo"
     assert pr.english("תל אביב - יפו") == "Tel Aviv - Yafo"  # spelling variants meet
     assert pr.town("ירושלים").startswith("Jerusalem · ")
-    assert pr.town("יישוב שאין לו שם") == pr.LRM + pr.iso("יישוב שאין לו שם")  # no English: Hebrew only, LTR line
+    assert pr.town("יישוב שאין לו שם") == pr.LRM + pr.iso(
+        "יישוב שאין לו שם"
+    )  # no English: Hebrew only, LTR line
     assert pr.town_short("חיפה") == "Haifa"
     assert pr.neighbourhood("צהלה", "תל אביב -יפו") == f"{pr.LRM}{pr.iso('צהלה')}, Tel Aviv - Yafo"
 
@@ -52,17 +53,24 @@ def test_english_names_with_hebrew_second():
 def test_tooltip_is_plain_text_with_every_field_set():
     props = pr.tooltip("Haifa · חיפה", [("Deals", "3,402")], ("Price", "₪2.1M"), "footer", "sub")
     assert props["title"] == "Haifa · חיפה" and props["hv"] == "₪2.1M" and props["hk"] == "Price:"
-    assert props["k0"] == "Deals:" and props["v0"] == "3,402" and props["k1"] == "" and props["v9"] == ""
+    assert (
+        props["k0"] == "Deals:"
+        and props["v0"] == "3,402"
+        and props["k1"] == ""
+        and props["v9"] == ""
+    )
     assert all(f"{{{k}}}" in pr.TIP_HTML for k in props)  # the template uses each property
     assert "<" not in "".join(props.values())  # values are text, never markup
 
 
 def test_default_picks_prefer_big_towns_that_have_data():
-    f = pd.DataFrame({
-        "name": ["אבו גוש", "אבו סנאן", "חיפה", "ירושלים", "תל אביב -יפו", "עומר"],
-        "price": [None, None, 1.0, 2.0, 3.0, 4.0],
-        "deals_n": [0, 0, 10, 20, 30, 5],
-    })
+    f = pd.DataFrame(
+        {
+            "name": ["אבו גוש", "אבו סנאן", "חיפה", "ירושלים", "תל אביב -יפו", "עומר"],
+            "price": [None, None, 1.0, 2.0, 3.0, 4.0],
+            "deals_n": [0, 0, 10, 20, 30, 5],
+        }
+    )
     chosen = pr.default_picks(f, "settlement", 3)
     assert [f.loc[i, "name"] for i in chosen] == ["תל אביב -יפו", "ירושלים", "חיפה"]
     f2 = f.drop(index=[2, 3, 4])  # none of the big three: falls back to places with a price
@@ -75,11 +83,48 @@ def _conn():
     conn.executescript(SCHEMA)
     rows = []
     for k in range(40):
-        rows.append(("2026-09-%02d" % (1 + k % 17), 2e6, 2e6, "דירה בבית קומות", 90, 3.0 + k % 2, 2000, 1, 2e4,
-                     "קיסריה", "1", "1", "1", "000", "x"))
+        rows.append(
+            (
+                "2026-09-%02d" % (1 + k % 17),
+                2e6,
+                2e6,
+                "דירה בבית קומות",
+                90,
+                3.0 + k % 2,
+                2000,
+                1,
+                2e4,
+                "קיסריה",
+                "1",
+                "1",
+                "1",
+                "000",
+                "x",
+            )
+        )
     for k in range(3):
-        rows.append(("2026-08-01", 2e6, 2e6, "דירה", 90, 4.0, 2000, 1, 2e4, "*נופית*", "1", "1", "1", "000", "x"))
-    rows.append(("2024-01-01", 2e6, 2e6, "דירה", 90, 4.0, 2000, 1, 2e4, "קיסריה", "1", "1", "1", "000", "x"))
+        rows.append(
+            (
+                "2026-08-01",
+                2e6,
+                2e6,
+                "דירה",
+                90,
+                4.0,
+                2000,
+                1,
+                2e4,
+                "*נופית*",
+                "1",
+                "1",
+                "1",
+                "000",
+                "x",
+            )
+        )
+    rows.append(
+        ("2024-01-01", 2e6, 2e6, "דירה", 90, 4.0, 2000, 1, 2e4, "קיסריה", "1", "1", "1", "000", "x")
+    )
     conn.executemany("INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     return conn
 
@@ -101,8 +146,18 @@ def test_deal_count_accepts_a_name_the_tax_authority_cut_short():
 
 
 def test_choropleth_carries_tooltip_properties():
-    bnd = {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"key": "חיפה", "name": "חיפה"}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}
+    bnd = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"key": "חיפה", "name": "חיפה"},
+                "geometry": {"type": "Point", "coordinates": [0, 0]},
+            }
+        ],
+    }
     towns = pd.DataFrame({"settlement_name": ["חיפה"], "label": ["חיפה"], "id": [1]}, index=[7])
-    fc = geo.choropleth(towns, pd.Series([1.0], index=[7]), bnd, False, str, tips={7: {"title": "Haifa"}})
+    fc = geo.choropleth(
+        towns, pd.Series([1.0], index=[7]), bnd, False, str, tips={7: {"title": "Haifa"}}
+    )
     assert fc["features"][0]["properties"]["title"] == "Haifa"

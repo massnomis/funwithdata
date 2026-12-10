@@ -1,7 +1,18 @@
 import pandas as pd
-from data_processor import bilingual, bilingual_text, filter_catalog, line_name, service_type, translate
+from data_processor import (
+    bilingual,
+    bilingual_text,
+    filter_catalog,
+    line_name,
+    service_type,
+    translate,
+)
 
-NAMES = {'שדרות שז"ר': "Shazar Blvd", "בנייני האומה": "Binyenei HaUma", "תל אביב יפו": "Tel Aviv Yafo"}
+NAMES = {
+    'שדרות שז"ר': "Shazar Blvd",
+    "בנייני האומה": "Binyenei HaUma",
+    "תל אביב יפו": "Tel Aviv Yafo",
+}
 
 
 def test_translate_quote_variants_and_compound():
@@ -33,5 +44,7 @@ def test_filter_catalog():
     )
     assert len(filter_catalog(cat)) == 3
     assert list(filter_catalog(cat, services=["Train"])["operator"]) == ["Israel Railways"]
-    assert list(filter_catalog(cat, operators=["Egged", "Dan"], kinds=["Night line"])["operator"]) == ["Dan"]
+    assert list(
+        filter_catalog(cat, operators=["Egged", "Dan"], kinds=["Night line"])["operator"]
+    ) == ["Dan"]
     assert len(filter_catalog(cat, kinds=["City bus", "Intercity bus"])) == 2
