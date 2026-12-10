@@ -392,6 +392,13 @@ class StreetShapes:
         pts = self.points(line_ref)
         return None if pts is None else np.round(pts, 6).tolist()
 
+    def length_m(self, line_ref: object) -> float:
+        """Length of the route along the streets (metres); NaN if unknown."""
+        span = self._span(line_ref)
+        if span is None or span[1] - span[0] < 2:
+            return float("nan")
+        return float(self.dist[span[1] - 1])
+
     def segment(self, line_ref: object, from_m: float, to_m: float) -> list[list[float]] | None:
         """The part of the route between two distances along it (metres)."""
         span = self._span(line_ref)
