@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ziondata.link · open data projects about Israel</title>
   <meta name="description" content="Open-data projects about Israel: buses, supermarkets, aircraft, the founding of every locality, and property prices.">
+  <link rel="canonical" href="https://ziondata.link/">
+  <meta name="robots" content="index,follow">
+  <meta property="og:title" content="ziondata.link · open data projects about Israel">
+  <meta property="og:description" content="Open-data projects about Israel: buses, supermarkets, aircraft, the founding of every locality, and property prices.">
+  <meta property="og:url" content="https://ziondata.link/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_IL">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#070f26">
+  <link rel="icon" href="/favicon.ico" sizes="16x16" type="image/png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
   <style>
     :root{
@@ -32,6 +42,9 @@
     .dot.unknown{background:var(--grey)}
     button.refresh{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;color:var(--ink)}
     button.refresh:hover{border-color:var(--blue)}
+    button.refresh:focus-visible,nav.jump a:focus-visible,a.open:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+    .skip{position:absolute;left:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
+    .skip:focus{left:16px}
     nav.jump{max-width:1320px;margin:12px auto 0;padding:0 24px;display:flex;gap:8px;flex-wrap:wrap}
     nav.jump a{color:var(--mute);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
     nav.jump a:hover{color:var(--ink);border-color:var(--blue)}
@@ -63,6 +76,7 @@
   </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to sites</a>
 <div class="stripe"></div>
 
 <header>
@@ -77,7 +91,7 @@
   </div>
 </header>
 
-<div class="warn" id="warn" hidden></div>
+<div class="warn" id="warn" role="status" hidden></div>
 <nav class="jump" id="jump" aria-label="Jump to a site"></nav>
 
 <main id="main"></main>
@@ -92,9 +106,14 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const LABEL = {up:'Live', redirect:'Live', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
-  const ALL = new URLSearchParams(location.search).get('all') === '1';
-  const Q = ALL ? '?all=1' : '';
-  let sites = [], groups = [], status = null;
+  const TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
+  let sites = [], groups = [], status = null, statusState = 'loading';
+
+  function labelFor(st) {
+    if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
+    return LABEL[st] || st;
+  }
 
   function stateOf(site) {
     if (site.planned) return 'planned';
@@ -116,7 +135,7 @@
       <div class="site-h"><span class="emo" aria-hidden="true">${esc(site.emoji || '')}</span>
         <h3>${esc(site.name)}</h3>
         ${site.planned ? '' : `<a class="open" href="${esc(site.url)}" target="_blank" rel="noopener">Open ↗</a>`}
-        <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${LABEL[st]}</span></span>
+        <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(st))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
       <div class="host">${esc(hostOf(site.url))}</div>
@@ -143,7 +162,7 @@
   function techTip(site) {
     const st = stateOf(site);
     const info = status?.sites?.[site.id];
-    if (st === 'planned' || !info?.code) return LABEL[st];
+    if (st === 'planned' || !info?.code) return labelFor(st);
     return `${LABEL[st]}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}`;
   }
 
@@ -156,7 +175,7 @@
         const dot = el.querySelector('.dot');
         dot.className = 'dot ' + st;
         el.querySelector('.status').title = techTip(s);
-        el.querySelector('.state').textContent = LABEL[st];
+        el.querySelector('.state').textContent = labelFor(st);
       }
       const link = $('jump').querySelector(`a[href="#site-${s.id}"] .dot`);
       if (link) link.className = 'dot ' + st;
@@ -166,7 +185,7 @@
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
     const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
     $('chip-up').innerHTML = `<span class="dot up"></span><b>${up}</b> of ${live.length} up` +
-      (ALL && signIn ? ` · <b>${signIn}</b> sign-in` : '');
+      (TOKEN && signIn ? ` · <b>${signIn}</b> sign-in` : '');
     $('chip-checked').textContent = status?.checked
       ? 'Status checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time'
       : 'status unavailable';
@@ -177,9 +196,11 @@
       const r = await fetch('/api/status' + Q, {cache: 'no-store'});
       if (!r.ok) throw new Error('HTTP ' + r.status);
       status = await r.json();
+      statusState = 'ok';
       $('warn').hidden = true;
     } catch (err) {
       status = null;
+      statusState = 'failed';
       $('warn').hidden = false;
       $('warn').textContent = 'Live status is unavailable right now (the status service is not reachable). The sites below still work.';
     }
