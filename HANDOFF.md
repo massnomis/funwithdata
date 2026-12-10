@@ -97,7 +97,9 @@ Secrets, never commit or paste these:
 ## 4. Repository and git workflow
 
 - One folder per project. Nothing imports across projects. Each has its own `requirements.txt`
-  and, where it has them, `tests/` (run `python -m pytest` inside the folder).
+  and, where it has them, `tests/`. Tests run locally; there is no GitHub Actions workflow.
+  From the repository root: `python -m pytest hub/tests planes/tests -q`, then `cd buses && python -m pytest -q`
+  (buses needs pandas and numpy). Other projects: `python -m pytest` inside that folder.
 - Lint and format with ruff from the root: `ruff format . && ruff check .` (settings in `ruff.toml`).
 - **Several Claude sessions push to `main` on the same day.** Always `git fetch` before pushing,
   merge rather than rebase or force, and expect `main` to have moved.

@@ -56,13 +56,15 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Tests (where a project has them):
+Tests run on your machine. This repository has no GitHub Actions.
 
 ```bash
-cd buses
-pip install -r requirements-dev.txt
-python -m pytest
+pip install pytest pandas numpy
+python -m pytest hub/tests planes/tests -q
+cd buses && python -m pytest -q
 ```
+
+Other projects that have a `tests/` folder: `cd` into that folder and run `python -m pytest`.
 
 Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 `supermarkets/.streamlit/secrets.toml` (not committed).
