@@ -59,6 +59,21 @@ def quarterly(df: pd.DataFrame, settlement_key: str | None = None) -> pd.DataFra
 
 # Fewest resale deals in the last 12 months for a place to appear in a ranking. Small places have
 # noisy averages (a handful of sales can set the "average"). Per size the bar is lower.
+CSV_COLUMNS = {  # deals-table column -> CSV header
+    "date": "deal_date", "settlement": "place_hebrew", "settlement_code": "settlement_code",
+    "addresses": "address", "nature": "property_type", "amount": "price_ils", "area_sqm": "area_m2",
+    "ppm": "price_per_m2_ils", "rooms": "rooms", "year_built": "year_built", "gush": "gush", "helka": "helka",
+}
+
+
+def to_csv(df: pd.DataFrame) -> bytes:
+    """Individual deals as a CSV that opens correctly in Excel (UTF-8 with a byte-order mark)."""
+    out = df[[c for c in CSV_COLUMNS if c in df.columns]].rename(columns=CSV_COLUMNS)
+    if "deal_date" in out:
+        out = out.assign(deal_date=pd.to_datetime(out["deal_date"]).dt.strftime("%Y-%m-%d"))
+    return out.to_csv(index=False).encode("utf-8-sig")
+
+
 MIN_DEALS = {"all": 30, "3": 10, "4": 10, "5": 10}
 
 

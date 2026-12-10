@@ -9,8 +9,8 @@
   "latest_full_year": 2025,
   "outputs": {
     "audit.md": {
-      "bytes": 8062,
-      "sha256": "c11266ee6b1449cb0af97297ab45cf279499026e4759edbf8d8b7aeac0b90ae5"
+      "bytes": 8090,
+      "sha256": "3ca383deef289195cd594ab7da0d447c8bf901e723543cc2daf11a185873a60a"
     },
     "locality_year.csv": {
       "bytes": 3421506,
@@ -29,8 +29,8 @@
       "sha256": "1b22b01b4220694c689b76eb8587010da2ec2fb21e152b8d0b81194326e5d8f2"
     },
     "audit.json": {
-      "bytes": 19778,
-      "sha256": "7975db888857f71d04bc2bd68b06cb2210240bbbd95874ea38520260ae362c80"
+      "bytes": 19806,
+      "sha256": "e577210d647301d3aa7c257c236cf7ac405557ee2b2cd7e8f7fc38c88e0fa084"
     },
     "national_year.csv": {
       "bytes": 2059,

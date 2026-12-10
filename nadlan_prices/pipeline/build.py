@@ -3,7 +3,7 @@
     python -m pipeline.build            # use the cached archive and CBS file
     python -m pipeline.build --fetch    # download both again first
 
-Writes into data/ (committed, small):
+Writes into history_data/ (committed, small):
     localities.csv        one row per settlement code, all-time and latest-year figures
     locality_year.csv     one row per settlement code and year
     district_year.csv     the same measures by CBS district and year
@@ -30,7 +30,7 @@ from . import fetch as F
 from . import localities as L
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+DATA = ROOT / "history_data"
 
 
 def _sha256(path: Path) -> str:

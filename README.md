@@ -8,13 +8,10 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 |---|---|---|---|---|
 | Stride Explorer | [`buses/`](buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | bus.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
-| Israel property prices | [`nadlan_prices/`](nadlan_prices/README.md) | Average sale price and rent by rooms for every town and neighbourhood, map and rankings (no per-m² data: not public) | nadlan.ziondata.link | nadlan.gov.il public pages, CBS |
+| Israel property prices | [`nadlan_prices/`](nadlan_prices/README.md) | The one real-estate app: average sale price and rent by rooms for every town and neighbourhood, individual resale deals with CSV download, and medians by place and year since 1998 | nadlan.ziondata.link | nadlan.gov.il public pages, Tax Authority deal records via over.org.il, CBS |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
-| Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | not deployed | data.gov.il open data (needs a dataset ID) |
-| Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | not deployed | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
-| Israel real estate (deals archive) | [`israel_real_estate/`](israel_real_estate/README.md) | Every registered sale grouped by locality and year, with the source audit | not deployed | over.org.il archive of the gov.il deal search, CBS localities |
 
 The front page in [`hub/`](hub/index.html) is what **https://ziondata.link** serves. `www.ziondata.link` redirects to the apex. [`hub/serve.py`](hub/serve.py) also checks each live app and reports it on the page (`/api/status`).
 
@@ -33,14 +30,11 @@ is an unused alternative.
 ```
 buses/                  Stride Explorer (Streamlit app)          live at bus.ziondata.link
 supermarkets/           Supermarket Explorer (Streamlit app)     live at supermarkets.ziondata.link
-nadlan_prices/          property prices by town (Streamlit)      live at nadlan.ziondata.link
+nadlan_prices/          prices, deals and history since 1998     live at nadlan.ziondata.link
 flight_radar/           Sky Radar (Streamlit app)                live at flights.ziondata.link
 planes/                 Sky over Israel (static page + server)   live at planes.ziondata.link
 mapping_aliyah/         founding years of every locality         live at mappingaliya.ziondata.link
 hub/                    front page and live status               live at ziondata.link
-israel_real_estate/     deals archive by place and year          not deployed
-katzrin_real_estate/    data.gov.il deals for Katzrin            not deployed
-tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv map    not deployed
 deploy/Caddyfile        unused alternative: hostnames match the live ones
 docker-compose.yml      unused alternative to the Mac tunnel
 ruff.toml               shared lint and format settings
@@ -51,7 +45,7 @@ ruff.toml               shared lint and format settings
 Each project runs from its own folder:
 
 ```bash
-cd buses                    # or supermarkets, flight_radar, katzrin_real_estate, tel_aviv_real_estate
+cd buses                    # or supermarkets, flight_radar, nadlan_prices, mapping_aliyah
 pip install -r requirements.txt
 streamlit run app.py
 ```
@@ -85,7 +79,7 @@ These names answer today:
 | `mappingaliya` | Mapping Aliyah |
 | `nadlan` | Israel property prices |
 
-`katzrin` and `telaviv` are not in DNS. `buses` (plural) is not a name that exists.
+`katzrin` and `telaviv` are not in DNS. Those apps were folded into nadlan. `buses` (plural) is not a name that exists.
 
 Docker with Caddy is an alternative that has not been the live setup. Hostnames in
 [`deploy/Caddyfile`](deploy/Caddyfile) match the table above. One Linux server is enough.
@@ -100,7 +94,7 @@ Docker with Caddy is an alternative that has not been the live setup. Hostnames 
 
    ```bash
    cp .env.example .env
-   # fill in OSM_API_TOKEN (and DATA_GOV_RESOURCE_ID once known)
+   # fill in OSM_API_TOKEN
    # HUB_OWNER_TOKEN is optional; see HANDOFF.md
    ```
 

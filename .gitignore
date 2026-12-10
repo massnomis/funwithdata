@@ -22,7 +22,6 @@ hub/sites.private.json
 /buses/data/
 /data/
 /supermarkets/cache/
-/katzrin_real_estate/*.csv
 
 # Editor / OS
 .DS_Store

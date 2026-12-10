@@ -18,6 +18,6 @@
     {"id": "mappingaliya", "group": "ziondata", "emoji": "🗺️", "name": "Mapping Aliyah",
      "desc": "When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin and Palestinian towns, kibbutzim and moshavim in Israel, the Golan, the West Bank and Gaza.", "url": "https://mappingaliya.ziondata.link/", "embed": true},
     {"id": "nadlan", "group": "ziondata", "emoji": "🏘️", "name": "Israel Property Prices",
-     "desc": "Home sale prices across Israel: map, town rankings, rooms, urban renewal and discounted-lottery homes.", "url": "https://nadlan.ziondata.link/", "embed": true}
+     "desc": "Home prices across Israel: map, town rankings, rents, resale deals, history since 1998, urban renewal and discounted-lottery homes.", "url": "https://nadlan.ziondata.link/", "embed": true}
   ]
 }

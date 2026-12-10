@@ -7,7 +7,7 @@ Generated 2026-12-08T09:37:34+00:00. Every figure below is recomputed by `pipeli
 - SHA-256: `91abe794b7d9c358e6cd520651836203dfd36b07bb7b7bc9cbb3d811076811ac`
 - Size: 520,017,818 bytes
 - Rows read: 3,217,592 (source schema total: 3,217,592; match: yes)
-- Licence: Not stated by the source. Reuse of the underlying gov.il data needs checking before any public release.
+- Licence: Public government data: the Tax Authority's deal records, published on gov.il. over.org.il states no separate licence for its copy.
 
 ## Integrity
 - Exact duplicate rows: 0

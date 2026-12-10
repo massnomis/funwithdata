@@ -1,5 +1,5 @@
 # Alternative single-server deployment. The live site is the Mac tunnel in HANDOFF.md.
-# Hostnames here match the live ones. katzrin and telaviv have DNS nowhere yet.
+# Hostnames here match the live ones. Katzrin and Tel Aviv were folded into nadlan_prices.
 
 ziondata.link {
 	reverse_proxy hub:8790
@@ -31,13 +31,4 @@ nadlan.ziondata.link {
 
 mappingaliya.ziondata.link {
 	reverse_proxy mapping-aliyah:8501
-}
-
-# Not in DNS today. Left here so a later deploy has a route.
-katzrin.ziondata.link {
-	reverse_proxy katzrin:8501
-}
-
-telaviv.ziondata.link {
-	reverse_proxy tel-aviv-real-estate:8501
 }

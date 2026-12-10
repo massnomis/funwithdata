@@ -23,8 +23,6 @@ services:
       - supermarkets
       - flight-radar
       - nadlan
-      - katzrin
-      - tel-aviv-real-estate
       - mapping-aliyah
 
   hub:
@@ -67,19 +65,9 @@ services:
     volumes:
       - nadlan_data:/app/data
 
-  tel-aviv-real-estate:
-    build: ./tel_aviv_real_estate
-    restart: unless-stopped
-
   mapping-aliyah:
     build: ./mapping_aliyah
     restart: unless-stopped
-
-  katzrin:
-    build: ./katzrin_real_estate
-    restart: unless-stopped
-    environment:
-      DATA_GOV_RESOURCE_ID: ${DATA_GOV_RESOURCE_ID:-}
 
 volumes:
   buses_data:

@@ -1,11 +1,14 @@
-"""Israel real estate: what homes sold for, by locality, district and year.
+"""Long-run history tab: what homes sold for, by locality, district and year, since 1998.
 
-Reads only the small tables that pipeline/build.py writes into data/. The raw archive
-(about 520 MB) is never loaded here.
+Built from the full Tax Authority deal archive (via over.org.il) by pipeline/build.py, which writes
+small aggregate tables into history_data/. The raw archive (about 520 MB) is never loaded here.
+The individual recent deals live in the app's SQLite database (see over_deals.py); this module
+shows only the aggregates and the audit. app.py calls render() inside its "Long-run history" tab.
 """
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(__file__).resolve().parent / "history_data"
 MIN_CLEAN_OPTIONS = (1, 5, 10, 25, 50)
 METRICS = {
     "Median price per m² (₪)": ("median_ppm_nis", "₪ / m²"),
@@ -83,17 +86,44 @@ def points_frame(view: pd.DataFrame) -> pd.DataFrame:
 
 
 def tooltip_text(row: dict) -> str:
+    """HTML for the map tooltip. Names come from CBS, so they are escaped."""
+
     def fmt(value, suffix=""):
         if value is None or pd.isna(value):
             return "not enough sales"
         return f"{value:,.0f}{suffix}"
 
+    district = row.get("district")
+    district = district if isinstance(district, str) else "district not in CBS"
     return (
-        f"{row['name']} ({row['district'] if isinstance(row.get('district'), str) else 'district not in CBS'})\n"
-        f"Median per m²: {fmt(row.get('median_ppm_nis'), ' ₪')}\n"
-        f"Median price: {fmt(row.get('median_price_nis'), ' ₪')}\n"
+        f"<b>{html.escape(str(row['name']))}</b> ({html.escape(district)})<br/>"
+        f"Median per m²: {fmt(row.get('median_ppm_nis'), ' ₪')}<br/>"
+        f"Median price: {fmt(row.get('median_price_nis'), ' ₪')}<br/>"
         f"Clean home sales: {row.get('clean_sales', 0):,}"
     )
+
+
+def band_labels(cuts: list[float]) -> list[str]:
+    """One label per palette colour, from the quintile cut points."""
+    edges = [f"{c:,.0f}" for c in cuts]
+    return (
+        [f"under {edges[0]}"]
+        + [f"{a}–{b}" for a, b in zip(edges[:-1], edges[1:], strict=True)]
+        + [f"over {edges[-1]}"]
+    )
+
+
+def legend_html(cuts: list[float], unit: str) -> str:
+    """A colour key for the map: one swatch per quintile band. The palette is static."""
+    if not cuts:
+        return f"<div>{html.escape(unit)}: not enough data for colour bands</div>"
+    items = "".join(
+        '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
+        f'<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
+        f'vertical-align:middle;margin-right:5px;background:rgb({r},{g},{b})"></span>{label}</span>'
+        for (r, g, b), label in zip(PALETTE, band_labels(cuts), strict=True)
+    )
+    return f"<div>{html.escape(unit)} (quintiles)<br/>{items}</div>"
 
 
 def map_tab(
@@ -127,23 +157,14 @@ def map_tab(
     deck = pdk.Deck(
         layers=[layer],
         initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
-        map_style="light",
-        tooltip={"text": "{tooltip}"},
+        map_style=None,
+        tooltip={"html": "{tooltip}", "style": {"fontSize": "13px"}},
     )
+    st.markdown(legend_html(cuts, unit), unsafe_allow_html=True)
     st.pydeck_chart(deck, height=640)
-    edges = [f"{c:,.0f}" for c in cuts]
-    bands = (
-        " · ".join(
-            [f"under {edges[0]}"]
-            + [f"{a}–{b}" for a, b in zip(edges[:-1], edges[1:], strict=True)]
-            + [f"over {edges[-1]}"]
-        )
-        if edges
-        else "not enough data"
-    )
     st.caption(
         f"{len(points):,} localities for {year}, each with at least {min_clean} clean home sales. "
-        f"Colour bands ({unit}, quintiles): {bands}. Dot size follows the number of sales."
+        "Dot size follows the number of sales. Hover a dot for its figures."
     )
 
 
@@ -170,21 +191,31 @@ def trends_tab(tables: dict, metric_label: str, districts: list[str], latest_ful
         .properties(height=380)
     )
     st.altair_chart(chart, width="stretch")
+    volume_data = tables["national_year"].assign(
+        status=lambda d: d["year"].gt(latest_full).map({True: "partial year", False: "full year"})
+    )
     volume = (
-        alt.Chart(tables["national_year"])
+        alt.Chart(volume_data)
         .mark_bar()
         .encode(
             x=alt.X("year:O", title="Deal year"),
             y=alt.Y("clean_sales:Q", title="Clean home sales"),
-            tooltip=["year", "clean_sales", "home_deals", "all_deals"],
+            color=alt.Color(
+                "status:N",
+                title=None,
+                scale=alt.Scale(domain=["full year", "partial year"], range=["#0068c9", "#bdbdbd"]),
+                legend=alt.Legend(orient="top"),
+            ),
+            tooltip=["year", "status", "clean_sales", "home_deals", "all_deals"],
         )
         .properties(height=220)
     )
     st.altair_chart(volume, width="stretch")
     st.caption(
         f"Prices are nominal ₪ with no inflation adjustment. Only full years with at least 5 clean sales "
-        f"are plotted (through {latest_full}). The bars show every year, including the partial latest year, "
-        "and count sales by deal date."
+        f"are plotted (through {latest_full}). The bars show every year and count sales by deal date; "
+        "the grey bar is the partial latest year, so it is lower by design. Uses the Measure and "
+        "Districts filters; Year and Minimum clean sales do not apply."
     )
 
 
@@ -213,8 +244,27 @@ def localities_tab(tables: dict, districts: list[str], min_clean: int, query: st
         .rename(columns=columns)
         .sort_values("Clean sales (all years)", ascending=False)
     )
-    st.dataframe(shown, width="stretch", hide_index=True, height=560)
-    st.caption(f"{len(shown):,} localities. Download the full tables from the About tab.")
+    count = st.column_config.NumberColumn(format="localized")
+    year = st.column_config.NumberColumn(format="%d")
+    st.dataframe(
+        shown,
+        width="stretch",
+        hide_index=True,
+        height=560,
+        column_config={
+            "All deals": count,
+            "Home deals": count,
+            "Clean sales (all years)": count,
+            "Median ₪/m² (all years)": st.column_config.NumberColumn(format="localized"),
+            "Median price ₪ (all years)": st.column_config.NumberColumn(format="localized"),
+            "First deal year": year,
+            "Last deal year": year,
+        },
+    )
+    st.caption(
+        f"{len(shown):,} localities. Uses the Minimum clean sales, Districts and Find a locality filters; "
+        "Year and Measure do not apply. Download the tables from the Audit tab."
+    )
 
 
 def audit_tab(tables: dict) -> None:
@@ -241,7 +291,7 @@ def audit_tab(tables: dict) -> None:
     waterfall["count"] = waterfall["dropped"].where(
         waterfall["rule"] != "Clean (used)", waterfall["kept"]
     )
-    chart = (
+    bars = (
         alt.Chart(waterfall)
         .mark_bar()
         .encode(
@@ -249,13 +299,15 @@ def audit_tab(tables: dict) -> None:
             x=alt.X("count:Q", title="Home sales"),
             tooltip=["rule", alt.Tooltip("count:Q", format=",")],
         )
-        .properties(height=200)
     )
+    labels = bars.mark_text(align="left", dx=4, baseline="middle").encode(
+        text=alt.Text("count:Q", format=",")
+    )
+    chart = (bars + labels).properties(height=32 * len(waterfall) + 40)
     st.altair_chart(chart, width="stretch")
     st.subheader("Full audit")
     st.caption(
-        f"Generated {audit['generated_at']}. Source retrieved {audit['source']['retrieved_at']}, "
-        f"SHA-256 `{audit['source']['sha256']}`."
+        f"Source retrieved {audit['source']['retrieved_at']}, SHA-256 `{audit['source']['sha256']}`."
     )
     body = load_text("audit.md").split("\n", 1)[1]  # the page already has a heading
     st.markdown(body)
@@ -281,6 +333,16 @@ def parcels_tab(code: str = "5000") -> None:
         return
     cov = data["coverage"]
     year = cov["latest_full_year"]
+    status = cov.get("deal_rows_by_parcel_status", {})
+    pending = status.get("not_fetched", 0)
+    if pending:
+        share = pending / cov["archive_rows"] if cov.get("archive_rows") else 0
+        st.warning(
+            f"Partial map. Parcel shapes are still being fetched: {pending:,} of this city's "
+            f"{cov['archive_rows']:,} deal rows ({share:.0%}) are not yet placed on a parcel. "
+            "Only the parcels shown here have shapes so far."
+        )
+    st.caption("Tel Aviv only. The filters above do not apply here; pick the price measure below.")
     value_col = st.radio(
         "Price measure",
         [f"median_ppm_{year}_nis", "median_ppm_nis"],
@@ -290,6 +352,7 @@ def parcels_tab(code: str = "5000") -> None:
             else "Median ₪ per m², all years"
         ),
         horizontal=True,
+        key="hist_parcel_measure",
     )
     features = []
     for f in data["features"]:
@@ -326,7 +389,7 @@ def parcels_tab(code: str = "5000") -> None:
         initial_view_state=pdk.ViewState(
             latitude=sum(lats) / len(lats), longitude=sum(lons) / len(lons), zoom=12.5
         ),
-        map_style="light",
+        map_style=None,
         tooltip={"text": "{tooltip}"},
     )
     st.pydeck_chart(deck, height=640)
@@ -345,8 +408,8 @@ def about_tab() -> None:
 CBS locality, district and year, with the method and the audit shown in the other tabs.
 
 **Source.** The over.org.il archive of the gov.il deal search. It is an append-only history: each
-row is a deal and the time this archive first saw it. The source does not state a licence, so
-check reuse before any public release.
+row is a deal and the time this archive first saw it. The records are public government data
+published by the Tax Authority on gov.il.
 
 **Price figures.** Median price per m² and median price use only *clean home sales*: a
 dwelling type, full ownership, a plausible area and a plausible price. The Audit tab shows how
@@ -357,59 +420,66 @@ columns but not in price figures. Blank-code rows (צהל) and codes CBS does no
 placed on the map.
         """
     )
-    st.download_button(
-        "Download localities.csv",
-        (DATA / "localities.csv").read_bytes(),
-        file_name="localities.csv",
-        mime="text/csv",
-    )
-    st.download_button(
-        "Download locality_year.csv",
-        (DATA / "locality_year.csv").read_bytes(),
-        file_name="locality_year.csv",
-        mime="text/csv",
-    )
+    st.subheader("Downloads")
+    files = sorted(DATA.glob("*.csv")) + [DATA / "audit.json", DATA / "audit.md"]
+    for path in files:
+        mime = (
+            "text/csv"
+            if path.suffix == ".csv"
+            else ("application/json" if path.suffix == ".json" else "text/markdown")
+        )
+        st.download_button(
+            f"Download {path.name}",
+            path.read_bytes(),
+            file_name=path.name,
+            mime=mime,
+            key=f"download-{path.name}",
+        )
 
 
-def main() -> None:
-    st.set_page_config(
-        page_title="Israel real estate", page_icon=":material/home_work:", layout="wide"
-    )
-    st.title("Israel real estate, by place and year")
+def render() -> None:
+    """The Long-run history tab: its own filters, then Map, Trends, Localities, Parcels, Audit."""
+    if not (DATA / "audit.json").exists():
+        st.info("The long-run history has not been built yet. Run `python -m pipeline.build`.")
+        return
     tables = load_tables()
     years = sorted(tables["locality_year"]["year"].dropna().astype(int).unique())
     audit = load_audit()
     latest_full = int(audit["dates"]["latest_full_year"])
     default_year = latest_full if latest_full in years else years[-1]
 
-    with st.sidebar:
-        st.header("Filters")
-        year = st.selectbox("Year", years, index=years.index(default_year))
-        metric = st.selectbox("Measure", list(METRICS))
-        min_clean = st.select_slider("Minimum clean sales in the place", MIN_CLEAN_OPTIONS, value=5)
-        districts = st.multiselect(
-            "Districts",
-            sorted(d for d in tables["localities"]["district"].dropna().unique() if d),
-        )
-        query = st.text_input("Find a locality", "")
-        st.caption(f"Archive built {audit['generated_at'][:10]}. Latest full year: {latest_full}.")
+    st.markdown(
+        f"**Every registered sale since {years[0]}**, from the Tax Authority's deal archive, as medians by "
+        f"locality, district and year. Archive built {audit['generated_at'][:10]}; latest full year "
+        f"{latest_full}. Only *clean home sales* are priced: see the Audit tab for the rules."
+    )
+    c1, c2, c3 = st.columns(3)
+    year = c1.selectbox("Year", years, index=years.index(default_year), key="hist_year")
+    metric = c2.selectbox("Measure", list(METRICS), key="hist_metric")
+    min_clean = c3.select_slider(
+        "Minimum clean sales in the place", MIN_CLEAN_OPTIONS, value=5, key="hist_min"
+    )
+    c4, c5 = st.columns(2)
+    districts = c4.multiselect(
+        "Districts",
+        sorted(d for d in tables["localities"]["district"].dropna().unique() if d),
+        key="hist_districts",
+    )
+    query = c5.text_input("Find a locality", "", key="hist_query")
 
-    map_t, parcels_t, trends_t, table_t, audit_t, about_t = st.tabs(
-        ["Map", "Parcels (Tel Aviv)", "Trends", "Localities", "Audit", "About"]
+    map_t, trends_t, table_t, parcels_t, audit_t = st.tabs(
+        ["Map", "Trends", "Localities", "Parcels (Tel Aviv)", "Audit and downloads"]
     )
     with map_t:
+        st.caption("Uses the Year, Measure, Minimum clean sales and Districts filters.")
         map_tab(tables, year, min_clean, districts, metric)
-    with parcels_t:
-        parcels_tab("5000")
     with trends_t:
         trends_tab(tables, metric, districts, latest_full)
     with table_t:
         localities_tab(tables, districts, min_clean, query)
+    with parcels_t:
+        parcels_tab("5000")
     with audit_t:
+        st.caption("The filters above do not apply here.")
         audit_tab(tables)
-    with about_t:
         about_tab()
-
-
-if __name__ == "__main__":
-    main()

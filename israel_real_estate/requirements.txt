@@ -1,5 +1,0 @@
-streamlit>=1.65
-pandas>=2.1
-pydeck>=0.9
-altair>=5
-requests>=2.31
