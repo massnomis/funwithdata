@@ -14,10 +14,11 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./hub:/srv/hub:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
+      - hub
+      - planes
       - buses
       - supermarkets
       - flight-radar
@@ -25,6 +26,21 @@ services:
       - katzrin
       - tel-aviv-real-estate
       - mapping-aliyah
+
+  hub:
+    build: ./hub
+    restart: unless-stopped
+    environment:
+      HUB_HOST: 0.0.0.0
+      HUB_PORT: "8790"
+      HUB_OWNER_TOKEN: ${HUB_OWNER_TOKEN:-}
+
+  planes:
+    build: ./planes
+    restart: unless-stopped
+    environment:
+      PLANES_HOST: 0.0.0.0
+      PLANES_PORT: "8750"
 
   buses:
     build: ./buses
