@@ -69,6 +69,13 @@ python tools/build_data.py            # downloads what is missing into .cache/, 
 python tools/build_data.py --offline  # rebuilds from .cache/ only
 ```
 
+Then, to refresh populations to CBS 2024 and add each place's local authority (city, local council or
+regional council) from over.org.il's open settlements list:
+
+```bash
+python tools/over_settlements.py
+```
+
 Public Overpass (OpenStreetMap) mirrors are often busy; the script retries across three of them.
 Wikidata is asked politely and backs off when it says so. Delete a file in `.cache/` to fetch it
 again.
