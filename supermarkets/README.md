@@ -13,7 +13,7 @@ Hosting and the domain are described in the repository's root README.
 | --- | --- |
 | Overview | The market at a glance: stores, chains, 16 staples' typical prices, what's in season, today's biggest bargains, and a map of where the stores are. |
 | Price check | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
-| In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, and the cheapest chain for each. |
+| In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, the cheapest chain for each, and each item's price history beside its wholesale market price. |
 | Wholesale | The Ministry of Agriculture's daily wholesale prices at the Tzrifin market (and weekly at Jerusalem): each fruit and vegetable's wholesale price beside its typical supermarket price, a wholesale produce index, today's full price board, the month's biggest moves, and any item's price history. |
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
 | Basket | A shopping list priced at every store. Items can be single products, "any of these" groups, or produce by the kilo. Start from ready-made baskets, browse by aisle, filter by towns and chains, split the list between two stores, share it as a link, or import and export CSV. |
@@ -38,7 +38,10 @@ the number of stores or by price against the national typical.
 * `produce.py`: loose produce has no shared barcode, so the app searches one
   store of each big chain for every fruit and vegetable weekly. It prices those
   products at every store every 6 hours, recording each store's previous price
-  and a daily snapshot.
+  and a daily snapshot. Each run also rebuilds the days before the first snapshot
+  from the older price records the chains' files still hold (each store's price on
+  a day is the last one it set by then), up to a year back, wherever at least half of
+  today's stores already had a price on record.
 * `fresh_names.py`: the search also finds pickles, salads, tins and frozen bags
   named after the item ("מלפפון במלח", "חציל במיונז"). A product counts as fresh
   only if every word after the item's name is one fresh produce is described

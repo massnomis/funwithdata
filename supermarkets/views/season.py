@@ -396,47 +396,132 @@ def _detail(summ: pd.DataFrame) -> None:
             "weight in the chain's file."
         )
     with tabs[4]:
-        hist = P.history()
-        h = hist[(hist["key"] == key) & (hist["basis"] == r["basis"])] if not hist.empty else hist
-        if h.empty or h["date"].nunique() < 2:
-            st.caption(
-                "The price history starts from the day this app began recording and grows by one point "
-                "a day. Come back in a few days to see the trend. Meanwhile, 'Last 30 days' above uses "
-                "each store's previous prices from the chains' files."
-            )
-        else:
-            long = h.melt(
-                id_vars=["date"],
-                value_vars=["typical", "cheapest_chain"],
-                var_name="series",
-                value_name="price",
-            )
-            long["series"] = long["series"].map(
-                {"typical": "Typical store", "cheapest_chain": "Cheapest chain"}
-            )
-            chart = (
-                alt.Chart(long)
-                .mark_line(strokeWidth=2, point=True)
-                .encode(
-                    x=alt.X("date:T", title=None, axis=ui._axis_x(format="%d %b", grid=False)),
-                    y=alt.Y("price:Q", title=f"₪ per {unit}", axis=ui._axis_x(format=",.2f")),
-                    color=alt.Color(
-                        "series:N",
-                        scale=alt.Scale(
-                            domain=["Typical store", "Cheapest chain"],
-                            range=[MUTED_SERIES, SERIES_1],
-                        ),
-                        legend=alt.Legend(orient="top", title=None, labelColor=INK),
-                    ),
-                    tooltip=[
-                        alt.Tooltip("date:T", title="Day", format="%d %b %Y"),
-                        alt.Tooltip("series:N", title=""),
-                        alt.Tooltip("price:Q", title="₪", format=",.2f"),
-                    ],
-                )
-                .properties(height=260)
-            )
-            ui._show(chart)
+        _history_tab(key, r["basis"], unit)
+
+
+# The History tab's ranges, in days (None = everything stored).
+HISTORY_RANGES = {"Month": 31, "3 months": 92, "Year": 366, "All": None}
+SERIES_NAMES = ("Typical store", "Cheapest chain", "Wholesale market")
+
+
+def _date_axis(span_days: int) -> tuple[object, str]:
+    """Tick spacing and label format for a date axis covering `span_days`. Ticks sit on
+    whole days, weeks or months, so a date is never labelled twice."""
+    if span_days <= 10:
+        return {"interval": "day", "step": 1}, "%d %b"
+    if span_days <= 45:
+        return {"interval": "week", "step": 1}, "%d %b"
+    if span_days <= 200:
+        return "month", "%b"
+    return {"interval": "month", "step": 2}, "%b %Y"
+
+
+def _history_tab(key: str, basis: str, unit: str) -> None:
+    import wholesale as W  # noqa: PLC0415 (only this tab needs the market series)
+
+    hist = P.history()
+    h = hist[(hist["key"] == key) & (hist["basis"] == basis)] if not hist.empty else hist
+    shelf = (
+        h[["date", "typical", "cheapest_chain", "rebuilt"]]
+        if not h.empty
+        else pd.DataFrame(columns=["date", "typical", "cheapest_chain", "rebuilt"])
+    )
+    market = W.item_history(key, basis)
+    if shelf["date"].nunique() < 2 and market.empty:
+        st.caption(
+            "The price history grows by one point a day, and fills in earlier days from the "
+            "chains' own older price records after the next update. Come back soon to see the "
+            "trend. Meanwhile, 'Price changes, 3 weeks' above uses each store's previous prices."
+        )
+        return
+
+    rng = (
+        st.segmented_control(
+            "Range",
+            list(HISTORY_RANGES),
+            default="3 months",
+            key=f"ss_hist_range_{key}",
+            label_visibility="collapsed",
+        )
+        or "3 months"
+    )
+    days = HISTORY_RANGES[rng]
+    frames = [f.set_index("date") for f in (shelf.drop(columns="rebuilt"), market) if not f.empty]
+    wide = pd.concat(frames, axis=1, sort=True).reset_index()
+    for col in ("typical", "cheapest_chain", "wholesale"):
+        if col not in wide:
+            wide[col] = np.nan
+    if days is not None:
+        since = pd.Timestamp(D.now_il().date()) - pd.Timedelta(days=days)
+        wide = wide[wide["date"] >= since]
+    long = wide.melt(
+        id_vars=["date"],
+        value_vars=["typical", "cheapest_chain", "wholesale"],
+        var_name="series",
+        value_name="price",
+    ).dropna(subset=["price"])
+    if long.empty:
+        st.caption("No prices in this range yet. Try a longer range.")
+        return
+    long["series"] = long["series"].map(
+        {
+            "typical": SERIES_NAMES[0],
+            "cheapest_chain": SERIES_NAMES[1],
+            "wholesale": SERIES_NAMES[2],
+        }
+    )
+    shown = [s for s in SERIES_NAMES if s in set(long["series"])]
+    span = max(1, (long["date"].max() - long["date"].min()).days)
+    ticks, fmt = _date_axis(span)
+    few = bool(long.groupby("series")["date"].nunique().max() <= 31)
+    legend = alt.Legend(orient="top", title=None, labelColor=INK, values=shown)
+    chart = (
+        alt.Chart(long)
+        .mark_line(strokeWidth=2, point=few)
+        .encode(
+            x=alt.X(
+                "date:T",
+                title=None,
+                axis=ui._axis_x(format=fmt, labelAngle=0, grid=False, tickCount=ticks),
+            ),
+            y=alt.Y("price:Q", title=f"₪ per {unit}", axis=ui._axis_x(format=",.2f")),
+            color=alt.Color(
+                "series:N",
+                scale=alt.Scale(domain=list(SERIES_NAMES), range=[MUTED_SERIES, SERIES_1, INK_2]),
+                legend=legend,
+            ),
+            # The market price is a third series: dashed, since the palette has two hues.
+            # Same field and legend as the colour, so Vega draws one legend with both.
+            strokeDash=alt.StrokeDash(
+                "series:N",
+                scale=alt.Scale(domain=list(SERIES_NAMES), range=[[1, 0], [1, 0], [5, 4]]),
+                legend=legend,
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title="Day", format="%a %d %b %Y"),
+                alt.Tooltip("series:N", title=""),
+                alt.Tooltip("price:Q", title="₪", format=",.2f"),
+            ],
+        )
+        .properties(height=280)
+    )
+    ui._show(chart)
+
+    notes = []
+    recorded = shelf.loc[~shelf["rebuilt"].astype(bool), "date"]
+    if shelf["rebuilt"].astype(bool).any() and not recorded.empty:
+        notes.append(
+            f"Store prices before {recorded.min():%d %b %Y} are rebuilt from the chains' "
+            "own earlier price records: each store's price on a day is the last one it set "
+            "by then."
+        )
+    if not market.empty:
+        notes.append(
+            "Wholesale market is the Ministry of Agriculture's daily price at the Tzrifin "
+            "market (the median of its varieties), kept for about a year."
+        )
+    if notes:
+        st.caption(" ".join(notes))
 
 
 def render() -> None:
