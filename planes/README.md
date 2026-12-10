@@ -28,7 +28,7 @@ inbound to Ben Gurion. Served at **https://planes.ziondata.link** on port 8750.
 - `server.py`: stdlib-only HTTP server. Polls the upstream at most every 8 s no matter how
   many browsers are open. If the upstream fails, the last good snapshot is served and marked
   stale.
-- `server.py --port N` (or `PLANES_PORT`) picks another port, default 8750. Routes for hover text come from adsbdb, looked up in the background and cached.
+- `server.py --port N` (or `PLANES_PORT`) picks another port, default 8750. `PLANES_HOST` sets the address it binds (default 127.0.0.1; the Dockerfile uses 0.0.0.0). Routes for hover text come from adsbdb, looked up in the background and cached.
 - `store.py`: SQLite log of low descents near Ben Gurion, kept per Israel day.
 - `timetable.py`: the Airports Authority flight table (data.gov.il), matching and board. Refreshed every 5 minutes.
 - `web/index.html`: the dashboard (Leaflet, Chart.js). Polls `/api/live` every 10 s.

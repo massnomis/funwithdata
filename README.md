@@ -1,8 +1,8 @@
 # funwithdata
 
-Small data projects, one folder each, all served from **ziondata.link**. Each
-project is a self-contained Streamlit app with its own requirements, tests and
-Dockerfile. They share only the lint settings in `ruff.toml`.
+Small data projects, one folder each, served from **ziondata.link**. Each
+project is a self-contained app (Streamlit, except `planes/`) with its own
+requirements, tests and Dockerfile. They share only the lint settings in `ruff.toml`.
 
 | Project | Folder | What it does | Live at | Data source |
 |---|---|---|---|---|
@@ -12,6 +12,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
+| Israel real estate | [`israel_real_estate/`](israel_real_estate/README.md) | Every registered home sale by locality, district and year: median price per m² and per sale, trends, and an audit of the source | not deployed | Tax Authority deal records (over.org.il archive), CBS localities |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | not deployed | data.gov.il open data (needs a dataset ID) |
 | Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | not deployed | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
 
@@ -34,12 +35,14 @@ buses/                  Stride Explorer (Streamlit app)
 supermarkets/           Supermarket Explorer (Streamlit app)
 nadlan_prices/          property prices by town and neighbourhood (Streamlit app + crawler)
 flight_radar/           live aircraft radar (Streamlit app)
+planes/                 Sky over Israel (stdlib HTTP server + static page)
+israel_real_estate/     registered home sales by locality and year (Streamlit app + build pipeline)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
 tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
 mapping_aliyah/         founding years of every locality, on a map (Streamlit app)
-hub/                    static front page for ziondata.link
+hub/                    static front page for ziondata.link (not served)
 deploy/Caddyfile        routes each subdomain to its app, with HTTPS
-docker-compose.yml      runs all of the above on one server
+docker-compose.yml      runs the deployable apps on one server (an unused alternative)
 ruff.toml               shared lint and format settings
 ```
 
@@ -48,10 +51,12 @@ ruff.toml               shared lint and format settings
 Each project runs from its own folder:
 
 ```bash
-cd buses                    # or supermarkets, flight_radar, katzrin_real_estate, tel_aviv_real_estate
+cd buses                    # or any other Streamlit project folder
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+Sky over Israel has no requirements: `cd planes && python server.py` (port 8750).
 
 Tests (where a project has them):
 
@@ -64,24 +69,27 @@ python -m pytest
 Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 `supermarkets/.streamlit/secrets.toml` (not committed).
 
-## Deploy to ziondata.link
+## Deploy to ziondata.link with Docker (not used today)
 
-One Linux server with Docker is enough for all the apps. Caddy in front gets
-HTTPS certificates automatically.
+The live site runs on a Mac behind a Cloudflare tunnel (see [`HANDOFF.md`](HANDOFF.md)).
+This is the alternative: one Linux server with Docker, with Caddy in front getting
+HTTPS certificates automatically. It uses the live hostnames. Katzrin and Tel Aviv are
+left out because they are blocked, and `realestate` is a placeholder name.
 
 1. **DNS.** At the domain's registrar, add an `A` record for each name below
    pointing at the server's public IP address:
 
    | Name | Points to |
    |---|---|
-   | `ziondata.link` | server IP |
-   | `www` | server IP (redirects to the apex) |
-   | `buses` | server IP |
+   | `ziondata.link` | server IP (redirects to `bus`, like the live site) |
+   | `www` | server IP (redirects to `bus`) |
+   | `bus` | server IP |
    | `supermarkets` | server IP |
    | `flights` | server IP |
+   | `planes` | server IP |
+   | `mappingaliya` | server IP |
    | `nadlan` | server IP |
-   | `katzrin` | server IP |
-   | `telaviv` | server IP |
+   | `realestate` | server IP (placeholder name: Israel real estate has no live hostname yet) |
 
    Ports 80 and 443 must be open on the server.
 
@@ -89,7 +97,7 @@ HTTPS certificates automatically.
 
    ```bash
    cp .env.example .env
-   # fill in OSM_API_TOKEN (and DATA_GOV_RESOURCE_ID once known)
+   # fill in OSM_API_TOKEN
    ```
 
 3. **Start.**

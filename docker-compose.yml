@@ -1,4 +1,5 @@
-# Runs every project and the front door (Caddy) on one server.
+# An alternative to the live setup (see HANDOFF.md): runs the apps and the front door (Caddy)
+# on one server, with the live hostnames. Katzrin and Tel Aviv are left out: they are blocked.
 #   cp .env.example .env   # then fill in the secrets
 #   docker compose up -d --build
 
@@ -14,17 +15,16 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./hub:/srv/hub:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - buses
       - supermarkets
       - flight-radar
-      - nadlan
-      - katzrin
-      - tel-aviv-real-estate
+      - planes
       - mapping-aliyah
+      - nadlan
+      - israel-real-estate
 
   buses:
     build: ./buses
@@ -40,9 +40,23 @@ services:
     volumes:
       - supermarkets_cache:/app/cache
 
+  # flight-radar and planes share one worldwide OpenSky snapshot, as on the Mac.
   flight-radar:
     build: ./flight_radar
     restart: unless-stopped
+    environment:
+      WORLD_AIRCRAFT_FILE: /world/world_aircraft.json
+    volumes:
+      - world_data:/world
+
+  planes:
+    build: ./planes
+    restart: unless-stopped
+    environment:
+      WORLD_AIRCRAFT_FILE: /world/world_aircraft.json
+    volumes:
+      - planes_data:/app/data
+      - world_data:/world
 
   # Fill the database first: docker compose run --rm nadlan python crawl.py
   nadlan:
@@ -51,23 +65,19 @@ services:
     volumes:
       - nadlan_data:/app/data
 
-  tel-aviv-real-estate:
-    build: ./tel_aviv_real_estate
+  israel-real-estate:
+    build: ./israel_real_estate
     restart: unless-stopped
 
   mapping-aliyah:
     build: ./mapping_aliyah
     restart: unless-stopped
 
-  katzrin:
-    build: ./katzrin_real_estate
-    restart: unless-stopped
-    environment:
-      DATA_GOV_RESOURCE_ID: ${DATA_GOV_RESOURCE_ID:-}
-
 volumes:
   buses_data:
   supermarkets_cache:
   nadlan_data:
+  planes_data:
+  world_data:
   caddy_data:
   caddy_config:

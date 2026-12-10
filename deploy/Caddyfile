@@ -1,17 +1,12 @@
-# Caddy serves the hub and reverse-proxies each Streamlit app on its own subdomain.
+# Caddy reverse-proxies each app on its own subdomain, with the same hostnames as the live site.
 # Certificates are issued automatically once the DNS records point at this server.
 
-ziondata.link {
-	root * /srv/hub
-	file_server
-	encode zstd gzip
+# Like the live site, the apex and www redirect to the bus app (hub/ is not served).
+ziondata.link, www.ziondata.link {
+	redir https://bus.ziondata.link{uri} permanent
 }
 
-www.ziondata.link {
-	redir https://ziondata.link{uri} permanent
-}
-
-buses.ziondata.link {
+bus.ziondata.link {
 	reverse_proxy buses:8501
 }
 
@@ -23,18 +18,19 @@ flights.ziondata.link {
 	reverse_proxy flight-radar:8501
 }
 
-nadlan.ziondata.link {
-	reverse_proxy nadlan:8501
-}
-
-katzrin.ziondata.link {
-	reverse_proxy katzrin:8501
-}
-
-telaviv.ziondata.link {
-	reverse_proxy tel-aviv-real-estate:8501
+planes.ziondata.link {
+	reverse_proxy planes:8750
 }
 
 mappingaliya.ziondata.link {
 	reverse_proxy mapping-aliyah:8501
+}
+
+nadlan.ziondata.link {
+	reverse_proxy nadlan:8501
+}
+
+# Not live yet: no hostname on the live site. Choose one before deploying.
+realestate.ziondata.link {
+	reverse_proxy israel-real-estate:8501
 }

@@ -1,6 +1,6 @@
 # HANDOFF: funwithdata / ziondata.link
 
-Last updated 7 December 2026. Read this before changing anything that is live.
+Last updated 10 December 2026. Read this before changing anything that is live.
 
 ## 1. What this is
 
@@ -17,6 +17,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Katzrin real estate | `katzrin_real_estate/` | not served | Blocked: needs a data.gov.il dataset ID |
 | Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Blocked: no usable data source (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
+| Israel real estate | `israel_real_estate/` | not served | Merged in PR #2; registered home sales by locality and year. No hostname yet |
 | Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
@@ -50,9 +51,12 @@ maps each hostname to a local port.
   `targetedrlf.space` from the unrelated `leahmass` project. **Don't mix the two.**
 
 **Not used today:** `docker-compose.yml`, `deploy/Caddyfile` and the Dockerfiles describe an
-alternative single-server deployment, with hostnames `buses.`, `katzrin.`, `telaviv.` and the hub on
-the apex. They were validated but never run. If you move off the Mac, start there, but first change
-the hostnames to match the live ones above.
+alternative single-server deployment. Since 10 Dec they use the live hostnames (`bus.`,
+`supermarkets.`, `flights.`, `planes.`, `mappingaliya.`, plus `nadlan.`), redirect the apex and `www`
+to `bus.` like the Cloudflare rule, and leave out Katzrin, Tel Aviv and the hub. Israel real estate is
+routed on a placeholder, `realestate.ziondata.link`: pick its real hostname before deploying.
+`planes` and `flight_radar` share the OpenSky snapshot through a `world_data` volume. The compose
+file passes `docker compose config`, but the stack has never been run.
 
 ## 3. Operating it
 
@@ -93,9 +97,12 @@ Secrets, never commit or paste these:
 - Lint and format with ruff from the root: `ruff format . && ruff check .` (settings in `ruff.toml`).
 - **Several Claude sessions push to `main` on the same day.** Always `git fetch` before pushing,
   merge rather than rebase or force, and expect `main` to have moved.
-- Branches on GitHub besides `main`: `claude/intelligent-ramanujan-t90bji`,
-  `claude/flights-israeli-routes` (merged as PR #1), `claude/awesome-meitner-8gkoxk`, and
-  `refactor-streamlit-app` (old, unreviewed).
+- Branches on GitHub besides `main` (10 Dec):
+  - `claude/intelligent-ramanujan-t90bji`: one unmerged commit, `b9d95b8` (Israel real estate UI fixes).
+  - `nadlan-prices`: three commits not on `main` (property prices: resale deals from the SQL console
+    export, last known price, filter and hover fixes).
+  - `claude/flights-israeli-routes`, `claude/awesome-meitner-8gkoxk` and `refactor-streamlit-app`
+    are gone.
 - Commit messages: don't put a model id in them.
 
 ## 5. Open items on the Mac right now
@@ -212,5 +219,5 @@ Traps:
    Tax Authority. Then deploy on `nadlan.ziondata.link` (port 8760, already reserved in the tunnel).
 4. Find the Katzrin dataset ID, or fold Katzrin into the real-estate app above.
 5. Either serve `hub/` on the apex instead of the redirect, or delete `hub/`.
-6. Bring `docker-compose.yml`, `deploy/Caddyfile` and the root README's hostnames in line with the
-   live setup, or remove them if the Mac stays the server.
+6. ~~Bring the Docker files and README hostnames in line with the live setup~~ **Done 10 Dec**
+   (section 2). Still open: a real hostname for Israel real estate.
