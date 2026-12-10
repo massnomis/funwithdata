@@ -16,9 +16,10 @@ Source: the static JSON files behind the town and neighbourhood pages of nadlan.
 Authority). They carry the last-12-month average price/rent by rooms, quarterly history, change,
 rental yield and coordinates.
 
-**Not here: price per square metre, balcony, land.** Those are only in individual deal records,
-which the site serves behind a bot check; this project does not touch them. The "extra room" figure
-is derived (4-room average minus 3-room average in the same place) and bundles extra area.
+**Not in the town and neighbourhood averages: price per square metre, balcony, land.** The public
+nadlan.gov.il pages do not include them. Per-m² medians are in Long-run history and in the individual
+resale deals. The "extra room" figure is derived (4-room average minus 3-room average in the same
+place) and bundles extra area.
 
 ## Collect the data
 

@@ -1,7 +1,6 @@
 {
   "groups": [
-    {"id": "ziondata", "title": "ziondata.link", "lead": "Six open-data projects about Israel, each a separate app."},
-    {"id": "targetedrlf", "title": "targetedrlf.space", "lead": "The other sites: the main website and its preview, plus the sign-in-only dashboards.", "private": true}
+    {"id": "ziondata", "title": "ziondata.link", "lead": "Six open-data projects about Israel, each a separate app."}
   ],
   "sites": [
     {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Stride Explorer",
@@ -19,19 +18,6 @@
     {"id": "mappingaliya", "group": "ziondata", "emoji": "🗺️", "name": "Mapping Aliyah",
      "desc": "When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin and Palestinian towns, kibbutzim and moshavim in Israel, the Golan, the West Bank and Gaza.", "url": "https://mappingaliya.ziondata.link/", "embed": true},
     {"id": "nadlan", "group": "ziondata", "emoji": "🏘️", "name": "Israel Property Prices",
-     "desc": "Home prices across Israel: map, town rankings, rents, resale deals, history since 1998, urban renewal and discounted-lottery homes.", "url": "https://nadlan.ziondata.link/", "embed": true},
-
-    {"id": "main", "group": "targetedrlf", "emoji": "🏠", "name": "Main website",
-     "desc": "The main site.", "url": "https://targetedrlf.space/", "embed": true},
-    {"id": "dev", "group": "targetedrlf", "emoji": "🧪", "name": "Website preview",
-     "desc": "The same site under the dev name, for trying changes.", "url": "https://dev.targetedrlf.space/", "embed": true},
-    {"id": "dash", "group": "targetedrlf", "emoji": "📊", "name": "Dashboard",
-     "desc": "Personal dashboard. Sign-in required.", "url": "https://dash.targetedrlf.space/", "embed": false},
-    {"id": "money", "group": "targetedrlf", "emoji": "💷", "name": "Money",
-     "desc": "Money tools. Sign-in required.", "url": "https://money.targetedrlf.space/", "embed": false},
-    {"id": "money2", "group": "targetedrlf", "emoji": "💰", "name": "Money 2",
-     "desc": "Money tools, second version. Sign-in required.", "url": "https://money2.targetedrlf.space/", "embed": false},
-    {"id": "fix", "group": "targetedrlf", "emoji": "🛠️", "name": "Fix bot",
-     "desc": "Chat that edits the other sites. Sign-in required.", "url": "https://fix.targetedrlf.space/", "embed": false}
+     "desc": "Home prices across Israel: map, town rankings, rents, resale deals, history since 1998, urban renewal and discounted-lottery homes.", "url": "https://nadlan.ziondata.link/", "embed": true}
   ]
 }

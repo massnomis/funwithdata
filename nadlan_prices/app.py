@@ -14,6 +14,7 @@ Not available publicly: price per square metre, balcony, land. See the About tab
 
 from __future__ import annotations
 
+import html
 import sqlite3
 from datetime import date as _date, timedelta as _td
 
@@ -49,7 +50,12 @@ st.markdown(
     .legend-labels{display:flex;justify-content:space-between;font-size:.75rem;color:#9c9c9c}
     .legend-labels span{white-space:nowrap}
     .lede{color:#b5b5b5;font-size:1rem;margin:-.4rem 0 1rem}
+    .lookup{margin:0 0 .8rem;color:#efefef}
+    .place-name{white-space:nowrap}
     h1{padding-bottom:.4rem}
+    @media (max-width: 640px){
+      [data-testid="stDeckGlJsonChart"]{height:70vw !important;min-height:280px;max-height:480px}
+    }
     /* Streamlit leaves the map's tooltip layer in the page flow, so tooltips land a map-height too high
        (off screen). Pinning the layer over the map puts them next to the pointer. */
     .deck-widget-container{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}
@@ -368,6 +374,49 @@ else:
     for col in ("units_pipeline", "median_days", "projects_total", "url"):
         df[col] = float("nan") if col != "url" else None
 
+# -- one place, from any tab -----------------------------------------------------------------------
+
+lookup_row = None
+if not df.empty:
+    lookup_names = df.sort_values("disp")
+    find_key = f"find_{level}_{market}_{rooms}"
+    if find_key not in st.session_state:
+        seeded = None
+        raw_town = st.query_params.get("town")
+        if raw_town and str(raw_town).isdigit():
+            hit = lookup_names.index[lookup_names["id"].astype(int) == int(raw_town)]
+            if len(hit):
+                seeded = hit[0]
+        if seeded is None:
+            start = pr.default_picks(lookup_names, level, 1)
+            seeded = start[0] if start else lookup_names.index[0]
+        st.session_state[find_key] = seeded
+    lookup_choice = st.selectbox(
+        "Look up one place",
+        lookup_names.index.tolist(),
+        format_func=lambda i, n=lookup_names: n.loc[i, "disp"],
+        key=find_key,
+        help="Type an English or Hebrew name. The map still shows every place. "
+        "The address keeps ?town= so you can share this place.",
+    )
+    lookup_row = lookup_names.loc[lookup_choice]
+    price_bit = (
+        fmt_money(lookup_row["price"], rent) if pd.notna(lookup_row["price"]) else "no figure at this size"
+    )
+    parts = [html.escape(str(lookup_row["disp"])), html.escape(price_bit)]
+    if pd.notna(lookup_row["change_pct"]):
+        parts.append(html.escape(fmt_pct(lookup_row["change_pct"])) + " over the last year")
+    if pd.notna(lookup_row["vs_country"]):
+        parts.append(html.escape(fmt_ratio(lookup_row["vs_country"])) + " the Israel average")
+    st.markdown(
+        f"<p class='lookup'>{' · '.join(parts)}. "
+        "The history and the split by rooms are under <b>Place explorer</b>.</p>",
+        unsafe_allow_html=True,
+    )
+    town_id = str(int(lookup_row["id"]))
+    if st.query_params.get("town") != town_id:
+        st.query_params["town"] = town_id
+
 # -- tabs ------------------------------------------------------------------------------------------
 
 (tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_deals, tab_hist, tab_cbs,
@@ -446,7 +495,11 @@ with tab_map:
                 st.caption("No place has enough resale deals to be ranked here.")
             else:
                 for n, (_, r) in enumerate(eligible.head(5).iterrows(), start=1):
-                    st.markdown(f"{n}. **{fmt(r['v'])}** — {r['disp']}")
+                    st.markdown(
+                        f"{n}. **{fmt(r['v'])}** — "
+                        f"<span class='place-name'>{html.escape(str(r['disp']))}</span>",
+                        unsafe_allow_html=True,
+                    )
             st.caption(min_deals_note(level, rooms) + f" ({len(ranked) - len(eligible):,} left out.)")
 
 # -- Rankings --------------------------------------------------------------------------------------
@@ -519,17 +572,11 @@ with tab_rank:
 # -- Place explorer --------------------------------------------------------------------------------
 
 with tab_place:
-    if df.empty:
+    if df.empty or lookup_row is None:
         st.info("There are no figures for this choice. Try another apartment size.")
     else:
-        names = df.sort_values("disp")
-        # Keyed by the whole choice: a place picked under one selection must not carry over to another.
-        # Open on a big place that has a price at this size, not on an empty one.
-        start = pr.default_picks(names, level, 1)
-        choice = st.selectbox("Place", names.index, format_func=lambda i, n=names: n.loc[i, "disp"],
-                              index=names.index.get_loc(start[0]) if start else 0,
-                              key=f"place_{level}_{market}_{rooms}")
-        row = names.loc[choice]
+        row = lookup_row
+        st.caption("Change the place with “Look up one place”, above the tabs.")
         pid = int(row["id"])
         place_name = row["short"]
         c1, c2, c3, c4 = st.columns(4)
@@ -1045,3 +1092,5 @@ Slowly and politely: one page at a time, with the pause the Tax Authority's webs
 site's rules respected. Nothing behind a login was used.
 """
     )
+
+st.caption("More open-data projects: [ziondata.link](https://ziondata.link/).")

@@ -33,6 +33,10 @@ def _set_query_from_pill() -> None:
 
 def _search_block() -> int | None:
     """Search box + results. Returns a barcode the visitor picked, if any."""
+    if "pc_query" not in st.session_state:
+        incoming = (st.query_params.get("q") or "").strip()
+        if incoming:
+            st.session_state["pc_query"] = incoming
     st.text_input(
         "Search products",
         key="pc_query",
@@ -348,7 +352,8 @@ def _by_town(pp: D.ProductPrices) -> None:
             for r in st_.to_dict("records")
         ]
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip) + ui.store_dots(st_, fill=dot_fill, tips=dot_tips, outline=(235, 235, 235, 170)),
+            ui.choropleth(towns, tooltip=tip)
+            + ui.store_dots(st_, fill=dot_fill, tips=dot_tips, outline=(235, 235, 235, 170)),
             height=600,
             key=f"pc_map_{pp.barcode}",
         )

@@ -16,6 +16,7 @@ dist/
 !.env.example
 .streamlit/secrets.toml
 supermarkets/.streamlit/secrets.toml
+hub/sites.private.json
 
 # Runtime caches that the apps build on first start
 /buses/data/

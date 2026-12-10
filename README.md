@@ -8,12 +8,12 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 |---|---|---|---|---|
 | Stride Explorer | [`buses/`](buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | bus.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
 | Supermarket Explorer | [`supermarkets/`](supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
-| Israel property prices | [`nadlan_prices/`](nadlan_prices/README.md) | The one real-estate app: average sale price and rent by rooms for every town and neighbourhood, individual resale deals with CSV download, and medians by place and year since 1998 | nadlan.ziondata.link (not live yet) | nadlan.gov.il public pages, Tax Authority deal records via over.org.il, CBS |
+| Israel property prices | [`nadlan_prices/`](nadlan_prices/README.md) | The one real-estate app: average sale price and rent by rooms for every town and neighbourhood, individual resale deals with CSV download, and medians by place and year since 1998 | nadlan.ziondata.link | nadlan.gov.il public pages, Tax Authority deal records via over.org.il, CBS |
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
 
-The front page in [`hub/`](hub/index.html) is not served yet: **ziondata.link** redirects to the bus site.
+The front page in [`hub/`](hub/index.html) is what **https://ziondata.link** serves. `www.ziondata.link` redirects to the apex. [`hub/serve.py`](hub/serve.py) also checks each live app and reports it on the page (`/api/status`).
 
 **How the live site actually runs** (launchd agents on a Mac behind a Cloudflare tunnel), what is
 blocked, and what to do next: see [`HANDOFF.md`](HANDOFF.md). The Docker/Caddy deployment below
@@ -28,14 +28,15 @@ is an unused alternative.
 ## Repository layout
 
 ```
-buses/                  Stride Explorer (Streamlit app)
-supermarkets/           Supermarket Explorer (Streamlit app)
-nadlan_prices/          real estate: prices, rents, deals and history (Streamlit app + crawlers)
-flight_radar/           live aircraft radar (Streamlit app)
-mapping_aliyah/         founding years of every locality, on a map (Streamlit app)
-hub/                    static front page for ziondata.link
-deploy/Caddyfile        routes each subdomain to its app, with HTTPS
-docker-compose.yml      runs all of the above on one server
+buses/                  Stride Explorer (Streamlit app)          live at bus.ziondata.link
+supermarkets/           Supermarket Explorer (Streamlit app)     live at supermarkets.ziondata.link
+nadlan_prices/          prices, deals and history since 1998     live at nadlan.ziondata.link
+flight_radar/           Sky Radar (Streamlit app)                live at flights.ziondata.link
+planes/                 Sky over Israel (static page + server)   live at planes.ziondata.link
+mapping_aliyah/         founding years of every locality         live at mappingaliya.ziondata.link
+hub/                    front page and live status               live at ziondata.link
+deploy/Caddyfile        unused alternative: hostnames match the live ones
+docker-compose.yml      unused alternative to the Mac tunnel
 ruff.toml               shared lint and format settings
 ```
 
@@ -49,33 +50,43 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Tests (where a project has them):
+Tests run on your machine. This repository has no GitHub Actions.
 
 ```bash
-cd buses
-pip install -r requirements-dev.txt
-python -m pytest
+pip install pytest pandas numpy
+python -m pytest hub/tests planes/tests -q
+cd buses && python -m pytest -q
 ```
+
+Other projects that have a `tests/` folder: `cd` into that folder and run `python -m pytest`.
 
 Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 `supermarkets/.streamlit/secrets.toml` (not committed).
 
 ## Deploy to ziondata.link
 
-One Linux server with Docker is enough for all the apps. Caddy in front gets
-HTTPS certificates automatically.
+The live sites run on a Mac behind a Cloudflare tunnel. Ports, launchd labels and
+the three checkouts are in [`HANDOFF.md`](HANDOFF.md). DNS is proxied by Cloudflare.
+These names answer today:
 
-1. **DNS.** At the domain's registrar, add an `A` record for each name below
-   pointing at the server's public IP address:
+| Name | What it serves |
+|---|---|
+| `ziondata.link`, `www` | [`hub/`](hub/index.html) (`www` redirects to the apex) |
+| `bus` | Stride Explorer |
+| `supermarkets` | Supermarket Explorer |
+| `flights` | Sky Radar |
+| `planes` | Sky over Israel |
+| `mappingaliya` | Mapping Aliyah |
+| `nadlan` | Israel property prices |
 
-   | Name | Points to |
-   |---|---|
-   | `ziondata.link` | server IP |
-   | `www` | server IP (redirects to the apex) |
-   | `buses` | server IP |
-   | `supermarkets` | server IP |
-   | `flights` | server IP |
-   | `nadlan` | server IP |
+`katzrin` and `telaviv` are not in DNS. Those apps were folded into nadlan. `buses` (plural) is not a name that exists.
+
+Docker with Caddy is an alternative that has not been the live setup. Hostnames in
+[`deploy/Caddyfile`](deploy/Caddyfile) match the table above. One Linux server is enough.
+
+1. **DNS.** At the domain's registrar, add an `A` record for each live name
+   pointing at the server's public IP address: the apex, `www`, `bus`,
+   `supermarkets`, `flights`, `planes`, `mappingaliya` and `nadlan`.
 
    Ports 80 and 443 must be open on the server.
 
@@ -84,6 +95,7 @@ HTTPS certificates automatically.
    ```bash
    cp .env.example .env
    # fill in OSM_API_TOKEN
+   # HUB_OWNER_TOKEN is optional; see HANDOFF.md
    ```
 
 3. **Start.**

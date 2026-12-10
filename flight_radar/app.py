@@ -135,8 +135,14 @@ CSS = """
 .fr-tag[title], .fr-help {cursor: help;}
 .fr-note {font-size: .78rem; color: #9c9c9c; margin: .4rem 0 .2rem; line-height: 1.5;}
 .fr-note b {color: #efefef; font-weight: 600;}
+.fr-hero a {color: #e6c36a;}
 @media (max-width: 640px) {
   .fr-hero h1 {font-size: 1.7rem;}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {
+    flex-direction: row !important; flex-wrap: wrap !important; gap: .5rem !important;}
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {
+    flex: 1 1 calc(50% - .4rem) !important; width: calc(50% - .4rem) !important;
+    min-width: calc(50% - .4rem) !important;}
   [data-testid="stSegmentedControl"] {width: 100%;}
   [data-testid="stSegmentedControl"] > div, [data-testid="stSegmentedControl"] [role="group"] {width: 100%;}
   [data-testid="stSegmentedControl"] button {flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px;
@@ -561,13 +567,7 @@ def israeli_flights(df: pd.DataFrame) -> None:
 
 
 def all_aircraft(df: pd.DataFrame) -> None:
-    query = st.text_input(
-        "Search", placeholder="Flight, airline or airport, e.g. ELY, Arkia, CDG", label_visibility="collapsed"
-    ).strip().lower()
     table = df.assign(Seen=df["world"].map({False: "live", True: "snapshot"}))
-    if query:
-        haystack = (table["flight"] + " " + table["Airline"] + " " + table["Route"]).str.lower()
-        table = table[haystack.str.contains(query, regex=False)]
     table = table.sort_values(["is_il", "world", "flight"], ascending=[False, True, True])
     st.caption(f"{len(table):,} aircraft")
     st.dataframe(
@@ -626,6 +626,7 @@ def live_view(
     only_israeli: bool,
     show_routes: bool,
     show_military: bool,
+    find: str,
 ) -> None:
     """Redrawn on every refresh by the fragment below, not by the whole page."""
     records = nearby_aircraft(round(lat, 4), round(lon, 4), radius_nm)
@@ -659,6 +660,11 @@ def live_view(
     df["head"], df["tip"] = [t[0] for t in texts], [t[1] for t in texts]
     trails = update_trails(df[~df["world"]])  # world positions are 15 minutes apart
     shown = df[df["is_il"]] if only_israeli else df
+    query = (find or "").strip()
+    listed = (
+        shown[adsb.query_mask(shown, query, ("flight", "Airline", "Route", "r", "hex", "t"))]
+        if query else shown
+    )
 
     airborne = df[~df["on_ground"]]
     il_air = airborne[airborne["is_il"]]
@@ -697,14 +703,23 @@ def live_view(
         border=True,
     )
 
+    if query:
+        st.caption(
+            f"{len(listed):,} aircraft {'matches' if len(listed) == 1 else 'match'} “{query}”. "
+            "The map, the Israeli flights and the aircraft table are filtered. "
+            "The numbers above still count everyone."
+        )
+        if listed.empty:
+            st.info("Nothing matches. Try a flight code such as ELY, an airline, or an airport code such as CDG.")
+
     tab_map, tab_il, tab_board, tab_all, tab_mil = st.tabs(
         ["🗺️ Map", "🇮🇱 Israeli flights", "🛬 Ben Gurion board", "📋 All aircraft", "🛩️ Military"])
     with tab_map:
         view = (lat, lon, VIEWS[view_name][2]) if view_name.startswith("🇮🇱") else VIEWS[view_name]
-        visible = set(shown["hex"])
+        visible = set(listed["hex"])
         st.pydeck_chart(
             civil_map(
-                shown,
+                listed,
                 {h: t for h, t in trails.items() if h in visible},
                 view,
                 (lat, lon),
@@ -727,14 +742,18 @@ def live_view(
     with tab_il:
         table = schedule_table()
         now_local = datetime.now(TZ)
+        panel = (
+            il_air[adsb.query_mask(il_air, query, ("flight", "Airline", "Route", "r", "hex", "t"))]
+            if query else il_air
+        )
         if table is not None:
-            with st.expander("Scheduled times for these flights", expanded=not il_air.empty):
-                schedule_panel(il_air, table, now_local)
-        israeli_flights(df)
+            with st.expander("Scheduled times for these flights", expanded=not panel.empty):
+                schedule_panel(panel, table, now_local)
+        israeli_flights(listed if query else df)
     with tab_board:
         board_tab(schedule_table(), datetime.now(TZ))
     with tab_all:
-        all_aircraft(shown)
+        all_aircraft(listed)
     with tab_mil:
         military(show_military, lat, lon)
 
@@ -750,7 +769,9 @@ def main() -> None:
     st.markdown(
         "<div class='fr-hero'><h1>Sky Radar</h1>"
         "<p>Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, "
-        "live over Israel and worldwide.</p></div>",
+        "live over Israel and worldwide. For the planes directly over Israel, and who owns them, "
+        "see <a href='https://planes.ziondata.link'>Sky over Israel</a>. "
+        "More projects: <a href='https://ziondata.link/'>ziondata.link</a>.</p></div>",
         unsafe_allow_html=True,
     )
 
@@ -766,6 +787,13 @@ def main() -> None:
         only_israeli = st.toggle("Israeli only", value=False)
     with controls[3]:
         show_routes = st.toggle("Routes", value=True)
+    find = st.text_input(
+        "Find a flight",
+        placeholder="Flight, airline, airport or tail — ELY, Arkia, CDG, 4X",
+        label_visibility="collapsed",
+        key="fr_find",
+        icon=":material/search:",
+    )
 
     with st.sidebar:
         st.header("Settings")
@@ -780,7 +808,7 @@ def main() -> None:
         )
 
     refreshing = st.fragment(run_every=refresh_s)(live_view)
-    refreshing(lat, lon, radius_nm, view_name, show_world, only_israeli, show_routes, show_military)
+    refreshing(lat, lon, radius_nm, view_name, show_world, only_israeli, show_routes, show_military, find)
 
 
 main()

@@ -1,17 +1,15 @@
-# Caddy serves the hub and reverse-proxies each Streamlit app on its own subdomain.
-# Certificates are issued automatically once the DNS records point at this server.
+# Alternative single-server deployment. The live site is the Mac tunnel in HANDOFF.md.
+# Hostnames here match the live ones. Katzrin and Tel Aviv were folded into nadlan_prices.
 
 ziondata.link {
-	root * /srv/hub
-	file_server
-	encode zstd gzip
+	reverse_proxy hub:8790
 }
 
 www.ziondata.link {
 	redir https://ziondata.link{uri} permanent
 }
 
-buses.ziondata.link {
+bus.ziondata.link {
 	reverse_proxy buses:8501
 }
 
@@ -21,6 +19,10 @@ supermarkets.ziondata.link {
 
 flights.ziondata.link {
 	reverse_proxy flight-radar:8501
+}
+
+planes.ziondata.link {
+	reverse_proxy planes:8750
 }
 
 nadlan.ziondata.link {

@@ -24,6 +24,8 @@ from config import (
     INK_2,
     LIVE_TRACKED_SERVICES,
     MUTED,
+    OPERATOR_COLORS,
+    OTHER_OPERATOR_COLOR,
     SERIES_1,
     SURFACE,
     hex_to_rgb,
@@ -304,9 +306,9 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
 
         row = groups.loc[groups["key"] == chosen].iloc[0]
         facts = [
-            f"**{row['kind']}** run by **{row['operator']}**",
-            f"<span style='color:{INK_2}'>Runs between</span> <bdi>{row['end_a']}</bdi>",
-            f"<span style='color:{INK_2}'>and</span> <bdi>{row['end_b']}</bdi>",
+            f"**{esc(row['kind'])}** run by **{esc(row['operator'])}**",
+            f"<span style='color:{INK_2}'>Runs between</span> <bdi>{esc(row['end_a'])}</bdi>",
+            f"<span style='color:{INK_2}'>and</span> <bdi>{esc(row['end_b'])}</bdi>",
         ]
         extra = []
         if pd.notna(row["length_km"]) and row["length_km"] >= 1:
@@ -318,11 +320,14 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
         st.markdown("<br>".join(facts), unsafe_allow_html=True)
 
     with c_map:
-        legend(
-            "",
-            [("Your pick", HIGHLIGHT, "line"), (f"Other lines {query}", SERIES_1, "line")]
-            + ([("You", INK, "ring")] if here else []),
-        )
+        # One swatch per company on the map, in the colour its lines are drawn in. The pick
+        # keeps its company colour and gets a white outline, named first in the legend.
+        ops = list(dict.fromkeys(shown["operator"].dropna().astype(str)))
+        company_items = [
+            (iso(op), OPERATOR_COLORS.get(op, OTHER_OPERATOR_COLOR), "line") for op in ops
+        ]
+        pick_item = [("Your pick (white outline)", INK, "line")]
+        legend("", pick_item + company_items + ([("You", INK, "ring")] if here else []))
         _chooser_map(shown, chosen, here)
     return chosen
 
@@ -391,9 +396,10 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
                 )
                 for n, a in zip(placed["variants"], away, strict=False)
             ],
+            # Each route in its company's colour; the pick is fully opaque and drawn thicker.
             "color": [
-                hex_to_rgb(HIGHLIGHT, 255) if p else hex_to_rgb(SERIES_1, 200)
-                for p in placed["is_pick"]
+                hex_to_rgb(OPERATOR_COLORS.get(o, OTHER_OPERATOR_COLOR), 255 if p else 200)
+                for o, p in zip(placed["operator"], placed["is_pick"], strict=False)
             ],
             "width": [6 if p else 3 for p in placed["is_pick"]],
         }
@@ -419,7 +425,19 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
         [[x, y] for x, y in zip(lons, lats, strict=False)], width=700, height=CHOOSER_MAP_HEIGHT
     )
 
+    # A white outline under the pick, so it stands out without losing its company colour.
+    pick_paths = [{"path": p} for p in records.loc[placed["is_pick"].to_numpy(), "path"]]
     layers = [
+        pdk.Layer(
+            "PathLayer",
+            id="pick_outline",
+            data=pick_paths,
+            get_path="path",
+            get_color=hex_to_rgb(INK, 235),
+            get_width=11,
+            width_units='"pixels"',
+            cap_rounded=True,
+        ),
         pdk.Layer(
             "PathLayer",
             id="candidates",
@@ -572,8 +590,13 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         _your_stop_callout(v, mine, line_pings, here, noun)
 
     # ---- Map ---------------------------------------------------------------
+    route_op = str(v.get("operator") or "")
     items = [
-        ("Route", SERIES_1, "line"),
+        (
+            f"Route run by {iso(route_op)}",
+            OPERATOR_COLORS.get(route_op, OTHER_OPERATOR_COLOR),
+            "line",
+        ),
         (f"{noun.capitalize()} heading to {iso(v['to_label'])}", HIGHLIGHT, "dot"),
     ]
     if not other_way.empty:
@@ -582,7 +605,18 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
         items.append(("You", INK, "ring"))
     legend("", items)
     if shape and shape.is_drawable:
-        _line_map(shape, v["line_ref"], this_way, other_way, here, mine, departures, now, line_pings)
+        _line_map(
+            shape,
+            v["line_ref"],
+            this_way,
+            other_way,
+            here,
+            mine,
+            departures,
+            now,
+            line_pings,
+            str(v.get("operator") or ""),
+        )
     else:
         st.info("No stop list for this variant today.")
 
@@ -749,6 +783,7 @@ def _line_map(
     departures: pd.Series,
     now: pd.Timestamp,
     line_pings: pd.DataFrame,
+    operator: str = "",
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
@@ -815,7 +850,7 @@ def _line_map(
             id="route",
             data=[{"path": route}],
             get_path="path",
-            get_color=hex_to_rgb(SERIES_1, 220),
+            get_color=hex_to_rgb(OPERATOR_COLORS.get(operator, OTHER_OPERATOR_COLOR), 220),
             width_min_pixels=3,
             cap_rounded=True,
             joint_rounded=True,

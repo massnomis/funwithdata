@@ -38,6 +38,21 @@ def _collection():
     }
 
 
+def test_matches_name_in_english_hebrew_and_arabic():
+    df = pd.DataFrame(
+        {
+            "name": ["Haifa", "Tel Aviv - Yafo", "Telfit"],
+            "name_he": ["חיפה", "תל אביב -יפו", "תלפית"],
+            "name_ar": ["", "", "تلفيت"],
+        }
+    )
+    assert mapdata.matches_name(df, "").tolist() == [True, True, True]
+    assert mapdata.matches_name(df, "haifa").tolist() == [True, False, False]
+    assert mapdata.matches_name(df, "חיפה").tolist() == [True, False, False]
+    assert mapdata.matches_name(df, "تلفيت").tolist() == [False, False, True]
+    assert mapdata.matches_name(df, "tel").tolist() == [False, True, True]
+
+
 def test_mask_filters_by_year_kind_and_area():
     df = mapdata.frame(_collection())
     keep = mapdata.mask(df, (1800, 1900), include_undated=False)

@@ -14,9 +14,9 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Supermarket Explorer | `supermarkets/` | https://supermarkets.ziondata.link | Live, includes the new Meat & cheese page (`/meat`) |
 | Live aircraft radar | `flight_radar/` | https://flights.ziondata.link | Live, runs from a separate checkout (see 2) |
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
-| Israel property prices | `nadlan_prices/` | not served yet (nadlan.ziondata.link, port 8760) | The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
+| Israel property prices | `nadlan_prices/` | https://nadlan.ziondata.link | Live on port 8760, from a separate worktree. The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
-| Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
+| Hub (front page) | `hub/` | https://ziondata.link | Live. `www` is the same server; `serve.py` redirects it to the apex |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
 ## 2. How the live site is served
@@ -32,26 +32,35 @@ maps each hostname to a local port.
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
+| nadlan.ziondata.link | 8760 | existing nadlan agent | `nadlan_prices/app.py` in a separate worktree | |
+| ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
-- `ziondata.link` and `www` are 301-redirected to `bus.ziondata.link` by a **Cloudflare Redirect
-  Rule** (in the dashboard, not in the tunnel config).
-- `nadlan.ziondata.link` (planned port 8760) has DNS but answers 404 until something is deployed.
-- **Three checkouts on the Mac:**
+- `ziondata.link` and `www` serve the hub (`hub/serve.py`), not a redirect to the bus site.
+  `www` is redirected to the apex by `serve.py` when the request `Host` is `www.ziondata.link`.
+  If a Cloudflare Redirect Rule still sends the apex to `bus.ziondata.link`, remove it: it is not
+  what the site does now.
+- `nadlan.ziondata.link` is the property-prices app (`nadlan_prices/`), live.
+- **Four checkouts on the Mac.** Buses, supermarkets and planes run from `~/funwithdata`.
+  Nadlan, flights and Mapping Aliyah each run from their own worktree:
   - `~/funwithdata` on `main`: buses, supermarkets, planes.
   - `~/funwithdata-aliyah`, a detached worktree at the reviewed commit: mapping aliyah only.
     To update it, fetch, review the new commit, then `git -C ~/funwithdata-aliyah checkout --detach <sha>`
     and `launchctl kickstart -k gui/501/com.funwithdata.mappingaliya`.
   - `~/funwithdata-flights` on branch `flights-live`, which tracks `origin/main`: flight radar only.
+  - Nadlan: a separate worktree whose launchd agent runs `streamlit run app.py --server.port 8760`
+    with cwd `nadlan_prices/`. Confirm that worktree's path on the Mac before updating it.
+    This change does not move the hostname, the port, or the entry file.
 - `planes` and `flight_radar` share the worldwide OpenSky snapshot through
   `~/funwithdata-data/world_aircraft.json`, refreshed at most every 15 minutes (OpenSky's free limit).
 - A separate tunnel and agent (`~/.cloudflared/config.yml`, `com.cloudflare.cloudflared`) serves
   `targetedrlf.space` from the unrelated `leahmass` project. **Don't mix the two.**
 
 **Not used today:** `docker-compose.yml`, `deploy/Caddyfile` and the Dockerfiles describe an
-alternative single-server deployment, with hostnames `buses.`, `nadlan.` and the hub on
-the apex. They were validated but never run. If you move off the Mac, start there, but first change
-the hostnames to match the live ones above.
+alternative single-server deployment. Hostnames match the live ones (`bus.`, `supermarkets.`,
+`flights.`, `planes.`, `nadlan.`, `mappingaliya.`, hub on the apex). Katzrin and Tel Aviv routes
+are gone because those apps were folded into `nadlan_prices/`. The stack has not been started;
+the Mac tunnel is what is live.
 
 ## 3. Operating it
 
@@ -84,11 +93,18 @@ Secrets, never commit or paste these:
 - `supermarkets/.streamlit/secrets.toml` holds the Open Israeli Supermarkets API token
   (or the `OSM_API_TOKEN` env var).
 - `~/.cloudflared-funwithdata/funwithdata.json` holds the tunnel credentials.
+- `HUB_OWNER_TOKEN` (env on the hub process) and `hub/sites.private.json` (gitignored). The public
+  `sites.json` no longer lists anything outside ziondata.link. To keep an owner-only view, copy
+  `hub/sites.private.example.json` to `hub/sites.private.json` on the Mac, fill in the sites, set
+  `HUB_OWNER_TOKEN`, and open `https://ziondata.link/?token=...`. `?all=1` does nothing now.
+  The old hostnames remain in git history.
 
 ## 4. Repository and git workflow
 
 - One folder per project. Nothing imports across projects. Each has its own `requirements.txt`
-  and, where it has them, `tests/` (run `python -m pytest` inside the folder).
+  and, where it has them, `tests/`. Tests run locally; there is no GitHub Actions workflow.
+  From the repository root: `python -m pytest hub/tests planes/tests -q`, then `cd buses && python -m pytest -q`
+  (buses needs pandas and numpy). Other projects: `python -m pytest` inside that folder.
 - Lint and format with ruff from the root: `ruff format . && ruff check .` (settings in `ruff.toml`).
 - **Several Claude sessions push to `main` on the same day.** Always `git fetch` before pushing,
   merge rather than rebase or force, and expect `main` to have moved.
@@ -155,10 +171,12 @@ Secrets, never commit or paste these:
   confirmed (10 Dec) this is public government data and individual deals may be shown.
 - nadlan.gov.il's live deal feed (`api.nadlan.gov.il/deal-data`) needs a signed token and reCAPTCHA per
   request. That is bot protection: don't build a scraper around it.
-- To go live on the Mac: in `~/funwithdata/nadlan_prices`, run `python3.11 crawl.py` (about 3 h) and
-  `python3.11 over_deals.py --from 2024-01-01 --to today` (1.5 to 2 h), plus `over_history.py` if the
-  yearly CSV exports are there. Then add a launchd agent `com.funwithdata.nadlan` running
-  `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/`, and add the hostname to the tunnel.
+- Already live at `nadlan.ziondata.link` on port 8760. The launchd agent runs
+  `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/` from the nadlan worktree.
+  This change keeps that command, that port and that hostname. After merging, update that worktree
+  and restart the agent. No plist or tunnel edit. The Long-run history tab reads the committed
+  `history_data/` files, so it does not need a new crawl. Refreshing Resale deals is unchanged:
+  `python3.11 crawl.py` and `python3.11 over_deals.py` in that worktree.
 
 ## 7. Supermarket Explorer: design and traps (from the earlier supermarket handoff)
 
@@ -195,6 +213,17 @@ Traps:
 
 - **DNS and redirects** are in Cloudflare (zone `ziondata.link`). Tunnel routes are in the config
   file above.
+- **Response headers Cloudflare should add** on the Streamlit hostnames (`bus`, `supermarkets`,
+  `flights`, `mappingaliya`, `nadlan`), which this repo cannot set from Python:
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Strict-Transport-Security: max-age=31536000; includeSubDomains`, and
+  `Content-Security-Policy: frame-ancestors https://ziondata.link https://www.ziondata.link`
+  so the hub can still embed them and other sites cannot. The hub and planes send these themselves.
+  Streamlit's `_streamlit_xsrf` cookie is set without `Secure` because the tunnel speaks HTTP to
+  localhost; a Cloudflare transform can add `Secure` to that `Set-Cookie`.
+- Cloudflare currently replaces a missing `robots.txt` with its AI content-signals file. The hub
+  and planes now serve their own. In the dashboard, prefer the origin file if the managed one
+  still wins.
 - A Cloudflare API token saved for cloud sessions returned `401 Invalid API Token`. Until a working
   token (Zone DNS Edit) is set, DNS changes are made in the dashboard by hand.
 - Cloud sessions can reach the Mac only after the owner attaches it (Claude app → Remote Control).
@@ -206,8 +235,10 @@ Traps:
 1. ~~Check `/meat`~~ **Done 9 Dec:** beef and cheese lists were checked by name. Exclusions added for
    ready meals, dumplings, snacks, pasta and plant-based strips. A banner now needs 5 products to rank.
 2. ~~Delete `~/funwithdata/data` and drop the old stash~~ **Done 9 Dec** (section 5).
-3. Deploy `nadlan_prices/` on `nadlan.ziondata.link` (port 8760, already reserved); steps in section 6.
+3. ~~Nadlan deploy~~ **Already live** on port 8760 from `nadlan_prices/app.py`. After this merges,
+   update the nadlan worktree and restart its agent. No plist, port or hostname change.
 4. ~~Katzrin~~ **Done 10 Dec:** folded into `nadlan_prices/` with the other real-estate apps.
-5. Either serve `hub/` on the apex instead of the redirect, or delete `hub/`.
-6. Bring `docker-compose.yml`, `deploy/Caddyfile` and the root README's hostnames in line with the
-   live setup, or remove them if the Mac stays the server.
+5. ~~Serve the hub, or delete it~~ **Done:** the apex serves `hub/`. `www` redirects to the apex
+   from `serve.py`.
+6. ~~Bring Docker and the README in line with the live hostnames~~ **Done in the repo.** Katzrin
+   and Tel Aviv routes were removed with those apps. The Mac tunnel is still what is live.
