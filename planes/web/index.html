@@ -75,7 +75,16 @@
   .kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px 16px}
   .kpi .n{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.1}
   .kpi .l{color:var(--mute);font-size:12px;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
-  .kpi .hint{font-size:11.5px;color:#7f93bf;margin-top:6px;line-height:1.35}
+  .kpi{position:relative}
+  .kpi .hint{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media (hover:hover) and (pointer:fine){
+    .kpi:hover .hint,.kpi:focus-within .hint{position:static;width:auto;height:auto;margin-top:6px;overflow:visible;clip:auto;white-space:normal;font-size:11.5px;color:#7f93bf;line-height:1.35}
+  }
+  .find{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
+  .find label{font-size:13px;color:var(--mute)}
+  .find input{flex:1 1 220px;min-width:0;background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit}
+  .find input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .find .find-note{flex-basis:100%;margin:0}
   .kpi.gold .n{color:var(--gold)} .kpi.blue .n{color:var(--blue2)} .kpi.red .n{color:var(--red)}
   .glossary{margin-bottom:14px;padding:12px 16px}
   .glossary summary{cursor:pointer;font-weight:650;color:#dfe7ff;font-size:14px}
@@ -174,6 +183,12 @@
   <div id="alarm" class="alarm" hidden role="alert"></div>
   <div id="feednote" class="feednote" hidden role="status"></div>
 
+  <form class="find" id="find-form" role="search">
+    <label for="find">Find a plane</label>
+    <input id="find" type="search" placeholder="Flight or tail in the Israel area, e.g. HFA851 or 4X" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <p class="muted small find-note" id="find-note" hidden></p>
+  </form>
+
   <section class="kpis" aria-label="Summary">
     <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view</div><div class="hint">Planes the radar can see within 250 nm of the middle of Israel, right now</div></div>
     <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli aircraft</div><div class="hint">Israeli tail number (4X-), Israeli ICAO address, or Israeli airline flight code, within 250 nm</div></div>
@@ -184,7 +199,7 @@
     <div class="kpi"><div class="n" id="k-ground">–</div><div class="l">On the ground</div><div class="hint">Planes reporting they are on the ground in the area</div></div>
   </section>
 
-  <details class="card glossary" open>
+  <details class="card glossary">
     <summary>What the numbers mean</summary>
     <dl>
       <dt>Aircraft in view</dt><dd>Every plane the radar can see within 250 nautical miles (460 km) of the middle of Israel, right now.</dd>
@@ -261,7 +276,8 @@
 </main>
 
 <footer>
-  <div>Plane positions come from the community ADS-B radar network (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Plane details such as type and owner come from the public ADS-B Exchange aircraft database, Israeli registrations only.
+  <div><a href="https://ziondata.link/">All projects</a> · <a href="https://flights.ziondata.link/" rel="noopener">Sky Radar</a> follows Israeli airlines worldwide.
+  Plane positions come from the community ADS-B radar network (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Plane details such as type and owner come from the public ADS-B Exchange aircraft database, Israeli registrations only.
   Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
   <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one. Airline names come from flight codes (ELY El Al, AIZ Arkia, ISR Israir, ERO Sun d'Or, HFA Air Haifa) and, where known, from the route service adsbdb. On-time times come from the Airports Authority table, matched by flight number, so a match can be wrong when a number is reused. Military flights are not filtered out.</div>
 </footer>
@@ -280,6 +296,7 @@
 
   const S = {
     map: null, markers: new Map(), byHex: new Map(), names: new Map(),
+    lastPlanes: [], lastDoc: null, flewFor: '',
     prevIsraeli: null, prevEmergency: new Set(), events: [], charts: {},
   };
 
@@ -440,10 +457,36 @@
     }
   }
 
+  const planeHay = p => [p.flight, p.reg, p.hex, p.operator, p.type, p.model,
+    p.route && p.route.from, p.route && p.route.to, p.route && p.route.flight_iata]
+    .filter(Boolean).join(' ').toLowerCase();
+  const planeQuery = () => ($('find') ? $('find').value : '').trim().toLowerCase();
+
+  function renderFind(planes) {
+    const note = $('find-note');
+    const q = planeQuery();
+    if (!note) return;
+    if (!q) { note.hidden = true; note.textContent = ''; return; }
+    const hits = planes.filter(p => planeHay(p).includes(q));
+    note.hidden = false;
+    note.textContent = hits.length
+      ? (hits.length === 1
+          ? '1 plane in the Israel area. Press Enter to show it on the map.'
+          : `${hits.length} planes in the Israel area. Press Enter to show the first on the map.`)
+      : 'No plane in the Israel area matches. Flights further away are on Sky Radar.';
+    if (hits.length === 1 && S.flewFor !== q) {
+      S.flewFor = q;
+      focusPlane(hits[0].hex);
+    }
+  }
+
   function renderFleet(d) {
     const planes = d.planes;
-    const mine = planes.filter(p => p.israeli).sort((a, b) => (a.on_ground - b.on_ground) || (b.alt - a.alt));
-    $('fleet-count').textContent = `${mine.length} in view`;
+    let mine = planes.filter(p => p.israeli).sort((a, b) => (a.on_ground - b.on_ground) || (b.alt - a.alt));
+    const q = planeQuery();
+    const total = mine.length;
+    if (q) mine = mine.filter(p => planeHay(p).includes(q));
+    $('fleet-count').textContent = q ? `${mine.length} of ${total} match` : `${total} in view`;
     $('fleet').innerHTML = mine.length ? mine.map(p => `
       <button class="row" data-hex="${esc(p.hex)}" type="button">
         <span class="row-main"><b>${esc(p.reg || p.hex)}</b> <span class="muted">${esc(p.flight || '')}</span><br>
@@ -451,7 +494,7 @@
           <span class="muted small">${esc(p.where)}</span></span>
         <span class="row-side">${esc(altText(p))}<br><span class="muted small">${speedText(p)}</span></span>
         <span class="tag ${slug(p.phase)}">${esc(phaseText(p))}${p.eta_min != null ? ' · about ' + p.eta_min + ' min to land' : ''}</span>
-      </button>`).join('') : `<p class="muted empty-note">${emptyText(d, 'Israeli aircraft in view')}</p>`;
+      </button>`).join('') : `<p class="muted empty-note">${q ? 'No Israeli aircraft in view matches that search.' : emptyText(d, 'Israeli aircraft in view')}</p>`;
   }
 
   function renderInbound(d) {
@@ -595,6 +638,8 @@
   }
 
   function render(d) {
+    S.lastDoc = d;
+    S.lastPlanes = d.planes;
     S.byHex = new Map(d.planes.map(p => [p.hex, p]));
     for (const p of d.planes) S.names.set(p.hex, label(p));
     S.fetchedAt = d.fetched_at;
@@ -603,6 +648,7 @@
     renderFeed(d);
     renderKpis(d);
     renderFleet(d);
+    renderFind(d.planes);
     renderInbound(d);
     renderCharts(d);
     renderLandings(d.landings);
@@ -689,6 +735,23 @@
       setTimeout(poll, 10000);
     }
   }
+
+  $('find-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = planeQuery();
+    const hits = (S.lastPlanes || []).filter(p => q && planeHay(p).includes(q));
+    if (hits.length) { S.flewFor = q; focusPlane(hits[0].hex); }
+  });
+  $('find').addEventListener('input', () => {
+    const url = new URL(location.href);
+    const v = $('find').value.trim();
+    if (v) url.searchParams.set('plane', v); else url.searchParams.delete('plane');
+    history.replaceState(null, '', url);
+    S.flewFor = '';
+    if (S.lastDoc) { renderFleet(S.lastDoc); renderFind(S.lastPlanes); }
+  });
+  const initialPlane = new URLSearchParams(location.search).get('plane');
+  if (initialPlane) $('find').value = initialPlane;
 
   // Delegated clicks on fleet / inbound rows.
   document.addEventListener('click', e => {

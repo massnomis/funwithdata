@@ -38,6 +38,7 @@ st.markdown(
   content:"Loading the map…"; position:absolute; inset:0; display:flex; align-items:center;
   justify-content:center; color:#9c9c9c; font-size:15px; z-index:0; }
 @media (max-width: 640px) {
+  [data-testid="stDeckGlJsonChart"] { height: 70vw !important; min-height: 320px; max-height: 520px; }
   .block-container { padding-top:2.5rem; }
   .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:wrap; gap:.25rem .5rem; }
   .st-key-stats [data-testid="stColumn"] { min-width:calc(50% - .5rem) !important; flex:1 1 calc(50% - .5rem) !important; }
@@ -58,9 +59,11 @@ def load() -> tuple[dict, pd.DataFrame]:
 
 
 @st.cache_data(show_spinner=False)
-def map_features(years, colour_by, include_undated, families, regions) -> dict:
+def map_features(years, colour_by, include_undated, families, regions, query: str) -> dict:
     """The filtered map layer with hover text, cached per filter combination."""
     keep = mapdata.mask(df, years, include_undated, list(families), list(regions))
+    if query:
+        keep = keep & mapdata.matches_name(df, query)
     features = mapdata.subset(collection, keep, colour_by)
     for f in features["features"]:
         f["properties"].update(mapdata.tooltip_lines(f["properties"]))
@@ -95,6 +98,20 @@ st.caption(
     f"Data as of {DATA_DATE} · Sources: Israel Central Bureau of Statistics (localities 2023, "
     "socioeconomic clusters 2019), Wikidata, OpenStreetMap contributors. Details under the map."
 )
+if "place_q" not in st.session_state:
+    st.session_state["place_q"] = st.query_params.get("q", "")
+place_q = st.text_input(
+    "Find a place",
+    key="place_q",
+    placeholder="English, Hebrew or Arabic — Haifa, חיפה, تلفيت",
+    help="Filters the map, the chart and the table. The address can be shared: it keeps ?q=.",
+)
+wanted = place_q.strip()
+if wanted != st.query_params.get("q", ""):
+    if wanted:
+        st.query_params["q"] = wanted
+    else:
+        st.query_params.pop("q", None)
 
 # ------------------------------------------------------------------ filters
 last_year = int(df["founded"].max())
@@ -127,10 +144,12 @@ with st.sidebar:
     regions = st.multiselect("Area", regions_all, default=regions_all)
 
 keep = mapdata.mask(df, years, include_undated, families, regions)
+if wanted:
+    keep = keep & mapdata.matches_name(df, wanted)
 shown = df[keep]
 
 # ------------------------------------------------------------------ map
-features = map_features(years, colour_by, include_undated, tuple(families), tuple(regions))
+features = map_features(years, colour_by, include_undated, tuple(families), tuple(regions), wanted)
 
 layer = pdk.Layer(
     "GeoJsonLayer",
@@ -162,21 +181,35 @@ deck = pdk.Deck(
         },
     },
 )
-st.caption("Hover or tap a place for details. Filters are in the side panel (the arrow at the top left on a phone).")
-st.pydeck_chart(deck, height=620)
-
-if colour_by == "socio":
-    legend(
-        [(f"Cluster {i}", hex_, None) for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)]
-        + [("No data", mapdata.NO_DATA, None)]
-    )
-    st.caption(
-        "CBS socioeconomic cluster, 1 = least well off, 10 = most. Israeli localities only; "
-        "towns and cities take their local authority's cluster."
+if shown.empty:
+    st.info(
+        f"No place matches “{wanted}”. Try a shorter spelling, or the Hebrew or Arabic name."
+        if wanted
+        else "No places match these filters."
     )
 else:
-    counts = mapdata.era_counts(shown)
-    legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
+    st.caption(
+        "Hover or tap a place for details. The colour key is just above the map. "
+        "Filters are in the side panel (the arrow at the top left on a phone)."
+        + (
+            f" Showing {len(shown):,} {'place' if len(shown) == 1 else 'places'} that match “{wanted}”."
+            if wanted
+            else ""
+        )
+    )
+    if colour_by == "socio":
+        legend(
+            [(f"Cluster {i}", hex_, None) for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)]
+            + [("No data", mapdata.NO_DATA, None)]
+        )
+        st.caption(
+            "CBS socioeconomic cluster, 1 = least well off, 10 = most. Israeli localities only; "
+            "towns and cities take their local authority's cluster."
+        )
+    else:
+        counts = mapdata.era_counts(shown)
+        legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
+    st.pydeck_chart(deck, height=620)
 
 # ------------------------------------------------------------------ headline numbers
 dated = shown["founded"].dropna()
@@ -283,3 +316,4 @@ with st.expander("Sources and caveats"):
 - Eras: {", ".join(e.label for e in ERAS)}; grey is {UNDATED.label.lower()}.
 """
     )
+st.caption("More open-data projects: [ziondata.link](https://ziondata.link/).")
