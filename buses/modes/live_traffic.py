@@ -307,7 +307,12 @@ def _live_body(place: Place, lookback: int) -> None:
             + [("Other companies", OTHER_OPERATOR_COLOR, "dot")]
             + you,
         )
-        st.caption("Bigger dots are faster: " + " · ".join(speed_band_labels()) + ".")
+        # Route lines are drawn only in an area view, and only once the street shapes are built.
+        routes_drawn = not place.is_country and street_shapes() is not None
+        st.caption(
+            "Bigger dots are faster: " + " · ".join(speed_band_labels()) + "."
+            + (" Thin lines are the routes along the streets." if routes_drawn else "")
+        )
 
     layers = _map_layers(
         pings, buses, followed if highlight else None, place.is_country, lookback, now_utc
@@ -511,6 +516,49 @@ def _clear_follow() -> None:
     st.session_state[LINE_KEY] = ALL_LINES
 
 
+def _on_lines(df: pd.DataFrame, shapes) -> pd.DataFrame:
+    """The same pings, each moved onto the street its line drives along."""
+    if df.empty or "line_ref" not in df.columns:
+        return df
+    lat, lon, _ = shapes.snap(df["line_ref"].tolist(), df["lat"], df["lon"])
+    return df.assign(lat=lat, lon=lon)
+
+
+def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk.Layer]:
+    """Every line on the road, drawn along its streets in its company's colour.
+
+    The followed line is left out (its route is drawn by _route_layers). When a line is
+    followed, the others are dimmed so that line stands out."""
+    lines = buses.dropna(subset=["line_ref"]).drop_duplicates("line_ref")
+    paths = []
+    for ref, op, key in zip(lines["line_ref"], lines["operator"], lines["line_key"], strict=False):
+        if followed and key == followed:
+            continue
+        path = shapes.path(int(ref))
+        if not path:
+            continue
+        if followed:
+            color = hex_to_rgb(MUTED, 90)
+        else:
+            color = [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 120]
+        paths.append({"path": path, "color": color})
+    if not paths:
+        return []
+    return [
+        pdk.Layer(
+            "PathLayer",
+            id="traces",
+            data=paths,
+            get_path="path",
+            get_color="color",
+            width_min_pixels=1.5,
+            width_max_pixels=3,
+            cap_rounded=True,
+            joint_rounded=True,
+        )
+    ]
+
+
 def _map_layers(
     pings: pd.DataFrame,
     buses: pd.DataFrame,
@@ -519,6 +567,11 @@ def _map_layers(
     lookback: int,
     now_utc: pd.Timestamp,
 ) -> list[pdk.Layer | None]:
+    # Across the country the lines are too many to draw, so buses stay where they report.
+    shapes = None if is_country else street_shapes()
+    if shapes is not None:
+        buses = _on_lines(buses, shapes)
+        pings = _on_lines(pings, shapes)
     if followed:
         is_hl = buses["line_key"] == followed
         colors = [(_HIGHLIGHT_RGB if h else _MUTED_RGB) for h in is_hl]
@@ -534,11 +587,15 @@ def _map_layers(
 
     layers: list[pdk.Layer | None] = []
 
+    if shapes is not None:
+        layers += _trace_layers(buses, shapes, followed)
+
     if not is_country:
         start = now_utc - pd.Timedelta(minutes=lookback)
         trail_pings = pings if not followed else pings[pings["line_key"] == followed]
         trails = build_trails(trail_pings, start)
-        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(SERIES_1, 150)
+        # Neutral trails, so a bus's trail is not mistaken for the green of one company.
+        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 140)
         if trails:
             layers.append(
                 pdk.Layer(
