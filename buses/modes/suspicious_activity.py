@@ -36,7 +36,9 @@ from ui_components import (
     tooltip_html,
 )
 
-OFF_ROUTE_M = 150.0  # GPS noise and map differences are well under this (99% of pings are within 50 m)
+OFF_ROUTE_M = (
+    150.0  # GPS noise and map differences are well under this (99% of pings are within 50 m)
+)
 OFF_ROUTE_CRITICAL_M = 400.0
 OFF_ROUTE_MIN_PINGS = 2  # off the route on at least this many recent pings
 OFF_ROUTE_RECENT_MIN = 10  # "recent" window for the off-route check
@@ -84,9 +86,9 @@ EXPLAINER = (
 def render() -> None:
     page_intro(
         "Unusual delays",
-        "Buses running late, waiting long at a stop or off their usual route, right now.",
+        "Buses running late, waiting long at a stop or off their usual route, right now. "
+        "Choose an area and press Scan.",
     )
-    st.markdown(f"<div class='page-sub'>{EXPLAINER}</div>", unsafe_allow_html=True)
 
     with st.form("suspicious", border=False):
         c_place, c_lookback, c_go = st.columns([2, 2, 0.8], vertical_alignment="bottom")
@@ -107,6 +109,9 @@ def render() -> None:
         )
         if c_go.form_submit_button("Scan", type="primary", width="stretch"):
             st.session_state[SCANNED_KEY] = True
+
+    with st.expander("How a bus gets flagged"):
+        st.markdown(EXPLAINER)
 
     if not st.session_state.get(SCANNED_KEY):
         st.info(
@@ -143,8 +148,16 @@ def render() -> None:
     stat_tiles(
         [
             ("Buses flagged", f"{len(anomalies):,}", None),
-            ("Large", f"{by_severity.get('critical', 0):,}", "Over 15 minutes late, or over 400 m off the route."),
-            ("Moderate", f"{by_severity.get('warning', 0):,}", "5 to 15 minutes late, or 150 to 400 m off the route."),
+            (
+                "Large",
+                f"{by_severity.get('critical', 0):,}",
+                "Over 15 minutes late, or over 400 m off the route.",
+            ),
+            (
+                "Moderate",
+                f"{by_severity.get('warning', 0):,}",
+                "5 to 15 minutes late, or 150 to 400 m off the route.",
+            ),
             ("Minor", f"{by_severity.get('info', 0):,}", "Long waits at a stop."),
         ]
     )
@@ -201,7 +214,12 @@ def _line_info() -> dict[int, dict]:
     return {
         int(ref): {"line": ln, "operator": op, "to": to, "to_he": he}
         for ref, ln, op, to, he in zip(
-            r["line_ref"], r["line_name"], r["operator"], r["to_label"], r["to_label_he"], strict=False
+            r["line_ref"],
+            r["line_name"],
+            r["operator"],
+            r["to_label"],
+            r["to_label_he"],
+            strict=False,
         )
     }
 
@@ -223,7 +241,8 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str) -> N
                 "info": "\n".join(
                     [
                         f"{TYPE_LABEL[a.type_name]} ({SEVERITY_LABEL[a.severity].lower()}): {a.description}",
-                        f"Last report {a.timestamp:%H:%M}" + (f" · vehicle {a.bus_id}" if a.bus_id else "")
+                        f"Last report {a.timestamp:%H:%M}"
+                        + (f" · vehicle {a.bus_id}" if a.bus_id else "")
                         if a.timestamp
                         else (f"Vehicle {a.bus_id}" if a.bus_id else ""),
                     ]
@@ -293,7 +312,9 @@ def _detect_off_route(live: pd.DataFrame, shapes) -> list[AnomalyType]:
         return pd.Series(
             [
                 shapes.distance_km(line, lat, lon) * 1000
-                for line, lat, lon in zip(frame["siri_route__line_ref"], frame["lat"], frame["lon"], strict=True)
+                for line, lat, lon in zip(
+                    frame["siri_route__line_ref"], frame["lat"], frame["lon"], strict=True
+                )
             ],
             index=frame.index,
             dtype="float64",

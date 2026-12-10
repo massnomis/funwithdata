@@ -10,7 +10,7 @@ import pandas as pd
 import produce as P
 import streamlit as st
 import ui
-from config import LIVE_FEED_DAYS, PROJECT_SITE, STAPLES
+from config import LIVE_FEED_DAYS, PROJECT_SITE, SEARCH_SUGGESTIONS, STAPLES
 from osm_client import OSMError
 
 from views import deals as deals_view
@@ -51,10 +51,7 @@ def _teasers() -> None:
                 "other stores' prices.",
             )
             ui.cards(
-                [
-                    deals_view._card(r)
-                    for _, r in deals_view._featured(bargains).head(4).iterrows()
-                ]
+                [deals_view._card(r) for _, r in deals_view._featured(bargains).head(4).iterrows()]
             )
             st.page_link(
                 nav.page("deals"), label="All deals, by aisle", icon=":material/local_offer:"
@@ -92,6 +89,47 @@ def _staple_tiles(pi: D.PriceIndex) -> None:
                 )
 
 
+def _open_search(query: str) -> None:
+    query = query.strip()
+    if query:
+        st.switch_page(nav.page("prices"), query_params={"q": query})
+
+
+def _jump_from_pill() -> None:
+    choice = st.session_state.get("ov_pills")
+    if choice:
+        _open_search(choice)
+
+
+def _find_price() -> None:
+    """The question most visitors arrive with, before the market-wide numbers."""
+    ui.section(
+        "Find a price",
+        "Chain catalogues are published in Hebrew. Type a Hebrew name or a barcode, or start from one of these.",
+    )
+    query = st.text_input(
+        "Find a product",
+        key="ov_query",
+        label_visibility="collapsed",
+        placeholder="קוטג', נוטלה, במבה, or a barcode such as 7290000066318",
+        icon=":material/search:",
+    )
+    if st.button("Compare prices", type="primary", icon=":material/arrow_forward:"):
+        if (query or "").strip():
+            _open_search(query)
+        else:
+            st.caption("Type a product name, or pick one below.")
+    hints = {q: f"{q}  ·  {en}" for q, en in SEARCH_SUGGESTIONS}
+    st.pills(
+        "Common products",
+        list(hints),
+        format_func=hints.get,
+        key="ov_pills",
+        on_change=_jump_from_pill,
+        label_visibility="collapsed",
+    )
+
+
 def render() -> None:
     ui.page_intro(
         "Supermarket Explorer",
@@ -101,6 +139,7 @@ def render() -> None:
             "those files; this app turns them into answers: what things cost, who is cheapest, and where."
         ),
     )
+    _find_price()
     try:
         chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df(live_only=True)
     except OSMError as err:

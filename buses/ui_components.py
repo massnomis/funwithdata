@@ -1138,8 +1138,11 @@ def hbar_chart(
         .mark_bar(cornerRadiusEnd=4, size=14)
         .encode(
             color=(
-                alt.Color(f"{label}:N", scale=alt.Scale(domain=list(colors), range=list(colors.values())),
-                          legend=None)
+                alt.Color(
+                    f"{label}:N",
+                    scale=alt.Scale(domain=list(colors), range=list(colors.values())),
+                    legend=None,
+                )
                 if colors
                 else alt.value(SERIES_1)
             ),
@@ -1238,7 +1241,8 @@ def footer() -> None:
         "Buses report their position about once a minute, so the map runs a minute or two behind the street. "
         "Routes follow the streets as published in the "
         "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport's GTFS feed</a>, "
-        "which also supplies the English stop and city names; trains are drawn station to station."
+        "which also supplies the English stop and city names; trains are drawn station to station. "
+        "More open-data projects: <a href='https://ziondata.link/' target='_blank'>ziondata.link</a>."
         "</div>",
         unsafe_allow_html=True,
     )

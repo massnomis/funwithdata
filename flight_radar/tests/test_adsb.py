@@ -183,3 +183,21 @@ def test_is_israeli_aircraft_matches_sky_over_israel():
     assert adsb.is_israeli_aircraft(callsign="AIZ828")
     assert not adsb.is_israeli_aircraft(hex_id="4a1234", reg="SE-RJA", callsign="SDR28ML")
     assert not adsb.is_israeli_aircraft(hex_id="not-hex")
+
+
+def test_query_mask_matches_flight_airline_and_airport():
+    import pandas as pd
+
+    frame = pd.DataFrame(
+        {
+            "flight": ["ELY007", "HFA704", "BAW123"],
+            "Airline": ["El Al", "Air Haifa", "British Airways"],
+            "Route": ["TLV → JFK", "ETM → HFA", "LHR → TLV"],
+        }
+    )
+    cols = ("flight", "Airline", "Route")
+    assert adsb.query_mask(frame, "", cols).tolist() == [True, True, True]
+    assert adsb.query_mask(frame, "ely", cols).tolist() == [True, False, False]
+    assert adsb.query_mask(frame, "hfa", cols).tolist() == [False, True, False]
+    assert adsb.query_mask(frame, "tlv", cols).tolist() == [True, False, True]
+    assert adsb.query_mask(pd.DataFrame(), "ELY", cols).tolist() == []

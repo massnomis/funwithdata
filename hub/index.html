@@ -60,6 +60,11 @@
     footer a{color:var(--gold);text-decoration:none}
     .warn{max-width:1320px;margin:10px auto 0;padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
     .warn[hidden]{display:none}
+    .preview-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line);background:rgba(0,0,0,.12)}
+    .preview-bar p{margin:0;color:var(--mute);font-size:13px;flex:1;min-width:12rem}
+    button.preview{cursor:pointer;padding:8px 14px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font:inherit;font-size:13px;color:var(--ink)}
+    button.preview:hover{border-color:var(--blue)}
+    button.preview:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
   </style>
 </head>
 <body>
@@ -83,7 +88,7 @@
 <main id="main"></main>
 
 <footer>
-  <div>Status is checked every 30 seconds. Previews are the live sites themselves. Each project credits its own data source on its page.
+  <div>Status is checked every 30 seconds. A live preview loads when you open it, so this page stays quick. Each project credits its own data source on its page.
   <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code (GitHub)</a></div>
 </footer>
 
@@ -108,7 +113,7 @@
     const tip = techTip(site);
     const showFrame = site.embed && !site.planned && st !== 'down';
     const body = showFrame
-      ? `<iframe src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      ? `<iframe data-src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
       : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
         (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
         (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
@@ -136,7 +141,34 @@
     $('main').innerHTML = byGroup.join('');
     $('jump').innerHTML = sites.map(s =>
       `<a href="#site-${esc(s.id)}"><span class="dot"></span>${esc(s.name)}</a>`).join('');
+    armPreviews();
     updateStatus();
+  }
+
+  // The six apps are heavy. Keep the directory itself fast and load a preview only on request.
+  function armPreviews() {
+    for (const frame of document.querySelectorAll('iframe[data-src]')) {
+      const src = frame.getAttribute('data-src');
+      const title = frame.getAttribute('title') || 'this project';
+      const bar = document.createElement('div');
+      bar.className = 'preview-bar';
+      const note = document.createElement('p');
+      note.textContent = 'Live preview stays unloaded until you open it.';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preview';
+      btn.textContent = 'Show live preview';
+      btn.setAttribute('aria-label', 'Show live preview of ' + title);
+      btn.addEventListener('click', () => {
+        const live = document.createElement('iframe');
+        live.src = src;
+        live.title = title;
+        live.referrerPolicy = 'strict-origin-when-cross-origin';
+        bar.replaceWith(live);
+      });
+      bar.append(note, btn);
+      frame.replaceWith(bar);
+    }
   }
 
   // Technical detail lives in the hover text, not on the card.
