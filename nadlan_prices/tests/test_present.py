@@ -85,7 +85,7 @@ def _conn():
     for k in range(40):
         rows.append(
             (
-                "2026-09-%02d" % (1 + k % 17),
+                f"2026-09-{1 + k % 17:02d}",
                 2e6,
                 2e6,
                 "דירה בבית קומות",
@@ -102,7 +102,7 @@ def _conn():
                 "x",
             )
         )
-    for k in range(3):
+    for _ in range(3):
         rows.append(
             (
                 "2026-08-01",
