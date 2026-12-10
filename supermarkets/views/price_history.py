@@ -40,8 +40,12 @@ def render() -> None:
     if st.query_params.get("item") != code:
         st.query_params["item"] = code
     try:
-        hist = O.history(code)
-        promos = O.promotions(code)
+        with st.spinner(
+            "Fetching every chain's price history from over.org.il. The first look at a "
+            "product can take up to a minute; after that it is kept for 6 hours."
+        ):
+            hist = O.history(code)
+            promos = O.promotions(code)
     except O.OverError:
         st.warning("over.org.il did not answer just now. Try again in a minute.")
         return

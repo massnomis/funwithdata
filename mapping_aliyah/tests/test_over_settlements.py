@@ -70,3 +70,35 @@ class FakeSession:
 
 def test_fetch_all_pages_until_a_short_page():
     assert len(O.fetch_all(FakeSession(2500))) == 2500
+
+
+class ByCodeSession:
+    """over.org.il as it is: the list ignores offset and stops at 200; places by code."""
+
+    def __init__(self):
+        self.asked = []
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        code = url.rsplit("/", 1)[-1]
+        self.asked.append(code)
+
+        class R:
+            status_code = 404 if code == "9999" else 200
+            headers = {}
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"code": int(code), "population": 1000 + int(code), "year": 2024}
+
+        return R()
+
+
+def test_places_left_out_of_the_list_are_asked_for_by_code(monkeypatch):
+    monkeypatch.setattr(O.time, "sleep", lambda s: None)
+    have = [{"code": 1, "population": 5}]
+    session = ByCodeSession()
+    rows = O.fetch_missing(have, ["1", "2", "3", "9999"], session)
+    assert session.asked == ["2", "3", "9999"]
+    assert sorted(r["code"] for r in rows) == [1, 2, 3]

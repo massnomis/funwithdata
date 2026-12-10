@@ -63,7 +63,7 @@ def test_timeline_steps_hold_each_price_until_the_next_change():
     assert O.timeline_steps([], "2026-12-10").empty
 
 
-def fake_fetch(path, params):
+def fake_fetch(path, params, slow=False):
     if path.endswith("compare"):
         return {
             "items": [
@@ -132,3 +132,32 @@ def test_page_renders_with_a_product():
     at.text_input(key="ph_city").input("חיפה").run()
     assert not at.exception
     assert any("Cheapest stores" in m.value for m in at.markdown)
+
+
+def test_slow_call_waits_longer_and_gives_up_after_one_timeout(monkeypatch):
+    """The history takes 30 to 50 s on over.org.il: it gets 90 s, and a timeout is not
+    asked again, so a visitor is not kept waiting three times over."""
+    import requests
+
+    calls = []
+
+    def timing_out(url, params=None, timeout=None, headers=None):
+        calls.append(timeout)
+        raise requests.ReadTimeout("slow")
+
+    monkeypatch.setattr(O.requests, "get", timing_out)
+    monkeypatch.setattr(O.time, "sleep", lambda s: None)
+    try:
+        O._get("/api/prices/history", {"item_code": "1"}, slow=True)
+    except O.OverError:
+        pass
+    else:
+        raise AssertionError("expected OverError")
+    assert calls == [(10, 90)]
+
+    calls.clear()
+    try:
+        O._get("/api/prices/products", {"q": "x"})
+    except O.OverError:
+        pass
+    assert calls == [(10, 30)] * 3
