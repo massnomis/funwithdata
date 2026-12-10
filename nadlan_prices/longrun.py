@@ -331,10 +331,40 @@ def load_parcels(code: str) -> dict | None:
     return {"features": collection["features"], "coverage": coverage}
 
 
-def parcels_tab(code: str = "5000") -> None:
+def parcel_towns() -> list[str]:
+    """Settlement codes that have a built parcel map, Tel Aviv first, then by code."""
+    codes = [p.name.split("_")[0] for p in (DATA / "parcels").glob("*_parcels.geojson.gz")]
+    return sorted(set(codes), key=lambda c: (c != "5000", int(c) if c.isdigit() else 0))
+
+
+def _town_names() -> dict[str, str]:
+    path = DATA / "localities.csv"
+    if not path.exists():
+        return {}
+    frame = pd.read_csv(path, dtype={"settlement_code": str}, usecols=["settlement_code", "name"])
+    return dict(zip(frame["settlement_code"], frame["name"], strict=True))
+
+
+def parcels_tab(code: str | None = None) -> None:
+    towns = parcel_towns()
+    if not towns:
+        st.info("Parcel maps have not been built yet.")
+        return
+    if code is None:
+        names = _town_names()
+        code = (
+            towns[0]
+            if len(towns) == 1
+            else st.selectbox(
+                "Town",
+                towns,
+                format_func=lambda c: names.get(c, c),
+                key="hist_parcel_town",
+            )
+        )
     data = load_parcels(code)
     if data is None:
-        st.info("Parcel polygons for this city have not been built yet.")
+        st.info("Parcel polygons for this town have not been built yet.")
         return
     cov = data["coverage"]
     year = cov["latest_full_year"]
@@ -347,7 +377,10 @@ def parcels_tab(code: str = "5000") -> None:
             f"{cov['archive_rows']:,} deal rows ({share:.0%}) are not yet placed on a parcel. "
             "Only the parcels shown here have shapes so far."
         )
-    st.caption("Tel Aviv only. The filters above do not apply here; pick the price measure below.")
+    st.caption(
+        f"{len(towns)} town{'s' if len(towns) != 1 else ''} built so far. "
+        "The filters above do not apply here; pick the price measure below."
+    )
     value_col = st.radio(
         "Price measure",
         [f"median_ppm_{year}_nis", "median_ppm_nis"],
@@ -402,7 +435,8 @@ def parcels_tab(code: str = "5000") -> None:
         f"{len(features):,} parcels with polygons and clean sales. "
         f"Clean sales placed on a parcel: {cov['clean_sales_placed_on_parcel']:,} of {cov['clean_sales']:,} "
         f"({cov['clean_share_placed']:.0%}). Parcels not in the register, or matched to another town, "
-        f"are left out. Source: nadlan parcel geometry via over.org.il."
+        "are left out. Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "
+        "(המרכז למיפוי ישראל), both via over.org.il."
     )
 
 
@@ -473,7 +507,7 @@ def render() -> None:
     query = c5.text_input("Find a locality", "", key="hist_query")
 
     map_t, trends_t, table_t, parcels_t, audit_t = st.tabs(
-        ["Map", "Trends", "Localities", "Parcels (Tel Aviv)", "Audit and downloads"]
+        ["Map", "Trends", "Localities", "Parcels", "Audit and downloads"]
     )
     with map_t:
         st.caption("Uses the Year, Measure, Minimum clean sales and Districts filters.")
@@ -483,7 +517,7 @@ def render() -> None:
     with table_t:
         localities_tab(tables, districts, min_clean, query)
     with parcels_t:
-        parcels_tab("5000")
+        parcels_tab()
     with audit_t:
         st.caption("The filters above do not apply here.")
         audit_tab(tables)

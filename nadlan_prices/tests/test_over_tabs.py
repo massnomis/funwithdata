@@ -1,0 +1,305 @@
+"""The neighbourhood map, property lookup and land tenders tabs, with over.org.il faked."""
+
+import gzip
+import json
+from pathlib import Path
+
+import hoods
+import lookup
+import pandas as pd
+import tenders
+from pipeline import hood_prices as H
+from streamlit.testing.v1 import AppTest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def square(lon, lat, d=0.01):
+    return {
+        "type": "Polygon",
+        "coordinates": [
+            [[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]]
+        ],
+    }
+
+
+# -- neighbourhood price tiles --------------------------------------------------------------
+
+
+def test_tile_numbers_match_the_tile_that_holds_tel_aviv():
+    assert H.tile_xy(34.78, 32.08) == (2443, 1662)
+    tiles = H.tiles_for_bounds([(34.75, 32.03, 34.85, 32.13)])
+    assert (2443, 1662) in tiles
+    assert len(tiles) == len(set(tiles))
+
+
+def test_merge_joins_a_neighbourhood_split_across_tiles():
+    half_a = {
+        "type": "Feature",
+        "id": 7,
+        "geometry": square(34.0, 32.0),
+        "properties": {
+            "id": 7,
+            "name": "הצפון הישן, תל אביב -יפו",
+            "n": 40,
+            "med": 61000,
+            "n0": 35,
+            "chg": 4.2,
+        },
+    }
+    half_b = {**half_a, "geometry": square(34.01, 32.0)}
+    other = {
+        "type": "Feature",
+        "id": 8,
+        "geometry": square(35.0, 31.0),
+        "properties": {"id": 8, "name": "שכונה ד", "n": 1, "med": None, "n0": 0},
+    }
+    out = H.merge([half_a, half_b, other])
+    assert len(out) == 2
+    north = next(f for f in out if f["id"] == "7")
+    assert north["properties"]["hood"] == "הצפון הישן"
+    assert north["properties"]["town"] == "תל אביב -יפו"
+    from shapely.geometry import shape
+
+    assert abs(shape(north["geometry"]).area - 0.0002) < 1e-6
+    d = next(f for f in out if f["id"] == "8")["properties"]
+    assert d["town"] == "" and d["chg"] is None
+
+
+class TileClient:
+    def __init__(self):
+        self.paths = []
+
+    def get_json(self, path, params=None, timeout=60):
+        self.paths.append((path, params))
+        x = int(path.split("/")[-2])
+        return {
+            "features": [
+                {
+                    "type": "Feature",
+                    "id": x,
+                    "geometry": square(34 + x / 1000, 32),
+                    "properties": {
+                        "id": x,
+                        "name": f"h{x}, עיר",
+                        "n": 10,
+                        "med": 1000 * x,
+                        "n0": 9,
+                        "chg": 1.0,
+                    },
+                }
+            ]
+        }
+
+
+def test_build_writes_a_file_the_tab_can_show(tmp_path):
+    client = TileClient()
+    meta = H.build(years=1, client=client, tiles=[(1, 5), (2, 5)], out_dir=tmp_path)
+    assert meta["neighbourhoods"] == 2 and meta["with_median"] == 2
+    assert client.paths[0] == (
+        "/api/deals/price-map/hood/12/1/5.geojson",
+        {"kind": "apt", "years": 1},
+    )
+    path = tmp_path / "hood_prices_1y.geojson.gz"
+    with gzip.open(path, "rt") as f:
+        data = json.load(f)
+    assert hoods.table(data)["town"].tolist() == ["עיר", "עיר"]
+    at = AppTest.from_string(
+        f"import sys; sys.path.insert(0, {str(ROOT)!r})\nfrom pathlib import Path\nimport hoods\nhoods.render(Path({str(path)!r}))",
+        default_timeout=60,
+    ).run()
+    assert not at.exception
+    assert any("2 neighbourhoods, 2 with a median" in c.value for c in at.caption)
+
+
+def test_tooltip_handles_missing_price():
+    text = hoods.tooltip({"hood": "<b>x</b>", "town": "עיר", "n": 2, "med": None, "chg": None})
+    assert "too few sales" in text and "&lt;b&gt;" in text
+
+
+# -- property lookup ------------------------------------------------------------------------
+
+LOOKUP = {
+    "data": [
+        {
+            "parcel_key": "7091-0-7",
+            "identity": {
+                "gush": 7091,
+                "gush_suffix": 0,
+                "helka": 7,
+                "settlement": {"code": 5000, "name": "תל אביב -יפו"},
+                "point": {"lat": 32.08, "lon": 34.77},
+            },
+            "stat_area": {
+                "code": 511,
+                "division": "2022",
+                "population": 4100,
+                "population_year": 2022,
+                "socio": {"eshkol": 9, "index_year": 2019},
+            },
+            "deals": {"deals": 12},
+            "match": {"method": "address"},
+        }
+    ],
+    "caveats": ["הערה"],
+}
+LAYER = {
+    "features": [
+        {
+            "type": "Feature",
+            "geometry": square(34.77, 32.08, 0.0005),
+            "properties": {
+                "GUSH_NUM": "7091",
+                "GUSH_SUFFI": "1",
+                "PARCEL": "7",
+                "LEGAL_AREA": "1.0",
+            },
+        },
+        {
+            "type": "Feature",
+            "geometry": square(34.77, 32.08, 0.0005),
+            "properties": {
+                "GUSH_NUM": "7091",
+                "GUSH_SUFFI": "0",
+                "PARCEL": "7",
+                "LEGAL_AREA": "812.0",
+            },
+        },
+        {
+            "type": "Feature",
+            "geometry": square(34.77, 32.08, 0.0005),
+            "properties": {
+                "GUSH_NUM": "7091",
+                "GUSH_SUFFI": "0",
+                "PARCEL": "8",
+                "LEGAL_AREA": "9.0",
+            },
+        },
+    ]
+}
+SALES = {
+    "data": [
+        {
+            "date": "2020-01-05",
+            "amount": 3000000,
+            "area_sqm": 80,
+            "rooms": 3,
+            "price_per_sqm": 37500,
+            "settlement_code": 5000,
+        },
+        {
+            "date": "2024-03-01",
+            "amount": 4400000,
+            "area_sqm": 80,
+            "rooms": 3,
+            "price_per_sqm": 55000,
+            "settlement_code": 5000,
+        },
+        {
+            "date": "2023-03-01",
+            "amount": 1,
+            "area_sqm": 1,
+            "rooms": 1,
+            "price_per_sqm": 1,
+            "settlement_code": 6600,
+        },
+    ]
+}
+TENDERS = {
+    "lots": [
+        {
+            "year": "2019",
+            "tender_number": "1/2019",
+            "lot_name": "1",
+            "units": 20,
+            "winning_amount": 9e6,
+            "winner": 'חברה בע"מ',
+            "status": "סגור",
+        }
+    ]
+}
+
+
+def fake_fetch(path, params=()):
+    if path == "/api/nadlan/lookup":
+        return LOOKUP
+    if path == lookup.LAYER:
+        return LAYER
+    if path.startswith("/api/deals/parcel/"):
+        return SALES
+    if path.startswith("/api/michrazim/parcel/"):
+        return TENDERS
+    if path.startswith("/api/nadlan/parcel/"):
+        return {
+            "data": [
+                {
+                    "identity": {
+                        "settlement": {"code": 5000, "name": "תל אביב -יפו"},
+                        "point": {"lat": 32.08, "lon": 34.77},
+                        "addresses": [{"street": "דיזנגוף", "number": 50}],
+                    }
+                }
+            ]
+        }
+    raise AssertionError(path)
+
+
+def test_lookup_helpers(monkeypatch):
+    monkeypatch.setattr(lookup, "fetch", fake_fetch)
+    found = lookup.by_address("תל אביב יפו", "דיזנגוף", "50")
+    assert (found["gush"], found["helka"], found["town_code"]) == ("7091", "7", "5000")
+    shape = lookup.parcel_shape(found["point"], "7091", "7")
+    assert shape["properties"]["GUSH_SUFFI"] == "0"
+    frame = lookup.sales("7091", "7", "5000")
+    assert frame["date"].tolist() == ["2024-03-01", "2020-01-05"]
+    lots = lookup.tenders("7091", "7")
+    assert "winner" not in lots.columns and "Winning bid ₪" in lots.columns
+    (only,) = lookup.by_parcel("7091", "7")
+    assert only["addresses"] == ["דיזנגוף 50"]
+
+
+def test_lookup_tab_renders_a_parcel():
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r}); sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
+        "import lookup, test_over_tabs as T\nlookup.fetch = T.fake_fetch\nlookup.render()"
+    )
+    at = AppTest.from_string(script, default_timeout=60).run()
+    at.text_input(key="lk_city").input("תל אביב יפו")
+    at.text_input(key="lk_street").input("דיזנגוף")
+    at.text_input(key="lk_number").input("50").run()
+    assert not at.exception
+    assert any("Parcel 7091/7" in s.value for s in at.subheader)
+    assert len(at.dataframe) == 2
+
+
+# -- land tenders ---------------------------------------------------------------------------
+
+
+def test_compare_frame_puts_land_and_homes_on_one_scale():
+    years = pd.DataFrame(
+        {"year": [1999, 2020, 2021], "median_land_cost_per_unit": [1.0, 300000.0, None]}
+    )
+    homes = pd.DataFrame({"year": [2020, 2021], "median_price_nis": [1500000.0, 1600000.0]})
+    out = tenders.compare_frame(years, homes)
+    assert sorted(out["series"].unique()) == ["Land per home (tender)", "Median home sale"]
+    assert out["year"].min() == 2020
+    assert len(out) == 3
+
+
+def test_tenders_tab_renders(monkeypatch):
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
+        "import lookup, tenders\n"
+        "def fake(path, params=()):\n"
+        "    if path.endswith('series'):\n"
+        "        return {'years': [{'year': '2021', 'lots': 5, 'lots_won': 4, 'units_won': 80, 'median_land_cost_per_unit': 250000}]}\n"
+        "    return {'data': [{'year': '2026', 'settlement_code': '9000', 'lot_name': 'א', 'status': 'פתוח להגשת הצעות', 'winner': None, 'units': 10}]}\n"
+        "lookup.fetch = fake\n"
+        "tenders.render()"
+    )
+    at = AppTest.from_string(script, default_timeout=60).run()
+    assert not at.exception
+    assert not any("Open for bids now" in m.value for m in at.markdown)
+    at.text_input(key="td_town").input("באר שבע").run()
+    assert not at.exception
+    assert any("Open for bids now" in m.value for m in at.markdown)

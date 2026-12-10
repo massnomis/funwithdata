@@ -1,0 +1,271 @@
+"""Look up one property: an address or a gush/helka, and see its parcel shape, its sales
+history, its statistical area and any land tenders that covered it.
+
+Every call goes from this Streamlit server to over.org.il's public GET endpoints, never from
+the visitor's browser, and each answer is cached for a day:
+- /api/nadlan/lookup          address -> parcel, statistical area, deal summary
+- /api/nadlan/parcel/{g}/{h}  parcel -> town, point, street addresses
+- /api/tables/append_shape_ff3176b1/features   the parcel's polygon (Survey of Israel layer)
+- /api/deals/parcel/{g}/{h}   every recorded sale on the parcel
+- /api/michrazim/parcel/{g}/{h}  Israel Land Authority tenders that included the parcel
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pydeck as pdk
+import streamlit as st
+from pipeline.overapi import Client
+
+LAYER = "/api/tables/append_shape_ff3176b1/features"
+# Tender columns worth showing. The bidder and winner names stay out on purpose.
+TENDER_COLUMNS = {
+    "year": "Year",
+    "tender_number": "Tender",
+    "settlement": "Town",
+    "lot_name": "Lot",
+    "purpose": "Use",
+    "units": "Homes",
+    "winning_amount": "Winning bid ₪",
+    "amount_per_unit": "Per home ₪",
+    "bids": "Bids",
+    "status": "Status",
+}
+SALE_COLUMNS = {
+    "date": "Date",
+    "amount": "Price ₪",
+    "area_sqm": "m²",
+    "rooms": "Rooms",
+    "price_per_sqm": "₪ per m²",
+    "nature": "Type",
+    "year_built": "Built",
+    "portion": "Share sold",
+    "sub_parcel": "Sub-parcel",
+}
+
+
+@st.cache_resource
+def _client() -> Client:
+    return Client(interval=0.3, max_attempts=3)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def fetch(path: str, params: tuple = ()) -> dict | None:
+    return _client().get_json(path, dict(params), timeout=30)
+
+
+def by_address(city: str, street: str, number: str) -> dict | None:
+    page = fetch(
+        "/api/nadlan/lookup",
+        (
+            ("city", city.strip()),
+            ("street", street.strip()),
+            ("number", number.strip()),
+            ("fields", "identity,point,stat_area,deals,match"),
+            ("limit", 1),
+        ),
+    )
+    rows = (page or {}).get("data") or []
+    if not rows:
+        return None
+    row = rows[0]
+    ident = row.get("identity") or {}
+    return {
+        "gush": str(ident.get("gush", "")),
+        "helka": str(ident.get("helka", "")),
+        "town": (ident.get("settlement") or {}).get("name"),
+        "town_code": str((ident.get("settlement") or {}).get("code", "")),
+        "point": ident.get("point") or row.get("point"),
+        "stat_area": row.get("stat_area") or {},
+        "deal_summary": row.get("deals") or {},
+        "match": row.get("match") or {},
+        "caveats": (page or {}).get("caveats") or [],
+    }
+
+
+def by_parcel(gush: str, helka: str) -> list[dict]:
+    """A gush/helka pair can exist in more than one town, so this can return several."""
+    page = fetch(f"/api/nadlan/parcel/{int(gush)}/{int(helka)}", (("suffix", 0),))
+    out = []
+    for item in (page or {}).get("data") or []:
+        ident = item.get("identity") or {}
+        out.append(
+            {
+                "gush": str(int(gush)),
+                "helka": str(int(helka)),
+                "town": (ident.get("settlement") or {}).get("name"),
+                "town_code": str((ident.get("settlement") or {}).get("code", "")),
+                "point": ident.get("point"),
+                "addresses": sorted(
+                    {
+                        " ".join(str(a.get(k) or "") for k in ("street", "number")).strip()
+                        for a in ident.get("addresses") or []
+                    }
+                    - {""}
+                ),
+                "stat_area": {},
+                "deal_summary": {},
+                "match": {},
+                "caveats": [],
+            }
+        )
+    return out
+
+
+def pick_parcel_feature(collection: dict | None, gush: str, helka: str) -> dict | None:
+    """The layer feature for this gush/helka, suffix 0 first."""
+    hits = [
+        f
+        for f in (collection or {}).get("features") or []
+        if str(int(float((f.get("properties") or {}).get("GUSH_NUM") or -1))) == str(gush)
+        and str(int(float((f.get("properties") or {}).get("PARCEL") or -1))) == str(helka)
+    ]
+    hits.sort(key=lambda f: str((f.get("properties") or {}).get("GUSH_SUFFI") or "0") != "0")
+    return hits[0] if hits else None
+
+
+def parcel_shape(point: dict | None, gush: str, helka: str) -> dict | None:
+    if not point or point.get("lat") is None:
+        return None
+    lat, lon, d = float(point["lat"]), float(point["lon"]), 0.003
+    page = fetch(
+        LAYER,
+        (
+            ("bbox", f"{lon - d:.6f},{lat - d:.6f},{lon + d:.6f},{lat + d:.6f}"),
+            ("columns", "GUSH_NUM,GUSH_SUFFI,PARCEL,LEGAL_AREA,LOCALITY_I"),
+            ("limit", 2000),
+        ),
+    )
+    return pick_parcel_feature(page, gush, helka)
+
+
+def sales(gush: str, helka: str, town_code: str = "") -> pd.DataFrame:
+    page = fetch(f"/api/deals/parcel/{int(gush)}/{int(helka)}", (("limit", 500),))
+    rows = (page or {}).get("data") or []
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    if town_code and "settlement_code" in frame:
+        same = frame[frame["settlement_code"].astype(str).eq(town_code)]
+        frame = same if not same.empty else frame
+    return frame.sort_values("date", ascending=False).reset_index(drop=True)
+
+
+def tenders(gush: str, helka: str) -> pd.DataFrame:
+    page = fetch(f"/api/michrazim/parcel/{int(gush)}/{int(helka)}")
+    frame = pd.DataFrame((page or {}).get("lots") or [])
+    cols = [c for c in TENDER_COLUMNS if c in frame]
+    return frame[cols].rename(columns=TENDER_COLUMNS) if cols else frame
+
+
+def _show(found: dict) -> None:
+    g, h = found["gush"], found["helka"]
+    st.subheader(f"Parcel {g}/{h}" + (f" · {found['town']}" if found.get("town") else ""))
+    sa = found.get("stat_area") or {}
+    facts = []
+    if sa.get("code"):
+        facts.append(f"Statistical area {sa['code']} (CBS {sa.get('division', '')})")
+    if sa.get("population"):
+        facts.append(f"population {sa['population']:,} ({sa.get('population_year', '')})")
+    socio = sa.get("socio") or {}
+    if socio.get("eshkol"):
+        facts.append(
+            f"socio-economic cluster {socio['eshkol']} of 10 ({socio.get('index_year', '')})"
+        )
+    if found.get("addresses"):
+        facts.append("addresses on the parcel: " + ", ".join(found["addresses"][:8]))
+    if facts:
+        st.caption(" · ".join(facts))
+
+    shape = parcel_shape(found.get("point"), g, h)
+    if shape:
+        props = shape.get("properties") or {}
+        layer = pdk.Layer(
+            "GeoJsonLayer",
+            data={"type": "FeatureCollection", "features": [shape]},
+            get_fill_color=[43, 140, 190, 120],
+            get_line_color=[8, 64, 129, 255],
+            line_width_min_pixels=2,
+        )
+        point = found["point"]
+        st.pydeck_chart(
+            pdk.Deck(
+                layers=[layer],
+                initial_view_state=pdk.ViewState(
+                    latitude=float(point["lat"]), longitude=float(point["lon"]), zoom=16.5
+                ),
+                map_style=None,
+            ),
+            height=360,
+        )
+        if props.get("LEGAL_AREA"):
+            st.caption(
+                f"Registered area {float(props['LEGAL_AREA']):,.0f} m². Shape: Survey of Israel parcel layer."
+            )
+    else:
+        st.caption("No parcel shape found near this point.")
+
+    frame = sales(g, h, found.get("town_code", ""))
+    st.markdown(f"**Sales on this parcel:** {len(frame):,}")
+    if not frame.empty:
+        if "price_per_sqm" in frame and frame["price_per_sqm"].notna().sum() >= 2:
+            chart = frame.dropna(subset=["price_per_sqm"])[["date", "price_per_sqm"]].copy()
+            chart["date"] = pd.to_datetime(chart["date"], errors="coerce")
+            st.scatter_chart(chart.dropna(), x="date", y="price_per_sqm", height=220)
+        cols = [c for c in SALE_COLUMNS if c in frame]
+        st.dataframe(frame[cols].rename(columns=SALE_COLUMNS), hide_index=True, width="stretch")
+
+    lots = tenders(g, h)
+    if not lots.empty:
+        st.markdown(f"**Land Authority tenders that included this parcel:** {len(lots):,}")
+        st.dataframe(lots, hide_index=True, width="stretch")
+    for note in found.get("caveats") or []:
+        st.caption(note)
+
+
+def render() -> None:
+    st.markdown(
+        "Type an address or a gush and helka to see the parcel's shape, every recorded sale on "
+        "it, its statistical area and any Land Authority tender that included it."
+    )
+    mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode")
+    found = None
+    try:
+        if mode == "Address":
+            c1, c2, c3 = st.columns([2, 2, 1])
+            city = c1.text_input("Town (Hebrew)", key="lk_city", placeholder="תל אביב יפו")
+            street = c2.text_input("Street (Hebrew)", key="lk_street", placeholder="דיזנגוף")
+            number = c3.text_input("Number", key="lk_number", placeholder="50")
+            if city and street and number:
+                found = by_address(city, street, number)
+                if found is None:
+                    st.info("No parcel found for that address. Try the town's official spelling.")
+        else:
+            c1, c2 = st.columns(2)
+            gush = c1.text_input("Gush", key="lk_gush")
+            helka = c2.text_input("Helka", key="lk_helka")
+            if gush.strip().isdigit() and helka.strip().isdigit():
+                options = by_parcel(gush.strip(), helka.strip())
+                if not options:
+                    st.info("The register has no parcel with that gush and helka.")
+                elif len(options) == 1:
+                    found = options[0]
+                else:
+                    labels = [o["town"] or o["town_code"] for o in options]
+                    found = options[
+                        st.selectbox(
+                            "This parcel number exists in more than one town",
+                            range(len(options)),
+                            format_func=labels.__getitem__,
+                            key="lk_town",
+                        )
+                    ]
+    except RuntimeError:
+        st.warning("over.org.il did not answer just now. Try again in a minute.")
+        return
+    if found:
+        _show(found)
+    st.caption(
+        "Source: Tax Authority deals, the Survey of Israel parcel layer, CBS statistical areas and "
+        "Israel Land Authority tenders, all via over.org.il's open API."
+    )

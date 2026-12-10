@@ -1,0 +1,134 @@
+"""Neighbourhood prices for all of Israel: one polygon per neighbourhood, coloured by median
+price per m² of apartment sales, from pipeline.hood_prices (over.org.il price-map tiles)."""
+
+from __future__ import annotations
+
+import gzip
+import html
+import json
+from pathlib import Path
+
+import longrun
+import pandas as pd
+import pydeck as pdk
+import streamlit as st
+
+DATA = Path(__file__).resolve().parent / "history_data"
+
+
+def path_for(years: int) -> Path:
+    return DATA / f"hood_prices_{years}y.geojson.gz"
+
+
+@st.cache_data(show_spinner=False)
+def load(path: str) -> dict | None:
+    p = Path(path)
+    if not p.exists():
+        return None
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def table(collection: dict) -> pd.DataFrame:
+    rows = [f["properties"] for f in collection["features"]]
+    frame = pd.DataFrame(rows, columns=["id", "name", "hood", "town", "n", "med", "n0", "chg"])
+    return frame
+
+
+def tooltip(props: dict) -> str:
+    med = props.get("med")
+    chg = props.get("chg")
+    lines = [f"<b>{html.escape(str(props.get('hood') or props.get('name')))}</b>"]
+    if props.get("town"):
+        lines[0] += f" · {html.escape(str(props['town']))}"
+    lines.append(
+        f"Median per m²: {med:,.0f} ₪" if med is not None else "Median per m²: too few sales"
+    )
+    lines.append(f"Sales in the period: {props.get('n') or 0:,}")
+    if chg is not None:
+        lines.append(f"Change on the period before: {chg:+.0f}%")
+    return "<br/>".join(lines)
+
+
+def render(path: Path | None = None) -> None:
+    years = 1
+    data = load(str(path or path_for(years)))
+    if data is None:
+        st.info(
+            "The neighbourhood price map has not been built yet. "
+            "Run `python -m pipeline.hood_prices` in nadlan_prices/."
+        )
+        return
+    meta = data.get("meta", {})
+    frame = table(data)
+    towns = sorted(t for t in frame["town"].dropna().unique() if t)
+    c1, c2 = st.columns([2, 1])
+    picked = c1.multiselect("Towns (empty shows all)", towns, key="hood_towns")
+    measure = c2.radio(
+        "Colour by", ["Median ₪ per m²", "Change on the period before"], key="hood_measure"
+    )
+    key = "med" if measure.startswith("Median") else "chg"
+    features = []
+    for f in data["features"]:
+        props = f["properties"]
+        if picked and props.get("town") not in picked:
+            continue
+        features.append({**f, "properties": {**props, "tooltip": tooltip(props)}})
+    if not features:
+        st.info("No neighbourhoods for that choice.")
+        return
+    values = pd.Series([f["properties"].get(key) for f in features], dtype="float")
+    cuts = longrun.bins_for(values)
+    for f in features:
+        f["properties"]["colour"] = longrun.colour_for(f["properties"].get(key), cuts)
+    centre = frame if not picked else frame[frame["town"].isin(picked)]
+    lons, lats = [], []
+    for f in features[:400]:
+        ring = f["geometry"]["coordinates"][0]
+        ring = ring[0] if f["geometry"]["type"] == "MultiPolygon" else ring
+        lons.append(ring[0][0])
+        lats.append(ring[0][1])
+    layer = pdk.Layer(
+        "GeoJsonLayer",
+        data={"type": "FeatureCollection", "features": features},
+        get_fill_color="properties.colour",
+        get_line_color=[60, 60, 60, 140],
+        line_width_min_pixels=0.4,
+        pickable=True,
+    )
+    st.pydeck_chart(
+        pdk.Deck(
+            layers=[layer],
+            initial_view_state=pdk.ViewState(
+                latitude=sum(lats) / len(lats),
+                longitude=sum(lons) / len(lons),
+                zoom=8 if not picked else 11.5,
+            ),
+            map_style=None,
+            tooltip={"html": "{tooltip}"},
+        ),
+        height=620,
+    )
+    unit = "Median ₪ per m²" if key == "med" else "Change on the period before, %"
+    st.markdown(longrun.legend_html(cuts, unit), unsafe_allow_html=True)
+    priced = int(centre["med"].notna().sum())
+    st.caption(
+        f"{len(centre):,} neighbourhoods, {priced:,} with a median price for apartment sales in "
+        f"the last {meta.get('years', years)} year(s). Grey means too few sales. "
+        "Source: Tax Authority deals as aggregated by over.org.il "
+        "(price-map tiles, neighbourhood level)."
+    )
+    top = centre.dropna(subset=["med"]).sort_values("med", ascending=False)
+    st.dataframe(
+        top[["hood", "town", "med", "n", "chg"]].rename(
+            columns={
+                "hood": "Neighbourhood",
+                "town": "Town",
+                "med": "Median ₪/m²",
+                "n": "Sales",
+                "chg": "Change %",
+            }
+        ),
+        hide_index=True,
+        width="stretch",
+    )
