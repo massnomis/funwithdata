@@ -622,7 +622,7 @@ def _render_line(
                 (
                     "Running now",
                     f"{len(this_way):,}",
-                    f"{noun.capitalize()}s on this direction that reported in the last 10 minutes.",
+                    f"{_plural(noun).capitalize()} on this direction that reported in the last 10 minutes.",
                 ),
                 ("Stops", f"{len(shape.stops):,}" if shape else "–", None),
                 (
@@ -762,6 +762,15 @@ def _vehicle(kind: str) -> str:
     return "bus"
 
 
+def _plural(noun: str) -> str:
+    """bus -> buses, ferry -> ferries, train -> trains."""
+    if noun.endswith(("s", "x", "ch", "sh")):
+        return noun + "es"
+    if noun.endswith("y") and noun[-2:-1] not in "aeiou":
+        return noun[:-1] + "ies"
+    return noun + "s"
+
+
 # ---------------------------------------------------------------------------
 # Where you are relative to the line
 # ---------------------------------------------------------------------------
@@ -861,7 +870,7 @@ def _both_ways(
             others.append({"to": v["to_label"], "path": path})
 
         running = int(live["line_ref"].isin(d["line_refs"]).sum()) if not live.empty else 0
-        lines = [f"**{running:,}** {noun}{'' if running == 1 else 's'} on the road now"]
+        lines = [f"**{running:,}** {noun if running == 1 else _plural(noun)} on the road now"]
         if deps is None:
             lines.append("Today's timetable didn't load.")
         else:
