@@ -475,6 +475,58 @@ def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, 
     return _fetch_live(box, lookback_min)
 
 
+LIVE_LIMIT_MAX = 15000  # Stride's largest page
+WINDOW_SLICE_MIN_COUNTRY = 2  # country-wide: about 4,000 pings a minute, so 2-minute requests
+WINDOW_SLICE_MIN_AREA = 10  # one city: a few hundred pings a minute
+
+
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+def fetch_live_window(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, bool]:
+    """Every GPS ping in the area over the whole of the last `lookback_min` minutes.
+
+    One capped request (as `fetch_live_pings` makes) returns only the newest
+    pings: country-wide its 15,000 rows cover about the last 4 minutes. Checks
+    that compare a bus with itself over time need the full window, so it is
+    fetched in time slices, in parallel, and each slice is paged if it fills
+    the cap. Returns (pings, complete), where complete is False if a slice
+    is still cut off after those pages."""
+    place = PLACES[place_name]
+    box = None if place.is_country else haversine_bbox(place.lat, place.lon, place.radius_km)
+    step = WINDOW_SLICE_MIN_COUNTRY if box is None else WINDOW_SLICE_MIN_AREA
+    end = israel_now()
+    start = end - pd.Timedelta(minutes=lookback_min)
+    edges = list(pd.date_range(start, end, freq=f"{step}min"))
+    if edges[-1] < end:
+        edges.append(end)
+    client = get_client()
+
+    def one(window: tuple[pd.Timestamp, pd.Timestamp]) -> tuple[list[dict], bool]:
+        def fetch_page(offset: int, limit: int) -> list:
+            params = {
+                "recorded_at_time_from": window[0].isoformat(),
+                "recorded_at_time_to": window[1].isoformat(),
+                "order_by": "recorded_at_time desc",
+                "limit": limit,
+            }
+            if offset:
+                params["offset"] = offset
+            if box is not None:
+                params.update(box.as_api_params())
+            data = client.get("siri_vehicle_locations/list", params)
+            return data if isinstance(data, list) else []
+
+        return collect_pages(fetch_page, LIVE_LIMIT_MAX)
+
+    windows = list(zip(edges[:-1], edges[1:], strict=False))
+    with ThreadPoolExecutor(max_workers=min(6, len(windows))) as pool:
+        chunks = list(pool.map(one, windows))
+    complete = not any(truncated for _, truncated in chunks)
+    pings = sanitize_siri([row for rows, _truncated in chunks for row in rows])
+    if not pings.empty and "id" in pings.columns:
+        pings = pings.drop_duplicates("id")  # a ping on a slice edge comes back twice
+    return attach_route_info(pings, get_routes()), complete
+
+
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
 def fetch_live_pings_near(
     lat: float, lon: float, lookback_min: int

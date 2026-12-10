@@ -39,6 +39,7 @@ from data_processor import (
     format_distance,
     iso,
     latest_per_vehicle,
+    line_directions,
     nearby_departures_board,
     refine_line_distances,
     summarize_line_groups,
@@ -160,15 +161,16 @@ def render() -> None:
     ordered = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(
         drop=True
     )
-    # Trains: dozens of trips share each pair of end stations; one entry per direction.
-    variants = (
-        ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
-        if info["kind"] == "Train"
-        else ordered
-    )
-    variant = _pick_variant(variants)
+    if info["kind"] == "Train":
+        # Trains: dozens of trips share each pair of end stations; one entry per pair.
+        variants = ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
+        _render_line(_pick_variant(variants), ordered, info, here)
+        return
 
-    _render_line(variant, ordered if info["kind"] == "Train" else variants, info, here)
+    # Everything else runs both ways: pick a direction, then (rarely) a shorter variant.
+    directions = line_directions(ordered)
+    shown, variant = _pick_direction(directions, chosen)
+    _render_line(variant, ordered, info, here, directions, shown)
 
 
 def _set_line(num: str) -> None:
@@ -297,7 +299,11 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
 
     title = f"{len(groups)} different lines are numbered {query}"
     hint = "Nearest to you first. " if here else "Share your location to sort them by distance. "
-    section(title, hint + "Pick one from the list, or click it on the map.")
+    section(
+        title,
+        hint + "These are separate lines, not the two directions of one line. Pick one from the "
+        "list, or click it on the map, then choose which way you're going.",
+    )
 
     shown = groups
     keys = shown["key"].tolist()
@@ -311,9 +317,11 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
         chosen = st.selectbox(f"Which line {query}?", keys, format_func=labels.get, key=PICK_KEY)
 
         row = groups.loc[groups["key"] == chosen].iloc[0]
+        both = row.get("directions", 1) >= 2
         facts = [
             f"**{esc(row['kind'])}** run by **{esc(row['operator'])}**",
-            f"<span style='color:{INK_2}'>Runs between</span> <bdi>{esc(row['end_a'])}</bdi>",
+            f"<span style='color:{INK_2}'>Runs {'both ways ' if both else ''}between</span>"
+            f" <bdi>{esc(row['end_a'])}</bdi>",
             f"<span style='color:{INK_2}'>and</span> <bdi>{esc(row['end_b'])}</bdi>",
         ]
         extra = []
@@ -516,19 +524,56 @@ def _pick_variant(variants: pd.DataFrame) -> pd.Series:
     return variants.iloc[idx]
 
 
+def _pick_direction(directions: list[dict], key: str) -> tuple[int, pd.Series]:
+    """Which way: one choice per direction, named by where it goes. A direction with
+    shortened or alternative routes gets a second, smaller choice."""
+    shown = 0
+    if len(directions) > 1:
+        shown = st.radio(
+            "Which way?",
+            range(len(directions)),
+            format_func=lambda i: directions[i]["label"],
+            horizontal=True,
+            key=f"way_{key}",
+        )
+    rows = directions[shown]["rows"]
+    if len(rows) == 1:
+        return shown, rows.iloc[0]
+    labels = rows["variant_label"].tolist()
+    idx = st.selectbox(
+        f"Route ({len(rows)} versions this way)",
+        range(len(rows)),
+        format_func=lambda i: labels[i],
+        key=f"variant_{key}_{directions[shown]['direction']}",
+        help="Some trips run a shorter or different route. The main route is the usual one.",
+    )
+    return shown, rows.iloc[idx]
+
+
 # ---------------------------------------------------------------------------
 # The line itself
 # ---------------------------------------------------------------------------
 
 
-def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: dict | None) -> None:
+def _render_line(
+    v: pd.Series,
+    variants: pd.DataFrame,
+    info: pd.Series,
+    here: dict | None,
+    directions: list[dict] | None = None,
+    shown: int = 0,
+) -> None:
+    """One line: the chosen direction in full, and how the line runs each way.
+
+    `directions` (from `line_directions`) is None for trains, whose two ways are
+    listed as separate lines."""
+    is_train = info["kind"] == "Train"
     try:
         shape = fetch_route_shape(int(v["id"]))
         first_stop = shape.stops[0].get("stop_id") if shape and shape.stops else None
         departures = fetch_departures(
             int(v["id"]), first_stop, str(v.get("date") or israel_today())[:10]
         )
-        is_train = info["kind"] == "Train"
         refs = tuple(int(x) for x in variants["line_ref"].dropna().unique())[:40]
         line_pings = fetch_line_pings(refs, 10)
     except StrideAPIError as e:
@@ -561,54 +606,73 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
 
     now = israel_now()
     noun = _vehicle(info["kind"])
-    own = set(refs) if is_train else {int(v["line_ref"])}
+    if is_train or not directions:
+        own = set(refs) if is_train else {int(v["line_ref"])}
+    else:
+        own = directions[shown]["line_refs"]  # every variant going this way, shortened ones too
     this_way = live[live["line_ref"].isin(own)] if not live.empty else live
     other_way = live[~live["line_ref"].isin(own)] if not live.empty else live
     trip_min = shape.stops[-1]["minutes"] if shape and shape.stops else None
     upcoming = departures[departures > now] if not departures.empty else departures
-
-    stat_tiles(
-        [
-            (
-                "Running now",
-                f"{len(this_way):,}",
-                f"{noun.capitalize()}s on this direction that reported in the last 10 minutes.",
-            ),
-            ("Stops", f"{len(shape.stops):,}" if shape else "–", None),
-            (
-                "Trips today",
-                f"{len(departures):,}",
-                "Scheduled departures in today's timetable.",
-            ),
-            (
-                "Trip time",
-                f"{trip_min:,} min" if trip_min else "–",
-                "Scheduled, first stop to last.",
-            ),
-            (
-                "Next departure",
-                f"{upcoming.iloc[0]:%H:%M}" if not upcoming.empty else "None today",
-                "From the first stop, per the timetable.",
-            ),
-        ]
-    )
-
     mine = _your_stop(shape, here)
-    if mine is not None:
-        _your_stop_callout(v, mine, line_pings, here, noun)
+
+    if is_train or not directions:
+        stat_tiles(
+            [
+                (
+                    "Running now",
+                    f"{len(this_way):,}",
+                    f"{noun.capitalize()}s on this direction that reported in the last 10 minutes.",
+                ),
+                ("Stops", f"{len(shape.stops):,}" if shape else "–", None),
+                (
+                    "Trips today",
+                    f"{len(departures):,}",
+                    "Scheduled departures in today's timetable.",
+                ),
+                (
+                    "Trip time",
+                    f"{trip_min:,} min" if trip_min else "–",
+                    "Scheduled, first stop to last.",
+                ),
+                (
+                    "Next departure",
+                    f"{upcoming.iloc[0]:%H:%M}" if not upcoming.empty else "None today",
+                    "From the first stop, per the timetable.",
+                ),
+            ]
+        )
+        if mine is not None:
+            st.info(_your_stop_text(v, mine, line_pings, here, noun), icon=":material/near_me:")
+        other_paths: list[dict] = []
+    else:
+        selected = {
+            "shape": shape,
+            "departures": departures,
+            "mine": mine,
+            "variant": v,
+        }
+        other_paths = _both_ways(directions, shown, selected, live, line_pings, here, noun, now)
 
     # ---- Map ---------------------------------------------------------------
     route_op = str(v.get("operator") or "")
+    to_here = iso(v["to_label"])
     items = [
         (
-            f"Route run by {iso(route_op)}",
+            f"Route to {to_here}" if other_paths else f"Route run by {iso(route_op)}",
             OPERATOR_COLORS.get(route_op, OTHER_OPERATOR_COLOR),
             "line",
         ),
-        (f"{noun.capitalize()} heading to {iso(v['to_label'])}", HIGHLIGHT, "dot"),
     ]
+    items += [(f"Route to {iso(o['to'])}", MUTED, "line") for o in other_paths if o["path"]]
+    items.append((f"{noun.capitalize()} heading to {to_here}", HIGHLIGHT, "dot"))
     if not other_way.empty:
-        items.append((f"{noun.capitalize()} going the other way", MUTED, "dot"))
+        other_to = (
+            f"heading to {iso(other_paths[0]['to'])}"
+            if len(other_paths) == 1
+            else "going the other way"
+        )
+        items.append((f"{noun.capitalize()} {other_to}", MUTED, "dot"))
     if here:
         items.append(("You", INK, "ring"))
     legend("", items)
@@ -624,6 +688,7 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
             now,
             line_pings,
             str(v.get("operator") or ""),
+            [o["path"] for o in other_paths if o["path"]],
         )
     else:
         st.info("No stop list for this variant today.")
@@ -715,19 +780,18 @@ def _your_stop(shape, here: dict | None) -> dict | None:
     return {"index": i, "stop": shape.stops[i], "km": float(dists[i])}
 
 
-def _your_stop_callout(
+def _your_stop_text(
     v: pd.Series, mine: dict, line_pings: pd.DataFrame, here: dict, noun: str
-) -> None:
+) -> str:
+    """Your nearest stop on this variant and when the next one is due there."""
     stop, km = mine["stop"], mine["km"]
     if km > YOUR_STOP_MAX_KM:
         place = stop["name"] + (", " + stop["city"] if stop["city"] else "")
-        st.info(
-            f"You're about {format_distance(km)} from this line. Its nearest stop to you is "
-            f"{iso(place)}.",
-            icon=":material/near_me:",
+        return (
+            f"You're about {format_distance(km)} from this route. Its nearest stop to you is "
+            f"{iso(place)}."
         )
-        return
-    where = f"**Your stop: {iso(stop['name'])}**, {format_distance(km)} from you"
+    where = f"Your stop: **{iso(stop['name'])}**, {format_distance(km)} from you"
     board = pd.DataFrame()
     if stop.get("stop_id") is not None:
         now = israel_now()
@@ -746,16 +810,79 @@ def _your_stop_callout(
             rows, (float(here["lat"]), float(here["lon"])), now, line_pings, names=english_names()
         )
     if board.empty:
-        st.info(
-            f"{where}. Nothing more on this direction stops there in the next 3 hours.",
-            icon=":material/near_me:",
-        )
-        return
+        return f"{where}. Nothing more going this way stops there in the next 3 hours."
     b = board.iloc[0]
     nxt = f"a {noun} is due now" if b["next"] == "now" else f"next {noun} in {b['next']}"
     live = f" (live: {b['live'][0].lower() + b['live'][1:]})" if b["live"] else " (scheduled)"
     later = f", then {b['later']}" if b["later"] else ""
-    st.info(f"{where}: {nxt}{live}{later}.", icon=":material/near_me:")
+    return f"{where}: {nxt}{live}{later}."
+
+
+def _both_ways(
+    directions: list[dict],
+    shown: int,
+    selected: dict,
+    live: pd.DataFrame,
+    line_pings: pd.DataFrame,
+    here: dict | None,
+    noun: str,
+    now: pd.Timestamp,
+) -> list[dict]:
+    """A card per direction: buses running, next departure, trips, and your stop that way.
+
+    Returns the other directions' routes ({to, path}) for the map."""
+    if len(directions) > 1:
+        section(
+            "Both ways",
+            "Where each direction stands right now. The map and lists below follow the way "
+            "you picked.",
+        )
+    shapes = street_shapes()
+    others: list[dict] = []
+    cols = st.columns(len(directions)) if len(directions) <= 3 else [st] * len(directions)
+    for i, d in enumerate(directions):
+        if i == shown:
+            v, shape = selected["variant"], selected["shape"]
+            deps, mine = selected["departures"], selected["mine"]
+        else:
+            v = d["rows"].iloc[0]
+            try:
+                shape = fetch_route_shape(int(v["id"]))
+                first = shape.stops[0].get("stop_id") if shape and shape.stops else None
+                deps = fetch_departures(
+                    int(v["id"]), first, str(v.get("date") or israel_today())[:10]
+                )
+            except StrideAPIError:
+                shape, deps = None, None
+            mine = _your_stop(shape, here)
+            path = (shapes.path(v["line_ref"]) if shapes is not None else None) or (
+                shape.path if shape and shape.is_drawable else None
+            )
+            others.append({"to": v["to_label"], "path": path})
+
+        running = int(live["line_ref"].isin(d["line_refs"]).sum()) if not live.empty else 0
+        lines = [f"**{running:,}** {noun}{'' if running == 1 else 's'} on the road now"]
+        if deps is None:
+            lines.append("Today's timetable didn't load.")
+        else:
+            upcoming = deps[deps > now] if not deps.empty else deps
+            lines.append(
+                f"Next leaves the first stop at **{upcoming.iloc[0]:%H:%M}**"
+                if not upcoming.empty
+                else "No more departures today"
+            )
+            trip = shape.stops[-1]["minutes"] if shape and shape.stops else None
+            lines.append(
+                f"{len(deps):,} trips today" + (f" · {trip:,} min end to end" if trip else "")
+            )
+        if mine is not None:
+            lines.append(_your_stop_text(v, mine, line_pings, here, noun))
+        head = f"**{iso(d['label'])}**" + (
+            " · shown below" if i == shown and len(directions) > 1 else ""
+        )
+        with cols[i].container(border=True):
+            st.markdown(head + "  \n" + "  \n".join(lines))
+    return others
 
 
 # ---------------------------------------------------------------------------
@@ -792,6 +919,7 @@ def _line_map(
     now: pd.Timestamp,
     line_pings: pd.DataFrame,
     operator: str = "",
+    other_paths: list[list[list[float]]] | None = None,
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
@@ -853,6 +981,17 @@ def _line_map(
     )
 
     layers = [
+        # The other way(s), thin and grey under the chosen route.
+        pdk.Layer(
+            "PathLayer",
+            id="other_way",
+            data=[{"path": p} for p in other_paths or []],
+            get_path="path",
+            get_color=hex_to_rgb(MUTED, 170),
+            width_min_pixels=2,
+            cap_rounded=True,
+            joint_rounded=True,
+        ),
         pdk.Layer(
             "PathLayer",
             id="route",

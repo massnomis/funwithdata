@@ -608,6 +608,33 @@ def _whole(site: int = 1) -> pd.DataFrame:
     return whole[keep].reset_index(drop=True)
 
 
+def item_history(
+    key: str, unit: str, site: int = 1, df: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """One fruit or vegetable's wholesale price per market day (date, wholesale): the
+    median over its surveyed varieties, as _whole() takes it, for the stored year or so.
+    Empty for items whose market and shelf prices don't compare (NOT_COMPARABLE)."""
+    if key not in COMPARABLE or (key, unit) in NOT_COMPARABLE or (key, "*") in NOT_COMPARABLE:
+        return pd.DataFrame(columns=["date", "wholesale"])
+    s = series(daily(site) if df is None else df)
+    if s.empty or "name" not in s:
+        return pd.DataFrame(columns=["date", "wholesale"])
+    names = s["name"].drop_duplicates()
+    ok = {
+        n for n in names if item_key(n) == key and basis(n) == unit and not _CHERRY.search(str(n))
+    }
+    s = s[s["name"].isin(ok)]
+    if s.empty:
+        return pd.DataFrame(columns=["date", "wholesale"])
+    return (
+        s.groupby("date")["price"]
+        .median()
+        .rename("wholesale")
+        .reset_index()
+        .sort_values("date", ignore_index=True)
+    )
+
+
 def market_floor(site: int = 1) -> pd.DataFrame:
     """Per item and basis, the wholesale median that markup() uses. The produce deals
     check their shelf prices against it: far under the market's price is a unit mix-up."""
@@ -660,6 +687,7 @@ __all__ = [
     "series",
     "index",
     "monthly_history",
+    "item_history",
     "markup",
     "shelf_prices",
 ]
