@@ -1,5 +1,5 @@
 # An alternative to the live setup (see HANDOFF.md): runs the apps and the front door (Caddy)
-# on one server, with the live hostnames. Katzrin and Tel Aviv are left out: they are blocked.
+# on one server, with the live hostnames. Katzrin and Tel Aviv are left out: not served live.
 #   cp .env.example .env   # then fill in the secrets
 #   docker compose up -d --build
 
@@ -49,6 +49,7 @@ services:
     volumes:
       - world_data:/world
 
+  # Owner details need the registry: docker compose run --rm planes python tools/fetch_aircraft_db.py
   planes:
     build: ./planes
     restart: unless-stopped

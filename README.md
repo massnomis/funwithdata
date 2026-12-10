@@ -14,7 +14,7 @@ requirements, tests and Dockerfile. They share only the lint settings in `ruff.t
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
 | Israel real estate | [`israel_real_estate/`](israel_real_estate/README.md) | Every registered home sale by locality, district and year: median price per m² and per sale, trends, and an audit of the source | not deployed | Tax Authority deal records (over.org.il archive), CBS localities |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | not deployed | data.gov.il open data (needs a dataset ID) |
-| Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | not deployed | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
+| Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded sales across Tel Aviv–Yafo, as a heatmap and table | not deployed | Tax Authority nadlan dataset (odata.org.il), OpenStreetMap geocoding |
 
 The front page in [`hub/`](hub/index.html) is not served yet: **ziondata.link** redirects to the bus site.
 
@@ -38,7 +38,7 @@ flight_radar/           live aircraft radar (Streamlit app)
 planes/                 Sky over Israel (stdlib HTTP server + static page)
 israel_real_estate/     registered home sales by locality and year (Streamlit app + build pipeline)
 katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
-tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
+tel_aviv_real_estate/   Tax Authority deals on a Tel Aviv heatmap (Streamlit app)
 mapping_aliyah/         founding years of every locality, on a map (Streamlit app)
 hub/                    static front page for ziondata.link (not served)
 deploy/Caddyfile        routes each subdomain to its app, with HTTPS
@@ -74,7 +74,7 @@ Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 The live site runs on a Mac behind a Cloudflare tunnel (see [`HANDOFF.md`](HANDOFF.md)).
 This is the alternative: one Linux server with Docker, with Caddy in front getting
 HTTPS certificates automatically. It uses the live hostnames. Katzrin and Tel Aviv are
-left out because they are blocked, and `realestate` is a placeholder name.
+left out because they are not served live, and `realestate` is a placeholder name.
 
 1. **DNS.** At the domain's registrar, add an `A` record for each name below
    pointing at the server's public IP address:

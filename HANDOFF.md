@@ -15,7 +15,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Live aircraft radar | `flight_radar/` | https://flights.ziondata.link | Live, runs from a separate checkout (see 2) |
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
 | Katzrin real estate | `katzrin_real_estate/` | not served | Blocked: needs a data.gov.il dataset ID |
-| Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Blocked: no usable data source (see 6) |
+| Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Works since 8 Dec on the Tax Authority's nadlan dataset (odata.org.il); not deployed |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Israel real estate | `israel_real_estate/` | not served | Merged in PR #2; registered home sales by locality and year. No hostname yet |
 | Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
@@ -53,7 +53,7 @@ maps each hostname to a local port.
 **Not used today:** `docker-compose.yml`, `deploy/Caddyfile` and the Dockerfiles describe an
 alternative single-server deployment. Since 10 Dec they use the live hostnames (`bus.`,
 `supermarkets.`, `flights.`, `planes.`, `mappingaliya.`, plus `nadlan.`), redirect the apex and `www`
-to `bus.` like the Cloudflare rule, and leave out Katzrin, Tel Aviv and the hub. Israel real estate is
+to `bus.` like the Cloudflare rule, and leave out Katzrin, Tel Aviv and the hub, which are not served live. Israel real estate is
 routed on a placeholder, `realestate.ziondata.link`: pick its real hostname before deploying.
 `planes` and `flight_radar` share the OpenSky snapshot through a `world_data` volume. The compose
 file passes `docker compose config`, but the stack has never been run.
@@ -160,14 +160,15 @@ Secrets, never commit or paste these:
   and CBS organisations). The app needs a real resource ID before it does anything.
 
 **Tel Aviv real-estate heatmap** (`tel_aviv_real_estate/`)
-- It calls the **old** `nadlan.gov.il/Nadlan.REST/Main/GetAssestAndDeals` endpoint, which now
-  redirects, so it can't return data as written.
-- The current site loads deals from `POST https://api.nadlan.gov.il/deal-data`. That call needs a
+- Since 8 Dec it reads the Tax Authority's **nadlan dataset on odata.org.il** (CKAN datastore,
+  CC BY, sales 1998 to Sept 2024) and places deals at street centres from a committed geocoding
+  file. See `tel_aviv_real_estate/README.md`. It is not deployed.
+- It used to call the old `nadlan.gov.il/Nadlan.REST/Main/GetAssestAndDeals` endpoint, which now
+  redirects.
+- The current nadlan.gov.il site loads deals from `POST https://api.nadlan.gov.il/deal-data`. That call needs a
   signed token plus a reCAPTCHA Enterprise token per request, and it returns 403 or 405 when
   refused. This is bot protection, so don't build a scraper around it.
-- Workable routes: export from the official real-estate information service
-  (gov.il "מאגר מידע נדל\"ן") and load the file, or ask the Tax Authority for data access.
-  The official data is also incomplete: about half of homes are missing (State Comptroller, 2025).
+- The official data is also incomplete: about half of homes are missing (State Comptroller, 2025).
 
 ## 7. Supermarket Explorer: design and traps (from the earlier supermarket handoff)
 
