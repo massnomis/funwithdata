@@ -277,7 +277,13 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str) -> N
 
 def _detect_anomalies(place_name: str, lookback_min: int, shapes) -> list[AnomalyType] | None:
     """Run every check on the live pings. Returns None if the data could not be analysed."""
-    live, _ = fetch_live_pings(place_name, lookback_min)
+    live, _, truncated = fetch_live_pings(place_name, lookback_min)
+    if truncated:
+        st.warning(
+            "The live feed hit its row cap, so the oldest reports in this window are missing. "
+            "A bus that only reported in that missing stretch will not appear.",
+            icon="⚠️",
+        )
     if live.empty:
         return []
 

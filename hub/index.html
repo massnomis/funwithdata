@@ -39,6 +39,7 @@
     .dot.sign-in{background:var(--gold)}
     .dot.down{background:var(--red)}
     .dot.planned{background:var(--grey)}
+    .dot.stale{background:var(--amber)}
     .dot.unknown{background:var(--grey)}
     button.refresh{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;color:var(--ink)}
     button.refresh:hover{border-color:var(--blue)}
@@ -110,14 +111,27 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', stale:'Data old', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   let sites = [], groups = [], status = null, statusState = 'loading';
 
-  function labelFor(st) {
+  function ageText(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 90) return s + 's old';
+    if (s < 3600) return Math.round(s / 60) + ' min old';
+    if (s < 86400 * 2) return Math.round(s / 3600) + ' h old';
+    return Math.round(s / 86400) + ' d old';
+  }
+
+  function labelFor(site) {
+    const st = stateOf(site);
     if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
-    return LABEL[st] || st;
+    const info = status?.sites?.[site.id];
+    let label = LABEL[st] || st;
+    if (info && info.data_age_s != null) label += ' · ' + ageText(info.data_age_s);
+    else if (info && info.data_note) label += ' · no timestamp';
+    return label;
   }
 
   function stateOf(site) {
@@ -140,7 +154,7 @@
       <div class="site-h"><span class="emo" aria-hidden="true">${esc(site.emoji || '')}</span>
         <h3>${esc(site.name)}</h3>
         ${site.planned ? '' : `<a class="open" href="${esc(site.url)}" target="_blank" rel="noopener">Open ↗</a>`}
-        <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(st))}</span></span>
+        <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
       <div class="host">${esc(hostOf(site.url))}</div>
@@ -194,8 +208,9 @@
   function techTip(site) {
     const st = stateOf(site);
     const info = status?.sites?.[site.id];
-    if (st === 'planned' || !info?.code) return labelFor(st);
-    return `${LABEL[st]}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}`;
+    if (st === 'planned' || !info?.code) return labelFor(site);
+    const data = info.data_note ? ' · ' + info.data_note : '';
+    return `${LABEL[st] || st}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}${data}`;
   }
 
   // Only the indicators change on each refresh.
@@ -207,7 +222,7 @@
         const dot = el.querySelector('.dot');
         dot.className = 'dot ' + st;
         el.querySelector('.status').title = techTip(s);
-        el.querySelector('.state').textContent = labelFor(st);
+        el.querySelector('.state').textContent = labelFor(s);
       }
       const link = $('jump').querySelector(`a[href="#site-${s.id}"] .dot`);
       if (link) link.className = 'dot ' + st;
@@ -216,7 +231,9 @@
     const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
     const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
+    const old = live.filter(s => stateOf(s) === 'stale').length;
     $('chip-up').innerHTML = `<span class="dot up"></span><b>${up}</b> of ${live.length} up` +
+      (old ? ` · <b>${old}</b> data old` : '') +
       (TOKEN && signIn ? ` · <b>${signIn}</b> sign-in` : '');
     $('chip-checked').textContent = status?.checked
       ? 'Status checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time'

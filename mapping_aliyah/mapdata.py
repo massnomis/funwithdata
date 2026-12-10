@@ -160,6 +160,30 @@ def subset(collection: dict, keep: pd.Series, colour_by: str = "era") -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+def year_stats(df: pd.DataFrame) -> dict:
+    """Counts behind the headline and the per-year chart.
+
+    The median is the middle recorded year on the chart, which starts at FIRST_YEAR.
+    Undated places and BCE years are counted separately so they are not dropped from the story.
+    """
+    founded = df["founded"] if "founded" in df.columns else pd.Series(dtype="float")
+    dated = pd.to_numeric(founded, errors="coerce").dropna()
+    on_chart = dated[dated >= FIRST_YEAR]
+    before = dated[dated < FIRST_YEAR]
+    gaza = 0
+    if "region" in df.columns:
+        gaza = int(df["region"].fillna("").eq("Gaza Strip").sum())
+    return {
+        "shown": int(len(df)),
+        "undated": int(len(df) - len(dated)),
+        "bce": int((before < 0).sum()),
+        "before_chart": int(len(before)),
+        "on_chart": int(len(on_chart)),
+        "median_on_chart": int(on_chart.median()) if len(on_chart) else None,
+        "gaza": gaza,
+    }
+
+
 def era_counts(df: pd.DataFrame) -> pd.DataFrame:
     """Localities per era, in era order, with each era's colour."""
     counts = df["era"].value_counts()

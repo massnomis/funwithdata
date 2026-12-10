@@ -238,9 +238,9 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Ownership</h2><span class="muted small">Israeli planes in view, by airline</span></div>
+      <div class="card-h"><h2>Israeli aircraft</h2><span class="muted small">in view: El Al and every other Israeli aircraft</span></div>
       <p class="muted empty-note" id="ops-empty" hidden></p>
-      <div class="donut-wrap" id="donut-wrap"><canvas id="donut" role="img" aria-label="Ownership breakdown"></canvas></div>
+      <div class="donut-wrap" id="donut-wrap"><canvas id="donut" role="img" aria-label="Israeli aircraft in view"></canvas></div>
       <div id="ops" class="bars"></div>
     </div>
 
@@ -564,12 +564,12 @@
     $('ops-empty').hidden = !none;
     $('ops').hidden = none;
     $('ops-empty').innerHTML = emptyText(d, 'Israeli aircraft by airline') + (s.total && d.feed.state !== 'down' ? ` ${N.format(s.foreign)} foreign aircraft are in view.` : '');
-    const donutData = [s.el_al, s.other_israeli, s.foreign];
+    const donutData = [s.el_al, s.other_israeli];
     if (!S.charts.donut) {
       S.charts.donut = new Chart($('donut'), {
         type: 'doughnut',
-        data: {labels: ['El Al', 'Other Israeli', 'Foreign'], datasets: [{
-          data: donutData, backgroundColor: [COL.el_al, COL.israeli, COL.foreign], borderColor: '#0e1b40', borderWidth: 3}]},
+        data: {labels: ['El Al', 'Other Israeli'], datasets: [{
+          data: donutData, backgroundColor: [COL.el_al, COL.israeli], borderColor: '#0e1b40', borderWidth: 3}]},
         options: {cutout: '66%', animation: {duration: 350},
           plugins: {legend: {position: 'bottom', labels: {color: '#c9d4f1', boxWidth: 10, font: {size: 11}}}}}
       });

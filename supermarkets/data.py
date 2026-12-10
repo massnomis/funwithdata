@@ -476,7 +476,22 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
 
     _frames_cache.clear()
     _frames_cache[id(raw)] = (chains, stores)
+    _publish_chain_freshness(chains)
     return chains, stores
+
+
+def _publish_chain_freshness(chains: pd.DataFrame) -> None:
+    """Oldest live chain feed. Eilat prices stay in the medians; the pages say so."""
+    try:
+        import freshness
+
+        live = chains[chains["is_live"]] if "is_live" in chains.columns else chains.iloc[0:0]
+        oldest = live["observed_at"].min() if not live.empty else None
+        at = None if oldest is None or pd.isna(oldest) else oldest.to_pydatetime()
+        note = f"oldest of {len(live)} live chain feeds" if at is not None else "no live chain feed"
+        freshness.publish(at, note, 36 * 3600)
+    except (OSError, ValueError, TypeError):
+        return
 
 
 def _spread(stores: pd.DataFrame) -> tuple[pd.Series, pd.Series]:

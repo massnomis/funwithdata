@@ -29,3 +29,6 @@ hub/sites.private.json
 .idea/
 .vscode/
 /nadlan_prices/data/
+
+**/static/freshness.json
+**/static/freshness.tmp

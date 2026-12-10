@@ -48,7 +48,31 @@ ICAO_TO_IATA = {
     "ACA": "AC",
     "MSR": "MS",
     "ETH": "ET",
+    "HFA": "E2",  # Air Haifa
+    "ERO": "2U",  # Sun d'Or; the table often files these as LY instead, so a match can be absent
+    "BBG": "BZ",  # Bluebird Airways (Greece). A TLV operator, not an Israeli carrier.
 }
+# IAA CHRMINE values. FINAL means the published time is confirmed, not that the aircraft is on approach.
+STATUS_TEXT = {
+    "ON TIME": "On time",
+    "NOT FINAL": "Time not confirmed",
+    "DEPARTED": "Departed",
+    "LANDED": "Landed",
+    "FINAL": "Time confirmed",
+    "CANCELED": "Cancelled",
+    "CANCELLED": "Cancelled",
+    "DELAYED": "Delayed",
+    "LANDING": "Landing",
+}
+
+
+def status_text(raw: str | None) -> str:
+    key = str(raw or "").strip().upper()
+    if not key or key == "NONE":
+        return ""
+    return STATUS_TEXT.get(key, str(raw).strip().title())
+
+
 _IATA = set(ICAO_TO_IATA.values())
 _ICAO_CS = re.compile(r"^([A-Z]{3})(\d{1,4})[A-Z]?$")
 _IATA_CS = re.compile(r"^([A-Z0-9]{2})(\d{1,4})$")
@@ -89,7 +113,7 @@ def parse(records: list[dict]) -> list[dict]:
                 "other_city": str(r.get("CHLOC1T", "")).strip().title(),
                 "other_name": str(r.get("CHLOC1D", "")).strip(),
                 "terminal": str(r.get("CHTERM", "")).strip(),
-                "status": str(r.get("CHRMINE", "")).strip().title(),
+                "status": status_text(r.get("CHRMINE")),
                 "operator": str(r.get("CHOPERD", "")).strip().title(),
             }
         )

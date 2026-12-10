@@ -1,14 +1,15 @@
 """Resale deals from the local database: filters, medians per place, quarterly trends.
 
-Medians, not means: one row can be a whole building. Price per m² uses the published
-normalised figure (area x the share sold), which the source says is not exact for tiny shares.
-The source's own caveats are in the About tab. No Streamlit here.
+Medians, not means: one row can be a whole building. Only full ownership is kept
+(portion missing or within 1% of 1). A fractional share is a different sale and is
+dropped before any median or count. Price per m² uses the published normalised figure.
+No Streamlit here.
 """
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 
 import pandas as pd
 from urban import normalize
@@ -24,13 +25,28 @@ APARTMENT_NATURES = {
 }
 
 
+def full_share(portion: pd.Series) -> pd.Series:
+    """True for a whole unit. Missing portion is kept; anything clearly below or above 1 is not."""
+    value = pd.to_numeric(portion, errors="coerce")
+    return value.isna() | value.between(0.99, 1.01)
+
+
+def since_months(newest: date, months: int) -> date:
+    """The first day of a trailing window of ``months`` calendar months, ending on ``newest``."""
+    return (pd.Timestamp(newest) - pd.DateOffset(months=int(months))).date()
+
+
 def load(conn: sqlite3.Connection, since: date) -> pd.DataFrame:
     df = pd.read_sql_query(
-        "SELECT date, amount, nature, area_sqm, rooms, year_built, price_per_sqm_normalized AS ppm, "
-        "settlement, settlement_code, gush, helka, addresses FROM deals WHERE date >= ?",
+        "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
+        "price_per_sqm_normalized AS ppm, settlement, settlement_code, gush, helka, addresses "
+        "FROM deals WHERE date >= ?",
         conn,
         params=(since.isoformat(),),
     )
+    if df.empty:
+        return df
+    df = df[full_share(df["portion_fraction"])].drop(columns=["portion_fraction"])
     if df.empty:
         return df
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
@@ -118,7 +134,7 @@ def counts_last_year(conn: sqlite3.Connection) -> tuple[dict[tuple[str, str], in
         return {}, None
     if not newest:
         return {}, None
-    d = apartments(load(conn, date.fromisoformat(newest) - timedelta(days=365)))
+    d = apartments(load(conn, since_months(date.fromisoformat(newest), 12)))
     if d.empty:
         return {}, newest
     out: dict[tuple[str, str], int] = {}

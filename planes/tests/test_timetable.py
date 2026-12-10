@@ -41,9 +41,21 @@ def test_split_callsign():
     assert timetable.split_callsign("ELY1234") == ("LY", "1234")
     assert timetable.split_callsign("LY0001") == ("LY", "1")
     assert timetable.split_callsign("ISR512") == ("6H", "512")
+    assert timetable.split_callsign("HFA704") == ("E2", "704")
+    assert timetable.split_callsign("ERO123") == ("2U", "123")
+    assert timetable.split_callsign("BBG456") == ("BZ", "456")
     assert timetable.split_callsign("N12345") is None
     assert timetable.split_callsign("DE") is None
     assert timetable.split_callsign("") is None
+
+
+def test_final_means_the_time_is_confirmed():
+    assert timetable.status_text("FINAL") == "Time confirmed"
+    assert timetable.status_text("NOT FINAL") == "Time not confirmed"
+    assert timetable.status_text("LANDED") == "Landed"
+    parsed = timetable.parse([rec("E2", "704", "D", "2026-12-08T10:05:00", status="FINAL")])
+    assert parsed[0]["status"] == "Time confirmed"
+    assert timetable.match("HFA704", parsed, NOW)["number"] == "704"
 
 
 def test_parse_skips_bad_dates():

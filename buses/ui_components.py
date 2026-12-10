@@ -55,12 +55,15 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import (
+    AREA_PAGE_LIMIT,
+    LIVE_PAGE_LIMIT,
     RouteGeometry,
     attach_route_info,
     build_line_catalog,
     build_route_geometry,
     build_routes_table,
     busiest_stops,
+    collect_pages,
     corridor_segments,
     distance_km,
     filter_catalog,
@@ -70,6 +73,7 @@ from data_processor import (
     sanitize_siri,
     translate,
 )
+from freshness import publish
 
 log = logging.getLogger(__name__)
 
@@ -427,21 +431,45 @@ def _siri_window(lookback_min: int) -> dict:
     }
 
 
-def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
-    params = _siri_window(lookback_min)
-    if box is None:
-        params["limit"] = 15000  # API maximum
-    else:
-        params["limit"] = 5000
-        params.update(box.as_api_params())
-    records = get_client().get("siri_vehicle_locations/list", params)
-    pings = sanitize_siri(records if isinstance(records, list) else [])
-    return attach_route_info(pings, get_routes()), israel_now()
+def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
+    """Pings, when they were fetched, and whether the row cap still cut the window off.
+
+    Stride allows at most 15,000 rows per request. A full page is followed by the next
+    offset. If every page we are willing to take comes back full, the oldest reports
+    in the window are missing and the caller says so.
+    """
+    page_size = LIVE_PAGE_LIMIT if box is None else AREA_PAGE_LIMIT
+    client = get_client()
+
+    def fetch_page(offset: int, limit: int) -> list:
+        params = _siri_window(lookback_min)
+        params["limit"] = limit
+        if offset:
+            params["offset"] = offset
+        if box is not None:
+            params.update(box.as_api_params())
+        data = client.get("siri_vehicle_locations/list", params)
+        return data if isinstance(data, list) else []
+
+    records, truncated = collect_pages(fetch_page, page_size)
+    pings = sanitize_siri(records)
+    newest = pings["recorded_at_time"].max() if not pings.empty else None
+    note = "newest SIRI ping in the fetched window"
+    if newest is None or pd.isna(newest):
+        note = "no SIRI pings in the window"
+        newest = None
+    if truncated:
+        note += "; row cap still cut off the oldest reports"
+    publish(None if newest is None else newest.to_pydatetime(), note, 10 * 60)
+    return attach_route_info(pings, get_routes()), israel_now(), truncated
 
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
-def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp]:
-    """Every GPS ping in the area over the last `lookback_min` minutes."""
+def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
+    """Every GPS ping in the area over the last `lookback_min` minutes.
+
+    The third value is true when the Stride row cap still truncated the window.
+    """
     place = PLACES[place_name]
     box = None if place.is_country else haversine_bbox(place.lat, place.lon, place.radius_km)
     return _fetch_live(box, lookback_min)
@@ -450,7 +478,7 @@ def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
 def fetch_live_pings_near(
     lat: float, lon: float, lookback_min: int
-) -> tuple[pd.DataFrame, pd.Timestamp]:
+) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
     """Every GPS ping around a point. Round lat/lon (≈100 m) so neighbours share the cache."""
     return _fetch_live(haversine_bbox(lat, lon, NEAR_ME_RADIUS_KM), lookback_min)
 
