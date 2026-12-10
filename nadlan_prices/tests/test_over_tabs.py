@@ -303,3 +303,43 @@ def test_tenders_tab_renders(monkeypatch):
     at.text_input(key="td_town").input("באר שבע").run()
     assert not at.exception
     assert any("Open for bids now" in m.value for m in at.markdown)
+
+
+def test_sales_pages_by_200(monkeypatch):
+    """over.org.il refuses a limit above 200 (HTTP 422): sales are read 200 at a time."""
+    asked = []
+
+    def paged(path, params=()):
+        p = dict(params)
+        asked.append((p["limit"], p["offset"]))
+        start, total = p["offset"], 450
+        rows = [
+            {"date": f"2020-01-{(i % 28) + 1:02d}", "amount": 1000 + i}
+            for i in range(start, min(start + p["limit"], total))
+        ]
+        return {"data": rows, "total": total}
+
+    monkeypatch.setattr(lookup, "fetch", paged)
+    frame = lookup.sales("7092", "191")
+    assert asked == [(200, 0), (200, 200), (200, 400)]
+    assert len(frame) == 450
+
+
+def test_lookup_page_survives_an_http_error():
+    """An error answer from over.org.il shows a notice, not a traceback."""
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r}); sys.path.insert(0, {str(ROOT / 'tests')!r})\n"
+        "import requests, lookup, test_over_tabs as T\n"
+        "def fake(path, params=()):\n"
+        "    if path.startswith('/api/deals/parcel/'):\n"
+        "        raise requests.HTTPError('422 Client Error')\n"
+        "    return T.fake_fetch(path, params)\n"
+        "lookup.fetch = fake\n"
+        "lookup.render()"
+    )
+    at = AppTest.from_string(script, default_timeout=60).run()
+    at.text_input(key="lk_city").input("תל אביב יפו")
+    at.text_input(key="lk_street").input("דיזנגוף")
+    at.text_input(key="lk_number").input("50").run()
+    assert not at.exception
+    assert any("did not answer" in w.value for w in at.warning)

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pandas as pd
 import pydeck as pdk
+import requests
 import streamlit as st
 from pipeline.overapi import Client
 
@@ -139,9 +140,22 @@ def parcel_shape(point: dict | None, gush: str, helka: str) -> dict | None:
     return pick_parcel_feature(page, gush, helka)
 
 
+SALES_PAGE = 200  # over.org.il refuses a larger limit (HTTP 422)
+SALES_MAX = 2000  # a whole tower block's sales, at most 10 pages
+
+
 def sales(gush: str, helka: str, town_code: str = "") -> pd.DataFrame:
-    page = fetch(f"/api/deals/parcel/{int(gush)}/{int(helka)}", (("limit", 500),))
-    rows = (page or {}).get("data") or []
+    rows: list[dict] = []
+    while len(rows) < SALES_MAX:
+        page = fetch(
+            f"/api/deals/parcel/{int(gush)}/{int(helka)}",
+            (("limit", SALES_PAGE), ("offset", len(rows))),
+        )
+        batch = (page or {}).get("data") or []
+        rows.extend(batch)
+        total = (page or {}).get("total")
+        if len(batch) < SALES_PAGE or (total is not None and len(rows) >= int(total)):
+            break
     frame = pd.DataFrame(rows)
     if frame.empty:
         return frame
@@ -260,11 +274,14 @@ def render() -> None:
                             key="lk_town",
                         )
                     ]
-    except RuntimeError:
+    except (RuntimeError, requests.RequestException):
         st.warning("over.org.il did not answer just now. Try again in a minute.")
         return
     if found:
-        _show(found)
+        try:
+            _show(found)
+        except (RuntimeError, requests.RequestException):
+            st.warning("over.org.il did not answer just now. Try again in a minute.")
     st.caption(
         "Source: Tax Authority deals, the Survey of Israel parcel layer, CBS statistical areas and "
         "Israel Land Authority tenders, all via over.org.il's open API."
