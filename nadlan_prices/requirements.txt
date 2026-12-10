@@ -4,3 +4,4 @@ pydeck>=0.9
 altair>=5
 requests>=2.31
 pyproj>=3.6
+shapely>=2
