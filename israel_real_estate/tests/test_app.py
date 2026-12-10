@@ -36,3 +36,8 @@ def test_app_renders_without_exception():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     assert not at.exception
     assert len(at.tabs) == 6
+
+
+def test_legend_without_cut_points_does_not_crash():
+    assert "not enough data" in app.legend_html([], "₪ per m²")
+    assert app.legend_html([1.0, 2.0, 3.0, 4.0], "₪").count("background:rgb") == len(app.PALETTE)

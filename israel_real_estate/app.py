@@ -113,6 +113,8 @@ def band_labels(cuts: list[float]) -> list[str]:
 
 def legend_html(cuts: list[float], unit: str) -> str:
     """A colour key for the map: one swatch per quintile band. The palette is static."""
+    if not cuts:
+        return f"<div>{html.escape(unit)}: not enough data for colour bands</div>"
     items = "".join(
         '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
         f'<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
