@@ -14,8 +14,9 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
 | Katzrin real estate | [`katzrin_real_estate/`](katzrin_real_estate/README.md) | Real-estate transactions for Katzrin, as a table and CSV | not deployed | data.gov.il open data (needs a dataset ID) |
 | Tel Aviv real-estate heatmap | [`tel_aviv_real_estate/`](tel_aviv_real_estate/README.md) | Recorded deals in one Tel Aviv neighbourhood, as a heatmap and table | not deployed | nadlan.gov.il deal records (Tax Authority), OpenStreetMap geocoding |
+| Israel real estate (deals archive) | [`israel_real_estate/`](israel_real_estate/README.md) | Every registered sale grouped by locality and year, with the source audit | not deployed | over.org.il archive of the gov.il deal search, CBS localities |
 
-The front page in [`hub/`](hub/index.html) is not served yet: **ziondata.link** redirects to the bus site.
+The front page in [`hub/`](hub/index.html) is what **https://ziondata.link** serves. `www.ziondata.link` redirects to the apex. [`hub/serve.py`](hub/serve.py) also checks each live app and reports it on the page (`/api/status`).
 
 **How the live site actually runs** (launchd agents on a Mac behind a Cloudflare tunnel), what is
 blocked, and what to do next: see [`HANDOFF.md`](HANDOFF.md). The Docker/Caddy deployment below
@@ -30,16 +31,18 @@ is an unused alternative.
 ## Repository layout
 
 ```
-buses/                  Stride Explorer (Streamlit app)
-supermarkets/           Supermarket Explorer (Streamlit app)
-nadlan_prices/          property prices by town and neighbourhood (Streamlit app + crawler)
-flight_radar/           live aircraft radar (Streamlit app)
-katzrin_real_estate/    data.gov.il deals for Katzrin (Streamlit app + CLI)
-tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv heatmap (Streamlit app)
-mapping_aliyah/         founding years of every locality, on a map (Streamlit app)
-hub/                    static front page for ziondata.link
-deploy/Caddyfile        routes each subdomain to its app, with HTTPS
-docker-compose.yml      runs all of the above on one server
+buses/                  Stride Explorer (Streamlit app)          live at bus.ziondata.link
+supermarkets/           Supermarket Explorer (Streamlit app)     live at supermarkets.ziondata.link
+nadlan_prices/          property prices by town (Streamlit)      live at nadlan.ziondata.link
+flight_radar/           Sky Radar (Streamlit app)                live at flights.ziondata.link
+planes/                 Sky over Israel (static page + server)   live at planes.ziondata.link
+mapping_aliyah/         founding years of every locality         live at mappingaliya.ziondata.link
+hub/                    front page and live status               live at ziondata.link
+israel_real_estate/     deals archive by place and year          not deployed
+katzrin_real_estate/    data.gov.il deals for Katzrin            not deployed
+tel_aviv_real_estate/   nadlan.gov.il deals on a Tel Aviv map    not deployed
+deploy/Caddyfile        unused alternative: hostnames match the live ones
+docker-compose.yml      unused alternative to the Mac tunnel
 ruff.toml               shared lint and format settings
 ```
 
@@ -66,22 +69,28 @@ Supermarket Explorer needs an API token: set `OSM_API_TOKEN` or add it to
 
 ## Deploy to ziondata.link
 
-One Linux server with Docker is enough for all the apps. Caddy in front gets
-HTTPS certificates automatically.
+The live sites run on a Mac behind a Cloudflare tunnel. Ports, launchd labels and
+the three checkouts are in [`HANDOFF.md`](HANDOFF.md). DNS is proxied by Cloudflare.
+These names answer today:
 
-1. **DNS.** At the domain's registrar, add an `A` record for each name below
-   pointing at the server's public IP address:
+| Name | What it serves |
+|---|---|
+| `ziondata.link`, `www` | [`hub/`](hub/index.html) (`www` redirects to the apex) |
+| `bus` | Stride Explorer |
+| `supermarkets` | Supermarket Explorer |
+| `flights` | Sky Radar |
+| `planes` | Sky over Israel |
+| `mappingaliya` | Mapping Aliyah |
+| `nadlan` | Israel property prices |
 
-   | Name | Points to |
-   |---|---|
-   | `ziondata.link` | server IP |
-   | `www` | server IP (redirects to the apex) |
-   | `buses` | server IP |
-   | `supermarkets` | server IP |
-   | `flights` | server IP |
-   | `nadlan` | server IP |
-   | `katzrin` | server IP |
-   | `telaviv` | server IP |
+`katzrin` and `telaviv` are not in DNS. `buses` (plural) is not a name that exists.
+
+Docker with Caddy is an alternative that has not been the live setup. Hostnames in
+[`deploy/Caddyfile`](deploy/Caddyfile) match the table above. One Linux server is enough.
+
+1. **DNS.** At the domain's registrar, add an `A` record for each live name
+   pointing at the server's public IP address: the apex, `www`, `bus`,
+   `supermarkets`, `flights`, `planes`, `mappingaliya` and `nadlan`.
 
    Ports 80 and 443 must be open on the server.
 
@@ -90,6 +99,7 @@ HTTPS certificates automatically.
    ```bash
    cp .env.example .env
    # fill in OSM_API_TOKEN (and DATA_GOV_RESOURCE_ID once known)
+   # HUB_OWNER_TOKEN is optional; see HANDOFF.md
    ```
 
 3. **Start.**
