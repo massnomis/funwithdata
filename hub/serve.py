@@ -1,13 +1,19 @@
 """ziondata.link front page on 127.0.0.1:8790.
 
-Serves index.html, sites.json, and /api/status: every site's public URL is checked
+Serves index.html, sites.json, and /api/status: every public site's URL is checked
 (at most every TTL seconds, however many visitors there are) and reported as up,
 redirecting, sign-in, down, or planned. Standard library only.
 
 The page works without this server too (static hosting): it then just shows the
-sites without live status."""
+sites without live status. A static host serves hub/sites.json as-is, so that
+file must stay public. Owner-only sites live in hub/sites.private.json (not
+committed) and are included only when HUB_OWNER_TOKEN matches.
+"""
+
 from __future__ import annotations
 
+import base64
+import hmac
 import json
 import logging
 import os
@@ -24,14 +30,26 @@ from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
-HOST, PORT = "127.0.0.1", int(os.environ.get("HUB_PORT", "8790"))  # or: serve.py --port N
+# 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets HUB_HOST=0.0.0.0.
+HOST, PORT = os.environ.get("HUB_HOST", "127.0.0.1"), int(os.environ.get("HUB_PORT", "8790"))
 TTL = 30.0
 UA = "ziondata-hub/1.0"
 TZ = ZoneInfo("Asia/Jerusalem")
+APEX = "https://ziondata.link"
 log = logging.getLogger("hub")
 
+# 16×16 mark. Browsers request /favicon.ico even when the page has a data-URI icon.
+FAVICON_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAARklEQVR42mNg51djoAQz0NSAZ4ez"
+    "/oMwWQbANBMyhCjN+AwhWjMuQ0jSjM0QkjWjG0I9Ayj2AlUCkSrRSJWERJWkTLfcCADq4ypIuziSIgAA"
+    "AABJRU5ErkJggg=="
+)
+
 _lock = threading.Lock()
-_cache: dict = {"at": 0.0, "data": None}
+_cache: dict = {
+    "public": {"at": 0.0, "data": None},
+    "private": {"at": 0.0, "data": None},
+}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -51,7 +69,9 @@ def probe(site: dict) -> dict:
     try:
         with _OPENER.open(req, timeout=6) as resp:
             code = resp.status
-    except urllib.error.HTTPError as exc:  # redirects and errors arrive here (we do not follow redirects)
+    except (
+        urllib.error.HTTPError
+    ) as exc:  # redirects and errors arrive here (we do not follow redirects)
         code = exc.code
         location = exc.headers.get("Location")
     except Exception as exc:  # DNS, TLS, timeout, connection refused
@@ -59,7 +79,7 @@ def probe(site: dict) -> dict:
     ms = round((time.time() - started) * 1000)
     if 300 <= code < 400:
         # Access sign-in pages redirect to a login host; any other redirect is just a redirect.
-        state = "sign-in" if location and "cloudflareaccess" in location else "redirect"
+        state = "sign-in" if location and "cloudflareaccess" in location.lower() else "redirect"
     elif 200 <= code < 300:
         state = "up"
     else:
@@ -67,45 +87,154 @@ def probe(site: dict) -> dict:
     return {"state": state, "code": code, "ms": ms}
 
 
-def load_config(show_all: bool = False) -> dict:
-    """sites.json; without show_all the private groups and their sites are left out entirely."""
-    cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
-    if show_all:
-        return cfg
-    hidden = {g["id"] for g in cfg["groups"] if g.get("private")}
+def _read_json(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        log.warning("ignoring %s: %s", path.name, exc)
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _merge(base: dict, extra: dict) -> dict:
+    groups = list(base.get("groups") or [])
+    sites = list(base.get("sites") or [])
+    group_ids = {g.get("id") for g in groups}
+    site_ids = {s.get("id") for s in sites}
+    for group in extra.get("groups") or []:
+        if group.get("id") not in group_ids:
+            groups.append(group)
+            group_ids.add(group.get("id"))
+    for site in extra.get("sites") or []:
+        if site.get("id") not in site_ids:
+            sites.append(site)
+            site_ids.add(site.get("id"))
+    return {"groups": groups, "sites": sites}
+
+
+def _public_view(cfg: dict) -> dict:
+    """Drop groups marked private, including any left in the committed sites.json."""
+    hidden = {g["id"] for g in cfg.get("groups") or [] if g.get("private")}
     return {
-        "groups": [g for g in cfg["groups"] if g["id"] not in hidden],
-        "sites": [s for s in cfg["sites"] if s["group"] not in hidden],
+        "groups": [g for g in cfg.get("groups") or [] if g.get("id") not in hidden],
+        "sites": [s for s in cfg.get("sites") or [] if s.get("group") not in hidden],
     }
 
 
-def wants_all(path: str) -> bool:
-    return parse_qs(urlsplit(path).query).get("all", [""])[0] == "1"
+def load_config(show_private: bool = False) -> dict:
+    """Public sites.json, plus sites.private.json only for an authorized owner view."""
+    cfg = _read_json(ROOT / "sites.json") or {"groups": [], "sites": []}
+    if show_private:
+        extra = _read_json(ROOT / "sites.private.json")
+        if extra:
+            cfg = _merge(cfg, extra)
+        return cfg
+    return _public_view(cfg)
 
 
-def status(show_all: bool = False) -> dict:
-    full = _status()
-    if show_all:
-        return full
-    ids = {s["id"] for s in load_config(False)["sites"]}
-    return {"checked": full["checked"], "sites": {k: v for k, v in full["sites"].items() if k in ids}}
+def owner_authorized(path: str, headers) -> bool:
+    """True only when HUB_OWNER_TOKEN is set and the request presents the same value.
+
+    The page sends it as ?token= (the owner view is a bookmark). Authorization: Bearer
+    is accepted for a manual check. ?all=1 is not a credential.
+    """
+    expected = os.environ.get("HUB_OWNER_TOKEN", "").strip()
+    if not expected:
+        return False
+    given = parse_qs(urlsplit(path).query).get("token", [""])[0]
+    auth = headers.get("Authorization") or ""
+    if auth.lower().startswith("bearer "):
+        given = auth[7:].strip()
+    if not given:
+        return False
+    return hmac.compare_digest(given.encode(), expected.encode())
 
 
-def _status() -> dict:
+def status(show_private: bool = False) -> dict:
+    """Cached probe. Public requests never contact the owner-only URLs."""
+    key = "private" if show_private else "public"
     with _lock:
-        if _cache["data"] is None or time.time() - _cache["at"] >= TTL:
-            sites = load_config(True)["sites"]
+        slot = _cache[key]
+        if slot["data"] is None or time.time() - slot["at"] >= TTL:
+            sites = load_config(show_private)["sites"]
             with ThreadPoolExecutor(max_workers=8) as pool:
                 results = list(pool.map(probe, sites))
-            _cache["data"] = {
+            slot["data"] = {
                 "checked": datetime.now(TZ).isoformat(timespec="seconds"),
                 "sites": {s["id"]: r for s, r in zip(sites, results, strict=True)},
             }
-            _cache["at"] = time.time()
-        return _cache["data"]
+            slot["at"] = time.time()
+        return slot["data"]
 
 
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8"}
+def embed_origins() -> list[str]:
+    origins: list[str] = []
+    for site in load_config(False)["sites"]:
+        if not site.get("embed"):
+            continue
+        parts = urlsplit(site["url"])
+        origin = f"{parts.scheme}://{parts.netloc}"
+        if origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+def content_security_policy() -> str:
+    frames = " ".join(embed_origins()) or "'none'"
+    return (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        f"frame-src {frames}; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'none'; "
+        "object-src 'none'"
+    )
+
+
+def security_headers() -> list[tuple[str, str]]:
+    return [
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "strict-origin-when-cross-origin"),
+        ("X-Frame-Options", "DENY"),
+        ("Content-Security-Policy", content_security_policy()),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
+        ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
+        ("Cross-Origin-Opener-Policy", "same-origin"),
+    ]
+
+
+def robots_txt() -> bytes:
+    return (f"User-agent: *\nAllow: /\n\nSitemap: {APEX}/sitemap.xml\n").encode()
+
+
+def sitemap_xml() -> bytes:
+    locs = [APEX + "/"]
+    for site in load_config(False)["sites"]:
+        url = site.get("url")
+        if url and url not in locs:
+            locs.append(url)
+    body = [
+        "<?xml version='1.0' encoding='UTF-8'?>",
+        "<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>",
+    ]
+    body.extend(f"<url><loc>{loc}</loc></url>" for loc in locs)
+    body.append("</urlset>")
+    return "\n".join(body).encode()
+
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml; charset=utf-8",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -116,24 +245,58 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
-        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in security_headers():
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _redirect_apex(self) -> None:
+        # self.path includes the query string. The host is fixed, so this is not an open redirect.
+        target = APEX + (self.path if self.path.startswith("/") else "/")
+        body = b""
+        self.send_response(301)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "public, max-age=3600")
+        for name, value in security_headers():
+            self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
     def do_GET(self) -> None:  # noqa: N802
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if host == "www.ziondata.link":
+            return self._redirect_apex()
         path = self.path.split("?", 1)[0]
-        show_all = wants_all(self.path)
+        show_private = owner_authorized(self.path, self.headers)
         if path in ("/", "/index.html"):
-            return self._send(200, (ROOT / "index.html").read_bytes(), CONTENT_TYPES[".html"])
+            return self._send(
+                200,
+                (ROOT / "index.html").read_bytes(),
+                CONTENT_TYPES[".html"],
+                "public, max-age=300",
+            )
         if path == "/sites.json":
-            return self._send(200, json.dumps(load_config(show_all), ensure_ascii=False).encode("utf-8"),
-                              CONTENT_TYPES[".json"])
+            body = json.dumps(load_config(show_private), ensure_ascii=False).encode("utf-8")
+            return self._send(
+                200,
+                body,
+                CONTENT_TYPES[".json"],
+                "no-store" if show_private else "public, max-age=60",
+            )
         if path == "/api/status":
-            return self._send(200, json.dumps(status(show_all), ensure_ascii=False).encode("utf-8"),
-                              CONTENT_TYPES[".json"])
+            body = json.dumps(status(show_private), ensure_ascii=False).encode("utf-8")
+            return self._send(200, body, CONTENT_TYPES[".json"])
         if path == "/api/health":
             return self._send(200, b'{"ok": true}', CONTENT_TYPES[".json"])
+        if path == "/robots.txt":
+            return self._send(200, robots_txt(), CONTENT_TYPES[".txt"], "public, max-age=3600")
+        if path == "/sitemap.xml":
+            return self._send(200, sitemap_xml(), CONTENT_TYPES[".xml"], "public, max-age=3600")
+        if path in ("/favicon.ico", "/favicon.png"):
+            return self._send(200, FAVICON_PNG, CONTENT_TYPES[".png"], "public, max-age=86400")
         return self._send(404, b"not found", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET  # noqa: N815

@@ -17,7 +17,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Katzrin real estate | `katzrin_real_estate/` | not served | Blocked: needs a data.gov.il dataset ID |
 | Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Blocked: no usable data source (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
-| Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
+| Hub (front page) | `hub/` | https://ziondata.link | Live. `www` is the same server; `serve.py` redirects it to the apex |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
 ## 2. How the live site is served
@@ -33,11 +33,14 @@ maps each hostname to a local port.
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
+| ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
-- `ziondata.link` and `www` are 301-redirected to `bus.ziondata.link` by a **Cloudflare Redirect
-  Rule** (in the dashboard, not in the tunnel config).
-- `nadlan.ziondata.link` (planned port 8760) has DNS but answers 404 until something is deployed.
+- `ziondata.link` and `www` serve the hub (`hub/serve.py`), not a redirect to the bus site.
+  `www` is redirected to the apex by `serve.py` when the request `Host` is `www.ziondata.link`.
+  If a Cloudflare Redirect Rule still sends the apex to `bus.ziondata.link`, remove it: it is not
+  what the site does now.
+- `nadlan.ziondata.link` is the property-prices app (`nadlan_prices/`), live.
 - **Three checkouts on the Mac:**
   - `~/funwithdata` on `main`: buses, supermarkets, planes.
   - `~/funwithdata-aliyah`, a detached worktree at the reviewed commit: mapping aliyah only.
@@ -85,6 +88,11 @@ Secrets, never commit or paste these:
 - `supermarkets/.streamlit/secrets.toml` holds the Open Israeli Supermarkets API token
   (or the `OSM_API_TOKEN` env var).
 - `~/.cloudflared-funwithdata/funwithdata.json` holds the tunnel credentials.
+- `HUB_OWNER_TOKEN` (env on the hub process) and `hub/sites.private.json` (gitignored). The public
+  `sites.json` no longer lists anything outside ziondata.link. To keep an owner-only view, copy
+  `hub/sites.private.example.json` to `hub/sites.private.json` on the Mac, fill in the sites, set
+  `HUB_OWNER_TOKEN`, and open `https://ziondata.link/?token=...`. `?all=1` does nothing now.
+  The old hostnames remain in git history.
 
 ## 4. Repository and git workflow
 
@@ -197,6 +205,17 @@ Traps:
 
 - **DNS and redirects** are in Cloudflare (zone `ziondata.link`). Tunnel routes are in the config
   file above.
+- **Response headers Cloudflare should add** on the Streamlit hostnames (`bus`, `supermarkets`,
+  `flights`, `mappingaliya`, `nadlan`), which this repo cannot set from Python:
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Strict-Transport-Security: max-age=31536000; includeSubDomains`, and
+  `Content-Security-Policy: frame-ancestors https://ziondata.link https://www.ziondata.link`
+  so the hub can still embed them and other sites cannot. The hub and planes send these themselves.
+  Streamlit's `_streamlit_xsrf` cookie is set without `Secure` because the tunnel speaks HTTP to
+  localhost; a Cloudflare transform can add `Secure` to that `Set-Cookie`.
+- Cloudflare currently replaces a missing `robots.txt` with its AI content-signals file. The hub
+  and planes now serve their own. In the dashboard, prefer the origin file if the managed one
+  still wins.
 - A Cloudflare API token saved for cloud sessions returned `401 Invalid API Token`. Until a working
   token (Zone DNS Edit) is set, DNS changes are made in the dashboard by hand.
 - Cloud sessions can reach the Mac only after the owner attaches it (Claude app → Remote Control).
@@ -211,6 +230,7 @@ Traps:
 3. Decide the real-estate route: an exported file from the official service, or a request to the
    Tax Authority. Then deploy on `nadlan.ziondata.link` (port 8760, already reserved in the tunnel).
 4. Find the Katzrin dataset ID, or fold Katzrin into the real-estate app above.
-5. Either serve `hub/` on the apex instead of the redirect, or delete `hub/`.
-6. Bring `docker-compose.yml`, `deploy/Caddyfile` and the root README's hostnames in line with the
-   live setup, or remove them if the Mac stays the server.
+5. ~~Serve the hub, or delete it~~ **Done:** the apex serves `hub/`. `www` redirects to the apex
+   from `serve.py` (deploy this commit, then restart the hub process).
+6. ~~Bring Docker and the README in line with the live hostnames~~ **Done in the repo.** The Mac
+   tunnel is still what is live. Docker was not started from here.

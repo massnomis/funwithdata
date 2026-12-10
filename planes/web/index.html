@@ -5,8 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sky over Israel · live aircraft</title>
 <meta name="description" content="Live aircraft over Israel: the Israeli fleet, ownership, inbound flights to Ben Gurion.">
+<link rel="canonical" href="https://planes.ziondata.link/">
+<meta name="robots" content="index,follow">
+<meta property="og:title" content="Sky over Israel · live aircraft">
+<meta property="og:description" content="Live aircraft over Israel: the Israeli fleet, ownership, inbound flights to Ben Gurion.">
+<meta property="og:url" content="https://planes.ziondata.link/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_IL">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070f26">
+<link rel="icon" href="/favicon.ico" sizes="16x16" type="image/png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <style>
   :root{
     --bg:#070f26; --card:#0e1b40; --card2:#132352; --line:rgba(255,255,255,.08);
@@ -215,13 +225,13 @@
     <div class="card">
       <div class="card-h"><h2>Ownership</h2><span class="muted small">Israeli planes in view, by airline</span></div>
       <p class="muted empty-note" id="ops-empty" hidden></p>
-      <div class="donut-wrap" id="donut-wrap"><canvas id="donut" aria-label="Ownership breakdown"></canvas></div>
+      <div class="donut-wrap" id="donut-wrap"><canvas id="donut" role="img" aria-label="Ownership breakdown"></canvas></div>
       <div id="ops" class="bars"></div>
     </div>
 
     <div class="card">
       <div class="card-h"><h2>Altitude</h2><span class="muted small">how high all planes in view are (feet)</span></div>
-      <canvas id="bands" height="220" aria-label="Altitude bands"></canvas>
+      <canvas id="bands" height="220" role="img" aria-label="Altitude bands"></canvas>
     </div>
 
     <div class="card">
@@ -256,8 +266,8 @@
   <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one. Airline names come from flight codes (ELY El Al, AIZ Arkia, ISR Israir, ERO Sun d'Or, HFA Air Haifa) and, where known, from the route service adsbdb. On-time times come from the Airports Authority table, matched by flight number, so a match can be wrong when a number is reused. Military flights are not filtered out.</div>
 </footer>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
 <script>
 (() => {
   const TZ = 'Asia/Jerusalem';
@@ -570,7 +580,6 @@
       body.innerHTML = '<tr><td class="empty" colspan="5">No Israeli flight in the air matches the timetable right now</td></tr>';
       return;
     }
-    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     body.innerHTML = rows.map(r => {
       const d = r.delay_min;
       const delay = d == null ? '' : (d > 0 ? `+${d} min` : d < 0 ? `${d} min` : 'on time');

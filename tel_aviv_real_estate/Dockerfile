@@ -11,4 +11,5 @@ RUN pip install -r requirements.txt
 COPY . .
 
 EXPOSE 8501
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+# enableCORS defaults to on when the process binds 0.0.0.0, which would answer any site.
+CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--server.enableCORS=false", "--server.enableXsrfProtection=true"]
