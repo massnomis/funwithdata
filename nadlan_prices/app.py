@@ -17,7 +17,6 @@ from __future__ import annotations
 import html
 import sqlite3
 from datetime import date as _date
-from datetime import timedelta as _td
 
 import cbs
 import colors
@@ -111,7 +110,10 @@ def resale_deals(since: str, stamp: str) -> pd.DataFrame:
 def deal_span(stamp: str) -> tuple[str | None, str | None, int]:
     conn = sqlite3.connect(default_path())
     try:
-        row = conn.execute("SELECT MIN(date), MAX(date), COUNT(*) FROM deals").fetchone()
+        row = conn.execute(
+            "SELECT MIN(date), MAX(date), COUNT(*) FROM deals "
+            "WHERE portion_fraction IS NULL OR (portion_fraction >= 0.99 AND portion_fraction <= 1.01)"
+        ).fetchone()
         return row[0], row[1], row[2]
     except sqlite3.OperationalError:  # the table appears once the deals download has started
         return None, None, 0
@@ -241,6 +243,25 @@ if not cover["settlements"]:
     st.stop()
 stamp = str(cover["last_fetched"])
 first_deal, newest_deal, n_deals = deal_span(stamp)
+try:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    import freshness
+
+    crawled = cover.get("last_fetched")
+    at = None
+    if crawled is not None and str(crawled):
+        at = datetime.fromisoformat(str(crawled))
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=ZoneInfo("Asia/Jerusalem"))
+    freshness.publish(
+        at,
+        f"price crawl {crawled or 'none'}; newest full-share resale deal {newest_deal or 'none'}",
+        30 * 24 * 3600,
+    )
+except (OSError, ValueError):
+    pass
 RELEASE = pr.day(cover["data_version"])
 NEWEST = pr.day(newest_deal) if newest_deal else RELEASE
 COUNTS, _ = deal_counts(stamp)
@@ -805,6 +826,7 @@ with tab_place:
                 color=[ACCENT, "#7a7a7a"][: len(cols)] if has_place else ["#7a7a7a"],
                 height=300,
             )
+            st.caption("Nominal ₪, not adjusted for inflation. Each point is a trailing average.")
             if not has_place:
                 st.caption("This place has no figures here; only the Israel average is shown.")
         siblings = db.rooms_table(level, pid, market)
@@ -882,7 +904,8 @@ with tab_compare:
             if no_history:
                 st.caption("No price history for: " + ", ".join(no_history) + ".")
             st.caption(
-                "Compare the same apartment size in each place. Renewal figures come from a separate registry."
+                "Compare the same apartment size in each place. Amounts are nominal ₪, not adjusted for "
+                "inflation. Renewal figures come from a separate registry."
             )
 
 # -- Extra room ------------------------------------------------------------------------------------
@@ -1171,8 +1194,9 @@ with tab_lot:
 
 with tab_deals:
     st.markdown(
-        "**Resale deals, from the Tax Authority** (via over.org.il). Each row is a sale as declared to the "
-        "Tax Authority. The figures are medians, and a row can be a whole building."
+        "**Resale deals, from the Tax Authority** (via over.org.il). Each row is a full-share sale "
+        "as declared to the Tax Authority (a partial share is left out). The figures are medians of "
+        "nominal ₪, not adjusted for inflation, and a row can be a whole building."
     )
     if not n_deals:
         st.info("The resale deals are still being loaded. Please check back later.")
@@ -1187,7 +1211,7 @@ with tab_deals:
         )
         rooms_pick = c2.selectbox("Rooms", ["All", "2", "3", "4", "5+"])
         min_deals = c3.number_input("Fewest deals to show a place", 1, 100, 5)
-        since = (_date.fromisoformat(newest_deal) - _td(days=period * 30)).isoformat()
+        since = dealmod.since_months(_date.fromisoformat(newest_deal), int(period)).isoformat()
         d_all = resale_deals(since, str(n_deals))
         d = d_all
         if rooms_pick != "All":
@@ -1348,10 +1372,13 @@ with tab_deals:
                     else:
                         st.line_chart(
                             qd.set_index("quarter")[["median_ppm"]].rename(
-                                columns={"median_ppm": "Median price per m²"}
+                                columns={"median_ppm": "Median price per m² (nominal ₪)"}
                             ),
                             color=[ACCENT],
                             height=300,
+                        )
+                        st.caption(
+                            "Nominal ₪ per m², full-share apartment sales only, not adjusted for inflation."
                         )
                         st.bar_chart(
                             qd.set_index("quarter")[["deals"]].rename(columns={"deals": "Deals"}),

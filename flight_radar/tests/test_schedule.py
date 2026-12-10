@@ -46,8 +46,21 @@ def test_split_callsign():
     assert schedule.split_callsign("ELY1234") == ("LY", "1234")
     assert schedule.split_callsign("ISR512") == ("6H", "512")
     assert schedule.split_callsign("LY0001") == ("LY", "1")
+    assert schedule.split_callsign("HFA704") == ("E2", "704")
+    assert schedule.split_callsign("ERO123") == ("2U", "123")
+    assert schedule.split_callsign("BBG456") == ("BZ", "456")
     assert schedule.split_callsign("N12345") is None
     assert schedule.split_callsign("") is None
+
+
+def test_final_means_the_time_is_confirmed():
+    assert schedule.status_text("FINAL") == "Time confirmed"
+    assert schedule.status_text("NOT FINAL") == "Time not confirmed"
+    parsed = schedule.parse(
+        [rec("E2", "704", "D", "2026-12-08T10:05:00", "2026-12-08T10:05:00", "FINAL")]
+    )
+    assert parsed.loc[0, "status"] == "Time confirmed"
+    assert schedule.match("HFA704", parsed, NOW)["number"] == "704"
 
 
 def test_parse_shape_and_numbers():

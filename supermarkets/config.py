@@ -242,6 +242,13 @@ _CITY_PUNCT = re.compile(r"[\"'`׳״]")
 _CITY_SPACE = re.compile(r"[\s\-–־]+")
 
 
+def is_vat_free_city(name: str | None) -> bool:
+    """Eilat shelf prices are VAT-free, about 15% under the same price elsewhere in Israel."""
+    if name is None or isinstance(name, float):
+        return False
+    return norm_city(str(name)) == "אילת"
+
+
 def norm_city(name: str | None) -> str:
     text = (name or "").strip().replace("קריית", "קרית")
     text = _CITY_PUNCT.sub("", text)

@@ -170,5 +170,8 @@ def render() -> None:
 * Shelf prices only: club cards, coupons and multi-buy deals are left out (see **Deals** on any product).
 * Store prices more than 3× or under 0.35× an item's national median are treated as unit mix-ups and dropped.
 * Prices refresh every few hours from the chains' own files.
+* **Eilat is VAT-free.** A shelf price there is about 15% lower than the same price elsewhere, and those
+  prices are included in the national typical and in this index.
+* This index is a **geometric** mean. Meat & cheese uses a different figure: the average of percent gaps.
 """
         )

@@ -206,7 +206,8 @@ def render() -> None:
     ui.section(
         "What everyday items cost",
         "The typical shelf price (the median across every store that sells it) of 16 staples, and the "
-        "banner where each is cheapest.",
+        "banner where each is cheapest. Eilat prices are VAT-free, about 15% lower, and are included "
+        "in these medians.",
     )
     staples = D.staples_prices(block=False)
     if staples is None:

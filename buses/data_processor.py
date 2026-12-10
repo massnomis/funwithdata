@@ -421,6 +421,11 @@ def summarize_line_groups(
                 "d_lon": d_lon,
                 "length_km": length,
                 "variants": len(g),
+                "directions": int(g["route_direction"].astype(str).nunique()),
+                # One variant per direction: the distance from you is to the nearer of them.
+                "direction_refs": [
+                    r for r in g.drop_duplicates("route_direction")["line_ref"] if pd.notna(r)
+                ],
             }
         )
     out = pd.DataFrame(rows)
@@ -436,8 +441,15 @@ def summarize_line_groups(
         out["away_km"] = np.where(o_ok, away, np.nan)
         if shapes is not None:
             exact = [
-                shapes.distance_km(r, lat, lon) if p is not None else np.nan
-                for r, p in zip(out["line_ref"], out["path"], strict=False)
+                min(
+                    (shapes.distance_km(x, lat, lon) for x in refs or [r]),
+                    key=lambda v: v if np.isfinite(v) else np.inf,
+                )
+                if p is not None
+                else np.nan
+                for r, refs, p in zip(
+                    out["line_ref"], out["direction_refs"], out["path"], strict=False
+                )
             ]
             has = np.isfinite(exact)
             out.loc[has, "away_km"] = np.asarray(exact)[has]
@@ -447,6 +459,59 @@ def summarize_line_groups(
         out["away_km"] = np.nan
         out = out.sort_values(["kind", "area", "operator"])
     return out.reset_index(drop=True)
+
+
+MAIN_ALTERNATIVES = ("#", "0")  # how the timetable marks a direction's main route
+
+
+def line_directions(variants: pd.DataFrame) -> list[dict]:
+    """A line's route variants grouped by direction, for a two-way line page.
+
+    Each item: `direction` (the GTFS route_direction), `label` ("To Or Yehuda"),
+    `rows` (that direction's variants, the main route first, each with a
+    `variant_label`) and `line_refs` (every variant's line_ref, so a live bus on
+    a shortened variant still counts as going this way)."""
+    if variants.empty:
+        return []
+    df = variants.copy()
+    df["_alt"] = df["route_alternative"].fillna("").astype(str)
+    df["_side"] = ~df["_alt"].isin(MAIN_ALTERNATIVES)
+    out = []
+    for direction, g in df.groupby(df["route_direction"].fillna("").astype(str), sort=True):
+        g = g.sort_values(["_side", "_alt", "id"]).reset_index(drop=True)
+        g["variant_label"] = _variant_labels(g)
+        out.append(
+            {
+                "direction": direction,
+                "rows": g.drop(columns=["_alt", "_side"]),
+                "line_refs": {int(x) for x in g["line_ref"].dropna()},
+            }
+        )
+    labels = [f"To {d['rows']['to_label'].iloc[0]}" for d in out]
+    labels = [
+        f"{label}, from {d['rows']['from_label'].iloc[0]}" if labels.count(label) > 1 else label
+        for label, d in zip(labels, out, strict=True)
+    ]
+    for i, d in enumerate(out):  # a loop run both ways from the same stop: number the ways
+        same = labels.count(labels[i])
+        d["label"] = (
+            labels[i] if same == 1 else f"{labels[i]} (way {labels[: i + 1].count(labels[i])})"
+        )
+    return out
+
+
+def _variant_labels(g: pd.DataFrame) -> list[str]:
+    """'Main route' for the first variant, the stretch it runs for the others."""
+    labels: list[str] = []
+    for i, row in enumerate(g.itertuples()):
+        if i == 0:
+            label = "Main route"
+        else:
+            label = f"{row.origin_stop} to {row.dest_stop}"
+        if label in labels:
+            label += f" ({labels.count(label) + 1})"
+        labels.append(label)
+    return labels
 
 
 def build_line_catalog(
@@ -577,6 +642,31 @@ def refine_line_distances(
 # ---------------------------------------------------------------------------
 
 SIRI_NUMERIC_COLS = ("lat", "lon", "bearing", "velocity")
+# The feed contains pings stamped 2033–2038. Anything from this year on is that junk,
+# even if a caller passes a clock that is itself wrong.
+JUNK_FROM_YEAR = 2030
+LIVE_PAGE_LIMIT = 15000  # Stride rejects a larger limit with HTTP 500
+AREA_PAGE_LIMIT = 5000
+MAX_LIVE_PAGES = 4
+
+
+def collect_pages(fetch_page, page_size: int, max_pages: int = MAX_LIVE_PAGES):
+    """Pull pages until one is short. The last full page of ``max_pages`` means the window was cut off.
+
+    ``fetch_page(offset, limit)`` returns a list. An empty list ends the walk.
+    """
+    rows: list = []
+    truncated = False
+    for page in range(max_pages):
+        chunk = list(fetch_page(page * page_size, page_size) or [])
+        if not chunk:
+            break
+        rows.extend(chunk)
+        if len(chunk) < page_size:
+            break
+    else:
+        truncated = True
+    return rows, truncated
 
 
 def sanitize_siri(
@@ -585,7 +675,7 @@ def sanitize_siri(
     """Normalise raw SIRI records.
 
     * numeric coercion, drops rows without coordinates or outside Israel
-    * drops rows timestamped in the future (the feed carries some 2037/2038 junk)
+    * drops rows timestamped in the future, and any ping dated 2030 or later (known junk years)
     * adds a stable `vehicle` id and de-duplicates (vehicle, timestamp)
     """
     df = records.copy() if isinstance(records, pd.DataFrame) else pd.DataFrame(list(records))
@@ -601,7 +691,9 @@ def sanitize_siri(
     df["recorded_at_time"] = pd.to_datetime(df["recorded_at_time"], errors="coerce", utc=True)
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
     df = df[
-        df["recorded_at_time"].notna() & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))
+        df["recorded_at_time"].notna()
+        & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))
+        & (df["recorded_at_time"].dt.year < JUNK_FROM_YEAR)
     ]
 
     vehicle = df.get("siri_ride__vehicle_ref")

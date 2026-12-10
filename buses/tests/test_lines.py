@@ -48,3 +48,83 @@ def test_filter_catalog():
         filter_catalog(cat, operators=["Egged", "Dan"], kinds=["Night line"])["operator"]
     ) == ["Dan"]
     assert len(filter_catalog(cat, kinds=["City bus", "Intercity bus"])) == 2
+
+
+def _routes(rows):
+    """Today's routes for one line, as gtfs_routes/list gives them."""
+    from data_processor import build_routes_table
+
+    keys = (
+        "route_mkt",
+        "route_direction",
+        "route_alternative",
+        "line_ref",
+        "id",
+        "route_long_name",
+    )
+    return build_routes_table(
+        [
+            {
+                **dict(zip(keys, r, strict=True)),
+                "route_short_name": "36",
+                "operator_ref": 15,
+                "agency_name": "מטרופולין",
+                "route_type": "3",
+            }
+            for r in rows
+        ]
+    )
+
+
+def test_line_directions_group_variants_by_direction():
+    from data_processor import line_directions
+
+    routes = _routes(
+        [
+            (
+                "26036",
+                "1",
+                "#",
+                15271,
+                1,
+                "ת.מרכזית באר שבע/רציפים-באר שבע<->תיכון אורט-ביר הדאג'-1#",
+            ),
+            (
+                "26036",
+                "2",
+                "#",
+                15272,
+                2,
+                "תיכון אורט-ביר הדאג'<->ת.מרכזית באר שבע/הורדה-באר שבע-2#",
+            ),
+            ("26036", "2", "1", 28125, 3, "תיכון אורט-ביר הדאג'<->מסוף רגר-באר שבע-21"),
+            (
+                "26036",
+                "1",
+                "1",
+                30779,
+                4,
+                "ת.מרכזית באר שבע/רציפים-באר שבע<->תיכון אורט-ביר הדאג'-11",
+            ),
+        ]
+    )
+    dirs = line_directions(routes)
+    assert [d["direction"] for d in dirs] == ["1", "2"]
+    assert dirs[0]["label"] == "To ביר הדאג'" and dirs[1]["label"] == "To באר שבע"
+    # A bus on the shortened variant still counts as going that way.
+    assert dirs[1]["line_refs"] == {15272, 28125}
+    assert list(dirs[1]["rows"]["route_alternative"]) == ["#", "1"]
+    assert list(dirs[1]["rows"]["variant_label"]) == ["Main route", "תיכון אורט to מסוף רגר"]
+
+
+def test_line_directions_loop_run_both_ways():
+    from data_processor import line_directions
+
+    routes = _routes(
+        [
+            ("13036", "1", "#", 1, 1, "א/ב-ירושלים<->א/ב-ירושלים-1#"),
+            ("13036", "2", "#", 2, 2, "א/ב-ירושלים<->א/ב-ירושלים-2#"),
+        ]
+    )
+    labels = [d["label"] for d in line_directions(routes)]
+    assert len(set(labels)) == 2

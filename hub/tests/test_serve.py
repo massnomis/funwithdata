@@ -169,6 +169,33 @@ def test_www_redirects_to_apex_and_security_headers(tmp_path, monkeypatch):
         httpd.shutdown()
 
 
+def test_freshness_marks_old_data_stale_and_explains_final_feed_words():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 10, 13, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    fresh = serve.interpret_data(
+        {"at": "2026-12-10T12:50:00+02:00", "note": "newest SIRI ping", "stale_after_s": 600},
+        now,
+    )
+    assert fresh["data_stale"] is False and fresh["data_age_s"] == 600
+    old = serve.interpret_data(
+        {
+            "fetched_at": "2026-12-10T09:55:31+00:00",
+            "stale": True,
+            "feed": {"state": "delayed"},
+            "planes": [],
+        },
+        now,
+    )
+    assert old["data_stale"] is True
+    assert "delayed" in old["data_note"]
+    unknown = serve.interpret_data(
+        {"at": None, "note": "no live chain feed", "stale_after_s": 3600}, now
+    )
+    assert unknown["data_stale"] is False and unknown["data_age_s"] is None
+
+
 def test_owner_token_unset_never_authorizes(monkeypatch):
     monkeypatch.delenv("HUB_OWNER_TOKEN", raising=False)
     assert serve.owner_authorized("/sites.json?token=anything", {}) is False

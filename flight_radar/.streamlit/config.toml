@@ -24,5 +24,6 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+enableStaticServing = true
 # The worldwide layer is over 10,000 aircraft; compressing the websocket cuts it ~5x.
 enableWebsocketCompression = true

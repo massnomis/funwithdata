@@ -17,7 +17,9 @@ frozen bags named after the fruit or vegetable ("מלפפון במלח", "חצי
 fresh_names.is_fresh leaves those out before any price is worked out.
 
 Each pricing run also appends a daily snapshot, so a price history builds up
-from the day the app started.
+from the day the app started. The same run rebuilds the days before that from the
+older price records the chains' files still hold (current_only=false), so the
+history reaches back as far as those records go, not just to the first snapshot.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ import data as D
 import numpy as np
 import pandas as pd
 from categories import PRODUCE, PRODUCE_BY_KEY, PRODUCE_QUERIES, match_produce
-from config import CACHE_DIR, OUTLIER_LOW
+from config import CACHE_DIR, ISRAEL_TZ, OUTLIER_LOW
 from fresh_names import is_fresh
 from osm_client import OSMClient, OSMError
 
@@ -80,6 +82,13 @@ LOOSE = re.compile(r"תפזורת|לפי משקל")
 PACKED = re.compile(r"ארוז|מארז|מגשית|שקית|אריזה")
 # A net weight or volume in the name ("500 גרם", "1 ק\"ג") means a pre-weighed pack.
 WEIGHED = re.compile(r"\d\s*(?:גרם|גר(?![א-ת])|ג׳|ג'|ק\"ג|ק״ג|קג|מ\"ל|מ״ל|ליטר)")
+# Rebuilding past days from older price records: at most this many days back, and a day
+# counts only when at least this share of today's stores (and HISTORY_MIN_STORES) had a
+# price on record by then. Further back, too few stores have one for a fair median.
+HISTORY_BACKFILL_DAYS = 365
+HISTORY_MIN_COVERAGE = 0.5
+HISTORY_MIN_STORES = 3
+HISTORY_KEEP_DAYS = 400
 LIKE_FOR_LIKE_MIN_CHAINS = 3  # a pack kind needs this many chains to set a typical price
 # A shelf price under this share of the Ministry's wholesale price for the same item and
 # unit is a unit or pack mix-up, not a deal. Between this and 1.0 the deal is kept.
@@ -359,12 +368,13 @@ def price() -> pd.DataFrame:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, batches))
-    df = _summarise_rows(pd.DataFrame(rows))
+    clean = _clean_rows(pd.DataFrame(rows))
+    df = _summarise_clean(clean)
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = PRICES_FILE + ".tmp"
     df.to_parquet(tmp, index=False)
     os.replace(tmp, PRICES_FILE)
-    _append_history(df)
+    _append_history(df, clean)
     _frame_cache.clear()
     log.info("produce pricing: %d store prices", len(df))
     return df
@@ -379,14 +389,15 @@ def _fresh_only(df: pd.DataFrame) -> pd.DataFrame:
     return df[keep]
 
 
-def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
-    """One row per (product, chain, store): the current price per kg (or per
-    unit), the previous price and the price 30 days ago."""
-    # Before the outlier guard below: with salads and pickles in, eggplant's median
-    # came out at ₪28 a kilo and the real ₪5 eggplants were thrown out as outliers.
+def _clean_rows(raw: pd.DataFrame) -> pd.DataFrame:
+    """Every price record (current and earlier) of the fresh items, with its price
+    per kg or per unit, inside the sanity range, oldest first."""
+    # Before the outlier guard in _summarise_clean: with salads and pickles in, eggplant's
+    # median came out at ₪28 a kilo and the real ₪5 eggplants were thrown out as outliers.
     raw = _fresh_only(raw)
     if raw.empty:
         return pd.DataFrame()
+    raw = raw.copy()
     raw["updated"] = pd.to_datetime(raw["updated"], utc=True, errors="coerce")
     raw = raw.dropna(subset=["updated"])
     raw["price"] = raw["shelf"] / raw["amount"].where(raw["amount"] > 0, 1.0)
@@ -396,7 +407,18 @@ def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
         raw["basis"] == "kg", raw["price"].between(lo_kg, hi_kg), raw["price"].between(lo_u, hi_u)
     )
     raw = raw[ok].drop_duplicates(["barcode", "chain_id", "store_id", "updated", "shelf"])
-    raw = raw.sort_values("updated")
+    return raw.sort_values("updated")
+
+
+def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
+    """One row per (product, chain, store): the current price per kg (or per
+    unit), the previous price and the price 30 days ago."""
+    return _summarise_clean(_clean_rows(raw))
+
+
+def _summarise_clean(raw: pd.DataFrame) -> pd.DataFrame:
+    if raw.empty:
+        return pd.DataFrame()
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=30)
     out = []
     for (bc, cid, sid), g in raw.groupby(["barcode", "chain_id", "store_id"], sort=False):
@@ -433,16 +455,9 @@ def _summarise_rows(raw: pd.DataFrame) -> pd.DataFrame:
     return df[(df["price"] >= med * 0.3) & (df["price"] <= med * 3.5)].reset_index(drop=True)
 
 
-def _append_history(df: pd.DataFrame) -> None:
-    if df.empty:
-        return
-    try:
-        with open(HISTORY_FILE, encoding="utf-8") as f:
-            hist = json.load(f)
-    except (OSError, ValueError):
-        hist = {}
-    today = D.now_il().strftime("%Y-%m-%d")
-    std = _standard(df)
+def _snapshot(std: pd.DataFrame) -> dict[str, dict]:
+    """One day's entry per item and basis, from the everyday varieties' store prices:
+    the typical store price, the cheapest chain's typical price, and the store count."""
     snap = {}
     for (key, basis), g in std.groupby(["key", "basis"]):
         by_chain = g.groupby("chain_id")["price"].median()
@@ -451,9 +466,123 @@ def _append_history(df: pd.DataFrame) -> None:
             "cheapest_chain": round(float(by_chain.min()), 2),
             "stores": int(len(g)),
         }
+    return snap
+
+
+def _rebuild_days(
+    clean: pd.DataFrame,
+    df: pd.DataFrame,
+    today: pd.Timestamp,
+    *,
+    days: int = HISTORY_BACKFILL_DAYS,
+) -> dict[str, dict[str, dict]]:
+    """Past days' entries rebuilt from the older price records in `clean`.
+
+    For each day before today, each store's price is its latest record on or before
+    that day (a price holds until the store changes it), for the same everyday variety
+    that today's snapshot uses at that chain. A day is kept for an item only when enough
+    of today's stores already had a price on record, so the median is not a handful of
+    stores. Entries carry "rebuilt": True."""
+    if clean.empty or df.empty:
+        return {}
+    std = _standard(df)
+    if std.empty:
+        return {}
+    pick = std[["key", "basis", "chain_id", "barcode"]].drop_duplicates()
+    today_stores = std.groupby(["key", "basis"])["store_id"].nunique()
+    rec = clean.merge(pick, on=["key", "basis", "chain_id", "barcode"])
+    if rec.empty:
+        return {}
+    rec = rec.assign(
+        day=rec["updated"].dt.tz_convert(ISRAEL_TZ).dt.tz_localize(None).dt.normalize()
+    )
+    # The last price each store set on each day.
+    rec = rec.sort_values("updated").drop_duplicates(
+        ["key", "basis", "chain_id", "barcode", "store_id", "day"], keep="last"
+    )
+    today = pd.Timestamp(today).normalize()
+    first = max(rec["day"].min(), today - pd.Timedelta(days=days))
+    ids = ["key", "basis", "chain_id", "barcode", "store_id"]
+    gid = rec.groupby(ids, sort=False).ngroup().to_numpy()
+    meta = rec[ids].assign(_g=gid).drop_duplicates("_g").sort_values("_g")
+    meta = meta.drop(columns="_g").reset_index(drop=True)
+    # Days as whole numbers (days since 1970), so units and time zones can't get in the way.
+    days_of = rec["day"].to_numpy().astype("datetime64[D]").astype(np.int64)
+    prices_of = rec["price"].to_numpy(dtype=float)
+    first_n = int(np.datetime64(first.date(), "D").astype(np.int64))
+    # Each store's price as of the day before the window, then rolled forward a day at a
+    # time: a price holds until the store sets a new one. Within a day each store has one
+    # record (its last), see above.
+    state = np.full(len(meta), np.nan)
+    before = days_of < first_n
+    if before.any():
+        last = pd.Series(prices_of[before]).groupby(gid[before]).last()
+        state[last.index.to_numpy()] = last.to_numpy()
+    day_idx = {int(d): np.flatnonzero(days_of == d) for d in np.unique(days_of[~before])}
+    out: dict[str, dict[str, dict]] = {}
+    for day in pd.date_range(first, today - pd.Timedelta(days=1), freq="D"):
+        idx = day_idx.get(int(np.datetime64(day.date(), "D").astype(np.int64)))
+        if idx is not None:
+            state[gid[idx]] = prices_of[idx]
+        have = ~np.isnan(state)
+        if not have.any():
+            continue
+        asof = meta[have].assign(price=state[have])
+        # The same unit guard as the live prices: a store far from the item's median.
+        med = asof.groupby(["key", "basis"])["price"].transform("median")
+        day_rows = asof[(asof["price"] >= med * 0.3) & (asof["price"] <= med * 3.5)]
+        n = day_rows.groupby(["key", "basis"])["store_id"].nunique()
+        need = (today_stores * HISTORY_MIN_COVERAGE).clip(lower=HISTORY_MIN_STORES)
+        ok = n[n >= need.reindex(n.index)].index
+        if len(ok) == 0:
+            continue
+        keep = day_rows.set_index(["key", "basis"]).index.isin(ok)
+        snap = _snapshot(day_rows[keep])
+        for v in snap.values():
+            v["rebuilt"] = True
+        out[day.strftime("%Y-%m-%d")] = snap
+    return out
+
+
+def _merge_history(
+    hist: dict, today: str, snap: dict, rebuilt: dict, keep_days: int = HISTORY_KEEP_DAYS
+) -> dict:
+    """Today's snapshot replaces today's entry. Rebuilt entries fill in past days but
+    never replace a day's recorded (live) entry for that item."""
+    hist = dict(hist)
+    for day, items in rebuilt.items():
+        if day >= today:
+            continue
+        cur = dict(hist.get(day, {}))
+        for k, v in items.items():
+            old = cur.get(k)
+            if old is None or old.get("rebuilt"):
+                cur[k] = v
+        hist[day] = cur
     hist[today] = snap
-    for day in sorted(hist)[:-400]:
+    for day in sorted(hist)[:-keep_days]:
         hist.pop(day)
+    return hist
+
+
+def _append_history(df: pd.DataFrame, clean: pd.DataFrame | None = None) -> None:
+    if df.empty:
+        return
+    try:
+        with open(HISTORY_FILE, encoding="utf-8") as f:
+            hist = json.load(f)
+    except (OSError, ValueError):
+        hist = {}
+    now = D.now_il()
+    today = now.strftime("%Y-%m-%d")
+    snap = _snapshot(_standard(df))
+    rebuilt = {}
+    if clean is not None:
+        try:
+            rebuilt = _rebuild_days(clean, df, now.tz_localize(None))
+        except Exception:  # the live snapshot must still be written
+            log.exception("produce history: rebuilding past days failed")
+    hist = _merge_history(hist, today, snap, rebuilt)
     tmp = HISTORY_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(hist, f, ensure_ascii=False)
@@ -689,7 +818,9 @@ def history() -> pd.DataFrame:
     for day, snap in hist.items():
         for k, v in snap.items():
             key, basis = k.split("|")
-            rows.append({"date": pd.Timestamp(day), "key": key, "basis": basis, **v})
+            rows.append(
+                {"date": pd.Timestamp(day), "key": key, "basis": basis, "rebuilt": False, **v}
+            )
     return pd.DataFrame(rows)
 
 

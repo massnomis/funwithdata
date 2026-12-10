@@ -60,6 +60,72 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
+def interpret_data(doc: dict, now: datetime) -> dict:
+    """Age of a freshness document. Planes `/api/live` and the apps' freshness.json both fit.
+
+    Missing timestamp does not by itself mark the site stale: the note says the age is unknown.
+    A timestamp older than ``stale_after_s``, or a planes feed that says it is serving a stale
+    snapshot, does.
+    """
+    if not isinstance(doc, dict):
+        return {"data_note": "unreadable", "data_stale": False}
+    if "fetched_at" in doc and "feed" in doc:
+        at_raw = doc.get("fetched_at")
+        feed = doc.get("feed") or {}
+        note = f"live feed {feed.get('state') or 'unknown'}"
+        if doc.get("stale") or feed.get("state") in {"delayed", "down"}:
+            forced = True
+        else:
+            forced = False
+        stale_after = 90
+    else:
+        at_raw = doc.get("at")
+        note = str(doc.get("note") or "")
+        forced = False
+        try:
+            stale_after = int(doc.get("stale_after_s") or 900)
+        except (TypeError, ValueError):
+            stale_after = 900
+    at = None
+    if at_raw:
+        try:
+            at = datetime.fromisoformat(str(at_raw))
+        except ValueError:
+            at = None
+    if at is not None and at.tzinfo is None:
+        at = at.replace(tzinfo=TZ)
+    age = int((now - at).total_seconds()) if at is not None else None
+    stale = forced or (age is not None and age > stale_after)
+    return {
+        "data_at": at.isoformat(timespec="seconds") if at is not None else None,
+        "data_age_s": age,
+        "data_note": note,
+        "data_stale": stale,
+    }
+
+
+def _fetch_json(url: str) -> dict | None:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with _OPENER.open(req, timeout=6) as resp:
+            if not (200 <= resp.status < 300):
+                return None
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def data_status(site: dict, now: datetime | None = None) -> dict:
+    """Freshness for a site that publishes ``data_url``. Empty when it does not."""
+    url = site.get("data_url")
+    if not url:
+        return {}
+    doc = _fetch_json(url)
+    if doc is None:
+        return {"data_note": "freshness not published", "data_stale": False}
+    return interpret_data(doc, now or datetime.now(TZ))
+
+
 def probe(site: dict) -> dict:
     if site.get("planned"):
         return {"state": "planned", "code": None, "ms": None}
@@ -159,10 +225,17 @@ def status(show_private: bool = False) -> dict:
         slot = _cache[key]
         if slot["data"] is None or time.time() - slot["at"] >= TTL:
             sites = load_config(show_private)["sites"]
+            now = datetime.now(TZ)
             with ThreadPoolExecutor(max_workers=8) as pool:
-                results = list(pool.map(probe, sites))
+                http_results = list(pool.map(probe, sites))
+            results = []
+            for site, http in zip(sites, http_results, strict=True):
+                extra = data_status(site, now)
+                if http.get("state") == "up" and extra.get("data_stale"):
+                    http = {**http, "state": "stale"}
+                results.append({**http, **extra})
             slot["data"] = {
-                "checked": datetime.now(TZ).isoformat(timespec="seconds"),
+                "checked": now.isoformat(timespec="seconds"),
                 "sites": {s["id"]: r for s, r in zip(sites, results, strict=True)},
             }
             slot["at"] = time.time()

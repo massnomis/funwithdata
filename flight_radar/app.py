@@ -14,7 +14,7 @@ from __future__ import annotations
 import base64
 import html
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import adsb
@@ -96,8 +96,9 @@ SNAPSHOT_HELP = (
     "so the plane has moved on since. Outside the live radius there is nothing fresher."
 )
 STATUS_HELP = (
-    "Final: the Airports Authority has confirmed the expected time. It does not mean the plane is on final approach. "
-    "Not Final: the expected time can still change. Landed / Departed: it has happened."
+    "Time confirmed: the Airports Authority has confirmed the expected time (the feed's word is FINAL; "
+    "it does not mean the plane is on final approach). Time not confirmed: the expected time can still change. "
+    "Landed / Departed: it has happened."
 )
 
 log = logging.getLogger("flight_radar")
@@ -197,10 +198,16 @@ def add_routes(df: pd.DataFrame, routes: dict[str, dict]) -> pd.DataFrame:
     for column in ROUTE_COLUMNS:
         fallback = "---" if column in ("From", "To") else None
         df[column] = [row.get(column, fallback) for row in found]
-    df["is_il"] = [
-        adsb.is_israeli(c, k or "")
-        for c, k in zip(df["flight"], df["airline_country"], strict=True)
+    flags = [
+        adsb.aircraft_flags(h, r, c, k or "")
+        for h, r, c, k in zip(
+            df["hex"], df["r"].fillna(""), df["flight"], df["airline_country"], strict=True
+        )
     ]
+    # is_il matches Sky over Israel: 4X- tail, Israeli ICAO hex, or an Israeli airline callsign.
+    # is_airline is the narrower "this is El Al / Arkia / Israir / Sun d'Or / Air Haifa" flag.
+    df["is_il"] = [flag[0] for flag in flags]
+    df["is_airline"] = [flag[1] for flag in flags]
     return df
 
 
@@ -209,7 +216,7 @@ def decorate(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df["Airline"] = [
         a or (AIRLINE_NAMES.get(c[:3].upper(), "") if il else "")
-        for a, c, il in zip(df["Airline"].fillna(""), df["flight"], df["is_il"], strict=True)
+        for a, c, il in zip(df["Airline"].fillna(""), df["flight"], df["is_airline"], strict=True)
     ]
     df["Route"] = [
         f"{f} → {t}" if f != "---" else "" for f, t in zip(df["From"], df["To"], strict=True)
@@ -531,7 +538,7 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
                 "Scheduled": leg["scheduled"].strftime("%H:%M"),
                 "Expected": leg["expected"].strftime("%H:%M") if pd.notna(leg["expected"]) else "",
                 "Delay (min)": delay,
-                "Status": leg["status"].title(),
+                "Status": leg["status"],
                 "Terminal": leg["terminal"],
             }
         )
@@ -579,7 +586,7 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
             "Flight": board["airline"] + " " + board["number"],
             "Airline": board["operator"].str.title(),
             "Other airport": board["other_city"].str.title() + " (" + board["other_iata"] + ")",
-            "Status": board["status"].str.title(),
+            "Status": board["status"],
             "Terminal": board["terminal"],
         }
     )
@@ -592,8 +599,8 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
     )
     st.caption(
         "Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il. "
-        "Status: **Final** means the expected time is confirmed (not that the plane is on final approach); "
-        "**Not Final** means it can still change; **Landed** and **Departed** have happened."
+        "Status **Time confirmed** is the feed's FINAL: the expected time is confirmed, not that the plane is "
+        "on final approach. **Time not confirmed** can still change. **Landed** and **Departed** have happened."
     )
 
 
@@ -601,7 +608,7 @@ def inbound_israeli(df: pd.DataFrame) -> pd.DataFrame:
     """Israeli airline flights in the air whose destination is Ben Gurion, at any distance.
 
     The one definition behind both the KPI and the list header."""
-    return df[df["is_il"] & ~df["on_ground"] & (df["To"] == "TLV")]
+    return df[df["is_airline"] & ~df["on_ground"] & (df["To"] == "TLV")]
 
 
 def israeli_flights(df: pd.DataFrame) -> None:
@@ -715,6 +722,19 @@ def live_view(
     dot = "<span class='fr-dot down'></span>" if records is None else "<span class='fr-dot'></span>"
     live_state = "Live feed not responding, retrying" if records is None else "Live"
     world_state = f" · worldwide snapshot {clock(world_at)}" if show_world else ""
+    try:
+        import freshness
+
+        world_dt = datetime.fromisoformat(world_at) if world_at else None
+        if world_dt is not None and world_dt.tzinfo is None:
+            world_dt = world_dt.replace(tzinfo=UTC)
+        freshness.publish(
+            world_dt or datetime.now(TZ),
+            "OpenSky snapshot" if world_dt else "live map open; worldwide layer off",
+            20 * 60,
+        )
+    except (OSError, ValueError):
+        pass
     st.markdown(
         f"<div class='fr-status'>{dot}{live_state} · updated {now}{world_state}</div>",
         unsafe_allow_html=True,
@@ -746,23 +766,13 @@ def live_view(
     )
 
     airborne = df[~df["on_ground"]]
-    il_air = airborne[airborne["is_il"]]
+    il_air = airborne[airborne["is_airline"]]
     # Same rule as Sky over Israel (4X- tail, Israeli ICAO address or Israeli airline), within the live radius.
-    near = df[
-        [
-            adsb.distance_nm(la, lo, lat, lon) <= radius_nm
-            and adsb.is_israeli_aircraft(h, r, f, k or "")
-            for la, lo, h, r, f, k in zip(
-                df["lat"],
-                df["lon"],
-                df["hex"],
-                df["r"].fillna(""),
-                df["flight"],
-                df["airline_country"],
-                strict=True,
-            )
-        ]
+    within = [
+        adsb.distance_nm(la, lo, lat, lon) <= radius_nm
+        for la, lo in zip(df["lat"], df["lon"], strict=True)
     ]
+    near = df[df["is_il"].to_numpy() & pd.Series(within, index=df.index).to_numpy()]
     row1 = st.columns(3)
     row1[0].metric(
         "Israeli airlines airborne (worldwide)",

@@ -140,6 +140,35 @@ def test_deal_counts_cover_the_last_twelve_months_only():
     assert deals.MIN_DEALS["all"] > counts[("נופית", "all")]  # a 3-deal place is too small to rank
 
 
+def test_partial_shares_are_left_out_of_counts_and_medians():
+    conn = _conn()
+    conn.execute(
+        "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "2026-09-10",
+            200_000,
+            200_000,
+            "דירה",
+            100,
+            4.0,
+            2000,
+            0.1,
+            20_000,
+            "קיסריה",
+            "1",
+            "1",
+            "1",
+            "000",
+            "share",
+        ),
+    )
+    counts, _ = deals.counts_last_year(conn)
+    assert counts[("קיסריה", "all")] == 40  # the 10% share is not a sale of the flat
+    loaded = deals.load(conn, __import__("datetime").date(2026, 9, 1))
+    assert "share" not in set(loaded["addresses"].fillna(""))
+    assert (loaded["amount"] == 200_000).sum() == 0
+
+
 def test_deal_count_accepts_a_name_the_tax_authority_cut_short():
     counts = {("מודיעיןמכביםרעות", "all"): 80}
     assert deals.deal_count(counts, "מודיעיןמכביםרע", "all") == 80

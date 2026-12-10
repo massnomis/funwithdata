@@ -20,3 +20,4 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+enableStaticServing = true

@@ -189,12 +189,18 @@ def _live_body(place: Place, lookback: int) -> None:
     here = my_location()
     try:
         if near_me:
-            pings, fetched_at = fetch_live_pings_near(place.lat, place.lon, lookback)
+            pings, fetched_at, truncated = fetch_live_pings_near(place.lat, place.lon, lookback)
         else:
-            pings, fetched_at = fetch_live_pings(place.name, lookback)
+            pings, fetched_at, truncated = fetch_live_pings(place.name, lookback)
     except StrideAPIError as e:
         report_api_error(e, where="live bus positions")
         return
+    if truncated:
+        st.warning(
+            "The live feed hit its row cap, so the oldest reports in this window are missing. "
+            "The count below is short. Shorten the look-back for a complete picture.",
+            icon="⚠️",
+        )
 
     buses = latest_per_vehicle(pings)
     if buses.empty:

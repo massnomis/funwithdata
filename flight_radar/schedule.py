@@ -50,7 +50,29 @@ ICAO_TO_IATA = {
     "ACA": "AC",
     "MSR": "MS",
     "ETH": "ET",
+    "HFA": "E2",  # Air Haifa
+    "ERO": "2U",  # Sun d'Or; the table often files these as LY instead, so a match can be absent
+    "BBG": "BZ",  # Bluebird Airways (Greece). A TLV operator, not an Israeli carrier.
 }
+# IAA CHRMINE values. FINAL means the published time is confirmed, not that the aircraft is on approach.
+STATUS_TEXT = {
+    "ON TIME": "On time",
+    "NOT FINAL": "Time not confirmed",
+    "DEPARTED": "Departed",
+    "LANDED": "Landed",
+    "FINAL": "Time confirmed",
+    "CANCELED": "Cancelled",
+    "CANCELLED": "Cancelled",
+    "DELAYED": "Delayed",
+    "LANDING": "Landing",
+}
+
+
+def status_text(raw) -> str:
+    key = str(raw or "").strip().upper()
+    if not key or key in {"NONE", "NAN"}:
+        return ""
+    return STATUS_TEXT.get(key, str(raw).strip().title())
 
 
 def fetch(limit: int = 5000, timeout: float = TIMEOUT_S) -> pd.DataFrame:
@@ -102,7 +124,7 @@ def parse(records: list[dict]) -> pd.DataFrame:
             "other_city": df["CHLOC1T"].astype(str).str.strip(),
             "other_country": df["CHLOCCT"].astype(str).str.strip(),
             "terminal": df["CHTERM"].astype(str).str.strip(),
-            "status": df["CHRMINE"].astype(str).str.strip(),
+            "status": df["CHRMINE"].map(status_text),
             "operator": df["CHOPERD"].astype(str).str.strip(),
         }
     )
