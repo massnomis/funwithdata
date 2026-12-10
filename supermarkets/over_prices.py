@@ -27,14 +27,18 @@ class OverError(RuntimeError):
     pass
 
 
-def _get(path: str, params: dict) -> dict:
+def _get(path: str, params: dict, slow: bool = False) -> dict:
+    """GET one endpoint. A slow endpoint gets 90 s to start answering (the price history
+    takes 30 to 50 s on over.org.il) and is not asked again after a timeout, so a visitor
+    waits at most about a minute and a half, not three times that."""
+    read = 90 if slow else 30
     for attempt in range(3):
         try:
             r = requests.get(
-                BASE + path, params=params, timeout=30, headers={"User-Agent": USER_AGENT}
+                BASE + path, params=params, timeout=(10, read), headers={"User-Agent": USER_AGENT}
             )
         except requests.RequestException as exc:
-            if attempt == 2:
+            if attempt == 2 or (slow and isinstance(exc, requests.Timeout)):
                 raise OverError(str(exc)) from exc
             time.sleep(1 + attempt)
             continue
@@ -51,8 +55,8 @@ def _get(path: str, params: dict) -> dict:
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def fetch(path: str, params: tuple) -> dict:
-    return _get(path, dict(params))
+def fetch(path: str, params: tuple, slow: bool = False) -> dict:
+    return _get(path, dict(params), slow=slow)
 
 
 def search(q: str, limit: int = 20) -> list[dict]:
@@ -64,7 +68,10 @@ def search(q: str, limit: int = 20) -> list[dict]:
 
 
 def history(item_code: str) -> dict:
-    return fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000))) or {}
+    return (
+        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True)
+        or {}
+    )
 
 
 def promotions(item_code: str) -> pd.DataFrame:
