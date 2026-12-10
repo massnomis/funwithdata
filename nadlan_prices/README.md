@@ -109,7 +109,7 @@ Resale deals → Recent deals shows the newest 300 deals for a place and downloa
 ## Long-run history (since 1998)
 
 The Long-run history tab (`longrun.py`) shows medians by locality, district and year from the **full**
-over.org.il archive (about 3.2 million rows, 1998 to now), a Tel Aviv parcel map, and an audit of the
+over.org.il archive (about 3.2 million rows, 1998 to now), parcel maps by town, and an audit of the
 source. It reads only the small tables in `history_data/`, which are committed; the raw archive (about
 520 MB) stays in `.cache/` (git-ignored). The individual deals above (2022 on) live in the SQLite
 database; the two views share the source but not the storage.
@@ -127,8 +127,32 @@ area outside 10–1,000 m²; amount below ₪10,000; price per m² outside ₪1,
 reliable with at least 5 clean sales. Settlement codes are joined to CBS by code, not by name. The latest,
 partial year is counted but not used for medians.
 
-The Tel Aviv parcels map is built by `pipeline/parcels.py` and `pipeline/parcel_deals.py` into
-`history_data/parcels/`.
+Parcel maps are built per town into `history_data/parcels/`, and the Parcels sub-tab offers every town
+that has one. Shapes come from two open over.org.il sources: `pipeline/parcels.py` (one call per parcel,
+few shapes) and `pipeline/parcel_shapes.py` (the Survey of Israel parcel layer, about 1.09 million
+parcels, fetched in bulk by small map boxes outward from the town centre). `pipeline/parcel_deals.py`
+uses the first source's polygon where there is one and the layer's otherwise.
+
+```bash
+python -m pipeline.parcel_shapes 5000 3000   # Tel Aviv, Jerusalem: resumable, about 27 calls a minute
+python -m pipeline.parcel_deals 5000         # then once per town
+python -m pipeline.parcel_deals 3000
+```
+
+## Neighbourhoods, property lookup and land tenders (over.org.il)
+
+- **Neighbourhoods** (`hoods.py`): every neighbourhood polygon in Israel coloured by median ₪ per m² of
+  apartment sales in the last 12 months, and by the change on the year before. Build it with
+  `python -m pipeline.hood_prices` (about 600 map tiles, one a second, about 10 minutes) into
+  `history_data/hood_prices_1y.geojson.gz`. Until then the tab says it has not been built.
+- **Look up a property** (`lookup.py`): an address or a gush and helka gives the parcel's shape, every
+  recorded sale on it, its CBS statistical area and any Land Authority tender that included it.
+- **Land tenders** (`tenders.py`): a town's state land tenders by year, land cost per home beside the
+  town's median home sale, lots open for bids now. Winner and bidder names are left out.
+
+The lookup and tenders tabs call over.org.il's open GET endpoints from the Streamlit server when a
+visitor types something, never from the visitor's browser, and cache each answer for a day.
+`pipeline/overapi.py` is the shared polite client (paced, honours Retry-After on 429).
 
 ## Display notes
 

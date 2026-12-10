@@ -1,0 +1,179 @@
+"""Israel Land Authority land tenders for one town, next to what homes there sell for.
+
+Calls over.org.il's open API from this Streamlit server and caches each answer for a day:
+- /api/michrazim/series  per year: lots, lots won, homes, median land cost per home
+- /api/michrazim/lots    the lots themselves, newest first
+
+Land tender prices are per lot. A lot can hold many homes, so the comparison with sales uses
+the land cost per home (winning bid divided by the homes the lot allows), only for lots whose
+bid is a total for the lot. Bidder and winner names are left out.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import altair as alt
+import lookup
+import pandas as pd
+import streamlit as st
+
+DATA = Path(__file__).resolve().parent / "history_data"
+LOT_COLUMNS = {
+    "year": "Year",
+    "tender_number": "Tender",
+    "neighborhood": "Neighbourhood",
+    "lot_name": "Lot",
+    "purpose": "Use",
+    "tender_type": "Tender type",
+    "units": "Homes",
+    "area_sqm": "Area m²",
+    "threshold_price": "Reserve price ₪",
+    "winning_amount": "Winning bid ₪",
+    "amount_per_unit": "Bid per home ₪",
+    "dev_costs_per_unit": "Development cost per home ₪",
+    "bids": "Bids",
+    "deadline": "Bids due",
+    "status": "Status",
+}
+
+
+def series(town: str) -> pd.DataFrame:
+    page = lookup.fetch(
+        "/api/michrazim/series", (("settlement", town), ("amount_basis", "lot_total"))
+    )
+    frame = pd.DataFrame((page or {}).get("years") or [])
+    if frame.empty:
+        return frame
+    frame["year"] = pd.to_numeric(frame["year"], errors="coerce")
+    return frame.dropna(subset=["year"]).astype({"year": int}).sort_values("year")
+
+
+def lots(town: str, limit: int = 200) -> pd.DataFrame:
+    page = lookup.fetch(
+        "/api/michrazim/lots", (("settlement", town), ("limit", limit), ("sort", "year_desc"))
+    )
+    return pd.DataFrame((page or {}).get("data") or [])
+
+
+def home_prices(code: str) -> pd.DataFrame:
+    path = DATA / "locality_year.csv"
+    if not code or not path.exists():
+        return pd.DataFrame(columns=["year", "median_price_nis"])
+    frame = pd.read_csv(path, dtype={"settlement_code": str})
+    frame = frame[frame["settlement_code"].eq(str(code)) & frame["reliable"].astype(bool)]
+    return frame[["year", "median_price_nis"]]
+
+
+def compare_frame(years: pd.DataFrame, homes: pd.DataFrame) -> pd.DataFrame:
+    """Long form for one chart: land cost per home and median home price, by year."""
+    parts = []
+    if not years.empty and "median_land_cost_per_unit" in years:
+        land = years[["year", "median_land_cost_per_unit"]].dropna()
+        parts.append(
+            land.rename(columns={"median_land_cost_per_unit": "nis"}).assign(
+                series="Land per home (tender)"
+            )
+        )
+    if not homes.empty:
+        sold = homes.dropna().rename(columns={"median_price_nis": "nis"})
+        parts.append(sold.assign(series="Median home sale"))
+    if not parts:
+        return pd.DataFrame(columns=["year", "nis", "series"])
+    out = pd.concat(parts, ignore_index=True)
+    return out[out["year"].ge(2000)]
+
+
+def render() -> None:
+    st.markdown(
+        "Land the state sold by tender in a town, by year, next to the median price of homes "
+        "sold there. The tender price is per lot; the chart divides it by the homes the lot "
+        "allows."
+    )
+    town = st.text_input(
+        "Town (Hebrew, as the Land Authority writes it)",
+        "",
+        key="td_town",
+        placeholder="באר שבע",
+    )
+    if not town.strip():
+        return
+    try:
+        years = series(town.strip())
+        recent = lots(town.strip())
+    except RuntimeError:
+        st.warning("over.org.il did not answer just now. Try again in a minute.")
+        return
+    if years.empty and recent.empty:
+        st.info("No tenders found for that town name.")
+        return
+    code = ""
+    if not recent.empty and "settlement_code" in recent:
+        codes = recent["settlement_code"].dropna().astype(str)
+        code = codes.mode().iloc[0] if not codes.empty else ""
+    chart = compare_frame(years, home_prices(code))
+    if not chart.empty:
+        st.altair_chart(
+            alt.Chart(chart)
+            .mark_line(point=True)
+            .encode(
+                x=alt.X("year:O", title=None),
+                y=alt.Y("nis:Q", title="₪", axis=alt.Axis(format=",.0f")),
+                color=alt.Color("series:N", title=None, legend=alt.Legend(orient="bottom")),
+                tooltip=["series", "year", alt.Tooltip("nis:Q", format=",.0f")],
+            )
+            .properties(height=320),
+            width="stretch",
+        )
+    if not years.empty:
+        show = years[
+            [
+                c
+                for c in (
+                    "year",
+                    "lots",
+                    "lots_won",
+                    "lots_no_bids",
+                    "units_won",
+                    "median_land_cost_per_unit",
+                    "median_bids",
+                )
+                if c in years
+            ]
+        ]
+        st.dataframe(
+            show.rename(
+                columns={
+                    "year": "Year",
+                    "lots": "Lots offered",
+                    "lots_won": "Lots sold",
+                    "lots_no_bids": "No bids",
+                    "units_won": "Homes sold",
+                    "median_land_cost_per_unit": "Median land cost per home ₪",
+                    "median_bids": "Median bids",
+                }
+            ).sort_values("Year", ascending=False),
+            hide_index=True,
+            width="stretch",
+        )
+    if not recent.empty:
+        open_now = recent[
+            recent.get("status", pd.Series(dtype=str)).astype(str).str.contains("פתוח", na=False)
+        ]
+        if not open_now.empty:
+            st.markdown(f"**Open for bids now:** {len(open_now):,} lots")
+            cols = [c for c in LOT_COLUMNS if c in open_now]
+            st.dataframe(
+                open_now[cols].rename(columns=LOT_COLUMNS), hide_index=True, width="stretch"
+            )
+        st.markdown("**Latest lots**")
+        cols = [c for c in LOT_COLUMNS if c in recent]
+        st.dataframe(
+            recent[cols].head(100).rename(columns=LOT_COLUMNS), hide_index=True, width="stretch"
+        )
+    st.caption(
+        "Source: Israel Land Authority tender site via over.org.il; home sales from the Tax "
+        "Authority archive (clean sales only). Winning bids leave out development costs, which "
+        "are paid separately. Tenders priced per m² of flat (such as Mechir Lamishtaken) are "
+        "left out of the per-home figure."
+    )

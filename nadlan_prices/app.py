@@ -22,12 +22,15 @@ import cbs
 import colors
 import deals as dealmod
 import geo
+import hoods
 import longrun
+import lookup as property_lookup
 import lotteries
 import pandas as pd
 import present as pr
 import pydeck as pdk
 import streamlit as st
+import tenders
 import urban
 from db import Store, default_path
 from urban import normalize
@@ -518,6 +521,9 @@ if not df.empty:
     tab_lot,
     tab_deals,
     tab_hist,
+    tab_hoods,
+    tab_lookup,
+    tab_tenders,
     tab_cbs,
     tab_about,
 ) = st.tabs(
@@ -531,6 +537,9 @@ if not df.empty:
         "Discounted lotteries",
         "Resale deals",
         "Long-run history",
+        "Neighbourhoods",
+        "Look up a property",
+        "Land tenders",
         "National index (CBS)",
         "About the data",
     ]
@@ -1446,6 +1455,15 @@ with tab_deals:
 
 with tab_hist:
     longrun.render()
+
+with tab_hoods:
+    hoods.render()
+
+with tab_lookup:
+    property_lookup.render()
+
+with tab_tenders:
+    tenders.render()
 
 # -- CBS -------------------------------------------------------------------------------------------
 
