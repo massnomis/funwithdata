@@ -530,3 +530,110 @@ def test_deals_csv_has_english_headers_and_a_bom():
     assert header.split(",")[:3] == ["deal_date", "place_hebrew", "settlement_code"]
     assert "key" not in header and "quarter" not in header
     assert row.startswith("2026-03-01,קצרין,4100")
+
+
+def _fake_over_session(per_day):
+    """A fake over.org.il session: per_day(day) gives that day's deal count."""
+    from datetime import date, timedelta
+
+    class Resp:
+        status_code, headers = 200, {}
+
+        def __init__(self, body):
+            self._body = body
+
+        def json(self):
+            return self._body
+
+    class Sess:
+        headers = {}
+
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, params, timeout):
+            self.calls.append(dict(params))
+            d = date.fromisoformat(params["date_from"])
+            last = date.fromisoformat(params["date_to"])
+            rows = []
+            while d <= last:
+                rows += [{"date": d.isoformat(), "amount": 1.0, "settlement": "X"}] * per_day(d)
+                d += timedelta(days=1)
+            off = params["offset"]
+            return Resp({"total": len(rows), "data": rows[off : off + params["limit"]]})
+
+    return Sess()
+
+
+def test_over_deals_refresh_replaces_recent_days_without_duplicates(tmp_path):
+    import sqlite3
+    from datetime import date
+
+    import over_deals as O
+
+    conn = sqlite3.connect(tmp_path / "d.sqlite")
+    quiet = dict(log=lambda m: None, sleep=lambda s: None)
+    # first download: one deal a day for 1-14 March
+    O.run(
+        conn, date(2026, 3, 1), date(2026, 3, 14), session=_fake_over_session(lambda d: 1), **quiet
+    )
+    assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 14
+    # later the source has two a day (late reports); refresh the last 7 days up to 14 March
+    r = O.refresh(conn, date(2026, 3, 14), 7, session=_fake_over_session(lambda d: 2), **quiet)
+    assert r == {"added": 7, "weeks": 1, "kept": 0}
+    counts = dict(conn.execute("SELECT date, COUNT(*) FROM deals GROUP BY date").fetchall())
+    assert counts["2026-03-07"] == 1 and counts["2026-03-08"] == 2 and counts["2026-03-14"] == 2
+    # running it again changes nothing
+    r = O.refresh(conn, date(2026, 3, 14), 7, session=_fake_over_session(lambda d: 2), **quiet)
+    assert r["added"] == 0
+    assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 21
+
+
+def test_over_deals_refresh_keeps_rows_when_source_shrinks(tmp_path):
+    import sqlite3
+    from datetime import date
+
+    import over_deals as O
+
+    conn = sqlite3.connect(tmp_path / "d.sqlite")
+    quiet = dict(log=lambda m: None, sleep=lambda s: None)
+    O.run(
+        conn, date(2026, 3, 8), date(2026, 3, 14), session=_fake_over_session(lambda d: 3), **quiet
+    )
+    r = O.refresh(conn, date(2026, 3, 14), 7, session=_fake_over_session(lambda d: 1), **quiet)
+    assert r == {"added": 0, "weeks": 1, "kept": 1}
+    assert conn.execute("SELECT COUNT(*) FROM deals").fetchone()[0] == 21
+
+
+def test_over_deals_refresh_fills_a_gap_older_than_the_lookback(tmp_path):
+    import sqlite3
+    from datetime import date
+
+    import over_deals as O
+
+    conn = sqlite3.connect(tmp_path / "d.sqlite")
+    quiet = dict(log=lambda m: None, sleep=lambda s: None)
+    O.run(
+        conn, date(2026, 1, 1), date(2026, 1, 7), session=_fake_over_session(lambda d: 1), **quiet
+    )
+    # the job did not run for two months; a 7-day refresh still starts on 8 January
+    assert O.refresh_start(conn, date(2026, 3, 14), 7) == date(2026, 1, 8)
+    O.refresh(conn, date(2026, 3, 14), 7, session=_fake_over_session(lambda d: 1), **quiet)
+    n, first, last = conn.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM deals").fetchone()
+    assert (n, first, last) == (73, "2026-01-01", "2026-03-14")
+
+
+def test_over_deals_refresh_splits_a_capped_week(tmp_path, monkeypatch):
+    import sqlite3
+    from datetime import date
+
+    import over_deals as O
+
+    monkeypatch.setattr(O, "CAP", 10)
+    conn = sqlite3.connect(tmp_path / "d.sqlite")
+    sess = _fake_over_session(lambda d: 3)  # 21 a week is over the cap of 10
+    r = O.refresh(
+        conn, date(2026, 3, 14), 7, session=sess, log=lambda m: None, sleep=lambda s: None
+    )
+    assert r["added"] == 21
+    assert sum(1 for c in sess.calls if c["date_from"] == c["date_to"]) == 7

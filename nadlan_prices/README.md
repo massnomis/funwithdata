@@ -87,7 +87,11 @@ capped week is split into days. The download is resumable.
 
 ```bash
 python over_deals.py --from 2024-01-01 --to today   # about 150 weekly windows, roughly 1.5 to 2 hours
+python over_deals.py --recent 90                    # re-fetch the last 90 days and replace them
 ```
+
+Deals reach the source weeks after they are signed, so on the Mac a launchd agent runs
+`--recent 90` every day at 05:15 (`ops/refresh_deals.sh`, install steps in `ops/README.md`).
 
 Earlier years come from the site's SQL console, one full-table export per year, saved as
 `data/over_deals_csv/over_deals_YYYY.csv` (git-ignored). `over_history.py` loads them into the same `deals`
