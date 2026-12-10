@@ -6,6 +6,7 @@ Data
 - Municipality polygons: OpenStreetMap (ODbL), admin_level 8, simplified (sources/).
 - Urban renewal by city: mitar.co.il (CC BY 4.0), sources/mitar_cities.json.
 - Price indices: Central Bureau of Statistics.
+- Long-run history since 1998: aggregates of the full Tax Authority deal archive (longrun.py, history_data/).
 - English town names: sources/locality_names_en.json (see build_names.py).
 
 Not available publicly: price per square metre, balcony, land. See the About tab.
@@ -24,6 +25,7 @@ import cbs
 import colors
 import deals as dealmod
 import geo
+import longrun
 import lotteries
 import present as pr
 import urban
@@ -368,9 +370,11 @@ else:
 
 # -- tabs ------------------------------------------------------------------------------------------
 
-tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_deals, tab_cbs, tab_about = st.tabs(
+(tab_map, tab_rank, tab_place, tab_compare, tab_rooms, tab_urban, tab_lot, tab_deals, tab_hist, tab_cbs,
+ tab_about) = st.tabs(
     ["Map", "Rankings", "Place explorer", "Compare towns", "Extra room cost",
-     "Urban renewal", "Discounted lotteries", "Resale deals", "National index (CBS)", "About the data"]
+     "Urban renewal", "Discounted lotteries", "Resale deals", "Long-run history", "National index (CBS)",
+     "About the data"]
 )
 
 # -- Map -------------------------------------------------------------------------------------------
@@ -920,7 +924,8 @@ with tab_deals:
                     lookup = dict(zip(names["key"], names["settlement"], strict=True))
                     pick2 = st.selectbox("Place", names["key"].tolist(), key="recent_pick",
                                          format_func=lambda k: pr.town(lookup[k]))
-                    rec = d[d["key"] == pick2].sort_values("date", ascending=False).head(300)
+                    place_deals = d[d["key"] == pick2].sort_values("date", ascending=False)
+                    rec = place_deals.head(300)
                     st.dataframe(pd.DataFrame({
                         "Date": [pr.day(v) for v in rec["date"]],
                         "Price": [pr.full_money(v) for v in rec["amount"]],
@@ -932,6 +937,18 @@ with tab_deals:
                         "Address": [pr.iso(x) for x in rec["addresses"].fillna("")],
                     }), hide_index=True, height=480, width="stretch",
                         column_config=right("Price", "Area", "Rooms", "Price per m²", "Built"))
+                    shown_n = f"the newest 300 of {len(place_deals):,}" if len(place_deals) > 300 else "all"
+                    st.caption(f"Showing {shown_n} deals here in the last {period} months. The download has "
+                               "every one of them.")
+                    st.download_button(
+                        f"Download these deals (CSV, {len(place_deals):,} rows)",
+                        dealmod.to_csv(place_deals), file_name=f"deals_{lookup[pick2]}.csv".replace(" ", "_"),
+                        mime="text/csv", key="recent_csv")
+
+# -- Long-run history ------------------------------------------------------------------------------
+
+with tab_hist:
+    longrun.render()
 
 # -- CBS -------------------------------------------------------------------------------------------
 
@@ -986,6 +1003,9 @@ lotteries, resale deals and the official price index sit alongside.
   Towns are matched by name, so a few towns have no figure.
 - **Discounted lotteries:** the Ministry of Construction and Housing (data.gov.il), for the “Mechir LaMishtaken”
   programme. These are subsidised new homes sold by lottery, not resale prices.
+- **Long-run history:** the full Tax Authority deal archive from 1998, as republished by over.org.il, cleaned
+  and reduced to medians by locality, district and year. The Audit and downloads section of that tab lists
+  every rule and how many sales it removes.
 - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il).
 - **English town names:** the Central Bureau of Statistics locality list and OpenStreetMap. Neighbourhood
   names are shown in Hebrew only.

@@ -27,14 +27,6 @@ nadlan.ziondata.link {
 	reverse_proxy nadlan:8501
 }
 
-katzrin.ziondata.link {
-	reverse_proxy katzrin:8501
-}
-
-telaviv.ziondata.link {
-	reverse_proxy tel-aviv-real-estate:8501
-}
-
 mappingaliya.ziondata.link {
 	reverse_proxy mapping-aliyah:8501
 }

@@ -1,5 +1,0 @@
-# Raw archive and CBS downloads: rebuilt by pipeline/build.py --fetch
-.cache/
-__pycache__/
-.pytest_cache/
-.ruff_cache/

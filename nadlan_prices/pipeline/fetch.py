@@ -5,7 +5,7 @@
 Sources
 - Deal archive: "עסקאות נדל"ן — רשות המסים (מיסוי מקרקעין)", kept by the civic project
   over.org.il as an append-only history of a public gov.il search page. Its own
-  metadata gives no licence and no terms. The download endpoint documented at
+  metadata gives no separate licence; the records are public gov.il data. The download endpoint documented at
   /api/append/{id}/download.csv returns the whole archive; a settlement filter is
   ignored by that endpoint, so the file is always complete.
 - CBS localities 2023: data.gov.il datastore, resource d47a54ff-87f0-44b3-b33a-f284c0c38e5a

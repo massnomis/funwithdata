@@ -1,5 +1,5 @@
 """Checks the deal archive against itself, against the CBS reference, and against its own
-row count. Writes data/audit.json (for the app) and data/audit.md (for people).
+row count. Writes history_data/audit.json (for the app) and history_data/audit.md (for people).
 
 Every number here is recomputed on each build; nothing is typed in by hand.
 """
@@ -145,7 +145,7 @@ def build(
             "sha256": archive_manifest.get("sha256"),
             "bytes": archive_manifest.get("bytes"),
             "schema_total_rows": schema_total,
-            "licence": "Not stated by the source. Reuse of the underlying gov.il data needs checking before any public release.",
+            "licence": "Public government data: the Tax Authority's deal records, published on gov.il. over.org.il states no separate licence for its copy.",
         },
         "rows": {
             "read": stats["rows_read"],

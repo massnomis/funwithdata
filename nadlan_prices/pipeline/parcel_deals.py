@@ -8,7 +8,7 @@ Inputs
   to the same settlement as the archive.
 - .cache/archive.csv: the deal archive, classified by pipeline.clean.
 
-Outputs (data/parcels/)
+Outputs (history_data/parcels/)
 - {code}_parcels.geojson.gz: one feature per parcel that has deals, with its polygon,
   the neighbourhood names the parcel record carries, and clean-sale statistics.
 - {code}_coverage.json: how many clean sales were placed, and why the rest were not.
@@ -30,7 +30,7 @@ from . import fetch as F
 from . import parcels as P
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "data" / "parcels"
+OUT = ROOT / "history_data" / "parcels"
 
 
 def read_parcels(code: str) -> pd.DataFrame:

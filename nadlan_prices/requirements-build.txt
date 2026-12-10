@@ -2,3 +2,4 @@
 pyproj>=3.6
 pytest>=8
 ruff>=0.5
+shapely>=2

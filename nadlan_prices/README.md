@@ -1,8 +1,14 @@
 # Israel property prices
 
-Streamlit app at **nadlan.ziondata.link**: a map, rankings and a place explorer for average sale
-prices and rents by number of rooms (3, 4, 5, all) in every town and neighbourhood, plus the cost of
-moving up a room and the CBS district price indices.
+Streamlit app at **nadlan.ziondata.link**, and the repository's only real-estate app: a map, rankings
+and a place explorer for average sale prices and rents by number of rooms (3, 4, 5, all) in every town
+and neighbourhood, the cost of moving up a room, individual resale deals (with a CSV download for any
+place), medians by place and year since 1998, and the CBS district price indices.
+
+It absorbed three earlier apps on 10 Dec 2026: `israel_real_estate/` (now the Long-run history tab,
+`longrun.py`, `pipeline/`, `history_data/`), `katzrin_real_estate/` (its data.gov.il dataset no longer
+existed; Katzrin is a town here, and Resale deals → Recent deals downloads any town's deals) and
+`tel_aviv_real_estate/` (its odata.org.il copy ended in 2024). Their code is in git history.
 
 ## What is and is not here
 
@@ -30,7 +36,7 @@ about monthly. Output: `data/nadlan.sqlite` (git-ignored; override with `NADLAN_
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
-python -m pytest tests
+python -m pytest tests          # includes the long-run history tests
 ```
 
 ## Urban renewal
@@ -62,7 +68,7 @@ python3.11 build_neighbourhoods.py neighbourhoods.geojson
 
 Matching to nadlan neighbourhoods is by normalised town and neighbourhood name (about 61% match).
 
-Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `app.py`.
+Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `longrun.py` (Long-run history tab), `pipeline/` (its build), `app.py`.
 
 ## Discounted lotteries
 
@@ -96,6 +102,32 @@ python over_history.py --from-year 2019 # go further back, if ever needed
 Don't run `over_deals.py` with a `--from` before 2024 after this, or those years will be stored twice.
 
 `deals.py` holds the filters and medians. Price per m² is the source's normalised figure.
+Resale deals → Recent deals shows the newest 300 deals for a place and downloads all of them as CSV
+(UTF-8 with a byte-order mark, so Hebrew opens in Excel).
+
+## Long-run history (since 1998)
+
+The Long-run history tab (`longrun.py`) shows medians by locality, district and year from the **full**
+over.org.il archive (about 3.2 million rows, 1998 to now), a Tel Aviv parcel map, and an audit of the
+source. It reads only the small tables in `history_data/`, which are committed; the raw archive (about
+520 MB) stays in `.cache/` (git-ignored). The individual deals above (2022 on) live in the SQLite
+database; the two views share the source but not the storage.
+
+```bash
+pip install -r requirements-build.txt
+python -m pipeline.fetch     # download the archive and the CBS localities file (about 10 min)
+python -m pipeline.build     # rebuild history_data/ and the audit (add --fetch to download again)
+```
+
+Each home sale is either **clean** or excluded by the first rule it fails, in this order, so the counts
+add up: not a home type; partial share (`portion` below 1); deal date invalid; no settlement code;
+area outside 10–1,000 m²; amount below ₪10,000; price per m² outside ₪1,000–200,000. The limits are in
+`pipeline/clean.py`, and the audit reports each one. Prices are nominal ₪. A locality median is shown as
+reliable with at least 5 clean sales. Settlement codes are joined to CBS by code, not by name. The latest,
+partial year is counted but not used for medians.
+
+The Tel Aviv parcels map is built by `pipeline/parcels.py` and `pipeline/parcel_deals.py` into
+`history_data/parcels/`.
 
 ## Display notes
 

@@ -6,7 +6,7 @@
     "sha256": "91abe794b7d9c358e6cd520651836203dfd36b07bb7b7bc9cbb3d811076811ac",
     "bytes": 520017818,
     "schema_total_rows": 3217592,
-    "licence": "Not stated by the source. Reuse of the underlying gov.il data needs checking before any public release."
+    "licence": "Public government data: the Tax Authority's deal records, published on gov.il. over.org.il states no separate licence for its copy."
   },
   "rows": {
     "read": 3217592,

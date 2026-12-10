@@ -327,3 +327,20 @@ def test_over_history_keeps_only_the_window(tmp_path, capsys):
     # --from-year brings older years back on request
     H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite"), "--from-year", "2021"])
     assert "over_deals_2021.csv: 1 deals stored" in capsys.readouterr().out
+
+
+def test_deals_csv_has_english_headers_and_a_bom():
+    import deals as dealmod
+
+    df = pd.DataFrame({
+        "date": pd.to_datetime(["2026-03-01"]), "settlement": ["קצרין"], "settlement_code": [4100],
+        "addresses": ["דליות 1"], "nature": ["דירה בבית קומות"], "amount": [1_200_000.0],
+        "area_sqm": [80.0], "ppm": [15_000.0], "rooms": [4.0], "year_built": [1985],
+        "gush": [1], "helka": [2], "key": ["קצרין"], "quarter": pd.to_datetime(["2026-01-01"]),
+    })
+    raw = dealmod.to_csv(df)
+    assert raw.startswith(b"\xef\xbb\xbf")
+    header, row = raw.decode("utf-8-sig").splitlines()
+    assert header.split(",")[:3] == ["deal_date", "place_hebrew", "settlement_code"]
+    assert "key" not in header and "quarter" not in header
+    assert row.startswith("2026-03-01,קצרין,4100")

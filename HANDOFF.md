@@ -1,6 +1,6 @@
 # HANDOFF: funwithdata / ziondata.link
 
-Last updated 7 December 2026. Read this before changing anything that is live.
+Last updated 10 December 2026. Read this before changing anything that is live.
 
 ## 1. What this is
 
@@ -14,8 +14,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Supermarket Explorer | `supermarkets/` | https://supermarkets.ziondata.link | Live, includes the new Meat & cheese page (`/meat`) |
 | Live aircraft radar | `flight_radar/` | https://flights.ziondata.link | Live, runs from a separate checkout (see 2) |
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
-| Katzrin real estate | `katzrin_real_estate/` | not served | Blocked: needs a data.gov.il dataset ID |
-| Tel Aviv real-estate heatmap | `tel_aviv_real_estate/` | not served | Blocked: no usable data source (see 6) |
+| Israel property prices | `nadlan_prices/` | not served yet (nadlan.ziondata.link, port 8760) | The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Hub (front page) | `hub/` | not served | The apex redirects to the bus site instead |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
@@ -50,7 +49,7 @@ maps each hostname to a local port.
   `targetedrlf.space` from the unrelated `leahmass` project. **Don't mix the two.**
 
 **Not used today:** `docker-compose.yml`, `deploy/Caddyfile` and the Dockerfiles describe an
-alternative single-server deployment, with hostnames `buses.`, `katzrin.`, `telaviv.` and the hub on
+alternative single-server deployment, with hostnames `buses.`, `nadlan.` and the hub on
 the apex. They were validated but never run. If you move off the Mac, start there, but first change
 the hostnames to match the live ones above.
 
@@ -93,7 +92,7 @@ Secrets, never commit or paste these:
 - Lint and format with ruff from the root: `ruff format . && ruff check .` (settings in `ruff.toml`).
 - **Several Claude sessions push to `main` on the same day.** Always `git fetch` before pushing,
   merge rather than rebase or force, and expect `main` to have moved.
-- Branches on GitHub besides `main`: `claude/intelligent-ramanujan-t90bji`,
+- Branches on GitHub besides `main`: `claude/intelligent-ramanujan-t90bji` (its one commit, israel_real_estate UI fixes, is in `nadlan_prices/longrun.py` since 10 Dec),
   `claude/flights-israeli-routes` (merged as PR #1), `claude/awesome-meitner-8gkoxk`, and
   `refactor-streamlit-app` (old, unreviewed).
 - Commit messages: don't put a model id in them.
@@ -147,20 +146,19 @@ Secrets, never commit or paste these:
 - 559 of 1,708 places have no founding year, mostly Arab and Palestinian towns that are
   centuries old. 254 have a circle instead of a real outline.
 
-**Katzrin real estate** (`katzrin_real_estate/`)
-- The ID in the original script returns 404. No real-estate deal dataset exists on data.gov.il
-  (searched in Hebrew and English, and under the Tax Authority, Finance Ministry, Lands Authority
-  and CBS organisations). The app needs a real resource ID before it does anything.
-
-**Tel Aviv real-estate heatmap** (`tel_aviv_real_estate/`)
-- It calls the **old** `nadlan.gov.il/Nadlan.REST/Main/GetAssestAndDeals` endpoint, which now
-  redirects, so it can't return data as written.
-- The current site loads deals from `POST https://api.nadlan.gov.il/deal-data`. That call needs a
-  signed token plus a reCAPTCHA Enterprise token per request, and it returns 403 or 405 when
-  refused. This is bot protection, so don't build a scraper around it.
-- Workable routes: export from the official real-estate information service
-  (gov.il "מאגר מידע נדל\"ן") and load the file, or ask the Tax Authority for data access.
-  The official data is also incomplete: about half of homes are missing (State Comptroller, 2025).
+**Real estate** (`nadlan_prices/`)
+- On 10 Dec the four real-estate folders became one. `israel_real_estate/` moved in as the Long-run
+  history tab (`longrun.py`, `pipeline/`, committed aggregates in `history_data/`). `katzrin_real_estate/`
+  (its data.gov.il ID was a 404) and `tel_aviv_real_estate/` (odata.org.il copy, ends Sep 2024) were
+  deleted; Resale deals → Recent deals now downloads any town's deals as CSV.
+- Deal records come from over.org.il's copy of the Tax Authority's public gov.il search. The owner
+  confirmed (10 Dec) this is public government data and individual deals may be shown.
+- nadlan.gov.il's live deal feed (`api.nadlan.gov.il/deal-data`) needs a signed token and reCAPTCHA per
+  request. That is bot protection: don't build a scraper around it.
+- To go live on the Mac: in `~/funwithdata/nadlan_prices`, run `python3.11 crawl.py` (about 3 h) and
+  `python3.11 over_deals.py --from 2024-01-01 --to today` (1.5 to 2 h), plus `over_history.py` if the
+  yearly CSV exports are there. Then add a launchd agent `com.funwithdata.nadlan` running
+  `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/`, and add the hostname to the tunnel.
 
 ## 7. Supermarket Explorer: design and traps (from the earlier supermarket handoff)
 
@@ -208,9 +206,8 @@ Traps:
 1. ~~Check `/meat`~~ **Done 9 Dec:** beef and cheese lists were checked by name. Exclusions added for
    ready meals, dumplings, snacks, pasta and plant-based strips. A banner now needs 5 products to rank.
 2. ~~Delete `~/funwithdata/data` and drop the old stash~~ **Done 9 Dec** (section 5).
-3. Decide the real-estate route: an exported file from the official service, or a request to the
-   Tax Authority. Then deploy on `nadlan.ziondata.link` (port 8760, already reserved in the tunnel).
-4. Find the Katzrin dataset ID, or fold Katzrin into the real-estate app above.
+3. Deploy `nadlan_prices/` on `nadlan.ziondata.link` (port 8760, already reserved); steps in section 6.
+4. ~~Katzrin~~ **Done 10 Dec:** folded into `nadlan_prices/` with the other real-estate apps.
 5. Either serve `hub/` on the apex instead of the redirect, or delete `hub/`.
 6. Bring `docker-compose.yml`, `deploy/Caddyfile` and the root README's hostnames in line with the
    live setup, or remove them if the Mac stays the server.
