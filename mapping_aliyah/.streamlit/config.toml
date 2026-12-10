@@ -23,5 +23,6 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+enableStaticServing = true
 # Map layers are large JSON; compressing the websocket cuts them ~5x on the wire.
 enableWebsocketCompression = true

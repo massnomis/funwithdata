@@ -621,7 +621,9 @@ def _results(res: D.BasketResult) -> None:
             f"({saving:.0f}%)</span>"
         )
     ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", ui.markup(sub))
-    if "אילת" in str(best["city"]):
+    from config import is_vat_free_city
+
+    if is_vat_free_city(best.get("city") if hasattr(best, "get") else best["city"]):
         st.caption(
             "Eilat is a VAT-free zone, so its stores' shelf prices are about 15% lower. Pick your own "
             "towns above for a fair comparison."

@@ -642,6 +642,31 @@ def refine_line_distances(
 # ---------------------------------------------------------------------------
 
 SIRI_NUMERIC_COLS = ("lat", "lon", "bearing", "velocity")
+# The feed contains pings stamped 2033–2038. Anything from this year on is that junk,
+# even if a caller passes a clock that is itself wrong.
+JUNK_FROM_YEAR = 2030
+LIVE_PAGE_LIMIT = 15000  # Stride rejects a larger limit with HTTP 500
+AREA_PAGE_LIMIT = 5000
+MAX_LIVE_PAGES = 4
+
+
+def collect_pages(fetch_page, page_size: int, max_pages: int = MAX_LIVE_PAGES):
+    """Pull pages until one is short. The last full page of ``max_pages`` means the window was cut off.
+
+    ``fetch_page(offset, limit)`` returns a list. An empty list ends the walk.
+    """
+    rows: list = []
+    truncated = False
+    for page in range(max_pages):
+        chunk = list(fetch_page(page * page_size, page_size) or [])
+        if not chunk:
+            break
+        rows.extend(chunk)
+        if len(chunk) < page_size:
+            break
+    else:
+        truncated = True
+    return rows, truncated
 
 
 def sanitize_siri(
@@ -650,7 +675,7 @@ def sanitize_siri(
     """Normalise raw SIRI records.
 
     * numeric coercion, drops rows without coordinates or outside Israel
-    * drops rows timestamped in the future (the feed carries some 2037/2038 junk)
+    * drops rows timestamped in the future, and any ping dated 2030 or later (known junk years)
     * adds a stable `vehicle` id and de-duplicates (vehicle, timestamp)
     """
     df = records.copy() if isinstance(records, pd.DataFrame) else pd.DataFrame(list(records))
@@ -666,7 +691,9 @@ def sanitize_siri(
     df["recorded_at_time"] = pd.to_datetime(df["recorded_at_time"], errors="coerce", utc=True)
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
     df = df[
-        df["recorded_at_time"].notna() & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))
+        df["recorded_at_time"].notna()
+        & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))
+        & (df["recorded_at_time"].dt.year < JUNK_FROM_YEAR)
     ]
 
     vehicle = df.get("siri_ride__vehicle_ref")

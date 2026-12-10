@@ -7,7 +7,7 @@ The data is built ahead of time by tools/build_data.py.
 from __future__ import annotations
 
 import html
-from datetime import datetime
+from datetime import UTC, datetime
 
 import altair as alt
 import mapdata
@@ -87,6 +87,21 @@ def legend(items: list[tuple[str, str, int | None]]) -> None:
 
 DATA_DATE = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime).strftime("%-d %B %Y")
 collection, df = load()
+try:
+    import freshness
+
+    built = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime, UTC)
+    file_now = mapdata.year_stats(df)
+    freshness.publish(
+        built,
+        (
+            f"localities file; {file_now['undated']} undated, {file_now['bce']} BCE, "
+            f"{file_now['gaza']} in Gaza"
+        ),
+        120 * 24 * 3600,
+    )
+except OSError:
+    pass
 
 st.title("Mapping Aliyah")
 st.caption(
@@ -122,7 +137,10 @@ with st.sidebar:
         min_value=mapdata.FIRST_YEAR,
         max_value=last_year,
         value=(mapdata.FIRST_YEAR, last_year),
-        help=f"Places founded before {mapdata.FIRST_YEAR} count as {mapdata.FIRST_YEAR}.",
+        help=(
+            f"The chart starts at {mapdata.FIRST_YEAR}. Earlier years, including BCE dates from "
+            "Wikidata, are counted above the chart and grouped here at {mapdata.FIRST_YEAR}."
+        ),
     )
     colour_by = st.segmented_control(
         "Colour by",
@@ -210,27 +228,40 @@ else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
     st.pydeck_chart(deck, height=620)
+    file_stats = mapdata.year_stats(df)
+    st.caption(
+        f"This file has {file_stats['gaza']:,} places in the Gaza Strip. "
+        f"{file_stats['undated']:,} places have no recorded year, and "
+        f"{file_stats['bce']:,} recorded years are BCE."
+    )
 
 # ------------------------------------------------------------------ headline numbers
-dated = shown["founded"].dropna()
+stats = mapdata.year_stats(shown)
 with st.container(key="stats"):
     s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Places shown", f"{len(shown):,}")
-    s2.metric("With a founding year", f"{len(dated):,}")
-    s3.metric("Median founding year", f"{int(dated.median())}" if len(dated) else "–")
+    s1.metric("Places shown", f"{stats['shown']:,}")
+    s2.metric(
+        "No recorded year",
+        f"{stats['undated']:,}",
+        help="Counted here so they are not hidden inside the median of the places that do have a year.",
+    )
+    s3.metric(
+        f"Median year from {mapdata.FIRST_YEAR}",
+        f"{stats['median_on_chart']}" if stats["median_on_chart"] is not None else "–",
+        help="Middle recorded year on the chart below. Undated places and years before 1800 are not in it.",
+    )
     s4.metric(
-        "Founded since 1948",
-        f"{int((dated >= 1948).sum()):,}" if len(dated) else "–",
+        f"Before {mapdata.FIRST_YEAR}",
+        f"{stats['before_chart']:,}",
+        help=f"Includes {stats['bce']:,} BCE years from Wikidata. They are off the chart.",
     )
 
 # ------------------------------------------------------------------ foundings per year
 st.subheader("Foundings per year")
+chart_years = shown["founded"].dropna()
+chart_years = chart_years[chart_years >= mapdata.FIRST_YEAR]
 per_year = (
-    dated[dated >= mapdata.FIRST_YEAR]
-    .value_counts()
-    .rename_axis("year")
-    .reset_index(name="places")
-    .astype({"year": int})
+    chart_years.value_counts().rename_axis("year").reset_index(name="places").astype({"year": int})
 )
 if len(per_year):
     per_year["era"] = [era_for(y).label for y in per_year["year"]]
@@ -259,7 +290,11 @@ if len(per_year):
         .properties(height=240)
     )
     st.altair_chart(chart, width="stretch")
-    st.caption("Bars share the map's era colours. Hover a bar for the count.")
+    st.caption(
+        f"The axis runs from {mapdata.FIRST_YEAR} to the latest year in view. "
+        f"{stats['undated']:,} places with no year and {stats['before_chart']:,} earlier years "
+        f"({stats['bce']:,} of them BCE) are not on it. Bars share the map's era colours."
+    )
 
 # ------------------------------------------------------------------ table
 st.subheader("All places shown")

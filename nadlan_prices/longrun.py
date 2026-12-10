@@ -211,11 +211,16 @@ def trends_tab(tables: dict, metric_label: str, districts: list[str], latest_ful
         .properties(height=220)
     )
     st.altair_chart(volume, width="stretch")
+    partial_years = volume_data.loc[volume_data["status"].eq("partial year"), "year"]
     st.caption(
         f"Prices are nominal ₪ with no inflation adjustment. Only full years with at least 5 clean sales "
-        f"are plotted (through {latest_full}). The bars show every year and count sales by deal date; "
-        "the grey bar is the partial latest year, so it is lower by design. Uses the Measure and "
-        "Districts filters; Year and Minimum clean sales do not apply."
+        f"are plotted (through {latest_full}). The bars show every year and count sales by deal date. "
+        + (
+            "The grey bar"
+            + (f" ({', '.join(str(int(y)) for y in partial_years)})" if len(partial_years) else "")
+            + " is a partial year, so it is lower by design. Uses the Measure and "
+            "Districts filters; Year and Minimum clean sales do not apply."
+        )
     )
 
 

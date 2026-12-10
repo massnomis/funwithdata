@@ -130,6 +130,19 @@ def is_israeli(callsign: str, airline_country: str = "") -> bool:
     return airline_country == "IL" or str(callsign)[:3].upper() in ISRAELI_PREFIXES
 
 
+def aircraft_flags(
+    hex_id: str = "", reg: str = "", callsign: str = "", airline_country: str = ""
+) -> tuple[bool, bool]:
+    """(Israeli aircraft, Israeli airline), the same aircraft rule as Sky over Israel.
+
+    An aircraft is Israeli with a 4X- tail, an address in 738000–73FFFF, or an Israeli
+    airline callsign. The airline flag is only the callsign or an IL-registered carrier,
+    so a private 4X- is Israeli and not an Israeli airline.
+    """
+    airline = is_israeli(callsign, airline_country)
+    return is_israeli_aircraft(hex_id, reg, callsign, airline_country), airline
+
+
 def is_israeli_aircraft(
     hex_id: str = "", reg: str = "", callsign: str = "", airline_country: str = ""
 ) -> bool:

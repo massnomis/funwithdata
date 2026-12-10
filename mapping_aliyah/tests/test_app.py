@@ -75,6 +75,20 @@ def test_subset_sets_fill_by_colouring():
 
 
 @pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_year_stats_count_undated_and_bce_outside_the_chart():
+    df = mapdata.frame(_collection())
+    # the fixture's 1700 is before 1800 and is not BCE; add the two cases the chart must not swallow
+    df.loc[df["key"].eq("old"), "founded"] = -4000
+    stats = mapdata.year_stats(df)
+    assert stats["shown"] == 4
+    assert stats["undated"] == 1
+    assert stats["bce"] == 1
+    assert stats["before_chart"] == 1
+    assert stats["on_chart"] == 2  # 1885 and 1990
+    assert stats["median_on_chart"] == 1937  # median of 1885 and 1990, rounded by int()
+    assert stats["undated"] + stats["before_chart"] + stats["on_chart"] == stats["shown"]
+
+
 def test_built_data_is_well_formed():
     collection = mapdata.load()
     df = mapdata.frame(collection)

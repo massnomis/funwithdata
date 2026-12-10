@@ -47,6 +47,33 @@ def test_per_kilo_is_empty_without_stores_or_pack_size():
     assert MC.per_kilo_rows(prices(1, "x", [("s1", "A", 10.0)]), 0).empty
 
 
+def test_eilat_is_the_only_vat_free_city():
+    from config import is_vat_free_city
+
+    assert is_vat_free_city("אילת")
+    assert is_vat_free_city("  אילת ")
+    assert not is_vat_free_city("תל אביב")
+    assert not is_vat_free_city("אילתית")
+
+
+def test_banner_index_is_the_mean_of_percent_gaps():
+    # 50% under on one product and 50% over on the other: the average gap is 0 (index 100).
+    # A geometric mean of the ratios would be about 86.6, which this index is not.
+    rows = pd.concat(
+        [
+            MC.per_kilo_rows(
+                prices(1, "p1", [("s1", "A", 50.0), ("s2", "B", 100.0), ("s3", "C", 100.0)]), 1.0
+            ),
+            MC.per_kilo_rows(
+                prices(2, "p2", [("s1", "A", 150.0), ("s2", "B", 100.0), ("s3", "C", 100.0)]), 1.0
+            ),
+        ],
+        ignore_index=True,
+    )
+    by = MC.banner_index(rows, min_products=2).set_index("banner")
+    assert by.loc["A", "index"] == pytest.approx(100.0)
+
+
 def test_banner_index_compares_banners_on_the_same_products():
     # Product 1: national median 100/kg. Product 2: median 50/kg.
     # Banner A is 10% under on both; banner B is 20% over on both.

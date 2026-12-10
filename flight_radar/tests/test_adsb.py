@@ -177,6 +177,14 @@ def test_sdr_is_not_israeli_and_sun_dor_is_ero():
     assert adsb.is_israeli("ISR512", "") and adsb.is_israeli("HFA704", "")
 
 
+def test_aircraft_flags_match_sky_over_israel_and_keep_airlines_separate():
+    # Private 4X- / Israeli hex is an Israeli aircraft and not an Israeli airline.
+    assert adsb.aircraft_flags("738abc", "4X-ISR", "BDK18", "") == (True, False)
+    assert adsb.aircraft_flags("", "", "HFA704", "") == (True, True)
+    assert adsb.aircraft_flags("", "", "BBG100", "") == (False, False)  # Bluebird is Greek
+    assert adsb.aircraft_flags("4a1234", "SE-RJA", "SDR28ML", "SE") == (False, False)
+
+
 def test_is_israeli_aircraft_matches_sky_over_israel():
     assert adsb.is_israeli_aircraft(reg="4X-EKP")
     assert adsb.is_israeli_aircraft(hex_id="738123")
