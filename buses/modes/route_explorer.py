@@ -304,9 +304,9 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
 
         row = groups.loc[groups["key"] == chosen].iloc[0]
         facts = [
-            f"**{row['kind']}** run by **{row['operator']}**",
-            f"<span style='color:{INK_2}'>Runs between</span> <bdi>{row['end_a']}</bdi>",
-            f"<span style='color:{INK_2}'>and</span> <bdi>{row['end_b']}</bdi>",
+            f"**{esc(row['kind'])}** run by **{esc(row['operator'])}**",
+            f"<span style='color:{INK_2}'>Runs between</span> <bdi>{esc(row['end_a'])}</bdi>",
+            f"<span style='color:{INK_2}'>and</span> <bdi>{esc(row['end_b'])}</bdi>",
         ]
         extra = []
         if pd.notna(row["length_km"]) and row["length_km"] >= 1:
