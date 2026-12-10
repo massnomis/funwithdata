@@ -37,6 +37,7 @@ from views import (
     overview,
     pipeline,
     price_check,
+    price_history,
     price_index,
     season,
     stores,
@@ -71,6 +72,12 @@ nav.PAGES.update(
         ),
         "prices": st.Page(
             price_check.render, title="Price check", icon=":material/sell:", url_path="prices"
+        ),
+        "history": st.Page(
+            price_history.render,
+            title="Price history",
+            icon=":material/timeline:",
+            url_path="history",
         ),
         "season": st.Page(
             season.render, title="In season", icon=":material/nutrition:", url_path="season"

@@ -13,6 +13,7 @@ Hosting and the domain are described in the repository's root README.
 | --- | --- |
 | Overview | The market at a glance: stores, chains, 16 staples' typical prices, what's in season, today's biggest bargains, and a map of where the stores are. |
 | Price check | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
+| Price history | One product's shelf price over time at the 33 chains over.org.il tracks (from about 23 Sep 2026), today's price by chain, the cheapest stores in a town, and current promotions. Calls over.org.il's open API from the server and caches answers for 6 hours (`over_prices.py`). |
 | In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, the cheapest chain for each, and each item's price history beside its wholesale market price. |
 | Wholesale | The Ministry of Agriculture's daily wholesale prices at the Tzrifin market (and weekly at Jerusalem): each fruit and vegetable's wholesale price beside its typical supermarket price, a wholesale produce index, today's full price board, the month's biggest moves, and any item's price history. |
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
