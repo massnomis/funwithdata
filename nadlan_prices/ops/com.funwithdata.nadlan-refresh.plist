@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily resale-deals refresh for nadlan.ziondata.link. Install: see nadlan_prices/ops/README.md -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.funwithdata.nadlan-refresh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/massnomis/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/massnomis/funwithdata-nadlan/nadlan_prices</string>
+  <!-- every day at 05:15 Mac time; a run missed while the Mac slept happens on wake -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>5</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <!-- the script writes its own log; this catches anything before it starts -->
+  <key>StandardOutPath</key>
+  <string>/Users/massnomis/Library/Logs/funwithdata-nadlan-refresh.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/massnomis/Library/Logs/funwithdata-nadlan-refresh.launchd.log</string>
+</dict>
+</plist>

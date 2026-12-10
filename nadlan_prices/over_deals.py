@@ -1,6 +1,13 @@
 """Resale deals from the Tax Authority, through the over.org.il public API.
 
     python over_deals.py --from 2024-01-01 --to today     # weekly windows, resumable
+    python over_deals.py --recent 90                      # daily job: re-fetch the last 90 days
+
+--recent is what the daily launchd job runs (ops/refresh_deals.sh). Deals reach the source weeks
+after they are signed, so a window fetched once goes stale. --recent re-fetches every week from 90
+days ago (or from the end of the last stored window, if that is older) to today and replaces the
+stored rows for those dates. If the source returns clearly fewer rows than are stored for a week,
+that week is kept as it was and the run says so.
 
 Source: Over (over.org.il), which publishes the Tax Authority's deal records (dataset fd06f5ae).
 Its docs say use is open for any purpose, and that high-volume use should keep a local copy.
@@ -207,18 +214,104 @@ def run(
     return total
 
 
+SHRINK_TOLERANCE = 0.9  # a re-fetch must return at least 90% of the rows already stored
+
+
+def _fetch_split(session: requests.Session, s: date, e: date, sleep) -> list[dict]:
+    """Every deal from s to e, fetched day by day when the whole range is capped."""
+    try:
+        return fetch_window(session, s, e, sleep)
+    except Capped:
+        rows: list[dict] = []
+        for d, _ in windows(s, e, days=1):
+            sleep(PAUSE_S)
+            rows.extend(fetch_window(session, d, d, sleep))  # one day is never capped
+        return rows
+
+
+def refresh_start(conn: sqlite3.Connection, end: date, days: int) -> date:
+    """Where a refresh starts: `days` before `end`, or earlier if the stored windows stop earlier."""
+    start = end - timedelta(days=days - 1)
+    last = conn.execute("SELECT MAX(end) FROM deal_windows").fetchone()[0]
+    if last:
+        start = min(start, date.fromisoformat(last) + timedelta(days=1))
+    return start
+
+
+def refresh(
+    conn: sqlite3.Connection,
+    end: date,
+    days: int = 90,
+    *,
+    log=print,
+    sleep=time.sleep,
+    session: requests.Session | None = None,
+) -> dict:
+    """Re-fetch the last `days` days (and any gap before them) and replace those dates' rows.
+
+    Returns counts: added (net new rows), weeks, kept (weeks left alone because the source
+    returned too few rows).
+    """
+    session = session or requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    ensure_schema(conn)
+    start = refresh_start(conn, end, days)
+    todo = list(windows(start, end))
+    log(f"refreshing {start}..{end}: {len(todo)} weekly windows")
+    added = kept = 0
+    for i, (s, e) in enumerate(todo, 1):
+        rows = _fetch_split(session, s, e, sleep)
+        span = (s.isoformat(), e.isoformat())
+        had = conn.execute(
+            "SELECT COUNT(*) FROM deals WHERE date >= ? AND date <= ?", span
+        ).fetchone()[0]
+        if had and len(rows) < had * SHRINK_TOLERANCE:
+            kept += 1
+            log(f"  {i}/{len(todo)} {s}..{e}: source has {len(rows)}, stored {had}; kept stored")
+            sleep(PAUSE_S)
+            continue
+        with conn:  # the dates' old rows go and the new ones arrive together
+            conn.execute("DELETE FROM deals WHERE date >= ? AND date <= ?", span)
+            conn.executemany(
+                "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows]
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+                (*span, len(rows), datetime.now().isoformat(timespec="seconds")),
+            )
+        added += len(rows) - had
+        log(f"  {i}/{len(todo)} {s}..{e}: {len(rows)} deals ({len(rows) - had:+d})")
+        sleep(PAUSE_S)
+    return {"added": added, "weeks": len(todo), "kept": kept}
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--from", dest="start", default="2024-01-01")
     p.add_argument("--to", dest="end", default="today")
+    p.add_argument(
+        "--recent",
+        type=int,
+        metavar="DAYS",
+        help="re-fetch the last DAYS days up to --to and replace them (the daily job)",
+    )
     args = p.parse_args()
-    start = date.fromisoformat(args.start)
     end = date.today() if args.end == "today" else date.fromisoformat(args.end)
-    conn = sqlite3.connect(nadlan_db.DEFAULT_PATH)
+    conn = sqlite3.connect(nadlan_db.default_path())
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")  # the app may be reading
+    log = lambda m: print(m, flush=True)  # noqa: E731
     try:
-        n = run(conn, start, end, log=lambda m: print(m, flush=True))
-        print(f"done: {n} deals stored this run")
+        if args.recent:
+            r = refresh(conn, end, args.recent, log=log)
+            newest, total = conn.execute("SELECT MAX(date), COUNT(*) FROM deals").fetchone()
+            print(
+                f"done: {r['added']:+d} deals over {r['weeks']} weeks, {r['kept']} weeks kept; "
+                f"{total} deals, newest {newest}"
+            )
+        else:
+            n = run(conn, date.fromisoformat(args.start), end, log=log)
+            print(f"done: {n} deals stored this run")
     except Stop as exc:
         print(f"stopped: {exc}", file=sys.stderr)
         return 1
