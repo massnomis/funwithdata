@@ -391,7 +391,7 @@ def footer() -> None:
             "Stores are placed in their town or council, so maps show areas, not street addresses. "
             "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
             "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
-            "approximate."
+            "approximate. More open-data projects: <a href='https://ziondata.link/' target='_blank'>ziondata.link</a>."
             "</div>"
         )
     )
@@ -495,9 +495,11 @@ _TIP_BODY = "".join(
 )
 MAP_TIP = {
     "html": (
-        f"<div style=\"font-family:{FONT};font-size:13px;line-height:1.5;max-width:340px\">"
+        f'<div style="font-family:{FONT};font-size:13px;line-height:1.5;max-width:340px">'
         "<div style='font-weight:650;font-size:14px'>{_t}</div>"
-        f"<div style='color:{INK_2};display:{{_sd}};margin-bottom:2px'>{{_s}}</div>" + _TIP_BODY + "</div>"
+        f"<div style='color:{INK_2};display:{{_sd}};margin-bottom:2px'>{{_s}}</div>"
+        + _TIP_BODY
+        + "</div>"
     ),
     "style": _TIP_STYLE,
 }
@@ -555,7 +557,9 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     shaded = parts.merge(values[keep].drop_duplicates("area_id"), on="area_id")
     tips = []
     for r in shaded.drop(columns=["polygon"]).to_dict("records"):
-        vals = {c: (iso(_clean(r.get(c))) if c in _HEBREW_FIELDS else _clean(r.get(c))) for c in fields}
+        vals = {
+            c: (iso(_clean(r.get(c))) if c in _HEBREW_FIELDS else _clean(r.get(c))) for c in fields
+        }
         tips.append(
             tip_fields(
                 _fill(title_t, vals),

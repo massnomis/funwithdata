@@ -1,0 +1,21 @@
+{
+  "groups": [
+    {
+      "id": "example-private",
+      "title": "Owner-only",
+      "lead": "Replace this file with the real owner-only sites and do not commit it.",
+      "private": true
+    }
+  ],
+  "sites": [
+    {
+      "id": "example",
+      "group": "example-private",
+      "emoji": "🔒",
+      "name": "Example",
+      "desc": "Shown only when the request presents HUB_OWNER_TOKEN.",
+      "url": "https://example.invalid/",
+      "embed": false
+    }
+  ]
+}

@@ -3,9 +3,11 @@
 Standard library only. The upstream feed is polled at most every TTL seconds no
 matter how many browsers are open; if the upstream fails, the last good snapshot
 is served and marked stale."""
+
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import logging
 import os
@@ -26,7 +28,8 @@ WEB = ROOT / "web"
 DATA = ROOT / "data"
 REGISTRY = DATA / "israeli_registry.json"
 LOG_DB = DATA / "landings.sqlite"
-HOST, PORT = "127.0.0.1", int(os.environ.get("PLANES_PORT", "8750"))
+# 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets PLANES_HOST=0.0.0.0.
+HOST, PORT = os.environ.get("PLANES_HOST", "127.0.0.1"), int(os.environ.get("PLANES_PORT", "8750"))
 TTL = 8.0
 RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
 RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
@@ -34,6 +37,34 @@ TIMETABLE_TTL = 300.0  # the Airports Authority table changes slowly
 TZ = ZoneInfo("Asia/Jerusalem")
 
 log = logging.getLogger("planes")
+
+# The hub embeds this page. Other sites must not. CSP frame-ancestors is what allows that
+# without an X-Frame-Options header (SAMEORIGIN would block ziondata.link).
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://static.cloudflareinsights.com; "
+    "style-src 'self' 'unsafe-inline' https://unpkg.com; "
+    "img-src 'self' data: blob: https://tile.openstreetmap.org https://unpkg.com; "
+    "connect-src 'self'; "
+    "font-src 'self' data:; "
+    "worker-src 'self' blob:; "
+    "frame-ancestors https://ziondata.link https://www.ziondata.link; "
+    "base-uri 'self'; "
+    "form-action 'none'; "
+    "object-src 'none'"
+)
+FAVICON_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAARklEQVR42mNg51djoAQz0NSAZ4ez"
+    "/oMwWQbANBMyhCjN+AwhWjMuQ0jSjM0QkjWjG0I9Ayj2AlUCkSrRSJWERJWkTLfcCADq4ypIuziSIgAA"
+    "AABJRU5ErkJggg=="
+)
+
+
+def public_feed_error(internal: str | None) -> str | None:
+    """A sentence for the page. The exception text stays in the log (it can contain upstream URLs)."""
+    if not internal:
+        return None
+    return "Aircraft positions are temporarily unavailable."
 
 
 class Board:
@@ -51,7 +82,9 @@ class Board:
         self.registry = feeds.load_registry(REGISTRY)
         self.landings = store.LandingLog(LOG_DB)
         if not self.registry:
-            log.warning("no registry at %s; run tools/fetch_aircraft_db.py for owner details", REGISTRY)
+            log.warning(
+                "no registry at %s; run tools/fetch_aircraft_db.py for owner details", REGISTRY
+            )
 
     def _timetable(self) -> list[dict] | None:
         """The Airports Authority legs, refetched every few minutes; the last good copy is kept."""
@@ -103,32 +136,75 @@ class Board:
                     limited = "429" in str(exc)
                     self._rate_limited = limited
                     self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
-                    log.warning("live feed failed: %s (retry in %ds)", self._error,
-                                RATE_LIMIT_RETRY_S if limited else RETRY_S)
-            base = self._snap or {"fetched_at": None, "feed_time_ms": None, "planes": [], "summary": feeds.summarize([])}
+                    log.warning(
+                        "live feed failed: %s (retry in %ds)",
+                        self._error,
+                        RATE_LIMIT_RETRY_S if limited else RETRY_S,
+                    )
+            base = self._snap or {
+                "fetched_at": None,
+                "feed_time_ms": None,
+                "planes": [],
+                "summary": feeds.summarize([]),
+            }
             planes = base["planes"]
-            ask = sorted((p for p in planes if p["flight"]), key=lambda p: (not p["israeli"], p["dist_tlv"]))
+            ask = sorted(
+                (p for p in planes if p["flight"]), key=lambda p: (not p["israeli"], p["dist_tlv"])
+            )
             self.routes.want([p["flight"] for p in ask])
-            planes = [{**p, "route": self.routes.get(p["flight"]) if p["flight"] else None} for p in planes]
+            planes = [
+                {**p, "route": self.routes.get(p["flight"]) if p["flight"] else None}
+                for p in planes
+            ]
             return {
                 **base,
                 "planes": planes,
                 "feed": self._feed_state(base),
                 "stale": self._error is not None,
-                "error": self._error,
                 "radius_nm": feeds.RADIUS_NM,
                 "center": feeds.CENTER,
                 "airport": {"name": "Ben Gurion (TLV)", "lat": feeds.TLV[0], "lon": feeds.TLV[1]},
-                "landings": {"today": self.landings.counts_today(), "recent": self.landings.recent()},
+                "landings": {
+                    "today": self.landings.counts_today(),
+                    "recent": self.landings.recent(),
+                },
                 "registry": {"loaded": bool(self.registry), "entries": len(self.registry)},
-                "schedule": timetable.summary(base["planes"], self._timetable(), datetime.now(TZ),
-                                              self._legs_error),
+                "schedule": _public_schedule(
+                    timetable.summary(
+                        base["planes"], self._timetable(), datetime.now(TZ), self._legs_error
+                    )
+                ),
+                "error": public_feed_error(self._error),
             }
+
+
+def _public_schedule(schedule: dict) -> dict:
+    """The page uses `message`. Drop the raw exception, which can name the upstream host."""
+    if not schedule.get("error"):
+        return schedule
+    return {**schedule, "error": None}
 
 
 BOARD: Board | None = None
 
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".png": "image/png",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml; charset=utf-8",
+}
+
+
+def security_headers() -> list[tuple[str, str]]:
+    return [
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "strict-origin-when-cross-origin"),
+        ("Content-Security-Policy", CSP),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
+        ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
+    ]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -139,7 +215,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
-        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in security_headers():
+            self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -147,7 +224,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
-            return self._send(200, (WEB / "index.html").read_bytes(), CONTENT_TYPES[".html"])
+            return self._send(
+                200,
+                (WEB / "index.html").read_bytes(),
+                CONTENT_TYPES[".html"],
+                "public, max-age=300",
+            )
         if path == "/api/live":
             body = json.dumps(BOARD.snapshot(), ensure_ascii=False).encode("utf-8")
             return self._send(200, body, "application/json; charset=utf-8")
@@ -161,6 +243,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, body, "application/json; charset=utf-8")
         if path == "/api/health":
             return self._send(200, b'{"ok": true}', "application/json")
+        if path == "/robots.txt":
+            body = b"User-agent: *\nAllow: /\n\nSitemap: https://planes.ziondata.link/sitemap.xml\n"
+            return self._send(200, body, CONTENT_TYPES[".txt"], "public, max-age=3600")
+        if path == "/sitemap.xml":
+            body = (
+                b"<?xml version='1.0' encoding='UTF-8'?>\n"
+                b"<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>\n"
+                b"<url><loc>https://planes.ziondata.link/</loc></url>\n"
+                b"</urlset>\n"
+            )
+            return self._send(200, body, CONTENT_TYPES[".xml"], "public, max-age=3600")
+        if path in ("/favicon.ico", "/favicon.png"):
+            return self._send(200, FAVICON_PNG, CONTENT_TYPES[".png"], "public, max-age=86400")
         return self._send(404, b"not found", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET  # noqa: N815
@@ -172,7 +267,9 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global BOARD, PORT
     parser = argparse.ArgumentParser(description="Sky over Israel")
-    parser.add_argument("--port", type=int, default=PORT, help="port to listen on (default 8750, or PLANES_PORT)")
+    parser.add_argument(
+        "--port", type=int, default=PORT, help="port to listen on (default 8750, or PLANES_PORT)"
+    )
     PORT = parser.parse_args().port
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     BOARD = Board()

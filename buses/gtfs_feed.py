@@ -473,6 +473,65 @@ class StreetShapes:
             return None
         return self.segment(line_ref, m_a, m_b)
 
+    def snap(
+        self, line_refs: object, lats: object, lons: object, max_off_m: float = 40.0
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Move each point onto the nearest part of its own line's street path.
+
+        A point more than `max_off_m` from its line, or on a line with no shape,
+        keeps its position. Returns (lats, lons, moved), where moved is True for
+        the points that were snapped."""
+        lat = np.asarray(lats, dtype=np.float64).copy()
+        lon = np.asarray(lons, dtype=np.float64).copy()
+        moved = np.zeros(len(lat), dtype=bool)
+        groups: dict[int, list[int]] = {}
+        for i, ref in enumerate(line_refs):  # type: ignore[arg-type]
+            try:
+                groups.setdefault(int(ref), []).append(i)  # type: ignore[arg-type]
+            except (TypeError, ValueError):  # missing line ref (NA or NaN)
+                continue
+        for rid, idx in groups.items():
+            span = self._span(rid)
+            if span is None or span[1] - span[0] < 2:
+                continue
+            pts = np.asarray(self.coords[span[0] : span[1]], dtype=np.float64)
+            rows = np.asarray(idx)
+            off, s_lat, s_lon = _nearest_on_route(pts, lat[rows], lon[rows])
+            near = rows[off <= max_off_m]
+            keep = off <= max_off_m
+            lat[near] = s_lat[keep]
+            lon[near] = s_lon[keep]
+            moved[near] = True
+        return lat, lon, moved
+
+
+def _nearest_on_route(
+    pts: np.ndarray, lat: np.ndarray, lon: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For each point: its distance to the route polyline (m) and the nearest point on it.
+
+    `pts` is the route as [lon, lat] rows. Works on all points at once, with one row per
+    point and one column per segment of the route."""
+    ky = 110_574.0  # metres per degree of latitude
+    kx = 111_320.0 * np.cos(np.radians(lat))  # metres per degree of longitude, per point
+    # Segment ends in metres, measured from each point.
+    ax = (pts[:-1, 0][None, :] - lon[:, None]) * kx[:, None]
+    ay = (pts[:-1, 1][None, :] - lat[:, None]) * ky
+    dx = (pts[1:, 0][None, :] - lon[:, None]) * kx[:, None] - ax
+    dy = (pts[1:, 1][None, :] - lat[:, None]) * ky - ay
+    seg2 = dx * dx + dy * dy
+    with np.errstate(invalid="ignore", divide="ignore"):
+        t = np.clip(np.where(seg2 > 0, -(ax * dx + ay * dy) / seg2, 0.0), 0.0, 1.0)
+    px, py = ax + t * dx, ay + t * dy
+    off = np.hypot(px, py)
+    best = off.argmin(axis=1)
+    rows = np.arange(len(lat))
+    return (
+        off[rows, best],
+        lat + py[rows, best] / ky,
+        lon + px[rows, best] / kx,
+    )
+
 
 def load_names(out_dir: str = OUT_DIR) -> dict[str, str]:
     try:

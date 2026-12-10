@@ -235,17 +235,29 @@ VOLUME_RAMP: Final[tuple[str, ...]] = (
 )
 
 
-# Companies with their own colour on the live map. A company can run several operator
-# ids (Egged and Derech Egged, Dan and its regional arms), so each entry lists its names.
-# Three is the limit: on a map any two companies can sit side by side, and the dataviz
-# validator (all pairs, dark surface) finds no set of four hues that keeps every pair
-# apart. The three are from the app's own categorical theme (chartCategoricalColors in
-# .streamlit/config.toml), chosen to pass every pair check with no warnings. Green is left
-# out (it is the one-series accent) and so is orange (the picked line). Others stay grey.
+# Companies with their own colour, grouped by owner: each line on the Lines page takes its
+# company's colour. A company can run several operator ids (Egged and Derech Egged, Dan and
+# its regional arms), so each entry lists its names. Eight colours is more than the dataviz
+# validator passes on the dark surface; that was accepted on purpose. Every line also names
+# its company in the legend, so colour is not the only cue. Other companies stay grey.
+# Pairs below the validator's floors (normal vision ΔE 15, colour-blind ΔE 8), checked pair
+# by pair: under 10 for normal vision are Israel Railways/Metropoline, Electra
+# Afikim/Israel Railways, Superbus/Metropoline, Superbus/Kavim, Kavim/Nateev Express and
+# Egged/Nateev Express; under 5 for colour-blind viewers are Superbus/Nateev Express,
+# Egged/Metropoline, Superbus/Kavim, Kavim/Nateev Express and Electra Afikim/Israel
+# Railways. Dan is blue to stay clear of HIGHLIGHT, which marks live buses on a route drawn
+# in its company's colour (ΔE 38.5). Next closest to HIGHLIGHT: Egged and Electra Afikim
+# (ΔE 12.9 and 13.4; Electra 2.2 for colour-blind viewers), where the dots' shape and
+# outline still set them apart from the line.
 OPERATOR_FAMILIES: Final[tuple[tuple[str, tuple[str, ...], str], ...]] = (
-    ("Egged", ("Egged", "Derech Egged"), "#d28e05"),
-    ("Dan", ("Dan", "Dan South", "Dan Be'er Sheva"), "#00a888"),
-    ("Nateev Express", ("Nateev Express",), "#9887ef"),
+    ("Egged", ("Egged", "Derech Egged"), "#bf6583"),
+    ("Dan", ("Dan", "Dan South", "Dan Be'er Sheva", "Dan Nativim"), "#105fd9"),
+    ("Electra Afikim", ("Electra Afikim",), "#a28218"),
+    ("Israel Railways", ("Israel Railways",), "#669649"),
+    ("Metropoline", ("Metropoline",), "#009d89"),
+    ("Superbus", ("Superbus",), "#0094bc"),
+    ("Kavim", ("Kavim",), "#6a81ce"),
+    ("Nateev Express", ("Nateev Express",), "#a16fb8"),
 )
 OPERATOR_COLORS: Final[dict[str, str]] = {
     name: color for _, names, color in OPERATOR_FAMILIES for name in names

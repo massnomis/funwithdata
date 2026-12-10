@@ -130,7 +130,9 @@ def is_israeli(callsign: str, airline_country: str = "") -> bool:
     return airline_country == "IL" or str(callsign)[:3].upper() in ISRAELI_PREFIXES
 
 
-def is_israeli_aircraft(hex_id: str = "", reg: str = "", callsign: str = "", airline_country: str = "") -> bool:
+def is_israeli_aircraft(
+    hex_id: str = "", reg: str = "", callsign: str = "", airline_country: str = ""
+) -> bool:
     """Same rule as Sky over Israel: a 4X- tail, an Israeli ICAO address, or an Israeli airline.
 
     Wider than ``is_israeli`` (which is about airlines): it also catches private and state aircraft."""
@@ -145,8 +147,10 @@ def is_israeli_aircraft(hex_id: str = "", reg: str = "", callsign: str = "", air
 def distance_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance in nautical miles."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
-    h = (math.sin((p2 - p1) / 2) ** 2
-         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    h = (
+        math.sin((p2 - p1) / 2) ** 2
+        + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    )
     return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, h)))
 
 
@@ -172,8 +176,10 @@ def great_circle(
     p1, l1 = math.radians(from_lat), math.radians(from_lon)
     p2, l2 = math.radians(to_lat), math.radians(to_lon)
     d = 2 * math.asin(
-        math.sqrt(math.sin((p2 - p1) / 2) ** 2
-                  + math.cos(p1) * math.cos(p2) * math.sin((l2 - l1) / 2) ** 2)
+        math.sqrt(
+            math.sin((p2 - p1) / 2) ** 2
+            + math.cos(p1) * math.cos(p2) * math.sin((l2 - l1) / 2) ** 2
+        )
     )
     if d == 0:
         return [[from_lon, from_lat], [to_lon, to_lat]]
@@ -215,7 +221,9 @@ class RouteCache:
         """Route summaries (see ``route_summary``) for the callsigns that have one."""
         now = time.time()
         with self._lock:
-            missing = [c for c in callsigns if is_route_callsign(c) and self._stale(c, now)][:MAX_ROUTE_LOOKUPS]
+            missing = [c for c in callsigns if is_route_callsign(c) and self._stale(c, now)][
+                :MAX_ROUTE_LOOKUPS
+            ]
         if missing:
             fetched = self._fetch(missing)  # the network call happens outside the lock
             if fetched is not None:
@@ -253,3 +261,19 @@ def aircraft_frame(records: list[dict]) -> pd.DataFrame:
     df[["alt_baro", "gs", "track"]] = df[["alt_baro", "gs", "track"]].fillna(0)
     df["flight"] = df["flight"].fillna("").astype(str).str.strip()
     return df.reset_index(drop=True)
+
+
+def query_mask(frame: pd.DataFrame, query: str, columns: tuple[str, ...]) -> pd.Series:
+    """Rows whose chosen columns contain the query. A blank query matches every row.
+
+    The match is case-insensitive and literal, so a search for a flight code
+    such as ``ELY`` is not treated as a pattern.
+    """
+    if frame.empty or not str(query or "").strip():
+        return pd.Series(True, index=frame.index)
+    q = " ".join(str(query).casefold().split())
+    blob = pd.Series("", index=frame.index, dtype="object")
+    for col in columns:
+        if col in frame.columns:
+            blob = blob.str.cat(frame[col].fillna("").astype(str).str.casefold(), sep=" ")
+    return blob.str.contains(q, regex=False)

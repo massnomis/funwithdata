@@ -46,6 +46,22 @@ def frame(collection: dict) -> pd.DataFrame:
     return df
 
 
+def matches_name(df: pd.DataFrame, query: str) -> pd.Series:
+    """Rows whose English, Hebrew or Arabic name contains the query.
+
+    Matching is case-insensitive and literal, so a Hebrew or Arabic search is
+    not read as a pattern. A blank query matches every row.
+    """
+    q = " ".join(str(query or "").casefold().split())
+    if not q or df.empty:
+        return pd.Series(True, index=df.index)
+    blob = pd.Series("", index=df.index, dtype="object")
+    for col in ("name", "name_he", "name_ar"):
+        if col in df.columns:
+            blob = blob.str.cat(df[col].fillna("").astype(str).str.casefold(), sep=" ")
+    return blob.str.contains(q, regex=False)
+
+
 def mask(
     df: pd.DataFrame,
     years: tuple[int, int],
