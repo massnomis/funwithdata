@@ -10,27 +10,52 @@ from db import Store
 
 def _store(tmp_path):
     st = Store(tmp_path / "t.sqlite")
-    st._db.executemany("INSERT INTO places (kind, id, name, settlement_id, settlement_name, lat, lon) "
-                       "VALUES (?,?,?,?,?,?,?)", [
-        ("neighborhood", 1, "Recent", 10, "Town", 32.0, 34.0),
-        ("neighborhood", 2, "Old", 10, "Town", 32.0, 34.0),
-        ("neighborhood", 3, "Never", 10, "Town", 32.0, 34.0),
-    ])
-    st._db.executemany("INSERT INTO summary (kind, id, market, rooms, last_year_avg, change_pct) "
-                       "VALUES (?,?,?,?,?,?)", [
-        ("neighborhood", 1, "buy", "4", 2_000_000.0, 3.0),
-        ("neighborhood", 2, "buy", "4", None, 0.0),  # the source sometimes says 0.0 with no sales
-        ("neighborhood", 3, "buy", "4", None, None),
-    ])
-    st._db.executemany("INSERT INTO series (kind, id, market, rooms, year, month, price, country_price) "
-                       "VALUES (?,?,?,?,?,?,?,?)", [
-        ("neighborhood", 1, "buy", "4", 2026, 3, 1_500_000.0, 1_600_000.0),
-        ("neighborhood", 2, "buy", "4", 2025, 3, 1_900_000.0, 1_600_000.0),
-        ("neighborhood", 2, "buy", "4", 2026, 3, 2_100_000.0, 1_650_000.0),
-        ("neighborhood", 2, "buy", "4", 2026, 6, None, 1_700_000.0),  # newest month has no price
-        ("neighborhood", 2, "buy", "3", 2026, 3, 999.0, 1_000_000.0),  # other room count
-        ("neighborhood", 3, "buy", "4", 2026, 6, None, 1_700_000.0),
-    ])
+    st._db.executemany(
+        "INSERT INTO places (kind, id, name, settlement_id, settlement_name, lat, lon) "
+        "VALUES (?,?,?,?,?,?,?)",
+        [
+            ("neighborhood", 1, "Recent", 10, "Town", 32.0, 34.0),
+            ("neighborhood", 2, "Old", 10, "Town", 32.0, 34.0),
+            ("neighborhood", 3, "Never", 10, "Town", 32.0, 34.0),
+        ],
+    )
+    st._db.executemany(
+        "INSERT INTO summary (kind, id, market, rooms, last_year_avg, change_pct) "
+        "VALUES (?,?,?,?,?,?)",
+        [
+            ("neighborhood", 1, "buy", "4", 2_000_000.0, 3.0),
+            (
+                "neighborhood",
+                2,
+                "buy",
+                "4",
+                None,
+                0.0,
+            ),  # the source sometimes says 0.0 with no sales
+            ("neighborhood", 3, "buy", "4", None, None),
+        ],
+    )
+    st._db.executemany(
+        "INSERT INTO series (kind, id, market, rooms, year, month, price, country_price) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        [
+            ("neighborhood", 1, "buy", "4", 2026, 3, 1_500_000.0, 1_600_000.0),
+            ("neighborhood", 2, "buy", "4", 2025, 3, 1_900_000.0, 1_600_000.0),
+            ("neighborhood", 2, "buy", "4", 2026, 3, 2_100_000.0, 1_650_000.0),
+            (
+                "neighborhood",
+                2,
+                "buy",
+                "4",
+                2026,
+                6,
+                None,
+                1_700_000.0,
+            ),  # newest month has no price
+            ("neighborhood", 2, "buy", "3", 2026, 3, 999.0, 1_000_000.0),  # other room count
+            ("neighborhood", 3, "buy", "4", 2026, 6, None, 1_700_000.0),
+        ],
+    )
     st._db.commit()
     return st
 

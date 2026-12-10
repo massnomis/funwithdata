@@ -25,17 +25,41 @@ MATCH_WINDOW = timedelta(hours=12)
 
 # ICAO airline code (the start of a callsign) -> IATA code (the start of a flight number).
 ICAO_TO_IATA = {
-    "ELY": "LY", "AIZ": "IZ", "ISR": "6H",
-    "AMX": "AM", "DAL": "DL", "UAL": "UA", "AAL": "AA", "BAW": "BA", "DLH": "LH",
-    "AFR": "AF", "KLM": "KL", "SAS": "SK", "THY": "TK", "UAE": "EK", "ETD": "EY",
-    "QTR": "QR", "RYR": "FR", "EZY": "U2", "WZZ": "W6", "PGT": "PC", "SWR": "LX",
-    "AUA": "OS", "ACA": "AC", "MSR": "MS", "ETH": "ET",
+    "ELY": "LY",
+    "AIZ": "IZ",
+    "ISR": "6H",
+    "AMX": "AM",
+    "DAL": "DL",
+    "UAL": "UA",
+    "AAL": "AA",
+    "BAW": "BA",
+    "DLH": "LH",
+    "AFR": "AF",
+    "KLM": "KL",
+    "SAS": "SK",
+    "THY": "TK",
+    "UAE": "EK",
+    "ETD": "EY",
+    "QTR": "QR",
+    "RYR": "FR",
+    "EZY": "U2",
+    "WZZ": "W6",
+    "PGT": "PC",
+    "SWR": "LX",
+    "AUA": "OS",
+    "ACA": "AC",
+    "MSR": "MS",
+    "ETH": "ET",
 }
 
 
 def fetch(limit: int = 5000, timeout: float = TIMEOUT_S) -> pd.DataFrame:
-    r = requests.get(DATASTORE, params={"resource_id": RESOURCE_ID, "limit": limit},
-                     headers={"User-Agent": USER_AGENT}, timeout=timeout)
+    r = requests.get(
+        DATASTORE,
+        params={"resource_id": RESOURCE_ID, "limit": limit},
+        headers={"User-Agent": USER_AGENT},
+        timeout=timeout,
+    )
     r.raise_for_status()
     doc = r.json()
     if not doc.get("success"):
@@ -47,23 +71,41 @@ def parse(records: list[dict]) -> pd.DataFrame:
     """Tidy table: one row per flight leg, times as naive Israel local time."""
     df = pd.DataFrame(records)
     if df.empty:
-        return pd.DataFrame(columns=["airline", "number", "direction", "scheduled", "expected",
-                                     "other_iata", "other_name", "other_city", "other_country",
-                                     "terminal", "status", "operator"])
-    out = pd.DataFrame({
-        "airline": df["CHOPER"].astype(str).str.strip().str.upper(),
-        "number": df["CHFLTN"].astype(str).str.strip().str.lstrip("0"),
-        "direction": df["CHAORD"].astype(str).str.strip().str.upper(),  # D = departure, A = arrival
-        "scheduled": pd.to_datetime(df["CHSTOL"], errors="coerce"),
-        "expected": pd.to_datetime(df["CHPTOL"], errors="coerce"),
-        "other_iata": df["CHLOC1"].astype(str).str.strip(),
-        "other_name": df["CHLOC1D"].astype(str).str.strip(),
-        "other_city": df["CHLOC1T"].astype(str).str.strip(),
-        "other_country": df["CHLOCCT"].astype(str).str.strip(),
-        "terminal": df["CHTERM"].astype(str).str.strip(),
-        "status": df["CHRMINE"].astype(str).str.strip(),
-        "operator": df["CHOPERD"].astype(str).str.strip(),
-    })
+        return pd.DataFrame(
+            columns=[
+                "airline",
+                "number",
+                "direction",
+                "scheduled",
+                "expected",
+                "other_iata",
+                "other_name",
+                "other_city",
+                "other_country",
+                "terminal",
+                "status",
+                "operator",
+            ]
+        )
+    out = pd.DataFrame(
+        {
+            "airline": df["CHOPER"].astype(str).str.strip().str.upper(),
+            "number": df["CHFLTN"].astype(str).str.strip().str.lstrip("0"),
+            "direction": df["CHAORD"]
+            .astype(str)
+            .str.strip()
+            .str.upper(),  # D = departure, A = arrival
+            "scheduled": pd.to_datetime(df["CHSTOL"], errors="coerce"),
+            "expected": pd.to_datetime(df["CHPTOL"], errors="coerce"),
+            "other_iata": df["CHLOC1"].astype(str).str.strip(),
+            "other_name": df["CHLOC1D"].astype(str).str.strip(),
+            "other_city": df["CHLOC1T"].astype(str).str.strip(),
+            "other_country": df["CHLOCCT"].astype(str).str.strip(),
+            "terminal": df["CHTERM"].astype(str).str.strip(),
+            "status": df["CHRMINE"].astype(str).str.strip(),
+            "operator": df["CHOPERD"].astype(str).str.strip(),
+        }
+    )
     return out.dropna(subset=["scheduled"]).reset_index(drop=True)
 
 
@@ -107,11 +149,15 @@ def delay_minutes(leg: dict) -> float | None:
     return round((e - s).total_seconds() / 60)
 
 
-def board(table: pd.DataFrame, now: datetime, hours_back: int = 2, hours_ahead: int = 6) -> pd.DataFrame:
+def board(
+    table: pd.DataFrame, now: datetime, hours_back: int = 2, hours_ahead: int = 6
+) -> pd.DataFrame:
     """Flights in a window around now, arrivals and departures together, soonest first."""
     if table.empty:
         return table
     t = pd.Timestamp(now.replace(tzinfo=None))
-    sel = table[(table["scheduled"] >= t - timedelta(hours=hours_back))
-                & (table["scheduled"] <= t + timedelta(hours=hours_ahead))]
+    sel = table[
+        (table["scheduled"] >= t - timedelta(hours=hours_back))
+        & (table["scheduled"] <= t + timedelta(hours=hours_ahead))
+    ]
     return sel.sort_values("scheduled").reset_index(drop=True)

@@ -38,8 +38,15 @@ def normalize(name: str | None) -> str:
 
 def join(towns: pd.DataFrame, cities: pd.DataFrame) -> pd.DataFrame:
     """Towns with the mitar figures attached where the names match (the rest stay empty)."""
-    cols = ["key", "units_pipeline", "projects_total", "projects_in_execution", "units_total",
-            "median_deposit_to_approval_days", "url"]
+    cols = [
+        "key",
+        "units_pipeline",
+        "projects_total",
+        "projects_in_execution",
+        "units_total",
+        "median_deposit_to_approval_days",
+        "url",
+    ]
     keyed = towns.assign(key=towns["settlement_name"].map(normalize))
     have = [c for c in cols if c in cities.columns]
     return keyed.merge(cities[have].drop_duplicates("key"), on="key", how="left")

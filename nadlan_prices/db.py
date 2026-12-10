@@ -9,21 +9,40 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 
-DEFAULT_PATH = Path(os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite"))
+DEFAULT_PATH = Path(
+    os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite")
+)
 
 
 def default_path() -> Path:
     """The database path, read from NADLAN_DB each time (DEFAULT_PATH is fixed at import)."""
-    return Path(os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite"))
+    return Path(
+        os.environ.get("NADLAN_DB", Path(__file__).resolve().parent / "data" / "nadlan.sqlite")
+    )
 
 
-PLACE_COLUMNS = ["kind", "id", "name", "settlement_id", "settlement_name", "lat", "lon", "price",
-                 "price_as_of", "change_pct", "yield", "price_increase", "country_price", "label", "vs_country"]
+PLACE_COLUMNS = [
+    "kind",
+    "id",
+    "name",
+    "settlement_id",
+    "settlement_name",
+    "lat",
+    "lon",
+    "price",
+    "price_as_of",
+    "change_pct",
+    "yield",
+    "price_increase",
+    "country_price",
+    "label",
+    "vs_country",
+]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS places (
@@ -63,7 +82,7 @@ CREATE TABLE IF NOT EXISTS settlement_ids (id INTEGER PRIMARY KEY);
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Store:
@@ -82,7 +101,9 @@ class Store:
 
     def save_settlement_ids(self, ids: list[int]) -> None:
         with self._lock, self._db:
-            self._db.executemany("INSERT OR IGNORE INTO settlement_ids VALUES (?)", [(i,) for i in ids])
+            self._db.executemany(
+                "INSERT OR IGNORE INTO settlement_ids VALUES (?)", [(i,) for i in ids]
+            )
 
     def settlement_ids(self) -> list[int]:
         rows = self._db.execute("SELECT id FROM settlement_ids ORDER BY id").fetchall()
@@ -100,21 +121,37 @@ class Store:
             if market == "buy":  # the buy page owns the place's name and position
                 db.execute(
                     "INSERT OR REPLACE INTO places VALUES (?,?,?,?,?,?,?)",
-                    (kind, pid, page["name"], page["settlement_id"], page["settlement_name"],
-                     page["lat"], page["lon"]),
+                    (
+                        kind,
+                        pid,
+                        page["name"],
+                        page["settlement_id"],
+                        page["settlement_name"],
+                        page["lat"],
+                        page["lon"],
+                    ),
                 )
             elif kind == "settlement":  # keep the place row alive from the rent page alone
                 db.execute(
                     "INSERT OR IGNORE INTO places VALUES (?,?,?,?,?,?,?)",
-                    (kind, pid, page["name"], page["settlement_id"], page["settlement_name"],
-                     page["lat"], page["lon"]),
+                    (
+                        kind,
+                        pid,
+                        page["name"],
+                        page["settlement_id"],
+                        page["settlement_name"],
+                        page["lat"],
+                        page["lon"],
+                    ),
                 )
             db.execute("DELETE FROM series WHERE kind=? AND id=? AND market=?", (kind, pid, market))
             db.executemany(
                 "INSERT OR REPLACE INTO series VALUES (?,?,?,?,?,?,?,?)",
                 [(kind, pid, market, *row) for row in page["series"]],
             )
-            db.execute("DELETE FROM summary WHERE kind=? AND id=? AND market=?", (kind, pid, market))
+            db.execute(
+                "DELETE FROM summary WHERE kind=? AND id=? AND market=?", (kind, pid, market)
+            )
             db.executemany(
                 "INSERT OR REPLACE INTO summary VALUES (?,?,?,?,?,?)",
                 [(kind, pid, market, *row) for row in page["summary"]],
@@ -132,8 +169,11 @@ class Store:
             if kind == "settlement" and market == "rent":
                 db.executemany(
                     "INSERT OR REPLACE INTO neighborhood_rent VALUES (?,?,?,?)",
-                    [(nid, pid, title, price) for nid, title, price in page["neighborhood_prices"]
-                     if price is not None],
+                    [
+                        (nid, pid, title, price)
+                        for nid, title, price in page["neighborhood_prices"]
+                        if price is not None
+                    ],
                 )
             db.execute(
                 "INSERT OR REPLACE INTO fetched VALUES (?,?,?,?,?,?)",
@@ -155,7 +195,7 @@ class Store:
         if not row:
             return False
         fetched = datetime.fromisoformat(row[0])
-        return datetime.now(timezone.utc) - fetched < timedelta(days=max_age_days)
+        return datetime.now(UTC) - fetched < timedelta(days=max_age_days)
 
     # -- reading (the app) -------------------------------------------------------------
 
@@ -173,10 +213,16 @@ class Store:
         last = self._db.execute("SELECT MAX(fetched_at) FROM fetched").fetchone()[0]
         return {
             "settlements_known": count("SELECT COUNT(*) FROM settlement_ids"),
-            "settlements": count("SELECT COUNT(*) FROM fetched WHERE kind='settlement' AND market='buy' AND status='ok'"),
-            "settlements_rent": count("SELECT COUNT(*) FROM fetched WHERE kind='settlement' AND market='rent' AND status='ok'"),
+            "settlements": count(
+                "SELECT COUNT(*) FROM fetched WHERE kind='settlement' AND market='buy' AND status='ok'"
+            ),
+            "settlements_rent": count(
+                "SELECT COUNT(*) FROM fetched WHERE kind='settlement' AND market='rent' AND status='ok'"
+            ),
             "neighborhoods_known": count("SELECT COUNT(DISTINCT id) FROM neighborhoods"),
-            "neighborhoods": count("SELECT COUNT(*) FROM fetched WHERE kind='neighborhood' AND market='buy' AND status='ok'"),
+            "neighborhoods": count(
+                "SELECT COUNT(*) FROM fetched WHERE kind='neighborhood' AND market='buy' AND status='ok'"
+            ),
             "data_version": version[0] if version else None,
             "last_fetched": last,
         }
@@ -188,9 +234,16 @@ class Store:
         """
         if kind == "neighborhood" and market == "rent":
             if rooms != "all":  # no per-size figures exist: an empty table with the usual columns
-                return pd.DataFrame({c: pd.Series(dtype="object" if c in ("kind", "name", "settlement_name",
-                                                                         "price_as_of", "label") else "float64")
-                                     for c in PLACE_COLUMNS})
+                return pd.DataFrame(
+                    {
+                        c: pd.Series(
+                            dtype="object"
+                            if c in ("kind", "name", "settlement_name", "price_as_of", "label")
+                            else "float64"
+                        )
+                        for c in PLACE_COLUMNS
+                    }
+                )
             df = self._frame(
                 """SELECT 'neighborhood' AS kind, p.id, p.name, p.settlement_id, p.settlement_name,
                           p.lat, p.lon, r.price AS price
@@ -262,4 +315,6 @@ class Store:
             "SELECT price_increase, yield, luxury FROM indexes WHERE kind=? AND id=? AND market=?",
             (kind, place_id, market),
         ).fetchone()
-        return dict(zip(("price_increase", "yield", "luxury"), row or (None, None, None), strict=True))
+        return dict(
+            zip(("price_increase", "yield", "luxury"), row or (None, None, None), strict=True)
+        )

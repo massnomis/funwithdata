@@ -10,19 +10,31 @@ NOW = datetime(2026, 12, 8, 10, 0)
 
 
 def rec(op, num, ad, sched, exp=None, status="ON TIME", city="LONDON"):
-    return {"CHOPER": op, "CHFLTN": num, "CHAORD": ad, "CHSTOL": sched, "CHPTOL": exp,
-            "CHLOC1": "LHR", "CHLOC1T": city, "CHLOC1D": "LONDON - HEATHROW", "CHTERM": 3,
-            "CHRMINE": status, "CHOPERD": "EL AL"}
+    return {
+        "CHOPER": op,
+        "CHFLTN": num,
+        "CHAORD": ad,
+        "CHSTOL": sched,
+        "CHPTOL": exp,
+        "CHLOC1": "LHR",
+        "CHLOC1T": city,
+        "CHLOC1D": "LONDON - HEATHROW",
+        "CHTERM": 3,
+        "CHRMINE": status,
+        "CHOPERD": "EL AL",
+    }
 
 
 def legs():
-    return timetable.parse([
-        rec("LY", "0001", "A", "2026-12-08T09:30:00", "2026-12-08T09:50:00", "LANDED"),
-        rec("LY", "0001", "D", "2026-12-08T14:00:00", "2026-12-08T14:00:00"),
-        rec("6H", "512", "A", "2026-12-08T11:00:00", "2026-12-08T10:40:00", "ON TIME", "PARIS"),
-        rec("LY", "9999", "A", "2026-12-01T09:00:00", "2026-12-01T09:00:00"),
-        rec("LY", "7777", "A", "bad-date", None),  # skipped
-    ])
+    return timetable.parse(
+        [
+            rec("LY", "0001", "A", "2026-12-08T09:30:00", "2026-12-08T09:50:00", "LANDED"),
+            rec("LY", "0001", "D", "2026-12-08T14:00:00", "2026-12-08T14:00:00"),
+            rec("6H", "512", "A", "2026-12-08T11:00:00", "2026-12-08T10:40:00", "ON TIME", "PARIS"),
+            rec("LY", "9999", "A", "2026-12-01T09:00:00", "2026-12-01T09:00:00"),
+            rec("LY", "7777", "A", "bad-date", None),  # skipped
+        ]
+    )
 
 
 def test_split_callsign():
@@ -56,8 +68,10 @@ def test_board_window_sorted():
 
 
 def test_summary_matches_israeli_planes_only():
-    planes = [{"flight": "ELY1", "israeli": True, "phase": "Inbound TLV"},
-              {"flight": "BAW1", "israeli": False, "phase": "Enroute"}]
+    planes = [
+        {"flight": "ELY1", "israeli": True, "phase": "Inbound TLV"},
+        {"flight": "BAW1", "israeli": False, "phase": "Enroute"},
+    ]
     s = timetable.summary(planes, legs(), NOW, None)
     assert s["connected"] and [r["flight"] for r in s["matched"]] == ["ELY1"]
     assert s["matched"][0]["phase"] == "Inbound TLV"

@@ -11,17 +11,25 @@ import sqlite3
 from datetime import date, timedelta
 
 import pandas as pd
-
 from urban import normalize
 
-APARTMENT_NATURES = {"דירה בבית קומות", "דירת גן", "דירה", "דירה בבניין", "דופלקס", "פנטהאוז", "מגורים"}
+APARTMENT_NATURES = {
+    "דירה בבית קומות",
+    "דירת גן",
+    "דירה",
+    "דירה בבניין",
+    "דופלקס",
+    "פנטהאוז",
+    "מגורים",
+}
 
 
 def load(conn: sqlite3.Connection, since: date) -> pd.DataFrame:
     df = pd.read_sql_query(
         "SELECT date, amount, nature, area_sqm, rooms, year_built, price_per_sqm_normalized AS ppm, "
         "settlement, settlement_code, gush, helka, addresses FROM deals WHERE date >= ?",
-        conn, params=(since.isoformat(),),
+        conn,
+        params=(since.isoformat(),),
     )
     if df.empty:
         return df
@@ -33,28 +41,41 @@ def load(conn: sqlite3.Connection, since: date) -> pd.DataFrame:
 
 def apartments(df: pd.DataFrame) -> pd.DataFrame:
     """Dwellings only: flats, garden flats, and houses. Everything else is dropped."""
-    return df[df["nature"].isin(APARTMENT_NATURES) | df["nature"].fillna("").str.contains("קוטג|דירה", regex=True)]
+    return df[
+        df["nature"].isin(APARTMENT_NATURES)
+        | df["nature"].fillna("").str.contains("קוטג|דירה", regex=True)
+    ]
 
 
 def by_place(df: pd.DataFrame) -> pd.DataFrame:
     """One row per settlement: deals, median amount, median price per m², median area and rooms."""
-    g = df.groupby(["key", "settlement"]).agg(
-        deals=("amount", "size"),
-        median_amount=("amount", "median"),
-        median_ppm=("ppm", "median"),
-        median_area=("area_sqm", "median"),
-        median_rooms=("rooms", "median"),
-        latest=("date", "max"),
-    ).reset_index()
+    g = (
+        df.groupby(["key", "settlement"])
+        .agg(
+            deals=("amount", "size"),
+            median_amount=("amount", "median"),
+            median_ppm=("ppm", "median"),
+            median_area=("area_sqm", "median"),
+            median_rooms=("rooms", "median"),
+            latest=("date", "max"),
+        )
+        .reset_index()
+    )
     return g.sort_values("deals", ascending=False)
 
 
 def quarterly(df: pd.DataFrame, settlement_key: str | None = None) -> pd.DataFrame:
     sub = df if settlement_key is None else df[df["key"] == settlement_key]
-    return (sub.groupby("quarter")
-            .agg(deals=("amount", "size"), median_ppm=("ppm", "median"), median_amount=("amount", "median"))
-            .reset_index()
-            .sort_values("quarter"))
+    return (
+        sub.groupby("quarter")
+        .agg(
+            deals=("amount", "size"),
+            median_ppm=("ppm", "median"),
+            median_amount=("amount", "median"),
+        )
+        .reset_index()
+        .sort_values("quarter")
+    )
 
 
 # Fewest resale deals in the last 12 months for a place to appear in a ranking. Small places have

@@ -19,11 +19,9 @@ import sqlite3
 import sys
 import time
 from datetime import date, datetime, timedelta
-from pathlib import Path
-
-import requests
 
 import db as nadlan_db
+import requests
 
 API = "https://www.over.org.il/api/deals/search"
 USER_AGENT = "funwithdata-nadlan/1.0 (+https://nadlan.ziondata.link)"
@@ -92,7 +90,12 @@ def _get(session: requests.Session, params: dict, sleep) -> dict:
 
 def fetch_window(session: requests.Session, start: date, end: date, sleep=time.sleep) -> list[dict]:
     """Every deal dated from start to end inclusive. Raises Capped if the window is too big."""
-    params = {"date_from": start.isoformat(), "date_to": end.isoformat(), "limit": PAGE, "offset": 0}
+    params = {
+        "date_from": start.isoformat(),
+        "date_to": end.isoformat(),
+        "limit": PAGE,
+        "offset": 0,
+    }
     first = _get(session, params, sleep)
     total = first.get("total") or 0
     if first.get("total_capped") or total >= CAP:
@@ -110,18 +113,38 @@ def fetch_window(session: requests.Session, start: date, end: date, sleep=time.s
 
 def _row(d: dict) -> tuple:
     return (
-        d.get("date"), d.get("amount"), d.get("declared_amount"), d.get("nature"), d.get("area_sqm"),
-        d.get("rooms"), d.get("year_built"), d.get("portion_fraction"), d.get("price_per_sqm_normalized"),
-        d.get("settlement"), d.get("settlement_code"), d.get("gush"), d.get("helka"), d.get("sub_parcel"),
+        d.get("date"),
+        d.get("amount"),
+        d.get("declared_amount"),
+        d.get("nature"),
+        d.get("area_sqm"),
+        d.get("rooms"),
+        d.get("year_built"),
+        d.get("portion_fraction"),
+        d.get("price_per_sqm_normalized"),
+        d.get("settlement"),
+        d.get("settlement_code"),
+        d.get("gush"),
+        d.get("helka"),
+        d.get("sub_parcel"),
         "; ".join(d.get("addresses") or []),
     )
 
 
 def store(conn: sqlite3.Connection, start: date, end: date, rows: list[dict]) -> None:
     with conn:
-        conn.executemany("INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows])
-        conn.execute("INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
-                     (start.isoformat(), end.isoformat(), len(rows), datetime.now().isoformat(timespec="seconds")))
+        conn.executemany(
+            "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows]
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+            (
+                start.isoformat(),
+                end.isoformat(),
+                len(rows),
+                datetime.now().isoformat(timespec="seconds"),
+            ),
+        )
 
 
 def done_windows(conn: sqlite3.Connection) -> set[tuple[str, str]]:
@@ -135,8 +158,15 @@ def windows(start: date, end: date, days: int = 7):
         cur += timedelta(days=days)
 
 
-def run(conn: sqlite3.Connection, start: date, end: date, *, log=print, sleep=time.sleep,
-        session: requests.Session | None = None) -> int:
+def run(
+    conn: sqlite3.Connection,
+    start: date,
+    end: date,
+    *,
+    log=print,
+    sleep=time.sleep,
+    session: requests.Session | None = None,
+) -> int:
     session = session or requests.Session()
     session.headers["User-Agent"] = USER_AGENT
     ensure_schema(conn)
@@ -157,8 +187,15 @@ def run(conn: sqlite3.Connection, start: date, end: date, *, log=print, sleep=ti
                 new += len(rows_day)
                 sleep(PAUSE_S)
             with conn:  # the week is done once all its days are stored
-                conn.execute("INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
-                             (s.isoformat(), e.isoformat(), new, datetime.now().isoformat(timespec="seconds")))
+                conn.execute(
+                    "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+                    (
+                        s.isoformat(),
+                        e.isoformat(),
+                        new,
+                        datetime.now().isoformat(timespec="seconds"),
+                    ),
+                )
             total += new
             log(f"  {i}/{len(pending)} {s}..{e} split by day: {new} deals")
             sleep(PAUSE_S)

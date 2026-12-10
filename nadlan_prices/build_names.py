@@ -42,7 +42,6 @@ EXTRA = {
     "בני ברק": "Bnei Brak",
     "קריית גת": "Kiryat Gat",
     "קריית שמונה": "Kiryat Shmona",
-    "קריית אתא": "Kiryat Ata",
     "קריית מוצקין": "Kiryat Motzkin",
     "קריית ביאליק": "Kiryat Bialik",
     "קריית ים": "Kiryat Yam",
@@ -70,13 +69,13 @@ EXTRA = {
     "ביתר עילית": "Beitar Illit",
     "כוכב יאיר": "Kochav Yair",
     "פרדס חנה-כרכור": "Pardes Hanna-Karkur",
-    "הרצליה": "Herzliya",
     "קצרין": "Katzrin",
 }
 
 
 def build(src: Path, out: Path = OUT) -> int:
-    doc = json.loads(gzip.open(src, "rt", encoding="utf-8").read())
+    with gzip.open(src, "rt", encoding="utf-8") as handle:
+        doc = json.loads(handle.read())
     names: dict[str, str] = {}
     for feat in doc["features"]:
         p = feat["properties"]
@@ -84,7 +83,9 @@ def build(src: Path, out: Path = OUT) -> int:
             names.setdefault(normalize(p["name_he"]), p["name"])
     for he, en in EXTRA.items():
         names[normalize(he)] = en
-    out.write_text(json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8")
+    out.write_text(
+        json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8"
+    )
     return len(names)
 
 

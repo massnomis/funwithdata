@@ -37,7 +37,6 @@ from data_processor import (
     distance_km,
     esc,
     format_distance,
-    humanize_age,
     iso,
     latest_per_vehicle,
     nearby_departures_board,
@@ -115,9 +114,7 @@ def render() -> None:
         st.session_state.pop(OPEN_KEY, None)
 
     # The filters narrow whatever the search finds (or the whole schedule without a search).
-    in_search = (
-        catalog[catalog["line"].str.casefold() == query.casefold()] if query else catalog
-    )
+    in_search = catalog[catalog["line"].str.casefold() == query.casefold()] if query else catalog
     st.markdown("**Narrow the lines**")
     allowed, filtered = line_filters(in_search, "lf_lines")
     st.caption(LIVE_NOTE)
@@ -125,7 +122,12 @@ def render() -> None:
     opened = st.session_state.get(OPEN_KEY)
     if not query and opened:
         matches = routes[routes["route_mkt"].astype(str) == opened]
-        st.button("Back to the list", on_click=st.session_state.pop, args=(OPEN_KEY,), icon=":material/arrow_back:")
+        st.button(
+            "Back to the list",
+            on_click=st.session_state.pop,
+            args=(OPEN_KEY,),
+            icon=":material/arrow_back:",
+        )
     elif not query:
         if filtered:
             _results_list(allowed)
@@ -155,7 +157,9 @@ def render() -> None:
     chosen = _choose_line(groups, query or "", here)
     info = groups.loc[groups["key"] == chosen].iloc[0]
     group = matches[matches["route_mkt"].astype(str) == chosen]
-    ordered = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(drop=True)
+    ordered = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(
+        drop=True
+    )
     # Trains: dozens of trips share each pair of end stations; one entry per direction.
     variants = (
         ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
@@ -188,7 +192,9 @@ def _results_list(lines: pd.DataFrame) -> None:
     table = pd.DataFrame(
         {
             "Line": [
-                "–" if pd.isna(v) or str(v).strip().lower() in ("", "nan", "line nan") else str(v).removeprefix("Line ")
+                "–"
+                if pd.isna(v) or str(v).strip().lower() in ("", "nan", "line nan")
+                else str(v).removeprefix("Line ")
                 for v in shown["line_name"]
             ],
             "Operator": shown["operator"].map(iso).to_numpy(),
@@ -475,9 +481,7 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
         height=CHOOSER_MAP_HEIGHT,
         key=CHOOSER_MAP_KEY,
         on_select="rerun",
-        tooltip=tooltip_html(
-            [("", "{area}"), ("", "{ends}"), ("", "{away}")], title="{title}"
-        ),
+        tooltip=tooltip_html([("", "{area}"), ("", "{ends}"), ("", "{away}")], title="{title}"),
     )
 
 
@@ -534,7 +538,11 @@ def _render_line(v: pd.Series, variants: pd.DataFrame, info: pd.Series, here: di
 
     name = str(v.get("line_name") or "").strip()
     if not name or name.lower() in ("nan", "line nan", info["kind"].lower()):
-        ends = [str(c) for c in (v.get("origin_city"), v.get("dest_city")) if c and str(c).lower() != "nan"]
+        ends = [
+            str(c)
+            for c in (v.get("origin_city"), v.get("dest_city"))
+            if c and str(c).lower() != "nan"
+        ]
         title = " ↔ ".join(ends) if ends else info["kind"]
     else:
         title = name

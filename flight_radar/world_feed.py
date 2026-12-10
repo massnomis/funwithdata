@@ -24,7 +24,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 URL = "https://opensky-network.org/api/states/all"
@@ -81,7 +81,7 @@ def write(rows: list[list], feed_time: int | None, path: Path = PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "source": "OpenSky Network",
-        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "feed_time": feed_time,
         "fields": FIELDS,
         "aircraft": rows,
@@ -102,7 +102,9 @@ def load(path: Path = PATH) -> tuple[list[dict], str | None]:
     except (FileNotFoundError, ValueError):
         return [], None
     fields = doc.get("fields") or FIELDS
-    return [dict(zip(fields, row)) for row in doc.get("aircraft", [])], doc.get("fetched_at")
+    return [dict(zip(fields, row, strict=False)) for row in doc.get("aircraft", [])], doc.get(
+        "fetched_at"
+    )
 
 
 def fetch_and_write() -> str:
