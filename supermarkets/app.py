@@ -7,6 +7,8 @@ every Israeli food chain must publish daily). Pages live in views/:
     Overview     – the market at a glance, staples prices, where stores are
     Price check  – any product: every chain's and store's price, deals
     In season    – fruit & veg per kilo at every store; what's cheap and falling
+    Exotic fruit – dragon fruit, mango & co.: chain and store prices, wholesale
+                   markets and markup, who carries what, cheapest right now
     Wholesale    – the Ministry of Agriculture's daily wholesale market prices,
                    and the gap between market and shelf
     Deals        – the deepest store-level discounts and promotions, by aisle
@@ -33,6 +35,7 @@ from views import (
     basket,
     chains,
     deals,
+    exotic,
     meat_cheese,
     overview,
     pipeline,
@@ -81,6 +84,12 @@ nav.PAGES.update(
         ),
         "season": st.Page(
             season.render, title="In season", icon=":material/nutrition:", url_path="season"
+        ),
+        "exotic": st.Page(
+            exotic.render,
+            title="Exotic fruit",
+            icon=":material/eco:",
+            url_path="exotic",
         ),
         "wholesale": st.Page(
             wholesale.render,
