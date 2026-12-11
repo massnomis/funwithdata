@@ -22,6 +22,7 @@ Hosting and the domain are described in the repository's root README.
 | Meat & cheese | Beef and cheese per kilo at every banner, compared on the same products. Products come from searching the chains for beef and cheese words, kept only when the pack size is known. |
 | Stores | Store finder with a per-store shelf search. |
 | Chains | One retail group's banners, footprint and feed freshness. |
+| Who sells what | A stores-by-items matrix: which banners sell which of the compared products, aisle by aisle and item by item, and a profile of every banner (discount, mid-priced or premium; how wide its range is; aisles it is strong, thin, cheap or dear in) and every store (its prices against typical and against the rest of its banner). Built from the catalogue and produce prices, with no API calls of its own (`assortment.py`). |
 | Data pipeline | How fresh each chain's feed is and what was processed lately. |
 
 Maps shade municipalities and regional councils (OpenStreetMap boundaries) by
@@ -51,6 +52,11 @@ the number of stores or by price against the national typical.
 * `catalog.py`: twice a day, finds the most widely sold products in every aisle
   and prices them everywhere. It also checks the big chains' promotions on the
   most popular ones. This feeds Deals and the basket's aisle browser.
+* `assortment.py`: the "Who sells what" page's matrix and profiles, from the
+  catalogue's store prices (`catalog_store_prices.parquet`, written by every
+  catalogue build) and the produce prices. A banner sells an item when at least
+  half its stores list it. `python assortment.py` prints the profiles and a
+  summary of how the chains differ.
 * `wholesale.py`: the Ministry of Agriculture's wholesale market survey
   ([מחירי תוצרת הארץ](https://prices.moag.gov.il)), from the JSON API behind
   that site. It checks for a new survey every half hour, keeps about 13 months

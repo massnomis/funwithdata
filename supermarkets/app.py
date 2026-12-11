@@ -15,6 +15,7 @@ every Israeli food chain must publish daily). Pages live in views/:
     Meat & cheese – beef and cheese per kilo, banners compared on the same products
     Stores       – store finder with a per-store shelf search
     Chains       – one retail group's banners, footprint and freshness
+    Who sells what – a stores-by-items matrix and a profile of every chain and store
     Pipeline     – how fresh each feed is, what was processed lately
 
 Run (from this folder):  streamlit run app.py
@@ -30,6 +31,7 @@ import nav
 import streamlit as st
 import ui
 from views import (
+    assortment,
     basket,
     chains,
     deals,
@@ -106,6 +108,12 @@ nav.PAGES.update(
         "stores": st.Page(stores.render, title="Stores", icon=":material/map:", url_path="stores"),
         "chains": st.Page(
             chains.render, title="Chains", icon=":material/apartment:", url_path="chains"
+        ),
+        "who": st.Page(
+            assortment.render,
+            title="Who sells what",
+            icon=":material/grid_view:",
+            url_path="who-sells-what",
         ),
         "pipeline": st.Page(
             pipeline.render,
