@@ -35,6 +35,8 @@ PRODUCTS_FILE = os.path.join(CACHE_DIR, "catalog_products.parquet")
 STORE_DEALS_FILE = os.path.join(CACHE_DIR, "catalog_store_deals.parquet")
 BANNERS_FILE = os.path.join(CACHE_DIR, "catalog_banners.parquet")
 PROMOS_FILE = os.path.join(CACHE_DIR, "catalog_promos.parquet")
+# Every store's price for every catalogue product: the "who sells what" page's matrix.
+STORE_PRICES_FILE = os.path.join(CACHE_DIR, "catalog_store_prices.parquet")
 REFRESH_H = 12
 JOB_PARALLEL = 4
 PER_TERM = 6  # most widely sold products kept per search word
@@ -310,9 +312,19 @@ def build() -> None:
         list(ex.map(price_one, cands["barcode"].astype(int)))
 
     meta = cands.set_index("barcode")
-    products, store_deals, banners = [], [], []
+    products, store_deals, banners, store_prices = [], [], [], []
     for bc, pp in priced.items():
         s = pp.stores
+        store_prices.append(
+            pd.DataFrame(
+                {
+                    "barcode": np.int64(bc),
+                    "store_id": s["store_id"].astype(str),
+                    "chain_id": s["chain_id"].astype(str),
+                    "price": s["price"].astype("float32"),
+                }
+            )
+        )
         cheapest = s.iloc[0]
         products.append(
             {
@@ -390,6 +402,8 @@ def build() -> None:
     _write(prod_df, PRODUCTS_FILE)
     _write(pd.DataFrame(store_deals), STORE_DEALS_FILE)
     _write(pd.DataFrame(banners), BANNERS_FILE)
+    if store_prices:
+        _write(pd.concat(store_prices, ignore_index=True), STORE_PRICES_FILE)
     promos = pd.concat(promo_rows, ignore_index=True) if promo_rows else pd.DataFrame()
     if not promos.empty:
         promos["ends"] = pd.to_datetime(promos["ends"], utc=True, errors="coerce")
