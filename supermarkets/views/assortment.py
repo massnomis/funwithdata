@@ -141,22 +141,46 @@ def _profiles(a: A.Assortment) -> None:
     ui.cards([_card(r) for r in shown.sort_values("stores", ascending=False).to_dict("records")])
 
 
-def _label_rows(b: pd.DataFrame, lim: float, keep: int = 14) -> pd.DataFrame:
+LABEL_WIDTH = 340  # px of plot width assumed when spacing names: a phone's, so none collide there
+
+
+def _label_rows(
+    b: pd.DataFrame, lim: float, keep: int = 12, width: float = LABEL_WIDTH
+) -> pd.DataFrame:
     """The biggest banners whose name would not run into a name already placed.
     Altair has no label collision, so this keeps a label only when its box, roughly
-    sized from the chart's scales (about 640 by 440 pixels), clears the others."""
+    sized from the chart's scales (width by 440 pixels), clears the others and the
+    dots of bigger banners. The width is a phone's, so a wide screen shows fewer
+    names than it could, but no screen shows them on top of each other."""
     if b.empty:
         return b
     x_span = max(float(b["breadth_pct"].max() - b["breadth_pct"].min()), 1.0)
-    px_x, px_y = 640 / x_span, 440 / (2 * lim)
+    px_x, px_y = width / x_span, 440 / (2 * lim)
     placed: list[tuple[float, float, float, float]] = []
+    dots = {
+        r.Index: (
+            r.breadth_pct * px_x - 5,
+            r.breadth_pct * px_x + 5,
+            -r.level * px_y - 5,
+            -r.level * px_y + 5,
+        )
+        for r in b.itertuples()
+    }
     rows = []
-    for r in b.sort_values("stores", ascending=False).itertuples():
+
+    def hits(box, others) -> bool:
+        x0, x1, y0, y1 = box
+        return any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, bx1, by0, by1 in others)
+
+    order = b.sort_values("stores", ascending=False)
+    for n, r in enumerate(order.itertuples()):
+        bigger = order.index[:n]
         x0 = r.breadth_pct * px_x + 8
         x1 = x0 + 6.2 * len(str(r.banner))
         y0 = -r.level * px_y - 8
         y1 = y0 + 16
-        if any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, bx1, by0, by1 in placed):
+        box = (x0, x1, y0, y1)
+        if hits(box, placed) or hits(box, [dots[i] for i in bigger]):
             continue
         placed.append((x0, x1, y0, y1))
         rows.append(r.Index)

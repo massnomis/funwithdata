@@ -61,7 +61,7 @@ RANGE_LABELS = (
     (0.0, "Narrow range"),
 )
 TIERS = ("Discount", "Mid-priced", "Premium")
-COMPARABLE = (-60.0, 150.0)  # % vs typical; outside this it is likely a different product
+COMPARABLE = (-60.0, 100.0)  # % vs typical; outside this it is likely a different product
 TRIM = 0.1  # share trimmed off each end before averaging a price level
 
 

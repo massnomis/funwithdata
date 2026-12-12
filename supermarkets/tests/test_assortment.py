@@ -220,8 +220,9 @@ def test_level_does_not_snap_to_zero():
 
 
 def test_different_product_is_left_out_of_prices():
-    out = A._comparable(pd.Series([346.9, 29.6, 0.0, -70.0]))
-    assert out.isna().tolist() == [True, False, False, True]
+    # A cabbage salad for a cabbage (+347%), ready-cut cauliflower (+126%).
+    out = A._comparable(pd.Series([346.9, 126.0, 29.6, 0.0, -70.0]))
+    assert out.isna().tolist() == [True, True, False, False, True]
 
 
 def test_signed_never_shows_minus_zero():
@@ -275,3 +276,32 @@ def test_chart_labels_skip_overlaps():
     )
     kept = page._label_rows(b, lim=10.0)["banner"].tolist()
     assert kept == ["Shufersal · Deal", "Far away"]
+
+
+def test_chart_labels_fit_a_phone():
+    from views import assortment as page
+
+    # 8 points apart on a 20-to-60% axis: room on a wide chart, not on a phone.
+    b = pd.DataFrame(
+        {
+            "banner": ["King Store", "Shufersal · Deal"],
+            "stores": [40, 300],
+            "breadth_pct": [28.0, 20.0],
+            "level": [1.0, 0.5],
+        }
+    )
+    b = pd.concat(
+        [
+            b,
+            pd.DataFrame(
+                {"banner": ["Edge"], "stores": [5], "breadth_pct": [60.0], "level": [9.0]}
+            ),
+        ]
+    )
+    b = b.reset_index(drop=True)
+    assert page._label_rows(b, lim=10.0, width=1200)["banner"].tolist() == [
+        "Shufersal · Deal",
+        "King Store",
+        "Edge",
+    ]
+    assert "King Store" not in page._label_rows(b, lim=10.0)["banner"].tolist()
