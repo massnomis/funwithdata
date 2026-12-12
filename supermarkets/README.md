@@ -15,6 +15,7 @@ Hosting and the domain are described in the repository's root README.
 | Price check | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
 | Price history | One product's shelf price over time at the 33 chains over.org.il tracks (from about 23 Sep 2026), today's price by chain, the cheapest stores in a town, and current promotions. Calls over.org.il's open API from the server and caches answers for 6 hours (`over_prices.py`). |
 | In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, the cheapest chain for each, and each item's price history beside its wholesale market price. |
+| Exotic fruit | Dragon fruit, mango, passion fruit, lychee and 11 more: each chain's and store's price, the wholesale price at the Tzrifin and Jerusalem markets and the markup to the shelf, which chains carry which fruit, the price trend and season, and where each is cheapest right now. Dragon fruit is always featured; a fruit missing from the chains' files is listed as not on sale rather than left out. |
 | Wholesale | The Ministry of Agriculture's daily wholesale prices at the Tzrifin market (and weekly at Jerusalem): each fruit and vegetable's wholesale price beside its typical supermarket price, a wholesale produce index, today's full price board, the month's biggest moves, and any item's price history. |
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
 | Basket | A shopping list priced at every store. Items can be single products, "any of these" groups, or produce by the kilo. Start from ready-made baskets, browse by aisle, filter by towns and chains, split the list between two stores, share it as a link, or import and export CSV. |
@@ -51,6 +52,8 @@ the number of stores or by price against the national typical.
 * `catalog.py`: twice a day, finds the most widely sold products in every aisle
   and prices them everywhere. It also checks the big chains' promotions on the
   most popular ones. This feeds Deals and the basket's aisle browser.
+* `exotic.py`: the Exotic fruit page's figures, built from the produce and wholesale
+  frames above (no extra collection run).
 * `wholesale.py`: the Ministry of Agriculture's wholesale market survey
   ([מחירי תוצרת הארץ](https://prices.moag.gov.il)), from the JSON API behind
   that site. It checks for a new survey every half hour, keeps about 13 months
