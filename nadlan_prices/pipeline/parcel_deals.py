@@ -16,8 +16,25 @@ Outputs (history_data/parcels/)
   the neighbourhood names the parcel record carries, and clean-sale statistics.
 - {code}_coverage.json: how many clean sales were placed, and why the rest were not.
 
-Deal rows whose parcel has no shape get the status "not_in_layer" once the town's walk of
-the parcel layer has finished (parcel_shapes.crawl_complete), and "not_fetched" before that.
+Block (gush) and parcel (chelka) numbers are compared as whole numbers, so "06111" in a
+deal and "6111" in the layer are the same block.
+
+Where to find a deal's shape, in order:
+1. "ok": the per-parcel fetch (pipeline.parcels) has a polygon for it.
+2. "ok_layer": the national parcel layer files the parcel under this town.
+3. "ok_layer_nearby": the layer files the parcel under another locality (a neighbouring
+   town, or none), but it lies in the boxes walked for this town and is the only parcel
+   with that block and parcel number there.
+
+Every deal left over gets a reason, in clean_sales_unplaced_by_reason and the gaps file:
+- "no_block_number": the deal has no usable block or parcel number.
+- "parcel_not_in_layer": the layer has the block near this town but not that parcel
+  number, as when a block was re-divided after the sale.
+- "block_not_in_layer": the layer has no parcel of that block near this town, as for land
+  that isn't yet registered in parcels.
+- "not_fetched": the town's walk of the layer hasn't finished, so this may still change.
+
+Also written: {code}_gaps.json, the blocks with the most unplaced clean sales per reason.
 """
 
 from __future__ import annotations
@@ -58,25 +75,58 @@ def read_parcels(code: str) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=None if rows else PARCEL_COLUMNS)
 
 
-def with_layer_shapes(fetched: pd.DataFrame, layer: dict) -> pd.DataFrame:
-    """Fill parcels that have no polygon from the per-parcel fetch with the parcel layer's."""
+PLACED = ("ok", "ok_layer", "ok_layer_nearby")
+
+
+def norm_number(value) -> str:
+    """A block or parcel number as a whole number in text, or "" when it isn't one."""
+    text = str(value).strip() if value is not None else ""
+    try:
+        number = float(text)
+    except ValueError:
+        return ""
+    if number != number or number <= 0 or number != int(number):
+        return ""
+    return str(int(number))
+
+
+def with_layer_shapes(
+    fetched: pd.DataFrame, layer: dict, nearby: dict | None = None
+) -> pd.DataFrame:
+    """Fill parcels that have no polygon from the per-parcel fetch with the parcel layer's.
+
+    The layer's own-town parcels come first; `nearby` (other-locality parcels in the same
+    boxes) only fills pairs that neither the fetch nor the own-town layer has.
+    """
     has_shape = fetched["status"].eq("ok") & fetched["geojson"].map(lambda g: isinstance(g, str))
     keep = fetched[has_shape]
     taken = set(zip(keep["gush"], keep["chelka"], strict=True))
-    extra = [
-        {
-            "gush": g,
-            "chelka": c,
-            "status": "ok_layer",
-            "geojson": json.dumps(r["geometry"]),
-            "neighbourhoods": [],
-            "legal_area": r.get("legal_area"),
-        }
-        for (g, c), r in layer.items()
-        if (g, c) not in taken
-    ]
-    rest = fetched[~has_shape & ~fetched.set_index(["gush", "chelka"]).index.isin(list(layer))]
+    extra = []
+    for status, source in (("ok_layer", layer), ("ok_layer_nearby", nearby or {})):
+        for (g, c), r in source.items():
+            if (g, c) in taken:
+                continue
+            taken.add((g, c))
+            extra.append(
+                {
+                    "gush": g,
+                    "chelka": c,
+                    "status": status,
+                    "geojson": json.dumps(r["geometry"]),
+                    "neighbourhoods": [],
+                    "legal_area": r.get("legal_area"),
+                }
+            )
+    rest = fetched[~has_shape & ~fetched.set_index(["gush", "chelka"]).index.isin(list(taken))]
     return pd.concat([keep, pd.DataFrame(extra, columns=PARCEL_COLUMNS), rest], ignore_index=True)
+
+
+def gap_reason(row, layer_blocks: set, complete: bool) -> str:
+    if not row["gush"] or not row["chelka"]:
+        return "no_block_number"
+    if not complete:
+        return "not_fetched"
+    return "parcel_not_in_layer" if row["gush"] in layer_blocks else "block_not_in_layer"
 
 
 def _centroid(geojson: str) -> tuple[float, float, object]:
@@ -88,14 +138,20 @@ def _centroid(geojson: str) -> tuple[float, float, object]:
 def build(code: str) -> dict:
     deals, _ = C.load(F.ARCHIVE_FILE)
     local = deals[deals["settlement_code"].eq(code)].copy()
-    local["gush"] = local["gush"].astype(str)
-    local["chelka"] = local["chelka"].astype(str)
+    local["gush"] = local["gush"].map(norm_number)
+    local["chelka"] = local["chelka"].map(norm_number)
 
     parcels = read_parcels(code)
+    if len(parcels):
+        parcels["gush"] = parcels["gush"].map(norm_number)
+        parcels["chelka"] = parcels["chelka"].map(norm_number)
     fetched = parcels.drop_duplicates(["gush", "chelka"], keep="last")
-    fetched = with_layer_shapes(fetched, S.shapes_by_parcel(code))
+    own = S.shapes_by_parcel(code)
+    nearby = S.others_by_parcel(code)
+    fetched = with_layer_shapes(fetched, own, nearby)
+    layer_blocks = {g for g, _ in own} | {g for g, _ in nearby}
     # "ok" means the register matched the settlement; a polygon is still needed to place a deal.
-    shaped = fetched["status"].isin(["ok", "ok_layer"])
+    shaped = fetched["status"].isin(PLACED)
     ok = fetched[shaped & fetched["geojson"].map(lambda g: isinstance(g, str))].copy()
     fetched = fetched.assign(
         status=fetched["status"].where(
@@ -112,9 +168,15 @@ def build(code: str) -> dict:
     )
     layer_complete = S.crawl_complete(code)
     local["parcel_status"] = local["parcel_status"].fillna(
-        "not_in_layer" if layer_complete else "not_fetched"
+        "no_shape" if layer_complete else "not_fetched"
     )
-    local["placed"] = local["parcel_status"].isin(["ok", "ok_layer"])
+    local["placed"] = local["parcel_status"].isin(PLACED)
+    local["gap_reason"] = ""
+    unplaced = ~local["placed"]
+    if unplaced.any():
+        local.loc[unplaced, "gap_reason"] = local[unplaced].apply(
+            gap_reason, axis=1, layer_blocks=layer_blocks, complete=layer_complete
+        )
 
     clean_placed = local[local["is_clean"] & local["placed"]]
     per_parcel = (
@@ -173,6 +235,21 @@ def build(code: str) -> dict:
         json.dump({"type": "FeatureCollection", "features": features}, f, ensure_ascii=False)
 
     reasons = local["parcel_status"].value_counts().to_dict()
+    clean_gaps = local[local["is_clean"] & ~local["placed"]]
+    gaps = {
+        reason: [
+            {"gush": g, "clean_sales": int(n)}
+            for g, n in group["gush"].replace("", "(none)").value_counts().head(15).items()
+        ]
+        for reason, group in clean_gaps.groupby("gap_reason")
+    }
+    (OUT).mkdir(parents=True, exist_ok=True)
+    (OUT / f"{code}_gaps.json").write_text(
+        json.dumps(
+            {"settlement_code": code, "top_blocks_by_reason": gaps}, ensure_ascii=False, indent=2
+        ),
+        encoding="utf-8",
+    )
     clean_all = int(local["is_clean"].sum())
     clean_placed_n = int(clean_placed.shape[0])
     coverage = {
@@ -184,6 +261,14 @@ def build(code: str) -> dict:
         "parcels_in_archive": int(local[["gush", "chelka"]].drop_duplicates().shape[0]),
         "parcels_with_polygon": int(len(ok)),
         "parcels_with_polygon_from_layer": int(ok["status"].eq("ok_layer").sum()),
+        "parcels_with_polygon_from_nearby": int(ok["status"].eq("ok_layer_nearby").sum()),
+        "clean_sales_placed_by_source": {
+            str(k): int(v) for k, v in clean_placed["parcel_status"].value_counts().items()
+        },
+        "clean_sales_unplaced_by_reason": {
+            str(k): int(v) for k, v in clean_gaps["gap_reason"].value_counts().items()
+        },
+        "nearby_parcels_checked": bool(S.others_complete(code)),
         "parcels_with_polygon_and_clean_sales": int(len(per_parcel)),
         "parcels_with_neighbourhood_name": int(
             (ok["neighbourhoods"].map(lambda v: bool(v) if isinstance(v, list) else False)).sum()

@@ -345,12 +345,26 @@ def _town_names() -> dict[str, str]:
     return dict(zip(frame["settlement_code"], frame["name"], strict=True))
 
 
+GAP_WORDS = {
+    "parcel_not_in_layer": (
+        "are on a block the parcel layer has, but under a parcel number it no longer lists, "
+        "as when a block was re-divided after the sale"
+    ),
+    "block_not_in_layer": (
+        "are on a block the parcel layer doesn't have near this town, as for land not yet "
+        "registered in parcels"
+    ),
+    "no_block_number": "have no usable block or parcel number in the sale record",
+    "not_fetched": "are on parcels whose shapes are still being fetched",
+}
+
+
 def parcel_coverage_note(cov: dict) -> tuple[str, str]:
     """("warning" or "caption", text) saying how much of the town's sales the map covers.
 
-    A warning only while the town's walk of the parcel layer is unfinished (status
-    "not_fetched"). Once it has finished, sales left off the map are ones whose block and
-    parcel numbers the layer doesn't hold for this town, and fetching more won't add them.
+    A warning only while the town's walk of the parcel layer is unfinished. Once it has
+    finished, sales left off the map are ones whose block and parcel the layer doesn't
+    hold, and the note says which kind, with counts.
     """
     status = cov.get("deal_rows_by_parcel_status", {})
     placed = cov.get("clean_sales_placed_on_parcel", 0)
@@ -365,13 +379,18 @@ def parcel_coverage_note(cov: dict) -> tuple[str, str]:
             f"aren't on a parcel yet. So far {placed:,} of {clean:,} clean home sales "
             f"({share:.0%}) are on the map."
         )
-    missing = clean - placed
     text = f"{placed:,} of this town's {clean:,} clean home sales ({share:.0%}) are on the map."
-    if missing > 0:
+    reasons = {k: v for k, v in (cov.get("clean_sales_unplaced_by_reason") or {}).items() if v}
+    if reasons:
+        parts = [
+            f"{n:,} {GAP_WORDS.get(k, 'could not be placed')}"
+            for k, n in sorted(reasons.items(), key=lambda kv: -kv[1])
+        ]
+        text += " Of the rest, " + "; ".join(parts) + "."
+    elif clean - placed > 0:
         text += (
-            f" The other {missing:,} name a block and parcel that the national parcel layer "
-            "doesn't hold for this town, for example a parcel renumbered since the sale, "
-            "so they can't be placed."
+            f" The other {clean - placed:,} name a block and parcel that the national parcel "
+            "layer doesn't hold for this town, so they can't be placed."
         )
     return "caption", text
 

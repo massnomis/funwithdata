@@ -141,9 +141,16 @@ python -m pipeline.parcel_shapes 5000 3000   # the two steps on their own: resum
 python -m pipeline.parcel_deals 5000         # then once per town
 ```
 
-Once a town's walk of the parcel layer finishes, `parcel_shapes` writes `.cache/parcel_shapes/{code}.done.json`.
-Sales whose block and parcel the layer doesn't hold are then counted as `not_in_layer`, and the map says
-so instead of saying shapes are still being fetched.
+Block (gush) and parcel (helka) numbers are matched as whole numbers, so `06111` and `6111` are the same
+block. A sale is placed on the per-parcel shape if there is one, else on the layer parcel filed under the
+town, else on a parcel the layer files under a neighbouring locality inside the boxes walked for the town
+(kept in `.cache/parcel_shapes/{code}.others.jsonl`; `python -m pipeline.parcel_shapes --others 5000`
+backfills it for a town walked before this was saved). Once a town's walk finishes, `parcel_shapes`
+writes `.cache/parcel_shapes/{code}.done.json`, and every clean sale left off the map gets a reason in
+`{code}_coverage.json` (`clean_sales_unplaced_by_reason`): `parcel_not_in_layer` (the block is there, the
+parcel number isn't, as after a re-division), `block_not_in_layer`, or `no_block_number`.
+`{code}_gaps.json` lists the blocks with the most unplaced sales for each reason. The map warns about a
+partial map only while shapes are still being fetched.
 
 ## Neighbourhoods, property lookup and land tenders (over.org.il)
 

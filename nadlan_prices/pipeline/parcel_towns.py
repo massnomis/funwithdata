@@ -4,7 +4,8 @@
     python -m pipeline.parcel_towns 9000 4000 7900    # these towns, in this order
 
 For each town this runs pipeline.parcel_shapes (resumable, about 27 calls a minute, so a
-big town takes a while) and then pipeline.parcel_deals, which writes
+big town takes a while), then collects the nearby parcels the layer files under other
+localities for any boxes walked before those were saved, and then pipeline.parcel_deals, which writes
 history_data/parcels/{code}_parcels.geojson.gz and {code}_coverage.json. A town that fails
 is reported and skipped, so one bad town doesn't stop the rest. Rerunning is cheap: map
 boxes already fetched are not fetched again.
@@ -33,7 +34,7 @@ def top_towns(n: int, localities: Path = LOCALITIES) -> list[str]:
     return frame["settlement_code"].head(n).tolist()
 
 
-def run(codes: list[str], crawl=S.crawl, build=None) -> list[dict]:
+def run(codes: list[str], crawl=S.crawl, build=None, collect=S.collect_others) -> list[dict]:
     if build is None:
         from . import parcel_deals
 
@@ -42,6 +43,8 @@ def run(codes: list[str], crawl=S.crawl, build=None) -> list[dict]:
     for code in codes:
         try:
             walk = crawl(code)
+            if collect is not None:
+                collect(code)  # other-town parcels for boxes walked by an older version
             if walk.get("stopped_at_cap"):
                 print(json.dumps({"settlement_code": code, "warning": "walk hit MAX_CELLS"}))
             cov = build(code)
@@ -50,6 +53,8 @@ def run(codes: list[str], crawl=S.crawl, build=None) -> list[dict]:
                 "parcels_in_layer": walk.get("parcels"),
                 "clean_sales": cov.get("clean_sales"),
                 "clean_share_placed": cov.get("clean_share_placed"),
+                "placed_by_source": cov.get("clean_sales_placed_by_source"),
+                "unplaced_by_reason": cov.get("clean_sales_unplaced_by_reason"),
                 "parcels_with_polygon_and_clean_sales": cov.get(
                     "parcels_with_polygon_and_clean_sales"
                 ),

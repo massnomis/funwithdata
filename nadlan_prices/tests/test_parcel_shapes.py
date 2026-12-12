@@ -174,6 +174,8 @@ def test_build_places_deals_on_layer_shapes(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(PD.C, "load", lambda path: (deals, {}))
     monkeypatch.setattr(PD.S, "crawl_complete", lambda code: False)
+    monkeypatch.setattr(PD.S, "others_by_parcel", lambda code: {})
+    monkeypatch.setattr(PD.S, "others_complete", lambda code: False)
     monkeypatch.setattr(PD.P, "OUT_DIR", tmp_path / "none")
     monkeypatch.setattr(PD, "OUT", tmp_path / "out")
     monkeypatch.setattr(
@@ -211,21 +213,25 @@ def test_crawl_writes_done_marker_only_when_finished(tmp_path, monkeypatch):
     assert not S.crawl_complete("5000", out_dir=capped)
 
 
-def test_build_marks_unplaced_rows_not_in_layer_once_walk_finished(tmp_path, monkeypatch):
+def test_build_uses_nearby_parcels_and_gives_each_gap_a_reason(tmp_path, monkeypatch):
     deals = pd.DataFrame(
         {
-            "settlement_code": ["5000"] * 3,
-            "gush": ["1", "1", "9"],
-            "chelka": ["2", "2", "9"],
-            "is_clean": [True, True, True],
-            "ppm": [30000.0, 40000.0, 50000.0],
-            "deal_amount": [3e6, 4e6, 5e6],
-            "deal_year": [2025, 2025, 2025],
-            "deal_date": pd.to_datetime(["2025-01-01", "2025-06-01", "2025-12-30"]),
+            "settlement_code": ["5000"] * 6,
+            # "01"/"02" must match the layer's "1"/"2"; 7/7 is filed under another town;
+            # 1/99 is a parcel the layer doesn't list on a known block; 8/1 an unknown block;
+            # the last row has no block number at all.
+            "gush": ["01", "1", "7", "1", "8", ""],
+            "chelka": ["02", "2.0", "7", "99", "1", "3"],
+            "is_clean": [True] * 6,
+            "ppm": [30000.0, 40000.0, 50000.0, 1e4, 1e4, 1e4],
+            "deal_amount": [3e6, 4e6, 5e6, 1e6, 1e6, 1e6],
+            "deal_year": [2025] * 6,
+            "deal_date": pd.to_datetime(["2025-01-01"] * 5 + ["2025-12-30"]),
         }
     )
     monkeypatch.setattr(PD.C, "load", lambda path: (deals, {}))
     monkeypatch.setattr(PD.S, "crawl_complete", lambda code: True)
+    monkeypatch.setattr(PD.S, "others_complete", lambda code: True)
     monkeypatch.setattr(PD.P, "OUT_DIR", tmp_path / "none")
     monkeypatch.setattr(PD, "OUT", tmp_path / "out")
     monkeypatch.setattr(
@@ -235,9 +241,71 @@ def test_build_marks_unplaced_rows_not_in_layer_once_walk_finished(tmp_path, mon
             ("1", "2"): {"geometry": square(34.78, 32.07), "legal_area": 400.0, "suffix": "0"}
         },
     )
+    monkeypatch.setattr(
+        PD.S,
+        "others_by_parcel",
+        lambda code: {
+            ("7", "7"): {"geometry": square(34.79, 32.07), "legal_area": 300.0, "suffix": "0"}
+        },
+    )
     cov = PD.build("5000")
-    assert cov["deal_rows_by_parcel_status"] == {"ok_layer": 2, "not_in_layer": 1}
+    assert cov["clean_sales_placed_on_parcel"] == 3
+    assert cov["clean_sales_placed_by_source"] == {"ok_layer": 2, "ok_layer_nearby": 1}
+    assert cov["clean_sales_unplaced_by_reason"] == {
+        "parcel_not_in_layer": 1,
+        "block_not_in_layer": 1,
+        "no_block_number": 1,
+    }
     assert cov["layer_crawl_complete"] is True
+    assert cov["parcels_with_polygon_from_nearby"] == 1
+    gaps = json.loads((tmp_path / "out" / "5000_gaps.json").read_text())
+    assert gaps["top_blocks_by_reason"]["block_not_in_layer"] == [{"gush": "8", "clean_sales": 1}]
+
+
+def test_norm_number():
+    assert [PD.norm_number(v) for v in ["06111", "12.0", " 7 ", "", "0", "12a", None, "3.5"]] == [
+        "6111",
+        "12",
+        "7",
+        "",
+        "",
+        "",
+        "",
+        "",
+    ]
+
+
+def test_crawl_saves_other_town_parcels_and_collect_others_backfills(tmp_path):
+    S.crawl("5000", client=FakeClient(town_features()), out_dir=tmp_path, centre=(32.0715, 34.7815))
+    others = S.others_by_parcel("5000", out_dir=tmp_path)
+    assert ("7000", "4") in others and others[("7000", "4")]["locality"] == "6600"
+    assert S.others_complete("5000", out_dir=tmp_path)
+
+    # A town walked before others were saved: drop the others files, then backfill.
+    (tmp_path / "5000.others.jsonl").unlink()
+    (tmp_path / "5000.others_cells.jsonl").unlink()
+    assert not S.others_complete("5000", out_dir=tmp_path)
+    client = FakeClient(town_features())
+    out = S.collect_others("5000", client=client, out_dir=tmp_path)
+    assert out["other_cells_fetched"] > 0
+    assert ("7000", "4") in S.others_by_parcel("5000", out_dir=tmp_path)
+    assert S.others_complete("5000", out_dir=tmp_path)
+    again = FakeClient(town_features())
+    assert S.collect_others("5000", client=again, out_dir=tmp_path)["other_cells_fetched"] == 0
+    assert again.calls == []
+
+
+def test_others_by_parcel_leaves_out_ambiguous_pairs(tmp_path):
+    rows = [
+        {"gush": "1", "suffix": "0", "chelka": "1", "locality": "6600", "geometry": square(0, 0)},
+        {"gush": "1", "suffix": "0", "chelka": "1", "locality": "6200", "geometry": square(1, 1)},
+        {"gush": "2", "suffix": "1", "chelka": "5", "locality": "", "geometry": square(2, 2)},
+        {"gush": "2", "suffix": "0", "chelka": "5", "locality": "", "geometry": square(3, 3)},
+    ]
+    (tmp_path / "5000.others.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    out = S.others_by_parcel("5000", out_dir=tmp_path)
+    assert ("1", "1") not in out
+    assert out[("2", "5")]["suffix"] == "0"
 
 
 def test_coverage_note_warns_only_while_shapes_are_still_being_fetched():
@@ -248,13 +316,19 @@ def test_coverage_note_warns_only_while_shapes_are_still_being_fetched():
         "clean_sales": 100133,
         "clean_sales_placed_on_parcel": 88091,
         "clean_share_placed": 0.8797,
-        "deal_rows_by_parcel_status": {"ok_layer": 219755, "not_in_layer": 31098},
+        "deal_rows_by_parcel_status": {"ok_layer": 219755, "no_shape": 31098},
         "layer_crawl_complete": True,
+        "clean_sales_unplaced_by_reason": {"parcel_not_in_layer": 9000, "block_not_in_layer": 3042},
     }
     level, text = longrun.parcel_coverage_note(finished)
     assert level == "caption"
     assert "88,091 of this town's 100,133 clean home sales (88%) are on the map" in text
     assert "still being fetched" not in text
+    assert text.index("9,000") < text.index("3,042")
+    assert "re-divided" in text
+
+    old_file = {k: v for k, v in finished.items() if k != "clean_sales_unplaced_by_reason"}
+    level, text = longrun.parcel_coverage_note(old_file)
     assert "12,042" in text
 
     partial = {
@@ -291,7 +365,10 @@ def test_run_reports_a_failing_town_and_goes_on():
         return {"parcels": 7, "stopped_at_cap": False}
 
     out = T.run(
-        ["bad", "5000"], crawl=crawl, build=lambda c: {"clean_sales": 3, "clean_share_placed": 1.0}
+        ["bad", "5000"],
+        crawl=crawl,
+        build=lambda c: {"clean_sales": 3, "clean_share_placed": 1.0},
+        collect=None,
     )
     assert out[0]["error"].startswith("RuntimeError")
     assert out[1]["parcels_in_layer"] == 7 and out[1]["clean_sales"] == 3
