@@ -23,6 +23,12 @@ def _store_detail(store: pd.Series) -> None:
             f"{ui.bdi(store['store_name'])} · {ui.esc(store['banner'])} · store #{ui.esc(store['store_number'])}"
             + (f" · {ui.bdi(addr)}" if addr else "")
             + f" · last file {ui.esc(last)}"
+            + (
+                f" · location {ui.esc(str(store.get('location_how', '')).lower())}"
+                f" (the file's town: {ui.bdi(store.get('city_feed') or 'none')})"
+                if store.get("location_source") == "filled"
+                else ""
+            )
         ),
         "🏪",
         rtl_name=False,
@@ -218,6 +224,7 @@ def render() -> None:
             "city_en",
             "city",
             "postal",
+            "location_how",
             "store_number",
             "last_seen",
             "store_id",
@@ -237,6 +244,11 @@ def render() -> None:
             "city_en": "Town",
             "city": "Town (Hebrew)",
             "postal": st.column_config.NumberColumn("Postcode", format="%d"),
+            "location_how": st.column_config.TextColumn(
+                "Location",
+                help="Where the map point comes from: the chain's own file, or filled in "
+                "from open data when the file gives no town we can place.",
+            ),
             "store_number": st.column_config.NumberColumn("No.", format="%d"),
             "last_seen": st.column_config.DatetimeColumn("Last file", format="D MMM, HH:mm"),
         },

@@ -359,8 +359,18 @@ def render() -> None:
             ],
         )
     unplaced = int((real_stores["area_id"].isna()).sum())
+    filled = int((real_stores.get("location_source", pd.Series(dtype=str)) == "filled").sum())
+    notes = []
+    if filled:
+        notes.append(
+            f"{filled} stores whose chain's file gives no town we could place are placed from "
+            "a corrected town name, their address or store name, or the CBS locality list "
+            "(marked on the Stores page)."
+        )
     if unplaced:
-        st.caption(
+        notes.append(
             f"{unplaced} stores have no town in their chain's file (or one we couldn't place) "
             "and are left off the map."
         )
+    if notes:
+        st.caption(" ".join(notes))

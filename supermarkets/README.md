@@ -61,7 +61,18 @@ the number of stores or by price against the national typical.
   supermarket shelf price beside each item: across stores, the median of each
   store's cheapest plain, fresh version, by exact plain-name match, so pickled,
   prepared or packaged-salad products don't count.
-* `jobs.py`: runs all three in a background thread, with a lock file so two
+* `store_locations.py`: the chains' store files give a town name, never
+  coordinates, and a store whose town is blank, misspelt, abbreviated ("ת\"א"),
+  a CBS locality number or a village the town list lacks used to get no map
+  point. Once a day this fills those stores in, from open data only: the town in
+  another spelling or its CBS code, a town named in the address or the store's
+  name, the CBS locality list (`assets/localities.json`, built by
+  `tools/build_localities.py` from Mapping Aliyah's locality layer), and last, a
+  capped, cached address lookup on OpenStreetMap's Nominatim (one request a
+  second). A store its file already places is never changed; filled stores are
+  marked on the Stores page. `python3.11 store_locations.py` prints the counts
+  per chain before and after, with examples.
+* `jobs.py`: runs these in a background thread, with a lock file so two
   processes never build the same thing at once.
 * `views/`: one module per page; `ui.py` holds shared widgets, maps and charts.
 
