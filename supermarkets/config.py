@@ -38,6 +38,7 @@ CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
 CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
 AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "areas.geojson")
 TOWN_AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "town_areas.json")
+LOCALITIES_FILE: Final[str] = os.path.join(APP_DIR, "assets", "localities.json")
 ISRAEL_TZ: Final[str] = "Asia/Jerusalem"
 
 # ---------------------------------------------------------------------------
