@@ -72,7 +72,9 @@ the number of stores or by price against the national typical.
   second). Neighbourhoods mean their city ("רמות" in a store name is Jerusalem,
   not the Golan moshav), regions like "קריות" fill nothing, and when the file's
   town and the address name different places the address wins (a store name that
-  names any town far from the file's leaves the store blank). A store its file already places is never
+  names any town far from the file's leaves the store blank; everyday words that
+  are also villages, like "מסעדה", don't count, and hidden right-to-left marks are
+  ignored). A store its file already places is never
   changed; filled stores are marked on the Stores page. `python3.11 store_locations.py` prints the counts
   per chain before and after, with examples; `--show TEXT` lists every missing
   store whose name, town or address contains TEXT, with what it was given.

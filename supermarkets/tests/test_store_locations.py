@@ -303,3 +303,27 @@ def test_or_yam_is_not_kibbutz_urim():
     assert real(name="און - ליין - אור ים ת.") is None
     assert real(city="אור ים") is None
     assert real(name="אורים").city_key == "אורים"  # the kibbutz itself still matches
+
+
+def test_hidden_marks_in_a_store_name_are_ignored():
+    # A right-to-left mark after "בית אל" hid the town, so the file's Baqa won.
+    for name in ("סופר ספיר בית אל\u200f", "סופר ספיר בית\u00a0אל", "\u200fסופר ספיר בית אל"):
+        assert real(city="באקה אל-גרביה", name=name) is None, repr(name)
+    f = real(city="באקה אל-גרביה\u200f", name="סופר ספיר")
+    assert (f.city_key, f.method) == ("באקה אל ערביה", "spelling")
+
+
+def test_a_spelling_fill_still_checks_the_store_name():
+    f = real(city="באקה אל-גרביה")
+    assert f.method == "spelling"
+    assert real(city="באקה אל-גרביה", name="סופר ספיר בית אל") is None
+
+
+def test_everyday_words_that_are_villages_are_no_town_in_a_store_name():
+    # Salach Dabach "מסעדה עין המפרץ": a restaurant at Ein HaMifratz, not Mas'ade.
+    f = real(city="עין המפרץ", name="מסעדה עין המפרץ")
+    assert f is not None and f.city_key == "עין המפרץ"
+    assert real(name="מסעדה") is None
+    assert real(name="סופר כרמל") is None
+    # A town that is two words still counts.
+    assert real(name="מסעדה עין המפרץ").city_key == "עין המפרץ"

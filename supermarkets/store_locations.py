@@ -36,6 +36,7 @@ import math
 import os
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 
@@ -174,6 +175,16 @@ NOT_TOWNS = frozenset({"אור ים"})
 # Words of chain and banner names that are also villages (Super Sapir and moshav Sapir,
 # Bareket, Dor Alon, Keshet Teamim): never a town when they stand alone in a store name.
 BRAND_WORDS = frozenset({"ספיר", "ברקת", "דור", "קשת"})
+# Everyday words and given names that are also villages ("מסעדה" is a restaurant and
+# the Golan town Mas'ade; "כרמל", "תמר", "מגדל"): alone, they are no town in a store name.
+COMMON_WORDS = frozenset(
+    {
+        "מסעדה", "ברכה", "תקומה", "שחר", "חרות", "עומר", "יבול", "אמונים", "אורה",
+        "דקל", "תמר", "גפן", "כרמל", "ארבל", "מגן", "מגדל", "זמר", "דליה", "זוהר",
+        "מעון", "רנן",
+    }
+)  # fmt: skip
+NAME_SKIP = BRAND_WORDS | COMMON_WORDS
 CONFLICT_KM = 3.0  # a town in the address this far from the file's town overrides it
 
 _DIGITS = re.compile(r"^\d{1,5}$")
@@ -190,6 +201,13 @@ _PREFIXES = (
 )
 _SHORT_KIRYAT = re.compile(r"^ק\.?\s*(?=\S)")
 _ADDRESS_SPLIT = re.compile(r"[,/|;\n]+")
+
+
+def clean(text: str | None) -> str:
+    """Text with invisible marks taken out (right-to-left marks, zero-width spaces) and
+    no-break spaces made plain, as some chains' files carry them inside names."""
+    t = (text or "").replace("\u00a0", " ")
+    return "".join(ch for ch in t if unicodedata.category(ch) != "Cf").strip()
 
 
 def _spaced(text: str) -> str:
@@ -320,7 +338,7 @@ class Gazetteer:
 
     def lookup(self, raw: str) -> tuple[Town, str] | None:
         """A town for a file's town field: (town, method) or None."""
-        text = (raw or "").strip()
+        text = clean(raw)
         if not text or text in PLACEHOLDER_NAMES:
             return None
         if _DIGITS.match(text):
@@ -373,7 +391,7 @@ class Gazetteer:
         words, any spelling (דיר חנא = דייר חנא). The last part of an address is tried
         first and the last name in the text wins, since streets and chains are often
         named after towns ("שדרות ירושלים 10, יפו"). A region ("קריות") gives None."""
-        text = norm_city(text)
+        text = norm_city(clean(text))
         if not text:
             return None
         parts = [p.strip() for p in _ADDRESS_SPLIT.split(text) if p.strip()]
@@ -390,7 +408,7 @@ class Gazetteer:
 
     def towns_in(self, text: str, skip: frozenset[str] = frozenset()) -> list[Town]:
         """Every town named in a store's name ("סופר ספיר בית אל - באקה" names two)."""
-        text = norm_city(text)
+        text = norm_city(clean(text))
         if not text:
             return []
         out = [t for _, _, t in self._token_hits(text, skip, False) if t]
@@ -456,8 +474,10 @@ def store_rows(raw_chains: list[dict]) -> list[dict]:
                 {
                     "store_id": s.get("id"),
                     "chain": name,
-                    "store_name": (s.get("storeName") or "").strip(),
-                    "address": (addr.get("storeAddress") or "").strip(),
+                    "store_name": clean(s.get("storeName")),
+                    "address": clean(addr.get("storeAddress")),
+                    # kept as the file has it, so a hidden mark still counts as missing for
+                    # data.py, and lookup() cleans it
                     "city": (addr.get("city") or "").strip(),
                 }
             )
@@ -501,7 +521,7 @@ def fill_one(
         row.get("store_name") or "",
     )
     sid = row["store_id"]
-    in_address, in_name = gaz.find_in(address), gaz.find_in(name, BRAND_WORDS, address=False)
+    in_address, in_name = gaz.find_in(address), gaz.find_in(name, NAME_SKIP, address=False)
 
     def make(town: Town, method: str, matched: str) -> Fill:
         return Fill(sid, town.lat, town.lon, town.key, town.name, method, matched, now)
@@ -513,7 +533,7 @@ def fill_one(
             method = "locality"  # spelt right, but a town the app had no point for
         if in_address and km(in_address, town) > CONFLICT_KM:
             return make(in_address, "address", address)
-        if any(km(t, town) > CONFLICT_KM for t in gaz.towns_in(name, BRAND_WORDS)):
+        if any(km(t, town) > CONFLICT_KM for t in gaz.towns_in(name, NAME_SKIP)):
             return None  # the store's name points somewhere else
         return make(town, method, city)
     if in_address:
