@@ -249,3 +249,28 @@ def test_shelf_trend_picks_one_fruit_and_basis():
 def test_every_exotic_key_is_in_the_produce_catalogue():
     assert all(k in PRODUCE_BY_KEY for k in E.EXOTIC_KEYS)
     assert E.FEATURED_FIRST in E.EXOTIC_KEYS
+
+
+def test_market_cell_uses_shop_unit_and_labels_other_units():
+    market = pd.DataFrame(
+        [
+            {"site": 1, "key": "pineapple", "basis": "kg", "wholesale": 21.0},
+            {"site": 1, "key": "pineapple", "basis": "unit", "wholesale": 26.0},
+            {"site": 1, "key": "passion", "basis": "kg", "wholesale": 39.0},
+            {"site": 2, "key": "mango", "basis": "kg", "wholesale": 12.0},
+        ]
+    )
+    assert E.market_cell(market, "pineapple", "unit") == "₪26.00"
+    assert E.market_cell(market, "pineapple", "kg") == "₪21.00"
+    assert E.market_cell(market, "passion", "unit") == "₪39.00/kg"
+    assert E.market_cell(market, "mango", "kg") == "—"
+    assert E.market_cell(market.iloc[0:0], "mango", "kg") == "—"
+
+
+def test_cells_show_a_dash_for_missing_values():
+    assert E.money_cell(None) == "—"
+    assert E.money_cell(float("nan")) == "—"
+    assert E.money_cell(12.5) == "₪12.50"
+    assert E.pct_cell(np.nan) == "—"
+    assert E.pct_cell(28.4) == "+28%"
+    assert E.pct_cell(-3.0) == "−3%"

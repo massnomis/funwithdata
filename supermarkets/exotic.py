@@ -226,6 +226,55 @@ def market_prices(
     return pd.DataFrame(rows, columns=cols)
 
 
+def market_price_for(
+    market: pd.DataFrame, key: str, basis: str, site: int = 1
+) -> tuple[float, str] | None:
+    """The market's latest price for a fruit, in the shops' unit when the market has one.
+    Returns (price, basis) or None when the market doesn't survey the fruit. When the
+    market only prices it in another unit, that unit comes back so it can be labelled."""
+    if market.empty:
+        return None
+    m = market[(market["key"] == key) & (market["site"] == site)]
+    if m.empty:
+        return None
+    same = m[m["basis"] == basis]
+    row = (same if not same.empty else m).iloc[0]
+    return float(row["wholesale"]), str(row["basis"])
+
+
+def money_cell(value: object, decimals: int = 2) -> str:
+    """₪ text for a table cell, with a dash for a missing value."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"₪{v:,.{decimals}f}" if np.isfinite(v) else "—"
+
+
+def pct_cell(value: object) -> str:
+    """Signed whole-number percent for a table cell, with a dash for a missing value."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if not np.isfinite(v):
+        return "—"
+    return f"{'+' if v > 0 else ('−' if v < 0 else '')}{abs(v):.0f}%"
+
+
+def market_cell(market: pd.DataFrame, key: str, basis: str, site: int = 1) -> str:
+    """Table text for the market price: plain ₪ when it's in the shops' unit, ₪…/kg or
+    ₪…/unit when the market prices it another way, and a dash when it isn't surveyed."""
+    hit = market_price_for(market, key, basis, site)
+    if hit is None:
+        return "—"
+    price, unit = hit
+    text = money_cell(price)
+    if unit != basis and text != "—":
+        text += "/unit" if unit == "unit" else "/kg"
+    return text
+
+
 def shelf_floor(
     prices: pd.DataFrame, keys: tuple[str, ...] = EXOTIC_KEYS, min_stores: int = MIN_SHELF_STORES
 ) -> pd.DataFrame:

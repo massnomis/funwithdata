@@ -121,8 +121,9 @@ def _cheapest_now(line: pd.DataFrame, market: pd.DataFrame) -> None:
         st.caption("None of the exotic fruit is priced yet.")
         return
     priced["unit"] = priced["basis"].map(_unit)
-    tz = market[market["site"] == 1].drop_duplicates("key").set_index("key")
-    priced["tzrifin"] = priced["key"].map(tz["wholesale"]) if not tz.empty else np.nan
+    priced["tzrifin"] = [
+        E.market_cell(market, k, b) for k, b in zip(priced["key"], priced["basis"], strict=True)
+    ]
     priced["store"] = [
         ui.plain_place(b, s, c)
         for b, s, c in zip(
@@ -155,7 +156,10 @@ def _cheapest_now(line: pd.DataFrame, market: pd.DataFrame) -> None:
             "cheapest_brand": "Cheapest chain",
             "cheapest_brand_price": st.column_config.NumberColumn("…typical there", format="₪%.2f"),
             "typical": st.column_config.NumberColumn("Typical, all stores", format="₪%.2f"),
-            "tzrifin": st.column_config.NumberColumn("Tzrifin market", format="₪%.2f"),
+            "tzrifin": st.column_config.TextColumn(
+                "Tzrifin market",
+                help="Same unit as the shop price, or marked /kg when the market only prices it by the kilo.",
+            ),
             "stores": st.column_config.NumberColumn("Stores", format="localized"),
         },
     )
@@ -238,6 +242,12 @@ def _market_to_shelf(market: pd.DataFrame, marks: pd.DataFrame, line: pd.DataFra
     table["fruit"] = table["key"].map(lambda k: PRODUCE_BY_KEY[k].label)
     table["unit"] = table["basis"].map(_unit)
     table = table.sort_values(["key", "site"])
+    for col in ("wholesale", "shelf"):
+        table[col] = table[col].map(E.money_cell)
+    for col in ("vs_year", "markup"):
+        table[col] = table[col].map(E.pct_cell)
+    table["varieties"] = table["varieties"].map(lambda v: "—" if pd.isna(v) else f"{int(v)}")
+    table["note"] = table["note"].map(lambda v: "" if pd.isna(v) else str(v))
     st.dataframe(
         table[
             [
@@ -258,11 +268,11 @@ def _market_to_shelf(market: pd.DataFrame, marks: pd.DataFrame, line: pd.DataFra
             "fruit": "Fruit",
             "market": "Market",
             "unit": "Per",
-            "wholesale": st.column_config.NumberColumn("Wholesale", format="₪%.2f"),
-            "varieties": st.column_config.NumberColumn("Varieties", format="localized"),
-            "vs_year": st.column_config.NumberColumn("vs. its year average", format="%+.0f%%"),
-            "shelf": st.column_config.NumberColumn("Shelf", format="₪%.2f"),
-            "markup": st.column_config.NumberColumn("Markup", format="%+.0f%%"),
+            "wholesale": st.column_config.TextColumn("Wholesale"),
+            "varieties": st.column_config.TextColumn("Varieties"),
+            "vs_year": st.column_config.TextColumn("vs. its year average"),
+            "shelf": st.column_config.TextColumn("Shelf"),
+            "markup": st.column_config.TextColumn("Markup"),
             "date": st.column_config.DateColumn("Survey", format="D MMM"),
             "note": st.column_config.TextColumn("Why no markup", width="medium"),
         },
@@ -638,6 +648,8 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
         if rows.empty:
             st.caption(f"{p.en} isn't in either market's latest wholesale survey.")
         else:
+            rows = rows.copy()
+            rows["vs_year"] = rows["vs_year"].map(E.pct_cell)
             st.dataframe(
                 rows[
                     [
@@ -660,7 +672,7 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
                     "low": st.column_config.NumberColumn("Cheapest variety", format="₪%.2f"),
                     "high": st.column_config.NumberColumn("Dearest variety", format="₪%.2f"),
                     "varieties": "Varieties",
-                    "vs_year": st.column_config.NumberColumn("vs. year average", format="%+.0f%%"),
+                    "vs_year": st.column_config.TextColumn("vs. year average"),
                     "date": st.column_config.DateColumn("Survey", format="D MMM"),
                     "names": st.column_config.TextColumn("Surveyed as", width="large"),
                 },
