@@ -63,6 +63,15 @@ def test_timeline_steps_hold_each_price_until_the_next_change():
     assert O.timeline_steps([], "2026-12-10").empty
 
 
+def test_record_start_is_the_first_day_in_the_timeline():
+    early = TIMELINE + [
+        {"chain": "b:b", "date": "2026-08-16", "states": 1, "min_price": 11.5, "max_price": 11.5}
+    ]
+    start = O.record_start(O.timeline_steps(early, "2026-12-10"))
+    assert start == pd.Timestamp("2026-08-16")
+    assert O.record_start(O.timeline_steps([], "2026-12-10")) is None
+
+
 def fake_fetch(path, params, slow=False):
     if path.endswith("compare"):
         return {
@@ -129,6 +138,10 @@ def test_page_renders_with_a_product():
         "Promotions now",
     ]
     assert isinstance(at.dataframe[0].value, pd.DataFrame)
+    # The intro gives no fixed start date that a product's chart could contradict...
+    assert "September" not in at.caption[0].value
+    # ...and the chart's caption gives this product's own first day (TIMELINE's earliest).
+    assert any("record starts on 23 September 2026" in c.value for c in at.caption)
     at.text_input(key="ph_city").input("חיפה").run()
     assert not at.exception
     assert any("Cheapest stores" in m.value for m in at.markdown)

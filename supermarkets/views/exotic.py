@@ -727,7 +727,6 @@ def render() -> None:
         return
     line, prices, std, market, marks = _frames()
     priced = line[line["priced"]]
-    kg = priced[priced["basis"] == "kg"].sort_values("typical")
     good = marks.dropna(subset=["markup"]) if not marks.empty else marks
     good = good[good["site"] == 1] if not good.empty else good
     ui.stat_tiles(
@@ -745,11 +744,7 @@ def render() -> None:
                 else "0",
                 "Stores with at least one of these fruits on sale fresh.",
             ),
-            (
-                "Cheapest per kilo",
-                f"{ui.ils(kg.iloc[0]['typical'])}" if not kg.empty else "—",
-                kg.iloc[0]["item"] if not kg.empty else None,
-            ),
+            E.kilo_tile(line),
             (
                 "Biggest markup",
                 ui.pct(good.iloc[0]["markup"]) if not good.empty else "—",

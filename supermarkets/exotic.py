@@ -105,6 +105,32 @@ def featured(line: pd.DataFrame, n: int = FEATURED_COUNT) -> list[str]:
     return picks[:n]
 
 
+def kilo_tile(line: pd.DataFrame) -> tuple[str, str, str | None]:
+    """The page's per-kilo tile: the fruit with the lowest typical price per kilo, and what
+    its cheapest store charges. The typical price is the median store's, so the tile says so
+    and gives the cheapest store beside it, instead of calling the median "cheapest"."""
+    label = "Lowest typical per kilo"
+    if line is None or line.empty or "priced" not in line:
+        return label, "—", None
+    kg = line[line["priced"] & line["basis"].eq("kg")] if "basis" in line else line.iloc[0:0]
+    kg = kg.dropna(subset=["typical"]).sort_values(["typical", "order"])
+    if kg.empty:
+        return label, "—", None
+    r = kg.iloc[0]
+    note = f"{r['item']}: the typical store's price."
+    low = r.get("min")
+    if pd.notna(low) and float(low) < float(r["typical"]):
+        where = ", ".join(
+            str(r[c])
+            for c in ("cheapest_store_banner", "cheapest_store", "cheapest_store_city")
+            if c in r and pd.notna(r[c]) and str(r[c]).strip()
+        )
+        note += f" The cheapest store sells it for {money_cell(low)}" + (
+            f" ({where})." if where else "."
+        )
+    return label, money_cell(r["typical"]), note
+
+
 # ---------------------------------------------------------------------------
 #  Shelf prices: per chain, per store, and who carries what
 # ---------------------------------------------------------------------------
@@ -402,4 +428,5 @@ __all__ = [
     "market_trend",
     "market_months",
     "cheapest_months",
+    "kilo_tile",
 ]

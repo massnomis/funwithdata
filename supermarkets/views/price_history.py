@@ -18,7 +18,7 @@ def render() -> None:
     st.caption(
         "Shelf prices over time from the files every food chain publishes, as collected by "
         "over.org.il for 33 chains (including some this site's other pages don't cover). "
-        "The record starts around 23 September 2026."
+        "How far back the record goes depends on the product; the chart gives each one's start."
     )
     q = st.text_input(
         "Product name or barcode",
@@ -91,7 +91,11 @@ def render() -> None:
             .properties(height=320),
             width="stretch",
         )
-        st.caption("A line moves only on the days a chain's cheapest store changed its price.")
+        start = O.record_start(steps)
+        st.caption(
+            "A line moves only on the days a chain's cheapest store changed its price."
+            + (f" This product's record starts on {start:%-d %B %Y}." if start is not None else "")
+        )
 
     st.subheader("Cheapest in a town")
     city = st.text_input("Town (Hebrew)", "", key="ph_city", placeholder="חיפה")
