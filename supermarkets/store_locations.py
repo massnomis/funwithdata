@@ -210,6 +210,16 @@ def clean(text: str | None) -> str:
     return "".join(ch for ch in t if unicodedata.category(ch) != "Cf").strip()
 
 
+_NOT_WORD = re.compile(r"[^\w\s,/|;]+")
+
+
+def _words(text: str | None) -> str:
+    """A name or address for matching words in: invisible marks out, and stray marks
+    like "*" or "." made into spaces ("סופר ספיר בית אל* ת." names בית אל). Commas,
+    slashes, bars and semicolons stay, since they split an address into parts."""
+    return " ".join(_NOT_WORD.sub(" ", norm_city(clean(text))).split())
+
+
 def _spaced(text: str) -> str:
     """loose() that keeps the spaces, for NOT_TOWNS."""
     return " ".join(norm_city(text).replace("וו", "ו").replace("יי", "י").split())
@@ -391,7 +401,7 @@ class Gazetteer:
         words, any spelling (דיר חנא = דייר חנא). The last part of an address is tried
         first and the last name in the text wins, since streets and chains are often
         named after towns ("שדרות ירושלים 10, יפו"). A region ("קריות") gives None."""
-        text = norm_city(clean(text))
+        text = _words(text)
         if not text:
             return None
         parts = [p.strip() for p in _ADDRESS_SPLIT.split(text) if p.strip()]
@@ -408,7 +418,7 @@ class Gazetteer:
 
     def towns_in(self, text: str, skip: frozenset[str] = frozenset()) -> list[Town]:
         """Every town named in a store's name ("סופר ספיר בית אל - באקה" names two)."""
-        text = norm_city(clean(text))
+        text = _words(text)
         if not text:
             return []
         out = [t for _, _, t in self._token_hits(text, skip, False) if t]

@@ -327,3 +327,13 @@ def test_everyday_words_that_are_villages_are_no_town_in_a_store_name():
     assert real(name="סופר כרמל") is None
     # A town that is two words still counts.
     assert real(name="מסעדה עין המפרץ").city_key == "עין המפרץ"
+
+
+def test_super_sapir_beit_el_as_its_file_has_it():
+    # The exact store from the chain's file: "*" right after the town hid "בית אל",
+    # so the file's town Baqa won on spelling. Name and town disagree: left blank.
+    assert real(city="באקה אל-גרביה", name="סופר ספיר בית אל* ת.") is None
+    for name in ("סופר ספיר בית אל.", "סופר ספיר (בית אל)", "סופר ספיר בית אל!"):
+        assert real(city="באקה אל-גרביה", name=name) is None, name
+    # With no file town, the name alone places it in Beit El.
+    assert real(name="סופר ספיר בית אל* ת.").city_key == "בית אל"
