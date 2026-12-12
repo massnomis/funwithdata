@@ -95,9 +95,11 @@ ALIASES: dict[str, str] = {
     "כרכור": "פרדס חנה כרכור",
     "חצור": "חצור הגלילית",
     "בועיינה": "בועיינה נוגיידאת",
+    "בעינה": "בועיינה נוגיידאת",
     "נוגיידאת": "בועיינה נוגיידאת",
     "גוש חלב": "גיש",
     "גש": "גיש",
+    "עופרה": "עפרה",
 }
 
 # Neighbourhoods and regions that share a name with a village somewhere else
@@ -165,6 +167,10 @@ NEIGHBOURHOODS: dict[str, str | None] = {
     "השומרון": None,
     "העמק": None,
 }
+# Names that are no town but read as one once spaces are ignored: "אונליין - אור ים"
+# is an online store's area, and without its space it is kibbutz Urim (אורים) in the
+# Negev. These match only as written, spaces included, and give no town.
+NOT_TOWNS = frozenset({"אור ים"})
 # Words of chain and banner names that are also villages (Super Sapir and moshav Sapir,
 # Bareket, Dor Alon, Keshet Teamim): never a town when they stand alone in a store name.
 BRAND_WORDS = frozenset({"ספיר", "ברקת", "דור", "קשת"})
@@ -186,10 +192,18 @@ _SHORT_KIRYAT = re.compile(r"^ק\.?\s*(?=\S)")
 _ADDRESS_SPLIT = re.compile(r"[,/|;\n]+")
 
 
+def _spaced(text: str) -> str:
+    """loose() that keeps the spaces, for NOT_TOWNS."""
+    return " ".join(norm_city(text).replace("וו", "ו").replace("יי", "י").split())
+
+
 def loose(text: str) -> str:
     """A key that ignores doubled vav and yod and spaces: תקוה = תקווה, הרצלייה = הרצליה."""
     t = norm_city(text).replace("וו", "ו").replace("יי", "י")
     return t.replace(" ", "")
+
+
+_NOT_TOWNS = frozenset(_spaced(n) for n in NOT_TOWNS)
 
 
 @dataclass(frozen=True)
@@ -323,6 +337,8 @@ class Gazetteer:
             head = re.split(r"\s[-–]\s|,", t)[0]
             if head != t:
                 candidates.append(head)
+        if any(_spaced(c) in _NOT_TOWNS for c in candidates):
+            return None
         for c in candidates:
             if loose(c) in self.hoods:
                 town = self.hoods[loose(c)]
@@ -342,6 +358,8 @@ class Gazetteer:
     def _phrase(self, phrase: str) -> tuple[bool, Town | None]:
         """(found, town) for a phrase: a neighbourhood or region first, then a town.
         found with town None means a region: no one town."""
+        if _spaced(phrase) in _NOT_TOWNS:
+            return True, None
         k = loose(phrase)
         if k in self.hoods:
             return True, self.hoods[k]
@@ -365,6 +383,25 @@ class Gazetteer:
             found, town = self._phrase(part)
             if found:
                 return town
+        hits = self._token_hits(text, skip, address)
+        if not hits:
+            return None
+        return max(hits, key=lambda h: (h[0], h[1]))[2]
+
+    def towns_in(self, text: str, skip: frozenset[str] = frozenset()) -> list[Town]:
+        """Every town named in a store's name ("סופר ספיר בית אל - באקה" names two)."""
+        text = norm_city(text)
+        if not text:
+            return []
+        out = [t for _, _, t in self._token_hits(text, skip, False) if t]
+        found, town = self._phrase(text)
+        if found and town:
+            out.append(town)
+        return out
+
+    def _token_hits(
+        self, text: str, skip: frozenset[str], address: bool
+    ) -> list[tuple[int, int, Town | None]]:
         tokens = re.sub(r"[,./|;()]+", " ", text).split()
         hits: list[tuple[int, int, Town | None]] = []
         for n in (4, 3, 2, 1):
@@ -382,9 +419,7 @@ class Gazetteer:
                 if address and n == 1 and j < len(tokens) and tokens[j].isdigit():
                     continue  # "חרות 5": a street and its house number (a store's "חצור 2" is a branch)
                 hits.append((i, j, town))
-        if not hits:
-            return None
-        return max(hits, key=lambda h: (h[0], h[1]))[2]
+        return hits
 
 
 STREET_WORDS = frozenset(
@@ -478,8 +513,8 @@ def fill_one(
             method = "locality"  # spelt right, but a town the app had no point for
         if in_address and km(in_address, town) > CONFLICT_KM:
             return make(in_address, "address", address)
-        if in_name and km(in_name, town) > CONFLICT_KM:
-            return None
+        if any(km(t, town) > CONFLICT_KM for t in gaz.towns_in(name, BRAND_WORDS)):
+            return None  # the store's name points somewhere else
         return make(town, method, city)
     if in_address:
         return make(in_address, "address", address)
@@ -693,6 +728,13 @@ def main() -> None:
         "--geocode", action="store_true", help="also look addresses up on Nominatim"
     )
     parser.add_argument("--examples", type=int, default=3, help="examples per method")
+    parser.add_argument(
+        "--show",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="print every missing store whose name, town or address contains TEXT, with its fill",
+    )
     args = parser.parse_args()
     raw = _read_json(os.path.join(CACHE_DIR, "chains.json"), None)
     if raw is None:
@@ -731,6 +773,16 @@ def main() -> None:
             f"  [still missing: {reason(r, coords)}] {r['chain']} · {r['store_name']} · "
             f"town {r['city']!r} · address {r['address']!r}"
         )
+    for text in args.show:
+        print(f"\nStores matching {text!r}:")
+        for r in missing:
+            if any(text in (r[k] or "") for k in ("store_name", "city", "address")):
+                f = fills.get(r["store_id"])
+                to = f"{f['city']} [{METHOD_LABEL[f['method']]}]" if f else "left blank"
+                print(
+                    f"  {r['chain']} · {r['store_name']!r} · town {r['city']!r} · "
+                    f"address {r['address']!r} -> {to}"
+                )
 
 
 if __name__ == "__main__":

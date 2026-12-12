@@ -267,7 +267,10 @@ def test_address_beats_a_conflicting_file_town():
 
 def test_a_store_name_that_disagrees_with_the_file_town_is_left_blank():
     # Super Sapir "בית אל" with a file town of Baqa al-Gharbiyye: either could be wrong.
-    assert real(city="באקה אל גרביה", name="סופר ספיר בית אל") is None
+    for city in ("באקה אל גרביה", "באקה אל-גרביה", "באקה אלגרביה"):
+        assert real(city=city, name="סופר ספיר בית אל") is None, city
+    # A name that names Baqa as well as Beit El still disagrees with itself.
+    assert real(city="באקה אל גרביה", name="סופר ספיר בית אל - באקה אל גרביה") is None
     # ...but a name that agrees, or names no town, keeps the file's town.
     assert real(city="באקה אל גרביה", name="סופר ספיר").city_key == "באקה אל ערביה"
 
@@ -287,6 +290,16 @@ def test_towns_missed_on_the_first_run_are_found():
         ("פז ילו בועיינה", "בועיינה נוגיידאת"),
         ("פז ילו גוש חלב", "גיש"),
         ("פז ילו עפרה", "עפרה"),
+        ("פז ילו בעינה", "בועיינה נוגיידאת"),  # as Paz Yellow's file spells them
+        ("פז ילו עופרה", "עפרה"),
     ]:
         f = real(name=name)
         assert f is not None and f.city_key == key, name
+
+
+def test_or_yam_is_not_kibbutz_urim():
+    # "אור ים" without its space reads as אורים in the Negev; it is an area, not a town.
+    assert real(name="אונליין - אור ים") is None
+    assert real(name="און - ליין - אור ים ת.") is None
+    assert real(city="אור ים") is None
+    assert real(name="אורים").city_key == "אורים"  # the kibbutz itself still matches
