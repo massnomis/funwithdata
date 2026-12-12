@@ -249,3 +249,22 @@ def test_shelf_trend_picks_one_fruit_and_basis():
 def test_every_exotic_key_is_in_the_produce_catalogue():
     assert all(k in PRODUCE_BY_KEY for k in E.EXOTIC_KEYS)
     assert E.FEATURED_FIRST in E.EXOTIC_KEYS
+
+
+def test_tzrifin_cell_never_shows_a_per_kilo_price_as_per_fruit():
+    import pytest
+
+    pytest.importorskip("streamlit")
+    from views import exotic as V
+
+    market = pd.DataFrame(
+        [
+            {"site": 1, "key": "passion", "basis": "kg", "wholesale": 39.0},
+            {"site": 1, "key": "pineapple", "basis": "kg", "wholesale": 21.0},
+            {"site": 1, "key": "pineapple", "basis": "unit", "wholesale": 26.0},
+            {"site": 2, "key": "guava", "basis": "kg", "wholesale": 9.25},
+        ]
+    )
+    assert V._tzrifin_text(market, "pineapple", "unit") == "₪26.00"  # same basis, plain
+    assert V._tzrifin_text(market, "passion", "unit") == "₪39.00/kg"  # other basis, labelled
+    assert V._tzrifin_text(market, "guava", "kg") == "—"  # Jerusalem only
