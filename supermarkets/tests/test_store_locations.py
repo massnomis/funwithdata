@@ -96,7 +96,7 @@ def test_short_one_word_name_mid_text_is_not_taken_for_a_town():
 
 def test_fill_order_town_then_address_then_name():
     g = gaz()
-    assert S.fill_one(row(city='ת"א', address="הרצל 1, רחובות"), g, None).method == "spelling"
+    assert S.fill_one(row(city='ת"א', address="הרצל 1"), g, None).method == "spelling"
     f = S.fill_one(row(address="הרצל 1, רחובות", name="סניף קרית גת"), g, None)
     assert (f.method, f.city_key) == ("address", "רחובות")
     f = S.fill_one(row(name="שופרסל דיל קרית גת"), g, None)
@@ -238,3 +238,55 @@ def test_data_fills_only_unplaced_stores_and_marks_them(monkeypatch):
     assert b["location_source"] == "filled" and b["location_how"] == "Filled in: town spelling"
     assert b["store_en"] == "X, Tel Aviv-Yafo"
     assert c["location_source"] == "none" and np.isnan(c["lat"])
+
+
+# --- cases from the first run on the real store list (12 Dec 2026) ------------------
+# These use the app's own town list and the CBS locality list in assets/.
+
+
+def real(city="", address="", name=""):
+    return S.fill_one(row(city=city, address=address, name=name), S.gazetteer(), None)
+
+
+def test_region_names_are_not_taken_for_a_village_of_the_same_name():
+    # Tiv Taam's Krayot picker: "קריות" is the Haifa bay towns, not a place near the Jordan.
+    assert real(name="ליקוט טיב טעם קריות") is None
+
+
+def test_neighbourhoods_mean_their_city():
+    f = real(name="אונליין - רמות")  # Shuk HaIr's Ramot, Jerusalem, not moshav Ramot
+    assert f.city_key == "ירושלים"
+    assert real(name="סופר רמת אביב").city_key == "תל אביב יפו"
+
+
+def test_address_beats_a_conflicting_file_town():
+    # Netiv HaHesed: the file says kibbutz Masilot, the address is in Modi'in Illit.
+    f = real(city="מסילות", address="מסילת יוסף 21/קרית ספר")
+    assert (f.city_key, f.method) == ("מודיעין עילית", "address")
+
+
+def test_a_store_name_that_disagrees_with_the_file_town_is_left_blank():
+    # Super Sapir "בית אל" with a file town of Baqa al-Gharbiyye: either could be wrong.
+    assert real(city="באקה אל גרביה", name="סופר ספיר בית אל") is None
+    # ...but a name that agrees, or names no town, keeps the file's town.
+    assert real(city="באקה אל גרביה", name="סופר ספיר").city_key == "באקה אל ערביה"
+
+
+def test_chain_words_that_are_also_villages_are_not_towns_in_store_names():
+    assert real(name="סופר ספיר") is None  # not moshav Sapir in the Arava
+    assert real(name="ברקת") is None
+
+
+def test_towns_missed_on_the_first_run_are_found():
+    for name, key in [
+        ("מיני קינג דיר חנא", "דייר חנא"),  # the CBS list spells it with two yods
+        ("ליקוט ראשון מזרח", "ראשון לציון"),
+        ("סופר ספיר חצור", "חצור הגלילית"),
+        ("סופר ספיר חצור 2", "חצור הגלילית"),
+        ("מרכז לפין 1 תל אביב", "תל אביב יפו"),
+        ("פז ילו בועיינה", "בועיינה נוגיידאת"),
+        ("פז ילו גוש חלב", "גיש"),
+        ("פז ילו עפרה", "עפרה"),
+    ]:
+        f = real(name=name)
+        assert f is not None and f.city_key == key, name

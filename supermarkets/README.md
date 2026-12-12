@@ -69,8 +69,11 @@ the number of stores or by price against the national typical.
   name, the CBS locality list (`assets/localities.json`, built by
   `tools/build_localities.py` from Mapping Aliyah's locality layer), and last, a
   capped, cached address lookup on OpenStreetMap's Nominatim (one request a
-  second). A store its file already places is never changed; filled stores are
-  marked on the Stores page. `python3.11 store_locations.py` prints the counts
+  second). Neighbourhoods mean their city ("רמות" in a store name is Jerusalem,
+  not the Golan moshav), regions like "קריות" fill nothing, and when the file's
+  town and the address name different places the address wins (a store name that
+  disagrees leaves the store blank). A store its file already places is never
+  changed; filled stores are marked on the Stores page. `python3.11 store_locations.py` prints the counts
   per chain before and after, with examples.
 * `jobs.py`: runs these in a background thread, with a lock file so two
   processes never build the same thing at once.

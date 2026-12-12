@@ -32,6 +32,7 @@ import difflib
 import functools
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -92,7 +93,82 @@ ALIASES: dict[str, str] = {
     "בנימינה": "בנימינה גבעת עדה",
     "פרדס חנה": "פרדס חנה כרכור",
     "כרכור": "פרדס חנה כרכור",
+    "חצור": "חצור הגלילית",
+    "בועיינה": "בועיינה נוגיידאת",
+    "נוגיידאת": "בועיינה נוגיידאת",
+    "גוש חלב": "גיש",
+    "גש": "גיש",
 }
+
+# Neighbourhoods and regions that share a name with a village somewhere else
+# ("רמות" is a Jerusalem neighbourhood and a Golan moshav). In a store's town field,
+# address or name they mean the city given here; None means a region with no one
+# town ("קריות", "השרון"), so the store is left blank rather than placed at random.
+NEIGHBOURHOODS: dict[str, str | None] = {
+    # Jerusalem
+    "רמות": "ירושלים",
+    "רמות אלון": "ירושלים",
+    "רמות אשכול": "ירושלים",
+    "רמת אשכול": "ירושלים",
+    "רמת שלמה": "ירושלים",
+    "תלפיות": "ירושלים",
+    "תלפיות מזרח": "ירושלים",
+    "פסגת זאב": "ירושלים",
+    "נווה יעקב": "ירושלים",
+    "הר נוף": "ירושלים",
+    "הר חומה": "ירושלים",
+    "קרית יובל": "ירושלים",
+    "קרית היובל": "ירושלים",
+    "קרית משה": "ירושלים",
+    "בית הכרם": "ירושלים",
+    "בית וגן": "ירושלים",
+    "גבעת שאול": "ירושלים",
+    "גבעת מרדכי": "ירושלים",
+    "ארמון הנציב": "ירושלים",
+    "קטמון": "ירושלים",
+    "רחביה": "ירושלים",
+    "מקור ברוך": "ירושלים",
+    "רוממה": "ירושלים",
+    "מאה שערים": "ירושלים",
+    "עיר גנים": "ירושלים",
+    "ארנונה": "ירושלים",
+    # Haifa
+    "הדר הכרמל": "חיפה",
+    "נווה שאנן": "חיפה",
+    "בת גלים": "חיפה",
+    "קרית חיים": "חיפה",
+    "קרית שמואל": "חיפה",
+    "קרית אליעזר": "חיפה",
+    "רמת הדר": "חיפה",
+    # Tel Aviv
+    "רמת אביב": "תל אביב יפו",
+    "נווה אביבים": "תל אביב יפו",
+    "יד אליהו": "תל אביב יפו",
+    "פלורנטין": "תל אביב יפו",
+    "נווה צדק": "תל אביב יפו",
+    "רמת החייל": "תל אביב יפו",
+    "הצפון הישן": "תל אביב יפו",
+    "יפו": "תל אביב יפו",
+    # Modi'in Illit
+    "קרית ספר": "מודיעין עילית",
+    # Regions: no single town
+    "קריות": None,
+    "הקריות": None,
+    "השרון": None,
+    "הגליל": None,
+    "הנגב": None,
+    "השפלה": None,
+    "המרכז": None,
+    "הצפון": None,
+    "הדרום": None,
+    "גוש דן": None,
+    "השומרון": None,
+    "העמק": None,
+}
+# Words of chain and banner names that are also villages (Super Sapir and moshav Sapir,
+# Bareket, Dor Alon, Keshet Teamim): never a town when they stand alone in a store name.
+BRAND_WORDS = frozenset({"ספיר", "ברקת", "דור", "קשת"})
+CONFLICT_KM = 3.0  # a town in the address this far from the file's town overrides it
 
 _DIGITS = re.compile(r"^\d{1,5}$")
 _PARENS = re.compile(r"\s*\([^)]*\)\s*")
@@ -123,6 +199,7 @@ class Town:
     lat: float
     lon: float
     in_app: bool  # already in city_coords.json
+    listed: bool = True  # in the app or on the CBS list (not an OpenStreetMap-only place)
 
 
 @dataclass
@@ -170,7 +247,12 @@ class Gazetteer:
                 continue
             town = self.by_key.get(key) or self.by_loose.get(loose(key))
             if town is None:
-                town = Town(key, row["he"], float(row["lat"]), float(row["lon"]), False)
+                town = self._near_app_town(key, float(row["lat"]), float(row["lon"]))
+                if town:  # the same place spelt another way ("גרביה" / "ערביה")
+                    self.by_loose.setdefault(loose(key), town)
+            if town is None:
+                listed = bool(row.get("code"))
+                town = Town(key, row["he"], float(row["lat"]), float(row["lon"]), False, listed)
                 self._add(key, town)
             if row.get("code"):
                 self.by_code[int(row["code"])] = town
@@ -184,12 +266,30 @@ class Gazetteer:
             town = self.lookup_exact(full)
             if town:
                 self._alias(short, town)
-        # Longest names first, so "קרית ביאליק" wins over "ביאליק" in an address.
-        self._names = sorted(
-            {k for k in self.by_key if len(k.replace(" ", "")) >= 3},
-            key=len,
-            reverse=True,
-        )
+        # Neighbourhoods and regions: loose name -> town, or None for "no one town".
+        self.hoods: dict[str, Town | None] = {}
+        for hood, city in NEIGHBOURHOODS.items():
+            self.hoods[loose(hood)] = self.lookup_exact(city) if city else None
+        # Names looked for inside an address or a store name. OpenStreetMap-only places
+        # and two- or three-letter short forms ("פת", "תא") are left out: in free text
+        # they are far more often a word, a street or a place abroad than the town.
+        self.free: dict[str, Town] = {}
+        for k, town in self.by_key.items():
+            if town.listed and len(loose(k)) >= 3:
+                self.free.setdefault(loose(k), town)
+        for k, town in self.by_loose.items():
+            if town.listed and len(k) >= 4:
+                self.free.setdefault(k, town)
+
+    def _near_app_town(self, key: str, lat: float, lon: float) -> Town | None:
+        """An app town within 2 km whose name is nearly the same."""
+        k = loose(key)
+        for town in self.by_key.values():
+            if not town.in_app or abs(town.lat - lat) > 0.02 or abs(town.lon - lon) > 0.025:
+                continue
+            if difflib.SequenceMatcher(None, k, loose(town.key)).ratio() >= 0.8:
+                return town
+        return None
 
     def _add(self, key: str, town: Town) -> None:
         self.by_key.setdefault(key, town)
@@ -224,6 +324,9 @@ class Gazetteer:
             if head != t:
                 candidates.append(head)
         for c in candidates:
+            if loose(c) in self.hoods:
+                town = self.hoods[loose(c)]
+                return (town, "spelling") if town else None
             town = self.lookup_exact(c)
             if town:
                 return town, "spelling"
@@ -236,36 +339,52 @@ class Gazetteer:
                 return self.by_loose[close[0]], "spelling"
         return None
 
-    def find_in(self, text: str) -> Town | None:
-        """A town named inside a longer text (an address or a store name). The last
-        part of an address is tried first, since streets are often named after towns
-        ("שדרות ירושלים 10, יפו")."""
+    def _phrase(self, phrase: str) -> tuple[bool, Town | None]:
+        """(found, town) for a phrase: a neighbourhood or region first, then a town.
+        found with town None means a region: no one town."""
+        k = loose(phrase)
+        if k in self.hoods:
+            return True, self.hoods[k]
+        town = self.free.get(k)
+        return (True, town) if town else (False, None)
+
+    def find_in(
+        self, text: str, skip: frozenset[str] = frozenset(), address: bool = True
+    ) -> Town | None:
+        """A town named inside a longer text (an address or a store name), by whole
+        words, any spelling (דיר חנא = דייר חנא). The last part of an address is tried
+        first and the last name in the text wins, since streets and chains are often
+        named after towns ("שדרות ירושלים 10, יפו"). A region ("קריות") gives None."""
         text = norm_city(text)
         if not text:
             return None
         parts = [p.strip() for p in _ADDRESS_SPLIT.split(text) if p.strip()]
         for part in reversed(parts):
-            town = self.lookup_exact(part)
-            if town:
+            if part in skip:
+                continue
+            found, town = self._phrase(part)
+            if found:
                 return town
-        padded = " " + re.sub(r"[,./|;()]+", " ", text) + " "
-        hits: list[tuple[int, int, str]] = []
-        for name in self._names:
-            for m in re.finditer(re.escape(f" {name} "), padded):
-                start, end = m.start(), m.end()
-                if any(s <= start and end <= e for s, e, _ in hits):
+        tokens = re.sub(r"[,./|;()]+", " ", text).split()
+        hits: list[tuple[int, int, Town | None]] = []
+        for n in (4, 3, 2, 1):
+            for i in range(len(tokens) - n + 1):
+                j = i + n
+                if any(a <= i and j <= b for a, b, _ in hits):
                     continue  # part of a longer name already found ("ביאליק" in "קרית ביאליק")
-                # Skip names right after a street word: "רחוב ירושלים", "שד' הרצליה".
-                before = padded[:start].split()[-1:]
-                if before and before[0] in STREET_WORDS:
+                if n == 1 and tokens[i] in skip:
                     continue
-                # A short one-word name mid-text is more often a street or a word.
-                if " " not in name and len(name) < 5 and padded[end - 1 :].strip():
+                found, town = self._phrase(" ".join(tokens[i:j]))
+                if not found:
                     continue
-                hits.append((start, end, name))
+                if i and tokens[i - 1] in STREET_WORDS:
+                    continue  # "רחוב ירושלים", "שד' הרצליה"
+                if address and n == 1 and j < len(tokens) and tokens[j].isdigit():
+                    continue  # "חרות 5": a street and its house number (a store's "חצור 2" is a branch)
+                hits.append((i, j, town))
         if not hits:
             return None
-        return self.by_key[max(hits)[2]]
+        return max(hits, key=lambda h: (h[0], h[1]))[2]
 
 
 STREET_WORDS = frozenset(
@@ -328,25 +447,44 @@ def reason(row: dict, coords: dict) -> str:
     return "town not recognised"
 
 
+def km(a: Town, b: Town) -> float:
+    dy = (a.lat - b.lat) * 111.0
+    dx = (a.lon - b.lon) * 111.0 * math.cos(math.radians((a.lat + b.lat) / 2))
+    return math.hypot(dx, dy)
+
+
 def fill_one(
     row: dict, gaz: Gazetteer, geocode: Callable[[str], tuple[float, float, str] | None] | None
 ) -> Fill | None:
+    """One store's fill, or None. When the file's town and the address name two
+    different places, the address wins; when only the store's name disagrees with the
+    file's town, the store is left blank, since either could be wrong."""
     now = time.time()
     city, address, name = (
         row.get("city") or "",
         row.get("address") or "",
         row.get("store_name") or "",
     )
+    sid = row["store_id"]
+    in_address, in_name = gaz.find_in(address), gaz.find_in(name, BRAND_WORDS, address=False)
+
+    def make(town: Town, method: str, matched: str) -> Fill:
+        return Fill(sid, town.lat, town.lon, town.key, town.name, method, matched, now)
+
     found = gaz.lookup(city)
     if found:
         town, method = found
         if method == "spelling" and not town.in_app and loose(city) == loose(town.key):
             method = "locality"  # spelt right, but a town the app had no point for
-        return Fill(row["store_id"], town.lat, town.lon, town.key, town.name, method, city, now)
-    for text, method in ((address, "address"), (name, "name")):
-        town = gaz.find_in(text)
-        if town:
-            return Fill(row["store_id"], town.lat, town.lon, town.key, town.name, method, text, now)
+        if in_address and km(in_address, town) > CONFLICT_KM:
+            return make(in_address, "address", address)
+        if in_name and km(in_name, town) > CONFLICT_KM:
+            return None
+        return make(town, method, city)
+    if in_address:
+        return make(in_address, "address", address)
+    if in_name:
+        return make(in_name, "name", name)
     if geocode and address and address not in PLACEHOLDER_NAMES:
         query = ", ".join(x for x in (address, city if city not in PLACEHOLDER_NAMES else "") if x)
         hit = geocode(query)
@@ -354,9 +492,7 @@ def fill_one(
             lat, lon, place = hit
             town = gaz.lookup_exact(place) if place else None
             key = town.key if town else ""
-            return Fill(
-                row["store_id"], lat, lon, key, town.name if town else place, "geocoded", query, now
-            )
+            return Fill(sid, lat, lon, key, town.name if town else place, "geocoded", query, now)
     return None
 
 
