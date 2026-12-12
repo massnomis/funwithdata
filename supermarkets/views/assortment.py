@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import altair as alt
 import assortment as A
-import numpy as np
 import pandas as pd
 import streamlit as st
 import ui
@@ -128,7 +127,7 @@ def _profiles(a: A.Assortment) -> None:
         )
     )
     labels = (
-        alt.Chart(b.nlargest(14, "stores"))
+        alt.Chart(_label_rows(b, lim))
         .mark_text(align="left", dx=8, fontSize=11, color=ui.INK_2)
         .encode(x="breadth_pct:Q", y="level:Q", text="banner:N")
     )
@@ -142,9 +141,33 @@ def _profiles(a: A.Assortment) -> None:
     ui.cards([_card(r) for r in shown.sort_values("stores", ascending=False).to_dict("records")])
 
 
+def _label_rows(b: pd.DataFrame, lim: float, keep: int = 14) -> pd.DataFrame:
+    """The biggest banners whose name would not run into a name already placed.
+    Altair has no label collision, so this keeps a label only when its box, roughly
+    sized from the chart's scales (about 640 by 440 pixels), clears the others."""
+    if b.empty:
+        return b
+    x_span = max(float(b["breadth_pct"].max() - b["breadth_pct"].min()), 1.0)
+    px_x, px_y = 640 / x_span, 440 / (2 * lim)
+    placed: list[tuple[float, float, float, float]] = []
+    rows = []
+    for r in b.sort_values("stores", ascending=False).itertuples():
+        x0 = r.breadth_pct * px_x + 8
+        x1 = x0 + 6.2 * len(str(r.banner))
+        y0 = -r.level * px_y - 8
+        y1 = y0 + 16
+        if any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, bx1, by0, by1 in placed):
+            continue
+        placed.append((x0, x1, y0, y1))
+        rows.append(r.Index)
+        if len(rows) >= keep:
+            break
+    return b.loc[rows]
+
+
 def _card(r: dict) -> ui.Markup:
     cls = {"Discount": "low", "Premium": "high"}.get(r["tier"], "flat")
-    badge = f"{r['tier']} {r['level']:+.0f}%"
+    badge = f"{r['tier']} {A.signed(r['level'])}"
     return ui.markup(
         f"<div class='card'><div class='top'><span class='name' style='min-height:0'>{ui.esc(r['banner'])}</span>"
         f"<span class='badge {cls}'>{ui.esc(badge)}</span></div>"
@@ -171,7 +194,7 @@ def _aisle_matrix(a: A.Assortment) -> None:
         return
     d["share_pct"] = d["share"] * 100
     d["aisle_name"] = d["category"].map(category_name)
-    d["level_txt"] = d["level"].map(lambda v: "–" if not np.isfinite(v) else f"{v:+.0f}%")
+    d["level_txt"] = d["level"].map(A.signed)
     x_order = [
         category_name(k)
         for k in sorted(d["category"].unique(), key=lambda k: CATEGORY_ORDER.get(k, 99))
@@ -299,7 +322,7 @@ def _stores(a: A.Assortment) -> None:
     ].rename(
         columns={
             "level": "vs typical (%)",
-            "vs_banner": "vs its banner (points)",
+            "vs_banner": "vs its banner (%)",
             "listed": "Items listed",
             "summary": "Profile",
         }
@@ -310,6 +333,6 @@ def _stores(a: A.Assortment) -> None:
         width="stretch",
         column_config={
             "vs typical (%)": st.column_config.NumberColumn(format="%+.1f"),
-            "vs its banner (points)": st.column_config.NumberColumn(format="%+.1f"),
+            "vs its banner (%)": st.column_config.NumberColumn(format="%+.1f"),
         },
     )

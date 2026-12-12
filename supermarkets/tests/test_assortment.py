@@ -205,3 +205,73 @@ def test_page_renders():
     at.selectbox(key="as_store_banner").select("Posh").run()
     assert not at.exception
     assert len(at.dataframe[0].value) == BANNERS["Posh"][1]
+
+
+# ---------------------------------------------------------------------------
+#  Fixes from the first run on real data (12 Dec 2026)
+# ---------------------------------------------------------------------------
+
+
+def test_level_does_not_snap_to_zero():
+    # Most items cost the same everywhere; a median would read 0.
+    vs = [0.0] * 6 + [-10.0] * 4
+    assert float(np.median(vs)) == 0.0
+    assert A._level(vs) < -3
+
+
+def test_different_product_is_left_out_of_prices():
+    out = A._comparable(pd.Series([346.9, 29.6, 0.0, -70.0]))
+    assert out.isna().tolist() == [True, False, False, True]
+
+
+def test_signed_never_shows_minus_zero():
+    assert A.signed(-0.3) == "0%"
+    assert A.signed(4.6) == "+5%"
+    assert A.signed(-7.2) == "-7%"
+    assert A.signed(float("nan")) == "–"
+
+
+def _banner_rows(rows):
+    df = pd.DataFrame(rows, columns=["banner", "stores", "level", "breadth"])
+    df["ranked"] = df["stores"] >= A.MIN_PROFILE_STORES
+    df["tier"] = df["level"].map(A.tier)
+    df["strong"] = [[] for _ in range(len(df))]
+    return df
+
+
+def test_cheaper_small_banners_are_named():
+    b = _banner_rows(
+        [
+            ("Big cheap", 50, -10.0, 0.6),
+            ("Big mid", 50, 0.0, 0.6),
+            ("Big dear", 50, 12.0, 0.4),
+            ("Big posh", 50, 18.0, 0.3),
+            ("Tiny outlet", 2, -23.0, 0.3),
+        ]
+    )
+    text = " ".join(A.differences(b, pd.DataFrame(), pd.DataFrame()))
+    assert "Tiny outlet (23% under typical) is cheaper still" in text
+    assert "Cheapest overall: Big cheap" in text
+
+
+def test_store_at_banner_prices_reads_in_line():
+    a = _built()
+    s = a.stores.set_index("store_id")
+    # Posh stores price at Posh's own level, so they sit in line with the banner.
+    assert abs(s.at["Posh-2", "vs_banner"]) < 1
+    assert "in line with its banner" in s.at["Posh-2", "summary"]
+
+
+def test_chart_labels_skip_overlaps():
+    from views import assortment as page
+
+    b = pd.DataFrame(
+        {
+            "banner": ["Shufersal · Deal", "Tiv Taam", "Far away"],
+            "stores": [100, 50, 10],
+            "breadth_pct": [50.0, 50.5, 20.0],
+            "level": [0.0, 0.2, 8.0],
+        }
+    )
+    kept = page._label_rows(b, lim=10.0)["banner"].tolist()
+    assert kept == ["Shufersal · Deal", "Far away"]

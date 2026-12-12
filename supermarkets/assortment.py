@@ -14,9 +14,12 @@ Per banner (one store format of a chain, such as Shufersal Deal):
 
 * coverage: the share of the banner's stores that list an item. A banner sells an
   item when at least CARRY_SHARE of its stores list it;
-* price level: the median, over the items it sells, of its median price against the
-  item's typical (all-store median) price. DISCOUNT_AT and PREMIUM_AT split
-  discount, mid-priced and premium;
+* price level: the trimmed mean (TRIM off each end), over the items it sells, of
+  its median price against the item's typical (all-store median) price. A mean,
+  not a median, because many products cost the same everywhere and a median snaps
+  to 0. A price outside COMPARABLE of typical is most likely a different product
+  under the same name (a cabbage salad for a cabbage) and is left out of every
+  price figure. DISCOUNT_AT and PREMIUM_AT split discount, mid-priced and premium;
 * range: the share of all compared items it sells, labelled by RANGE_LABELS;
 * strong and thin aisles: aisles it covers much more or much less fully than the
   average banner;
@@ -24,7 +27,7 @@ Per banner (one store format of a chain, such as Shufersal Deal):
   overall level.
 
 Per store: the same price level and range from the store's own prices, and how the
-store compares with the other stores of its banner.
+store compares with its banner, item by item against the banner's median price.
 
 Pure pandas. The page is views/assortment.py. `python assortment.py` prints the
 chain profiles and the summary of how chains differ from the cached data.
@@ -48,7 +51,9 @@ PREMIUM_AT = 4.0  # ...and at or over which it is premium
 STRONG_GAP = 0.20  # an aisle is a strength when the banner sells this much more of it than average
 THIN_GAP = 0.30  # ...and thin when it sells this much less
 AISLE_PRICE_GAP = 5.0  # points under / over its own level for a cheap / dear aisle
-STORE_PRICE_GAP = 3.0  # points from its banner's usual for a store to count as cheaper / dearer
+STORE_PRICE_GAP = (
+    3.0  # % from its banner's prices, item by item, for a store to count as cheaper / dearer
+)
 RANGE_LABELS = (
     (0.75, "Full range"),
     (0.5, "Wide range"),
@@ -56,6 +61,24 @@ RANGE_LABELS = (
     (0.0, "Narrow range"),
 )
 TIERS = ("Discount", "Mid-priced", "Premium")
+COMPARABLE = (-60.0, 150.0)  # % vs typical; outside this it is likely a different product
+TRIM = 0.1  # share trimmed off each end before averaging a price level
+
+
+def _level(vs) -> float:
+    """Trimmed mean of % against typical, ignoring missing values."""
+    v = pd.Series(vs, dtype=float).dropna().sort_values()
+    if v.empty:
+        return np.nan
+    k = int(len(v) * TRIM)
+    if k and len(v) > 2 * k:
+        v = v.iloc[k : len(v) - k]
+    return float(v.mean())
+
+
+def _comparable(vs: pd.Series) -> pd.Series:
+    """vs with prices that are likely a different product set to NaN."""
+    return vs.where(vs.between(*COMPARABLE))
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +257,7 @@ def banner_item_matrix(inp: Inputs) -> pd.DataFrame:
     m["banner_stores"] = np.maximum(m["banner_stores"], m["banner"].map(widest)).astype(int)
     m["coverage"] = (m["n"] / m["banner_stores"]).clip(upper=1.0)
     m = m.merge(inp.items[["item_id", "item", "category", "typical"]], on="item_id", how="inner")
-    m["vs"] = (m["median"] / m["typical"] - 1) * 100
+    m["vs"] = _comparable((m["median"] / m["typical"] - 1) * 100)
     m["sells"] = m["coverage"] >= CARRY_SHARE
     return m.reset_index(drop=True)
 
@@ -249,7 +272,7 @@ def aisle_matrix(m: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
     sold = m[m["sells"]]
     g = (
         sold.groupby(["banner", "category"])
-        .agg(sold=("item_id", "nunique"), level=("vs", "median"))
+        .agg(sold=("item_id", "nunique"), priced=("vs", "count"), level=("vs", _level))
         .reset_index()
     )
     banners = m[["banner", "brand"]].drop_duplicates("banner")
@@ -257,7 +280,8 @@ def aisle_matrix(m: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
     a = full.merge(g, on=["banner", "category"], how="left")
     a["sold"] = a["sold"].fillna(0).astype(int)
     a["share"] = a["sold"] / a["aisle_items"]
-    a.loc[a["sold"] < MIN_AISLE_ITEMS, "level"] = np.nan
+    a.loc[a["priced"].fillna(0) < MIN_AISLE_ITEMS, "level"] = np.nan
+    a = a.drop(columns="priced")
     a["aisle"] = a["category"].map(CATEGORY_LABEL).fillna(a["category"])
     a["order"] = a["category"].map(CATEGORY_ORDER).fillna(99)
     return a.sort_values(["banner", "order"], ignore_index=True)
@@ -293,7 +317,17 @@ def _names(keys: list[str]) -> str:
 
 
 def _pct(v: float) -> str:
+    if round(abs(v)) == 0:
+        return "at"
     return f"{abs(v):.0f}% {'under' if v < 0 else 'over'}"
+
+
+def signed(v: float) -> str:
+    """+5%, -3% or 0%, never -0%."""
+    if v is None or not np.isfinite(v):
+        return "–"
+    r = round(v)
+    return "0%" if r == 0 else f"{r:+.0f}%"
 
 
 def banner_profiles(m: pd.DataFrame, aisles: pd.DataFrame, inp: Inputs) -> pd.DataFrame:
@@ -309,9 +343,11 @@ def banner_profiles(m: pd.DataFrame, aisles: pd.DataFrame, inp: Inputs) -> pd.Da
         sold.groupby("banner")["item_id"].nunique().reindex(base.index).fillna(0).astype(int)
     )
     base["breadth"] = base["sold"] / n_items if n_items else 0.0
-    base["level"] = sold.groupby("banner")["vs"].median().reindex(base.index)
-    base.loc[base["sold"] < MIN_ITEMS, "level"] = np.nan
-    base["level_items"] = base["sold"]
+    base["level"] = sold.groupby("banner")["vs"].agg(_level).reindex(base.index)
+    base["level_items"] = (
+        sold.groupby("banner")["vs"].count().reindex(base.index).fillna(0).astype(int)
+    )
+    base.loc[base["level_items"] < MIN_ITEMS, "level"] = np.nan
     base["listings"] = base.index.map(inp.listings)
     if not inp.prices.empty:
         towns = inp.prices[inp.prices["city"].astype(str) != ""].groupby("banner")["city"].nunique()
@@ -374,15 +410,24 @@ def describe_banner(r: dict) -> str:
     return " ".join(parts)
 
 
-def store_profiles(inp: Inputs, banners: pd.DataFrame) -> pd.DataFrame:
+def store_profiles(
+    inp: Inputs, banners: pd.DataFrame, m: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """One row per store: items listed, range against its banner's usual store,
-    price level against typical and against its banner's usual store."""
+    price level against typical, and against its banner (vs_banner: item by item
+    against the banner's median price for that item)."""
     p = inp.prices
     if p.empty:
         return pd.DataFrame()
     n_items = inp.items["item_id"].nunique()
     d = p.merge(inp.items[["item_id", "typical"]], on="item_id", how="inner")
-    d["vs"] = (d["price"] / d["typical"] - 1) * 100
+    d["vs"] = _comparable((d["price"] / d["typical"] - 1) * 100)
+    if m is None:
+        m = banner_item_matrix(inp)
+    bm = m[["banner", "item_id", "median"]].rename(columns={"median": "banner_median"})
+    d = d.merge(bm, on=["banner", "item_id"], how="left")
+    d["vs_b"] = (d["price"] / d["banner_median"] - 1) * 100
+    d.loc[d["vs"].isna(), "vs_b"] = np.nan
     s = (
         d.groupby("store_id")
         .agg(
@@ -392,17 +437,17 @@ def store_profiles(inp: Inputs, banners: pd.DataFrame) -> pd.DataFrame:
             city=("city", "first"),
             city_en=("city_en", "first"),
             listed=("item_id", "nunique"),
-            level=("vs", "median"),
+            priced=("vs", "count"),
+            level=("vs", _level),
+            vs_banner=("vs_b", _level),
         )
         .reset_index()
     )
-    s.loc[s["listed"] < MIN_ITEMS, "level"] = np.nan
+    s.loc[s["priced"] < MIN_ITEMS, ["level", "vs_banner"]] = np.nan
+    s = s.drop(columns="priced")
     s["breadth"] = s["listed"] / n_items if n_items else 0.0
-    usual = s.groupby("banner").agg(
-        banner_level=("level", "median"), banner_listed=("listed", "median")
-    )
+    usual = s.groupby("banner").agg(banner_listed=("listed", "median"))
     s = s.merge(usual, on="banner", how="left")
-    s["vs_banner"] = s["level"] - s["banner_level"]
     s["range_vs_banner"] = s["listed"] / s["banner_listed"] - 1
     s["tier"] = s["level"].map(tier)
     s["summary"] = [describe_store(r) for r in s.to_dict("records")]
@@ -438,7 +483,7 @@ def item_reach(m: pd.DataFrame, banners: pd.DataFrame) -> pd.DataFrame:
     if m.empty or banners.empty:
         return pd.DataFrame()
     ranked = set(banners.loc[banners["ranked"], "banner"])
-    s = m[m["sells"] & m["banner"].isin(ranked)]
+    s = m[m["sells"] & m["banner"].isin(ranked) & m["vs"].notna()]
     if s.empty:
         return pd.DataFrame()
     g = s.sort_values("vs").groupby("item_id")
@@ -482,6 +527,22 @@ def differences(banners: pd.DataFrame, aisles: pd.DataFrame, stores: pd.DataFram
             )
             + "."
         )
+        small = banners[~banners["ranked"]].dropna(subset=["level"])
+        small = small[small["level"] < lo["level"].iloc[0]].sort_values("level")
+        if not small.empty:
+            out.append(
+                f"Banners with fewer than {MIN_PROFILE_STORES} stores are left out of these "
+                "rankings; of those, "
+                + _list(
+                    [
+                        f"{b} ({_pct(v)} typical)"
+                        for b, v in zip(small["banner"][:3], small["level"][:3], strict=True)
+                    ]
+                )
+                + " "
+                + ("is" if len(small[:3]) == 1 else "are")
+                + " cheaper still."
+            )
         out.append(
             "Dearest overall: "
             + _list(
@@ -584,7 +645,7 @@ def build(inp: Inputs, *, has_store_prices: bool = True) -> Assortment:
     m = banner_item_matrix(inp)
     a = aisle_matrix(m, inp.items)
     b = banner_profiles(m, a, inp)
-    s = store_profiles(inp, b)
+    s = store_profiles(inp, b, m)
     return Assortment(inp, m, a, b, s, item_reach(m, b), has_store_prices)
 
 
