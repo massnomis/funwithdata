@@ -345,6 +345,37 @@ def _town_names() -> dict[str, str]:
     return dict(zip(frame["settlement_code"], frame["name"], strict=True))
 
 
+def parcel_coverage_note(cov: dict) -> tuple[str, str]:
+    """("warning" or "caption", text) saying how much of the town's sales the map covers.
+
+    A warning only while the town's walk of the parcel layer is unfinished (status
+    "not_fetched"). Once it has finished, sales left off the map are ones whose block and
+    parcel numbers the layer doesn't hold for this town, and fetching more won't add them.
+    """
+    status = cov.get("deal_rows_by_parcel_status", {})
+    placed = cov.get("clean_sales_placed_on_parcel", 0)
+    clean = cov.get("clean_sales", 0)
+    share = cov.get("clean_share_placed") or 0
+    pending = status.get("not_fetched", 0)
+    if pending and not cov.get("layer_crawl_complete"):
+        rows = cov.get("archive_rows") or 0
+        return "warning", (
+            f"Partial map. Parcel shapes for this town are still being fetched, so "
+            f"{pending:,} of its {rows:,} deal rows ({pending / rows if rows else 0:.0%}) "
+            f"aren't on a parcel yet. So far {placed:,} of {clean:,} clean home sales "
+            f"({share:.0%}) are on the map."
+        )
+    missing = clean - placed
+    text = f"{placed:,} of this town's {clean:,} clean home sales ({share:.0%}) are on the map."
+    if missing > 0:
+        text += (
+            f" The other {missing:,} name a block and parcel that the national parcel layer "
+            "doesn't hold for this town, for example a parcel renumbered since the sale, "
+            "so they can't be placed."
+        )
+    return "caption", text
+
+
 def parcels_tab(code: str | None = None) -> None:
     towns = parcel_towns()
     if not towns:
@@ -368,17 +399,10 @@ def parcels_tab(code: str | None = None) -> None:
         return
     cov = data["coverage"]
     year = cov["latest_full_year"]
-    status = cov.get("deal_rows_by_parcel_status", {})
-    pending = status.get("not_fetched", 0)
-    if pending:
-        share = pending / cov["archive_rows"] if cov.get("archive_rows") else 0
-        st.warning(
-            f"Partial map. Parcel shapes are still being fetched: {pending:,} of this city's "
-            f"{cov['archive_rows']:,} deal rows ({share:.0%}) are not yet placed on a parcel. "
-            "Only the parcels shown here have shapes so far."
-        )
+    level, note = parcel_coverage_note(cov)
+    (st.warning if level == "warning" else st.caption)(note)
     st.caption(
-        f"{len(towns)} town{'s' if len(towns) != 1 else ''} built so far. "
+        f"Parcel maps are built for {len(towns)} town{'s' if len(towns) != 1 else ''}. "
         "The filters above do not apply here; pick the price measure below."
     )
     value_col = st.radio(
@@ -431,11 +455,10 @@ def parcels_tab(code: str | None = None) -> None:
         tooltip={"text": "{tooltip}"},
     )
     st.pydeck_chart(deck, height=640)
+    which = f"clean sales in {year}" if value_col.endswith(f"{year}_nis") else "clean sales"
     st.caption(
-        f"{len(features):,} parcels with polygons and clean sales. "
-        f"Clean sales placed on a parcel: {cov['clean_sales_placed_on_parcel']:,} of {cov['clean_sales']:,} "
-        f"({cov['clean_share_placed']:.0%}). Parcels not in the register, or matched to another town, "
-        "are left out. Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "
+        f"{len(features):,} parcels shown: those with {which}. "
+        "Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "
         "(המרכז למיפוי ישראל), both via over.org.il."
     )
 

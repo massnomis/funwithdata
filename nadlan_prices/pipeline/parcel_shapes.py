@@ -20,6 +20,9 @@ Output, resumable (a rerun skips boxes already fetched):
 - .cache/parcel_shapes/{code}.jsonl        one line per parcel: gush, suffix, chelka,
                                            legal_area, geometry (GeoJSON, WGS84)
 - .cache/parcel_shapes/{code}.cells.jsonl  one line per box fetched, with its parcel count
+- .cache/parcel_shapes/{code}.done.json     written once the walk has covered the whole town,
+                                           so later steps know a missing parcel is missing
+                                           from the layer, not still to be fetched
 
 The layer allows about 30 requests a minute, so the client waits REQUEST_INTERVAL seconds
 between requests. Credit: המרכז למיפוי ישראל, via over.org.il.
@@ -155,13 +158,24 @@ def crawl(code: str, client: Client | None = None, out_dir: Path = OUT_DIR, cent
                 if n not in queued:
                     queued.add(n)
                     queue.append((n, gap))
-    return {
+    summary = {
         "settlement_code": code,
         "cells_fetched_this_run": fetched,
         "cells_total": len(done),
         "parcels": len(seen),
         "stopped_at_cap": bool(queue),
     }
+    marker = out_dir / f"{code}.done.json"
+    if not queue:
+        marker.write_text(json.dumps(summary, ensure_ascii=False), encoding="utf-8")
+    elif marker.exists():
+        marker.unlink()
+    return summary
+
+
+def crawl_complete(code: str, out_dir: Path = OUT_DIR) -> bool:
+    """True once a walk of the town finished without hitting MAX_CELLS."""
+    return (out_dir / f"{code}.done.json").exists()
 
 
 def shapes_by_parcel(code: str, out_dir: Path = OUT_DIR) -> dict[tuple[str, str], dict]:

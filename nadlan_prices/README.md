@@ -134,10 +134,16 @@ parcels, fetched in bulk by small map boxes outward from the town centre). `pipe
 uses the first source's polygon where there is one and the layer's otherwise.
 
 ```bash
-python -m pipeline.parcel_shapes 5000 3000   # Tel Aviv, Jerusalem: resumable, about 27 calls a minute
+python -m pipeline.parcel_towns --top 12     # the 12 towns with the most clean sales: shapes, then deals
+python -m pipeline.parcel_towns 9000 4000    # or name the towns
+
+python -m pipeline.parcel_shapes 5000 3000   # the two steps on their own: resumable, about 27 calls a minute
 python -m pipeline.parcel_deals 5000         # then once per town
-python -m pipeline.parcel_deals 3000
 ```
+
+Once a town's walk of the parcel layer finishes, `parcel_shapes` writes `.cache/parcel_shapes/{code}.done.json`.
+Sales whose block and parcel the layer doesn't hold are then counted as `not_in_layer`, and the map says
+so instead of saying shapes are still being fetched.
 
 ## Neighbourhoods, property lookup and land tenders (over.org.il)
 

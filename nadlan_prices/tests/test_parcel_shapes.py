@@ -173,6 +173,7 @@ def test_build_places_deals_on_layer_shapes(tmp_path, monkeypatch):
         }
     )
     monkeypatch.setattr(PD.C, "load", lambda path: (deals, {}))
+    monkeypatch.setattr(PD.S, "crawl_complete", lambda code: False)
     monkeypatch.setattr(PD.P, "OUT_DIR", tmp_path / "none")
     monkeypatch.setattr(PD, "OUT", tmp_path / "out")
     monkeypatch.setattr(
@@ -194,3 +195,103 @@ def test_build_places_deals_on_layer_shapes(tmp_path, monkeypatch):
     assert feat["properties"]["median_ppm_nis"] == 35000
     assert feat["properties"]["median_ppm_2025_nis"] == 40000
     assert feat["properties"]["legal_area_m2"] == 400
+
+
+def test_crawl_writes_done_marker_only_when_finished(tmp_path, monkeypatch):
+    S.crawl("5000", client=FakeClient(town_features()), out_dir=tmp_path, centre=(32.0715, 34.7815))
+    assert S.crawl_complete("5000", out_dir=tmp_path)
+    assert json.loads((tmp_path / "5000.done.json").read_text())["parcels"] == 5
+
+    capped = tmp_path / "capped"
+    monkeypatch.setattr(S, "MAX_CELLS", 3)
+    out = S.crawl(
+        "5000", client=FakeClient(town_features()), out_dir=capped, centre=(32.0715, 34.7815)
+    )
+    assert out["stopped_at_cap"]
+    assert not S.crawl_complete("5000", out_dir=capped)
+
+
+def test_build_marks_unplaced_rows_not_in_layer_once_walk_finished(tmp_path, monkeypatch):
+    deals = pd.DataFrame(
+        {
+            "settlement_code": ["5000"] * 3,
+            "gush": ["1", "1", "9"],
+            "chelka": ["2", "2", "9"],
+            "is_clean": [True, True, True],
+            "ppm": [30000.0, 40000.0, 50000.0],
+            "deal_amount": [3e6, 4e6, 5e6],
+            "deal_year": [2025, 2025, 2025],
+            "deal_date": pd.to_datetime(["2025-01-01", "2025-06-01", "2025-12-30"]),
+        }
+    )
+    monkeypatch.setattr(PD.C, "load", lambda path: (deals, {}))
+    monkeypatch.setattr(PD.S, "crawl_complete", lambda code: True)
+    monkeypatch.setattr(PD.P, "OUT_DIR", tmp_path / "none")
+    monkeypatch.setattr(PD, "OUT", tmp_path / "out")
+    monkeypatch.setattr(
+        PD.S,
+        "shapes_by_parcel",
+        lambda code: {
+            ("1", "2"): {"geometry": square(34.78, 32.07), "legal_area": 400.0, "suffix": "0"}
+        },
+    )
+    cov = PD.build("5000")
+    assert cov["deal_rows_by_parcel_status"] == {"ok_layer": 2, "not_in_layer": 1}
+    assert cov["layer_crawl_complete"] is True
+
+
+def test_coverage_note_warns_only_while_shapes_are_still_being_fetched():
+    import longrun
+
+    finished = {
+        "archive_rows": 250853,
+        "clean_sales": 100133,
+        "clean_sales_placed_on_parcel": 88091,
+        "clean_share_placed": 0.8797,
+        "deal_rows_by_parcel_status": {"ok_layer": 219755, "not_in_layer": 31098},
+        "layer_crawl_complete": True,
+    }
+    level, text = longrun.parcel_coverage_note(finished)
+    assert level == "caption"
+    assert "88,091 of this town's 100,133 clean home sales (88%) are on the map" in text
+    assert "still being fetched" not in text
+    assert "12,042" in text
+
+    partial = {
+        **finished,
+        "layer_crawl_complete": False,
+        "deal_rows_by_parcel_status": {"ok_layer": 219755, "not_fetched": 31098},
+    }
+    level, text = longrun.parcel_coverage_note(partial)
+    assert level == "warning"
+    assert "still being fetched" in text
+
+
+def test_top_towns_orders_by_clean_sales(tmp_path):
+    from pipeline import parcel_towns as T
+
+    path = tmp_path / "localities.csv"
+    pd.DataFrame(
+        {
+            "settlement_code": ["1", "2", "3", "4"],
+            "all_clean_sales": [10, 300, None, 200],
+            "lat": [31.0, 32.0, 32.0, None],
+            "lon": [34.0, 34.8, 34.8, None],
+        }
+    ).to_csv(path, index=False)
+    assert T.top_towns(3, localities=path) == ["2", "1", "3"]
+
+
+def test_run_reports_a_failing_town_and_goes_on():
+    from pipeline import parcel_towns as T
+
+    def crawl(code):
+        if code == "bad":
+            raise RuntimeError("boom")
+        return {"parcels": 7, "stopped_at_cap": False}
+
+    out = T.run(
+        ["bad", "5000"], crawl=crawl, build=lambda c: {"clean_sales": 3, "clean_share_placed": 1.0}
+    )
+    assert out[0]["error"].startswith("RuntimeError")
+    assert out[1]["parcels_in_layer"] == 7 and out[1]["clean_sales"] == 3

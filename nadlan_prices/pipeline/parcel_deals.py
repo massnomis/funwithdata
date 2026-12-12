@@ -15,6 +15,9 @@ Outputs (history_data/parcels/)
 - {code}_parcels.geojson.gz: one feature per parcel that has deals, with its polygon,
   the neighbourhood names the parcel record carries, and clean-sale statistics.
 - {code}_coverage.json: how many clean sales were placed, and why the rest were not.
+
+Deal rows whose parcel has no shape get the status "not_in_layer" once the town's walk of
+the parcel layer has finished (parcel_shapes.crawl_complete), and "not_fetched" before that.
 """
 
 from __future__ import annotations
@@ -107,7 +110,10 @@ def build(code: str) -> dict:
         on=["gush", "chelka"],
         how="left",
     )
-    local["parcel_status"] = local["parcel_status"].fillna("not_fetched")
+    layer_complete = S.crawl_complete(code)
+    local["parcel_status"] = local["parcel_status"].fillna(
+        "not_in_layer" if layer_complete else "not_fetched"
+    )
     local["placed"] = local["parcel_status"].isin(["ok", "ok_layer"])
 
     clean_placed = local[local["is_clean"] & local["placed"]]
@@ -183,6 +189,7 @@ def build(code: str) -> dict:
             (ok["neighbourhoods"].map(lambda v: bool(v) if isinstance(v, list) else False)).sum()
         ),
         "deal_rows_by_parcel_status": {str(k): int(v) for k, v in reasons.items()},
+        "layer_crawl_complete": layer_complete,
         "latest_full_year": latest,
     }
     (OUT / f"{code}_coverage.json").write_text(
