@@ -33,6 +33,7 @@ maps each hostname to a local port.
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
+| (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
 | ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
@@ -178,7 +179,9 @@ Secrets, never commit or paste these:
   This change keeps that command, that port and that hostname. After merging, update that worktree
   and restart the agent. No plist or tunnel edit. The Long-run history tab reads the committed
   `history_data/` files, so it does not need a new crawl. Refreshing Resale deals is unchanged:
-  `python3.11 crawl.py` and `python3.11 over_deals.py` in that worktree.
+  `python3.11 crawl.py` and `python3.11 over_deals.py` in that worktree. New deals arrive daily
+  through the `com.funwithdata.nadlan-refresh` agent (`nadlan_prices/ops/`), which re-fetches the
+  last 90 days because deals are published weeks after signing.
 
 ## 7. Supermarket Explorer: design and traps (from the earlier supermarket handoff)
 
