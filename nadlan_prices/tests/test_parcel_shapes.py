@@ -415,6 +415,31 @@ def test_load_parcels_reads_block_outlines_when_present(tmp_path, monkeypatch):
             json.dump({"type": "FeatureCollection", "features": features}, f)
     (folder / "5000_coverage.json").write_text("{}")
     monkeypatch.setattr(longrun, "DATA", tmp_path)
+    longrun.load_parcels.clear()  # other tests may have cached the real Tel Aviv files
     assert longrun.load_parcels("5000")["blocks"] == [{"type": "Feature"}]
     (folder / "5000_blocks.geojson.gz").unlink()
+    longrun.load_parcels.clear()  # st.cache_data keeps the first answer
     assert longrun.load_parcels("5000")["blocks"] == []
+
+
+def test_block_outlines_survive_self_crossing_parcels():
+    from pipeline import parcel_deals
+
+    bowtie = {"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]]]}
+    square = {"type": "Polygon", "coordinates": [[[1, 0], [2, 0], [2, 1], [1, 1], [1, 0]]]}
+    source = {("7104", "1"): {"geometry": bowtie}, ("7104", "2"): {"geometry": square}}
+    out = parcel_deals.block_outlines({"7104"}, [source], tolerance=0)
+    assert out["7104"]["type"] in {"Polygon", "MultiPolygon"}
+
+
+def test_block_outlines_drop_lines_left_by_repair():
+    from pipeline import parcel_deals
+
+    # A square with a spike: make_valid returns the square plus a stray line.
+    spiky = {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [1, 0], [1, 1], [1, 2], [1, 1], [0, 1], [0, 0]]],
+    }
+    out = parcel_deals.block_outlines({"30212"}, [{("30212", "3"): {"geometry": spiky}}], 0)
+    assert out["30212"]["type"] in {"Polygon", "MultiPolygon"}
+    assert out["30212"]["coordinates"]

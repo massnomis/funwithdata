@@ -51,6 +51,7 @@ from pathlib import Path
 import pandas as pd
 from shapely.geometry import mapping, shape
 from shapely.ops import unary_union
+from shapely.validation import make_valid
 
 from . import aggregate as A
 from . import clean as C
@@ -140,17 +141,32 @@ def _rounded(coords, digits: int = 6):
     return [_rounded(c, digits) for c in coords]
 
 
+def _polygons_only(geom):
+    """The polygon parts of a geometry (repairing a parcel can leave stray lines or points
+    beside it), or None when there are none."""
+    if geom.is_empty:
+        return None
+    if geom.geom_type in ("Polygon", "MultiPolygon"):
+        return geom
+    polys = [g for g in getattr(geom, "geoms", []) if g.geom_type in ("Polygon", "MultiPolygon")]
+    return unary_union(polys) if polys else None
+
+
 def block_outlines(blocks: set, sources: list[dict], tolerance: float = 0.000005) -> dict:
     """Each block's outline, as GeoJSON: the union of the layer parcels filed under it."""
     parts: dict[str, list] = {}
     for source in sources:
         for (g, _c), r in source.items():
             if g in blocks:
-                parts.setdefault(g, []).append(shape(r["geometry"]))
+                geom = shape(r["geometry"])
+                if not geom.is_valid:  # some layer parcels self-cross; union would raise
+                    geom = _polygons_only(make_valid(geom))
+                if geom is not None:
+                    parts.setdefault(g, []).append(geom)
     outlines = {}
     for g, geoms in parts.items():
-        geom = unary_union(geoms).simplify(tolerance, preserve_topology=True)
-        if geom.is_empty:
+        geom = _polygons_only(unary_union(geoms).simplify(tolerance, preserve_topology=True))
+        if geom is None:
             continue
         m = mapping(geom)
         outlines[g] = {"type": m["type"], "coordinates": _rounded(m["coordinates"])}
