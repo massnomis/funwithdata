@@ -43,11 +43,17 @@ CRIME_MAX_ROWS = 5000  # a statistical area rarely has more than a few hundred c
 CRIME_GROUPS = {
     "100": "Security",
     "200": "Public order",
-    "400": "Against the person",
+    "300": "Against a person",  # עבירות נגד אדם
+    "400": "Against the body",  # עבירות נגד גוף
+    "500": "Sexual",
     "600": "Morality",
     "700": "Property",
     "800": "Fraud",
     "900": "Economic",
+    "1000": "Administrative",
+    "1100": "Licensing",
+    "1300": "Definition clauses",  # סעיפי הגדרה
+    "10000": "Traffic",
     "-1": "Entry error",
 }
 PLAN_STATUS = {
@@ -322,5 +328,6 @@ def crime_frame(result: dict) -> pd.DataFrame:
     data: dict[str, list] = {"Offence group": groups + ["All cases"]}
     for y in years:
         split = [y["groups"].get(g, 0) if y["groups"] else None for g in groups]
-        data[str(y["year"])] = split + [y["total"]]
+        # whole-number column that can hold blanks, so counts never show as 40.0
+        data[str(y["year"])] = pd.array(split + [y["total"]], dtype="Int64")
     return pd.DataFrame(data)

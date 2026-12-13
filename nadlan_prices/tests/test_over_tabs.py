@@ -268,7 +268,7 @@ ZONING = {
 
 def crime_records(filters):
     if filters.get("StatisticAreaKod") == 50000344:
-        rows = [("700", "עבירות כלפי הרכוש")] * 3 + [("400", "עבירות נגד גוף")] + [("1300", "קבוצה חדשה")]
+        rows = [("700", "עבירות כלפי הרכוש")] * 3 + [("400", "עבירות נגד גוף")] + [("1999", "קבוצה חדשה")]
         return [
             {"StatisticGroupKod": c, "StatisticGroup": n, "StatisticArea": "הצפון הישן (21)"}
             for c, n in rows

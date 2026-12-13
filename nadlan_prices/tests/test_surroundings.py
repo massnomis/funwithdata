@@ -1,7 +1,14 @@
 """Shelters, airport noise, zoning and police cases around an address, with over.org.il faked."""
 
+import sys
+from pathlib import Path
+
 import surroundings as around
-import test_over_tabs as T
+
+# pytest runs with --import-mode=importlib, which doesn't put tests/ on the path, and the
+# over.org.il fakes live in the sibling test_over_tabs.py.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_over_tabs as T  # noqa: E402
 
 HERE = {"lat": 32.08, "lon": 34.77}
 
@@ -57,7 +64,7 @@ def test_crime_counts_the_2011_statistical_area():
     assert cases["level"] == "area" and cases["area"] == "הצפון הישן (21)"
     newest = cases["years"][0]
     assert newest["year"] == 2025 and newest["total"] == 5 and newest["town_total"] == 40
-    assert newest["groups"] == {"Property": 3, "Against the person": 1, "קבוצה חדשה": 1}
+    assert newest["groups"] == {"Property": 3, "Against the body": 1, "קבוצה חדשה": 1}
     frame = around.crime_frame(cases)
     assert frame["Offence group"].tolist()[-1] == "All cases"
     assert frame["2025"].tolist() == [3, 1, 1, 5]
@@ -87,7 +94,8 @@ def test_crime_falls_back_to_the_town_without_a_statistical_area():
     assert newest["groups"] == {"Property": 25, "Other": 10, "Public order": 5}
     assert older["groups"] == {}  # split by group for the newest year only
     frame = around.crime_frame(cases)
-    assert frame["2024"].tolist()[:-1] == [None, None, None]
+    assert frame["2024"].isna().tolist() == [True, True, True, False]
+    assert str(frame["2025"].dtype) == "Int64"
     assert frame["2024"].tolist()[-1] == 40
 
 
