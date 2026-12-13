@@ -621,7 +621,7 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
             get_color=hex_to_rgb(INK),
             get_size=12,
             get_pixel_offset=[0, -16],
-            character_set="auto",
+            character_set='"auto"',  # a JS expression: the string "auto", as in live_traffic.py
             outline_width=3,
             outline_color=hex_to_rgb(SURFACE),
             font_settings={"sdf": True},

@@ -132,3 +132,16 @@ def test_chain_connection_skips_a_ride_that_has_left_and_stops_without_a_link():
 
 def test_visits_frame_empty():
     assert visits_frame([]).empty
+
+
+def test_text_layers_pass_character_set_as_a_js_string():
+    """pydeck evaluates string props as JavaScript, so character_set="auto" names a
+    variable (a function, in the browser) and the TextLayer fails to start; the bus
+    labels then never draw. It has to be the quoted string '"auto"'."""
+    import re
+    from pathlib import Path
+
+    modes = Path(__file__).resolve().parents[1] / "modes"
+    for path in modes.glob("*.py"):
+        for value in re.findall(r"character_set\s*=\s*([^,\n)]+)", path.read_text(encoding="utf-8")):
+            assert value.strip() in {"'\"auto\"'", "\"'auto'\""}, f"{path.name}: character_set={value}"
