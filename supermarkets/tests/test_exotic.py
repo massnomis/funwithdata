@@ -274,3 +274,28 @@ def test_cells_show_a_dash_for_missing_values():
     assert E.pct_cell(np.nan) == "—"
     assert E.pct_cell(28.4) == "+28%"
     assert E.pct_cell(-3.0) == "−3%"
+
+
+# --- the per-kilo tile ------------------------------------------------------------------
+
+
+def test_kilo_tile_says_typical_and_names_the_cheapest_store():
+    summ = _summ([("kiwi", 16.9, 400), ("mango", 25.0, 120)])
+    summ["min"] = [10.0, 19.9]
+    summ["cheapest_store_banner"] = ["Rami Levy", "Shufersal"]
+    summ["cheapest_store"] = ["Talpiot", "Deal"]
+    summ["cheapest_store_city"] = ["Jerusalem", "Haifa"]
+    label, value, note = E.kilo_tile(E.lineup(summ))
+    assert label == "Lowest typical per kilo"  # never "Cheapest": it is the median store
+    assert value == "₪16.90"
+    assert note.startswith("Kiwi")
+    assert "₪10.00" in note and "Rami Levy, Talpiot, Jerusalem" in note
+
+
+def test_kilo_tile_skips_per_unit_fruit_and_copes_with_nothing_priced():
+    summ = _summ([("kiwi", 16.9, 400), ("pineapple", 9.0, 300)])
+    summ.loc[summ["key"] == "pineapple", "basis"] = "unit"
+    _, value, note = E.kilo_tile(E.lineup(summ))
+    assert value == "₪16.90" and note.startswith("Kiwi")  # no "min" column: no store part
+    assert "cheapest store" not in note
+    assert E.kilo_tile(E.lineup(pd.DataFrame()))[1:] == ("—", None)
