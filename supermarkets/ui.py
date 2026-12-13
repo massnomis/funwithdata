@@ -164,6 +164,15 @@ def plain_place(banner: object, store_name: object, city: object, city_en: objec
     return text + (f", {iso(c)}" if c and c not in name else "")
 
 
+def store_text(banner: object, store_name: object, city: object) -> str:
+    """One store as plain text: 'Victory, Rishon LeZion' when the app has the town's
+    English name, else plain_place()'s banner with the Hebrew store name isolated."""
+    import data as D  # local: ui stays importable without the data layer
+
+    en = D.town_en(city) if isinstance(city, str) and city else ""
+    return f"{banner}, {en}" if en else plain_place(banner, store_name, city)
+
+
 _LATIN = re.compile(r"[A-Za-z]{2,}")
 
 

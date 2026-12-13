@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import altair as alt
+import data as D
 import over_prices as O
 import pandas as pd
 import streamlit as st
@@ -11,6 +12,14 @@ import streamlit as st
 def _label(item: dict) -> str:
     names = item.get("names") or [""]
     return f"{names[0]} · {item['item_code']} · {len(item.get('chains') or [])} chains"
+
+
+def _english_chains(frame: pd.DataFrame) -> None:
+    """over.org.il names chains in Hebrew; show this site's English name where it has one."""
+    if "chain_name" not in frame or frame.empty:
+        return
+    keys = frame["chain"] if "chain" in frame else [""] * len(frame)
+    frame["chain_name"] = [D.chain_en(n, k) for n, k in zip(frame["chain_name"], keys, strict=True)]
 
 
 def render() -> None:
@@ -50,7 +59,11 @@ def render() -> None:
         st.warning("over.org.il did not answer just now. Try again in a minute.")
         return
 
-    current = O.current_by_chain(hist.get("states") or [])
+    states = [
+        {**s, "chain_name": D.chain_en(s.get("chain_name"), s.get("chain"))}
+        for s in hist.get("states") or []
+    ]
+    current = O.current_by_chain(states)
     if not current.empty:
         st.subheader("Today, by chain")
         st.dataframe(
@@ -74,10 +87,8 @@ def render() -> None:
     steps = O.timeline_steps(hist.get("timeline") or [], pd.Timestamp.now().strftime("%Y-%m-%d"))
     if not steps.empty:
         st.subheader("Price changes over time")
-        names = {
-            s["chain"]: s["chain_name"] for s in hist.get("states") or [] if s.get("chain_name")
-        }
-        steps["chain_name"] = steps["chain"].map(names).fillna(steps["chain"])
+        names = {s["chain"]: s["chain_name"] for s in states if s.get("chain_name")}
+        steps["chain_name"] = steps["chain"].map(names).fillna(steps["chain"]).map(D.chain_en)
         low = steps[steps["band"].eq("min_price")]
         st.altair_chart(
             alt.Chart(low)
@@ -108,6 +119,8 @@ def render() -> None:
         if local is not None and local["chains"].empty:
             st.info("No store in that town lists this product. Try the town's official spelling.")
         elif local is not None:
+            for frame in (local["chains"], local["stores"]):
+                _english_chains(frame)
             cols = {
                 "chain_name": "Chain",
                 "stores": "Stores",
@@ -140,6 +153,7 @@ def render() -> None:
                 )
 
     if not promos.empty:
+        _english_chains(promos)
         st.subheader("Promotions now")
         cols = {
             "chain_name": "Chain",

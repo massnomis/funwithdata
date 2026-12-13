@@ -143,7 +143,7 @@ def chain_prices(std: pd.DataFrame, key: str) -> pd.DataFrame:
     g = std[std["key"] == key] if not std.empty else std
     if g.empty:
         return pd.DataFrame(
-            columns=["brand", "stores", "min", "median", "max", "store", "city", "vs"]
+            columns=["brand", "stores", "min", "median", "max", "store", "banner", "city", "vs"]
         )
     cheapest = g.sort_values("price").drop_duplicates("brand").set_index("brand")
     out = (
@@ -157,6 +157,7 @@ def chain_prices(std: pd.DataFrame, key: str) -> pd.DataFrame:
         .reset_index()
     )
     out["store"] = out["brand"].map(cheapest["store_name"])
+    out["banner"] = out["brand"].map(cheapest["banner"]) if "banner" in g else out["brand"]
     out["city"] = out["brand"].map(cheapest["city"])
     out["vs"] = (out["median"] / float(g["price"].median()) - 1) * 100
     return out.sort_values(["median", "brand"], ignore_index=True)
