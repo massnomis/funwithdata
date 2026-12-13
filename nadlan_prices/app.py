@@ -592,9 +592,13 @@ with tab_map:
             points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
         else:
             nb_bnd = neighbourhood_boundaries()
-            covered = geo.neighbourhood_coverage(shown_df, nb_bnd)
+            nb_shapes = geo.neighbourhood_shapes(shown_df, nb_bnd)
+            outlined = {s.row for s in nb_shapes}
+            covered = pd.Series(
+                [i in outlined for i in shown_df.index], index=shown_df.index, dtype=bool
+            )
             poly_fc = geo.neighbourhood_choropleth(
-                shown_df, values, nb_bnd, diverging, lambda v: fmt(v), tips=tips
+                shown_df, values, nb_bnd, diverging, lambda v: fmt(v), tips=tips, shapes=nb_shapes
             )
             if poly_fc["features"]:
                 layers.append(
@@ -649,7 +653,7 @@ with tab_map:
                 n_poly = int(geo.coverage(shown_df, boundaries()).sum())
                 n_unit, n_dot = "towns", "smaller places"
             else:
-                n_poly = len(geo.neighbourhood_matches(shown_df, neighbourhood_boundaries()))
+                n_poly = int(covered.sum())
                 n_unit, n_dot = "neighbourhoods", "neighbourhoods"
             st.caption(
                 f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} are dots (no outline "
@@ -1528,8 +1532,10 @@ lotteries, resale deals and the official price index sit alongside.
   which places have enough sales to be ranked.
 - **Town outlines:** OpenStreetMap contributors (ODbL), simplified. Some West Bank boundaries are contested.
 - **Neighbourhood outlines:** the Israel Mapping Center layer, via over.org.il. The source says the layer is
-  for information only and has no legal standing. About 61% of neighbourhoods can be matched to an outline;
-  the others appear as dots.
+  for information only and has no legal standing. Neighbourhoods are matched to an outline by town and name
+  (allowing for spelling), then by where their point falls. Where one outline holds several of the Tax
+  Authority's neighbourhoods, it is shared between them by nearest point, and the tooltip says the outline is
+  approximate. The rest appear as dots.
 - **Urban renewal:** mitar.co.il, which compiles the Planning Administration and the Government Urban Renewal
   Authority registries ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Not an official publication.
   Towns are matched by name, so a few towns have no figure.
