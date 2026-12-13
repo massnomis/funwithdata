@@ -28,6 +28,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import store_locations
 from config import (
     AREAS_FILE,
     BANNER_PREFIX,
@@ -472,12 +473,49 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     stores["lat"] = stores["city_key"].map(lambda c: coords.get(c, (np.nan, np.nan))[0])
     stores["lon"] = stores["city_key"].map(lambda c: coords.get(c, (np.nan, np.nan))[1])
     stores["area_id"] = stores["city_key"].map(_area_data()[2])
+    _apply_filled_locations(stores)
     stores["dot_lat"], stores["dot_lon"] = _spread(stores)
 
     _frames_cache.clear()
     _frames_cache[id(raw)] = (chains, stores)
     _publish_chain_freshness(chains)
     return chains, stores
+
+
+def _apply_filled_locations(stores: pd.DataFrame) -> None:
+    """Stores whose file gives no town the app can place get the town (or the street
+    point) store_locations.py found for them. A store the file already places is never
+    touched; filled ones are marked, and their file's own town stays in `city_feed`."""
+    stores["city_feed"] = stores["city"]
+    stores["location_source"] = np.where(stores["lat"].notna(), "feed", "none")
+    stores["location_how"] = np.where(stores["lat"].notna(), "From the chain's file", "")
+    try:
+        fills = store_locations.load()
+    except Exception:  # a broken cache file never takes the store list down
+        log.exception("store locations: could not read the filled file")
+        return
+    if not fills:
+        return
+    town_areas = _area_data()[2]
+    english = _town_en()
+    for i in np.flatnonzero(
+        stores["lat"].isna().to_numpy() & stores["store_id"].isin(fills).to_numpy()
+    ):
+        f = fills[stores["store_id"].iat[i]]
+        col = stores.columns.get_loc
+        stores.iat[i, col("lat")] = f["lat"]
+        stores.iat[i, col("lon")] = f["lon"]
+        stores.iat[i, col("area_id")] = store_locations.area_for(f, town_areas)
+        if f.get("city_key"):
+            stores.iat[i, col("city_key")] = f["city_key"]
+            stores.iat[i, col("city")] = f.get("city") or f["city_key"]
+            en = english.get(f["city_key"], "")
+            stores.iat[i, col("city_en")] = en
+            stores.iat[i, col("store_en")] = f"{stores['banner'].iat[i]}, {en}" if en else ""
+        stores.iat[i, col("location_source")] = "filled"
+        stores.iat[i, col("location_how")] = "Filled in: " + store_locations.METHOD_LABEL.get(
+            f.get("method", ""), "open data"
+        )
 
 
 def _publish_chain_freshness(chains: pd.DataFrame) -> None:
