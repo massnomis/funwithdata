@@ -332,6 +332,40 @@ def test_lookup_helpers(monkeypatch):
     assert only["addresses"] == ["דיזנגוף 50"]
 
 
+def test_chart_points_leave_out_impossible_prices_per_sqm():
+    frame = pd.DataFrame(
+        {
+            "date": ["2020-01-05", "2021-06-01", "2022-03-01", "2024-03-01", "2024-05-01", "bad"],
+            # ₪52M/m² is the Dizengoff 50 record that flattened the chart; ₪900 is a share sale.
+            "price_per_sqm": [48_000, 52_000, 55_000, 52_000_000, 900, 50_000],
+        }
+    )
+    points, dropped = lookup.chart_points(frame)
+    assert points["price_per_sqm"].tolist() == [48_000, 52_000, 55_000]
+    assert dropped == 2  # the bad date is not counted: it was never chartable
+    assert lookup.chart_points(pd.DataFrame())[1] == 0
+    assert lookup.chart_points(pd.DataFrame({"date": ["2020-01-01"]}))[0].empty
+
+
+def test_lookup_tab_says_when_a_sale_is_left_off_the_chart():
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r}); sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
+        "import copy, lookup, test_over_tabs as T\n"
+        "sales = copy.deepcopy(T.SALES)\n"
+        "sales['data'][0]['price_per_sqm'] = 52_000_000\n"
+        "sales['data'].append(dict(sales['data'][1], date='2022-01-01'))\n"
+        "sales['data'].append(dict(sales['data'][1], date='2023-01-01'))\n"
+        "lookup.fetch = lambda p, q=(): sales if p.startswith('/api/deals/parcel/') else T.fake_fetch(p, q)\n"
+        "lookup.render()"
+    )
+    at = AppTest.from_string(script, default_timeout=60).run()
+    at.text_input(key="lk_city").input("תל אביב יפו")
+    at.text_input(key="lk_street").input("דיזנגוף")
+    at.text_input(key="lk_number").input("50").run()
+    assert not at.exception
+    assert any("left off the chart" in c.value for c in at.caption)
+
+
 def test_lookup_tab_renders_a_parcel():
     script = (
         f"import sys; sys.path.insert(0, {str(ROOT)!r}); sys.path.insert(0, {str(Path(__file__).parent)!r})\n"

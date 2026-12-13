@@ -2,8 +2,8 @@
 
 over.org.il keeps its own copy of the files every food chain must publish under the Food
 Act, for 33 chains, with each store's price "states" (a price, the day it was first seen
-and the day it stopped). Its history starts around 23 September 2026. The endpoints used
-here are open GET endpoints with no key or sign-in:
+and the day it stopped). How far back a product's record goes depends on the product and
+the chain, so the page reads the start from the data itself. The endpoints used here are open GET endpoints with no key or sign-in:
 - /api/prices/products?q=      search by name or barcode, with the chains that sell it
 - /api/prices/history?item_code=  price states per store and a per-chain timeline
 - /api/prices/promotions?item_code=  promotions the chains published for the item
@@ -116,6 +116,15 @@ def timeline_steps(timeline: list[dict], today: str) -> pd.DataFrame:
                 rows.append({"chain": chain, "date": r["date"], "price": r[band], "band": band})
                 rows.append({"chain": chain, "date": end, "price": r[band], "band": band})
     return pd.DataFrame(rows)
+
+
+def record_start(steps: pd.DataFrame) -> pd.Timestamp | None:
+    """The first day in a product's timeline, or None when it has none. The page states
+    this instead of a fixed start date, because some products go back further than others."""
+    if steps is None or steps.empty or "date" not in steps:
+        return None
+    first = pd.to_datetime(steps["date"], errors="coerce").min()
+    return None if pd.isna(first) else first
 
 
 def in_town(item_code: str, city: str, top: int = 10) -> dict:

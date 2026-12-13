@@ -47,6 +47,33 @@ SALE_COLUMNS = {
     "sub_parcel": "Sub-parcel",
 }
 
+# The sales chart leaves out prices per m² that can't be right, so one typo (a whole
+# building's price over a 1 m² area, say) doesn't flatten every other point. Such a sale
+# stays in the table below the chart. No home in Israel has sold for anywhere near
+# ₪300,000 per m²; and on one parcel, a sale 10 times above or below the parcel's median is
+# almost always a wrong area or price.
+PER_SQM_MAX = 300_000
+PER_SQM_SPREAD = 10
+
+
+def chart_points(frame: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """The (date, price_per_sqm) points worth charting, and how many sales were left out
+    as implausible. Missing or non-positive prices per m² are not counted as left out."""
+    empty = pd.DataFrame(columns=["date", "price_per_sqm"])
+    if frame is None or frame.empty or "price_per_sqm" not in frame:
+        return empty, 0
+    pts = frame[["date", "price_per_sqm"]].copy()
+    pts["date"] = pd.to_datetime(pts["date"], errors="coerce")
+    pts["price_per_sqm"] = pd.to_numeric(pts["price_per_sqm"], errors="coerce")
+    pts = pts.dropna()
+    pts = pts[pts["price_per_sqm"] > 0]
+    if pts.empty:
+        return empty, 0
+    median = float(pts["price_per_sqm"].median())
+    keep = pts["price_per_sqm"].le(PER_SQM_MAX)
+    keep &= pts["price_per_sqm"].between(median / PER_SQM_SPREAD, median * PER_SQM_SPREAD)
+    return pts[keep].reset_index(drop=True), int((~keep).sum())
+
 
 @st.cache_resource
 def _client() -> Client:
@@ -338,10 +365,16 @@ def _show(found: dict) -> None:
     frame = sales(g, h, found.get("town_code", ""))
     st.markdown(f"**Sales on this parcel:** {len(frame):,}")
     if not frame.empty:
-        if "price_per_sqm" in frame and frame["price_per_sqm"].notna().sum() >= 2:
-            chart = frame.dropna(subset=["price_per_sqm"])[["date", "price_per_sqm"]].copy()
-            chart["date"] = pd.to_datetime(chart["date"], errors="coerce")
-            st.scatter_chart(chart.dropna(), x="date", y="price_per_sqm", height=220)
+        chart, dropped = chart_points(frame)
+        if len(chart) >= 2:
+            st.scatter_chart(chart, x="date", y="price_per_sqm", height=220)
+            if dropped:
+                st.caption(
+                    f"{dropped:,} sale{'s' if dropped != 1 else ''} with a price per m² that can't "
+                    "be right (most likely a wrong area or price in the record) "
+                    f"{'are' if dropped != 1 else 'is'} left off the chart. "
+                    f"{'They are' if dropped != 1 else 'It is'} still in the table."
+                )
         cols = [c for c in SALE_COLUMNS if c in frame]
         st.dataframe(frame[cols].rename(columns=SALE_COLUMNS), hide_index=True, width="stretch")
 
