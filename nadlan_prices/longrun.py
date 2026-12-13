@@ -446,6 +446,12 @@ def parcels_tab(code: str | None = None) -> None:
         horizontal=True,
         key="hist_parcel_measure",
     )
+    # the count beside the median covers the same sales: that year's, or all years
+    count_col, count_label = (
+        (f"clean_{year}", f"Clean sales in {year}")
+        if value_col == f"median_ppm_{year}_nis"
+        else ("clean_sales", "Clean sales, all years")
+    )
     features = []
     for f in data["features"]:
         props = dict(f["properties"])
@@ -455,7 +461,7 @@ def parcels_tab(code: str | None = None) -> None:
             f"Parcel {props['gush']}/{props['chelka']}"
             f"{' · ' + props['neighbourhoods'] if props.get('neighbourhoods') else ''}\n"
             f"Median per m²: {props[value_col]:,} ₪\n"
-            f"Clean sales: {props.get('clean_sales', 0):,}"
+            f"{count_label}: {props.get(count_col, 0):,}"
         )
         features.append({**f, "properties": props})
     blocks = []
@@ -468,7 +474,7 @@ def parcels_tab(code: str | None = None) -> None:
             f"Sales on parcel numbers today's register doesn't list "
             f"({props.get('parcel_numbers', 0):,} numbers)\n"
             f"Median per m²: {props[value_col]:,} ₪\n"
-            f"Clean sales: {props.get('clean_sales', 0):,}"
+            f"{count_label}: {props.get(count_col, 0):,}"
         )
         blocks.append({**f, "properties": props})
     if not features and not blocks:
