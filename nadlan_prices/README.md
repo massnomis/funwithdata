@@ -154,7 +154,11 @@ writes `.cache/parcel_shapes/{code}.done.json`, and every clean sale left off th
 `{code}_coverage.json` (`clean_sales_unplaced_by_reason`): `parcel_not_in_layer` (the block is there, the
 parcel number isn't, as after a re-division), `block_not_in_layer`, or `no_block_number`.
 `{code}_gaps.json` lists the blocks with the most unplaced sales for each reason. The map warns about a
-partial map only while shapes are still being fetched.
+partial map only while shapes are still being fetched. Sales with `parcel_not_in_layer` are still drawn,
+on their whole block: `{code}_blocks.geojson.gz` holds one outline per block (the union of the block's
+layer parcels) with those sales' statistics, and the Parcels map shades it lighter under the parcels
+(`clean_sales_on_block_outline` counts them). In Tel Aviv and Jerusalem these are sales on parcel numbers
+that the parcel register itself no longer has, so no parcel match can place them.
 
 ## Neighbourhoods, property lookup and land tenders (over.org.il)
 

@@ -328,7 +328,12 @@ def load_parcels(code: str) -> dict | None:
     with gzip.open(path, "rt", encoding="utf-8") as f:
         collection = json.load(f)
     coverage = json.loads((DATA / "parcels" / f"{code}_coverage.json").read_text(encoding="utf-8"))
-    return {"features": collection["features"], "coverage": coverage}
+    blocks_path = DATA / "parcels" / f"{code}_blocks.geojson.gz"
+    blocks = []
+    if blocks_path.exists():
+        with gzip.open(blocks_path, "rt", encoding="utf-8") as f:
+            blocks = json.load(f)["features"]
+    return {"features": collection["features"], "blocks": blocks, "coverage": coverage}
 
 
 def parcel_towns() -> list[str]:
@@ -387,6 +392,12 @@ def parcel_coverage_note(cov: dict) -> tuple[str, str]:
             for k, n in sorted(reasons.items(), key=lambda kv: -kv[1])
         ]
         text += " Of the rest, " + "; ".join(parts) + "."
+        on_block = cov.get("clean_sales_on_block_outline") or 0
+        if on_block:
+            text += (
+                f" The map still shows {on_block:,} of those on their block, shaded lighter, "
+                "where the parcel number is gone but the block is known."
+            )
     elif clean - placed > 0:
         text += (
             f" The other {clean - placed:,} name a block and parcel that the national parcel "
@@ -447,26 +458,62 @@ def parcels_tab(code: str | None = None) -> None:
             f"Clean sales: {props.get('clean_sales', 0):,}"
         )
         features.append({**f, "properties": props})
-    if not features:
+    blocks = []
+    for f in data.get("blocks") or []:
+        props = dict(f["properties"])
+        if value_col not in props:
+            continue
+        props["tooltip"] = (
+            f"Block {props['gush']}, whole block\n"
+            f"Sales on parcel numbers today's register doesn't list "
+            f"({props.get('parcel_numbers', 0):,} numbers)\n"
+            f"Median per m²: {props[value_col]:,} ₪\n"
+            f"Clean sales: {props.get('clean_sales', 0):,}"
+        )
+        blocks.append({**f, "properties": props})
+    if not features and not blocks:
         st.info("No parcels with clean sales for this measure.")
         return
-    values = pd.Series([f["properties"][value_col] for f in features])
+    show_blocks = bool(blocks) and st.checkbox(
+        "Also shade whole blocks for sales whose parcel number is no longer in the register",
+        value=True,
+        key="hist_parcel_blocks",
+    )
+    values = pd.Series([f["properties"][value_col] for f in features + blocks])
     cuts = bins_for(values)
     for f in features:
         f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)
-    layer = pdk.Layer(
-        "GeoJsonLayer",
-        data={"type": "FeatureCollection", "features": features},
-        get_fill_color="properties.colour",
-        get_line_color=[60, 60, 60, 120],
-        line_width_min_pixels=0.3,
-        pickable=True,
-        filled=True,
+    for f in blocks:
+        f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)[:3] + [90]
+    layers = []
+    if show_blocks:
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                data={"type": "FeatureCollection", "features": blocks},
+                get_fill_color="properties.colour",
+                get_line_color=[40, 40, 40, 220],
+                line_width_min_pixels=1.2,
+                pickable=True,
+                filled=True,
+            )
+        )
+    layers.append(
+        pdk.Layer(
+            "GeoJsonLayer",
+            data={"type": "FeatureCollection", "features": features},
+            get_fill_color="properties.colour",
+            get_line_color=[60, 60, 60, 120],
+            line_width_min_pixels=0.3,
+            pickable=True,
+            filled=True,
+        )
     )
-    lons = [f["properties"]["lon"] for f in features]
-    lats = [f["properties"]["lat"] for f in features]
+    centre = features or blocks
+    lons = [f["properties"]["lon"] for f in centre]
+    lats = [f["properties"]["lat"] for f in centre]
     deck = pdk.Deck(
-        layers=[layer],
+        layers=layers,
         initial_view_state=pdk.ViewState(
             latitude=sum(lats) / len(lats), longitude=sum(lons) / len(lons), zoom=12.5
         ),
@@ -475,9 +522,14 @@ def parcels_tab(code: str | None = None) -> None:
     )
     st.pydeck_chart(deck, height=640)
     which = f"clean sales in {year}" if value_col.endswith(f"{year}_nis") else "clean sales"
+    shown = f"{len(features):,} parcels shown: those with {which}."
+    if show_blocks:
+        shown += (
+            f" {len(blocks):,} lighter shapes with a darker edge are whole blocks, for sales "
+            "whose parcel number the register no longer lists."
+        )
     st.caption(
-        f"{len(features):,} parcels shown: those with {which}. "
-        "Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "
+        shown + " Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "
         "(המרכז למיפוי ישראל), both via over.org.il."
     )
 

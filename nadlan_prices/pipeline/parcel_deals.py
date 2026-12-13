@@ -15,6 +15,10 @@ Outputs (history_data/parcels/)
 - {code}_parcels.geojson.gz: one feature per parcel that has deals, with its polygon,
   the neighbourhood names the parcel record carries, and clean-sale statistics.
 - {code}_coverage.json: how many clean sales were placed, and why the rest were not.
+- {code}_blocks.geojson.gz: one feature per block (gush) for clean sales whose parcel
+  number the layer doesn't list ("parcel_not_in_layer"). Its shape is the outline of the
+  block's parcels in the layer, so those sales still show, on their block if not on
+  their parcel.
 
 Block (gush) and parcel (chelka) numbers are compared as whole numbers, so "06111" in a
 deal and "6111" in the layer are the same block.
@@ -45,7 +49,8 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-from shapely.geometry import shape
+from shapely.geometry import mapping, shape
+from shapely.ops import unary_union
 
 from . import aggregate as A
 from . import clean as C
@@ -129,6 +134,65 @@ def gap_reason(row, layer_blocks: set, complete: bool) -> str:
     return "parcel_not_in_layer" if row["gush"] in layer_blocks else "block_not_in_layer"
 
 
+def _rounded(coords, digits: int = 6):
+    if isinstance(coords, (int, float)):
+        return round(coords, digits)
+    return [_rounded(c, digits) for c in coords]
+
+
+def block_outlines(blocks: set, sources: list[dict], tolerance: float = 0.000005) -> dict:
+    """Each block's outline, as GeoJSON: the union of the layer parcels filed under it."""
+    parts: dict[str, list] = {}
+    for source in sources:
+        for (g, _c), r in source.items():
+            if g in blocks:
+                parts.setdefault(g, []).append(shape(r["geometry"]))
+    outlines = {}
+    for g, geoms in parts.items():
+        geom = unary_union(geoms).simplify(tolerance, preserve_topology=True)
+        if geom.is_empty:
+            continue
+        m = mapping(geom)
+        outlines[g] = {"type": m["type"], "coordinates": _rounded(m["coordinates"])}
+    return outlines
+
+
+def _stats(frame: pd.DataFrame, keys: list[str], latest: int) -> pd.DataFrame:
+    """Clean-sale statistics per group, with the latest full year's count and median."""
+    out = (
+        frame.groupby(keys)
+        .agg(
+            clean_sales=("ppm", "size"),
+            median_ppm_nis=("ppm", "median"),
+            median_price_nis=("deal_amount", "median"),
+            first_year=("deal_year", "min"),
+            last_year=("deal_year", "max"),
+        )
+        .reset_index()
+    )
+    recent = (
+        frame[frame["deal_year"].eq(latest)]
+        .groupby(keys)
+        .agg(**{f"clean_{latest}": ("ppm", "size"), f"median_ppm_{latest}_nis": ("ppm", "median")})
+        .reset_index()
+    )
+    return out.merge(recent, on=keys, how="left")
+
+
+def _sale_props(r, latest: int) -> dict:
+    props = {
+        "clean_sales": int(r.clean_sales),
+        "median_ppm_nis": round(float(r.median_ppm_nis)),
+        "median_price_nis": round(float(r.median_price_nis)),
+        "first_year": int(r.first_year),
+        "last_year": int(r.last_year),
+    }
+    if pd.notna(getattr(r, f"clean_{latest}", None)):
+        props[f"clean_{latest}"] = int(getattr(r, f"clean_{latest}"))
+        props[f"median_ppm_{latest}_nis"] = round(float(getattr(r, f"median_ppm_{latest}_nis")))
+    return props
+
+
 def _centroid(geojson: str) -> tuple[float, float, object]:
     geom = shape(json.loads(geojson))
     c = geom.representative_point()
@@ -179,25 +243,8 @@ def build(code: str) -> dict:
         )
 
     clean_placed = local[local["is_clean"] & local["placed"]]
-    per_parcel = (
-        clean_placed.groupby(["gush", "chelka"])
-        .agg(
-            clean_sales=("ppm", "size"),
-            median_ppm_nis=("ppm", "median"),
-            median_price_nis=("deal_amount", "median"),
-            first_year=("deal_year", "min"),
-            last_year=("deal_year", "max"),
-        )
-        .reset_index()
-    )
     latest = A.latest_full_year(deals)
-    recent = (
-        clean_placed[clean_placed["deal_year"].eq(latest)]
-        .groupby(["gush", "chelka"])
-        .agg(**{f"clean_{latest}": ("ppm", "size"), f"median_ppm_{latest}_nis": ("ppm", "median")})
-        .reset_index()
-    )
-    per_parcel = per_parcel.merge(recent, on=["gush", "chelka"], how="left")
+    per_parcel = _stats(clean_placed, ["gush", "chelka"], latest)
     per_parcel = per_parcel.merge(ok, on=["gush", "chelka"], how="inner")
 
     features = []
@@ -210,18 +257,10 @@ def build(code: str) -> dict:
                 r.neighbourhoods if isinstance(r.neighbourhoods, list) else []
             ),
             "legal_area_m2": None if pd.isna(r.legal_area) else round(float(r.legal_area)),
-            "clean_sales": int(r.clean_sales),
-            "median_ppm_nis": round(float(r.median_ppm_nis)),
-            "median_price_nis": round(float(r.median_price_nis)),
-            "first_year": int(r.first_year),
-            "last_year": int(r.last_year),
+            **_sale_props(r, latest),
             "lon": round(lon, 6),
             "lat": round(lat, 6),
         }
-        extra_year = f"clean_{latest}"
-        if pd.notna(getattr(r, extra_year.replace(" ", "_"), None)):
-            props[extra_year] = int(getattr(r, extra_year))
-            props[f"median_ppm_{latest}_nis"] = round(float(getattr(r, f"median_ppm_{latest}_nis")))
         features.append(
             {
                 "type": "Feature",
@@ -250,6 +289,33 @@ def build(code: str) -> dict:
         ),
         encoding="utf-8",
     )
+    on_block = clean_gaps[clean_gaps["gap_reason"].eq("parcel_not_in_layer")]
+    outlines = block_outlines(set(on_block["gush"]), [own, nearby])
+    on_block = on_block[on_block["gush"].isin(set(outlines))]
+    block_features = []
+    if len(on_block):
+        per_block = _stats(on_block, ["gush"], latest).merge(
+            on_block.groupby("gush")["chelka"].nunique().rename("parcel_numbers").reset_index(),
+            on="gush",
+        )
+        for r in per_block.itertuples(index=False):
+            point = shape(outlines[r.gush]).representative_point()
+            block_features.append(
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "gush": r.gush,
+                        "parcel_numbers": int(r.parcel_numbers),
+                        **_sale_props(r, latest),
+                        "lon": round(point.x, 6),
+                        "lat": round(point.y, 6),
+                    },
+                    "geometry": outlines[r.gush],
+                }
+            )
+    with gzip.open(OUT / f"{code}_blocks.geojson.gz", "wt", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": block_features}, f, ensure_ascii=False)
+
     clean_all = int(local["is_clean"].sum())
     clean_placed_n = int(clean_placed.shape[0])
     coverage = {
@@ -268,6 +334,8 @@ def build(code: str) -> dict:
         "clean_sales_unplaced_by_reason": {
             str(k): int(v) for k, v in clean_gaps["gap_reason"].value_counts().items()
         },
+        "clean_sales_on_block_outline": int(len(on_block)),
+        "blocks_with_outline": len(block_features),
         "nearby_parcels_checked": bool(S.others_complete(code)),
         "parcels_with_polygon_and_clean_sales": int(len(per_parcel)),
         "parcels_with_neighbourhood_name": int(

@@ -261,6 +261,31 @@ def test_build_uses_nearby_parcels_and_gives_each_gap_a_reason(tmp_path, monkeyp
     gaps = json.loads((tmp_path / "out" / "5000_gaps.json").read_text())
     assert gaps["top_blocks_by_reason"]["block_not_in_layer"] == [{"gush": "8", "clean_sales": 1}]
 
+    # 1/99 is shown on block 1's outline; block 8 has no parcels in the layer, so it can't be.
+    assert cov["clean_sales_on_block_outline"] == 1
+    assert cov["blocks_with_outline"] == 1
+    import gzip
+
+    with gzip.open(tmp_path / "out" / "5000_blocks.geojson.gz", "rt") as f:
+        (block,) = json.load(f)["features"]
+    assert block["properties"]["gush"] == "1"
+    assert block["properties"]["parcel_numbers"] == 1
+    assert block["properties"]["clean_sales"] == 1
+    assert block["properties"]["median_ppm_2025_nis"] == 10000
+    assert block["geometry"]["type"] == "Polygon"
+
+
+def test_block_outlines_join_a_blocks_parcels_from_every_source():
+    own = {("1", "2"): {"geometry": square(34.78, 32.07)}, ("2", "1"): {"geometry": square(35, 31)}}
+    nearby = {("1", "3"): {"geometry": square(34.781, 32.07)}}
+    outlines = PD.block_outlines({"1", "5"}, [own, nearby])
+    assert set(outlines) == {"1"}
+    from shapely.geometry import shape
+
+    geom = shape(outlines["1"])
+    assert geom.geom_type == "Polygon"
+    assert abs(geom.area - 2 * 0.001 * 0.001) < 1e-9
+
 
 def test_norm_number():
     assert [PD.norm_number(v) for v in ["06111", "12.0", " 7 ", "", "0", "12a", None, "3.5"]] == [
@@ -326,6 +351,10 @@ def test_coverage_note_warns_only_while_shapes_are_still_being_fetched():
     assert "still being fetched" not in text
     assert text.index("9,000") < text.index("3,042")
     assert "re-divided" in text
+    assert "on their block" not in text
+
+    level, text = longrun.parcel_coverage_note({**finished, "clean_sales_on_block_outline": 8500})
+    assert "still shows 8,500 of those on their block" in text
 
     old_file = {k: v for k, v in finished.items() if k != "clean_sales_unplaced_by_reason"}
     level, text = longrun.parcel_coverage_note(old_file)
@@ -372,3 +401,20 @@ def test_run_reports_a_failing_town_and_goes_on():
     )
     assert out[0]["error"].startswith("RuntimeError")
     assert out[1]["parcels_in_layer"] == 7 and out[1]["clean_sales"] == 3
+
+
+def test_load_parcels_reads_block_outlines_when_present(tmp_path, monkeypatch):
+    import gzip
+
+    import longrun
+
+    folder = tmp_path / "parcels"
+    folder.mkdir()
+    for name, features in (("5000_parcels", []), ("5000_blocks", [{"type": "Feature"}])):
+        with gzip.open(folder / f"{name}.geojson.gz", "wt") as f:
+            json.dump({"type": "FeatureCollection", "features": features}, f)
+    (folder / "5000_coverage.json").write_text("{}")
+    monkeypatch.setattr(longrun, "DATA", tmp_path)
+    assert longrun.load_parcels("5000")["blocks"] == [{"type": "Feature"}]
+    (folder / "5000_blocks.geojson.gz").unlink()
+    assert longrun.load_parcels("5000")["blocks"] == []
