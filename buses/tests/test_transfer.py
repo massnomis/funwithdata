@@ -157,3 +157,34 @@ def test_meeting_points_listed_in_route_order():
     pts = meeting_points(a, b)
     assert [p["a_index"] for p in pts] == [1, 3]
     assert pts[1]["same_stop"] and not pts[0]["same_stop"]
+
+
+def test_later_line_choice_follows_the_line_before_it():
+    from modes.transfer_planner import _default_pick
+
+    state: dict = {}
+    _default_pick(state, "p", ["tlv18", "haifa18"], {"route_id": 1})
+    assert state["p"] == "tlv18"
+    state["p"] = "haifa18"  # picked by hand: kept while line 1 stays the same
+    _default_pick(state, "p", ["tlv18", "haifa18"], {"route_id": 1})
+    assert state["p"] == "haifa18"
+    # another line before it: start again from its best match
+    _default_pick(state, "p", ["acre18", "tlv18"], {"route_id": 2})
+    assert state["p"] == "acre18"
+
+
+def test_first_line_choice_is_kept():
+    from modes.transfer_planner import _default_pick
+
+    state = {"p": "b"}
+    _default_pick(state, "p", ["a", "b"], None)
+    assert state["p"] == "b"
+
+
+def test_change_choice_resets_when_the_boarding_stop_moves():
+    from modes.transfer_planner import _change_key
+
+    a, b = {"route_id": 5, "board": 0}, {"route_id": 18}
+    first = _change_key(0, a, b)
+    assert _change_key(0, {**a, "board": 12}, b) != first
+    assert _change_key(0, dict(a), b) == first

@@ -218,8 +218,7 @@ def _pick_leg(
         ]
         labels = dict(zip(keys, labels, strict=True))
         pick_key = f"tx_pick{i}_{query.casefold()}"
-        if st.session_state.get(pick_key) not in keys:
-            st.session_state[pick_key] = keys[0]  # nearest first
+        _default_pick(st.session_state, pick_key, keys, prev)
         chosen = st.selectbox(
             f"{len(keys)} lines are numbered {query}. Which one?",
             keys,
@@ -280,6 +279,26 @@ def _pick_leg(
         "alight": None,
         "change": None,  # the meeting point with the next leg
     }
+
+
+def _default_pick(state, pick_key: str, keys: list, prev: dict | None) -> None:
+    """Start the "which one?" box on keys[0], the best match.
+
+    A later line is ranked by the line before it, so when that line changes (another
+    town's 5, the other direction) the box starts again from the one that meets it best
+    instead of keeping a choice made for the old one."""
+    anchor = None if prev is None else prev.get("route_id")
+    anchor_key = f"{pick_key}_for"
+    if state.get(pick_key) not in keys or (prev is not None and state.get(anchor_key) != anchor):
+        state[pick_key] = keys[0]
+    state[anchor_key] = anchor
+
+
+def _change_key(n: int, a: dict, b: dict) -> str:
+    """Widget key for the change-point choice. The boarding stop is part of it: a new
+    boarding stop gives a new list of change points, so the choice starts again from the
+    shortest walk."""
+    return f"tx_change_{n}_{a['route_id']}_{b['route_id']}_{a['board']}"
 
 
 def _rank_by_previous(groups: pd.DataFrame, prev: dict) -> pd.DataFrame:
@@ -387,7 +406,7 @@ def _change_points(legs: list[dict]) -> bool:
                 range(len(points)),
                 index=shortest,  # listed in route order, the shortest walk picked
                 format_func=label,
-                key=f"tx_change_{n}_{a['route_id']}_{b['route_id']}",
+                key=_change_key(n, a, b),
             )
         p = points[idx]
         a["alight"] = p["a_index"]
