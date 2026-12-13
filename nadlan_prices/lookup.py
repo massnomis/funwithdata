@@ -1,5 +1,6 @@
 """Look up one property: an address or a gush/helka, and see its parcel shape, its sales
-history, its statistical area and any land tenders that covered it.
+history, its statistical area, any land tenders that covered it, and what is around it:
+shelters, airport noise, zoning plans and police cases (see surroundings.py).
 
 Every call goes from this Streamlit server to over.org.il's public GET endpoints, never from
 the visitor's browser, and each answer is cached for a day:
@@ -8,6 +9,7 @@ the visitor's browser, and each answer is cached for a day:
 - /api/tables/append_shape_ff3176b1/features   the parcel's polygon (Survey of Israel layer)
 - /api/deals/parcel/{g}/{h}   every recorded sale on the parcel
 - /api/michrazim/parcel/{g}/{h}  Israel Land Authority tenders that included the parcel
+- the map layers and police files listed in surroundings.py
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import pandas as pd
 import pydeck as pdk
 import requests
 import streamlit as st
+import surroundings as around
 from pipeline.overapi import Client
 
 LAYER = "/api/tables/append_shape_ff3176b1/features"
@@ -140,6 +143,101 @@ def parcel_shape(point: dict | None, gush: str, helka: str) -> dict | None:
     return pick_parcel_feature(page, gush, helka)
 
 
+# A failed or odd answer for one of these hides only that part of the page.
+AROUND_ERRORS = (RuntimeError, requests.RequestException, ValueError, KeyError, TypeError)
+
+
+def _nearby_shelters(found: dict) -> dict | None:
+    try:
+        return around.shelters(fetch, found.get("point"))
+    except AROUND_ERRORS:
+        return None
+
+
+def _show_around(found: dict, near: dict | None) -> None:
+    st.markdown("#### Around this address")
+    point = found.get("point")
+    if not point or point.get("lat") is None:
+        st.caption("The register has no map point for this parcel, so nothing around it can be shown.")
+        return
+
+    if near is None:
+        st.caption("Shelters: over.org.il did not answer just now.")
+    else:
+        items, r = near["items"], around.SHELTER_RADIUS_M
+        if items:
+            count = f"{len(items)}{'+' if near['capped'] else ''}"
+            nearest = ", ".join(f"{s['m']:,.0f} m" for s in items[:3])
+            st.markdown(f"**Shelters within {r} m:** {count}. Nearest: {nearest}.")
+        else:
+            st.markdown(f"**Shelters within {r} m:** none on the map.")
+        st.caption(
+            "Points from the Survey of Israel shelter layers, straight-line distance. The layers "
+            "give no name, address or size, and they may miss shelters inside buildings."
+        )
+
+    try:
+        bands = around.airport_noise(fetch, point)
+        if bands:
+            text = "; ".join(f"{b['ldn']} dB Ldn from {b['airfield'] or 'an airfield'}" for b in bands)
+            st.markdown(f"**Airport noise:** inside the {text} contour.")
+        else:
+            st.markdown("**Airport noise:** outside every airfield noise contour on the map.")
+        st.caption(
+            "Airfield noise contours only (day-night level, Ldn). over.org.il has no road or rail noise map."
+        )
+    except AROUND_ERRORS:
+        st.caption("Airport noise: over.org.il did not answer just now.")
+
+    try:
+        plans = around.zoning(fetch, point)
+        if plans.empty:
+            st.markdown("**Zoning:** no digital plan on mavat covers this spot.")
+        else:
+            st.markdown(f"**Zoning plans that cover this spot:** {plans['Plan'].nunique():,}")
+            st.dataframe(
+                plans,
+                hide_index=True,
+                width="stretch",
+                column_config={"Plan on mavat": st.column_config.LinkColumn(display_text="Open")},
+            )
+        st.caption(
+            "Land use as drawn in the plans on the Planning Administration's mavat site. Only "
+            "plans mavat has drawn digitally are here, so older plans in force can be missing; "
+            "rejected plans are left out. The plan itself on mavat is what counts."
+        )
+    except AROUND_ERRORS:
+        st.caption("Zoning: over.org.il did not answer just now.")
+
+    try:
+        cases = around.crime(fetch, found.get("stat_area"), found.get("town_code", ""))
+        years = cases["years"]
+        if not years:
+            st.caption("Police cases: no town code for this parcel.")
+            return
+        newest = years[0]
+        if cases["level"] == "area":
+            where = f"statistical area {cases['area']}" if cases["area"] else "this statistical area"
+            line = f"**Police cases in {where}, {newest['year']}:** {newest['total']:,}"
+            if newest.get("town_total"):
+                line += f" (town: {newest['town_total']:,})"
+        else:
+            where = found.get("town") or "this town"
+            line = f"**Police cases in {where}, {newest['year']}:** {newest['total']:,}"
+        st.markdown(line)
+        st.dataframe(around.crime_frame(cases), hide_index=True, width="stretch")
+        note = (
+            "Israel Police open case files, counted per case. The police use the CBS 2011 "
+            "statistical areas, and many cases are placed only in a town, so an area's count "
+            "is a floor."
+        )
+        if cases["level"] == "town":
+            note += " This parcel has no statistical area here, so the counts are for the whole town."
+        st.caption(note)
+    except AROUND_ERRORS:
+        st.caption("Police cases: over.org.il did not answer just now.")
+
+
 SALES_PAGE = 200  # over.org.il refuses a larger limit (HTTP 422)
 SALES_MAX = 2000  # a whole tower block's sales, at most 10 pages
 
@@ -192,19 +290,33 @@ def _show(found: dict) -> None:
         st.caption(" · ".join(facts))
 
     shape = parcel_shape(found.get("point"), g, h)
+    near = _nearby_shelters(found)
     if shape:
         props = shape.get("properties") or {}
-        layer = pdk.Layer(
-            "GeoJsonLayer",
-            data={"type": "FeatureCollection", "features": [shape]},
-            get_fill_color=[43, 140, 190, 120],
-            get_line_color=[8, 64, 129, 255],
-            line_width_min_pixels=2,
-        )
+        layers = [
+            pdk.Layer(
+                "GeoJsonLayer",
+                data={"type": "FeatureCollection", "features": [shape]},
+                get_fill_color=[43, 140, 190, 120],
+                get_line_color=[8, 64, 129, 255],
+                line_width_min_pixels=2,
+            )
+        ]
+        if near and near["items"]:
+            layers.append(
+                pdk.Layer(
+                    "ScatterplotLayer",
+                    data=[{"lat": s["lat"], "lon": s["lon"]} for s in near["items"]],
+                    get_position="[lon, lat]",
+                    get_fill_color=[214, 96, 77, 220],
+                    get_radius=6,
+                    radius_min_pixels=4,
+                )
+            )
         point = found["point"]
         st.pydeck_chart(
             pdk.Deck(
-                layers=[layer],
+                layers=layers,
                 initial_view_state=pdk.ViewState(
                     latitude=float(point["lat"]), longitude=float(point["lon"]), zoom=16.5
                 ),
@@ -216,8 +328,12 @@ def _show(found: dict) -> None:
             st.caption(
                 f"Registered area {float(props['LEGAL_AREA']):,.0f} m². Shape: Survey of Israel parcel layer."
             )
+        if near and near["items"]:
+            st.caption("Red dots: shelters on the map.")
     else:
         st.caption("No parcel shape found near this point.")
+
+    _show_around(found, near)
 
     frame = sales(g, h, found.get("town_code", ""))
     st.markdown(f"**Sales on this parcel:** {len(frame):,}")
@@ -239,8 +355,9 @@ def _show(found: dict) -> None:
 
 def render() -> None:
     st.markdown(
-        "Type an address or a gush and helka to see the parcel's shape, every recorded sale on "
-        "it, its statistical area and any Land Authority tender that included it."
+        "Type an address or a gush and helka to see the parcel's shape, the shelters, airport "
+        "noise, zoning plans and police cases around it, every recorded sale on it, its "
+        "statistical area and any Land Authority tender that included it."
     )
     mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode")
     found = None
@@ -283,6 +400,8 @@ def render() -> None:
         except (RuntimeError, requests.RequestException):
             st.warning("over.org.il did not answer just now. Try again in a minute.")
     st.caption(
-        "Source: Tax Authority deals, the Survey of Israel parcel layer, CBS statistical areas and "
-        "Israel Land Authority tenders, all via over.org.il's open API."
+        "Source: Tax Authority deals, the Survey of Israel parcel and shelter layers, CBS "
+        "statistical areas, Israel Land Authority tenders, airfield noise contours, the Planning "
+        "Administration's land use layer (mavat) and Israel Police case files, all via "
+        "over.org.il's open API."
     )

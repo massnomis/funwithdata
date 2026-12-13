@@ -7,6 +7,7 @@ from pathlib import Path
 import hoods
 import lookup
 import pandas as pd
+import surroundings as around
 import tenders
 from pipeline import hood_prices as H
 from streamlit.testing.v1 import AppTest
@@ -135,7 +136,7 @@ LOOKUP = {
                 "division": "2022",
                 "population": 4100,
                 "population_year": 2022,
-                "socio": {"eshkol": 9, "index_year": 2019},
+                "socio": {"eshkol": 9, "index_year": 2019, "yishuv_stat": 50000344},
             },
             "deals": {"deals": 12},
             "match": {"method": "address"},
@@ -220,7 +221,80 @@ TENDERS = {
 }
 
 
+# What is around the fake parcel at 32.08 N, 34.77 E.
+SHELTERS = {
+    "features": [
+        # about 111 m north, twice in one MultiPoint as the real layer does
+        {"geometry": {"type": "MultiPoint", "coordinates": [[34.77, 32.081], [34.77, 32.081]]}},
+        {"geometry": {"type": "Point", "coordinates": [34.77, 32.0827]}},  # about 300 m
+        {"geometry": {"type": "Point", "coordinates": [34.77, 32.09]}},  # about 1.1 km: too far
+    ]
+}
+NOISE = {
+    "features": [
+        {"geometry": square(34.76, 32.07, 0.02), "properties": {"ldn": "60-65", "name": "תל-אביב"}},
+        {"geometry": square(34.79, 32.07, 0.02), "properties": {"ldn": "65+", "name": "תל-אביב"}},
+    ]
+}
+
+
+def plan(number, use, code, status="אישור", sample="2026-11-06T21:47:35Z", geometry=None):
+    return {
+        "geometry": geometry or square(34.769, 32.079, 0.002),
+        "properties": {
+            "מספר תכנית": number,
+            "שם תכנית": f"תכנית {number}",
+            "סטטוס התכנית": status,
+            "שם הישות": use,
+            "קוד הישות": code,
+            "מספר תא שטח": "1",
+            "קישור לתוכנית": "https://mavat.iplan.gov.il/SV4/1/1/310",
+            "תאריך דגימה": sample,
+        },
+    }
+
+
+ZONING = {
+    "features": [
+        plan("507-1", "מגורים ב'", "60", sample="2026-08-02T21:37:00Z"),
+        plan("507-1", "מגורים ב'", "60"),  # the same use sampled again later
+        plan("507-2", "יעוד עפ\"י תכנית מאושרת אחרת", "995", status="הפקדה להתנגדויות/השגות"),
+        plan("507-3", "התכנית אינה חלה", "999"),  # the plan does not apply here
+        plan("507-4", "מגורים", "10", status="נדחתה"),  # rejected
+        plan("507-5", "דרך מוצעת", "830", geometry=square(34.8, 32.1, 0.001)),  # elsewhere
+    ]
+}
+
+
+def crime_records(filters):
+    if filters.get("StatisticAreaKod") == 50000344:
+        rows = [("700", "עבירות כלפי הרכוש")] * 3 + [("400", "עבירות נגד גוף")] + [("1999", "קבוצה חדשה")]
+        return [
+            {"StatisticGroupKod": c, "StatisticGroup": n, "StatisticArea": "הצפון הישן (21)"}
+            for c, n in rows
+        ]
+    if filters.get("YeshuvKod") == 5000:
+        n = {None: 40, 700: 25, 200: 5}.get(filters.get("StatisticGroupKod"), 0)
+        return [{"Year": "2025"}] * n
+    return []
+
+
+def fake_crime(path, params):
+    p = dict(params)
+    rows = crime_records(json.loads(p["filters"]))
+    start = p["offset"]
+    return {"result": {"records": rows[start : start + p["limit"]], "total": len(rows)}}
+
+
 def fake_fetch(path, params=()):
+    if path in around.SHELTER_LAYERS:
+        return SHELTERS if path == around.SHELTER_LAYERS[0] else {"features": SHELTERS["features"][:1]}
+    if path == around.NOISE_LAYER:
+        return NOISE
+    if path == around.ZONING_LAYER:
+        return ZONING
+    if path.endswith("/datastore_search"):
+        return fake_crime(path, params)
     if path == "/api/nadlan/lookup":
         return LOOKUP
     if path == lookup.LAYER:
@@ -269,7 +343,12 @@ def test_lookup_tab_renders_a_parcel():
     at.text_input(key="lk_number").input("50").run()
     assert not at.exception
     assert any("Parcel 7091/7" in s.value for s in at.subheader)
-    assert len(at.dataframe) == 2
+    # zoning, police cases, sales and tenders
+    assert len(at.dataframe) == 4
+    text = " ".join(m.value for m in at.markdown)
+    assert "Shelters within 500 m:** 2" in text
+    assert "60-65 dB Ldn" in text
+    assert "Police cases in statistical area הצפון הישן (21), 2025:** 5 (town: 40)" in text
 
 
 # -- land tenders ---------------------------------------------------------------------------
