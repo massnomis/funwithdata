@@ -1,0 +1,129 @@
+{
+  "settlement_code": "9000",
+  "top_blocks_by_reason": {
+    "block_not_in_layer": [
+      {
+        "gush": "39526",
+        "clean_sales": 4
+      },
+      {
+        "gush": "39666",
+        "clean_sales": 4
+      },
+      {
+        "gush": "39510",
+        "clean_sales": 3
+      },
+      {
+        "gush": "39515",
+        "clean_sales": 3
+      },
+      {
+        "gush": "400175",
+        "clean_sales": 2
+      },
+      {
+        "gush": "40135",
+        "clean_sales": 2
+      },
+      {
+        "gush": "4244",
+        "clean_sales": 2
+      },
+      {
+        "gush": "38201",
+        "clean_sales": 2
+      },
+      {
+        "gush": "39098",
+        "clean_sales": 2
+      },
+      {
+        "gush": "39656",
+        "clean_sales": 2
+      },
+      {
+        "gush": "39867",
+        "clean_sales": 2
+      },
+      {
+        "gush": "39884",
+        "clean_sales": 2
+      },
+      {
+        "gush": "100279",
+        "clean_sales": 2
+      },
+      {
+        "gush": "100765",
+        "clean_sales": 1
+      },
+      {
+        "gush": "100791",
+        "clean_sales": 1
+      }
+    ],
+    "parcel_not_in_layer": [
+      {
+        "gush": "38060",
+        "clean_sales": 2203
+      },
+      {
+        "gush": "38006",
+        "clean_sales": 1349
+      },
+      {
+        "gush": "38464",
+        "clean_sales": 954
+      },
+      {
+        "gush": "38118",
+        "clean_sales": 909
+      },
+      {
+        "gush": "38463",
+        "clean_sales": 638
+      },
+      {
+        "gush": "38675",
+        "clean_sales": 359
+      },
+      {
+        "gush": "38016",
+        "clean_sales": 282
+      },
+      {
+        "gush": "38058",
+        "clean_sales": 273
+      },
+      {
+        "gush": "38035",
+        "clean_sales": 259
+      },
+      {
+        "gush": "38079",
+        "clean_sales": 251
+      },
+      {
+        "gush": "38029",
+        "clean_sales": 216
+      },
+      {
+        "gush": "38009",
+        "clean_sales": 177
+      },
+      {
+        "gush": "400085",
+        "clean_sales": 124
+      },
+      {
+        "gush": "38027",
+        "clean_sales": 122
+      },
+      {
+        "gush": "38081",
+        "clean_sales": 122
+      }
+    ]
+  }
+}

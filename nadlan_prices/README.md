@@ -138,10 +138,27 @@ parcels, fetched in bulk by small map boxes outward from the town centre). `pipe
 uses the first source's polygon where there is one and the layer's otherwise.
 
 ```bash
-python -m pipeline.parcel_shapes 5000 3000   # Tel Aviv, Jerusalem: resumable, about 27 calls a minute
+python -m pipeline.parcel_towns --top 12     # the 12 towns with the most clean sales: shapes, then deals
+python -m pipeline.parcel_towns 9000 4000    # or name the towns
+
+python -m pipeline.parcel_shapes 5000 3000   # the two steps on their own: resumable, about 27 calls a minute
 python -m pipeline.parcel_deals 5000         # then once per town
-python -m pipeline.parcel_deals 3000
 ```
+
+Block (gush) and parcel (helka) numbers are matched as whole numbers, so `06111` and `6111` are the same
+block. A sale is placed on the per-parcel shape if there is one, else on the layer parcel filed under the
+town, else on a parcel the layer files under a neighbouring locality inside the boxes walked for the town
+(kept in `.cache/parcel_shapes/{code}.others.jsonl`; `python -m pipeline.parcel_shapes --others 5000`
+backfills it for a town walked before this was saved). Once a town's walk finishes, `parcel_shapes`
+writes `.cache/parcel_shapes/{code}.done.json`, and every clean sale left off the map gets a reason in
+`{code}_coverage.json` (`clean_sales_unplaced_by_reason`): `parcel_not_in_layer` (the block is there, the
+parcel number isn't, as after a re-division), `block_not_in_layer`, or `no_block_number`.
+`{code}_gaps.json` lists the blocks with the most unplaced sales for each reason. The map warns about a
+partial map only while shapes are still being fetched. Sales with `parcel_not_in_layer` are still drawn,
+on their whole block: `{code}_blocks.geojson.gz` holds one outline per block (the union of the block's
+layer parcels) with those sales' statistics, and the Parcels map shades it lighter under the parcels
+(`clean_sales_on_block_outline` counts them). In Tel Aviv and Jerusalem these are sales on parcel numbers
+that the parcel register itself no longer has, so no parcel match can place them.
 
 ## Neighbourhoods, property lookup and land tenders (over.org.il)
 
