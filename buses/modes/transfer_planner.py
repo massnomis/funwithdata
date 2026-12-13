@@ -13,6 +13,7 @@ a link. The map and the boards refresh every 30 seconds; the pickers don't.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -82,11 +83,14 @@ def render() -> None:
     n = _leg_count()
     cols = st.columns(n, gap="medium")
     legs: list[dict] = []
+    gaps = 0
     for i in range(n):
         with cols[i].container(border=True):
-            leg = _pick_leg(i, routes, here)
+            leg = _pick_leg(i, routes, here, legs[-1] if legs else None)
         if leg is not None:
             legs.append(leg)
+        elif str(st.session_state.get(f"leg{i + 1}") or "").strip():
+            gaps += 1  # typed, but can't be shown
     _leg_buttons(n)
 
     if not legs:
@@ -97,8 +101,14 @@ def render() -> None:
         )
         return
 
+    if gaps:
+        st.warning(
+            "One of the lines you typed can't be shown (see its box), so no connection is "
+            "planned. Pick another line with that number, or change the number.",
+            icon=":material/warning:",
+        )
     _boarding_stop(legs[0], here)
-    planned = len(legs) >= 2 and _change_points(legs)
+    planned = not gaps and len(legs) >= 2 and _change_points(legs)
     _transfer_live(legs, here, planned)
 
 
@@ -144,13 +154,22 @@ def _drop_leg(n: int) -> None:
 
 
 def _reset_boarding() -> None:
-    """When a location first arrives, let the boarding stop jump to the nearest one."""
-    for key in [k for k in st.session_state if str(k).startswith(BOARD_PREFIX)]:
+    """When a location first arrives, let the boarding stop and the line choices jump
+    to the ones nearest you."""
+    for key in [
+        k for k in st.session_state if str(k).startswith((BOARD_PREFIX, "tx_pick"))
+    ]:
         del st.session_state[key]
 
 
-def _pick_leg(i: int, routes: pd.DataFrame, here: dict | None) -> dict | None:
-    """Line number, which of the lines with that number, and which way. None until set."""
+def _pick_leg(
+    i: int, routes: pd.DataFrame, here: dict | None, prev: dict | None = None
+) -> dict | None:
+    """Line number, which of the lines with that number, and which way. None until set.
+
+    When several lines share the number, the first line is ranked by distance from you;
+    each later one by how close it comes to the line before it, so a link like
+    ?leg1=5&leg2=18 opens the 18 that meets your 5, not the first town alphabetically."""
     color = LEG_COLORS[i]
     ordinal = ("First", "Then", "Then")[i]
     st.markdown(
@@ -174,15 +193,33 @@ def _pick_leg(i: int, routes: pd.DataFrame, here: dict | None) -> dict | None:
         st.caption(f"There's no line {esc(query)} in today's schedule.")
         return None
 
-    groups = _line_groups(matches, here)
+    if prev is None:
+        groups = _line_groups(matches, here)
+        labels = groups.apply(_choice_label, axis=1).tolist() if len(groups) > 1 else []
+    else:
+        groups = _rank_by_previous(_line_groups(matches, None), prev)
+        labels = [
+            f"{r['kind']} · {iso(r['area'])} · {iso(r['operator'])}"
+            + (
+                f" · passes {format_distance(r['meet_km'])} from line {prev['num']}"
+                if pd.notna(r["meet_km"])
+                else ""
+            )
+            for _, r in groups.iterrows()
+        ]
     keys = groups["key"].tolist()
     if len(keys) == 1:
         chosen = keys[0]
     else:
-        labels = dict(zip(groups["key"], groups.apply(_choice_label, axis=1), strict=False))
+        # Two lines can share kind, town and company: tell them apart by where they run.
+        labels = [
+            f"{label} · {iso(r['end_a'])} – {iso(r['end_b'])}" if labels.count(label) > 1 else label
+            for label, (_, r) in zip(labels, groups.iterrows(), strict=True)
+        ]
+        labels = dict(zip(keys, labels, strict=True))
         pick_key = f"tx_pick{i}_{query.casefold()}"
         if st.session_state.get(pick_key) not in keys:
-            st.session_state[pick_key] = keys[0]  # nearest to you first, when shared
+            st.session_state[pick_key] = keys[0]  # nearest first
         chosen = st.selectbox(
             f"{len(keys)} lines are numbered {query}. Which one?",
             keys,
@@ -245,6 +282,31 @@ def _pick_leg(i: int, routes: pd.DataFrame, here: dict | None) -> dict | None:
     }
 
 
+def _rank_by_previous(groups: pd.DataFrame, prev: dict) -> pd.DataFrame:
+    """Lines sharing a number, closest to the previous leg's route first (`meet_km`)."""
+    pts = prev["stops"]
+    p_lat = np.array([s["coordinates"][1] for s in pts])[:, None]
+    p_lon = np.array([s["coordinates"][0] for s in pts])[:, None]
+    meet = []
+    for r in groups.itertuples():
+        path = r.path if isinstance(r.path, list) and len(r.path) >= 2 else None
+        if path is None:
+            path = [[r.o_lon, r.o_lat], [r.d_lon, r.d_lat]]
+        path = [p for p in path if pd.notna(p[0]) and pd.notna(p[1])]
+        if not path:
+            meet.append(np.nan)
+            continue
+        step = max(1, len(path) // 300)  # a few hundred points is plenty for "how close"
+        arr = np.array(path[::step], dtype=float)
+        d = distance_km(p_lat, p_lon, arr[None, :, 1], arr[None, :, 0])
+        meet.append(float(np.nanmin(d)))
+    return (
+        groups.assign(meet_km=meet)
+        .sort_values(["meet_km", "area", "operator"], na_position="last")
+        .reset_index(drop=True)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Where you get on, and where you change
 # ---------------------------------------------------------------------------
@@ -293,7 +355,8 @@ def _change_points(legs: list[dict]) -> bool:
     section(
         "Where to change",
         f"Stops where one line comes within {format_distance(0.35)} of the next, after you get "
-        "on. Where the routes share a stretch, the stop pair with the shortest walk is listed.",
+        "on, in route order. Where the routes share a stretch, the stop pair with the shortest "
+        "walk is listed. The shortest walk is picked to start with.",
     )
     cols = st.columns(len(legs) - 1)
     for n in range(len(legs) - 1):
@@ -318,9 +381,11 @@ def _change_points(legs: list[dict]) -> bool:
                     f"{iso(p['b_stop']['name'])}"
                 )
 
+            shortest = min(range(len(points)), key=lambda k: points[k]["km"])
             idx = st.radio(
                 f"Change from line {a['num']} to line {b['num']}",
                 range(len(points)),
+                index=shortest,  # listed in route order, the shortest walk picked
                 format_func=label,
                 key=f"tx_change_{n}_{a['route_id']}_{b['route_id']}",
             )

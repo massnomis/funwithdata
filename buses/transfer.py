@@ -50,8 +50,8 @@ def meeting_points(
     index `after_a` (where you boarded) and get on B at any stop but its last.
 
     Stretches where the two routes run side by side give one change point each:
-    the stop pair with the shortest walk. Returns up to `limit` of them, shortest
-    walk first (ties: earlier along A), each as
+    the stop pair with the shortest walk. Returns up to `limit` of them (the
+    shortest walks), in route order along A, each as
     {a_index, b_index, a_stop, b_stop, km, same_stop}."""
     if len(stops_a) < 2 or len(stops_b) < 2:
         return []
@@ -94,7 +94,7 @@ def meeting_points(
     for b in best:
         b.pop("_last", None)
     best.sort(key=lambda c: (round(c["km"], 3), c["a_index"]))
-    return best[:limit]
+    return sorted(best[:limit], key=lambda c: c["a_index"])
 
 
 def _visits(rows: pd.DataFrame, route_id: int, stop_id: int) -> pd.DataFrame:

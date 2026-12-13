@@ -145,3 +145,15 @@ def test_text_layers_pass_character_set_as_a_js_string():
     for path in modes.glob("*.py"):
         for value in re.findall(r"character_set\s*=\s*([^,\n)]+)", path.read_text(encoding="utf-8")):
             assert value.strip() in {"'\"auto\"'", "\"'auto'\""}, f"{path.name}: character_set={value}"
+
+
+def test_meeting_points_listed_in_route_order():
+    # B touches A twice: at A's 2nd stop (200 m walk) and at A's 4th stop (same stop).
+    a = _stops(
+        [(34.00, 32.0), (34.01, 32.0), (34.02, 32.0), (34.03, 32.0), (34.04, 32.0)],
+        ids=[1, 2, 3, 4, 5],
+    )
+    b = _stops([(34.01, 32.0018), (34.02, 32.02), (34.03, 32.0), (34.03, 31.95)], ids=[7, 8, 4, 9])
+    pts = meeting_points(a, b)
+    assert [p["a_index"] for p in pts] == [1, 3]
+    assert pts[1]["same_stop"] and not pts[0]["same_stop"]
