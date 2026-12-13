@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 
+import site_polish
 import streamlit as st
 from modes import (
     api_explorer,
@@ -35,6 +36,14 @@ st.set_page_config(
         "About": "Live positions and schedules of Israeli buses, from the Open Bus "
         "Stride API by Hasadna (The Public Knowledge Workshop).",
     },
+)
+site_polish.apply(
+    site_polish.Preview(
+        title="Stride Explorer · Israel's buses, live",
+        description="Where Israel's buses are right now, every line's route and stops, "
+        "the busiest corridors, and unusual delays.",
+        url="https://bus.ziondata.link",
+    )
 )
 
 inject_css()

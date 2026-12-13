@@ -21,6 +21,7 @@ import adsb
 import pandas as pd
 import pydeck as pdk
 import schedule
+import site_polish
 import streamlit as st
 import world_feed
 
@@ -881,6 +882,14 @@ def main() -> None:
         page_icon="✈️",
         layout="wide",
         initial_sidebar_state="collapsed",
+    )
+    site_polish.apply(
+        site_polish.Preview(
+            title="Sky Radar · Israel and worldwide",
+            description="Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, "
+            "live over Israel and worldwide.",
+            url="https://flights.ziondata.link",
+        )
     )
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(

@@ -30,6 +30,7 @@ import logging
 import data
 import jobs
 import nav
+import site_polish
 import streamlit as st
 import ui
 from views import (
@@ -60,6 +61,14 @@ st.set_page_config(
         "About": "Prices, stores and promotions published by Israel's food chains, via the "
         "Open Israeli Supermarkets API (openisraelisupermarkets.co.il).",
     },
+)
+site_polish.apply(
+    site_polish.Preview(
+        title="Supermarket Explorer · Israel's grocery prices",
+        description="Grocery prices, stores and promotions from every Israeli chain, "
+        "by product, town and season.",
+        url="https://supermarkets.ziondata.link",
+    )
 )
 
 ui.inject_css()
