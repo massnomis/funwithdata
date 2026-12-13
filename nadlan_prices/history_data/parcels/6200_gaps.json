@@ -1,0 +1,81 @@
+{
+  "settlement_code": "6200",
+  "top_blocks_by_reason": {
+    "block_not_in_layer": [
+      {
+        "gush": "6155",
+        "clean_sales": 1
+      },
+      {
+        "gush": "6977",
+        "clean_sales": 1
+      },
+      {
+        "gush": "7061",
+        "clean_sales": 1
+      }
+    ],
+    "parcel_not_in_layer": [
+      {
+        "gush": "7121",
+        "clean_sales": 402
+      },
+      {
+        "gush": "5027",
+        "clean_sales": 189
+      },
+      {
+        "gush": "5026",
+        "clean_sales": 187
+      },
+      {
+        "gush": "7145",
+        "clean_sales": 187
+      },
+      {
+        "gush": "7120",
+        "clean_sales": 175
+      },
+      {
+        "gush": "7129",
+        "clean_sales": 130
+      },
+      {
+        "gush": "7124",
+        "clean_sales": 124
+      },
+      {
+        "gush": "7128",
+        "clean_sales": 99
+      },
+      {
+        "gush": "7160",
+        "clean_sales": 89
+      },
+      {
+        "gush": "7147",
+        "clean_sales": 52
+      },
+      {
+        "gush": "6997",
+        "clean_sales": 48
+      },
+      {
+        "gush": "7153",
+        "clean_sales": 44
+      },
+      {
+        "gush": "7146",
+        "clean_sales": 36
+      },
+      {
+        "gush": "7154",
+        "clean_sales": 26
+      },
+      {
+        "gush": "7131",
+        "clean_sales": 16
+      }
+    ]
+  }
+}
