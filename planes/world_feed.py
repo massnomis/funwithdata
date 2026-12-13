@@ -102,7 +102,9 @@ def load(path: Path = PATH) -> tuple[list[dict], str | None]:
     except (FileNotFoundError, ValueError):
         return [], None
     fields = doc.get("fields") or FIELDS
-    return [dict(zip(fields, row)) for row in doc.get("aircraft", [])], doc.get("fetched_at")
+    return [dict(zip(fields, row, strict=False)) for row in doc.get("aircraft", [])], doc.get(
+        "fetched_at"
+    )
 
 
 def fetch_and_write() -> str:
