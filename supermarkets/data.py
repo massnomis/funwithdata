@@ -35,6 +35,7 @@ from config import (
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
+    HEBREW_CHAINS_EN,
     INDEX_MIN_ITEMS,
     ISRAEL_TZ,
     LIVE_FEED_DAYS,
@@ -294,8 +295,8 @@ def area_meta() -> pd.DataFrame:
 @functools.lru_cache(maxsize=1)
 def _town_en() -> dict[str, str]:
     """Normalised Hebrew town name -> English name. A town that is an area of its own
-    uses the area's name; a regional council's full name ("מועצה אזורית ...") its
-    council's; any other locality (a village, a moshav) its name in the CBS locality
+    uses the area's name; a regional council's name, full ("מועצה אזורית ...") or short
+    when no locality has it, its council's; any other locality (a village, a moshav) its name in the CBS locality
     list, so it never shows in Hebrew only."""
     names: dict[str, str] = {}
     try:
@@ -311,6 +312,8 @@ def _town_en() -> dict[str, str]:
     if not meta.empty:
         reg = meta[meta["regional"]]
         names.update({norm_city(h): e for h, e in zip(reg["area_he"], reg["area"], strict=False)})
+        for h, e in zip(reg["area_short"], reg["area"], strict=False):
+            names.setdefault(norm_city(h), e)  # "עמק חפר" alone: the council, unless a place
         ok = meta[~meta["regional"]]
         names.update({norm_city(h): e for h, e in zip(ok["area_short"], ok["area"], strict=False)})
     names.pop("", None)
@@ -358,6 +361,8 @@ def chain_en(name: object, key: object = "") -> str:
     code = _CHAIN_CODE.search(str(key or ""))
     if code and int(code.group(1)) in BRANDS:
         return BRANDS[int(code.group(1))]
+    if _chain_key(text) in HEBREW_CHAINS_EN:
+        return HEBREW_CHAINS_EN[_chain_key(text)]
     try:
         names = _chain_names_en()
     except Exception:  # the chain list is down: show the name as given
@@ -416,14 +421,18 @@ def _clean_name(text: str | None) -> str:
 def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str, str, str]:
     """(brand, banner, legacy banner): display names. The legacy name is what the
     background scans saved before banners were renamed, so old cache rows can be mapped."""
-    brand = BRANDS.get(code) or _clean_name(parent_he) or f"Chain {code}"
+    parent = _clean_name(parent_he)
+    brand = BRANDS.get(code) or HEBREW_CHAINS_EN.get(_chain_key(parent)) or parent
+    brand = brand or f"Chain {code}"
     sub_en = SUB_CHAINS.get((code, sub))
     if sub_en:
         legacy = sub_en if sub_en.lower() == brand.lower() else f"{brand} · {sub_en}"
         prefix = BANNER_PREFIX.get(code, brand)
         return brand, sub_en if prefix.lower() in sub_en.lower() else f"{prefix} · {sub_en}", legacy
     sub_he = _clean_name(sub_he)
-    if sub_he and sub_he != _clean_name(parent_he) and sub_he.lower() != brand.lower():
+    if HEBREW_CHAINS_EN.get(_chain_key(sub_he)) == brand:
+        sub_he = ""
+    if sub_he and sub_he != parent and sub_he.lower() != brand.lower():
         return brand, f"{brand} · {sub_he}", f"{brand} · {sub_he}"
     return brand, brand, brand
 

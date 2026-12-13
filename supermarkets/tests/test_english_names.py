@@ -62,3 +62,20 @@ def test_store_text_names_the_town_in_english(monkeypatch):
     assert ui.store_text("Rami Levy", "חדרה ויוה", "עיר") == ui.plain_place(
         "Rami Levy", "חדרה ויוה", "עיר"
     )
+
+
+def test_chains_named_only_in_hebrew_elsewhere(monkeypatch):
+    monkeypatch.setattr(D, "_chain_names_en", lambda: {})
+    assert D.chain_en('סיטי צפריר בע"מ', "bina:citymarketkiryatgat") == "City Market Kiryat Gat"
+    assert D.chain_en("ח. כהן", "laib:hcohen") == "H. Cohen"
+    assert D.chain_en("מחסני השוק", "laib:mshuk") == "Mahsanei HaShuk"
+    assert D.chain_en("חצי חינם", "hazihinam:hazihinam") == "Hazi Hinam"
+
+
+def test_a_feed_without_a_chain_code_gets_the_english_name():
+    assert D._banner_name(0, 0, "סיטי מרקט", "סיטי מרקט")[:2] == ("City Market", "City Market")
+    assert D._banner_name(7290000000003, 0, "סיטי מרקט", "סיטי מרקט")[1] == "City Market"
+
+
+def test_a_regional_council_by_its_short_name():
+    assert D.town_en("עמק חפר") == "Emek Hefer Regional Council"
