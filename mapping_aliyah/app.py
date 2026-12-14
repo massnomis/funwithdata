@@ -13,6 +13,7 @@ import altair as alt
 import mapdata
 import pandas as pd
 import pydeck as pdk
+import site_polish
 import streamlit as st
 from eras import ERAS, UNDATED, era_for
 
@@ -21,6 +22,15 @@ st.set_page_config(
     page_icon=":material/map:",
     layout="wide",
     initial_sidebar_state="auto",
+)
+site_polish.apply(
+    site_polish.Preview(
+        title="Mapping Aliyah",
+        description="When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin "
+        "and Palestinian towns, kibbutzim and moshavim in Israel, the Golan, the West Bank "
+        "and Gaza.",
+        url="https://mappingaliya.ziondata.link",
+    )
 )
 
 TEXT_SECONDARY = "#9c9c9c"

@@ -246,7 +246,9 @@ def _detail(summ: pd.DataFrame) -> None:
             (
                 "Cheapest store",
                 ui.ils(r["min"]),
-                f"{r['cheapest_store_banner']}, {r['cheapest_store']}, {r['cheapest_store_city']}",
+                ui.store_text(
+                    r["cheapest_store_banner"], r["cheapest_store"], r["cheapest_store_city"]
+                ),
             ),
             (
                 "Price changes, 3 weeks",

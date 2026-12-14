@@ -150,6 +150,16 @@ BRANDS: Final[dict[int, str]] = {
     7290526500006: "Salach Dabach",
 }
 
+# Chains other sources name only in Hebrew (a feed with no chain code, or over.org.il),
+# by their Hebrew name with punctuation and 'בע"מ' dropped (data._chain_key).
+HEBREW_CHAINS_EN: Final[dict[str, str]] = {
+    "סיטי מרקט": "City Market",
+    "סיטי צפריר": "City Market Kiryat Gat",
+    "חצי חינם": "Hazi Hinam",
+    "מחסני השוק": "Mahsanei HaShuk",
+    "ח כהן": "H. Cohen",
+}
+
 # Banner (sub-chain) names in English where the brand runs several formats.
 SUB_CHAINS: Final[dict[tuple[int, int], str]] = {
     (7290027600007, 1): "Sheli",

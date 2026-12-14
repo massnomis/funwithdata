@@ -29,6 +29,7 @@ import lotteries
 import pandas as pd
 import present as pr
 import pydeck as pdk
+import site_polish
 import streamlit as st
 import tenders
 import urban
@@ -36,6 +37,14 @@ from db import Store, default_path
 from urban import normalize
 
 st.set_page_config(page_title="Israel Property Prices", page_icon="🏠", layout="wide")
+site_polish.apply(
+    site_polish.Preview(
+        title="Israel Property Prices",
+        description="Home prices across Israel: map, town rankings, rents, resale deals, "
+        "history since 1998, urban renewal and discounted-lottery homes.",
+        url="https://nadlan.ziondata.link",
+    )
+)
 
 ACCENT = "#4cc9b0"  # keep in step with primaryColor in .streamlit/config.toml
 ROOM_LABELS = {"3": "3 rooms", "4": "4 rooms", "5": "5 rooms", "all": "All apartments"}

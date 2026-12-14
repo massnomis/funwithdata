@@ -31,6 +31,11 @@ NOT_PRICED = (
 )
 
 
+def _store(r) -> str:
+    """A fruit's cheapest store, named in English where the app knows the town."""
+    return ui.store_text(r["cheapest_store_banner"], r["cheapest_store"], r["cheapest_store_city"])
+
+
 def _unit(basis: object) -> str:
     return "unit" if basis == "unit" else "kg"
 
@@ -100,8 +105,8 @@ def _card(r, market: pd.DataFrame, marks: pd.DataFrame) -> ui.Markup:
     return ui.markup(
         f"<div class='card'>{head}"
         f"<div class='price'>{ui.ils(r['typical'])}<small> /{unit} typical</small></div>"
-        f"<div class='where'>cheapest now <b>{ui.esc(r['cheapest_store_banner'])}</b>, "
-        f"{ui.esc(r['cheapest_store'])} {ui.ils(r['min'])}<br>{ui.esc(market_txt)}</div></div>"
+        f"<div class='where'>cheapest now <b>{ui.esc(_store(r))}</b> {ui.ils(r['min'])}"
+        f"<br>{ui.esc(market_txt)}</div></div>"
     )
 
 
@@ -125,7 +130,7 @@ def _cheapest_now(line: pd.DataFrame, market: pd.DataFrame) -> None:
         E.market_cell(market, k, b) for k, b in zip(priced["key"], priced["basis"], strict=True)
     ]
     priced["store"] = [
-        ui.plain_place(b, s, c)
+        ui.store_text(b, s, c)
         for b, s, c in zip(
             priced["cheapest_store_banner"],
             priced["cheapest_store"],
@@ -567,7 +572,7 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
             (
                 "Cheapest store now",
                 ui.ils(r["min"]),
-                f"{r['cheapest_store_banner']}, {r['cheapest_store']}, {r['cheapest_store_city']}",
+                _store(r),
             ),
             ("Cheapest chain", ui.ils(r["cheapest_brand_price"]), r["cheapest_brand"]),
             (
@@ -601,6 +606,10 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
     tabs = st.tabs(["By chain", "Stores", "Markets", "Trend", "Season", "Varieties"])
     with tabs[0]:
         by_chain = E.chain_prices(std, key)
+        by_chain["store"] = [
+            ui.store_text(b, s, c)
+            for b, s, c in zip(by_chain["banner"], by_chain["store"], by_chain["city"], strict=True)
+        ]
         ui.range_chart(
             by_chain,
             label="brand",

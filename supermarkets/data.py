@@ -35,9 +35,11 @@ from config import (
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
+    HEBREW_CHAINS_EN,
     INDEX_MIN_ITEMS,
     ISRAEL_TZ,
     LIVE_FEED_DAYS,
+    LOCALITIES_FILE,
     OUTLIER_HIGH,
     OUTLIER_LOW,
     PLACEHOLDER_NAMES,
@@ -292,18 +294,81 @@ def area_meta() -> pd.DataFrame:
 
 @functools.lru_cache(maxsize=1)
 def _town_en() -> dict[str, str]:
-    """Normalised Hebrew town name -> English name, for towns that are an area of
-    their own (a village inside a regional council has no English name here)."""
+    """Normalised Hebrew town name -> English name. A town that is an area of its own
+    uses the area's name; a regional council's name, full ("מועצה אזורית ...") or short
+    when no locality has it, its council's; any other locality (a village, a moshav) its name in the CBS locality
+    list, so it never shows in Hebrew only."""
+    names: dict[str, str] = {}
+    try:
+        with open(LOCALITIES_FILE, encoding="utf-8") as f:
+            localities = json.load(f)
+    except (OSError, ValueError):
+        localities = []
+    for loc in localities:
+        he, en = loc.get("he") or "", loc.get("en") or ""
+        if he and en:
+            names.setdefault(norm_city(he), en)
     meta = area_meta()
-    if meta.empty:
-        return {}
-    ok = meta[~meta["regional"]]
-    return {norm_city(h): e for h, e in zip(ok["area_short"], ok["area"], strict=False)}
+    if not meta.empty:
+        reg = meta[meta["regional"]]
+        names.update({norm_city(h): e for h, e in zip(reg["area_he"], reg["area"], strict=False)})
+        for h, e in zip(reg["area_short"], reg["area"], strict=False):
+            names.setdefault(norm_city(h), e)  # "עמק חפר" alone: the council, unless a place
+        ok = meta[~meta["regional"]]
+        names.update({norm_city(h): e for h, e in zip(ok["area_short"], ok["area"], strict=False)})
+    names.pop("", None)
+    return names
 
 
 def town_en(city: object) -> str:
     """English name of a Hebrew town, or '' when the app has none."""
     return _town_en().get(norm_city(city if isinstance(city, str) else ""), "")
+
+
+_HEBREW = re.compile(r"[\u0590-\u05FF]")
+_CHAIN_CODE = re.compile(r"(?<!\d)(\d{13})(?!\d)")
+_CHAIN_NOISE = re.compile(r"\bבע\W?מ\b|[\"'`״׳.,()\-]")
+
+
+def _chain_key(name: str) -> str:
+    return " ".join(_CHAIN_NOISE.sub(" ", name or "").split())
+
+
+@cached(TTL_REFERENCE, maxsize=1)
+def _chain_names_en() -> dict[str, str]:
+    """A chain's or banner's Hebrew name (as the chains' own files spell it) -> the
+    English name this site uses for it. The biggest feed wins a shared name."""
+    names: dict[str, str] = {}
+    chains = chains_df()
+    for brand, banner, name_he, sub_he in zip(
+        chains["brand"], chains["banner"], chains["name_he"], chains["sub_he"], strict=False
+    ):
+        if name_he and not _HEBREW.search(brand):
+            names.setdefault(_chain_key(name_he), brand)
+        if sub_he and not _HEBREW.search(banner) and "(feed" not in banner:
+            names.setdefault(_chain_key(sub_he), banner)
+    names.pop("", None)
+    return names
+
+
+def chain_en(name: object, key: object = "") -> str:
+    """A chain named in Hebrew by another source (over.org.il), in this site's English
+    name for it: by its 13-digit chain code when `key` holds one, else by its Hebrew name.
+    A name with no Hebrew, or one the site has no English for, comes back as it was."""
+    text = str(name or "").strip()
+    if not _HEBREW.search(text):
+        return text
+    code = _CHAIN_CODE.search(str(key or ""))
+    if code and int(code.group(1)) in BRANDS:
+        return BRANDS[int(code.group(1))]
+    if _chain_key(text) in HEBREW_CHAINS_EN:
+        return HEBREW_CHAINS_EN[_chain_key(text)]
+    try:
+        names = _chain_names_en()
+    except Exception:  # the chain list is down: show the name as given
+        log.exception("chain names: could not read the chain list")
+        return text
+    return names.get(_chain_key(text), text)
 
 
 def area_parts() -> pd.DataFrame:
@@ -356,14 +421,18 @@ def _clean_name(text: str | None) -> str:
 def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str, str, str]:
     """(brand, banner, legacy banner): display names. The legacy name is what the
     background scans saved before banners were renamed, so old cache rows can be mapped."""
-    brand = BRANDS.get(code) or _clean_name(parent_he) or f"Chain {code}"
+    parent = _clean_name(parent_he)
+    brand = BRANDS.get(code) or HEBREW_CHAINS_EN.get(_chain_key(parent)) or parent
+    brand = brand or f"Chain {code}"
     sub_en = SUB_CHAINS.get((code, sub))
     if sub_en:
         legacy = sub_en if sub_en.lower() == brand.lower() else f"{brand} · {sub_en}"
         prefix = BANNER_PREFIX.get(code, brand)
         return brand, sub_en if prefix.lower() in sub_en.lower() else f"{prefix} · {sub_en}", legacy
     sub_he = _clean_name(sub_he)
-    if sub_he and sub_he != _clean_name(parent_he) and sub_he.lower() != brand.lower():
+    if HEBREW_CHAINS_EN.get(_chain_key(sub_he)) == brand:
+        sub_he = ""
+    if sub_he and sub_he != parent and sub_he.lower() != brand.lower():
         return brand, f"{brand} · {sub_he}", f"{brand} · {sub_he}"
     return brand, brand, brand
 
