@@ -14,6 +14,8 @@ from __future__ import annotations
 import base64
 import html
 import logging
+import threading
+import time
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -24,6 +26,45 @@ import schedule
 import site_polish
 import streamlit as st
 import world_feed
+
+# Periodic freshness refresher: ensures world_aircraft.json is fetched when due
+# and freshness.json is updated even without page views.
+_freshness_thread_started = False
+_freshness_lock = threading.Lock()
+
+
+def _start_freshness_refresher() -> None:
+    global _freshness_thread_started
+    with _freshness_lock:
+        if _freshness_thread_started:
+            return
+        _freshness_thread_started = True
+
+    def _loop() -> None:
+        import freshness
+
+        while True:
+            try:
+                # Fetch world data if due (respects OpenSky 15-min limit)
+                world_feed.ensure_fresh()
+                # Load current world data to get its timestamp
+                records, world_at = world_feed.load()
+                world_dt = datetime.fromisoformat(world_at) if world_at else None
+                if world_dt is not None and world_dt.tzinfo is None:
+                    world_dt = world_dt.replace(tzinfo=UTC)
+                freshness.publish(
+                    world_dt or datetime.now(UTC),
+                    "OpenSky snapshot",
+                    20 * 60,
+                )
+            except Exception:
+                pass
+            time.sleep(300)  # 5 minutes
+
+    threading.Thread(target=_loop, name="freshness-refresher", daemon=True).start()
+
+
+_start_freshness_refresher()
 
 DEFAULT_LAT, DEFAULT_LON = 31.5, 34.9  # centre of Israel
 DEFAULT_RADIUS_NM = 250
