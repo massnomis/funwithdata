@@ -4,6 +4,7 @@ Stride Explorer: Israel's buses, live.
 Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Live map           – every bus right now (default page)
     * Lines              – look up a line: route, stops, timetable, live buses
+    * Transfer           – two or three lines on one map, live, with where to change
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – buses running late, waiting long or off their route
 
@@ -23,6 +24,7 @@ from modes import (
     network_graph,
     route_explorer,
     suspicious_activity,
+    transfer_planner,
 )
 from ui_components import brand_bar, footer, inject_css, mobile_menu, start_reference_warmer
 
@@ -60,6 +62,12 @@ pages = [
         default=True,
     ),
     st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
+    st.Page(
+        transfer_planner.render,
+        title="Transfer",
+        icon=":material/transfer_within_a_station:",
+        url_path="transfer",
+    ),
     st.Page(
         network_graph.render,
         title="Busiest corridors",
@@ -103,6 +111,6 @@ st.logo(
 
 nav = st.navigation(pages, position="top")
 brand_bar()
-mobile_menu(pages[:4], nav)
+mobile_menu(pages[:5], nav)
 nav.run()
 footer()

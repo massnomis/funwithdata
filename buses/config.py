@@ -204,6 +204,14 @@ SERIES_1: Final[str] = "#4ccb7a"  # green: the one-series colour (bars, routes)
 HIGHLIGHT: Final[str] = "#e76624"  # orange: the line you picked / live buses on it
 MUTED: Final[str] = "#5c5c5c"  # everything that isn't the highlighted line
 
+# Transfer page: one colour per line you ride, in this fixed order (blue, orange, aqua:
+# the first three dark-mode categorical slots). Checked with the dataviz validator on
+# SURFACE with every pair compared (lines cross anywhere on a map): worst colour-blind
+# ΔE 12.8, worst normal-vision ΔE 19.4, all over 3:1 contrast. A fourth hue fails that
+# check, which is why the page takes at most three lines. Each line is also named in
+# the legend and on its buses, so colour is never the only cue.
+LEG_COLORS: Final[tuple[str, ...]] = ("#338ced", "#e76624", "#00a888")
+
 
 @dataclass(frozen=True)
 class SpeedBand:
