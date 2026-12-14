@@ -16,6 +16,7 @@ import time
 from collections.abc import Iterator
 
 import catalog
+import data
 import produce
 import store_locations
 import wholesale
@@ -62,6 +63,12 @@ def run_once() -> None:
                     module.refresh()
         except Exception:  # keep the loop alive
             log.exception("%s job failed", name)
+    # Republish freshness.json each loop, even if no page view happened.
+    try:
+        chains, _stores = data._chains_and_stores()  # also calls _publish_chain_freshness
+        log.info('freshness republished: ' + str(int(chains['is_live'].sum()) if 'is_live' in chains.columns else 0) + ' live chains')
+    except Exception:
+        log.exception("freshness republish failed")
 
 
 def start() -> None:
