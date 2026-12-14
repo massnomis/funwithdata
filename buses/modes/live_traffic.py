@@ -94,6 +94,20 @@ _HIGHLIGHT_RGB = hex_to_rgb(HIGHLIGHT, 245)
 _MUTED_RGB = hex_to_rgb(MUTED, 170)
 
 
+def _area_index(areas: list[str]) -> int:
+    return areas.index(DEFAULT_PLACE)
+
+
+def _sync_area_query_param() -> None:
+    """Keep query params in sync with the area widget without bind="query-params"
+    (which blocks st.switch_page)."""
+    val = st.session_state.get("area", "")
+    if val:
+        st.query_params["area"] = val
+    else:
+        st.query_params.pop("area", None)
+
+
 def render() -> None:
     page_intro(
         "Every bus, live",
@@ -107,12 +121,19 @@ def render() -> None:
     areas = [NEAR_ME, *PLACES]
     if st.session_state.get("area") in LEGACY_PLACE_NAMES:  # old links said "Tel Aviv"
         st.session_state["area"] = LEGACY_PLACE_NAMES[st.session_state["area"]]
+    # Initialise from query param (without bind="query-params", which blocks switch_page).
+    if "area" not in st.session_state and st.query_params.get("area"):
+        _area_val = st.query_params.get("area")
+        if _area_val in LEGACY_PLACE_NAMES:
+            _area_val = LEGACY_PLACE_NAMES[_area_val]
+        if _area_val in areas:
+            st.session_state["area"] = _area_val
     place_name = c_area.selectbox(
         "Area",
         areas,
-        index=areas.index(DEFAULT_PLACE),
+        index=_area_index(areas),
         key="area",
-        bind="query-params",
+        on_change=_sync_area_query_param,
     )
     if place_name == NEAR_ME:
         if here is None:

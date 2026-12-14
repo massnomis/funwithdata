@@ -107,7 +107,9 @@ def render() -> None:
 
     c_q, _, c_loc = st.columns([1.2, 1.6, 1.3], vertical_alignment="bottom")
     query = c_q.text_input(
-        "Line number", key="line", bind="query-params", placeholder="e.g. 480", max_chars=8
+        "Line number", key="line", value=st.query_params.get("line", ""),
+        placeholder="e.g. 480", max_chars=8,
+        on_change=_sync_line_query_param,
     ).strip()
     with c_loc:
         here = location_control("geo_lines", on_first_fix=_nearest_first)
@@ -173,8 +175,19 @@ def render() -> None:
     _render_line(variant, ordered, info, here, directions, shown)
 
 
+def _sync_line_query_param() -> None:
+    """Keep query params in sync with the line widget without bind="query-params"
+    (which blocks st.switch_page)."""
+    val = st.session_state.get("line", "").strip()
+    if val:
+        st.query_params["line"] = val
+    else:
+        st.query_params.pop("line", None)
+
+
 def _set_line(num: str) -> None:
     st.session_state["line"] = num
+    st.query_params["line"] = num
 
 
 def _results_list(lines: pd.DataFrame) -> None:

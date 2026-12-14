@@ -150,7 +150,19 @@ def _set_legs(n: int) -> None:
 
 def _drop_leg(n: int) -> None:
     st.session_state[f"leg{n}"] = ""
+    st.query_params.pop(f"leg{n}", None)
     st.session_state[LEGS_KEY] = n - 1
+
+
+def _sync_leg_query_param(i: int) -> None:
+    """Keep query params in sync with leg widget values so links stay shareable,
+    without using bind="query-params" (which blocks st.switch_page)."""
+    key = f"leg{i + 1}"
+    val = st.session_state.get(key, "").strip()
+    if val:
+        st.query_params[key] = val
+    else:
+        st.query_params.pop(key, None)
 
 
 def _reset_boarding() -> None:
@@ -181,10 +193,11 @@ def _pick_leg(
     query = st.text_input(
         f"Line number ({ordinal.lower()})",
         key=f"leg{i + 1}",
-        bind="query-params",
+        value=st.query_params.get(f"leg{i + 1}", ""),
         placeholder="e.g. 480" if i == 0 else "e.g. 405",
         max_chars=8,
         label_visibility="collapsed",
+        on_change=lambda i=i: _sync_leg_query_param(i),
     ).strip()
     if not query:
         return None
