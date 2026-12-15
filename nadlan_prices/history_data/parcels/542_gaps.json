@@ -1,0 +1,31 @@
+{
+  "settlement_code": "542",
+  "top_blocks_by_reason": {
+    "parcel_not_in_layer": [
+      {
+        "gush": "17531",
+        "clean_sales": 140
+      },
+      {
+        "gush": "17518",
+        "clean_sales": 99
+      },
+      {
+        "gush": "17530",
+        "clean_sales": 57
+      },
+      {
+        "gush": "17511",
+        "clean_sales": 6
+      },
+      {
+        "gush": "17528",
+        "clean_sales": 4
+      },
+      {
+        "gush": "17532",
+        "clean_sales": 1
+      }
+    ]
+  }
+}
