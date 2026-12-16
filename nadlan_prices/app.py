@@ -79,6 +79,26 @@ st.markdown(
     </style>""",
     unsafe_allow_html=True,
 )
+# The map's hover box always opens to the right of the pointer and is cut off at the window's edge;
+# move it to the left of the pointer when it would leave the map. CSS alone cannot tell where it is.
+st.html(
+    """<script>
+    if (!window.nadlanTipFlip) {
+      window.nadlanTipFlip = true;
+      document.addEventListener("mousemove", () => requestAnimationFrame(() => {
+        document.querySelectorAll(".deck-tooltip").forEach(tip => {
+          const map = tip.closest('[data-testid="stDeckGlJsonChart"]');
+          const at = /translate\\((-?[\\d.]+)px/.exec(tip.style.transform);
+          if (!map || !at || !tip.offsetWidth) return;
+          const x = Number(at[1]), box = map.getBoundingClientRect();
+          const over = box.left + x + tip.offsetWidth > box.right && x > tip.offsetWidth;
+          tip.style.translate = over ? `-${tip.offsetWidth}px 0` : "none";
+        });
+      }), true);
+    }
+    </script>""",
+    unsafe_allow_javascript=True,
+)
 
 
 # -- data ----------------------------------------------------------------------------------------

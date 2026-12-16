@@ -85,8 +85,12 @@ def points_frame(view: pd.DataFrame) -> pd.DataFrame:
     return view.dropna(subset=["lat", "lon"])
 
 
+# Keeps a long name from stretching the hover box past the edge of the map.
+TIP_STYLE = {"fontSize": "13px", "maxWidth": "260px", "lineHeight": "1.5"}
+
+
 def tooltip_text(row: dict) -> str:
-    """HTML for the map tooltip. Names come from CBS, so they are escaped."""
+    """Plain text for the map tooltip, one figure per line."""
 
     def fmt(value, suffix=""):
         if value is None or pd.isna(value):
@@ -96,9 +100,9 @@ def tooltip_text(row: dict) -> str:
     district = row.get("district")
     district = district if isinstance(district, str) else "district not in CBS"
     return (
-        f"<b>{html.escape(str(row['name']))}</b> ({html.escape(district)})<br/>"
-        f"Median per m²: {fmt(row.get('median_ppm_nis'), ' ₪')}<br/>"
-        f"Median price: {fmt(row.get('median_price_nis'), ' ₪')}<br/>"
+        f"{row['name']} ({district})\n"
+        f"Median per m²: {fmt(row.get('median_ppm_nis'), ' ₪')}\n"
+        f"Median price: {fmt(row.get('median_price_nis'), ' ₪')}\n"
         f"Clean home sales: {row.get('clean_sales', 0):,}"
     )
 
@@ -158,7 +162,7 @@ def map_tab(
         layers=[layer],
         initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
         map_style=None,
-        tooltip={"html": "{tooltip}", "style": {"fontSize": "13px"}},
+        tooltip={"text": "{tooltip}", "style": TIP_STYLE},
     )
     st.markdown(legend_html(cuts, unit), unsafe_allow_html=True)
     st.pydeck_chart(deck, height=640)

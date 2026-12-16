@@ -115,7 +115,7 @@ def test_build_writes_a_file_the_tab_can_show(tmp_path):
 
 def test_tooltip_handles_missing_price():
     text = hoods.tooltip({"hood": "<b>x</b>", "town": "עיר", "n": 2, "med": None, "chg": None})
-    assert "too few sales" in text and "&lt;b&gt;" in text
+    assert "too few sales" in text and "<b>x</b>" in text  # shown as text, not parsed
 
 
 # -- property lookup ------------------------------------------------------------------------

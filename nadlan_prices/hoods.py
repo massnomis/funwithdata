@@ -4,7 +4,6 @@ price per m² of apartment sales, from pipeline.hood_prices (over.org.il price-m
 from __future__ import annotations
 
 import gzip
-import html
 import json
 from pathlib import Path
 
@@ -38,16 +37,16 @@ def table(collection: dict) -> pd.DataFrame:
 def tooltip(props: dict) -> str:
     med = props.get("med")
     chg = props.get("chg")
-    lines = [f"<b>{html.escape(str(props.get('hood') or props.get('name')))}</b>"]
+    lines = [str(props.get("hood") or props.get("name"))]
     if props.get("town"):
-        lines[0] += f" · {html.escape(str(props['town']))}"
+        lines[0] += f" · {props['town']}"
     lines.append(
         f"Median per m²: {med:,.0f} ₪" if med is not None else "Median per m²: too few sales"
     )
     lines.append(f"Sales in the period: {props.get('n') or 0:,}")
     if chg is not None:
         lines.append(f"Change on the period before: {chg:+.0f}%")
-    return "<br/>".join(lines)
+    return "\n".join(lines)
 
 
 def render(path: Path | None = None) -> None:
@@ -105,7 +104,7 @@ def render(path: Path | None = None) -> None:
                 zoom=8 if not picked else 11.5,
             ),
             map_style=None,
-            tooltip={"html": "{tooltip}"},
+            tooltip={"text": "{tooltip}", "style": longrun.TIP_STYLE},
         ),
         height=620,
     )
