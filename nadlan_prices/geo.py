@@ -47,6 +47,11 @@ TOWN_ALIASES = {
     "נצרת עילית": "נוף הגליל",  # renamed in 2019
     "כוכב יאיר": "כוכב יאיר-צור יגאל",
     "מודיעין-מכבים-רע": "מודיעין-מכבים-רעות",  # the Tax Authority cuts names at 16-20 letters
+    "בן שמן (מושב)": "בן שמן",
+    "כסרא-סמיע": "כסרה - סמיע",
+    "כעביה-טבאש-חג'אג'": "כעביה טבאש חג'אג'רה",
+    "סאג'ור": "סג'ור",
+    "שבלי - אום אל-גנם": "שבלי - אום אל-ר'נם",
 }
 _ALIASES = {normalize(k): normalize(v) for k, v in TOWN_ALIASES.items()}
 _HIDDEN = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u05be]")
@@ -54,6 +59,7 @@ _HOOD_PREFIX = re.compile(r"^\s*(שכונת|שכונה|שכ['׳])\s*")
 _NUMBER = re.compile(r"^\s*(\d+)(\s+-\s+.*)?$")  # "5", "5 - הפרחים", not "17-18"
 TRUNCATED_AT = 19  # a Tax Authority name this long may have been cut short
 NEAR_M = 50  # a point this close to a polygon's edge counts as inside it
+LOOSE_M = 5000  # a town matched by loose spelling must have its point this close to the outline
 
 
 def _no_vowels(key: str) -> str:
@@ -305,10 +311,41 @@ def _round(obj):
     return obj
 
 
+def _near(town: pd.Series, geometry: dict) -> bool:
+    """False only when the town has a point and it is far from the outline (another place)."""
+    lat, lon = town.get("lat"), town.get("lon")
+    if pd.isna(lat) or pd.isna(lon):
+        return True
+    return _metres(Point(lon, lat), shape(geometry)) <= LOOSE_M
+
+
+def _town_matches(towns: pd.DataFrame, boundaries: dict) -> dict[int, object]:
+    """Feature index -> town index label. The same name first, then the looser ``town_key``,
+    which is only trusted when the town's point is near the outline."""
+    out: dict[int, object] = {}
+    matched: set = set()
+    for key in (normalize, town_key):
+        by_key: dict[str, object] = {}
+        for label, name in towns["settlement_name"].items():
+            if label not in matched:
+                by_key.setdefault(key(name), label)
+        for i, feat in enumerate(boundaries["features"]):
+            label = by_key.get(key(feat["properties"]["name"]))
+            if i not in out and label is not None and label not in matched:
+                if key is town_key and not _near(towns.loc[label], feat["geometry"]):
+                    continue
+                out[i] = label
+                matched.add(label)
+    return out
+
+
 def coverage(towns: pd.DataFrame, boundaries: dict) -> pd.Series:
     """True for each town that has a polygon."""
-    keys = {f["properties"]["key"] for f in boundaries["features"]}
-    return towns["settlement_name"].map(normalize).isin(keys)
+    return pd.Series(
+        towns.index.isin(list(_town_matches(towns, boundaries).values())),
+        index=towns.index,
+        dtype=bool,
+    )
 
 
 def choropleth(
@@ -325,16 +362,10 @@ def choropleth(
     ``towns`` keeps its index; ``values`` is aligned to it. ``detail`` gives extra tooltip lines
     per town id, e.g. the urban-renewal figure. ``tips`` gives the tooltip properties per town (by index label), see present.tooltip.
     """
-    by_key = {}
-    for i, row in towns.iterrows():
-        by_key.setdefault(normalize(row["settlement_name"]), []).append(i)
     fills = dict(zip(values.index, colors.scale(values, diverging), strict=True))
     out = []
-    for feat in boundaries["features"]:
-        ids = by_key.get(feat["properties"]["key"])
-        if not ids:
-            continue
-        i = ids[0]
+    for k, i in sorted(_town_matches(towns, boundaries).items()):
+        feat = boundaries["features"][k]
         v = values.get(i)
         text = "–" if pd.isna(v) else label_fmt(v)
         out.append(

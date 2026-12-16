@@ -577,7 +577,7 @@ if not df.empty:
 # -- Map -------------------------------------------------------------------------------------------
 
 with tab_map:
-    shown_df = df[df["price"].notna()] if metric == "price" else df
+    shown_df = df  # places with no figure are drawn grey, not left off the map
     values, kind = (
         metric_series(shown_df, metric, rent)
         if not shown_df.empty

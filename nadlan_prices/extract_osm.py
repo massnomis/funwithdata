@@ -1,4 +1,4 @@
-"""Extract admin_level=8 boundaries from an OSM PBF file (needs pyosmium: pip install osmium).
+"""Extract town and village outlines from an OSM PBF file: admin_level=8 boundaries and place areas (needs pyosmium: pip install osmium).
 
     python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson
 
@@ -14,6 +14,7 @@ from shapely.geometry import mapping
 
 SRC = sys.argv[1]
 OUT = sys.argv[2]
+PLACES = {"city", "town", "village", "hamlet", "isolated_dwelling"}
 fab = osmium.geom.WKBFactory()
 feats = []
 
@@ -21,7 +22,9 @@ feats = []
 class H(osmium.SimpleHandler):
     def area(self, a):
         t = a.tags
-        if t.get("boundary") != "administrative" or t.get("admin_level") != "8":
+        admin = t.get("boundary") == "administrative" and t.get("admin_level") == "8"
+        place = "" if admin else t.get("place", "")
+        if not admin and place not in PLACES:
             return
         try:
             g = wkb.loads(fab.create_multipolygon(a), hex=True)
@@ -35,6 +38,7 @@ class H(osmium.SimpleHandler):
                     "osm_id": a.id,
                     "name:he": t.get("name:he", ""),
                     "name": t.get("name", ""),
+                    **({"place": place} if place else {}),
                 },
                 "geometry": mapping(g),
             }

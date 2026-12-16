@@ -47,8 +47,9 @@ from https://mitar.co.il/data/cities.json. It is joined to towns by name, so onl
 
 ## Polygons
 
-Towns with a municipal boundary are drawn as polygons. `sources/municipalities.geojson` is built from
-OpenStreetMap admin_level 8 boundaries (ODbL, © OpenStreetMap contributors):
+Towns with an outline are drawn as polygons. `sources/municipalities.geojson` is built from
+OpenStreetMap admin_level 8 boundaries, plus `place=village` (and town, hamlet) areas for villages
+that have no municipal boundary of their own (ODbL, © OpenStreetMap contributors):
 
 ```bash
 python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson   # needs: pip install osmium
