@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import altair as alt
 import catalog as C
+import data as D
 import nav
 import numpy as np
 import pandas as pd
@@ -69,6 +70,7 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "products",
                     "agree",
                     "area_id",
+                    "store_id",
                     "unit",
                     "kind",
                     "last_changed",
@@ -120,6 +122,7 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "products",
                     "agree",
                     "area_id",
+                    "store_id",
                     "unit",
                     "kind",
                     "updated",
@@ -131,6 +134,97 @@ def _bargains(min_off: float) -> pd.DataFrame:
     df = pd.concat(parts, ignore_index=True)
     df = df[df["off"] >= min_off]
     return df.sort_values("off", ascending=False, ignore_index=True)
+
+
+def _bargain_map(store: pd.DataFrame, focus: str | None = None) -> None:
+    """Towns shaded by their deepest confirmed bargain, optionally one aisle."""
+    if store.empty or "store_id" not in store.columns:
+        st.caption("No store bargains to map for these filters.")
+        return
+    have = set(store["category"].dropna()) if "category" in store.columns else set()
+    cats = [k for k, _, _ in CATEGORIES if k != "other" and k in have]
+    chosen = focus if focus in cats else None
+    if cats:
+        options = ["all"] + cats
+        default = chosen or "all"
+        selected = st.pills(
+            "Shade this map by aisle",
+            options,
+            default=default,
+            key=f"dl_map_aisle_{default}",
+            format_func=lambda k: "All aisles" if k == "all" else category_name(k),
+        )
+        if selected and selected != "all":
+            chosen = selected
+        elif selected == "all":
+            chosen = None
+    view = store[store["category"] == chosen] if chosen else store
+    if view.empty:
+        st.caption(f"No confirmed bargains in {category_name(chosen)} at this discount.")
+        return
+    heading = "Where the bargains are"
+    if chosen:
+        heading = f"{heading} · {category_name(chosen)}"
+    ui.section(
+        heading,
+        "Each town or council shaded by its deepest confirmed discount. Use the pills to shade "
+        "by one aisle, or All aisles for the deepest deal in any aisle. Hover an area for the "
+        "best deal, its store, and how many bargains are there. Stores that can't be placed in "
+        "a town are left off.",
+    )
+    best = view.dropna(subset=["store_id"]).sort_values("off", ascending=False)
+    best = ui.with_coords(best).dropna(subset=["area_id"])
+    if best.empty:
+        st.caption("None of these bargains is in a mapped town.")
+        return
+    areas = (
+        best.drop_duplicates("area_id")
+        .merge(
+            best.groupby("area_id").agg(
+                deals=("store_id", "size"), stores=("store_id", "nunique")
+            ),
+            on="area_id",
+        )
+        .merge(D.area_meta(), on="area_id", how="left")
+    )
+    lo, top = float(areas["off"].min()), float(areas["off"].max())
+    # Green is the deepest discount (best deal); red is the shallowest one on the map.
+    areas["_fill"] = (top - areas["off"]).map(
+        lambda v: ui.seq_rgb(v, max(top - lo, 1.0), log=False)
+    )
+    recs = areas.to_dict("records")
+    areas["_deal"] = [
+        f"−{r['off']:.0f}% · {ui.plain_bilingual(r.get('name_en'), r.get('name'))}" for r in recs
+    ]
+    areas["_store"] = [
+        ui.plain_place(
+            r.get("banner"), r.get("store_name"), r.get("city"), r.get("city_en", "")
+        )
+        for r in recs
+    ]
+    areas["_price"] = [
+        f"{ui.ils(r['price'])}{'' if pd.isna(r.get('unit')) else (r.get('unit') or '')} "
+        f"(typical {ui.ils(r['typical'])})"
+        for r in recs
+    ]
+    tip = ui.tooltip_html(
+        [
+            ("Best deal", "{_deal}"),
+            ("Store", "{_store}"),
+            ("Price", "{_price}"),
+            ("Bargains here", "{deals}"),
+            ("Stores", "{stores}"),
+        ],
+        title="{area}",
+    )
+    ui.ramp_legend(
+        "Deepest confirmed discount in the area",
+        f"{top:.0f}% off",
+        f"{lo:.0f}% off",
+        ui.SEQ_GREEN_RED,
+        mid="unshaded = no confirmed bargain in a mapped town",
+    )
+    ui.map_deck(ui.choropleth(areas, tooltip=tip), height=520, key="dl_map", **ui.fit_view(areas))
 
 
 def _name_html(r) -> ui.Markup:
@@ -197,9 +291,11 @@ def render() -> None:
         format_func=category_name,
         label_visibility="collapsed",
     )
+    picked = picked or []
     min_off = c2.slider("At least this much off", 15, 70, 30, 5, format="%d%%", key="dl_min")
 
-    store = _bargains(float(min_off))
+    all_store = _bargains(float(min_off))
+    store = all_store
     promos = C.promo_deals()
     chains_cheap = C.banner_deals(min_off=max(10.0, float(min_off) / 2))
     if picked:
@@ -303,6 +399,7 @@ def render() -> None:
             ":material/sell: Promotions",
             ":material/trending_down: Cheapest chains",
             ":material/bar_chart: By aisle",
+            ":material/map: Map",
         ]
     )
     with tabs[0]:
@@ -524,6 +621,9 @@ def render() -> None:
                     alt.Tooltip("best:Q", title="Deepest (%)", format=".0f"),
                 ],
             )
+
+    with tabs[4]:
+        _bargain_map(store, focus=picked[0] if len(picked) == 1 else None)
 
     ui.render_html(
         ui.markup(

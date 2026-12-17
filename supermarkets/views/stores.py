@@ -109,7 +109,7 @@ def render() -> None:
     ui.page_intro(
         "Stores",
         "Every store that publishes its prices (feeds with no new file for a week are left out). "
-        "Filter by town or chain, hover a dot for the store's details, and search any store's shelf.",
+        "Filter by town or chain, hover an area for its stores, and search any store's shelf.",
     )
     try:
         stores = D.stores_df()
@@ -188,12 +188,12 @@ def render() -> None:
             title="{area}",
         )
         ui.map_deck(
-            ui.choropleth(towns_df, tooltip=tip) + ui.store_dots(df),
+            ui.choropleth(towns_df, tooltip=tip),
             height=520,
             key=f"sf_map_{town}_{'-'.join(picked)}",
             **view,
         )
-        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
+        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_GREEN_RED)
     with right:
         by_banner = (
             df.groupby("banner")["store_id"]

@@ -30,6 +30,15 @@ def test_schedule_exception_is_not_published():
     assert cleaned["message"].startswith("The Airports Authority")
 
 
+def test_feed_state_waits_rather_than_reporting_quiet_hours_on_a_fresh_start():
+    board = server.Board.__new__(server.Board)
+    board._snap = None
+    board._error = None
+    board._rate_limited = False
+    base = {"fetched_at": None, "summary": {"israeli": 0}}
+    assert board._feed_state(base)["state"] == "waiting"
+
+
 def test_security_headers_allow_the_hub_to_embed():
     headers = dict(server.security_headers())
     assert (
@@ -38,3 +47,28 @@ def test_security_headers_allow_the_hub_to_embed():
     )
     assert "X-Frame-Options" not in headers
     assert headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_fleets_groups_registry_by_owner(monkeypatch, tmp_path):
+    import json
+
+    reg = tmp_path / "registry.json"
+    reg.write_text(
+        json.dumps(
+            {
+                "aircraft": [
+                    {"hex": "a1", "reg": "4X-AAA", "type": "L2J", "owner": "El Al"},
+                    {"hex": "a2", "reg": "4X-AAB", "type": "L2J", "owner": "El Al Israel Airlines"},
+                    {"hex": "b1", "reg": "4X-BBB", "type": "L1P", "owner": "Private"},
+                ]
+            }
+        )
+    )
+    monkeypatch.setattr(server, "REGISTRY", reg)
+    monkeypatch.setattr(server.israel, "SHARED_OWNERS", tmp_path / "no_owners.json")
+    board = server.Board()
+    data = board.fleets()
+    assert data["registry"] == {"loaded": True, "entries": 3}
+    assert [f["count"] for f in data["fleets"]] == [2, 1]
+    assert data["fleets"][0]["kind"] == "airline"
+    assert {a["reg"] for a in data["fleets"][0]["aircraft"]} == {"4X-AAA", "4X-AAB"}

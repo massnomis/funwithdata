@@ -1,12 +1,12 @@
 """Older resale deals from the over.org.il SQL console, into the same deals table.
 
-    python over_history.py                        # every over_deals_YYYY.csv from 2022 to 2023
-    python over_history.py --from-year 2015       # go further back (the exports must be on disk)
+    python over_history.py                        # every over_deals_YYYY.csv from 1998 to 2023
+    python over_history.py --from-year 2015       # start later (the exports must be on disk)
     python over_history.py --dir some/folder      # another folder of exports
 
-The app keeps about five years (2022 on, see KEEP_FROM_YEAR). Older exports stay on disk but are
-not loaded. The API downloader (over_deals.py) fetches from 2024 on, so files for 2024 and later
-are skipped here. These files are the full-table exports from the console (query: all rows whose
+The app loads the full deal history, from 1998 on (see KEEP_FROM_YEAR). Years before that stay
+on disk but are not loaded. The API downloader (over_deals.py) fetches from 2024 on, so files
+for 2024 and later are skipped here. These files are the full-table exports from the console (query: all rows whose
 deal year is YYYY). Each file is loaded in one transaction, and a year's rows are replaced when its
 file is loaded again, so re-running is safe.
 
@@ -36,7 +36,7 @@ from over_deals import SCHEMA
 HERE = Path(__file__).resolve().parent
 DEFAULT_DIR = HERE / "data" / "over_deals_csv"
 API_FIRST_YEAR = 2024  # over_deals.py fetches from this year on
-KEEP_FROM_YEAR = 2022  # the app keeps about five years of resale deals; older years are not loaded
+KEEP_FROM_YEAR = 1998  # the full Tax Authority deal history; older years are not loaded
 FILE_RE = re.compile(r"over_deals_(\d{4})\.csv$")
 
 INSERT = "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"

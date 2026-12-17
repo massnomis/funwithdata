@@ -455,27 +455,27 @@ def _mix(c1: str, c2: str, t: float) -> list[int]:
 
 
 def diverging_rgb(value: float, limit: float) -> list[int]:
-    """Green (cheaper) <- gray -> red (pricier), clamped at +-limit."""
+    """Green (cheaper) <- amber -> red (pricier), clamped at +-limit."""
     if value is None or not math.isfinite(value):
         return list(NO_DATA_RGB)
     t = max(-1.0, min(1.0, value / limit))
     return _mix(DIV_MID, DIV_LOW, -t) if t < 0 else _mix(DIV_MID, DIV_HIGH, t)
 
 
-# On the dark basemap "more" reads as brighter: one green hue running from a
-# muted dark green (few) to pale green (many), so large rural councils with a
-# store or two stay quiet.
-SEQ_DARK_TO_LIGHT: tuple[str, ...] = ("#16301f", "#1d5f35", "#2b8f4f", "#4ccb7a", "#d4f5df")
+# One green -> amber -> red ramp for every shaded map, low to high: the same scale the
+# diverging maps use (config.DIV_LOW / DIV_MID / DIV_HIGH), here with extra stops.
+SEQ_GREEN_RED: tuple[str, ...] = (DIV_LOW, "#a9d66b", DIV_MID, "#ef8a4c", DIV_HIGH)
+SEQ_DARK_TO_LIGHT = SEQ_GREEN_RED  # old name, kept for the views that import it
 
 
 def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
-    """One-hue sequential fill for a magnitude (log scale by default, since
+    """Green-to-red sequential fill for a magnitude (log scale by default, since
     store counts run from 1 to a few hundred)."""
     if value is None or not math.isfinite(value) or vmax <= 0:
         return list(NO_DATA_RGB)
     t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
     t = max(0.0, min(1.0, t))
-    ramp = SEQ_DARK_TO_LIGHT
+    ramp = SEQ_GREEN_RED
     pos = t * (len(ramp) - 1)
     i = min(int(pos), len(ramp) - 2)
     return _mix(ramp[i], ramp[i + 1], pos - i)
@@ -612,9 +612,11 @@ def store_tip(
     unit: str = "",
     median: float | None = None,
     date: object = None,
+    extra: list[tuple[str, str]] | None = None,
 ) -> dict[str, str]:
     """Everything worth knowing about one store, as tooltip slots. `r` is a row of
-    D.stores_df() (or a price table joined to it); price/median/date are for price maps."""
+    D.stores_df() (or a price table joined to it); price/median/date are for price maps;
+    `extra` rows (label, text) go first, for what a map is about (a discount, a basket total)."""
     import data as D  # local: ui stays importable without the data layer
 
     def val(k: str) -> str:
@@ -623,7 +625,7 @@ def store_tip(
 
     banner, brand = val("banner"), val("brand")
     he_name, city, city_en = val("store_name"), val("city"), val("city_en")
-    rows: list[tuple[str, str]] = []
+    rows: list[tuple[str, str]] = list(extra or [])
     if price is not None and math.isfinite(price):
         rows.append(("Price", f"{ils(price)}{unit}"))
         if median is not None and math.isfinite(median) and median > 0:
@@ -749,6 +751,98 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
     zoom_w = math.log2(width / lon_span * 360 / 256)
     zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.0))
     return dict(lat=(lat0 + lat1) / 2, lon=(lon0 + lon1) / 2, zoom=zoom)
+
+
+def with_coords(df: pd.DataFrame) -> pd.DataFrame:
+    """`df` (needs store_id) with the store directory's dot_lat/dot_lon/area_id (and
+    tooltip fields) added where it lacks them. Stores the directory doesn't know get NaN and are skipped by the
+    map layers, so a missing coordinate never raises."""
+    import data as D  # local: ui stays importable without the data layer
+
+    wanted = ("dot_lat", "dot_lon", "area_id", "city_en", "store_en", "address", "feed_at")
+    need = [c for c in wanted if c not in df.columns]
+    if not need or "store_id" not in df.columns:
+        return df
+    sd = D.stores_df()
+    if "store_id" not in sd.columns:
+        return df
+    have = [c for c in need if c in sd.columns]
+    return df.merge(sd[["store_id", *have]].drop_duplicates("store_id"), on="store_id", how="left")
+
+
+def dots_map(
+    stores: pd.DataFrame, *, fill: list, tips: list[dict], key: str, height: int = 520
+) -> int:
+    """A map of one coloured, pickable dot per store, zoomed to fit them. `stores` needs
+    dot_lat/dot_lon (see with_coords); `fill` and `tips` hold one entry per row. Rows
+    without coordinates are skipped. Returns how many dots were drawn (0: nothing drawn)."""
+    layers = store_dots(stores, fill=fill, tips=tips, outline=(235, 235, 235, 170))
+    if not layers:
+        return 0
+    pts = stores.dropna(subset=["dot_lat", "dot_lon"]).rename(
+        columns={"dot_lat": "lat", "dot_lon": "lon"}
+    )
+    map_deck(layers, height=height, key=key, **fit_view(pts, height=height))
+    return len(pts)
+
+
+def gap_map(
+    stores: pd.DataFrame,
+    *,
+    key: str,
+    title: str,
+    typical: float | None = None,
+    unit: str = "",
+    height: int = 560,
+) -> bool:
+    """Towns shaded by the typical gap to the national typical price.
+    `stores`: one row per store with store_id, vs (percent against the national typical;
+    negative is cheaper), the store directory's columns, and optionally price/updated
+    (with `typical` and `unit`) for a per-store price. Returns False when there is nothing
+    to draw (the caller can say so)."""
+    import data as D  # local: ui stays importable without the data layer
+
+    s = with_coords(stores).dropna(subset=["vs"]).drop_duplicates("store_id")
+    if s.empty:
+        return False
+    priced = "price" in s.columns and typical is not None and math.isfinite(typical)
+    agg = {"vs": ("vs", "median"), "best": ("vs", "min"), "stores": ("store_id", "nunique")}
+    if priced:
+        agg |= {"median": ("price", "median"), "min": ("price", "min")}
+    areas = (
+        s.dropna(subset=["area_id"])
+        .groupby("area_id")
+        .agg(**agg)
+        .reset_index()
+        .merge(D.area_meta(), on="area_id", how="left")
+    )
+    limit = 10.0
+    if not areas.empty:
+        limit = min(30.0, max(5.0, float(areas["vs"].abs().quantile(0.9))))
+    layers: list = []
+    if not areas.empty:
+        areas["_fill"] = areas["vs"].map(lambda v: diverging_rgb(v, limit))
+        areas["_vs"] = areas["vs"].map(lambda v: pct(v, 1))
+        if priced:
+            areas["_med"] = areas["median"].map(lambda v: f"{ils(v)}{unit}")
+            areas["_min"] = areas["min"].map(lambda v: f"{ils(v)}{unit}")
+            rows = [("Typical", "{_med}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}")]
+        else:
+            areas["_best"] = areas["best"].map(lambda v: pct(v, 1))
+            rows = [("Typical store", "{_vs}"), ("Cheapest store", "{_best}")]
+        tip = tooltip_html(rows + [("Stores", "{stores}")], title="{area}")
+        layers += choropleth(areas, tooltip=tip)
+    else:
+        return False
+    ramp_legend(
+        title,
+        f"cheaper ({pct(-limit)})",
+        f"pricier ({pct(limit)})",
+        (DIV_LOW, DIV_MID, DIV_HIGH),
+        mid="unshaded = no store in a mapped town",
+    )
+    map_deck(layers, height=height, key=key, **fit_view(areas))
+    return True
 
 
 # ===========================================================================

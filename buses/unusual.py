@@ -41,6 +41,11 @@ WAIT_LIMIT_MIN = 10  # standing in one place for longer than this
 STOP_RADIUS_M = 75  # pings this close together count as one place
 END_MARGIN_M = 300  # this close to the end of the route is the last stop, not mid-route
 
+AHEAD_WARNING_MIN = 5  # running this many minutes ahead of the timetable
+AHEAD_CRITICAL_MIN = 15
+BUNCH_MAX_GAP_MIN = 2  # two buses of one line seen this close in time...
+BUNCH_MAX_M = 800  # ...and space count as bunched
+
 
 class AnomalyType(NamedTuple):
     """An anomaly detected in live bus operations."""
@@ -62,15 +67,225 @@ def detect_all(
     window_start: pd.Timestamp,
     shapes=None,
     now: pd.Timestamp | None = None,
+    table=None,
+    index=None,
 ) -> list[AnomalyType]:
     """Every check on the pings of one scan."""
     if live.empty:
         return []
-    return (
+    found = (
         detect_late_starts(live, window_start)
         + detect_long_stops(live, shapes)
         + detect_off_route(live, shapes, now)
+        + detect_bunching(live)
     )
+    if table is not None and index is not None:
+        found += detect_ahead(live, table, index)
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Ahead of schedule
+# ---------------------------------------------------------------------------
+
+
+def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
+    """Buses running well ahead of their timetable, from the day's timetable store.
+
+    Each live ride is matched to its trip by its line and scheduled start minute; the
+    bus's current position is compared with when that trip should be there."""
+    anomalies: list[AnomalyType] = []
+    need = {
+        "siri_ride__id",
+        "siri_ride__scheduled_start_time",
+        "lat",
+        "lon",
+        "recorded_at_time",
+        "siri_route__line_ref",
+    }
+    if live.empty or not need.issubset(live.columns):
+        return anomalies
+    route_ids = table.routes["route_id"].astype(str).to_numpy()
+    rmap = {rid: i for i, rid in enumerate(route_ids)}
+    bounds = np.asarray(index.bounds)
+    minute = np.asarray(table.minute)
+    inst_route = np.asarray(table.inst_route)
+    stop_arr = np.asarray(table.stop)
+    starts = minute[bounds[:-1]]
+    lookup: dict[tuple[int, int], list[int]] = {}
+    for t in range(len(inst_route)):
+        lookup.setdefault((int(inst_route[t]), int(starts[t])), []).append(t)
+    stop_lat = table.stops["lat"].to_numpy()
+    stop_lon = table.stops["lon"].to_numpy()
+    latest = (
+        live.dropna(subset=["siri_ride__id", "recorded_at_time", "lat", "lon"])
+        .sort_values("recorded_at_time")
+        .groupby("siri_ride__id", sort=False)
+        .tail(1)
+    )
+    for _, r in latest.iterrows():
+        try:
+            rid = str(int(r["siri_route__line_ref"]))
+        except (TypeError, ValueError):
+            continue
+        route = rmap.get(rid)
+        if route is None:
+            continue
+        sched = pd.to_datetime(r["siri_ride__scheduled_start_time"], utc=True, errors="coerce")
+        if pd.isna(sched):
+            continue
+        sched = sched.tz_convert(ISRAEL_TIMEZONE)
+        trips = lookup.get((int(route), sched.hour * 60 + sched.minute))
+        if not trips:
+            continue
+        seen = pd.Timestamp(r["recorded_at_time"]).tz_convert(ISRAEL_TIMEZONE)
+        bus_min = seen.hour * 60 + seen.minute + seen.second / 60
+        delay, best_dist = None, math.inf
+        for trip in trips:
+            lo, hi = int(bounds[trip]), int(bounds[trip + 1])
+            if hi - lo < 2:
+                continue
+            ids = stop_arr[lo:hi]
+            d, dist = _delay_and_dist(
+                stop_lat[ids],
+                stop_lon[ids],
+                minute[lo:hi].astype(float),
+                float(r["lat"]),
+                float(r["lon"]),
+                bus_min,
+            )
+            if d is not None and dist < best_dist:
+                delay, best_dist = d, dist
+        if delay is None or not (-30 <= delay <= -AHEAD_WARNING_MIN):
+            continue
+        early = -delay
+        anomalies.append(
+            AnomalyType(
+                type_name="ahead",
+                severity="critical" if early >= AHEAD_CRITICAL_MIN else "warning",
+                description=f"Running about {early:.0f} min ahead of its timetable",
+                location=None,
+                bus_id=_text(r.get("vehicle", r.get("siri_ride__vehicle_ref"))),
+                line_ref=_whole(r.get("siri_route__line_ref")),
+                lat=float(r["lat"]),
+                lon=float(r["lon"]),
+                timestamp=_local(pd.Timestamp(r["recorded_at_time"])),
+                details={"early_min": early},
+            )
+        )
+    return anomalies
+
+
+def _delay_along_stops(
+    stop_lat: np.ndarray,
+    stop_lon: np.ndarray,
+    stop_min: np.ndarray,
+    bus_lat: float,
+    bus_lon: float,
+    bus_min: float,
+    max_off_km: float = 0.6,
+) -> float | None:
+    """Minutes behind the timetable at the bus's position (negative is early)."""
+    delay, dist = _delay_and_dist(
+        stop_lat, stop_lon, stop_min, bus_lat, bus_lon, bus_min, max_off_km
+    )
+    return delay if dist is not None else None
+
+
+def _delay_and_dist(
+    stop_lat: np.ndarray,
+    stop_lon: np.ndarray,
+    stop_min: np.ndarray,
+    bus_lat: float,
+    bus_lon: float,
+    bus_min: float,
+    max_off_km: float = 0.6,
+) -> tuple[float | None, float]:
+    """(minutes behind the timetable or None, distance to the nearest stretch in km)."""
+    if len(stop_min) < 2:
+        return None, math.inf
+    kx = 111.32 * float(np.cos(np.radians(bus_lat)))
+    x = (np.asarray(stop_lon, dtype=float) - bus_lon) * kx
+    y = (np.asarray(stop_lat, dtype=float) - bus_lat) * 110.57
+    dx, dy = np.diff(x), np.diff(y)
+    seg2 = dx * dx + dy * dy
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = np.where(seg2 > 0, -(x[:-1] * dx + y[:-1] * dy) / seg2, 0.0)
+    t = np.clip(t, 0.0, 1.0)
+    dist = np.hypot(x[:-1] + t * dx, y[:-1] + t * dy)
+    k = int(np.argmin(dist))
+    if dist[k] > max_off_km:
+        return None, float(dist[k])
+    scheduled = stop_min[k] + t[k] * (stop_min[k + 1] - stop_min[k])
+    return float(bus_min - scheduled), float(dist[k])
+
+
+# ---------------------------------------------------------------------------
+# Bunched buses
+# ---------------------------------------------------------------------------
+
+
+def detect_bunching(live: pd.DataFrame) -> list[AnomalyType]:
+    """Two buses of the same line close together in space and time.
+
+    Uses each bus's latest ping: a pair within BUNCH_MAX_M of each other and seen
+    within BUNCH_MAX_GAP_MIN minutes is reported once, at the pair's midpoint."""
+    anomalies: list[AnomalyType] = []
+    vehicle_col = "vehicle" if "vehicle" in live.columns else "siri_ride__vehicle_ref"
+    needed = {vehicle_col, "lat", "lon", "recorded_at_time", "siri_route__line_ref"}
+    if live.empty or not needed.issubset(live.columns):
+        return anomalies
+    latest = (
+        live.dropna(subset=[vehicle_col, "lat", "lon", "recorded_at_time"])
+        .sort_values("recorded_at_time")
+        .drop_duplicates(vehicle_col, keep="last")
+    )
+    for line_ref, g in latest.groupby("siri_route__line_ref", sort=False):
+        if len(g) < 2:
+            continue
+        rows = g.to_dict("records")
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                a, b = rows[i], rows[j]
+                gap = (
+                    abs(
+                        (
+                            pd.Timestamp(a["recorded_at_time"])
+                            - pd.Timestamp(b["recorded_at_time"])
+                        ).total_seconds()
+                    )
+                    / 60
+                )
+                if gap > BUNCH_MAX_GAP_MIN:
+                    continue
+                dist = _metres(float(a["lat"]), float(a["lon"]), float(b["lat"]), float(b["lon"]))
+                if dist > BUNCH_MAX_M:
+                    continue
+                newer = (
+                    a
+                    if pd.Timestamp(a["recorded_at_time"]) >= pd.Timestamp(b["recorded_at_time"])
+                    else b
+                )
+                anomalies.append(
+                    AnomalyType(
+                        type_name="bunched",
+                        severity="info",
+                        description=(
+                            f"{dist:.0f} m apart, {gap:.0f} min between reports"
+                            if gap >= 1
+                            else f"{dist:.0f} m apart"
+                        ),
+                        location=None,
+                        bus_id=f"{_text(a.get(vehicle_col))} + {_text(b.get(vehicle_col))}",
+                        line_ref=_whole(line_ref),
+                        lat=(float(a["lat"]) + float(b["lat"])) / 2,
+                        lon=(float(a["lon"]) + float(b["lon"])) / 2,
+                        timestamp=_local(pd.Timestamp(newer["recorded_at_time"])),
+                        details={"gap_m": dist, "gap_min": gap},
+                    )
+                )
+                break
+    return anomalies
 
 
 # ---------------------------------------------------------------------------

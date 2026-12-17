@@ -305,8 +305,8 @@ def render() -> None:
     ui.section(
         "Where the stores are",
         "Each town, local council and regional council shaded by its stores. Hover an area for "
-        "the chains there, or a dot for one store. The dots sit around their town's centre: the "
-        "feeds give a town, not a street position. Right: the places with the most competing groups.",
+        "the chains and places there. The feeds give a town, not a street position. Right: the "
+        "places with the most competing groups.",
     )
     areas = D.area_summary(real_stores)
     shade = st.segmented_control(
@@ -323,7 +323,7 @@ def render() -> None:
         "Stores in the area" if col == "stores" else "Retail groups with a store there",
         "1",
         f"{vmax:,.0f}",
-        ui.SEQ_DARK_TO_LIGHT,
+        ui.SEQ_GREEN_RED,
         mid="unshaded = no store publishes prices",
     )
     left, right = st.columns([3, 2], gap="large")
@@ -338,7 +338,7 @@ def render() -> None:
             title="{area}",
         )
         ui.map_deck(
-            ui.choropleth(areas, tooltip=tip) + ui.store_dots(real_stores),
+            ui.choropleth(areas, tooltip=tip),
             height=640,
             key=f"ov_map_{col}",
         )

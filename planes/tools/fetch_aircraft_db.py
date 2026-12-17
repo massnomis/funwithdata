@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 URL = "https://downloads.adsbexchange.com/downloads/basic-ac-db.json.gz"
-OUT = Path(__file__).resolve().parents[1] / "data" / "israeli_registry.json"
+# Shared data file, read by both the planes and flights apps (see sky/israel.py).
+OUT = Path.home() / "funwithdata-data" / "israeli_registry.json"
 
 
 def main() -> None:

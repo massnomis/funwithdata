@@ -1,73 +1,74 @@
 {
   "generated_at": "2026-12-17",
   "deals_through": "2026-09-17",
-  "n_deals": 326320,
-  "r2": 0.695,
+  "n_deals": 1549111,
+  "r2": 0.801,
   "coefficients": {
-    "area_elasticity": 0.725,
-    "extra_room_pct": 2.7,
-    "extra_10sqm_pct_at_median_area": 7.2,
+    "area_elasticity": 0.74,
+    "extra_room_pct": 4.3,
+    "extra_10sqm_pct_at_median_area": 7.5,
     "per_decade_older_pct": -4.1,
-    "new_or_planned_pct": -5.2
+    "new_or_planned_pct": -3.9
   },
   "top_town_premiums": [
     {
       "town": "תל אביב -יפו",
-      "premium_pct": 151.4,
-      "deals": 14412
+      "premium_pct": 117.8,
+      "deals": 87920
     },
     {
       "town": "גבעתיים",
-      "premium_pct": 100.3,
-      "deals": 1959
-    },
-    {
-      "town": "הרצלייה",
-      "premium_pct": 91.6,
-      "deals": 3442
+      "premium_pct": 91.3,
+      "deals": 11483
     },
     {
       "town": "רמת השרון",
-      "premium_pct": 81.4,
-      "deals": 1707
+      "premium_pct": 83.3,
+      "deals": 8202
+    },
+    {
+      "town": "הרצלייה",
+      "premium_pct": 76.9,
+      "deals": 19928
+    },
+    {
+      "town": "מכבים-רעות",
+      "premium_pct": 73.6,
+      "deals": 446
     },
     {
       "town": "רמת גן",
-      "premium_pct": 69.0,
-      "deals": 6447
+      "premium_pct": 64.4,
+      "deals": 35068
     },
     {
       "town": "ירושלים",
-      "premium_pct": 65.9,
-      "deals": 19945
+      "premium_pct": 55.6,
+      "deals": 98687
     },
     {
       "town": "רעננה",
-      "premium_pct": 55.5,
-      "deals": 3654
+      "premium_pct": 55.0,
+      "deals": 16005
     },
     {
-      "town": "שוהם",
-      "premium_pct": 54.5,
-      "deals": 380
+      "town": "גליל ים",
+      "premium_pct": 54.9,
+      "deals": 643
     },
     {
       "town": "קריית אונו",
-      "premium_pct": 49.5,
-      "deals": 2212
-    },
-    {
-      "town": "הוד השרון",
-      "premium_pct": 48.4,
-      "deals": 1587
+      "premium_pct": 43.8,
+      "deals": 9925
     }
   ],
   "plain_language": [
-    "One extra room: +2.7% on the price, same size, age, town and quarter.",
-    "10 m² more (from 100 m²): +7.2% on the price.",
+    "One extra room: +4.3% on the price, same size, age, town and quarter.",
+    "10 m² more (from 97 m²): +7.5% on the price.",
     "Each decade older: -4.1% on the price (up to 60 years).",
-    "Sold off plan or still under construction, compared with a just-finished building: -5.2%.",
-    "Highest town premiums over the average town: תל אביב -יפו +151%, גבעתיים +100%, הרצלייה +92%, רמת השרון +81%, רמת גן +69%."
+    "Sold off plan or still under construction, compared with a just-finished building: -3.9%.",
+    "Highest town premiums over the average town: תל אביב -יפו +118%, גבעתיים +91%, רמת השרון +83%, הרצלייה +77%, מכבים-רעות +74%."
   ],
-  "note": "Least-squares fit of log price on 326,320 sales with a known room count and build year, up to 2026-09-17; R² 0.69. Declared prices; associations, not causes. Rebuild with `python build_hedonic.py`."
+  "note": "Least-squares fit of log price on 1,549,111 sales with a known room count and build year, 1998 to 2026-09-17; R² 0.80. Declared prices; associations, not causes. Rebuild with `python build_hedonic.py`. Same model on 2022 on only: R² 0.69.",
+  "r2_from_2022": 0.695
 }

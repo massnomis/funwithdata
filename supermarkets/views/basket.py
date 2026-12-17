@@ -22,7 +22,7 @@ import produce as P
 import streamlit as st
 import ui
 from categories import CATEGORIES, PRODUCE_BY_KEY, categorize, category_name
-from config import STAPLE_EMOJI, STAPLE_LABELS
+from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
 # ---------------------------------------------------------------------------
@@ -765,6 +765,68 @@ def _results(res: D.BasketResult) -> None:
             "missing": "Missing",
         },
     )
+    _store_map(pool, res)
+
+
+def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
+    """The cheapest compared town on a map, coloured by basket total against typical."""
+    n = res.n_items
+    with st.expander("Map of the cheapest towns", icon=":material/map:", expanded=True):
+        if not res.typical_total:
+            st.caption("No typical basket to compare against yet.")
+            return
+        m = ui.with_coords(pool.head(300).copy())
+        m["vs"] = (m["est_total"] / res.typical_total - 1) * 100
+        m = m.dropna(subset=["area_id"])
+        if m.empty:
+            st.caption("None of these stores is in a mapped town.")
+            return
+        limit = min(30.0, max(5.0, float(m["vs"].abs().quantile(0.9))))
+        areas = (
+            m.sort_values("est_total")
+            .drop_duplicates("area_id")
+            .merge(
+                m.groupby("area_id").agg(
+                    stores=("store_id", "nunique"), median_vs=("vs", "median")
+                ),
+                on="area_id",
+            )
+            .merge(D.area_meta(), on="area_id", how="left")
+        )
+        areas["_fill"] = areas["vs"].map(lambda v: ui.diverging_rgb(v, limit))
+        recs = areas.to_dict("records")
+        areas["_basket"] = [ui.ils(r["est_total"]) for r in recs]
+        areas["_vs"] = [ui.pct(r["vs"], 1) for r in recs]
+        areas["_med"] = [ui.pct(r["median_vs"], 1) for r in recs]
+        areas["_store"] = [
+            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", ""))
+            for r in recs
+        ]
+        areas["_carried"] = [f"{int(r['carried'])} of {n}" for r in recs]
+        tip = ui.tooltip_html(
+            [
+                ("Cheapest basket", "{_basket}"),
+                ("vs. typical", "{_vs}"),
+                ("Store", "{_store}"),
+                ("Items listed", "{_carried}"),
+                ("Town median", "{_med}"),
+                ("Stores compared", "{stores}"),
+            ],
+            title="{area}",
+        )
+        ui.ramp_legend(
+            "Cheapest basket in the area against typical",
+            f"cheaper ({ui.pct(-limit)})",
+            f"pricier ({ui.pct(limit)})",
+            (DIV_LOW, DIV_MID, DIV_HIGH),
+            mid="the 300 cheapest stores compared · unshaded = no compared store in a mapped town",
+        )
+        ui.map_deck(
+            ui.choropleth(areas, tooltip=tip),
+            height=480,
+            key="bk_map",
+            **ui.fit_view(areas),
+        )
 
 
 def render() -> None:

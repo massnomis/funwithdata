@@ -322,8 +322,8 @@ def _by_town(pp: D.ProductPrices) -> None:
     ui.section(
         "Price by town",
         f"Each town or council shaded by its typical price against the national "
-        f"typical ({ui.ils(pp.typical)}). Hover an area for its cheapest store, or a dot for one "
-        "store's price, how it compares with the median, and when it was set.",
+        f"typical ({ui.ils(pp.typical)}). Hover an area for its typical price, cheapest store, "
+        "and how many stores it covers.",
     )
     ui.ramp_legend(
         "Typical price in the area",
@@ -345,15 +345,8 @@ def _by_town(pp: D.ProductPrices) -> None:
             ],
             title="{area}",
         )
-        st_ = pp.stores
-        dot_fill = [ui.diverging_rgb((p / pp.typical - 1) * 100, limit) for p in st_["price"]]
-        dot_tips = [
-            ui.store_tip(r, price=r["price"], median=pp.typical, date=r["last_changed"])
-            for r in st_.to_dict("records")
-        ]
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip)
-            + ui.store_dots(st_, fill=dot_fill, tips=dot_tips, outline=(235, 235, 235, 170)),
+            ui.choropleth(towns, tooltip=tip),
             height=600,
             key=f"pc_map_{pp.barcode}",
         )

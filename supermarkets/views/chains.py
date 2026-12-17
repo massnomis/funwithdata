@@ -139,12 +139,12 @@ def render() -> None:
     towns = D.area_summary(bstores)
     vmax = float(towns["stores"].max()) if not towns.empty else 1.0
     towns["_fill"] = towns["stores"].map(lambda v: ui.seq_rgb(v, vmax))
-    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
+    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_GREEN_RED)
     left, right = st.columns([3, 2], gap="large")
     with left:
         tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip) + ui.store_dots(bstores),
+            ui.choropleth(towns, tooltip=tip),
             height=520,
             key=f"ch_map_{brand}",
             **ui.fit_view(towns),

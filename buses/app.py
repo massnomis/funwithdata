@@ -5,6 +5,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Live map           – every bus right now (default page)
     * Lines              – look up a line: route, stops, timetable, live buses
     * Transfer           – two or three lines on one map, live, with where to change
+    * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – buses running late, waiting long or off their route
 
@@ -20,10 +21,12 @@ import site_polish
 import streamlit as st
 from modes import (
     api_explorer,
+    busiest_stations,
     data_manager,
     live_traffic,
     network_graph,
     route_explorer,
+    route_planner,
     suspicious_activity,
     transfer_planner,
 )
@@ -78,10 +81,22 @@ pages = [
         url_path="transfer",
     ),
     st.Page(
+        route_planner.render,
+        title="Route planner",
+        icon=":material/alt_route:",
+        url_path="planner",
+    ),
+    st.Page(
         network_graph.render,
         title="Busiest corridors",
         icon=":material/hub:",
         url_path="corridors",
+    ),
+    st.Page(
+        busiest_stations.render,
+        title="Busiest stations",
+        icon=":material/directions_bus:",
+        url_path="stations",
     ),
     st.Page(
         suspicious_activity.render,
@@ -120,6 +135,6 @@ st.logo(
 
 nav = st.navigation(pages, position="top")
 brand_bar()
-mobile_menu(pages[:5], nav)
+mobile_menu(pages[:6], nav)
 nav.run()
 footer()

@@ -22,11 +22,14 @@ import feeds
 import store
 import timetable
 import world_feed
+from sky import israel
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 DATA = ROOT / "data"
-REGISTRY = DATA / "israeli_registry.json"
+# The fleet registry is shared data (one file for the planes and flights apps):
+# ~/funwithdata-data/israeli_registry.json, overridable with $ISRAELI_REGISTRY.
+REGISTRY = israel.registry_path()
 LOG_DB = DATA / "landings.sqlite"
 # 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets PLANES_HOST=0.0.0.0.
 HOST, PORT = os.environ.get("PLANES_HOST", "127.0.0.1"), int(os.environ.get("PLANES_PORT", "8750"))
@@ -80,11 +83,59 @@ class Board:
         self._rate_limited = False
         self.routes = feeds.RouteCache()
         self.registry = feeds.load_registry(REGISTRY)
+        self._reg_mtime = self._registry_mtime()
         self.landings = store.LandingLog(LOG_DB)
         if not self.registry:
             log.warning(
                 "no registry at %s; run tools/fetch_aircraft_db.py for owner details", REGISTRY
             )
+
+    @staticmethod
+    def _registry_mtime() -> float:
+        try:
+            return REGISTRY.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def _reload_registry(self) -> None:
+        """Pick up a rebuilt registry or a fresh owners file without a restart."""
+        mtime = self._registry_mtime()
+        if mtime != self._reg_mtime:
+            self.registry = feeds.load_registry(REGISTRY)
+            self._reg_mtime = mtime
+
+    def fleets(self) -> dict:
+        """Israeli 4X- aircraft grouped into fleets by owner (shared sky/israel.py grouping)."""
+        with self._lock:
+            self._reload_registry()
+            reg = self.registry
+        out = []
+        for f in israel.fleets(reg) if reg else []:
+            out.append(
+                {
+                    "key": f["key"],
+                    "label": f["label"],
+                    "kind": f["kind"],
+                    "count": f["count"],
+                    "types": f["types"][:5],
+                    "aircraft": [
+                        {
+                            "hex": h,
+                            "reg": reg[h].get("reg"),
+                            "type": reg[h].get("type"),
+                            "model": reg[h].get("model"),
+                            "year": reg[h].get("year"),
+                            "military": bool(reg[h].get("military")),
+                        }
+                        for h in f["hexes"]
+                    ],
+                }
+            )
+        return {
+            "updated": datetime.now(TZ).isoformat(timespec="seconds"),
+            "registry": {"loaded": bool(reg), "entries": len(reg)},
+            "fleets": out,
+        }
 
     def _timetable(self) -> list[dict] | None:
         """The Airports Authority legs, refetched every few minutes; the last good copy is kept."""
@@ -101,12 +152,14 @@ class Board:
             return self._legs
 
     def _feed_state(self, base: dict) -> dict:
-        """What the page should say about the live feed: ok, empty (no Israeli aircraft), delayed or down."""
+        """What the page should say about the live feed: ok, empty (no Israeli aircraft), waiting, delayed or down."""
         last_good = base["fetched_at"]
         if self._error and self._snap is None:
             state = "down"
         elif self._error:
             state = "delayed"
+        elif self._snap is None:
+            state = "waiting"  # nothing fetched yet; the shared quota pacing (sky/adsb.py) says wait
         elif base["summary"]["israeli"] == 0:
             state = "no_israeli"
         else:
@@ -117,8 +170,8 @@ class Board:
         with self._lock:
             now = time.time()
             if (self._snap is None or now - self._at >= TTL) and now >= self._retry_at:
-                try:
-                    ac, now_ms = feeds.fetch_live()
+                ac, now_ms = feeds.fetch_live()
+                if ac is not None:
                     planes = [p for p in (feeds.normalize(a, self.registry) for a in ac) if p]
                     planes.sort(key=lambda p: (p["on_ground"], -p["alt"]))
                     self.landings.record(planes)
@@ -131,16 +184,22 @@ class Board:
                     self._at = time.time()
                     self._error = None
                     self._rate_limited = False
-                except Exception as exc:  # network, JSON, anything upstream
-                    self._error = f"{type(exc).__name__}: {exc}"
-                    limited = "429" in str(exc)
-                    self._rate_limited = limited
-                    self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
-                    log.warning(
-                        "live feed failed: %s (retry in %ds)",
-                        self._error,
-                        RATE_LIMIT_RETRY_S if limited else RETRY_S,
-                    )
+                else:
+                    call = feeds.adsb.last_call()
+                    failed = call.get("ok") is False and now - (call.get("at") or 0) < 3 * TTL
+                    if failed:  # a request that was sent failed (network or HTTP, 429 included)
+                        limited = call.get("status") == 429 or feeds.adsb.quota_wait_seconds() > 0
+                        self._error = f"adsb.lol request failed ({call.get('status') or 'network'})"
+                        self._rate_limited = limited
+                        self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
+                        log.warning(
+                            "live feed failed: %s (retry in %ds)",
+                            self._error,
+                            RATE_LIMIT_RETRY_S if limited else RETRY_S,
+                        )
+                    else:
+                        # Paced by the shared quota (sky/adsb.py): keep the last snapshot, look again next tick.
+                        self._at = now
             base = self._snap or {
                 "fetched_at": None,
                 "feed_time_ms": None,
@@ -232,6 +291,9 @@ class Handler(BaseHTTPRequestHandler):
             )
         if path == "/api/live":
             body = json.dumps(BOARD.snapshot(), ensure_ascii=False).encode("utf-8")
+            return self._send(200, body, "application/json; charset=utf-8")
+        if path == "/api/fleets":
+            body = json.dumps(BOARD.fleets(), ensure_ascii=False).encode("utf-8")
             return self._send(200, body, "application/json; charset=utf-8")
         if path == "/api/world":
             # Worldwide OpenSky snapshot shared with the flights app; refreshed at most every 15 min.

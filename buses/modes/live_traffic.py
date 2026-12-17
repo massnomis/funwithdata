@@ -16,6 +16,7 @@ import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import traffic_speed
 from api_client import StrideAPIError
 from config import (
     COUNTRY_LOOKBACK_MIN,
@@ -177,6 +178,13 @@ def render() -> None:
         value=True,
         key="auto",
         help=f"Updates every {LIVE_REFRESH_EVERY.rstrip('s')} seconds.",
+    )
+    c_auto.toggle(
+        "Traffic speed from buses",
+        value=False,
+        key="traffic_speed",
+        help="Shade the map by the median speed of moving buses in 300 m cells. "
+        "A prototype traffic signal: buses stopped at stops or lights count as stopped.",
     )
 
     if auto:
@@ -344,6 +352,40 @@ def _live_body(place: Place, lookback: int) -> None:
     layers = _map_layers(
         pings, buses, followed if highlight else None, place.is_country, lookback, now_utc
     )
+    if st.session_state.get("traffic_speed"):
+        grid = traffic_speed.speed_grid(buses)
+        if grid.empty:
+            st.caption("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.")
+        else:
+            rows = [
+                {
+                    "lon": float(r.lon),
+                    "lat": float(r.lat),
+                    "color": list(r.color),
+                    "title_html": f"~{r.kmh:.0f} km/h",
+                    "to_html": f"Median speed of {int(r.n)} moving buses",
+                    "info": "Traffic speed from buses · prototype",
+                }
+                for r in grid.itertuples()
+            ]
+            layers = [
+                pdk.Layer(
+                    "ScatterplotLayer",
+                    id="traffic_speed",
+                    data=rows,
+                    get_position="[lon, lat]",
+                    get_fill_color="color",
+                    get_radius=220,
+                    radius_min_pixels=6,
+                    radius_max_pixels=28,
+                    pickable=True,
+                    opacity=0.6,
+                )
+            ] + layers
+            st.caption(
+                "Traffic speed from buses: green ≥30 km/h, amber 15–30, red under 15 "
+                "(median of moving buses in each 300 m cell, at least 3 buses)."
+            )
     layers += you_are_here_layers(here)
     map_deck(
         layers,

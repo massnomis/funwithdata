@@ -37,14 +37,17 @@ def since_months(newest: date, months: int) -> date:
     return (pd.Timestamp(newest) - pd.DateOffset(months=int(months))).date()
 
 
-def load(conn: sqlite3.Connection, since: date) -> pd.DataFrame:
-    df = pd.read_sql_query(
+def load(conn: sqlite3.Connection, since: date, until: date | None = None) -> pd.DataFrame:
+    sql = (
         "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
         "price_per_sqm_normalized AS ppm, settlement, settlement_code, gush, helka, addresses "
-        "FROM deals WHERE date >= ?",
-        conn,
-        params=(since.isoformat(),),
+        "FROM deals WHERE date >= ?"
     )
+    params = [since.isoformat()]
+    if until is not None:
+        sql += " AND date < ?"
+        params.append(until.isoformat())
+    df = pd.read_sql_query(sql, conn, params=params)
     if df.empty:
         return df
     df = df[full_share(df["portion_fraction"])].drop(columns=["portion_fraction"])

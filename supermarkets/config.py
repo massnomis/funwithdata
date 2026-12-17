@@ -38,6 +38,8 @@ CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
 CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
 AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "areas.geojson")
 TOWN_AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "town_areas.json")
+# Mapping Aliyah's outline of each city / local council (tools/build_city_shapes.py).
+CITY_SHAPES_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_shapes.json")
 LOCALITIES_FILE: Final[str] = os.path.join(APP_DIR, "assets", "localities.json")
 ISRAEL_TZ: Final[str] = "Asia/Jerusalem"
 
@@ -85,9 +87,10 @@ SEQ_GREEN: Final[tuple[str, ...]] = (
     "#1f7a43",
     "#135230",
 )
-# Diverging: cheaper (green) <-> pricier (red), gray midpoint for "typical".
+# Diverging: cheaper (green) <-> pricier (red), amber midpoint for "typical", so the
+# whole map scale reads green -> amber -> red.
 DIV_LOW: Final[str] = GREEN
-DIV_MID: Final[str] = "#383838"
+DIV_MID: Final[str] = "#f2c14e"
 DIV_HIGH: Final[str] = RED
 
 # Status (reserved; always shipped with an icon + label).
