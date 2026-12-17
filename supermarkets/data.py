@@ -1282,6 +1282,58 @@ def staples_prices(block: bool = True) -> dict[int, ProductPrices] | None:
     return many_product_prices(barcodes)
 
 
+def long_price_history(
+    stores: pd.DataFrame,
+    *,
+    today: pd.Timestamp | None = None,
+    min_stores: int = 100,
+    min_share: float = 0.10,
+) -> pd.DataFrame:
+    """A staple's longer-run monthly typical shelf price, from the stores'
+    current prices and the day each store last changed its price.
+
+    A store whose price last changed before a month's end still had that price on
+    that date, so each point is the median of the stores on record by then. Old
+    months with too few such stores (under `min_stores` or `min_share` of today's
+    stores) are left out, so the line only starts once there is reasonable
+    coverage. This is not a full observation of every store's past price: a store
+    that changed its price since then is absent from earlier months."""
+    cols = ["date", "typical", "stores"]
+    if stores is None or stores.empty or not {"price", "last_changed"} <= set(stores.columns):
+        return pd.DataFrame(columns=cols)
+    df = stores[["price", "last_changed"]].copy()
+    if "store_id" in stores.columns:
+        df["store_id"] = stores["store_id"].to_numpy()
+    else:
+        df["store_id"] = range(len(df))
+    df["price"] = pd.to_numeric(df["price"], errors="coerce")
+    df["last_changed"] = pd.to_datetime(df["last_changed"], utc=True, errors="coerce")
+    df = df.dropna(subset=["price", "last_changed"])
+    df = df[df["price"] > 0].sort_values("last_changed").drop_duplicates("store_id", keep="last")
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    day = df["last_changed"].dt.tz_convert(ISRAEL_TZ).dt.tz_localize(None).dt.normalize()
+    df = df.assign(day=day)
+    today_ts = pd.Timestamp(today) if today is not None else now_il().tz_localize(None)
+    if today_ts.tzinfo is not None:
+        today_ts = today_ts.tz_convert(ISRAEL_TZ).tz_localize(None)
+    today_ts = today_ts.normalize()
+    need = max(int(min_stores), int(math.ceil(len(df) * float(min_share))))
+    rows = []
+    for month in pd.date_range(df["day"].min().replace(day=1), today_ts, freq="MS"):
+        end = min((month + pd.offsets.MonthEnd(0)).normalize(), today_ts)
+        seen = df[df["day"] <= end]
+        if len(seen) >= need:
+            rows.append(
+                {
+                    "date": end,
+                    "typical": float(seen["price"].median()),
+                    "stores": int(len(seen)),
+                }
+            )
+    return pd.DataFrame(rows, columns=cols)
+
+
 @dataclass
 class PriceIndex:
     index: pd.DataFrame  # banner, brand, items, stores, index, vs_typical

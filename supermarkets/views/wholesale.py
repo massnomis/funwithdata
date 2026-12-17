@@ -41,6 +41,14 @@ def _monthly(product_id: int, site: int, day: str) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=12 * 3600, show_spinner=False)
+def _yearly(product_id: int, site: int, day: str) -> pd.DataFrame:
+    try:
+        return W.yearly_history(product_id, site)
+    except Exception:  # the chart service is optional; the page works without it
+        return pd.DataFrame()
+
+
 def _label(r) -> str:
     return f"{r['item']} — {r['variety']}" if r["variety"] else r["item"]
 
@@ -411,7 +419,7 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
     view = (
         c2.segmented_control(
             "Show",
-            ["Daily, past year", "Monthly, two years"],
+            ["Daily, past year", "Monthly, two years", "Yearly, about six years"],
             default="Daily, past year",
             key="ws_view",
         )
@@ -420,9 +428,12 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
     if view.startswith("Daily"):
         h = hist[hist["product_id"] == pid]
         when_fmt, title = "%a %-d %b %Y", "Market day"
-    else:
+    elif view.startswith("Monthly"):
         h = _monthly(pid, 1, str(W.survey_date(1).date()))
         when_fmt, title = "%B %Y", "Month"
+    else:
+        h = _yearly(pid, 1, str(W.survey_date(1).date()))
+        when_fmt, title = "%Y", "Year"
     if h.empty:
         st.caption("No history for this item yet.")
         return
@@ -450,12 +461,16 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
                 "date:T",
                 title=None,
                 axis=ui._axis_x(
-                    format="%b %Y",
+                    format="%Y" if view.startswith("Yearly") else "%b %Y",
                     labelAngle=0,
                     grid=False,
                     # Whole months only, or Vega can label one month twice.
                     tickCount=(
-                        "month" if view == "Daily, past year" else {"interval": "month", "step": 3}
+                        "month"
+                        if view == "Daily, past year"
+                        else "year"
+                        if view.startswith("Yearly")
+                        else {"interval": "month", "step": 3}
                     ),
                 ),
             ),

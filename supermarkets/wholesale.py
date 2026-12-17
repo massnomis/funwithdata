@@ -113,16 +113,14 @@ def fetch_day(day: dt.date, site: int) -> list[dict]:
     return rows or []
 
 
-def monthly_history(product_id: int, site: int = 1) -> pd.DataFrame:
-    """Monthly average prices for one product over about two years (the site's
-    own chart data). Fetched on demand; callers cache it."""
+def _chart_history(product_id: int, site: int, period: int) -> pd.DataFrame:
     out = _post(
         "chart/get-prices-graph",
         body={
             "productId": int(product_id),
             "siteId": int(site),
             "date": D.now_il().date().isoformat(),
-            "period": 3,
+            "period": int(period),
             "deviceType": "desktop",
         },
     )
@@ -130,7 +128,23 @@ def monthly_history(product_id: int, site: int = 1) -> pd.DataFrame:
     if df.empty:
         return df
     df["date"] = pd.to_datetime(df["date"])
-    return df.rename(columns={"priceA": "price_a", "priceM": "price_m"}).sort_values("date")
+    out = df.rename(columns={"priceA": "price_a", "priceM": "price_m"}).sort_values("date")
+    for col in ("price_a", "price_m"):
+        if col in out:
+            out[col] = pd.to_numeric(out[col], errors="coerce")
+    return out
+
+
+def monthly_history(product_id: int, site: int = 1) -> pd.DataFrame:
+    """Monthly average prices for one product over about two years (the site's
+    own chart data). Fetched on demand; callers cache it."""
+    return _chart_history(product_id, site, 3)
+
+
+def yearly_history(product_id: int, site: int = 1) -> pd.DataFrame:
+    """Yearly average prices for one product over about six years (the site's
+    own chart data, period 4). Fetched on demand; callers cache it."""
+    return _chart_history(product_id, site, 4)
 
 
 # ===========================================================================
@@ -687,6 +701,7 @@ __all__ = [
     "series",
     "index",
     "monthly_history",
+    "yearly_history",
     "item_history",
     "markup",
     "shelf_prices",
