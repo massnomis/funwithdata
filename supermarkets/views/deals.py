@@ -153,7 +153,7 @@ def _bargain_map(store: pd.DataFrame) -> None:
         "Deepest discount at the store",
         f"{lo:.0f}% off",
         f"{top:.0f}% off",
-        ui.SEQ_DARK_TO_LIGHT,
+        ui.SEQ_GREEN_RED,
         mid="no dot = store location unknown",
     )
     recs = best.to_dict("records")

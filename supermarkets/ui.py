@@ -455,27 +455,27 @@ def _mix(c1: str, c2: str, t: float) -> list[int]:
 
 
 def diverging_rgb(value: float, limit: float) -> list[int]:
-    """Green (cheaper) <- gray -> red (pricier), clamped at +-limit."""
+    """Green (cheaper) <- amber -> red (pricier), clamped at +-limit."""
     if value is None or not math.isfinite(value):
         return list(NO_DATA_RGB)
     t = max(-1.0, min(1.0, value / limit))
     return _mix(DIV_MID, DIV_LOW, -t) if t < 0 else _mix(DIV_MID, DIV_HIGH, t)
 
 
-# On the dark basemap "more" reads as brighter: one green hue running from a
-# muted dark green (few) to pale green (many), so large rural councils with a
-# store or two stay quiet.
-SEQ_DARK_TO_LIGHT: tuple[str, ...] = ("#16301f", "#1d5f35", "#2b8f4f", "#4ccb7a", "#d4f5df")
+# One green -> amber -> red ramp for every shaded map, low to high: the same scale the
+# diverging maps use (config.DIV_LOW / DIV_MID / DIV_HIGH), here with extra stops.
+SEQ_GREEN_RED: tuple[str, ...] = (DIV_LOW, "#a9d66b", DIV_MID, "#ef8a4c", DIV_HIGH)
+SEQ_DARK_TO_LIGHT = SEQ_GREEN_RED  # old name, kept for the views that import it
 
 
 def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
-    """One-hue sequential fill for a magnitude (log scale by default, since
+    """Green-to-red sequential fill for a magnitude (log scale by default, since
     store counts run from 1 to a few hundred)."""
     if value is None or not math.isfinite(value) or vmax <= 0:
         return list(NO_DATA_RGB)
     t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
     t = max(0.0, min(1.0, t))
-    ramp = SEQ_DARK_TO_LIGHT
+    ramp = SEQ_GREEN_RED
     pos = t * (len(ramp) - 1)
     i = min(int(pos), len(ramp) - 2)
     return _mix(ramp[i], ramp[i + 1], pos - i)

@@ -216,3 +216,47 @@ page.render()
 """
     )
     assert len(at.get("deck_gl_json_chart")) == 1
+
+
+# --- city shapes (Mapping Aliyah outlines) and the green -> amber -> red scale ---------------
+
+
+def test_city_shapes_replace_area_polygons():
+    import json
+
+    from config import CITY_SHAPES_FILE
+
+    shapes = json.load(open(CITY_SHAPES_FILE, encoding="utf-8"))
+    meta = D.area_meta().set_index("area_id")
+    assert len(shapes) > 150
+    assert not meta.loc[list(shapes), "regional"].any()  # councils keep their own polygon
+    parts = D.area_parts()
+    aid = next(iter(shapes))
+    got = parts[parts["area_id"] == aid]["polygon"].tolist()
+    assert got == shapes[aid]["polygons"]
+
+
+def test_city_shape_matches_aliyah_outline():
+    import gzip
+    import json
+
+    path = Path(__file__).resolve().parents[2] / "mapping_aliyah" / "data" / "localities.geojson.gz"
+    if not path.exists():
+        pytest.skip("mapping_aliyah data not present")
+    aliyah = {
+        f["properties"]["name_he"]: f["geometry"]
+        for f in json.load(gzip.open(path, "rt", encoding="utf-8"))["features"]
+    }
+    haifa = D.area_meta().query("area_he == 'חיפה'")["area_id"].iloc[0]
+    polys = D.area_parts().query("area_id == @haifa")["polygon"].tolist()
+    g = aliyah["חיפה"]
+    assert polys == (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]])
+
+
+def test_map_scale_runs_green_to_red():
+    green, mid, red = ui.diverging_rgb(-10, 10), ui.diverging_rgb(0, 10), ui.diverging_rgb(10, 10)
+    assert green[1] > green[0] and red[0] > red[1]  # green-dominant vs red-dominant
+    assert mid[0] > 180 and mid[1] > 150 and mid[2] < 120  # amber, not gray
+    lo, hi = ui.seq_rgb(1, 100), ui.seq_rgb(100, 100)
+    assert lo[1] > lo[0] and hi[0] > hi[1]
+    assert ui.seq_rgb(None, 100) == list(ui.NO_DATA_RGB)

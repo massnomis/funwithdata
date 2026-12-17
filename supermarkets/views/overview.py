@@ -323,7 +323,7 @@ def render() -> None:
         "Stores in the area" if col == "stores" else "Retail groups with a store there",
         "1",
         f"{vmax:,.0f}",
-        ui.SEQ_DARK_TO_LIGHT,
+        ui.SEQ_GREEN_RED,
         mid="unshaded = no store publishes prices",
     )
     left, right = st.columns([3, 2], gap="large")

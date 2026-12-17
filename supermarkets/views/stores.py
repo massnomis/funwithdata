@@ -193,7 +193,7 @@ def render() -> None:
             key=f"sf_map_{town}_{'-'.join(picked)}",
             **view,
         )
-        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_DARK_TO_LIGHT)
+        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_GREEN_RED)
     with right:
         by_banner = (
             df.groupby("banner")["store_id"]

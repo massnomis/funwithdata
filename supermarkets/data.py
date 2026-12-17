@@ -48,6 +48,7 @@ from config import (
     STAPLE_LABELS,
     STAPLES,
     SUB_CHAINS,
+    CITY_SHAPES_FILE,
     TOWN_AREAS_FILE,
     TTL_HEALTH,
     TTL_PRICES,
@@ -263,6 +264,11 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
             town_area = json.load(f)
     except OSError:
         return pd.DataFrame(), pd.DataFrame(), {}
+    try:
+        with open(CITY_SHAPES_FILE, encoding="utf-8") as f:
+            shapes = json.load(f)
+    except (OSError, ValueError):
+        shapes = {}  # no shapes file: every area keeps its municipal polygon
     meta, parts = [], []
     for feat in gj.get("features", []):
         p, g = feat["properties"], feat["geometry"]
@@ -284,6 +290,8 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
                 "lat1": max(ys),
             }
         )
+        # A city or local council is drawn as its Mapping Aliyah outline when it has one.
+        polys = shapes.get(p["area_id"], {}).get("polygons") or polys
         parts += [{"area_id": p["area_id"], "polygon": poly} for poly in polys]
     return pd.DataFrame(meta), pd.DataFrame(parts), town_area
 
