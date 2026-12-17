@@ -16,6 +16,7 @@ from pathlib import Path
 import altair as alt
 import lookup
 import pandas as pd
+import present as pr
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"
@@ -157,6 +158,8 @@ def render() -> None:
             width="stretch",
         )
     if not recent.empty:
+        if "settlement" in recent:
+            recent = recent.assign(settlement=[pr.town(t) for t in recent["settlement"]])
         open_now = recent[
             recent.get("status", pd.Series(dtype=str)).astype(str).str.contains("פתוח", na=False)
         ]

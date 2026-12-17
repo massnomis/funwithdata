@@ -104,7 +104,7 @@ def month(v) -> str:
 
 def iso(text: str | None) -> str:
     """Hebrew (or Arabic) text wrapped in isolates, so it keeps its own direction inside English text."""
-    if not text:
+    if not isinstance(text, str) or not text:
         return ""
     return f"{FSI}{text}{PDI}" if _RTL.search(text) else text
 
@@ -119,25 +119,47 @@ def _english_names() -> dict[str, str]:
 
 def english(name_he: str | None) -> str:
     """The English name of a town, or "" when there is none on file."""
-    return _english_names().get(normalize(name_he), "") if name_he else ""
+    return (
+        _english_names().get(normalize(name_he), "")
+        if isinstance(name_he, str) and name_he
+        else ""
+    )
 
 
 def town(name_he: str | None) -> str:
     """'Tel Aviv - Yafo · תל אביב -יפו' (English first; Hebrew only when there is no English)."""
-    if not name_he:
+    if not isinstance(name_he, str) or not name_he:
         return ""
     en = english(name_he)
     return f"{en} · {iso(name_he)}" if en else f"{LRM}{iso(name_he)}"
 
 
-def town_short(name_he: str | None) -> str:
-    """For chart legends and bar labels: the English name, or the isolated Hebrew."""
-    return english(name_he) or iso(name_he)
+_DISTRICT_EN = {
+    "הצפון": "North",
+    "חיפה": "Haifa",
+    "המרכז": "Center",
+    "תל אביב": "Tel Aviv",
+    "ירושלים": "Jerusalem",
+    "הדרום": "South",
+    "אזור יהודה ושומרון": "Judea and Samaria",
+    "ישראל": "Israel",
+}
+_DISTRICT_HE = {en: he for he, en in _DISTRICT_EN.items()}
+
+
+def district(name: str | None) -> str:
+    """'Haifa · חיפה'; an unknown district is returned as it is."""
+    if not isinstance(name, str) or not name:
+        return ""
+    if name in _DISTRICT_EN:
+        return f"{_DISTRICT_EN[name]} · {iso(name)}"
+    he = _DISTRICT_HE.get(name)
+    return f"{name} · {iso(he)}" if he else iso(name)
 
 
 def neighbourhood(name_he: str | None, town_he: str | None) -> str:
-    """'שכונה, Tel Aviv - Yafo': the neighbourhood is Hebrew only, its town gets an English name."""
-    n, t = iso(name_he), (english(town_he) or iso(town_he))
+    """'שכונה, Tel Aviv - Yafo · תל אביב - יפו': the town is bilingual, the neighbourhood Hebrew."""
+    n, t = iso(name_he), town(town_he)
     return f"{LRM}{n}, {t}" if n and t and name_he != town_he else f"{LRM}{n or t}"
 
 

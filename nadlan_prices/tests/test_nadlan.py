@@ -145,7 +145,7 @@ def test_colors_scale_and_missing():
     out = colors.scale(pd.Series([1.0, 2.0, 3.0, None]))
     assert len(out) == 4 and out[3][:3] == list(colors.GREY)
     div = colors.scale(pd.Series([-5.0, 0.0, 5.0]), diverging=True)
-    assert div[0][0] > div[2][0]  # falling is warmer than rising
+    assert div[0][1] > div[2][1] and div[0][0] < div[2][0]  # green -> red
 
 
 def test_cbs_parse_and_rebase():
@@ -527,9 +527,14 @@ def test_deals_csv_has_english_headers_and_a_bom():
     raw = dealmod.to_csv(df)
     assert raw.startswith(b"\xef\xbb\xbf")
     header, row = raw.decode("utf-8-sig").splitlines()
-    assert header.split(",")[:3] == ["deal_date", "place_hebrew", "settlement_code"]
+    assert header.split(",")[:4] == [
+        "deal_date",
+        "place_hebrew",
+        "place_english",
+        "settlement_code",
+    ]
     assert "key" not in header and "quarter" not in header
-    assert row.startswith("2026-03-01,קצרין,4100")
+    assert row.startswith("2026-03-01,קצרין,Katzrin,4100")
 
 
 def _fake_over_session(per_day):

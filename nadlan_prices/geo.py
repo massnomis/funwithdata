@@ -356,13 +356,16 @@ def choropleth(
     label_fmt,
     detail: dict[str, str] | None = None,
     tips: dict | None = None,
+    fills: dict | None = None,
 ) -> dict:
     """A FeatureCollection of the towns that have a polygon, filled by ``values``.
 
     ``towns`` keeps its index; ``values`` is aligned to it. ``detail`` gives extra tooltip lines
     per town id, e.g. the urban-renewal figure. ``tips`` gives the tooltip properties per town (by index label), see present.tooltip.
     """
-    fills = dict(zip(values.index, colors.scale(values, diverging), strict=True))
+    paints = fills if fills is not None else dict(
+        zip(values.index, colors.scale(values, diverging), strict=True)
+    )
     out = []
     for k, i in sorted(_town_matches(towns, boundaries).items()):
         feat = boundaries["features"][k]
@@ -375,7 +378,7 @@ def choropleth(
                 "properties": {
                     "label": towns.loc[i, "label"],
                     "value_text": text,
-                    "fill": fills.get(i, [90, 90, 90, 120]),
+                    "fill": paints.get(i, [90, 90, 90, 120]),
                     "extra": (detail or {}).get(str(towns.loc[i, "id"]), ""),
                     **((tips.get(i) or {}) if tips is not None else {}),
                 },

@@ -46,8 +46,11 @@ def test_english_names_with_hebrew_second():
     assert pr.town("יישוב שאין לו שם") == pr.LRM + pr.iso(
         "יישוב שאין לו שם"
     )  # no English: Hebrew only, LTR line
-    assert pr.town_short("חיפה") == "Haifa"
-    assert pr.neighbourhood("צהלה", "תל אביב -יפו") == f"{pr.LRM}{pr.iso('צהלה')}, Tel Aviv - Yafo"
+    assert pr.neighbourhood("צהלה", "תל אביב -יפו") == (
+        f"{pr.LRM}{pr.iso('צהלה')}, {pr.town('תל אביב -יפו')}"
+    )
+    assert pr.district("חיפה") == f"Haifa · {pr.iso('חיפה')}"
+    assert pr.district("Israel") == f"Israel · {pr.iso('ישראל')}"
 
 
 def test_tooltip_is_plain_text_with_every_field_set():

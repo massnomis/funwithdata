@@ -49,15 +49,19 @@ from https://mitar.co.il/data/cities.json. It is joined to towns by name, so onl
 
 Towns with an outline are drawn as polygons. `sources/municipalities.geojson` is built from
 OpenStreetMap admin_level 8 boundaries, plus `place=village` (and town, hamlet) areas for villages
-that have no municipal boundary of their own (ODbL, © OpenStreetMap contributors):
+that have no municipal boundary of their own (ODbL, © OpenStreetMap contributors). A last pass gives
+`landuse=residential` areas to towns that still have no outline: an area named after the town (within
+3 km of its point), or else the nearest unnamed area holding the point (within 250 m, under 2 km²). Each
+area goes to one town; admin and place outlines always win. Such shapes carry `"source": "residential"`:
 
 ```bash
 python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson   # needs: pip install osmium
 python build_boundaries.py osm_admin8.geojson
 ```
 
-Source extract: Geofabrik, `israel-and-palestine`. Towns without a polygon stay as points. Matching is by
-Hebrew name.
+Source extract: Geofabrik, `israel-and-palestine`. `build_boundaries.py` reads the town points from
+`data/nadlan.sqlite`. Towns without a polygon stay as points (no population-sized circles: a made-up circle
+would pass for a real outline on a price map). Matching is by Hebrew name.
 
 ### Neighbourhood polygons
 
@@ -181,6 +185,9 @@ visitor types something, never from the visitor's browser, and cache each answer
 - `present.py` formats money, counts, dates ("17 Sep 2026") and names. Hebrew is wrapped in Unicode isolates
   so numbers next to it keep their order. English town names are in `sources/locality_names_en.json`
   (rebuild with `python build_names.py ../mapping_aliyah/data/localities.geojson.gz`).
+- Town and district names are shown in English and Hebrew wherever a place is labelled (maps, tooltips,
+  tables, charts); neighbourhood names stay Hebrew only. Every quantitative map shares the green (low) to
+  red (high) ramp in `colors.py`; `longrun.py` uses the same ramp for its quintile bands.
 - Rankings and Top 5 only include places with at least `deals.MIN_DEALS` resale deals in the last 12 months.
 - Map tooltips are filled from plain-text properties (`present.tooltip`). `app.py` carries a small CSS fix so
   Streamlit's map tooltips appear next to the pointer instead of off screen.

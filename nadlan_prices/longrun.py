@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 
 import altair as alt
+import colors
+import geo
 import pandas as pd
 import pydeck as pdk
 import present as pr
@@ -25,14 +27,8 @@ METRICS = {
     "Median sale price (₪)": ("median_price_nis", "₪"),
     "Clean home sales (count)": ("clean_sales", "sales"),
 }
-# Five bins, light to dark, so the darker the locality the higher the value.
-PALETTE = [
-    [247, 252, 240],
-    [186, 228, 188],
-    [123, 204, 196],
-    [43, 140, 190],
-    [8, 64, 129],
-]
+# Five bins, green (low) -> red (high), shared with every other map.
+PALETTE = [list(c) for c in colors.SEQUENTIAL]
 
 
 @st.cache_data(show_spinner=False)
@@ -97,13 +93,13 @@ def tooltip_props(row: dict) -> dict[str, str]:
     district = row.get("district")
     district = district if isinstance(district, str) else "district not in CBS"
     return pr.tooltip(
-        pr.iso(str(row["name"])),
+        pr.town(str(row["name"])),
         [
             ("Median price", fmt(row.get("median_price_nis"), " ₪")),
             ("Clean home sales", f"{row.get('clean_sales', 0):,}"),
         ],
         ("Median per m²", fmt(row.get("median_ppm_nis"), " ₪")),
-        sub=pr.iso(district),
+        sub=pr.district(district),
     )
 
 
@@ -141,24 +137,63 @@ def map_tab(
             "No localities pass these filters for this year. Lower the minimum sales or pick another year."
         )
         return
+    points = points.reset_index(drop=True)
     cuts = bins_for(points[metric_col])
     points = points.assign(colour=points[metric_col].map(lambda v: colour_for(v, cuts)))
-    tips = pd.DataFrame([tooltip_props(r) for r in points.to_dict("records")])
-    points = pd.concat([points.reset_index(drop=True), tips], axis=1)
-    radius = points["clean_sales"].clip(lower=1) ** 0.5 * 60
-    points = points.assign(radius=radius)
-    layer = pdk.Layer(
-        "ScatterplotLayer",
-        data=points,
-        get_position="[lon, lat]",
-        get_fill_color="colour",
-        get_radius="radius",
-        radius_min_pixels=3,
-        radius_max_pixels=40,
-        pickable=True,
+    tips = {i: tooltip_props(r) for i, r in enumerate(points.to_dict("records"))}
+    points = points.join(pd.DataFrame.from_dict(tips, orient="index"))
+    towns = points.rename(columns={"settlement_code": "id"}).assign(
+        settlement_name=points["name"], label=[pr.town(n) for n in points["name"]]
     )
+    boundary = geo.load()
+    covered = geo.coverage(towns, boundary)
+    fills = dict(zip(points.index, points["colour"], strict=True))
+    fc = geo.choropleth(
+        towns[covered],
+        points.loc[covered, metric_col],
+        boundary,
+        False,
+        lambda v: f"{v:,.0f}",
+        tips=tips,
+        fills=fills,
+    )
+    layers = []
+    if fc["features"]:
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                fc,
+                filled=True,
+                stroked=True,
+                pickable=True,
+                get_fill_color="properties.fill",
+                get_line_color=[20, 20, 20, 200],
+                line_width_min_pixels=0.5,
+                auto_highlight=True,
+                highlight_color=[255, 255, 255, 80],
+            )
+        )
+    dots = points[~covered].copy()
+    radius = points["clean_sales"].clip(lower=1) ** 0.5 * 60
+    dots = dots.assign(radius=radius.loc[dots.index])
+    if not dots.empty:
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                data=dots,
+                get_position="[lon, lat]",
+                get_fill_color="colour",
+                get_radius="radius",
+                radius_min_pixels=3,
+                radius_max_pixels=40,
+                pickable=True,
+                stroked=True,
+                get_line_color=[20, 20, 20, 200],
+                line_width_min_pixels=1,
+            )
+        )
     deck = pdk.Deck(
-        layers=[layer],
+        layers=layers,
         initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
         map_style=None,
         tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
@@ -167,7 +202,8 @@ def map_tab(
     st.pydeck_chart(deck, height=640)
     st.caption(
         f"{len(points):,} localities for {year}, each with at least {min_clean} clean home sales. "
-        "Dot size follows the number of sales. Hover a dot for its figures."
+        f"{int(covered.sum()):,} are shaded town outlines; {len(dots):,} are dots where no outline "
+        "is available. Dot size follows the number of sales. Hover for figures."
     )
 
 
@@ -182,14 +218,24 @@ def trends_tab(tables: dict, metric_label: str, districts: list[str], latest_ful
     data = pd.concat(frames, ignore_index=True)
     data = data[data["reliable"].eq(True)]
     data = data[data["year"].le(latest_full)]
+    data = data.assign(
+        scope_label=lambda d: d["scope"].map(
+            lambda s: f"Israel · {pr.iso('ישראל')}" if s == "Israel" else pr.district(s)
+        )
+    )
     chart = (
         alt.Chart(data)
         .mark_line(point=True)
         .encode(
             x=alt.X("year:O", title="Deal year"),
             y=alt.Y(f"{metric_col}:Q", title=unit),
-            color=alt.Color("scope:N", title=None),
-            tooltip=["scope", "year", alt.Tooltip(f"{metric_col}:Q", format=",.0f"), "clean_sales"],
+            color=alt.Color("scope_label:N", title=None),
+            tooltip=[
+                "scope_label",
+                "year",
+                alt.Tooltip(f"{metric_col}:Q", format=",.0f"),
+                "clean_sales",
+            ],
         )
         .properties(height=380)
     )
@@ -233,11 +279,22 @@ def localities_tab(tables: dict, districts: list[str], min_clean: int, query: st
     if districts:
         table = table[table["district"].isin(districts)]
     if query:
-        table = table[table["name"].fillna("").str.contains(query, case=False, regex=False)]
+        q = query.lower()
+        table = table[
+            table["name"].fillna("").str.contains(q, case=False, regex=False)
+            | table["name"].map(lambda n: q in pr.english(n).lower())
+        ]
+    table = table.assign(
+        disp=[pr.town(n) for n in table["name"]],
+        district_disp=[pr.district(d) for d in table["district"]],
+        subdistrict_disp=[
+            pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]
+        ],
+    )
     columns = {
-        "name": "Locality",
-        "district": "District",
-        "subdistrict": "Sub-district",
+        "disp": "Locality",
+        "district_disp": "District",
+        "subdistrict_disp": "Sub-district",
         "all_deals": "All deals",
         "home_deals": "Home deals",
         "all_clean_sales": "Clean sales (all years)",
@@ -422,7 +479,7 @@ def parcels_tab(code: str | None = None) -> None:
             else st.selectbox(
                 "Town",
                 towns,
-                format_func=lambda c: names.get(c, c),
+                format_func=lambda c: pr.town(names.get(c, c)),
                 key="hist_parcel_town",
             )
         )
@@ -605,6 +662,7 @@ def render() -> None:
     districts = c4.multiselect(
         "Districts",
         sorted(d for d in tables["localities"]["district"].dropna().unique() if d),
+        format_func=pr.district,
         key="hist_districts",
     )
     query = c5.text_input("Find a locality", "", key="hist_query")

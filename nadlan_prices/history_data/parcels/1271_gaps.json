@@ -1,0 +1,41 @@
+{
+  "settlement_code": "1271",
+  "top_blocks_by_reason": {
+    "block_not_in_layer": [
+      {
+        "gush": "100446",
+        "clean_sales": 1
+      }
+    ],
+    "parcel_not_in_layer": [
+      {
+        "gush": "100222",
+        "clean_sales": 60
+      },
+      {
+        "gush": "100463",
+        "clean_sales": 8
+      },
+      {
+        "gush": "100464",
+        "clean_sales": 7
+      },
+      {
+        "gush": "100465",
+        "clean_sales": 5
+      },
+      {
+        "gush": "100466",
+        "clean_sales": 3
+      },
+      {
+        "gush": "100467",
+        "clean_sales": 1
+      },
+      {
+        "gush": "100224",
+        "clean_sales": 1
+      }
+    ]
+  }
+}

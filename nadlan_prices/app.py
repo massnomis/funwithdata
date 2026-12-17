@@ -29,6 +29,7 @@ import lotteries
 import pandas as pd
 import present as pr
 import pydeck as pdk
+import sales_breakdown
 import site_polish
 import streamlit as st
 import tenders
@@ -371,7 +372,7 @@ def prepare(frame: pd.DataFrame, lvl: str, mkt: str, size: str) -> pd.DataFrame:
         return out
     if lvl == "settlement":
         out["disp"] = [pr.town(n) for n in out["name"]]
-        out["short"] = [pr.town_short(n) for n in out["name"]]
+        out["short"] = out["disp"]
     else:
         out["disp"] = [
             pr.neighbourhood(n, s) for n, s in zip(out["name"], out["settlement_name"], strict=True)
@@ -544,6 +545,7 @@ if not df.empty:
     tab_deals,
     tab_hist,
     tab_hoods,
+    tab_sales,
     tab_lookup,
     tab_tenders,
     tab_cbs,
@@ -560,6 +562,7 @@ if not df.empty:
         "Resale deals",
         "Long-run history",
         "Neighbourhoods",
+        "Sales breakdown",
         "Look up a property",
         "Land tenders",
         "National index (CBS)",
@@ -1032,7 +1035,7 @@ with tab_urban:
     st.bar_chart(
         pd.Series(
             top["units_pipeline"].to_numpy(),
-            index=[pr.town_short(n) for n in top["name"]],
+            index=[pr.town(n) for n in top["name"]],
             name="Homes in pipeline",
         ),
         color=ACCENT,
@@ -1200,7 +1203,10 @@ with tab_lot:
         )
         st.download_button(
             "Download CSV",
-            view.drop(columns=["key"]).to_csv(index=False).encode("utf-8-sig"),
+            view.drop(columns=["key"])
+            .assign(town_english=[pr.english(t) for t in view["town"]])
+            .to_csv(index=False)
+            .encode("utf-8-sig"),
             file_name="discounted_lotteries_by_town.csv",
             mime="text/csv",
         )
@@ -1386,6 +1392,9 @@ with tab_deals:
                         "latest": "latest_deal",
                     }
                 )
+                csv = csv.assign(
+                    place_english=[pr.english(s) for s in csv["place_hebrew"]]
+                )
                 st.download_button(
                     "Download CSV",
                     csv.to_csv(index=False).encode("utf-8-sig"),
@@ -1485,6 +1494,9 @@ with tab_hist:
 with tab_hoods:
     hoods.render()
 
+with tab_sales:
+    sales_breakdown.render()
+
 with tab_lookup:
     property_lookup.render()
 
@@ -1511,7 +1523,10 @@ with tab_cbs:
             start = index["date"].max() - pd.DateOffset(years=years)
             rebased = cbs.rebase(index, start)
             st.line_chart(
-                rebased.pivot(index="date", columns="region", values="rebased"), height=420
+                rebased.pivot(index="date", columns="region", values="rebased").rename(
+                    columns=pr.district
+                ),
+                height=420,
             )
             st.caption(
                 f"Each line is 100 in {start:%b %Y}. Districts and the national index use different "
@@ -1521,7 +1536,7 @@ with tab_cbs:
             st.dataframe(
                 pd.DataFrame(
                     {
-                        "Region": last.index,
+                        "Region": [pr.district(r) for r in last.index],
                         "Latest month": [pr.month(v) for v in last["date"]],
                         "Index": [
                             f"{v:,.1f}" if pd.notna(v) else pr.MISSING for v in last["index"]
@@ -1567,8 +1582,8 @@ lotteries, resale deals and the official price index sit alongside.
   and reduced to medians by locality, district and year. The Audit and downloads section of that tab lists
   every rule and how many sales it removes.
 - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il).
-- **English town names:** the Central Bureau of Statistics locality list and OpenStreetMap. Neighbourhood
-  names are shown in Hebrew only.
+- **Town names:** the Central Bureau of Statistics locality list and OpenStreetMap, shown in English and
+  Hebrew. District names are bilingual too; neighbourhood names are shown in Hebrew only.
 
 ### How to read the figures
 - **Average price / monthly rent:** the average over the last 12 months for that apartment size. Where there
