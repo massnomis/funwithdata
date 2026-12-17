@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import present as pr
+import proximity
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "history_data"
@@ -852,6 +853,16 @@ def _dq() -> dict:
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
+def _amenities() -> pd.DataFrame:
+    return proximity.load()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _hood_list(town: str) -> list[dict]:
+    return proximity.neighbourhoods(town)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
 def _parcel_risk(gush: str, helka: str) -> dict:
     """Live parcel risk screen using over.org.il's public endpoints (best effort)."""
     parcels = property_lookup.by_parcel(gush, helka)
@@ -1236,6 +1247,38 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             "from the first address in each deal and house numbers are removed. A street with "
             "8–10 sales can swing widely; treat it as a lead."
         )
+    st.markdown("#### Neighbourhood amenities")
+    hood_list = _hood_list(town)
+    if not hood_list:
+        st.info(
+            "No neighbourhood polygon is available for this town, so amenity proximity is not shown."
+        )
+    else:
+        hood_name = st.selectbox(
+            "Neighbourhood", [h["name"] for h in hood_list], key="pro_risk_hood"
+        )
+        hood = next(h for h in hood_list if h["name"] == hood_name)
+        amenities = _amenities()
+        if amenities.empty:
+            st.info("Amenity data has not been built yet. Run extract_osm_amenities.py.")
+        else:
+            near = proximity.summary(amenities, hood["lat"], hood["lon"])
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Schools ≤ 1 km", near["school"]["count"])
+            k2.metric("Kindergartens ≤ 800 m", near["kindergarten"]["count"])
+            k3.metric("Parks ≤ 800 m", near["park"]["count"])
+            k4.metric("Viewpoints ≤ 1.5 km", near["viewpoint"]["count"])
+            nearest = []
+            for cat in ("school", "kindergarten", "park", "viewpoint"):
+                metres = near[cat]["nearest_m"]
+                nearest.append(f"{cat} {metres:,.0f} m" if metres is not None else f"{cat} –")
+            st.caption(
+                "Nearest straight-line distances from the neighbourhood polygon's centre: "
+                + ", ".join(nearest)
+                + ". Counts use OpenStreetMap-mapped schools, kindergartens, parks/playgrounds "
+                "and viewpoints (ODbL); viewpoints are a proxy for an outlook, not an apartment view. "
+                "Straight-line distance is not a walking route or an official school catchment."
+            )
     cities, _ = urban.load()
     hit = cities[cities["key"].eq(urban.normalize(town))]
     if not hit.empty:
