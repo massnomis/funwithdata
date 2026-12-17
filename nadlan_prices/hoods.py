@@ -10,6 +10,7 @@ from pathlib import Path
 import longrun
 import pandas as pd
 import pydeck as pdk
+import present as pr
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"
@@ -34,19 +35,19 @@ def table(collection: dict) -> pd.DataFrame:
     return frame
 
 
-def tooltip(props: dict) -> str:
+def tooltip_props(props: dict) -> dict[str, str]:
+    """Plain-text fields for the hover card (pr.TIP_HTML supplies the layout)."""
     med = props.get("med")
     chg = props.get("chg")
-    lines = [str(props.get("hood") or props.get("name"))]
-    if props.get("town"):
-        lines[0] += f" · {props['town']}"
-    lines.append(
-        f"Median per m²: {med:,.0f} ₪" if med is not None else "Median per m²: too few sales"
-    )
-    lines.append(f"Sales in the period: {props.get('n') or 0:,}")
+    rows = [("Sales in the period", f"{props.get('n') or 0:,}")]
     if chg is not None:
-        lines.append(f"Change on the period before: {chg:+.0f}%")
-    return "\n".join(lines)
+        rows.append(("Change on the period before", f"{chg:+.0f}%"))
+    return pr.tooltip(
+        pr.iso(str(props.get("hood") or props.get("name") or "")),
+        rows,
+        ("Median per m²", f"{med:,.0f} ₪" if med is not None else "too few sales"),
+        sub=pr.iso(str(props["town"])) if props.get("town") else "",
+    )
 
 
 def render(path: Path | None = None) -> None:
@@ -72,7 +73,7 @@ def render(path: Path | None = None) -> None:
         props = f["properties"]
         if picked and props.get("town") not in picked:
             continue
-        features.append({**f, "properties": {**props, "tooltip": tooltip(props)}})
+        features.append({**f, "properties": {**props, **tooltip_props(props)}})
     if not features:
         st.info("No neighbourhoods for that choice.")
         return
@@ -104,7 +105,7 @@ def render(path: Path | None = None) -> None:
                 zoom=8 if not picked else 11.5,
             ),
             map_style=None,
-            tooltip={"text": "{tooltip}", "style": longrun.TIP_STYLE},
+            tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
         ),
         height=620,
     )

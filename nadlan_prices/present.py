@@ -172,6 +172,16 @@ def _tip_template() -> str:
 
 TIP_HTML = _tip_template()  # one template for every map; the values are plain text set per place
 
+# The hover box's frame. deck.gl escapes values substituted into TIP_HTML, so the template is HTML
+# but every property it fills is text (like mapping_aliyah's map cards).
+TOOLTIP_STYLE = {
+    "backgroundColor": "#191919",
+    "color": "#efefef",
+    "fontSize": "13px",
+    "border": "1px solid #303030",
+    "borderRadius": "8px",
+}
+
 
 def tooltip(
     title: str,

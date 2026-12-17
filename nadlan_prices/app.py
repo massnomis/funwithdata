@@ -49,13 +49,6 @@ site_polish.apply(
 ACCENT = "#4cc9b0"  # keep in step with primaryColor in .streamlit/config.toml
 ROOM_LABELS = {"3": "3 rooms", "4": "4 rooms", "5": "5 rooms", "all": "All apartments"}
 ISRAEL_VIEW = pdk.ViewState(latitude=31.6, longitude=35.0, zoom=7.2, pitch=0)
-TOOLTIP_STYLE = {
-    "backgroundColor": "#191919",
-    "color": "#efefef",
-    "fontSize": "13px",
-    "border": "1px solid #303030",
-    "borderRadius": "8px",
-}
 MAX_COMPARE = 4
 
 st.markdown(
@@ -668,7 +661,7 @@ with tab_map:
             layers=layers,
             initial_view_state=ISRAEL_VIEW,
             map_style=None,
-            tooltip={"html": pr.TIP_HTML, "style": TOOLTIP_STYLE},
+            tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
         )
         left, side = st.columns([3, 1.5])
         with left:
@@ -1167,7 +1160,7 @@ with tab_lot:
                 ],
                 initial_view_state=ISRAEL_VIEW,
                 map_style=None,
-                tooltip={"html": pr.TIP_HTML, "style": TOOLTIP_STYLE},
+                tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
             )
             left, side = st.columns([3, 1.5])
             with left:
@@ -1336,7 +1329,7 @@ with tab_deals:
                             layers=layers,
                             initial_view_state=ISRAEL_VIEW,
                             map_style=None,
-                            tooltip={"html": pr.TIP_HTML, "style": TOOLTIP_STYLE},
+                            tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
                         ),
                         height=600,
                     )

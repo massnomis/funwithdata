@@ -15,6 +15,7 @@ from pathlib import Path
 import altair as alt
 import pandas as pd
 import pydeck as pdk
+import present as pr
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"
@@ -85,12 +86,8 @@ def points_frame(view: pd.DataFrame) -> pd.DataFrame:
     return view.dropna(subset=["lat", "lon"])
 
 
-# Keeps a long name from stretching the hover box past the edge of the map.
-TIP_STYLE = {"fontSize": "13px", "maxWidth": "260px", "lineHeight": "1.5"}
-
-
-def tooltip_text(row: dict) -> str:
-    """Plain text for the map tooltip, one figure per line."""
+def tooltip_props(row: dict) -> dict[str, str]:
+    """Plain-text fields for the map hover card (pr.TIP_HTML supplies the layout)."""
 
     def fmt(value, suffix=""):
         if value is None or pd.isna(value):
@@ -99,11 +96,14 @@ def tooltip_text(row: dict) -> str:
 
     district = row.get("district")
     district = district if isinstance(district, str) else "district not in CBS"
-    return (
-        f"{row['name']} ({district})\n"
-        f"Median per m²: {fmt(row.get('median_ppm_nis'), ' ₪')}\n"
-        f"Median price: {fmt(row.get('median_price_nis'), ' ₪')}\n"
-        f"Clean home sales: {row.get('clean_sales', 0):,}"
+    return pr.tooltip(
+        pr.iso(str(row["name"])),
+        [
+            ("Median price", fmt(row.get("median_price_nis"), " ₪")),
+            ("Clean home sales", f"{row.get('clean_sales', 0):,}"),
+        ],
+        ("Median per m²", fmt(row.get("median_ppm_nis"), " ₪")),
+        sub=pr.iso(district),
     )
 
 
@@ -142,10 +142,9 @@ def map_tab(
         )
         return
     cuts = bins_for(points[metric_col])
-    points = points.assign(
-        colour=points[metric_col].map(lambda v: colour_for(v, cuts)),
-        tooltip=[tooltip_text(r) for r in points.to_dict("records")],
-    )
+    points = points.assign(colour=points[metric_col].map(lambda v: colour_for(v, cuts)))
+    tips = pd.DataFrame([tooltip_props(r) for r in points.to_dict("records")])
+    points = pd.concat([points.reset_index(drop=True), tips], axis=1)
     radius = points["clean_sales"].clip(lower=1) ** 0.5 * 60
     points = points.assign(radius=radius)
     layer = pdk.Layer(
@@ -162,7 +161,7 @@ def map_tab(
         layers=[layer],
         initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
         map_style=None,
-        tooltip={"text": "{tooltip}", "style": TIP_STYLE},
+        tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
     )
     st.markdown(legend_html(cuts, unit), unsafe_allow_html=True)
     st.pydeck_chart(deck, height=640)

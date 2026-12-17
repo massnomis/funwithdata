@@ -76,26 +76,28 @@ def _assert_plain(text):
     assert "<" not in text and "&" not in text
 
 
-def test_neighbourhood_hover_is_plain_multi_line_text():
-    text = hoods.tooltip(
+def test_neighbourhood_hover_is_plain_text_fields():
+    props = hoods.tooltip_props(
         {"hood": 'כרם התימנים "א"', "town": "תל אביב", "med": 74346.0, "n": 1234, "chg": 3.2}
     )
-    _assert_plain(text)
-    assert text.split("\n") == [
-        'כרם התימנים "א" · תל אביב',
-        "Median per m²: 74,346 ₪",
-        "Sales in the period: 1,234",
-        "Change on the period before: +3%",
-    ]
+    _assert_plain("".join(props.values()))
+    assert props["title"].strip("\u2068\u2069") == 'כרם התימנים "א"'
+    assert props["sub"].strip("\u2068\u2069") == "תל אביב"
+    assert (props["hk"], props["hv"]) == ("Median per m²:", "74,346 ₪")
+    assert (props["k0"], props["v0"]) == ("Sales in the period:", "1,234")
+    assert (props["k1"], props["v1"]) == ("Change on the period before:", "+3%")
 
 
-def test_locality_hover_is_plain_multi_line_text():
-    text = longrun.tooltip_text(
+def test_locality_hover_is_plain_text_fields():
+    props = longrun.tooltip_props(
         {"name": "עתלית", "district": "חיפה", "median_ppm_nis": 20000, "clean_sales": 12}
     )
-    _assert_plain(text)
-    assert text.split("\n")[0] == "עתלית (חיפה)"
-    assert len(text.split("\n")) == 4
+    _assert_plain("".join(props.values()))
+    assert props["title"].strip("\u2068\u2069") == "עתלית"
+    assert props["sub"].strip("\u2068\u2069") == "חיפה"
+    assert (props["hk"], props["hv"]) == ("Median per m²:", "20,000 ₪")
+    assert (props["k0"], props["v0"]) == ("Median price:", "not enough sales")
+    assert (props["k1"], props["v1"]) == ("Clean home sales:", "12")
 
 
 def test_loose_spelling_does_not_reach_a_far_away_place():
