@@ -12,6 +12,7 @@ the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
 | **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. |
 | **Lines** | Type a line number (or open `/lines?line=480`). When several lines share the number, each is listed with its kind (city, regional or intercity bus, light rail, train, cable car...), where it runs and, with your location on, how far it is from you, nearest first, on a list and a clickable map. Then see the route and stops on a map, the vehicles on it right now, your nearest stop and when the next one is due there, today's departures by hour and the full stop list. |
 | **Transfer** | Two or three lines on one map, in the order you ride them (or open `/transfer?leg1=480&leg2=405`). Each route has its own colour, with its live buses going your way (numbered with their line) and your location. It lists where each line comes within 350 m of the next after you get on, lets you pick the change, then gives the next connection by the timetable (with time to walk over) and how far the live buses are from your stops. Refreshes every 30 seconds. At most three lines, because a fourth colour can't be told apart reliably on the map. |
+| **Route planner** (prototype) | A to B by bus: type a stop or town for A (or *Use my location*) and for B, then see direct lines and rides with one change from today's timetable, with when to leave, travel time, changes and walking, drawn along the streets. A second tab gives the *Live traffic ETA* for the option you picked. See [Route planner (prototype)](#route-planner-prototype). |
 | **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
 
 Routes are drawn along the streets they actually use, and stop and city names
@@ -69,6 +70,7 @@ Trains have no shapes in the feed and are drawn station to station.
 
 ```
 app.py             page setup and navigation
+trip_planner.py   A-to-B options from the day's timetable store + live delay maths (no Streamlit)
 config.py          endpoints, cache times, places, operator names, colours
 api_client.py      pooled, retrying HTTP client for the Stride API
 gtfs_feed.py       street shapes + English names from the official GTFS feed
@@ -77,6 +79,49 @@ ui_components.py   cached data access + shared widgets (maps, charts, tiles)
 modes/             one module per page
 ```
 
+
+## Route planner (prototype)
+
+The **Route planner** page (`/planner`, `modes/route_planner.py`, with the
+logic in `trip_planner.py`) scopes out an A-to-B planner. It has two tabs over
+one set of inputs (A, B, and *now* or a time today):
+
+* **Trip options**: stops and towns are found by typing (English or Hebrew, or
+  a stop code); *Use my location* starts from where you are. It lists up to six
+  ways to go from the timetable store behind *Busiest corridors*: direct lines
+  and rides with one change (within 300 m on foot), each on the first bus you
+  can catch after walking to its stop. Each shows when to leave, when the bus
+  leaves, arrival, travel time, changes and walking, and is drawn on the map
+  along the street shapes. Walks are 5 km/h on streets a third longer than the
+  straight line, at most 700 m at each end.
+* **Live traffic ETA**: for the chosen option, the scheduled arrival at B next
+  to a live-adjusted one, marked *Prototype estimate*, refreshed every 30
+  seconds, with the delay of each ride and what it rests on.
+
+**Live-traffic assumption.** There is no keyless road-traffic feed for Israel,
+so "live traffic" here means the buses themselves. Each bus on a line
+reports its GPS position (Stride `siri_vehicle_locations`). It is matched to
+the timetable trip that starts when its ride was scheduled to, placed between
+the two stops it is on, and compared with the scheduled time there: that is
+how many minutes it is behind. That delay is added to the scheduled times of
+the ride (the bus on the very trip you'd take if it is on the road, else the
+median of the line's other buses, else nothing). If the first bus gets in too
+late to walk to the second, the second ride becomes that line's next trip.
+No new API keys are needed.
+
+**Limitations.**
+
+* It assumes a bus keeps the delay it has now to the end of the ride, and
+  knows nothing about congestion ahead of it or traffic lights.
+* Early buses count as on time. A trip far in the future has no bus on the
+  road yet, so its estimate is the line's current delay or none at all (the
+  page says which).
+* Matching a bus to a trip uses its scheduled start time, so two trips of the
+  same line variant starting the same minute can be confused. A bus more than
+  600 m from its route's stops is ignored.
+* Today's timetable only, buses only (no trains or light rail), one change at
+  most, no fares, no walking-only trips, and trips that run past midnight are
+  left out. Stops within walking distance are tried, not every street.
 
 ## Your location
 
