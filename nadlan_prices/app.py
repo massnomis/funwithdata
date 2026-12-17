@@ -864,7 +864,11 @@ with tab_place:
                 color=[ACCENT, "#7a7a7a"][: len(cols)] if has_place else ["#7a7a7a"],
                 height=300,
             )
-            st.caption("Nominal ₪, not adjusted for inflation. Each point is a trailing average.")
+            st.caption(
+                "Nominal ₪, not adjusted for inflation. 2021 on: the published quarterly series "
+                "(each point a trailing average). Before 2021: the median apartment sale price per "
+                "quarter from the Tax Authority deal archive, scaled to the published series' level."
+            )
             if not has_place:
                 st.caption("This place has no figures here; only the Israel average is shown.")
         siblings = db.rooms_table(level, pid, market)

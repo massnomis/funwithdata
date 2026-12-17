@@ -100,16 +100,29 @@ Deals reach the source weeks after they are signed, so on the Mac a launchd agen
 
 Earlier years come from the site's SQL console, one full-table export per year, saved as
 `data/over_deals_csv/over_deals_YYYY.csv` (git-ignored). `over_history.py` loads them into the same `deals`
-table, one transaction per year, and replaces a year's rows when run again. The app keeps about five
-years, so it loads 2022 and 2023 by default; 2024 and later are skipped because the API covers them.
-Older exports stay on disk but are not loaded:
+table, one transaction per year, and replaces a year's rows when run again. The app loads the full
+history, from 1998 on; 2024 and later are skipped because the API covers them. Exports before 1998
+stay on disk but are not loaded:
 
 ```bash
-python over_history.py                  # 2022–2023 files
-python over_history.py --from-year 2019 # go further back, if ever needed
+python over_history.py                  # 1998–2023 files (about 35 seconds)
+python over_history.py --from-year 2019 # only the later years
 ```
 
 Don't run `over_deals.py` with a `--from` before 2024 after this, or those years will be stored twice.
+
+The Trend tab's quarterly series comes from data.nadlan.gov.il and starts only at 2021-03.
+`build_series_history.py` fills the earlier years from the deals table (median apartment sale price per
+town and quarter, 1998 on, for all rooms and 3, 4 and 5 rooms, with the national median) and splices them
+to the published series' level: a per-town ratio over the quarters both cover, so the line meets without
+a step. The rows go into `series_history`; `db.series_table` shows the published `series` rows where they
+exist and these elsewhere (about 30 seconds). The Sales breakdown's hedonic model is fitted from the whole
+deals table, 1998 on, and written to `sources/hedonic.json` (`--since` trims the start; about 2 minutes):
+
+```bash
+python build_series_history.py
+python build_hedonic.py
+```
 
 `deals.py` holds the filters and medians. Price per m² is the source's normalised figure.
 Resale deals → Recent deals shows the newest 300 deals for a place and downloads all of them as CSV
@@ -120,7 +133,7 @@ Resale deals → Recent deals shows the newest 300 deals for a place and downloa
 The Long-run history tab (`longrun.py`) shows medians by locality, district and year from the **full**
 over.org.il archive (about 3.2 million rows, 1998 to now), parcel maps by town, and an audit of the
 source. It reads only the small tables in `history_data/`, which are committed; the raw archive (about
-520 MB) stays in `.cache/` (git-ignored). The individual deals above (2022 on) live in the SQLite
+520 MB) stays in `.cache/` (git-ignored). The individual deals above (1998 on) live in the SQLite
 database; the two views share the source but not the storage.
 
 ```bash

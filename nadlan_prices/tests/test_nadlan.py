@@ -484,23 +484,23 @@ def test_over_history_skips_api_years(tmp_path, capsys):
     assert "over_deals_2023.csv: 1 deals stored" in out
 
 
-def test_over_history_keeps_only_the_window(tmp_path, capsys):
+def test_over_history_loads_the_full_history_by_default(tmp_path, capsys):
     import over_history as H
 
-    (tmp_path / "over_deals_2021.csv").write_text(
-        "settlement_code,deal_date,deal_amount\n2011,05/05/2021,100\n", encoding="utf-8"
+    (tmp_path / "over_deals_1997.csv").write_text(
+        "settlement_code,deal_date,deal_amount\n2011,05/05/1997,100\n", encoding="utf-8"
     )
-    (tmp_path / "over_deals_2022.csv").write_text(
-        "settlement_code,deal_date,deal_amount\n2011,05/05/2022,100\n", encoding="utf-8"
+    (tmp_path / "over_deals_1998.csv").write_text(
+        "settlement_code,deal_date,deal_amount\n2011,05/05/1998,100\n", encoding="utf-8"
     )
     H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite")])
     out = capsys.readouterr().out
-    assert H.KEEP_FROM_YEAR == 2022
-    assert "over_deals_2021.csv: skipped, before 2022" in out
-    assert "over_deals_2022.csv: 1 deals stored" in out
-    # --from-year brings older years back on request
+    assert H.KEEP_FROM_YEAR == 1998
+    assert "over_deals_1997.csv: skipped, before 1998" in out
+    assert "over_deals_1998.csv: 1 deals stored" in out
+    # --from-year can still trim the start
     H.main(["--dir", str(tmp_path), "--db", str(tmp_path / "x.sqlite"), "--from-year", "2021"])
-    assert "over_deals_2021.csv: 1 deals stored" in capsys.readouterr().out
+    assert "over_deals_1998.csv: skipped, before 2021" in capsys.readouterr().out
 
 
 def test_deals_csv_has_english_headers_and_a_bom():

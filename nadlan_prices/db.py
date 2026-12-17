@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS series (
     year INTEGER NOT NULL, month INTEGER NOT NULL, price REAL, country_price REAL,
     PRIMARY KEY (kind, id, market, rooms, year, month)
 );
+CREATE TABLE IF NOT EXISTS series_history (
+    kind TEXT NOT NULL, id INTEGER NOT NULL, market TEXT NOT NULL, rooms TEXT NOT NULL,
+    year INTEGER NOT NULL, month INTEGER NOT NULL, price REAL, country_price REAL, deals INTEGER,
+    PRIMARY KEY (kind, id, market, rooms, year, month)
+);
 CREATE TABLE IF NOT EXISTS summary (
     kind TEXT NOT NULL, id INTEGER NOT NULL, market TEXT NOT NULL, rooms TEXT NOT NULL,
     last_year_avg REAL, change_pct REAL,
@@ -295,11 +300,27 @@ class Store:
         return df
 
     def series_table(self, kind: str, place_id: int, market: str, rooms: str) -> pd.DataFrame:
+        """The published series where it has a quarter, our long-run archive series elsewhere."""
         df = self._frame(
             """SELECT year, month, price, country_price FROM series
                WHERE kind=? AND id=? AND market=? AND rooms=? ORDER BY year, month""",
             (kind, place_id, market, rooms),
         )
+        try:
+            older = self._frame(
+                """SELECT h.year, h.month, h.price, h.country_price FROM series_history h
+                   WHERE h.kind=? AND h.id=? AND h.market=? AND h.rooms=?
+                     AND NOT EXISTS (
+                         SELECT 1 FROM series s WHERE s.kind=h.kind AND s.id=h.id
+                         AND s.market=h.market AND s.rooms=h.rooms
+                         AND s.year=h.year AND s.month=h.month)""",
+                (kind, place_id, market, rooms),
+            )
+        except (sqlite3.OperationalError, pd.errors.DatabaseError):  # before build_series_history.py has run
+            older = None
+        if older is not None and not older.empty:
+            df = pd.concat([df, older], ignore_index=True)
+        df = df.sort_values(["year", "month"]).reset_index(drop=True)
         df["date"] = pd.to_datetime(dict(year=df["year"], month=df["month"], day=1))
         return df
 
