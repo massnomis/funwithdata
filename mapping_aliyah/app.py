@@ -71,11 +71,30 @@ def load() -> tuple[dict, pd.DataFrame]:
 
 @st.cache_data(show_spinner=False)
 def map_features(
-    years, colour_by, include_undated, families, regions, communities, arab_share, query: str
+    years,
+    colour_by,
+    include_undated,
+    families,
+    regions,
+    communities,
+    arab_share,
+    industries,
+    periods,
+    min_mosques,
+    query: str,
 ) -> dict:
     """The filtered map layer with hover text, cached per filter combination."""
     keep = mapdata.mask(
-        df, years, include_undated, list(families), list(regions), list(communities), arab_share
+        df,
+        years,
+        include_undated,
+        list(families),
+        list(regions),
+        list(communities),
+        arab_share,
+        list(industries),
+        list(periods),
+        min_mosques,
     )
     if query:
         keep = keep & mapdata.matches_name(df, query)
@@ -159,7 +178,7 @@ with st.sidebar:
     )
     colour_by = st.segmented_control(
         "Colour by",
-        ["era", "socio", "community", "arab"],
+        ["era", "socio", "community", "arab", "industry", "period", "mosques"],
         default="era",
         required=True,
         format_func={
@@ -167,6 +186,9 @@ with st.sidebar:
             "socio": "Socioeconomic cluster",
             "community": "Community",
             "arab": "Arab share",
+            "industry": "Main industry (2008)",
+            "period": "Founding period",
+            "mosques": "Mosques listed",
         }.get,
     )
     include_undated = st.toggle(
@@ -203,8 +225,47 @@ with st.sidebar:
         help="CBS 2023 count of Arab residents among Arab and Jewish-and-other residents. "
         "Narrowing it hides places with no CBS figure, including Palestinian towns.",
     )
+    industries_all = [
+        c for c in mapdata.INDUSTRY_SHORT if (df["industry_main_code"] == c).any()
+    ] + [mapdata.NO_INDUSTRY]
+    industries = st.multiselect(
+        "Main industry (2008 census)",
+        industries_all,
+        default=industries_all,
+        format_func=lambda c: c if c == mapdata.NO_INDUSTRY else f"{c} · {mapdata.INDUSTRY_SHORT[c]}",
+        help=(
+            "The industry section employing most residents in the CBS 2008 census. Places with no "
+            "2008 figure are 'No data': they stay shown unless you untick it."
+        ),
+    )
+    periods_all = [p for p in mapdata.PERIODS if (df["founding_period"] == p).any()] + [mapdata.NO_PERIOD]
+    periods = st.multiselect(
+        "Founding period (Atlas of Israel)",
+        periods_all,
+        default=periods_all,
+        format_func=lambda p: mapdata.PERIOD_LABELS.get(p, p),
+        help=(
+            "The period range the Atlas of Israel gives for each locality, oldest first. "
+            "It is separate from the founding year above. Places with no period are 'No data': "
+            "they stay shown unless you untick it."
+        ),
+    )
+    min_mosques = st.slider(
+        "At least this many mosques listed",
+        0,
+        mapdata.MOSQUE_MAX,
+        0,
+        help=(
+            "Mosques in the Ministry of Interior list, which is incomplete. 0 shows every place, "
+            "including those with none listed (that does not mean no mosque). Raising it hides "
+            "places with none listed."
+        ),
+    )
 
-keep = mapdata.mask(df, years, include_undated, families, regions, communities, arab_share)
+keep = mapdata.mask(
+    df, years, include_undated, families, regions, communities, arab_share,
+    industries, periods, min_mosques,
+)
 if wanted:
     keep = keep & mapdata.matches_name(df, wanted)
 shown = df[keep]
@@ -212,7 +273,7 @@ shown = df[keep]
 # ------------------------------------------------------------------ map
 features = map_features(
     years, colour_by, include_undated, tuple(families), tuple(regions), tuple(communities),
-    arab_share, wanted,
+    arab_share, tuple(industries), tuple(periods), min_mosques, wanted,
 )
 
 layer = pdk.Layer(
@@ -294,6 +355,26 @@ else:
         st.caption(
             "Arab residents as a share of Arab and Jewish-and-other residents, CBS 2023 provisional. "
             "Israeli localities only; Palestinian towns are grey."
+        )
+    elif colour_by == "industry":
+        legend(mapdata.industry_counts(shown))
+        st.caption(
+            "Industry section employing most residents, CBS 2008 census (via over.org.il). "
+            "Only places CBS covered in 2008 have it; the rest are grey. Section colours stay "
+            "the same whatever the filters."
+        )
+    elif colour_by == "period":
+        legend(mapdata.period_counts(shown))
+        st.caption(
+            "Founding period from the Atlas of Israel, oldest to newest (lighter = later). "
+            "It is a range, not a year, and can differ from the CBS year in the hover card. "
+            "Places with no period are grey."
+        )
+    elif colour_by == "mosques":
+        legend(mapdata.mosque_counts(shown))
+        st.caption(
+            "Mosques listed per place, Ministry of Interior list. The list is incomplete, so "
+            "grey (none listed) does not mean there is no mosque."
         )
     else:
         counts = mapdata.era_counts(shown)

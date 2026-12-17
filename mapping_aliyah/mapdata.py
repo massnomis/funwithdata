@@ -42,6 +42,54 @@ COMMUNITY_COLOURS = {
 # Arab share of residents, 0 to 100 per cent, one green ramp dim -> bright.
 ARAB_RAMP = ("#1c3b2e", "#1f5a41", "#238055", "#2fa36b", "#52c88a", "#8fe3b4")
 NO_DATA = UNDATED.hex
+NO_INDUSTRY = "No data"
+NO_PERIOD = "No data"
+
+# Main industry (CBS 2008 sections A to O): one fixed colour per section, so a section keeps its
+# colour whatever the filters show. Short English names for the legend and filter; the full CBS
+# wording is in overdata.INDUSTRY_LABELS and the hover card.
+INDUSTRY_SHORT = {
+    "A": "Agriculture",
+    "B": "Industry",
+    "C": "Electricity and water",
+    "D": "Construction",
+    "E": "Trade and repair",
+    "F": "Hotels and food",
+    "G": "Transport and comms",
+    "H": "Finance and insurance",
+    "I": "Real estate and business",
+    "J": "Public administration",
+    "K": "Education",
+    "L": "Health and welfare",
+    "M": "Community services",
+    "N": "Household services",
+    "O": "Extra-territorial bodies",
+}
+INDUSTRY_COLOURS = {
+    "A": "#52c88a",
+    "B": "#d9573f",
+    "C": "#e0b341",
+    "D": "#b07be0",
+    "E": "#4a8ee0",
+    "F": "#f08a4b",
+    "G": "#3cc4c4",
+    "H": "#8fe3b4",
+    "I": "#e58bb3",
+    "J": "#9aa5e8",
+    "K": "#f2d95c",
+    "L": "#ff6f91",
+    "M": "#7bd0f0",
+    "N": "#c9a27a",
+    "O": "#d0d0ff",
+}
+# Founding period (Atlas of Israel), oldest to newest; lightness rises with each step.
+PERIODS = ("עד 1919", "1920 - 1947", "1948 - 1967", "1968 - 1989", "1990 - 2005", "2006 - 2022")
+PERIOD_LABELS = {"עד 1919": "Up to 1919"}  # English UI label; the source value is kept for filtering
+PERIOD_RAMP = ("#5b3a8c", "#8a4aa8", "#b85a9c", "#e0708a", "#f5946f", "#fcc470")
+# Mosques listed (Ministry of Interior list, which is incomplete): bins, one blue ramp dim -> bright.
+MOSQUE_BINS = (("1", 1, 1), ("2", 2, 2), ("3–4", 3, 4), ("5 or more", 5, None))
+MOSQUE_RAMP = ("#1d6f8f", "#2d97b5", "#6cc0d6", "#bfe8f2")
+MOSQUE_MAX = 12
 # The built data bakes in colours from an older palette; the era label picks the current one.
 ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
 
@@ -116,12 +164,18 @@ def mask(
     regions: list[str] | None = None,
     communities: list[str] | None = None,
     arab_share: tuple[float, float] | None = None,
+    industries: list[str] | None = None,
+    periods: list[str] | None = None,
+    min_mosques: int = 0,
 ) -> pd.Series:
     """Which rows survive the filters. Years before FIRST_YEAR count as FIRST_YEAR.
 
     `communities` keeps places with one of those labels; "No open data" selects places with
     none. `arab_share` is a (low, high) range in per cent and, unless it is the full 0 to 100,
-    drops places with no recorded share.
+    drops places with no recorded share. `industries` (section letters) and `periods` (source
+    founding-period values) work like `communities`: NO_INDUSTRY / NO_PERIOD select places with
+    no value, so blanks stay unless unticked. `min_mosques` above 0 keeps only places with at
+    least that many mosques listed, which drops places with none listed.
     """
     year = df["founded"].clip(lower=FIRST_YEAR)
     dated = year.between(years[0], years[1]).fillna(False).astype(bool)
@@ -135,7 +189,38 @@ def mask(
         keep &= label.isin(communities)
     if arab_share is not None and (arab_share[0] > 0 or arab_share[1] < 100):
         keep &= df["arab_share"].between(arab_share[0], arab_share[1]).fillna(False).astype(bool)
+    if industries is not None and "industry_main_code" in df.columns:
+        keep &= df["industry_main_code"].replace("", NO_INDUSTRY).isin(industries)
+    if periods is not None and "founding_period" in df.columns:
+        keep &= df["founding_period"].replace("", NO_PERIOD).isin(periods)
+    if min_mosques and min_mosques > 0:
+        keep &= (df["mosques"].fillna(0) >= min_mosques).astype(bool)
     return keep
+
+
+def industry_colour(code) -> list[int]:
+    return rgb(INDUSTRY_COLOURS.get(code or "", NO_DATA))
+
+
+def period_colour(label) -> list[int]:
+    if label in PERIODS:
+        return rgb(PERIOD_RAMP[PERIODS.index(label)])
+    return rgb(NO_DATA)
+
+
+def mosque_bin(count) -> int | None:
+    """Index into MOSQUE_BINS for a mosque count, or None when none are listed."""
+    if count is None or pd.isna(count) or count < 1:
+        return None
+    for i, (_, low, high) in enumerate(MOSQUE_BINS):
+        if count >= low and (high is None or count <= high):
+            return i
+    return None
+
+
+def mosque_colour(count) -> list[int]:
+    i = mosque_bin(count)
+    return rgb(NO_DATA if i is None else MOSQUE_RAMP[i])
 
 
 def arab_colour(share) -> list[int]:
@@ -264,6 +349,12 @@ def subset(collection: dict, keep: pd.Series, colour_by: str = "era") -> dict:
             props["fill"] = community_colour(props.get("community"))
         elif colour_by == "arab":
             props["fill"] = arab_colour(props.get("arab_share"))
+        elif colour_by == "industry":
+            props["fill"] = industry_colour(props.get("industry_main_code"))
+        elif colour_by == "period":
+            props["fill"] = period_colour(props.get("founding_period"))
+        elif colour_by == "mosques":
+            props["fill"] = mosque_colour(props.get("mosques"))
         else:
             props["fill"] = ERA_FILL.get(props.get("era"), props["colour"])
         features.append({**feature, "properties": props})
@@ -335,3 +426,30 @@ def arab_stats(df: pd.DataFrame) -> dict:
         "arab_pop": arab_pop,
         "arab_share_of_residents": round(100 * arab_pop / residents, 1) if residents else None,
     }
+
+
+def industry_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
+    """(label, hex, places) per section present in `df`, largest first, then no data."""
+    codes = df["industry_main_code"].replace("", NO_INDUSTRY).value_counts()
+    rows = [
+        (f"{c} · {INDUSTRY_SHORT[c]}", INDUSTRY_COLOURS[c], int(codes[c]))
+        for c in codes.index
+        if c in INDUSTRY_COLOURS
+    ]
+    return rows + [("No data", NO_DATA, int(codes.get(NO_INDUSTRY, 0)))]
+
+
+def period_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
+    """(label, hex, places) per founding period, oldest first, then no data."""
+    counts = df["founding_period"].replace("", NO_PERIOD).value_counts()
+    rows = [
+        (PERIOD_LABELS.get(p, p), PERIOD_RAMP[i], int(counts.get(p, 0))) for i, p in enumerate(PERIODS)
+    ]
+    return rows + [("No data", NO_DATA, int(counts.get(NO_PERIOD, 0)))]
+
+
+def mosque_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
+    """(label, hex, places) per mosque bin, then places with none listed."""
+    bins = df["mosques"].map(mosque_bin)
+    rows = [(label, MOSQUE_RAMP[i], int((bins == i).sum())) for i, (label, _, _) in enumerate(MOSQUE_BINS)]
+    return rows + [("None listed", NO_DATA, int(bins.isna().sum()))]
