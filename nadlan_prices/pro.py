@@ -927,13 +927,14 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             "more rooms or a wider area."
         )
         return
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Estimated value", pr.full_money(res["estimate"]))
     m2.metric("Likely range", f"{pr.full_money(res['low'])} – {pr.full_money(res['high'])}")
     m3.metric("Estimate per m²", pr.full_money(res["ppm"]))
     spread = (res["high"] - res["low"]) / res["estimate"] if res["estimate"] else 0.0
     confidence = res["confidence"].title()
-    m4.metric("Eligible sales", f"{res['n']:,}", confidence + " confidence", delta_color="off")
+    m4.metric("Eligible sales", f"{res['n']:,}")
+    m5.metric("Confidence", confidence)
     reason = (
         f"{spread:.0%} spread between the 10th and 90th percentile"
         if res["estimate"]
