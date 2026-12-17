@@ -29,6 +29,7 @@ import lotteries
 import pandas as pd
 import present as pr
 import pydeck as pdk
+import sales_breakdown
 import site_polish
 import streamlit as st
 import tenders
@@ -544,6 +545,7 @@ if not df.empty:
     tab_deals,
     tab_hist,
     tab_hoods,
+    tab_sales,
     tab_lookup,
     tab_tenders,
     tab_cbs,
@@ -560,6 +562,7 @@ if not df.empty:
         "Resale deals",
         "Long-run history",
         "Neighbourhoods",
+        "Sales breakdown",
         "Look up a property",
         "Land tenders",
         "National index (CBS)",
@@ -1484,6 +1487,9 @@ with tab_hist:
 
 with tab_hoods:
     hoods.render()
+
+with tab_sales:
+    sales_breakdown.render()
 
 with tab_lookup:
     property_lookup.render()
