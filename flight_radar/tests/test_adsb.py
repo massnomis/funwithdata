@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -209,3 +210,161 @@ def test_query_mask_matches_flight_airline_and_airport():
     assert adsb.query_mask(frame, "hfa", cols).tolist() == [False, True, False]
     assert adsb.query_mask(frame, "tlv", cols).tolist() == [True, False, True]
     assert adsb.query_mask(pd.DataFrame(), "ELY", cols).tolist() == []
+
+
+# --- live cell tiling, quota pacing and the tile cache ---------------------
+
+
+def _tmp_quota(tmp_path, monkeypatch):
+    monkeypatch.setattr(adsb, "QUOTA_FILE", tmp_path / "adsb_quota.json")
+    monkeypatch.setattr(adsb, "TILES_FILE", tmp_path / "adsb_tiles.json")
+
+
+def test_cover_cells_inside_one_cell_is_the_centre_itself():
+    assert adsb.cover_cells(31.5, 34.9, 250) == [(31.5, 34.9)]
+
+
+def test_cover_cells_cover_every_point_of_the_disc_within_250_nm():
+    import math
+
+    lat, lon = 31.5, 34.9
+    for radius in (400, 750, 1000, 2000):
+        cells = adsb.cover_cells(lat, lon, radius)
+        assert cells[0] == (lat, lon)  # nearest first
+        assert len(cells) == len(set(cells))
+        assert all(adsb.distance_nm(lat, lon, *c) <= radius + 250 + 1e-6 for c in cells)
+        for bearing in range(0, 360, 15):
+            for dist in range(0, radius, 50):
+                p_lat, p_lon = adsb._destination(lat, lon, dist, math.radians(bearing))
+                nearest = min(adsb.distance_nm(p_lat, p_lon, *c) for c in cells)
+                assert nearest <= 250.0, (radius, bearing, dist, nearest)
+
+
+def test_quota_wait_is_zero_before_any_quota_is_known(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    assert adsb.quota_wait_seconds() == 0.0
+
+
+def test_note_quota_reads_the_rate_limit_headers(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    adsb._note_quota(
+        {
+            "x-ratelimit-remaining": "465",
+            "x-ratelimit-reset": "100",
+            "x-ratelimit-limit": "500, 500;w=86400",
+        }
+    )
+    doc = adsb._quota_doc()
+    assert doc["remaining"] == 465
+    assert doc["limit"] == 500
+    assert 95 <= doc["reset_at"] - time.time() <= 100
+
+
+def test_quota_pacing_spreads_the_remaining_calls_to_the_reset(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 100, "reset_at": now + 10000, "last_call": now})
+    assert adsb.quota_wait_seconds(now) == pytest.approx(100, abs=1)
+    assert adsb.quota_wait_seconds(now + 101) == 0.0
+
+
+def test_quota_wait_when_spent_is_time_to_reset(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 0, "reset_at": now + 500})
+    assert adsb.quota_wait_seconds(now) == pytest.approx(500, abs=1)
+
+
+def test_quota_wait_honours_retry_after(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 10, "reset_at": now + 10000, "retry_after": now + 90})
+    assert adsb.quota_wait_seconds(now) == pytest.approx(90, abs=1)
+
+
+def test_claim_call_takes_one_slot_then_paces(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 100, "reset_at": now + 10000, "last_call": 0})
+    assert adsb._claim_call() is True
+    assert adsb.quota_wait_seconds() > 0
+    assert adsb._claim_call() is False
+
+
+def test_live_feed_fetches_one_cell_per_refresh_and_merges_them(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 100, "reset_at": now + 10000, "last_call": 0})
+    calls = []
+
+    def fake_nearby(lat, lon, radius_nm):
+        calls.append((lat, lon, radius_nm))
+        if (lat, lon) == (31.5, 34.9):
+            return [
+                {"hex": "aaa", "lat": 31.6, "lon": 34.9},
+                {"hex": "dup", "lat": 31.7, "lon": 34.9},
+                {"hex": "far", "lat": 40.0, "lon": 34.9},  # ~510 NM away, outside 500
+                {"hex": "nopos"},  # no position: dropped
+            ]
+        return [
+            {"hex": "dup", "lat": 31.7, "lon": 34.9},
+            {"hex": "bbb", "lat": lat, "lon": lon},
+        ]
+
+    monkeypatch.setattr(adsb, "nearby", fake_nearby)
+    feed = adsb.LiveFeed()
+
+    records, info = feed.within(31.5, 34.9, 500)
+    assert calls == [(31.5, 34.9, 250)]
+    assert info["cells_live"] == 1 and info["cells_total"] == 13
+    assert {r["hex"] for r in records} == {"aaa", "dup"}
+
+    records, info = feed.within(31.5, 34.9, 500)
+    assert len(calls) == 2  # the next stalest cell, still one call per refresh
+    assert info["cells_live"] == 2
+    assert {r["hex"] for r in records} == {"aaa", "dup", "bbb"}
+
+    # with the pacing saying wait, the last readings are served and no call is made
+    adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
+    records, info = feed.within(31.5, 34.9, 500)
+    assert len(calls) == 2
+    assert info["cells_live"] == 2
+    assert {r["hex"] for r in records} == {"aaa", "dup", "bbb"}
+
+
+def test_paced_cache_keeps_the_last_reading_when_no_new_one_arrives():
+    cache = adsb.PacedCache()
+    assert cache.get(lambda: None) is None
+    assert cache.get(lambda: [{"hex": "a"}]) == [{"hex": "a"}]
+    assert cache.get(lambda: None) == [{"hex": "a"}]
+
+
+def test_live_feed_shares_cells_between_apps_through_the_tiles_file(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    adsb._quota_store({"remaining": 100, "reset_at": time.time() + 10000, "last_call": 0})
+    monkeypatch.setattr(
+        adsb, "nearby", lambda lat, lon, r: [{"hex": "aaa", "lat": 31.6, "lon": 34.9}]
+    )
+
+    first = adsb.LiveFeed()
+    records, _ = first.within(31.5, 34.9, 250)
+    assert [r["hex"] for r in records] == ["aaa"]
+
+    # The other app runs its own LiveFeed after the first app's call: the pacing (shared
+    # quota file) says wait, and the cell it needs is already in the shared tiles file.
+    adsb._quota_store({"remaining": 100, "reset_at": time.time() + 10000, "last_call": time.time()})
+    calls = []
+    monkeypatch.setattr(adsb, "nearby", lambda lat, lon, r: calls.append((lat, lon)))
+    second = adsb.LiveFeed()
+    records, info = second.within(31.5, 34.9, 250)
+    assert calls == []
+    assert info["cells_live"] == 1
+    assert [r["hex"] for r in records] == ["aaa"]
+
+
+def test_last_call_is_only_updated_by_requests_that_are_sent(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    monkeypatch.setattr(adsb, "_last_call", {"at": 1.0, "ok": True, "status": 200})
+    adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
+    assert adsb.nearby(31.5, 34.9, 250) is None  # paced: no request went out
+    assert adsb.last_call() == {"at": 1.0, "ok": True, "status": 200}

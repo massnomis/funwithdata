@@ -1,8 +1,8 @@
 # Live aircraft radar
 
-A map of the aircraft flying near a point you choose, updated every few seconds,
-with a short trail behind each one, the origin and destination where the feed
-knows them, and a second map of military aircraft worldwide.
+A map of the aircraft flying near a point you choose, updated as often as the
+feed's quota allows, with a short trail behind each one, the origin and destination
+where the feed knows them, and a second map of military aircraft worldwide.
 
 Data: the [adsb.lol](https://adsb.lol) feed (ADS-B positions, plus route lookups).
 Positions are as fresh as the feed; expect a few seconds of delay.
@@ -33,9 +33,18 @@ tests/           checks on the parsing and the cache
 
 * The page refreshes only its own section (`st.fragment(run_every=...)`). The
   earlier version ran an endless loop inside the page script.
-* Many visitors share one cached feed: nearby aircraft are fetched at most once
-  every 10 seconds for each location, and military aircraft every 30 seconds. This
-  keeps the app within adsb.lol's rate limits.
+* adsb.lol meters its calls: 500 a day per IP without a key, and the answer's
+  `x-ratelimit-*` headers say how much is left. `adsb.py` paces calls so the budget
+  stretches to the next reset, and serves the last reading in between. The pacing
+  state lives in `~/funwithdata-data/adsb_quota.json` (`ADSB_QUOTA_FILE` to move it)
+  so every app on the machine can share one budget. Set `ADSB_API_KEY` for more:
+  1,000 a day on the free adhoc key, 7,200 a day if you feed the network. With a
+  feeder key live data refreshes about every 12 seconds; without one it is a couple
+  of minutes.
+* One point query answers at most 250 NM, so a wider radius is covered by a lattice
+  of 250 NM cells (`adsb.cover_cells`), refreshed one cell at a time, nearest first.
+  Anything not live yet, and the rest of the world, comes from the shared OpenSky
+  snapshot (every 15 minutes).
 * Route lookups are cached for an hour per callsign, and a flight without a known
   route is not asked for again.
 * Aircraft on the ground are drawn at altitude 0 and flagged `on_ground`.

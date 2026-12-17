@@ -2,123 +2,68 @@
 the Israeli aircraft registry (built by tools/fetch_aircraft_db.py), and the
 derived fields the dashboard needs (operator, phase, distance to Ben Gurion).
 
+Positions come through the shared paced client in sky/adsb.py (the same one the flights
+app uses), so both apps on this machine spend one adsb.lol quota and share live cells.
 Positions only: the free ADS-B feed has no schedules, so on-time status is a
 separate, optional schedule feed (see schedule_status)."""
 
 from __future__ import annotations
 
 import json
-import math
 import re
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))  # the repo root, for the shared sky package
+
+from sky import adsb  # noqa: E402
+from sky.israel import (  # noqa: E402
+    BANDS,
+    COMPASS,
+    EMERGENCY_SQUAWKS,
+    ISRAELI_AIRLINES,
+    ISRAELI_HEX_RANGE,
+    NOTABLE_SQUAWKS,
+    TLV,
+    altitude_band,
+    bearing_deg,
+    eta_minutes,
+    haversine_nm,
+    hex_is_israeli,
+    israeli_reason,
+    load_registry,
+    phase,
+    summarize,
+    where_text,
+)
 
 ADSB_POINT = "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"
 UA = "sky-over-israel/1.0 (personal dashboard)"
 CENTER = (31.6, 34.9)  # middle of Israel
 RADIUS_NM = 250  # the feed's maximum radius
-TLV = (32.0114, 34.8867)  # Ben Gurion airport (LLBG)
-
-# Israeli airlines by ICAO callsign prefix. Checked against adsbdb's airline table
-# (api.adsbdb.com/v0/airline/<code>): ELY El Al, AIZ Arkia, ISR Israir and ERO Sun d'Or are all
-# country IL there. HFA (Air Haifa, IATA E2) is not in adsbdb; its ICAO code comes from the
-# Wikipedia/CAPA airline profile, and 4X-IHA, listed as airHaifa in the registry, flies as HFA704.
-# SDR is NOT Israeli: it is City Airline of Sweden (callsign SWEDESTAR), not Sun d'Or.
-ISRAELI_AIRLINES = {
-    "ELY": "El Al",
-    "AIZ": "Arkia",
-    "ISR": "Israir",
-    "ERO": "Sun d'Or",
-    "HFA": "Air Haifa",
-}
 OPERATORS = ISRAELI_AIRLINES
-# Israel's block of ICAO 24-bit aircraft addresses (ICAO Annex 10, Vol. III): 738000 to 73FFFF.
-ISRAELI_HEX_RANGE = (0x738000, 0x73FFFF)
-EMERGENCY_SQUAWKS = {"7500", "7600", "7700"}
-NOTABLE_SQUAWKS = EMERGENCY_SQUAWKS | {
-    "7400",
-    "7777",
-}  # 7400 lost drone link, 7777 military intercept
+# The Israeli aircraft rules and the registry loader live in sky/israel.py (shared with
+# the flights app); the names above are re-exported so existing imports keep working.
 ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 
 
-def haversine_nm(a: tuple[float, float], b: tuple[float, float]) -> float:
-    r = 3440.065
-    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = (
-        math.sin((la2 - la1) / 2) ** 2
-        + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
-    )
-    return 2 * r * math.asin(math.sqrt(h))
+def fetch_live() -> tuple[list[dict] | None, int | None]:
+    """Aircraft near the centre from adsb.lol, through the paced shared client (sky/adsb.py).
 
-
-COMPASS = [
-    "north",
-    "north-north-east",
-    "north-east",
-    "east-north-east",
-    "east",
-    "east-south-east",
-    "south-east",
-    "south-south-east",
-    "south",
-    "south-south-west",
-    "south-west",
-    "west-south-west",
-    "west",
-    "west-north-west",
-    "north-west",
-    "north-north-west",
-]
-
-
-def bearing_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """Initial compass bearing from a to b, in degrees clockwise from north."""
-    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    x = math.sin(lo2 - lo1) * math.cos(la2)
-    y = math.cos(la1) * math.sin(la2) - math.sin(la1) * math.cos(la2) * math.cos(lo2 - lo1)
-    return (math.degrees(math.atan2(x, y)) + 360) % 360
-
-
-def where_text(dist_nm: float, bearing: float) -> str:
-    """Plain-language position relative to Ben Gurion, e.g. '42 nm (78 km) north-west of Ben Gurion'."""
-    if dist_nm < 1:
-        return "at Ben Gurion airport"
-    direction = COMPASS[round(bearing / 22.5) % 16]
-    return f"{round(dist_nm)} nm ({round(dist_nm * 1.852)} km) {direction} of Ben Gurion"
-
-
-def fetch_live(timeout: float = 8.0) -> tuple[list[dict], int | None]:
-    url = ADSB_POINT.format(lat=CENTER[0], lon=CENTER[1], radius=RADIUS_NM)
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.load(resp)
-    return data.get("ac") or [], data.get("now")
-
-
-def hex_is_israeli(hex_: str) -> bool:
-    try:
-        return ISRAELI_HEX_RANGE[0] <= int(hex_, 16) <= ISRAELI_HEX_RANGE[1]
-    except (TypeError, ValueError):
-        return False
-
-
-def israeli_reason(hex_: str, reg: str, prefix: str, in_registry: bool) -> str | None:
-    """Why an aircraft counts as Israeli, or None. Any one rule is enough."""
-    if reg.upper().startswith("4X-"):
-        return "4X- tail number"
-    if in_registry:
-        return "Israeli registry"
-    if hex_is_israeli(hex_):
-        return "Israeli ICAO address block"
-    if prefix in ISRAELI_AIRLINES:
-        return f"{ISRAELI_AIRLINES[prefix]} flight code"
-    return None
+    Returns (None, None) when the quota pacing says wait or the request failed; the caller
+    keeps its last good snapshot. Rate limits and back-off are handled inside the client.
+    """
+    records = adsb.nearby(CENTER[0], CENTER[1], RADIUS_NM)
+    if records is None:
+        return None, None
+    return records, int(time.time() * 1000)
 
 
 _AIRLINE_CALLSIGN = re.compile(r"^[A-Z]{3}\d{1,4}[A-Z]?$")
@@ -201,15 +146,6 @@ class RouteCache:
                 self._busy = False
 
 
-def load_registry(path: Path) -> dict[str, dict]:
-    """Israeli registrations keyed by ICAO hex. Empty if the file hasn't been built yet."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    return {a["hex"]: a for a in data.get("aircraft", [])}
-
-
 def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
     lat, lon = ac.get("lat"), ac.get("lon")
     if lat is None or lon is None:
@@ -244,15 +180,8 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
 
     dist = haversine_nm((lat, lon), TLV)
     where = where_text(dist, bearing_deg(TLV, (lat, lon)))
-    if on_ground:
-        phase = "On ground"
-    elif dist <= 40 and alt <= 10000 and baro < 0:
-        phase = "Inbound TLV"
-    elif dist <= 40 and alt <= 10000 and baro > 0:
-        phase = "Leaving TLV"
-    else:
-        phase = "Enroute"
-    eta = round(dist / gs * 60) if phase == "Inbound TLV" and gs > 0 else None
+    flight_phase = phase(dist, alt, baro, on_ground)
+    eta = eta_minutes(dist, gs) if flight_phase == "Inbound TLV" else None
 
     return {
         "hex": hex_,
@@ -265,6 +194,7 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
         "israeli": israeli,
         "israeli_why": why,
         "owner": entry.get("owner"),
+        "military": bool(entry.get("military")),
         "lat": round(lat, 4),
         "lon": round(lon, 4),
         "alt": int(alt),
@@ -280,46 +210,10 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
         "baro": round(baro),
         "dist_tlv": round(dist, 1),
         "where": where,
-        "phase": phase,
+        "phase": flight_phase,
         "eta_min": eta,
         # Low descent near Ben Gurion: used to count approximate arrivals.
         "low_descent": dist <= 6 and 0 < alt <= 1500 and baro <= 0 and not on_ground,
-    }
-
-
-def altitude_band(p: dict) -> str:
-    if p["on_ground"]:
-        return "Ground"
-    a = p["alt"]
-    if a < 5000:
-        return "Under 5k ft"
-    if a < 15000:
-        return "5–15k ft"
-    if a < 25000:
-        return "15–25k ft"
-    if a < 35000:
-        return "25–35k ft"
-    return "35k ft+"
-
-
-BANDS = ["Ground", "Under 5k ft", "5–15k ft", "15–25k ft", "25–35k ft", "35k ft+"]
-
-
-def summarize(planes: list[dict]) -> dict:
-    groups = Counter(p["group"] for p in planes)
-    bands = Counter(altitude_band(p) for p in planes)
-    operators = Counter(p["operator"] for p in planes if p["israeli"] and p["operator"])
-    return {
-        "total": len(planes),
-        "israeli": sum(1 for p in planes if p["israeli"]),
-        "el_al": groups.get("el_al", 0),
-        "other_israeli": groups.get("israeli", 0),
-        "foreign": groups.get("foreign", 0),
-        "inbound_tlv": sum(1 for p in planes if p["israeli"] and p["phase"] == "Inbound TLV"),
-        "emergencies": sum(1 for p in planes if p["emergency"]),
-        "on_ground": sum(1 for p in planes if p["on_ground"]),
-        "bands": [{"label": b, "count": bands.get(b, 0)} for b in BANDS],
-        "operators": [{"label": k, "count": v} for k, v in operators.most_common()],
     }
 
 
