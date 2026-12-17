@@ -351,6 +351,13 @@ def _staples_history() -> None:
     chart = layers[0] if len(layers) == 1 else alt.layer(*layers)
     chart = chart.properties(height=280)
     st.altair_chart(chart, width="stretch")
+    if len(low):
+        st.caption(
+            f"The dashed part is an estimate from {int(first['stores']):,} stores on record in "
+            f"{first['date']:%B %Y}; most of those early feed records never published a newer "
+            "price, so a flat line is not proof the whole market paid that price for years. "
+            "Filtering to stores with a recorded price change leaves almost no coverage before 2025."
+        )
 
 
 def render() -> None:
