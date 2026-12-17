@@ -1,10 +1,12 @@
 """Sky Radar: every Israeli flight in the air, live over Israel and worldwide.
 
-Civil aircraft within 250 NM of a chosen point come live from adsb.lol, with a short
-trail behind each one; every other aircraft in the world comes from an OpenSky snapshot
-taken at most every 15 minutes (see world_feed.py); military aircraft worldwide come from
-adsb.lol. Israeli carriers are gold wherever they are. Routes (origin and destination)
-come from adsbdb, and are cached and shared between visitors.
+Civil aircraft come live from adsb.lol, with a short trail behind each one. The feed
+answers at most 250 NM (about 463 km) per point query and meters its calls (see adsb.py),
+so a wider disc is covered with a lattice of 250 NM cells, refreshed one at a time,
+nearest first. Anything not yet live, and out to the radius picked in settings, comes
+from an OpenSky Network snapshot taken at most every 15 minutes. Military aircraft
+worldwide come from adsb.lol. Israeli carriers are gold wherever they are. Routes
+(origin and destination) come from adsbdb, and are cached and shared between visitors.
 
 Run with:  streamlit run app.py
 """
@@ -14,10 +16,14 @@ from __future__ import annotations
 import base64
 import html
 import logging
+import threading
+import time
+from collections import Counter
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import adsb
+import israel
 import pandas as pd
 import pydeck as pdk
 import schedule
@@ -25,8 +31,49 @@ import site_polish
 import streamlit as st
 import world_feed
 
+# Periodic freshness refresher: ensures world_aircraft.json is fetched when due
+# and freshness.json is updated even without page views.
+_freshness_thread_started = False
+_freshness_lock = threading.Lock()
+
+
+def _start_freshness_refresher() -> None:
+    global _freshness_thread_started
+    with _freshness_lock:
+        if _freshness_thread_started:
+            return
+        _freshness_thread_started = True
+
+    def _loop() -> None:
+        import freshness
+
+        while True:
+            try:
+                # Fetch world data if due (respects OpenSky 15-min limit)
+                world_feed.ensure_fresh()
+                # Load current world data to get its timestamp
+                records, world_at = world_feed.load()
+                world_dt = datetime.fromisoformat(world_at) if world_at else None
+                if world_dt is not None and world_dt.tzinfo is None:
+                    world_dt = world_dt.replace(tzinfo=UTC)
+                freshness.publish(
+                    world_dt or datetime.now(UTC),
+                    "OpenSky snapshot",
+                    20 * 60,
+                )
+            except Exception:
+                pass
+            time.sleep(300)  # 5 minutes
+
+    threading.Thread(target=_loop, name="freshness-refresher", daemon=True).start()
+
+
+_start_freshness_refresher()
+
 DEFAULT_LAT, DEFAULT_LON = 31.5, 34.9  # centre of Israel
 DEFAULT_RADIUS_NM = 250
+MAX_RADIUS_NM = 2000  # the radius slider goes well above 250 km (~3,700 km)
+LIVE_FEED_MAX_NM = 250  # adsb.lol only answers within 250 NM of a point
 TRAIL_POINTS = 20
 TZ = ZoneInfo("Asia/Jerusalem")
 GOLD, INK, MUTED, RED = "#e6c36a", "#efefef", "#9c9c9c", "#eb6263"  # GOLD = theme primaryColor
@@ -37,6 +84,8 @@ AIRLINE_NAMES = {
     "ISR": "Israir",
     "ERO": "Sun d'Or",
     "HFA": "Air Haifa",
+    "AYT": "Ayit Aviation",
+    "ICL": "Challenge Airlines",
 }
 NOTABLE_SQUAWKS = {
     "7500": "hijack",
@@ -52,6 +101,14 @@ VIEWS = {  # label: (latitude, longitude, zoom); the Israel view follows the liv
     "🌐 World": (25.0, 15.0, 1.2),
 }
 DEFAULT_VIEW = "🌍 Europe & ME"
+KIND_LABELS = {
+    "airline": "Airline",
+    "cargo": "Cargo",
+    "government": "Government",
+    "private": "Private owner",
+    "company": "Company",
+    "unknown": "Unknown owner",
+}
 ROUTE_COLUMNS = (
     "From",
     "To",
@@ -176,20 +233,26 @@ def route_cache() -> adsb.RouteCache:
     return adsb.RouteCache()
 
 
-@st.cache_data(ttl=10, show_spinner=False)
-def nearby_aircraft(lat: float, lon: float, radius_nm: int) -> list[dict] | None:
-    return adsb.nearby(lat, lon, radius_nm)
+@st.cache_resource
+def live_feed() -> adsb.LiveFeed:
+    return adsb.LiveFeed()
 
 
-@st.cache_data(ttl=30, show_spinner=False)
-def military_aircraft() -> list[dict] | None:
-    return adsb.military()
+@st.cache_resource
+def military_cache() -> adsb.PacedCache:
+    return adsb.PacedCache()
 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def world_aircraft() -> tuple[list[dict], str | None]:
     world_feed.refresh_in_background(log.info)  # fetches only when the snapshot is due
     return world_feed.load()
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def registry() -> dict[str, dict]:
+    """The Israeli 4X- registry (owner, model), shared with the planes app."""
+    return israel.load_registry()
 
 
 def add_routes(df: pd.DataFrame, routes: dict[str, dict]) -> pd.DataFrame:
@@ -209,6 +272,28 @@ def add_routes(df: pd.DataFrame, routes: dict[str, dict]) -> pd.DataFrame:
     # is_airline is the narrower "this is El Al / Arkia / Israir / Sun d'Or / Air Haifa" flag.
     df["is_il"] = [flag[0] for flag in flags]
     df["is_airline"] = [flag[1] for flag in flags]
+    # Owner and model from the Israeli registry, and why an aircraft counts as Israeli:
+    # the same rules and the same registry file the planes app uses (sky/israel.py).
+    entries = [registry().get(str(h).lower()) or {} for h in df["hex"]]
+    df["Owner"] = [e.get("owner") or "" for e in entries]
+    df["Model"] = [e.get("model") or "" for e in entries]
+    df["Why"] = [
+        israel.israeli_reason(
+            str(h),
+            str(r or ""),
+            str(c[:3]).upper() if c and c[:3].isalpha() else "",
+            bool(e),
+        )
+        or ("Israeli airline" if il else "")
+        for il, h, r, c, e in zip(
+            df["is_il"],
+            df["hex"],
+            df["r"].fillna(""),
+            df["flight"].fillna(""),
+            entries,
+            strict=True,
+        )
+    ]
     return df
 
 
@@ -245,6 +330,21 @@ def decorate(df: pd.DataFrame) -> pd.DataFrame:
         ],
         errors="coerce",
     )
+    # Proximity to Ben Gurion, the TLV phase and minutes-to-land, as on the planes dashboard.
+    dists = [
+        adsb.distance_nm(la, lo, *adsb.TLV) for la, lo in zip(df["lat"], df["lon"], strict=True)
+    ]
+    df["dist_tlv"] = dists
+    baro = pd.to_numeric(df["baro_rate"], errors="coerce").fillna(0)
+    phases = [
+        israel.phase(d, a, b, g)
+        for d, a, b, g in zip(dists, df["alt_baro"], baro, df["on_ground"], strict=True)
+    ]
+    df["phase_il"] = phases
+    df["eta_min"] = [
+        israel.eta_minutes(d, s) if p == "Inbound TLV" else None
+        for d, s, p in zip(dists, df["gs"], phases, strict=True)
+    ]
     return df
 
 
@@ -273,6 +373,12 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
     reg_type = " · ".join(e(str(v)) for v in (_val(row, "r"), _val(row, "t")) if v)
     if reg_type:
         lines.append(reg_type)
+    owner, model = _val(row, "Owner"), _val(row, "Model")
+    if owner:
+        lines.append(f"Owner: {owner}" + (f" · {model}" if model else ""))
+    why = _val(row, "Why")
+    if why:
+        lines.append(f"Israeli: {why}")
     if _val(row, "From") not in (None, "---"):
         o = _val(row, "From_City") or _val(row, "From")
         d = _val(row, "To_City") or _val(row, "To")
@@ -292,7 +398,7 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
         word = "climbing" if rate > 100 else "descending" if rate < -100 else "level flight"
         lines.append(f"{word} {abs(round(rate)):,} ft/min" if word != "level flight" else word)
     nm = adsb.distance_nm(row["lat"], row["lon"], *adsb.TLV)
-    lines.append(f"{nm:,.0f} nm ({nm * 1.852:,.0f} km) from Ben Gurion")
+    lines.append(israel.where_text(nm, israel.bearing_deg(israel.TLV, (row["lat"], row["lon"]))))
     squawk = str(_val(row, "squawk") or "")
     if squawk in NOTABLE_SQUAWKS:
         lines.append(f"Squawk {squawk}: {NOTABLE_SQUAWKS[squawk]}")
@@ -503,13 +609,20 @@ def card_html(r) -> str:
         progress = "On the ground"
     else:
         progress = f"{pct}% of the way" if pct is not None else "route not known"
+    eta = getattr(r, "eta_min", None)
+    extra = ""
+    if eta is not None and not pd.isna(eta):
+        extra += f" · about {int(eta)} min to land"
+    owner = getattr(r, "Owner", "")
+    if owner:
+        extra += f" · {e(owner)}"
     return (
         "<div class='fr-card'>"
         f"<div class='fr-top'><span class='fr-flight'>{e(r.flight)}</span>"
         f"<span class='fr-air'>{e(r.Airline)}</span>{tag}</div>"
         f"<div class='fr-route'>{start}<div class='fr-plane'>✈</div>{end}</div>"
         f"<div class='fr-bar'><div style='width:{pct or 0}%'></div></div>"
-        f"<div class='fr-meta'>{progress} · {e(r.alt_text)} · {e(r.gs_text)}</div>"
+        f"<div class='fr-meta'>{progress} · {e(r.alt_text)} · {e(r.gs_text)}{extra}</div>"
         "</div>"
     )
 
@@ -646,16 +759,85 @@ def israeli_flights(df: pd.DataFrame) -> None:
     )
 
 
-def all_aircraft(df: pd.DataFrame) -> None:
-    table = df.assign(Seen=df["world"].map({False: "live", True: "snapshot"}))
+def band_counts(df: pd.DataFrame) -> pd.Series:
+    counts = Counter(
+        israel.altitude_band(a, g) for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)
+    )
+    return pd.Series(
+        [counts.get(b, 0) for b in israel.BANDS], index=israel.BANDS, name="aircraft"
+    )
+
+
+def operator_counts(df: pd.DataFrame) -> pd.Series:
+    """Israeli aircraft in view by airline or registered owner (the planes dashboard's operator)."""
+    il = df[df["is_il"]]
+    labels = [
+        a or o for a, o in zip(il["Airline"].fillna(""), il["Owner"].fillna(""), strict=True)
+    ]
+    counts = Counter(label for label in labels if label)
+    if not counts:
+        return pd.Series(dtype="int64", name="aircraft")
+    return pd.Series(dict(counts.most_common()), name="aircraft")
+
+
+def all_aircraft(df: pd.DataFrame, listed: pd.DataFrame) -> None:
+    st.markdown("<div class='fr-section'>Altitude bands</div>", unsafe_allow_html=True)
+    col1, col2 = st.columns(2)
+    with col1:
+        st.bar_chart(band_counts(df), height=220)
+    with col2:
+        ops = operator_counts(df)
+        if ops.empty:
+            st.caption("No Israeli operator in view.")
+        else:
+            st.bar_chart(ops.head(12), height=220)
+    st.caption(
+        "Altitude bands (left) count every aircraft in view; operators (right) group Israeli "
+        "aircraft by airline or registered owner. Neither follows the find box."
+    )
+    table = listed.assign(Seen=listed["world"].map({False: "live", True: "snapshot"}))
     table = table.sort_values(["is_il", "world", "flight"], ascending=[False, True, True])
+    sort_by = st.selectbox(
+        "Sort by",
+        ["Israeli first", "Airline", "Owner", "Altitude", "Speed", "Progress", "Flight"],
+        key="all_sort",
+    )
+    if sort_by == "Airline":
+        table = table.sort_values(["Airline", "flight"], ascending=[True, True])
+    elif sort_by == "Owner":
+        table = table.sort_values(["Owner", "flight"], ascending=[True, True])
+    elif sort_by == "Altitude":
+        table = table.sort_values("alt_baro", ascending=False)
+    elif sort_by == "Speed":
+        table = table.sort_values("gs", ascending=False)
+    elif sort_by == "Progress":
+        table = table.sort_values("progress", ascending=False)
+    elif sort_by == "Flight":
+        table = table.sort_values("flight", ascending=True)
     st.caption(f"{len(table):,} aircraft")
     st.dataframe(
-        table[["flight", "Airline", "Route", "alt_baro", "gs", "track", "progress", "Seen"]],
+        table[
+            [
+                "flight",
+                "Airline",
+                "Route",
+                "Owner",
+                "Model",
+                "Why",
+                "alt_baro",
+                "gs",
+                "track",
+                "progress",
+                "Seen",
+            ]
+        ],
         column_config={
             "flight": st.column_config.TextColumn("Flight"),
             "Airline": st.column_config.TextColumn("Airline"),
             "Route": st.column_config.TextColumn("Route"),
+            "Owner": st.column_config.TextColumn("Owner"),
+            "Model": st.column_config.TextColumn("Model"),
+            "Why": st.column_config.TextColumn("Why Israeli"),
             "alt_baro": st.column_config.NumberColumn("Altitude", format="%d ft"),
             "gs": st.column_config.NumberColumn("Speed", format="%d kt"),
             "track": st.column_config.NumberColumn("Heading", format="%d°"),
@@ -670,11 +852,98 @@ def all_aircraft(df: pd.DataFrame) -> None:
     )
 
 
+def fleets_tab(df: pd.DataFrame) -> None:
+    """Israeli 4X- aircraft grouped into fleets by owner: airlines, cargo, companies, private owners."""
+    reg = registry()
+    if not reg:
+        st.info("The Israeli aircraft registry has not been built yet. Run planes/tools/fetch_aircraft_db.py.")
+        return
+    fleets = israel.fleets(reg)
+    now_hex = {str(h).lower() for h in df["hex"]}
+    alt_of = {
+        str(h).lower(): a for h, a in zip(df["hex"], df["alt_text"], strict=True)
+    }
+    rows = []
+    for f in fleets:
+        seen = [h for h in f["hexes"] if h in now_hex]
+        kinds = ", ".join(f["types"][:5]) + ("…" if len(f["types"]) > 5 else "")
+        rows.append(
+            {
+                "Fleet": f["label"],
+                "Kind": KIND_LABELS.get(f["kind"], f["kind"]),
+                "Aircraft": f["count"],
+                "In view now": len(seen),
+                "Types": kinds,
+                "_key": f["key"],
+            }
+        )
+    frame = pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["Fleet", "Kind", "Aircraft", "In view now", "Types", "_key"]
+    )
+    col1, col2 = st.columns(2)
+    with col1:
+        sort_by = st.selectbox("Sort by", ["Fleet size", "Name", "Kind"], key="fleet_sort")
+    with col2:
+        kind = st.selectbox("Owner kind", ["All", *KIND_LABELS.values()], key="fleet_kind")
+    if kind != "All" and not frame.empty:
+        frame = frame[frame["Kind"] == kind]
+    if sort_by == "Name":
+        frame = frame.sort_values("Fleet", key=lambda s: s.str.lower())
+    elif sort_by == "Kind":
+        frame = frame.sort_values(["Kind", "Aircraft", "Fleet"], ascending=[True, False, True])
+    else:
+        frame = frame.sort_values(["Aircraft", "Fleet"], ascending=[False, True])
+    st.caption(
+        f"{len(frame)} owners, {int(frame['Aircraft'].sum()) if len(frame) else 0} aircraft in the "
+        "registry. Click a row to see that fleet. 'In view now' counts aircraft on screen (live or "
+        "snapshot). Owners come from the ADS-B Exchange database and airport-data.com."
+    )
+    event = st.dataframe(
+        frame[["Fleet", "Kind", "Aircraft", "In view now", "Types"]],
+        hide_index=True,
+        width="stretch",
+        height=400,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="fleet_table",
+    )
+    chosen = None
+    selection = getattr(event, "selection", None)
+    if selection and selection.get("rows"):
+        chosen = frame.iloc[selection["rows"][0]]["_key"]
+    if chosen is None and not frame.empty:
+        chosen = frame.iloc[0]["_key"]  # show the biggest fleet until a row is picked
+    fleet = next((f for f in fleets if f["key"] == chosen), None)
+    if fleet is None:
+        return
+    st.markdown(
+        f"<div class='fr-section'>{html.escape(fleet['label'])} · {fleet['count']} aircraft</div>",
+        unsafe_allow_html=True,
+    )
+    detail = pd.DataFrame(
+        [
+            {
+                "Registration": reg[h].get("reg") or "",
+                "Type": reg[h].get("type") or "",
+                "Model": reg[h].get("model") or "",
+                "Hex": h,
+                "In view now": alt_of.get(h, ""),
+                "Built": reg[h].get("year") or "",
+            }
+            for h in sorted(
+                fleet["hexes"],
+                key=lambda h: (reg[h].get("type") or "", reg[h].get("reg") or ""),
+            )
+        ]
+    )
+    st.dataframe(detail, hide_index=True, width="stretch", height=360)
+
+
 def military(show_military: bool, lat: float, lon: float) -> None:
     if not show_military:
         st.caption("Military aircraft are turned off in the settings (sidebar).")
         return
-    records = military_aircraft()
+    records = military_cache().get(adsb.military)
     mil = adsb.aircraft_frame(records or [])
     if records is None:
         st.warning("The military feed is not responding. Retrying on the next refresh.")
@@ -711,17 +980,43 @@ def live_view(
     find: str,
 ) -> None:
     """Redrawn on every refresh by the fragment below, not by the whole page."""
-    records = nearby_aircraft(round(lat, 4), round(lon, 4), radius_nm)
+    records, live = live_feed().within(lat, lon, radius_nm)
     world, world_at = world_aircraft() if show_world else ([], None)
     live_hexes = {r.get("hex") for r in records or []}
+    if world and radius_nm < MAX_RADIUS_NM:
+        # Live cells cover the radius only as they fill in; keep the snapshot aircraft
+        # inside the chosen range so nothing inside it is missing meanwhile.
+        world = [
+            w
+            for w in world
+            if w.get("lat") is not None
+            and w.get("lon") is not None
+            and adsb.distance_nm(w["lat"], w["lon"], lat, lon) <= radius_nm
+        ]
     merged = [dict(r, world=False) for r in records or []] + [
         dict(w, world=True) for w in world if w.get("hex") not in live_hexes
     ]
     df = adsb.aircraft_frame(merged)
 
     now = datetime.now(TZ).strftime("%H:%M:%S")
-    dot = "<span class='fr-dot down'></span>" if records is None else "<span class='fr-dot'></span>"
-    live_state = "Live feed not responding, retrying" if records is None else "Live"
+    if records is None:
+        dot = "<span class='fr-dot down'></span>"
+        live_state = (
+            "Live feed waiting on the adsb.lol quota, retrying shortly"
+            if adsb.quota_wait_seconds() > 0
+            else "Live feed not responding, retrying"
+        )
+    else:
+        dot = "<span class='fr-dot'></span>"
+        updated = (
+            datetime.fromtimestamp(live["fetched_at"], TZ).strftime("%H:%M:%S")
+            if live.get("fetched_at")
+            else now
+        )
+        live_state = "Live"
+        if live["cells_total"] > 1:
+            live_state += f" · {live['cells_live']}/{live['cells_total']} live tiles"
+        live_state += f" · updated {updated}"
     world_state = f" · worldwide snapshot {clock(world_at)}" if show_world else ""
     try:
         import freshness
@@ -737,7 +1032,7 @@ def live_view(
     except (OSError, ValueError):
         pass
     st.markdown(
-        f"<div class='fr-status'>{dot}{live_state} · updated {now}{world_state}</div>",
+        f"<div class='fr-status'>{dot}{live_state}{world_state}</div>",
         unsafe_allow_html=True,
     )
     if df.empty:
@@ -808,7 +1103,10 @@ def live_view(
         f"Live within {radius_nm} NM",
         int((~df["world"]).sum()),
         border=True,
-        help="Every aircraft the live feed (adsb.lol) sees within the radius, any airline.",
+        help="Aircraft from the live adsb.lol cells inside the radius. One call covers "
+        f"{LIVE_FEED_MAX_NM} NM, so a wider radius is several cells, refreshed one at a "
+        "time (nearest first) within adsb.lol's daily quota; the rest come from the "
+        "OpenSky snapshot, up to 15 minutes old.",
     )
     row2[2].metric(
         "Worldwide",
@@ -828,8 +1126,15 @@ def live_view(
                 "Nothing matches. Try a flight code such as ELY, an airline, or an airport code such as CDG."
             )
 
-    tab_map, tab_il, tab_board, tab_all, tab_mil = st.tabs(
-        ["🗺️ Map", "🇮🇱 Israeli flights", "🛬 Ben Gurion board", "📋 All aircraft", "🛩️ Military"]
+    tab_map, tab_il, tab_board, tab_all, tab_fleets, tab_mil = st.tabs(
+        [
+            "🗺️ Map",
+            "🇮🇱 Israeli flights",
+            "🛬 Ben Gurion board",
+            "📋 All aircraft",
+            "🏢 Fleets",
+            "🛩️ Military",
+        ]
     )
     with tab_map:
         view = (lat, lon, VIEWS[view_name][2]) if view_name.startswith("🇮🇱") else VIEWS[view_name]
@@ -852,7 +1157,7 @@ def live_view(
             "<span><i style='background:#8c9bb9'></i>Worldwide snapshot</span>"
             f"<span><i class='line' style='background:{GOLD}'></i>Israeli routes</span>"
             "<span><i class='line' style='background:#78c8ff'></i>Recent track</span>"
-            f"<span><i class='line' style='background:{GOLD};opacity:.4'></i>Live feed edge</span>"
+            f"<span><i class='line' style='background:{GOLD};opacity:.4'></i>Live range edge</span>"
             "</div>",
             unsafe_allow_html=True,
         )
@@ -871,7 +1176,9 @@ def live_view(
     with tab_board:
         board_tab(schedule_table(), datetime.now(TZ))
     with tab_all:
-        all_aircraft(listed)
+        all_aircraft(df, listed)
+    with tab_fleets:
+        fleets_tab(df)
     with tab_mil:
         military(show_military, lat, lon)
 
@@ -929,12 +1236,21 @@ def main() -> None:
         st.header("Settings")
         lat = st.number_input("Live centre latitude", value=DEFAULT_LAT, format="%.4f")
         lon = st.number_input("Live centre longitude", value=DEFAULT_LON, format="%.4f")
-        radius_nm = st.slider("Live radius (NM)", 1, 250, DEFAULT_RADIUS_NM)
+        radius_nm = st.slider(
+            "Live radius (NM)",
+            1,
+            MAX_RADIUS_NM,
+            DEFAULT_RADIUS_NM,
+            help=f"adsb.lol answers at most {LIVE_FEED_MAX_NM} NM per call, so a wider "
+            "radius is covered by several live cells, refreshed one at a time (nearest first).",
+        )
         refresh_s = st.slider("Refresh every (sec)", 5, 60, 10)
         show_military = st.toggle("Military aircraft", value=True)
         st.caption(
-            "Live within 250 NM: adsb.lol, every few seconds. Worldwide: OpenSky Network, "
-            "a snapshot every 15 minutes (its free limit). Routes: adsbdb."
+            "Live aircraft come from adsb.lol in 250 NM (~463 km) cells: that is the feed's range "
+            "limit. adsb.lol meters calls (500 a day for this server's address), so cells up to "
+            "your radius refresh one at a time, nearest first, and the rest come from the OpenSky "
+            "snapshot (every 15 minutes). Set ADSB_API_KEY for a larger quota. Routes: adsbdb."
         )
 
     refreshing = st.fragment(run_every=refresh_s)(live_view)
