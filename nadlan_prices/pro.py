@@ -69,7 +69,10 @@ def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> flo
 
 def _quarter_trend(town_all: pd.DataFrame, as_of: pd.Timestamp) -> pd.Series:
     """Trailing four-quarter median ₪/m² for the town, indexed by quarter start."""
-    q = town_all.loc[town_all["date"] <= as_of].groupby("quarter")["ppm"].median().sort_index()
+    window = town_all.loc[town_all["date"] <= as_of, ["quarter", "ppm"]].copy()
+    window["ppm"] = pd.to_numeric(window["ppm"], errors="coerce")
+    window = window.dropna(subset=["quarter", "ppm"])
+    q = window.groupby("quarter")["ppm"].median().sort_index()
     return q.rolling(4, min_periods=1).median()
 
 
@@ -94,6 +97,12 @@ def _comps_for_town(
         pool = pool.drop(index=exclude, errors="ignore")
     if pool.empty:
         return {"status": "no_comps", "n": 0, "comps": pd.DataFrame()}
+    # Never let corrupt rows poison weights or the estimate (production frames are pre-cleaned).
+    pool["amount"] = pd.to_numeric(pool["amount"], errors="coerce")
+    pool["area_sqm"] = pd.to_numeric(pool["area_sqm"], errors="coerce")
+    pool = pool[pool["amount"].gt(0) & pool["area_sqm"].gt(0) & pool["date"].notna()]
+    if pool.empty:
+        return {"status": "no_comps", "n": 0, "comps": pd.DataFrame()}
 
     area_ok = pd.notna(area) and float(area) > 0
     rooms_ok = pd.notna(rooms) and float(rooms) > 0
@@ -116,8 +125,11 @@ def _comps_for_town(
         return {"status": "no_comps", "n": 0, "comps": pd.DataFrame()}
     comps = chosen.copy()
 
-    trend = _quarter_trend(town_all, as_of)
-    reference = float(trend.iloc[-1]) if len(trend) else float(comps["ppm"].median())
+    trend = _quarter_trend(town_all, as_of).dropna()
+    if len(trend):
+        reference = float(trend.iloc[-1])
+    else:
+        reference = float((comps["amount"] / comps["area_sqm"]).median())
     coef = _log_coefficients()
     subj_year = float(year_built) if pd.notna(year_built) and float(year_built) > 0 else None
     comp_years = pd.to_numeric(comps["year_built"], errors="coerce").where(lambda s: s > 0)
@@ -126,7 +138,7 @@ def _comps_for_town(
         median_age = 25.0
     comp_age = (comps["deal_year"] - comp_years).clip(0, 60).fillna(median_age)
     comp_new = (comp_years > comps["deal_year"]).astype(float)
-    subj_age = max(0, as_of.year - subj_year) if subj_year else median_age
+    subj_age = min(max(0.0, as_of.year - subj_year), 60.0) if subj_year else median_age
     subj_new = 1.0 if subj_year and subj_year > as_of.year else 0.0
 
     log_adj = np.zeros(len(comps), dtype=float)
@@ -145,6 +157,7 @@ def _comps_for_town(
     area_w = np.exp(-((np.log(comps["area_sqm"].to_numpy(float) / float(area))) ** 2) / 0.15 ** 2) if area_ok else 1.0
     age_w = np.exp(-((comp_age.to_numpy(float) - subj_age) / 25.0) ** 2)
     weights = recency * area_w * age_w
+    weights = np.nan_to_num(weights, nan=1e-9, posinf=1e-9, neginf=1e-9)
     weights = np.maximum(weights, 1e-9)
 
     estimate = _weighted_quantile(adjusted, weights, 0.5)
@@ -205,23 +218,25 @@ def valuation_backtest(
         return {"n": 0}
     latest = town_all["date"].max()
     test = town_all[town_all["date"].ge(latest - pd.DateOffset(months=months))]
+    test = test[pd.to_numeric(test["amount"], errors="coerce").gt(0)]
     if test.empty:
         return {"n": 0}
     if len(test) > max_sample:
         test = test.sample(n=max_sample, random_state=7)
     rows = []
     for idx, row in test.iterrows():
+        actual = float(row["amount"])
+        # Use the day before the sale so only strictly earlier sales (and earlier trend) are used.
         res = _comps_for_town(
             town_all,
             row["rooms"],
             row["area_sqm"],
             row["year_built"],
-            row["date"],
+            row["date"] - pd.Timedelta(days=1),
             exclude=idx,
         )
         if res.get("status") != "ok":
             continue
-        actual = float(row["amount"])
         est = float(res["estimate"])
         rows.append(
             {
@@ -266,7 +281,8 @@ def quarterly_stats(deals: pd.DataFrame, town: str, months: int = 48) -> pd.Data
     )
     g = g.reset_index().sort_values("quarter")
     n = g["deals"].to_numpy(float)
-    se = 1.253 * g["std_ppm"].fillna(0).to_numpy(float) / np.sqrt(np.maximum(n, 1))
+    # With one sale the spread is unknown, so the band is missing (not a zero-width interval).
+    se = 1.253 * g["std_ppm"].to_numpy(float) / np.sqrt(np.maximum(n, 1))
     g["low"] = g["median_ppm"] - 1.96 * se
     g["high"] = g["median_ppm"] + 1.96 * se
     g["rolling_4q"] = g["median_ppm"].rolling(4, min_periods=1).median()
@@ -280,7 +296,6 @@ def town_momentum(deals: pd.DataFrame, town: str) -> dict:
     if d.empty:
         return {}
     latest = d["date"].max()
-    end = latest + pd.Timedelta(days=1)
     recent = d[d["date"].ge(latest - pd.DateOffset(months=12))]
     prior = d[
         d["date"].ge(latest - pd.DateOffset(months=24))
@@ -302,11 +317,12 @@ def town_momentum(deals: pd.DataFrame, town: str) -> dict:
 def repeat_sales_index(deals: pd.DataFrame, town: str) -> dict | None:
     """Quarterly repeat-sales index for the same address/area/rooms/build year in one town."""
     d = deals[deals["settlement"].astype(str).eq(str(town))]
+    d = d[pd.to_numeric(d["amount"], errors="coerce").gt(0)]
     keys = ["settlement", "addresses", "area_sqm", "rooms_b", "year_built"]
     d = d.dropna(subset=keys).sort_values(keys + ["date"])
     if len(d) < 10:
         return None
-    g = d.groupby(keys, observed=False)
+    g = d.groupby(keys, observed=True)
     d = d.assign(
         prev_date=g["date"].shift(),
         prev_amount=g["amount"].shift(),
@@ -362,16 +378,20 @@ def repeat_sales_index(deals: pd.DataFrame, town: str) -> dict | None:
     return {"index": out, "pairs": len(p), "base": base}
 
 
-def momentum_table(locality_year: pd.DataFrame, min_sales: int = 10) -> tuple[pd.DataFrame, int | None]:
+def momentum_table(
+    locality_year: pd.DataFrame, min_sales: int = 10, today: date | None = None
+) -> tuple[pd.DataFrame, int | None]:
     """Town-level year-over-year price and volume change, using the latest complete year."""
     ly = locality_year.copy()
     if ly.empty:
         return pd.DataFrame(), None
     years = sorted(ly["year"].dropna().astype(int).unique())
     latest = years[-1]
-    counts = ly.groupby("year").size()
+    sales = ly.groupby("year")["clean_sales"].sum()
     complete = latest
-    if latest - 1 in counts.index and counts[latest] < 0.8 * counts[latest - 1]:
+    if latest >= (today or date.today()).year or (
+        latest - 1 in sales.index and sales[latest] < 0.8 * sales[latest - 1]
+    ):
         complete = latest - 1
     if complete - 1 not in years:
         return pd.DataFrame(), complete
@@ -382,7 +402,7 @@ def momentum_table(locality_year: pd.DataFrame, min_sales: int = 10) -> tuple[pd
         both["clean_sales_now"].ge(min_sales)
         & both["clean_sales_prev"].ge(min_sales)
         & both["median_ppm_nis_now"].notna()
-        & both["median_ppm_nis_prev"].notna()
+        & both["median_ppm_nis_prev"].gt(0)
     ].copy()
     if both.empty:
         return pd.DataFrame(), complete
@@ -428,11 +448,12 @@ def street_premiums(
         return pd.DataFrame()
     latest = d["date"].max()
     d = d[d["date"].ge(latest - pd.DateOffset(months=months))]
+    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
     d["street"] = d["addresses"].map(primary_street)
+    town_med = d["ppm"].median()  # whole town, not only the deals that carry a street
     d = d.dropna(subset=["street", "ppm"])
-    if d.empty:
+    if d.empty or pd.isna(town_med) or town_med <= 0:
         return pd.DataFrame()
-    town_med = d["ppm"].median()
     g = (
         d.groupby("street")
         .agg(deals=("ppm", "size"), median_ppm=("ppm", "median"), median_amount=("amount", "median"))
@@ -580,7 +601,9 @@ def investment_scenario(
         rent_cost = monthly_rent * 12 * (1 + rent_growth_pct / 100) ** (year - 1)
         saving = ownership_outflow - rent_cost
         rent_wealth += saving * (1 + alt) ** (hold - year)
-    buy_wealth = initial + flows["cash_flow"].sum()
+    distributions = float(sum(cf[1:]))  # operating cash flows plus net sale proceeds
+    total_profit = float(sum(cf))       # net of the initial cash outlay
+    buy_wealth = distributions          # terminal wealth when the initial cash bought the home
     return {
         "initial_cash": float(initial),
         "down_payment": float(down),
@@ -592,8 +615,9 @@ def investment_scenario(
         "net_yield_pct": float(net_yield),
         "cash_on_cash_pct": float(cash_on_cash),
         "irr": irr(cf),
-        "total_profit": float(sum(cf[1:])),
-        "equity_multiple": float(sum(cf[1:]) / initial) if initial else np.nan,
+        "total_profit": total_profit,
+        "total_distributions": distributions,
+        "equity_multiple": float(distributions / initial) if initial else np.nan,
         "sale_price": float(sale_price),
         "net_sale_proceeds": float(net_sale),
         "hold_years": hold,
@@ -612,11 +636,38 @@ def watchlist_load(path: Path = WATCHLIST_PATH) -> list[dict]:
         return []
 
 
+def _finite_number(value) -> float | None:
+    """JSON-safe number: infinities and NaNs become null instead of non-standard literals."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _json_safe(value):
+    """Recursively turn non-finite floats into None so the file stays strict JSON."""
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return _finite_number(value)
+    return value
+
+
 def watchlist_save(items: list[dict], path: Path = WATCHLIST_PATH) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=2), encoding="utf-8")
+    payload = json.dumps(
+        {"items": _json_safe(items)}, ensure_ascii=False, indent=2, allow_nan=False
+    )
+    tmp.write_text(payload, encoding="utf-8")
     tmp.replace(path)
 
 
@@ -657,7 +708,7 @@ def watchlist_add(items: list[dict], deals: pd.DataFrame, town: str, threshold_p
             "baseline": {
                 "latest_date": snap["latest_date"],
                 "deals_12m": snap["deals_12m"],
-                "median_ppm": snap["median_ppm"],
+                "median_ppm": _finite_number(snap["median_ppm"]),
             },
             "threshold_pct": float(threshold_pct),
         }
@@ -700,28 +751,59 @@ def watchlist_evaluate(items: list[dict], deals: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def data_quality(db_path: Path | None = None) -> dict:
+def _clean_quality(clean: pd.DataFrame) -> dict:
+    """Quality facts for the cleaned resale-deal table the Pro tools actually use."""
+    total = len(clean)
+
+    def pct(mask: pd.Series) -> float:
+        return float(mask.mean() * 100) if total else 0.0
+
+    def numeric(col: str) -> pd.Series:
+        if col not in clean:
+            return pd.Series(np.nan, index=clean.index, dtype=float)
+        return pd.to_numeric(clean[col], errors="coerce")
+
+    def blank(col: str) -> pd.Series:
+        if col not in clean:
+            return pd.Series(True, index=clean.index)
+        return clean[col].astype("string").fillna("").str.strip().eq("")
+
+    first = clean["date"].min() if total and "date" in clean else None
+    last = clean["date"].max() if total and "date" in clean else None
+    return {
+        "rows": int(total),
+        "first_date": None if first is None or pd.isna(first) else pd.Timestamp(first).date().isoformat(),
+        "last_date": None if last is None or pd.isna(last) else pd.Timestamp(last).date().isoformat(),
+        "missing_rooms_pct": pct(numeric("rooms").isna() | numeric("rooms").le(0)),
+        "missing_year_pct": pct(numeric("year_built").isna() | numeric("year_built").le(0)),
+        "missing_address_pct": pct(blank("addresses")),
+        "missing_gush_pct": pct(blank("gush") | blank("helka")),
+    }
+
+
+def data_quality(db_path: Path | None = None, clean: pd.DataFrame | None = None) -> dict:
     path = Path(db_path) if db_path else None
     if path is None:
         import db
         path = db.default_path()
-    conn = sqlite3.connect(path)
     try:
-        row = conn.execute(
-            "SELECT COUNT(*), MIN(date), MAX(date), "
-            "SUM(CASE WHEN rooms IS NULL OR rooms <= 0 THEN 1 ELSE 0 END), "
-            "SUM(CASE WHEN year_built IS NULL OR year_built <= 0 THEN 1 ELSE 0 END), "
-            "SUM(CASE WHEN addresses IS NULL OR TRIM(addresses) = '' THEN 1 ELSE 0 END), "
-            "SUM(CASE WHEN gush IS NULL OR TRIM(gush) = '' THEN 1 ELSE 0 END) "
-            "FROM deals"
-        ).fetchone()
+        conn = sqlite3.connect(path)
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*), MIN(date), MAX(date), "
+                "SUM(CASE WHEN rooms IS NULL OR rooms <= 0 THEN 1 ELSE 0 END), "
+                "SUM(CASE WHEN year_built IS NULL OR year_built <= 0 THEN 1 ELSE 0 END), "
+                "SUM(CASE WHEN addresses IS NULL OR TRIM(addresses) = '' THEN 1 ELSE 0 END), "
+                "SUM(CASE WHEN gush IS NULL OR TRIM(gush) = '' THEN 1 ELSE 0 END) "
+                "FROM deals"
+            ).fetchone()
+        finally:
+            conn.close()
     except sqlite3.OperationalError:
         row = (0, None, None, 0, 0, 0, 0)
-    finally:
-        conn.close()
     total = row[0] or 0
     pct = lambda v: (v / total * 100) if total else 0.0  # noqa: E731
-    return {
+    out = {
         "rows": total,
         "first_date": row[1],
         "last_date": row[2],
@@ -729,9 +811,17 @@ def data_quality(db_path: Path | None = None) -> dict:
         "missing_year_pct": pct(row[4] or 0),
         "missing_address_pct": pct(row[5] or 0),
         "missing_gush_pct": pct(row[6] or 0),
+        "archive_rows": total,
+        "archive_first_date": row[1],
+        "archive_last_date": row[2],
         "hedonic_n": _hedonic().get("n_deals"),
         "hedonic_r2": _hedonic().get("r2"),
     }
+    if clean is not None:
+        out.update(_clean_quality(clean))
+        out["hedonic_n"] = _hedonic().get("n_deals")
+        out["hedonic_r2"] = _hedonic().get("r2")
+    return out
 
 
 # =================================================================================================
@@ -914,7 +1004,7 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     q = quarterly_stats(deals, town)
     mom = town_momentum(deals, town)
-    if not mom:
+    if not mom or mom.get("median_ppm") is None:
         st.info("Not enough recent sales for momentum in this town.")
     else:
         m1, m2, m3 = st.columns(3)
@@ -1045,7 +1135,7 @@ def _investment_tab() -> None:
     n1, n2, n3, n4 = st.columns(4)
     n1.metric("Cash-on-cash, year 1", pr.pct(res["cash_on_cash_pct"]))
     n2.metric("IRR over hold", pr.pct((res["irr"] or 0) * 100) if res["irr"] is not None else pr.MISSING)
-    n3.metric("Equity multiple", f"{res['equity_multiple']:.2f}×")
+    n3.metric("Equity multiple", pr.MISSING if not np.isfinite(res["equity_multiple"]) else f"{res['equity_multiple']:.2f}×")
     n4.metric("Total profit", pr.full_money(res["total_profit"]))
     flows = res["cashflows"].copy()
     chart = alt.Chart(flows).mark_bar(color="#4cc9b0").encode(
@@ -1131,8 +1221,9 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             },
         )
         st.caption(
-            "Street names are parsed from the first address in each deal and house numbers are "
-            "removed. A street with 8–10 sales can swing widely; treat it as a lead."
+            "Premium is versus the median for all recent sales in the town. Street names are parsed "
+            "from the first address in each deal and house numbers are removed. A street with "
+            "8–10 sales can swing widely; treat it as a lead."
         )
     cities, _ = urban.load()
     hit = cities[cities["key"].eq(urban.normalize(town))]
@@ -1259,25 +1350,29 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
 
 
-def _data_tab() -> None:
-    dq = _dq()
+def _data_tab(deals: pd.DataFrame) -> None:
+    dq = {**_dq(), **_clean_quality(deals)}
     hed = _hedonic()
     st.markdown(
         "**Data quality, methodology and exports.** These are the checks behind the Pro tools; "
         "they are shown so a number can be audited rather than trusted blindly."
     )
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Clean deals on file", f"{dq.get('rows', 0):,}")
+    m1.metric("Clean resale deals (2022+)", f"{dq.get('rows', 0):,}")
     m2.metric("Deals from", pr.day(dq.get("first_date")) if dq.get("first_date") else pr.MISSING)
     m3.metric("Deals through", pr.day(dq.get("last_date")) if dq.get("last_date") else pr.MISSING)
-    m4.metric("Hedonic R²", f"{float(hed.get('r2', 0)):.2f}" if hed.get("r2") is not None else pr.MISSING)
+    m4.metric("Hedonic R²", f"{float(hed.get('r2', 0)):.2f}" if hed.get("r2") not in (None, "") else pr.MISSING)
     q1, q2, q3, q4 = st.columns(4)
     q1.metric("Missing rooms", pr.pct(dq.get("missing_rooms_pct", 0), signed=False))
     q2.metric("Missing build year", pr.pct(dq.get("missing_year_pct", 0), signed=False))
     q3.metric("Missing address", pr.pct(dq.get("missing_address_pct", 0), signed=False))
     q4.metric("Missing gush/helka", pr.pct(dq.get("missing_gush_pct", 0), signed=False))
     st.caption(
-        f"Hedonic model: {hed.get('n_deals', 0):,} deals, generated {hed.get('generated_at', pr.MISSING)}. "
+        f"Counts and missingness above are the cleaned resale-deal table used by the Pro tools "
+        f"(dwellings, full ownership, 15–500 m², ₪100k+, plausible ₪/m²). The raw SQLite archive holds "
+        f"{dq.get('archive_rows', 0):,} rows from {dq.get('archive_first_date', pr.MISSING)} to "
+        f"{dq.get('archive_last_date', pr.MISSING)}, before those filters. Hedonic model: "
+        f"{hed.get('n_deals', 0):,} deals, generated {hed.get('generated_at', pr.MISSING)}. "
         f"Generated files: audit {datetime.fromtimestamp((DATA / 'audit.md').stat().st_mtime).date() if (DATA / 'audit.md').exists() else pr.MISSING}; "
         f"hedonic {hed.get('generated_at', pr.MISSING)}."
     )
@@ -1308,15 +1403,21 @@ def _data_tab() -> None:
     st.markdown(
         """
 - **Valuation:** comparable sales from the last 36 months in the same town, adjusted for area
-  (hedonic elasticity), rooms, age, new/planned status and the town's trailing quarterly ₪/m²
-  trend. The range is the weighted 10th–90th percentile of adjusted comps. It does not see floor,
-  condition, view, parking or exact street, so treat it as a screening estimate.
+  (hedonic elasticity), rooms, age (capped at 60 years, as in the hedonic fit), new/planned status
+  and the town's trailing quarterly ₪/m² trend. The range is the weighted 10th–90th percentile of
+  adjusted comps. The accuracy check values each recent sale using strictly earlier sales (the
+  previous day and earlier), never same-day sales. It does not see floor, condition, view,
+  parking or exact street, so treat it as a screening estimate.
 - **Repeat-sales index:** same settlement, address, area, rooms and build year, pairs at least
-  60 days apart; log price change regressed on quarter dummies. Approximate 95% bands.
+  60 days apart; log price change regressed on quarter dummies, with implausible annual returns
+  (below −45% or above +55%) dropped. Approximate 95% bands.
 - **Momentum:** latest complete year of the long-run archive, with at least 10 clean sales in
-  both years. Partial years are not compared.
+  both years. The current calendar year and years with under 80% of the prior year's volume are
+  not treated as complete.
 - **Investment:** levered cash-flow model with editable assumptions; IRR uses annual cash flows
-  and a sale at the end. Purchase-tax thresholds are 2025 single-home brackets and can be overridden.
+  and a sale at the end. Total profit is net of the initial cash outlay; the equity multiple is
+  total distributions divided by initial cash. Purchase-tax thresholds are 2025 single-home
+  brackets and can be overridden.
 - **Risk:** street premiums use recent address-level sales; the parcel screen queries over.org.il
   and its layer caveats, so it is only as current as those layers.
         """
@@ -1356,5 +1457,5 @@ def render() -> None:
     with t_watch:
         _watchlist_tab(deals, towns)
     with t_data:
-        _data_tab()
+        _data_tab(deals)
 
