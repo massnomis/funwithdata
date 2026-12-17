@@ -88,3 +88,10 @@ def test_tooltip_shows_new_rows_and_hides_empty_ones():
     assert "section I, 23% of employed (2008 census); then section K 8%" in text
     assert "Mosques: 3" in text and "Founding period: עד 1919" in text
     assert "Mosques" not in " ".join(mapdata.tooltip_lines({"mosques": None}).values())
+
+
+def test_real_legend_covers_a_to_o_and_labels_default():
+    assert set(overdata.INDUSTRY_LABELS) == set(overdata.SECTIONS) and "X" not in overdata.INDUSTRY_LABELS
+    got = overdata.industry_rows([row(2710, D=32.3, E=20.0, X=5.0)])["2710"]
+    assert got["industry_main"].startswith("בינוי") and got["industry_main_en"].startswith("Construction")
+    assert got["industry_second"].startswith("מסחר סיטונאי")

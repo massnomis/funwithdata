@@ -3,7 +3,7 @@
 over.org.il republishes open data; it shows no licence of its own, so each source below names the
 publisher the table says it came from. Nothing is guessed: a place with no row gets no field.
 
-  industry   (section letters only: see SECTIONS) CBS "Localities layer 2008 - employment branches" (2008 census): per cent of
+  industry   CBS "Localities layer 2008 - employment branches" (2008 census): per cent of
              employed persons by industry. Table append_cbs_pub_file_61a694e3_ecc7e542.
   founding   Atlas of Israel (atlas.gov.il) layer 238012, "development of localities". Table
              idx.govmap_238012_d1f5203b_2277cdde. `estab_fixed` is the founding period in reading
@@ -25,6 +25,12 @@ SOURCES = {
         "publisher": "Central Bureau of Statistics (cbs.gov.il), file Setl2008_Industries.zip",
         "licence": "none shown by over.org.il; CBS publication",
     },
+    "cbs_industry_legend_2008": {
+        "name": "CBS Setl2008_Industries_attribute_table.xls (sheet Industries_Layer): descriptions of IndstA_pcnt to IndstO_pcnt",
+        "url": "https://www.cbs.gov.il/he/publications/DocLib/2022/קטלוג/1. יישובים וחלוקות גאוגרפיות/Setl2008_Industries.zip",
+        "publisher": "Central Bureau of Statistics (cbs.gov.il)",
+        "licence": "CBS publication",
+    },
     "over_founding_period": {
         "name": "Atlas of Israel, development of localities (layer 238012), via over.org.il",
         "url": "https://www.over.org.il/api/tables/govmap_238012_d1f5203b_2277cdde/features",
@@ -39,14 +45,31 @@ SOURCES = {
     },
 }
 
-# Section letters of the 2008 file, A to O (X is "unknown"). The labels are DELIBERATELY EMPTY:
-# the brief assumed ISIC rev.4 sections, but the data contradicts that (Tel Aviv peaks at I with
-# 23%, Bnei Brak at K with 35%, Eilat at F with 26%, Umm al-Fahm at D with 32%: the file uses
-# CBS's own 2008 grouping). No legend is in the over.org.il table, cbs.gov.il refuses automated
-# downloads, and the dictionary table named in the brief (append_dictionaries_7e06d82b_4e7ee924)
-# is an ICNPO charity classification. Add {letter: (hebrew, english)} here only from a CBS legend.
+# Section letters of the 2008 file, A to O (X is "unknown" and has no label). The legend is CBS's own
+# Setl2008_Industries_attribute_table.xls (sheet Industries_Layer), the attribute table shipped inside
+# Setl2008_Industries.zip, which over.org.il's copy of the table lacked. It is CBS's 2008 grouping,
+# not ISIC rev.4. Hebrew wording is CBS's; the English is a concise translation.
 SECTIONS = "ABCDEFGHIJKLMNO"
-INDUSTRY_LABELS: dict[str, tuple[str, str]] = {}
+INDUSTRY_LABELS: dict[str, tuple[str, str]] = {
+    "A": ("חקלאות", "Agriculture"),
+    "B": ("תעשייה (כרייה וחרושת)", "Industry (mining and manufacturing)"),
+    "C": ("חשמל ומים", "Electricity and water"),
+    "D": ("בינוי (בנייה ועבודות הנדסה אזרחית)", "Construction (building and civil engineering)"),
+    "E": (
+        "מסחר סיטונאי וקמעונאי, תיקון כלי רכב מנועיים, אופנועים, קטנועים וטובין לשימוש אישי וביתי",
+        "Wholesale and retail trade; repair of motor vehicles, motorcycles and personal/household goods",
+    ),
+    "F": ("שירותי אירוח ואוכל", "Accommodation and food services"),
+    "G": ("תחבורה, אחסנה ותקשורת", "Transport, storage and communications"),
+    "H": ("בנקאות, ביטוח ומוסדות פיננסיים אחרים", "Banking, insurance and other financial institutions"),
+    "I": ("נכסי דלא ניידי, פעילויות השכרה ושירותים עסקיים", "Real estate, rental and business services"),
+    "J": ("מינהל ציבורי", "Public administration"),
+    "K": ("חינוך", "Education"),
+    "L": ("שירותי בריאות ושירותי רווחה וסעד", "Health, welfare and social services"),
+    "M": ("שירותים קהילתיים, חברתיים, אישיים ואחרים", "Community, social, personal and other services"),
+    "N": ("שירותים למשק הבית על-ידי פרטיים", "Services to households by private persons"),
+    "O": ("ארגונים וגופים חוץ מדינתיים", "Organizations and bodies outside the state"),
+}
 INDUSTRY_YEAR = "2008 census"
 
 # Mosque list names that differ from the app's Hebrew name for the same place. Each pair was

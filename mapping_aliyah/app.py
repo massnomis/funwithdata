@@ -436,6 +436,7 @@ table = shown.sort_values("founded", na_position="last")[
         "median_age",
         "academic_degree_pct",
         "industry_main_code",
+        "industry_main",
         "industry_main_pct",
         "founding_period",
         "mosques",
@@ -458,6 +459,7 @@ table = shown.sort_values("founded", na_position="last")[
         "median_age": "Median age",
         "academic_degree_pct": "Academic degree (%)",
         "industry_main_code": "Main industry section (2008 census)",
+        "industry_main": "Main industry",
         "industry_main_pct": "Main industry share (%)",
         "founding_period": "Founding period (Atlas of Israel)",
         "mosques": "Mosques",
@@ -491,9 +493,9 @@ with st.expander("Sources and caveats"):
   towns have no community, share or age figures here.
 - **Main industry (2008 census):** CBS's 2008 localities layer on employment branches, via
   over.org.il: the section letter (A to O) with the largest share of employed persons, and
-  the second. The unknown-industry share is ignored; ties go to the earlier letter. The file
-  ships no legend and CBS's own grouping is not the international one, so the letters are
-  **not translated into industry names** here rather than risk wrong ones. It is 2008 data,
+  the second. The unknown-industry share is ignored; ties go to the earlier letter. Names are
+  CBS's official descriptions from the attribute table in `Setl2008_Industries.zip` (CBS's own
+  2008 grouping, not ISIC rev.4). It is 2008 data,
   not current, and only places CBS covered then have it.
 - **Founding period:** a range such as "1948 - 1967" or "עד 1919" from the Atlas of Israel layer
   *development of localities*, via over.org.il. It is a period, not a year, so it sits beside
