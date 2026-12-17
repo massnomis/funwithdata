@@ -5,6 +5,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Live map           – every bus right now (default page)
     * Lines              – look up a line: route, stops, timetable, live buses
     * Transfer           – two or three lines on one map, live, with where to change
+    * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – buses running late, waiting long or off their route
 
@@ -24,6 +25,7 @@ from modes import (
     live_traffic,
     network_graph,
     route_explorer,
+    route_planner,
     suspicious_activity,
     transfer_planner,
 )
@@ -76,6 +78,12 @@ pages = [
         title="Transfer",
         icon=":material/transfer_within_a_station:",
         url_path="transfer",
+    ),
+    st.Page(
+        route_planner.render,
+        title="Route planner",
+        icon=":material/alt_route:",
+        url_path="planner",
     ),
     st.Page(
         network_graph.render,
