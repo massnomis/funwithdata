@@ -30,6 +30,7 @@ import pandas as pd
 import present as pr
 import pro
 import pydeck as pdk
+import quality
 import sales_breakdown
 import site_polish
 import streamlit as st
@@ -122,6 +123,11 @@ def neighbourhood_boundaries() -> dict:
 @st.cache_data(ttl=3600, show_spinner=False)
 def urban_cities() -> tuple[pd.DataFrame, dict]:
     return urban.load()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def town_trust(town: str) -> dict:
+    return quality.town_trust(sales_breakdown.base_deals(sales_breakdown._stamp()), town)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -840,6 +846,21 @@ with tab_place:
                 f"{pr.count(row['deals_n'])} resale deals in "
                 f"{'this town' if level == 'settlement' else 'the town'} in the last 12 months."
             )
+        if level == "settlement":
+            t = town_trust(str(row["disp"]))
+            if t.get("status") == "ok":
+                bits = [
+                    f"Trust: **{t['grade']}**",
+                    f"{t['n_12m']:,} sales in 12m",
+                    f"latest {t['latest_date']}",
+                    f"missing build year {t['missing_year_pct']:.0f}%",
+                    f"outliers {t['outlier_pct']:.0f}%",
+                ]
+                if t.get("partial_quarter"):
+                    bits.append("latest quarter partial")
+                if t.get("stale"):
+                    bits.append(f"stale ({t['stale_days']}d)")
+                st.caption(" · ".join(bits))
         if level == "settlement" and pd.notna(row["units_pipeline"]):
             if pd.notna(row["median_days"]):
                 st.info(
