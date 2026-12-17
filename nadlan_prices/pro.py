@@ -931,11 +931,21 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     m1.metric("Estimated value", pr.full_money(res["estimate"]))
     m2.metric("Likely range", f"{pr.full_money(res['low'])} – {pr.full_money(res['high'])}")
     m3.metric("Estimate per m²", pr.full_money(res["ppm"]))
-    m4.metric("Comparables", f"{res['n']:,}", res["confidence"].title() + " confidence")
+    spread = (res["high"] - res["low"]) / res["estimate"] if res["estimate"] else 0.0
+    confidence = res["confidence"].title()
+    m4.metric("Eligible sales", f"{res['n']:,}", confidence + " confidence", delta_color="off")
+    reason = (
+        f"{spread:.0%} spread between the 10th and 90th percentile"
+        if res["estimate"]
+        else "spread unavailable"
+    )
+    confidence_note = "too wide for medium or high confidence" if confidence.lower() == "low" else (
+        "too wide for high confidence" if confidence.lower() == "medium" else "within the high-confidence band"
+    )
     st.caption(
         "Range is the 10th–90th percentile of time- and attribute-adjusted comparable sale "
-        "prices. Confidence also reflects how wide that range is: a large sample with a wide "
-        "range is still uncertain."
+        f"prices. Confidence reflects sample size and range width: {reason}, {confidence_note}. "
+        "A large sample with a wide range is still uncertain."
     )
     comps = res["comps"].copy()
     table = pd.DataFrame(
@@ -956,8 +966,8 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         hide_index=True,
         width="stretch",
         column_config={
-            "Sale ₪": st.column_config.NumberColumn(format="%d"),
-            "Adjusted ₪": st.column_config.NumberColumn(format="%d"),
+            "Sale ₪": st.column_config.NumberColumn(format="%,.0f"),
+            "Adjusted ₪": st.column_config.NumberColumn(format="%,.0f"),
             "Time factor": st.column_config.NumberColumn(format="%.2f"),
         },
     )
@@ -1175,7 +1185,7 @@ def _investment_tab() -> None:
         width="stretch",
         column_config={
             "IRR": st.column_config.NumberColumn(format="%.1f%%"),
-            "Total profit ₪": st.column_config.NumberColumn(format="%d"),
+            "Total profit ₪": st.column_config.NumberColumn(format="%,.0f"),
         },
     )
     r1, r2, r3 = st.columns(3)
@@ -1216,8 +1226,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             hide_index=True,
             width="stretch",
             column_config={
-                "Median ₪/m²": st.column_config.NumberColumn(format="%d"),
-                "Median sale ₪": st.column_config.NumberColumn(format="%d"),
+                "Median ₪/m²": st.column_config.NumberColumn(format="%,.0f"),
+                "Median sale ₪": st.column_config.NumberColumn(format="%,.0f"),
             },
         )
         st.caption(
