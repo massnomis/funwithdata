@@ -612,9 +612,11 @@ def store_tip(
     unit: str = "",
     median: float | None = None,
     date: object = None,
+    extra: list[tuple[str, str]] | None = None,
 ) -> dict[str, str]:
     """Everything worth knowing about one store, as tooltip slots. `r` is a row of
-    D.stores_df() (or a price table joined to it); price/median/date are for price maps."""
+    D.stores_df() (or a price table joined to it); price/median/date are for price maps;
+    `extra` rows (label, text) go first, for what a map is about (a discount, a basket total)."""
     import data as D  # local: ui stays importable without the data layer
 
     def val(k: str) -> str:
@@ -623,7 +625,7 @@ def store_tip(
 
     banner, brand = val("banner"), val("brand")
     he_name, city, city_en = val("store_name"), val("city"), val("city_en")
-    rows: list[tuple[str, str]] = []
+    rows: list[tuple[str, str]] = list(extra or [])
     if price is not None and math.isfinite(price):
         rows.append(("Price", f"{ils(price)}{unit}"))
         if median is not None and math.isfinite(median) and median > 0:
@@ -749,6 +751,122 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
     zoom_w = math.log2(width / lon_span * 360 / 256)
     zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.0))
     return dict(lat=(lat0 + lat1) / 2, lon=(lon0 + lon1) / 2, zoom=zoom)
+
+
+def with_coords(df: pd.DataFrame) -> pd.DataFrame:
+    """`df` (needs store_id) with the store directory's dot_lat/dot_lon/area_id (and
+    tooltip fields) added where it lacks them. Stores the directory doesn't know get NaN and are skipped by the
+    map layers, so a missing coordinate never raises."""
+    import data as D  # local: ui stays importable without the data layer
+
+    wanted = ("dot_lat", "dot_lon", "area_id", "city_en", "store_en", "address", "feed_at")
+    need = [c for c in wanted if c not in df.columns]
+    if not need or "store_id" not in df.columns:
+        return df
+    sd = D.stores_df()
+    if "store_id" not in sd.columns:
+        return df
+    have = [c for c in need if c in sd.columns]
+    return df.merge(sd[["store_id", *have]].drop_duplicates("store_id"), on="store_id", how="left")
+
+
+def dots_map(
+    stores: pd.DataFrame, *, fill: list, tips: list[dict], key: str, height: int = 520
+) -> int:
+    """A map of one coloured, pickable dot per store, zoomed to fit them. `stores` needs
+    dot_lat/dot_lon (see with_coords); `fill` and `tips` hold one entry per row. Rows
+    without coordinates are skipped. Returns how many dots were drawn (0: nothing drawn)."""
+    layers = store_dots(stores, fill=fill, tips=tips, outline=(235, 235, 235, 170))
+    if not layers:
+        return 0
+    pts = stores.dropna(subset=["dot_lat", "dot_lon"]).rename(
+        columns={"dot_lat": "lat", "dot_lon": "lon"}
+    )
+    map_deck(layers, height=height, key=key, **fit_view(pts, height=height))
+    return len(pts)
+
+
+def gap_map(
+    stores: pd.DataFrame,
+    *,
+    key: str,
+    title: str,
+    typical: float | None = None,
+    unit: str = "",
+    height: int = 560,
+) -> bool:
+    """Towns shaded by the typical gap to the national typical price, plus a dot per store.
+    `stores`: one row per store with store_id, vs (percent against the national typical;
+    negative is cheaper), the store directory's columns, and optionally price/updated
+    (with `typical` and `unit`) for a per-store price. Returns False when there is nothing
+    to draw (the caller can say so)."""
+    import data as D  # local: ui stays importable without the data layer
+
+    s = with_coords(stores).dropna(subset=["vs"]).drop_duplicates("store_id")
+    if s.empty:
+        return False
+    priced = "price" in s.columns and typical is not None and math.isfinite(typical)
+    agg = {"vs": ("vs", "median"), "best": ("vs", "min"), "stores": ("store_id", "nunique")}
+    if priced:
+        agg |= {"median": ("price", "median"), "min": ("price", "min")}
+    areas = (
+        s.dropna(subset=["area_id"])
+        .groupby("area_id")
+        .agg(**agg)
+        .reset_index()
+        .merge(D.area_meta(), on="area_id", how="left")
+    )
+    limit = 10.0
+    if not areas.empty:
+        limit = min(30.0, max(5.0, float(areas["vs"].abs().quantile(0.9))))
+    layers: list = []
+    if not areas.empty:
+        areas["_fill"] = areas["vs"].map(lambda v: diverging_rgb(v, limit))
+        areas["_vs"] = areas["vs"].map(lambda v: pct(v, 1))
+        if priced:
+            areas["_med"] = areas["median"].map(lambda v: f"{ils(v)}{unit}")
+            areas["_min"] = areas["min"].map(lambda v: f"{ils(v)}{unit}")
+            rows = [("Typical", "{_med}"), ("vs. national", "{_vs}"), ("Cheapest", "{_min}")]
+        else:
+            areas["_best"] = areas["best"].map(lambda v: pct(v, 1))
+            rows = [("Typical store", "{_vs}"), ("Cheapest store", "{_best}")]
+        tip = tooltip_html(rows + [("Stores", "{stores}")], title="{area}")
+        layers += choropleth(areas, tooltip=tip)
+    ramp_legend(
+        title,
+        f"cheaper ({pct(-limit)})",
+        f"pricier ({pct(limit)})",
+        (DIV_LOW, DIV_MID, DIV_HIGH),
+        mid="unshaded = no store with coordinates or a town",
+    )
+    recs = s.to_dict("records")
+    if priced:
+        tips = [
+            store_tip(
+                r,
+                price=r["price"],
+                unit=unit,
+                median=typical,
+                date=r.get("updated"),
+            )
+            for r in recs
+        ]
+    else:
+        tips = [store_tip(r, extra=[("vs. national", pct(r["vs"], 1))]) for r in recs]
+    layers += store_dots(
+        s,
+        fill=[diverging_rgb(v, limit) for v in s["vs"]],
+        tips=tips,
+        outline=(235, 235, 235, 170),
+    )
+    if not layers:
+        return False
+    pts = s.dropna(subset=["dot_lat", "dot_lon"]).rename(
+        columns={"dot_lat": "lat", "dot_lon": "lon"}
+    )
+    view = fit_view(areas) if not areas.empty else fit_view(pts, height=height)
+    map_deck(layers, height=height, key=key, **view)
+    return True
 
 
 # ===========================================================================

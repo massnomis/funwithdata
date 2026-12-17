@@ -22,7 +22,7 @@ import produce as P
 import streamlit as st
 import ui
 from categories import CATEGORIES, PRODUCE_BY_KEY, categorize, category_name
-from config import STAPLE_EMOJI, STAPLE_LABELS
+from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
 # ---------------------------------------------------------------------------
@@ -765,6 +765,45 @@ def _results(res: D.BasketResult) -> None:
             "missing": "Missing",
         },
     )
+    _store_map(pool, res)
+
+
+def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
+    """The cheapest compared stores on a map, coloured by basket total against typical."""
+    n = res.n_items
+    with st.expander("Map of the cheapest stores", icon=":material/map:", expanded=True):
+        if not res.typical_total:
+            st.caption("No typical basket to compare against yet.")
+            return
+        m = ui.with_coords(pool.head(300).copy())
+        m["vs"] = (m["est_total"] / res.typical_total - 1) * 100
+        limit = min(30.0, max(5.0, float(m["vs"].abs().quantile(0.9))))
+        ui.ramp_legend(
+            "Basket total against typical",
+            f"cheaper ({ui.pct(-limit)})",
+            f"pricier ({ui.pct(limit)})",
+            (DIV_LOW, DIV_MID, DIV_HIGH),
+            mid="the 300 cheapest stores compared · no dot = store location unknown",
+        )
+        tips = [
+            ui.store_tip(
+                r,
+                extra=[
+                    ("Basket", ui.ils(r["est_total"])),
+                    ("vs. typical", ui.pct(r["vs"], 1)),
+                    ("Items listed", f"{int(r['carried'])} of {n}"),
+                ],
+            )
+            for r in m.to_dict("records")
+        ]
+        if not ui.dots_map(
+            m,
+            fill=[ui.diverging_rgb(v, limit) for v in m["vs"]],
+            tips=tips,
+            key="bk_map",
+            height=480,
+        ):
+            st.caption("None of these stores has a known location.")
 
 
 def render() -> None:

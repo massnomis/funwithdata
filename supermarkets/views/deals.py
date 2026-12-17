@@ -69,6 +69,7 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "products",
                     "agree",
                     "area_id",
+                    "store_id",
                     "unit",
                     "kind",
                     "last_changed",
@@ -120,6 +121,7 @@ def _bargains(min_off: float) -> pd.DataFrame:
                     "products",
                     "agree",
                     "area_id",
+                    "store_id",
                     "unit",
                     "kind",
                     "updated",
@@ -131,6 +133,48 @@ def _bargains(min_off: float) -> pd.DataFrame:
     df = pd.concat(parts, ignore_index=True)
     df = df[df["off"] >= min_off]
     return df.sort_values("off", ascending=False, ignore_index=True)
+
+
+def _bargain_map(store: pd.DataFrame) -> None:
+    """A dot per store with a confirmed bargain, coloured by its deepest discount."""
+    if store.empty or "store_id" not in store.columns:
+        st.caption("No store bargains to map for these filters.")
+        return
+    ui.section(
+        "Where the bargains are",
+        "One dot per store, coloured by the deepest confirmed discount it has. Hover a dot for "
+        "that store's best deal. Stores without a known location are left off.",
+    )
+    best = store.dropna(subset=["store_id"]).sort_values("off", ascending=False)
+    n_deals = best.groupby("store_id")["off"].size().rename("deals")
+    best = ui.with_coords(best.drop_duplicates("store_id").join(n_deals, on="store_id"))
+    lo, top = float(best["off"].min()), float(best["off"].max())
+    ui.ramp_legend(
+        "Deepest discount at the store",
+        f"{lo:.0f}% off",
+        f"{top:.0f}% off",
+        ui.SEQ_DARK_TO_LIGHT,
+        mid="no dot = store location unknown",
+    )
+    recs = best.to_dict("records")
+    tips = [
+        ui.store_tip(
+            r,
+            extra=[
+                ("Best deal", ui.plain_bilingual(r.get("name_en"), r.get("name"))),
+                ("Discount", f"{r['off']:.0f}% under typical"),
+                (
+                    "Price",
+                    f"{ui.ils(r['price'])}{r.get('unit') or ''} (typical {ui.ils(r['typical'])})",
+                ),
+                ("Bargains here", f"{int(r['deals']):,}"),
+            ],
+        )
+        for r in recs
+    ]
+    fill = [ui.seq_rgb(v - lo, max(top - lo, 1.0), log=False) for v in best["off"]]
+    if not ui.dots_map(best, fill=fill, tips=tips, key="dl_map"):
+        st.caption("None of these stores has a known location.")
 
 
 def _name_html(r) -> ui.Markup:
@@ -303,6 +347,7 @@ def render() -> None:
             ":material/sell: Promotions",
             ":material/trending_down: Cheapest chains",
             ":material/bar_chart: By aisle",
+            ":material/map: Map",
         ]
     )
     with tabs[0]:
@@ -524,6 +569,9 @@ def render() -> None:
                     alt.Tooltip("best:Q", title="Deepest (%)", format=".0f"),
                 ],
             )
+
+    with tabs[4]:
+        _bargain_map(store)
 
     ui.render_html(
         ui.markup(
