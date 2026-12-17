@@ -136,18 +136,43 @@ def _bargains(min_off: float) -> pd.DataFrame:
     return df.sort_values("off", ascending=False, ignore_index=True)
 
 
-def _bargain_map(store: pd.DataFrame) -> None:
-    """Towns shaded by their deepest confirmed bargain."""
+def _bargain_map(store: pd.DataFrame, focus: str | None = None) -> None:
+    """Towns shaded by their deepest confirmed bargain, optionally one aisle."""
     if store.empty or "store_id" not in store.columns:
         st.caption("No store bargains to map for these filters.")
         return
+    have = set(store["category"].dropna()) if "category" in store.columns else set()
+    cats = [k for k, _, _ in CATEGORIES if k != "other" and k in have]
+    chosen = focus if focus in cats else None
+    if cats:
+        options = ["all"] + cats
+        default = chosen or "all"
+        selected = st.pills(
+            "Shade this map by aisle",
+            options,
+            default=default,
+            key=f"dl_map_aisle_{default}",
+            format_func=lambda k: "All aisles" if k == "all" else category_name(k),
+        )
+        if selected and selected != "all":
+            chosen = selected
+        elif selected == "all":
+            chosen = None
+    view = store[store["category"] == chosen] if chosen else store
+    if view.empty:
+        st.caption(f"No confirmed bargains in {category_name(chosen)} at this discount.")
+        return
+    heading = "Where the bargains are"
+    if chosen:
+        heading = f"{heading} · {category_name(chosen)}"
     ui.section(
-        "Where the bargains are",
-        "Each town or council shaded by its deepest confirmed discount. Hover an area for the "
+        heading,
+        "Each town or council shaded by its deepest confirmed discount. Use the pills to shade "
+        "by one aisle, or All aisles for the deepest deal in any aisle. Hover an area for the "
         "best deal, its store, and how many bargains are there. Stores that can't be placed in "
         "a town are left off.",
     )
-    best = store.dropna(subset=["store_id"]).sort_values("off", ascending=False)
+    best = view.dropna(subset=["store_id"]).sort_values("off", ascending=False)
     best = ui.with_coords(best).dropna(subset=["area_id"])
     if best.empty:
         st.caption("None of these bargains is in a mapped town.")
@@ -266,9 +291,11 @@ def render() -> None:
         format_func=category_name,
         label_visibility="collapsed",
     )
+    picked = picked or []
     min_off = c2.slider("At least this much off", 15, 70, 30, 5, format="%d%%", key="dl_min")
 
-    store = _bargains(float(min_off))
+    all_store = _bargains(float(min_off))
+    store = all_store
     promos = C.promo_deals()
     chains_cheap = C.banner_deals(min_off=max(10.0, float(min_off) / 2))
     if picked:
@@ -596,7 +623,7 @@ def render() -> None:
             )
 
     with tabs[4]:
-        _bargain_map(store)
+        _bargain_map(store, focus=picked[0] if len(picked) == 1 else None)
 
     ui.render_html(
         ui.markup(

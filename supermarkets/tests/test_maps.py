@@ -173,6 +173,45 @@ deals._bargain_map(pd.DataFrame())
     assert any("known location" in c.value or "No store bargains" in c.value for c in at.caption)
 
 
+def test_deals_map_aisle_picker_keeps_fruit_and_veg_separate():
+    at = _run(
+        """
+from views import deals
+seen = {}
+orig_pills = deals.st.pills
+orig_choropleth = deals.ui.choropleth
+orig_map_deck = deals.ui.map_deck
+def fake_pills(label, options, **kw):
+    seen[label] = list(options)
+    return kw.get("default", "all")
+deals.st.pills = fake_pills
+captured = []
+deals.ui.choropleth = lambda areas, tooltip: (captured.append(areas.copy()) or areas)
+deals.ui.map_deck = lambda *a, **k: None
+rows = []
+for cat, name, name_en, off in [
+    ("fruit", "תפוח", "Apple", 50.0),
+    ("veg", "חסה", "Lettuce", 45.0),
+    ("meat", "בשר", "Beef", 40.0),
+]:
+    rows.append({"store_id": "a", "off": off, "price": 5.0, "typical": 10.0, "name": name,
+        "name_en": name_en, "unit": "/kg", "category": cat, "banner": "Ban", "brand": "Br",
+        "store_name": "A", "city": "", "city_en": ""})
+df = pd.DataFrame(rows)
+deals._bargain_map(df, focus="fruit")
+opts = seen["Shade this map by aisle"]
+assert "fruit" in opts and "veg" in opts and "meat" in opts
+assert "fruit_veg" not in opts and "produce" not in opts
+assert set(captured[0]["category"]) == {"fruit"}
+assert "Apple" in captured[0]["_deal"].iloc[0]
+deals.st.pills = orig_pills
+deals.ui.choropleth = orig_choropleth
+deals.ui.map_deck = orig_map_deck
+"""
+    )
+    assert not at.exception, at.exception
+
+
 def test_exotic_map_renders():
     at = _run(
         """
