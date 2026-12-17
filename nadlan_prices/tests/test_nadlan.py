@@ -527,9 +527,14 @@ def test_deals_csv_has_english_headers_and_a_bom():
     raw = dealmod.to_csv(df)
     assert raw.startswith(b"\xef\xbb\xbf")
     header, row = raw.decode("utf-8-sig").splitlines()
-    assert header.split(",")[:3] == ["deal_date", "place_hebrew", "settlement_code"]
+    assert header.split(",")[:4] == [
+        "deal_date",
+        "place_hebrew",
+        "place_english",
+        "settlement_code",
+    ]
     assert "key" not in header and "quarter" not in header
-    assert row.startswith("2026-03-01,קצרין,4100")
+    assert row.startswith("2026-03-01,קצרין,Katzrin,4100")
 
 
 def _fake_over_session(per_day):

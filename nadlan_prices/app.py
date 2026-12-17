@@ -1203,7 +1203,10 @@ with tab_lot:
         )
         st.download_button(
             "Download CSV",
-            view.drop(columns=["key"]).to_csv(index=False).encode("utf-8-sig"),
+            view.drop(columns=["key"])
+            .assign(town_english=[pr.english(t) for t in view["town"]])
+            .to_csv(index=False)
+            .encode("utf-8-sig"),
             file_name="discounted_lotteries_by_town.csv",
             mime="text/csv",
         )
@@ -1388,6 +1391,9 @@ with tab_deals:
                         "median_rooms": "median_rooms",
                         "latest": "latest_deal",
                     }
+                )
+                csv = csv.assign(
+                    place_english=[pr.english(s) for s in csv["place_hebrew"]]
                 )
                 st.download_button(
                     "Download CSV",

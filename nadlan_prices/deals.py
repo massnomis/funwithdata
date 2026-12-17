@@ -12,6 +12,7 @@ import sqlite3
 from datetime import date
 
 import pandas as pd
+import present as pr
 from urban import normalize
 
 APARTMENT_NATURES = {
@@ -115,6 +116,9 @@ CSV_COLUMNS = {  # deals-table column -> CSV header
 def to_csv(df: pd.DataFrame) -> bytes:
     """Individual deals as a CSV that opens correctly in Excel (UTF-8 with a byte-order mark)."""
     out = df[[c for c in CSV_COLUMNS if c in df.columns]].rename(columns=CSV_COLUMNS)
+    if "place_hebrew" in out:
+        place = out.columns.get_loc("place_hebrew")
+        out.insert(place + 1, "place_english", [pr.english(s) for s in out["place_hebrew"]])
     if "deal_date" in out:
         out = out.assign(deal_date=pd.to_datetime(out["deal_date"]).dt.strftime("%Y-%m-%d"))
     return out.to_csv(index=False).encode("utf-8-sig")
