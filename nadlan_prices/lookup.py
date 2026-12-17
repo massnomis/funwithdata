@@ -250,7 +250,7 @@ def _show_around(found: dict, near: dict | None) -> None:
             if newest.get("town_total"):
                 line += f" (town: {newest['town_total']:,})"
         else:
-            where = found.get("town") or "this town"
+            where = pr.town(found.get("town")) or "this town"
             line = f"**Police cases in {where}, {newest['year']}:** {newest['total']:,}"
         st.markdown(line)
         st.dataframe(around.crime_frame(cases), hide_index=True, width="stretch")

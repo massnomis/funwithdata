@@ -29,6 +29,7 @@ from pathlib import Path
 import deals as dealmod
 import numpy as np
 import pandas as pd
+import present as pr
 
 HERE = Path(__file__).resolve().parent
 HEDONIC_FILE = HERE / "sources" / "hedonic.json"
@@ -429,7 +430,11 @@ def render() -> None:
     towns_all = sorted(base["settlement"].dropna().astype(str).unique())
     f1, f2 = st.columns([3, 2])
     towns = f1.multiselect(
-        "Towns (leave empty for all Israel)", towns_all, key="sb_towns", placeholder="All Israel"
+        "Towns (leave empty for all Israel)",
+        towns_all,
+        key="sb_towns",
+        format_func=pr.town,
+        placeholder="All Israel",
     )
     with f2:
         start, end = _period(newest, oldest, "main")
@@ -588,6 +593,7 @@ def render() -> None:
             comps = comparables(sl, 500)
             show = comps.assign(
                 date=comps["date"].dt.strftime("%Y-%m-%d"),
+                settlement=[pr.town(s) for s in comps["settlement"]],
                 year_built=comps["year_built"].where(comps["year_built"] > 0),
                 rooms=comps["rooms"].where(comps["rooms"] > 0),
             )[["date", "settlement", "addresses", "amount", "area_sqm", "rooms", "year_built", "ppm"]]
