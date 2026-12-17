@@ -90,12 +90,15 @@ def render() -> None:
     itineraries: list[tp.Itinerary] = []
     if origin is not None and destination is not None:
         streets = bool(st.session_state.get(STREETS_KEY, True))
+        multi = bool(st.session_state.get("rp_multi", False))
         if arrive_by is not None:
             options = _arrive_by_options(
-                day, table.version, origin, destination, arrive_by, streets
+                day, table.version, origin, destination, arrive_by, streets, multi
             )
         else:
-            options = _options(day, table.version, origin, destination, depart_min, streets)
+            options = _options(
+                day, table.version, origin, destination, depart_min, streets, multi
+            )
         itineraries = _itineraries(
             table, stops, index, options, origin, destination, depart_min,
             streets=streets,
@@ -149,6 +152,7 @@ def _plan(
     destination: tp.Place,
     depart_min: int,
     streets: bool = True,
+    multi: bool = False,
 ) -> list[tp.Option]:
     loaded = day_timetable(day)
     if loaded is None:
@@ -170,7 +174,14 @@ def _plan(
             return w.km, w.minutes
 
     return tp.plan_trips(
-        table, stops, _index_for(day, version), origin, destination, depart_min, walk=walk
+        table,
+        stops,
+        _index_for(day, version),
+        origin,
+        destination,
+        depart_min,
+        walk=walk,
+        max_changes=2 if multi else 1,
     )
 
 
@@ -181,10 +192,11 @@ def _options(
     destination: tp.Place,
     depart_min: int,
     streets: bool = True,
+    multi: bool = False,
 ) -> list[tp.Option]:
     with st.spinner("Looking through today's timetable…"):
         return _plan(
-            day, version, _rounded(origin), _rounded(destination), depart_min, streets
+            day, version, _rounded(origin), _rounded(destination), depart_min, streets, multi
         )
 
 
@@ -195,6 +207,7 @@ def _arrive_by_options(
     destination: tp.Place,
     arrive_by: int,
     streets: bool = True,
+    multi: bool = False,
 ) -> list[tp.Option]:
     """Options arriving by `arrive_by`: try departures leading the target by 1–5 hours."""
     found: dict[str, tp.Option] = {}
@@ -202,7 +215,7 @@ def _arrive_by_options(
         depart = arrive_by - lead
         if depart < 0:
             continue
-        for o in _options(day, version, origin, destination, depart, streets):
+        for o in _options(day, version, origin, destination, depart, streets, multi):
             if o.arrive_min <= arrive_by:
                 found.setdefault(o.key, o)
     # Latest departures first (arrive as close to the target as possible).
@@ -304,6 +317,17 @@ def _clear_map_pick(side: str) -> None:
     st.session_state.pop(f"rp_map_{side}", None)
 
 
+def _swap_ends(origin: tp.Place | None, destination: tp.Place | None) -> None:
+    """Swap A and B, keeping whatever was chosen for each."""
+    for side, place in (("a", destination), ("b", origin)):
+        st.session_state[f"rp_use_here_{side}"] = False
+        st.session_state.pop(f"rp_map_{side}", None)
+        if place is not None:
+            st.session_state[f"rp_map_{side}"] = place
+    for key in ("rp_from_q", "rp_from_pick", "rp_to_q", "rp_to_pick"):
+        st.session_state.pop(key, None)
+
+
 def _set_use_here(side: str) -> None:
     """First fix from this side's location button: start (or end) there."""
     st.session_state[f"rp_use_here_{side}"] = True
@@ -354,6 +378,22 @@ def _inputs(
             help="Looks up each walk on the OpenStreetMap foot router (it receives the two end "
             "points of each walk, nothing else). Off, or if the router can't be reached, walks "
             "are a straight line × 1.3 and labelled as estimates.",
+        )
+        st.toggle(
+            "Multiple hops",
+            value=False,
+            key="rp_multi",
+            help="Also try trips with two changes (three buses), composed around the best "
+            "first stops. Slower to search; up to two such options are shown alongside the "
+            "direct and one-change ones.",
+        )
+        st.button(
+            "⇄ Switch A and B",
+            key="rp_swap",
+            on_click=_swap_ends,
+            args=(origin, destination),
+            width="stretch",
+            help="Swap the from and to points.",
         )
     _pick_on_map(stops, day, origin, destination)
     return origin, destination, minute, arrive_by

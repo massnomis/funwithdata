@@ -528,6 +528,90 @@ def _dominated(x: Option, others: list[Option]) -> bool:
     return False
 
 
+def _two_changes(
+    table: DayTimetable,
+    stops: pd.DataFrame,
+    index: StopIndex,
+    boards: pd.DataFrame,
+    near_b: pd.DataFrame,
+    destination: Place,
+    depart_min: int,
+    stop_walk_b: Callable[[int], tuple[float, int]] | None = None,
+    limit_hubs: int = 8,
+) -> list[Option]:
+    """Three rides (two changes), composed around a small set of promising first stops.
+
+    Every stop the first rides reach is scored by the time getting there plus the
+    distance still to go; the best few become hubs where a fresh direct/one-change
+    search to B is run and joined to the first ride."""
+    if boards.empty or near_b.empty:
+        return []
+    later = _later_rows(table, index, boards)
+    if later.empty:
+        return []
+    board_cols = boards[["trip", "route", "row", "minute", "stop", "walk_km", "walk_min"]]
+    first = later.join(board_cols.add_suffix("_a"), on="b")
+    first = first[first["row"] > first["row_a"]]
+    if first.empty:
+        return []
+    lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+    first = first.assign(
+        _score=first["minute"].astype(float)
+        + 2.0
+        * distance_km(
+            lat[first["stop"].to_numpy()],
+            lon[first["stop"].to_numpy()],
+            destination.lat,
+            destination.lon,
+        )
+    )
+    # Best first ride per hub stop, then the most promising few hubs.
+    hubs = (
+        first.sort_values(["_score", "minute"])
+        .drop_duplicates("stop")
+        .head(limit_hubs)
+    )
+    out: list[Option] = []
+    for h in hubs.itertuples():
+        hub = int(h.stop)
+        ready = int(h.minute) + MIN_CHANGE_SLACK_MIN
+        v = _first_rows_after(table, index, hub, ready, ready + WAIT_MAX_MIN)
+        if v.empty:
+            continue
+        v = v.sort_values("minute").drop_duplicates("route", keep="first")
+        v = v.reset_index(drop=True).assign(walk_km=0.0, walk_min=0)
+        sub = _direct(table, index, v, near_b, ready, stop_walk_b)
+        sub += _with_change(table, stops, index, v, near_b, ready, stop_walk_b)
+        first_leg = Leg(
+            route=int(h.route_a),
+            trip=int(h.trip_a),
+            board_row=int(h.row_a),
+            alight_row=int(h.row),
+            board_stop=int(h.stop_a),
+            alight_stop=hub,
+            board_min=int(h.minute_a),
+            alight_min=int(h.minute),
+        )
+        for s in sub:
+            if len(s.legs) != 2 or s.legs[0].route == first_leg.route:
+                continue
+            out.append(
+                Option(
+                    legs=(first_leg,) + s.legs,
+                    leave_min=int(h.minute_a) - int(h.walk_min_a),
+                    arrive_min=s.arrive_min,
+                    walk_start_km=float(h.walk_km_a),
+                    walk_end_km=s.walk_end_km,
+                    walk_change_km=s.walk_change_km,
+                    key=(
+                        f"m{first_leg.route}-{first_leg.trip}-"
+                        f"{s.key}"
+                    ),
+                )
+            )
+    return out
+
+
 def plan_trips(
     table: DayTimetable,
     stops: pd.DataFrame,
@@ -539,6 +623,7 @@ def plan_trips(
     limit: int = MAX_OPTIONS,
     walk: Callable[[float, float, float, float], tuple[float, int]] | None = None,
     street_walk_stops: int = 12,
+    max_changes: int = 1,
 ) -> list[Option]:
     """Ways from `origin` to `destination` leaving after `depart_min`, best first.
 
@@ -575,6 +660,10 @@ def plan_trips(
     boards = _board_candidates(table, index, near_a, depart_min, walk_a)
     options = _direct(table, index, boards, near_b, depart_min, walk_b)
     options += _with_change(table, stops, index, boards, near_b, depart_min, walk_b)
+    if max_changes >= 2:
+        options += _two_changes(
+            table, stops, index, boards, near_b, destination, depart_min, walk_b
+        )
     seen: set[tuple] = set()
     unique = []
     for o in sorted(options, key=lambda o: (o.arrive_min, o.transfers, o.leave_min)):
@@ -586,7 +675,12 @@ def plan_trips(
     # Riding a line that goes to B anyway, then changing, is never what you want.
     unique = [o for o in unique if not o.transfers or o.legs[0].route not in direct_routes]
     kept = [o for o in unique if not _dominated(o, unique)]
-    return kept[:limit]
+    if max_changes < 2:
+        return kept[:limit]
+    # With multiple hops offered, keep some room for them alongside the simpler ways.
+    simpler = [o for o in kept if o.transfers < 2][: limit - 2]
+    hoppy = [o for o in kept if o.transfers >= 2][:2]
+    return sorted(simpler + hoppy, key=lambda o: (o.arrive_min, o.transfers, o.leave_min))[:limit]
 
 
 # ---------------------------------------------------------------------------

@@ -13,15 +13,17 @@ import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
+from config import INK, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
 from data_processor import bilingual_text, iso
 from ui_components import (
+    FONT_STACK,
     day_timetable,
     hero,
     israel_today,
     map_deck,
     page_intro,
     section,
+    street_shapes,
     tooltip_html,
 )
 
@@ -86,6 +88,35 @@ def station_stats(
     out["lon"] = s["lon"].to_numpy()
     out["per_hour"] = (out["visits"] / max(1, h1 - h0)).round(1)
     return out.sort_values(["visits", "stop"], ascending=[False, True]).head(top).reset_index(drop=True)
+
+
+def busiest_routes(
+    table,
+    h0: int,
+    h1: int,
+    area: np.ndarray | None = None,
+    top: int = 5,
+) -> pd.DataFrame:
+    """The lines with the most scheduled stop visits in the window and area."""
+    minute = np.asarray(table.minute)
+    mask = (minute >= h0 * 60) & (minute < h1 * 60)
+    stop_arr = np.asarray(table.stop)
+    if area is not None:
+        mask &= area[stop_arr]
+    rows = np.flatnonzero(mask)
+    if len(rows) == 0:
+        return pd.DataFrame(columns=["route", "line", "visits"])
+    inst = np.asarray(table.inst)[rows]
+    route = np.asarray(table.inst_route)[inst]
+    counts = pd.Series(route).value_counts().head(top)
+    short = table.routes["route_short_name"].astype(str).to_numpy()
+    return pd.DataFrame(
+        {
+            "route": counts.index.astype(int),
+            "line": short[counts.index.to_numpy()],
+            "visits": counts.to_numpy(),
+        }
+    )
 
 
 def _ramp_color(i: int, n: int) -> list[int]:
@@ -165,7 +196,11 @@ def render() -> None:
         },
     )
 
-    section("On the map", "Busier stops are drawn brighter and larger; names shown for the top 12.")
+    section(
+        "On the map",
+        "Busier stops are drawn brighter and larger (names for the top 8); the five busiest "
+        "lines in the window are drawn along their streets.",
+    )
     n = len(stats)
     rows = []
     for i, r in stats.iterrows():
@@ -178,10 +213,49 @@ def render() -> None:
                 "title_html": bilingual_text(r["name"]),
                 "to_html": f"{int(r['visits'])} visits · {r['per_hour']:g}/hour · {int(r['lines'])} lines",
                 "info": f"{r['city']} · busiest line {r['top_line']}",
-                "label": r["name"] if i < 12 else "",
+                "label": r["name"] if i < 8 else "",
             }
         )
-    layers = [
+    layers = []
+    # The busiest lines' street routes, underneath the station dots.
+    shapes = street_shapes()
+    routes = busiest_routes(table, h0, h1, _area_mask(table, place))
+    if shapes is not None and not routes.empty:
+        route_colors = ["#4ccb7a", "#338ced", "#e76624", "#b07cf0", "#d9a400"]
+        paths = []
+        for i, r in routes.iterrows():
+            pts = shapes.path(int(r["route"]))
+            if pts:
+                paths.append(
+                    {
+                        "path": pts,
+                        "color": hex_to_rgb(route_colors[i % len(route_colors)], 200),
+                        "line": r["line"],
+                        "title_html": f"Line {r['line']}",
+                        "to_html": f"{int(r['visits']):,} scheduled stop visits",
+                        "info": "One of the busiest lines in this window",
+                    }
+                )
+        if paths:
+            layers.append(
+                pdk.Layer(
+                    "PathLayer",
+                    id="station_routes",
+                    data=paths,
+                    get_path="path",
+                    get_color="color",
+                    get_width=3,
+                    width_min_pixels=2.5,
+                    cap_rounded=True,
+                    joint_rounded=True,
+                    pickable=True,
+                )
+            )
+            st.markdown(
+                "Lines drawn: " + " · ".join(f"<b>{p['line']}</b>" for p in paths),
+                unsafe_allow_html=True,
+            )
+    layers += [
         pdk.Layer(
             "ScatterplotLayer",
             id="stations",
@@ -203,15 +277,15 @@ def render() -> None:
             data=rows,
             get_position="[lon, lat]",
             get_text="label",
-            get_color=hex_to_rgb(SURFACE),
-            get_size=12,
-            get_pixel_offset=[0, -14],
-            outline_width=2,
-            outline_color=hex_to_rgb(SURFACE),
+            get_color=hex_to_rgb(INK),
+            get_size=11,
+            get_pixel_offset=[0, -16],
             background=True,
-            get_background_color=hex_to_rgb("#0f1512", 210),
-            background_padding=[4, 2, 4, 2],
-            font_settings={"sdf": True},
+            get_background_color=hex_to_rgb(SURFACE, 235),
+            background_padding=[5, 2, 5, 2],
+            font_family=f'"{FONT_STACK}"',
+            font_weight=600,
+            character_set='"auto"',
         ),
     ]
     map_deck(

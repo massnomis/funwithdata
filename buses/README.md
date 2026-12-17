@@ -14,7 +14,7 @@ the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
 | **Transfer** | Two or three lines on one map, in the order you ride them (or open `/transfer?leg1=480&leg2=405`). Each route has its own colour, with its live buses going your way (numbered with their line) and your location. It lists where each line comes within 350 m of the next after you get on, lets you pick the change, then gives the next connection by the timetable (with time to walk over) and how far the live buses are from your stops. Refreshes every 30 seconds. At most three lines, because a fourth colour can't be told apart reliably on the map. |
 | **Route planner** (prototype) | A to B by bus (today or tomorrow): type a stop or town for A (or *Use my location*) and for B, choose *Now*, *Leave at* or *Arrive by*, then see direct lines and rides with one change from the timetable, with when to leave, travel time, changes and walking, drawn along the streets. A second tab gives the *Live traffic ETA* for the option you picked. See [Route planner (prototype)](#route-planner-prototype). |
 | **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
-| **Busiest stations** | The stops that see the most scheduled service for an area and a time window: buses per hour, stop visits, how many lines call there and the busiest line, in a sortable table and on a map. Uses the same timetable store as Busiest corridors. |
+| **Busiest stations** | The stops that see the most scheduled service for an area and a time window: buses per hour, stop visits, how many lines call there and the busiest line, in a sortable table and on a map. The five busiest lines in the window are drawn along their street routes. Uses the same timetable store as Busiest corridors. |
 | **Unusual delays** | Live buses that look unusual over a look-back window: late starts, long stops mid-route, buses off their route, buses running ahead of their timetable (5+ min early) and bunched buses (same line, within 2 min and 800 m of each other). |
 
 Routes are drawn along the streets they actually use, and stop and city names
@@ -111,6 +111,11 @@ one set of inputs (A, B, day *Today* or *Tomorrow*, and *Now*, *Leave at* or
   *Walk on real streets* on, the street-walk minutes to the nearest few stops
   are also used when choosing which stops and buses to consider (not just
   when displaying the result).
+* **Multiple hops** (off by default) also looks for trips with two changes:
+  the best first stops by time plus distance still to go are used as hubs and
+  joined to a fresh direct/one-change search to B. Up to two such options are
+  shown next to the simpler ones, and the search takes a second or two longer.
+  **⇄ Switch A and B** swaps the two ends, keeping whatever was chosen.
 * **Confidence.** A 0-100 score per option, shown as 🟢 High (75+), 🟡 Medium
   (50-74) or 🔴 Low, and sortable. It starts at 100 and loses: 10 when only
   other buses on the line are live, 25 when there is no live bus (timetable
@@ -171,7 +176,7 @@ ETA tab says what was used.
   same line variant starting the same minute can be confused. A bus more than
   600 m from its route's stops is ignored.
 * Today's and tomorrow's timetable, buses only (no trains or light rail), one
-  change at most, no fares, no walking-only trips, and trips that run past
+  change at most (two with **Multiple hops** on), no fares, no walking-only trips, and trips that run past
   midnight are left out. *Arrive by* looks at a few departure leads (1–5 hours
   before the target) and keeps options that arrive on time. Live data is shown
   for today only; tomorrow is timetable-only. Stops within walking distance
