@@ -15,7 +15,14 @@ behind its timetable", and `live_arrival` applies delays to an option.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import math
+import threading
+import time
+import urllib.request
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -741,13 +748,19 @@ def live_arrival(
     option: Option,
     delays: list[tuple[float, str]],
     stops: pd.DataFrame,
+    *,
+    walk_end_min: int | None = None,
+    walk_change_min: list[int] | None = None,
 ) -> LiveArrival:
     """Apply a delay to each ride of `option` and work out when you get to B.
 
     `delays` has one (minutes late, basis) per ride; early buses count as on time
     (you can't board a bus that already left). A ride's delay carries to the stop where
     you get off. On a change, if the first bus gets in too late to walk to the second,
-    the second ride becomes the next trip of that line (by timetable plus its delay)."""
+    the second ride becomes the next trip of that line (by timetable plus its delay).
+
+    `walk_end_min` and `walk_change_min` (one per change) are street-route walking minutes
+    when known; otherwise the crow-flies estimate is used."""
     live: list[LegLive] = []
     ready: float | None = None  # when you are at the stop of the next ride
     last_alight = float(option.legs[0].board_min)
@@ -774,8 +787,367 @@ def live_arrival(
                     stops["lon"].iat[nxt_leg.board_stop],
                 )
             )
-            ready = alight + walk_min_exact(km) + MIN_CHANGE_SLACK_MIN
-    arrive = last_alight + walk_min_exact(option.walk_end_km)
+            walk = walk_change_min[n] if walk_change_min and n < len(walk_change_min) else walk_min_exact(km)
+            ready = alight + walk + MIN_CHANGE_SLACK_MIN
+    end_walk = walk_end_min if walk_end_min is not None else walk_min_exact(option.walk_end_km)
+    arrive = last_alight + end_walk
     return LiveArrival(
         legs=tuple(live), arrive_min=arrive, scheduled_arrive_min=option.arrive_min
     )
+
+
+# ---------------------------------------------------------------------------
+# Walking legs: street routes where we can get them, a labelled estimate where not
+# ---------------------------------------------------------------------------
+
+WALK_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"
+WALK_TIMEOUT_S = 4.0
+WALK_RETRY_AFTER_S = 120  # a failed lookup isn't repeated sooner than this
+_NO_LOOKUP_KM = 0.02  # under 20 m crow-flies: nothing to route
+
+
+@dataclass(frozen=True)
+class WalkLeg:
+    """One walk: how far, how long, and the path to draw ([lon, lat] points)."""
+
+    km: float
+    minutes: int
+    path: tuple[tuple[float, float], ...]
+    source: str  # 'street' (a walking route over OpenStreetMap streets) | 'adjacent' | 'estimate'
+
+    @property
+    def is_estimate(self) -> bool:
+        return self.source == "estimate"
+
+    @property
+    def label(self) -> str:
+        return {
+            "street": "street route",
+            "adjacent": "within a few metres",
+        }.get(self.source, "estimate: straight line × 1.3")
+
+
+def estimate_walk(lat1: float, lon1: float, lat2: float, lon2: float) -> WalkLeg:
+    """Fallback walk: the straight line, with distance and time scaled by STREET_FACTOR."""
+    crow = float(distance_km(lat1, lon1, lat2, lon2))
+    return WalkLeg(
+        km=crow * STREET_FACTOR,
+        minutes=walk_min_exact(crow),
+        path=((lon1, lat1), (lon2, lat2)),
+        source="estimate",
+    )
+
+
+def _osrm_fetch(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, list[list[float]]]:
+    """(metres, [[lon, lat], …]) of the walking route, from the public OSM foot router."""
+    url = WALK_ROUTER.format(lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2) + "?overview=full&geometries=geojson"
+    req = urllib.request.Request(url, headers={"User-Agent": "stride-explorer-route-planner"})
+    with urllib.request.urlopen(req, timeout=WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed https URL)
+        data = json.load(r)
+    route = data["routes"][0]
+    return float(route["distance"]), route["geometry"]["coordinates"]
+
+
+_walk_cache: dict[tuple, tuple[float, WalkLeg]] = {}
+_walk_lock = threading.Lock()
+
+
+def street_walk(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    *,
+    fetch: Callable[..., tuple[float, list[list[float]]]] | None = None,
+    use_streets: bool = True,
+) -> WalkLeg:
+    """The walk between two points over real streets, else a labelled estimate.
+
+    Distance is the route's length; minutes are that at 5 km/h. The estimate (straight
+    line × 1.3, shown as such) is used when `use_streets` is off, the points are
+    under 20 m apart, the router is unreachable or answers nonsense (a route over twice
+    the estimate is treated as nonsense). Successful lookups are kept for the process;
+    failures are retried after two minutes. Only the two points' coordinates are sent."""
+    est = estimate_walk(lat1, lon1, lat2, lon2)
+    if not use_streets:
+        return est
+    if est.km <= _NO_LOOKUP_KM * STREET_FACTOR:  # the same spot: nothing to route, nothing estimated
+        return dataclasses.replace(est, source="adjacent")
+    key = (round(lat1, 5), round(lon1, 5), round(lat2, 5), round(lon2, 5), fetch is None)
+    now = time.monotonic()
+    with _walk_lock:
+        hit = _walk_cache.get(key)
+    if hit and (hit[1].source == "street" or now - hit[0] < WALK_RETRY_AFTER_S):
+        return hit[1]
+    try:
+        metres, coords = (fetch or _osrm_fetch)(lat1, lon1, lat2, lon2)
+        km = metres / 1000
+        if not (len(coords) >= 2 and math.isfinite(km) and km > 0) or km > 2 * est.km + 0.2:
+            raise ValueError("implausible route")
+        leg = WalkLeg(
+            km=km,
+            minutes=max(1, math.ceil(km / WALK_KM_PER_MIN)),
+            path=tuple((float(c[0]), float(c[1])) for c in coords),
+            source="street",
+        )
+    except Exception:  # network, bad JSON, no route: fall back, labelled
+        leg = est
+    with _walk_lock:
+        if len(_walk_cache) > 4000:
+            _walk_cache.clear()
+        _walk_cache[key] = (now, leg)
+    return leg
+
+
+def prefetch_walks(pairs: list[tuple[float, float, float, float]]) -> None:
+    """Look up many walks at once (in threads) so the page doesn't wait for them in turn."""
+    todo = list(dict.fromkeys(pairs))
+    if len(todo) < 2:
+        return
+    with ThreadPoolExecutor(max_workers=min(8, len(todo))) as pool:
+        list(pool.map(lambda p: street_walk(*p), todo))
+
+
+def dashed(path, dash_m: float = 14.0, gap_m: float = 10.0) -> list[list[list[float]]]:
+    """Cut a [lon, lat] path into short dashes (a list of small paths), to draw a walk dotted."""
+    pts = [list(p) for p in path]
+    if len(pts) < 2:
+        return []
+    out: list[list[list[float]]] = []
+    cur: list[list[float]] = [pts[0]]
+    drawing, left = True, dash_m
+    for a, b in zip(pts, pts[1:], strict=False):
+        seg_m = float(distance_km(a[1], a[0], b[1], b[0])) * 1000
+        if seg_m <= 0:
+            continue
+        done = 0.0
+        while seg_m - done > left:
+            done += left
+            f = done / seg_m
+            p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+            if drawing:
+                cur.append(p)
+                out.append(cur)
+                cur = []
+            else:
+                cur = [p]
+            drawing = not drawing
+            left = dash_m if drawing else gap_m
+        left -= seg_m - done
+        if drawing:
+            cur.append(b)
+    if drawing and len(cur) >= 2:
+        out.append(cur)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Itineraries: an option plus its walks, total time and how far to trust it
+# ---------------------------------------------------------------------------
+
+SORT_MODES = {
+    "best": "Best overall",
+    "fastest": "Fastest / earliest arrival",
+    "transfers": "Fewest transfers",
+    "confidence": "Highest confidence",
+}
+HIGH_AT, MEDIUM_AT = 75, 50  # confidence score → level
+TRANSFER_PENALTY_MIN = 8  # "best overall": a change costs about this many minutes of comfort
+LOW_CONFIDENCE_PENALTY = 0.2  # …and each missing confidence point about this many minutes
+
+
+@dataclass(frozen=True)
+class LegBasis:
+    """What is known live about one ride: 'this bus' | 'buses on this line' | 'timetable only',
+    and how old the freshest bus report behind it is (minutes; None when there is none)."""
+
+    basis: str = "timetable only"
+    age_min: float | None = None
+
+
+@dataclass(frozen=True)
+class Confidence:
+    """How far to trust an option's times: a 0-100 score, its level, and the reasons."""
+
+    score: int
+    reasons: tuple[str, ...]
+
+    @property
+    def level(self) -> str:
+        return "High" if self.score >= HIGH_AT else "Medium" if self.score >= MEDIUM_AT else "Low"
+
+    @property
+    def icon(self) -> str:
+        return {"High": "🟢", "Medium": "🟡", "Low": "🔴"}[self.level]
+
+
+def confidence_score(
+    bases: list[LegBasis],
+    change_slack_min: list[float],
+    *,
+    walk_estimated: bool = False,
+    catchable: bool = True,
+) -> Confidence:
+    """Score (0-100) for how likely an option's times hold. Starts at 100, then takes off:
+
+    * per ride, by what live data backs it: the very bus -0, other buses on the line -10,
+      timetable only -25; its freshest report older than 5 min -5 more, older than 15 -15;
+    * per change, by the time to spare after the walk: under 2 min -35 (you'd likely miss it),
+      under 5 min -20, under 10 min -8;
+    * walking by an estimate rather than a street route -5;
+    * the first bus can't be caught after the street walk -30.
+
+    High is 75 and over, Medium 50 and over, otherwise Low."""
+    score, why = 100, []
+    for n, b in enumerate(bases, 1):
+        ride = f"ride {n}" if len(bases) > 1 else "the ride"
+        if b.basis == "this bus":
+            why.append(f"{ride}: live position of the very bus")
+        elif b.basis == "buses on this line":
+            score -= 10
+            why.append(f"{ride}: only other buses on the line are live (-10)")
+        else:
+            score -= 25
+            why.append(f"{ride}: timetable only, no live bus (-25)")
+        if b.basis != "timetable only" and b.age_min is not None:
+            if b.age_min > 15:
+                score -= 15
+                why.append(f"{ride}: bus report {b.age_min:.0f} min old (-15)")
+            elif b.age_min > 5:
+                score -= 5
+                why.append(f"{ride}: bus report {b.age_min:.0f} min old (-5)")
+    for slack in change_slack_min:
+        if slack < 2:
+            score -= 35
+            why.append(f"change: {max(slack, 0):.0f} min to spare, likely missed (-35)")
+        elif slack < 5:
+            score -= 20
+            why.append(f"change: only {slack:.0f} min to spare (-20)")
+        elif slack < 10:
+            score -= 8
+            why.append(f"change: {slack:.0f} min to spare (-8)")
+        else:
+            why.append(f"change: {slack:.0f} min to spare")
+    if walk_estimated:
+        score -= 5
+        why.append("walking is an estimate, not a street route (-5)")
+    if not catchable:
+        score -= 30
+        why.append("the street walk to the first stop is longer than the time before the bus (-30)")
+    return Confidence(max(0, min(100, score)), tuple(why))
+
+
+@dataclass(frozen=True)
+class Itinerary:
+    """An `Option` with its walks worked out (start, one per change, end), the door-to-door
+    times they give, and a confidence."""
+
+    option: Option
+    walks: tuple[WalkLeg, ...]
+    leave_min: int
+    arrive_min: int
+    confidence: Confidence
+
+    @property
+    def start_walk(self) -> WalkLeg:
+        return self.walks[0]
+
+    @property
+    def end_walk(self) -> WalkLeg:
+        return self.walks[-1]
+
+    @property
+    def change_walks(self) -> tuple[WalkLeg, ...]:
+        return self.walks[1:-1]
+
+    @property
+    def transfers(self) -> int:
+        return self.option.transfers
+
+    @property
+    def travel_min(self) -> int:
+        """Door to door, walking included."""
+        return self.arrive_min - self.leave_min
+
+    @property
+    def walk_km(self) -> float:
+        return sum(w.km for w in self.walks)
+
+    @property
+    def walk_min(self) -> int:
+        return sum(w.minutes for w in self.walks)
+
+    @property
+    def walk_estimated(self) -> bool:
+        return any(w.is_estimate for w in self.walks)
+
+    @property
+    def signature(self) -> str:
+        return "|".join(
+            f"{leg.route}:{leg.board_stop}>{leg.alight_stop}@{leg.board_min}" for leg in self.option.legs
+        )
+
+
+def build_itinerary(
+    stops: pd.DataFrame,
+    option: Option,
+    origin: Place,
+    destination: Place,
+    depart_min: int,
+    walker: Callable[[float, float, float, float], WalkLeg] = street_walk,
+    bases: list[LegBasis] | None = None,
+) -> Itinerary:
+    """Work out the walks of `option` with `walker`, then the door-to-door times and confidence."""
+    lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+
+    def xy(s: int) -> tuple[float, float]:
+        return float(lat[s]), float(lon[s])
+
+    legs = option.legs
+    walks = [walker(origin.lat, origin.lon, *xy(legs[0].board_stop))]
+    slacks = []
+    for a, b in zip(legs, legs[1:], strict=False):
+        w = walker(*xy(a.alight_stop), *xy(b.board_stop))
+        walks.append(w)
+        slacks.append(b.board_min - a.alight_min - w.minutes)
+    walks.append(walker(*xy(legs[-1].alight_stop), destination.lat, destination.lon))
+    leave = legs[0].board_min - walks[0].minutes
+    arrive = legs[-1].alight_min + walks[-1].minutes
+    conf = confidence_score(
+        bases or [LegBasis() for _ in legs],
+        slacks,
+        walk_estimated=any(w.is_estimate for w in walks),
+        catchable=leave >= depart_min,
+    )
+    return Itinerary(option, tuple(walks), int(leave), int(arrive), conf)
+
+
+def sort_itineraries(items: list[Itinerary], mode: str = "best") -> list[Itinerary]:
+    """Rank itineraries (best first), ties broken by the next criteria below.
+
+    best        arrival + 8 min per change + 0.2 min per missing confidence point
+    fastest     earliest arrival, then shortest door-to-door, then fewer changes
+    transfers   fewest changes, then earliest arrival
+    confidence  highest score, then earliest arrival"""
+    keys = {
+        "fastest": lambda i: (i.arrive_min, i.travel_min, i.transfers),
+        "transfers": lambda i: (i.transfers, i.arrive_min, -i.confidence.score),
+        "confidence": lambda i: (-i.confidence.score, i.arrive_min, i.transfers),
+        "best": lambda i: (
+            i.arrive_min
+            + TRANSFER_PENALTY_MIN * i.transfers
+            + LOW_CONFIDENCE_PENALTY * (100 - i.confidence.score),
+            i.arrive_min,
+        ),
+    }
+    return sorted(items, key=keys.get(mode, keys["best"]))
+
+
+def describe_place(stops: pd.DataFrame, lat: float, lon: float, max_km: float = MAX_WALK_KM) -> str:
+    """What a point resolves to: 'near <stop>, <town> (120 m)', or that no stop is close."""
+    near = stops_near(stops, lat, lon, max_km=max_km, limit=1)
+    if near.empty:
+        return f"no bus stop within {int(max_km * 1000)} m"
+    r = stops.loc[int(near["stop"].iat[0])]
+    city = f", {r['city_en']}" if r["city_en"] else ""
+    return f"near {r['name_en']}{city} ({int(round(float(near['dist_km'].iat[0]) * 1000, -1))} m)"

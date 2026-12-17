@@ -1,11 +1,14 @@
 """
 Route planner (prototype): from A to B, the ways to go, and when you'd get there.
 
-Two tabs share one set of inputs (where from, where to, when):
+Two tabs share one set of inputs (where from, where to, when). A and B come from a
+search box, from "use my location", or from a click on a stop on the map:
 
     * Trip options    – direct lines and rides with one change, from today's timetable,
-                        each with when to leave, travel time, changes and walking, and the
-                        route drawn along the streets.
+                        each with when to leave, door-to-door time (walking included),
+                        changes, walking legs on real streets and a confidence badge; the
+                        list can be re-ranked (best, fastest, fewest changes, most
+                        confident). The route is drawn along the streets.
     * Live traffic ETA – for the option you picked, when you'd really arrive: the live
                         buses on its lines say how far behind the timetable they are, and
                         that delay is added to the scheduled times.
@@ -16,6 +19,9 @@ the README, "Route planner (prototype)".
 """
 
 from __future__ import annotations
+
+import dataclasses
+from functools import partial
 
 import pandas as pd
 import pydeck as pdk
@@ -33,6 +39,7 @@ from ui_components import (
     legend,
     location_control,
     map_deck,
+    my_location,
     page_intro,
     report_api_error,
     section,
@@ -40,8 +47,10 @@ from ui_components import (
 )
 
 MAP_HEIGHT = 520
-PICK_KEY = "rp_pick"
-USE_HERE_KEY = "rp_use_here"
+PICK_KEY = "rp_pick"  # the signature of the itinerary shown on the map
+SORT_KEY = "rp_sort"
+STREETS_KEY = "rp_streets"
+DEFAULT_CENTRE = (32.0853, 34.7818)  # Tel Aviv: where the pick-on-map view starts with nothing else to go on
 SAMPLE = ("Dizengoff Center", "Jerusalem Central Bus")  # direct and one-change options both exist
 PROTOTYPE_NOTE = (
     "Prototype estimate. The delay is read from live buses' GPS reports and added to the "
@@ -68,16 +77,23 @@ def render() -> None:
     table, stops = loaded
     index = _index(day, table.version)
 
-    origin, destination, depart_min = _inputs(stops)
+    origin, destination, depart_min = _inputs(stops, day)
     tabs = st.tabs(["Trip options", "Live traffic ETA"])
     options: list[tp.Option] = []
+    itineraries: list[tp.Itinerary] = []
     if origin is not None and destination is not None:
         options = _options(day, table.version, origin, destination, depart_min)
+        itineraries = _itineraries(
+            table, stops, index, options, origin, destination, depart_min,
+            streets=bool(st.session_state.get(STREETS_KEY, True)),
+        )
+        mode = st.session_state.get(SORT_KEY) or "best"
+        itineraries = tp.sort_itineraries(itineraries, mode)
 
     with tabs[0]:
-        _options_tab(table, stops, origin, destination, options)
+        _options_tab(table, stops, origin, destination, itineraries)
     with tabs[1]:
-        _eta_tab(table, stops, index, options, origin, destination)
+        _eta_tab(table, stops, itineraries, origin, destination)
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +143,80 @@ def _rounded(place: tp.Place) -> tp.Place:
     return tp.Place(place.label, round(place.lat, 4), round(place.lon, 4))
 
 
+def _leg_bases(table, index: tp.StopIndex, options: list[tp.Option]) -> list[list[tp.LegBasis]]:
+    """What live data backs each ride of each option: the very bus, the line's buses, or none.
+
+    One call to the live API for all the lines of all the options (cached for the refresh
+    interval). If it fails every ride is 'timetable only', which lowers the confidence."""
+    unknown = [[tp.LegBasis() for _ in o.legs] for o in options]
+    ids = sorted({int(table.routes["route_id"].iat[leg.route]) for o in options for leg in o.legs})
+    if not ids:
+        return unknown
+    try:
+        pings = fetch_line_pings(tuple(ids), 15)
+    except StrideAPIError:
+        return unknown
+    now = pd.Timestamp.now(tz="UTC")
+    by_route: dict[int, pd.DataFrame] = {}
+    out = []
+    for o in options:
+        row = []
+        for leg in o.legs:
+            if leg.route not in by_route:
+                rid = int(table.routes["route_id"].iat[leg.route])
+                mine = pings[pings["line_ref"] == rid] if not pings.empty else pings
+                by_route[leg.route] = tp.bus_delays(
+                    table, index, leg.route, latest_per_vehicle(mine), "Asia/Jerusalem"
+                )
+            buses = by_route[leg.route]
+            basis = tp.leg_delay(leg, buses)[1]
+            seen = buses[buses["trip"] == leg.trip] if basis == "this bus" else buses
+            age = (
+                float((now - seen["recorded_at_time"].max()).total_seconds() / 60)
+                if basis != "timetable only" and not seen.empty
+                else None
+            )
+            row.append(tp.LegBasis(basis, age))
+        out.append(row)
+    return out
+
+
+def _itineraries(
+    table,
+    stops: pd.DataFrame,
+    index: tp.StopIndex,
+    options: list[tp.Option],
+    origin: tp.Place,
+    destination: tp.Place,
+    depart_min: int,
+    *,
+    streets: bool,
+) -> list[tp.Itinerary]:
+    """Each option with its walks (street routes when `streets`), door-to-door times and confidence."""
+    if not options:
+        return []
+    walker = partial(tp.street_walk, use_streets=streets)
+    if streets:
+        lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+        pairs = []
+        for o in options:
+            first, last = o.legs[0].board_stop, o.legs[-1].alight_stop
+            pairs.append((origin.lat, origin.lon, float(lat[first]), float(lon[first])))
+            pairs.append((float(lat[last]), float(lon[last]), destination.lat, destination.lon))
+            for a, b in zip(o.legs, o.legs[1:], strict=False):
+                pairs.append(
+                    (float(lat[a.alight_stop]), float(lon[a.alight_stop]),
+                     float(lat[b.board_stop]), float(lon[b.board_stop]))
+                )
+        with st.spinner("Finding walking routes…"):
+            tp.prefetch_walks(pairs)
+    bases = _leg_bases(table, index, options)
+    return [
+        tp.build_itinerary(stops, o, origin, destination, depart_min, walker, b)
+        for o, b in zip(options, bases, strict=False)
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Inputs: from, to, when
 # ---------------------------------------------------------------------------
@@ -134,25 +224,28 @@ def _rounded(place: tp.Place) -> tp.Place:
 
 def _use_sample() -> None:
     st.session_state["rp_from_q"], st.session_state["rp_to_q"] = SAMPLE
+    for side in ("a", "b"):  # the sample overrides a map pick or 'my location'
+        _clear_map_pick(side)
+        st.session_state[f"rp_use_here_{side}"] = False
 
 
-def _inputs(stops: pd.DataFrame) -> tuple[tp.Place | None, tp.Place | None, int]:
+def _clear_map_pick(side: str) -> None:
+    st.session_state.pop(f"rp_map_{side}", None)
+
+
+def _set_use_here(side: str) -> None:
+    """First fix from this side's location button: start (or end) there."""
+    st.session_state[f"rp_use_here_{side}"] = True
+    _clear_map_pick(side)
+
+
+def _inputs(stops: pd.DataFrame, day: str) -> tuple[tp.Place | None, tp.Place | None, int]:
     """The from/to pickers and the time; (A, B, minutes of the day to leave after)."""
-    day = israel_today()
-    here = None
     c_from, c_to, c_when = st.columns([1.35, 1.35, 1], gap="medium")
     with c_from.container(border=True):
-        here = location_control("geo_planner")
-        use_here = bool(here) and st.toggle(
-            "Start from my location", value=True, key=USE_HERE_KEY
-        )
-        origin = (
-            tp.Place("My location", float(here["lat"]), float(here["lon"]))
-            if use_here
-            else _place_picker("A · From", "rp_from", "a stop or town, in English or Hebrew", day)
-        )
+        origin = _end("a", "A · From", stops, day)
     with c_to.container(border=True):
-        destination = _place_picker("B · To", "rp_to", "a stop or town, in English or Hebrew", day)
+        destination = _end("b", "B · To", stops, day)
         st.button(
             "Try a sample trip",
             icon=":material/play_arrow:",
@@ -171,12 +264,63 @@ def _inputs(stops: pd.DataFrame) -> tuple[tp.Place | None, tp.Place | None, int]
                 "Time today", value=now.floor("15min").time(), key="rp_time", step=900
             )
             minute = picked.hour * 60 + picked.minute
+        st.toggle(
+            "Walk on real streets",
+            value=True,
+            key=STREETS_KEY,
+            help="Looks up each walk on the OpenStreetMap foot router (it receives the two end "
+            "points of each walk, nothing else). Off, or if the router can't be reached, walks "
+            "are a straight line × 1.3 and labelled as estimates.",
+        )
+    _pick_on_map(stops, day, origin, destination)
     return origin, destination, minute
 
 
-def _place_picker(label: str, key: str, hint: str, day: str) -> tp.Place | None:
+def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | None:
+    """One end of the trip: a place set on the map, my location, or a searched place.
+
+    Order of precedence: a stop clicked on the map (until cleared or the box is used), then
+    'use my location' when switched on, then the search box."""
+    st.markdown(f"**{label}**")
+    here = location_control(f"geo_planner_{side}", on_first_fix=partial(_set_use_here, side))
+    st.caption(
+        "Tap **Use my location** and allow it in your browser; it shows the stop or place "
+        "it found." if not here else "Your location is shared; the switch below uses it."
+    )
+    use_here_key = f"rp_use_here_{side}"
+    st.session_state.setdefault(use_here_key, side == "a")
+    use_here = bool(here) and st.toggle(
+        f"{'Start' if side == 'a' else 'End'} at my location",
+        key=use_here_key,
+        on_change=_clear_map_pick,
+        args=(side,),
+    )
+    picked = st.session_state.get(f"rp_map_{side}")
+    if isinstance(picked, tp.Place):
+        st.success(f"Set on the map: **{esc(picked.label)}**", icon=":material/touch_app:")
+        st.button("Clear", key=f"rp_clear_{side}", on_click=_clear_map_pick, args=(side,))
+        return picked
+    if use_here:
+        lat, lon = float(here["lat"]), float(here["lon"])
+        near = tp.describe_place(stops, lat, lon)
+        acc = here.get("accuracy")
+        st.success(
+            f"Using your location, {near}" + (f" · ±{int(acc)} m" if acc else ""),
+            icon=":material/my_location:",
+        )
+        return tp.Place(f"My location ({near})", lat, lon)
+    return _place_picker(label, "rp_from" if side == "a" else "rp_to", side, day)
+
+
+def _place_picker(label: str, key: str, side: str, day: str) -> tp.Place | None:
     """A search box and, under it, what it found to pick from."""
-    text = st.text_input(label, key=f"{key}_q", placeholder=hint)
+    text = st.text_input(
+        "Or type a place",
+        key=f"{key}_q",
+        placeholder="a stop or town, in English or Hebrew",
+        on_change=_clear_map_pick,
+        args=(side,),
+    )
     if not text.strip():
         return None
     found = _places(day, text)
@@ -192,6 +336,129 @@ def _place_picker(label: str, key: str, hint: str, day: str) -> tp.Place | None:
     )
 
 
+def _pick_on_map(
+    stops: pd.DataFrame, day: str, origin: tp.Place | None, destination: tp.Place | None
+) -> None:
+    """'Pick A / B on the map': click a bus stop on a map to set that end.
+
+    The map component (pydeck) only reports clicks on objects, not on empty ground, so the
+    click picks the nearest *stop* of those drawn (every stop within the radius of the
+    centre), not an arbitrary point. A street address that is not a stop is reached by typing
+    a place or using 'my location'."""
+    if not st.toggle(
+        "Pick A or B on the map",
+        key="rp_map_mode",
+        help="Click a bus stop on the map to set A or B. The map only reports clicks on stops, "
+        "so you choose among the stops shown.",
+    ):
+        return
+    with st.container(border=True):
+        c1, c2, c3 = st.columns([1, 1.4, 1], gap="medium")
+        side_label = c1.radio("Set", ["A · From", "B · To"], horizontal=True, key="rp_pick_side")
+        side = "a" if side_label.startswith("A") else "b"
+        q = c2.text_input(
+            "Show stops around",
+            key="rp_pick_q",
+            placeholder="a town or stop (blank: around A, B or you)",
+        )
+        radius = c3.slider("Radius (km)", 0.3, 3.0, 1.0, 0.1, key="rp_pick_radius")
+        centre = None
+        if q.strip():
+            found = _places(day, q)
+            centre = found[0] if found else None
+            if not found:
+                st.caption("No stop or town by that name today.")
+        if centre is None:
+            here = my_location()
+            centre = (
+                (origin if side == "b" and origin else None)
+                or (destination if side == "a" and destination else None)
+                or origin
+                or destination
+                or (tp.Place("You", float(here["lat"]), float(here["lon"])) if here else None)
+                or tp.Place("Tel Aviv", *DEFAULT_CENTRE)
+            )
+        near = tp.stops_near(stops, centre.lat, centre.lon, max_km=radius, limit=700)
+        if near.empty:
+            st.info("No bus stops in that area. Try a larger radius or another place.", icon=":material/search_off:")
+            return
+        rows = []
+        for r in near.itertuples():
+            s = stops.loc[int(r.stop)]
+            rows.append(
+                {
+                    "stop": int(r.stop),
+                    "coordinates": [float(s["lon"]), float(s["lat"])],
+                    "title_html": bilingual_text(s["name_en"], s["name"]),
+                    "to_html": f"Stop {s['code']} · {format_distance(r.dist_km)} from the centre",
+                    "info": f"Click to set {'A' if side == 'a' else 'B'}",
+                    "label": _stop_name(stops, int(r.stop)),
+                }
+            )
+        layers = [
+            pdk.Layer(
+                "ScatterplotLayer",
+                id="pick_stops",
+                data=rows,
+                get_position="coordinates",
+                get_fill_color=hex_to_rgb(LEG_COLORS[0]),
+                get_line_color=hex_to_rgb(INK),
+                stroked=True,
+                get_radius=18,
+                radius_min_pixels=5,
+                radius_max_pixels=11,
+                line_width_min_pixels=1.5,
+                pickable=True,
+                auto_highlight=True,
+            )
+        ]
+        marks = [
+            {"coordinates": [p.lon, p.lat], "label": tag, "title_html": bilingual_text(p.label), "to_html": "", "info": ""}
+            for tag, p in (("A", origin), ("B", destination))
+            if p is not None
+        ]
+        if marks:
+            layers += [
+                pdk.Layer(
+                    "TextLayer",
+                    id="pick_ends",
+                    data=marks,
+                    get_position="coordinates",
+                    get_text="label",
+                    get_color=hex_to_rgb(INK),
+                    get_size=18,
+                    outline_width=3,
+                    outline_color=hex_to_rgb(SURFACE),
+                    font_settings={"sdf": True},
+                )
+            ]
+        zoom = max(11.0, min(16.0, 15.2 - 1.45 * (radius ** 0.5) * 1.0))
+        map_key = f"rp_pickmap_{side}"
+        map_deck(
+            layers, lat=centre.lat, lon=centre.lon, zoom=zoom, height=380, key=map_key,
+            on_select="rerun",
+            tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
+        )
+        st.caption(
+            f"{len(rows)} stops shown. Click one to set {'A' if side == 'a' else 'B'}: the map "
+            "can report a click on a stop but not on empty ground."
+        )
+        state = st.session_state.get(map_key)
+        try:
+            clicked = (state["selection"]["objects"] or {}).get("pick_stops") or []
+        except (KeyError, TypeError):
+            clicked = []
+        if clicked:
+            sid = int(clicked[0]["stop"])
+            if st.session_state.get(f"rp_seen_{map_key}") != sid:
+                st.session_state[f"rp_seen_{map_key}"] = sid
+                s = stops.loc[sid]
+                st.session_state[f"rp_map_{side}"] = tp.Place(
+                    _stop_name(stops, sid), float(s["lat"]), float(s["lon"])
+                )
+                st.rerun()
+
+
 # ---------------------------------------------------------------------------
 # Tab 1: the options
 # ---------------------------------------------------------------------------
@@ -205,21 +472,29 @@ def _lines_text(table, option: tp.Option) -> str:
     return " → ".join(_line(table, leg.route) for leg in option.legs)
 
 
+def _badge(c: tp.Confidence) -> str:
+    return f"{c.icon} {c.level} · {c.score}"
+
+
+def _walk_text(w: tp.WalkLeg) -> str:
+    return f"{format_distance(w.km)} · {w.minutes} min" + (" (est.)" if w.is_estimate else "")
+
+
 def _options_tab(
     table,
     stops: pd.DataFrame,
     origin: tp.Place | None,
     destination: tp.Place | None,
-    options: list[tp.Option],
+    itineraries: list[tp.Itinerary],
 ) -> None:
     if origin is None or destination is None:
         st.info(
-            "Type a place for A and for B above, then pick one from the list. "
-            "Or press **Try a sample trip**.",
+            "Set A and B above: type a place and pick it, press **Use my location**, or "
+            "switch on **Pick A or B on the map**. Or press **Try a sample trip**.",
             icon=":material/route:",
         )
         return
-    if not options:
+    if not itineraries:
         st.info(
             f"No bus from {origin.label} to {destination.label} that leaves in the next "
             f"{tp.WAIT_MAX_MIN} minutes, direct or with one change. Try another time, or places "
@@ -229,41 +504,72 @@ def _options_tab(
         )
         return
 
+    n = len(itineraries)
     section(
-        f"{len(options)} way{'s' if len(options) != 1 else ''} to go",
-        "By today's timetable, the first bus you can catch after walking to its stop. "
-        "Walking is 5 km/h on streets a third longer than the straight line.",
+        f"{n} way{'s' if n != 1 else ''} to go",
+        "By today's timetable, the first bus you can catch after walking to its stop. Travel "
+        "time is door to door, walking included. Confidence says how far to trust the times: "
+        "live buses behind them, spare time at changes, how the walks were measured.",
+    )
+    st.segmented_control(
+        "Sort by",
+        list(tp.SORT_MODES),
+        format_func=tp.SORT_MODES.get,
+        key=SORT_KEY,
+        default="best",
+        help="Best overall = arrival + 8 min per change + 0.2 min per missing confidence point. "
+        "Tap a column heading to sort the table by it as well.",
     )
     frame = pd.DataFrame(
         {
-            "Option": range(1, len(options) + 1),
-            "Lines": [_lines_text(table, o) for o in options],
-            "Leave": [tp.clock(o.leave_min) for o in options],
-            "Bus leaves": [tp.clock(o.board_min) for o in options],
-            "Arrive": [tp.clock(o.arrive_min) for o in options],
-            "Travel time": [f"{o.travel_min} min" for o in options],
-            "Changes": [o.transfers for o in options],
-            "Walking": [format_distance(o.walk_km) for o in options],
+            "Option": range(1, n + 1),
+            "Lines": [_lines_text(table, i.option) for i in itineraries],
+            "Confidence": [_badge(i.confidence) for i in itineraries],
+            "Leave": [tp.clock(i.leave_min) for i in itineraries],
+            "Bus leaves": [tp.clock(i.option.board_min) for i in itineraries],
+            "Arrive": [tp.clock(i.arrive_min) for i in itineraries],
+            "Travel (min)": [i.travel_min for i in itineraries],
+            "Changes": [i.transfers for i in itineraries],
+            "Walking": [
+                f"{format_distance(i.walk_km)} · {i.walk_min} min" + (" (est.)" if i.walk_estimated else "")
+                for i in itineraries
+            ],
         }
     ).set_index("Option")
     st.dataframe(frame, width="stretch")
+    if any(i.walk_estimated for i in itineraries):
+        st.caption(
+            "(est.) = walking time is an estimate: the straight line × 1.3 at 5 km/h, not a "
+            "street route (the walking router was off or couldn't be reached)."
+        )
 
-    chosen = chosen_option(options)
+    by_sig = {i.signature: n for n, i in enumerate(itineraries)}
+    if st.session_state.get(PICK_KEY) not in by_sig:  # first time, or the trip is gone: the top one
+        st.session_state[PICK_KEY] = itineraries[0].signature
     st.segmented_control(
         "Show on the map",
-        list(range(len(options))),
-        format_func=lambda i: f"Option {i + 1} · {_lines_text(table, options[i])}",
+        list(by_sig),
+        format_func=lambda sig: (
+            f"Option {by_sig[sig] + 1} · {_lines_text(table, itineraries[by_sig[sig]].option)} "
+            f"· {itineraries[by_sig[sig]].confidence.icon}"
+        ),
         key=PICK_KEY,
-        default=0,
+        selection_mode="single",
     )
+    chosen = chosen_itinerary(itineraries)
     _steps(table, stops, chosen, origin, destination)
     _map(table, stops, chosen, origin, destination, live=None)
 
 
-def chosen_option(options: list[tp.Option]) -> tp.Option:
-    """The option picked in the segmented control (the first when none or a stale pick)."""
+def chosen_itinerary(itineraries: list[tp.Itinerary]) -> tp.Itinerary:
+    """The itinerary picked in the segmented control (the first when none or a stale pick).
+
+    The pick is the itinerary's signature, so it stays on the same trip when the sort changes."""
     pick = st.session_state.get(PICK_KEY)
-    return options[pick] if isinstance(pick, int) and 0 <= pick < len(options) else options[0]
+    for i in itineraries:
+        if i.signature == pick:
+            return i
+    return itineraries[0]
 
 
 def _stop_name(stops: pd.DataFrame, s: int) -> str:
@@ -273,16 +579,17 @@ def _stop_name(stops: pd.DataFrame, s: int) -> str:
 
 
 def _steps(
-    table, stops: pd.DataFrame, option: tp.Option, origin: tp.Place, destination: tp.Place
+    table, stops: pd.DataFrame, it: tp.Itinerary, origin: tp.Place, destination: tp.Place
 ) -> None:
-    """The chosen option as numbered steps."""
-    lines = []
+    """The chosen itinerary as numbered steps, each walk with its distance and time."""
+    option = it.option
     first = option.legs[0]
-    lines.append(
-        f"Walk {format_distance(option.walk_start_km)} from **{esc(origin.label)}** to "
-        f"**{esc(_stop_name(stops, first.board_stop))}** "
-        f"({tp.walk_min_exact(option.walk_start_km)} min), leaving at **{tp.clock(option.leave_min)}**."
-    )
+    sw = it.start_walk
+    lines = [
+        f"Walk {_walk_text(sw)} from **{esc(origin.label)}** to "
+        f"**{esc(_stop_name(stops, first.board_stop))}**, leaving at **{tp.clock(it.leave_min)}** "
+        f"({sw.label})."
+    ]
     for n, leg in enumerate(option.legs):
         n_stops = leg.alight_row - leg.board_row
         lines.append(
@@ -292,35 +599,48 @@ def _steps(
         )
         if n + 1 < len(option.legs):
             nxt = option.legs[n + 1]
+            cw = it.change_walks[n]
             wait = nxt.board_min - leg.alight_min
             lines.append(
-                f"Change: walk {format_distance(option.walk_change_km)} to "
-                f"**{esc(_stop_name(stops, nxt.board_stop))}** and wait for the next bus "
-                f"({wait} min between the two)."
+                f"Change: walk {_walk_text(cw)} to **{esc(_stop_name(stops, nxt.board_stop))}** "
+                f"({cw.label}) and wait for the next bus ({wait} min between the two, "
+                f"{wait - cw.minutes} min to spare)."
             )
+    ew = it.end_walk
     lines.append(
-        f"Walk {format_distance(option.walk_end_km)} to **{esc(destination.label)}**, "
-        f"arriving about **{tp.clock(option.arrive_min)}**."
+        f"Walk {_walk_text(ew)} to **{esc(destination.label)}** ({ew.label}), arriving about "
+        f"**{tp.clock(it.arrive_min)}**."
     )
     with st.container(border=True):
         st.markdown("\n".join(f"{i + 1}. {s}" for i, s in enumerate(lines)))
+        st.markdown(
+            f"**Door to door: {it.travel_min} min**, of which **{it.walk_min} min walking** "
+            f"({format_distance(it.walk_km)}). Confidence: **{_badge(it.confidence)}**"
+        )
+        with st.expander("Why this confidence?"):
+            st.markdown("\n".join(f"- {r}" for r in it.confidence.reasons))
+            st.caption(
+                "Score 0-100: High 75+, Medium 50-74, Low below 50. Timetable-only trips, "
+                "tight changes, stale bus reports and estimated walks lower it."
+            )
 
 
 def _map(
     table,
     stops: pd.DataFrame,
-    option: tp.Option,
+    it: tp.Itinerary,
     origin: tp.Place,
     destination: tp.Place,
     *,
     live: pd.DataFrame | None,
 ) -> None:
-    """The ride(s) along the streets, the walks, A and B, and (on the live tab) the buses."""
+    """The ride(s) along the streets, the walks (dashed), A and B, and (on the live tab) the buses."""
+    option = it.option
     items = [
         (f"Line {_line(table, leg.route)}", LEG_COLORS[i % len(LEG_COLORS)], "line")
         for i, leg in enumerate(option.legs)
     ]
-    items += [("Walk", INK, "line"), ("Where you get on and off", INK, "ring")]
+    items += [("Walk (dashed, with its time)", INK, "line"), ("Where you get on and off", INK, "ring")]
     if live is not None:
         items.append(("Bus now (its delay)", INK, "dot"))
     legend("", items)
@@ -364,22 +684,42 @@ def _map(
 
     a_xy = [origin.lon, origin.lat]
     b_xy = [destination.lon, destination.lat]
-    first, last = option.legs[0], option.legs[-1]
-    walks = [
-        [a_xy, [float(lon[first.board_stop]), float(lat[first.board_stop])]],
-        [[float(lon[last.alight_stop]), float(lat[last.alight_stop])], b_xy],
-    ]
-    for n in range(len(option.legs) - 1):
-        off, on = option.legs[n].alight_stop, option.legs[n + 1].board_stop
-        walks.append([[float(lon[off]), float(lat[off])], [float(lon[on]), float(lat[on])]])
+    dashes, walk_labels = [], []
+    for w in it.walks:
+        fit += [list(pt) for pt in w.path]
+        dashes += [{"path": d} for d in tp.dashed(w.path)]
+        mid = w.path[len(w.path) // 2]
+        walk_labels.append(
+            {
+                "coordinates": [mid[0], mid[1]],
+                "label": f"Walk {w.minutes} min · {format_distance(w.km)}" + (" est." if w.is_estimate else ""),
+            }
+        )
     layers.append(
         pdk.Layer(
             "PathLayer",
             id="walks",
-            data=[{"path": w} for w in walks],
+            data=dashes,
             get_path="path",
-            get_color=hex_to_rgb(INK, 200),
-            width_min_pixels=2,
+            get_color=hex_to_rgb(INK, 230),
+            width_min_pixels=3,
+            cap_rounded=True,
+        )
+    )
+    layers.append(
+        pdk.Layer(
+            "TextLayer",
+            id="walk_labels",
+            data=walk_labels,
+            get_position="coordinates",
+            get_text="label",
+            get_color=hex_to_rgb(INK),
+            get_size=12,
+            get_pixel_offset=[0, 16],
+            character_set='"auto"',
+            outline_width=3,
+            outline_color=hex_to_rgb(SURFACE),
+            font_settings={"sdf": True},
         )
     )
     fit += [a_xy, b_xy]
@@ -508,28 +848,26 @@ def _map(
 def _eta_tab(
     table,
     stops: pd.DataFrame,
-    index: tp.StopIndex,
-    options: list[tp.Option],
+    itineraries: list[tp.Itinerary],
     origin: tp.Place | None,
     destination: tp.Place | None,
 ) -> None:
-    if not options or origin is None or destination is None:
+    if not itineraries or origin is None or destination is None:
         st.info(
-            "Pick A and B in the first tab's inputs above and choose an option; its live "
+            "Pick A and B in the inputs above and choose an option in the first tab; its live "
             "arrival time shows here.",
             icon=":material/schedule:",
         )
         return
-    option = chosen_option(options)
-    day = israel_today()
-    _live_eta(day, table.version, option, origin, destination)
+    _live_eta(israel_today(), table.version, chosen_itinerary(itineraries), origin, destination)
 
 
 @st.fragment(run_every=LIVE_REFRESH_EVERY)
 def _live_eta(
-    day: str, version: str, option: tp.Option, origin: tp.Place, destination: tp.Place
+    day: str, version: str, it: tp.Itinerary, origin: tp.Place, destination: tp.Place
 ) -> None:
-    """The chosen option with the live delays applied; refreshes on its own."""
+    """The chosen itinerary with the live delays applied; refreshes on its own."""
+    option = it.option
     loaded = day_timetable(day)
     if loaded is None:
         return
@@ -553,8 +891,18 @@ def _live_eta(
         report_api_error(e, where="the buses on these lines")
         return
 
-    eta = tp.live_arrival(table, index, option, delays, stops)
-    _headline(eta, option)
+    eta = tp.live_arrival(
+        table,
+        index,
+        option,
+        delays,
+        stops,
+        walk_end_min=it.end_walk.minutes,
+        walk_change_min=[w.minutes for w in it.change_walks],
+    )
+    # The scheduled arrival includes the street walks, like the live one.
+    eta = dataclasses.replace(eta, scheduled_arrive_min=it.arrive_min)
+    _headline(eta, it)
     _leg_table(table, stops, option, eta)
     for leg_eta in eta.legs:
         if leg_eta.missed:
@@ -579,14 +927,14 @@ def _live_eta(
                 }
             )
     live = pd.DataFrame(live_rows, columns=["leg", "line", "lat", "lon", "delay_min", "mine"])
-    _map(table, stops, option, origin, destination, live=live)
+    _map(table, stops, it, origin, destination, live=live)
     st.caption(
         f"Updated {now:%H:%M:%S}. {PROTOTYPE_NOTE} Buses report about once a minute, so a "
         "delay can be a minute or two old. Early buses are counted as on time."
     )
 
 
-def _headline(eta: tp.LiveArrival, option: tp.Option) -> None:
+def _headline(eta: tp.LiveArrival, it: tp.Itinerary) -> None:
     """Scheduled and live-adjusted arrival at B, side by side."""
     delta = round(eta.delta_min)
     c1, c2, c3 = st.columns(3)
@@ -599,7 +947,13 @@ def _headline(eta: tp.LiveArrival, option: tp.Option) -> None:
         border=True,
         help="Scheduled arrival plus the delay of the live buses on your lines. Prototype estimate.",
     )
-    c3.metric("Travel time (live)", f"{round(eta.arrive_min - option.leave_min)} min", border=True)
+    c3.metric(
+        "Door to door (live)",
+        f"{round(eta.arrive_min - it.leave_min)} min",
+        border=True,
+        help=f"From leaving A, walking ({it.walk_min} min) included. "
+        f"Confidence in the plain timetable: {_badge(it.confidence)}.",
+    )
 
 
 def _leg_table(table, stops: pd.DataFrame, option: tp.Option, eta: tp.LiveArrival) -> None:

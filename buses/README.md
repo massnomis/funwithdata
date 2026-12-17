@@ -86,14 +86,34 @@ The **Route planner** page (`/planner`, `modes/route_planner.py`, with the
 logic in `trip_planner.py`) scopes out an A-to-B planner. It has two tabs over
 one set of inputs (A, B, and *now* or a time today):
 
-* **Trip options**: stops and towns are found by typing (English or Hebrew, or
-  a stop code); *Use my location* starts from where you are. It lists up to six
-  ways to go from the timetable store behind *Busiest corridors*: direct lines
-  and rides with one change (within 300 m on foot), each on the first bus you
-  can catch after walking to its stop. Each shows when to leave, when the bus
-  leaves, arrival, travel time, changes and walking, and is drawn on the map
-  along the street shapes. Walks are 5 km/h on streets a third longer than the
-  straight line, at most 700 m at each end.
+* **Trip options**: A and B are set by typing a stop or town (English or Hebrew,
+  or a stop code), by *Use my location* (offered for both A and B; it shows the
+  stop or place it resolved to and the accuracy), or by **Pick A or B on the
+  map** (click a bus stop). It lists up to six ways to go from the timetable
+  store behind *Busiest corridors*: direct lines and rides with one change
+  (within 300 m on foot), each on the first bus you can catch after walking to
+  its stop. Each shows when to leave, when the bus leaves, arrival, door-to-door
+  travel time (walking included), changes, walking and a confidence badge, and
+  is drawn on the map along the street shapes. A **Sort by** control re-ranks
+  the list live: *Best overall*, *Fastest / earliest arrival*, *Fewest
+  transfers*, *Highest confidence*.
+* **Walking legs.** Each walk (A to the first stop, between stops at a change,
+  last stop to B) gets its distance and minutes (5 km/h over the route length).
+  The route comes from the public OpenStreetMap foot router
+  (`routing.openstreetmap.de/routed-foot`; it is sent the two end points of each
+  walk and nothing else, can be switched off with *Walk on real streets*, and
+  lookups are cached in the process). If it is off, unreachable, or answers
+  nonsense, the walk falls back to the straight line × 1.3 and is labelled
+  *(est.)*. Walks are drawn as dashed lines with their time on the map.
+* **Confidence.** A 0-100 score per option, shown as 🟢 High (75+), 🟡 Medium
+  (50-74) or 🔴 Low, and sortable. It starts at 100 and loses: 10 when only
+  other buses on the line are live, 25 when there is no live bus (timetable
+  only); 5 or 15 when the freshest bus report is older than 5 or 15 min; 8, 20
+  or 35 when a change has under 10, 5 or 2 min to spare after the street walk; 5
+  for estimated walks; 30 when the street walk to the first stop is longer than
+  the time before the bus. The page's *Why this confidence?* lists the reasons.
+  *Best overall* ranks by arrival + 8 min per change + 0.2 min per missing
+  confidence point.
 * **Live traffic ETA**: for the chosen option, the scheduled arrival at B next
   to a live-adjusted one, marked *Prototype estimate*, refreshed every 30
   seconds, with the delay of each ride and what it rests on.
@@ -111,6 +131,17 @@ No new API keys are needed.
 
 **Limitations.**
 
+* **Map picking is stop-based.** The pydeck map component only reports clicks on
+  objects (stops), not on empty ground, so *Pick A or B on the map* shows the
+  stops around a centre (a town you type, or A, B or you) and a click picks
+  one. An address that is not a stop is reached by typing it or by *Use my
+  location*. A component that returns free map clicks would lift this.
+* Walking routes depend on a third-party service; without it the walks are
+  estimates and the page says so. The plan itself (which stops and buses) is
+  still chosen with the estimate, so a long street detour can shift the leave
+  time but not the choice of stops.
+* Confidence rests on bus GPS reports and the timetable; it is a heuristic
+  (weights above), not a measured probability.
 * It assumes a bus keeps the delay it has now to the end of the ride, and
   knows nothing about congestion ahead of it or traffic lights.
 * Early buses count as on time. A trip far in the future has no bus on the

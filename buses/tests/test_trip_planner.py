@@ -8,7 +8,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from gtfs_timetable import DayTimetable  # noqa: E402
 from trip_planner import (  # noqa: E402
+    LegBasis,
     Place,
+    WalkLeg,
+    build_itinerary,
+    confidence_score,
+    dashed,
+    describe_place,
+    estimate_walk,
+    sort_itineraries,
+    street_walk,
     build_index,
     bus_delays,
     clock,
@@ -196,3 +205,125 @@ def test_live_arrival_adds_delay_and_catches_the_next_bus_when_the_change_is_mis
     assert missed.delta_min == 82
     # Early buses count as on time.
     assert live_arrival(t, index, option, [(-5.0, "x"), (0.0, "x")], t.stops).delta_min == 0
+
+
+# ---------------------------------------------------------------------------
+# Walking legs, confidence, sorting
+# ---------------------------------------------------------------------------
+
+
+def fake_fetch_factory(calls):
+    def fetch(lat1, lon1, lat2, lon2):
+        calls.append((lat1, lon1, lat2, lon2))
+        # A walk 1.2× the straight line, bending through a mid point.
+        crow = estimate_walk(lat1, lon1, lat2, lon2).km / 1.3
+        return crow * 1200, [[lon1, lat1], [(lon1 + lon2) / 2, lat1], [lon2, lat2]]
+
+    return fetch
+
+
+def test_estimate_walk_is_labelled_and_uses_the_factor():
+    w = estimate_walk(32.0, 34.0, 32.0, 34.0036)  # ≈ 340 m crow-flies
+    assert w.is_estimate and "estimate" in w.label
+    assert abs(w.km - 0.34 * 1.3) < 0.02 and w.minutes == walk_min_exact(0.34)
+
+
+def test_street_walk_uses_the_router_then_falls_back_labelled():
+    calls = []
+    w = street_walk(32.1, 34.1, 32.1, 34.1036, fetch=fake_fetch_factory(calls))
+    assert w.source == "street" and w.label == "street route" and len(w.path) == 3
+    assert abs(w.km - 0.34 * 1.2) < 0.03 and w.minutes == int(-(-w.km // (5 / 60)))
+    street_walk(32.1, 34.1, 32.1, 34.1036, fetch=fake_fetch_factory(calls))
+    assert len(calls) == 1  # the second ask is served from the cache
+
+    def down(*_):
+        raise OSError("no network")
+
+    f = street_walk(32.2, 34.2, 32.2, 34.2036, fetch=down)
+    assert f.is_estimate and f.km > 0
+    assert street_walk(32.3, 34.3, 32.3, 34.3036, fetch=down, use_streets=False).is_estimate
+    # A route twice as long as the estimate is nonsense, not a walk.
+    silly = street_walk(32.4, 34.4, 32.4, 34.4036, fetch=lambda *_: (9000.0, [[34.4, 32.4], [34.4, 32.5]]))
+    assert silly.is_estimate
+    # Under 20 m there is nothing to look up.
+    boom = street_walk(32.5, 34.5, 32.5, 34.50005, fetch=lambda *_: 1 / 0)
+    assert boom.source == "adjacent" and not boom.is_estimate and boom.minutes <= 1
+
+
+def test_dashed_cuts_a_path_into_short_pieces():
+    d = dashed([(34.0, 32.0), (34.0036, 32.0)], dash_m=20, gap_m=20)  # ≈ 340 m
+    assert 7 <= len(d) <= 10 and all(len(x) >= 2 for x in d)
+    assert dashed([(34.0, 32.0)]) == []
+
+
+def test_confidence_levels_and_reasons():
+    live = LegBasis("this bus", 1.0)
+    high = confidence_score([live], [])
+    assert high.score == 100 and high.level == "High"
+    assert confidence_score([LegBasis("buses on this line", 2)], []).score == 90
+    table_only = confidence_score([LegBasis()], [])
+    assert table_only.score == 75 and table_only.level == "High"  # on the line: -25 → exactly 75
+    two = confidence_score([LegBasis(), LegBasis()], [12], walk_estimated=True)
+    assert two.score == 45 and two.level == "Low"
+    tight = confidence_score([live, live], [1])
+    assert tight.score == 65 and tight.level == "Medium" and any("likely missed" in r for r in tight.reasons)
+    assert confidence_score([LegBasis("this bus", 20)], []).score == 85
+    assert confidence_score([live], [], catchable=False).score == 70
+    assert confidence_score([LegBasis()] * 2, [0, 0]).score == 0  # never below zero
+
+
+def test_itinerary_totals_include_street_walks_and_change_slack():
+    t = make_table()
+    opt = [o for o in plan_trips(t, t.stops, build_index(t), place(0), place(2), 590) if o.transfers][0]
+    walker = lambda a, b, c, d: street_walk(a, b, c, d, use_streets=False)  # noqa: E731
+    it = build_itinerary(t.stops, opt, place(0), place(2), 590, walker)
+    assert it.arrive_min == opt.legs[-1].alight_min + it.end_walk.minutes
+    assert it.leave_min == opt.legs[0].board_min - it.start_walk.minutes
+    assert it.travel_min == it.arrive_min - it.leave_min
+    assert len(it.walks) == 3 and len(it.change_walks) == 1 and it.walk_estimated
+    assert it.walk_min == sum(w.minutes for w in it.walks)
+    assert it.signature  # same trip, same signature
+    # A 60-minute street walk at the start can't be caught from 590: flagged.
+    long_walk = lambda *a: WalkLeg(5.0, 60, ((34.0, 32.0), (34.05, 32.0)), "street")  # noqa: E731
+    late = build_itinerary(t.stops, opt, place(0), place(2), 590, long_walk)
+    assert any("longer than the time before the bus" in r for r in late.confidence.reasons)
+
+
+def test_sort_modes_rerank():
+    t = make_table()
+    options = plan_trips(t, t.stops, build_index(t), place(0), place(2), 590)
+    walker = lambda a, b, c, d: street_walk(a, b, c, d, use_streets=False)  # noqa: E731
+    its = [
+        build_itinerary(
+            t.stops, o, place(0), place(2), 590, walker,
+            [LegBasis("this bus", 1) if o.transfers else LegBasis() for _ in o.legs],
+        )
+        for o in options
+    ]
+    assert len(its) >= 2
+    fastest = sort_itineraries(its, "fastest")
+    assert [i.arrive_min for i in fastest] == sorted(i.arrive_min for i in its)
+    fewest = sort_itineraries(its, "transfers")
+    assert fewest[0].transfers == min(i.transfers for i in its)
+    sure = sort_itineraries(its, "confidence")
+    assert sure[0].confidence.score == max(i.confidence.score for i in its)
+    assert [i.signature for i in sort_itineraries(its, "nonsense")] == [i.signature for i in sort_itineraries(its, "best")]
+    # The sort modes give different first places here: the change is fastest, the direct bus has fewer changes.
+    assert fastest[0].transfers == 1 and fewest[0].transfers == 0
+
+
+def test_describe_place_names_the_nearest_stop():
+    stops = make_table().stops
+    assert describe_place(stops, 32.0002, 34.0).startswith("near Stop 0, Town (")
+    assert describe_place(stops, 33.0, 35.0) == "no bus stop within 700 m"
+
+
+def test_live_arrival_takes_street_walk_minutes():
+    t = make_table()
+    opt = plan_trips(t, t.stops, build_index(t), place(0), place(2), 590)[0]
+    idx = build_index(t)
+    base = live_arrival(t, idx, opt, [(0.0, "timetable only")] * len(opt.legs), t.stops)
+    longer = live_arrival(
+        t, idx, opt, [(0.0, "timetable only")] * len(opt.legs), t.stops, walk_end_min=base.arrive_min - opt.legs[-1].alight_min + 7
+    )
+    assert longer.arrive_min == base.arrive_min + 7
