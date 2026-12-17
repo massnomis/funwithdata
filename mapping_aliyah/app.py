@@ -373,7 +373,7 @@ if len(by_community):
     )
     c2.altair_chart(bars, width="stretch")
 st.caption(
-    "Open data has no hamula (clan) or ethnic-share figures for individual places, so none are shown. "
+    "Open data has no hamula (clan) or ethnic-share figures for individual places, so none are shown (over.org.il has none either). "
     "Population is each place's headline figure; Palestinian towns carry none and are not summed."
 )
 
@@ -435,6 +435,10 @@ table = shown.sort_values("founded", na_position="last")[
         "arab_share",
         "median_age",
         "academic_degree_pct",
+        "industry_main_code",
+        "industry_main_pct",
+        "founding_period",
+        "mosques",
         "region",
     ]
 ].rename(
@@ -453,6 +457,10 @@ table = shown.sort_values("founded", na_position="last")[
         "arab_share": "Arab share (%)",
         "median_age": "Median age",
         "academic_degree_pct": "Academic degree (%)",
+        "industry_main_code": "Main industry section (2008 census)",
+        "industry_main_pct": "Main industry share (%)",
+        "founding_period": "Founding period (Atlas of Israel)",
+        "mosques": "Mosques",
         "region": "Area",
     }
 )
@@ -481,7 +489,18 @@ with st.expander("Sources and caveats"):
 - **Not in open data:** hamula (clan) membership and ethnic shares inside a town. Wikidata
   records an ethnic group for only three places (all Jewish cities) and no hamulas. Palestinian
   towns have no community, share or age figures here.
-- **Main industry** is not shown: no open dataset gives it per locality.
+- **Main industry (2008 census):** CBS's 2008 localities layer on employment branches, via
+  over.org.il: the section letter (A to O) with the largest share of employed persons, and
+  the second. The unknown-industry share is ignored; ties go to the earlier letter. The file
+  ships no legend and CBS's own grouping is not the international one, so the letters are
+  **not translated into industry names** here rather than risk wrong ones. It is 2008 data,
+  not current, and only places CBS covered then have it.
+- **Founding period:** a range such as "1948 - 1967" or "עד 1919" from the Atlas of Israel layer
+  *development of localities*, via over.org.il. It is a period, not a year, so it sits beside
+  the CBS year and never replaces it.
+- **Mosques:** the count in the Ministry of Interior's list of mosques (data.gov.il, via
+  over.org.il), matched to places by Hebrew name. The list is incomplete and some of its names
+  could not be matched, so no figure here means "none", only "none listed".
 - **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have no
   recorded founding year: many are centuries old.
 - **Outlines** are OpenStreetMap place areas, municipal boundaries or residential areas

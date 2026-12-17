@@ -1,0 +1,205 @@
+"""Industry, founding period and mosque fields from over.org.il's public tables. Pure functions.
+
+over.org.il republishes open data; it shows no licence of its own, so each source below names the
+publisher the table says it came from. Nothing is guessed: a place with no row gets no field.
+
+  industry   (section letters only: see SECTIONS) CBS "Localities layer 2008 - employment branches" (2008 census): per cent of
+             employed persons by industry. Table append_cbs_pub_file_61a694e3_ecc7e542.
+  founding   Atlas of Israel (atlas.gov.il) layer 238012, "development of localities". Table
+             idx.govmap_238012_d1f5203b_2277cdde. `estab_fixed` is the founding period in reading
+             order ("1948 - 1967"); `estab_period` is the same range with the two years swapped
+             ("1967 - 1948", a right-to-left display artefact), so only `estab_fixed` is used.
+  mosques    Ministry of Interior "list of mosques" on data.gov.il (interior_affairs/misgadim),
+             one row per mosque with the locality's Hebrew name. Table append_misgadim_1bc603ff.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+
+SOURCES = {
+    "over_industry_2008": {
+        "name": "CBS localities layer 2008, employment branches (2008 census), via over.org.il",
+        "url": "https://www.over.org.il/api/append/ecc7e542-eb7f-408d-a590-0aa3fb5442d2/rows",
+        "publisher": "Central Bureau of Statistics (cbs.gov.il), file Setl2008_Industries.zip",
+        "licence": "none shown by over.org.il; CBS publication",
+    },
+    "over_founding_period": {
+        "name": "Atlas of Israel, development of localities (layer 238012), via over.org.il",
+        "url": "https://www.over.org.il/api/tables/govmap_238012_d1f5203b_2277cdde/features",
+        "publisher": "atlas.gov.il (https://www.atlas.gov.il/?lay=238012)",
+        "licence": "none shown by over.org.il; Atlas of Israel layer",
+    },
+    "over_mosques": {
+        "name": "Ministry of Interior list of mosques, via over.org.il",
+        "url": "https://www.over.org.il/api/append/1bc603ff-a543-472e-90f9-d3a867782b84/rows",
+        "publisher": "data.gov.il, interior_affairs/misgadim",
+        "licence": "none shown by over.org.il; data.gov.il listing",
+    },
+}
+
+# Section letters of the 2008 file, A to O (X is "unknown"). The labels are DELIBERATELY EMPTY:
+# the brief assumed ISIC rev.4 sections, but the data contradicts that (Tel Aviv peaks at I with
+# 23%, Bnei Brak at K with 35%, Eilat at F with 26%, Umm al-Fahm at D with 32%: the file uses
+# CBS's own 2008 grouping). No legend is in the over.org.il table, cbs.gov.il refuses automated
+# downloads, and the dictionary table named in the brief (append_dictionaries_7e06d82b_4e7ee924)
+# is an ICNPO charity classification. Add {letter: (hebrew, english)} here only from a CBS legend.
+SECTIONS = "ABCDEFGHIJKLMNO"
+INDUSTRY_LABELS: dict[str, tuple[str, str]] = {}
+INDUSTRY_YEAR = "2008 census"
+
+# Mosque list names that differ from the app's Hebrew name for the same place. Each pair was
+# checked by hand against the CBS locality code; nothing is matched by similarity at run time.
+MOSQUE_ALIASES = {
+    "אום אלפחם": "2710",
+    "אום אלקטף": "2024",
+    "אלסיד": "1359",
+    "אלעוריאן": "1316",
+    "דיר אלאסד": "490",
+    "דיר חנא": "492",
+    "דמידה": "1317",
+    "חוסינייה": "1332",
+    "סחנין": "7500",
+    "עוספיא": "534",
+    "עילבון": "530",
+    "ערערה בנגב": "1192",
+    "פרדיס": "537",
+    "שגב שלום": "1286",
+    "גיסר אלזרקא": "541",
+    "גלגוליה": "627",
+    "מגד כרום": "516",
+    "דבוריה": "489",
+    "זראזיר": "975",
+    "רייחניה": "540",
+    "עין ראפא": "514",
+    "גוש חלב": "487",
+    "רמאנה": "539",
+    "אלחואלד": "1321",
+    "ביר אלמאסור": "998",
+    "טובא": "962",
+    "תרשיחא": "1063",
+    # one CBS locality made of several villages the mosque list names separately
+    "כעבייה": "978",
+    "טבאש": "978",
+    "חג'אג'רה": "978",
+    "גדידה": "1292",
+    "מכר": "1292",
+}
+
+
+def _pct(value) -> float | None:
+    try:
+        number = float(str(value).strip())
+    except ValueError:
+        return None
+    return number if number > 0 else None
+
+
+def industry_rows(records: list[dict], labels: dict | None = None) -> dict[str, dict]:
+    """CBS locality code -> main (and second) industry among sections A to O.
+
+    The X "other or unknown" share and blank cells are ignored. Ties go to the earlier section
+    letter, so the result never depends on row order. Duplicate rows for one code are merged
+    by keeping the first. A locality with no A to O figure is left out.
+    """
+    labels = INDUSTRY_LABELS if labels is None else labels
+    out: dict[str, dict] = {}
+    for r in records:
+        code = str(r.get("LocalityCode") or "").strip()
+        if not code.isdigit() or str(int(code)) in out:
+            continue
+        shares = [(letter, _pct(r.get(f"Indst{letter}_pcnt"))) for letter in SECTIONS]
+        ranked = sorted(((l, v) for l, v in shares if v is not None), key=lambda lv: (-lv[1], lv[0]))
+        if not ranked:
+            continue
+        row = {"industry_main_code": ranked[0][0], "industry_main_pct": ranked[0][1]}
+        if ranked[0][0] in labels:
+            row["industry_main"], row["industry_main_en"] = labels[ranked[0][0]]
+        if len(ranked) > 1:
+            row["industry_second_code"] = ranked[1][0]
+            row["industry_second_pct"] = ranked[1][1]
+            if ranked[1][0] in labels:
+                row["industry_second"] = labels[ranked[1][0]][0]
+        out[str(int(code))] = row
+    return out
+
+
+def founding_periods(features: list[dict]) -> dict[str, str]:
+    """CBS locality code -> founding period such as "1948 - 1967" or "עד 1919".
+
+    Uses `estab_fixed`. "אין מידע" (no information) and blanks give no period.
+    """
+    out: dict[str, str] = {}
+    for f in features:
+        p = f.get("properties", f)
+        code = str(p.get("value3") or "").strip()
+        period = re.sub(r"\s+", " ", str(p.get("estab_fixed") or "")).strip()
+        if code.isdigit() and period and period != "אין מידע":
+            out.setdefault(str(int(code)), period)
+    return out
+
+
+def _norm(name) -> str:
+    return re.sub(r"\s+", " ", str(name or "")).strip()
+
+
+def mosque_counts(records: list[dict], names: dict[str, str]) -> tuple[dict[str, int], list[str]]:
+    """(CBS locality code -> number of mosques, mosque-list names left unmatched).
+
+    `names` maps each Israeli locality's Hebrew name to its code, with names shared by two
+    localities removed. A mosque counts once per (locality, mosque name) pair.
+    """
+    pairs = {(_norm(r.get("שם היישוב")), _norm(r.get("שם המסגד"))) for r in records}
+    pairs = {p for p in pairs if p[0]}
+    counts: Counter[str] = Counter()
+    unmatched: set[str] = set()
+    for place, _mosque in sorted(pairs):
+        code = names.get(place) or MOSQUE_ALIASES.get(place)
+        if code:
+            counts[code] += 1
+        else:
+            unmatched.add(place)
+    return dict(counts), sorted(unmatched)
+
+
+def unique_names(collection: dict) -> dict[str, str]:
+    """Hebrew name -> CBS code for Israeli (cbs-) localities whose name is not shared."""
+    seen: dict[str, list[str]] = {}
+    for f in collection["features"]:
+        p = f["properties"]
+        key = str(p.get("key", ""))
+        if key.startswith("cbs-"):
+            seen.setdefault(_norm(p.get("name_he")), []).append(key[4:])
+    return {n: c[0] for n, c in seen.items() if n and len(c) == 1}
+
+
+def enrich(
+    collection: dict,
+    industry: dict[str, dict],
+    periods: dict[str, str],
+    mosques: dict[str, int],
+) -> dict[str, int]:
+    """Add the fields to every Israeli (cbs-) feature in place; return coverage counts."""
+    counts = {"places": 0, "industry": 0, "founding_period": 0, "mosques": 0}
+    for f in collection["features"]:
+        p = f["properties"]
+        counts["places"] += 1
+        key = str(p.get("key", ""))
+        code = key[4:] if key.startswith("cbs-") else None
+        if not code:
+            continue
+        if code in industry:
+            p.update(industry[code])
+            p["industry_source"] = f"CBS {INDUSTRY_YEAR} (via over.org.il)"
+            counts["industry"] += 1
+        if code in periods:
+            p["founding_period"] = periods[code]
+            p["founding_period_source"] = "Atlas of Israel (via over.org.il)"
+            counts["founding_period"] += 1
+        if mosques.get(code):
+            p["mosques"] = mosques[code]
+            p["mosques_source"] = "Ministry of Interior mosque list (via over.org.il)"
+            counts["mosques"] += 1
+    collection.setdefault("sources", {}).update(SOURCES)
+    return counts

@@ -41,6 +41,9 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Community (Muslim Arab, Christian Arab, Druze, Jewish), median age, age bands, academic degree, worked last year, household size | CBS Census 2022 "selected data by locality", data.gov.il (`9a9e085f-…`). Locality rows only; `religion` is the locality's majority religion group. Israeli open data licence |
 | Community: Bedouin | CBS religion code "Bedouin tribe" (28 places), plus Wikipedia's category *Bedouin localities in Israel* matched by Wikidata item (CC BY-SA 4.0) |
 | Community: Circassian | Wikipedia, Kfar Kama and Rehaniya ("the only two Circassian towns in Israel"), CC BY-SA 4.0 |
+| Main and second industry section (2008 census; letters, no names yet) | CBS "localities layer 2008, employment branches" (`Setl2008_Industries.zip`), via over.org.il table `append_cbs_pub_file_61a694e3_ecc7e542`, dataset `ecc7e542-eb7f-408d-a590-0aa3fb5442d2`. over.org.il shows no licence of its own; it is a CBS publication |
+| Founding period | Atlas of Israel layer 238012 "development of localities" (atlas.gov.il), via over.org.il table `idx.govmap_238012_d1f5203b_2277cdde`. No licence shown by over.org.il |
+| Mosques per place | Ministry of Interior "list of mosques" (data.gov.il, `interior_affairs/misgadim`), via over.org.il table `append_misgadim_1bc603ff`, dataset `1bc603ff-…`. No licence shown by over.org.il |
 
 Coverage in the current build: 1,708 places; 1,149 with a founding year (1,088 from CBS, 61 from
 Wikidata). 1,454 have a real OSM outline; 254 are circles sized by population.
@@ -55,6 +58,23 @@ file's top-level `"sources"` lists every source with its licence. Coverage in th
 | `arab_pop`, `jewish_other_pop`, `foreign_pop`, `arab_share` | 1,221 |
 | Census 2022 age, education, work (`median_age`, `age_under_20_pct`, `age_65_plus_pct`, `academic_degree_pct`, `worked_last_year_pct`, `household_size`) | about 1,180 |
 
+**over.org.il fields** (added by `tools/add_over_data.py`; each has its own `*_source` field, and the
+three sources are listed with URL, publisher and licence note in the file's top-level `"sources"`):
+
+| Field | Meaning | Places |
+|---|---|---|
+| `industry_main_code`, `industry_main_pct`, `industry_second_code`, `industry_second_pct`, `industry_source` (and `industry_main`, `industry_second` once a legend is added) | The CBS 2008 section letter (A to O) employing the largest, and the second largest, share of employed persons in the **2008 census**. X (unknown) and blanks are ignored; a tie goes to the earlier letter. **No Hebrew labels are shipped.** The brief's ISIC rev.4 letter mapping contradicts the data (Tel Aviv peaks at I with 23%, Bnei Brak at K with 35%, Eilat at F with 26%, Umm al-Fahm at D with 32%), the table has no legend, cbs.gov.il refuses automated downloads, and the dictionary table named in the brief (`append_dictionaries_7e06d82b_4e7ee924`) is an ICNPO charity list. Fill `INDUSTRY_LABELS` in `overdata.py` from a CBS legend and re-run to add `industry_main` | 984 |
+| `founding_period`, `founding_period_source` | The Atlas's period band for the place: `עד 1919`, `1920 - 1947`, `1948 - 1967`, `1968 - 1989`, `1990 - 2005`, `2006 - 2022`. Matched on the CBS locality code (`value3`). `founded` and `founded_text` are never changed. `אין מידע` ("no information") is left blank | 1,218 |
+| `mosques`, `mosques_source` | Number of distinct mosques listed for the place; only set when above 0 | 79 |
+
+The Atlas table carries two copies of the band: `estab_fixed` ("1948 - 1967", reading order) and
+`estab_period` ("1967 - 1948", the same range with the years swapped, a right-to-left display artefact). Only
+`estab_fixed` is used. Industry rows are 1,196 in over.org.il but 96 are exact duplicates; 1,100 codes remain.
+Mosques are matched on the exact Hebrew name, plus 32 hand-checked spelling aliases (`MOSQUE_ALIASES` in
+`overdata.py`); names two places share (Taibe, Arabe) and names that match no Israeli locality are skipped,
+and the run prints those names. over.org.il's SQL endpoints need a login, so the public GET table endpoints
+are used and cached in `.cache/` (limits are 30 to 120 requests a minute per IP).
+
 **What open data does not hold, so the map does not show it:**
 
 - **Hamulas (Arab families and clans).** No open per-locality dataset exists. Wikidata has no
@@ -62,6 +82,8 @@ file's top-level `"sources"` lists every source with its licence. Coverage in th
   1,532 places that have a Wikidata item, all Jewish cities. Wikipedia mentions clans in prose
   only, with no structured, citable list. Nothing was invented; a hamula field needs a
   researcher-supplied, cited dataset.
+- **over.org.il has no hamula data either.** All 3,655 of its tables were checked: none has a
+  hamula, clan, tribe or sub-tribe (חמולה, שבט) in its title or columns.
 - **Ethnic shares inside a town.** CBS publishes Arab versus Jewish-and-other counts per
   locality, not Muslim, Christian and Druze shares. The census religion group is the locality's
   *majority*, so Nazareth is "Muslim Arab" although about a third of residents are Christian,
@@ -80,7 +102,12 @@ file's top-level `"sources"` lists every source with its licence. Coverage in th
   sometimes with ancient dates (Jerusalem: 4000 BCE).
 - The settlement movement is the one CBS lists the place under today; usually, not always,
   the founding one.
-- There is no open per-locality dataset for **main industry**, so the map does not show it.
+- **Main industry is 2008 census data**, not current, and only for the localities CBS covered then;
+  the hover card and table label it as such. There is no colour mode for it (15 categories do not
+  fit the existing ramps).
+- **Founding period is a band**, not a year, and is the Atlas's classification. **Mosque counts**
+  come from an incomplete ministry list and are unset (not zero) when a place is not listed or its
+  name could not be matched.
 - The socioeconomic cluster exists only for Israeli localities.
 
 ## Run it
@@ -115,6 +142,13 @@ regional council) from over.org.il's open settlements list:
 python tools/over_settlements.py
 ```
 
+Then add main industry (2008 census), founding period and mosque counts from three public over.org.il
+tables (needs only `requests`; caches in `.cache/`; run it after `add_demographics.py`):
+
+```bash
+python tools/add_over_data.py
+```
+
 Public Overpass (OpenStreetMap) mirrors are often busy; the script retries across three of them.
 Wikidata is asked politely and backs off when it says so. Delete a file in `.cache/` to fetch it
 again.
@@ -137,4 +171,6 @@ codes.py             CBS code labels
 demographics.py      community labels, Arab shares and census figures (pure functions)
 tools/build_data.py  downloads the sources and writes data/localities.geojson.gz
 tools/add_demographics.py  adds the community and demographic fields to that file
+overdata.py          industry, founding period and mosque fields from over.org.il (pure functions)
+tools/add_over_data.py  fetches those tables and adds the fields to that file
 ```

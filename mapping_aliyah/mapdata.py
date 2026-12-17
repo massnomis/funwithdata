@@ -62,8 +62,21 @@ NUMERIC_COLUMNS = (
     "academic_degree_pct",
     "worked_last_year_pct",
     "household_size",
+    "industry_main_pct",
+    "industry_second_pct",
+    "mosques",
 )
-TEXT_COLUMNS = ("community", "community_basis", "community_url", "census_religion")
+TEXT_COLUMNS = (
+    "community",
+    "community_basis",
+    "community_url",
+    "census_religion",
+    "industry_main",
+    "industry_main_code",
+    "industry_second",
+    "industry_second_code",
+    "founding_period",
+)
 
 
 def frame(collection: dict) -> pd.DataFrame:
@@ -148,6 +161,7 @@ TOOLTIP_ROWS = (
     "Founded",
     "Era",
     "Year source",
+    "Founding period",
     "Founded by",
     "Population",
     "Local authority",
@@ -155,9 +169,11 @@ TOOLTIP_ROWS = (
     "Movement",
     "Religion",
     "Community",
+    "Mosques",
     "Arab residents",
     "Median age",
     "Academic degree",
+    "Main industry",
     "Outline",
 )
 
@@ -188,6 +204,17 @@ def tooltip_lines(p: dict) -> dict[str, str]:
     community = p.get("community")
     if not _blank(community) and p.get("community_basis"):
         community = f"{community} ({p['community_basis']})"
+    founding_period = (
+        "" if _blank(p.get("founding_period")) else f"{p['founding_period']} (Atlas of Israel; CBS year above if any)"
+    )
+    mosques = "" if _blank(p.get("mosques")) else f"{int(p['mosques'])} (Ministry of Interior list)"
+    industry = ""
+    if not _blank(p.get("industry_main_code")):
+        name = p.get("industry_main") or f"section {p['industry_main_code']}"
+        industry = f"{name}, {p['industry_main_pct']:.0f}% of employed (2008 census)"
+        if not _blank(p.get("industry_second_code")):
+            second = p.get("industry_second") or f"section {p['industry_second_code']}"
+            industry += f"; then {second} {p['industry_second_pct']:.0f}%"
     arab_residents = ""
     if not _blank(p.get("arab_share")):
         arab_residents = f"{p['arab_share']:.0f}% of residents ({int(p.get('arab_pop') or 0):,} people)"
@@ -203,6 +230,7 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         founded,
         p.get("era"),
         year_source,
+        founding_period,
         p.get("founded_by"),
         population,
         p.get("local_authority"),
@@ -210,9 +238,11 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         p.get("movement"),
         p.get("religion"),
         community,
+        mosques,
         arab_residents,
         median_age,
         academic,
+        industry,
         p.get("outline"),
     )
     lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}

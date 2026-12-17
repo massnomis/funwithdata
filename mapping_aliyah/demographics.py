@@ -195,5 +195,5 @@ def enrich(
             counts["community"] += 1
             if source == "wikipedia_bedouin":
                 counts["bedouin_from_wikipedia"] += 1
-    collection["sources"] = SOURCES
+    collection.setdefault("sources", {}).update(SOURCES)
     return counts
