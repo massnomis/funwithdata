@@ -74,6 +74,19 @@ python3.11 build_neighbourhoods.py neighbourhoods.geojson
 
 Matching to nadlan neighbourhoods is by normalised town and neighbourhood name (about 61% match).
 
+### Neighbourhood amenities
+
+`sources/amenities.csv` holds OSM-mapped schools, kindergartens, parks/playgrounds and viewpoints
+(ODbL, © OpenStreetMap contributors), used for straight-line proximity from each neighbourhood's
+centre. Rebuild it from the Geofabrik extract:
+
+```bash
+python extract_osm_amenities.py israel-and-palestine-latest.osm.pbf sources/amenities.csv
+```
+
+Distances are straight-line, not walking routes; viewpoints are a proxy for an outlook, not an
+apartment view.
+
 Modules: `source.py`, `urban.py`, `geo.py`, `build_boundaries.py` (fetch + parse), `db.py` (SQLite + tables), `crawl.py`, `cbs.py`, `colors.py`, `longrun.py` (Long-run history tab), `pipeline/` (its build), `app.py`.
 
 ## Discounted lotteries
