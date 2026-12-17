@@ -49,15 +49,19 @@ from https://mitar.co.il/data/cities.json. It is joined to towns by name, so onl
 
 Towns with an outline are drawn as polygons. `sources/municipalities.geojson` is built from
 OpenStreetMap admin_level 8 boundaries, plus `place=village` (and town, hamlet) areas for villages
-that have no municipal boundary of their own (ODbL, © OpenStreetMap contributors):
+that have no municipal boundary of their own (ODbL, © OpenStreetMap contributors). A last pass gives
+`landuse=residential` areas to towns that still have no outline: an area named after the town (within
+3 km of its point), or else the nearest unnamed area holding the point (within 250 m, under 2 km²). Each
+area goes to one town; admin and place outlines always win. Such shapes carry `"source": "residential"`:
 
 ```bash
 python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson   # needs: pip install osmium
 python build_boundaries.py osm_admin8.geojson
 ```
 
-Source extract: Geofabrik, `israel-and-palestine`. Towns without a polygon stay as points. Matching is by
-Hebrew name.
+Source extract: Geofabrik, `israel-and-palestine`. `build_boundaries.py` reads the town points from
+`data/nadlan.sqlite`. Towns without a polygon stay as points (no population-sized circles: a made-up circle
+would pass for a real outline on a price map). Matching is by Hebrew name.
 
 ### Neighbourhood polygons
 

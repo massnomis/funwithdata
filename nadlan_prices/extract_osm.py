@@ -1,4 +1,9 @@
-"""Extract town and village outlines from an OSM PBF file: admin_level=8 boundaries and place areas (needs pyosmium: pip install osmium).
+"""Extract town and village outlines from an OSM PBF file (needs pyosmium: pip install osmium).
+
+Three kinds of area are written: admin_level=8 boundaries, place=city/town/village/hamlet areas
+(these carry a "place" property), and landuse=residential areas (closed ways and multipolygon
+relations; they carry "landuse": "residential"). The residential areas are the only outline some
+small communities have; build_boundaries.py uses them last, for towns with no other outline.
 
     python extract_osm.py israel-and-palestine-latest.osm.pbf osm_admin8.geojson
 
@@ -24,7 +29,10 @@ class H(osmium.SimpleHandler):
         t = a.tags
         admin = t.get("boundary") == "administrative" and t.get("admin_level") == "8"
         place = "" if admin else t.get("place", "")
-        if not admin and place not in PLACES:
+        if place not in PLACES:
+            place = ""
+        residential = not admin and not place and t.get("landuse") == "residential"
+        if not admin and place not in PLACES and not residential:
             return
         try:
             g = wkb.loads(fab.create_multipolygon(a), hex=True)
@@ -39,6 +47,7 @@ class H(osmium.SimpleHandler):
                     "name:he": t.get("name:he", ""),
                     "name": t.get("name", ""),
                     **({"place": place} if place else {}),
+                    **({"landuse": "residential"} if residential else {}),
                 },
                 "geometry": mapping(g),
             }
