@@ -255,19 +255,24 @@ def _board_candidates(
     index: StopIndex,
     near: pd.DataFrame,
     depart_min: int,
+    stop_walk: Callable[[int], tuple[float, int]] | None = None,
 ) -> pd.DataFrame:
     """The first bus of each route from each stop near A that you can catch after the walk."""
     parts = []
     for r in near.itertuples():
-        ready = depart_min + walk_min_exact(r.dist_km)
+        km, minutes = stop_walk(int(r.stop)) if stop_walk else (float(r.dist_km), walk_min_exact(r.dist_km))
+        ready = depart_min + minutes
         v = _first_rows_after(table, index, int(r.stop), ready, ready + WAIT_MAX_MIN)
         if v.empty:
             continue
         v = v.sort_values("minute").drop_duplicates("route", keep="first")
-        v["walk_km"] = r.dist_km
+        v["walk_km"] = km
+        v["walk_min"] = minutes
         parts.append(v)
     if not parts:
-        return pd.DataFrame(columns=["row", "trip", "route", "minute", "stop", "walk_km"])
+        return pd.DataFrame(
+            columns=["row", "trip", "route", "minute", "stop", "walk_km", "walk_min"]
+        )
     return pd.concat(parts, ignore_index=True)
 
 
@@ -317,16 +322,25 @@ def _dest_hits(
     near_b: pd.DataFrame,
     from_min: float,
     until_min: float,
+    stop_walk: Callable[[int], tuple[float, int]] | None = None,
 ) -> pd.DataFrame:
     """Scheduled visits at the stops near B in a time window, with the walk on to B."""
     parts = []
     for r in near_b.itertuples():
         v = _first_rows_after(table, index, int(r.stop), from_min, until_min)
         if not v.empty:
-            v["walk_km"] = r.dist_km
+            km, minutes = (
+                stop_walk(int(r.stop))
+                if stop_walk
+                else (float(r.dist_km), walk_min_exact(r.dist_km))
+            )
+            v["walk_km"] = km
+            v["walk_min"] = minutes
             parts.append(v)
     if not parts:
-        return pd.DataFrame(columns=["row", "trip", "route", "minute", "stop", "walk_km"])
+        return pd.DataFrame(
+            columns=["row", "trip", "route", "minute", "stop", "walk_km", "walk_min"]
+        )
     return pd.concat(parts, ignore_index=True)
 
 
@@ -336,18 +350,21 @@ def _direct(
     boards: pd.DataFrame,
     near_b: pd.DataFrame,
     depart_min: int,
+    stop_walk_b: Callable[[int], tuple[float, int]] | None = None,
 ) -> list[Option]:
     """Rides that reach a stop near B without a change."""
     if boards.empty or near_b.empty:
         return []
-    hits = _dest_hits(table, index, near_b, depart_min, depart_min + 24 * 60)
+    hits = _dest_hits(
+        table, index, near_b, depart_min, depart_min + 24 * 60, stop_walk_b
+    )
     if hits.empty:
         return []
     j = boards.merge(hits, on="trip", suffixes=("", "_b"))
     j = j[j["row_b"] > j["row"]]
     if j.empty:
         return []
-    j = j.assign(arrive=j["minute_b"] + [walk_min_exact(k) for k in j["walk_km_b"]])
+    j = j.assign(arrive=j["minute_b"] + j["walk_min_b"])
     j = j.sort_values("arrive").drop_duplicates("route", keep="first")
     out = []
     for r in j.itertuples():
@@ -364,7 +381,7 @@ def _direct(
         out.append(
             Option(
                 legs=(leg,),
-                leave_min=int(r.minute) - walk_min_exact(r.walk_km),
+                leave_min=int(r.minute) - int(r.walk_min),
                 arrive_min=int(r.arrive),
                 walk_start_km=float(r.walk_km),
                 walk_end_km=float(r.walk_km_b),
@@ -414,17 +431,19 @@ def _with_change(
     boards: pd.DataFrame,
     near_b: pd.DataFrame,
     depart_min: int,
+    stop_walk_b: Callable[[int], tuple[float, int]] | None = None,
 ) -> list[Option]:
     """Two rides: off the first at a stop, walk a little, on to a second that reaches B."""
     if boards.empty or near_b.empty:
         return []
     horizon = depart_min + WAIT_MAX_MIN + 4 * 60
-    hits = _dest_hits(table, index, near_b, depart_min, horizon)
+    hits = _dest_hits(table, index, near_b, depart_min, horizon, stop_walk_b)
     if hits.empty:
         return []
     second = _earlier_rows(table, index, hits)
     second = second.join(
-        hits[["trip", "route", "row", "minute", "stop", "walk_km"]].add_suffix("_b"), on="h"
+        hits[["trip", "route", "row", "minute", "stop", "walk_km", "walk_min"]].add_suffix("_b"),
+        on="h",
     )
     first = _later_rows(table, index, boards)
     if second.empty or first.empty:
@@ -433,7 +452,7 @@ def _with_change(
     if pairs.empty:
         return []
 
-    board_cols = boards[["trip", "route", "row", "minute", "stop", "walk_km"]]
+    board_cols = boards[["trip", "route", "row", "minute", "stop", "walk_km", "walk_min"]]
     first = first.join(board_cols.add_suffix("_a"), on="b")
     j = first.merge(pairs, left_on="stop", right_on="s_a").merge(
         second, left_on="s_b", right_on="stop", suffixes=("_1", "_2")
@@ -449,7 +468,7 @@ def _with_change(
     ]
     if j.empty:
         return []
-    j = j.assign(arrive=j["minute_b"] + [walk_min_exact(k) for k in j["walk_km_b"]])
+    j = j.assign(arrive=j["minute_b"] + j["walk_min_b"])
     j = j.sort_values(["arrive", "km"]).drop_duplicates(["route_a", "route_b"], keep="first")
     out = []
     for r in j.itertuples():
@@ -476,7 +495,7 @@ def _with_change(
         out.append(
             Option(
                 legs=(first_leg, second_leg),
-                leave_min=int(r.minute_a) - walk_min_exact(r.walk_km_a),
+                leave_min=int(r.minute_a) - int(r.walk_min_a),
                 arrive_min=int(r.arrive),
                 walk_start_km=float(r.walk_km_a),
                 walk_end_km=float(r.walk_km_b),
@@ -518,6 +537,8 @@ def plan_trips(
     depart_min: int,
     *,
     limit: int = MAX_OPTIONS,
+    walk: Callable[[float, float, float, float], tuple[float, int]] | None = None,
+    street_walk_stops: int = 12,
 ) -> list[Option]:
     """Ways from `origin` to `destination` leaving after `depart_min`, best first.
 
@@ -529,9 +550,31 @@ def plan_trips(
     near_b = stops_near(stops, destination.lat, destination.lon, served=served)
     if near_a.empty or near_b.empty:
         return []
-    boards = _board_candidates(table, index, near_a, depart_min)
-    options = _direct(table, index, boards, near_b, depart_min)
-    options += _with_change(table, stops, index, boards, near_b, depart_min)
+
+    def walker(place: Place, near: pd.DataFrame):
+        """(km, minutes) from `place` to a stop; street-routed for the nearest few."""
+        cache: dict[int, tuple[float, int]] = {}
+        nearest = set(int(s) for s in near["stop"].head(street_walk_stops))
+
+        def f(stop: int) -> tuple[float, int]:
+            if stop in cache:
+                return cache[stop]
+            row = stops.loc[stop]
+            crow = float(distance_km(place.lat, place.lon, row["lat"], row["lon"]))
+            if walk is not None and stop in nearest and crow > 0.02:
+                km, minutes = walk(place.lat, place.lon, float(row["lat"]), float(row["lon"]))
+            else:
+                km, minutes = crow, walk_min_exact(crow)
+            cache[stop] = (float(km), int(minutes))
+            return cache[stop]
+
+        return f
+
+    walk_a = walker(origin, near_a)
+    walk_b = walker(destination, near_b)
+    boards = _board_candidates(table, index, near_a, depart_min, walk_a)
+    options = _direct(table, index, boards, near_b, depart_min, walk_b)
+    options += _with_change(table, stops, index, boards, near_b, depart_min, walk_b)
     seen: set[tuple] = set()
     unique = []
     for o in sorted(options, key=lambda o: (o.arrive_min, o.transfers, o.leave_min)):

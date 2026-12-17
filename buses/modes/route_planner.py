@@ -27,9 +27,10 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import trip_planner as tp
+import traffic_speed
 from api_client import StrideAPIError
 from config import INK, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
-from data_processor import bilingual_text, esc, format_distance, latest_per_vehicle
+from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
 from modes.route_explorer import _fit_view
 from ui_components import (
     day_timetable,
@@ -54,7 +55,8 @@ DEFAULT_CENTRE = (32.0853, 34.7818)  # Tel Aviv: where the pick-on-map view star
 SAMPLE = ("Dizengoff Center", "Jerusalem Central Bus")  # direct and one-change options both exist
 PROTOTYPE_NOTE = (
     "Prototype estimate. The delay is read from live buses' GPS reports and added to the "
-    "timetable; it does not know about road traffic ahead of the bus."
+    "timetable; where buses on the line are moving slower than its timetable expects, a "
+    "congestion adjustment from their observed speeds is added as well."
 )
 
 
@@ -65,7 +67,12 @@ def render() -> None:
         "you'd arrive with live buses taken into account.",
     )
     st.badge("Prototype", icon=":material/science:", color="orange")
-    day = israel_today()
+    today = israel_today()
+    tomorrow = (pd.Timestamp(today) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    day_label = st.radio(
+        "Day", ["Today", "Tomorrow"], horizontal=True, key="rp_day", label_visibility="collapsed"
+    )
+    day = today if day_label == "Today" else tomorrow
     loaded = day_timetable(day)
     if loaded is None:
         st.warning(
@@ -77,23 +84,37 @@ def render() -> None:
     table, stops = loaded
     index = _index(day, table.version)
 
-    origin, destination, depart_min = _inputs(stops, day)
+    origin, destination, depart_min, arrive_by = _inputs(stops, day)
     tabs = st.tabs(["Trip options", "Live traffic ETA"])
     options: list[tp.Option] = []
     itineraries: list[tp.Itinerary] = []
     if origin is not None and destination is not None:
-        options = _options(day, table.version, origin, destination, depart_min)
+        streets = bool(st.session_state.get(STREETS_KEY, True))
+        if arrive_by is not None:
+            options = _arrive_by_options(
+                day, table.version, origin, destination, arrive_by, streets
+            )
+        else:
+            options = _options(day, table.version, origin, destination, depart_min, streets)
         itineraries = _itineraries(
             table, stops, index, options, origin, destination, depart_min,
-            streets=bool(st.session_state.get(STREETS_KEY, True)),
+            streets=streets,
         )
+        if arrive_by is not None:
+            itineraries = [i for i in itineraries if i.arrive_min <= arrive_by]
+            if not itineraries:
+                st.info(
+                    f"No option arrives by {tp.clock(arrive_by)} in the timetable window we "
+                    "looked at. Try an earlier departure or a different day.",
+                    icon=":material/search_off:",
+                )
         mode = st.session_state.get(SORT_KEY) or "best"
         itineraries = tp.sort_itineraries(itineraries, mode)
 
     with tabs[0]:
         _options_tab(table, stops, origin, destination, itineraries)
     with tabs[1]:
-        _eta_tab(table, stops, itineraries, origin, destination)
+        _eta_tab(table, stops, itineraries, origin, destination, day)
 
 
 # ---------------------------------------------------------------------------
@@ -122,20 +143,70 @@ def _places(day: str, text: str) -> list[tp.Place]:
 
 @st.cache_data(ttl=60, max_entries=32, show_spinner=False)
 def _plan(
-    day: str, version: str, origin: tp.Place, destination: tp.Place, depart_min: int
+    day: str,
+    version: str,
+    origin: tp.Place,
+    destination: tp.Place,
+    depart_min: int,
+    streets: bool = True,
 ) -> list[tp.Option]:
     loaded = day_timetable(day)
     if loaded is None:
         return []
     table, stops = loaded
-    return tp.plan_trips(table, stops, _index_for(day, version), origin, destination, depart_min)
+    walk = None
+    if streets:
+        pairs = []
+        for p in (origin, destination):
+            near = tp.stops_near(stops, p.lat, p.lon, limit=12)
+            for r in near.itertuples():
+                s = stops.loc[int(r.stop)]
+                pairs.append((p.lat, p.lon, float(s["lat"]), float(s["lon"])))
+        with st.spinner("Finding walking routes to nearby stops…"):
+            tp.prefetch_walks(pairs)
+
+        def walk(lat1, lon1, lat2, lon2):
+            w = tp.street_walk(lat1, lon1, lat2, lon2, use_streets=True)
+            return w.km, w.minutes
+
+    return tp.plan_trips(
+        table, stops, _index_for(day, version), origin, destination, depart_min, walk=walk
+    )
 
 
 def _options(
-    day: str, version: str, origin: tp.Place, destination: tp.Place, depart_min: int
+    day: str,
+    version: str,
+    origin: tp.Place,
+    destination: tp.Place,
+    depart_min: int,
+    streets: bool = True,
 ) -> list[tp.Option]:
     with st.spinner("Looking through today's timetable…"):
-        return _plan(day, version, _rounded(origin), _rounded(destination), depart_min)
+        return _plan(
+            day, version, _rounded(origin), _rounded(destination), depart_min, streets
+        )
+
+
+def _arrive_by_options(
+    day: str,
+    version: str,
+    origin: tp.Place,
+    destination: tp.Place,
+    arrive_by: int,
+    streets: bool = True,
+) -> list[tp.Option]:
+    """Options arriving by `arrive_by`: try departures leading the target by 1–5 hours."""
+    found: dict[str, tp.Option] = {}
+    for lead in (60, 120, 180, 240, 300):
+        depart = arrive_by - lead
+        if depart < 0:
+            continue
+        for o in _options(day, version, origin, destination, depart, streets):
+            if o.arrive_min <= arrive_by:
+                found.setdefault(o.key, o)
+    # Latest departures first (arrive as close to the target as possible).
+    return sorted(found.values(), key=lambda o: (-o.leave_min, o.arrive_min))[: tp.MAX_OPTIONS]
 
 
 def _rounded(place: tp.Place) -> tp.Place:
@@ -239,8 +310,10 @@ def _set_use_here(side: str) -> None:
     _clear_map_pick(side)
 
 
-def _inputs(stops: pd.DataFrame, day: str) -> tuple[tp.Place | None, tp.Place | None, int]:
-    """The from/to pickers and the time; (A, B, minutes of the day to leave after)."""
+def _inputs(
+    stops: pd.DataFrame, day: str
+) -> tuple[tp.Place | None, tp.Place | None, int, int | None]:
+    """The from/to pickers and the time; (A, B, minutes to leave after, arrive-by minute)."""
     c_from, c_to, c_when = st.columns([1.35, 1.35, 1], gap="medium")
     with c_from.container(border=True):
         origin = _end("a", "A · From", stops, day)
@@ -254,16 +327,26 @@ def _inputs(stops: pd.DataFrame, day: str) -> tuple[tp.Place | None, tp.Place | 
             help="Dizengoff Center, Tel Aviv to Jerusalem Central Bus Station",
         )
     with c_when.container(border=True):
-        leave_now = st.radio("Leave", ["Now", "At a time"], horizontal=True, key="rp_when")
+        leave_now = st.radio(
+            "When", ["Now", "Leave at", "Arrive by"], horizontal=True, key="rp_when"
+        )
         now = israel_now()
+        arrive_by = None
         if leave_now == "Now":
             minute = now.hour * 60 + now.minute
-            st.caption(f"From {tp.clock(minute)} today ({day}).")
-        else:
+            st.caption(f"From {tp.clock(minute)} ({day}).")
+        elif leave_now == "Leave at":
             picked = st.time_input(
-                "Time today", value=now.floor("15min").time(), key="rp_time", step=900
+                "Time", value=now.floor("15min").time(), key="rp_time", step=900
             )
             minute = picked.hour * 60 + picked.minute
+        else:
+            picked = st.time_input(
+                "Arrive by", value=(now + pd.Timedelta(hours=1)).floor("15min").time(),
+                key="rp_arrive_time", step=900,
+            )
+            arrive_by = picked.hour * 60 + picked.minute
+            minute = max(0, arrive_by - 600)  # a floor for the 'catchable' check
         st.toggle(
             "Walk on real streets",
             value=True,
@@ -273,7 +356,7 @@ def _inputs(stops: pd.DataFrame, day: str) -> tuple[tp.Place | None, tp.Place | 
             "are a straight line × 1.3 and labelled as estimates.",
         )
     _pick_on_map(stops, day, origin, destination)
-    return origin, destination, minute
+    return origin, destination, minute, arrive_by
 
 
 def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | None:
@@ -851,6 +934,7 @@ def _eta_tab(
     itineraries: list[tp.Itinerary],
     origin: tp.Place | None,
     destination: tp.Place | None,
+    day: str | None = None,
 ) -> None:
     if not itineraries or origin is None or destination is None:
         st.info(
@@ -859,7 +943,15 @@ def _eta_tab(
             icon=":material/schedule:",
         )
         return
-    _live_eta(israel_today(), table.version, chosen_itinerary(itineraries), origin, destination)
+    today = israel_today()
+    if day is not None and day != today:
+        st.info(
+            "Live buses are only shown for today's timetable. Switch the day to Today for the "
+            "live-adjusted arrival; the Trip options tab works for tomorrow too.",
+            icon=":material/schedule:",
+        )
+        return
+    _live_eta(today, table.version, chosen_itinerary(itineraries), origin, destination)
 
 
 @st.fragment(run_every=LIVE_REFRESH_EVERY)
@@ -886,7 +978,23 @@ def _live_eta(
             latest = latest_per_vehicle(mine)
             buses = tp.bus_delays(table, index, leg.route, latest, "Asia/Jerusalem")
             per_leg.append(buses)
-            delays.append(tp.leg_delay(leg, buses))
+            delay, basis = tp.leg_delay(leg, buses)
+            # Congestion from the buses' own observed speeds against the timetable's pace.
+            try:
+                path = tp.leg_path(table, stops, leg)
+                length_km = sum(
+                    float(distance_km(a[1], a[0], b[1], b[0]))
+                    for a, b in zip(path, path[1:], strict=False)
+                )
+                sched_min = max(1, leg.alight_min - leg.board_min)
+                cong = traffic_speed.route_congestion(mine, length_km / (sched_min / 60))
+            except Exception:
+                cong = None
+            if cong is not None and cong[0] > traffic_speed.MIN_CONGESTION_FACTOR:
+                factor = cong[0]
+                delay += (leg.alight_min - leg.board_min) * (factor - 1)
+                basis = f"{basis} + congestion (×{factor:.2f} at ~{cong[1]:.0f} km/h)"
+            delays.append((delay, basis))
     except StrideAPIError as e:
         report_api_error(e, where="the buses on these lines")
         return

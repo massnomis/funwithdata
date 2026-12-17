@@ -9,11 +9,13 @@ the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by
 
 | Page | What it shows |
 |---|---|
-| **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. |
+| **Live map** | Every bus in an area (or the whole country), coloured by speed with a short trail. Headline count, lines running, share moving, typical speed, busiest lines and operators. Click a bus, or pick a line, to highlight it and draw its route. Refreshes every 30 seconds and keeps your pan and zoom. **Near me** (after *Use my location*) shows the buses within 2.5 km of you and a departures board for every line stopping within a short walk, with how far away the next bus is when it's live. A **Traffic speed from buses** toggle shades 300 m cells by the median speed of moving buses (green fast, red slow). |
 | **Lines** | Type a line number (or open `/lines?line=480`). When several lines share the number, each is listed with its kind (city, regional or intercity bus, light rail, train, cable car...), where it runs and, with your location on, how far it is from you, nearest first, on a list and a clickable map. Then see the route and stops on a map, the vehicles on it right now, your nearest stop and when the next one is due there, today's departures by hour and the full stop list. |
 | **Transfer** | Two or three lines on one map, in the order you ride them (or open `/transfer?leg1=480&leg2=405`). Each route has its own colour, with its live buses going your way (numbered with their line) and your location. It lists where each line comes within 350 m of the next after you get on, lets you pick the change, then gives the next connection by the timetable (with time to walk over) and how far the live buses are from your stops. Refreshes every 30 seconds. At most three lines, because a fourth colour can't be told apart reliably on the map. |
-| **Route planner** (prototype) | A to B by bus: type a stop or town for A (or *Use my location*) and for B, then see direct lines and rides with one change from today's timetable, with when to leave, travel time, changes and walking, drawn along the streets. A second tab gives the *Live traffic ETA* for the option you picked. See [Route planner (prototype)](#route-planner-prototype). |
+| **Route planner** (prototype) | A to B by bus (today or tomorrow): type a stop or town for A (or *Use my location*) and for B, choose *Now*, *Leave at* or *Arrive by*, then see direct lines and rides with one change from the timetable, with when to leave, travel time, changes and walking, drawn along the streets. A second tab gives the *Live traffic ETA* for the option you picked. See [Route planner (prototype)](#route-planner-prototype). |
 | **Busiest corridors** | For a city and a time window, the street segments between stops and the stops with the most scheduled buses per hour. Stops with the same name on both sides of a street count as one. |
+| **Busiest stations** | The stops that see the most scheduled service for an area and a time window: buses per hour, stop visits, how many lines call there and the busiest line, in a sortable table and on a map. Uses the same timetable store as Busiest corridors. |
+| **Unusual delays** | Live buses that look unusual over a look-back window: late starts, long stops mid-route, buses off their route, buses running ahead of their timetable (5+ min early) and bunched buses (same line, within 2 min and 800 m of each other). |
 
 Routes are drawn along the streets they actually use, and stop and city names
 are in English, both from the Ministry of Transport's official GTFS feed (see
@@ -84,7 +86,8 @@ modes/             one module per page
 
 The **Route planner** page (`/planner`, `modes/route_planner.py`, with the
 logic in `trip_planner.py`) scopes out an A-to-B planner. It has two tabs over
-one set of inputs (A, B, and *now* or a time today):
+one set of inputs (A, B, day *Today* or *Tomorrow*, and *Now*, *Leave at* or
+*Arrive by*):
 
 * **Trip options**: A and B are set by typing a stop or town (English or Hebrew,
   or a stop code), by *Use my location* (offered for both A and B; it shows the
@@ -104,7 +107,10 @@ one set of inputs (A, B, and *now* or a time today):
   walk and nothing else, can be switched off with *Walk on real streets*, and
   lookups are cached in the process). If it is off, unreachable, or answers
   nonsense, the walk falls back to the straight line × 1.3 and is labelled
-  *(est.)*. Walks are drawn as dashed lines with their time on the map.
+  *(est.)*. Walks are drawn as dashed lines with their time on the map. With
+  *Walk on real streets* on, the street-walk minutes to the nearest few stops
+  are also used when choosing which stops and buses to consider (not just
+  when displaying the result).
 * **Confidence.** A 0-100 score per option, shown as 🟢 High (75+), 🟡 Medium
   (50-74) or 🔴 Low, and sortable. It starts at 100 and loses: 10 when only
   other buses on the line are live, 25 when there is no live bus (timetable
@@ -116,7 +122,9 @@ one set of inputs (A, B, and *now* or a time today):
   confidence point.
 * **Live traffic ETA**: for the chosen option, the scheduled arrival at B next
   to a live-adjusted one, marked *Prototype estimate*, refreshed every 30
-  seconds, with the delay of each ride and what it rests on.
+  seconds, with the delay of each ride and what it rests on. Where the buses
+  on the line are moving slower than the timetable's pace, a congestion
+  adjustment is added from their observed speeds (see below).
 
 **Live-traffic assumption.** There is no keyless road-traffic feed for Israel,
 so "live traffic" here means the buses themselves. Each bus on a line
@@ -128,6 +136,17 @@ the ride (the bus on the very trip you'd take if it is on the road, else the
 median of the line's other buses, else nothing). If the first bus gets in too
 late to walk to the second, the second ride becomes that line's next trip.
 No new API keys are needed.
+
+**Traffic speed from buses (prototype).** Buses already report how fast they
+are moving (`velocity`). The live map can shade 300 m cells by the median speed
+of at least 3 moving buses in the cell. In the planner's ETA, the median speed
+of buses on a leg's line is compared with the leg's average speed from the
+timetable; if it is at least 8% slower, up to 80% is added to that leg's
+remaining scheduled time and the ride's basis says `+ congestion`. This is a
+prototype signal, not a road-traffic feed: a bus stopped at a stop or a red
+light counts as stopped, reports arrive about once a minute, and coverage is
+only as good as the number of buses on the road. The *Based on* column on the
+ETA tab says what was used.
 
 **Limitations.**
 
@@ -142,17 +161,21 @@ No new API keys are needed.
   time but not the choice of stops.
 * Confidence rests on bus GPS reports and the timetable; it is a heuristic
   (weights above), not a measured probability.
-* It assumes a bus keeps the delay it has now to the end of the ride, and
-  knows nothing about congestion ahead of it or traffic lights.
+* It assumes a bus keeps the delay it has now to the end of the ride, plus the
+  optional congestion adjustment from the buses' observed speeds; it knows
+  nothing about traffic lights or congestion ahead where no bus has driven yet.
 * Early buses count as on time. A trip far in the future has no bus on the
   road yet, so its estimate is the line's current delay or none at all (the
   page says which).
 * Matching a bus to a trip uses its scheduled start time, so two trips of the
   same line variant starting the same minute can be confused. A bus more than
   600 m from its route's stops is ignored.
-* Today's timetable only, buses only (no trains or light rail), one change at
-  most, no fares, no walking-only trips, and trips that run past midnight are
-  left out. Stops within walking distance are tried, not every street.
+* Today's and tomorrow's timetable, buses only (no trains or light rail), one
+  change at most, no fares, no walking-only trips, and trips that run past
+  midnight are left out. *Arrive by* looks at a few departure leads (1–5 hours
+  before the target) and keeps options that arrive on time. Live data is shown
+  for today only; tomorrow is timetable-only. Stops within walking distance
+  are tried, not every street.
 
 ## Your location
 

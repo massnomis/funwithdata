@@ -21,12 +21,15 @@ from __future__ import annotations
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import trip_planner as tp
 from api_client import StrideAPIError
 from config import PLACES, SURFACE, hex_to_rgb
 from data_processor import bilingual_text, iso
 from ui_components import (
+    day_timetable,
     fetch_live_window,
     get_routes,
+    israel_today,
     legend,
     map_deck,
     page_intro,
@@ -47,8 +50,20 @@ from unusual import (
 
 SEVERITY_LABEL = {"critical": "Large", "warning": "Moderate", "info": "Minor"}
 SEVERITY_MARK = {"critical": "🟠", "warning": "🟡", "info": "⚪"}
-TYPE_LABEL = {"delayed": "Late start", "off_route": "Off its route", "terminal_wait": "Long stop"}
-TYPE_COLOR = {"delayed": "#d28e05", "off_route": "#9887ef", "terminal_wait": "#00a888"}
+TYPE_LABEL = {
+    "delayed": "Late start",
+    "off_route": "Off its route",
+    "terminal_wait": "Long stop",
+    "ahead": "Ahead of schedule",
+    "bunched": "Bunched buses",
+}
+TYPE_COLOR = {
+    "delayed": "#d28e05",
+    "off_route": "#9887ef",
+    "terminal_wait": "#00a888",
+    "ahead": "#338ced",
+    "bunched": "#e76624",
+}
 SCANNED_KEY = "delays_scanned"
 LOOKBACK_DEFAULT_MIN = 20  # long enough for a stop of over WAIT_LIMIT_MIN to show up
 
@@ -61,8 +76,17 @@ EXPLAINER = (
     "flagged bus's route is drawn on the map. These are signals from public GPS data, which "
     "can be noisy: a diversion, roadworks or a driver break can look like a problem when it is "
     "not. Missed trips are not checked, because live rides cannot yet be matched to the "
-    "timetable."
+    "timetable. The page also shows buses running ahead of their timetable (about 5 minutes "
+    "or more early) and bunched buses: two buses on the same line seen within 2 minutes and "
+    "800 m of each other."
 )
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def _trip_index(day: str, version: str):
+    """The day's timetable index (for the ahead-of-schedule check), built once."""
+    loaded = day_timetable(day)
+    return tp.build_index(loaded[0]) if loaded is not None else None
 
 
 def render() -> None:
@@ -112,8 +136,13 @@ def render() -> None:
         return
 
     now = pd.Timestamp.now(tz="UTC")
+    day = israel_today()
+    loaded = day_timetable(day)
+    table, index = (loaded[0], _trip_index(day, loaded[0].version)) if loaded else (None, None)
     try:
-        anomalies = detect_all(live, now - pd.Timedelta(minutes=lookback_min), shapes, now)
+        anomalies = detect_all(
+            live, now - pd.Timedelta(minutes=lookback_min), shapes, now, table=table, index=index
+        )
     except (KeyError, TypeError, ValueError) as e:
         st.warning(f"Could not analyze data: {e}")
         return
@@ -126,8 +155,8 @@ def render() -> None:
 
     if not anomalies:
         st.info(
-            "No late starts, long stops or buses off their route were found in this area "
-            f"in the last {lookback_min} minutes.",
+            "No late or early buses, long stops, bunched buses or buses off their route were "
+            f"found in this area in the last {lookback_min} minutes.",
             icon="✅",
         )
         return
@@ -163,11 +192,13 @@ def render() -> None:
     )
     _anomaly_map(anomalies, info, place_name, shapes)
 
-    delayed, offroute, waiting = st.tabs(
+    delayed, offroute, waiting, ahead, bunched = st.tabs(
         [
             f"⏱️ Late starts ({by_type.get('delayed', 0):,})",
             f"🛣️ Off route ({by_type.get('off_route', 0):,})",
             f"🛑 Long stops ({by_type.get('terminal_wait', 0):,})",
+            f"⏩ Ahead of schedule ({by_type.get('ahead', 0):,})",
+            f"🚌 Bunched ({by_type.get('bunched', 0):,})",
         ]
     )
 
@@ -201,6 +232,30 @@ def render() -> None:
             _show_anomalies_table("Long stops", waiting_anomalies, info)
         else:
             st.info("No long stops found.", icon="✅")
+
+    with ahead:
+        ahead_anomalies = [a for a in anomalies if a.type_name == "ahead"]
+        if table is None or index is None:
+            st.info("Today's timetable is still being prepared, so the ahead check is off.", icon="⏳")
+        elif ahead_anomalies:
+            st.caption(
+                "Buses about 5 minutes or more ahead of the timetable for the trip they are on "
+                "(more than 30 minutes early is ignored as a data mismatch)."
+            )
+            _show_anomalies_table("Ahead of schedule", ahead_anomalies, info)
+        else:
+            st.info("No buses found running ahead of schedule.", icon="✅")
+
+    with bunched:
+        bunched_anomalies = [a for a in anomalies if a.type_name == "bunched"]
+        if bunched_anomalies:
+            st.caption(
+                "Pairs of buses on the same line whose latest reports put them within 2 minutes "
+                "and 800 m of each other — the classic sign of a line bunching up."
+            )
+            _show_anomalies_table("Bunched buses", bunched_anomalies, info)
+        else:
+            st.info("No bunched buses found.", icon="✅")
 
 
 def _line_info() -> dict[int, dict]:

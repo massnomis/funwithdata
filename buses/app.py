@@ -21,6 +21,7 @@ import site_polish
 import streamlit as st
 from modes import (
     api_explorer,
+    busiest_stations,
     data_manager,
     live_traffic,
     network_graph,
@@ -92,6 +93,12 @@ pages = [
         url_path="corridors",
     ),
     st.Page(
+        busiest_stations.render,
+        title="Busiest stations",
+        icon=":material/directions_bus:",
+        url_path="stations",
+    ),
+    st.Page(
         suspicious_activity.render,
         title="Unusual delays",
         icon=":material/schedule:",
@@ -128,6 +135,6 @@ st.logo(
 
 nav = st.navigation(pages, position="top")
 brand_bar()
-mobile_menu(pages[:5], nav)
+mobile_menu(pages[:6], nav)
 nav.run()
 footer()
