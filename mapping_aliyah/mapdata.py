@@ -7,12 +7,14 @@ import json
 from pathlib import Path
 
 import pandas as pd
+from demographics import COMMUNITIES
 from eras import ERAS, UNDATED, rgb
 
 DATA = Path(__file__).resolve().parent / "data" / "localities.geojson.gz"
 
 # The slider's floor. Anything founded earlier counts as this year.
 FIRST_YEAR = 1800
+NO_COMMUNITY = "No open data"
 
 # Socioeconomic cluster 1 (lowest) .. 10 (highest), one blue ramp dim -> bright (brighter = better off, readable on a dark map).
 SOCIO_RAMP = (
@@ -27,6 +29,18 @@ SOCIO_RAMP = (
     "#cbe6ff",
     "#e6f3ff",
 )
+# Community colours (validated apart on the dark map); the fallback grey is "no open data".
+COMMUNITY_COLOURS = {
+    "Jewish": "#4a8ee0",
+    "Muslim Arab": "#2fa36b",
+    "Christian Arab": "#e0b341",
+    "Druze": "#d9573f",
+    "Bedouin": "#b07be0",
+    "Circassian": "#3cc4c4",
+    "Other or mixed": "#e58bb3",
+}
+# Arab share of residents, 0 to 100 per cent, one green ramp dim -> bright.
+ARAB_RAMP = ("#1c3b2e", "#1f5a41", "#238055", "#2fa36b", "#52c88a", "#8fe3b4")
 NO_DATA = UNDATED.hex
 # The built data bakes in colours from an older palette; the era label picks the current one.
 ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
@@ -37,12 +51,31 @@ def load(path: Path = DATA) -> dict:
         return json.load(f)
 
 
+NUMERIC_COLUMNS = (
+    "arab_pop",
+    "jewish_other_pop",
+    "foreign_pop",
+    "arab_share",
+    "median_age",
+    "age_under_20_pct",
+    "age_65_plus_pct",
+    "academic_degree_pct",
+    "worked_last_year_pct",
+    "household_size",
+)
+TEXT_COLUMNS = ("community", "community_basis", "community_url", "census_religion")
+
+
 def frame(collection: dict) -> pd.DataFrame:
     """One row per locality: the feature properties, in feature order."""
     df = pd.DataFrame([f["properties"] for f in collection["features"]])
     df["founded"] = df["founded"].astype("Int64")
     df["population"] = df["population"].astype("Int64")
     df["socio_cluster"] = df["socio_cluster"].astype("Int64")
+    for col in NUMERIC_COLUMNS:
+        df[col] = pd.to_numeric(df[col], errors="coerce") if col in df.columns else float("nan")
+    for col in TEXT_COLUMNS:
+        df[col] = df[col].fillna("") if col in df.columns else ""
     return df
 
 
@@ -68,8 +101,15 @@ def mask(
     include_undated: bool,
     families: list[str] | None = None,
     regions: list[str] | None = None,
+    communities: list[str] | None = None,
+    arab_share: tuple[float, float] | None = None,
 ) -> pd.Series:
-    """Which rows survive the filters. Years before FIRST_YEAR count as FIRST_YEAR."""
+    """Which rows survive the filters. Years before FIRST_YEAR count as FIRST_YEAR.
+
+    `communities` keeps places with one of those labels; "No open data" selects places with
+    none. `arab_share` is a (low, high) range in per cent and, unless it is the full 0 to 100,
+    drops places with no recorded share.
+    """
     year = df["founded"].clip(lower=FIRST_YEAR)
     dated = year.between(years[0], years[1]).fillna(False).astype(bool)
     keep = dated | (df["founded"].isna() & include_undated)
@@ -77,7 +117,22 @@ def mask(
         keep &= df["family"].isin(families)
     if regions is not None:
         keep &= df["region"].isin(regions)
+    if communities is not None and "community" in df.columns:
+        label = df["community"].replace("", NO_COMMUNITY)
+        keep &= label.isin(communities)
+    if arab_share is not None and (arab_share[0] > 0 or arab_share[1] < 100):
+        keep &= df["arab_share"].between(arab_share[0], arab_share[1]).fillna(False).astype(bool)
     return keep
+
+
+def arab_colour(share) -> list[int]:
+    if share is None or pd.isna(share):
+        return rgb(NO_DATA)
+    return rgb(ARAB_RAMP[min(int(float(share) / 100 * len(ARAB_RAMP)), len(ARAB_RAMP) - 1)])
+
+
+def community_colour(label) -> list[int]:
+    return rgb(COMMUNITY_COLOURS.get(label or "", NO_DATA))
 
 
 def socio_colour(cluster) -> list[int]:
@@ -99,6 +154,10 @@ TOOLTIP_ROWS = (
     "Socioeconomic cluster",
     "Movement",
     "Religion",
+    "Community",
+    "Arab residents",
+    "Median age",
+    "Academic degree",
     "Outline",
 )
 
@@ -126,6 +185,18 @@ def tooltip_lines(p: dict) -> dict[str, str]:
     kind = p.get("type") or ""
     if p.get("family") and p.get("family") not in kind:
         kind = f"{p['family']} ({kind})" if kind else p["family"]
+    community = p.get("community")
+    if not _blank(community) and p.get("community_basis"):
+        community = f"{community} ({p['community_basis']})"
+    arab_residents = ""
+    if not _blank(p.get("arab_share")):
+        arab_residents = f"{p['arab_share']:.0f}% of residents ({int(p.get('arab_pop') or 0):,} people)"
+    median_age = "" if _blank(p.get("median_age")) else f"{p['median_age']:.0f} (Census 2022)"
+    academic = (
+        ""
+        if _blank(p.get("academic_degree_pct"))
+        else f"{p['academic_degree_pct']:.0f}% of adults (Census 2022)"
+    )
     values = (
         kind,
         p.get("region"),
@@ -138,6 +209,10 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         socio,
         p.get("movement"),
         p.get("religion"),
+        community,
+        arab_residents,
+        median_age,
+        academic,
         p.get("outline"),
     )
     lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}
@@ -153,11 +228,14 @@ def subset(collection: dict, keep: pd.Series, colour_by: str = "era") -> dict:
         if not ok:
             continue
         props = dict(feature["properties"])
-        props["fill"] = (
-            socio_colour(props.get("socio_cluster"))
-            if colour_by == "socio"
-            else ERA_FILL.get(props.get("era"), props["colour"])
-        )
+        if colour_by == "socio":
+            props["fill"] = socio_colour(props.get("socio_cluster"))
+        elif colour_by == "community":
+            props["fill"] = community_colour(props.get("community"))
+        elif colour_by == "arab":
+            props["fill"] = arab_colour(props.get("arab_share"))
+        else:
+            props["fill"] = ERA_FILL.get(props.get("era"), props["colour"])
         features.append({**feature, "properties": props})
     return {"type": "FeatureCollection", "features": features}
 
@@ -194,3 +272,36 @@ def era_counts(df: pd.DataFrame) -> pd.DataFrame:
         for era in (*ERAS, UNDATED)
     ]
     return pd.DataFrame(rows)
+
+
+def community_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Places and people per community, in COMMUNITIES order, then places with no open data.
+
+    `population` is the headline population; `arab_pop` is CBS's count of Arab residents
+    (only where CBS gives one). Counts are of the rows passed in, so filters apply.
+    """
+    label = df["community"].replace("", NO_COMMUNITY) if "community" in df.columns else None
+    if label is None:
+        return pd.DataFrame(columns=["community", "places", "population", "arab_pop"])
+    pop = pd.to_numeric(df["population"], errors="coerce")
+    grouped = (
+        pd.DataFrame({"community": label, "population": pop, "arab_pop": df["arab_pop"]})
+        .groupby("community")
+        .agg(places=("community", "size"), population=("population", "sum"), arab_pop=("arab_pop", "sum"))
+    )
+    order = [*COMMUNITIES, NO_COMMUNITY]
+    out = grouped.reindex([c for c in order if c in grouped.index]).reset_index()
+    return out.astype({"places": int, "population": int, "arab_pop": int})
+
+
+def arab_stats(df: pd.DataFrame) -> dict:
+    """Headline numbers for the Arab localities among `df` (CBS localities file)."""
+    has = df["arab_share"].notna()
+    arab_pop = int(df.loc[has, "arab_pop"].sum())
+    residents = int(df.loc[has, "arab_pop"].sum() + df.loc[has, "jewish_other_pop"].sum())
+    return {
+        "with_share": int(has.sum()),
+        "arab_majority": int((df["arab_share"] >= 50).sum()),
+        "arab_pop": arab_pop,
+        "arab_share_of_residents": round(100 * arab_pop / residents, 1) if residents else None,
+    }

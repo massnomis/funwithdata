@@ -107,3 +107,8 @@ def test_app_renders():
     assert at.title[0].value == "Mapping Aliyah"
     at.segmented_control[0].set_value("socio").run()
     assert not at.exception
+    at.segmented_control[0].set_value("community").run()
+    assert not at.exception
+    at.segmented_control[0].set_value("arab").run()
+    assert not at.exception
+    assert any(s.value == "Communities" for s in at.subheader)

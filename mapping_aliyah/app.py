@@ -15,6 +15,7 @@ import pandas as pd
 import pydeck as pdk
 import site_polish
 import streamlit as st
+from demographics import COMMUNITIES
 from eras import ERAS, UNDATED, era_for
 
 st.set_page_config(
@@ -69,9 +70,13 @@ def load() -> tuple[dict, pd.DataFrame]:
 
 
 @st.cache_data(show_spinner=False)
-def map_features(years, colour_by, include_undated, families, regions, query: str) -> dict:
+def map_features(
+    years, colour_by, include_undated, families, regions, communities, arab_share, query: str
+) -> dict:
     """The filtered map layer with hover text, cached per filter combination."""
-    keep = mapdata.mask(df, years, include_undated, list(families), list(regions))
+    keep = mapdata.mask(
+        df, years, include_undated, list(families), list(regions), list(communities), arab_share
+    )
     if query:
         keep = keep & mapdata.matches_name(df, query)
     features = mapdata.subset(collection, keep, colour_by)
@@ -121,7 +126,7 @@ st.caption(
 )
 st.caption(
     f"Data as of {DATA_DATE} · Sources: Israel Central Bureau of Statistics (localities 2023, "
-    "socioeconomic clusters 2019), Wikidata, OpenStreetMap contributors. Details under the map."
+    "socioeconomic clusters 2019, Census 2022), Wikidata, Wikipedia, OpenStreetMap contributors. Details under the map."
 )
 if "place_q" not in st.session_state:
     st.session_state["place_q"] = st.query_params.get("q", "")
@@ -154,10 +159,15 @@ with st.sidebar:
     )
     colour_by = st.segmented_control(
         "Colour by",
-        ["era", "socio"],
+        ["era", "socio", "community", "arab"],
         default="era",
         required=True,
-        format_func={"era": "Founding era", "socio": "Socioeconomic cluster"}.get,
+        format_func={
+            "era": "Founding era",
+            "socio": "Socioeconomic cluster",
+            "community": "Community",
+            "arab": "Arab share",
+        }.get,
     )
     include_undated = st.toggle(
         "Show places with no recorded year",
@@ -170,14 +180,40 @@ regions_all = list(dict.fromkeys(df["region"]))
 with st.sidebar:
     families = st.multiselect("Kind of place", families_all, default=families_all)
     regions = st.multiselect("Area", regions_all, default=regions_all)
+    communities_all = [
+        c
+        for c in (*COMMUNITIES, mapdata.NO_COMMUNITY)
+        if c == mapdata.NO_COMMUNITY or (df["community"] == c).any()
+    ]
+    communities = st.multiselect(
+        "Community",
+        communities_all,
+        default=communities_all,
+        help=(
+            "From the CBS 2022 census religion group of each locality, CBS's Bedouin tribe code, "
+            "and Wikipedia for Bedouin and Circassian towns. Palestinian towns have no open "
+            "community data here. Hamula (clan) membership is not in any open per-town dataset."
+        ),
+    )
+    arab_share = st.slider(
+        "Arab share of residents (%)",
+        0,
+        100,
+        (0, 100),
+        help="CBS 2023 count of Arab residents among Arab and Jewish-and-other residents. "
+        "Narrowing it hides places with no CBS figure, including Palestinian towns.",
+    )
 
-keep = mapdata.mask(df, years, include_undated, families, regions)
+keep = mapdata.mask(df, years, include_undated, families, regions, communities, arab_share)
 if wanted:
     keep = keep & mapdata.matches_name(df, wanted)
 shown = df[keep]
 
 # ------------------------------------------------------------------ map
-features = map_features(years, colour_by, include_undated, tuple(families), tuple(regions), wanted)
+features = map_features(
+    years, colour_by, include_undated, tuple(families), tuple(regions), tuple(communities),
+    arab_share, wanted,
+)
 
 layer = pdk.Layer(
     "GeoJsonLayer",
@@ -234,6 +270,31 @@ else:
             "CBS socioeconomic cluster, 1 = least well off, 10 = most. Israeli localities only; "
             "towns and cities take their local authority's cluster."
         )
+    elif colour_by == "community":
+        by_community = mapdata.community_table(shown).set_index("community")["places"]
+        legend(
+            [
+                (c, mapdata.COMMUNITY_COLOURS[c], int(by_community.get(c, 0)))
+                for c in mapdata.COMMUNITY_COLOURS
+            ]
+            + [("No open data", mapdata.NO_DATA, int(by_community.get(mapdata.NO_COMMUNITY, 0)))]
+        )
+        st.caption(
+            "Community from CBS (census religion group, Bedouin tribe code) and Wikipedia. "
+            "A mixed city such as Haifa is coloured by its majority; its Arab share is in the hover card."
+        )
+    elif colour_by == "arab":
+        legend(
+            [
+                (f"{i * 100 // len(mapdata.ARAB_RAMP)}–{(i + 1) * 100 // len(mapdata.ARAB_RAMP)}%", hex_, None)
+                for i, hex_ in enumerate(mapdata.ARAB_RAMP)
+            ]
+            + [("No CBS figure", mapdata.NO_DATA, None)]
+        )
+        st.caption(
+            "Arab residents as a share of Arab and Jewish-and-other residents, CBS 2023 provisional. "
+            "Israeli localities only; Palestinian towns are grey."
+        )
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
@@ -265,6 +326,56 @@ with st.container(key="stats"):
         f"{stats['before_chart']:,}",
         help=f"Includes {stats['bce']:,} BCE years from Wikidata. They are off the chart.",
     )
+
+# ------------------------------------------------------------------ communities
+st.subheader("Communities")
+by_community = mapdata.community_table(shown)
+arab = mapdata.arab_stats(shown)
+a1, a2, a3 = st.columns(3)
+a1.metric("Places with a CBS Arab count", f"{arab['with_share']:,}")
+a2.metric(
+    "Arab-majority places",
+    f"{arab['arab_majority']:,}",
+    help="Places where CBS counts at least half the residents as Arab. Mixed cities are not counted.",
+)
+a3.metric(
+    "Arab residents in view",
+    f"{arab['arab_pop']:,}",
+    help="CBS 2023 provisional, summed over the places shown that have a figure. "
+    "Includes Arab residents of mixed cities.",
+)
+if len(by_community):
+    people = by_community.rename(
+        columns={
+            "community": "Community",
+            "places": "Places",
+            "population": "Population",
+            "arab_pop": "Arab residents (CBS)",
+        }
+    )
+    c1, c2 = st.columns([2, 3])
+    c1.dataframe(people, width="stretch", hide_index=True)
+    colours = mapdata.COMMUNITY_COLOURS | {mapdata.NO_COMMUNITY: mapdata.NO_DATA}
+    bars = (
+        alt.Chart(by_community)
+        .mark_bar(cornerRadiusTopRight=2, cornerRadiusBottomRight=2)
+        .encode(
+            y=alt.Y("community:N", sort=list(by_community["community"]), title=None),
+            x=alt.X("population:Q", title="Population"),
+            color=alt.Color(
+                "community:N",
+                scale=alt.Scale(domain=list(colours), range=list(colours.values())),
+                legend=None,
+            ),
+            tooltip=["community:N", "places:Q", alt.Tooltip("population:Q", format=",")],
+        )
+        .properties(height=240)
+    )
+    c2.altair_chart(bars, width="stretch")
+st.caption(
+    "Open data has no hamula (clan) or ethnic-share figures for individual places, so none are shown. "
+    "Population is each place's headline figure; Palestinian towns carry none and are not summed."
+)
 
 # ------------------------------------------------------------------ foundings per year
 st.subheader("Foundings per year")
@@ -320,6 +431,10 @@ table = shown.sort_values("founded", na_position="last")[
         "founded_by",
         "population",
         "socio_cluster",
+        "community",
+        "arab_share",
+        "median_age",
+        "academic_degree_pct",
         "region",
     ]
 ].rename(
@@ -334,6 +449,10 @@ table = shown.sort_values("founded", na_position="last")[
         "founded_by": "Founded by",
         "population": "Population",
         "socio_cluster": "Socioeconomic cluster",
+        "community": "Community",
+        "arab_share": "Arab share (%)",
+        "median_age": "Median age",
+        "academic_degree_pct": "Academic degree (%)",
         "region": "Area",
     }
 )
@@ -352,6 +471,16 @@ with st.expander("Sources and caveats"):
 - **Socioeconomic cluster** (the "wealth" measure): CBS clusters for 2019, 1 to 10.
   Places in regional councils have their own; towns and cities take their local authority's.
   There is no equivalent here for Palestinian localities.
+- **Community, Arab share, age and education:** the *Community* label comes from the CBS
+  Census 2022 religion group of each locality (Muslim, Christian, Druze, Jewish), CBS's
+  "Bedouin tribe" code, and Wikipedia (the Bedouin localities category and the two Circassian
+  towns, Kfar Kama and Rehaniya; CC BY-SA). *Arab residents* are CBS's 2023 provisional count of
+  Arabs against Jews and others, so a mixed city keeps its majority label and shows its Arab
+  share. Age, degree and work figures are Census 2022 locality figures. The hover card says
+  which source gave each label.
+- **Not in open data:** hamula (clan) membership and ethnic shares inside a town. Wikidata
+  records an ethnic group for only three places (all Jewish cities) and no hamulas. Palestinian
+  towns have no community, share or age figures here.
 - **Main industry** is not shown: no open dataset gives it per locality.
 - **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have no
   recorded founding year: many are centuries old.
