@@ -1,0 +1,11 @@
+{
+  "settlement_code": "133",
+  "top_blocks_by_reason": {
+    "parcel_not_in_layer": [
+      {
+        "gush": "17414",
+        "clean_sales": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "settlement_code": "309",
+  "archive_rows": 374,
+  "clean_sales": 185,
+  "clean_sales_placed_on_parcel": 149,
+  "clean_share_placed": 0.8054,
+  "parcels_in_archive": 221,
+  "parcels_with_polygon": 1949,
+  "parcels_with_polygon_from_layer": 430,
+  "parcels_with_polygon_from_nearby": 1519,
+  "clean_sales_placed_by_source": {
+    "ok_layer": 134,
+    "ok_layer_nearby": 15
+  },
+  "clean_sales_unplaced_by_reason": {
+    "parcel_not_in_layer": 36
+  },
+  "clean_sales_on_block_outline": 36,
+  "blocks_with_outline": 1,
+  "nearby_parcels_checked": true,
+  "parcels_with_polygon_and_clean_sales": 95,
+  "parcels_with_neighbourhood_name": 0,
+  "deal_rows_by_parcel_status": {
+    "ok_layer": 220,
+    "no_shape": 129,
+    "ok_layer_nearby": 25
+  },
+  "layer_crawl_complete": true,
+  "latest_full_year": 2025
+}
