@@ -19,6 +19,12 @@ import numpy as np
 import pandas as pd
 import present as pr
 
+import analytics
+import macro
+import portfolio
+import quality
+import workspace
+
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "history_data"
 HEDONIC_FILE = HERE / "sources" / "hedonic.json"
@@ -842,6 +848,44 @@ def _ui_deals() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
+def _cpi() -> pd.DataFrame:
+    return macro.load_cpi()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _trust_table(stamp: str) -> pd.DataFrame:
+    return quality.quality_table(_ui_deals())
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fair_value(stamp: str) -> pd.DataFrame:
+    return analytics.fair_value_table(_ui_deals())
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _backtest(town: str, stamp: str) -> dict:
+    return valuation_backtest(_ui_deals(), town, max_sample=40)
+
+
+def _trust_strip(deals: pd.DataFrame, town: str) -> None:
+    """Compact trust badges: sample, freshness, missingness, grade."""
+    t = quality.town_trust(deals, town)
+    if t.get("status") != "ok":
+        st.caption("No recent sales sample for this town.")
+        return
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Sales, 12m", f"{t['n_12m']:,}", t["grade"])
+    c2.metric("Last deal", t["latest_date"], f"{t['stale_days']}d old" if t["stale"] else "fresh")
+    c3.metric("Missing build year", pr.pct(t["missing_year_pct"], signed=False))
+    c4.metric("Missing rooms", pr.pct(t["missing_rooms_pct"], signed=False))
+    c5.metric("Outlier share", pr.pct(t["outlier_pct"], signed=False))
+    if t.get("partial_quarter"):
+        st.caption("⚠ The latest quarter is partial (the archive ends before quarter end) — treat its point as provisional.")
+    if t["outlier_pct"] > 5 or t["missing_year_pct"] > 25:
+        st.caption("Low-data warning: this sample has a high missing-year or outlier share; treat estimates as preliminary.")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
 def _history(name: str) -> pd.DataFrame:
     return pd.read_csv(DATA / name, encoding="utf-8")
 
@@ -920,6 +964,8 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     area = float(c3.number_input("Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, key="pro_val_area"))
     year_built = int(c4.number_input("Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year"))
 
+    _trust_strip(deals, town)
+
     res = valuation_comps(deals, town, rooms, area, year_built)
     if res.get("status") != "ok":
         st.warning(
@@ -950,6 +996,27 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             "Time factor": comps["time_factor"].round(2),
         }
     )
+    addr = st.text_input(
+        "Building / address history (optional)", key="pro_val_address",
+        placeholder="Type part of a street or address, e.g. Dizengoff",
+    )
+    if addr.strip():
+        hist = analytics.address_history(deals, town, addr)
+        if hist.empty:
+            st.info("No declared sales match that address text in this town in the last 10 years.")
+        else:
+            h_table = hist.copy()
+            h_table["date"] = pd.to_datetime(h_table["date"]).dt.date
+            h_table = h_table.rename(
+                columns={
+                    "date": "Date", "addresses": "Address", "area_sqm": "Area m²",
+                    "rooms": "Rooms", "year_built": "Built", "amount": "Sale ₪",
+                    "ppm": "₪/m²",
+                }
+            )
+            st.markdown(f"#### Address history · {len(h_table)} sales")
+            st.dataframe(h_table, hide_index=True, width="stretch", height=220)
+            st.caption("Substring match on the address field; dates show declared sale dates. Subject-property inputs can be saved in Portfolio & credit and Saved views.")
     st.markdown("#### Most comparable sales")
     st.dataframe(
         table,
@@ -991,6 +1058,38 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         else:
             st.info("Not enough recent sales to run an accuracy check for this town.")
 
+    deal_year = int(pd.Timestamp(deals["date"].max()).year)
+    prem = analytics.town_premium_from_hedonic(_hedonic(), town)
+    prem_label = "hedonic town premium"
+    if prem is None:
+        prem = analytics.raw_town_premium(deals, town) or 0.0
+        prem_label = "recent premium vs national median"
+    drv = analytics.driver_decomposition(
+        _hedonic(), area, rooms, year_built, deal_year=deal_year, town_premium_pct=prem
+    )
+    st.markdown("#### What drives the estimate")
+    ddf = pd.DataFrame(drv["factors"])
+    shown = pd.DataFrame({"Factor": ddf["factor"], "Effect": ddf["effect_pct"].map(lambda v: f"{v:+.1f}%")})
+    st.dataframe(shown, hide_index=True, width="stretch")
+    st.caption(
+        f"Reference flat: {drv['reference']['area']:.0f} m², {drv['reference']['rooms']:.0f} rooms, built {drv['reference']['year_built']}; "
+        f"town premium = {prem:+.1f}% ({prem_label}). Total vs reference: {drv['total_premium_pct']:+.1f}%. "
+        "Hedonic associations, not causes."
+    )
+    fv = _fair_value(sb._stamp())
+    if not fv.empty:
+        row_fv = fv[fv["town"].astype(str).eq(str(town))]
+        if not row_fv.empty:
+            r = row_fv.iloc[0]
+            f1, f2, f3 = st.columns(3)
+            f1.metric("Fair-value gap", pr.pct(r["gap_pct"]))
+            f2.metric("Town median ₪/m²", pr.full_money(r["median_ppm"]))
+            f3.metric("Comparable-town expected", pr.full_money(r["expected_ppm"]))
+            st.caption(
+                "Characteristics-adjusted cross-town comparison (area, rooms, age, new-build share). "
+                "Positive means expensive relative to towns with similar housing stock."
+            )
+
 
 def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
@@ -1002,6 +1101,7 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "Town", towns, key="pro_idx_town", format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
+    _trust_strip(deals, town)
     q = quarterly_stats(deals, town)
     mom = town_momentum(deals, town)
     if not mom or mom.get("median_ppm") is None:
@@ -1011,13 +1111,36 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         m1.metric("Median ₪/m², last 12m", pr.full_money(mom.get("median_ppm")))
         m2.metric("Change vs prior 12m", pr.pct(mom.get("change_pct")))
         m3.metric("Sales, last 12m", f"{mom.get('recent_n', 0):,}", pr.pct(mom.get("volume_change_pct")) + " vs prior")
+    cpi = _cpi()
+    c1, c2 = st.columns(2)
+    show_real = c1.checkbox(
+        "Real terms (CPI-adjusted ₪)", value=False, key="pro_idx_real", disabled=cpi.empty
+    )
+    seasonal_on = c2.checkbox(
+        "Seasonally adjust quarterly medians", value=False, key="pro_idx_seasonal"
+    )
     if not q.empty:
-        base = alt.Chart(q).encode(x=alt.X("quarter:T", title=None))
+        qp = q.copy()
+        if seasonal_on:
+            qp = analytics.seasonal_adjust(qp, date_col="quarter", value_col="median_ppm")
+            qp["median_ppm"] = qp["seasonal_value"]
+            qp["low"] = qp["low"] * qp["seasonal_factor"]
+            qp["high"] = qp["high"] * qp["seasonal_factor"]
+            qp["rolling_4q"] = qp["median_ppm"].rolling(4, min_periods=1).median()
+        base_cpi = None
+        if show_real and not cpi.empty:
+            qp = macro.attach_cpi(qp, cpi, date_col="quarter")
+            base_cpi = macro.cpi_at(cpi, cpi["date"].max())
+            fac = float(base_cpi) / pd.to_numeric(qp["cpi"], errors="coerce")
+            for col in ("median_ppm", "low", "high", "rolling_4q"):
+                qp[col] = qp[col] * fac
+        y_title = "Real ₪ per m²" if show_real else "₪ per m²"
+        base = alt.Chart(qp).encode(x=alt.X("quarter:T", title=None))
         band = base.mark_area(opacity=0.18, color="#4cc9b0").encode(
-            y=alt.Y("low:Q", title="₪ per m²"), y2="high:Q"
+            y=alt.Y("low:Q", title=y_title), y2="high:Q"
         )
         line = base.mark_line(point=True, color="#4cc9b0").encode(
-            y=alt.Y("median_ppm:Q", title="₪ per m²"),
+            y=alt.Y("median_ppm:Q", title=y_title),
             tooltip=[
                 alt.Tooltip("quarter:T"),
                 alt.Tooltip("median_ppm:Q", format=",.0f", title="Median ₪/m²"),
@@ -1028,7 +1151,14 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             y=alt.Y("rolling_4q:Q")
         )
         st.altair_chart(alt.layer(band, line, roll).properties(height=300), width="stretch")
-        st.caption("Area: approximate 95% band of the quarterly median. Dashed line: four-quarter median.")
+        extra = ""
+        if show_real and base_cpi is not None:
+            extra = f" Deflated to constant ₪ of {cpi['date'].max():%b %Y} using the CBS CPI."
+        if seasonal_on:
+            extra += " Seasonal factors remove the average calendar-quarter effect."
+        if quality.partial_quarter(deals):
+            extra += " The newest point is a partial quarter."
+        st.caption("Area: approximate 95% band of the quarterly median. Dashed line: four-quarter median." + extra)
     idx = repeat_sales_index(deals, town)
     if idx is None:
         st.info("Not enough same-address repeat sales in this town yet for a repeat-sales index.")
@@ -1052,6 +1182,68 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
         st.altair_chart(chart, width="stretch")
         st.caption("Same settlement, address, area, rooms and build year; pairs at least 60 days apart. Approximate 95% band.")
+
+    mix = analytics.mix_adjusted_index(deals, town)
+    if mix is None:
+        st.info("Not enough sales for a mix-adjusted index in this town yet.")
+    else:
+        st.markdown("#### Mix-adjusted index (hedonic quarter effects)")
+        mix_chart = (
+            alt.Chart(mix["index"])
+            .mark_line(point=True, color="#e0a84f")
+            .encode(
+                x=alt.X("quarter:T", title=None),
+                y=alt.Y("index:Q", title=f"Index, {mix['base']:%Y} Q{(mix['base'].month - 1) // 3 + 1} = 1"),
+                tooltip=[
+                    alt.Tooltip("quarter:T"),
+                    alt.Tooltip("index:Q", format=".3f"),
+                    alt.Tooltip("low:Q", format=".3f"),
+                    alt.Tooltip("high:Q", format=".3f"),
+                    alt.Tooltip("deals:Q"),
+                ],
+            )
+            .properties(height=240)
+        )
+        st.altair_chart(mix_chart, width="stretch")
+        st.caption(
+            f"Controls for log area, rooms, building age and new/planned status; {mix['n']:,} sales, R² {mix['r2']:.2f}. "
+            "The quarter coefficients isolate price movement from a changing mix of flats; approximate 95% band."
+        )
+
+    st.markdown("#### Transaction activity (supply-side proxy)")
+    ast = quality.activity_stats(deals, town)
+    if ast:
+        a1, a2, a3, a4 = st.columns(4)
+        a1.metric("Sales, 12m", f"{ast['deals_12m']:,}", pr.pct(ast["volume_change_pct"]) + " vs prior")
+        a2.metric("Avg sales / quarter", f"{ast['avg_deals_per_quarter']:.1f}")
+        a3.metric("New-build share", pr.pct(ast["new_share_pct"], signed=False))
+        a4.metric("Prior 12m sales", f"{ast['deals_prior_12m']:,}")
+        act = quality.activity_summary(deals, town)
+        if not act.empty:
+            st.altair_chart(
+                alt.Chart(act).mark_bar(color="#4cc9b0").encode(
+                    x=alt.X("quarter:T", title=None),
+                    y=alt.Y("deals:Q", title="Deals"),
+                    tooltip=[alt.Tooltip("quarter:T"), alt.Tooltip("deals:Q"), alt.Tooltip("new_share_pct:Q", format=".1f")],
+                ).properties(height=180),
+                width="stretch",
+            )
+        st.caption(ast["proxy_note"] + " New vs resale is inferred from build year, not an explicit flag.")
+
+    st.markdown("#### Normalized comparison basket")
+    pick = st.multiselect(
+        "Towns (rebased to 100 at each town's first usable quarter)",
+        towns, default=[town], key="pro_basket_towns", format_func=pr.town,
+    )[:6]
+    if len(pick) >= 2:
+        basket = analytics.comparison_basket(deals, pick)
+        if basket.empty:
+            st.info("Not enough quarterly sales for these towns yet.")
+        else:
+            st.line_chart(basket, height=260)
+            st.caption("Median ₪/m² per quarter, each town rebased to 100 at its first quarter with at least 5 sales.")
+    else:
+        st.caption("Pick two or more towns to compare their rebased price paths.")
 
     st.markdown("#### Town momentum table")
     ly = _history("locality_year.csv")
@@ -1350,8 +1542,162 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
 
 
+def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
+    st.markdown(
+        "**Portfolio & credit.** Add properties to see value, leverage, yield, DSCR, concentration "
+        "and a price/rate stress grid. Values are entered by you unless you copy an estimate from "
+        "Valuation & comps. This is a screening tool, not a lending decision."
+    )
+    props = list(st.session_state.get("pro_portfolio", []))
+    c1, c2, c3 = st.columns(3)
+    town = c1.selectbox("Town", towns, key="pro_pf_town", format_func=pr.town)
+    value = float(c2.number_input("Current value (₪)", min_value=100_000.0, max_value=100_000_000.0, value=2_500_000.0, step=50_000.0, key="pro_pf_value"))
+    loan = float(c3.number_input("Loan balance (₪)", min_value=0.0, max_value=100_000_000.0, value=1_500_000.0, step=50_000.0, key="pro_pf_loan"))
+    c4, c5, c6, c7 = st.columns(4)
+    rent = float(c4.number_input("Monthly rent (₪)", min_value=0.0, max_value=1_000_000.0, value=7_000.0, step=250.0, key="pro_pf_rent"))
+    opex = float(c5.number_input("Annual opex (₪)", min_value=0.0, max_value=10_000_000.0, value=12_000.0, step=1_000.0, key="pro_pf_opex"))
+    rate = float(c6.number_input("Mortgage rate %", min_value=0.0, max_value=20.0, value=4.5, step=0.1, key="pro_pf_rate"))
+    term = int(c7.number_input("Term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_pf_term"))
+    if st.button("Add property to portfolio", key="pro_pf_add"):
+        props.append({
+            "town": town, "value": value, "loan": loan, "monthly_rent": rent,
+            "annual_opex": opex, "rate_pct": rate, "term_years": term,
+        })
+        st.session_state["pro_portfolio"] = props
+        st.rerun()
+    if not props:
+        st.info("No properties in the portfolio yet.")
+        return
+    m = portfolio.portfolio_metrics(props)
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1.metric("Portfolio value", pr.full_money(m["total_value"]))
+    k2.metric("Equity", pr.full_money(m["total_equity"]))
+    k3.metric("LTV", pr.pct(m["ltv_pct"], signed=False))
+    k4.metric("Cap rate", pr.pct(m["cap_rate_pct"], signed=False))
+    k5.metric("DSCR", f"{m['dscr']:.2f}" if pd.notna(m["dscr"]) else "–")
+    k6.metric("Cash flow / yr", pr.money(m["cash_flow"]))
+    rows = m["rows"].copy()
+    rows["Town"] = rows["town"].map(pr.town)
+    shown = rows[["Town", "value", "loan", "equity", "ltv_pct", "gross_yield_pct", "cap_rate_pct", "dscr", "cash_flow"]].rename(
+        columns={
+            "value": "Value", "loan": "Loan", "equity": "Equity", "ltv_pct": "LTV %",
+            "gross_yield_pct": "Gross yield %", "cap_rate_pct": "Cap rate %",
+            "dscr": "DSCR", "cash_flow": "Cash flow / yr",
+        }
+    )
+    st.dataframe(shown, hide_index=True, width="stretch")
+    rm = st.selectbox("Remove a property", list(range(len(props))), format_func=lambda i: f"{pr.town(props[i]['town'])} — {pr.full_money(props[i]['value'])}", key="pro_pf_remove")
+    if st.button("Remove selected property", key="pro_pf_remove_btn"):
+        props.pop(int(rm))
+        st.session_state["pro_portfolio"] = props
+        st.rerun()
+    st.markdown("#### Concentration by town")
+    bt = m["by_town"].copy()
+    if not bt.empty:
+        bt["Town"] = bt["town"].map(pr.town)
+        bt = bt[["Town", "properties", "value", "loan", "value_share_pct"]].rename(
+            columns={"properties": "Properties", "value": "Value", "loan": "Loan", "value_share_pct": "Value share %"}
+        )
+        st.dataframe(bt, hide_index=True, width="stretch")
+        st.caption(f"Top-town share {m['top_town_share_pct']:.1f}%; HHI {m['hhi_town']:.2f} (1.0 = one town).")
+    st.markdown("#### Stress grid")
+    stress = portfolio.portfolio_stress(props)
+    st.dataframe(
+        stress.rename(
+            columns={
+                "price_shock_pct": "Price shock %", "rate_shock_pct": "Rate shock pp",
+                "total_value": "Value", "total_equity": "Equity", "ltv_pct": "LTV %",
+                "dscr": "DSCR", "cash_flow": "Cash flow / yr",
+            }
+        ),
+        hide_index=True, width="stretch",
+    )
+    st.caption("Rate shocks reprice the loan payment at the new rate on the same balance and term. No defaults, refinancing or tax effects.")
+    st.download_button(
+        "Download portfolio (CSV)",
+        shown.to_csv(index=False).encode("utf-8-sig"),
+        file_name="portfolio.csv", mime="text/csv", key="pro_pf_csv",
+    )
+
+
+def _workspace_tab(deals: pd.DataFrame, towns: list[str]) -> None:
+    ws = workspace.load_workspace()
+    st.markdown(
+        "**Saved views and notes.** Keep named town/threshold views and notes beside the analysis. "
+        "This is a single shared local workspace file — not a multi-user account system, so there "
+        "is no login, role-based access or per-user isolation."
+    )
+    st.markdown("#### Save a view")
+    c1, c2, c3 = st.columns([2, 2, 1])
+    name = c1.text_input("View name", key="pro_ws_name", placeholder="e.g. TA 5% watch")
+    town = c2.selectbox("Town", towns, key="pro_ws_town", format_func=pr.town)
+    threshold = float(c3.number_input("Threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_ws_thr"))
+    if st.button("Save view", key="pro_ws_save"):
+        try:
+            ws = workspace.add_view(ws, name, {"town": town, "threshold": threshold})
+            workspace.save_workspace(ws)
+            st.rerun()
+        except ValueError as exc:
+            st.warning(str(exc))
+    if ws["views"]:
+        vdf = pd.DataFrame(
+            [
+                {"Name": v["name"], "Town": pr.town((v.get("payload") or {}).get("town", "")),
+                 "Threshold %": (v.get("payload") or {}).get("threshold"), "Created": v.get("created_at", "")}
+                for v in ws["views"]
+            ]
+        )
+        st.dataframe(vdf, hide_index=True, width="stretch")
+        vpick = st.selectbox("Remove a saved view", [v["name"] for v in ws["views"]], key="pro_ws_vremove")
+        if st.button("Remove saved view", key="pro_ws_vremove_btn"):
+            workspace.save_workspace(workspace.remove_view(ws, vpick))
+            st.rerun()
+    else:
+        st.info("No saved views yet.")
+
+    st.markdown("#### Notes")
+    n1, n2 = st.columns([1, 3])
+    note_town = n1.selectbox("Town for note", towns, key="pro_ws_ntown", format_func=pr.town)
+    note_author = n2.text_input("Author (optional)", key="pro_ws_author")
+    text = st.text_area("Note", key="pro_ws_text", placeholder="e.g. Street premiums look thin; recheck after next refresh")
+    if st.button("Add note", key="pro_ws_note_btn"):
+        try:
+            ws = workspace.add_note(ws, note_town, text, note_author)
+            workspace.save_workspace(ws)
+            st.rerun()
+        except ValueError as exc:
+            st.warning(str(exc))
+    if ws["notes"]:
+        ndf = pd.DataFrame(ws["notes"])
+        ndf["Town"] = ndf["town"].map(lambda v: pr.town(v) if v else "")
+        ndf = ndf[["created_at", "Town", "author", "text"]].rename(
+            columns={"created_at": "Created", "author": "Author", "text": "Note"}
+        )
+        st.dataframe(ndf, hide_index=True, width="stretch")
+        idx = st.selectbox("Remove note #", list(range(len(ws["notes"]))), key="pro_ws_nremove")
+        if st.button("Remove note", key="pro_ws_nremove_btn"):
+            workspace.save_workspace(workspace.remove_note(ws, int(idx)))
+            st.rerun()
+    else:
+        st.info("No notes yet.")
+
+    st.markdown("#### Export / import")
+    st.download_button(
+        "Download workspace (JSON)", workspace.export_bytes(ws),
+        file_name="nadlan_workspace.json", mime="application/json", key="pro_ws_export",
+    )
+    up = st.file_uploader("Import workspace JSON", type=["json"], key="pro_ws_upload")
+    if up is not None and st.button("Import uploaded workspace", key="pro_ws_import"):
+        try:
+            imported = workspace.import_bytes(up.getvalue())
+            workspace.save_workspace(imported)
+            st.rerun()
+        except ValueError as exc:
+            st.warning(str(exc))
+
+
 def _data_tab(deals: pd.DataFrame) -> None:
-    dq = {**_dq(), **_clean_quality(deals)}
+    dq = _dq()
     hed = _hedonic()
     st.markdown(
         "**Data quality, methodology and exports.** These are the checks behind the Pro tools; "
@@ -1375,6 +1721,71 @@ def _data_tab(deals: pd.DataFrame) -> None:
         f"{hed.get('n_deals', 0):,} deals, generated {hed.get('generated_at', pr.MISSING)}. "
         f"Generated files: audit {datetime.fromtimestamp((DATA / 'audit.md').stat().st_mtime).date() if (DATA / 'audit.md').exists() else pr.MISSING}; "
         f"hedonic {hed.get('generated_at', pr.MISSING)}."
+    )
+    st.markdown("#### Town trust table")
+    qt = _trust_table(sb._stamp())
+    if qt.empty:
+        st.info("No trust table available yet.")
+    else:
+        gpick = st.multiselect("Filter by trust grade", list(quality.DEAL_GRADES), default=list(quality.DEAL_GRADES), key="pro_dq_grade")
+        qshow = qt[qt["grade"].isin(gpick)].copy()
+        qshow["Town"] = qshow["settlement"].map(pr.town)
+        qshow["Median ₪/m²"] = qshow["median_ppm"].map(lambda v: pr.full_money(v))
+        qshow = qshow[
+            ["Town", "grade", "n_12m", "n_total", "latest_date", "stale", "missing_rooms_pct", "missing_year_pct", "outlier_pct", "partial_quarter"]
+        ].rename(
+            columns={
+                "grade": "Trust", "n_12m": "Sales 12m", "n_total": "Sales total",
+                "latest_date": "Last deal", "stale": "Stale",
+                "missing_rooms_pct": "Missing rooms %", "missing_year_pct": "Missing year %",
+                "outlier_pct": "Outlier %", "partial_quarter": "Partial Q",
+            }
+        )
+        st.dataframe(qshow, hide_index=True, width="stretch", height=300)
+        st.download_button(
+            "Download town trust table (CSV)", qshow.to_csv(index=False).encode("utf-8-sig"),
+            file_name="town_trust.csv", mime="text/csv", key="pro_dq_trust_csv",
+        )
+        st.caption("Grades: High = ≥100 sales in 12m with low missingness/outliers; Medium ≥30; Low ≥10; Insufficient <10. Stale = newest deal older than 90 days. Partial Q = newest quarter is incomplete.")
+
+    st.markdown("#### Per-town audit")
+    all_towns = sorted(deals["settlement"].dropna().astype(str).unique())
+    if all_towns:
+        audit_town = st.selectbox("Town for audit", all_towns, key="pro_dq_audit", format_func=pr.town)
+        at = quality.town_trust(deals, audit_town)
+        an_t = quality.town_anomalies(deals, audit_town)
+        if at.get("status") == "ok":
+            z1, z2, z3, z4 = st.columns(4)
+            z1.metric("Trust grade", at["grade"])
+            z2.metric("Sales 12m / total", f"{at['n_12m']:,} / {at['n_total']:,}")
+            z3.metric("Last deal", at["latest_date"], f"{at['stale_days']}d old")
+            z4.metric("Suspect duplicates", f"{an_t.get('suspect_duplicates', 0):,}")
+            st.caption(
+                f"Missing rooms {at['missing_rooms_pct']:.1f}%, build year {at['missing_year_pct']:.1f}%, "
+                f"address {at['missing_address_pct']:.1f}%; outlier share {at['outlier_pct']:.1f}%. "
+                + ("Latest quarter is partial." if at.get("partial_quarter") else "")
+            )
+    st.markdown("#### Anomalies and source lineage")
+    an = quality.anomaly_summary(deals)
+    w1, w2, w3, w4 = st.columns(4)
+    w1.metric("Rows flagged: ₪/m² bounds", f"{an.get('ppm_out_of_bounds', 0):,}")
+    w2.metric("Non-positive amount/area", f"{(an.get('nonpositive_amount', 0) + an.get('nonpositive_area', 0)):,}")
+    w3.metric("Suspect duplicates", f"{an.get('suspect_duplicates', 0):,}")
+    w4.metric("Partial latest quarter", "Yes" if an.get("partial_quarter") else "No")
+    manifest = quality.manifest(deals, hed, cpi_rows=macro.cpi_rows())
+    st.download_button(
+        "Download dataset manifest (JSON)",
+        json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
+        file_name="nadlan_manifest.json", mime="application/json", key="pro_dq_manifest",
+    )
+    st.markdown(
+        """
+- **Deals:** Israel Tax Authority transaction archive (data.nadlan.gov.il and over.org.il yearly exports); declared prices, cleaned to dwellings/full ownership, 15–500 m², ≥₪100k, ₪1k–₪250k/m².
+- **CPI:** Central Bureau of Statistics consumer price index (series 120010), snapshot in `sources/cpi.json`, chained across base-year changes.
+- **Hedonic model:** `build_hedonic.py` on the deals table; model card in `sources/hedonic.json`.
+- **Boundaries/neighbourhoods:** OpenStreetMap and over.org.il, refreshed by the build scripts; see README.
+- **Limitations:** no listings/DOM/asking prices/inventory/permits; no floor, condition or view; local deployment has no authentication.
+        """
     )
     st.markdown("#### Downloads and API-ready exports")
     loc = DATA / "localities.csv"
@@ -1436,14 +1847,16 @@ def render() -> None:
         "Decision tools built on the same declared-sale data as the rest of the site. "
         "Estimates are statistical screening aids, not appraisals."
     )
-    t_val, t_idx, t_inv, t_risk, t_watch, t_data = st.tabs(
+    t_val, t_idx, t_inv, t_port, t_risk, t_watch, t_ws, t_data = st.tabs(
         [
             "Valuation & comps",
             "Indices & momentum",
             "Investment",
+            "Portfolio & credit",
             "Risk & micro-location",
             "Watchlist",
-            "Data & method",
+            "Saved views & notes",
+            "Trust & data",
         ]
     )
     with t_val:
@@ -1452,10 +1865,14 @@ def render() -> None:
         _indices_tab(deals, towns)
     with t_inv:
         _investment_tab()
+    with t_port:
+        _portfolio_tab(deals, towns)
     with t_risk:
         _risk_tab(deals, towns)
     with t_watch:
         _watchlist_tab(deals, towns)
+    with t_ws:
+        _workspace_tab(deals, towns)
     with t_data:
         _data_tab(deals)
 
