@@ -144,7 +144,7 @@ def render() -> None:
     with left:
         tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")
         ui.map_deck(
-            ui.choropleth(towns, tooltip=tip) + ui.store_dots(bstores),
+            ui.choropleth(towns, tooltip=tip),
             height=520,
             key=f"ch_map_{brand}",
             **ui.fit_view(towns),

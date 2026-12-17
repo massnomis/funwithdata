@@ -499,7 +499,7 @@ def _season_tab(key: str, basis: str, unit: str) -> None:
 
 
 def _store_map(std: pd.DataFrame, key: str, typical: float, unit: str) -> None:
-    """Which stores stock the fruit, and at what price (towns shaded, a dot per store)."""
+    """Which towns stock the fruit, and at what typical price."""
     g = std[std["key"] == key]
     if g.empty or not np.isfinite(typical) or typical <= 0:
         st.caption("No store prices to map yet.")
@@ -512,11 +512,11 @@ def _store_map(std: pd.DataFrame, key: str, typical: float, unit: str) -> None:
         typical=typical,
         unit=f"/{unit}",
     ):
-        st.caption("None of these stores has a known location.")
+        st.caption("None of these stores is in a mapped town.")
         return
     st.caption(
         f"{g['store_id'].nunique():,} stores sell it. Hover an area for its typical and cheapest "
-        "price, or a dot for one store's price and when it was set."
+        "price and how many stores it covers."
     )
 
 

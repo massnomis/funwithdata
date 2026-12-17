@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import altair as alt
 import catalog as C
+import data as D
 import nav
 import numpy as np
 import pandas as pd
@@ -136,45 +137,69 @@ def _bargains(min_off: float) -> pd.DataFrame:
 
 
 def _bargain_map(store: pd.DataFrame) -> None:
-    """A dot per store with a confirmed bargain, coloured by its deepest discount."""
+    """Towns shaded by their deepest confirmed bargain."""
     if store.empty or "store_id" not in store.columns:
         st.caption("No store bargains to map for these filters.")
         return
     ui.section(
         "Where the bargains are",
-        "One dot per store, coloured by the deepest confirmed discount it has. Hover a dot for "
-        "that store's best deal. Stores without a known location are left off.",
+        "Each town or council shaded by its deepest confirmed discount. Hover an area for the "
+        "best deal, its store, and how many bargains are there. Stores that can't be placed in "
+        "a town are left off.",
     )
     best = store.dropna(subset=["store_id"]).sort_values("off", ascending=False)
-    n_deals = best.groupby("store_id")["off"].size().rename("deals")
-    best = ui.with_coords(best.drop_duplicates("store_id").join(n_deals, on="store_id"))
-    lo, top = float(best["off"].min()), float(best["off"].max())
-    ui.ramp_legend(
-        "Deepest discount at the store",
-        f"{lo:.0f}% off",
-        f"{top:.0f}% off",
-        ui.SEQ_GREEN_RED,
-        mid="no dot = store location unknown",
+    best = ui.with_coords(best).dropna(subset=["area_id"])
+    if best.empty:
+        st.caption("None of these bargains is in a mapped town.")
+        return
+    areas = (
+        best.drop_duplicates("area_id")
+        .merge(
+            best.groupby("area_id").agg(
+                deals=("store_id", "size"), stores=("store_id", "nunique")
+            ),
+            on="area_id",
+        )
+        .merge(D.area_meta(), on="area_id", how="left")
     )
-    recs = best.to_dict("records")
-    tips = [
-        ui.store_tip(
-            r,
-            extra=[
-                ("Best deal", ui.plain_bilingual(r.get("name_en"), r.get("name"))),
-                ("Discount", f"{r['off']:.0f}% under typical"),
-                (
-                    "Price",
-                    f"{ui.ils(r['price'])}{r.get('unit') or ''} (typical {ui.ils(r['typical'])})",
-                ),
-                ("Bargains here", f"{int(r['deals']):,}"),
-            ],
+    lo, top = float(areas["off"].min()), float(areas["off"].max())
+    # Green is the deepest discount (best deal); red is the shallowest one on the map.
+    areas["_fill"] = (top - areas["off"]).map(
+        lambda v: ui.seq_rgb(v, max(top - lo, 1.0), log=False)
+    )
+    recs = areas.to_dict("records")
+    areas["_deal"] = [
+        f"−{r['off']:.0f}% · {ui.plain_bilingual(r.get('name_en'), r.get('name'))}" for r in recs
+    ]
+    areas["_store"] = [
+        ui.plain_place(
+            r.get("banner"), r.get("store_name"), r.get("city"), r.get("city_en", "")
         )
         for r in recs
     ]
-    fill = [ui.seq_rgb(v - lo, max(top - lo, 1.0), log=False) for v in best["off"]]
-    if not ui.dots_map(best, fill=fill, tips=tips, key="dl_map"):
-        st.caption("None of these stores has a known location.")
+    areas["_price"] = [
+        f"{ui.ils(r['price'])}{'' if pd.isna(r.get('unit')) else (r.get('unit') or '')} "
+        f"(typical {ui.ils(r['typical'])})"
+        for r in recs
+    ]
+    tip = ui.tooltip_html(
+        [
+            ("Best deal", "{_deal}"),
+            ("Store", "{_store}"),
+            ("Price", "{_price}"),
+            ("Bargains here", "{deals}"),
+            ("Stores", "{stores}"),
+        ],
+        title="{area}",
+    )
+    ui.ramp_legend(
+        "Deepest confirmed discount in the area",
+        f"{top:.0f}% off",
+        f"{lo:.0f}% off",
+        ui.SEQ_GREEN_RED,
+        mid="unshaded = no confirmed bargain in a mapped town",
+    )
+    ui.map_deck(ui.choropleth(areas, tooltip=tip), height=520, key="dl_map", **ui.fit_view(areas))
 
 
 def _name_html(r) -> ui.Markup:

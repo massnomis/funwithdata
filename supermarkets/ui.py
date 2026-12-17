@@ -795,7 +795,7 @@ def gap_map(
     unit: str = "",
     height: int = 560,
 ) -> bool:
-    """Towns shaded by the typical gap to the national typical price, plus a dot per store.
+    """Towns shaded by the typical gap to the national typical price.
     `stores`: one row per store with store_id, vs (percent against the national typical;
     negative is cheaper), the store directory's columns, and optionally price/updated
     (with `typical` and `unit`) for a per-store price. Returns False when there is nothing
@@ -832,40 +832,16 @@ def gap_map(
             rows = [("Typical store", "{_vs}"), ("Cheapest store", "{_best}")]
         tip = tooltip_html(rows + [("Stores", "{stores}")], title="{area}")
         layers += choropleth(areas, tooltip=tip)
+    else:
+        return False
     ramp_legend(
         title,
         f"cheaper ({pct(-limit)})",
         f"pricier ({pct(limit)})",
         (DIV_LOW, DIV_MID, DIV_HIGH),
-        mid="unshaded = no store with coordinates or a town",
+        mid="unshaded = no store in a mapped town",
     )
-    recs = s.to_dict("records")
-    if priced:
-        tips = [
-            store_tip(
-                r,
-                price=r["price"],
-                unit=unit,
-                median=typical,
-                date=r.get("updated"),
-            )
-            for r in recs
-        ]
-    else:
-        tips = [store_tip(r, extra=[("vs. national", pct(r["vs"], 1))]) for r in recs]
-    layers += store_dots(
-        s,
-        fill=[diverging_rgb(v, limit) for v in s["vs"]],
-        tips=tips,
-        outline=(235, 235, 235, 170),
-    )
-    if not layers:
-        return False
-    pts = s.dropna(subset=["dot_lat", "dot_lon"]).rename(
-        columns={"dot_lat": "lat", "dot_lon": "lon"}
-    )
-    view = fit_view(areas) if not areas.empty else fit_view(pts, height=height)
-    map_deck(layers, height=height, key=key, **view)
+    map_deck(layers, height=height, key=key, **fit_view(areas))
     return True
 
 

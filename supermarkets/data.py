@@ -273,6 +273,8 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
     for feat in gj.get("features", []):
         p, g = feat["properties"], feat["geometry"]
         polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+        # A city or local council is drawn as its Mapping Aliyah outline when it has one.
+        polys = shapes.get(p["area_id"], {}).get("polygons") or polys
         xs = [pt[0] for poly in polys for pt in poly[0]]
         ys = [pt[1] for poly in polys for pt in poly[0]]
         meta.append(
@@ -290,8 +292,6 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
                 "lat1": max(ys),
             }
         )
-        # A city or local council is drawn as its Mapping Aliyah outline when it has one.
-        polys = shapes.get(p["area_id"], {}).get("polygons") or polys
         parts += [{"area_id": p["area_id"], "polygon": poly} for poly in polys]
     return pd.DataFrame(meta), pd.DataFrame(parts), town_area
 

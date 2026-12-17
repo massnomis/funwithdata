@@ -101,10 +101,10 @@ def render() -> None:
     )
 
     ui.section(
-        "Price by store",
-        f"Each store's average gap to the national typical price per kilo for {name}, over the "
-        f"products it lists (at least {MC.MIN_STORE_PRODUCTS}). Towns are shaded by their typical "
-        "store; hover a dot for one store.",
+        "Price by town",
+        f"Each town's average gap to the national typical price per kilo for {name}, over the "
+        f"products its stores list (at least {MC.MIN_STORE_PRODUCTS}). Hover an area for its "
+        "typical and cheapest store.",
     )
     stores = MC.store_index(rows).drop(columns="products").rename(columns={"vs_typical": "vs"})
     meta = D.stores_df().drop_duplicates("store_id")
@@ -114,7 +114,7 @@ def render() -> None:
         key=f"mc_map_{aisle}",
         title=f"Typical {name} price per kilo in the area",
     ):
-        st.caption("No stores with a known location list enough of these products.")
+        st.caption("No stores in a mapped town list enough of these products.")
 
     ui.section(
         "Products",

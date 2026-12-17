@@ -72,13 +72,14 @@ def test_dots_map_with_no_coordinates_draws_nothing(directory, drawn):
     assert drawn == []
 
 
-def test_gap_map_draws_towns_and_dots(directory, drawn):
+def test_gap_map_draws_towns_without_dots(directory, drawn):
     stores = pd.DataFrame(
         {"store_id": ["a", "b", "c"], "vs": [-10.0, 15.0, 3.0], "price": [9.0, 11.5, 10.3]}
     )
     stores = stores.merge(directory, on="store_id")
     assert ui.gap_map(stores, key="t", title="x", typical=10.0, unit="/kg")
     assert len(drawn) == 1
+    assert all(layer.type != "ScatterplotLayer" for layer in drawn[0][0].layers)
 
 
 def test_gap_map_without_prices_and_with_nothing_to_draw(directory, drawn):
@@ -178,7 +179,7 @@ def test_exotic_map_renders():
 from views import exotic
 g = pd.DataFrame({"key": ["mango"] * 3, "store_id": ["a", "b", "c"], "price": [9.0, 11.0, 10.0],
     "updated": pd.Timestamp("2026-01-01", tz="UTC"), "banner": "Ban", "brand": "Br",
-    "store_name": ["A", "B", "C"], "city": "", "area_id": None})
+    "store_name": ["A", "B", "C"], "city": "", "area_id": [a["area_id"], a["area_id"], None]})
 exotic._store_map(g, "mango", 10.0, "kg")
 exotic._store_map(g, "mango", float("nan"), "kg")
 """
