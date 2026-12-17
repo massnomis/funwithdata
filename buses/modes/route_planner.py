@@ -20,7 +20,11 @@ the README, "Route planner (prototype)".
 
 from __future__ import annotations
 
+import base64
 import dataclasses
+import datetime as dt
+import json
+import os
 from functools import partial
 
 import pandas as pd
@@ -29,7 +33,7 @@ import streamlit as st
 import trip_planner as tp
 import traffic_speed
 from api_client import StrideAPIError
-from config import INK, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
+from config import DISK_CACHE_DIR, INK, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
 from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
 from modes.route_explorer import _fit_view
 from ui_components import (
@@ -59,8 +63,114 @@ PROTOTYPE_NOTE = (
     "congestion adjustment from their observed speeds is added as well."
 )
 
+SAVED_TRIPS_FILE = os.path.join(DISK_CACHE_DIR, "saved_trips.json")
+MAX_SAVED_TRIPS = 30
+
+
+def _read_saved() -> list[dict]:
+    try:
+        with open(SAVED_TRIPS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _write_saved(trips: list[dict]) -> None:
+    os.makedirs(os.path.dirname(SAVED_TRIPS_FILE), exist_ok=True)
+    tmp = SAVED_TRIPS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(trips[:MAX_SAVED_TRIPS], f, ensure_ascii=False, indent=1)
+    os.replace(tmp, SAVED_TRIPS_FILE)
+
+
+def _payload(
+    origin: tp.Place | None,
+    destination: tp.Place | None,
+    day: str,
+    when: str,
+    minute: int,
+    arrive_by: int | None,
+    streets: bool,
+    multi: bool,
+    name: str = "",
+) -> dict | None:
+    if origin is None or destination is None:
+        return None
+    return {
+        "name": name or f"{origin.label} → {destination.label}",
+        "a": {"label": origin.label, "lat": origin.lat, "lon": origin.lon},
+        "b": {"label": destination.label, "lat": destination.lat, "lon": destination.lon},
+        "day": day,
+        "when": when,
+        "time": f"{minute // 60:02d}:{minute % 60:02d}",
+        "arrive_by": None if arrive_by is None else f"{arrive_by // 60:02d}:{arrive_by % 60:02d}",
+        "streets": bool(streets),
+        "multi": bool(multi),
+    }
+
+
+def _encode_trip(trip: dict) -> str:
+    raw = json.dumps(trip, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _decode_trip(text: str) -> dict | None:
+    try:
+        raw = base64.urlsafe_b64decode(text.encode("ascii"))
+        trip = json.loads(raw.decode("utf-8"))
+        if isinstance(trip, dict) and "a" in trip and "b" in trip:
+            return trip
+    except Exception:
+        pass
+    return None
+
+
+def _apply_trip(trip: dict) -> None:
+    """Put a saved or shared trip into the planner's input widgets."""
+    today = israel_today()
+    days = [(pd.Timestamp(today) + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(5)]
+    day = trip.get("day")
+    st.session_state["rp_day5"] = day if day in days else today
+    for side, key in (("a", "a"), ("b", "b")):
+        p = trip.get(key) or {}
+        if "lat" in p and "lon" in p:
+            st.session_state[f"rp_map_{side}"] = tp.Place(
+                str(p.get("label", "")), float(p["lat"]), float(p["lon"])
+            )
+        else:
+            st.session_state.pop(f"rp_map_{side}", None)
+        st.session_state[f"rp_use_here_{side}"] = False
+    for qk in ("rp_from_q", "rp_from_pick", "rp_to_q", "rp_to_pick"):
+        st.session_state.pop(qk, None)
+    when = trip.get("when", "Now")
+    st.session_state["rp_when"] = when if when in ("Now", "Leave at", "Arrive by") else "Now"
+
+    def _t(value, fallback: str) -> dt.time:
+        try:
+            h, m = str(value).split(":")[:2]
+            return dt.time(int(h), int(m))
+        except (ValueError, TypeError):
+            return dt.time.fromisoformat(fallback)
+
+    st.session_state["rp_time"] = _t(trip.get("time"), "09:00")
+    st.session_state["rp_arrive_time"] = _t(trip.get("arrive_by"), "10:00")
+    st.session_state[STREETS_KEY] = bool(trip.get("streets", True))
+    st.session_state["rp_multi"] = bool(trip.get("multi", False))
+
 
 def render() -> None:
+    pending = st.session_state.pop("rp_pending_load", None)
+    shared = st.query_params.get("trip")
+    if isinstance(shared, list):
+        shared = shared[0] if shared else None
+    if pending is not None:
+        _apply_trip(pending)
+    elif shared and shared != st.session_state.get("rp_qp_applied"):
+        trip = _decode_trip(shared)
+        if trip is not None:
+            _apply_trip(trip)
+            st.session_state["rp_qp_applied"] = shared
     page_intro(
         "Route planner",
         "Pick where you're going from and to. See the ways to get there by bus, then when "
@@ -68,16 +178,30 @@ def render() -> None:
     )
     st.badge("Prototype", icon=":material/science:", color="orange")
     today = israel_today()
-    tomorrow = (pd.Timestamp(today) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
-    day_label = st.radio(
-        "Day", ["Today", "Tomorrow"], horizontal=True, key="rp_day", label_visibility="collapsed"
+    days = [
+        (pd.Timestamp(today) + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(5)
+    ]
+
+    def _day_label(d: str) -> str:
+        ts = pd.Timestamp(d)
+        if d == today:
+            return f"Today · {ts.strftime('%a %d %b')}"
+        if d == days[1]:
+            return f"Tomorrow · {ts.strftime('%a %d %b')}"
+        return ts.strftime("%A %d %b")
+
+    day = st.selectbox(
+        "Day",
+        days,
+        format_func=_day_label,
+        key="rp_day5",
+        label_visibility="collapsed",
     )
-    day = today if day_label == "Today" else tomorrow
     loaded = day_timetable(day)
     if loaded is None:
         st.warning(
-            "Today's timetable store is still being built (it takes a few minutes after the "
-            "first start of the day). Try again shortly.",
+            f"The timetable for {_day_label(day)} is still being built (it takes a few minutes "
+            "the first time that day is requested). Try again shortly.",
             icon="⏳",
         )
         return
@@ -85,6 +209,39 @@ def render() -> None:
     index = _index(day, table.version)
 
     origin, destination, depart_min, arrive_by = _inputs(stops, day)
+    streets_now = bool(st.session_state.get(STREETS_KEY, True))
+    multi_now = bool(st.session_state.get("rp_multi", False))
+    payload = _payload(
+        origin,
+        destination,
+        day,
+        st.session_state.get("rp_when", "Now"),
+        depart_min,
+        arrive_by,
+        streets_now,
+        multi_now,
+    )
+    if payload is not None:
+        enc = _encode_trip(payload)
+        st.query_params["trip"] = enc
+        st.session_state["rp_qp_applied"] = enc
+    else:
+        if "trip" in st.query_params:
+            del st.query_params["trip"]
+        st.session_state.pop("rp_qp_applied", None)
+    _saved_trips_bar(origin, destination, day, depart_min, arrive_by, streets_now, multi_now)
+    if payload is not None:
+        host = "bus.ziondata.link"
+        try:
+            host = st.context.headers.get("Host", host) or host
+        except Exception:
+            pass
+        with st.expander("Share this trip", expanded=False):
+            st.caption("This link reopens the planner with the same from, to, day and options.")
+            st.code(
+                f"https://{host}/planner?trip={st.query_params.get('trip', '')}",
+                language=None,
+            )
     tabs = st.tabs(["Trip options", "Live traffic ETA"])
     options: list[tp.Option] = []
     itineraries: list[tp.Itinerary] = []
@@ -108,7 +265,8 @@ def render() -> None:
             if not itineraries:
                 st.info(
                     f"No option arrives by {tp.clock(arrive_by)} in the timetable window we "
-                    "looked at. Try an earlier departure or a different day.",
+                    "looked at. Try an earlier departure or a different day."
+                    + _sabbath_hint(day),
                     icon=":material/search_off:",
                 )
         mode = st.session_state.get(SORT_KEY) or "best"
@@ -118,6 +276,117 @@ def render() -> None:
         _options_tab(table, stops, origin, destination, itineraries)
     with tabs[1]:
         _eta_tab(table, stops, itineraries, origin, destination, day)
+
+
+def _save_clicked(
+    origin: tp.Place | None,
+    destination: tp.Place | None,
+    day: str,
+    when: str,
+    minute: int,
+    arrive_by: int | None,
+    streets: bool,
+    multi: bool,
+) -> None:
+    trip = _payload(origin, destination, day, when, minute, arrive_by, streets, multi)
+    if trip is None:
+        return
+    trips = _read_saved()
+    trips = [
+        t
+        for t in trips
+        if not (
+            t.get("a") == trip["a"]
+            and t.get("b") == trip["b"]
+            and t.get("day") == trip["day"]
+            and t.get("time") == trip["time"]
+            and t.get("when") == trip["when"]
+        )
+    ]
+    trips.insert(0, trip)
+    _write_saved(trips)
+    st.session_state["rp_saved_flash"] = f"Saved: {trip['name']}"
+
+
+def _load_saved(index: int) -> None:
+    trips = _read_saved()
+    if 0 <= index < len(trips):
+        st.session_state["rp_pending_load"] = trips[index]
+
+
+def _delete_saved(index: int) -> None:
+    trips = _read_saved()
+    if 0 <= index < len(trips):
+        removed = trips.pop(index)
+        _write_saved(trips)
+        st.session_state["rp_saved_flash"] = f"Deleted: {removed.get('name', 'trip')}"
+
+
+def _saved_trips_bar(
+    origin: tp.Place | None,
+    destination: tp.Place | None,
+    day: str,
+    depart_min: int,
+    arrive_by: int | None,
+    streets: bool,
+    multi: bool,
+) -> None:
+    trips = _read_saved()
+    flash = st.session_state.pop("rp_saved_flash", None)
+    if flash:
+        st.toast(flash)
+    can_save = origin is not None and destination is not None
+    cols = st.columns([1, 1.4, 0.6, 0.6], gap="small")
+    with cols[0]:
+        st.button(
+            "Save this trip",
+            icon=":material/bookmark_add:",
+            key="rp_save",
+            disabled=not can_save,
+            on_click=_save_clicked,
+            args=(
+                origin,
+                destination,
+                day,
+                st.session_state.get("rp_when", "Now"),
+                depart_min,
+                arrive_by,
+                streets,
+                multi,
+            ),
+            width="stretch",
+            help="Keeps from, to, day and time so you can load it again with one tap.",
+        )
+    with cols[1]:
+        if trips:
+            pick = st.selectbox(
+                "Saved trips",
+                list(range(len(trips))),
+                format_func=lambda i: trips[i].get("name", f"Trip {i + 1}"),
+                key="rp_saved_pick",
+                label_visibility="collapsed",
+            )
+        else:
+            pick = None
+            st.caption("Saved trips appear here.")
+    with cols[2]:
+        st.button(
+            "Load",
+            key="rp_saved_load",
+            disabled=pick is None,
+            on_click=_load_saved,
+            args=(pick if pick is not None else -1,),
+            width="stretch",
+        )
+    with cols[3]:
+        st.button(
+            "Delete",
+            key="rp_saved_del",
+            disabled=pick is None,
+            on_click=_delete_saved,
+            args=(pick if pick is not None else -1,),
+            width="stretch",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -603,6 +872,28 @@ def _walk_text(w: tp.WalkLeg) -> str:
     return f"{format_distance(w.km)} · {w.minutes} min" + (" (est.)" if w.is_estimate else "")
 
 
+def _sabbath_hint(day: str | None = None) -> str:
+    """Extra sentence for days when Shabbat or a holiday may explain a gap in service."""
+    d = day or st.session_state.get("rp_day5") or israel_today()
+    ts = pd.Timestamp(d)
+    if not ts.weekday() >= 4 and ts == pd.Timestamp(israel_today()):
+        return ""
+    if ts.weekday() == 4:  # Friday afternoon
+        return (
+            " Buses and trains stop for Shabbat on Friday afternoon — try an earlier hour, "
+            "or pick Saturday night or Sunday."
+        )
+    if ts.weekday() == 5:  # Saturday
+        return (
+            " Most services do not run on Shabbat; only some lines run on Saturday. Try "
+            "Saturday night or Sunday."
+        )
+    return (
+        " On Shabbat and holidays most lines do not run; check the day and time, or try "
+        "another day."
+    )
+
+
 def _options_tab(
     table,
     stops: pd.DataFrame,
@@ -618,11 +909,17 @@ def _options_tab(
         )
         return
     if not itineraries:
+        changes = "two changes" if st.session_state.get("rp_multi") else "one change"
         st.info(
-            f"No bus from {origin.label} to {destination.label} that leaves in the next "
-            f"{tp.WAIT_MAX_MIN} minutes, direct or with one change. Try another time, or places "
-            "nearer a bus stop (the planner looks within "
+            f"No bus or train from {origin.label} to {destination.label} that leaves in the "
+            f"next {tp.WAIT_MAX_MIN} minutes, direct or with up to {changes}. Try another time, "
+            "or places nearer a stop (the planner looks within "
             f"{format_distance(tp.MAX_WALK_KM)} of each).",
+            icon=":material/search_off:",
+        ) if not _sabbath_hint() else st.info(
+            f"No bus or train from {origin.label} to {destination.label} that leaves in the "
+            f"next {tp.WAIT_MAX_MIN} minutes, direct or with up to {changes}."
+            + _sabbath_hint(),
             icon=":material/search_off:",
         )
         return

@@ -327,3 +327,65 @@ def test_live_arrival_takes_street_walk_minutes():
         t, idx, opt, [(0.0, "timetable only")] * len(opt.legs), t.stops, walk_end_min=base.arrive_min - opt.legs[-1].alight_min + 7
     )
     assert longer.arrive_min == base.arrive_min + 7
+
+
+def test_plan_two_changes_uses_three_rides_and_keeps_change_slack():
+    stops_xy = [
+        (32.0000, 34.0000),
+        (32.0000, 34.0100),
+        (32.0005, 34.0105),  # ~70 m from stop 1: first change
+        (32.0010, 34.0200),
+        (32.0015, 34.0205),  # ~70 m from stop 3: second change
+        (32.0020, 34.0300),  # B
+    ]
+    trips = [
+        (0, [(0, 600), (1, 610)]),
+        (1, [(2, 614), (3, 622)]),
+        (2, [(4, 626), (5, 638)]),
+    ]
+    inst, stop, minute = [], [], []
+    for i, (_, visits) in enumerate(trips):
+        for s, m in visits:
+            inst.append(i)
+            stop.append(s)
+            minute.append(m)
+    stops = pd.DataFrame(
+        {
+            "stop_id": range(len(stops_xy)),
+            "code": [str(200 + i) for i in range(len(stops_xy))],
+            "name": [f"עצירה {i}" for i in range(len(stops_xy))],
+            "city": "עיר",
+            "lat": [p[0] for p in stops_xy],
+            "lon": [p[1] for p in stops_xy],
+            "name_en": [f"Stop {i}" for i in range(len(stops_xy))],
+            "city_en": "Town",
+        }
+    )
+    routes = pd.DataFrame(
+        {"route_id": [20, 21, 22], "route_short_name": ["4", "5", "6"], "line_key": ["x", "y", "z"]}
+    )
+    t = DayTimetable(
+        day="2026-12-17",
+        version="t",
+        inst=np.array(inst, dtype=np.int32),
+        stop=np.array(stop, dtype=np.int32),
+        minute=np.array(minute, dtype=np.int16),
+        pair=np.full(len(inst), -1, dtype=np.int32),
+        inst_route=np.array([tr[0] for tr in trips], dtype=np.int32),
+        routes=routes,
+        stops=stops,
+        pair_a=np.zeros(0, dtype=np.int32),
+        pair_b=np.zeros(0, dtype=np.int32),
+        pair_offsets=np.zeros(1, dtype=np.int64),
+        pair_coords=np.zeros((0, 2), dtype=np.float32),
+    )
+    a = Place("A", *stops_xy[0])
+    b = Place("B", *stops_xy[5])
+    opts = plan_trips(t, stops, build_index(t), a, b, 590, max_changes=2)
+    hops = [o for o in opts if o.transfers == 2]
+    assert hops, opts
+    best = hops[0]
+    assert [lg.route for lg in best.legs] == [0, 1, 2]
+    assert best.arrive_min == 638
+    for prev, nxt in zip(best.legs, best.legs[1:], strict=False):
+        assert nxt.board_min >= prev.alight_min + 2  # change slack kept

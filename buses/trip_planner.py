@@ -528,7 +528,49 @@ def _dominated(x: Option, others: list[Option]) -> bool:
     return False
 
 
-def _two_changes(
+def _stop_neighbours(stops: pd.DataFrame):
+    """Cached lookup: for a stop, others within MAX_CHANGE_WALK_KM with walking minutes."""
+    lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+    cell = 0.003  # about 330 m: enough to look in the 3×3 block around a stop
+    bins: dict[tuple[int, int], list[int]] = {}
+    for i in range(len(stops)):
+        bins.setdefault((int(np.floor(lat[i] / cell)), int(np.floor(lon[i] / cell))), []).append(i)
+    cache: dict[int, list[tuple[int, float, int]]] = {}
+
+    def neighbours(stop: int) -> list[tuple[int, float, int]]:
+        got = cache.get(stop)
+        if got is not None:
+            return got
+        ci = int(np.floor(lat[stop] / cell))
+        cj = int(np.floor(lon[stop] / cell))
+        cand = []
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                cand.extend(bins.get((ci + di, cj + dj), ()))
+        cand_arr = np.asarray(cand, dtype=np.int64)
+        if len(cand_arr) == 0:
+            cache[stop] = [(stop, 0.0, 0)]
+            return cache[stop]
+        keep = cand_arr != stop
+        cand_arr = cand_arr[keep]
+        if len(cand_arr):
+            km = distance_km(
+                lat[stop], lon[stop], lat[cand_arr], lon[cand_arr]
+            )
+            ok = km <= MAX_CHANGE_WALK_KM
+            arr = [(stop, 0.0, 0)] + [
+                (int(s), float(k), int(walk_min_exact(k)))
+                for s, k in zip(cand_arr[ok], km[ok], strict=False)
+            ]
+        else:
+            arr = [(stop, 0.0, 0)]
+        cache[stop] = arr
+        return arr
+
+    return neighbours
+
+
+def _search_multi(
     table: DayTimetable,
     stops: pd.DataFrame,
     index: StopIndex,
@@ -536,79 +578,229 @@ def _two_changes(
     near_b: pd.DataFrame,
     destination: Place,
     depart_min: int,
+    best_arrive: int,
     stop_walk_b: Callable[[int], tuple[float, int]] | None = None,
-    limit_hubs: int = 8,
 ) -> list[Option]:
-    """Three rides (two changes), composed around a small set of promising first stops.
+    """Three rides (two changes) by a label-setting search over trip rounds.
 
-    Every stop the first rides reach is scored by the time getting there plus the
-    distance still to go; the best few become hubs where a fresh direct/one-change
-    search to B is run and joined to the first ride."""
+    Round 1 expands the first catchable buses from A to every stop they reach;
+    round 2 walks at most MAX_CHANGE_WALK_KM to a neighbouring stop and boards the
+    first onward bus; round 3 does the same and keeps only rides that reach a stop
+    near B. Labels at a stop are pruned by earliest arrival and by how late they
+    could possibly get to B, so the search stays small."""
     if boards.empty or near_b.empty:
         return []
+    neighbours = _stop_neighbours(stops)
+    lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+    bounded = best_arrive + 12
+
+    def remaining_ok(stop_ids: np.ndarray, minute_vals: np.ndarray) -> np.ndarray:
+        rem = 2.0 * distance_km(
+            lat[stop_ids], lon[stop_ids], destination.lat, destination.lon
+        )
+        return minute_vals + rem <= bounded
+
+    # Round 1: one ride from A; best arrival per (stop, route).
     later = _later_rows(table, index, boards)
     if later.empty:
         return []
     board_cols = boards[["trip", "route", "row", "minute", "stop", "walk_km", "walk_min"]]
     first = later.join(board_cols.add_suffix("_a"), on="b")
-    first = first[first["row"] > first["row_a"]]
+    first = first[first["row"] > first["row_a"]].reset_index(drop=True)
     if first.empty:
         return []
-    lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
+    keep = remaining_ok(first["stop"].to_numpy(), first["minute"].to_numpy(float))
+    first = first[keep]
+    if first.empty:
+        return []
+    first = first.sort_values("minute").drop_duplicates(["stop", "route_a"], keep="first")
+    # Keep the search bounded: the best-potential stops, and at most 3 routes each.
     first = first.assign(
-        _score=first["minute"].astype(float)
-        + 2.0
-        * distance_km(
+        _potential=first["minute"].astype(float)
+        + 2.0 * distance_km(
             lat[first["stop"].to_numpy()],
             lon[first["stop"].to_numpy()],
             destination.lat,
             destination.lon,
         )
     )
-    # Best first ride per hub stop, then the most promising few hubs.
-    hubs = (
-        first.sort_values(["_score", "minute"])
-        .drop_duplicates("stop")
-        .head(limit_hubs)
+    first = (
+        first.sort_values("_potential")
+        .groupby("stop", sort=False)
+        .head(3)
+        .sort_values("minute")
+        .head(150)
     )
-    out: list[Option] = []
-    for h in hubs.itertuples():
-        hub = int(h.stop)
-        ready = int(h.minute) + MIN_CHANGE_SLACK_MIN
-        v = _first_rows_after(table, index, hub, ready, ready + WAIT_MAX_MIN)
-        if v.empty:
-            continue
-        v = v.sort_values("minute").drop_duplicates("route", keep="first")
-        v = v.reset_index(drop=True).assign(walk_km=0.0, walk_min=0)
-        sub = _direct(table, index, v, near_b, ready, stop_walk_b)
-        sub += _with_change(table, stops, index, v, near_b, ready, stop_walk_b)
-        first_leg = Leg(
-            route=int(h.route_a),
-            trip=int(h.trip_a),
-            board_row=int(h.row_a),
-            alight_row=int(h.row),
-            board_stop=int(h.stop_a),
-            alight_stop=hub,
-            board_min=int(h.minute_a),
-            alight_min=int(h.minute),
+    labels1 = []
+    for r in first.itertuples():
+        leg = Leg(
+            route=int(r.route_a),
+            trip=int(r.trip_a),
+            board_row=int(r.row_a),
+            alight_row=int(r.row),
+            board_stop=int(r.stop_a),
+            alight_stop=int(r.stop),
+            board_min=int(r.minute_a),
+            alight_min=int(r.minute),
         )
-        for s in sub:
-            if len(s.legs) != 2 or s.legs[0].route == first_leg.route:
+        labels1.append(
+            {
+                "stop": int(r.stop),
+                "time": int(r.minute),
+                "route": int(r.route_a),
+                "legs": (leg,),
+                "leave_min": int(r.minute_a) - int(r.walk_min_a),
+                "walk_start_km": float(r.walk_km_a),
+                "walk_change_km": 0.0,
+            }
+        )
+
+    # Round 2: walk to a neighbouring stop, board first onward buses, expand them.
+    boards2 = []
+    for i, lab in enumerate(labels1):
+        for n, km, mins in neighbours(lab["stop"]):
+            ready = lab["time"] + mins + MIN_CHANGE_SLACK_MIN
+            v = _first_rows_after(table, index, n, ready, ready + WAIT_MAX_MIN)
+            if v.empty:
                 continue
-            out.append(
-                Option(
-                    legs=(first_leg,) + s.legs,
-                    leave_min=int(h.minute_a) - int(h.walk_min_a),
-                    arrive_min=s.arrive_min,
-                    walk_start_km=float(h.walk_km_a),
-                    walk_end_km=s.walk_end_km,
-                    walk_change_km=s.walk_change_km,
-                    key=(
-                        f"m{first_leg.route}-{first_leg.trip}-"
-                        f"{s.key}"
-                    ),
-                )
+            if ready > bounded:
+                continue
+            v = v[v["route"] != lab["route"]]
+            if v.empty:
+                continue
+            v = v.sort_values("minute").drop_duplicates("route", keep="first")
+            v = v.reset_index(drop=True)
+            v["lab"] = i
+            v["walk_km"] = km
+            v["walk_min"] = mins
+            boards2.append(v)
+    if not boards2:
+        return []
+    b2 = pd.concat(boards2, ignore_index=True)
+    later2 = _later_rows(table, index, b2[["trip", "row", "stop", "minute"]])
+    if later2.empty:
+        return []
+    cols = b2[["route", "trip", "row", "stop", "minute", "lab", "walk_km", "walk_min"]]
+    sec = later2.join(cols.add_suffix("_b"), on="b")
+    sec = sec[sec["row"] > sec["row_b"]].reset_index(drop=True)
+    if sec.empty:
+        return []
+    sec = sec[
+        remaining_ok(sec["stop"].to_numpy(), sec["minute"].to_numpy(float))
+    ]
+    if sec.empty:
+        return []
+    sec = sec.sort_values("minute").drop_duplicates(["stop", "route_b"], keep="first")
+    sec = sec.sort_values("minute").groupby("stop", sort=False).head(2)
+    if len(sec) > 300:
+        sec = sec.assign(
+            _potential=sec["minute"].astype(float)
+            + 2.0 * distance_km(
+                lat[sec["stop"].to_numpy()],
+                lon[sec["stop"].to_numpy()],
+                destination.lat,
+                destination.lon,
             )
+        ).sort_values("_potential").head(300).sort_values("minute")
+    labels2 = []
+    for r in sec.itertuples():
+        parent = labels1[int(r.lab_b)]
+        leg2 = Leg(
+            route=int(r.route_b),
+            trip=int(r.trip_b),
+            board_row=int(r.row_b),
+            alight_row=int(r.row),
+            board_stop=int(r.stop_b),
+            alight_stop=int(r.stop),
+            board_min=int(r.minute_b),
+            alight_min=int(r.minute),
+        )
+        labels2.append(
+            {
+                "stop": int(r.stop),
+                "time": int(r.minute),
+                "route": int(r.route_b),
+                "legs": parent["legs"] + (leg2,),
+                "leave_min": parent["leave_min"],
+                "walk_start_km": parent["walk_start_km"],
+                "walk_change_km": parent["walk_change_km"] + float(r.walk_km_b),
+            }
+        )
+
+    # Round 3: third ride must reach a stop near B.
+    hits = _dest_hits(table, index, near_b, depart_min, bounded + 6 * 60, stop_walk_b)
+    if hits.empty:
+        return []
+    boards3 = []
+    for i, lab in enumerate(labels2):
+        for n, km, mins in neighbours(lab["stop"]):
+            ready = lab["time"] + mins + MIN_CHANGE_SLACK_MIN
+            if ready > bounded:
+                continue
+            v = _first_rows_after(table, index, n, ready, ready + CHANGE_WAIT_MAX_MIN)
+            if v.empty:
+                continue
+            v = v[v["route"] != lab["route"]]
+            if v.empty:
+                continue
+            v = v.sort_values("minute").drop_duplicates("route", keep="first")
+            v = v.reset_index(drop=True)
+            v["lab2"] = i
+            v["walk_km2"] = km
+            boards3.append(v)
+    if not boards3:
+        return []
+    b3 = pd.concat(boards3, ignore_index=True)
+    hits = hits.rename(
+        columns={
+            "row": "row_h",
+            "route": "route_h",
+            "minute": "minute_h",
+            "stop": "stop_h",
+            "walk_km": "walk_km_h",
+            "walk_min": "walk_min_h",
+        }
+    )
+    j = b3.merge(hits, on="trip")
+    j = j[j["row_h"] > j["row"]]
+    if j.empty:
+        return []
+    j = j.assign(arrive=j["minute_h"] + j["walk_min_h"])
+    j = j.sort_values("arrive")
+    out: list[Option] = []
+    seen: set[tuple] = set()
+    for r in j.itertuples():
+        parent = labels2[int(r.lab2)]
+        leg3 = Leg(
+            route=int(r.route),
+            trip=int(r.trip),
+            board_row=int(r.row),
+            alight_row=int(r.row_h),
+            board_stop=int(r.stop),
+            alight_stop=int(r.stop_h),
+            board_min=int(r.minute),
+            alight_min=int(r.minute_h),
+        )
+        legs = parent["legs"] + (leg3,)
+        sig = tuple((lg.route, lg.board_stop, lg.alight_stop) for lg in legs)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        leave = parent["leave_min"]
+        arrive = int(r.arrive)
+        change_km = parent["walk_change_km"] + float(r.walk_km2)
+        out.append(
+            Option(
+                legs=legs,
+                leave_min=leave,
+                arrive_min=arrive,
+                walk_start_km=parent["walk_start_km"],
+                walk_end_km=float(r.walk_km_h),
+                walk_change_km=change_km,
+                key=f"m{legs[0].route}-{legs[0].trip}-{legs[1].route}-{legs[1].trip}-"
+                f"{legs[2].route}-{legs[2].trip}",
+            )
+        )
     return out
 
 
@@ -661,8 +853,17 @@ def plan_trips(
     options = _direct(table, index, boards, near_b, depart_min, walk_b)
     options += _with_change(table, stops, index, boards, near_b, depart_min, walk_b)
     if max_changes >= 2:
-        options += _two_changes(
-            table, stops, index, boards, near_b, destination, depart_min, walk_b
+        best_arrive = min((o.arrive_min for o in options), default=depart_min + 24 * 60)
+        options += _search_multi(
+            table,
+            stops,
+            index,
+            boards,
+            near_b,
+            destination,
+            depart_min,
+            best_arrive,
+            walk_b,
         )
     seen: set[tuple] = set()
     unique = []

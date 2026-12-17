@@ -51,6 +51,7 @@ from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
 SOURCE_FILES = ("calendar.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt")
 RAIL_ROUTE_TYPE = "2"
+STORE_SCHEMA = 2  # bump when the stored rows change (2: trains included)
 MAX_OFF_ROUTE_M = 60.0
 _DAY = 86_400
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -80,8 +81,8 @@ def israel_day(offset_days: int = 0) -> str:
 
 
 def wanted_days() -> list[str]:
-    """Today and tomorrow, so the page has data the moment midnight passes."""
-    return [israel_day(0), israel_day(1)]
+    """Today and the next four days, so the planner can avoid Shabbat and holidays."""
+    return [israel_day(i) for i in range(5)]
 
 
 def day_dir(day: str, root: str = DAYS_DIR) -> str:
@@ -105,7 +106,9 @@ def days_to_build(version: str, root: str = DAYS_DIR) -> list[str]:
     return [
         d
         for d in wanted_days()
-        if not is_built(d, root) or read_day_meta(d, root).get("version") != version
+        if not is_built(d, root)
+        or read_day_meta(d, root).get("version") != version
+        or read_day_meta(d, root).get("schema") != STORE_SCHEMA
     ]
 
 
@@ -351,6 +354,7 @@ def _build_day(
         meta = {
             "day": day,
             "version": version,
+            "schema": STORE_SCHEMA,
             "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "rows": int(len(stop)),
             "trips": int(len(uniq)),
@@ -389,7 +393,9 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
         usecols=["route_id", "agency_id", "route_short_name", "route_desc", "route_type"],
         dtype=str,
     )
-    routes = routes[routes["route_type"].str.strip() != RAIL_ROUTE_TYPE].reset_index(drop=True)
+    # Trains and light rail are kept: the planner and the busiest pages cover all scheduled
+    # public transport in the feed, not just buses.
+    routes = routes.reset_index(drop=True)
     # route_desc is "<licence number>-<direction>-<variant>": one licence number per line,
     # so it tells line 1 in Haifa apart from line 1 in Ashdod.
     routes["line_key"] = routes["route_desc"].str.split("-").str[0].str.strip()

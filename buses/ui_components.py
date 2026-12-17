@@ -198,7 +198,11 @@ def _refresh_gtfs(check_feed: bool) -> None:
     ~1 GB of CSV, so it runs in its own process and the web server's memory
     stays small. Pages pick the new copies up by version."""
     missing = [
-        d for d in gtfs_timetable.wanted_days() if not gtfs_timetable.is_built(d, _DAYS_ROOT)
+        d
+        for d in gtfs_timetable.wanted_days()
+        if not gtfs_timetable.is_built(d, _DAYS_ROOT)
+        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema")
+        != gtfs_timetable.STORE_SCHEMA
     ]
     if not missing:
         if not check_feed:

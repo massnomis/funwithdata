@@ -18,6 +18,7 @@ from data_processor import bilingual_text, iso
 from ui_components import (
     FONT_STACK,
     day_timetable,
+    fetch_route_shapes,
     hero,
     israel_today,
     map_deck,
@@ -198,8 +199,8 @@ def render() -> None:
 
     section(
         "On the map",
-        "Busier stops are drawn brighter and larger (names for the top 8); the five busiest "
-        "lines in the window are drawn along their streets.",
+        "Busier stops are drawn brighter and larger; the top 8 are numbered and listed under "
+        "the map. The five busiest lines in the window are drawn along their streets.",
     )
     n = len(stats)
     rows = []
@@ -213,18 +214,35 @@ def render() -> None:
                 "title_html": bilingual_text(r["name"]),
                 "to_html": f"{int(r['visits'])} visits · {r['per_hour']:g}/hour · {int(r['lines'])} lines",
                 "info": f"{r['city']} · busiest line {r['top_line']}",
-                "label": r["name"] if i < 8 else "",
+                "rank": str(i + 1) if i < 8 else "",
             }
         )
     layers = []
     # The busiest lines' street routes, underneath the station dots.
     shapes = street_shapes()
     routes = busiest_routes(table, h0, h1, _area_mask(table, place))
-    if shapes is not None and not routes.empty:
+    if not routes.empty:
         route_colors = ["#4ccb7a", "#338ced", "#e76624", "#b07cf0", "#d9a400"]
+        missing = [
+            int(r["route"])
+            for _, r in routes.iterrows()
+            if shapes is None or not shapes.path(int(r["route"]))
+        ]
+        fallback: dict[int, list[list[float]]] = {}
+        if missing:
+            try:
+                with st.spinner("Looking up the busiest lines' routes…"):
+                    geoms = fetch_route_shapes(tuple(missing))
+                for rid, g in geoms.items():
+                    if g is not None and g.is_drawable:
+                        fallback[rid] = g.path
+            except Exception:  # API unreachable: draw what the local shapes have
+                fallback = {}
         paths = []
         for i, r in routes.iterrows():
-            pts = shapes.path(int(r["route"]))
+            pts = shapes.path(int(r["route"])) if shapes is not None else None
+            if not pts:
+                pts = fallback.get(int(r["route"]))
             if pts:
                 paths.append(
                     {
@@ -252,7 +270,12 @@ def render() -> None:
                 )
             )
             st.markdown(
-                "Lines drawn: " + " · ".join(f"<b>{p['line']}</b>" for p in paths),
+                "Lines: "
+                + " · ".join(
+                    f"<span style='color:rgb({p['color'][0]},{p['color'][1]},{p['color'][2]})'>█</span> "
+                    f"<b>{p['line']}</b>"
+                    for p in paths
+                ),
                 unsafe_allow_html=True,
             )
     layers += [
@@ -273,19 +296,16 @@ def render() -> None:
         ),
         pdk.Layer(
             "TextLayer",
-            id="station_labels",
+            id="station_ranks",
             data=rows,
             get_position="[lon, lat]",
-            get_text="label",
-            get_color=hex_to_rgb(INK),
+            get_text="rank",
+            get_color=hex_to_rgb("#08110d"),
             get_size=11,
-            get_pixel_offset=[0, -16],
-            background=True,
-            get_background_color=hex_to_rgb(SURFACE, 235),
-            background_padding=[5, 2, 5, 2],
+            get_alignment_baseline='"center"',
+            get_text_anchor='"middle"',
             font_family=f'"{FONT_STACK}"',
-            font_weight=600,
-            character_set='"auto"',
+            font_weight=700,
         ),
     ]
     map_deck(
@@ -297,6 +317,12 @@ def render() -> None:
         key="stations_map",
         tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
     )
+    top = stats.head(8)
+    legend = " · ".join(
+        f"**{i + 1}** {esc(row['name'])} ({esc(row['city'])})"
+        for i, (_, row) in enumerate(top.iterrows())
+    )
+    st.caption(legend)
     st.caption(
         "Counts are scheduled stop visits from the Ministry of Transport's GTFS timetable, not "
         "live buses or passenger numbers. See Busiest corridors for the street stretches between stops."
