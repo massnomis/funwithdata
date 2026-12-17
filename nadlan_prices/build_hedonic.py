@@ -2,6 +2,7 @@
 
     python build_hedonic.py                    # reads data/nadlan.sqlite
     python build_hedonic.py --db some.sqlite
+    python build_hedonic.py --since 2022-01-01 # fit on recent years only
 
 Model, by least squares on the cleaned deals (sales_breakdown.prepare; known rooms and build year):
 
@@ -10,7 +11,8 @@ Model, by least squares on the cleaned deals (sales_breakdown.prepare; known roo
 ``age`` is the deal year minus the build year, from 0 to 60. Town and quarter are fixed effects (towns
 with at least MIN_TOWN_DEALS deals; the rest share one baseline). The numbers are associations on
 declared prices, not causal effects. Normal equations are built in chunks so memory stays small.
-No Streamlit here.
+The fit uses the whole deal archive (1998 on) unless ``--since`` says otherwise: the model is
+built year by year straight from the database, so memory stays flat. No Streamlit here.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
+import deals as dealmod
 import numpy as np
 import pandas as pd
 
@@ -50,6 +53,67 @@ def design(d: pd.DataFrame, towns: list[str], quarters: list[pd.Timestamp]) -> n
     ok = q_ix > 0
     qm[np.flatnonzero(ok), q_ix[ok] - 1] = 1
     return np.hstack([x, tm, qm])
+
+
+def _chunks(conn: sqlite3.Connection, since: date):
+    """Prepared deals for one year at a time, with a known room count and build year."""
+    first, last = conn.execute("SELECT MIN(date), MAX(date) FROM deals").fetchone()
+    if not first or not last:
+        return
+    for year in range(max(int(first[:4]), since.year), int(last[:4]) + 1):
+        raw = dealmod.load(conn, max(since, date(year, 1, 1)), date(year + 1, 1, 1))
+        if raw.empty:
+            continue
+        d = sb.prepare(dealmod.apartments(raw))
+        d = d[(d["rooms"] > 0) & (d["year_built"] > 0)]
+        if not d.empty:
+            yield d
+
+
+def fit_history(conn: sqlite3.Connection, since: date) -> dict:
+    """The same model as ``fit``, estimated over every deal from ``since`` on, in two passes."""
+    counts, quarters, areas, n, sum_y, sum_y2 = {}, set(), [], 0, 0.0, 0.0
+    for d in _chunks(conn, since):
+        for name, c in d["settlement"].astype(str).value_counts().items():
+            counts[name] = counts.get(name, 0) + int(c)
+        quarters.update(d["quarter"].unique())
+        areas.append(d["area_sqm"].to_numpy(float))
+        y = np.log(d["amount"].to_numpy(float))
+        n += len(y)
+        sum_y += float(y.sum())
+        sum_y2 += float((y * y).sum())
+    if n == 0:
+        raise SystemExit(f"no deals with rooms and build year from {since}")
+    towns = sorted(t for t, c in counts.items() if c >= MIN_TOWN_DEALS)
+    quarters = sorted(quarters)
+    k = 5 + len(towns) + len(quarters) - 1
+    xtx, xty = np.zeros((k, k)), np.zeros(k)
+    for d in _chunks(conn, since):
+        x = design(d, towns, quarters)
+        y = np.log(d["amount"].to_numpy(float))
+        xtx += x.T @ x
+        xty += x.T @ y
+    beta = np.linalg.lstsq(xtx + 1e-9 * np.eye(k), xty, rcond=None)[0]
+    # At the least-squares solution XᵀXβ = Xᵀy, so the residual sum of squares is yᵀy − βᵀXᵀy.
+    sse = sum_y2 - float(beta @ xty)
+    r2 = 1 - sse / (sum_y2 - sum_y * sum_y / n)
+    tb = beta[5 : 5 + len(towns)]
+    weights = pd.Series(counts)[towns].to_numpy(float)
+    centred = tb - np.average(tb, weights=weights)
+    premiums = sorted(zip(towns, centred, weights, strict=True), key=lambda t: -t[1])
+    return {
+        "n": n,
+        "r2": r2,
+        "log_area": beta[1],
+        "room": beta[2],
+        "per_decade": beta[3],
+        "new": beta[4],
+        "median_area": float(np.median(np.concatenate(areas))),
+        "premiums": premiums,
+        "towns": len(towns),
+        "quarters": len(quarters),
+        "since": since.isoformat(),
+    }
 
 
 def fit(d: pd.DataFrame) -> dict:
@@ -120,8 +184,8 @@ def card(m: dict, newest: str) -> dict:
         ],
         "note": (
             f"Least-squares fit of log price on {m['n']:,} sales with a known room count and "
-            f"build year, up to {newest}; R² {m['r2']:.2f}. Declared prices; associations, not "
-            "causes. Rebuild with `python build_hedonic.py`."
+            f"build year, {m.get('since', '')[:4] or '2000'} to {newest}; R² {m['r2']:.2f}. "
+            "Declared prices; associations, not causes. Rebuild with `python build_hedonic.py`."
         ),
     }
 
@@ -130,15 +194,25 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=str(HERE / "data" / "nadlan.sqlite"))
     ap.add_argument("--out", default=str(sb.HEDONIC_FILE))
+    ap.add_argument("--since", default="1998-01-01", help="first deal date to fit (full archive)")
     args = ap.parse_args()
+    since = date.fromisoformat(args.since)
     conn = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     try:
-        d = sb.load_prepared(conn, date(2022, 1, 1))
+        newest = conn.execute("SELECT MAX(date) FROM deals").fetchone()[0]
+        m = fit_history(conn, since)
+        recent = fit_history(conn, date(2022, 1, 1)) if since < date(2022, 1, 1) else None
     finally:
         conn.close()
-    result = card(fit(d), d["date"].max().date().isoformat())
+    result = card(m, newest)
+    if recent is not None:
+        result["r2_from_2022"] = round(float(recent["r2"]), 3)
+        result["note"] += f" Same model on 2022 on only: R² {recent['r2']:.2f}."
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("\n".join(result["plain_language"]), f"\nR2 {result['r2']}  n={result['n_deals']:,}")
+    print("\n".join(result["plain_language"]))
+    print(f"\nfull sample {since}..{newest}: R2 {m['r2']:.3f}  n={m['n']:,}  towns={m['towns']} quarters={m['quarters']}")
+    if recent is not None:
+        print(f"2022 on: R2 {recent['r2']:.3f}  n={recent['n']:,}")
 
 
 if __name__ == "__main__":
