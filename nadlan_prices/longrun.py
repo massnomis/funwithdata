@@ -14,6 +14,7 @@ from pathlib import Path
 
 import altair as alt
 import colors
+import geo
 import pandas as pd
 import pydeck as pdk
 import present as pr
@@ -136,24 +137,63 @@ def map_tab(
             "No localities pass these filters for this year. Lower the minimum sales or pick another year."
         )
         return
+    points = points.reset_index(drop=True)
     cuts = bins_for(points[metric_col])
     points = points.assign(colour=points[metric_col].map(lambda v: colour_for(v, cuts)))
-    tips = pd.DataFrame([tooltip_props(r) for r in points.to_dict("records")])
-    points = pd.concat([points.reset_index(drop=True), tips], axis=1)
-    radius = points["clean_sales"].clip(lower=1) ** 0.5 * 60
-    points = points.assign(radius=radius)
-    layer = pdk.Layer(
-        "ScatterplotLayer",
-        data=points,
-        get_position="[lon, lat]",
-        get_fill_color="colour",
-        get_radius="radius",
-        radius_min_pixels=3,
-        radius_max_pixels=40,
-        pickable=True,
+    tips = {i: tooltip_props(r) for i, r in enumerate(points.to_dict("records"))}
+    points = points.join(pd.DataFrame.from_dict(tips, orient="index"))
+    towns = points.rename(columns={"settlement_code": "id"}).assign(
+        settlement_name=points["name"], label=[pr.town(n) for n in points["name"]]
     )
+    boundary = geo.load()
+    covered = geo.coverage(towns, boundary)
+    fills = dict(zip(points.index, points["colour"], strict=True))
+    fc = geo.choropleth(
+        towns[covered],
+        points.loc[covered, metric_col],
+        boundary,
+        False,
+        lambda v: f"{v:,.0f}",
+        tips=tips,
+        fills=fills,
+    )
+    layers = []
+    if fc["features"]:
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                fc,
+                filled=True,
+                stroked=True,
+                pickable=True,
+                get_fill_color="properties.fill",
+                get_line_color=[20, 20, 20, 200],
+                line_width_min_pixels=0.5,
+                auto_highlight=True,
+                highlight_color=[255, 255, 255, 80],
+            )
+        )
+    dots = points[~covered].copy()
+    radius = points["clean_sales"].clip(lower=1) ** 0.5 * 60
+    dots = dots.assign(radius=radius.loc[dots.index])
+    if not dots.empty:
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                data=dots,
+                get_position="[lon, lat]",
+                get_fill_color="colour",
+                get_radius="radius",
+                radius_min_pixels=3,
+                radius_max_pixels=40,
+                pickable=True,
+                stroked=True,
+                get_line_color=[20, 20, 20, 200],
+                line_width_min_pixels=1,
+            )
+        )
     deck = pdk.Deck(
-        layers=[layer],
+        layers=layers,
         initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
         map_style=None,
         tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
@@ -162,7 +202,8 @@ def map_tab(
     st.pydeck_chart(deck, height=640)
     st.caption(
         f"{len(points):,} localities for {year}, each with at least {min_clean} clean home sales. "
-        "Dot size follows the number of sales. Hover a dot for its figures."
+        f"{int(covered.sum()):,} are shaded town outlines; {len(dots):,} are dots where no outline "
+        "is available. Dot size follows the number of sales. Hover for figures."
     )
 
 
