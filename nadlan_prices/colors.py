@@ -4,10 +4,18 @@ from __future__ import annotations
 
 import pandas as pd
 
-# Sequential, dark -> light, readable on a dark basemap (viridis-like).
-SEQUENTIAL = [(68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)]
-# Diverging for change: falling -> flat -> rising.
-DIVERGING = [(214, 96, 77), (120, 120, 120), (76, 201, 176)]
+# One ramp for every quantitative map: green (low) -> yellow -> red (high).
+# Green starts dark enough to stay visible on the dark basemap, and the middle gives the
+# same flat colour to diverging scales, where low values fall and high values rise.
+GREEN_TO_RED = [
+    (32, 150, 86),
+    (104, 190, 78),
+    (236, 208, 76),
+    (238, 138, 54),
+    (200, 45, 42),
+]
+SEQUENTIAL = GREEN_TO_RED
+DIVERGING = GREEN_TO_RED
 GREY = (90, 90, 90)
 
 

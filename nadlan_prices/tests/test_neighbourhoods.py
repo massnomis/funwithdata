@@ -70,8 +70,9 @@ def test_match_and_colour(tmp_path):
     texts = {f["properties"]["value_text"] for f in fc["features"]}
     assert texts == {"+3.0%", "-2.0%"}
     fills = {f["properties"]["value_text"]: f["properties"]["fill"] for f in fc["features"]}
-    # diverging: the rising value is greener (higher green channel) than the falling one
-    assert fills["+3.0%"][1] > fills["-2.0%"][1]
+    # green (falling) -> red (rising)
+    assert fills["-2.0%"][1] > fills["+3.0%"][1]
+    assert fills["-2.0%"][0] < fills["+3.0%"][0]
 
 
 def test_real_file_loads():

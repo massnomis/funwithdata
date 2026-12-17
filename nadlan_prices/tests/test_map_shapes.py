@@ -7,6 +7,7 @@ import geo
 import hoods
 import longrun
 import pandas as pd
+import present as pr
 
 
 def _square(x, y, d=0.01):
@@ -82,7 +83,7 @@ def test_neighbourhood_hover_is_plain_text_fields():
     )
     _assert_plain("".join(props.values()))
     assert props["title"].strip("\u2068\u2069") == 'כרם התימנים "א"'
-    assert props["sub"].strip("\u2068\u2069") == "תל אביב"
+    assert props["sub"] == f"Tel Aviv - Yafo · {pr.iso('תל אביב')}"
     assert (props["hk"], props["hv"]) == ("Median per m²:", "74,346 ₪")
     assert (props["k0"], props["v0"]) == ("Sales in the period:", "1,234")
     assert (props["k1"], props["v1"]) == ("Change on the period before:", "+3%")
@@ -93,8 +94,8 @@ def test_locality_hover_is_plain_text_fields():
         {"name": "עתלית", "district": "חיפה", "median_ppm_nis": 20000, "clean_sales": 12}
     )
     _assert_plain("".join(props.values()))
-    assert props["title"].strip("\u2068\u2069") == "עתלית"
-    assert props["sub"].strip("\u2068\u2069") == "חיפה"
+    assert props["title"] == f"Atlit · {pr.iso('עתלית')}"
+    assert props["sub"] == f"Haifa · {pr.iso('חיפה')}"
     assert (props["hk"], props["hv"]) == ("Median per m²:", "20,000 ₪")
     assert (props["k0"], props["v0"]) == ("Median price:", "not enough sales")
     assert (props["k1"], props["v1"]) == ("Clean home sales:", "12")
