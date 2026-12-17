@@ -2,7 +2,7 @@
 
     python tools/add_over_data.py            # patches the file in place
 
-Reads three public GET tables on over.org.il (see overdata.py for fields and publishers; the SQL
+Reads four public GET tables on over.org.il (see overdata.py for fields and publishers; the SQL
 endpoints need a login, these do not). over.org.il limits each IP to 30-120 requests a minute,
 so pages are fetched one at a time with a pause, and every response is cached in .cache/.
 
@@ -29,6 +29,7 @@ DATA = ROOT / "data" / "localities.geojson.gz"
 CACHE = ROOT / ".cache"
 BASE = "https://www.over.org.il/api"
 INDUSTRY = f"{BASE}/append/ecc7e542-eb7f-408d-a590-0aa3fb5442d2/rows"
+ORIGIN = f"{BASE}/append/b27e9501-c6e1-4372-a2da-31e9fac4b041/rows"  # table append_cbs_pub_file_09224da6_b27e9501
 MOSQUES = f"{BASE}/append/1bc603ff-a543-472e-90f9-d3a867782b84/rows"
 DEVELOPMENT = f"{BASE}/tables/govmap_238012_d1f5203b_2277cdde/features"
 HEADERS = {"User-Agent": "funwithdata-mapping-aliyah/1.0 (open-data map)"}
@@ -39,7 +40,11 @@ def pages(session: requests.Session, url: str, key: str, size: int) -> list[dict
     out: list[dict] = []
     offset = 0
     while True:
-        r = session.get(url, params={"limit": size, "offset": offset}, timeout=90)
+        for attempt in range(4):  # over.org.il answers 503 now and then; wait and retry
+            r = session.get(url, params={"limit": size, "offset": offset}, timeout=90)
+            if r.status_code != 503:
+                break
+            time.sleep(PAUSE * 2 ** (attempt + 1))
         r.raise_for_status()
         batch = r.json()[key]
         out += batch
@@ -64,6 +69,10 @@ def main() -> None:
     session = requests.Session()
     session.headers.update(HEADERS)
     industry = cached("over_industry_2008.json", lambda: pages(session, INDUSTRY, "rows", 500))
+    origin = cached("over_origin_2008.json", lambda: [
+        {k: v for k, v in r.items() if k not in ("geometry_wkt", "geom")}  # drop polygons: large, unused
+        for r in pages(session, ORIGIN, "rows", 100)
+    ])
     development = cached("over_development.json", lambda: pages(session, DEVELOPMENT, "features", 200))
     mosques = cached("over_mosques.json", lambda: pages(session, MOSQUES, "rows", 500))
 
@@ -75,6 +84,7 @@ def main() -> None:
         overdata.industry_rows(industry),
         overdata.founding_periods(development),
         mosque_counts,
+        overdata.origin_rows(origin),
     )
     counts["mosque_list_names_unmatched"] = len(unmatched)
     with gzip.open(DATA, "wt", encoding="utf-8") as f:

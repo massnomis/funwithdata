@@ -95,3 +95,51 @@ def test_real_legend_covers_a_to_o_and_labels_default():
     got = overdata.industry_rows([row(2710, D=32.3, E=20.0, X=5.0)])["2710"]
     assert got["industry_main"].startswith("בינוי") and got["industry_main_en"].startswith("Construction")
     assert got["industry_second"].startswith("מסחר סיטונאי")
+
+
+def origin_row(code, **kw):
+    cols = dict(j_isr_pcnt="", j_abr_pcnt="", aliya1960_pcnt="", aliya61_89_pcnt="", aliya90_01_pcnt="",
+                aliya2002_pcnt="", israel_pcnt="", asia_pcnt="", africa_pcnt="", europe_pcnt="", america_pcnt="")
+    cols.update({k: str(v) for k, v in kw.items()})
+    return {"LocalityCode": str(code), **cols}
+
+
+def test_origin_rows_fields_main_group_and_blanks():
+    got = overdata.origin_rows([
+        origin_row(5000, j_isr_pcnt=72.8, j_abr_pcnt=27.2, israel_pcnt=37.2, asia_pcnt=15.2, africa_pcnt=9.1,
+                   europe_pcnt=34.2, america_pcnt=4.3, aliya1960_pcnt=39.8, aliya2002_pcnt=7.0),
+        origin_row(5000, israel_pcnt=99),  # duplicate code: first wins
+        origin_row(6, asia_pcnt=40, africa_pcnt=40, israel_pcnt=0),  # tie goes to the earlier group
+        origin_row(7),  # nothing at all: left out
+        origin_row(8, j_isr_pcnt=0, israel_pcnt=0, asia_pcnt=0),  # zeros only: shares kept, no main group
+    ])
+    tlv = got["5000"]
+    assert tlv["jewish_origin_main"] == "Israel" and tlv["jewish_origin_main_pct"] == 37.2
+    assert tlv["jew_origin_europe_pct"] == 34.2 and tlv["jew_aliya_to1960_pct"] == 39.8
+    assert "jew_aliya_1961_1989_pct" not in tlv  # blank source cell stays blank
+    assert got["6"]["jewish_origin_main"] == "Asia" and got["6"]["jew_origin_israel_pct"] == 0.0
+    assert "7" not in got
+    assert "jewish_origin_main" not in got["8"] and got["8"]["jew_born_israel_pct"] == 0.0
+
+
+def test_enrich_origin_counts_and_sources():
+    c = _collection()
+    c["sources"] = {}
+    n = overdata.enrich(c, {}, {}, {}, {"1": {"jewish_origin_main": "Asia", "jewish_origin_main_pct": 50.0}})
+    assert c["features"][0]["properties"]["jewish_origin_main"] == "Asia"
+    assert c["features"][0]["properties"]["origin_source"]
+    assert n["origin"] == n["origin_main"] == 1
+    assert {"over_origin_2008", "cbs_origin_legend_2008"} <= set(c["sources"])
+
+
+def test_tooltip_origin_and_aliya_rows():
+    p = {"jewish_origin_main": "Israel", "jewish_origin_main_pct": 43.0, "jew_origin_israel_pct": 43.0,
+         "jew_origin_asia_pct": 2.0, "jew_origin_africa_pct": 4.0, "jew_origin_europe_pct": 41.0,
+         "jew_origin_america_pct": 10.0, "jew_born_abroad_pct": 27.2, "jew_aliya_to1960_pct": 39.8,
+         "jew_aliya_1961_1989_pct": 24.7, "jew_aliya_1990_2001_pct": 28.4, "jew_aliya_2002plus_pct": 7.0}
+    lines = mapdata.tooltip_lines(p)
+    text = " ".join(lines.values())
+    assert "Jewish origin (2008): Israel 43% of Jews" in text
+    assert "Israel 43% · Asia 2% · Africa 4% · Europe 41% · America 10%" in text
+    assert "Jewish aliya (2008): 27% of Jews born abroad" in text and "2002+ 7%" in text
+    assert "Jewish origin" not in " ".join(mapdata.tooltip_lines({"mosques": 1}).values())

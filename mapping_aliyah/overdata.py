@@ -9,6 +9,9 @@ publisher the table says it came from. Nothing is guessed: a place with no row g
              idx.govmap_238012_d1f5203b_2277cdde. `estab_fixed` is the founding period in reading
              order ("1948 - 1967"); `estab_period` is the same range with the two years swapped
              ("1967 - 1948", a right-to-left display artefact), so only `estab_fixed` is used.
+  origin     CBS "Localities layer 2008 - origin" (2008 census): per cent of the locality's JEWS by
+             country-of-birth group, aliya period and continent of origin. Table
+             append_cbs_pub_file_09224da6_b27e9501 (dataset b27e9501-c6e1-4372-a2da-31e9fac4b041).
   mosques    Ministry of Interior "list of mosques" on data.gov.il (interior_affairs/misgadim),
              one row per mosque with the locality's Hebrew name. Table append_misgadim_1bc603ff.
 """
@@ -28,6 +31,18 @@ SOURCES = {
     "cbs_industry_legend_2008": {
         "name": "CBS Setl2008_Industries_attribute_table.xls (sheet Industries_Layer): descriptions of IndstA_pcnt to IndstO_pcnt",
         "url": "https://www.cbs.gov.il/he/publications/DocLib/2022/קטלוג/1. יישובים וחלוקות גאוגרפיות/Setl2008_Industries.zip",
+        "publisher": "Central Bureau of Statistics (cbs.gov.il)",
+        "licence": "CBS publication",
+    },
+    "over_origin_2008": {
+        "name": "CBS localities layer 2008, origin of Jews (2008 census), via over.org.il",
+        "url": "https://www.over.org.il/api/tables/append_cbs_pub_file_09224da6_b27e9501/detail",
+        "publisher": "Central Bureau of Statistics (cbs.gov.il), file Setl2008_Origin.zip",
+        "licence": "none shown by over.org.il; CBS publication",
+    },
+    "cbs_origin_legend_2008": {
+        "name": "CBS Setl2008_Origin attribute table (sheet Origin_Layer): descriptions of j_isr_pcnt to america_pcnt",
+        "url": "https://www.cbs.gov.il/he/publications/DocLib/2022/קטלוג/1. יישובים וחלוקות גאוגרפיות/Setl2008_Origin.zip",
         "publisher": "Central Bureau of Statistics (cbs.gov.il)",
         "licence": "CBS publication",
     },
@@ -71,6 +86,31 @@ INDUSTRY_LABELS: dict[str, tuple[str, str]] = {
     "O": ("ארגונים וגופים חוץ מדינתיים", "Organizations and bodies outside the state"),
 }
 INDUSTRY_YEAR = "2008 census"
+
+# Origin layer (2008 census), all per cent of the locality's Jews. Source column -> app field.
+# Origin = continent of origin (father's birthplace; Israel = origin Israel, i.e. Israeli-born
+# father), not birthplace; the census groups are only a rough Mizrahi/Ashkenazi proxy.
+ORIGIN_FIELDS = {
+    "j_isr_pcnt": "jew_born_israel_pct",
+    "j_abr_pcnt": "jew_born_abroad_pct",
+    "israel_pcnt": "jew_origin_israel_pct",
+    "asia_pcnt": "jew_origin_asia_pct",
+    "africa_pcnt": "jew_origin_africa_pct",
+    "europe_pcnt": "jew_origin_europe_pct",
+    "america_pcnt": "jew_origin_america_pct",
+    "aliya1960_pcnt": "jew_aliya_to1960_pct",
+    "aliya61_89_pcnt": "jew_aliya_1961_1989_pct",
+    "aliya90_01_pcnt": "jew_aliya_1990_2001_pct",
+    "aliya2002_pcnt": "jew_aliya_2002plus_pct",
+}
+# Order is the tie-break: the five origin groups, as (field, label shown in the app).
+ORIGIN_GROUPS = (
+    ("jew_origin_israel_pct", "Israel"),
+    ("jew_origin_asia_pct", "Asia"),
+    ("jew_origin_africa_pct", "Africa"),
+    ("jew_origin_europe_pct", "Europe"),
+    ("jew_origin_america_pct", "America & Oceania"),
+)
 
 # Mosque list names that differ from the app's Hebrew name for the same place. Each pair was
 # checked by hand against the CBS locality code; nothing is matched by similarity at run time.
@@ -148,6 +188,45 @@ def industry_rows(records: list[dict], labels: dict | None = None) -> dict[str, 
     return out
 
 
+def _pct0(value) -> float | None:
+    """Like _pct but keeps a real 0 (a 0% origin share is a figure, not a blank)."""
+    try:
+        number = float(str(value).strip())
+    except ValueError:
+        return None
+    return number if number >= 0 else None
+
+
+def origin_rows(records: list[dict]) -> dict[str, dict]:
+    """CBS locality code -> origin-of-Jews shares plus the largest of the five origin groups.
+
+    Blank cells stay missing. `jewish_origin_main` is the group with the largest share; ties go
+    to the earlier group in ORIGIN_GROUPS. It is only set when at least one origin share is
+    greater than 0. Duplicate rows for one code keep the first. A row with no figure at all is
+    left out.
+    """
+    out: dict[str, dict] = {}
+    for r in records:
+        code = str(r.get("LocalityCode") or "").strip()
+        if not code.isdigit() or str(int(code)) in out:
+            continue
+        row = {}
+        for src, field in ORIGIN_FIELDS.items():
+            v = _pct0(r.get(src))
+            if v is not None:
+                row[field] = v
+        if not row:
+            continue
+        ranked = sorted(
+            ((label, row[f]) for f, label in ORIGIN_GROUPS if f in row and row[f] > 0),
+            key=lambda lv: -lv[1],
+        )
+        if ranked:
+            row["jewish_origin_main"], row["jewish_origin_main_pct"] = ranked[0]
+        out[str(int(code))] = row
+    return out
+
+
 def founding_periods(features: list[dict]) -> dict[str, str]:
     """CBS locality code -> founding period such as "1948 - 1967" or "עד 1919".
 
@@ -202,9 +281,11 @@ def enrich(
     industry: dict[str, dict],
     periods: dict[str, str],
     mosques: dict[str, int],
+    origin: dict[str, dict] | None = None,
 ) -> dict[str, int]:
     """Add the fields to every Israeli (cbs-) feature in place; return coverage counts."""
-    counts = {"places": 0, "industry": 0, "founding_period": 0, "mosques": 0}
+    counts = {"places": 0, "industry": 0, "founding_period": 0, "mosques": 0, "origin": 0, "origin_main": 0}
+    origin = origin or {}
     for f in collection["features"]:
         p = f["properties"]
         counts["places"] += 1
@@ -220,6 +301,11 @@ def enrich(
             p["founding_period"] = periods[code]
             p["founding_period_source"] = "Atlas of Israel (via over.org.il)"
             counts["founding_period"] += 1
+        if code in origin:
+            p.update(origin[code])
+            p["origin_source"] = f"CBS {INDUSTRY_YEAR}, Jews only (via over.org.il)"
+            counts["origin"] += 1
+            counts["origin_main"] += "jewish_origin_main" in origin[code]
         if mosques.get(code):
             p["mosques"] = mosques[code]
             p["mosques_source"] = "Ministry of Interior mosque list (via over.org.il)"

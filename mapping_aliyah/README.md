@@ -42,6 +42,7 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Community: Bedouin | CBS religion code "Bedouin tribe" (28 places), plus Wikipedia's category *Bedouin localities in Israel* matched by Wikidata item (CC BY-SA 4.0) |
 | Community: Circassian | Wikipedia, Kfar Kama and Rehaniya ("the only two Circassian towns in Israel"), CC BY-SA 4.0 |
 | Main and second industry section (2008 census; letter plus CBS Hebrew name) | CBS "localities layer 2008, employment branches" (`Setl2008_Industries.zip`), via over.org.il table `append_cbs_pub_file_61a694e3_ecc7e542`, dataset `ecc7e542-eb7f-408d-a590-0aa3fb5442d2`. over.org.il shows no licence of its own; it is a CBS publication. **Legend:** `Setl2008_Industries_attribute_table.xls` (sheet `Industries_Layer`), the attribute table inside CBS's original `Setl2008_Industries.zip` (https://www.cbs.gov.il/he/publications/DocLib/2022/קטלוג/1. יישובים וחלוקות גאוגרפיות/Setl2008_Industries.zip), which the over.org.il copy lacked; also listed in the GeoJSON `sources` as `cbs_industry_legend_2008` |
+| Jewish origin, born abroad and aliya period (2008 census; **Jews only**) | CBS "localities layer 2008, origin" (`Setl2008_Origin.zip`), via over.org.il table `append_cbs_pub_file_09224da6_b27e9501`, dataset `b27e9501-c6e1-4372-a2da-31e9fac4b041` (1,196 rows, fetched from `/api/append/{dataset_id}/rows`). No licence shown by over.org.il; a CBS publication. **Legend:** attribute table, sheet `Origin_Layer`, inside CBS's original zip (https://www.cbs.gov.il/he/publications/DocLib/2022/קטלוג/1. יישובים וחלוקות גאוגרפיות/Setl2008_Origin.zip); GeoJSON `sources` keys `over_origin_2008` and `cbs_origin_legend_2008` |
 | Founding period | Atlas of Israel layer 238012 "development of localities" (atlas.gov.il), via over.org.il table `idx.govmap_238012_d1f5203b_2277cdde`. No licence shown by over.org.il |
 | Mosques per place | Ministry of Interior "list of mosques" (data.gov.il, `interior_affairs/misgadim`), via over.org.il table `append_misgadim_1bc603ff`, dataset `1bc603ff-…`. No licence shown by over.org.il |
 
@@ -65,6 +66,7 @@ three sources are listed with URL, publisher and licence note in the file's top-
 |---|---|---|
 | `industry_main_code`, `industry_main_pct`, `industry_second_code`, `industry_second_pct`, `industry_main`, `industry_main_en`, `industry_second`, `industry_source` | The CBS 2008 section letter (A to O) employing the largest, and the second largest, share of employed persons in the **2008 census**, with CBS's official Hebrew description (and a concise English one for the main section). X (unknown) and blanks are ignored; a tie goes to the earlier letter. The legend is CBS's own 2008 grouping (not ISIC rev.4), taken from the attribute table in `Setl2008_Industries.zip`; for example Umm al-Fahm D (construction, 32%), Eilat F (accommodation and food, 26%), Bnei Brak K (education, 35%), Tel Aviv-Yafo I (real estate and business services, 23%) | 984 |
 | `founding_period`, `founding_period_source` | The Atlas's period band for the place: `עד 1919`, `1920 - 1947`, `1948 - 1967`, `1968 - 1989`, `1990 - 2005`, `2006 - 2022`. Matched on the CBS locality code (`value3`). `founded` and `founded_text` are never changed. `אין מידע` ("no information") is left blank | 1,218 |
+| `jew_origin_israel_pct`, `jew_origin_asia_pct`, `jew_origin_africa_pct`, `jew_origin_europe_pct`, `jew_origin_america_pct`, `jewish_origin_main`, `jewish_origin_main_pct`, `jew_born_israel_pct`, `jew_born_abroad_pct`, `jew_aliya_to1960_pct`, `jew_aliya_1961_1989_pct`, `jew_aliya_1990_2001_pct`, `jew_aliya_2002plus_pct`, `origin_source` | CBS **2008 census, per cent of the place's Jews only**. Origin = continent of origin (CBS `israel_pcnt`, `asia_pcnt`, `africa_pcnt`, `europe_pcnt`, `america_pcnt` = Israel, Asia, Africa, Europe, America and Oceania), **not birthplace**: "Israel" means origin Israel. `jew_born_israel_pct`/`jew_born_abroad_pct` are Jews born in Israel / abroad. The four `jew_aliya_*` fields are the arrival period of those born abroad (they sum to about 100 within a place, not to the born-abroad share). `jewish_origin_main` is the largest of the five origin shares (ties to the earlier of Israel, Asia, Africa, Europe, America & Oceania). Blank source cells stay absent. Asia and Africa against Europe and America is only a rough Mizrahi/Ashkenazi proxy; the census asked no ethnicity question. Arab towns mostly have none | 1,050 |
 | `mosques`, `mosques_source` | Number of distinct mosques listed for the place; only set when above 0 | 79 |
 
 The Atlas table carries two copies of the band: `estab_fixed` ("1948 - 1967", reading order) and
@@ -84,6 +86,10 @@ are used and cached in `.cache/` (limits are 30 to 120 requests a minute per IP)
   researcher-supplied, cited dataset.
 - **over.org.il has no hamula data either.** All 3,655 of its tables were checked: none has a
   hamula, clan, tribe or sub-tribe (חמולה, שבט) in its title or columns.
+- **Surnames and hamulas, per locality.** No open per-locality surname or hamula dataset exists
+  anywhere we searched (data.gov.il, over.org.il, CBS, Wikidata). The closest open proxy is the
+  CBS 2008 Jewish origin layer above: **Jews only** and **2008**, with continent-of-origin groups,
+  not ethnicity. Most Arab towns have no figure, and nothing is shown for their families.
 - **Ethnic shares inside a town.** CBS publishes Arab versus Jewish-and-other counts per
   locality, not Muslim, Christian and Druze shares. The census religion group is the locality's
   *majority*, so Nazareth is "Muslim Arab" although about a third of residents are Christian,
@@ -103,8 +109,7 @@ are used and cached in `.cache/` (limits are 30 to 120 requests a minute per IP)
 - The settlement movement is the one CBS lists the place under today; usually, not always,
   the founding one.
 - **Main industry is 2008 census data**, not current, and only for the localities CBS covered then;
-  the hover card and table label it as such. There is no colour mode for it (15 categories do not
-  fit the existing ramps).
+  the hover card and table label it as such. Colour mode "Main industry (2008)" gives each of the 15 sections a fixed colour.
 - **Founding period is a band**, not a year, and is the Atlas's classification. **Mosque counts**
   come from an incomplete ministry list and are unset (not zero) when a place is not listed or its
   name could not be matched.
@@ -142,7 +147,7 @@ regional council) from over.org.il's open settlements list:
 python tools/over_settlements.py
 ```
 
-Then add main industry (2008 census), founding period and mosque counts from three public over.org.il
+Then add main industry and Jewish origin (2008 census), founding period and mosque counts from four public over.org.il
 tables (needs only `requests`; caches in `.cache/`; run it after `add_demographics.py`):
 
 ```bash
@@ -171,6 +176,6 @@ codes.py             CBS code labels
 demographics.py      community labels, Arab shares and census figures (pure functions)
 tools/build_data.py  downloads the sources and writes data/localities.geojson.gz
 tools/add_demographics.py  adds the community and demographic fields to that file
-overdata.py          industry, founding period and mosque fields from over.org.il (pure functions)
+overdata.py          industry, Jewish origin, founding period and mosque fields from over.org.il (pure functions)
 tools/add_over_data.py  fetches those tables and adds the fields to that file
 ```

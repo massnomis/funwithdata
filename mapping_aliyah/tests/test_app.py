@@ -150,6 +150,33 @@ def test_mask_industry_period_and_mosque_filters():
     assert df[mapdata.mask(df, base, True, min_mosques=3)]["key"].tolist() == ["b", "d"]
 
 
+def _origin_frame():
+    coll = _collection()
+    coll["features"] = []
+    for key, main in (("a", "Israel"), ("b", "Europe"), ("c", ""), ("d", "Israel")):
+        f = _collection()["features"][0]
+        f["properties"].update(key=key, jewish_origin_main=main)
+        coll["features"].append(f)
+    return coll, mapdata.frame(coll)
+
+
+def test_origin_colours_subset_filter_and_legend():
+    coll, df = _origin_frame()
+    grey = mapdata.rgb(mapdata.NO_DATA)
+    assert len(set(mapdata.ORIGIN_COLOURS.values())) == 5 and set(mapdata.ORIGIN_COLOURS) == {g for _, g in __import__("overdata").ORIGIN_GROUPS}
+    assert mapdata.origin_colour("") == grey and mapdata.origin_colour(None) == grey
+    out = mapdata.subset(coll, pd.Series([True] * 4), "origin")
+    assert [f["properties"]["fill"] for f in out["features"]] == [mapdata.origin_colour(v) for v in df["jewish_origin_main"]]
+    base = (1800, 2100)
+    alli = [*mapdata.ORIGIN_COLOURS, mapdata.NO_ORIGIN]
+    assert mapdata.mask(df, base, True, origins=alli).all()
+    assert df[mapdata.mask(df, base, True, origins=["Europe", "Asia"])]["key"].tolist() == ["b"]
+    assert df[mapdata.mask(df, base, True, origins=[mapdata.NO_ORIGIN])]["key"].tolist() == ["c"]
+    counts = mapdata.origin_counts(df)
+    assert [r[2] for r in counts] == [2, 0, 0, 1, 0, 1] and counts[-1][:2] == ("No data", mapdata.NO_DATA)
+    assert len(counts) == 6
+
+
 def test_legend_counts_for_new_modes():
     _, df = _over_frame()
     ind = mapdata.industry_counts(df)
@@ -199,7 +226,7 @@ def test_app_renders():
     assert not at.exception
     at.segmented_control[0].set_value("arab").run()
     assert not at.exception
-    for mode in ("industry", "period", "mosques"):
+    for mode in ("industry", "origin", "period", "mosques"):
         at.segmented_control[0].set_value(mode).run()
         assert not at.exception, mode
     assert any(s.value == "Communities" for s in at.subheader)

@@ -81,6 +81,7 @@ def map_features(
     industries,
     periods,
     min_mosques,
+    origins,
     query: str,
 ) -> dict:
     """The filtered map layer with hover text, cached per filter combination."""
@@ -95,6 +96,7 @@ def map_features(
         list(industries),
         list(periods),
         min_mosques,
+        list(origins),
     )
     if query:
         keep = keep & mapdata.matches_name(df, query)
@@ -178,7 +180,7 @@ with st.sidebar:
     )
     colour_by = st.segmented_control(
         "Colour by",
-        ["era", "socio", "community", "arab", "industry", "period", "mosques"],
+        ["era", "socio", "community", "arab", "industry", "origin", "period", "mosques"],
         default="era",
         required=True,
         format_func={
@@ -187,6 +189,7 @@ with st.sidebar:
             "community": "Community",
             "arab": "Arab share",
             "industry": "Main industry (2008)",
+            "origin": "Jewish origin (2008)",
             "period": "Founding period",
             "mosques": "Mosques listed",
         }.get,
@@ -238,6 +241,18 @@ with st.sidebar:
             "2008 figure are 'No data': they stay shown unless you untick it."
         ),
     )
+    origins_all = [o for o in mapdata.ORIGIN_COLOURS if (df["jewish_origin_main"] == o).any()] + [
+        mapdata.NO_ORIGIN
+    ]
+    origins = st.multiselect(
+        "Jewish origin (2008)",
+        origins_all,
+        default=origins_all,
+        help=(
+            "The largest of five continent-of-origin groups among a place's Jews, CBS 2008 census. "
+            "Most Arab towns have no figure: they are 'No data' and stay shown unless you untick it."
+        ),
+    )
     periods_all = [p for p in mapdata.PERIODS if (df["founding_period"] == p).any()] + [mapdata.NO_PERIOD]
     periods = st.multiselect(
         "Founding period (Atlas of Israel)",
@@ -264,7 +279,7 @@ with st.sidebar:
 
 keep = mapdata.mask(
     df, years, include_undated, families, regions, communities, arab_share,
-    industries, periods, min_mosques,
+    industries, periods, min_mosques, origins,
 )
 if wanted:
     keep = keep & mapdata.matches_name(df, wanted)
@@ -273,7 +288,7 @@ shown = df[keep]
 # ------------------------------------------------------------------ map
 features = map_features(
     years, colour_by, include_undated, tuple(families), tuple(regions), tuple(communities),
-    arab_share, tuple(industries), tuple(periods), min_mosques, wanted,
+    arab_share, tuple(industries), tuple(periods), min_mosques, tuple(origins), wanted,
 )
 
 layer = pdk.Layer(
@@ -362,6 +377,14 @@ else:
             "Industry section employing most residents, CBS 2008 census (via over.org.il). "
             "Only places CBS covered in 2008 have it; the rest are grey. Section colours stay "
             "the same whatever the filters."
+        )
+    elif colour_by == "origin":
+        legend(mapdata.origin_counts(shown))
+        st.caption(
+            "CBS 2008 census, among Jews only: the largest of five continent-of-origin groups. "
+            "Israel means origin Israel (Israeli-born father), not birthplace. Asia/Africa and "
+            "Europe/America are the census's continent groups, a rough Mizrahi/Ashkenazi proxy, not "
+            "a full ethnicity question. Arab towns mostly have no figure (grey)."
         )
     elif colour_by == "period":
         legend(mapdata.period_counts(shown))
@@ -519,6 +542,8 @@ table = shown.sort_values("founded", na_position="last")[
         "industry_main_code",
         "industry_main",
         "industry_main_pct",
+        "jewish_origin_main",
+        "jewish_origin_main_pct",
         "founding_period",
         "mosques",
         "region",
@@ -542,6 +567,8 @@ table = shown.sort_values("founded", na_position="last")[
         "industry_main_code": "Main industry section (2008 census)",
         "industry_main": "Main industry",
         "industry_main_pct": "Main industry share (%)",
+        "jewish_origin_main": "Jewish origin, largest group (2008)",
+        "jewish_origin_main_pct": "Jewish origin share (%)",
         "founding_period": "Founding period (Atlas of Israel)",
         "mosques": "Mosques",
         "region": "Area",
@@ -578,6 +605,14 @@ with st.expander("Sources and caveats"):
   CBS's official descriptions from the attribute table in `Setl2008_Industries.zip` (CBS's own
   2008 grouping, not ISIC rev.4). It is 2008 data,
   not current, and only places CBS covered then have it.
+- **Jewish origin (2008 census):** CBS's 2008 localities layer on origin, via over.org.il
+  (`Setl2008_Origin.zip`; names from its attribute-table sheet *Origin_Layer*). Shares are of a
+  place's **Jews only**, so most Arab towns have none. *Origin* is continent of origin (Israel,
+  Asia, Africa, Europe, America and Oceania), not birthplace; Asia and Africa against Europe and
+  America is only a rough Mizrahi/Ashkenazi proxy, not an ethnicity question. The map colour is
+  the largest of the five, ties to the earlier in that order. The hover card also gives the
+  share born abroad and, among those, when they arrived. It is 2008 data. No open per-locality
+  surname or hamula data exists that we found.
 - **Founding period:** a range such as "1948 - 1967" or "עד 1919" from the Atlas of Israel layer
   *development of localities*, via over.org.il. It is a period, not a year, so it sits beside
   the CBS year and never replaces it.

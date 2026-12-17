@@ -6,6 +6,7 @@ import gzip
 import json
 from pathlib import Path
 
+import overdata
 import pandas as pd
 from demographics import COMMUNITIES
 from eras import ERAS, UNDATED, rgb
@@ -44,6 +45,17 @@ ARAB_RAMP = ("#1c3b2e", "#1f5a41", "#238055", "#2fa36b", "#52c88a", "#8fe3b4")
 NO_DATA = UNDATED.hex
 NO_INDUSTRY = "No data"
 NO_PERIOD = "No data"
+NO_ORIGIN = "No data"
+
+# Jewish origin (CBS 2008 census, among Jews only): the largest of the five continent-of-origin
+# groups. Fixed colour per group, so a group keeps its colour whatever the filters show.
+ORIGIN_COLOURS = {
+    "Israel": "#4a8ee0",
+    "Asia": "#e0b341",
+    "Africa": "#d9573f",
+    "Europe": "#52c88a",
+    "America & Oceania": "#b07be0",
+}
 
 # Main industry (CBS 2008 sections A to O): one fixed colour per section, so a section keeps its
 # colour whatever the filters show. Short English names for the legend and filter; the full CBS
@@ -113,6 +125,18 @@ NUMERIC_COLUMNS = (
     "industry_main_pct",
     "industry_second_pct",
     "mosques",
+    "jew_born_israel_pct",
+    "jew_born_abroad_pct",
+    "jew_origin_israel_pct",
+    "jew_origin_asia_pct",
+    "jew_origin_africa_pct",
+    "jew_origin_europe_pct",
+    "jew_origin_america_pct",
+    "jew_aliya_to1960_pct",
+    "jew_aliya_1961_1989_pct",
+    "jew_aliya_1990_2001_pct",
+    "jew_aliya_2002plus_pct",
+    "jewish_origin_main_pct",
 )
 TEXT_COLUMNS = (
     "community",
@@ -124,6 +148,7 @@ TEXT_COLUMNS = (
     "industry_second",
     "industry_second_code",
     "founding_period",
+    "jewish_origin_main",
 )
 
 
@@ -167,6 +192,7 @@ def mask(
     industries: list[str] | None = None,
     periods: list[str] | None = None,
     min_mosques: int = 0,
+    origins: list[str] | None = None,
 ) -> pd.Series:
     """Which rows survive the filters. Years before FIRST_YEAR count as FIRST_YEAR.
 
@@ -175,7 +201,8 @@ def mask(
     drops places with no recorded share. `industries` (section letters) and `periods` (source
     founding-period values) work like `communities`: NO_INDUSTRY / NO_PERIOD select places with
     no value, so blanks stay unless unticked. `min_mosques` above 0 keeps only places with at
-    least that many mosques listed, which drops places with none listed.
+    least that many mosques listed, which drops places with none listed. `origins` (the
+    jewish_origin_main labels) works like `industries`; NO_ORIGIN selects places with no figure.
     """
     year = df["founded"].clip(lower=FIRST_YEAR)
     dated = year.between(years[0], years[1]).fillna(False).astype(bool)
@@ -193,6 +220,8 @@ def mask(
         keep &= df["industry_main_code"].replace("", NO_INDUSTRY).isin(industries)
     if periods is not None and "founding_period" in df.columns:
         keep &= df["founding_period"].replace("", NO_PERIOD).isin(periods)
+    if origins is not None and "jewish_origin_main" in df.columns:
+        keep &= df["jewish_origin_main"].replace("", NO_ORIGIN).isin(origins)
     if min_mosques and min_mosques > 0:
         keep &= (df["mosques"].fillna(0) >= min_mosques).astype(bool)
     return keep
@@ -200,6 +229,10 @@ def mask(
 
 def industry_colour(code) -> list[int]:
     return rgb(INDUSTRY_COLOURS.get(code or "", NO_DATA))
+
+
+def origin_colour(label) -> list[int]:
+    return rgb(ORIGIN_COLOURS.get(label or "", NO_DATA))
 
 
 def period_colour(label) -> list[int]:
@@ -259,6 +292,8 @@ TOOLTIP_ROWS = (
     "Median age",
     "Academic degree",
     "Main industry",
+    "Jewish origin (2008)",
+    "Jewish aliya (2008)",
     "Outline",
 )
 
@@ -300,6 +335,23 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         if not _blank(p.get("industry_second_code")):
             second = p.get("industry_second") or f"section {p['industry_second_code']}"
             industry += f"; then {second} {p['industry_second_pct']:.0f}%"
+    origin = aliya = ""
+    if not _blank(p.get("jewish_origin_main")):
+        shares = " · ".join(
+            f"{label.split(' ')[0]} {p[f]:.0f}%"
+            for f, label in overdata.ORIGIN_GROUPS
+            if not _blank(p.get(f))
+        )
+        origin = (
+            f"{p['jewish_origin_main']} {p['jewish_origin_main_pct']:.0f}% of Jews "
+            f"(CBS 2008 census, continent of origin): {shares}"
+        )
+    if not _blank(p.get("jew_born_abroad_pct")) and not _blank(p.get("jew_aliya_to1960_pct")):
+        aliya = (
+            f"{p['jew_born_abroad_pct']:.0f}% of Jews born abroad; of those, arrived to 1960 "
+            f"{p['jew_aliya_to1960_pct']:.0f}% · 1961-89 {p.get('jew_aliya_1961_1989_pct', 0):.0f}% · "
+            f"1990-2001 {p.get('jew_aliya_1990_2001_pct', 0):.0f}% · 2002+ {p.get('jew_aliya_2002plus_pct', 0):.0f}%"
+        )
     arab_residents = ""
     if not _blank(p.get("arab_share")):
         arab_residents = f"{p['arab_share']:.0f}% of residents ({int(p.get('arab_pop') or 0):,} people)"
@@ -328,6 +380,8 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         median_age,
         academic,
         industry,
+        origin,
+        aliya,
         p.get("outline"),
     )
     lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}
@@ -351,6 +405,8 @@ def subset(collection: dict, keep: pd.Series, colour_by: str = "era") -> dict:
             props["fill"] = arab_colour(props.get("arab_share"))
         elif colour_by == "industry":
             props["fill"] = industry_colour(props.get("industry_main_code"))
+        elif colour_by == "origin":
+            props["fill"] = origin_colour(props.get("jewish_origin_main"))
         elif colour_by == "period":
             props["fill"] = period_colour(props.get("founding_period"))
         elif colour_by == "mosques":
@@ -437,6 +493,13 @@ def industry_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
         if c in INDUSTRY_COLOURS
     ]
     return rows + [("No data", NO_DATA, int(codes.get(NO_INDUSTRY, 0)))]
+
+
+def origin_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
+    """(label, hex, places) per origin group (fixed order), then no data."""
+    counts = df["jewish_origin_main"].replace("", NO_ORIGIN).value_counts()
+    rows = [(g, ORIGIN_COLOURS[g], int(counts.get(g, 0))) for g in ORIGIN_COLOURS]
+    return rows + [("No data", NO_DATA, int(counts.get(NO_ORIGIN, 0)))]
 
 
 def period_counts(df: pd.DataFrame) -> list[tuple[str, str, int]]:
