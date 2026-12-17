@@ -217,3 +217,36 @@ def test_tab_renders_with_filters(tmp_path, monkeypatch):
     assert not at.exception, at.exception
     at.selectbox(key="sb_period_main").set_value("Custom years").run()
     assert not at.exception, at.exception
+
+
+def test_hedonic_recovers_known_effects():
+    import build_hedonic as bh
+
+    rng = np.random.default_rng(0)
+    n = 6000
+    area = rng.uniform(50, 130, n)
+    rooms = rng.integers(2, 6, n).astype(float)
+    year = rng.integers(1970, 2024, n)
+    town = rng.choice(["א", "ב"], n)
+    log_price = (
+        11 + 0.8 * np.log(area) + 0.05 * rooms - 0.03 * (2025 - year) / 10
+        + np.where(town == "א", 0.3, 0.0) + rng.normal(0, 0.02, n)
+    )  # fmt: skip
+    df = pd.DataFrame(
+        {
+            "amount": np.exp(log_price),
+            "area_sqm": area,
+            "rooms": rooms,
+            "year_built": year,
+            "deal_year": 2025,
+            "settlement": town,
+            "quarter": pd.Timestamp("2025-01-01"),
+        }
+    )
+    m = bh.fit(df)
+    assert m["room"] == pytest.approx(0.05, abs=0.01)
+    assert m["log_area"] == pytest.approx(0.8, abs=0.03)
+    assert m["premiums"][0][0] == "א"
+    card = bh.card(m, "2025-12-31")
+    assert card["coefficients"]["extra_room_pct"] == pytest.approx(5.1, abs=1.2)
+    assert len(card["plain_language"]) == 5
