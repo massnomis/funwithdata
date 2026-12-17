@@ -47,7 +47,9 @@ def _bargains(min_off: float) -> pd.DataFrame:
     if not sd.empty:
         # Only prices other stores back up (see catalog.store_deals): a lone price far under
         # everyone else's is more often a typo or a clearance than a real bargain.
-        sd = sd[sd["confirmed"]].assign(unit="", kind="product")
+        # Each catalog product is one package; label the denominator so meat and
+        # packaged goods read in the same unit vocabulary as produce (/kg, /unit).
+        sd = sd[sd["confirmed"]].assign(unit="/unit", kind="product")
         parts.append(
             sd[
                 [
