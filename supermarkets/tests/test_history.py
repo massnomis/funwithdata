@@ -183,6 +183,36 @@ def test_long_price_history_needs_the_minimum_share_of_todays_stores():
     assert out.iloc[0]["typical"] == 15.0
 
 
+def test_long_price_history_can_start_in_2020_and_marks_low_coverage():
+    old = pd.DataFrame(
+        {
+            "store_id": [f"old-{i}" for i in range(31)],
+            "price": [6.9] * 31,
+            "last_changed": pd.to_datetime(["2019-01-15"] * 31, utc=True),
+        }
+    )
+    recent = pd.DataFrame(
+        {
+            "store_id": [f"new-{i}" for i in range(300)],
+            "price": [6.5] * 300,
+            "last_changed": pd.to_datetime(["2025-06-01"] * 300, utc=True),
+        }
+    )
+    stores = pd.concat([old, recent], ignore_index=True)
+    out = D.long_price_history(
+        stores,
+        today=pd.Timestamp("2025-07-15"),
+        min_stores=31,
+        min_share=0.02,
+        start=pd.Timestamp("2020-01-01"),
+    )
+    first = out.iloc[0]
+    assert first["date"].strftime("%Y-%m") == "2020-01"
+    assert first["stores"] == 31
+    assert bool(first["low_coverage"]) is True
+    assert bool(out.iloc[-1]["low_coverage"]) is False
+
+
 def test_yearly_history_asks_the_ministry_for_period_four(monkeypatch):
     seen = []
 

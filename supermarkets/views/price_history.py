@@ -278,8 +278,10 @@ def _staples_history() -> None:
     st.markdown("#### Staple items")
     st.caption(
         "Longer-term typical shelf price for everyday staples. Older months use the stores' "
-        "current prices and the day each store last changed its price; months without enough "
-        "stores on record are left out. Exact recent daily changes are on the Supermarket shelf tab."
+        "current prices and the day each store last changed its price. Dashed early months "
+        "cover fewer stores (often a single chain); the solid line starts when at least 10% "
+        "of today's stores are on record. Exact recent daily changes are on the Supermarket "
+        "shelf tab."
     )
     labels = {bc: f"{emoji} {label}" for bc, label, emoji in STAPLES}
     default_bc = 7290000041445 if 7290000041445 in labels else next(iter(labels))
@@ -300,7 +302,12 @@ def _staples_history() -> None:
     if pp is None or pp.empty:
         st.info("The staples' prices aren't available right now. Try again in a minute.")
         return
-    long = D.long_price_history(pp.stores)
+    long = D.long_price_history(
+        pp.stores,
+        min_stores=31,
+        min_share=0.02,
+        start=pd.Timestamp("2020-01-01"),
+    )
     if long.empty:
         st.info("Not enough stores have a long-enough unchanged price to chart this item yet.")
         return
@@ -309,10 +316,15 @@ def _staples_history() -> None:
         f"Typical today: ₪{last['typical']:,.2f} across {int(last['stores']):,} stores. "
         f"The line starts {first['date']:%B %Y}, when {int(first['stores']):,} stores were on record."
     )
-    chart = (
-        alt.Chart(long)
-        .mark_line(point=True, strokeWidth=2)
-        .encode(
+    low = long[long["low_coverage"]]
+    full = long[~long["low_coverage"]]
+
+    def line(frame: pd.DataFrame, dashed: bool) -> alt.Chart:
+        if dashed:
+            chart = alt.Chart(frame).mark_line(point=True, strokeDash=[4, 2], strokeWidth=2)
+        else:
+            chart = alt.Chart(frame).mark_line(point=True, strokeWidth=2)
+        return chart.encode(
             x=alt.X(
                 "date:T",
                 title=None,
@@ -332,8 +344,12 @@ def _staples_history() -> None:
                 alt.Tooltip("stores:Q", title="Stores on record", format=","),
             ],
         )
-        .properties(height=280)
-    )
+
+    layers = [line(low, True)] if len(low) else []
+    if len(full):
+        layers.append(line(full, False))
+    chart = layers[0] if len(layers) == 1 else alt.layer(*layers)
+    chart = chart.properties(height=280)
     st.altair_chart(chart, width="stretch")
 
 

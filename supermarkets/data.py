@@ -1288,6 +1288,7 @@ def long_price_history(
     today: pd.Timestamp | None = None,
     min_stores: int = 100,
     min_share: float = 0.10,
+    start: pd.Timestamp | str | None = None,
 ) -> pd.DataFrame:
     """A staple's longer-run monthly typical shelf price, from the stores'
     current prices and the day each store last changed its price.
@@ -1297,8 +1298,13 @@ def long_price_history(
     months with too few such stores (under `min_stores` or `min_share` of today's
     stores) are left out, so the line only starts once there is reasonable
     coverage. This is not a full observation of every store's past price: a store
-    that changed its price since then is absent from earlier months."""
-    cols = ["date", "typical", "stores"]
+    that changed its price since then is absent from earlier months.
+
+    `low_coverage` is True when a month has fewer stores than 10% of today's
+    stores; callers can render that part dashed. `start` can floor the series
+    when older coverage is too thin to chart.
+    """
+    cols = ["date", "typical", "stores", "low_coverage"]
     if stores is None or stores.empty or not {"price", "last_changed"} <= set(stores.columns):
         return pd.DataFrame(columns=cols)
     df = stores[["price", "last_changed"]].copy()
@@ -1314,13 +1320,20 @@ def long_price_history(
         return pd.DataFrame(columns=cols)
     day = df["last_changed"].dt.tz_convert(ISRAEL_TZ).dt.tz_localize(None).dt.normalize()
     df = df.assign(day=day)
+    first_month = df["day"].min().replace(day=1)
+    if start is not None:
+        start_ts = pd.Timestamp(start)
+        if start_ts.tzinfo is not None:
+            start_ts = start_ts.tz_convert(ISRAEL_TZ).tz_localize(None)
+        first_month = max(first_month, start_ts.normalize().replace(day=1))
     today_ts = pd.Timestamp(today) if today is not None else now_il().tz_localize(None)
     if today_ts.tzinfo is not None:
         today_ts = today_ts.tz_convert(ISRAEL_TZ).tz_localize(None)
     today_ts = today_ts.normalize()
     need = max(int(min_stores), int(math.ceil(len(df) * float(min_share))))
+    full_need = max(int(min_stores), int(math.ceil(len(df) * 0.10)))
     rows = []
-    for month in pd.date_range(df["day"].min().replace(day=1), today_ts, freq="MS"):
+    for month in pd.date_range(first_month, today_ts, freq="MS"):
         end = min((month + pd.offsets.MonthEnd(0)).normalize(), today_ts)
         seen = df[df["day"] <= end]
         if len(seen) >= need:
@@ -1329,6 +1342,7 @@ def long_price_history(
                     "date": end,
                     "typical": float(seen["price"].median()),
                     "stores": int(len(seen)),
+                    "low_coverage": bool(len(seen) < full_need),
                 }
             )
     return pd.DataFrame(rows, columns=cols)
