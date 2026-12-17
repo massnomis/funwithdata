@@ -193,6 +193,27 @@ The lookup and tenders tabs call over.org.il's open GET endpoints from the Strea
 visitor types something, never from the visitor's browser, and cache each answer for a day.
 `pipeline/overapi.py` is the shared polite client (paced, honours Retry-After on 429).
 
+## Pro analysis
+
+`pro.py` adds a **Pro analysis** tab built from the same resolved-deal table as Sales breakdown:
+
+- **Valuation & comps:** time- and attribute-adjusted comparable sales, a central estimate, an
+  80% range, and a last-12-months accuracy check. The model uses the hedonic coefficients in
+  `sources/hedonic.json` for area/rooms/age/new status and the town's quarterly ₪/m² trend.
+- **Indices & momentum:** quarterly medians with approximate 95% bands, a same-address
+  repeat-sales index, and a latest-complete-year momentum table.
+- **Investment:** levered cash-flow/IRR model with editable growth, cost, purchase-tax and exit
+  assumptions, a price-growth sensitivity table and a simple rent-vs-buy comparison.
+- **Risk & micro-location:** street-level premiums parsed from addresses, urban-renewal context,
+  and a live parcel risk screen (shelters, airport noise, zoning, police cases, tenders).
+- **Watchlist:** town baselines, new-deal and price-move alerts stored in
+  `data/pro_watchlist.json`; `ops/watchlist_check.py` exposes the same alerts to a scheduler.
+- **Data & method:** quality/missingness checks, model card, methodology notes and CSV/JSON exports.
+
+These are statistical screening tools built from declared sale prices, not formal appraisals. An
+authenticated API, push notifications and vector tiles are not included; the public site exposes
+downloads and a scheduler-friendly alert script instead.
+
 ## Display notes
 
 - `present.py` formats money, counts, dates ("17 Sep 2026") and names. Hebrew is wrapped in Unicode isolates

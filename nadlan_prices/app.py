@@ -28,6 +28,7 @@ import lookup as property_lookup
 import lotteries
 import pandas as pd
 import present as pr
+import pro
 import pydeck as pdk
 import sales_breakdown
 import site_polish
@@ -546,6 +547,7 @@ if not df.empty:
     tab_hist,
     tab_hoods,
     tab_sales,
+    tab_pro,
     tab_lookup,
     tab_tenders,
     tab_cbs,
@@ -563,6 +565,7 @@ if not df.empty:
         "Long-run history",
         "Neighbourhoods",
         "Sales breakdown",
+        "Pro analysis",
         "Look up a property",
         "Land tenders",
         "National index (CBS)",
@@ -1500,6 +1503,9 @@ with tab_hoods:
 
 with tab_sales:
     sales_breakdown.render()
+
+with tab_pro:
+    pro.render()
 
 with tab_lookup:
     property_lookup.render()
