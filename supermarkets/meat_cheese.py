@@ -77,6 +77,7 @@ AISLES: dict[str, dict] = {
 
 PER_TERM = 8  # most widely listed products kept per search word
 MIN_PRODUCTS = 5  # a banner needs this many of the products to be ranked (3 let a 3-product banner top the headline)
+MIN_STORE_PRODUCTS = 3  # a single store is coloured on the map from at least this many products
 MIN_BARCODE = 10_000_000  # shorter numbers are internal codes, not products
 
 
@@ -164,6 +165,24 @@ def banner_index(rows: pd.DataFrame, min_products: int = MIN_PRODUCTS) -> pd.Dat
     out = out[out["products"] >= min_products].copy()
     out["index"] = 100 + out["vs_typical"]
     return out[cols].sort_values("index", ignore_index=True)
+
+
+def store_index(rows: pd.DataFrame, min_products: int = MIN_STORE_PRODUCTS) -> pd.DataFrame:
+    """One row per store: `vs_typical`, its average percent gap to each product's national
+    typical price per kilo, over the products it lists. Stores listing fewer than
+    `min_products` are left out, so one odd cut can't colour a store."""
+    cols = ["store_id", "vs_typical", "products"]
+    if rows.empty:
+        return pd.DataFrame(columns=cols)
+    typical = rows.groupby("barcode")["per_kg"].median().rename("typical")
+    df = rows.join(typical, on="barcode")
+    df["gap"] = (df["per_kg"] / df["typical"] - 1) * 100
+    out = (
+        df.groupby("store_id")
+        .agg(vs_typical=("gap", "mean"), products=("barcode", "nunique"))
+        .reset_index()
+    )
+    return out[out["products"] >= min_products][cols].reset_index(drop=True)
 
 
 def product_summary(rows: pd.DataFrame) -> pd.DataFrame:

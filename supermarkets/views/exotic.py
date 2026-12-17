@@ -498,6 +498,28 @@ def _season_tab(key: str, basis: str, unit: str) -> None:
     ui._show(chart)
 
 
+def _store_map(std: pd.DataFrame, key: str, typical: float, unit: str) -> None:
+    """Which stores stock the fruit, and at what price (towns shaded, a dot per store)."""
+    g = std[std["key"] == key]
+    if g.empty or not np.isfinite(typical) or typical <= 0:
+        st.caption("No store prices to map yet.")
+        return
+    g = g.assign(vs=(g["price"] / typical - 1) * 100)
+    if not ui.gap_map(
+        g,
+        key=f"ex_map_{key}",
+        title=f"Typical price per {unit} in the area",
+        typical=typical,
+        unit=f"/{unit}",
+    ):
+        st.caption("None of these stores has a known location.")
+        return
+    st.caption(
+        f"{g['store_id'].nunique():,} stores sell it. Hover an area for its typical and cheapest "
+        "price, or a dot for one store's price and when it was set."
+    )
+
+
 def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) -> None:
     ui.section(
         "Look closer",
@@ -603,7 +625,7 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
         nav.basket_add_produce(key, p.label, float(qty))
         st.toast(f"Added {p.label}", icon=":material/shopping_cart:")
 
-    tabs = st.tabs(["By chain", "Stores", "Markets", "Trend", "Season", "Varieties"])
+    tabs = st.tabs(["By chain", "Stores", "Map", "Markets", "Trend", "Season", "Varieties"])
     with tabs[0]:
         by_chain = E.chain_prices(std, key)
         by_chain["store"] = [
@@ -651,6 +673,8 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
         )
         st.caption(f"{len(g):,} stores sell it; the 60 cheapest are listed.")
     with tabs[2]:
+        _store_map(std, key, r["typical"], unit)
+    with tabs[3]:
         cols = ["site", "basis", "shelf", "markup", "note"]
         mk_all = marks[marks["key"] == key][cols] if not marks.empty else pd.DataFrame(columns=cols)
         rows = market[market["key"] == key].merge(mk_all, on=["site", "basis"], how="left")
@@ -695,11 +719,11 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
                 )
             elif not mk.empty and mk.iloc[0]["note"]:
                 st.caption(f"No markup: {mk.iloc[0]['note']}.")
-    with tabs[3]:
-        _trend_chart(key, r["basis"], unit)
     with tabs[4]:
-        _season_tab(key, r["basis"], unit)
+        _trend_chart(key, r["basis"], unit)
     with tabs[5]:
+        _season_tab(key, r["basis"], unit)
+    with tabs[6]:
         st.dataframe(
             P.varieties(key),
             hide_index=True,

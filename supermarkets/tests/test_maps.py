@@ -1,0 +1,218 @@
+"""The shared map helpers (ui.with_coords, ui.dots_map, ui.gap_map) and the meat & cheese
+per-store index behind its map. Streamlit's chart call is captured, not rendered."""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import data as D  # noqa: E402
+import meat_cheese as MC  # noqa: E402
+import streamlit as st  # noqa: E402
+import ui  # noqa: E402
+
+
+@pytest.fixture
+def directory(monkeypatch):
+    """A store directory: two stores with coordinates in a real area, one without."""
+    area = D.area_meta().iloc[0]
+    sd = pd.DataFrame(
+        {
+            "store_id": ["a", "b", "c"],
+            "store_name": ["A", "B", "C"],
+            "banner": ["Ban", "Ban", "Ban"],
+            "brand": ["Br", "Br", "Br"],
+            "city": ["", "", ""],
+            "city_en": ["", "", ""],
+            "store_en": ["", "", ""],
+            "address": ["", "", ""],
+            "area_id": [area["area_id"], area["area_id"], None],
+            "dot_lat": [area["lat"], area["lat"] + 0.001, np.nan],
+            "dot_lon": [area["lon"], area["lon"] + 0.001, np.nan],
+        }
+    )
+    monkeypatch.setattr(D, "stores_df", lambda: sd)
+    return sd
+
+
+@pytest.fixture
+def drawn(monkeypatch):
+    calls = []
+    monkeypatch.setattr(st, "pydeck_chart", lambda deck, **kw: calls.append((deck, kw)))
+    return calls
+
+
+def test_with_coords_adds_columns_and_keeps_unknown_stores(directory):
+    out = ui.with_coords(pd.DataFrame({"store_id": ["a", "zzz"], "x": [1, 2]}))
+    assert list(out["store_id"]) == ["a", "zzz"]
+    assert out["dot_lat"].notna().tolist() == [True, False]
+
+
+def test_with_coords_without_store_id_is_a_no_op(directory):
+    df = pd.DataFrame({"x": [1]})
+    assert ui.with_coords(df) is df
+
+
+def test_dots_map_skips_stores_without_coordinates(directory, drawn):
+    df = ui.with_coords(pd.DataFrame({"store_id": ["a", "b", "c"]}))
+    n = ui.dots_map(
+        df, fill=[[1, 2, 3]] * 3, tips=[ui.store_tip(r) for r in df.to_dict("records")], key="t"
+    )
+    assert n == 2
+    assert len(drawn) == 1
+
+
+def test_dots_map_with_no_coordinates_draws_nothing(directory, drawn):
+    df = ui.with_coords(pd.DataFrame({"store_id": ["c", "zzz"]}))
+    assert ui.dots_map(df, fill=[[1, 2, 3]] * 2, tips=[{}, {}], key="t") == 0
+    assert drawn == []
+
+
+def test_gap_map_draws_towns_and_dots(directory, drawn):
+    stores = pd.DataFrame(
+        {"store_id": ["a", "b", "c"], "vs": [-10.0, 15.0, 3.0], "price": [9.0, 11.5, 10.3]}
+    )
+    stores = stores.merge(directory, on="store_id")
+    assert ui.gap_map(stores, key="t", title="x", typical=10.0, unit="/kg")
+    assert len(drawn) == 1
+
+
+def test_gap_map_without_prices_and_with_nothing_to_draw(directory, drawn):
+    assert ui.gap_map(pd.DataFrame({"store_id": ["a"], "vs": [2.0]}), key="t", title="x")
+    assert not ui.gap_map(pd.DataFrame({"store_id": ["a"], "vs": [np.nan]}), key="t", title="x")
+    assert not ui.gap_map(pd.DataFrame({"store_id": [], "vs": []}), key="t", title="x")
+
+
+def test_gap_map_only_unlocated_stores_draws_nothing(directory, drawn):
+    stores = pd.DataFrame({"store_id": ["c"], "vs": [2.0]})
+    assert not ui.gap_map(stores, key="t", title="x")
+    assert drawn == []
+
+
+def test_store_tip_extra_rows_come_first():
+    tip = ui.store_tip({"banner": "Ban", "brand": "Br"}, extra=[("Basket", "₪100")])
+    assert tip["_k0"] == "Basket"
+    assert tip["_v0"] == "₪100"
+
+
+def rows():
+    r = []
+    for bc, per in [(1, {"s1": 10, "s2": 12, "s3": 20}), (2, {"s1": 30, "s2": 36, "s3": 60})]:
+        for sid, v in per.items():
+            r.append(
+                {
+                    "barcode": bc,
+                    "product": str(bc),
+                    "store_id": sid,
+                    "banner": "B",
+                    "brand": "B",
+                    "store_name": sid,
+                    "city": "",
+                    "per_kg": v,
+                }
+            )
+    # s4 lists only one product: below the minimum
+    r.append({**r[0], "store_id": "s4"})
+    return pd.DataFrame(r)
+
+
+def test_store_index_averages_gaps_and_drops_thin_stores():
+    out = MC.store_index(rows(), min_products=2).set_index("store_id")
+    assert set(out.index) == {"s1", "s2", "s3"}
+    assert out.loc["s1", "vs_typical"] < 0 < out.loc["s3", "vs_typical"]
+    assert MC.store_index(rows(), min_products=1).shape[0] == 4
+
+
+def test_store_index_empty():
+    assert MC.store_index(pd.DataFrame(columns=MC.ROW_COLS)).empty
+
+
+# -- the pages' own map sections, run in a Streamlit app ---------------------------------
+
+ROOT = Path(__file__).resolve().parents[1]
+_PRELUDE = f"""
+import sys; sys.path.insert(0, {str(ROOT)!r})
+import numpy as np, pandas as pd
+import data as D
+a = D.area_meta().iloc[0]
+sd = pd.DataFrame({{
+    "store_id": ["a", "b", "c"], "store_name": ["A", "B", "C"], "banner": ["Ban"] * 3,
+    "brand": ["Br"] * 3, "city": ["", "", ""], "city_en": ["", "", ""], "store_en": ["", "", ""],
+    "address": ["", "", ""], "area_id": [a["area_id"], a["area_id"], None],
+    "dot_lat": [a["lat"], a["lat"] + 0.001, np.nan], "dot_lon": [a["lon"], a["lon"] + 0.001, np.nan],
+}})
+D.stores_df = lambda: sd
+"""
+
+
+def _run(body: str):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_string(_PRELUDE + body, default_timeout=60).run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_deals_map_renders_and_survives_no_locations():
+    at = _run(
+        """
+from views import deals
+df = pd.DataFrame({"store_id": ["a", "b", "c"], "off": [40.0, 55.0, 35.0], "price": [6.0, 4.5, 6.5],
+    "typical": [10.0] * 3, "name": ["x", "y", "z"], "name_en": ["", "", ""], "unit": ["", "/kg", ""],
+    "banner": ["Ban"] * 3, "brand": ["Br"] * 3, "store_name": ["A", "B", "C"], "city": [""] * 3})
+deals._bargain_map(df)
+deals._bargain_map(df.assign(store_id="c"))
+deals._bargain_map(pd.DataFrame())
+"""
+    )
+    assert any("known location" in c.value or "No store bargains" in c.value for c in at.caption)
+
+
+def test_exotic_map_renders():
+    at = _run(
+        """
+from views import exotic
+g = pd.DataFrame({"key": ["mango"] * 3, "store_id": ["a", "b", "c"], "price": [9.0, 11.0, 10.0],
+    "updated": pd.Timestamp("2026-01-01", tz="UTC"), "banner": "Ban", "brand": "Br",
+    "store_name": ["A", "B", "C"], "city": "", "area_id": None})
+exotic._store_map(g, "mango", 10.0, "kg")
+exotic._store_map(g, "mango", float("nan"), "kg")
+"""
+    )
+    assert any("stores sell it" in c.value for c in at.caption)
+    assert any("No store prices" in c.value for c in at.caption)
+
+
+def test_basket_map_renders():
+    _run(
+        """
+from views import basket
+pool = pd.DataFrame({"store_id": ["a", "b", "c"], "est_total": [90.0, 110.0, 100.0],
+    "carried": [3, 3, 2], "banner": "Ban", "brand": "Br", "store_name": ["A", "B", "C"], "city": ""})
+res = D.BasketResult(items=pd.DataFrame(), stores=pool, lines=pd.DataFrame(), typical_total=100.0, n_items=3)
+basket._store_map(pool, res)
+basket._store_map(pool, D.BasketResult(pd.DataFrame(), pool, pd.DataFrame(), 0.0, 3))
+"""
+    )
+
+
+def test_meat_cheese_page_renders_its_map():
+    at = _run(
+        """
+import meat_cheese as MC
+from views import meat_cheese as page
+r = []
+for bc in range(10_000_001, 10_000_007):
+    for i, sid in enumerate(["a", "b", "c"]):
+        r.append({"barcode": bc, "product": f"p{bc}", "store_id": sid, "banner": f"B{sid}",
+                  "brand": f"B{sid}", "store_name": sid, "city": "", "per_kg": 50.0 + 10 * i})
+rows = pd.DataFrame(r)
+page._load = lambda aisle: (rows, MC.product_summary(rows))
+page.render()
+"""
+    )
+    assert len(at.get("deck_gl_json_chart")) == 1
