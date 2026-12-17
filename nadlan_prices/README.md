@@ -181,6 +181,9 @@ visitor types something, never from the visitor's browser, and cache each answer
 - `present.py` formats money, counts, dates ("17 Sep 2026") and names. Hebrew is wrapped in Unicode isolates
   so numbers next to it keep their order. English town names are in `sources/locality_names_en.json`
   (rebuild with `python build_names.py ../mapping_aliyah/data/localities.geojson.gz`).
+- Town and district names are shown in English and Hebrew wherever a place is labelled (maps, tooltips,
+  tables, charts); neighbourhood names stay Hebrew only. Every quantitative map shares the green (low) to
+  red (high) ramp in `colors.py`; `longrun.py` uses the same ramp for its quintile bands.
 - Rankings and Top 5 only include places with at least `deals.MIN_DEALS` resale deals in the last 12 months.
 - Map tooltips are filled from plain-text properties (`present.tooltip`). `app.py` carries a small CSS fix so
   Streamlit's map tooltips appear next to the pointer instead of off screen.

@@ -46,7 +46,7 @@ def tooltip_props(props: dict) -> dict[str, str]:
         pr.iso(str(props.get("hood") or props.get("name") or "")),
         rows,
         ("Median per m²", f"{med:,.0f} ₪" if med is not None else "too few sales"),
-        sub=pr.iso(str(props["town"])) if props.get("town") else "",
+        sub=pr.town(str(props["town"])) if props.get("town") else "",
     )
 
 
@@ -63,7 +63,9 @@ def render(path: Path | None = None) -> None:
     frame = table(data)
     towns = sorted(t for t in frame["town"].dropna().unique() if t)
     c1, c2 = st.columns([2, 1])
-    picked = c1.multiselect("Towns (empty shows all)", towns, key="hood_towns")
+    picked = c1.multiselect(
+        "Towns (empty shows all)", towns, format_func=pr.town, key="hood_towns"
+    )
     measure = c2.radio(
         "Colour by", ["Median ₪ per m²", "Change on the period before"], key="hood_measure"
     )
@@ -119,11 +121,12 @@ def render(path: Path | None = None) -> None:
         "(price-map tiles, neighbourhood level)."
     )
     top = centre.dropna(subset=["med"]).sort_values("med", ascending=False)
+    top = top.assign(town_disp=[pr.town(t) for t in top["town"]])
     st.dataframe(
-        top[["hood", "town", "med", "n", "chg"]].rename(
+        top[["hood", "town_disp", "med", "n", "chg"]].rename(
             columns={
                 "hood": "Neighbourhood",
-                "town": "Town",
+                "town_disp": "Town",
                 "med": "Median ₪/m²",
                 "n": "Sales",
                 "chg": "Change %",

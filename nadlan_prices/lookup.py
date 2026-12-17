@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 import pydeck as pdk
+import present as pr
 import requests
 import streamlit as st
 import surroundings as around
@@ -299,7 +300,7 @@ def tenders(gush: str, helka: str) -> pd.DataFrame:
 
 def _show(found: dict) -> None:
     g, h = found["gush"], found["helka"]
-    st.subheader(f"Parcel {g}/{h}" + (f" · {found['town']}" if found.get("town") else ""))
+    st.subheader(f"Parcel {g}/{h}" + (f" · {pr.town(found['town'])}" if found.get("town") else ""))
     sa = found.get("stat_area") or {}
     facts = []
     if sa.get("code"):
@@ -381,6 +382,8 @@ def _show(found: dict) -> None:
     lots = tenders(g, h)
     if not lots.empty:
         st.markdown(f"**Land Authority tenders that included this parcel:** {len(lots):,}")
+        if "Town" in lots:
+            lots = lots.assign(Town=[pr.town(t) for t in lots["Town"]])
         st.dataframe(lots, hide_index=True, width="stretch")
     for note in found.get("caveats") or []:
         st.caption(note)
@@ -415,7 +418,9 @@ def render() -> None:
                 elif len(options) == 1:
                     found = options[0]
                 else:
-                    labels = [o["town"] or o["town_code"] for o in options]
+                    labels = [
+                        pr.town(o["town"]) if o.get("town") else o["town_code"] for o in options
+                    ]
                     found = options[
                         st.selectbox(
                             "This parcel number exists in more than one town",

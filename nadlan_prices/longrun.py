@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import altair as alt
+import colors
 import pandas as pd
 import pydeck as pdk
 import present as pr
@@ -25,14 +26,8 @@ METRICS = {
     "Median sale price (₪)": ("median_price_nis", "₪"),
     "Clean home sales (count)": ("clean_sales", "sales"),
 }
-# Five bins, light to dark, so the darker the locality the higher the value.
-PALETTE = [
-    [247, 252, 240],
-    [186, 228, 188],
-    [123, 204, 196],
-    [43, 140, 190],
-    [8, 64, 129],
-]
+# Five bins, green (low) -> red (high), shared with every other map.
+PALETTE = [list(c) for c in colors.SEQUENTIAL]
 
 
 @st.cache_data(show_spinner=False)
@@ -97,13 +92,13 @@ def tooltip_props(row: dict) -> dict[str, str]:
     district = row.get("district")
     district = district if isinstance(district, str) else "district not in CBS"
     return pr.tooltip(
-        pr.iso(str(row["name"])),
+        pr.town(str(row["name"])),
         [
             ("Median price", fmt(row.get("median_price_nis"), " ₪")),
             ("Clean home sales", f"{row.get('clean_sales', 0):,}"),
         ],
         ("Median per m²", fmt(row.get("median_ppm_nis"), " ₪")),
-        sub=pr.iso(district),
+        sub=pr.district(district),
     )
 
 
@@ -182,14 +177,24 @@ def trends_tab(tables: dict, metric_label: str, districts: list[str], latest_ful
     data = pd.concat(frames, ignore_index=True)
     data = data[data["reliable"].eq(True)]
     data = data[data["year"].le(latest_full)]
+    data = data.assign(
+        scope_label=lambda d: d["scope"].map(
+            lambda s: f"Israel · {pr.iso('ישראל')}" if s == "Israel" else pr.district(s)
+        )
+    )
     chart = (
         alt.Chart(data)
         .mark_line(point=True)
         .encode(
             x=alt.X("year:O", title="Deal year"),
             y=alt.Y(f"{metric_col}:Q", title=unit),
-            color=alt.Color("scope:N", title=None),
-            tooltip=["scope", "year", alt.Tooltip(f"{metric_col}:Q", format=",.0f"), "clean_sales"],
+            color=alt.Color("scope_label:N", title=None),
+            tooltip=[
+                "scope_label",
+                "year",
+                alt.Tooltip(f"{metric_col}:Q", format=",.0f"),
+                "clean_sales",
+            ],
         )
         .properties(height=380)
     )
@@ -233,11 +238,22 @@ def localities_tab(tables: dict, districts: list[str], min_clean: int, query: st
     if districts:
         table = table[table["district"].isin(districts)]
     if query:
-        table = table[table["name"].fillna("").str.contains(query, case=False, regex=False)]
+        q = query.lower()
+        table = table[
+            table["name"].fillna("").str.contains(q, case=False, regex=False)
+            | table["name"].map(lambda n: q in pr.english(n).lower())
+        ]
+    table = table.assign(
+        disp=[pr.town(n) for n in table["name"]],
+        district_disp=[pr.district(d) for d in table["district"]],
+        subdistrict_disp=[
+            pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]
+        ],
+    )
     columns = {
-        "name": "Locality",
-        "district": "District",
-        "subdistrict": "Sub-district",
+        "disp": "Locality",
+        "district_disp": "District",
+        "subdistrict_disp": "Sub-district",
         "all_deals": "All deals",
         "home_deals": "Home deals",
         "all_clean_sales": "Clean sales (all years)",
@@ -422,7 +438,7 @@ def parcels_tab(code: str | None = None) -> None:
             else st.selectbox(
                 "Town",
                 towns,
-                format_func=lambda c: names.get(c, c),
+                format_func=lambda c: pr.town(names.get(c, c)),
                 key="hist_parcel_town",
             )
         )
@@ -605,6 +621,7 @@ def render() -> None:
     districts = c4.multiselect(
         "Districts",
         sorted(d for d in tables["localities"]["district"].dropna().unique() if d),
+        format_func=pr.district,
         key="hist_districts",
     )
     query = c5.text_input("Find a locality", "", key="hist_query")
