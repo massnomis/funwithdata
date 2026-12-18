@@ -1,0 +1,39 @@
+{
+  "settlement_code": "97",
+  "top_blocks_by_reason": {
+    "parcel_not_in_layer": [
+      {
+        "gush": "16762",
+        "clean_sales": 42
+      },
+      {
+        "gush": "16788",
+        "clean_sales": 27
+      },
+      {
+        "gush": "16761",
+        "clean_sales": 6
+      },
+      {
+        "gush": "16812",
+        "clean_sales": 1
+      },
+      {
+        "gush": "16811",
+        "clean_sales": 1
+      },
+      {
+        "gush": "16809",
+        "clean_sales": 1
+      },
+      {
+        "gush": "16773",
+        "clean_sales": 1
+      },
+      {
+        "gush": "16760",
+        "clean_sales": 1
+      }
+    ]
+  }
+}
