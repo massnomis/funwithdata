@@ -14,6 +14,7 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 - Container has a health check on Streamlit's `/_stcore/health` endpoint.
 
 ### Fixed
+- Paged list reads drop rows that are not JSON objects and log how many, instead of passing them on (M8, partial).
 - Legends have a group label, and colour swatches are hidden from screen readers because the text beside them carries the meaning (M6).
 - Argument-keyed data caches are capped at 128 entries each, so memory no longer grows with every distinct line or stop viewed (M5).
 - Share-link host comes only from a known list; the Host header is client-supplied (M4).

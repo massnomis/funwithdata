@@ -30,9 +30,7 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 - Only lower bounds (`streamlit>=1.65`, `pandas>=2.1`, ...). The Docker image resolves whatever is newest on each build.
 - Impact: a breaking Streamlit or pandas release can change or break the live site on the next rebuild with no code change. Builds are not reproducible.
 
-**H3 — First request can block for up to 30 minutes on a build** (`ui_components.py:213-222`)
-- A `subprocess.run([... "gtfs_feed.py"], timeout=30*60)` runs when the timetable is missing or stale. The call is in a helper that runs from the app's data path. I did not confirm from the call graph that a visitor's page render triggers it; this needs confirmation.
-- Impact, if confirmed: the first visitor after a deploy or a new service day waits on a full GTFS rebuild.
+**H3 — Withdrawn after code review.** The GTFS rebuild does not run on a visitor's request. It runs in the background `routes-warmer` thread (`ui_components.py:243-273`), so the page never waits on it. The original finding was wrong; no change needed. (It still runs a 1 GB CSV build in a subprocess every service day, which is worth knowing about for memory, but it does not block users.)
 
 ### Medium
 
@@ -61,7 +59,7 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 **M7 — Broad exception handling hides failures** (23 broad `except Exception` clauses; 3 bare `except:`)
 - Example: `route_planner.py` `_decode_trip`. Impact: silent failures and empty states that look like "no data".
 
-**M8 — External API payloads are not schema-validated** (`api_client.py`, `data_processor.py`)
+**M8 — External API payloads are not schema-validated** (`api_client.py`, `data_processor.py`) — *partly addressed*: `list_all` now drops rows that are not JSON objects and logs how many (`api_client.py`, commit on `fix/buses-audit`). Required columns are still not checked; that needs a per-endpoint column list and a decision on how strict to be.
 - Responses are read into pandas frames and used by column name. Missing columns fail at use time, not at ingest.
 - Impact: an upstream schema change produces confusing errors or wrong numbers, with no clear alert.
 
@@ -70,16 +68,16 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 **L1 — Copy bug: "1 buses on the road"** (`modes/live_traffic.py:260`)
 - The noun is not pluralized from the count.
 
-**L2 — Possible truncation in pagination** (`config.py:27-28`: `BATCH_SIZE = 10_000`, `HARD_PAGE_LIMIT = 50`)
+**L2 — Possible truncation in pagination** (`config.py:27-28`: `BATCH_SIZE = 10_000`, `HARD_PAGE_LIMIT = 50`) — *no code change*: `list_all` already logs a warning when the limit is hit (`api_client.py:193`). Raising instead would break pages that work with partial data today.
 - Not verified against real data volume. If the upstream has more than 500k rows for a query, results are silently cut.
 
-**L3 — Admin tools gated only by an environment variable** (`app.py:111`, `modes/api_explorer.py`, `modes/data_manager.py`)
+**L3 — Admin tools gated only by an environment variable** (`app.py:111`, `modes/api_explorer.py`, `modes/data_manager.py`) — *no code change*: the repo sets no `STRIDE_ADMIN`, and the Dockerfile does not set it. Confirm the live server's environment does not set it.
 - Correct for a server-side env flag, but the pages are not protected if the flag is set on a public instance.
 
-**L4 — `iterrows()` used 33 times** (`grep` count, not profiled)
+**L4 — `iterrows()` used 33 times** (`grep` count, not profiled) — *open*: needs profiling on real data before any change.
 - Likely fine for current sizes; worth profiling the Lines and Corridors pages before any change.
 
-**L5 — Top navigation overflow** (live site)
+**L5 — Top navigation overflow** (live site) — *open*: a navigation design choice, not a bug fix.
 - The top nav shows "2 more" for the hidden Unusual delays and Live map aliases. Works, but the two hidden pages are a surprise to users who look for them.
 
 ## Positives (keep)
@@ -94,7 +92,6 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 
 1. Should small-sample stats (M1) be hidden below a threshold, or shown with a "based on N buses" label?
 2. OK to pin dependencies to tested versions (H2)? That changes deploy behavior when you next rebuild.
-3. Is the GTFS rebuild meant to run during a page request (H3), or should it be a scheduled job?
 
 ## Next step
 
