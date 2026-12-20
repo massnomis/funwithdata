@@ -12,14 +12,14 @@ Hosting and the domain are described in the repository's root README.
 | Page | What it answers |
 | --- | --- |
 | Overview | The market at a glance: stores, chains, 16 staples' typical prices, what's in season, today's biggest bargains, and a map of where the stores are. |
-| Price check | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
+| Compare prices | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
 | Price history | One product's shelf price over time at the 33 chains over.org.il tracks, as far back as each product goes, today's price by chain, the cheapest stores in a town, and current promotions; plus longer-term Tzrifin wholesale charts and staple-item monthly histories (from 2020 where coverage allows). Calls over.org.il's open API from the server and caches answers for 6 hours (`over_prices.py`). |
 | In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, the cheapest chain for each, and each item's price history beside its wholesale market price. |
 | Exotic fruit | Dragon fruit, mango, passion fruit, lychee and 11 more: each chain's and store's price, the wholesale price at the Tzrifin and Jerusalem markets and the markup to the shelf, which chains carry which fruit, the price trend and season, and where each is cheapest right now. Dragon fruit is always featured; a fruit missing from the chains' files is listed as not on sale rather than left out. |
 | Wholesale | The Ministry of Agriculture's daily wholesale prices at the Tzrifin market (and weekly at Jerusalem): each fruit and vegetable's wholesale price beside its typical supermarket price, a wholesale produce index, today's full price board, the month's biggest moves, and any item's price history (daily past year, monthly two years, or yearly about six). |
 | Deals | The deepest discounts, filterable by aisle, town and chain: single stores far under a product's typical price, the chains' biggest promotions, and banners that are cheapest across the board. |
 | Basket | A shopping list priced at every store. Items can be single products, "any of these" groups, or produce by the kilo. Start from ready-made baskets, browse by aisle, filter by towns and chains, split the list between two stores, share it as a link, or import and export CSV. |
-| Price index | The 16 staples across banners, ranked. |
+| Staples index | The 16 staples across banners, ranked. |
 | Meat & cheese | Beef and cheese per kilo at every banner, compared on the same products. Products come from searching the chains for beef and cheese words, kept only when the pack size is known. |
 | Stores | Store finder with a per-store shelf search. |
 | Chains | One retail group's banners, footprint and feed freshness. |

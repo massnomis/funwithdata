@@ -632,4 +632,4 @@ def render() -> None:
             f"<span style='color:{INK_2};font-size:.85rem'>Want the full picture for one product?</span>"
         )
     )
-    st.page_link(nav.page("prices"), label="Open Price check", icon=":material/sell:")
+    st.page_link(nav.page("prices"), label="Open Compare prices", icon=":material/sell:")

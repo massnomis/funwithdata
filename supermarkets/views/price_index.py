@@ -1,4 +1,4 @@
-"""Price index: the staples basket across banners."""
+"""Staples index: the staples basket across banners."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ SIZES = {"All banners": 1, "5+ stores": 5, "20+ stores": 20}
 
 def render() -> None:
     ui.page_intro(
-        "Price index",
+        "Staples index",
         "Which banner is cheapest for everyday shopping? Sixteen staples, each priced at every store that "
         "sells it. A banner's index is its typical price for those items against the national typical: "
         "100 is typical, 92 means 8% cheaper.",

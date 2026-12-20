@@ -240,7 +240,7 @@ def render() -> None:
         )
         st.page_link(
             nav.page("index"),
-            label="Full price index and item-by-item heatmap",
+            label="Full staples index and item-by-item heatmap",
             icon=":material/leaderboard:",
         )
 
