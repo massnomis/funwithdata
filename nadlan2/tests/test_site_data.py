@@ -175,3 +175,31 @@ def test_comps_counts_match_database():
     conn.close()
     df = apartments(df[full_share(df["portion_fraction"])])
     assert len(df) == len(json.loads((COMPS / "3000.json").read_text(encoding="utf-8"))["rows"])
+
+
+def test_amenity_counts_are_consistent(towns):
+    body = json.loads((DATA / "amenities.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 900
+    for counts in body["towns"].values():
+        assert set(counts) == set(body["categories"])
+        for c1, c3 in counts.values():
+            assert 0 <= c1 <= c3
+
+
+def test_amenity_counts_match_brute_force(towns):
+    import math
+
+    body = json.loads((DATA / "amenities.json").read_text(encoding="utf-8"))
+    am = pd.read_csv(HIST.parent / "sources" / "amenities.csv").dropna(subset=["lat", "lon", "category"])
+    town = next(t for t in towns if str(t["code"]) == "3000")
+    def km(lat1, lon1, lat2, lon2):
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp, dl = p2 - p1, math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * 6371.0 * math.asin(math.sqrt(a))
+    for cat in body["categories"]:
+        sub = am[am["category"] == cat]
+        d = [km(town["lat"], town["lon"], la, lo) for la, lo in zip(sub["lat"], sub["lon"])]
+        expect = [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
+        assert body["towns"]["3000"][cat] == expect

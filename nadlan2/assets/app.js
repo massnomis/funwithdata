@@ -43,9 +43,10 @@
   /* ---------- data ---------- */
   async function load() {
     const get = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
-    const [meta, towns, series, national, hoods, shapes] = await Promise.all([
-      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"),
+    const [meta, towns, series, national, hoods, shapes, amenities] = await Promise.all([
+      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"),
     ]);
+    S.amenities = amenities;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
@@ -603,6 +604,19 @@
     S.homeMap = explorer($("#main"));
   }
 
+  function nearbyBlock(code) {
+    const a = S.amenities && S.amenities.towns[String(code)];
+    if (!a) return "";
+    const cats = Object.keys(S.amenities.categories);
+    return `<section class="wrap block">
+        <div class="row-head"><h2>Nearby</h2><span class="muted">Mapped points counted from OpenStreetMap, straight-line from the town centre.</span></div>
+        <div class="table-wrap"><table><thead><tr><th>What</th><th class="num">Within 1 km</th><th class="num">Within 3 km</th></tr></thead><tbody>
+          ${cats.map((c) => `<tr><td>${esc(S.amenities.categories[c])}</td><td class="num">${num(a[c][0])}</td><td class="num">${num(a[c][1])}</td></tr>`).join("")}
+        </tbody></table></div>
+        <p class="muted" style="margin-top:12px">Counts of mapped points, not of quality. Coverage differs between towns, so compare with care. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
   function townPage(code) {
     const t = S.byCode.get(code);
     if (!t) return notFound();
@@ -660,6 +674,7 @@
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
+      ${nearbyBlock(code)}
       <section class="wrap block">
         <details><summary>All years for ${esc(plainName(t))}</summary>
           <div class="table-wrap"><table><thead><tr><th>Year</th><th class="num">Median ₪/m²</th><th class="num">Median price</th><th class="num">Clean sales</th><th>Reliable</th></tr></thead><tbody>
