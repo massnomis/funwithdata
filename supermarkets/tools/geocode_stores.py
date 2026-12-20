@@ -31,10 +31,40 @@ from config import CACHE_DIR  # noqa: E402
 
 POINTS_FILE = os.path.join(CACHE_DIR, "store_points.json")
 HOODS_FILE = os.path.join(CACHE_DIR, "neighbourhoods.geojson")
+PINS_FILE = os.path.join(CACHE_DIR, "store_pins.csv")  # hand-placed stores: store_id,lat,lon
+UNPLACED_FILE = os.path.join(CACHE_DIR, "unplaced_stores.csv")  # what still needs a pin
 
 
 def query_for(address: str, city: str) -> str:
     return f"{address.strip()}, {city.strip()}, Israel"
+
+
+def street_for(address: str) -> str:
+    """The street alone: no house number, floor or entrance. Nominatim often knows the street
+    but not the exact number, and a street point is still on the right block."""
+    s = re.sub(r"\s*(קומה|קומות|כניסה)\b.*$", "", str(address or "").strip())
+    s = re.sub(r"^\d+[\w\-/]*\s+", "", s)  # number first
+    s = re.sub(r"[\s,]*\d+[\w\-/]*\s*$", "", s)  # number last
+    return s.strip(" ,")
+
+
+def load_pins() -> dict[str, list]:
+    """store_id -> [lat, lon] from the hand-placed pins file, if there is one."""
+    if not os.path.exists(PINS_FILE):
+        return {}
+    import csv
+
+    pins: dict[str, list] = {}
+    with open(PINS_FILE, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            sid = (row.get("store_id") or "").strip()
+            try:
+                lat, lon = float(row["lat"]), float(row["lon"])
+            except (TypeError, ValueError, KeyError):
+                continue  # a blank or bad row is skipped, not fatal
+            if sid:
+                pins[sid] = [lat, lon]
+    return pins
 
 
 def _same_town(a: str, b: str) -> bool:
@@ -44,21 +74,49 @@ def _same_town(a: str, b: str) -> bool:
     return bool(key(a)) and key(a) == key(b)
 
 
-def locate(stores, asker, limit: int | None = None) -> dict[str, list]:
-    """Geocode every live store with an address. Returns store_id -> [lat, lon, query]."""
+def locate(stores, asker, limit: int | None = None, pins: dict | None = None) -> dict[str, list]:
+    """Geocode every live store with an address, then fall back to the street alone.
+    Hand-placed pins win over both. Returns store_id -> [lat, lon, query]."""
     found: dict[str, list] = {}
     todo = stores[stores["is_live"] & (stores["address"].fillna("").str.strip() != "")]
     asked = 0
-    for row in todo.itertuples(index=False):
-        q = query_for(row.address, row.city or "")
+
+    def ask(q: str):
+        nonlocal asked
         if q not in asker.cache and limit is not None and asked >= limit:
-            continue
+            return None
         if q not in asker.cache:
             asked += 1
-        hit = asker(q)
+        return asker(q)
+
+    for row in todo.itertuples(index=False):
+        q = query_for(row.address, row.city or "")
+        hit = ask(q)
+        if not hit:
+            street = street_for(row.address)
+            if street and street != row.address.strip():
+                q = query_for(street, row.city or "")
+                hit = ask(q)
         if hit:
             found[row.store_id] = [hit[0], hit[1], q]
+    for sid, (lat, lon) in (pins or {}).items():
+        found[sid] = [lat, lon, "pin"]
     return found
+
+
+def write_unplaced(stores, placed_ids) -> int:
+    """List the live stores with no point, so each can be pinned by hand (Google Maps, then
+    the coordinates into store_pins.csv). Returns how many."""
+    import csv
+
+    live = stores[stores["is_live"]]
+    rows = live[~live["store_id"].isin(placed_ids)]
+    with open(UNPLACED_FILE, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["store_id", "banner", "store_name", "city", "address", "lat", "lon"])
+        for r in rows.itertuples(index=False):
+            w.writerow([r.store_id, r.banner or "", r.store_name or "", r.city or "", r.address or "", "", ""])
+    return len(rows)
 
 
 def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
@@ -102,8 +160,11 @@ def main() -> None:
     stores = D.stores_df()
     asker = SL.Nominatim(limit=10**9)
     started = time.time()
-    points = locate(stores, asker, args.limit)
-    print(f"geocoded {len(points)} stores in {time.time() - started:.0f}s", flush=True)
+    pins = load_pins()
+    points = locate(stores, asker, args.limit, pins)
+    print(f"geocoded {len(points)} stores in {time.time() - started:.0f}s ({len(pins)} hand-placed)", flush=True)
+    unplaced = write_unplaced(stores, set(points))
+    print(f"{unplaced} live stores still need a pin: {UNPLACED_FILE}", flush=True)
 
     with open(args.hoods, encoding="utf-8") as f:
         hoods_doc = json.load(f)
