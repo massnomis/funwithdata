@@ -12,6 +12,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
 - **Estimate a flat** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
 - **Parcel lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka).
+- **Town, Last 12 quarters**: quarterly median ₪/m² with a chart and a table. Quarters with fewer than 10 sales are left out.
 - **Town, By number of rooms**: median price and ₪/m² by room band for the latest full year.
 - **Town, Nearby section**: counts of parks, schools, kindergartens and viewpoints within 1 km and 3 km of the town centre (OpenStreetMap points).
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
@@ -24,6 +25,7 @@ The data is exported from the existing history files in `nadlan_prices/history_d
 python3 nadlan2/tools/build_data.py
 python3 nadlan2/tools/build_amenities.py
 NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_rooms.py   # rooms table, small, committed
+NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_quarters.py   # quarterly figures, small, committed
 NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
 cd nadlan2 && python3 -m pytest -q tests
 ```

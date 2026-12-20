@@ -230,3 +230,34 @@ def test_room_bands_are_reliable_and_match_database(towns):
     n4 = int(((df["rooms"] >= 4) & (df["rooms"] <= 4.5)).sum())
     got = {b: n for b, n, *_ in body["towns"]["3000"]}
     assert got[2] == n4
+
+
+def test_quarters_are_reliable_and_ordered(towns):
+    body = json.loads((DATA / "quarters.json").read_text(encoding="utf-8"))
+    assert len(body["quarters"]) == 12
+    for rows in body["towns"].values():
+        assert all(n >= body["min_sales"] for _, n, _ in rows)
+        idx = [i for i, *_ in rows]
+        assert idx == sorted(idx) and all(0 <= i < 12 for i in idx)
+
+
+def test_quarter_counts_match_database():
+    import sqlite3
+    import sys
+
+    if not NADLAN_DB.exists():
+        pytest.skip("deal database not present; set NADLAN_DB")
+    body = json.loads((DATA / "quarters.json").read_text(encoding="utf-8"))
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, portion_fraction, price_per_sqm_normalized AS ppm FROM deals "
+        "WHERE settlement_code = '3000' AND date >= '2026-07-01' AND area_sqm > 0 AND amount > 0",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    got = {i: n for i, n, _ in body["towns"]["3000"]}
+    assert got[11] == len(df)

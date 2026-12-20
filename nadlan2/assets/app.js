@@ -43,11 +43,12 @@
   /* ---------- data ---------- */
   async function load() {
     const get = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
-    const [meta, towns, series, national, hoods, shapes, amenities, rooms] = await Promise.all([
-      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"),
+    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters] = await Promise.all([
+      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"), get("data/quarters.json"),
     ]);
     S.amenities = amenities;
     S.rooms = rooms;
+    S.quarters = quarters;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
@@ -490,7 +491,7 @@
   }
   function kfmt(v) { return v >= 1000 ? "₪" + Math.round(v / 1000) + "k" : "₪" + Math.round(v); }
 
-  function lineChart({ series, band, x0, x1, width = 760, height = 300, yFmt = kfmt }) {
+  function lineChart({ series, band, x0, x1, width = 760, height = 300, yFmt = kfmt, xLabels = null }) {
     const W = width, H = height, l = 62, r = 14, tp = 12, b = 28;
     const all = series.flatMap((s) => s.pts.map((p) => p[1])).concat(band ? band.flatMap((p) => [p[1], p[2]]) : []).filter((v) => v != null);
     if (!all.length) return `<p class="muted">Not enough sales to draw this line.</p>`;
@@ -503,9 +504,13 @@
     const Y = (y) => tp + (1 - (y - lo) / (hi - lo)) * (H - tp - b);
     const parts = [];
     ticks.forEach((v) => parts.push(`<line class="grid" x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${l - 8}" y="${Y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`));
-    const yrStep = (x1 - x0) > 20 ? 5 : 2;
-    for (let y = Math.ceil(x0 / yrStep) * yrStep; y <= x1; y += yrStep) {
-      parts.push(`<text x="${X(y)}" y="${H - 6}" text-anchor="middle">${y}</text>`);
+    if (xLabels) {
+      xLabels.forEach((lab, i) => { if (i % 3 === 0) parts.push(`<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${esc(lab)}</text>`); });
+    } else {
+      const yrStep = (x1 - x0) > 20 ? 5 : 2;
+      for (let y = Math.ceil(x0 / yrStep) * yrStep; y <= x1; y += yrStep) {
+        parts.push(`<text x="${X(y)}" y="${H - 6}" text-anchor="middle">${y}</text>`);
+      }
     }
     if (band) {
       const top = band.filter((p) => p[2] != null).map((p) => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`);
@@ -605,6 +610,25 @@
     S.homeMap = explorer($("#main"));
   }
 
+  function quartersBlock(code) {
+    const q = S.quarters && S.quarters.towns[String(code)];
+    if (!q || q.length < 3) return "";
+    const labels = S.quarters.quarters;
+    const chart = lineChart({
+      series: [{ name: "Median", color: "#0b4a4f", pts: q.map(([i, , ppm]) => [i, ppm]), dots: true }],
+      x0: 0, x1: labels.length - 1, xLabels: labels, width: 760, height: 260,
+    });
+    const rows = q.map(([i, n, ppm]) => `<tr><td>${esc(labels[i])}${i === labels.length - 1 ? ` <span class="muted">(to ${esc(S.quarters.deals_through)})</span>` : ""}</td><td class="num">${num(n)}</td><td class="num">${ils(ppm)}</td></tr>`).join("");
+    return `<section class="wrap block">
+        <div class="row-head"><h2>Last ${labels.length} quarters</h2><span class="muted">Median ₪/m² per quarter, whole-unit sales. Quarters with fewer than ${S.quarters.min_sales} sales are left out, so the line joins what remains.</span></div>
+        <div class="card">${chart}</div>
+        <details style="margin-top:12px"><summary>Quarter by quarter</summary>
+          <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>Quarter</th><th class="num">Sales</th><th class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
+        </details>
+        <p class="muted" style="margin-top:12px">The newest quarter is partial. Plain medians, not adjusted for size, age or location. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
   function roomsBlock(code) {
     const r = S.rooms && S.rooms.towns[String(code)];
     if (!r || !r.length) return "";
@@ -688,6 +712,7 @@
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
+      ${quartersBlock(code)}
       ${roomsBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
