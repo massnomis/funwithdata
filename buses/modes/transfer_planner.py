@@ -554,7 +554,7 @@ def _boards(
         )
         board = nearby_departures_board(mine, at, now, pings, names=names) if mine else pd.DataFrame()
         head = (
-            f"<span style='color:{leg['color']}'>●</span> **Line {esc(leg['num'])}** to "
+            f"<span style='color:{leg['color']}' aria-hidden='true'>●</span> **Line {esc(leg['num'])}** to "
             f"{esc(iso(leg['to']))}  \n<span style='color:{INK_2}'>at {esc(_stop_label(stop))}</span>"
         )
         with col.container(border=True):

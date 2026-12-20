@@ -1120,10 +1120,13 @@ def legend(title: str, items: list[tuple[str, str, str]]) -> None:
     """items: (label, hex colour, 'dot' | 'line' | 'ring')."""
     parts = [f"<span class='title'>{_esc(title)}</span>"] if title else []
     for label, color, kind in items:
+        # The swatch is decoration: the text next to it carries the meaning.
         parts.append(
-            f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>"
+            f"<span><span class='{kind}' style='background:{color}' aria-hidden='true'></span>"
+            f"{_esc(label)}</span>"
         )
-    st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
+    label_attr = f" role='group' aria-label='{_esc(title)}'" if title else ""
+    st.markdown(f"<div class='legend'{label_attr}>{''.join(parts)}</div>", unsafe_allow_html=True)
 
 
 def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...]) -> None:
