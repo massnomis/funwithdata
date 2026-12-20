@@ -131,3 +131,47 @@ def test_parcel_counts_match_database():
     body = json.loads((PARCELS / "3000.json").read_text(encoding="utf-8"))
     got = {k: p["n"] for k, p in body["parcels"].items()}
     assert got == expected
+
+
+COMPS = DATA / "comps"
+needs_comps = pytest.mark.skipif(not (COMPS / "index.json").exists(), reason="comparable-sales files not built; run tools/build_comps.py")
+
+
+@needs_comps
+def test_comps_index_matches_files():
+    idx = json.loads((COMPS / "index.json").read_text(encoding="utf-8"))
+    assert idx["towns"]
+    for code, n in list(idx["towns"].items())[:200]:
+        body = json.loads((COMPS / f"{code}.json").read_text(encoding="utf-8"))
+        assert len(body["rows"]) == n
+        assert all(r[0] >= idx["since"] for r in body["rows"])
+
+
+@needs_comps
+def test_comps_are_newest_first_and_have_area():
+    body = json.loads((COMPS / "3000.json").read_text(encoding="utf-8"))
+    dates = [r[0] for r in body["rows"]]
+    assert dates == sorted(dates, reverse=True)
+    assert all(r[2] and r[2] > 0 for r in body["rows"])
+
+
+@needs_comps
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+def test_comps_counts_match_database():
+    import sqlite3
+    import sys
+
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    idx = json.loads((COMPS / "index.json").read_text(encoding="utf-8"))
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, portion_fraction FROM deals "
+        "WHERE settlement_code = '3000' AND date >= ? AND area_sqm > 0 AND amount > 0",
+        conn,
+        params=[idx["since"]],
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    assert len(df) == len(json.loads((COMPS / "3000.json").read_text(encoding="utf-8"))["rows"])

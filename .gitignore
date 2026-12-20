@@ -35,3 +35,4 @@ hub/sites.private.json
 
 # Generated parcel lookup files (rebuild with nadlan2/tools/build_parcels.py)
 nadlan2/data/parcels/
+nadlan2/data/comps/

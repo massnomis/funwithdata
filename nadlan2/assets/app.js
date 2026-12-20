@@ -775,6 +775,26 @@
     }));
   }
 
+  /* ---------- comparable sales ---------- */
+  let compsIndex = null;
+  const compsCache = new Map();
+  const median = (xs) => {
+    const s = xs.filter((v) => v != null).sort((a, b) => a - b);
+    if (!s.length) return null;
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+  const compsFile = (code) => {
+    if (!compsCache.has(code)) {
+      compsCache.set(code, fetch(`data/comps/${code}.json`).then((r) => { if (!r.ok) throw new Error(`comps ${code}: ${r.status}`); return r.json(); }));
+    }
+    return compsCache.get(code);
+  };
+  const loadCompsIndex = () => {
+    if (!compsIndex) compsIndex = fetch("data/comps/index.json").then((r) => { if (!r.ok) throw new Error(`comps index: ${r.status}`); return r.json(); });
+    return compsIndex;
+  };
+
   function estimatePage(params) {
     setActive("estimate");
     setTitle("Estimate a flat");
@@ -796,6 +816,7 @@
           <button class="btn" type="submit">Estimate</button>
         </form>
         <div id="est-out"></div>
+        <div id="est-comps"></div>
       </section>`);
     const out = $("#est-out");
     const calc = () => {
@@ -842,6 +863,45 @@
       if (by) q.set("b", by);
       if (newFlat) q.set("n", "1");
       history.replaceState(null, "", `#/estimate?${q}`);
+      showComps(f.t.value, A);
+    };
+    let compSeq = 0;
+    const showComps = async (code, A) => {
+      const seq = ++compSeq;
+      const box = $("#est-comps");
+      let idx, file;
+      try {
+        [idx, file] = await Promise.all([loadCompsIndex(), compsFile(code)]);
+      } catch (err) {
+        if (seq === compSeq) box.innerHTML = `<div class="note calm" style="margin-top:14px">Comparable sales are not available right now.</div>`;
+        return;
+      }
+      if (seq !== compSeq) return;
+      const cut = new Date(idx.deals_through);
+      cut.setMonth(cut.getMonth() - 12);
+      const from = cut.toISOString().slice(0, 10);
+      const lo = A * 0.85;
+      const hi = A * 1.15;
+      const comps = file.rows.filter((r) => r[0] >= from && r[2] >= lo && r[2] <= hi);
+      const t = S.byCode.get(code);
+      if (!comps.length) {
+        box.innerHTML = `<div class="note calm" style="margin-top:14px">No recorded sale of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))} in the last 12 months.</div>`;
+        return;
+      }
+      const shown = comps.slice(0, 8);
+      const rows = shown.map((r) => {
+        const [gush, helka] = (r[6] || "").split("-");
+        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}">${esc(r[6])}</a>` : "—";
+        return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
+      }).join("");
+      box.innerHTML = `
+        <div class="card" style="margin-top:14px">
+          <h3>Comparable sales</h3>
+          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))}, in the last 12 months. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(median(comps.map((r) => r[5])))}.</p>
+          ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide.</div>` : ""}
+          <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th><th>Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}.</p>
+        </div>`;
     };
     $("#est").addEventListener("input", calc);
     $("#est").addEventListener("change", calc);
