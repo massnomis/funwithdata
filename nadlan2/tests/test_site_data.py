@@ -82,3 +82,52 @@ def test_town_shapes_match_known_towns(towns):
     for f in shapes:
         assert f["properties"]["code"] in codes
         assert f["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+PARCELS = DATA / "parcels"
+needs_parcels = pytest.mark.skipif(not (PARCELS / "index.json").exists(), reason="parcel files not built; run tools/build_parcels.py")
+NADLAN_DB = Path(__import__("os").environ.get("NADLAN_DB", SITE.parent / "nadlan_prices" / "data" / "nadlan.sqlite"))
+
+
+@needs_parcels
+def test_parcel_index_matches_files():
+    idx = json.loads((PARCELS / "index.json").read_text(encoding="utf-8"))
+    assert len(idx["settlements"]) > 1000
+    for code, n in idx["settlements"].items():
+        body = json.loads((PARCELS / f"{code}.json").read_text(encoding="utf-8"))
+        assert len(body["parcels"]) == n
+
+
+@needs_parcels
+def test_parcel_sales_are_capped_and_newest_first():
+    idx = json.loads((PARCELS / "index.json").read_text(encoding="utf-8"))
+    body = json.loads((PARCELS / "3000.json").read_text(encoding="utf-8"))
+    for p in body["parcels"].values():
+        assert 1 <= len(p["s"]) <= min(p["n"], idx["recent_per_parcel"])
+        dates = [s[0] for s in p["s"]]
+        assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+@needs_parcels
+def test_parcel_counts_match_database():
+    import sqlite3
+    import sys
+
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, portion_fraction, gush, helka, settlement_code FROM deals "
+        "WHERE settlement_code = '3000' AND gush IS NOT NULL AND helka IS NOT NULL",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    df["gush"] = df["gush"].astype(str).str.strip()
+    df["helka"] = df["helka"].astype(str).str.strip()
+    expected = {f"{g}-{h}": n for (g, h), n in df.groupby(["gush", "helka"]).size().items()}
+    body = json.loads((PARCELS / "3000.json").read_text(encoding="utf-8"))
+    got = {k: p["n"] for k, p in body["parcels"].items()}
+    assert got == expected

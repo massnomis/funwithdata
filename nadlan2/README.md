@@ -11,6 +11,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Rankings** (`#/rankings`): towns with a reliable figure, filterable by district and sortable.
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
 - **Estimate a flat** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
+- **Parcel lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka).
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
 
 ## Rebuild the data
@@ -19,6 +20,7 @@ The data is exported from the existing history files in `nadlan_prices/history_d
 
 ```bash
 python3 nadlan2/tools/build_data.py
+NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
 cd nadlan2 && python3 -m pytest -q tests
 ```
 

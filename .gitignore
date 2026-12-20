@@ -32,3 +32,6 @@ hub/sites.private.json
 
 **/static/freshness.json
 **/static/freshness.tmp
+
+# Generated parcel lookup files (rebuild with nadlan2/tools/build_parcels.py)
+nadlan2/data/parcels/

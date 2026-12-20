@@ -849,6 +849,95 @@
     calc();
   }
 
+  /* ---------- parcel lookup ---------- */
+  let parcelIndex = null;
+  let parcelSeq = 0;
+  const parcelCache = new Map();
+  const parcelFile = (code) => {
+    if (!parcelCache.has(code)) {
+      parcelCache.set(code, fetch(`data/parcels/${code}.json`).then((r) => { if (!r.ok) throw new Error(`parcels ${code}: ${r.status}`); return r.json(); }));
+    }
+    return parcelCache.get(code);
+  };
+  const stripZeros = (s) => s.replace(/^0+(?=\d)/, "");
+
+  async function parcelPage(params) {
+    setActive("parcel");
+    setTitle("Parcel lookup");
+    if (!parcelIndex) {
+      render(`<section class="wrap"><p class="muted">Loading the parcel index…</p></section>`);
+      try {
+        parcelIndex = await fetch("data/parcels/index.json").then((r) => { if (!r.ok) throw new Error(`index: ${r.status}`); return r.json(); });
+      } catch (err) {
+        if (location.hash.startsWith("#/parcel")) render(`<section class="wrap"><h1>Parcel data did not load</h1><p class="muted">${esc(err.message)}</p></section>`);
+        return;
+      }
+      if (!location.hash.startsWith("#/parcel")) return;
+    }
+    const withData = S.towns.filter((t) => parcelIndex.settlements[String(t.code)]).sort((a, b) => plainName(a).localeCompare(plainName(b)));
+    const town = params.get("t") && parcelIndex.settlements[params.get("t")] ? params.get("t") : "3000";
+    const g = params.get("g") || "";
+    const h = params.get("h") || "";
+    render(`
+      <section class="wrap">
+        <h1>Parcel lookup</h1>
+        <p class="lede muted" style="max-width:72ch">See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.</p>
+        <form class="form card" id="pcl" style="margin:18px 0">
+          <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}</option>`).join("")}</select></label>
+          <label class="field">Block (gush)<input name="g" inputmode="numeric" value="${esc(g)}" placeholder="block number"></label>
+          <label class="field">Parcel (helka)<input name="h" inputmode="numeric" value="${esc(h)}" placeholder="parcel number"></label>
+          <button class="btn" type="submit">Look up</button>
+        </form>
+        <div id="pcl-out" aria-live="polite"></div>
+      </section>`);
+    const out = $("#pcl-out");
+    const run = async () => {
+      const f = $("#pcl");
+      const seq = ++parcelSeq;
+      const t = S.byCode.get(f.t.value);
+      const gv = f.g.value.trim();
+      const hv = f.h.value.trim();
+      const q = new URLSearchParams({ t: f.t.value });
+      if (gv) q.set("g", gv);
+      if (hv) q.set("h", hv);
+      history.replaceState(null, "", `#/parcel?${q}`);
+      if (!gv || !hv) { out.innerHTML = `<p class="muted">Enter both the block and the parcel number.</p>`; return; }
+      out.innerHTML = `<p class="muted">Looking up ${esc(plainName(t))}…</p>`;
+      let file;
+      try { file = await parcelFile(f.t.value); } catch (err) {
+        if (seq === parcelSeq) out.innerHTML = `<div class="note">Could not load the parcel data for this town. ${esc(err.message)}</div>`;
+        return;
+      }
+      if (seq !== parcelSeq) return;
+      const keys = [`${gv}-${hv}`, `${stripZeros(gv)}-${stripZeros(hv)}`];
+      const key = keys.find((k) => file.parcels[k]);
+      if (!key) {
+        out.innerHTML = `<div class="card"><p style="margin:0">No residential sale is recorded for block ${esc(gv)}, parcel ${esc(hv)} in ${esc(plainName(t))}. Check the numbers on your land registry extract. A parcel with only commercial sales, or only part-share sales, shows as empty here.</p></div>`;
+        return;
+      }
+      const p = file.parcels[key];
+      const rows = p.s.map((s) => `<tr><td>${esc(s[0])}</td><td class="num">${ils(s[1])}</td><td class="num">${s[2] == null ? "—" : num(s[2]) + " m²"}</td><td class="num">${s[3] == null ? "—" : s[3]}</td><td class="num">${s[4] == null ? "—" : s[4]}</td><td class="num">${ils(s[5])}</td></tr>`).join("");
+      out.innerHTML = `
+        <div class="stack">
+          <div class="card">
+            <p class="muted" style="margin:0">Block ${esc(gv)}, parcel ${esc(hv)} · ${esc(plainName(t))}</p>
+            <p class="result num" style="margin:8px 0 2px">${num(p.n)} sale${p.n === 1 ? "" : "s"}</p>
+            <p class="result-range num" style="margin:0">Median price per m²: ${ils(p.m)}</p>
+            ${p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
+          </div>
+          <div class="card">
+            <h3>Most recent sales</h3>
+            <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
+          </div>
+        </div>
+        <p class="muted" style="font-size:.9rem;margin-top:14px">The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
+    };
+    $("#pcl").addEventListener("input", run);
+    $("#pcl").addEventListener("change", run);
+    $("#pcl").addEventListener("submit", (e) => e.preventDefault());
+    run();
+  }
+
   function aboutPage() {
     setActive("about");
     setTitle("About the data");
@@ -920,6 +1009,7 @@
     if (head === "rankings") return rankingsPage(params);
     if (head === "compare") return comparePage(params);
     if (head === "estimate") return estimatePage(params);
+    if (head === "parcel") return parcelPage(params);
     if (head === "about") return aboutPage();
     if (head === "") return homePage(params);
     return notFound();
