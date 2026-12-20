@@ -565,9 +565,9 @@ def _boards(
                 )
                 continue
             b = board.iloc[0]
-            nxt = "due **now**" if b["next"] == "now" else f"next in **{b['next']}**"
-            live = f" · live: {b['live'][0].lower() + b['live'][1:]}" if b["live"] else " · scheduled"
-            later = f"  \nThen {b['later']}" if b["later"] else ""
+            nxt = "due **now**" if b["next"] == "now" else f"next in **{esc(b['next'])}**"
+            live = f" · live: {esc(b['live'][0].lower() + b['live'][1:])}" if b["live"] else " · scheduled"
+            later = f"  \nThen {esc(b['later'])}" if b["later"] else ""
             st.markdown(head + f"  \n{nxt}{live}{later}", unsafe_allow_html=True)
 
 
