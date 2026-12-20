@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import altair as alt
 import data as D
 import over_prices as O
@@ -10,6 +12,11 @@ import streamlit as st
 import ui
 import wholesale as W
 from config import STAPLES
+
+log = logging.getLogger(__name__)
+HISTORY_UNAVAILABLE = (
+    "The long-term history service isn't responding right now. Try again in a few minutes."
+)
 
 
 def _label(item: dict) -> str:
@@ -27,18 +34,14 @@ def _english_chains(frame: pd.DataFrame) -> None:
 
 @st.cache_data(ttl=12 * 3600, show_spinner=False)
 def _monthly_history(product_id: int, site: int, day: str) -> pd.DataFrame:
-    try:
-        return W.monthly_history(product_id, site)
-    except Exception:  # the chart service is optional; the page works without it
-        return pd.DataFrame()
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.monthly_history(product_id, site)
 
 
 @st.cache_data(ttl=12 * 3600, show_spinner=False)
 def _yearly_history(product_id: int, site: int, day: str) -> pd.DataFrame:
-    try:
-        return W.yearly_history(product_id, site)
-    except Exception:  # the chart service is optional; the page works without it
-        return pd.DataFrame()
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.yearly_history(product_id, site)
 
 
 def _shelf_history() -> None:
@@ -220,10 +223,20 @@ def _tzrifin_history() -> None:
         h = hist[hist["product_id"] == pid]
         when_fmt, title = "%a %-d %b %Y", "Market day"
     elif view.startswith("Monthly"):
-        h = _monthly_history(pid, 1, day)
+        try:
+            h = _monthly_history(pid, 1, day)
+        except Exception:
+            log.exception("monthly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
         when_fmt, title = "%B %Y", "Month"
     else:
-        h = _yearly_history(pid, 1, day)
+        try:
+            h = _yearly_history(pid, 1, day)
+        except Exception:
+            log.exception("yearly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
         when_fmt, title = "%Y", "Year"
     if h.empty:
         st.caption("No history for this item yet.")

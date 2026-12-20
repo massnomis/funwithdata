@@ -6,9 +6,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt \
+    && useradd --create-home --uid 10001 app
 
-COPY . .
+# Runs as an unprivileged user; the app writes its cache under /app/cache.
+COPY --chown=app:app . .
+USER app
 
 # The API token comes from the OSM_API_TOKEN environment variable, never from the image.
 EXPOSE 8501

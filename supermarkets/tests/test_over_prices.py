@@ -174,3 +174,25 @@ def test_slow_call_waits_longer_and_gives_up_after_one_timeout(monkeypatch):
     except O.OverError:
         pass
     assert calls == [(10, 30)] * 3
+
+
+def test_retry_after_accepts_seconds_and_http_dates():
+    """Retry-After may be seconds or an HTTP date; a date used to crash the fetch."""
+    from email.utils import format_datetime
+    from datetime import datetime, timedelta, timezone
+
+    assert O.retry_after_seconds("3") == 3.0
+    later = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=4), usegmt=True)
+    assert 0.0 <= O.retry_after_seconds(later) <= 4.0
+    past = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1), usegmt=True)
+    assert O.retry_after_seconds(past) == 0.0
+
+
+def test_retry_after_falls_back_and_is_capped():
+    assert O.retry_after_seconds(None) == 5.0
+    assert O.retry_after_seconds("") == 5.0
+    assert O.retry_after_seconds("soon, maybe") == 5.0
+    assert O.retry_after_seconds("nan") == 5.0
+    assert O.retry_after_seconds("inf") == 10.0
+    assert O.retry_after_seconds("600") == 10.0
+    assert O.retry_after_seconds("-4") == 0.0

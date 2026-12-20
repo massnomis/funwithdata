@@ -140,7 +140,19 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 if len(store) > maxsize:
                     oldest = min(store, key=lambda k: store[k][0])
                     store.pop(oldest, None)
+                prune_locks()
                 return value
+
+        def prune_locks() -> None:
+            """Forget the locks of keys that are no longer cached and not in use, so the
+            lock map cannot grow with every distinct argument the process has seen."""
+            with guard:
+                if len(key_locks) <= 2 * maxsize:
+                    return
+                for k in [k for k, lk in key_locks.items() if k not in store and not lk.locked()]:
+                    key_locks.pop(k, None)
+
+        wrapper.tracked_keys = lambda: len(key_locks)
 
         def peek(*args):
             """The cached value if fresh, else None. Never fetches."""

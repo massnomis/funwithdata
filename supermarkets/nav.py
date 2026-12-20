@@ -13,6 +13,7 @@ or bookmarked.
 
 from __future__ import annotations
 
+import math
 import uuid
 
 import streamlit as st
@@ -28,6 +29,21 @@ def page(name: str) -> st.Page:
 # --- basket (per visitor session) -------------------------------------------
 
 
+QTY_MIN, QTY_MAX = 0.25, 50.0  # the basket's own input limits (kilos or units)
+
+
+def _qty(value) -> float:
+    """A quantity inside the basket's limits. Shared links and CSV files can carry
+    nan, inf or huge numbers, which would make the totals nonsense."""
+    try:
+        qty = float(value or 1)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(qty):
+        return 1.0
+    return min(QTY_MAX, max(QTY_MIN, qty))
+
+
 def _norm(it: dict) -> dict:
     """Accept the old {'barcode', 'label', 'qty'} shape too."""
     kind = it.get("kind") or ("produce" if it.get("key") else "product")
@@ -41,7 +57,7 @@ def _norm(it: dict) -> dict:
     return {
         "id": iid,
         "label": str(it.get("label") or iid),
-        "qty": float(it.get("qty") or 1),
+        "qty": _qty(it.get("qty")),
         "kind": kind,
         "barcodes": barcodes,
         "key": it.get("key"),
