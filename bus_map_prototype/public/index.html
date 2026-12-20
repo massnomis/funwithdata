@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+  // Set the direction before the first paint, so a Hebrew or Arabic visitor does not see the page flip.
+  try { const l = localStorage.getItem("lang"); if (l === "he" || l === "ar") { document.documentElement.lang = l; document.documentElement.dir = "rtl"; } } catch (_) {}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Israel's buses, live · prototype</title>
 <meta name="description" content="Where Israel's buses are right now, which line they run, and the route they follow.">
@@ -48,6 +52,9 @@
   .btn:hover { border-color: var(--focus); }
   .row { display: flex; gap: 8px; align-items: stretch; }
   .row > input { flex: 1; }
+  .lang-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .lang-row label { margin: 0; color: var(--ink-2); font-weight: 500; font-size: .9rem; }
+  .lang-row select { width: auto; min-width: 140px; }
   button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   ul.results { list-style: none; padding: 0; margin: 8px 0 0; }
   ul.results li { margin: 4px 0; }
@@ -86,105 +93,387 @@
 </style>
 </head>
 <body>
-<a class="skip" href="#map">Skip to the map</a>
+<a class="skip" href="#map" data-i18n="skip">Skip to the map</a>
 <div class="app">
-  <aside id="panel" aria-label="Summary, search and filters">
+  <aside id="panel" aria-label="Summary, search and filters" data-i18n-aria="panel_label">
     <div class="sheet-head">
       <div>
-        <h1>Every bus, live</h1>
-        <p class="sub">Where Israel's buses are right now, which line each one runs, and the route it follows.</p>
+        <h1 data-i18n="h1">Every bus, live</h1>
+        <p class="sub" data-i18n="sub">Where Israel's buses are right now, which line each one runs, and the route it follows.</p>
+        <div class="lang-row">
+          <label for="lang" data-i18n="language">Language</label>
+          <select id="lang">
+            <option value="en">English</option>
+            <option value="he">עברית</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
       </div>
       <button class="sheet-toggle" type="button" id="toggle" aria-expanded="true" aria-controls="panel-body">Hide</button>
     </div>
     <div id="panel-body">
       <div class="stats" aria-live="polite">
-        <div class="stat"><div class="n" id="count">–</div><div class="l">buses</div></div>
-        <div class="stat"><div class="n" id="moving">–</div><div class="l">moving</div></div>
-        <div class="stat"><div class="n" id="operators">–</div><div class="l">operators</div></div>
-        <div class="stat late"><div class="n" id="late">–</div><div class="l">running late</div></div>
+        <div class="stat"><div class="n" id="count">–</div><div class="l" data-i18n="lbl_buses">buses</div></div>
+        <div class="stat"><div class="n" id="moving">–</div><div class="l" data-i18n="lbl_moving">moving</div></div>
+        <div class="stat"><div class="n" id="operators">–</div><div class="l" data-i18n="lbl_operators">operators</div></div>
+        <div class="stat late"><div class="n" id="late">–</div><div class="l" data-i18n="lbl_late">running late</div></div>
       </div>
       <p id="status" role="status"></p>
 
-      <h2>Plan a trip</h2>
-      <p class="muted">Choose where you start and where you're going. Use your location, click the map, or search a stop below.</p>
+      <h2 data-i18n="h_trip">Plan a trip</h2>
+      <p class="muted" data-i18n="trip_intro">Choose where you start and where you're going. Use your location, click the map, or search a stop below.</p>
       <div class="trip-end">
-        <div class="end-label">A · Start</div>
-        <div class="end-value" dir="auto" id="trip-from">Not set</div>
+        <div class="end-label" data-i18n="end_a">A · Start</div>
+        <div class="end-value" dir="auto" id="trip-from" data-i18n="not_set">Not set</div>
         <div class="end-actions">
-          <button class="btn" type="button" data-pick="from" data-how="gps">Use my location</button>
-          <button class="btn" type="button" data-pick="from" data-how="map">Pick on map</button>
+          <button class="btn" type="button" data-pick="from" data-how="gps" data-i18n="use_location">Use my location</button>
+          <button class="btn" type="button" data-pick="from" data-how="map" data-i18n="pick_map">Pick on map</button>
         </div>
       </div>
       <div class="trip-end">
-        <div class="end-label">B · Destination</div>
-        <div class="end-value" dir="auto" id="trip-to">Not set</div>
+        <div class="end-label" data-i18n="end_b">B · Destination</div>
+        <div class="end-value" dir="auto" id="trip-to" data-i18n="not_set">Not set</div>
         <div class="end-actions">
-          <button class="btn" type="button" data-pick="to" data-how="gps">Use my location</button>
-          <button class="btn" type="button" data-pick="to" data-how="map">Pick on map</button>
+          <button class="btn" type="button" data-pick="to" data-how="gps" data-i18n="use_location">Use my location</button>
+          <button class="btn" type="button" data-pick="to" data-how="map" data-i18n="pick_map">Pick on map</button>
         </div>
       </div>
       <p class="muted" id="walk-note" aria-live="polite"></p>
-      <p class="muted" id="trip-help" aria-live="polite">Direct rides only: a line that reaches the destination without a change.</p>
-      <ul class="results trip-results" id="trip-results" aria-label="Trip results"></ul>
-      <button class="btn" type="button" id="clear-trip" style="margin-top:8px">Clear trip</button>
+      <p class="muted" id="trip-help" aria-live="polite" data-i18n="trip_default">Direct rides only: a line that reaches the destination without a change.</p>
+      <ul class="results trip-results" id="trip-results" data-i18n-aria="trip_results_label" aria-label="Trip results"></ul>
+      <button class="btn" type="button" id="clear-trip" style="margin-top:8px" data-i18n="clear_trip">Clear trip</button>
 
-      <h2>Filter the map</h2>
-      <label for="line">Line number</label>
+      <h2 data-i18n="h_filter">Filter the map</h2>
+      <label for="line" data-i18n="lbl_line">Line number</label>
       <div class="row">
-        <input id="line" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 480">
-        <button class="btn" type="button" id="clear-line">Clear</button>
+        <input id="line" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 480" data-i18n-ph="ph_line">
+        <button class="btn" type="button" id="clear-line" data-i18n="clear">Clear</button>
       </div>
       <p class="muted" id="shapes-note" aria-live="polite"></p>
-      <label for="operator">Operator</label>
-      <select id="operator"><option value="">All operators</option></select>
+      <label for="operator" data-i18n="lbl_operator">Operator</label>
+      <select id="operator"><option value="" data-i18n="all_operators">All operators</option></select>
 
-      <h2>Find a stop</h2>
+      <h2 data-i18n="h_stop">Find a stop</h2>
       <div class="row">
-        <input id="stop" type="search" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help">
+        <input id="stop" type="search" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help" data-i18n-ph="ph_stop">
       </div>
-      <p id="stop-help" class="muted">Type at least two letters. Use "From" and "To" to plan a trip.</p>
-      <ul class="results" id="stop-results" aria-label="Stop results"></ul>
-
-
+      <p id="stop-help" class="muted" data-i18n="stop_help">Type at least two letters. Use "From here" and "To here" to plan a trip.</p>
+      <ul class="results" id="stop-results" data-i18n-aria="stop_results_label" aria-label="Stop results"></ul>
 
       <div id="route-card" class="card" hidden>
-        <div class="muted">Route</div>
+        <div class="muted" data-i18n="route">Route</div>
         <div class="big" id="route-line" dir="auto"></div>
         <div class="muted" id="route-meta" dir="auto"></div>
         <div class="muted" id="route-count"></div>
-        <button class="btn" type="button" id="clear-route" style="margin-top:8px">Clear route</button>
+        <button class="btn" type="button" id="clear-route" style="margin-top:8px" data-i18n="clear_route">Clear route</button>
       </div>
 
       <div id="board-card" class="card" hidden role="region" aria-labelledby="board-title">
-        <div class="muted">Departures from</div>
+        <div class="muted" data-i18n="board_from">Departures from</div>
         <div class="big" id="board-title" dir="auto"></div>
         <p class="muted" id="board-help" aria-live="polite"></p>
-        <ul class="results" id="board" aria-label="Next departures"></ul>
+        <ul class="results" id="board" data-i18n-aria="board_results_label" aria-label="Next departures"></ul>
       </div>
 
-      <h2>Unusual right now</h2>
-      <p class="muted" id="unusual-help" aria-live="polite">Loading…</p>
-      <ul class="results" id="unusual" aria-label="Unusual buses"></ul>
+      <h2 data-i18n="h_unusual">Unusual right now</h2>
+      <p class="muted" id="unusual-help" aria-live="polite" data-i18n="loading">Loading…</p>
+      <ul class="results" id="unusual" data-i18n-aria="unusual_label" aria-label="Unusual buses"></ul>
 
-      <h2>Route changes</h2>
-      <p class="muted" id="changes-help" aria-live="polite">Loading…</p>
-      <ul class="results" id="changes" aria-label="Lines whose route changed"></ul>
+      <h2 data-i18n="h_changes">Route changes</h2>
+      <p class="muted" id="changes-help" aria-live="polite" data-i18n="loading">Loading…</p>
+      <ul class="results" id="changes" data-i18n-aria="changes_label" aria-label="Lines whose route changed"></ul>
 
-      <h2>Key</h2>
-      <ul class="legend" aria-label="Colour key">
-        <li><span class="dot" style="background:var(--stopped)"></span>Stopped (under 3 km/h)</li>
-        <li><span class="dot" style="background:var(--moving)"></span>Moving (3–40 km/h)</li>
-        <li><span class="dot" style="background:var(--fast)"></span>Fast (over 40 km/h)</li>
+      <h2 data-i18n="h_key">Key</h2>
+      <ul class="legend" data-i18n-aria="key_label" aria-label="Colour key">
+        <li><span class="dot" style="background:var(--stopped)"></span><span data-i18n="key_stopped">Stopped (under 3 km/h)</span></li>
+        <li><span class="dot" style="background:var(--moving)"></span><span data-i18n="key_moving">Moving (3–40 km/h)</span></li>
+        <li><span class="dot" style="background:var(--fast)"></span><span data-i18n="key_fast">Fast (over 40 km/h)</span></li>
       </ul>
 
-      <p class="note">Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. "Late" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched and standing-still buses are listed under Unusual.</p>
+      <p class="note" data-i18n="note">Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. "Late" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched, standing-still and off-route buses are listed under Unusual. Off-route checks use only route shapes already loaded, so they cover the routes the map has seen recently.</p>
     </div>
   </aside>
-  <main><div id="map" role="region" aria-label="Map of buses in Israel"></div></main>
+  <main><div id="map" role="region" data-i18n-aria="map_label" aria-label="Map of buses in Israel"></div></main>
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
+const $ = (id) => document.getElementById(id);
+
+// ---- Language ------------------------------------------------------------
+// Every visible string lives here. A language change reloads the page; the address bar keeps the view.
+const STRINGS = {
+  en: {
+    title: "Israel's buses, live · prototype",
+    skip: "Skip to the map", panel_label: "Summary, search and filters", map_label: "Map of buses in Israel",
+    language: "Language", hide: "Hide", show: "Show",
+    h1: "Every bus, live",
+    sub: "Where Israel's buses are right now, which line each one runs, and the route it follows.",
+    lbl_buses: "buses", lbl_moving: "moving", lbl_operators: "operators", lbl_late: "running late",
+    h_trip: "Plan a trip",
+    trip_intro: "Choose where you start and where you're going. Use your location, click the map, or search a stop below.",
+    end_a: "A · Start", end_b: "B · Destination", not_set: "Not set",
+    use_location: "Use my location", pick_map: "Pick on map",
+    trip_default: "Direct rides only: a line that reaches the destination without a change.",
+    clear_trip: "Clear trip", trip_results_label: "Trip results",
+    h_filter: "Filter the map", lbl_line: "Line number", ph_line: "e.g. 480", clear: "Clear",
+    lbl_operator: "Operator", all_operators: "All operators",
+    h_stop: "Find a stop", ph_stop: "Stop name, city or code",
+    stop_help: 'Type at least two letters. Use "From here" and "To here" to plan a trip.',
+    stop_results_label: "Stop results", route: "Route", clear_route: "Clear route",
+    board_from: "Departures from", board_results_label: "Next departures",
+    h_unusual: "Unusual right now", loading: "Loading…", unusual_label: "Unusual buses",
+    h_changes: "Route changes", changes_label: "Lines whose route changed",
+    h_key: "Key", key_label: "Colour key",
+    key_stopped: "Stopped (under 3 km/h)", key_moving: "Moving (3–40 km/h)", key_fast: "Fast (over 40 km/h)",
+    note: "Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. \"Late\" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched, standing-still and off-route buses are listed under Unusual. Off-route checks use only route shapes already loaded, so they cover the routes the map has seen recently.",
+    line_n: "Line {line}", speed: "Speed {speed} km/h", late_min: "{delay} min late",
+    show_route: "Show this route", reported: "Reported {at}",
+    stop_word: "Stop", stop_code: "Stop code {code}",
+    shapes_loading: "Loading route shapes for line {line}…",
+    shapes_found_one: "1 route shape for line {line}.", shapes_found_other: "{n} route shapes for line {line}.",
+    shapes_truncated: " (first 20 operators only)", shapes_none: "No route shapes for line {line} today.",
+    shapes_unavailable: "Route shapes are unavailable right now.",
+    unusual_bunched: "Bunched", unusual_stood: "Standing still", unusual_off: "Off route",
+    unusual_summary: "{bunched} bunched, {stood} standing still and {off} off route, from the last 30 minutes. Select one to find it on the map.",
+    unusual_none: "Nothing unusual in the last 30 minutes.", line_short: " · Line {line}",
+    unusual_unavailable: "Unusual buses are unavailable right now. Retrying shortly.",
+    changes_one: "1 line with a changed route, compared with {base}. Found from the timetable, so a short detour may not appear.",
+    changes_other: "{n} lines with a changed route, compared with {base}. Found from the timetable, so a short detour may not appear.",
+    changes_none_compare: "No comparable earlier timetable to check against today yet.",
+    changes_unavailable: "Route changes are unavailable right now.",
+    status_stale: "The live feed is unavailable. Showing positions from {time} Israel time.",
+    status_updated: "Updated {time} Israel time.",
+    status_no_names: "Updated {time} Israel time. Line and operator names are unavailable right now.",
+    status_down: "Live positions are unavailable right now. Retrying shortly.",
+    no_stops: "No stops match that.", unnamed_stop: "Unnamed stop", code_short: "code {code}",
+    from_here: "From here", to_here: "To here", stop_search_unavailable: "Stop search is unavailable right now.",
+    choose_b: "Now choose B, the destination.", choose_a: "Now choose A, the start.",
+    walk_text: "{min} min walk (≈{m} m, estimate)",
+    walk_from_me: "From where you are to {stop}: {walk}", walk_to_dest: "From {stop} to where you're going: {walk}",
+    the_stop: "the stop",
+    pick_start: "Click the map where you start. Press Escape to cancel.",
+    pick_dest: "Click the map where you're going. Press Escape to cancel.",
+    no_stop_500: "No stop within 500 m of that spot. Click closer to a street, or search a stop.",
+    set_from: "Start set to {name}, {m} m away.", set_to: "Destination set to {name}, {m} m away.",
+    a_stop: "a stop", lookup_fail: "Could not look up stops near that spot right now.",
+    no_geo: "This browser cannot share its location. Pick on the map instead.",
+    finding: "Finding your location…",
+    no_stop_1km: "No stop within 1 km of you. Pick on the map or search a stop.",
+    near_me: "Your location is closest to {name}, {m} m away.",
+    lookup_near_fail: "Could not look up stops near you right now.",
+    geo_blocked: "Location is blocked for this site. Allow it in the browser settings, or pick on the map.",
+    searching_trips: "Looking for rides in the next few hours…",
+    no_rides: "No ride found in the next few hours between these two stops. Try a stop a few hundred metres away at either end.",
+    soonest: "Soonest first, Israel time.", with_walks: " Totals include the estimated walks.",
+    direct_heading: "Direct rides", one_change_heading: "With one change",
+    trip_title: "Line {line} · {operator} · leave {depart}",
+    trip_detail: "Arrive {arrive} · ride {min} min", door_to_door: " · about {total} min door to door",
+    trip_aria: "Line {line}, leave {depart}, arrive {arrive}. Show route.",
+    conn_title: "Line {a} → Line {b} · change at {stop}",
+    conn_detail: "Leave {depart} · arrive {arrive} · {min} min", first_leg: " · shows the first leg's route",
+    conn_aria: "Line {a} then line {b}, change at {stop}, leave {depart}, arrive {arrive}.",
+    trip_unavailable: "Trip search is unavailable right now.",
+    no_shape_today: "No route shape is available for this line today.",
+    route_line: "Line {line}", route_stops: "{n} stops on one trip",
+    route_unavailable: "That route is unavailable right now.",
+    board_loading: "Loading departures…", board_next: "Next 90 minutes, Israel time.",
+    board_none: "No departures in the next 90 minutes.", board_unavailable: "Departures are unavailable right now.",
+    board_line: "Line {line} · {operator}", board_when: "{time} · in {min} min", to_dest: "to {to}",
+  },
+  he: {
+    title: "האוטובוסים בישראל, בזמן אמת · אב־טיפוס",
+    skip: "דילוג אל המפה", panel_label: "סיכום, חיפוש וסינון", map_label: "מפה של אוטובוסים בישראל",
+    language: "שפה", hide: "הסתר", show: "הצג",
+    h1: "כל אוטובוס, בזמן אמת",
+    sub: "איפה נמצאים האוטובוסים בישראל כרגע, איזה קו כל אחד מהם מפעיל, והמסלול שהוא עוקב אחריו.",
+    lbl_buses: "אוטובוסים", lbl_moving: "בתנועה", lbl_operators: "מפעילים", lbl_late: "מאחרים",
+    h_trip: "תכנון נסיעה",
+    trip_intro: "בחרו איפה מתחילים ולאן נוסעים. השתמשו במיקום שלכם, לחצו על המפה או חפשו תחנה למטה.",
+    end_a: "א · התחלה", end_b: "ב · יעד", not_set: "לא נבחר",
+    use_location: "השתמש במיקומי", pick_map: "בחר במפה",
+    trip_default: "רק נסיעות ישירות: קו שמגיע ליעד בלי החלפה.",
+    clear_trip: "נקה נסיעה", trip_results_label: "תוצאות נסיעה",
+    h_filter: "סינון המפה", lbl_line: "מספר קו", ph_line: "למשל 480", clear: "נקה",
+    lbl_operator: "מפעיל", all_operators: "כל המפעילים",
+    h_stop: "חיפוש תחנה", ph_stop: "שם תחנה, עיר או קוד",
+    stop_help: 'הקלידו לפחות שתי אותיות. השתמשו ב"מכאן" וב"לכאן" כדי לתכנן נסיעה.',
+    stop_results_label: "תוצאות תחנות", route: "מסלול", clear_route: "נקה מסלול",
+    board_from: "יציאות מ-", board_results_label: "היציאות הבאות",
+    h_unusual: "חריגות כרגע", loading: "טוען…", unusual_label: "אוטובוסים חריגים",
+    h_changes: "שינויים במסלולים", changes_label: "קווים ששונה מסלולם",
+    h_key: "מקרא", key_label: "מקרא צבעים",
+    key_stopped: "עומד (פחות מ-3 קמ״ש)", key_moving: "בתנועה (3–40 קמ״ש)", key_fast: "מהיר (מעל 40 קמ״ש)",
+    note: 'הנתונים על המיקומים והמסלולים מגיעים מ-Open Bus Stride API של Hasadna ומלוח הזמנים של משרד התחבורה. אוטובוסים מדווחים בערך אחת לדקה, ולכן המפה מפגרת דקה או שתיים אחרי הרחוב. "איחור" סופר אוטובוסים שמאחרים ב-5 דקות או יותר מזמן היציאה המתוכנן, לפי 30 הדקות האחרונות של מיקומים (הכללים מאפליקציית Streamlit, בלי בדיקת סטייה מהמסלול). אוטובוסים מצטופפים, עומדים זמן רב או מחוץ למסלול מופיעים תחת "חריגות". בדיקת הסטייה מהמסלול משתמשת רק במסלולים שכבר נטענו, ולכן היא מכסה את המסלולים שהמפה ראתה לאחרונה.',
+    line_n: "קו {line}", speed: "מהירות {speed} קמ״ש", late_min: "מאחר {delay} דק׳",
+    show_route: "הצג מסלול זה", reported: "דווח ב-{at}",
+    stop_word: "תחנה", stop_code: "קוד תחנה {code}",
+    shapes_loading: "טוען מסלולי קו {line}…",
+    shapes_found_one: "מסלול אחד לקו {line}.", shapes_found_other: "{n} מסלולים לקו {line}.",
+    shapes_truncated: " (20 המפעילים הראשונים בלבד)", shapes_none: "אין מסלולים לקו {line} היום.",
+    shapes_unavailable: "מסלולי הקווים אינם זמינים כרגע.",
+    unusual_bunched: "מצטופפים", unusual_stood: "עומד זמן רב", unusual_off: "מחוץ למסלול",
+    unusual_summary: "{bunched} מצטופפים, {stood} עומדים זמן רב ו-{off} מחוץ למסלול, מ-30 הדקות האחרונות. בחרו אחד כדי למצוא אותו במפה.",
+    unusual_none: "אין חריגות ב-30 הדקות האחרונות.", line_short: " · קו {line}",
+    unusual_unavailable: "החריגות אינן זמינות כרגע. ננסה שוב בקרוב.",
+    changes_one: "קו אחד ששונה מסלולו, בהשוואה ל-{base}. זוהה מלוח הזמנים, ולכן סטייה קצרה עשויה לא להופיע.",
+    changes_other: "{n} קווים ששונה מסלולם, בהשוואה ל-{base}. זוהו מלוח הזמנים, ולכן סטייה קצרה עשויה לא להופיע.",
+    changes_none_compare: "עדיין אין לוח זמנים קודם להשוואה להיום.",
+    changes_unavailable: "שינויי המסלולים אינם זמינים כרגע.",
+    status_stale: "הנתונים החיים אינם זמינים. מוצגים מיקומים מ-{time} שעון ישראל.",
+    status_updated: "עודכן ב-{time} שעון ישראל.",
+    status_no_names: "עודכן ב-{time} שעון ישראל. שמות הקווים והמפעילים אינם זמינים כרגע.",
+    status_down: "המיקומים החיים אינם זמינים כרגע. ננסה שוב בקרוב.",
+    no_stops: "אין תחנות שמתאימות לחיפוש.", unnamed_stop: "תחנה ללא שם", code_short: "קוד {code}",
+    from_here: "מכאן", to_here: "לכאן", stop_search_unavailable: "חיפוש התחנות אינו זמין כרגע.",
+    choose_b: "עכשיו בחרו ב, היעד.", choose_a: "עכשיו בחרו א, ההתחלה.",
+    walk_text: "הליכה {min} דק׳ (כ-{m} מ׳, הערכה)",
+    walk_from_me: "מהמקום שלכם אל {stop}: {walk}", walk_to_dest: "מ-{stop} אל היעד שלכם: {walk}",
+    the_stop: "התחנה",
+    pick_start: "לחצו על המפה במקום ההתחלה. לביטול לחצו Esc.",
+    pick_dest: "לחצו על המפה במקום היעד. לביטול לחצו Esc.",
+    no_stop_500: "אין תחנה במרחק 500 מ׳ מהמקום. לחצו קרוב יותר לרחוב, או חפשו תחנה.",
+    set_from: "ההתחלה נקבעה: {name}, במרחק {m} מ׳.", set_to: "היעד נקבע: {name}, במרחק {m} מ׳.",
+    a_stop: "תחנה", lookup_fail: "לא ניתן לאתר תחנות ליד המקום כרגע.",
+    no_geo: "הדפדפן לא יכול לשתף מיקום. בחרו במפה במקום.",
+    finding: "מאתר את המיקום שלכם…",
+    no_stop_1km: "אין תחנה במרחק קילומטר מכם. בחרו במפה או חפשו תחנה.",
+    near_me: "התחנה הקרובה אליכם היא {name}, במרחק {m} מ׳.",
+    lookup_near_fail: "לא ניתן לאתר תחנות קרובות כרגע.",
+    geo_blocked: "שירותי המיקום חסומים לאתר הזה. אפשרו אותם בהגדרות הדפדפן, או בחרו במפה.",
+    searching_trips: "מחפש נסיעות בשעות הקרובות…",
+    no_rides: "לא נמצאה נסיעה בשעות הקרובות בין שתי התחנות. נסו תחנה במרחק מאות מטרים באחד הקצוות.",
+    soonest: "הקרובות ראשונות, שעון ישראל.", with_walks: " הסכומים כוללים את ההליכות המשוערות.",
+    direct_heading: "נסיעות ישירות", one_change_heading: "עם החלפה אחת",
+    trip_title: "קו {line} · {operator} · יציאה {depart}",
+    trip_detail: "הגעה {arrive} · נסיעה {min} דק׳", door_to_door: " · כ-{total} דק׳ מדלת לדלת",
+    trip_aria: "קו {line}, יציאה {depart}, הגעה {arrive}. הצג מסלול.",
+    conn_title: "קו {a} → קו {b} · החלפה ב{stop}",
+    conn_detail: "יציאה {depart} · הגעה {arrive} · {min} דק׳", first_leg: " · מציג את מסלול הקטע הראשון",
+    conn_aria: "קו {a} ואז קו {b}, החלפה ב{stop}, יציאה {depart}, הגעה {arrive}.",
+    trip_unavailable: "חיפוש הנסיעות אינו זמין כרגע.",
+    no_shape_today: "אין מסלול זמין לקו הזה היום.",
+    route_line: "קו {line}", route_stops: "תחנות בנסיעה: {n}",
+    route_unavailable: "המסלול אינו זמין כרגע.",
+    board_loading: "טוען יציאות…", board_next: "90 הדקות הבאות, שעון ישראל.",
+    board_none: "אין יציאות ב-90 הדקות הבאות.", board_unavailable: "היציאות אינן זמינות כרגע.",
+    board_line: "קו {line} · {operator}", board_when: "{time} · בעוד {min} דק׳", to_dest: "אל {to}",
+  },
+  ar: {
+    title: "حافلات إسرائيل مباشرةً · نموذج أولي",
+    skip: "انتقل إلى الخريطة", panel_label: "الملخص والبحث والتصفية", map_label: "خريطة حافلات في إسرائيل",
+    language: "اللغة", hide: "إخفاء", show: "إظهار",
+    h1: "كل حافلة، مباشرةً",
+    sub: "أين تقع حافلات إسرائيل الآن، وما الخط الذي تسير عليه كل حافلة، والمسار الذي تتبعه.",
+    lbl_buses: "حافلات", lbl_moving: "تتحرك", lbl_operators: "مشغّلون", lbl_late: "متأخرة",
+    h_trip: "تخطيط رحلة",
+    trip_intro: "اختر نقطة البداية والوجهة. استخدم موقعك، أو انقر على الخريطة، أو ابحث عن محطة أدناه.",
+    end_a: "أ · البداية", end_b: "ب · الوجهة", not_set: "غير محدد",
+    use_location: "استخدم موقعي", pick_map: "اختر على الخريطة",
+    trip_default: "الرحلات المباشرة فقط: خط يصل إلى الوجهة دون تغيير.",
+    clear_trip: "مسح الرحلة", trip_results_label: "نتائج الرحلة",
+    h_filter: "تصفية الخريطة", lbl_line: "رقم الخط", ph_line: "مثلاً 480", clear: "مسح",
+    lbl_operator: "المشغّل", all_operators: "كل المشغّلين",
+    h_stop: "البحث عن محطة", ph_stop: "اسم المحطة أو المدينة أو الرمز",
+    stop_help: 'اكتب حرفين على الأقل. استخدم "من هنا" و"إلى هنا" لتخطيط رحلة.',
+    stop_results_label: "نتائج المحطات", route: "المسار", clear_route: "مسح المسار",
+    board_from: "المغادرات من", board_results_label: "المغادرات التالية",
+    h_unusual: "حالات غير معتادة الآن", loading: "جارٍ التحميل…", unusual_label: "حافلات غير معتادة",
+    h_changes: "تغييرات في المسارات", changes_label: "الخطوط التي تغيّر مسارها",
+    h_key: "المفتاح", key_label: "مفتاح الألوان",
+    key_stopped: "متوقفة (أقل من 3 كم/س)", key_moving: "تتحرك (3–40 كم/س)", key_fast: "سريعة (أكثر من 40 كم/س)",
+    note: 'تأتي المواقع والمسارات من Open Bus Stride API التابعة لـ Hasadna ومن جدول وزارة المواصلات. تُبلغ الحافلات كل دقيقة تقريبًا، لذلك تتأخر الخريطة دقيقة أو دقيقتين عن الشارع. تُحصي "المتأخرة" الحافلات التي تتأخر 5 دقائق أو أكثر عن موعد انطلاقها المقرر، استنادًا إلى آخر 30 دقيقة من المواقع (القواعد نفسها في تطبيق Streamlit، دون فحص الانحراف عن المسار). تظهر الحافلات المتكدسة والمتوقفة طويلًا والخارجة عن المسار ضمن "غير معتادة". يستخدم فحص الانحراف عن المسار المسارات المحمّلة فقط، لذلك يغطي المسارات التي عرضتها الخريطة مؤخرًا.',
+    line_n: "الخط {line}", speed: "السرعة {speed} كم/س", late_min: "متأخرة {delay} دقيقة",
+    show_route: "اعرض هذا المسار", reported: "أُبلغ في {at}",
+    stop_word: "محطة", stop_code: "رمز المحطة {code}",
+    shapes_loading: "جارٍ تحميل مسارات الخط {line}…",
+    shapes_found_one: "مسار واحد للخط {line}.", shapes_found_other: "{n} مسارات للخط {line}.",
+    shapes_truncated: " (أول 20 مشغّلاً فقط)", shapes_none: "لا توجد مسارات للخط {line} اليوم.",
+    shapes_unavailable: "المسارات غير متاحة الآن.",
+    unusual_bunched: "متكدّسة", unusual_stood: "متوقفة طويلًا", unusual_off: "خارج المسار",
+    unusual_summary: "{bunched} متكدسة، و{stood} متوقفة طويلًا، و{off} خارج المسار، خلال آخر 30 دقيقة. اختر حافلة لتجدها على الخريطة.",
+    unusual_none: "لا توجد حالات غير معتادة خلال آخر 30 دقيقة.", line_short: " · الخط {line}",
+    unusual_unavailable: "الحالات غير المعتادة غير متاحة الآن. سنحاول مجددًا قريبًا.",
+    changes_one: "خط واحد تغيّر مساره، مقارنةً بـ{base}. اكتُشف من جدول الرحلات، لذلك قد لا تظهر التحويلة القصيرة.",
+    changes_other: "{n} خطوط تغيّر مسارها، مقارنةً بـ{base}. اكتُشفت من جدول الرحلات، لذلك قد لا تظهر التحويلة القصيرة.",
+    changes_none_compare: "لا يوجد جدول سابق قابل للمقارنة بعد.",
+    changes_unavailable: "تغييرات المسارات غير متاحة الآن.",
+    status_stale: "البيانات المباشرة غير متاحة. تُعرض المواقع من الساعة {time} بتوقيت إسرائيل.",
+    status_updated: "آخر تحديث {time} بتوقيت إسرائيل.",
+    status_no_names: "آخر تحديث {time} بتوقيت إسرائيل. أسماء الخطوط والمشغّلين غير متاحة الآن.",
+    status_down: "المواقع المباشرة غير متاحة الآن. سنحاول مجددًا قريبًا.",
+    no_stops: "لا توجد محطات مطابقة.", unnamed_stop: "محطة بلا اسم", code_short: "الرمز {code}",
+    from_here: "من هنا", to_here: "إلى هنا", stop_search_unavailable: "البحث عن المحطات غير متاح الآن.",
+    choose_b: "الآن اختر ب، الوجهة.", choose_a: "الآن اختر أ، البداية.",
+    walk_text: "{min} دقيقة مشيًا (≈{m} م، تقدير)",
+    walk_from_me: "من موقعك إلى {stop}: {walk}", walk_to_dest: "من {stop} إلى وجهتك: {walk}",
+    the_stop: "المحطة",
+    pick_start: "انقر على الخريطة عند نقطة البداية. اضغط Esc للإلغاء.",
+    pick_dest: "انقر على الخريطة عند الوجهة. اضغط Esc للإلغاء.",
+    no_stop_500: "لا توجد محطة على بعد 500 م من هذا المكان. انقر أقرب إلى الشارع، أو ابحث عن محطة.",
+    set_from: "تم تحديد البداية: {name}، على بعد {m} م.", set_to: "تم تحديد الوجهة: {name}، على بعد {m} م.",
+    a_stop: "محطة", lookup_fail: "تعذّر البحث عن المحطات قرب هذا المكان الآن.",
+    no_geo: "المتصفح لا يستطيع مشاركة الموقع. اختر على الخريطة بدلاً من ذلك.",
+    finding: "جارٍ تحديد موقعك…",
+    no_stop_1km: "لا توجد محطة على بعد كيلومتر منك. اختر على الخريطة أو ابحث عن محطة.",
+    near_me: "أقرب محطة إلى موقعك هي {name}، على بعد {m} م.",
+    lookup_near_fail: "تعذّر البحث عن المحطات القريبة منك الآن.",
+    geo_blocked: "الوصول إلى الموقع محظور لهذا الموقع. اسمح به من إعدادات المتصفح، أو اختر على الخريطة.",
+    searching_trips: "جارٍ البحث عن رحلات في الساعات القادمة…",
+    no_rides: "لم تُعثر على رحلة في الساعات القادمة بين المحطتين. جرّب محطة تبعد بضع مئات الأمتار عند أحد الطرفين.",
+    soonest: "الأقرب أولاً، بتوقيت إسرائيل.", with_walks: " المجموع يشمل المشي المقدّر.",
+    direct_heading: "رحلات مباشرة", one_change_heading: "مع تغيير واحد",
+    trip_title: "الخط {line} · {operator} · الانطلاق {depart}",
+    trip_detail: "الوصول {arrive} · الرحلة {min} دقيقة", door_to_door: " · نحو {total} دقيقة من الباب إلى الباب",
+    trip_aria: "الخط {line}، الانطلاق {depart}، الوصول {arrive}. اعرض المسار.",
+    conn_title: "الخط {a} → الخط {b} · تغيير في {stop}",
+    conn_detail: "الانطلاق {depart} · الوصول {arrive} · {min} دقيقة", first_leg: " · يعرض مسار المقطع الأول",
+    conn_aria: "الخط {a} ثم الخط {b}، تغيير في {stop}، انطلاق {depart}، وصول {arrive}.",
+    trip_unavailable: "البحث عن الرحلات غير متاح الآن.",
+    no_shape_today: "لا يتوفر مسار لهذا الخط اليوم.",
+    route_line: "الخط {line}", route_stops: "المحطات في الرحلة: {n}",
+    route_unavailable: "المسار غير متاح الآن.",
+    board_loading: "جارٍ تحميل المغادرات…", board_next: "خلال 90 دقيقة القادمة، بتوقيت إسرائيل.",
+    board_none: "لا توجد مغادرات خلال 90 دقيقة القادمة.", board_unavailable: "المغادرات غير متاحة الآن.",
+    board_line: "الخط {line} · {operator}", board_when: "{time} · بعد {min} دقيقة", to_dest: "إلى {to}",
+  },
+};
+
+function pickLang() {
+  const saved = (() => { try { return localStorage.getItem("lang"); } catch (_) { return null; } })();
+  if (saved && STRINGS[saved]) return saved;
+  const browser = (navigator.language || "en").slice(0, 2);
+  return STRINGS[browser] ? browser : "en";
+}
+const lang = pickLang();
+
+// t("key", {name: value}) returns the text in the visitor's language, falling back to English.
+function t(key, vars) {
+  let text = (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
+  if (vars) for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
+  return text;
+}
+// tn("shapes_found", n, vars) picks the _one or _other text for a count.
+function tn(key, n, vars) {
+  return t(`${key}_${n === 1 ? "one" : "other"}`, { n, ...vars });
+}
+
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+  document.title = t("title");
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+  $("toggle").textContent = $("panel").classList.contains("collapsed") ? t("show") : t("hide");
+  $("lang").value = lang;
+}
+applyStatic();
+$("lang").addEventListener("change", (e) => {
+  try { localStorage.setItem("lang", e.target.value); } catch (_) {}
+  location.reload();  // the address bar keeps the filter, stops, trip and route
+});
+
 const REFRESH_MS = 30000;
 // A free vector style (OpenFreeMap, OpenStreetMap data). Swap for a paid or self-hosted style in production.
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
@@ -193,7 +482,6 @@ const EMPTY = { type: "FeatureCollection", features: [] };
 const map = new maplibregl.Map({ container: "map", style: STYLE, center: [34.85, 32.05], zoom: 8.2, attributionControl: { compact: true } });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-const $ = (id) => document.getElementById(id);
 const fmt = new Intl.NumberFormat("en");
 const statusEl = $("status"), lineInput = $("line"), operatorSelect = $("operator");
 const stopInput = $("stop"), stopResults = $("stop-results"), routeCard = $("route-card");
@@ -203,7 +491,7 @@ let activeStop = null, activeRoute = null, pendingOp = new URLSearchParams(locat
 
 $("toggle").addEventListener("click", () => {
   const collapsed = $("panel").classList.toggle("collapsed");
-  $("toggle").textContent = collapsed ? "Show" : "Hide";
+  $("toggle").textContent = collapsed ? t("show") : t("hide");
   $("toggle").setAttribute("aria-expanded", String(!collapsed));
 });
 
@@ -245,13 +533,13 @@ map.on("load", () => {
     if (pickRole) return;
     const p = e.features[0].properties;
     new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(
-      `<div class="popup-line" dir="auto">Line ${esc(p.line || "?")}</div>` +
+      `<div class="popup-line" dir="auto">${esc(t("line_n", { line: p.line || "?" }))}</div>` +
       `<div dir="auto">${esc(p.operator)}</div>` +
       (p.from || p.to ? `<div dir="auto" style="color:#a3a3a3">${esc(p.from)} → ${esc(p.to)}</div>` : "") +
-      `<div>Speed ${esc(p.speed)} km/h</div>` +
-      (Number(p.delay) >= 5 ? `<div style="color:#ff6b6b">${esc(p.note || `${p.delay} min late`)}</div>` : "") +
-      (p.line_ref && p.operator_ref ? `<button class="popup-btn" type="button" data-route="${esc(p.line_ref)}|${esc(p.operator_ref)}">Show this route</button>` : "") +
-      `<div style="color:#8a8a8a;font-size:.85rem">Reported ${esc(p.at)}</div>`
+      `<div>${esc(t("speed", { speed: p.speed }))}</div>` +
+      (Number(p.delay) >= 5 ? `<div style="color:#ff6b6b">${esc(p.note || t("late_min", { delay: p.delay }))}</div>` : "") +
+      (p.line_ref && p.operator_ref ? `<button class="popup-btn" type="button" data-route="${esc(p.line_ref)}|${esc(p.operator_ref)}">${esc(t("show_route"))}</button>` : "") +
+      `<div style="color:#8a8a8a;font-size:.85rem">${esc(t("reported", { at: p.at }))}</div>`
     ).addTo(map);
   });
   map.on("click", "found-stops", (e) => showStopPopup(e.features[0].properties));
@@ -305,7 +593,7 @@ async function loadLineShapes(line) {
     if (setShapes(EMPTY)) note.textContent = "";
     return;
   }
-  note.textContent = `Loading route shapes for line ${line}…`;
+  note.textContent = t("shapes_loading", { line });
   try {
     const res = await fetch(`/api/shapes?line=${encodeURIComponent(line)}`, { cache: "no-store" });
     const data = await res.json();
@@ -324,10 +612,10 @@ async function loadLineShapes(line) {
     }
     const n = data.shapes.length;
     note.textContent = n
-      ? `${n} route shape${n === 1 ? "" : "s"} for line ${line}${data.truncated ? " (first 20 operators only)" : ""}.`
-      : `No route shapes for line ${line} today.`;
+      ? tn("shapes_found", n, { line }) + (data.truncated ? t("shapes_truncated") : "")
+      : t("shapes_none", { line });
   } catch (_) {
-    if (mine === shapesRequest) note.textContent = "Route shapes are unavailable right now.";
+    if (mine === shapesRequest) note.textContent = t("shapes_unavailable");
   }
 }
 
@@ -350,7 +638,11 @@ async function loadOperators() {
     if (!res.ok) return;
     const keep = operatorSelect.value || pendingOp;
     pendingOp = "";
-    operatorSelect.innerHTML = '<option value="">All operators</option>';
+    operatorSelect.innerHTML = "";
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = t("all_operators");
+    operatorSelect.appendChild(all);
     for (const op of data.operators) {
       const opt = document.createElement("option");
       opt.value = op.ref;
@@ -361,10 +653,10 @@ async function loadOperators() {
   } catch (_) { /* the list stays as it was; the next refresh tries again */ }
 }
 
-// ---- Unusual buses (bunched, standing still) ------------------------------
+// ---- Unusual buses (bunched, standing still, off route) -------------------
 
-const UNUSUAL_KINDS = { bunched: "Bunched", long_stop: "Standing still" };
 let lastUnusual = [];
+const unusualKind = (kind) => t({ bunched: "unusual_bunched", long_stop: "unusual_stood", off_route: "unusual_off" }[kind] || kind);
 
 async function loadUnusual() {
   const help = $("unusual-help");
@@ -375,15 +667,16 @@ async function loadUnusual() {
     lastUnusual = data.unusual || [];
     const bunched = lastUnusual.filter((u) => u.kind === "bunched").length;
     const stood = lastUnusual.filter((u) => u.kind === "long_stop").length;
+    const off = lastUnusual.filter((u) => u.kind === "off_route").length;
     help.textContent = lastUnusual.length
-      ? `${bunched} bunched and ${stood} standing still, from the last 30 minutes. Select one to find it on the map.`
-      : "Nothing unusual in the last 30 minutes.";
+      ? t("unusual_summary", { bunched, stood, off })
+      : t("unusual_none");
     $("unusual").innerHTML = lastUnusual.slice(0, 20).map((u, i) =>
-      `<li><button type="button" data-unusual="${i}"><strong>${esc(UNUSUAL_KINDS[u.kind] || u.kind)}</strong>` +
-      ` · Line ${esc(u.line)}<small>${esc(u.description)} · ${esc(israelTime(u.at))}</small></button></li>`
+      `<li><button type="button" data-unusual="${i}"><strong>${esc(unusualKind(u.kind))}</strong>` +
+      `${esc(t("line_short", { line: u.line }))}<small>${esc(u.description)} · ${esc(israelTime(u.at))}</small></button></li>`
     ).join("");
   } catch (_) {
-    help.textContent = "Unusual buses are unavailable right now. Retrying shortly.";
+    help.textContent = t("unusual_unavailable");
   }
 }
 
@@ -410,18 +703,18 @@ async function loadRouteChanges() {
     const data = await res.json();
     lastChanges = data.changes || [];
     if (data.compared) {
-      help.textContent = `${lastChanges.length} line${lastChanges.length === 1 ? "" : "s"} with a changed route, compared with ${data.compared[0]}. Found from the timetable, so a short detour may not appear.`;
+      help.textContent = tn("changes", lastChanges.length, { base: data.compared[0] });
     } else {
-      help.textContent = "No comparable earlier timetable to check against today yet.";
+      help.textContent = t("changes_none_compare");
     }
     $("changes").innerHTML = lastChanges.slice(0, 30).map((c, i) =>
-      `<li><button type="button" data-change="${i}"><strong>Line ${esc(c.line)}</strong> · ${esc(c.operator)}` +
+      `<li><button type="button" data-change="${i}"><strong>${esc(t("line_n", { line: c.line }))}</strong> · ${esc(c.operator)}` +
       c.added.map((r) => `<small>+ ${changeLine(r)}</small>`).join("") +
       c.removed.map((r) => `<small>− ${changeLine(r)}</small>`).join("") +
       `</button></li>`
     ).join("");
   } catch (_) {
-    help.textContent = "Route changes are unavailable right now.";
+    help.textContent = t("changes_unavailable");
   }
 }
 
@@ -455,15 +748,15 @@ async function refresh() {
     const time = new Date(data.fetched_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" });
     if (data.stale) {
       statusEl.classList.add("error");
-      statusEl.textContent = `The live feed is unavailable. Showing positions from ${time} Israel time.`;
+      statusEl.textContent = t("status_stale", { time });
     } else {
       statusEl.textContent = data.names_available
-        ? `Updated ${time} Israel time.`
-        : `Updated ${time} Israel time. Line and operator names are unavailable right now.`;
+        ? t("status_updated", { time })
+        : t("status_no_names", { time });
     }
   } catch (_) {
     statusEl.classList.add("error");
-    statusEl.textContent = "Live positions are unavailable right now. Retrying shortly.";
+    statusEl.textContent = t("status_down");
   }
 }
 
@@ -500,7 +793,7 @@ async function searchStops(q) {
     if (!data.stops.length) {
       const li = document.createElement("li");
       li.className = "muted";
-      li.textContent = "No stops match that.";
+      li.textContent = t("no_stops");
       stopResults.appendChild(li);
     }
     for (const stop of data.stops) {
@@ -509,16 +802,16 @@ async function searchStops(q) {
       btn.type = "button";
       const name = document.createElement("span");
       name.dir = "auto";
-      name.textContent = stop.name || "Unnamed stop";
+      name.textContent = stop.name || t("unnamed_stop");
       const where = document.createElement("small");
       where.dir = "auto";
-      where.textContent = [stop.city, stop.code && `code ${stop.code}`].filter(Boolean).join(" · ");
+      where.textContent = [stop.city, stop.code && t("code_short", { code: stop.code })].filter(Boolean).join(" · ");
       btn.append(name, where);
       btn.addEventListener("click", () => selectStop(stop));
       li.appendChild(btn);
       const pick = document.createElement("div");
       pick.className = "pick";
-      for (const [label, role] of [["From here", "from"], ["To here", "to"]]) {
+      for (const [label, role] of [[t("from_here"), "from"], [t("to_here"), "to"]]) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "btn";
@@ -533,7 +826,7 @@ async function searchStops(q) {
     stopResults.replaceChildren();
     const li = document.createElement("li");
     li.className = "muted";
-    li.textContent = "Stop search is unavailable right now.";
+    li.textContent = t("stop_search_unavailable");
     stopResults.appendChild(li);
   }
 }
@@ -554,9 +847,9 @@ function selectStop(stop) {
 function showStopPopup(p, lngLat) {
   const at = lngLat || map.getSource("found-stops")._data.features[0].geometry.coordinates;
   new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(at).setHTML(
-    `<div class="popup-line" dir="auto">${esc(p.name || "Stop")}</div>` +
+    `<div class="popup-line" dir="auto">${esc(p.name || t("stop_word"))}</div>` +
     `<div dir="auto">${esc(p.city)}</div>` +
-    (p.code ? `<div style="color:#a3a3a3">Stop code ${esc(p.code)}</div>` : "")
+    (p.code ? `<div style="color:#a3a3a3">${esc(t("stop_code", { code: p.code }))}</div>` : "")
   ).addTo(map);
 }
 
@@ -573,25 +866,25 @@ let mePoint = null;
 function setTripEnd(role, stop) {
   trip[role] = stop;
   writeUrl();
-  $(`trip-${role}`).textContent = [stop.name, stop.city].filter(Boolean).join(", ") || "Stop";
+  $(`trip-${role}`).textContent = [stop.name, stop.city].filter(Boolean).join(", ") || t("stop_word");
   drawWalks();
   if (trip.from && trip.to) findTrips();
   else {
     tripResults.replaceChildren();
-    $("trip-help").textContent = `Now choose ${trip.from ? "B, the destination" : "A, the start"}.`;
+    $("trip-help").textContent = trip.from ? t("choose_b") : t("choose_a");
     walkNote();
   }
 }
 
 function walkText(stop) {
   if (!stop || !stop.walk || !stop.point) return "";
-  return `${stop.walk.minutes} min walk (≈${stop.walk.metres} m, estimate)`;
+  return t("walk_text", { min: stop.walk.minutes, m: stop.walk.metres });
 }
 
 function walkNote() {
   const parts = [];
-  if (trip.from && trip.from.point) parts.push(`From where you are to ${trip.from.name || "the stop"}: ${walkText(trip.from)}`);
-  if (trip.to && trip.to.point) parts.push(`From ${trip.to.name || "the stop"} to where you're going: ${walkText(trip.to)}`);
+  if (trip.from && trip.from.point) parts.push(t("walk_from_me", { stop: trip.from.name || t("the_stop"), walk: walkText(trip.from) }));
+  if (trip.to && trip.to.point) parts.push(t("walk_to_dest", { stop: trip.to.name || t("the_stop"), walk: walkText(trip.to) }));
   $("walk-note").textContent = parts.join(". ");
 }
 
@@ -607,10 +900,10 @@ function drawWalks() {
 
 function clearTrip() {
   trip.from = trip.to = null;
-  $("trip-from").textContent = "Not set";
-  $("trip-to").textContent = "Not set";
+  $("trip-from").textContent = t("not_set");
+  $("trip-to").textContent = t("not_set");
   tripResults.replaceChildren();
-  $("trip-help").textContent = "Direct rides only: a line that reaches the destination without a change.";
+  $("trip-help").textContent = t("trip_default");
   map.getSource("walk").setData(EMPTY);
   walkNote();
   writeUrl();
@@ -631,7 +924,7 @@ function startMapPick(role) {
   pickRole = role;
   map.getCanvas().style.cursor = "crosshair";
   $(`trip-${role}`).parentElement.querySelector('[data-how="map"]').setAttribute("aria-pressed", "true");
-  $("trip-help").textContent = `Click the map where ${role === "from" ? "you start" : "you're going"}. Press Escape to cancel.`;
+  $("trip-help").textContent = role === "from" ? t("pick_start") : t("pick_dest");
 }
 
 function cancelMapPick() {
@@ -644,7 +937,7 @@ function cancelMapPick() {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && pickRole) {
     cancelMapPick();
-    $("trip-help").textContent = "Direct rides only: a line that reaches the destination without a change.";
+    $("trip-help").textContent = t("trip_default");
   }
 });
 
@@ -660,23 +953,24 @@ async function pickAt(role, point) {
     const stop = await nearestStopTo(point, 500);
     cancelMapPick();
     if (!stop) {
-      $("trip-help").textContent = "No stop within 500 m of that spot. Click closer to a street, or search a stop.";
+      $("trip-help").textContent = t("no_stop_500");
       return;
     }
     setTripEnd(role, { ...compactStop(stop), point, walk: stop.walk, distance_m: stop.distance_m });
-    $("trip-help").textContent = `${role === "from" ? "Start" : "Destination"} set to ${stop.name || "a stop"}, ${stop.distance_m} m away.`;
+    $("trip-help").textContent = t(role === "from" ? "set_from" : "set_to",
+      { name: stop.name || t("a_stop"), m: stop.distance_m });
   } catch (_) {
     cancelMapPick();
-    $("trip-help").textContent = "Could not look up stops near that spot right now.";
+    $("trip-help").textContent = t("lookup_fail");
   }
 }
 
 function useMyLocation(role) {
   if (!navigator.geolocation) {
-    $("trip-help").textContent = "This browser cannot share its location. Pick on the map instead.";
+    $("trip-help").textContent = t("no_geo");
     return;
   }
-  $("trip-help").textContent = "Finding your location…";
+  $("trip-help").textContent = t("finding");
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       mePoint = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -684,17 +978,17 @@ function useMyLocation(role) {
       try {
         const stop = await nearestStopTo(mePoint, 1000);
         if (!stop) {
-          $("trip-help").textContent = "No stop within 1 km of you. Pick on the map or search a stop.";
+          $("trip-help").textContent = t("no_stop_1km");
           return;
         }
         setTripEnd(role, { ...compactStop(stop), point: mePoint, walk: stop.walk, distance_m: stop.distance_m });
-        $("trip-help").textContent = `Your location is closest to ${stop.name || "a stop"}, ${stop.distance_m} m away.`;
+        $("trip-help").textContent = t("near_me", { name: stop.name || t("a_stop"), m: stop.distance_m });
       } catch (_) {
-        $("trip-help").textContent = "Could not look up stops near you right now.";
+        $("trip-help").textContent = t("lookup_near_fail");
       }
     },
     () => {
-      $("trip-help").textContent = "Location is blocked for this site. Allow it in the browser settings, or pick on the map.";
+      $("trip-help").textContent = t("geo_blocked");
     },
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
   );
@@ -702,7 +996,7 @@ function useMyLocation(role) {
 
 async function findTrips() {
   tripResults.replaceChildren();
-  $("trip-help").textContent = "Looking for rides in the next few hours…";
+  $("trip-help").textContent = t("searching_trips");
   try {
     const res = await fetch(`/api/trips?from=${trip.from.id}&to=${trip.to.id}`, { cache: "no-store" });
     const data = await res.json();
@@ -711,10 +1005,10 @@ async function findTrips() {
     const walkOut = trip.to.walk ? trip.to.walk.minutes : 0;
     const walks = walkIn + walkOut;
     if (!data.trips.length && !data.connections.length) {
-      $("trip-help").textContent = "No ride found in the next few hours between these two stops. Try a stop a few hundred metres away at either end.";
+      $("trip-help").textContent = t("no_rides");
       return;
     }
-    $("trip-help").textContent = `Soonest first, Israel time.${walks ? " Totals include the estimated walks." : ""}`;
+    $("trip-help").textContent = t("soonest") + (walks ? t("with_walks") : "");
     const heading = (text) => {
       const li = document.createElement("li");
       li.className = "muted";
@@ -737,30 +1031,31 @@ async function findTrips() {
       li.appendChild(btn);
       tripResults.appendChild(li);
     };
-    if (data.trips.length) heading("Direct rides");
-    for (const t of data.trips) {
-      const total = walks + t.minutes;
+    if (data.trips.length) heading(t("direct_heading"));
+    for (const tr of data.trips) {
+      const total = walks + tr.minutes;
       item(
-        `Line ${t.line} · ${t.operator} · leave ${israelTime(t.depart)}`,
-        `Arrive ${israelTime(t.arrive)} · ride ${t.minutes} min` + (walks ? ` · about ${total} min door to door` : ""),
-        () => showRoute(t.line_ref, t.operator_ref),
-        `Line ${t.line}, leave ${israelTime(t.depart)}, arrive ${israelTime(t.arrive)}. Show route.`
+        t("trip_title", { line: tr.line, operator: tr.operator, depart: israelTime(tr.depart) }),
+        t("trip_detail", { arrive: israelTime(tr.arrive), min: tr.minutes }) + (walks ? t("door_to_door", { total }) : ""),
+        () => showRoute(tr.line_ref, tr.operator_ref),
+        t("trip_aria", { line: tr.line, depart: israelTime(tr.depart), arrive: israelTime(tr.arrive) })
       );
     }
-    if (data.connections.length) heading("With one change");
+    if (data.connections.length) heading(t("one_change_heading"));
     for (const c of data.connections) {
       const [first, second] = c.legs;
       const total = walks + c.minutes;
       item(
-        `Line ${first.line} → Line ${second.line} · change at ${c.change_stop.name || "a stop"}`,
-        `Leave ${israelTime(c.depart)} · arrive ${israelTime(c.arrive)} · ${c.minutes} min` +
-          (walks ? ` · about ${total} min door to door` : "") + " · shows the first leg's route",
+        t("conn_title", { a: first.line, b: second.line, stop: c.change_stop.name || t("a_stop") }),
+        t("conn_detail", { depart: israelTime(c.depart), arrive: israelTime(c.arrive), min: c.minutes }) +
+          (walks ? t("door_to_door", { total }) : "") + t("first_leg"),
         () => showRoute(first.line_ref, first.operator_ref),
-        `Line ${first.line} then line ${second.line}, change at ${c.change_stop.name}, leave ${israelTime(c.depart)}, arrive ${israelTime(c.arrive)}.`
+        t("conn_aria", { a: first.line, b: second.line, stop: c.change_stop.name || t("a_stop"),
+          depart: israelTime(c.depart), arrive: israelTime(c.arrive) })
       );
     }
   } catch (_) {
-    $("trip-help").textContent = "Trip search is unavailable right now.";
+    $("trip-help").textContent = t("trip_unavailable");
   }
 }
 
@@ -775,7 +1070,7 @@ async function showRoute(lineRef, opRef) {
     const res = await fetch(`/api/line?line_ref=${encodeURIComponent(lineRef)}&operator_ref=${encodeURIComponent(opRef)}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error();
-    if (!data.found) { alert("No route shape is available for this line today."); return; }
+    if (!data.found) { alert(t("no_shape_today")); return; }
     const shape = data.shape;
     map.getSource("route").setData({
       type: "Feature", geometry: { type: "LineString", coordinates: shape.path },
@@ -787,16 +1082,16 @@ async function showRoute(lineRef, opRef) {
     });
     activeRoute = `${lineRef}|${opRef}`;
     writeUrl();
-    $("route-line").textContent = `Line ${data.line}`;
+    $("route-line").textContent = t("route_line", { line: data.line });
     $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to}`;
-    $("route-count").textContent = `${shape.stops.length} stops on one trip`;
+    $("route-count").textContent = t("route_stops", { n: shape.stops.length });
     routeCard.hidden = false;
     const bounds = new maplibregl.LngLatBounds();
     shape.path.forEach((c) => bounds.extend(c));
     map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
   } catch (_) {
     statusEl.classList.add("error");
-    statusEl.textContent = "That route is unavailable right now.";
+    statusEl.textContent = t("route_unavailable");
   }
 }
 
@@ -812,34 +1107,33 @@ $("clear-route").addEventListener("click", () => {
 
 async function showBoard(stop) {
   $("board-card").hidden = false;
-  $("board-title").textContent = [stop.name, stop.city].filter(Boolean).join(", ") || "Stop";
+  $("board-title").textContent = [stop.name, stop.city].filter(Boolean).join(", ") || t("stop_word");
   const list = $("board");
   list.replaceChildren();
-  $("board-help").textContent = "Loading departures…";
+  $("board-help").textContent = t("board_loading");
   try {
     const res = await fetch(`/api/stop-board?stop_id=${encodeURIComponent(stop.id)}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error();
-    $("board-help").textContent = data.departures.length
-      ? "Next 90 minutes, Israel time."
-      : "No departures in the next 90 minutes.";
+    $("board-help").textContent = data.departures.length ? t("board_next") : t("board_none");
     for (const d of data.departures) {
       const li = document.createElement("li");
       const btn = document.createElement("button");
       btn.type = "button";
       const head = document.createElement("span");
       head.dir = "auto";
-      head.textContent = `Line ${d.line} · ${d.operator}`;
+      head.textContent = t("board_line", { line: d.line, operator: d.operator });
       const when = document.createElement("small");
       when.dir = "auto";
-      when.textContent = `${israelTime(d.depart)} · in ${d.in_min} min${d.to ? ` · to ${d.to}` : ""}`;
+      when.textContent = t("board_when", { time: israelTime(d.depart), min: d.in_min }) +
+        (d.to ? ` · ${t("to_dest", { to: d.to })}` : "");
       btn.append(head, when);
       btn.addEventListener("click", () => showRoute(d.line_ref, d.operator_ref));
       li.appendChild(btn);
       list.appendChild(li);
     }
   } catch (_) {
-    $("board-help").textContent = "Departures are unavailable right now.";
+    $("board-help").textContent = t("board_unavailable");
   }
 }
 

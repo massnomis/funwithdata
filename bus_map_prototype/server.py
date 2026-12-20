@@ -11,12 +11,15 @@ Run:  python3 server.py   then open http://127.0.0.1:8080
 
 from __future__ import annotations
 
+import base64
+import html
 import http.client
 import json
 import math
 import mimetypes
 import os
 import re
+import secrets
 import ssl
 import sys
 import threading
@@ -33,7 +36,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import uvicorn
 from cache import MemoryCache, make_cache
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 BASE_URL = "https://open-bus-stride-api.hasadna.org.il"
@@ -83,6 +86,11 @@ OFF_ROUTE_RECENT_MIN = 10  # "recent" window for the off-route check
 FEED_ALERT_AFTER = timedelta(minutes=10)  # unhealthy this long before the alert fires
 FEED_CHECK_EVERY = 60  # seconds between background checks (one or two upstream calls each)
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
+# Admin page password (HTTP Basic, any user name). Empty means the admin page does not exist.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
+SHAPE_WARM_EVERY_S = 60  # the background shape warmer runs once a minute ...
+SHAPE_WARM_PER_CYCLE = 60  # ... fetching at most this many missing shapes
+SHAPE_WARM_GAP_S = 1.0  # and pausing between fetches, so the upstream is not hammered
 
 try:
     LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
@@ -660,9 +668,11 @@ def fetch_window() -> tuple[list[dict], datetime, datetime]:
 def delay_state() -> dict:
     """The late list and the unusual list, from one 30-minute fetch. Cached as small JSON."""
     def load() -> dict:
+        global _active_routes
         rows, now, start = fetch_window()
+        _active_routes = active_route_keys(rows)  # small: the shape warmer reads it, the rows are dropped
         late = list(left_late_delays(rows, now, start).values())
-        return {"late": late, "unusual": unusual_list(rows)}
+        return {"late": late, "unusual": unusual_list(rows, now)}
 
     return _delays_cache.get("state", load)
 
@@ -671,24 +681,62 @@ def cached_delays() -> dict[str, dict]:
     return {entry["bus_id"]: entry for entry in delay_state()["late"]}
 
 
-def path_length_of_route(row: dict, index: dict) -> float | None:
-    """Length of the row's route, only if its shape is already cached. Never fetches, so delays stay cheap."""
+_active_routes: set = set()  # (line_ref, operator_ref) pairs with a bus in the last window
+
+
+def active_route_keys(rows: list[dict]) -> set:
+    return {(r.get("siri_route__line_ref"), r.get("siri_route__operator_ref")) for r in rows}
+
+
+def path_of_route(row: dict, index: dict) -> list | None:
+    """Shape path of the row's route, only if its shape is already cached. Never fetches, so delays stay cheap."""
     route = index.get((row.get("siri_route__line_ref"), row.get("siri_route__operator_ref")), {})
     gtfs_route_id = route.get("gtfs_route_id")
     shape = _shapes_cache.peek(int(gtfs_route_id)) if gtfs_route_id is not None else None
-    return path_length_m(shape["path"]) if shape else None
+    return shape["path"] if shape else None
 
 
-def unusual_list(rows: list[dict]) -> list[dict]:
-    """Bunched buses and long stops from these rows. Off-route is not wired yet (see off_route_buses)."""
+def path_length_of_route(row: dict, index: dict) -> float | None:
+    path = path_of_route(row, index)
+    return path_length_m(path) if path else None
+
+
+def shape_warm_targets(keys: set, index: dict) -> list[int]:
+    """gtfs_route_ids of the routes with a bus in the window whose shape is not cached yet."""
+    wanted = set()
+    for key in keys:
+        gtfs_route_id = index.get(key, {}).get("gtfs_route_id")
+        if gtfs_route_id is not None and _shapes_cache.age(int(gtfs_route_id)) is None:
+            wanted.add(int(gtfs_route_id))
+    return sorted(wanted)
+
+
+def shape_warm_loop() -> None:
+    """Fetch missing route shapes slowly in the background, so off-route checks have them."""
+    while True:
+        time.sleep(SHAPE_WARM_EVERY_S)
+        try:
+            index = reference_routes()
+            for gtfs_route_id in shape_warm_targets(set(_active_routes), index)[:SHAPE_WARM_PER_CYCLE]:
+                cached_shape(gtfs_route_id)
+                time.sleep(SHAPE_WARM_GAP_S)
+        except Exception as exc:  # never stop the warmer; the next cycle retries
+            print(f"shape warmer: {exc}", file=sys.stderr)
+
+
+def unusual_list(rows: list[dict], now: datetime | None = None) -> list[dict]:
+    """Bunched buses, long stops and off-route buses from these rows. Off-route uses cached shapes only."""
     try:
         index = reference_routes()
     except UpstreamError:
-        index = {}  # route lengths unknown: the last-stop check is skipped
+        index = {}  # route lengths unknown: the last-stop and off-route checks are skipped
     names: dict = {}
     for (line_ref, _operator_ref), route in index.items():
         names.setdefault(line_ref, route.get("line"))  # line number for display; operators can share one
-    found = bunched_buses(rows) + long_stops(rows, lambda row: path_length_of_route(row, index))
+    now = now or datetime.now(UTC)
+    found = (bunched_buses(rows)
+             + long_stops(rows, lambda row: path_length_of_route(row, index))
+             + off_route_buses(rows, now, lambda row: path_of_route(row, index)))
     for entry in found:
         entry["line"] = names.get(entry["line_ref"]) or str(entry["line_ref"])
     return found
@@ -1357,9 +1405,70 @@ def _run(call) -> JSONResponse:
         return _json(502, {"error": "live data is unavailable right now"})
 
 
+# Hits per route, in memory since start. No visitor addresses are kept.
+_hits: dict[str, int] = {}
+
+
+def _hit_key(path: str) -> str:
+    if path in {getattr(r, "path", None) for r in app.routes}:
+        return path
+    return "/api/(other)" if path.startswith("/api/") else "(page)"
+
+
+def admin_payload() -> dict:
+    with _stats_lock:
+        hits = dict(sorted(_hits.items(), key=lambda kv: -kv[1]))
+    try:
+        missing = len(shape_warm_targets(set(_active_routes), reference_routes()))
+    except UpstreamError:
+        missing = None
+    return {
+        "status": status_payload(),
+        "hits": hits,
+        "active_routes": len(_active_routes),
+        "shapes_missing": missing,
+        "shape_warmer": f"{SHAPE_WARM_PER_CYCLE} per {SHAPE_WARM_EVERY_S} s, {SHAPE_WARM_GAP_S} s apart",
+    }
+
+
+def admin_html(data: dict) -> str:
+    rows = []
+    for name, value in data["status"].items():
+        rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(value))}</td></tr>")
+    for name in ("active_routes", "shapes_missing", "shape_warmer"):
+        rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(data[name]))}</td></tr>")
+    hit_rows = "".join(
+        f"<tr><th>{html.escape(k)}</th><td>{v}</td></tr>" for k, v in data["hits"].items()
+    ) or "<tr><td colspan=2>no requests yet</td></tr>"
+    return (
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        "<meta name=\"robots\" content=\"noindex\"><title>Bus map admin</title>"
+        "<style>body{font:14px system-ui;margin:24px}table{border-collapse:collapse;margin-bottom:24px}"
+        "th,td{border-bottom:1px solid #ddd;padding:4px 12px;text-align:left}th{font-weight:600}</style>"
+        "</head><body><h1>Bus map admin</h1>"
+        f"<h2>Status</h2><table>{''.join(rows)}</table>"
+        f"<h2>Hits since start</h2><table>{hit_rows}</table>"
+        "<p>Counted in memory since this process started. Visitor addresses are not stored.</p>"
+        "</body></html>"
+    )
+
+
+def _admin_signed_in(request: Request) -> bool:
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "basic":
+        return False
+    try:
+        decoded = base64.b64decode(value, validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return False
+    _user, _, password = decoded.partition(":")
+    return secrets.compare_digest(password.encode(), ADMIN_TOKEN.encode())
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     threading.Thread(target=feed_watch_loop, daemon=True).start()
+    threading.Thread(target=shape_warm_loop, daemon=True).start()
     yield
 
 
@@ -1371,16 +1480,20 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 async def limit_and_headers(request: Request, call_next):
     path = request.url.path
     api = path.startswith("/api/")
-    if api or path == "/healthz":
+    admin = path == "/admin"
+    if api or admin or path == "/healthz":
         client = request.client.host if request.client else "unknown"
-        if api and not allow_request(client):
+        if (api or admin) and not allow_request(client):
             with _stats_lock:
                 _stats["rate_limited"] += 1
             return _json(429, {"error": "too many requests, slow down"}, {"Retry-After": "60"})
         with _stats_lock:
             _stats["requests"] += 1
+    with _stats_lock:
+        key = _hit_key(path)
+        _hits[key] = _hits.get(key, 0) + 1
     response = await call_next(request)
-    if not (api or path == "/healthz"):
+    if not (api or admin or path == "/healthz"):
         # Static files must revalidate, so a new deploy is not hidden behind a stale cached page.
         response.headers["Cache-Control"] = "no-cache"
     return response
@@ -1469,6 +1582,15 @@ def api_line(request: Request) -> JSONResponse:
         return line_payload(_int_param(query, "line_ref"), _int_param(query, "operator_ref"))
 
     return _run(call)
+
+
+@app.get("/admin")
+def admin_page(request: Request):
+    if not ADMIN_TOKEN:
+        return _json(404, {"error": "not found"})  # no password set: the page does not exist
+    if not _admin_signed_in(request):
+        return _json(401, {"error": "sign in required"}, {"WWW-Authenticate": 'Basic realm="bus map admin"'})
+    return HTMLResponse(admin_html(admin_payload()), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/{rest:path}")

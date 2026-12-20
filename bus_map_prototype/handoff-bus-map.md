@@ -23,19 +23,19 @@ docker build -t bus-map . && docker run --rm --name bus-map --network bus-net -e
 | `server.py` (API) | FastAPI on Uvicorn (one worker). Positions, routes, stops, shapes, direct trips, stop boards, `/api/delays` with late and unusual lists, status, rate limit, feed watch |
 | `cache.py` | Redis caches when `REDIS_URL` is set (JSON values, TTL expiry); memory otherwise. Redis errors fall back to loading |
 | `public/index.html` (map) | Line and operator filter, stops, From/To trip, route, stop board, shareable links, Unusual list (flies to a bus) |
-| Delay rules | Late: 3 of 5 ported. Unusual: bunched and long stop shown; off-route ported and tested, not wired |
+| Delay rules | Late: 3 of 5 ported. Unusual: bunched, long stop and off-route, the last using cached shapes only (a background warmer fills them) |
 | Feed-stopped alert | Built: background check every 60 s, alert after 10 min unhealthy, webhook optional |
 | Docker | Built and `/healthz` checked locally, with a Redis container on the same network; not deployed |
 | Dependencies | Pinned in `requirements.txt`: FastAPI 0.168.3, Uvicorn 0.58.0, redis 8.2.1, certifi, tzdata (plus their dependencies). Dev: httpx, pip-audit. pip-audit clean. This replaces the earlier stdlib-only choice, at the owner's request |
 
-## Decisions still with the user
+## Decisions and open items
 
 1. **Alert destination:** webhook chosen. Still needed: the endpoint URL (email, chat or pager bridge), set as `ALERT_WEBHOOK_URL`. Until then the alert only logs. Verified against a local receiver: one `feed_stopped` event, then `feed_recovered`, no repeats.
-2. **Off-route on `/api/delays`:** left unwired. Live buses span at least 2,319 routes, two upstream calls per route shape, about 0.26 s per shape measured. Wiring needs a shape budget or a precomputed shape store.
-3. **Admin area and sign-in:** not built. No admin views exist, so nothing to protect. Revisit if admin views are wanted.
-4. **Analytics:** not built. The page collects nothing.
-5. **Localisation:** English UI only. Hebrew and Arabic UI not built.
-6. **Git:** `git init` done, with no commit. Commit only when asked. `.gitignore` covers `__pycache__/`, `*.pyc` and `screenshots/`.
+2. **Off-route:** wired. Uses cached route shapes only, so coverage builds up through a background warmer (60 fetches a minute, one second apart). Shapes are not fetched during a delay check.
+3. **Admin:** built as a single shared password (`ADMIN_TOKEN`, HTTP Basic) at `/admin`. Per-person accounts are not built.
+4. **Analytics:** in-memory hit counts per route, shown on `/admin`. No third-party service; nothing persisted.
+5. **Localisation:** English, Hebrew and Arabic, with a picker and right-to-left layout. Hebrew and Arabic need a native-speaker check. The map's own labels stay in the style's language.
+6. **Git:** committed on `feat/bus-map-prototype` in massnomis/funwithdata (draft PR). The standalone copy has its own local history.
 7. **Screen-reader testing:** an automated label check passes (every control named, every image has alt text, `lang="en"`). No assistive technology run. Needs a person.
 
 ## Known limits

@@ -26,6 +26,9 @@ time. Without `tzdata` the server uses UTC for the day boundary. `requirements-d
 Alert webhook: set `ALERT_WEBHOOK_URL` to an endpoint that accepts JSON POSTs (see the alert
 bullet below).
 
+Admin page: set `ADMIN_TOKEN` to a password and open `/admin`. Sign in with any user name and that
+password (HTTP Basic). With no `ADMIN_TOKEN` set, `/admin` does not exist.
+
 Docker (built and run locally, with a Redis container on the same network):
 
 ```bash
@@ -80,20 +83,30 @@ that run.
   event, `feed_recovered`, follows when the feed returns. The destination is a webhook: point
   `ALERT_WEBHOOK_URL` at an email, chat or pager bridge that accepts JSON. Night-time quiet may
   look unhealthy: not checked yet.
-- **Rate limit.** 120 requests a minute per client address on `/api/`, then HTTP 429.
+- **Rate limit.** 120 requests a minute per client address on `/api/` and `/admin`, then HTTP 429.
+- **Off-route.** Buses that leave their route's shape on two or more recent pings are listed
+  under Unusual. The check uses only route shapes already in the cache. A background warmer
+  fetches missing shapes for routes with buses, 60 per minute at most and one second apart, so
+  coverage builds up over about an hour after a cold start. Warmer progress is on `/admin`.
+- **Hits and admin.** `/admin` (password, see `ADMIN_TOKEN`) shows the status counters and the
+  number of hits per route since the process started. Nothing is stored between restarts, and
+  visitor addresses are not kept.
+- **Languages.** English, Hebrew and Arabic. The picker sits at the top of the panel and is
+  remembered in the browser; Hebrew and Arabic switch the layout to right-to-left. The map's
+  own labels stay in the map style's language (English). Hebrew and Arabic were written for this
+  page and need a native-speaker check.
 - **Install.** A web manifest, so the page can be added to a home screen.
 - **Phone.** The panel becomes a bottom sheet that can be hidden.
 
 ## What is not in it yet
 
-- Sign-in and admin views (there are no admin views yet, so there is nothing to protect).
 - Alert destination. The webhook is in; the URL itself is not set yet.
-- Analytics (needs a decision on what to count; the page collects none today).
-- Localisation beyond Hebrew place names (English UI only).
+- Analytics is in-memory hit counts only, shown on `/admin`. There is no third-party analytics
+  service and nothing is written to disk.
+- Admin is a single shared password, not per-person accounts.
 - Offline mode with a service worker (the install manifest is in; cached shell is not).
 - Screen-reader testing (an automated name check passes; no assistive technology run).
 
-- Off-route on the page: the rule is in `server.py` (`off_route_buses`) but not called by `/api/delays`.
 - Delay rules are not shown on the page yet: the `unusual` list is API-only.
 - Trip planner: two or more changes, real street walking routes (`modes/route_planner.py`, `trip_planner.py`).
 - Stop boards (which lines call at a stop, and when).

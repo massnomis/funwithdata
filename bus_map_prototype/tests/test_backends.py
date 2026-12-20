@@ -5,10 +5,12 @@ Without it they are skipped. The FastAPI tests need no network and no Redis.
 Run with:  python3 -m unittest tests.test_backends
 """
 
+import base64
 import os
 import sys
 import time
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -183,6 +185,94 @@ class HttpLayer(unittest.TestCase):
             r = self.client.get("/api/status")
         self.assertEqual(r.status_code, 429)
         self.assertEqual(r.headers["retry-after"], "60")
+
+
+def _basic(password: str, user: str = "admin") -> dict:
+    token = base64.b64encode(f"{user}:{password}".encode()).decode()
+    return {"Authorization": f"Basic {token}"}
+
+
+class AdminPage(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def test_no_password_means_no_admin_page(self):
+        with mock.patch.object(server, "ADMIN_TOKEN", ""):
+            self.assertEqual(self.client.get("/admin").status_code, 404)
+
+    def test_missing_or_wrong_password_is_refused(self):
+        with mock.patch.object(server, "ADMIN_TOKEN", "s3cret"):
+            r = self.client.get("/admin")
+            self.assertEqual(r.status_code, 401)
+            self.assertIn("Basic", r.headers["www-authenticate"])
+            self.assertEqual(self.client.get("/admin", headers=_basic("wrong")).status_code, 401)
+            self.assertEqual(self.client.get("/admin", headers={"Authorization": "Basic !!!"}).status_code, 401)
+            self.assertEqual(self.client.get("/admin", headers={"Authorization": "Bearer s3cret"}).status_code, 401)
+
+    def test_right_password_shows_status_and_hits(self):
+        with mock.patch.object(server, "ADMIN_TOKEN", "s3cret"), \
+                mock.patch.object(server, "reference_routes", return_value={}):
+            self.client.get("/healthz")
+            r = self.client.get("/admin", headers=_basic("s3cret", user="anyone"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        self.assertIn("Bus map admin", r.text)
+        self.assertIn("feed_stopped", r.text)
+        self.assertIn("/healthz", r.text)
+
+    def test_hits_count_known_routes_and_group_unknown_api_paths(self):
+        before = dict(server._hits)
+        self.client.get("/healthz")
+        self.client.get("/api/no-such-endpoint")
+        self.assertEqual(server._hits.get("/healthz", 0) - before.get("/healthz", 0), 1)
+        self.assertEqual(server._hits.get("/api/(other)", 0) - before.get("/api/(other)", 0), 1)
+
+
+class OffRouteWiring(unittest.TestCase):
+    """Off-route buses are listed in the unusual list, judged on cached shapes only."""
+    path = [[34.70, 32.00], [34.80, 32.00]]  # [lon, lat], east along lat 32.00
+    now = datetime(2026, 12, 20, 18, 10, tzinfo=UTC)
+    index = {(9806, 5): {"gtfs_route_id": 77, "line": "161"}}
+
+    def row(self, minutes, lat):
+        base = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+        return {"siri_ride__id": 1, "siri_ride__vehicle_ref": "7",
+                "siri_ride__scheduled_start_time": "2026-12-20T18:00:00+00:00",
+                "recorded_at_time": (base + timedelta(minutes=minutes)).isoformat(),
+                "distance_from_journey_start": 1000 * minutes, "lat": lat, "lon": 34.78,
+                "siri_route__line_ref": 9806, "siri_route__operator_ref": 5, "id": minutes}
+
+    def rows(self):
+        return [self.row(0, 32.000), self.row(4, 32.002), self.row(6, 32.002)]  # on, then off twice
+
+    def test_off_route_bus_is_listed_with_its_line(self):
+        with mock.patch.object(server, "reference_routes", return_value=self.index), \
+                mock.patch.object(server._shapes_cache, "peek", return_value={"path": self.path}):
+            found = server.unusual_list(self.rows(), self.now)
+        off = [u for u in found if u["kind"] == "off_route"]
+        self.assertEqual(len(off), 1)
+        self.assertEqual(off[0]["line"], "161")
+
+    def test_without_a_cached_shape_nothing_is_judged(self):
+        with mock.patch.object(server, "reference_routes", return_value=self.index), \
+                mock.patch.object(server._shapes_cache, "peek", return_value=None), \
+                mock.patch.object(server, "cached_shape") as fetch:
+            found = server.unusual_list(self.rows(), self.now)
+        self.assertEqual([u for u in found if u["kind"] == "off_route"], [])
+        fetch.assert_not_called()  # the delay check never fetches a shape
+
+
+class ShapeWarmer(unittest.TestCase):
+    def test_targets_are_uncached_routes_that_have_buses(self):
+        index = {(9806, 5): {"gtfs_route_id": 77}, (9807, 5): {"gtfs_route_id": 78}}
+        keys = {(9806, 5), (9807, 5), (9999, 5)}  # 9999 is not in the route table
+        with mock.patch.object(server._shapes_cache, "age", side_effect=lambda k: None if k == 77 else 1.0):
+            self.assertEqual(server.shape_warm_targets(keys, index), [77])
+
+    def test_active_route_keys_come_from_rows_only(self):
+        rows = [{"siri_route__line_ref": 1, "siri_route__operator_ref": 2, "lat": 0}, {"siri_route__line_ref": 1,
+                 "siri_route__operator_ref": 2}]
+        self.assertEqual(server.active_route_keys(rows), {(1, 2)})
 
 
 if __name__ == "__main__":
