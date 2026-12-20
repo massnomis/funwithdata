@@ -245,6 +245,28 @@ def _end_label(stop: str, city: str, other_city: str) -> str:
 _END_COLS = ["origin_stop", "origin_city", "dest_stop", "dest_city"]
 
 
+ROUTE_FIELDS = (
+    "route_long_name",
+    "route_short_name",
+    "route_type",
+    "route_mkt",
+    "line_ref",
+    "operator_ref",
+    "agency_name",
+)
+STOP_FIELDS = ("id", "lat", "lon")
+
+
+def missing_fields(rows: list[dict], required: tuple[str, ...]) -> list[str]:
+    """The required keys that the first row of a payload lacks (empty if it is fine).
+
+    The tables built from these payloads index their columns directly, so a missing
+    key would fail later with a KeyError. Refuse the payload before it is saved."""
+    if not rows:
+        return []
+    return [f for f in required if f not in rows[0]]
+
+
 def build_routes_table(routes: list[dict], names: dict | None = None) -> pd.DataFrame:
     """Today's routes with parsed endpoints and an English operator name.
 

@@ -57,6 +57,8 @@ from config import (
 from data_processor import (
     AREA_PAGE_LIMIT,
     LIVE_PAGE_LIMIT,
+    ROUTE_FIELDS,
+    STOP_FIELDS,
     RouteGeometry,
     attach_route_info,
     build_line_catalog,
@@ -69,6 +71,7 @@ from data_processor import (
     filter_catalog,
     haversine_bbox,
     iso,
+    missing_fields,
     place_lookup,
     sanitize_siri,
     translate,
@@ -166,6 +169,9 @@ def _ensure_routes_file(client: StrideClient, day: str) -> bool:
     data = client.list_all("gtfs_routes/list", {"date_from": day, "date_to": day})
     if not data:  # the day's schedule isn't published yet
         return False
+    if lacking := missing_fields(data, ROUTE_FIELDS):
+        log.error("routes payload for %s lacks %s; not saved.", day, ", ".join(lacking))
+        return False
     _write_json_atomic(path, data)
     _prune_old_days()
     return True
@@ -178,6 +184,9 @@ def _ensure_stops_file(client: StrideClient, day: str) -> bool:
         return True
     data = client.list_all("gtfs_stops/list", {"date_from": day, "date_to": day})
     if not data:
+        return False
+    if lacking := missing_fields(data, STOP_FIELDS):
+        log.error("stops payload for %s lacks %s; not saved.", day, ", ".join(lacking))
         return False
     _write_json_atomic(path, data)
     return True
