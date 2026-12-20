@@ -987,7 +987,7 @@
       const shown = comps.slice(0, 8);
       const rows = shown.map((r) => {
         const [gush, helka] = (r[6] || "").split("-");
-        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}">${esc(r[6])}</a>` : "—";
+        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}" aria-label="Parcel: block ${esc(gush)}, parcel ${esc(helka)}">${esc(r[6])}</a>` : "—";
         return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
       }).join("");
       box.innerHTML = `
