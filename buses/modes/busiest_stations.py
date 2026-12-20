@@ -9,6 +9,7 @@ scheduled stop visit, the number of lines calling there, and the busiest line.
 
 from __future__ import annotations
 
+import logging
 import numpy as np
 import pandas as pd
 import pydeck as pdk
@@ -27,6 +28,8 @@ from ui_components import (
     street_shapes,
     tooltip_html,
 )
+
+_LOG = logging.getLogger(__name__)
 
 AREAS = list(PLACES)
 HOURS = [f"{h:02d}:00" for h in range(25)]
@@ -237,6 +240,7 @@ def render() -> None:
                     if g is not None and g.is_drawable:
                         fallback[rid] = g.path
             except Exception:  # API unreachable: draw what the local shapes have
+                _LOG.warning("Route shapes unavailable; drawing local shapes only.", exc_info=True)
                 fallback = {}
         paths = []
         for i, r in routes.iterrows():
