@@ -128,16 +128,16 @@ Second pass (see "Coverage added in the second pass" below) covered the dependen
 | M3 unescaped HTML | fixed for transfer departures and busiest-stations legend; other sites reviewed by pattern, not line by line |
 | M4 trip link input | fixed (validated) |
 | M5 unbounded caches | fixed for `cache_data` (128 entries); the two `cache_resource` decorators are singletons, left as they are |
-| M6 ARIA on custom HTML | partly: legends and decorative swatches fixed; map graphics and the rest not reviewed for screen readers |
-| M7 swallowed errors | partly: planner and share-link errors logged; other broad `except Exception` clauses unchanged |
-| M8 payload schema | partly: non-object rows dropped; route and stop files refused when the first row lacks a field the tables need |
+| M6 ARIA on custom HTML | fixed for the custom HTML: legends labelled, decorative swatches hidden, `aria-live` removed from the location button (the status line already announces). Map graphics have text alternatives on the same pages ("All N buses as a table"). Full screen-reader testing is still not done. |
+| M7 swallowed errors | fixed: every broad `except Exception` in the app now logs, or re-raises, or is an intentional default (checked by AST scan) |
+| M8 payload schema | fixed for the reference payloads: non-object rows dropped; route and stop files refused if any row lacks a field the tables index by name. Ride payloads read fields with `.get`, so they are tolerant and were left as they are. |
 | M9 dim MUTED colour | fixed (#5c5c5c → #6e6e6e, 3.5:1) |
 | L1 plural | fixed |
 | L2 pagination | logged; not changed (raising would break working pages) |
 | L3 admin tools | repo sets no STRIDE_ADMIN; live server environment not checked |
 | L4 iterrows | profiled: iterrows ~0.1 s per 6.6k rows; the real cost was per-row timestamp parsing in unusual delays, now fixed |
-| L5 nav overflow | open: a design decision (two pages sit behind "2 more") |
-| L6 nested-page 404s | open: caused by Streamlit's relative health-check URL on nested pages; needs a Streamlit upgrade or proxy rule, not app code |
+| L5 nav overflow | fixed on phones: the page menu listed only six pages, so Unusual delays was missing; it now lists all seven. On desktop, Streamlit's top bar still folds two pages into "2 more"; that is Streamlit's own overflow menu, and it does list both. |
+| L6 nested-page 404s | not fixed in app code. Cause, from Streamlit 1.68.0's frontend: the health and host-config URLs are built from the current page path (`/transfer/_stcore/health`), so every non-home page requests a path that does not exist. 1.68.0 is the newest release on PyPI. Fixes: a Streamlit release, or serving the app so the page path is `/` (a larger redesign). Pages and data work normally. |
 
 ## Next step
 
