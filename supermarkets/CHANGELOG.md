@@ -13,3 +13,5 @@ All notable changes to the Supermarket Explorer. Newest first.
 - Navigation: the 14 pages are grouped into four menus (Prices, Produce & meat, Shop & stores, Data) instead of nine visible tabs plus a "more" menu. Page titles and URLs are unchanged (`app.py`).
 - Price history and Wholesale: when the long-term history service fails, the page says it isn't responding instead of "No history for this item yet". Failures are not cached, so the next visit asks again (`views/price_history.py`, `views/wholesale.py`).
 - Page names: "Price check" is now "Compare prices" and "Price index" is now "Staples index", so the three price pages no longer overlap. URLs are unchanged (`app.py`, `views/`, `README.md`).
+- Container: the image builds and runs (health 200, root 200) as user `app`. Its cache and static folders are now writable (`/data/cache` volume, `/app/static`). The previous image had no writable cache folder, so it would have failed at the first refresh.
+- Runtime cache folder can be moved out of the code with `SUPERMARKETS_CACHE_DIR` (`config.py`). Defaults to `cache/` as before.
