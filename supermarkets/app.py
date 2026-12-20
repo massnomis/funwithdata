@@ -151,5 +151,18 @@ st.logo(
     size="large",
 )
 
-st.navigation(list(nav.PAGES.values()), position="top").run()
+# Pages grouped by what a visitor is trying to do. Layout only: titles and URLs are unchanged.
+SECTIONS = {
+    "Prices": ["overview", "prices", "history", "index", "deals"],
+    "Produce & meat": ["season", "exotic", "wholesale", "meat"],
+    "Shop & stores": ["basket", "stores", "chains", "who"],
+    "Data": ["pipeline"],
+}
+grouped = {
+    title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()
+}
+assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (
+    "every page belongs to exactly one section"
+)
+st.navigation(grouped, position="top").run()
 ui.footer()
