@@ -116,6 +116,29 @@ Second pass (see "Coverage added in the second pass" below) covered the dependen
 1. Should small-sample stats (M1) be hidden below a threshold, or shown with a "based on N buses" label?
 2. OK to pin dependencies to tested versions (H2)? That changes deploy behavior when you next rebuild.
 
+## Status after the fix-all pass
+
+| Item | Status |
+|---|---|
+| H1 hanging test | fixed |
+| H2 unpinned deps | fixed (pinned) |
+| H3 GTFS on request path | withdrawn (background thread) |
+| M1 small-sample stats | fixed |
+| M2 Docker root | fixed (non-root + health check) |
+| M3 unescaped HTML | fixed for transfer departures and busiest-stations legend; other sites reviewed by pattern, not line by line |
+| M4 trip link input | fixed (validated) |
+| M5 unbounded caches | fixed for `cache_data` (128 entries); the two `cache_resource` decorators are singletons, left as they are |
+| M6 ARIA on custom HTML | partly: legends and decorative swatches fixed; map graphics and the rest not reviewed for screen readers |
+| M7 swallowed errors | partly: planner and share-link errors logged; other broad `except Exception` clauses unchanged |
+| M8 payload schema | partly: non-object rows dropped; route and stop files refused when the first row lacks a field the tables need |
+| M9 dim MUTED colour | fixed (#5c5c5c → #6e6e6e, 3.5:1) |
+| L1 plural | fixed |
+| L2 pagination | logged; not changed (raising would break working pages) |
+| L3 admin tools | repo sets no STRIDE_ADMIN; live server environment not checked |
+| L4 iterrows | profiled: iterrows ~0.1 s per 6.6k rows; the real cost was per-row timestamp parsing in unusual delays, now fixed |
+| L5 nav overflow | open: a design decision (two pages sit behind "2 more") |
+| L6 nested-page 404s | open: caused by Streamlit's relative health-check URL on nested pages; needs a Streamlit upgrade or proxy rule, not app code |
+
 ## Next step
 
 Fixes for the first-pass findings are on branch `fix/buses-audit` (PR #42), not yet merged. Still open after the second pass: M9 (dim `MUTED` colour), L4 (`iterrows` profiling), L5 (navigation overflow), L6 (404 noise from nested-page health checks), and the M8 column checks.
