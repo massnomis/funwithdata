@@ -45,7 +45,7 @@ def main() -> None:
     df = pd.read_sql_query(
         "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
         "price_per_sqm_normalized AS ppm, settlement_code, gush, helka, addresses "
-        "FROM deals WHERE gush IS NOT NULL AND helka IS NOT NULL",
+        "FROM deals WHERE gush IS NOT NULL AND helka IS NOT NULL AND amount > 0 AND area_sqm > 0",
         conn,
     )
     conn.close()
