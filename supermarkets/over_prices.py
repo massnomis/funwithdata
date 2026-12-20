@@ -14,6 +14,8 @@ Calls go from the Streamlit server only, and every answer is cached.
 from __future__ import annotations
 
 import time
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
 
 import pandas as pd
 import requests
@@ -25,6 +27,24 @@ USER_AGENT = "funwithdata-supermarkets/1.0 (ziondata.link)"
 
 class OverError(RuntimeError):
     pass
+
+
+def retry_after_seconds(value: str | None) -> float:
+    """Seconds to wait for a 429. Retry-After is either seconds or an HTTP date (RFC 7231);
+    anything unreadable waits 5 s. The wait is capped at 10 s."""
+    try:
+        seconds = float(value) if value else 5.0
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            seconds = (when - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            seconds = 5.0
+    if seconds != seconds:  # NaN
+        seconds = 5.0
+    return min(10.0, max(0.0, seconds))
 
 
 def _get(path: str, params: dict, slow: bool = False) -> dict:
@@ -43,7 +63,7 @@ def _get(path: str, params: dict, slow: bool = False) -> dict:
             time.sleep(1 + attempt)
             continue
         if r.status_code == 429:
-            time.sleep(min(10.0, float(r.headers.get("Retry-After", 5) or 5)))
+            time.sleep(retry_after_seconds(r.headers.get("Retry-After")))
             continue
         if r.status_code >= 500:
             time.sleep(1 + attempt)
