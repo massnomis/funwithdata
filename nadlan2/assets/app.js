@@ -575,7 +575,7 @@
         </form>
       </section>
       <section class="wrap block" style="max-width:1320px" aria-labelledby="map-h">
-        <h2 id="map-h" class="sr">Map</h2>
+        <h2 id="map-h" class="sr">Town and neighbourhood map</h2>
         ${explorerHTML()}
         <p class="muted" style="font-size:.85rem;margin:8px 0 0">Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Town outlines: Central Bureau of Statistics municipalities.</p>
       </section>
@@ -874,7 +874,7 @@
         </form>
         <div id="est-out"></div>
         <div class="card" style="margin-top:14px">
-          <h3>Monthly payment</h3>
+          <h2 class="card-title">Monthly payment</h2>
           <p class="muted" style="margin:0 0 10px">Uses the estimate above. Rate, down payment and term are your assumptions: set them to your bank's offer.</p>
           <form class="form" id="pay" style="margin-bottom:12px">
             <label class="field">Down payment, %<input type="number" name="d" min="0" max="100" step="1" value="25"></label>
@@ -915,7 +915,7 @@
             ${usingTown ? "" : `<div class="note" style="margin-top:12px">This town has too few sales in ${S.meta.latest_full_year} to give its own price, so the national median is used instead. Treat this as very rough.</div>`}
           </div>
           <div class="card">
-            <h3>How the figure is made</h3>
+            <h2 class="card-title">How the figure is made</h2>
             <ol class="steps">
               <li>Start from the town median of ${ils(base)} per m² (${S.meta.latest_full_year}), at a typical size of ${num(M)} m².</li>
               <li>Size: price rises with area, roughly with elasticity ${co.area_elasticity}. ${A} m² vs ${num(M)} m² gives ×${areaF.toFixed(2)}.</li>
@@ -992,7 +992,7 @@
       }).join("");
       box.innerHTML = `
         <div class="card" style="margin-top:14px">
-          <h3>Comparable sales</h3>
+          <h2 class="card-title">Comparable sales</h2>
           <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))}, in the last 12 months. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(median(comps.map((r) => r[5])))}.</p>
           ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide.</div>` : ""}
           <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th><th>Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1082,7 +1082,7 @@
             ${p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
           </div>
           <div class="card">
-            <h3>Most recent sales</h3>
+            <h2 class="card-title">Most recent sales</h2>
             <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
           </div>
         </div>

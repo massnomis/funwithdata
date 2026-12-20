@@ -216,3 +216,6 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
   details > summary { display: none; }
   details > * { display: block; }
 }
+
+/* card titles that sit under the page h1 without skipping a heading level */
+.card-title { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.2; }
