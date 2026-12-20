@@ -258,13 +258,12 @@ STOP_FIELDS = ("id", "lat", "lon")
 
 
 def missing_fields(rows: list[dict], required: tuple[str, ...]) -> list[str]:
-    """The required keys that the first row of a payload lacks (empty if it is fine).
+    """The required keys that at least one row of a payload lacks (empty if none).
 
     The tables built from these payloads index their columns directly, so a missing
-    key would fail later with a KeyError. Refuse the payload before it is saved."""
-    if not rows:
-        return []
-    return [f for f in required if f not in rows[0]]
+    key would fail later with a KeyError. Refuse the payload before it is saved.
+    Every row is checked: one short row would otherwise pass."""
+    return [f for f in required if any(f not in row for row in rows)]
 
 
 def build_routes_table(routes: list[dict], names: dict | None = None) -> pd.DataFrame:

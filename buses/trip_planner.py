@@ -15,6 +15,7 @@ behind its timetable", and `live_arrival` applies delays to an option.
 
 from __future__ import annotations
 
+import logging
 import dataclasses
 import json
 import math
@@ -30,6 +31,8 @@ import pandas as pd
 from data_processor import distance_km
 from gtfs_timetable import DayTimetable
 from transfer import STREET_FACTOR, WALK_KM_PER_MIN
+
+log = logging.getLogger(__name__)
 
 MAX_WALK_KM = 0.7  # from A to the first stop and from the last stop to B
 MAX_CHANGE_WALK_KM = 0.3  # between two stops of a change
@@ -1229,6 +1232,7 @@ def street_walk(
             source="street",
         )
     except Exception:  # network, bad JSON, no route: fall back, labelled
+        log.debug("Walking route unavailable; using a straight-line estimate.", exc_info=True)
         leg = est
     with _walk_lock:
         if len(_walk_cache) > 4000:

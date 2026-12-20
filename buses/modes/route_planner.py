@@ -1367,6 +1367,7 @@ def _live_eta(
                 sched_min = max(1, leg.alight_min - leg.board_min)
                 cong = traffic_speed.route_congestion(mine, length_km / (sched_min / 60))
             except Exception:
+                _LOG.debug("No congestion estimate for this leg.", exc_info=True)
                 cong = None
             if cong is not None and cong[0] > traffic_speed.MIN_CONGESTION_FACTOR:
                 factor = cong[0]

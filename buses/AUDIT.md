@@ -128,17 +128,38 @@ Second pass (see "Coverage added in the second pass" below) covered the dependen
 | M3 unescaped HTML | fixed for transfer departures and busiest-stations legend; other sites reviewed by pattern, not line by line |
 | M4 trip link input | fixed (validated) |
 | M5 unbounded caches | fixed for `cache_data` (128 entries); the two `cache_resource` decorators are singletons, left as they are |
-| M6 ARIA on custom HTML | partly: legends and decorative swatches fixed; map graphics and the rest not reviewed for screen readers |
-| M7 swallowed errors | partly: planner and share-link errors logged; other broad `except Exception` clauses unchanged |
-| M8 payload schema | partly: non-object rows dropped; route and stop files refused when the first row lacks a field the tables need |
+| M6 ARIA on custom HTML | fixed for the custom HTML: legends labelled, decorative swatches hidden, `aria-live` removed from the location button (the status line already announces). Map graphics have text alternatives on the same pages ("All N buses as a table"). Full screen-reader testing is still not done. |
+| M7 swallowed errors | fixed: every broad `except Exception` in the app now logs, or re-raises, or is an intentional default (checked by AST scan) |
+| M8 payload schema | fixed for the reference payloads: non-object rows dropped; route and stop files refused if any row lacks a field the tables index by name. Ride payloads read fields with `.get`, so they are tolerant and were left as they are. |
 | M9 dim MUTED colour | fixed (#5c5c5c → #6e6e6e, 3.5:1) |
 | L1 plural | fixed |
 | L2 pagination | logged; not changed (raising would break working pages) |
 | L3 admin tools | repo sets no STRIDE_ADMIN; live server environment not checked |
 | L4 iterrows | profiled: iterrows ~0.1 s per 6.6k rows; the real cost was per-row timestamp parsing in unusual delays, now fixed |
-| L5 nav overflow | open: a design decision (two pages sit behind "2 more") |
-| L6 nested-page 404s | open: caused by Streamlit's relative health-check URL on nested pages; needs a Streamlit upgrade or proxy rule, not app code |
+| L5 nav overflow | fixed on phones: the page menu listed only six pages, so Unusual delays was missing; it now lists all seven. On desktop, Streamlit's top bar still folds two pages into "2 more"; that is Streamlit's own overflow menu, and it does list both. |
+| L6 nested-page 404s | not fixed in app code. Cause, from Streamlit 1.68.0's frontend: the health and host-config URLs are built from the current page path (`/transfer/_stcore/health`), so every non-home page requests a path that does not exist. 1.68.0 is the newest release on PyPI. Fixes: a Streamlit release, or serving the app so the page path is `/` (a larger redesign). Pages and data work normally. |
 
 ## Next step
 
 Fixes for the first-pass findings are on branch `fix/buses-audit` (PR #42), not yet merged. Still open after the second pass: M9 (dim `MUTED` colour), L4 (`iterrows` profiling), L5 (navigation overflow), L6 (404 noise from nested-page health checks), and the M8 column checks.
+
+## Verification of the three items left unverified
+
+**Docker build — not run (Docker is not installed on this machine). Checked by reading and by running the health check:**
+- `Dockerfile` reads correctly: non-root user `app` (uid 10001) is created before `USER app`; only `/app/data` is chowned; the health check command is the one run below.
+- `.dockerignore` excludes `data/` (363 MB of cached feeds) and `__pycache__/`, so the image does not carry the cache.
+- The health check command was run against a live server: exit 0 when the app answers, exit 1 when nothing listens on the port.
+- Still needed on a machine with Docker: `docker build`, then `docker run` with a volume on `/app/data`, and a check that the volume is writable by uid 10001.
+
+**Screen reader — not run (no screen reader here). Checked with the browser's accessibility tree:**
+- Every interactive control on the Live map and Lines pages has a name: links, the page menu, filters, the line buttons, and the location button. The map is a labelled region named "Map".
+- Two kinds have no specific name: Streamlit's dropdown "Open" buttons. There are several, so they cannot be told apart out of context. This comes from Streamlit's component, not the app (L7, low).
+- Keyboard focus order and VoiceOver/NVDA announcements were not tested.
+
+**Lower half of the phone layout (375 px) — checked in screenshots:**
+- Live map: stat tiles, filters, the company legend, the map and the "Busiest lines" chart all lay out without overflow.
+- Transfer: the route map and text under it are readable. Two cosmetic faults (L8, low, not an app bug): the "480" marker sits on the "TEL AVIV" label, and place names at the map edges are clipped (for example "yat Malachi"). Both are the base map's own labels, drawn under the app's layers; the app cannot change them without changing the map style.
+- Route planner: the footer and the help panel lay out correctly.
+- Unusual delays, after a scan on a phone: the tabs (Late starts, Off route, Long stops) scroll sideways, and the results table scrolls sideways so the Line column is partly off-screen (L9, low; Streamlit's standard table behaviour). Nothing overlaps.
+
+**Status of the loose ends:** L7 (Streamlit dropdown buttons) and L9 (wide table) are Streamlit behaviour, left as they are. L8 is the base map's labels, left as they are. Docker build and screen-reader testing still need a machine with Docker and a screen reader.

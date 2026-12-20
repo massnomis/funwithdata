@@ -1354,7 +1354,7 @@ MY_LOCATION = "my_location"
 
 _GEO_HTML = """
 <div class="geo" data-state="off">
-  <button type="button" class="go" aria-live="polite">
+  <button type="button" class="go">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/>
       <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7" class="ring"/></svg>
     <span class="label">Use my location</span>

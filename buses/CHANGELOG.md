@@ -4,6 +4,12 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 
 ## Unreleased
 
+### Fixed (final audit pass)
+- Phone page menu lists all seven public pages; Unusual delays was missing (L5).
+- The "Use my location" button no longer carries `aria-live`; the status line announces changes (M6).
+- Reference payloads are checked row by row, so one short row is caught (M8).
+- Three broad `except` clauses that silently swallowed errors now log them (M7).
+
 ### Documentation
 - Audit second pass: dependency scan clean (pip-audit), all pages checked in a browser, phone-width check, contrast figures (M9, L6 added; see AUDIT.md).
 
