@@ -799,24 +799,32 @@ def _hood_picker(stores: pd.DataFrame, where: list[str]) -> int | None:
 
 
 def _pick_hood() -> None:
-    """A click on a neighbourhood on the map picks it in the Neighbourhood picker."""
+    """A click on a neighbourhood picks its town in the Towns filter and the neighbourhood in
+    the Neighbourhood picker (so the list narrows to it, from anywhere in Israel)."""
     state = st.session_state.get("bk_hood_map") or {}
     objects = (state.get("selection") or {}).get("objects", {}).get("hoods") or []
-    if objects:
-        st.session_state["bk_hood"] = int(objects[0]["hood"])
+    if not objects:
+        return
+    picked = objects[0]
+    st.session_state["bk_hood"] = int(picked["hood"])
+    if picked.get("city"):
+        st.session_state["bk_towns"] = [picked["city"]]
 
 
 def _hood_map(pool: pd.DataFrame, res: D.BasketResult, where: list[str]) -> None:
-    """The chosen town's neighbourhoods, shaded by their cheapest basket against typical."""
-    if len(where) != 1 or "hood" not in pool or pool.empty:
+    """Neighbourhoods shaded by their cheapest basket against typical: the chosen town's, or
+    every neighbourhood with a compared store when no town is picked."""
+    if "hood" not in pool or pool.empty:
         return
     town = pool[pool["hood"].notna()].assign(hood=lambda d: d["hood"].astype(int))
     if town.empty:
         return
-    with st.expander(f"Neighbourhoods in {where[0]}", icon=":material/map:", expanded=True):
+    single = len(where) == 1
+    title = f"Neighbourhoods in {where[0]}" if single else "Neighbourhoods in Israel"
+    with st.expander(title, icon=":material/map:", expanded=True):
         best = town.sort_values("est_total").drop_duplicates("hood")
         stores_per = town.groupby("hood")["store_id"].nunique().rename("stores")
-        table = best[["hood", "est_total", "banner", "store_name"]].merge(
+        table = best[["hood", "city", "est_total", "banner", "store_name"]].merge(
             stores_per, left_on="hood", right_index=True
         )
         if res.typical_total:
@@ -828,7 +836,7 @@ def _hood_map(pool: pd.DataFrame, res: D.BasketResult, where: list[str]) -> None
         recs = table.to_dict("records")
         table["_basket"] = [ui.ils(r["est_total"]) for r in recs]
         table["_vs"] = [ui.pct(r["vs"], 1) for r in recs]
-        table["_store"] = [ui.store_text(r.get("banner"), r.get("store_name"), where[0]) for r in recs]
+        table["_store"] = [ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", "")) for r in recs]
         tip = ui.tooltip_html(
             [
                 ("Cheapest basket", "{_basket}"),
@@ -839,10 +847,10 @@ def _hood_map(pool: pd.DataFrame, res: D.BasketResult, where: list[str]) -> None
             title="{name}",
         )
         polys = hoods.polygons()
-        polys_here = polys[polys["hood"].isin(table["hood"])]
+        polys_here = polys[polys["hood"].isin(table["hood"])] if single else polys
         st.caption("Click a neighbourhood to narrow the list to it.")
         ui.map_deck(
-            ui.hood_choropleth(table, tooltip=tip, polygons=polys),
+            ui.hood_choropleth(table, tooltip=tip, polygons=polys, carry=("city",)),
             height=480,
             key="bk_hood_map",
             on_select=_pick_hood,

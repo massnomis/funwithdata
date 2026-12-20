@@ -8,7 +8,7 @@
 
 Writes into the cache folder (not the code):
   store_points.json      store_id -> [lat, lon, neighbourhood index or null]
-  neighbourhoods.geojson the neighbourhood polygons that hold at least one store
+  neighbourhoods.geojson every neighbourhood polygon in the country, with its id
 
 Run by hand, from the supermarkets folder:
   python3 tools/geocode_stores.py /path/to/neighbourhoods.geojson [--limit N]
@@ -80,16 +80,17 @@ def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
                 hood = int(idx)
                 break
         result[sid] = hood
-    used = sorted({h for h in result.values() if h is not None})
-    keep = {}
-    for idx in used:
-        f = feats[idx]
-        keep[idx] = {
+    # Every neighbourhood of the country, so the maps can outline all of Israel; the ones that
+    # hold a store are the ones that get prices.
+    out = [
+        {
             "type": "Feature",
             "properties": {"id": idx, "name": f["properties"].get("name", ""), "settlement": f["properties"].get("settlement", "")},
             "geometry": f["geometry"],
         }
-    return result, {"type": "FeatureCollection", "features": [keep[i] for i in used]}
+        for idx, f in enumerate(feats)
+    ]
+    return result, {"type": "FeatureCollection", "features": out}
 
 
 def main() -> None:
