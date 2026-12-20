@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Israel's buses, live · prototype</title>
+<meta name="description" content="Where Israel's buses are right now, which line they run, and the route they follow.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b0b0b">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+  :root {
+    --page: #0b0b0b; --surface: #191919; --field: #0b0b0b; --line: #303030; --edge: #474747;
+    --ink: #efefef; --ink-2: #a3a3a3;
+    --accent: #4ccb7a; --focus: #7ddba0; --stopped: #8a8a8a; --moving: #4ccb7a; --fast: #e76624;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }
+  .skip { position: absolute; left: 8px; top: -48px; background: var(--accent); color: #000; padding: 8px 12px; border-radius: 8px; z-index: 10; }
+  .skip:focus { top: 8px; }
+  .app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
+  aside { background: var(--surface); border-right: 1px solid var(--line); padding: 20px; overflow-y: auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; font-weight: 650; }
+  h2 { font-size: 1rem; margin: 22px 0 8px; font-weight: 650; }
+  .sub { color: var(--ink-2); margin: 0 0 16px; font-size: .95rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+  .stat.late .n { color: #ff6b6b; }
+  .trip-end { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+  .end-label { color: var(--ink-2); font-size: .85rem; }
+  .end-value { font-weight: 600; min-height: 1.5em; }
+  .end-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .end-actions .btn { flex: 1; min-height: 40px; font-size: .9rem; }
+  .btn[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); }
+  .trip-results small { display: block; color: var(--ink-2); }
+  .trip-results li button { width: 100%; text-align: start; background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--ink); cursor: pointer; }
+  .trip-results li button span { display: block; }
+  ul.results .pick { display: flex; gap: 6px; margin-top: 6px; }
+  ul.results .pick button { flex: 1; min-height: 36px; font-size: .9rem; }
+  .stat { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stat .n { font-size: 1.8rem; font-weight: 650; line-height: 1.1; }
+  .stat .l { color: var(--ink-2); font-size: .85rem; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; }
+  input, select, button { font: inherit; }
+  input, select { width: 100%; min-height: 44px; background: var(--field); color: var(--ink); border: 1px solid var(--edge); border-radius: 10px; padding: 0 12px; }
+  .btn { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--edge); background: var(--page); color: var(--ink); cursor: pointer; }
+  .btn:hover { border-color: var(--focus); }
+  .row { display: flex; gap: 8px; align-items: stretch; }
+  .row > input { flex: 1; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  ul.results { list-style: none; padding: 0; margin: 8px 0 0; }
+  ul.results li { margin: 4px 0; }
+  ul.results button { width: 100%; text-align: start; background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--ink); cursor: pointer; }
+  ul.results small { display: block; color: var(--ink-2); }
+  .card { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+  .card .big { font-size: 1.3rem; font-weight: 650; }
+  .muted { color: var(--ink-2); font-size: .9rem; }
+  .legend { list-style: none; padding: 0; margin: 6px 0 0; }
+  .legend li { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .note { color: var(--ink-2); font-size: .85rem; margin-top: 18px; }
+  #status { color: var(--ink-2); font-size: .9rem; min-height: 1.4em; margin: 10px 0 0; }
+  #status.error { color: var(--fast); }
+  main { position: relative; }
+  #map { position: absolute; inset: 0; }
+  .sheet-toggle { display: none; }
+  .popup-line { font-size: 1.05rem; font-weight: 650; }
+  .popup-btn { margin-top: 8px; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #474747; background: #0b0b0b; color: #efefef; cursor: pointer; font: inherit; }
+  .maplibregl-popup-content { background: #191919; color: #efefef; }
+  .maplibregl-popup-close-button { color: #efefef; }
+  [dir="auto"] { unicode-bidi: plaintext; }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    main { grid-row: 1; }
+    aside { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; max-height: 56vh; padding: 14px 16px 18px; }
+    aside.collapsed > *:not(.sheet-head) { display: none; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .sheet-toggle { display: inline-flex; align-items: center; flex: none; white-space: nowrap; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--edge); background: var(--page); color: var(--ink); cursor: pointer; }
+    h1 { font-size: 1.2rem; }
+    .stat .n { font-size: 1.4rem; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#map">Skip to the map</a>
+<div class="app">
+  <aside id="panel" aria-label="Summary, search and filters">
+    <div class="sheet-head">
+      <div>
+        <h1>Every bus, live</h1>
+        <p class="sub">Where Israel's buses are right now, which line each one runs, and the route it follows.</p>
+      </div>
+      <button class="sheet-toggle" type="button" id="toggle" aria-expanded="true" aria-controls="panel-body">Hide</button>
+    </div>
+    <div id="panel-body">
+      <div class="stats" aria-live="polite">
+        <div class="stat"><div class="n" id="count">–</div><div class="l">buses</div></div>
+        <div class="stat"><div class="n" id="moving">–</div><div class="l">moving</div></div>
+        <div class="stat"><div class="n" id="operators">–</div><div class="l">operators</div></div>
+        <div class="stat late"><div class="n" id="late">–</div><div class="l">running late</div></div>
+      </div>
+      <p id="status" role="status"></p>
+
+      <h2>Plan a trip</h2>
+      <p class="muted">Choose where you start and where you're going. Use your location, click the map, or search a stop below.</p>
+      <div class="trip-end">
+        <div class="end-label">A · Start</div>
+        <div class="end-value" dir="auto" id="trip-from">Not set</div>
+        <div class="end-actions">
+          <button class="btn" type="button" data-pick="from" data-how="gps">Use my location</button>
+          <button class="btn" type="button" data-pick="from" data-how="map">Pick on map</button>
+        </div>
+      </div>
+      <div class="trip-end">
+        <div class="end-label">B · Destination</div>
+        <div class="end-value" dir="auto" id="trip-to">Not set</div>
+        <div class="end-actions">
+          <button class="btn" type="button" data-pick="to" data-how="gps">Use my location</button>
+          <button class="btn" type="button" data-pick="to" data-how="map">Pick on map</button>
+        </div>
+      </div>
+      <p class="muted" id="walk-note" aria-live="polite"></p>
+      <p class="muted" id="trip-help" aria-live="polite">Direct rides only: a line that reaches the destination without a change.</p>
+      <ul class="results trip-results" id="trip-results" aria-label="Trip results"></ul>
+      <button class="btn" type="button" id="clear-trip" style="margin-top:8px">Clear trip</button>
+
+      <h2>Filter the map</h2>
+      <label for="line">Line number</label>
+      <div class="row">
+        <input id="line" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 480">
+        <button class="btn" type="button" id="clear-line">Clear</button>
+      </div>
+      <p class="muted" id="shapes-note" aria-live="polite"></p>
+      <label for="operator">Operator</label>
+      <select id="operator"><option value="">All operators</option></select>
+
+      <h2>Find a stop</h2>
+      <div class="row">
+        <input id="stop" type="search" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help">
+      </div>
+      <p id="stop-help" class="muted">Type at least two letters. Use "From" and "To" to plan a trip.</p>
+      <ul class="results" id="stop-results" aria-label="Stop results"></ul>
+
+
+
+      <div id="route-card" class="card" hidden>
+        <div class="muted">Route</div>
+        <div class="big" id="route-line" dir="auto"></div>
+        <div class="muted" id="route-meta" dir="auto"></div>
+        <div class="muted" id="route-count"></div>
+        <button class="btn" type="button" id="clear-route" style="margin-top:8px">Clear route</button>
+      </div>
+
+      <div id="board-card" class="card" hidden role="region" aria-labelledby="board-title">
+        <div class="muted">Departures from</div>
+        <div class="big" id="board-title" dir="auto"></div>
+        <p class="muted" id="board-help" aria-live="polite"></p>
+        <ul class="results" id="board" aria-label="Next departures"></ul>
+      </div>
+
+      <h2>Unusual right now</h2>
+      <p class="muted" id="unusual-help" aria-live="polite">Loading…</p>
+      <ul class="results" id="unusual" aria-label="Unusual buses"></ul>
+
+      <h2>Route changes</h2>
+      <p class="muted" id="changes-help" aria-live="polite">Loading…</p>
+      <ul class="results" id="changes" aria-label="Lines whose route changed"></ul>
+
+      <h2>Key</h2>
+      <ul class="legend" aria-label="Colour key">
+        <li><span class="dot" style="background:var(--stopped)"></span>Stopped (under 3 km/h)</li>
+        <li><span class="dot" style="background:var(--moving)"></span>Moving (3–40 km/h)</li>
+        <li><span class="dot" style="background:var(--fast)"></span>Fast (over 40 km/h)</li>
+      </ul>
+
+      <p class="note">Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. "Late" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched and standing-still buses are listed under Unusual.</p>
+    </div>
+  </aside>
+  <main><div id="map" role="region" aria-label="Map of buses in Israel"></div></main>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const REFRESH_MS = 30000;
+// A free vector style (OpenFreeMap, OpenStreetMap data). Swap for a paid or self-hosted style in production.
+const STYLE = "https://tiles.openfreemap.org/styles/dark";
+const EMPTY = { type: "FeatureCollection", features: [] };
+
+const map = new maplibregl.Map({ container: "map", style: STYLE, center: [34.85, 32.05], zoom: 8.2, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat("en");
+const statusEl = $("status"), lineInput = $("line"), operatorSelect = $("operator");
+const stopInput = $("stop"), stopResults = $("stop-results"), routeCard = $("route-card");
+let lastBuses = [];
+let stopTimer = null;
+let activeStop = null, activeRoute = null, pendingOp = new URLSearchParams(location.search).get("op") || "";
+
+$("toggle").addEventListener("click", () => {
+  const collapsed = $("panel").classList.toggle("collapsed");
+  $("toggle").textContent = collapsed ? "Show" : "Hide";
+  $("toggle").setAttribute("aria-expanded", String(!collapsed));
+});
+
+map.on("load", () => {
+  map.addSource("route", { type: "geojson", data: EMPTY });
+  map.addSource("route-stops", { type: "geojson", data: EMPTY });
+  map.addSource("found-stops", { type: "geojson", data: EMPTY });
+  map.addSource("walk", { type: "geojson", data: EMPTY });
+  map.addSource("me", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "walk", type: "line", source: "walk", layout: { "line-cap": "round" },
+    paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [1.5, 1.5], "line-opacity": 0.9 } });
+  map.addLayer({ id: "me", type: "circle", source: "me",
+    paint: { "circle-radius": 7, "circle-color": "#4da3ff", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+  map.addSource("buses", { type: "geojson", data: EMPTY });
+  // Route shapes for the line filter go lowest, then the selected route, then the stops and buses.
+  map.addSource("line-shapes", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "line-shapes", type: "line", source: "line-shapes",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#f5c451", "line-width": 3, "line-opacity": 0.8 } });
+  // Route and stop layers go first so the buses draw on top of them.
+  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#7ddba0", "line-width": 4, "line-opacity": 0.85 } });
+  map.addLayer({ id: "route-stops", type: "circle", source: "route-stops",
+    paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 1.5 } });
+  map.addLayer({ id: "found-stops", type: "circle", source: "found-stops",
+    paint: { "circle-radius": 7, "circle-color": "#7ddba0", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 2 } });
+  map.addLayer({ id: "buses", type: "circle", source: "buses",
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2.5, 10, 4.5, 13, 7],
+      "circle-color": ["step", ["get", "speed"], "#8a8a8a", 3, "#4ccb7a", 40, "#e76624"],
+      "circle-stroke-color": ["case", [">=", ["get", "delay"], 5], "#ff6b6b", "#0b0b0b"],
+      "circle-stroke-width": ["case", [">=", ["get", "delay"], 5], 2.5, 1],
+    } });
+
+  map.on("click", (e) => {
+    if (pickRole) pickAt(pickRole, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+  });
+  map.on("click", "buses", (e) => {
+    if (pickRole) return;
+    const p = e.features[0].properties;
+    new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(
+      `<div class="popup-line" dir="auto">Line ${esc(p.line || "?")}</div>` +
+      `<div dir="auto">${esc(p.operator)}</div>` +
+      (p.from || p.to ? `<div dir="auto" style="color:#a3a3a3">${esc(p.from)} → ${esc(p.to)}</div>` : "") +
+      `<div>Speed ${esc(p.speed)} km/h</div>` +
+      (Number(p.delay) >= 5 ? `<div style="color:#ff6b6b">${esc(p.note || `${p.delay} min late`)}</div>` : "") +
+      (p.line_ref && p.operator_ref ? `<button class="popup-btn" type="button" data-route="${esc(p.line_ref)}|${esc(p.operator_ref)}">Show this route</button>` : "") +
+      `<div style="color:#8a8a8a;font-size:.85rem">Reported ${esc(p.at)}</div>`
+    ).addTo(map);
+  });
+  map.on("click", "found-stops", (e) => showStopPopup(e.features[0].properties));
+  for (const layer of ["buses", "found-stops"]) {
+    map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-route]");
+    if (!btn) return;
+    const [lineRef, opRef] = btn.dataset.route.split("|");
+    showRoute(lineRef, opRef);
+  });
+
+  loadOperators();
+  loadUnusual();
+  setInterval(loadUnusual, 60 * 1000);
+  loadRouteChanges();
+  restoreFromUrl();
+  refresh();
+  setInterval(refresh, REFRESH_MS);
+  setInterval(loadOperators, 10 * 60 * 1000);
+});
+
+// ---- Filters -------------------------------------------------------------
+
+lineInput.addEventListener("input", applyFilter);
+operatorSelect.addEventListener("change", applyFilter);
+$("clear-line").addEventListener("click", () => { lineInput.value = ""; applyFilter(); lineInput.focus(); });
+
+let shapesTimer = null;
+let shapesRequest = 0;
+
+function scheduleShapes(line) {
+  clearTimeout(shapesTimer);
+  shapesTimer = setTimeout(() => loadLineShapes(line), 400);  // wait for typing to settle
+}
+
+function setShapes(fc) {
+  const src = map.getSource("line-shapes");  // missing until the map's style has loaded
+  if (!src) return false;
+  src.setData(fc);
+  return true;
+}
+
+async function loadLineShapes(line) {
+  const note = $("shapes-note");
+  const mine = ++shapesRequest;
+  if (!line) {
+    if (setShapes(EMPTY)) note.textContent = "";
+    return;
+  }
+  note.textContent = `Loading route shapes for line ${line}…`;
+  try {
+    const res = await fetch(`/api/shapes?line=${encodeURIComponent(line)}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "unavailable");
+    if (mine !== shapesRequest) return;  // a newer filter has replaced this one
+    const fc = {
+      type: "FeatureCollection",
+      features: data.shapes.map((s) => ({
+        type: "Feature", geometry: { type: "LineString", coordinates: s.path },
+        properties: { operator: s.operator_name },
+      })),
+    };
+    if (!setShapes(fc)) {  // the map is not ready yet: try again shortly
+      setTimeout(() => loadLineShapes(line), 500);
+      return;
+    }
+    const n = data.shapes.length;
+    note.textContent = n
+      ? `${n} route shape${n === 1 ? "" : "s"} for line ${line}${data.truncated ? " (first 20 operators only)" : ""}.`
+      : `No route shapes for line ${line} today.`;
+  } catch (_) {
+    if (mine === shapesRequest) note.textContent = "Route shapes are unavailable right now.";
+  }
+}
+
+function applyFilter() {
+  const conditions = [];
+  const line = lineInput.value.trim();
+  const op = operatorSelect.value;
+  if (line) conditions.push(["==", ["get", "line"], line]);
+  if (op) conditions.push(["==", ["get", "operator_ref"], op]);
+  map.setFilter("buses", conditions.length ? ["all", ...conditions] : null);
+  scheduleShapes(line);
+  updateCounts(lastBuses);
+  writeUrl();
+}
+
+async function loadOperators() {
+  try {
+    const res = await fetch("/api/operators", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) return;
+    const keep = operatorSelect.value || pendingOp;
+    pendingOp = "";
+    operatorSelect.innerHTML = '<option value="">All operators</option>';
+    for (const op of data.operators) {
+      const opt = document.createElement("option");
+      opt.value = op.ref;
+      opt.textContent = op.name;
+      operatorSelect.appendChild(opt);
+    }
+    operatorSelect.value = keep;
+  } catch (_) { /* the list stays as it was; the next refresh tries again */ }
+}
+
+// ---- Unusual buses (bunched, standing still) ------------------------------
+
+const UNUSUAL_KINDS = { bunched: "Bunched", long_stop: "Standing still" };
+let lastUnusual = [];
+
+async function loadUnusual() {
+  const help = $("unusual-help");
+  try {
+    const res = await fetch("/api/delays", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data.available) throw new Error("unavailable");
+    lastUnusual = data.unusual || [];
+    const bunched = lastUnusual.filter((u) => u.kind === "bunched").length;
+    const stood = lastUnusual.filter((u) => u.kind === "long_stop").length;
+    help.textContent = lastUnusual.length
+      ? `${bunched} bunched and ${stood} standing still, from the last 30 minutes. Select one to find it on the map.`
+      : "Nothing unusual in the last 30 minutes.";
+    $("unusual").innerHTML = lastUnusual.slice(0, 20).map((u, i) =>
+      `<li><button type="button" data-unusual="${i}"><strong>${esc(UNUSUAL_KINDS[u.kind] || u.kind)}</strong>` +
+      ` · Line ${esc(u.line)}<small>${esc(u.description)} · ${esc(israelTime(u.at))}</small></button></li>`
+    ).join("");
+  } catch (_) {
+    help.textContent = "Unusual buses are unavailable right now. Retrying shortly.";
+  }
+}
+
+$("unusual").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-unusual]");
+  if (!btn) return;
+  const u = lastUnusual[Number(btn.dataset.unusual)];
+  if (u) map.flyTo({ center: [u.lon, u.lat], zoom: Math.max(map.getZoom(), 15) });
+});
+
+// ---- Route changes (timetable variants that moved) -----------------------
+
+let lastChanges = [];
+
+function changeLine(from, to) {
+  return `${esc(from.from || "?")} → ${esc(from.to || "?")}`;
+}
+
+async function loadRouteChanges() {
+  const help = $("changes-help");
+  try {
+    const res = await fetch("/api/route-changes", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    lastChanges = data.changes || [];
+    if (data.compared) {
+      help.textContent = `${lastChanges.length} line${lastChanges.length === 1 ? "" : "s"} with a changed route, compared with ${data.compared[0]}. Found from the timetable, so a short detour may not appear.`;
+    } else {
+      help.textContent = "No comparable earlier timetable to check against today yet.";
+    }
+    $("changes").innerHTML = lastChanges.slice(0, 30).map((c, i) =>
+      `<li><button type="button" data-change="${i}"><strong>Line ${esc(c.line)}</strong> · ${esc(c.operator)}` +
+      c.added.map((r) => `<small>+ ${changeLine(r)}</small>`).join("") +
+      c.removed.map((r) => `<small>− ${changeLine(r)}</small>`).join("") +
+      `</button></li>`
+    ).join("");
+  } catch (_) {
+    help.textContent = "Route changes are unavailable right now.";
+  }
+}
+
+$("changes").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-change]");
+  if (!btn) return;
+  const c = lastChanges[Number(btn.dataset.change)];
+  if (c) showRoute(c.line_ref, c.operator_ref);
+});
+
+// ---- Live buses ----------------------------------------------------------
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/buses", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "unavailable");
+    lastBuses = data.buses;
+    map.getSource("buses").setData({
+      type: "FeatureCollection",
+      features: lastBuses.map((b) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [b.lon, b.lat] },
+        properties: { id: b.id, speed: b.speed, line: b.line, line_ref: String(b.line_ref ?? ""),
+          operator: b.operator, operator_ref: b.operator_ref, from: b.from, to: b.to, at: b.at ?? "",
+          delay: b.delay_min || 0, note: b.delay_note || "" },
+      })),
+    });
+    updateCounts(lastBuses);
+    statusEl.classList.remove("error");
+    const time = new Date(data.fetched_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" });
+    if (data.stale) {
+      statusEl.classList.add("error");
+      statusEl.textContent = `The live feed is unavailable. Showing positions from ${time} Israel time.`;
+    } else {
+      statusEl.textContent = data.names_available
+        ? `Updated ${time} Israel time.`
+        : `Updated ${time} Israel time. Line and operator names are unavailable right now.`;
+    }
+  } catch (_) {
+    statusEl.classList.add("error");
+    statusEl.textContent = "Live positions are unavailable right now. Retrying shortly.";
+  }
+}
+
+function updateCounts(buses) {
+  const visible = buses.filter((b) => matchesFilter(b));
+  const moving = visible.filter((b) => b.speed >= 3).length;
+  $("count").textContent = fmt.format(visible.length);
+  $("moving").textContent = visible.length ? `${Math.round((100 * moving) / visible.length)}%` : "–";
+  $("operators").textContent = fmt.format(new Set(visible.map((b) => b.operator_ref)).size);
+  $("late").textContent = fmt.format(visible.filter((b) => b.delay_min >= 5).length);
+}
+
+function matchesFilter(b) {
+  const line = lineInput.value.trim();
+  const op = operatorSelect.value;
+  return (!line || b.line === line) && (!op || b.operator_ref === op);
+}
+
+// ---- Stops ---------------------------------------------------------------
+
+stopInput.addEventListener("input", () => {
+  clearTimeout(stopTimer);
+  const q = stopInput.value.trim();
+  if (q.length < 2) { stopResults.replaceChildren(); return; }
+  stopTimer = setTimeout(() => searchStops(q), 250);
+});
+
+async function searchStops(q) {
+  try {
+    const res = await fetch(`/api/stops?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error();
+    stopResults.replaceChildren();
+    if (!data.stops.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "No stops match that.";
+      stopResults.appendChild(li);
+    }
+    for (const stop of data.stops) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const name = document.createElement("span");
+      name.dir = "auto";
+      name.textContent = stop.name || "Unnamed stop";
+      const where = document.createElement("small");
+      where.dir = "auto";
+      where.textContent = [stop.city, stop.code && `code ${stop.code}`].filter(Boolean).join(" · ");
+      btn.append(name, where);
+      btn.addEventListener("click", () => selectStop(stop));
+      li.appendChild(btn);
+      const pick = document.createElement("div");
+      pick.className = "pick";
+      for (const [label, role] of [["From here", "from"], ["To here", "to"]]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = label;
+        b.addEventListener("click", () => setTripEnd(role, stop));
+        pick.appendChild(b);
+      }
+      li.appendChild(pick);
+      stopResults.appendChild(li);
+    }
+  } catch (_) {
+    stopResults.replaceChildren();
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = "Stop search is unavailable right now.";
+    stopResults.appendChild(li);
+  }
+}
+
+function selectStop(stop) {
+  activeStop = stop;
+  writeUrl();
+  showBoard(stop);
+  map.getSource("found-stops").setData({
+    type: "FeatureCollection",
+    features: [{ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
+      properties: { name: stop.name, city: stop.city, code: stop.code } }],
+  });
+  map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 15) });
+  showStopPopup({ name: stop.name, city: stop.city, code: stop.code }, [stop.lon, stop.lat]);
+}
+
+function showStopPopup(p, lngLat) {
+  const at = lngLat || map.getSource("found-stops")._data.features[0].geometry.coordinates;
+  new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(at).setHTML(
+    `<div class="popup-line" dir="auto">${esc(p.name || "Stop")}</div>` +
+    `<div dir="auto">${esc(p.city)}</div>` +
+    (p.code ? `<div style="color:#a3a3a3">Stop code ${esc(p.code)}</div>` : "")
+  ).addTo(map);
+}
+
+// ---- Trips ---------------------------------------------------------------
+// A trip has a start (A) and a destination (B). Each end is a stop. If the user
+// gave a point (their location or a map click), the walk from that point to the
+// stop is shown as an estimate and counted in the total time.
+
+const trip = { from: null, to: null };
+const tripResults = $("trip-results");
+let pickRole = null;   // "from" or "to" while the user is picking on the map
+let mePoint = null;
+
+function setTripEnd(role, stop) {
+  trip[role] = stop;
+  writeUrl();
+  $(`trip-${role}`).textContent = [stop.name, stop.city].filter(Boolean).join(", ") || "Stop";
+  drawWalks();
+  if (trip.from && trip.to) findTrips();
+  else {
+    tripResults.replaceChildren();
+    $("trip-help").textContent = `Now choose ${trip.from ? "B, the destination" : "A, the start"}.`;
+    walkNote();
+  }
+}
+
+function walkText(stop) {
+  if (!stop || !stop.walk || !stop.point) return "";
+  return `${stop.walk.minutes} min walk (≈${stop.walk.metres} m, estimate)`;
+}
+
+function walkNote() {
+  const parts = [];
+  if (trip.from && trip.from.point) parts.push(`From where you are to ${trip.from.name || "the stop"}: ${walkText(trip.from)}`);
+  if (trip.to && trip.to.point) parts.push(`From ${trip.to.name || "the stop"} to where you're going: ${walkText(trip.to)}`);
+  $("walk-note").textContent = parts.join(". ");
+}
+
+function drawWalks() {
+  const features = [];
+  if (trip.from && trip.from.point) features.push({ type: "Feature", geometry: { type: "LineString",
+    coordinates: [[trip.from.point.lon, trip.from.point.lat], [trip.from.lon, trip.from.lat]] }, properties: {} });
+  if (trip.to && trip.to.point) features.push({ type: "Feature", geometry: { type: "LineString",
+    coordinates: [[trip.to.lon, trip.to.lat], [trip.to.point.lon, trip.to.point.lat]] }, properties: {} });
+  map.getSource("walk").setData({ type: "FeatureCollection", features });
+  walkNote();
+}
+
+function clearTrip() {
+  trip.from = trip.to = null;
+  $("trip-from").textContent = "Not set";
+  $("trip-to").textContent = "Not set";
+  tripResults.replaceChildren();
+  $("trip-help").textContent = "Direct rides only: a line that reaches the destination without a change.";
+  map.getSource("walk").setData(EMPTY);
+  walkNote();
+  writeUrl();
+}
+$("clear-trip").addEventListener("click", clearTrip);
+
+// Buttons: "Use my location" and "Pick on map" for each end.
+for (const btn of document.querySelectorAll("[data-pick]")) {
+  btn.addEventListener("click", () => {
+    const role = btn.dataset.pick;
+    if (btn.dataset.how === "gps") useMyLocation(role);
+    else startMapPick(role);
+  });
+}
+
+function startMapPick(role) {
+  cancelMapPick();
+  pickRole = role;
+  map.getCanvas().style.cursor = "crosshair";
+  $(`trip-${role}`).parentElement.querySelector('[data-how="map"]').setAttribute("aria-pressed", "true");
+  $("trip-help").textContent = `Click the map where ${role === "from" ? "you start" : "you're going"}. Press Escape to cancel.`;
+}
+
+function cancelMapPick() {
+  if (!pickRole) return;
+  document.querySelectorAll('[data-how="map"]').forEach((b) => b.removeAttribute("aria-pressed"));
+  map.getCanvas().style.cursor = "";
+  pickRole = null;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && pickRole) {
+    cancelMapPick();
+    $("trip-help").textContent = "Direct rides only: a line that reaches the destination without a change.";
+  }
+});
+
+async function nearestStopTo(point, radius) {
+  const res = await fetch(`/api/nearby?lat=${point.lat}&lon=${point.lon}&radius=${radius}&limit=1`, { cache: "no-store" });
+  if (!res.ok) throw new Error();
+  const data = await res.json();
+  return data.stops[0] || null;
+}
+
+async function pickAt(role, point) {
+  try {
+    const stop = await nearestStopTo(point, 500);
+    cancelMapPick();
+    if (!stop) {
+      $("trip-help").textContent = "No stop within 500 m of that spot. Click closer to a street, or search a stop.";
+      return;
+    }
+    setTripEnd(role, { ...compactStop(stop), point, walk: stop.walk, distance_m: stop.distance_m });
+    $("trip-help").textContent = `${role === "from" ? "Start" : "Destination"} set to ${stop.name || "a stop"}, ${stop.distance_m} m away.`;
+  } catch (_) {
+    cancelMapPick();
+    $("trip-help").textContent = "Could not look up stops near that spot right now.";
+  }
+}
+
+function useMyLocation(role) {
+  if (!navigator.geolocation) {
+    $("trip-help").textContent = "This browser cannot share its location. Pick on the map instead.";
+    return;
+  }
+  $("trip-help").textContent = "Finding your location…";
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      mePoint = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      map.getSource("me").setData({ type: "Feature", geometry: { type: "Point", coordinates: [mePoint.lon, mePoint.lat] }, properties: {} });
+      try {
+        const stop = await nearestStopTo(mePoint, 1000);
+        if (!stop) {
+          $("trip-help").textContent = "No stop within 1 km of you. Pick on the map or search a stop.";
+          return;
+        }
+        setTripEnd(role, { ...compactStop(stop), point: mePoint, walk: stop.walk, distance_m: stop.distance_m });
+        $("trip-help").textContent = `Your location is closest to ${stop.name || "a stop"}, ${stop.distance_m} m away.`;
+      } catch (_) {
+        $("trip-help").textContent = "Could not look up stops near you right now.";
+      }
+    },
+    () => {
+      $("trip-help").textContent = "Location is blocked for this site. Allow it in the browser settings, or pick on the map.";
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+  );
+}
+
+async function findTrips() {
+  tripResults.replaceChildren();
+  $("trip-help").textContent = "Looking for rides in the next few hours…";
+  try {
+    const res = await fetch(`/api/trips?from=${trip.from.id}&to=${trip.to.id}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error();
+    const walkIn = trip.from.walk ? trip.from.walk.minutes : 0;
+    const walkOut = trip.to.walk ? trip.to.walk.minutes : 0;
+    const walks = walkIn + walkOut;
+    if (!data.trips.length && !data.connections.length) {
+      $("trip-help").textContent = "No ride found in the next few hours between these two stops. Try a stop a few hundred metres away at either end.";
+      return;
+    }
+    $("trip-help").textContent = `Soonest first, Israel time.${walks ? " Totals include the estimated walks." : ""}`;
+    const heading = (text) => {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = text;
+      li.setAttribute("role", "presentation");
+      tripResults.appendChild(li);
+    };
+    const item = (title, detail, onClick, label) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const head = document.createElement("span");
+      head.dir = "auto";
+      head.textContent = title;
+      const small = document.createElement("small");
+      small.textContent = detail;
+      btn.append(head, small);
+      if (label) btn.setAttribute("aria-label", label);
+      btn.addEventListener("click", onClick);
+      li.appendChild(btn);
+      tripResults.appendChild(li);
+    };
+    if (data.trips.length) heading("Direct rides");
+    for (const t of data.trips) {
+      const total = walks + t.minutes;
+      item(
+        `Line ${t.line} · ${t.operator} · leave ${israelTime(t.depart)}`,
+        `Arrive ${israelTime(t.arrive)} · ride ${t.minutes} min` + (walks ? ` · about ${total} min door to door` : ""),
+        () => showRoute(t.line_ref, t.operator_ref),
+        `Line ${t.line}, leave ${israelTime(t.depart)}, arrive ${israelTime(t.arrive)}. Show route.`
+      );
+    }
+    if (data.connections.length) heading("With one change");
+    for (const c of data.connections) {
+      const [first, second] = c.legs;
+      const total = walks + c.minutes;
+      item(
+        `Line ${first.line} → Line ${second.line} · change at ${c.change_stop.name || "a stop"}`,
+        `Leave ${israelTime(c.depart)} · arrive ${israelTime(c.arrive)} · ${c.minutes} min` +
+          (walks ? ` · about ${total} min door to door` : "") + " · shows the first leg's route",
+        () => showRoute(first.line_ref, first.operator_ref),
+        `Line ${first.line} then line ${second.line}, change at ${c.change_stop.name}, leave ${israelTime(c.depart)}, arrive ${israelTime(c.arrive)}.`
+      );
+    }
+  } catch (_) {
+    $("trip-help").textContent = "Trip search is unavailable right now.";
+  }
+}
+
+function israelTime(iso) {
+  return new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+}
+
+// ---- Route ---------------------------------------------------------------
+
+async function showRoute(lineRef, opRef) {
+  try {
+    const res = await fetch(`/api/line?line_ref=${encodeURIComponent(lineRef)}&operator_ref=${encodeURIComponent(opRef)}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error();
+    if (!data.found) { alert("No route shape is available for this line today."); return; }
+    const shape = data.shape;
+    map.getSource("route").setData({
+      type: "Feature", geometry: { type: "LineString", coordinates: shape.path },
+    });
+    map.getSource("route-stops").setData({
+      type: "FeatureCollection",
+      features: shape.stops.map((s) => ({ type: "Feature", geometry: { type: "Point", coordinates: s.coordinates },
+        properties: { name: s.name, city: s.city } })),
+    });
+    activeRoute = `${lineRef}|${opRef}`;
+    writeUrl();
+    $("route-line").textContent = `Line ${data.line}`;
+    $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to}`;
+    $("route-count").textContent = `${shape.stops.length} stops on one trip`;
+    routeCard.hidden = false;
+    const bounds = new maplibregl.LngLatBounds();
+    shape.path.forEach((c) => bounds.extend(c));
+    map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+  } catch (_) {
+    statusEl.classList.add("error");
+    statusEl.textContent = "That route is unavailable right now.";
+  }
+}
+
+$("clear-route").addEventListener("click", () => {
+  map.getSource("route").setData(EMPTY);
+  map.getSource("route-stops").setData(EMPTY);
+  routeCard.hidden = true;
+  activeRoute = null;
+  writeUrl();
+});
+
+// ---- Stop boards ---------------------------------------------------------
+
+async function showBoard(stop) {
+  $("board-card").hidden = false;
+  $("board-title").textContent = [stop.name, stop.city].filter(Boolean).join(", ") || "Stop";
+  const list = $("board");
+  list.replaceChildren();
+  $("board-help").textContent = "Loading departures…";
+  try {
+    const res = await fetch(`/api/stop-board?stop_id=${encodeURIComponent(stop.id)}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error();
+    $("board-help").textContent = data.departures.length
+      ? "Next 90 minutes, Israel time."
+      : "No departures in the next 90 minutes.";
+    for (const d of data.departures) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const head = document.createElement("span");
+      head.dir = "auto";
+      head.textContent = `Line ${d.line} · ${d.operator}`;
+      const when = document.createElement("small");
+      when.dir = "auto";
+      when.textContent = `${israelTime(d.depart)} · in ${d.in_min} min${d.to ? ` · to ${d.to}` : ""}`;
+      btn.append(head, when);
+      btn.addEventListener("click", () => showRoute(d.line_ref, d.operator_ref));
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+  } catch (_) {
+    $("board-help").textContent = "Departures are unavailable right now.";
+  }
+}
+
+// ---- Shareable links -----------------------------------------------------
+// The address bar carries the filter, stops, trip and route, so a link opens the same view.
+
+function compactStop(s) {
+  return { id: s.id, name: s.name, city: s.city, code: s.code, lat: s.lat, lon: s.lon,
+    point: s.point || null, walk: s.walk || null, distance_m: s.distance_m ?? null };
+}
+
+function writeUrl() {
+  const q = new URLSearchParams();
+  const line = lineInput.value.trim();
+  if (line) q.set("line", line);
+  if (operatorSelect.value) q.set("op", operatorSelect.value);
+  if (trip.from) q.set("from", JSON.stringify(compactStop(trip.from)));
+  if (trip.to) q.set("to", JSON.stringify(compactStop(trip.to)));
+  if (activeStop) q.set("stop", JSON.stringify(compactStop(activeStop)));
+  if (activeRoute) q.set("route", activeRoute);
+  const qs = q.toString();
+  history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+}
+
+function restoreFromUrl() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("line")) lineInput.value = q.get("line");
+  const parse = (key) => { try { return JSON.parse(q.get(key) || "null"); } catch (_) { return null; } };
+  const from = parse("from"), to = parse("to"), stop = parse("stop");
+  if (from) setTripEnd("from", from);
+  if (to) setTripEnd("to", to);
+  if (stop) selectStop(stop);
+  const route = q.get("route");
+  if (route && route.includes("|")) {
+    const [lineRef, opRef] = route.split("|");
+    showRoute(lineRef, opRef);
+  }
+  applyFilter();
+}
+
+// ---- Helpers -------------------------------------------------------------
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+</script>
+</body>
+</html>
