@@ -34,7 +34,11 @@ TTL_HEALTH: Final[int] = 10 * 60  # pipeline status / freshness
 TTL_TIMELINE: Final[int] = 20 * 60  # ingestion timelines
 
 APP_DIR: Final[str] = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
+# Runtime data (catalogue, produce and wholesale files, locks). Defaults to ./cache in the
+# app folder; set SUPERMARKETS_CACHE_DIR to keep it outside the code (the container does).
+CACHE_DIR: Final[str] = os.environ.get("SUPERMARKETS_CACHE_DIR", "").strip() or os.path.join(
+    APP_DIR, "cache"
+)
 CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
 AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "areas.geojson")
 TOWN_AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "town_areas.json")
