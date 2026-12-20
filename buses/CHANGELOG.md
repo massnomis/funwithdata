@@ -4,6 +4,9 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 
 ## Unreleased
 
+### Documentation
+- Audit second pass: dependency scan clean (pip-audit), all pages checked in a browser, phone-width check, contrast figures (M9, L6 added; see AUDIT.md).
+
 ### Changed
 - Dependencies pinned to the tested versions in `requirements.txt` (streamlit 1.68.0, pandas 3.1.2, and others). Builds are now reproducible (H2).
 

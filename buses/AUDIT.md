@@ -2,7 +2,7 @@
 
 Read-only audit. No code was changed. Scope: `funwithdata/buses/` (Streamlit app, ~13.5k lines in app code), the live site at https://bus.ziondata.link/ (desktop view, Live map page), and the test suite run in a scratch venv (Python 3.12, deps from `requirements.txt`).
 
-Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / Stations / Delays pages on the live site, a full WCAG contrast measurement, dependency vulnerability scan (no `pip-audit` run), and a line-by-line review of every `unsafe_allow_html` site.
+Second pass (see "Coverage added in the second pass" below) covered the dependency scan, all seven pages in a browser, phone-width layout and contrast.
 
 ## Test and build status
 
@@ -15,7 +15,7 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 | `tests/test_transfer.py` | 13 passed |
 | `tests/test_trip_planner.py` | 18 passed |
 | `tests/test_unusual.py` | 7 passed |
-| `tests/test_site_polish.py` | **Hangs** after 11 tests (see H1) |
+| `tests/test_site_polish.py` | Hung in the first pass (H1); fixed on `fix/buses-audit`, now 12 pass |
 | Build | Not run; the Dockerfile is `python:3.12-slim` + `pip install -r requirements.txt` |
 
 ## Findings
@@ -88,6 +88,29 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 - Upstream HTTP calls have timeouts (`api_client.py`, `gtfs_feed.py`).
 - Live page is clear: strong hierarchy, plain-language copy, a visible "updated" timestamp, and a footer that explains data provenance.
 
+## Coverage added in the second pass
+
+**Dependency scan:** `pip-audit -r requirements.txt` (pinned set, transitive packages included) reports **no known vulnerabilities**.
+
+**All pages in a browser (local run of the branch, 1211 px wide):**
+- Live map, Lines, Transfer, Route planner, Busiest corridors, Busiest stations and Unusual delays all render with content and no page errors.
+- Unusual delays, after pressing Scan on "All of Israel", checked 6,644 buses in 20 minutes and flagged 910 (66 large, 496 moderate, 348 minor). The counts add up.
+- **L6 (low, new): 404 noise in the browser console.** On nested pages (for example `/transfer`), Streamlit's own health and host-config requests go to `/transfer/_stcore/health` and return 404. Pages work. Fix belongs in the Streamlit frontend or a reverse-proxy rule; no app code change.
+
+**Phone width (375 px):** Live map and Transfer (with `?leg1=480&leg2=405`) are readable and nothing overflows horizontally in the top half. Lower sections were not checked.
+
+**Contrast (WCAG 2.x, computed from `config.py` colours on the page background `#0b0b0b`):**
+
+| Colour | Use | Ratio | Result |
+|---|---|---|---|
+| `INK` `#efefef` | headings, values | 17.1:1 | pass (text) |
+| `INK_2` `#9c9c9c` | sub-text, help text | 7.2:1 | pass (text) |
+| `MUTED` `#5c5c5c` | "Other buses" legend dot, de-emphasised map lines | 2.9:1 | **fails 3:1 for non-text graphics (WCAG 1.4.11)** |
+
+- **M9 (medium, new): `MUTED` is too dim for meaningful graphics.** The "Other buses" legend item and some map lines use it, so their meaning is hard to see on a dark screen. Fix is a design choice: lift `MUTED` to about 3:1 on the page, or add a second cue such as shape or label. Not changed in this pass because it alters the map's look.
+
+**Still not covered:** a full screen-reader pass, all of the mobile page below the fold, and performance measurements (load time, bundle size).
+
 ## Open questions for you (Phase 2 decisions)
 
 1. Should small-sample stats (M1) be hidden below a threshold, or shown with a "based on N buses" label?
@@ -95,4 +118,4 @@ Not covered: mobile layout, the Lines / Transfer / Route planner / Corridors / S
 
 ## Next step
 
-Phase 2 (revamp plan) waits for your approval. Nothing in this repo was modified by this audit. `AUDIT.md` is the only new file; it is untracked, and the `funwithdata` repo already has unrelated uncommitted changes that I did not touch.
+Fixes for the first-pass findings are on branch `fix/buses-audit` (PR #42), not yet merged. Still open after the second pass: M9 (dim `MUTED` colour), L4 (`iterrows` profiling), L5 (navigation overflow), L6 (404 noise from nested-page health checks), and the M8 column checks.
