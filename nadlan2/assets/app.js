@@ -43,17 +43,22 @@
   /* ---------- data ---------- */
   async function load() {
     const get = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
-    const [meta, towns, series, national, hoods] = await Promise.all([
-      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"),
+    const [meta, towns, series, national, hoods, shapes] = await Promise.all([
+      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"),
     ]);
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
     S.series = series;
+    S.idx = {};
+    Object.entries(series).forEach(([code, rows]) => {
+      S.idx[code] = {};
+      rows.forEach((r) => { S.idx[code][r[0]] = r; });
+    });
     S.national = national.series;
     national.series.forEach((r) => S.nationalByYear.set(r.year, r));
     S.hoods = hoods;
-
+    S.shapes = shapes;
     const vals = towns.filter(isCurrent).map((t) => t.ppm).sort((a, b) => a - b);
     const q = (p) => vals[Math.floor(p * (vals.length - 1))];
     S.scale = { lo: q(0.03), hi: q(0.97) };
@@ -68,39 +73,375 @@
       container: el, style: BLANK_STYLE, attributionControl: false, dragRotate: false, pitchWithRotate: false,
       ...opts,
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), opts.navPos || "top-right");
     S.maps.push(map);
     return map;
   }
 
-  function townMap(el) {
-    const pts = S.towns.filter((t) => t.lat != null && t.lon != null && t.ppm != null).map((t) => ({
-      type: "Feature",
-      properties: { code: String(t.code), name: plainName(t), ppm: t.ppm, color: isCurrent(t) ? rampColor(t.ppm) : NO_DATA, r: isCurrent(t) ? 1 : 0 },
-      geometry: { type: "Point", coordinates: [t.lon, t.lat] },
-    }));
-    const map = newMap(el, { bounds: ISRAEL_BOUNDS, fitBoundsOptions: { padding: 18 } });
-    const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
-    map.on("load", () => {
-      map.addSource("towns", { type: "geojson", data: { type: "FeatureCollection", features: pts } });
-      map.addLayer({
-        id: "towns", type: "circle", source: "towns",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3.5, 8, 5, 10, 8],
-          "circle-color": ["get", "color"],
-          "circle-stroke-width": 0.8, "circle-stroke-color": "#fffdf8", "circle-opacity": 0.95,
-        },
+  /* ---------- map explorer (home page) ---------- */
+  const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
+  const DIV_NEG = [179, 86, 43], DIV_MID = [244, 239, 228], DIV_POS = [11, 74, 79];
+  const METRICS = {
+    ppm: { label: "Median price per m²", fmt: ils, seq: true },
+    chg1: { label: "Change, one year", fmt: pct, lim: 20 },
+    chg5: { label: "Change, five years", fmt: pct, lim: 100 },
+    vsnat: { label: "Against the national median", fmt: pct, lim: 60 },
+    sales: { label: "Clean sales", fmt: num, seq: true, log: true },
+  };
+  const MIN_CHOICES = [5, 10, 25, 50, 100];
+
+  function hexToRgb(h) { return h.match(/\w\w/g).map((x) => parseInt(x, 16)); }
+  function mix(a, b, t) { return "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join(""); }
+  function stopsColor(stops, t) {
+    const n = stops.length - 1;
+    const k = clamp(t, 0, 1) * n;
+    const i = Math.min(n - 1, Math.floor(k));
+    return mix(stops[i], stops[i + 1], k - i);
+  }
+  const SEQ_STOPS = RAMP.map(hexToRgb);
+
+  // Value of one town for one metric in one year (null when missing).
+  function valueOf(code, year, layer) {
+    const r = S.idx[code] && S.idx[code][year];
+    if (!r || r[1] == null) return null;
+    if (layer === "ppm") return r[1];
+    if (layer === "sales") return r[3];
+    if (layer === "chg1") { const p = S.idx[code][year - 1]; return p && p[1] ? (r[1] / p[1] - 1) * 100 : null; }
+    if (layer === "chg5") { const p = S.idx[code][year - 5]; return p && p[1] ? (r[1] / p[1] - 1) * 100 : null; }
+    if (layer === "vsnat") { const n = natRow(year); return n ? (r[1] / n.median_ppm - 1) * 100 : null; }
+    return null;
+  }
+
+  const scaleCache = {};
+  function scaleFor(layer, year) {
+    const key = layer + "|" + year;
+    if (scaleCache[key]) return scaleCache[key];
+    const m = METRICS[layer];
+    let sc;
+    if (m.lim) sc = { kind: "div", lim: m.lim };
+    else {
+      const vals = S.towns.map((t) => S.idx[t.code] && S.idx[t.code][year]).filter((r) => r && r[4] && r[1] != null)
+        .map((r) => (layer === "sales" ? r[3] : r[1])).filter((v) => v > 0).sort((a, b) => a - b);
+      const q = (p) => vals[Math.floor(p * (vals.length - 1))] || 1;
+      sc = { kind: "seq", lo: layer === "sales" ? Math.max(1, q(0.02)) : q(0.03), hi: q(0.97), log: !!m.log };
+    }
+    return (scaleCache[key] = sc);
+  }
+  function colourOf(v, sc) {
+    if (sc.kind === "div") {
+      const t = clamp(v / sc.lim, -1, 1);
+      return t < 0 ? mix(DIV_MID, DIV_NEG, -t) : mix(DIV_MID, DIV_POS, t);
+    }
+    const f = sc.log ? (Math.log(v) - Math.log(sc.lo)) / (Math.log(sc.hi) - Math.log(sc.lo)) : (v - sc.lo) / (sc.hi - sc.lo);
+    return stopsColor(SEQ_STOPS, f);
+  }
+
+  function explorerHTML() {
+    const districts = [...new Set(S.towns.filter((t) => t.district).map((t) => [t.district, t.district_en || t.district]))];
+    const uniq = [...new Map(districts.map((d) => [d[0], d])).values()].sort((a, b) => a[1].localeCompare(b[1]));
+    return `
+      <div class="exp" id="exp">
+        <div class="exp-map" id="country-map" role="region" aria-label="Interactive map of towns"></div>
+        <aside class="exp-card exp-controls" aria-label="Map controls">
+          <div class="exp-row"><strong>Show</strong><span class="muted" id="exp-count"></span></div>
+          <div class="exp-chips" role="radiogroup" aria-label="Map layer">
+            ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" role="radio" aria-checked="false" data-layer="${k}">${esc(m.label)}</button>`).join("")}
+          </div>
+          <label class="exp-label">Year <span id="exp-year-label"></span>
+            <input type="range" id="exp-year" min="2000" max="${S.meta.latest_full_year}" step="1">
+          </label>
+          <div class="exp-grid2">
+            <label class="exp-label">Min. sales
+              <select id="exp-min">${MIN_CHOICES.map((n) => `<option value="${n}">${n}+</option>`).join("")}</select>
+            </label>
+            <label class="exp-check"><input type="checkbox" id="exp-rel"> Reliable only</label>
+          </div>
+          <details class="exp-districts"><summary>Districts</summary>
+            <div class="exp-chips" id="exp-districts">
+              ${uniq.map(([d, en]) => `<button class="chip" aria-pressed="false" data-d="${esc(d)}">${esc(en)}</button>`).join("")}
+            </div>
+          </details>
+          <label class="exp-label">Find a town
+            <input id="exp-search" list="town-list" placeholder="Type a name" autocomplete="off">
+          </label>
+          <div class="exp-row exp-tools">
+            <button class="btn ghost" id="exp-reset" type="button">Reset</button>
+            <button class="btn ghost" id="exp-csv" type="button">Export CSV</button>
+            <button class="btn ghost" id="exp-full" type="button">Full screen</button>
+          </div>
+        </aside>
+        <div class="exp-card exp-legend-card"><div id="exp-legend"></div></div>
+        <aside class="exp-card exp-panel" id="exp-panel" aria-live="polite"></aside>
+      </div>`;
+  }
+
+  function explorer(root) {
+    const ex = S.ex;
+    const $m = (s) => root.querySelector(s);
+    const shapesByCode = new Map(S.shapes.features.map((f) => [f.properties.code, f]));
+    const pts = S.towns.filter((t) => t.lat != null && t.lon != null);
+    const wide = window.innerWidth > 880;
+    const map = newMap($m("#country-map"), { style: BASEMAP, center: [35.0, 31.75], zoom: wide ? 7.7 : 6.9, attributionControl: { compact: true }, navPos: "bottom-right" });
+    const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, maxWidth: "260px" });
+    let fellBack = false;
+
+    const rowsNow = () => {
+      const year = ex.year;
+      return S.towns.map((t) => {
+        const r = S.idx[t.code] && S.idx[t.code][year];
+        const v = valueOf(t.code, year, ex.layer);
+        const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district))
+          && v != null;
+        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : "#bdb5a4");
+        return { t, v, show: !!pass, c };
       });
-      map.on("mouseenter", "towns", (e) => {
-        map.getCanvas().style.cursor = "pointer";
-        const p = e.features[0].properties;
-        const t = S.byCode.get(p.code);
-        const txt = `<strong>${esc(p.name)}</strong><br>${ils(t.ppm)}/m² · ${t.ppm_year}${isCurrent(t) ? "" : " · few sales"}`;
-        pop.setLngLat(e.lngLat).setHTML(txt).addTo(map);
+    };
+
+    const featureData = () => {
+      const rows = rowsNow();
+      const byCode = new Map(rows.map((x) => [x.t.code, x]));
+      const polys = { type: "FeatureCollection", features: [] };
+      const dots = { type: "FeatureCollection", features: [] };
+      const labels = { type: "FeatureCollection", features: [] };
+      rows.forEach((x) => {
+        const common = { code: String(x.t.code), show: x.show, c: x.c, en: x.t.en || "", he: x.t.he };
+        if (x.t.lat != null) labels.features.push({ type: "Feature", properties: common, geometry: { type: "Point", coordinates: [x.t.lon, x.t.lat] } });
+        const sh = shapesByCode.get(x.t.code);
+        if (sh) polys.features.push({ type: "Feature", properties: common, geometry: sh.geometry });
+        else if (x.t.lat != null) dots.features.push({ type: "Feature", properties: common, geometry: { type: "Point", coordinates: [x.t.lon, x.t.lat] } });
       });
-      map.on("mouseleave", "towns", () => { map.getCanvas().style.cursor = ""; pop.remove(); });
-      map.on("click", "towns", (e) => { location.hash = `#/town/${e.features[0].properties.code}`; });
+      return { polys, dots, labels, byCode, shown: rows.filter((x) => x.show).length };
+    };
+
+    const ensure = () => {
+      if (map.getSource("towns")) return;
+      map.addSource("towns", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addSource("towns-pt", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addSource("labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addSource("hoods", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], 0.88, 0] } });
+      map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#fffdf8", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
+      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#fffdf8", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
+      map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.88 } });
+      map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#fffdf8", "line-width": 0.6 } });
+      map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#1f1d1a", "line-width": 2.8 } });
+      map.addLayer({ id: "town-label", type: "symbol", source: "labels", minzoom: 8.5,
+        layout: { "text-field": ["case", ["==", ["get", "en"], ""], ["get", "he"], ["get", "en"]], "text-size": 12, "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
+        paint: { "text-color": "#1f1d1a", "text-halo-color": "#fffdf8", "text-halo-width": 1.4, "text-opacity": ["case", ["get", "show"], 1, 0.25] } });
+      // hover and click
+      ["town-fill", "town-pt"].forEach((layer) => {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; pop.remove(); });
+        map.on("mousemove", layer, (e) => {
+          const p = e.features[0].properties;
+          const t = S.byCode.get(String(p.code));
+          const v = valueOf(t.code, ex.year, ex.layer);
+          const r = S.idx[t.code] && S.idx[t.code][ex.year];
+          const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
+          pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
+        });
+        map.on("click", layer, (e) => select(Number(e.features[0].properties.code)));
+      });
+      map.on("mouseenter", "hood-fill", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "hood-fill", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "hood-fill", (e) => showHood(e.features[0].properties));
+    };
+
+    const refresh = () => {
+      if (!map.getSource("towns")) return;
+      const d = featureData();
+      map.getSource("towns").setData(d.polys);
+      map.getSource("towns-pt").setData(d.dots);
+      map.getSource("labels").setData(d.labels);
+      $m("#exp-count").textContent = `${d.shown} towns`;
+      renderLegend();
+      renderPanel();
+      writeUrl();
+    };
+
+    const selectedFeature = () => shapesByCode.get(ex.sel);
+    const select = (code) => {
+      ex.sel = code || null;
+      const sf = ex.sel && selectedFeature();
+      map.getSource("sel").setData(sf ? { type: "FeatureCollection", features: [sf] } : { type: "FeatureCollection", features: [] });
+      const hf = ex.sel ? S.hoods.features.filter((f) => f.properties.code === ex.sel) : [];
+      const vals = hf.map((f) => f.properties.ppm).sort((a, b) => a - b);
+      const lo = vals[Math.floor(0.05 * (vals.length - 1))] || 1, hi = vals[Math.ceil(0.95 * (vals.length - 1))] || 2;
+      const sc = { lo, hi: hi > lo ? hi : lo * 1.5 };
+      map.getSource("hoods").setData({ type: "FeatureCollection", features: hf.map((f) => ({ ...f, properties: { ...f.properties, c: colourOf(f.properties.ppm, { kind: "seq", lo: sc.lo, hi: sc.hi }) } })) });
+      refresh();
+    };
+
+    const showHood = (p) => {
+      const panel = $m("#exp-panel");
+      const t = S.byCode.get(String(p.code));
+      panel.innerHTML = `<h3><bdi dir="rtl">${esc(p.hood)}</bdi></h3>
+        <p class="muted">${esc(plainName(t))} · last 12 months</p>
+        <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(p.ppm)}</dd><dt>Sales</dt><dd class="num">${num(p.deals)}</dd><dt>vs town median</dt><dd class="num ${pctClass(t.ppm ? (p.ppm / t.ppm - 1) * 100 : null)}">${t.ppm ? pct((p.ppm / t.ppm - 1) * 100) : "—"}</dd></dl>
+        <p style="margin-top:12px"><button class="btn ghost" id="exp-back" type="button">← Back to ${esc(plainName(t))}</button></p>`;
+      $m("#exp-back").addEventListener("click", renderPanel);
+    };
+
+    const renderLegend = () => {
+      const m = METRICS[ex.layer];
+      const sc = scaleFor(ex.layer, ex.year);
+      const stops = sc.kind === "div" ? [DIV_NEG, DIV_MID, DIV_POS].map((c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("")) : RAMP;
+      const edge = sc.kind === "div"
+        ? [`−${sc.lim}%`, "0", `+${sc.lim}%`]
+        : [m.fmt(sc.lo), m.fmt(sc.hi)];
+      $m("#exp-legend").innerHTML = `<div class="exp-legend-title">${esc(m.label)}, ${ex.year}</div>
+        <div class="exp-ramp" style="background:linear-gradient(90deg,${stops.join(",")})"></div>
+        <div class="exp-ramp-labels"><span>${esc(edge[0])}</span><span>${esc(edge[edge.length - 1])}</span></div>
+        <div class="muted" style="font-size:.8rem">Grey: too few sales to rank</div>`;
+    };
+
+    const renderPanel = () => {
+      const panel = $m("#exp-panel");
+      const m = METRICS[ex.layer];
+      const basket = ex.basket.map((c) => S.byCode.get(String(c))).filter(Boolean);
+      const basketHTML = `<div class="exp-basket"><strong>Compare</strong> ${basket.length ? basket.map((t) => `<span class="exp-tag">${esc(plainName(t))}</span>`).join(" ") : `<span class="muted">pick up to four towns</span>`}
+        ${basket.length >= 2 ? `<p style="margin:8px 0 0"><a class="btn" href="#/compare?c=${basket.map((t) => t.code).join(",")}">Compare ${basket.length} →</a></p>` : ""}</div>`;
+      if (!ex.sel) {
+        const list = rowsNow().filter((x) => x.show).sort((a, b) => (m.lim ? Math.abs(b.v) - Math.abs(a.v) : b.v - a.v)).slice(0, 10);
+        panel.innerHTML = `<h3>Top in this view</h3><p class="muted">${esc(m.label)}, ${ex.year}. Click a town on the map for its figures.</p>
+          <ol class="top-list">${list.map((x, i) => `<li><button class="exp-pick" data-code="${x.t.code}"><span class="rank">${i + 1}</span>${nameBoth(x.t)}</button><span class="num ${m.lim ? pctClass(x.v) : ""}">${esc(m.fmt(x.v))}</span></li>`).join("") || `<li><span class="muted">No towns match these filters.</span></li>`}</ol>
+          ${basketHTML}`;
+      } else {
+        const t = S.byCode.get(String(ex.sel));
+        const v = valueOf(t.code, ex.year, ex.layer);
+        const r = S.idx[t.code] && S.idx[t.code][ex.year];
+        const rows = (S.series[t.code] || []).filter((x) => x[1] != null && x[0] >= 2005).map((x) => [x[0], x[1]]);
+        const inBasket = ex.basket.includes(t.code);
+        panel.innerHTML = `<div class="exp-head"><div><h3>${nameBoth(t)}</h3><p class="muted">${esc(t.district_en || t.district || "")}</p></div>
+            <button class="chip" id="exp-close" type="button" aria-label="Close town">×</button></div>
+          <div class="exp-big num">${v == null ? "—" : esc(m.fmt(v))}</div>
+          <div class="muted">${esc(m.label)}, ${ex.year}${r && !r[4] ? " · few sales, not ranked" : ""}</div>
+          <div class="exp-actions">
+            <a class="btn" href="#/town/${t.code}">Town page →</a>
+            <button class="btn ghost" id="exp-basket" type="button">${inBasket ? "Remove from compare" : "Add to compare"}</button>
+          </div>
+          <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(r ? r[1] : null)}</dd><dt>Median price</dt><dd class="num">${ils(r ? r[2] : null)}</dd><dt>Clean sales</dt><dd class="num">${num(r ? r[3] : null)}</dd><dt>Change, 1 year</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg1"))}">${pct(valueOf(t.code, ex.year, "chg1"))}</dd><dt>Change, 5 years</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg5"))}">${pct(valueOf(t.code, ex.year, "chg5"))}</dd><dt>Against Israel</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "vsnat"))}">${pct(valueOf(t.code, ex.year, "vsnat"))}</dd></dl>
+          ${rows.length > 2 ? lineChart({ series: [{ name: plainName(t), color: "#0b4a4f", pts: rows, dots: true }], x0: 2005, x1: S.meta.ytd_year, width: 340, height: 150 }) : ""}
+          ${hoodsHint(t)}
+          ${basketHTML}`;
+        $m("#exp-close").addEventListener("click", () => select(null));
+        $m("#exp-basket").addEventListener("click", () => {
+          ex.basket = inBasket ? ex.basket.filter((c) => c !== t.code) : [...ex.basket, t.code].slice(-4);
+          renderPanel();
+        });
+      }
+      panel.querySelectorAll(".exp-pick").forEach((b) => b.addEventListener("click", () => {
+        const code = Number(b.dataset.code);
+        select(code);
+        const t = S.byCode.get(String(code));
+        const sf = shapesByCode.get(code);
+        if (sf) {
+          const bb = bounds(sf.geometry);
+          map.fitBounds(bb, { padding: 60, maxZoom: 11, duration: 600 });
+        } else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: 600 });
+      }));
+    };
+
+    const hoodsHint = (t) => {
+      const n = S.hoods.features.filter((f) => f.properties.code === t.code).length;
+      return n ? `<p class="muted" style="margin:10px 0 0">${n} neighbourhoods shaded on the map. Click one to see it.</p>` : "";
+    };
+
+    const bounds = (geom) => {
+      let b = null;
+      const walk = (c) => { if (typeof c[0] === "number") { const [x, y] = c; if (!b) b = [[x, y], [x, y]]; else { b[0][0] = Math.min(b[0][0], x); b[0][1] = Math.min(b[0][1], y); b[1][0] = Math.max(b[1][0], x); b[1][1] = Math.max(b[1][1], y); } } else c.forEach(walk); };
+      walk(geom.coordinates);
+      return b;
+    };
+
+    const writeUrl = () => {
+      const q = new URLSearchParams({ layer: ex.layer, year: ex.year });
+      if (ex.minSales !== 5) q.set("min", ex.minSales);
+      if (!ex.reliableOnly) q.set("rel", "0");
+      if (ex.districts.size) q.set("d", [...ex.districts].join(","));
+      if (ex.sel) q.set("sel", ex.sel);
+      if (ex.basket.length) q.set("basket", ex.basket.join(","));
+      history.replaceState(null, "", `#/?${q}`);
+    };
+
+    // controls
+    const setLayer = (k) => {
+      ex.layer = k;
+      root.querySelectorAll("[data-layer]").forEach((b) => { b.setAttribute("aria-checked", String(b.dataset.layer === k)); b.setAttribute("aria-pressed", String(b.dataset.layer === k)); });
+      refresh();
+    };
+    root.querySelectorAll("[data-layer]").forEach((b) => b.addEventListener("click", () => setLayer(b.dataset.layer)));
+    setLayer(ex.layer);
+    const yr = $m("#exp-year");
+    yr.value = ex.year;
+    const yrLabel = () => { $m("#exp-year-label").textContent = `${ex.year}${ex.year === S.meta.latest_full_year ? "" : ""}`; };
+    yr.addEventListener("input", () => { ex.year = Number(yr.value); yrLabel(); refresh(); });
+    yrLabel();
+    $m("#exp-min").value = String(ex.minSales);
+    $m("#exp-min").addEventListener("change", (e) => { ex.minSales = Number(e.target.value); refresh(); });
+    $m("#exp-rel").checked = ex.reliableOnly;
+    $m("#exp-rel").addEventListener("change", (e) => { ex.reliableOnly = e.target.checked; refresh(); });
+    root.querySelectorAll("[data-d]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(ex.districts.has(b.dataset.d)));
+      b.addEventListener("click", () => {
+        const d = b.dataset.d;
+        ex.districts.has(d) ? ex.districts.delete(d) : ex.districts.add(d);
+        b.setAttribute("aria-pressed", String(ex.districts.has(d)));
+        refresh();
+      });
     });
+    $m("#exp-search").addEventListener("change", (e) => {
+      const v = e.target.value.trim().toLowerCase();
+      const t = S.towns.find((x) => (x.en || "").toLowerCase() === v || x.he.trim().toLowerCase() === v);
+      if (!t) return;
+      select(t.code);
+      const sf = shapesByCode.get(t.code);
+      if (sf) map.fitBounds(bounds(sf.geometry), { padding: 60, maxZoom: 11, duration: 700 });
+      else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: 700 });
+      e.target.value = "";
+    });
+    $m("#exp-reset").addEventListener("click", () => {
+      Object.assign(ex, { layer: "ppm", year: S.meta.latest_full_year, minSales: 5, reliableOnly: true, sel: null });
+      ex.districts = new Set();
+      yr.value = ex.year; $m("#exp-min").value = "5"; $m("#exp-rel").checked = true;
+      root.querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      map.flyTo({ center: [35.0, 31.75], zoom: window.innerWidth > 880 ? 7.7 : 6.9, duration: 600 });
+      select(null);
+      setLayer("ppm");
+      yrLabel();
+    });
+    $m("#exp-csv").addEventListener("click", () => {
+      const rows = rowsNow().filter((x) => x.show);
+      const head = ["code", "english", "hebrew", "district", "year", "median_ppm", "median_price", "clean_sales", "reliable", "change_1y_pct", "change_5y_pct", "vs_national_pct"];
+      const body = rows.map((x) => {
+        const r = S.idx[x.t.code][ex.year];
+        return [x.t.code, x.t.en || "", x.t.he, x.t.district_en || x.t.district || "", ex.year, r[1], r[2], r[3], r[4],
+          valueOf(x.t.code, ex.year, "chg1") ?? "", valueOf(x.t.code, ex.year, "chg5") ?? "", valueOf(x.t.code, ex.year, "vsnat") ?? ""]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
+      });
+      const blob = new Blob(["\ufeff" + [head.join(","), ...body].join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `nadlan-towns-${ex.year}-${ex.layer}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    const wrap = root.querySelector(".exp");
+    $m("#exp-full").addEventListener("click", () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (wrap.requestFullscreen) wrap.requestFullscreen();
+    });
+    document.addEventListener("fullscreenchange", () => setTimeout(() => map.resize(), 100));
+
+    map.on("style.load", () => { ensure(); refresh(); if (ex.sel) select(ex.sel); });
+    map.on("error", (e) => {
+      if (!fellBack && e && e.error && /style|fetch|Failed|NetworkError/i.test(String(e.error.message))) {
+        fellBack = true;
+        map.setStyle(BLANK_STYLE);
+      }
+    });
+    map.on("load", () => { ensure(); refresh(); if (ex.sel) select(ex.sel); });
     return map;
   }
 
@@ -197,25 +538,39 @@
     window.scrollTo(0, 0);
   }
 
-  function homePage() {
+  function parseExplorer(params) {
+    const layer = METRICS[params.get("layer")] ? params.get("layer") : "ppm";
+    const year = Math.min(S.meta.latest_full_year, Math.max(2000, Number(params.get("year")) || S.meta.latest_full_year));
+    const min = MIN_CHOICES.includes(Number(params.get("min"))) ? Number(params.get("min")) : 5;
+    const sel = S.byCode.has(params.get("sel")) ? Number(params.get("sel")) : null;
+    const districts = new Set((params.get("d") || "").split(",").filter(Boolean));
+    return { layer, year, minSales: min, reliableOnly: params.get("rel") !== "0", districts, sel, basket: (params.get("basket") || "").split(",").map(Number).filter((c) => S.byCode.has(String(c))).slice(0, 4) };
+  }
+
+  function homePage(params = new URLSearchParams()) {
     setTitle("");
     setActive("");
+    S.ex = parseExplorer(params);
     const L = latestNat(), P = natRow(S.meta.latest_full_year - 1);
     const chg = L && P ? (L.median_ppm / P.median_ppm - 1) * 100 : null;
     const hist = S.national.filter((r) => r.median_ppm != null).map((r) => [r.year, r.median_ppm, r.p25_ppm, r.p75_ppm]);
     const cur = S.towns.filter(isCurrent);
     const top = [...cur].sort((a, b) => b.ppm - a.ppm).slice(0, 8);
     const risers = cur.filter((t) => t.chg_5y != null).sort((a, b) => b.chg_5y - a.chg_5y).slice(0, 8);
-    const listRow = (t, val) => `<li><a href="#/town/${t.code}">${nameBoth(t)}</a><span class="num">${val}</span></li>`;
     render(`
       <section class="wrap hero" aria-labelledby="h1">
         <h1 id="h1">What homes in Israel sold for</h1>
-        <p class="lede">Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Click the map, or search for a place.</p>
+        <p class="lede">Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Pick a layer, a year and filters, then click any town.</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
           <input id="hero-input" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off">
           <button class="btn" type="submit">Go</button>
         </form>
+      </section>
+      <section class="wrap block" style="max-width:1320px" aria-labelledby="map-h">
+        <h2 id="map-h" class="sr">Map</h2>
+        ${explorerHTML()}
+        <p class="muted" style="font-size:.85rem;margin:8px 0 0">Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Town outlines: Central Bureau of Statistics municipalities.</p>
       </section>
       <section class="wrap">
         <div class="stats">
@@ -224,11 +579,6 @@
           <div class="stat"><div class="label">Clean sales, ${S.meta.latest_full_year}</div><div class="value num">${num(L.clean_sales)}</div><div class="sub">after removing partial shares and non-homes</div></div>
           <div class="stat"><div class="label">Towns with a reliable figure</div><div class="value num">${num(S.meta.towns_reliable_full_year)}</div><div class="sub">at least 5 clean sales in ${S.meta.latest_full_year}</div></div>
         </div>
-      </section>
-      <section class="wrap block" aria-labelledby="map-h">
-        <div class="row-head"><h2 id="map-h">Towns across Israel</h2><span class="muted">Dots coloured by median ₪/m², ${S.meta.latest_full_year}. Grey = too few sales.</span></div>
-        <div class="map tall" id="country-map" role="region" aria-label="Map of towns, coloured by price per square metre"></div>
-        <div class="legend"><span>Lower</span><span class="ramp" aria-hidden="true"></span><span>Higher</span><span class="dot" style="background:${NO_DATA};margin-inline-start:14px"></span><span>too few sales to rank</span></div>
       </section>
       <section class="wrap block grid2">
         <div class="card">
@@ -246,11 +596,11 @@
       <section class="wrap block card" style="margin-bottom:0">
         <h2>Biggest rises over five years</h2>
         <p class="muted">Median ₪/m² in ${S.meta.latest_full_year} compared with ${S.meta.latest_full_year - 5}, reliable towns only.</p>
-        <ol class="top-list grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span></li>`).join("")}</ol>
+        <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span></li>`).join("")}</ol>
       </section>
     `);
     $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value); });
-    S.homeMap = townMap($("#country-map"));
+    S.homeMap = explorer($("#main"));
   }
 
   function townPage(code) {
@@ -536,6 +886,9 @@
           <li>This is not an appraisal, a valuation, legal advice or investment advice.</li>
         </ul>
 
+        <h2>Maps</h2>
+        <p>The base map is OpenFreeMap's vector map, built from OpenStreetMap data (© OpenStreetMap contributors). It loads from OpenFreeMap when you open the site. Town outlines come from the Central Bureau of Statistics municipality boundaries, and neighbourhood outlines are drawn from parcel positions, as described above.</p>
+
         <h2>Licence and attribution</h2>
         <p>Underlying data: Israel Tax Authority deal records, published on gov.il. Please credit the Tax Authority and link back when you reuse these figures.</p>
       </section>`);
@@ -568,7 +921,7 @@
     if (head === "compare") return comparePage(params);
     if (head === "estimate") return estimatePage(params);
     if (head === "about") return aboutPage();
-    if (head === "" ) return homePage();
+    if (head === "") return homePage(params);
     return notFound();
   }
 

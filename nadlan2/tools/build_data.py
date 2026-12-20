@@ -225,6 +225,34 @@ def build_hoods(town_codes: dict[str, int]) -> dict:
     return {"type": "FeatureCollection", "features": feats}
 
 
+def build_town_shapes(town_codes: dict[str, int]) -> dict:
+    """Town boundary polygons (municipalities.geojson), joined to settlement codes by name."""
+    from shapely.ops import unary_union
+
+    raw = json.loads((SRC / "municipalities.geojson").read_text(encoding="utf-8"))
+    by_code: dict[int, list] = {}
+    for f in raw["features"]:
+        code = town_codes.get(_norm(f["properties"].get("name") or ""))
+        if code is None or f["geometry"] is None:
+            continue
+        by_code.setdefault(code, []).append(shape(f["geometry"]))
+    feats = []
+    for code, geoms in by_code.items():
+        geom = unary_union(geoms).simplify(0.0004, preserve_topology=True)
+        if geom.is_empty:
+            continue
+        m = mapping(geom)
+        rnd = lambda ring: [[round(x, 5), round(y, 5)] for x, y in ring]
+        if m["type"] == "Polygon":
+            m["coordinates"] = [rnd(r) for r in m["coordinates"]]
+        elif m["type"] == "MultiPolygon":
+            m["coordinates"] = [[rnd(r) for r in poly] for poly in m["coordinates"]]
+        else:
+            continue
+        feats.append({"type": "Feature", "properties": {"code": code}, "geometry": m})
+    return {"type": "FeatureCollection", "features": feats}
+
+
 def build_meta(national: dict, towns: list[dict]) -> dict:
     hed = json.loads((SRC / "hedonic.json").read_text(encoding="utf-8"))
     manifest = json.loads((HIST / "build_manifest.json").read_text(encoding="utf-8"))
@@ -252,17 +280,19 @@ def main() -> None:
     towns, series = build_towns()
     town_codes = {_norm(t["he"]): t["code"] for t in towns}
     hoods = build_hoods(town_codes)
+    shapes = build_town_shapes(town_codes)
     meta = build_meta(national, towns)
 
     (OUT / "national.json").write_text(json.dumps(national, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (OUT / "towns.json").write_text(json.dumps(towns, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (OUT / "series.json").write_text(json.dumps(series, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (OUT / "hoods.geojson").write_text(json.dumps(hoods, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (OUT / "town_shapes.geojson").write_text(json.dumps(shapes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    for name in ["national.json", "towns.json", "series.json", "hoods.geojson", "meta.json"]:
+    for name in ["national.json", "towns.json", "series.json", "hoods.geojson", "town_shapes.geojson", "meta.json"]:
         print(f"{name:16s} {(OUT / name).stat().st_size / 1024:8.1f} KB")
-    print(f"towns={len(towns)} series={len(series)} hood_polygons={len(hoods['features'])}")
+    print(f"towns={len(towns)} series={len(series)} hood_polygons={len(hoods['features'])} town_shapes={len(shapes['features'])}")
 
 
 if __name__ == "__main__":

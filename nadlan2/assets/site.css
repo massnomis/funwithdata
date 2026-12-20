@@ -162,3 +162,42 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
   .map { height: 360px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* map explorer */
+.exp { position: relative; height: min(80vh, 760px); min-height: 540px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #efe9dd; }
+.exp-map { position: absolute; inset: 0; }
+.exp-card { position: absolute; background: rgba(255, 253, 248, .96); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(31, 29, 26, .10); backdrop-filter: blur(6px); }
+.exp-controls { left: 12px; top: 12px; width: 296px; max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; }
+.exp-legend-card { left: 50%; bottom: 12px; transform: translateX(-50%); width: 300px; padding: 10px 12px; }
+.exp-panel { right: 12px; top: 12px; bottom: 96px; width: 340px; overflow: auto; padding: 16px 18px; }
+.exp-controls .exp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.exp-controls .chip { font-size: .82rem; padding: 5px 10px; }
+.exp [data-layer][aria-checked="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.exp-label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); margin-top: 12px; }
+.exp-label input[type="range"] { width: 100%; accent-color: var(--accent); }
+.exp-label input[type="text"], .exp-label input:not([type]) { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font: inherit; color: var(--ink); background: #fff; }
+.exp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-top: 10px; }
+.exp-grid2 select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: inherit; width: 100%; }
+.exp-check { font-size: .9rem; display: flex; gap: 6px; align-items: center; padding-bottom: 8px; }
+.exp-districts { margin-top: 10px; }
+.exp-districts summary { color: var(--accent); font-weight: 600; cursor: pointer; font-size: .9rem; }
+.exp-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.exp-tools { margin-top: 14px; gap: 6px; flex-wrap: wrap; justify-content: flex-start; }
+.exp-tools .btn { padding: 8px 10px; font-size: .85rem; }
+.exp-legend-title { font-size: .85rem; font-weight: 600; margin-bottom: 6px; }
+.exp-ramp { height: 10px; border-radius: 6px; }
+.exp-ramp-labels { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); margin: 3px 0; }
+.exp-big { font-family: var(--serif); font-size: 2rem; margin-top: 6px; }
+.exp-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.exp-head .chip { flex: none; }
+.exp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.exp-basket { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .9rem; }
+.exp-tag { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; font-size: .82rem; margin: 2px 0; }
+.exp-pick { all: unset; cursor: pointer; display: flex; gap: 4px; align-items: center; }
+.exp-pick:hover { color: var(--accent); text-decoration: underline; }
+.exp-panel .top-list li { align-items: center; }
+@media (max-width: 880px) {
+  .exp { height: auto; min-height: 0; display: grid; gap: 12px; border: 0; background: none; overflow: visible; }
+  .exp-map { position: relative; height: 62vh; border-radius: 12px; border: 1px solid var(--line); }
+  .exp-card { position: static; width: auto !important; max-height: none !important; }
+}

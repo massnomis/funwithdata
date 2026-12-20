@@ -73,3 +73,12 @@ def test_neighbourhoods_have_town_code_and_price(hoods):
 def test_english_names_cover_most_towns(towns):
     named = sum(1 for t in towns if t.get("en"))
     assert named / len(towns) > 0.9
+
+
+def test_town_shapes_match_known_towns(towns):
+    shapes = json.loads((DATA / "town_shapes.geojson").read_text(encoding="utf-8"))["features"]
+    codes = {t["code"] for t in towns}
+    assert len(shapes) > 800
+    for f in shapes:
+        assert f["properties"]["code"] in codes
+        assert f["geometry"]["type"] in ("Polygon", "MultiPolygon")
