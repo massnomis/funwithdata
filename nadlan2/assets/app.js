@@ -42,7 +42,19 @@
 
   /* ---------- data ---------- */
   async function load() {
-    const get = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+    // A slow or dropped request should not blank the page: retry a few times with a short wait.
+    const get = async (p, tries = 3) => {
+      for (let i = 1; ; i++) {
+        try {
+          const r = await fetch(p);
+          if (!r.ok) throw new Error(p + " " + r.status);
+          return await r.json();
+        } catch (err) {
+          if (i >= tries) throw err;
+          await new Promise((res) => setTimeout(res, 600 * i));
+        }
+      }
+    };
     const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters] = await Promise.all([
       get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"), get("data/quarters.json"),
     ]);
