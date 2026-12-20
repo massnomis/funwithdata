@@ -15,3 +15,9 @@ def test_missing_key_is_reported():
 
 def test_empty_payload_is_not_a_contract_failure():
     assert missing_fields([], STOP_FIELDS) == []
+
+
+def test_a_single_short_row_is_caught():
+    full = {f: 1 for f in STOP_FIELDS}
+    short = {k: v for k, v in full.items() if k != "id"}
+    assert missing_fields([full, full, short], STOP_FIELDS) == ["id"]
