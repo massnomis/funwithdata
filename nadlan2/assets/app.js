@@ -55,12 +55,17 @@
         }
       }
     };
-    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters] = await Promise.all([
+    // Newer extras are optional: a missing file leaves its block out rather than failing the site.
+    const optional = (p) => get(p, 2).catch(() => null);
+    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters, rent, hoodExtra] = await Promise.all([
       get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"), get("data/quarters.json"),
+      optional("data/rent.json"), optional("data/hood_extra.json"),
     ]);
     S.amenities = amenities;
     S.rooms = rooms;
     S.quarters = quarters;
+    S.rent = rent;
+    S.hoodExtra = hoodExtra;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
@@ -641,6 +646,23 @@
       </section>`;
   }
 
+  function rentBlock(code) {
+    const r = S.rent && S.rent.towns[String(code)];
+    if (!r) return "";
+    const sizes = ["3", "4", "5"].filter((k) => r.rooms && r.rooms[k] != null);
+    const yieldTxt = r.yield == null ? "—" : `${r.yield.toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+    return `<section class="wrap block">
+        <div class="row-head"><h2>Rent and yield</h2><span class="muted">Last 12 months, from the Tax Authority figures. Averages of rented homes.</span></div>
+        <div class="stats">
+          <div class="stat"><div class="label">Average rent a month</div><div class="value num">${ils(r.rent)}</div><div class="sub">all apartment sizes</div></div>
+          <div class="stat"><div class="label">Rent, change on the year before</div><div class="value ${pctClass(r.rent_chg)}">${pct(r.rent_chg)}</div><div class="sub">average monthly rent</div></div>
+          <div class="stat"><div class="label">Rental yield</div><div class="value num">${yieldTxt}</div><div class="sub">yearly rent as a share of purchase price</div></div>
+        </div>
+        ${sizes.length ? `<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th scope="col">Apartment</th><th scope="col" class="num">Average rent a month</th></tr></thead><tbody>${sizes.map((k) => `<tr><td>${k} rooms</td><td class="num">${ils(r.rooms[k])}</td></tr>`).join("")}</tbody></table></div>` : ""}
+        <p class="muted" style="margin-top:12px">Not adjusted for size, age or location. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
   function roomsBlock(code) {
     const r = S.rooms && S.rooms.towns[String(code)];
     if (!r || !r.length) return "";
@@ -725,6 +747,7 @@
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
       ${quartersBlock(code)}
+      ${rentBlock(code)}
       ${roomsBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
@@ -742,9 +765,14 @@
       const show = (p) => {
         const f = hoods.find((h) => String(h.properties.id) === String(p.id));
         const pr = f ? f.properties : p;
+        const x = S.hoodExtra && S.hoodExtra.hoods[String(pr.id)];
+        const rentRow = x && x.rent != null ? `<dt>Average rent a month</dt><dd class="num">${ils(x.rent)}</dd>` : "";
+        const amen = x && x.amen ? `<h4 style="margin-top:14px">Nearby, mapped points</h4>
+          <div class="table-wrap"><table><thead><tr><th scope="col">What</th><th scope="col" class="num">1 km</th><th scope="col" class="num">3 km</th></tr></thead><tbody>${Object.keys(S.hoodExtra.categories).map((c) => `<tr><td>${esc(S.hoodExtra.categories[c])}</td><td class="num">${num(x.amen[c][0])}</td><td class="num">${num(x.amen[c][1])}</td></tr>`).join("")}</tbody></table></div>` : "";
         panel.innerHTML = `<h3><bdi dir="rtl">${esc(pr.hood)}</bdi></h3>
           <p class="muted">${esc(plainName(t))} · last 12 months</p>
-          <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(pr.ppm)}</dd><dt>Sales</dt><dd class="num">${num(pr.deals)}</dd><dt>vs town median</dt><dd class="num ${pctClass(t.ppm ? (pr.ppm / t.ppm - 1) * 100 : null)}">${t.ppm ? pct((pr.ppm / t.ppm - 1) * 100) : "—"}</dd></dl>`;
+          <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(pr.ppm)}</dd><dt>Sales</dt><dd class="num">${num(pr.deals)}</dd><dt>vs town median</dt><dd class="num ${pctClass(t.ppm ? (pr.ppm / t.ppm - 1) * 100 : null)}">${t.ppm ? pct((pr.ppm / t.ppm - 1) * 100) : "—"}</dd>${rentRow}</dl>
+          ${amen}`;
         document.querySelectorAll("[data-hood]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hood === String(pr.id))));
       };
       document.querySelectorAll("[data-hood]").forEach((b) => b.addEventListener("click", () => {

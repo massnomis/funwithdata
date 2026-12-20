@@ -1,6 +1,7 @@
 """Checks on the exported nadlan2 data. They read the committed JSON and the source CSVs,
 so a bad rebuild fails here rather than on the live page."""
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -8,7 +9,8 @@ import pytest
 
 SITE = Path(__file__).resolve().parents[1]
 DATA = SITE / "data"
-HIST = SITE.parent / "nadlan_prices" / "history_data"
+PRICES = Path(os.environ.get("NADLAN_PRICES", SITE.parent / "nadlan_prices"))
+HIST = PRICES / "history_data"
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +88,7 @@ def test_town_shapes_match_known_towns(towns):
 
 PARCELS = DATA / "parcels"
 needs_parcels = pytest.mark.skipif(not (PARCELS / "index.json").exists(), reason="parcel files not built; run tools/build_parcels.py")
-NADLAN_DB = Path(__import__("os").environ.get("NADLAN_DB", SITE.parent / "nadlan_prices" / "data" / "nadlan.sqlite"))
+NADLAN_DB = Path(os.environ.get("NADLAN_DB", PRICES / "data" / "nadlan.sqlite"))
 
 
 @needs_parcels
@@ -261,3 +263,65 @@ def test_quarter_counts_match_database():
     df = apartments(df[full_share(df["portion_fraction"])])
     got = {i: n for i, n, _ in body["towns"]["3000"]}
     assert got[11] == len(df)
+
+
+def test_rent_values_are_plausible(towns):
+    body = json.loads((DATA / "rent.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 150
+    for code, r in body["towns"].items():
+        if r["rent"] is not None:
+            assert 1000 <= r["rent"] <= 40000, code
+        if r["yield"] is not None:
+            assert 0 < r["yield"] < 30, code
+        assert set(r["rooms"]) <= {"3", "4", "5"}
+
+
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+def test_rent_matches_database():
+    import sqlite3
+
+    body = json.loads((DATA / "rent.json").read_text(encoding="utf-8"))
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    row = conn.execute(
+        "SELECT last_year_avg, change_pct FROM summary WHERE kind='settlement' AND market='rent' AND id=3000 AND rooms='all'"
+    ).fetchone()
+    conn.close()
+    assert row is not None
+    assert body["towns"]["3000"]["rent"] == round(row[0])
+    assert body["towns"]["3000"]["rent_chg"] == round(row[1], 1)
+
+
+def test_hood_extras_cover_every_polygon(hoods):
+    body = json.loads((DATA / "hood_extra.json").read_text(encoding="utf-8"))
+    ids = {str(f["properties"]["id"]) for f in hoods["features"]}
+    assert set(body["hoods"]) == ids
+    for h in body["hoods"].values():
+        assert set(h["amen"]) == set(body["categories"])
+        for c1, c3 in h["amen"].values():
+            assert 0 <= c1 <= c3
+        if "rent" in h:
+            assert 1000 <= h["rent"] <= 40000
+
+
+@pytest.mark.skipif(not (PRICES / "sources" / "amenities.csv").exists(), reason="amenity source not present")
+def test_hood_amenity_counts_match_brute_force(hoods):
+    import math
+
+    from shapely.geometry import shape
+
+    body = json.loads((DATA / "hood_extra.json").read_text(encoding="utf-8"))
+    am = pd.read_csv(PRICES / "sources" / "amenities.csv").dropna(subset=["lat", "lon", "category"])
+    feat = next(f for f in hoods["features"] if f["properties"]["code"] == 3000)
+    c = shape(feat["geometry"]).representative_point()
+    def km(lat1, lon1, lat2, lon2):
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp, dl = p2 - p1, math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * 6371.0 * math.asin(math.sqrt(a))
+    got = body["hoods"][str(feat["properties"]["id"])]["amen"]
+    for cat in body["categories"]:
+        sub = am[am["category"] == cat]
+        d = [km(c.y, c.x, la, lo) for la, lo in zip(sub["lat"], sub["lon"])]
+        assert got[cat] == [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
+
