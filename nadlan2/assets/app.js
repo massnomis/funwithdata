@@ -638,7 +638,7 @@
             <h1>${nameBoth(t)}</h1>
             <p class="sub">${t.district ? esc(t.district_en || t.district) : ""}${t.subdistrict && t.subdistrict !== t.district ? " · " + esc(t.subdistrict) : ""}</p>
           </div>
-          <a class="btn ghost" href="#/compare?c=${t.code}">Compare with another town</a>
+          <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="#/compare?c=${t.code}">Compare with another town</a><button class="btn ghost" type="button" id="print-town">Print report</button></div>
         </div>
         ${flagged ? `<p class="note" style="margin-top:14px">${t.ppm == null ? "No median price is published for this town." : `Too few sales in ${yr} to rank this town (fewer than 5 clean sales). The figure below is shown for reference only.`}</p>` : ""}
         <div class="stats">
@@ -682,7 +682,9 @@
           </tbody></table></div>
         </details>
         <p class="muted" style="margin-top:12px">Based on declared sale prices for homes. Partial shares, parking, storage and business premises are left out. <a href="#/about">Method</a></p>
+        <p class="print-only">${esc(plainName(t))}. Median declared sale prices from the Israel Tax Authority's public deal records, processed by this site. Records to ${esc(S.meta.deals_through)}. Not an appraisal.</p>
       </section>`);
+    $("#print-town")?.addEventListener("click", () => window.print());
     if (hoods.length) {
       const panel = $("#hood-panel");
       const show = (p) => {

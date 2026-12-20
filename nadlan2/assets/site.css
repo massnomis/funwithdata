@@ -203,3 +203,16 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
   .exp-map { position: relative; height: 62vh; border-radius: 12px; border: 1px solid var(--line); }
   .exp-card { position: static; width: auto !important; max-height: none !important; }
 }
+
+/* printed town report: plain page, no navigation or maps */
+.print-only { display: none; }
+@media print {
+  .top, .foot, .no-print, .skip, .map, .find { display: none !important; }
+  .print-only { display: block; font-size: 10pt; margin-top: 18px; color: #333; }
+  body { background: #fff; color: #000; }
+  .card, .block { box-shadow: none !important; break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+  details { display: block; }
+  details > summary { display: none; }
+  details > * { display: block; }
+}
