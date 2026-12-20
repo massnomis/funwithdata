@@ -14,6 +14,9 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 - Container has a health check on Streamlit's `/_stcore/health` endpoint.
 
 ### Fixed
+- Argument-keyed data caches are capped at 128 entries each, so memory no longer grows with every distinct line or stop viewed (M5).
+- Share-link host comes only from a known list; the Host header is client-supplied (M4).
+- Share-link and trip-link failures are logged instead of swallowed (M7, partial).
 - Live map: "Moving right now" and "Typical speed" show "–" with a note when fewer than 10 buses are in view, instead of a percentage from one bus (M1).
 - Live map: "1 bus on the road" (singular) instead of "1 buses" (L1).
 - Test suite no longer hangs: `test_site_polish` now ends the fake ASGI connection after the body is sent (H1).

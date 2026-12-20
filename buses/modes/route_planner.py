@@ -127,6 +127,7 @@ def _encode_trip(trip: dict) -> str:
 
 
 _LABEL_MAX_CHARS = 120
+_SHARE_HOSTS = {"bus.ziondata.link", "localhost:8501", "127.0.0.1:8501"}
 _LOG = logging.getLogger(__name__)
 
 
@@ -270,9 +271,12 @@ def render() -> None:
     if payload is not None:
         host = "bus.ziondata.link"
         try:
-            host = st.context.headers.get("Host", host) or host
-        except Exception:
-            pass
+            seen = st.context.headers.get("Host", "")
+        except Exception:  # no request context (tests, some runtimes): use the public host
+            _LOG.debug("No request headers for the share link.", exc_info=True)
+            seen = ""
+        if seen in _SHARE_HOSTS:  # the Host header is client-supplied: only known hosts
+            host = seen
         with st.expander("Share this trip", expanded=False):
             st.caption("This link reopens the planner with the same from, to, day and options.")
             st.code(
