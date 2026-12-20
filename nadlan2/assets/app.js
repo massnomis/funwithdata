@@ -831,6 +831,16 @@
           <button class="btn" type="submit">Estimate</button>
         </form>
         <div id="est-out"></div>
+        <div class="card" style="margin-top:14px">
+          <h3>Monthly payment</h3>
+          <p class="muted" style="margin:0 0 10px">Uses the estimate above. Rate, down payment and term are your assumptions: set them to your bank's offer.</p>
+          <form class="form" id="pay" style="margin-bottom:12px">
+            <label class="field">Down payment, %<input type="number" name="d" min="0" max="100" step="1" value="25"></label>
+            <label class="field">Interest rate, % a year<input type="number" name="r" min="0" max="20" step="0.05" value="4.5"></label>
+            <label class="field">Term, years<input type="number" name="y" min="1" max="40" step="1" value="25"></label>
+          </form>
+          <div id="pay-out"></div>
+        </div>
         <div id="est-comps"></div>
       </section>`);
     const out = $("#est-out");
@@ -878,8 +888,37 @@
       if (by) q.set("b", by);
       if (newFlat) q.set("n", "1");
       history.replaceState(null, "", `#/estimate?${q}`);
+      lastMid = mid;
+      payCalc();
       showComps(f.t.value, A);
     };
+    let lastMid = null;
+    const payCalc = () => {
+      const f = $("#pay");
+      const d = clamp(Number(f.d.value) || 0, 0, 100);
+      const r = clamp(Number(f.r.value) || 0, 0, 20) / 100 / 12;
+      const n = clamp(Math.round(Number(f.y.value) || 25), 1, 40) * 12;
+      const out = $("#pay-out");
+      if (lastMid == null) { out.innerHTML = ""; return; }
+      const loan = lastMid * (1 - d / 100);
+      const pmt = r === 0 ? loan / n : (loan * r) / (1 - Math.pow(1 + r, -n));
+      const total = pmt * n;
+      out.innerHTML = `
+        <div class="grid2">
+          <div>
+            <p class="muted" style="margin:0">Monthly payment on a loan of ${ils(Math.round(loan / 1000) * 1000)}</p>
+            <p class="result num" style="margin:8px 0 2px">${ils(pmt)}</p>
+          </div>
+          <div>
+            <p style="margin:0"><span class="muted">Down payment:</span> ${ils(lastMid - loan)}</p>
+            <p style="margin:6px 0 0"><span class="muted">Total repaid over ${n / 12} years:</span> ${ils(total)}</p>
+            <p style="margin:6px 0 0"><span class="muted">Of which interest:</span> ${ils(total - loan)}</p>
+          </div>
+        </div>
+        <p class="muted" style="font-size:.9rem;margin:12px 0 0">Excludes purchase tax, fees, insurance and lender limits on loan size and income. The rate is not a quote.</p>`;
+    };
+    $("#pay").addEventListener("input", payCalc);
+    $("#pay").addEventListener("submit", (e) => e.preventDefault());
     let compSeq = 0;
     const showComps = async (code, A) => {
       const seq = ++compSeq;
