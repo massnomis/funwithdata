@@ -90,11 +90,17 @@ the number of stores or by price against the national typical.
 
 ## Run
 
+Use a virtual environment. A default system Python can fail to import Streamlit
+and pandas, and the tests need the dev requirements:
+
 ```bash
+python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 export OSM_API_TOKEN="<your token>"     # or put OSM_API_TOKEN = "..." in .streamlit/secrets.toml
 streamlit run app.py
 ```
+
+Tests: `pip install -r requirements-dev.txt && python -m pytest -q tests`
 
 Get a token at https://www.openisraelisupermarkets.co.il/api-tokens. The first
 produce and deals scans take about 15 minutes each in the background; every

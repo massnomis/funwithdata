@@ -8,3 +8,5 @@ All notable changes to the Supermarket Explorer. Newest first.
 - Price history: a 429 whose `Retry-After` is an HTTP date no longer crashes the fetch; the wait is parsed, capped at 10 s, and defaults to 5 s when unreadable (`over_prices.py`).
 - Basket: shared links and CSV files can no longer put `nan`, `inf` or huge quantities into the totals; quantities are clamped to the basket's 0.25–50 limits and bad values become 1 (`nav.py`).
 - Shared TTL cache: per-key locks for keys no longer cached are pruned, so memory no longer grows with every distinct argument (`data.py`).
+- Dependencies pinned to the versions the suite passes with; `requirements-dev.txt` adds pytest for the tests. README gives venv and test steps.
+- Container runs as a non-root user (`Dockerfile`). Rebuild the image before deploying; the `cache/` folder must be writable by that user.
