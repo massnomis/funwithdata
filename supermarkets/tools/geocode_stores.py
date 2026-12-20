@@ -1,0 +1,122 @@
+"""Place each live store on its street, then in its neighbourhood.
+
+1. Geocode each live store's street address (OpenStreetMap Nominatim, one request a second,
+   every answer kept in the cache folder, so a rerun only asks the new addresses).
+2. Find the neighbourhood polygon (Israel Mapping Center, nadlan_prices/sources/
+   neighbourhoods.geojson) that holds the point, and keep it only if the polygon belongs to
+   the store's own town.
+
+Writes into the cache folder (not the code):
+  store_points.json      store_id -> [lat, lon, neighbourhood index or null]
+  neighbourhoods.geojson the neighbourhood polygons that hold at least one store
+
+Run by hand, from the supermarkets folder:
+  python3 tools/geocode_stores.py /path/to/neighbourhoods.geojson [--limit N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.getcwd())  # run from the supermarkets folder that holds the data layer
+
+import data as D  # noqa: E402
+import store_locations as SL  # noqa: E402
+from config import CACHE_DIR  # noqa: E402
+
+POINTS_FILE = os.path.join(CACHE_DIR, "store_points.json")
+HOODS_FILE = os.path.join(CACHE_DIR, "neighbourhoods.geojson")
+
+
+def query_for(address: str, city: str) -> str:
+    return f"{address.strip()}, {city.strip()}, Israel"
+
+
+def _same_town(a: str, b: str) -> bool:
+    def key(s: str) -> str:
+        return re.sub(r"[\s\-'\"׳״()]", "", str(s or ""))
+
+    return bool(key(a)) and key(a) == key(b)
+
+
+def locate(stores, asker, limit: int | None = None) -> dict[str, list]:
+    """Geocode every live store with an address. Returns store_id -> [lat, lon, query]."""
+    found: dict[str, list] = {}
+    todo = stores[stores["is_live"] & (stores["address"].fillna("").str.strip() != "")]
+    asked = 0
+    for row in todo.itertuples(index=False):
+        q = query_for(row.address, row.city or "")
+        if q not in asker.cache and limit is not None and asked >= limit:
+            continue
+        if q not in asker.cache:
+            asked += 1
+        hit = asker(q)
+        if hit:
+            found[row.store_id] = [hit[0], hit[1], q]
+    return found
+
+
+def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
+    """Attach each point to the neighbourhood polygon of its own town that holds it."""
+    from shapely.geometry import Point, shape
+    from shapely.strtree import STRtree
+
+    feats = hoods_doc["features"]
+    geoms = [shape(f["geometry"]) for f in feats]
+    tree = STRtree(geoms)
+    town_of = dict(zip(stores["store_id"], stores["city"]))
+    result: dict[str, int | None] = {}
+    for sid, (lat, lon, _) in points.items():
+        pt = Point(lon, lat)
+        hood = None
+        for idx in tree.query(pt, predicate="intersects"):
+            settlement = feats[int(idx)]["properties"].get("settlement", "")
+            if _same_town(settlement, town_of.get(sid, "")):
+                hood = int(idx)
+                break
+        result[sid] = hood
+    used = sorted({h for h in result.values() if h is not None})
+    keep = {}
+    for idx in used:
+        f = feats[idx]
+        keep[idx] = {
+            "type": "Feature",
+            "properties": {"id": idx, "name": f["properties"].get("name", ""), "settlement": f["properties"].get("settlement", "")},
+            "geometry": f["geometry"],
+        }
+    return result, {"type": "FeatureCollection", "features": [keep[i] for i in used]}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("hoods", help="neighbourhoods.geojson from nadlan_prices/sources")
+    parser.add_argument("--limit", type=int, default=None, help="at most this many new addresses this run")
+    args = parser.parse_args()
+
+    stores = D.stores_df()
+    asker = SL.Nominatim(limit=10**9)
+    started = time.time()
+    points = locate(stores, asker, args.limit)
+    print(f"geocoded {len(points)} stores in {time.time() - started:.0f}s", flush=True)
+
+    with open(args.hoods, encoding="utf-8") as f:
+        hoods_doc = json.load(f)
+    hood_of, hoods_out = assign(points, stores, hoods_doc)
+    placed = sum(1 for v in hood_of.values() if v is not None)
+    print(f"neighbourhood found for {placed} of {len(points)} geocoded stores", flush=True)
+
+    store_points = {sid: [p[0], p[1], hood_of.get(sid)] for sid, p in points.items()}
+    with open(POINTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(store_points, f, ensure_ascii=False)
+    with open(HOODS_FILE, "w", encoding="utf-8") as f:
+        json.dump(hoods_out, f, ensure_ascii=False)
+    print(f"wrote {POINTS_FILE} and {HOODS_FILE}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

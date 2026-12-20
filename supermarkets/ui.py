@@ -608,6 +608,43 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     return [outline, layer]
 
 
+def hood_choropleth(values: pd.DataFrame, *, tooltip: dict, polygons: pd.DataFrame) -> list[pdk.Layer]:
+    """Neighbourhood polygons shaded by values["_fill"] (an RGB list per `hood`). Clicks on
+    them report the picked `hood` under the "hoods" layer (see map_deck's on_select)."""
+    fields = {f for t in [tooltip["title"], tooltip["sub"]] + [v for _, v in tooltip["rows"]] for f in re.findall(r"{(\w+)}", t)}
+    keep = ["hood", "_fill"] + [c for c in values.columns if c in fields]
+    shaded = polygons.merge(values[keep].drop_duplicates("hood"), on="hood")
+    if shaded.empty:
+        return []
+    tips = []
+    for r in shaded.drop(columns=["polygon"]).to_dict("records"):
+        vals = {c: _clean(r.get(c)) for c in fields}
+        tips.append(
+            tip_fields(
+                _fill(tooltip["title"], vals),
+                [(k, _fill(v, vals)) for k, v in tooltip["rows"]],
+                _fill(tooltip["sub"], vals),
+            )
+        )
+    shaded = pd.concat([shaded.reset_index(drop=True), pd.DataFrame(tips)], axis=1)
+    shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [225])
+    return [
+        pdk.Layer(
+            "PolygonLayer",
+            id="hoods",
+            data=shaded[["polygon", "_c", "hood"] + list(tips[0])],
+            get_polygon="polygon",
+            get_fill_color="_c",
+            stroked=True,
+            get_line_color=[14, 14, 14, 235],
+            line_width_min_pixels=0.8,
+            pickable=True,
+            auto_highlight=True,
+            highlight_color=[255, 255, 255, 70],
+        )
+    ]
+
+
 def store_tip(
     r: dict,
     *,
