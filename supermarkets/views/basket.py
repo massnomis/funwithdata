@@ -768,8 +768,20 @@ def _results(res: D.BasketResult) -> None:
     _store_map(pool, res)
 
 
+def _pick_town() -> None:
+    """A click on a town on the map picks that town in the Towns filter (the next run shows it)."""
+    state = st.session_state.get("bk_map") or {}
+    objects = (state.get("selection") or {}).get("objects", {}).get("towns") or []
+    if not objects:
+        return
+    cities = st.session_state.get("bk_area_cities", {}).get(objects[0].get("area_id"), [])
+    if cities:
+        st.session_state["bk_towns"] = list(cities)
+
+
 def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
-    """The cheapest compared town on a map, coloured by basket total against typical."""
+    """The cheapest compared town on a map, coloured by basket total against typical.
+    Clicking a town picks it in the Towns filter."""
     n = res.n_items
     with st.expander("Map of the cheapest towns", icon=":material/map:", expanded=True):
         if not res.typical_total:
@@ -781,6 +793,11 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
         if m.empty:
             st.caption("None of these stores is in a mapped town.")
             return
+        # Each map area's localities, so a click can pick them all in the Towns filter.
+        mapped = ui.with_coords(pool[["store_id", "city"]].copy()).dropna(subset=["area_id"])
+        st.session_state["bk_area_cities"] = {
+            area: sorted(set(cities)) for area, cities in mapped.groupby("area_id")["city"]
+        }
         limit = min(30.0, max(5.0, float(m["vs"].abs().quantile(0.9))))
         areas = (
             m.sort_values("est_total")
@@ -814,6 +831,7 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
             ],
             title="{area}",
         )
+        st.caption("Click a town to narrow the list to it.")
         ui.ramp_legend(
             "Cheapest basket in the area against typical",
             f"cheaper ({ui.pct(-limit)})",
@@ -825,6 +843,7 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
             ui.choropleth(areas, tooltip=tip),
             height=480,
             key="bk_map",
+            on_select=_pick_town,
             **ui.fit_view(areas),
         )
 

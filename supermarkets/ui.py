@@ -10,6 +10,8 @@ from __future__ import annotations
 import html
 import math
 import re
+from collections.abc import Callable
+from typing import Any
 
 import altair as alt
 import numpy as np
@@ -592,6 +594,7 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     )
     layer = pdk.Layer(
         "PolygonLayer",
+        id="towns",  # the id a map click reports its selection under
         data=shaded,
         get_polygon="polygon",
         get_fill_color="_c",
@@ -714,7 +717,10 @@ def map_deck(
     lon: float = ISRAEL_VIEW["lon"],
     zoom: float = ISRAEL_VIEW["zoom"],
     key: str | None = None,
-) -> None:
+    on_select: Callable[[], None] | None = None,
+) -> Any:
+    """Draw a deck. With `on_select`, a click calls it before the page reruns; the click's
+    selection is then in st.session_state[key] (see the "towns" layer of choropleth)."""
     deck = pdk.Deck(
         map_provider="carto",
         map_style=pdk.map_styles.CARTO_DARK,
@@ -727,7 +733,9 @@ def map_deck(
     kwargs = {"height": height}
     if key:
         kwargs["key"] = key
-    st.pydeck_chart(deck, **kwargs)
+    if on_select is not None:
+        kwargs.update(on_select=on_select, selection_mode="single-object")
+    return st.pydeck_chart(deck, **kwargs)
 
 
 def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
