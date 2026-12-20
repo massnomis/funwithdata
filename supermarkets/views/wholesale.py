@@ -4,6 +4,7 @@ and how far the supermarket shelf price sits above it."""
 
 from __future__ import annotations
 
+import logging
 import os
 
 import altair as alt
@@ -14,6 +15,11 @@ import produce
 import streamlit as st
 import ui
 import wholesale as W
+
+log = logging.getLogger(__name__)
+HISTORY_UNAVAILABLE = (
+    "The long-term history service isn't responding right now. Try again in a few minutes."
+)
 from categories import PRODUCE_BY_KEY
 from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
@@ -35,18 +41,14 @@ def _markup(stamp: tuple) -> pd.DataFrame:
 
 @st.cache_data(ttl=12 * 3600, show_spinner=False)
 def _monthly(product_id: int, site: int, day: str) -> pd.DataFrame:
-    try:
-        return W.monthly_history(product_id, site)
-    except Exception:  # the chart service is optional; the page works without it
-        return pd.DataFrame()
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.monthly_history(product_id, site)
 
 
 @st.cache_data(ttl=12 * 3600, show_spinner=False)
 def _yearly(product_id: int, site: int, day: str) -> pd.DataFrame:
-    try:
-        return W.yearly_history(product_id, site)
-    except Exception:  # the chart service is optional; the page works without it
-        return pd.DataFrame()
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.yearly_history(product_id, site)
 
 
 def _label(r) -> str:
@@ -429,10 +431,20 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
         h = hist[hist["product_id"] == pid]
         when_fmt, title = "%a %-d %b %Y", "Market day"
     elif view.startswith("Monthly"):
-        h = _monthly(pid, 1, str(W.survey_date(1).date()))
+        try:
+            h = _monthly(pid, 1, str(W.survey_date(1).date()))
+        except Exception:
+            log.exception("wholesale monthly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
         when_fmt, title = "%B %Y", "Month"
     else:
-        h = _yearly(pid, 1, str(W.survey_date(1).date()))
+        try:
+            h = _yearly(pid, 1, str(W.survey_date(1).date()))
+        except Exception:
+            log.exception("wholesale yearly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
         when_fmt, title = "%Y", "Year"
     if h.empty:
         st.caption("No history for this item yet.")

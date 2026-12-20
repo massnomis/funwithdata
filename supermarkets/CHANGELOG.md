@@ -11,3 +11,4 @@ All notable changes to the Supermarket Explorer. Newest first.
 - Dependencies pinned to the versions the suite passes with; `requirements-dev.txt` adds pytest for the tests. README gives venv and test steps.
 - Container runs as a non-root user (`Dockerfile`). Rebuild the image before deploying; the `cache/` folder must be writable by that user.
 - Navigation: the 14 pages are grouped into four menus (Prices, Produce & meat, Shop & stores, Data) instead of nine visible tabs plus a "more" menu. Page titles and URLs are unchanged (`app.py`).
+- Price history and Wholesale: when the long-term history service fails, the page says it isn't responding instead of "No history for this item yet". Failures are not cached, so the next visit asks again (`views/price_history.py`, `views/wholesale.py`).
