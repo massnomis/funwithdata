@@ -77,4 +77,6 @@ Then open http://127.0.0.1:8781/
 
 ## Hosting
 
+When you change `assets/app.js`, update its `?v=` value in `index.html` (the first ten characters of `shasum -a 256 assets/app.js`). Cloudflare caches the script for up to four hours otherwise.
+
 Any static host works. The site is a folder of plain files. It is served at `nadlan2.ziondata.link` by a local static server behind a Cloudflare tunnel. That server reads the working folder directly, so a saved change is public at once; Cloudflare caches assets for up to four hours, so a purge is needed for an immediate update.
