@@ -40,6 +40,7 @@ def test_reliable_means_at_least_five_clean_sales(towns):
             assert t["clean_sales"] is not None and t["clean_sales"] >= 5, t["he"]
 
 
+@pytest.mark.skipif(not (HIST / "locality_year.csv").exists(), reason="pipeline sources not present; set NADLAN_PRICES")
 def test_headline_matches_locality_source(towns):
     ly = pd.read_csv(HIST / "locality_year.csv")
     row = ly[(ly.settlement_code == 5000) & (ly.year == 2025)].iloc[0]
@@ -190,6 +191,7 @@ def test_amenity_counts_are_consistent(towns):
             assert 0 <= c1 <= c3
 
 
+@pytest.mark.skipif(not (PRICES / "sources" / "amenities.csv").exists(), reason="pipeline sources not present; set NADLAN_PRICES")
 def test_amenity_counts_match_brute_force(towns):
     import math
 
