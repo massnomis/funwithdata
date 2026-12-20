@@ -683,8 +683,11 @@ with tab_map:
             else:
                 n_poly = int(covered.sum())
                 n_unit, n_dot = "neighbourhoods", "neighbourhoods"
+            if len(points) == 1:
+                n_dot = n_dot.removesuffix("s")
             st.caption(
-                f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} are dots (no outline "
+                f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} "
+                f"{'is' if len(points) == 1 else 'are'} dots (no outline "
                 "available). Grey means no figure. Colours run from the 5th to the 95th percentile, so a "
                 "few extremes do not wash out the rest. Hover over the map for details."
             )
