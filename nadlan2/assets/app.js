@@ -671,7 +671,7 @@
     const fmtPrem = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`);
     const rows = f.bands.map((b) => `<tr><td>${esc(b.band)}</td><td class="num">${b.n ? num(b.n) : "—"}</td><td class="num">${b.median_ppm == null ? "—" : ils(b.median_ppm)}</td><td class="num ${pctClass(b.premium_pct)}">${fmtPrem(b.premium_pct)}</td><td class="num">${b.buildings == null ? "—" : num(b.buildings)}</td></tr>`).join("");
     return `<section class="wrap block">
-        <div class="row-head"><h2>By floor</h2><span class="muted">Apartments with one recorded floor, from GovMap deal records (${num(f.rows)} used).</span></div>
+        <div class="row-head"><h2>By floor</h2><span class="muted">Apartments with one recorded floor, GovMap deal records (${num(f.rows)} used). Medians cover ${f.raw_years ? f.raw_years[0] + "–" + f.raw_years[1] : "the records"}.</span></div>
         <div class="table-wrap"><table><thead><tr><th scope="col">Floor</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Within the same building</th><th scope="col" class="num">Buildings</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="muted" style="margin-top:12px">"Within the same building" compares each sale with the other sales in its building in the same year, so what the building shares is set aside. Blank where there are too few sales. Associations, not causes. <a href="#/about">Method</a></p>
       </section>`;
@@ -1337,7 +1337,7 @@
         <p>Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points within 1 km and 3 km, straight-line, from the centre of the town or neighbourhood. Mapping is uneven between places, so a low count may mean poor mapping rather than few amenities.</p>
 
         <h2>By floor</h2>
-        <p>Where GovMap deal records are available for a town, the site shows apartments by floor band. The raw median mixes floor with age, size and place. The within-building figure compares each sale with the other sales in the same building and year, which removes what the building shares. Combined floors, basements and roofs are left out, and so are records without a floor.</p>
+        <p>Where GovMap deal records are available for a town, the site shows apartments by floor band. The raw median mixes floor with size, age and place, and covers only the latest three years in the data. The within-building figure compares each sale with the other sales in the same building and year, which removes what the building shares. Combined floors, basements and roofs are left out, and so are records without a floor.</p>
 
         <h2>Socio-economic cluster</h2>
         <p>The Central Bureau of Statistics places each locality and local council in one of ten clusters, from 1 (lowest) to 10 (highest), using an index of socio-economic measures. This site shows the ${esc(String((S.socio && S.socio.year) || 2019))} list from data.gov.il. It covers localities and local councils, not cities, so large cities have no cluster here. The cluster describes the place as a whole, not the homes in it.</p>

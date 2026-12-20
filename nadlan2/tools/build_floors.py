@@ -8,7 +8,7 @@ are left out.
 
 Two measures, both on price per m²:
 
-* **Raw median by floor band.** Plain medians. They mix floor with age, size and location.
+* **Raw median by floor band.** Plain medians over the latest three years in the data. They mix floor with size, age and location.
 * **Within-building premium.** Each sale is compared with the median price per m² of the
   other sales in the same building (street, house number) in the same year, using only
   buildings with at least three sales on at least two floors. This takes out what the
@@ -102,11 +102,15 @@ def load_rows(path: Path) -> list[dict]:
     return out
 
 
+RECENT_YEARS = 3  # the raw medians use the latest three years in the data, so prices are of one period
+
+
 def analyse(rows: list[dict]) -> dict:
+    latest = max((int(r["year"]) for r in rows if r["year"].isdigit()), default=0)
     by_band_raw = defaultdict(list)
     for r in rows:
         b = band_of(r["floor"])
-        if b:
+        if b and r["year"].isdigit() and int(r["year"]) > latest - RECENT_YEARS:
             by_band_raw[b].append(r["ppm"])
 
     groups = defaultdict(list)
@@ -139,7 +143,8 @@ def analyse(rows: list[dict]) -> dict:
             "buildings": nb if nb >= MIN_BAND_BUILDINGS else None,
         })
     dates = sorted(r["date"] for r in rows if r["date"])
-    return {"rows": len(rows), "from": dates[0] if dates else None, "to": dates[-1] if dates else None, "bands": out}
+    return {"rows": len(rows), "from": dates[0] if dates else None, "to": dates[-1] if dates else None,
+            "raw_years": [latest - RECENT_YEARS + 1, latest], "bands": out}
 
 
 def norm_name(name: str) -> str:
