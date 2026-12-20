@@ -6,3 +6,4 @@ All notable changes to the Supermarket Explorer. Newest first.
 
 ### Fixed
 - Price history: a 429 whose `Retry-After` is an HTTP date no longer crashes the fetch; the wait is parsed, capped at 10 s, and defaults to 5 s when unreadable (`over_prices.py`).
+- Basket: shared links and CSV files can no longer put `nan`, `inf` or huge quantities into the totals; quantities are clamped to the basket's 0.25–50 limits and bad values become 1 (`nav.py`).
