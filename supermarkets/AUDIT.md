@@ -50,3 +50,26 @@ Scope: code read, live site probed, one screen inspected in the browser, test su
 ## Not changed yet
 
 Phase 1 is read-only. Only `AUDIT.md` was written. No code, config or data was changed. Nothing was committed.
+
+## Status after fixes (final check)
+
+Checked on `main` at 3e0365d and live on the same code, 2026-12-20.
+
+| Item | Status | Where |
+| --- | --- | --- |
+| H1 Retry-After crash | Fixed, tested | `over_prices.py`, PR #41 |
+| H2 unpinned deps | Fixed; pinned, dev deps split | `requirements*.txt`, PR #41 |
+| M1 basket quantities | Fixed, tested, verified live | `nav.py`, PR #41 |
+| M2 default Python can't run the app | Documented; live service uses pinned venv `~/venvs/supermarkets` | `README.md` |
+| M3 silent empty states | Partly fixed (two history charts); rest deliberate background code | `views/price_history.py`, `views/wholesale.py` |
+| M4 overlapping page names | Fixed: Compare prices, Staples index; nav grouped | PR #41, PR #43 |
+| M5 lock map growth | Fixed, tested | `data.py`, PR #41 |
+| M6 root in container | Fixed; image builds and runs as `app` (verified with Docker on Colima) | `Dockerfile`, PR #45 |
+| Container cache not writable (found by build test) | Fixed: `/data/cache` volume, writable `/app/static` | PR #45 |
+| L1 unknown paths return 200 | Not fixed: Streamlit serves its shell for any path. Accepted; a fix needs a Cloudflare rule | — |
+| L2 duplicate background threads | Accepted: one process only | — |
+| L3 untracked test file | Fixed: merged as PR #44 | `tests/test_deal_units.py` |
+| L5 cache inside code folder | Fixed: `SUPERMARKETS_CACHE_DIR`, live cache moved out of the code | `config.py`, PR #45 |
+| Console 404s on deep links | Explained: Streamlit's health probe tries a relative path first, then the root (200). Not an app fault | — |
+
+Verified on the final state: 215 tests pass in the pinned venv; all 14 pages return 200 live; no in-page exceptions on the pages checked.
