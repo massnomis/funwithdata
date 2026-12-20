@@ -57,6 +57,8 @@ from config import (
 from data_processor import (
     AREA_PAGE_LIMIT,
     LIVE_PAGE_LIMIT,
+    ROUTE_FIELDS,
+    STOP_FIELDS,
     RouteGeometry,
     attach_route_info,
     build_line_catalog,
@@ -69,6 +71,7 @@ from data_processor import (
     filter_catalog,
     haversine_bbox,
     iso,
+    missing_fields,
     place_lookup,
     sanitize_siri,
     translate,
@@ -166,6 +169,9 @@ def _ensure_routes_file(client: StrideClient, day: str) -> bool:
     data = client.list_all("gtfs_routes/list", {"date_from": day, "date_to": day})
     if not data:  # the day's schedule isn't published yet
         return False
+    if lacking := missing_fields(data, ROUTE_FIELDS):
+        log.error("routes payload for %s lacks %s; not saved.", day, ", ".join(lacking))
+        return False
     _write_json_atomic(path, data)
     _prune_old_days()
     return True
@@ -178,6 +184,9 @@ def _ensure_stops_file(client: StrideClient, day: str) -> bool:
         return True
     data = client.list_all("gtfs_stops/list", {"date_from": day, "date_to": day})
     if not data:
+        return False
+    if lacking := missing_fields(data, STOP_FIELDS):
+        log.error("stops payload for %s lacks %s; not saved.", day, ", ".join(lacking))
         return False
     _write_json_atomic(path, data)
     return True
@@ -272,7 +281,7 @@ def start_reference_warmer() -> threading.Thread:
     return thread
 
 
-@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, max_entries=128, show_spinner=False)
 def get_routes() -> pd.DataFrame:
     """Every route variant in the newest schedule on disk, with parsed endpoints."""
     days = _cached_days("routes.json")
@@ -292,7 +301,7 @@ def _timetable_day() -> str | None:
     return None
 
 
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, max_entries=128, show_spinner=False)
 def _night_line_keys(day: str, built_at: str) -> frozenset[str]:
     """Lines (route_mkt) whose trips mostly leave their first stop between 23:00 and 05:00."""
     loaded = day_timetable(day)
@@ -309,7 +318,7 @@ def _night_line_keys(day: str, built_at: str) -> frozenset[str]:
     return frozenset(share.index[share >= NIGHT_SHARE])
 
 
-@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_ROUTES_SEC, max_entries=128, show_spinner=False)
 def _line_catalog(version: str, day: str | None, built_at: str) -> pd.DataFrame:
     keys = _night_line_keys(day, built_at) if day else frozenset()
     return build_line_catalog(get_routes(), street_shapes(), keys)
@@ -362,7 +371,7 @@ def lines_at_stops(codes: tuple[str, ...]) -> dict[str, str]:
     return {c: join_lines(g["line"].tolist()) for c, g in pairs.groupby("code")}
 
 
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, max_entries=128, show_spinner=False)
 def get_stops(day: str) -> pd.DataFrame:
     """All stops in the schedule for `day` (≈30k rows, cached to disk)."""
     path = _day_file(day, "stops.json")
@@ -386,7 +395,7 @@ def newest_stops_day() -> str:
     return today if (today in days or not days) else days[-1]
 
 
-@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, max_entries=128, show_spinner=False)
 def get_place_lookup(day: str) -> tuple[dict, dict]:
     """(stop name, city) → (lat, lon) and city → (lat, lon) for placing lines on a map."""
     return place_lookup(get_stops(day))
@@ -468,7 +477,7 @@ def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, boo
     return attach_route_info(pings, get_routes()), israel_now(), truncated
 
 
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
     """Every GPS ping in the area over the last `lookback_min` minutes.
 
@@ -484,7 +493,7 @@ WINDOW_SLICE_MIN_COUNTRY = 2  # country-wide: about 4,000 pings a minute, so 2-m
 WINDOW_SLICE_MIN_AREA = 10  # one city: a few hundred pings a minute
 
 
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_live_window(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, bool]:
     """Every GPS ping in the area over the whole of the last `lookback_min` minutes.
 
@@ -531,7 +540,7 @@ def fetch_live_window(place_name: str, lookback_min: int) -> tuple[pd.DataFrame,
     return attach_route_info(pings, get_routes()), complete
 
 
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_live_pings_near(
     lat: float, lon: float, lookback_min: int
 ) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
@@ -539,7 +548,7 @@ def fetch_live_pings_near(
     return _fetch_live(haversine_bbox(lat, lon, NEAR_ME_RADIUS_KM), lookback_min)
 
 
-@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.DataFrame:
     """Pings for specific line variants, anywhere in the country."""
     client = get_client()
@@ -588,13 +597,13 @@ def _route_shape(
     return build_route_geometry(ride_id, ride_stops or [], names)
 
 
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=128, show_spinner=False)
 def fetch_route_shape(gtfs_route_id: int) -> RouteGeometry | None:
     """Stops (in order) of the first scheduled trip of a route variant."""
     return _route_shape(get_client(), gtfs_route_id, english_names())
 
 
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=128, show_spinner=False)
 def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeometry | None]:
     """Several route shapes at once, in parallel (a failed one is None)."""
     client = get_client()
@@ -612,7 +621,7 @@ def fetch_route_shapes(gtfs_route_ids: tuple[int, ...]) -> dict[int, RouteGeomet
         return dict(zip(gtfs_route_ids, pool.map(one, gtfs_route_ids), strict=False))
 
 
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=128, show_spinner=False)
 def fetch_departures(
     gtfs_route_id: int, first_stop_id: int | None = None, day: str | None = None
 ) -> pd.Series:
@@ -656,7 +665,7 @@ def fetch_departures(
     return times.dropna().dt.tz_convert(ISRAEL_TIMEZONE).sort_values().reset_index(drop=True)
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, max_entries=128, show_spinner=False)
 def fetch_nearby_arrivals(
     stop_ids: tuple[int, ...],
     day: str,
@@ -679,7 +688,7 @@ def fetch_nearby_arrivals(
     )
 
 
-@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=128, show_spinner=False)
 def fetch_stop_visits(
     place_name: str, day: str, hour_from: int, hour_to: int, radius_km: float = 3.0
 ) -> pd.DataFrame:
@@ -1120,10 +1129,13 @@ def legend(title: str, items: list[tuple[str, str, str]]) -> None:
     """items: (label, hex colour, 'dot' | 'line' | 'ring')."""
     parts = [f"<span class='title'>{_esc(title)}</span>"] if title else []
     for label, color, kind in items:
+        # The swatch is decoration: the text next to it carries the meaning.
         parts.append(
-            f"<span><span class='{kind}' style='background:{color}'></span>{_esc(label)}</span>"
+            f"<span><span class='{kind}' style='background:{color}' aria-hidden='true'></span>"
+            f"{_esc(label)}</span>"
         )
-    st.markdown(f"<div class='legend'>{''.join(parts)}</div>", unsafe_allow_html=True)
+    label_attr = f" role='group' aria-label='{_esc(title)}'" if title else ""
+    st.markdown(f"<div class='legend'{label_attr}>{''.join(parts)}</div>", unsafe_allow_html=True)
 
 
 def ramp_legend(title: str, low: str, high: str, colors: tuple[str, ...]) -> None:
