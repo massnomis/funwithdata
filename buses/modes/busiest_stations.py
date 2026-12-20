@@ -14,7 +14,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 from config import INK, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
-from data_processor import bilingual_text, iso
+from data_processor import bilingual_text, esc, iso
 from ui_components import (
     FONT_STACK,
     day_timetable,
@@ -273,7 +273,7 @@ def render() -> None:
                 "Lines: "
                 + " · ".join(
                     f"<span style='color:rgb({p['color'][0]},{p['color'][1]},{p['color'][2]})'>█</span> "
-                    f"<b>{p['line']}</b>"
+                    f"<b>{esc(p['line'])}</b>"
                     for p in paths
                 ),
                 unsafe_allow_html=True,

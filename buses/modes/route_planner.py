@@ -24,6 +24,8 @@ import base64
 import dataclasses
 import datetime as dt
 import json
+import logging
+import math
 import os
 from functools import partial
 
@@ -33,7 +35,16 @@ import streamlit as st
 import trip_planner as tp
 import traffic_speed
 from api_client import StrideAPIError
-from config import DISK_CACHE_DIR, INK, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
+from config import (
+    DISK_CACHE_DIR,
+    INK,
+    ISRAEL_LAT_RANGE,
+    ISRAEL_LON_RANGE,
+    LEG_COLORS,
+    LIVE_REFRESH_EVERY,
+    SURFACE,
+    hex_to_rgb,
+)
 from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
 from modes.route_explorer import _fit_view
 from ui_components import (
@@ -115,14 +126,40 @@ def _encode_trip(trip: dict) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii")
 
 
+_LABEL_MAX_CHARS = 120
+_LOG = logging.getLogger(__name__)
+
+
+def _valid_place(p: object) -> bool:
+    """A place from a shared link: a label, and coordinates inside Israel if it has any."""
+    if not isinstance(p, dict) or not isinstance(p.get("label", ""), str):
+        return False
+    if len(p.get("label", "")) > _LABEL_MAX_CHARS:
+        return False
+    if "lat" not in p and "lon" not in p:
+        return True
+    try:
+        lat, lon = float(p["lat"]), float(p["lon"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    in_israel = (
+        ISRAEL_LAT_RANGE[0] <= lat <= ISRAEL_LAT_RANGE[1]
+        and ISRAEL_LON_RANGE[0] <= lon <= ISRAEL_LON_RANGE[1]
+    )
+    return math.isfinite(lat) and math.isfinite(lon) and in_israel
+
+
 def _decode_trip(text: str) -> dict | None:
+    """Read a ?trip= link. Anything malformed or out of range is refused, and logged."""
     try:
         raw = base64.urlsafe_b64decode(text.encode("ascii"))
         trip = json.loads(raw.decode("utf-8"))
-        if isinstance(trip, dict) and "a" in trip and "b" in trip:
-            return trip
-    except Exception:
-        pass
+    except (ValueError, UnicodeError):
+        _LOG.info("Ignored a malformed trip link.")
+        return None
+    if isinstance(trip, dict) and _valid_place(trip.get("a")) and _valid_place(trip.get("b")):
+        return trip
+    _LOG.info("Ignored a trip link with invalid places.")
     return None
 
 
