@@ -203,3 +203,30 @@ def test_amenity_counts_match_brute_force(towns):
         d = [km(town["lat"], town["lon"], la, lo) for la, lo in zip(sub["lat"], sub["lon"])]
         expect = [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
         assert body["towns"]["3000"][cat] == expect
+
+
+def test_room_bands_are_reliable_and_match_database(towns):
+    import sqlite3
+    import sys
+
+    body = json.loads((DATA / "rooms.json").read_text(encoding="utf-8"))
+    assert len(body["bands"]) == 4
+    for rows in body["towns"].values():
+        assert all(n >= body["min_sales"] for _, n, *_ in rows)
+    if not NADLAN_DB.exists():
+        pytest.skip("deal database not present; set NADLAN_DB")
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, rooms, portion_fraction FROM deals "
+        "WHERE settlement_code = '3000' AND date >= '2025-01-01' AND date < '2026-01-01' "
+        "AND rooms > 0 AND area_sqm > 0 AND amount > 0",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    n4 = int(((df["rooms"] >= 4) & (df["rooms"] <= 4.5)).sum())
+    got = {b: n for b, n, *_ in body["towns"]["3000"]}
+    assert got[2] == n4

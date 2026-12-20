@@ -43,10 +43,11 @@
   /* ---------- data ---------- */
   async function load() {
     const get = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
-    const [meta, towns, series, national, hoods, shapes, amenities] = await Promise.all([
-      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"),
+    const [meta, towns, series, national, hoods, shapes, amenities, rooms] = await Promise.all([
+      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"),
     ]);
     S.amenities = amenities;
+    S.rooms = rooms;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
@@ -604,6 +605,19 @@
     S.homeMap = explorer($("#main"));
   }
 
+  function roomsBlock(code) {
+    const r = S.rooms && S.rooms.towns[String(code)];
+    if (!r || !r.length) return "";
+    const bands = S.rooms.bands;
+    return `<section class="wrap block">
+        <div class="row-head"><h2>By number of rooms</h2><span class="muted">${S.rooms.year}, whole-unit sales. Bands with fewer than ${S.rooms.min_sales} sales are left out.</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Rooms</th><th class="num">Sales</th><th class="num">Median price</th><th class="num">Median ₪/m²</th><th class="num">Median size</th></tr></thead><tbody>
+          ${r.map(([b, n, price, ppm, area]) => `<tr><td>${esc(bands[b])}</td><td class="num">${num(n)}</td><td class="num">${ils(price)}</td><td class="num">${ils(ppm)}</td><td class="num">${num(area)} m²</td></tr>`).join("")}
+        </tbody></table></div>
+        <p class="muted" style="margin-top:12px">Plain medians, not adjusted for size, age or location. For an adjusted figure, use the <a href="#/estimate">estimate</a>. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
   function nearbyBlock(code) {
     const a = S.amenities && S.amenities.towns[String(code)];
     if (!a) return "";
@@ -674,6 +688,7 @@
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
+      ${roomsBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
         <details><summary>All years for ${esc(plainName(t))}</summary>
