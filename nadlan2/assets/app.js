@@ -899,6 +899,7 @@
     const town = params.get("t") && S.byCode.has(params.get("t")) ? params.get("t") : "3000";
     const area = Number(params.get("a")) || 80;
     const built = params.get("b") || "";
+    const rooms = params.get("rm") || "";
     const isNew = params.get("n") === "1";
     const co = S.meta.hedonic.coefficients;
     render(`
@@ -909,6 +910,7 @@
           <label class="field">Town<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
           <label class="field">Size, m²<input type="number" name="a" min="20" max="400" step="1" value="${area}"></label>
           <label class="field">Year built (optional)<input type="number" name="b" min="1900" max="${S.meta.ytd_year}" step="1" value="${esc(built)}" placeholder="e.g. 1995"></label>
+          <label class="field">Rooms (optional)<input type="number" name="rm" min="1" max="10" step="0.5" value="${esc(rooms)}" placeholder="e.g. 3.5"></label>
           <label class="field" style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" name="n" ${isNew ? "checked" : ""} style="width:auto"> New or still under construction</label>
           <button class="btn" type="submit">Estimate</button>
         </form>
@@ -930,7 +932,9 @@
       const f = $("#est");
       const t = S.byCode.get(f.t.value);
       const A = clamp(Number(f.a.value) || 0, 20, 400);
-      const by = Number(f.b.value);
+      const by = Number(f.b.value) || null;
+      const rmIn = Number(f.rm.value);
+      const rm = rmIn > 0 ? rmIn : null;
       const newFlat = f.n.checked;
       const usingTown = isCurrent(t);
       const nat = latestNat();
@@ -952,6 +956,7 @@
             <p class="muted" style="margin:0">Estimated sale price for ${A} m² in ${esc(plainName(t))}</p>
             <p class="result num" style="margin:8px 0 2px">${ils(r(mid))}</p>
             <p class="result-range num" style="margin:0">Middle half of sales for this town: ${ils(r(lo))} to ${ils(r(hi))}</p>
+            <p class="muted" id="est-conf" style="margin:10px 0 0"></p>
             ${usingTown ? "" : `<div class="note" style="margin-top:12px">This town has too few sales in ${S.meta.latest_full_year} to give its own price, so the national median is used instead. Treat this as very rough.</div>`}
           </div>
           <div class="card">
@@ -968,11 +973,12 @@
         </div>`;
       const q = new URLSearchParams({ t: f.t.value, a: A });
       if (by) q.set("b", by);
+      if (rm) q.set("rm", rm);
       if (newFlat) q.set("n", "1");
       history.replaceState(null, "", `#/estimate?${q}`);
       lastMid = mid;
       payCalc();
-      showComps(f.t.value, A);
+      showComps(f.t.value, A, rm, by);
     };
     let lastMid = null;
     const payCalc = () => {
@@ -1002,7 +1008,53 @@
     $("#pay").addEventListener("input", payCalc);
     $("#pay").addEventListener("submit", (e) => e.preventDefault());
     let compSeq = 0;
-    const showComps = async (code, A) => {
+    let compState = null;
+    const monthsBefore = (iso, m) => { const d = new Date(iso); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 10); };
+    // Confidence is a count rule of thumb: how many comparable sales the figure rests on.
+    const confidenceOf = (n) => (n >= 10 ? ["High", "10 or more comparable sales"] : n >= 5 ? ["Medium", "5 to 9 comparable sales"] : ["Low", "fewer than 5 comparable sales"]);
+    const paintComps = () => {
+      const box = $("#est-comps");
+      if (!box || !compState) return;
+      const { code, A, idx, file, rm, by } = compState;
+      const t = S.byCode.get(code);
+      const sel = $("#cw");
+      const w = sel ? Number(sel.value) || 12 : 12;
+      const from = monthsBefore(idx.deals_through, w);
+      const lo = A * 0.85;
+      const hi = A * 1.15;
+      const comps = file.rows.filter((r) => r[0] >= from && r[2] >= lo && r[2] <= hi
+        && (rm == null || (r[3] != null && Math.abs(r[3] - rm) <= 0.5))
+        && (by == null || (r[4] != null && Math.abs(r[4] - by) <= 10)));
+      const [level, levelNote] = confidenceOf(comps.length);
+      const conf = $("#est-conf");
+      if (conf) conf.innerHTML = `Confidence: <strong>${level}</strong>, ${levelNote} in the last ${w} months.`;
+      const filterBy = [`${num(lo)} to ${num(hi)} m²`, rm != null ? `about ${rm} rooms (±0.5)` : null, by != null ? `built ${by} ±10 years` : null].filter(Boolean).join(", ");
+      const picker = `<form class="form" id="cf" style="margin-bottom:12px" onsubmit="return false"><label class="field">Sales from the last<select id="cw" name="w">${[3, 6, 12].map((m) => `<option value="${m}" ${m === w ? "selected" : ""}>${m} months</option>`).join("")}</select></label></form>`;
+      if (!comps.length) {
+        box.innerHTML = `<div class="card" style="margin-top:14px"><h2 class="card-title">Comparable sales</h2>${picker}<div class="note calm">No recorded sale in ${esc(plainName(t))} matches ${filterBy}, in the last ${w} months.</div></div>`;
+        $("#cw")?.addEventListener("change", paintComps);
+        return;
+      }
+      const shown = comps.slice(0, 8);
+      const medPpm = median(comps.map((r) => r[5]));
+      const rows = shown.map((r) => {
+        const [gush, helka] = (r[6] || "").split("-");
+        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}" aria-label="Parcel: block ${esc(gush)}, parcel ${esc(helka)}">${esc(r[6])}</a>` : "—";
+        return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
+      }).join("");
+      box.innerHTML = `
+        <div class="card" style="margin-top:14px">
+          <h2 class="card-title">Comparable sales</h2>
+          ${picker}
+          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${esc(plainName(t))} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
+          <p style="margin:0 0 12px"><span class="muted">Median ₪/m² × ${A} m²:</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
+          ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.</div>` : ""}
+          <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}. Medians are not adjusted for floor, condition or street.</p>
+        </div>`;
+      $("#cw").addEventListener("change", paintComps);
+    };
+    const showComps = async (code, A, rm, by) => {
       const seq = ++compSeq;
       const box = $("#est-comps");
       let idx, file;
@@ -1013,31 +1065,8 @@
         return;
       }
       if (seq !== compSeq) return;
-      const cut = new Date(idx.deals_through);
-      cut.setMonth(cut.getMonth() - 12);
-      const from = cut.toISOString().slice(0, 10);
-      const lo = A * 0.85;
-      const hi = A * 1.15;
-      const comps = file.rows.filter((r) => r[0] >= from && r[2] >= lo && r[2] <= hi);
-      const t = S.byCode.get(code);
-      if (!comps.length) {
-        box.innerHTML = `<div class="note calm" style="margin-top:14px">No recorded sale of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))} in the last 12 months.</div>`;
-        return;
-      }
-      const shown = comps.slice(0, 8);
-      const rows = shown.map((r) => {
-        const [gush, helka] = (r[6] || "").split("-");
-        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}" aria-label="Parcel: block ${esc(gush)}, parcel ${esc(helka)}">${esc(r[6])}</a>` : "—";
-        return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
-      }).join("");
-      box.innerHTML = `
-        <div class="card" style="margin-top:14px">
-          <h2 class="card-title">Comparable sales</h2>
-          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))}, in the last 12 months. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(median(comps.map((r) => r[5])))}.</p>
-          ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide.</div>` : ""}
-          <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
-          <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}.</p>
-        </div>`;
+      compState = { code, A, idx, file, rm, by };
+      paintComps();
     };
     $("#est").addEventListener("input", calc);
     $("#est").addEventListener("change", calc);
