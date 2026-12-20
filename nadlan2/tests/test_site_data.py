@@ -338,3 +338,32 @@ def test_socioeconomic_clusters_are_on_the_ten_point_scale(towns):
     assert body["year"] == 2019
     # cities are not in the list, so the largest ones have no cluster here
     assert "3000" not in body["towns"]
+
+
+def test_floor_parser_takes_single_floors_only():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_floors", SITE / "tools" / "build_floors.py")
+    bf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bf)
+    assert bf.floor_number("קרקע") == 0
+    assert bf.floor_number("ראשונה") == 1
+    assert bf.floor_number("שניה") == 2 and bf.floor_number("שנייה") == 2
+    assert bf.floor_number("עשירית") == 10
+    assert bf.floor_number("‎‏קומה ‎3‏") == 3
+    for not_single in ["ראשונה ושניה", "ראשונה+שניה", "מרתף", "גג", "קרקע תחתונה", "קרקע ראשונה", None, ""]:
+        assert bf.floor_number(not_single) is None, not_single
+
+
+def test_floor_output_is_consistent(towns):
+    body = json.loads((DATA / "floors.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes
+    for code, t in body["towns"].items():
+        assert t["rows"] >= 30, code
+        assert len(t["bands"]) == 5
+        for b in t["bands"]:
+            if b["median_ppm"] is not None:
+                assert b["n"] >= 30
+            if b["premium_pct"] is not None:
+                assert b["buildings"] >= 20 and -50 < b["premium_pct"] < 50
