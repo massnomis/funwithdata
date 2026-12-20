@@ -32,7 +32,7 @@ from osm_client import OSMError
 PRESETS: dict[str, dict] = {
     "staples": {
         "title": "🧺 The 16 staples",
-        "about": "The everyday items behind the price index.",
+        "about": "The everyday items behind the staples index.",
     },
     "breakfast": {
         "title": "🍳 Breakfast for the week",
@@ -861,7 +861,7 @@ def render() -> None:
     if not items:
         st.info(
             "Your basket is empty. Start from a ready-made basket, or add products from the tabs above or "
-            "from any product's Price check page.",
+            "from any product's Compare prices page.",
             icon=":material/shopping_cart:",
         )
         return

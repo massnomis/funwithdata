@@ -1,4 +1,4 @@
-"""Price check: look up a product, compare every chain and store."""
+"""Compare prices: look up a product, compare every chain and store."""
 
 from __future__ import annotations
 
@@ -547,7 +547,7 @@ def _money_cols(names: dict[str, str]) -> dict:
 
 def render() -> None:
     ui.page_intro(
-        "Price check",
+        "Compare prices",
         "Look up any product and see what every chain and store charges for it, "
         "where it's cheapest near you, and what deals are running.",
     )
