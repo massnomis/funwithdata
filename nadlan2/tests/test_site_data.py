@@ -328,3 +328,13 @@ def test_hood_amenity_counts_match_brute_force(hoods):
         d = [km(c.y, c.x, la, lo) for la, lo in zip(sub["lat"], sub["lon"])]
         assert got[cat] == [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
 
+
+
+def test_socioeconomic_clusters_are_on_the_ten_point_scale(towns):
+    body = json.loads((DATA / "socioeconomic.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 750
+    assert all(isinstance(v, int) and 1 <= v <= 10 for v in body["towns"].values())
+    assert body["year"] == 2019
+    # cities are not in the list, so the largest ones have no cluster here
+    assert "3000" not in body["towns"]

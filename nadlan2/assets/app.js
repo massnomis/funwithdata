@@ -57,15 +57,16 @@
     };
     // Newer extras are optional: a missing file leaves its block out rather than failing the site.
     const optional = (p) => get(p, 2).catch(() => null);
-    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters, rent, hoodExtra] = await Promise.all([
+    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters, rent, hoodExtra, socio] = await Promise.all([
       get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"), get("data/quarters.json"),
-      optional("data/rent.json"), optional("data/hood_extra.json"),
+      optional("data/rent.json"), optional("data/hood_extra.json"), optional("data/socioeconomic.json"),
     ]);
     S.amenities = amenities;
     S.rooms = rooms;
     S.quarters = quarters;
     S.rent = rent;
     S.hoodExtra = hoodExtra;
+    S.socio = socio;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
@@ -663,6 +664,22 @@
       </section>`;
   }
 
+  function clusterBlock(code) {
+    if (!S.socio) return "";
+    const c = S.socio.towns[String(code)];
+    const cells = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `<span style="display:inline-block;width:22px;height:10px;margin-right:3px;background:${c != null && i <= c ? "#0b4a4f" : "#e7f0ec"}"></span>`).join("");
+    return `<section class="wrap block">
+        <div class="row-head"><h2>Socio-economic cluster</h2><span class="muted">CBS, ${S.socio.year} list. 1 is the lowest, 10 the highest.</span></div>
+        <div class="card">
+          ${c == null
+            ? `<p style="margin:0">Not in the CBS ${S.socio.year} list. That list covers localities and local councils, not cities.</p>`
+            : `<p style="margin:0"><span class="result num">${c}</span> <span class="muted">of 10</span></p>
+               <div aria-hidden="true" style="margin-top:10px">${cells}</div>`}
+          <p class="muted" style="margin:12px 0 0">A cluster describes the place, not the homes in it. <a href="#/about">Method</a></p>
+        </div>
+      </section>`;
+  }
+
   function roomsBlock(code) {
     const r = S.rooms && S.rooms.towns[String(code)];
     if (!r || !r.length) return "";
@@ -748,6 +765,7 @@
       </section>
       ${quartersBlock(code)}
       ${rentBlock(code)}
+      ${clusterBlock(code)}
       ${roomsBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
@@ -1303,6 +1321,9 @@
 
         <h2>Nearby, mapped points</h2>
         <p>Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points within 1 km and 3 km, straight-line, from the centre of the town or neighbourhood. Mapping is uneven between places, so a low count may mean poor mapping rather than few amenities.</p>
+
+        <h2>Socio-economic cluster</h2>
+        <p>The Central Bureau of Statistics places each locality and local council in one of ten clusters, from 1 (lowest) to 10 (highest), using an index of socio-economic measures. This site shows the ${esc(String((S.socio && S.socio.year) || 2019))} list from data.gov.il. It covers localities and local councils, not cities, so large cities have no cluster here. The cluster describes the place as a whole, not the homes in it.</p>
 
         <h2>Limits</h2>
         <ul>
