@@ -623,7 +623,7 @@
         <div class="row-head"><h2>Last ${labels.length} quarters</h2><span class="muted">Median ₪/m² per quarter, whole-unit sales. Quarters with fewer than ${S.quarters.min_sales} sales are left out, so the line joins what remains.</span></div>
         <div class="card">${chart}</div>
         <details style="margin-top:12px"><summary>Quarter by quarter</summary>
-          <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>Quarter</th><th class="num">Sales</th><th class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th scope="col">Quarter</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
         </details>
         <p class="muted" style="margin-top:12px">The newest quarter is partial. Plain medians, not adjusted for size, age or location. <a href="#/about">Method</a></p>
       </section>`;
@@ -635,7 +635,7 @@
     const bands = S.rooms.bands;
     return `<section class="wrap block">
         <div class="row-head"><h2>By number of rooms</h2><span class="muted">${S.rooms.year}, whole-unit sales. Bands with fewer than ${S.rooms.min_sales} sales are left out.</span></div>
-        <div class="table-wrap"><table><thead><tr><th>Rooms</th><th class="num">Sales</th><th class="num">Median price</th><th class="num">Median ₪/m²</th><th class="num">Median size</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Rooms</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median size</th></tr></thead><tbody>
           ${r.map(([b, n, price, ppm, area]) => `<tr><td>${esc(bands[b])}</td><td class="num">${num(n)}</td><td class="num">${ils(price)}</td><td class="num">${ils(ppm)}</td><td class="num">${num(area)} m²</td></tr>`).join("")}
         </tbody></table></div>
         <p class="muted" style="margin-top:12px">Plain medians, not adjusted for size, age or location. For an adjusted figure, use the <a href="#/estimate">estimate</a>. <a href="#/about">Method</a></p>
@@ -648,7 +648,7 @@
     const cats = Object.keys(S.amenities.categories);
     return `<section class="wrap block">
         <div class="row-head"><h2>Nearby</h2><span class="muted">Mapped points counted from OpenStreetMap, straight-line from the town centre.</span></div>
-        <div class="table-wrap"><table><thead><tr><th>What</th><th class="num">Within 1 km</th><th class="num">Within 3 km</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th scope="col">What</th><th scope="col" class="num">Within 1 km</th><th scope="col" class="num">Within 3 km</th></tr></thead><tbody>
           ${cats.map((c) => `<tr><td>${esc(S.amenities.categories[c])}</td><td class="num">${num(a[c][0])}</td><td class="num">${num(a[c][1])}</td></tr>`).join("")}
         </tbody></table></div>
         <p class="muted" style="margin-top:12px">Counts of mapped points, not of quality. Coverage differs between towns, so compare with care. <a href="#/about">Method</a></p>
@@ -717,7 +717,7 @@
       ${nearbyBlock(code)}
       <section class="wrap block">
         <details><summary>All years for ${esc(plainName(t))}</summary>
-          <div class="table-wrap"><table><thead><tr><th>Year</th><th class="num">Median ₪/m²</th><th class="num">Median price</th><th class="num">Clean sales</th><th>Reliable</th></tr></thead><tbody>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Year</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Clean sales</th><th scope="col">Reliable</th></tr></thead><tbody>
             ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[4] ? "yes" : "few sales"}</td></tr>`).join("") || `<tr><td colspan="5">No published years.</td></tr>`}
           </tbody></table></div>
         </details>
@@ -775,8 +775,8 @@
           <p class="muted" style="margin:0">${rows.length} towns</p>
         </div>
         <div class="table-wrap">
-          <table>
-            <thead><tr><th>#</th><th>Town</th><th>District</th><th class="num">Median ₪/m²</th><th class="num">Median price</th><th class="num">Typical size</th><th class="num">1 year</th><th class="num">5 years</th><th class="num">Sales</th></tr></thead>
+          <table><caption class="sr">Towns, ranked by price</caption>
+            <thead><tr><th scope="col">#</th><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Typical size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col" class="num">Sales</th></tr></thead>
             <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="Fewer than 20 sales: changes can swing a lot"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${cls(t.chg_5y)}"${tip}>${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
           </table>
         </div>
@@ -820,8 +820,8 @@
           ${chart}
           <div class="legend-line">${codes.map((c, i) => `<span style="--c:${colors[i]}">${esc(plainName(S.byCode.get(c)))}</span>`).join("")}</div>
         </div>
-        ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table>
-          <thead><tr><th>Town</th><th>District</th><th class="num">₪/m² ${S.meta.latest_full_year}</th><th class="num">Median price</th><th class="num">Size</th><th class="num">1 year</th><th class="num">5 years</th><th>Reliable</th></tr></thead>
+        ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">Towns compared</caption>
+          <thead><tr><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">₪/m² ${S.meta.latest_full_year}</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col">Reliable</th></tr></thead>
           <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${pctClass(t.chg_5y)}">${pct(t.chg_5y)}</td><td>${isCurrent(t) ? "yes" : "few sales"}</td></tr>`; }).join("")}</tbody>
         </table></div>` : ""}
       </section>`);
@@ -872,7 +872,7 @@
           <label class="field" style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" name="n" ${isNew ? "checked" : ""} style="width:auto"> New or still under construction</label>
           <button class="btn" type="submit">Estimate</button>
         </form>
-        <div id="est-out"></div>
+        <div id="est-out" aria-live="polite"></div>
         <div class="card" style="margin-top:14px">
           <h2 class="card-title">Monthly payment</h2>
           <p class="muted" style="margin:0 0 10px">Uses the estimate above. Rate, down payment and term are your assumptions: set them to your bank's offer.</p>
@@ -881,7 +881,7 @@
             <label class="field">Interest rate, % a year<input type="number" name="r" min="0" max="20" step="0.05" value="4.5"></label>
             <label class="field">Term, years<input type="number" name="y" min="1" max="40" step="1" value="25"></label>
           </form>
-          <div id="pay-out"></div>
+          <div id="pay-out" aria-live="polite"></div>
         </div>
         <div id="est-comps"></div>
       </section>`);
@@ -995,7 +995,7 @@
           <h2 class="card-title">Comparable sales</h2>
           <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} of ${num(lo)} to ${num(hi)} m² in ${esc(plainName(t))}, in the last 12 months. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(median(comps.map((r) => r[5])))}.</p>
           ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide.</div>` : ""}
-          <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th><th>Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
           <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}.</p>
         </div>`;
     };
@@ -1083,7 +1083,7 @@
           </div>
           <div class="card">
             <h2 class="card-title">Most recent sales</h2>
-            <div class="table-wrap"><table><thead><tr><th>Date</th><th class="num">Price</th><th class="num">Area</th><th class="num">Rooms</th><th class="num">Built</th><th class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
           </div>
         </div>
         <p class="muted" style="font-size:.9rem;margin-top:14px">The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
