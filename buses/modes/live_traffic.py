@@ -257,12 +257,17 @@ def _live_body(place: Place, lookback: int) -> None:
     newest_age = (now_utc - buses["recorded_at_time"].max()).total_seconds()
     hero(
         f"{len(buses):,}",
-        f"buses on the road {where}",
+        f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
         f"Seen in the last {lookback} minutes · updated {fetched_at:%H:%M} Israel time · "
         f"newest report {humanize_age(newest_age)}",
     )
-    moving = buses["velocity"] >= SPEED_BANDS[0].upper_kmh
-    typical = buses.loc[moving, "velocity"].median()
+    moving_share, typical = trend_figures(buses)
+    thin = len(buses) < MIN_TREND_BUSES
+    trend_note = (
+        f"Needs at least {MIN_TREND_BUSES} buses in view; there are {len(buses):,} now."
+        if thin
+        else None
+    )
     stat_tiles(
         [
             (
@@ -272,14 +277,15 @@ def _live_body(place: Place, lookback: int) -> None:
             ),
             (
                 "Moving right now",
-                f"{moving.mean():.0%}",
-                f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; the rest are at stops, "
-                "lights or terminals.",
+                "–" if thin else f"{moving_share:.0%}",
+                trend_note
+                or f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; "
+                "the rest are at stops, lights or terminals.",
             ),
             (
                 "Typical speed",
-                f"{typical:.0f} km/h" if pd.notna(typical) else "–",
-                "Median speed of the buses that are moving.",
+                "–" if thin or pd.isna(typical) else f"{typical:.0f} km/h",
+                trend_note or "Median speed of the buses that are moving.",
             ),
             ("Operators", f"{buses['operator'].nunique():,}", "Bus companies with buses in view."),
         ]
@@ -529,6 +535,17 @@ def _decorate(
 
 
 _UNIT = {"Train": "train", "Light rail": "tram", "Cable car": "cabin"}
+
+
+MIN_TREND_BUSES = 10  # below this, "share moving" and "typical speed" say more than the data does
+
+
+def trend_figures(buses: pd.DataFrame) -> tuple[float, float]:
+    """Share of buses moving (0-1) and the median speed of those moving (km/h, NaN if none)."""
+    if buses.empty:
+        return float("nan"), float("nan")
+    moving = buses["velocity"] >= SPEED_BANDS[0].upper_kmh
+    return float(moving.mean()), float(buses.loc[moving, "velocity"].median())
 
 
 def _per_line(buses: pd.DataFrame) -> pd.DataFrame:

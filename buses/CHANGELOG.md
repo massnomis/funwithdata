@@ -12,4 +12,6 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 - Container has a health check on Streamlit's `/_stcore/health` endpoint.
 
 ### Fixed
+- Live map: "Moving right now" and "Typical speed" show "–" with a note when fewer than 10 buses are in view, instead of a percentage from one bus (M1).
+- Live map: "1 bus on the road" (singular) instead of "1 buses" (L1).
 - Test suite no longer hangs: `test_site_polish` now ends the fake ASGI connection after the body is sent (H1).
