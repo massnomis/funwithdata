@@ -1295,6 +1295,15 @@
         <p>The estimator uses a price model fitted to ${num(m.hedonic.n_deals)} sales (R² ${m.hedonic.r2}). The model finds associations: a bigger flat, a newer building or a town premium move the price in predictable ways, but it cannot see the street, floor, condition, parking or view. Use it as a starting point and check comparable sales before deciding anything.</p>
         <ul>${(m.hedonic.plain_language || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
 
+        <h2>Rent and yield</h2>
+        <p>Rent averages are the monthly rent of rented homes over the last 12 months, from the Tax Authority figures the pipeline holds, with the change on the year before. Rental yield is the yearly rent as a share of the purchase price for the same town. Neither is adjusted for size, age or location, and both come from fewer records in small places.</p>
+
+        <h2>Comparable sales and confidence</h2>
+        <p>Comparable sales are whole-unit sales within 15% of the size you enter, in the window you choose (3, 6 or 12 months). If you give rooms, sales within half a room are kept. If you give the build year, sales built within 10 years are kept. Confidence is a count rule: High with 10 or more comparable sales, Medium with 5 to 9, Low with fewer. It says how much the figures rest on, not how accurate the estimate is.</p>
+
+        <h2>Nearby, mapped points</h2>
+        <p>Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points within 1 km and 3 km, straight-line, from the centre of the town or neighbourhood. Mapping is uneven between places, so a low count may mean poor mapping rather than few amenities.</p>
+
         <h2>Limits</h2>
         <ul>
           <li>Median prices move a lot in small places. A single large development can shift a year.</li>

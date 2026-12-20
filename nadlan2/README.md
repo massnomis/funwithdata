@@ -14,7 +14,11 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Parcel lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka).
 - **Town, Last 12 quarters**: quarterly median ₪/m² with a chart and a table. Quarters with fewer than 10 sales are left out.
 - **Town, By number of rooms**: median price and ₪/m² by room band for the latest full year.
+- **Town, Rent and yield**: average monthly rent for the last 12 months, its change on the year before, 3/4/5-room averages and rental yield.
 - **Town, Nearby section**: counts of parks, schools, kindergartens and viewpoints within 1 km and 3 km of the town centre (OpenStreetMap points).
+- **Neighbourhood panel**: average rent where the name matches the map, and nearby points within 1 km and 3 km of the neighbourhood centre.
+- **Estimate, comparable sales**: filters for rooms, build year and a 3, 6 or 12-month window, the median ₪/m² of the matches, and a confidence count.
+- **Saved search and live parcel history** (`#/saved?k=`): only when `assets/config.js` points at the service below.
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
 
 ## Rebuild the data
@@ -27,8 +31,40 @@ python3 nadlan2/tools/build_amenities.py
 NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_rooms.py   # rooms table, small, committed
 NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_quarters.py   # quarterly figures, small, committed
 NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
+NADLAN_DB=/path/to/nadlan.sqlite NADLAN_PRICES=/path/to/nadlan_prices python3 nadlan2/tools/build_extras.py   # rent, yield, neighbourhood rent and amenities
+NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_comps.py   # comparable sales, ~7 MB, not in git
 cd nadlan2 && python3 -m pytest -q tests
 ```
+
+Parcel and comparable files are gitignored: they are rebuilt from the deal database, which is not in this repository. Tests that need the database skip without `NADLAN_DB`.
+
+## Service (optional)
+
+`service/` is a read-only FastAPI app over the deal database. It is outside the public site folder, so its source is not served. The site works without it.
+
+```bash
+cd service
+python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn redis httpx pytest pandas numpy fakeredis
+NADLAN_PRICES=/path/to/nadlan_prices NADLAN_DB=/path/to/nadlan.sqlite \
+NADLAN_REDIS_URL=redis://127.0.0.1:6379/0 NADLAN_CORS_ORIGINS=https://nadlan2.ziondata.link \
+.venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8790
+.venv/bin/python -m pytest -q tests
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `NADLAN_DB` | `nadlan_prices/data/nadlan.sqlite` | Deal database, opened read-only |
+| `NADLAN_PRICES` | `nadlan_prices` next to the repo | Pipeline folder, for its business rules |
+| `NADLAN_REDIS_URL` | unset | Turns on the response cache, rate limits and saved searches |
+| `NADLAN_CACHE_TTL` | 3600 | Seconds a response is cached |
+| `NADLAN_RATE_LIMIT`, `NADLAN_RATE_WINDOW` | 60 per 60 s | Requests per client per window; 0 turns it off |
+| `NADLAN_TRUST_PROXY` | unset | Set to 1 behind a tunnel, to read `CF-Connecting-IP` |
+| `NADLAN_CORS_ORIGINS` | unset | Comma-separated origins allowed to call the API from a browser |
+| `NADLAN_SAVED_DAYS` | 180 | Lifetime of a saved search |
+
+Endpoints: `GET /v1/health`, `GET /v1/parcels/{code}/{gush}/{helka}`, `GET /v1/comps`, `GET /v1/search`, `GET /v1/search/addresses`, `POST /v1/saved`, `GET /v1/saved/{token}`, `GET /v1/saved/{token}/changes`. Interactive docs at `/docs`.
+
+Saved searches have no accounts and no email. The random token in the link is the only key. Anyone with the link can see the search, and the service sends nothing. To connect the site, set `window.NADLAN_API` in `nadlan2/assets/config.js`.
 
 ## Run locally
 
@@ -41,4 +77,4 @@ Then open http://127.0.0.1:8781/
 
 ## Hosting
 
-Any static host works. The site is a folder of plain files. To serve it under a new hostname such as `nadlan2.ziondata.link`, a DNS record and a route in the Cloudflare tunnel config are needed; neither is set up yet.
+Any static host works. The site is a folder of plain files. It is served at `nadlan2.ziondata.link` by a local static server behind a Cloudflare tunnel. That server reads the working folder directly, so a saved change is public at once; Cloudflare caches assets for up to four hours, so a purge is needed for an immediate update.

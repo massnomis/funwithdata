@@ -121,8 +121,9 @@ def test_parcel_counts_match_database():
 
     conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
     df = pd.read_sql_query(
-        "SELECT date, amount, nature, portion_fraction, gush, helka, settlement_code FROM deals "
-        "WHERE settlement_code = '3000' AND gush IS NOT NULL AND helka IS NOT NULL",
+        "SELECT date, amount, nature, portion_fraction, gush, helka, settlement_code, area_sqm FROM deals "
+        "WHERE settlement_code = '3000' AND gush IS NOT NULL AND helka IS NOT NULL "
+        "AND amount > 0 AND area_sqm > 0",
         conn,
     )
     conn.close()
