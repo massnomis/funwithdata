@@ -158,6 +158,8 @@ Fixes for the first-pass findings are on branch `fix/buses-audit` (PR #42), not 
 
 **Lower half of the phone layout (375 px) — checked in screenshots:**
 - Live map: stat tiles, filters, the company legend, the map and the "Busiest lines" chart all lay out without overflow.
-- Transfer: the route map and text under it are readable. Two cosmetic faults (L8, low): the "480" marker sits on top of the "TEL AVIV" label, and place names at the map edges are clipped (for example "yat Malachi" for Kiryat Malachi).
+- Transfer: the route map and text under it are readable. Two cosmetic faults (L8, low, not an app bug): the "480" marker sits on the "TEL AVIV" label, and place names at the map edges are clipped (for example "yat Malachi"). Both are the base map's own labels, drawn under the app's layers; the app cannot change them without changing the map style.
 - Route planner: the footer and the help panel lay out correctly.
-- Unusual delays, the lower sections after a scan, were not checked on the phone.
+- Unusual delays, after a scan on a phone: the tabs (Late starts, Off route, Long stops) scroll sideways, and the results table scrolls sideways so the Line column is partly off-screen (L9, low; Streamlit's standard table behaviour). Nothing overlaps.
+
+**Status of the loose ends:** L7 (Streamlit dropdown buttons) and L9 (wide table) are Streamlit behaviour, left as they are. L8 is the base map's labels, left as they are. Docker build and screen-reader testing still need a machine with Docker and a screen reader.
