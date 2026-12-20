@@ -1046,6 +1046,7 @@
         <div class="card" style="margin-top:14px">
           <h2 class="card-title">Comparable sales</h2>
           ${picker}
+          ${API ? `<p style="margin:0 0 12px"><button class="btn ghost" type="button" id="save-search">Save this search</button> <span id="save-out" class="muted" aria-live="polite"></span></p>` : ""}
           <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${esc(plainName(t))} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
           <p style="margin:0 0 12px"><span class="muted">Median ₪/m² × ${A} m²:</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
           ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.</div>` : ""}
@@ -1053,6 +1054,7 @@
           <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}. Medians are not adjusted for floor, condition or street.</p>
         </div>`;
       $("#cw").addEventListener("change", paintComps);
+      $("#save-search")?.addEventListener("click", () => saveSearch(compState, Number($("#cw").value) || 12));
     };
     const showComps = async (code, A, rm, by) => {
       const seq = ++compSeq;
@@ -1073,6 +1075,14 @@
     $("#est").addEventListener("submit", (e) => e.preventDefault());
     calc();
   }
+
+  /* ---------- optional live service (see config.js) ---------- */
+  const API = String(window.NADLAN_API || "").replace(/\/$/, "");
+  const apiGet = async (path) => {
+    const r = await fetch(API + path);
+    if (!r.ok) throw new Error(`${path} ${r.status}`);
+    return r.json();
+  };
 
   /* ---------- parcel lookup ---------- */
   let parcelIndex = null;
@@ -1156,11 +1166,103 @@
           </div>
         </div>
         <p class="muted" style="font-size:.9rem;margin-top:14px">The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
+      if (API) liveParcel(f.t.value, key, seq);
     };
     $("#pcl").addEventListener("input", run);
     $("#pcl").addEventListener("change", run);
     $("#pcl").addEventListener("submit", (e) => e.preventDefault());
     run();
+  }
+
+  async function liveParcel(code, key, seq) {
+    const out = $("#pcl-out");
+    const [gush, helka] = key.split("-");
+    const box = document.createElement("div");
+    box.className = "card";
+    box.style.marginTop = "14px";
+    box.innerHTML = `<p class="muted" style="margin:0">Checking the live service for every sale on this parcel…</p>`;
+    out.appendChild(box);
+    try {
+      const d = await apiGet(`/v1/parcels/${code}/${encodeURIComponent(gush)}/${encodeURIComponent(helka)}`);
+      if (seq !== parcelSeq || !box.isConnected) return;
+      const rows = d.sales.map((s) => `<tr><td>${esc(s.date)}</td><td class="num">${ils(s.price)}</td><td class="num">${s.area == null ? "—" : num(s.area) + " m²"}</td><td class="num">${s.rooms == null ? "—" : s.rooms}</td><td class="num">${s.built == null ? "—" : s.built}</td><td class="num">${ils(s.ppm)}</td></tr>`).join("");
+      box.innerHTML = `<h2 class="card-title">Every sale on this parcel</h2>
+        <p class="muted" style="margin:0 0 12px">${num(d.count)} sale${d.count === 1 ? "" : "s"}${d.shown < d.count ? `, the newest ${d.shown} shown` : ""}. Records to ${esc(d.deals_through)}. From the live service.</p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    } catch (err) {
+      if (seq === parcelSeq && box.isConnected) box.innerHTML = `<p class="muted" style="margin:0">The live service did not answer, so only the figures above are shown.</p>`;
+    }
+  }
+
+  /* ---------- saved searches (needs the live service) ---------- */
+  async function saveSearch(state, months) {
+    const out = $("#save-out");
+    out.textContent = "Saving…";
+    const body = { code: Number(state.code), area: Number(state.A), window: months, rooms: state.rm, built: state.by };
+    try {
+      const r = await fetch(`${API}/v1/saved`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        throw new Error(e.detail || `status ${r.status}`);
+      }
+      const d = await r.json();
+      out.innerHTML = `Saved for ${d.expires_in_days} days. <a href="#/saved?k=${esc(d.token)}">Open the saved search</a>. Anyone with that link can see it.`;
+    } catch (err) {
+      out.textContent = `Could not save: ${err.message}`;
+    }
+  }
+
+  async function savedPage(params) {
+    setActive("");
+    setTitle("Saved search");
+    if (!API) {
+      render(`<section class="wrap"><h1>Saved searches</h1><p class="muted">Saved searches need the nadlan2 service, which is not set up for this site.</p></section>`);
+      return;
+    }
+    const k = params.get("k") || "";
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) return notFound();
+    render(`<section class="wrap"><h1>Saved search</h1><p class="muted" id="saved-out" aria-live="polite">Loading…</p></section>`);
+    let d;
+    try {
+      d = await apiGet(`/v1/saved/${encodeURIComponent(k)}`);
+    } catch (err) {
+      $("#saved-out").outerHTML = `<div class="note">This saved search could not be opened. It may have expired, or the service did not answer.</div>`;
+      return;
+    }
+    const q = d.search;
+    const t = S.byCode.get(String(q.code));
+    const who = t ? plainName(t) : `town ${q.code}`;
+    const est = new URLSearchParams({ t: String(q.code), a: String(q.area) });
+    if (q.rooms) est.set("rm", String(q.rooms));
+    if (q.built) est.set("b", String(q.built));
+    const conditions = [`${num(q.area)} m² ±15%`, `last ${q.window} months`, q.rooms ? `about ${q.rooms} rooms` : null, q.built ? `built ${q.built} ±10 years` : null].filter(Boolean).join(", ");
+    render(`
+      <section class="wrap">
+        <p class="crumbs"><a href="#/estimate?${est}">Estimate a flat</a> / Saved search</p>
+        <h1>Saved search: ${esc(who)}</h1>
+        <div class="card stack">
+          <p class="muted" style="margin:0">${esc(conditions)}</p>
+          <p class="result num" style="margin:0">${num(d.total)} comparable sale${d.total === 1 ? "" : "s"}</p>
+          <p style="margin:0"><span class="muted">Median ₪/m²:</span> <span class="num">${ils(d.median_ppm)}</span> · records to ${esc(d.deals_through)}</p>
+          <div><button class="btn" type="button" id="check-new">Check for new sales</button></div>
+          <div id="check-out" aria-live="polite"></div>
+        </div>
+        <p class="muted" style="font-size:.9rem;margin-top:14px">Checking for new sales moves the check date forward, so the next check starts from today's records. Anyone with this link can see the search.</p>
+      </section>`);
+    $("#check-new").addEventListener("click", async () => {
+      const box = $("#check-out");
+      box.innerHTML = `<p class="muted">Checking…</p>`;
+      try {
+        const c = await apiGet(`/v1/saved/${encodeURIComponent(k)}/changes`);
+        const rows = c.new.map((r) => `<tr><td>${esc(r.date)}</td><td class="num">${ils(r.price)}</td><td class="num">${r.area == null ? "—" : num(r.area) + " m²"}</td><td class="num">${r.rooms == null ? "—" : r.rooms}</td><td class="num">${ils(r.ppm)}</td><td>${r.parcel ? esc(r.parcel) : "—"}</td></tr>`).join("");
+        box.innerHTML = c.new_sales
+          ? `<p style="margin:0 0 10px"><strong>${num(c.new_sales)} new sale${c.new_sales === 1 ? "" : "s"}</strong> since ${esc(c.since)}${c.new_sales > c.new.length ? `, the newest ${c.new.length} shown` : ""}.</p>
+             <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>`
+          : `<p class="muted" style="margin:0">No new sales since ${esc(c.since)}.</p>`;
+      } catch (err) {
+        box.innerHTML = `<div class="note">The check did not complete. ${esc(err.message)}</div>`;
+      }
+    });
   }
 
   function aboutPage() {
@@ -1235,6 +1337,7 @@
     if (head === "compare") return comparePage(params);
     if (head === "estimate") return estimatePage(params);
     if (head === "parcel") return parcelPage(params);
+    if (head === "saved") return savedPage(params);
     if (head === "about") return aboutPage();
     if (head === "") return homePage(params);
     return notFound();
