@@ -142,3 +142,22 @@ Second pass (see "Coverage added in the second pass" below) covered the dependen
 ## Next step
 
 Fixes for the first-pass findings are on branch `fix/buses-audit` (PR #42), not yet merged. Still open after the second pass: M9 (dim `MUTED` colour), L4 (`iterrows` profiling), L5 (navigation overflow), L6 (404 noise from nested-page health checks), and the M8 column checks.
+
+## Verification of the three items left unverified
+
+**Docker build — not run (Docker is not installed on this machine). Checked by reading and by running the health check:**
+- `Dockerfile` reads correctly: non-root user `app` (uid 10001) is created before `USER app`; only `/app/data` is chowned; the health check command is the one run below.
+- `.dockerignore` excludes `data/` (363 MB of cached feeds) and `__pycache__/`, so the image does not carry the cache.
+- The health check command was run against a live server: exit 0 when the app answers, exit 1 when nothing listens on the port.
+- Still needed on a machine with Docker: `docker build`, then `docker run` with a volume on `/app/data`, and a check that the volume is writable by uid 10001.
+
+**Screen reader — not run (no screen reader here). Checked with the browser's accessibility tree:**
+- Every interactive control on the Live map and Lines pages has a name: links, the page menu, filters, the line buttons, and the location button. The map is a labelled region named "Map".
+- Two kinds have no specific name: Streamlit's dropdown "Open" buttons. There are several, so they cannot be told apart out of context. This comes from Streamlit's component, not the app (L7, low).
+- Keyboard focus order and VoiceOver/NVDA announcements were not tested.
+
+**Lower half of the phone layout (375 px) — checked in screenshots:**
+- Live map: stat tiles, filters, the company legend, the map and the "Busiest lines" chart all lay out without overflow.
+- Transfer: the route map and text under it are readable. Two cosmetic faults (L8, low): the "480" marker sits on top of the "TEL AVIV" label, and place names at the map edges are clipped (for example "yat Malachi" for Kiryat Malachi).
+- Route planner: the footer and the help panel lay out correctly.
+- Unusual delays, the lower sections after a scan, were not checked on the phone.
