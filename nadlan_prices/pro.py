@@ -1023,7 +1023,9 @@ def _neighbourhood_picker(town: str, town_df: pd.DataFrame) -> str | None:
         "Neighbourhood",
         options,
         key=HOOD_KEY,
-        format_func=lambda n: n if n == NO_HOOD else f"{n} ({int(counts.get(n, 0)):,} sales)",
+        format_func=lambda n: (
+            n if n == NO_HOOD else f"{pr.neighbourhood_name(n, town)} ({int(counts.get(n, 0)):,} sales)"
+        ),
     )
     return None if choice == NO_HOOD else choice
 
@@ -1405,7 +1407,10 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
     else:
         hood_name = st.selectbox(
-            "Neighbourhood", [h["name"] for h in hood_list], key="pro_risk_hood"
+            "Neighbourhood",
+            [h["name"] for h in hood_list],
+            key="pro_risk_hood",
+            format_func=lambda n: pr.neighbourhood_name(n, town),
         )
         hood = next(h for h in hood_list if h["name"] == hood_name)
         amenities = _amenities()

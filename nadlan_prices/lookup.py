@@ -14,6 +14,7 @@ the visitor's browser, and each answer is cached for a day:
 
 from __future__ import annotations
 
+import altair as alt
 import pandas as pd
 import pydeck as pdk
 import present as pr
@@ -368,7 +369,17 @@ def _show(found: dict) -> None:
     if not frame.empty:
         chart, dropped = chart_points(frame)
         if len(chart) >= 2:
-            st.scatter_chart(chart, x="date", y="price_per_sqm", height=220)
+            points = (
+                alt.Chart(chart)
+                .mark_circle(size=60, opacity=0.7)
+                .encode(
+                    x=alt.X("date:T", title="Sale date"),
+                    y=alt.Y("price_per_sqm:Q", title="Price per m² (₪)", scale=alt.Scale(zero=False)),
+                    tooltip=[alt.Tooltip("date:T", title="Sale date"), alt.Tooltip("price_per_sqm:Q", title="Price per m² (₪)", format=",.0f")],
+                )
+                .properties(height=220)
+            )
+            st.altair_chart(points, width="stretch")
             if dropped:
                 st.caption(
                     f"{dropped:,} sale{'s' if dropped != 1 else ''} with a price per m² that can't "

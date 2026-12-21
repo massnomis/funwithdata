@@ -3,7 +3,9 @@
 - Money, counts, percentages and dates in one style each, and "–" for a missing figure.
 - Hebrew names next to English text or numbers: wrapped in Unicode isolates (or <bdi> in HTML) so a
   line that starts with Hebrew does not turn right-to-left and shuffle the numbers around it.
-- English names for towns, from sources/locality_names_en.json (see build_names.py).
+- English names for towns, from sources/locality_names_en.json (see build_names.py), and for
+  neighbourhoods, from sources/neighbourhood_names_en.json (OpenStreetMap name:en; see
+  build_neighbourhood_names.py). Where there is no English, the Hebrew name alone is shown.
 - The text for map tooltips.
 """
 
@@ -20,6 +22,7 @@ from urban import normalize
 
 MISSING = "–"
 NAMES_PATH = Path(__file__).resolve().parent / "sources" / "locality_names_en.json"
+HOOD_NAMES_PATH = Path(__file__).resolve().parent / "sources" / "neighbourhood_names_en.json"
 FSI, PDI = "\u2068", "\u2069"  # first-strong isolate, pop directional isolate
 LRM = "\u200e"  # starts a label left-to-right, so a Hebrew first word cannot flip the whole line
 _RTL = re.compile(r"[\u0590-\u05ff\u0600-\u06ff]")
@@ -126,6 +129,21 @@ def english(name_he: str | None) -> str:
     )
 
 
+@lru_cache(maxsize=1)
+def _english_hood_names() -> dict[str, str]:
+    try:
+        return json.loads(HOOD_NAMES_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def english_neighbourhood(name_he: str | None, town_he: str | None) -> str:
+    """The OpenStreetMap English name of a neighbourhood, or "" when there is none on file."""
+    if not isinstance(name_he, str) or not name_he or not isinstance(town_he, str) or not town_he:
+        return ""
+    return _english_hood_names().get(f"{normalize(town_he)}|{normalize(name_he)}", "")
+
+
 def town(name_he: str | None) -> str:
     """'Tel Aviv - Yafo · תל אביב -יפו' (English first; Hebrew only when there is no English)."""
     if not isinstance(name_he, str) or not name_he:
@@ -157,9 +175,15 @@ def district(name: str | None) -> str:
     return f"{name} · {iso(he)}" if he else iso(name)
 
 
+def neighbourhood_name(name_he: str | None, town_he: str | None) -> str:
+    """'Ramat Aviv · רמת אביב': English first when OSM has one for this town, else Hebrew only."""
+    en = english_neighbourhood(name_he, town_he)
+    return f"{en} · {iso(name_he)}" if en else iso(name_he)
+
+
 def neighbourhood(name_he: str | None, town_he: str | None) -> str:
-    """'שכונה, Tel Aviv - Yafo · תל אביב - יפו': the town is bilingual, the neighbourhood Hebrew."""
-    n, t = iso(name_he), town(town_he)
+    """'Ramat Aviv · רמת אביב, Tel Aviv - Yafo · תל אביב - יפו': the town and neighbourhood are bilingual."""
+    n, t = neighbourhood_name(name_he, town_he), town(town_he)
     return f"{LRM}{n}, {t}" if n and t and name_he != town_he else f"{LRM}{n or t}"
 
 
@@ -169,10 +193,10 @@ def town_title(name_he: str | None) -> str:
 
 
 def neighbourhood_titles(name_he: str | None, town_he: str | None) -> tuple[str, str]:
-    """Tooltip title and sub-title for a neighbourhood: its (Hebrew) name, then its town."""
+    """Tooltip title and sub-title for a neighbourhood: its name (English · Hebrew where known), then its town."""
     if not town_he or town_he == name_he:
-        return iso(name_he), ""
-    return iso(name_he), town(town_he)
+        return neighbourhood_name(name_he, town_he), ""
+    return neighbourhood_name(name_he, town_he), town(town_he)
 
 
 # -- tooltips ------------------------------------------------------------------------------------
