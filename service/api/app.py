@@ -2,7 +2,7 @@
 and saved searches that report new sales.
 
 Run (from the service/ folder):
-      NADLAN_PRICES=/path/to/nadlan_prices uvicorn api.app:app --host 127.0.0.1 --port 8790
+      NADLAN_PRICES=/path/to/nadlan_prices uvicorn api.app:app --host 127.0.0.1 --port 8780
       add NADLAN_REDIS_URL=redis://127.0.0.1:6379/0 to turn on caching, rate limits and saved searches.
 
 The site keeps working without this service. See nadlan2/README.md for the settings.
