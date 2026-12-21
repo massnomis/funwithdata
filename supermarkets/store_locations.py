@@ -40,8 +40,8 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 
+import shapes as shapes_source
 from config import (
-    AREAS_FILE,
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
@@ -268,6 +268,14 @@ def _read_json(path: str, default):
         return default
 
 
+def _areas_or_empty() -> dict:
+    """The municipal areas GeoJSON from the shared layer or the file; empty when neither loads."""
+    try:
+        return shapes_source.areas_doc()
+    except (OSError, ValueError):
+        return {}
+
+
 class Gazetteer:
     """Every town name the app can place, from the app's own town points first and the
     open CBS / OpenStreetMap locality layer second."""
@@ -459,7 +467,7 @@ STREET_WORDS = frozenset(
 def gazetteer() -> Gazetteer:
     coords = {k: tuple(v) for k, v in _read_json(CITY_COORDS_FILE, {}).items()}
     english = {}
-    for feat in _read_json(AREAS_FILE, {}).get("features", []):
+    for feat in _areas_or_empty().get("features", []):
         p = feat.get("properties") or {}
         if p.get("name_en") and p.get("name_he") and not p.get("regional"):
             english[p["name_en"]] = p["name_he"]
@@ -676,7 +684,7 @@ def _in_ring(lon: float, lat: float, ring: list) -> bool:
 @functools.lru_cache(maxsize=1)
 def _area_polys() -> list[tuple[str, bool, list]]:
     out = []
-    for feat in _read_json(AREAS_FILE, {}).get("features", []):
+    for feat in _areas_or_empty().get("features", []):
         g = feat.get("geometry") or {}
         p = feat.get("properties") or {}
         polys = g.get("coordinates") or []

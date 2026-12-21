@@ -2,7 +2,111 @@
 
 Last updated 10 December 2026. Read this before changing anything that is live.
 
-## 1. What this is
+## 0. Shared server, shared store and shared client (branch `shared-server`)
+
+Not merged, not loaded, not restarted. Each of those waits for Leah's yes. Leah's ask: shared
+services between the sites, including a shared cache and store of the polygons.
+
+**Layout (repo root)**
+
+- `shared/`: the code the sites share.
+  - `names.py`: the one Hebrew place-name normaliser. `match_key` folds names for matching and
+    replaces `nadlan_prices.urban.normalize`, `geo.normalize` and `mapping_aliyah.build.normalize_name`;
+    `city_form` is the old supermarkets `norm_city` key, output unchanged; `TOWN_ALIASES` is the one alias list.
+  - `geom.py` (shapely helpers), `layers.py` (file-to-layer converters), `cache.py` (memory, Redis
+    when `REDIS_URL` is set; a Redis error turns it off for 30 s and memory answers).
+  - `geostore.py` (read side of the store), `build_geo_store.py` (builds it), `geo_client.py` (the sites' reader).
+  - `freshness.py` and `site_polish.py`: the canonical copies. See the Docker note below.
+- `server/`: the one FastAPI server. `python3 -m server` serves on **127.0.0.1:8741** (`FW_GEO_PORT`).
+  `routers/geo.py` mounts `/geo/health`, `/geo/layers`, `/geo/layer?name=[&minx&miny&maxx&maxy]`,
+  `/geo/feature?layer&id`, `/geo/lookup?lat&lon[&layers]`, `/geo/names?q[&layer&limit]`.
+  `routers/__init__.py` lists the routers; the other APIs join there (see its docstring).
+- `server/launchd/com.funwithdata.server.plist`: written, **not loaded**. It points at the venv
+  `~/venvs/funwithdata-server`, which does not exist yet (see "Needs a yes").
+
+**The store**
+
+`~/funwithdata-data/geo.sqlite` (212 MB), built by `python3 -m shared.build_geo_store` (about 75 s).
+One table per source layer, so no site's output changes:
+
+| Layer | Source file |
+|---|---|
+| `mapping_aliyah_localities` | `mapping_aliyah/data/localities.geojson.gz` |
+| `supermarkets_areas` | `supermarkets/assets/areas.geojson` |
+| `supermarkets_city_shapes` | `supermarkets/assets/city_shapes.json` (one feature per id) |
+| `nadlan_municipalities` | `nadlan_prices/sources/municipalities.geojson` |
+| `nadlan_neighbourhoods` | `nadlan_prices/sources/neighbourhoods.geojson` |
+| `nadlan_hood_prices` | `nadlan_prices/history_data/hood_prices_1y.geojson.gz` |
+| `nadlan_parcels` | `nadlan_prices/history_data/parcels/*_parcels.geojson.gz` (160,761 features) |
+| `nadlan_blocks` | `nadlan_prices/history_data/parcels/*_blocks.geojson.gz` |
+
+Geometry is WKB with indexed bbox columns. Each file's SHA-256 is in `layers`. The build re-reads
+every layer and compares it with its source; any mismatch fails the build and writes nothing.
+Last build: all 8 layers, 0 mismatches.
+
+**Client fallback**
+
+`geo_client.layer(name, fallback)` tries the server, then `geo.sqlite`, then the site's own file.
+After one failure the server is skipped for 60 s. A map never breaks because the server is down.
+`geo_client.served_by(name)` says which source answered.
+
+**Sites switched**
+
+- mapping_aliyah: `mapdata.load()` reads the localities layer. `build.normalize_name` delegates to `match_key`.
+- supermarkets: `supermarkets/shapes.py` serves the areas and city outlines. `data._area_data` and
+  `store_locations` read through it. `config.norm_city` delegates to `city_form`.
+- Checked: the server, sqlite and file paths each return exactly the source files for all three loaders.
+
+**Not switched, on purpose**
+
+- nadlan_prices: no edits while the sales refresh runs. Its `urban.normalize`, `geo.normalize` and
+  `geo.town_key` are still local, and its layers are in the store for when it switches.
+- buses: has no place-name code, so there is nothing to switch. `geo_client.names()` is ready for it.
+
+**Matching change (measured on the real names)**
+
+Old and new keys were compared over every name in the shape files. No existing join is lost. The only
+new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in municipality joins
+(e.g. כסרא-סמיע ↔ כסרה - סמיע). Yafo (יפו) is now dropped only as a suffix; a bare יפו stays.
+
+**Ports**
+
+- **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8741.
+- **nadlan2's service clashes with the hub.** `service/api/app.py` documents `--port 8790`, and the hub
+  (`hub/serve.py`, `HUB_PORT` in compose) is on 8790. Give nadlan2 a different port, or better, move its
+  routes into `server/routers/nadlan.py` under `/nadlan/v1`.
+- Bus map (`bus_map_prototype/server.py`, a stdlib HTTP server) and supermarket2 (`~/supermarket2/api`)
+  are read, not moved. Each becomes a router when it is ported.
+
+**Docker**
+
+Every site's Dockerfile uses its own folder as the build context, so `shared/` is not in the image.
+The sites import `shared` behind a guarded import. The map loader (`mapping_aliyah/mapdata.py`) and the
+supermarkets shape and name code fall back to their own files. The one local copy of a normaliser is
+`supermarkets/config.py` `_norm_city_local`, because the supermarkets app runs it in the container;
+`shared/tests/test_site_fallbacks.py` checks it agrees with `shared/names.city_form`. `mapping_aliyah/build.py`
+calls `shared/names.match_key` directly, since only the build tool imports it. The sites' own
+`freshness.py` and `site_polish.py` stay as byte-identical copies, and `shared/tests/test_copies.py` fails if any
+copy drifts from `shared/`. Removing the duplicates needs the compose build contexts moved to the repo root,
+which is a deploy decision.
+
+**Running it**
+
+```bash
+cd ~/funwithdata-shared
+python3 -m shared.build_geo_store        # rebuild geo.sqlite; verifies every layer
+python3 -m server                        # 127.0.0.1:8741, needs fastapi, uvicorn, shapely in the active venv
+```
+
+**Needs a yes (Leah)**
+
+1. Install into a new venv `~/venvs/funwithdata-server`: `fastapi`, `uvicorn`, `shapely`. Nothing was installed.
+   The server tests (6) ran in the existing `~/venvs/supermarket2` venv, with the framework's shapely
+   on `PYTHONPATH` from a scratch folder. That is a test-only path, not an install.
+2. Merge `shared-server`, then load the plist. Loading it starts the server on 8741, which is free now.
+3. Restart mapping_aliyah and supermarkets on the merged code. Their live checkouts still run the old files.
+4. The Docker build-context change, if the duplicates should go.
+
 
 One repository (`massnomis/funwithdata`) of small Israeli open-data projects, one folder
 each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloudflare tunnel under

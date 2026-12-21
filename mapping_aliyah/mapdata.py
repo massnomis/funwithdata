@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import gzip
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
 from eras import ERAS, UNDATED, rgb
 
 DATA = Path(__file__).resolve().parent / "data" / "localities.geojson.gz"
+_REPO = Path(__file__).resolve().parents[1]
+if str(_REPO) not in sys.path:
+    sys.path.append(str(_REPO))  # appended, so this folder's own modules win
+try:
+    from shared import geo_client
+except ImportError:  # container image: only this folder is there, so the file is read
+    geo_client = None
 
 # The slider's floor. Anything founded earlier counts as this year.
 FIRST_YEAR = 1800
@@ -32,9 +40,16 @@ NO_DATA = UNDATED.hex
 ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
 
 
-def load(path: Path = DATA) -> dict:
+def _read(path: Path) -> dict:
     with gzip.open(path, "rt", encoding="utf-8") as f:
         return json.load(f)
+
+
+def load(path: Path = DATA) -> dict:
+    """The localities layer: the shared geo server, else geo.sqlite, else the file."""
+    if geo_client is not None and path == DATA:
+        return geo_client.layer("mapping_aliyah_localities", fallback=lambda: _read(path))
+    return _read(path)
 
 
 def frame(collection: dict) -> pd.DataFrame:
