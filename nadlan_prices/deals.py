@@ -8,6 +8,7 @@ No Streamlit here.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date
 
@@ -40,7 +41,7 @@ def since_months(newest: date, months: int) -> date:
 def load(conn: sqlite3.Connection, since: date, until: date | None = None) -> pd.DataFrame:
     sql = (
         "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
-        "price_per_sqm_normalized AS ppm, settlement, settlement_code, gush, helka, addresses "
+        "price_per_sqm_normalized AS ppm, settlement, settlement_code, gush, helka, sub_parcel, addresses "
         "FROM deals WHERE date >= ?"
     )
     params = [since.isoformat()]
@@ -113,6 +114,7 @@ CSV_COLUMNS = {  # deals-table column -> CSV header
     "year_built": "year_built",
     "gush": "gush",
     "helka": "helka",
+    "sub_parcel": "sub_parcel",
 }
 
 
@@ -125,6 +127,54 @@ def to_csv(df: pd.DataFrame) -> bytes:
     if "deal_date" in out:
         out = out.assign(deal_date=pd.to_datetime(out["deal_date"]).dt.strftime("%Y-%m-%d"))
     return out.to_csv(index=False).encode("utf-8-sig")
+
+
+def address_parts(addresses: object) -> list[str]:
+    """The addresses the register lists for a parcel, one per building entrance, in order."""
+    if addresses is None or pd.isna(addresses):
+        return []
+    seen: dict[str, None] = {}
+    for part in str(addresses).split(";"):
+        part = " ".join(part.split())
+        if part:
+            seen.setdefault(part)
+    return list(seen)
+
+
+def street_of(address: str) -> str:
+    """Street name without the house number ('חרמון 26' -> 'חרמון')."""
+    return re.sub(r"\s*\d+\s*[א-תA-Za-z]?\s*$", "", address).strip()
+
+
+def streets(df: pd.DataFrame) -> list[str]:
+    """Distinct street names in a deals frame, sorted."""
+    found = {street_of(a) for v in df["addresses"].dropna().unique() for a in address_parts(v)}
+    return sorted(s for s in found if s)
+
+
+def search_address(df: pd.DataFrame, text: str = "", street: str = "") -> pd.DataFrame:
+    """Deals whose register address contains ``text`` (any case, spaces ignored) and, if given, a
+    building on ``street``. Both empty returns everything."""
+    out = df
+    text = " ".join((text or "").split()).casefold()
+    if text:
+        hay = out["addresses"].fillna("").str.casefold().str.replace(r"\s+", " ", regex=True)
+        out = out[hay.str.contains(text, regex=False)]
+    if street:
+        out = out[[street in {street_of(a) for a in address_parts(v)} for v in out["addresses"]]]
+    return out
+
+
+def with_buildings(df: pd.DataFrame) -> pd.DataFrame:
+    """Adds ``parcel`` (gush-helka) and ``buildings`` (how many addresses the register lists for the
+    parcel). The register gives the addresses per parcel, not per sale, so with more than one
+    building the sale cannot be tied to one of them."""
+    out = df.copy()
+    out["parcel"] = [
+        f"{g}-{h}" if pd.notna(g) and pd.notna(h) else "" for g, h in zip(out["gush"], out["helka"], strict=True)
+    ]
+    out["buildings"] = [len(address_parts(v)) for v in out["addresses"]]
+    return out
 
 
 MIN_DEALS = {"all": 30, "3": 10, "4": 10, "5": 10}

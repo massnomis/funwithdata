@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pandas as pd
 
-# One ramp for every quantitative map: green (low) -> yellow -> red (high).
-# Green starts dark enough to stay visible on the dark basemap, and the middle gives the
-# same flat colour to diverging scales, where low values fall and high values rise.
+# Level maps (price, rent, yield): green (low) -> yellow -> red (high).
+# Change maps run the other way (DIVERGING): red = prices falling, green = prices rising.
+# Green starts dark enough to stay visible on the dark basemap.
 GREEN_TO_RED = [
     (32, 150, 86),
     (104, 190, 78),
@@ -15,7 +15,8 @@ GREEN_TO_RED = [
     (200, 45, 42),
 ]
 SEQUENTIAL = GREEN_TO_RED
-DIVERGING = GREEN_TO_RED
+# Change and "against the average" scales: red = falling / cold, green = rising / hot.
+DIVERGING = GREEN_TO_RED[::-1]
 GREY = (90, 90, 90)
 
 
