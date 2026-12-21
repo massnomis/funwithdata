@@ -3,12 +3,12 @@
 (() => {
   "use strict";
 
-  const RAMP = ["#e7f0ec", "#9fc7bd", "#3f8d85", "#0b4a4f"];
-  const SERIES_COLORS = ["#0b4a4f", "#b3562b", "#6b4fa0", "#8a7a1c"];
+  const RAMP = ["#2b5955", "#3f8d85", "#5fb3ad", "#cfeee9"];
+  const SERIES_COLORS = ["#5fb3ad", "#e8895c", "#a98ae0", "#d4bd4a"];
   const BLANK_STYLE = {
     version: 8,
     sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": "#efe9dd" } }],
+    layers: [{ id: "bg", type: "background", paint: { "background-color": "#1b1d1a" } }],
   };
   const ISRAEL_BOUNDS = [[34.2, 29.45], [35.95, 33.35]];
 
@@ -36,7 +36,7 @@
     const b = RAMP[i + 1].match(/\w\w/g).map((h) => parseInt(h, 16));
     return "#" + a.map((x, k) => Math.round(x + (b[k] - x) * f).toString(16).padStart(2, "0")).join("");
   }
-  const NO_DATA = "#cfc8b8";
+  const NO_DATA = "#3a3d37";
 
   function setTitle(text) { document.title = text ? `${text} · Nadlan` : "Nadlan · What homes in Israel sold for"; }
 
@@ -101,8 +101,8 @@
   }
 
   /* ---------- map explorer (home page) ---------- */
-  const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
-  const DIV_NEG = [179, 86, 43], DIV_MID = [244, 239, 228], DIV_POS = [11, 74, 79];
+  const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
+  const DIV_NEG = [232, 137, 92], DIV_MID = [36, 39, 35], DIV_POS = [95, 179, 173];
   const METRICS = {
     ppm: { label: "Median price per m²", fmt: ils, seq: true },
     chg1: { label: "Change, one year", fmt: pct, lim: 20 },
@@ -214,7 +214,7 @@
         const v = valueOf(t.code, year, ex.layer);
         const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district))
           && v != null;
-        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : "#bdb5a4");
+        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : "#5a5e55");
         return { t, v, show: !!pass, c };
       });
     };
@@ -243,14 +243,14 @@
       map.addSource("hoods", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], 0.88, 0] } });
-      map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#fffdf8", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
-      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#fffdf8", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
+      map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#1b1d1a", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
+      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
       map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.88 } });
-      map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#fffdf8", "line-width": 0.6 } });
-      map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#1f1d1a", "line-width": 2.8 } });
+      map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.6 } });
+      map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#ece8df", "line-width": 2.8 } });
       map.addLayer({ id: "town-label", type: "symbol", source: "labels", minzoom: 8.5,
         layout: { "text-field": ["case", ["==", ["get", "en"], ""], ["get", "he"], ["get", "en"]], "text-size": 12, "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
-        paint: { "text-color": "#1f1d1a", "text-halo-color": "#fffdf8", "text-halo-width": 1.4, "text-opacity": ["case", ["get", "show"], 1, 0.25] } });
+        paint: { "text-color": "#ece8df", "text-halo-color": "#1b1d1a", "text-halo-width": 1.4, "text-opacity": ["case", ["get", "show"], 1, 0.25] } });
       // hover and click
       ["town-fill", "town-pt"].forEach((layer) => {
         map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
@@ -344,7 +344,7 @@
             <button class="btn ghost" id="exp-basket" type="button">${inBasket ? "Remove from compare" : "Add to compare"}</button>
           </div>
           <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(r ? r[1] : null)}</dd><dt>Median price</dt><dd class="num">${ils(r ? r[2] : null)}</dd><dt>Clean sales</dt><dd class="num">${num(r ? r[3] : null)}</dd><dt>Change, 1 year</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg1"))}">${pct(valueOf(t.code, ex.year, "chg1"))}</dd><dt>Change, 5 years</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg5"))}">${pct(valueOf(t.code, ex.year, "chg5"))}</dd><dt>Against Israel</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "vsnat"))}">${pct(valueOf(t.code, ex.year, "vsnat"))}</dd></dl>
-          ${rows.length > 2 ? lineChart({ series: [{ name: plainName(t), color: "#0b4a4f", pts: rows, dots: true }], x0: 2005, x1: S.meta.ytd_year, width: 340, height: 150 }) : ""}
+          ${rows.length > 2 ? lineChart({ series: [{ name: plainName(t), color: "#5fb3ad", pts: rows, dots: true }], x0: 2005, x1: S.meta.ytd_year, width: 340, height: 150 }) : ""}
           ${hoodsHint(t)}
           ${basketHTML}`;
         $m("#exp-close").addEventListener("click", () => select(null));
@@ -484,8 +484,8 @@
     map.on("load", () => {
       map.addSource("hoods", { type: "geojson", data: fc });
       map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.86 } });
-      map.addLayer({ id: "hoods-line", type: "line", source: "hoods", paint: { "line-color": "#fffdf8", "line-width": 0.8 } });
-      map.addLayer({ id: "hoods-sel", type: "line", source: "hoods", filter: ["==", ["get", "id"], "__none__"], paint: { "line-color": "#1f1d1a", "line-width": 2.6 } });
+      map.addLayer({ id: "hoods-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.8 } });
+      map.addLayer({ id: "hoods-sel", type: "line", source: "hoods", filter: ["==", ["get", "id"], "__none__"], paint: { "line-color": "#ece8df", "line-width": 2.6 } });
       map.on("mouseenter", "hoods-fill", () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", "hoods-fill", () => { map.getCanvas().style.cursor = ""; });
       map.on("click", "hoods-fill", (e) => {
@@ -534,7 +534,7 @@
     if (band) {
       const top = band.filter((p) => p[2] != null).map((p) => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`);
       const bot = band.filter((p) => p[1] != null).reverse().map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`);
-      if (top.length && bot.length) parts.push(`<path d="M${top.join("L")}L${bot.join("L")}Z" fill="#0b4a4f" fill-opacity=".09"/>`);
+      if (top.length && bot.length) parts.push(`<path d="M${top.join("L")}L${bot.join("L")}Z" fill="#5fb3ad" fill-opacity=".09"/>`);
     }
     series.forEach((s) => {
       const pts = s.pts.filter((p) => p[1] != null);
@@ -610,7 +610,7 @@
         <div class="card">
           <h2>National price per m²</h2>
           <p class="muted">Median with the middle half of sales shaded, ${hist[0][0]} to ${S.meta.latest_full_year}.</p>
-          ${lineChart({ series: [{ name: "Median", color: "#0b4a4f", pts: hist.map((h) => [h[0], h[1]]), dots: true }], band: hist.map((h) => [h[0], h[2], h[3]]), x0: hist[0][0], x1: S.meta.latest_full_year })}
+          ${lineChart({ series: [{ name: "Median", color: "#5fb3ad", pts: hist.map((h) => [h[0], h[1]]), dots: true }], band: hist.map((h) => [h[0], h[2], h[3]]), x0: hist[0][0], x1: S.meta.latest_full_year })}
         </div>
         <div class="card">
           <h2>Highest price per m²</h2>
@@ -634,7 +634,7 @@
     if (!q || q.length < 3) return "";
     const labels = S.quarters.quarters;
     const chart = lineChart({
-      series: [{ name: "Median", color: "#0b4a4f", pts: q.map(([i, , ppm]) => [i, ppm]), dots: true }],
+      series: [{ name: "Median", color: "#5fb3ad", pts: q.map(([i, , ppm]) => [i, ppm]), dots: true }],
       x0: 0, x1: labels.length - 1, xLabels: labels, width: 760, height: 260,
     });
     const rows = q.map(([i, n, ppm]) => `<tr><td>${esc(labels[i])}${i === labels.length - 1 ? ` <span class="muted">(to ${esc(S.quarters.deals_through)})</span>` : ""}</td><td class="num">${num(n)}</td><td class="num">${ils(ppm)}</td></tr>`).join("");
@@ -680,7 +680,7 @@
   function clusterBlock(code) {
     if (!S.socio) return "";
     const c = S.socio.towns[String(code)];
-    const cells = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `<span style="display:inline-block;width:22px;height:10px;margin-right:3px;background:${c != null && i <= c ? "#0b4a4f" : "#e7f0ec"}"></span>`).join("");
+    const cells = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `<span style="display:inline-block;width:22px;height:10px;margin-right:3px;background:${c != null && i <= c ? "#5fb3ad" : "#23423f"}"></span>`).join("");
     return `<section class="wrap block">
         <div class="row-head"><h2>Socio-economic cluster</h2><span class="muted">CBS, ${S.socio.year} list. 1 is the lowest, 10 the highest.</span></div>
         <div class="card">
@@ -753,11 +753,11 @@
         </div>
       </section>
       <section class="wrap block card">
-        <div class="row-head"><h2>Price per m² over time</h2><div class="legend-line"><span style="--c:#0b4a4f">${esc(t.en || t.he)}</span><span style="--c:#b3562b">Israel</span></div></div>
+        <div class="row-head"><h2>Price per m² over time</h2><div class="legend-line"><span style="--c:#5fb3ad">${esc(t.en || t.he)}</span><span style="--c:#e8895c">Israel</span></div></div>
         ${lineChart({
           series: [
-            { name: plainName(t), color: "#0b4a4f", pts: tcs.map((r) => [r[0], r[1]]).filter((p) => p[0] >= 2000), dots: true },
-            { name: "Israel", color: "#b3562b", width: 1.8, pts: natPts },
+            { name: plainName(t), color: "#5fb3ad", pts: tcs.map((r) => [r[0], r[1]]).filter((p) => p[0] >= 2000), dots: true },
+            { name: "Israel", color: "#e8895c", width: 1.8, pts: natPts },
           ],
           x0: 2000, x1: S.meta.ytd_year,
         })}
