@@ -4,7 +4,7 @@
 that answers, and calls ``fallback()`` (the site's current loader) when neither does. A site's maps
 keep working with the server down.
 
-Env: FW_GEO_URL (default http://127.0.0.1:8741; empty turns the server off),
+Env: FW_GEO_URL (default http://127.0.0.1:8745; empty turns the server off),
 FW_GEO_DB (default ~/funwithdata-data/geo.sqlite), FW_GEO_TIMEOUT seconds (default 1.5).
 """
 
@@ -25,7 +25,7 @@ from shared.geostore import GeoStore
 
 log = logging.getLogger(__name__)
 
-SERVER_URL = os.environ.get("FW_GEO_URL", "http://127.0.0.1:8741").rstrip("/")
+SERVER_URL = os.environ.get("FW_GEO_URL", "http://127.0.0.1:8745").rstrip("/")
 STORE_PATH = Path(os.environ.get("FW_GEO_DB", "~/funwithdata-data/geo.sqlite")).expanduser()
 TIMEOUT_S = float(os.environ.get("FW_GEO_TIMEOUT", "1.5"))
 DOWN_S = 60.0  # after one failure, skip the server this long rather than wait on every map load

@@ -24,7 +24,7 @@
         <key>FW_GEO_HOST</key>
         <string>127.0.0.1</string>
         <key>FW_GEO_PORT</key>
-        <string>8741</string>
+        <string>8745</string>
         <key>FW_GEO_DB</key>
         <string>/Users/massnomis/funwithdata-data/geo.sqlite</string>
     </dict>

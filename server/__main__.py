@@ -9,7 +9,7 @@ def main() -> None:
     uvicorn.run(
         "server.app:app",
         host=os.environ.get("FW_GEO_HOST", "127.0.0.1"),
-        port=int(os.environ.get("FW_GEO_PORT", "8741")),
+        port=int(os.environ.get("FW_GEO_PORT", "8745")),
         log_level=os.environ.get("FW_GEO_LOG", "info"),
     )
 

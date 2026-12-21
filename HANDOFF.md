@@ -17,7 +17,7 @@ services between the sites, including a shared cache and store of the polygons.
     when `REDIS_URL` is set; a Redis error turns it off for 30 s and memory answers).
   - `geostore.py` (read side of the store), `build_geo_store.py` (builds it), `geo_client.py` (the sites' reader).
   - `freshness.py` and `site_polish.py`: the canonical copies. See the Docker note below.
-- `server/`: the one FastAPI server. `python3 -m server` serves on **127.0.0.1:8741** (`FW_GEO_PORT`).
+- `server/`: the one FastAPI server. `python3 -m server` serves on **127.0.0.1:8745** (`FW_GEO_PORT`).
   `routers/geo.py` mounts `/geo/health`, `/geo/layers`, `/geo/layer?name=[&minx&miny&maxx&maxy]`,
   `/geo/feature?layer&id`, `/geo/lookup?lat&lon[&layers]`, `/geo/names?q[&layer&limit]`.
   `routers/__init__.py` lists the routers; the other APIs join there (see its docstring).
@@ -71,7 +71,7 @@ new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in 
 
 **Ports**
 
-- **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8741.
+- **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8745: free at the time of writing, and no LaunchAgent plist or cloudflared config uses it.
 - **nadlan2's service clashes with the hub.** `service/api/app.py` documents `--port 8790`, and the hub
   (`hub/serve.py`, `HUB_PORT` in compose) is on 8790. Give nadlan2 a different port, or better, move its
   routes into `server/routers/nadlan.py` under `/nadlan/v1`.
@@ -95,7 +95,7 @@ which is a deploy decision.
 ```bash
 cd ~/funwithdata-shared
 python3 -m shared.build_geo_store        # rebuild geo.sqlite; verifies every layer
-python3 -m server                        # 127.0.0.1:8741, needs fastapi, uvicorn, shapely in the active venv
+python3 -m server                        # 127.0.0.1:8745, needs fastapi, uvicorn, shapely in the active venv
 ```
 
 **Needs a yes (Leah)**
@@ -103,7 +103,7 @@ python3 -m server                        # 127.0.0.1:8741, needs fastapi, uvicor
 1. Install into a new venv `~/venvs/funwithdata-server`: `fastapi`, `uvicorn`, `shapely`. Nothing was installed.
    The server tests (6) ran in the existing `~/venvs/supermarket2` venv, with the framework's shapely
    on `PYTHONPATH` from a scratch folder. That is a test-only path, not an install.
-2. Merge `shared-server`, then load the plist. Loading it starts the server on 8741, which is free now.
+2. Merge `shared-server`, then load the plist. Loading it starts the server on 8745.
 3. Restart mapping_aliyah and supermarkets on the merged code. Their live checkouts still run the old files.
 4. The Docker build-context change, if the duplicates should go.
 
@@ -135,6 +135,7 @@ maps each hostname to a local port.
 | supermarkets.ziondata.link | 8730 | `com.funwithdata.supermarkets` | `~/funwithdata/supermarkets/app.py` | `~/Library/Logs/funwithdata-supermarkets.log` |
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
+| (internal, not public) | 8745 | `com.funwithdata.server` (written, not loaded) | `~/funwithdata/server` (`python3 -m server`) | `~/Library/Logs/funwithdata-server.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
