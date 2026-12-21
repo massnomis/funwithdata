@@ -51,7 +51,7 @@ from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
 SOURCE_FILES = ("calendar.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt")
 RAIL_ROUTE_TYPE = "2"
-STORE_SCHEMA = 2  # bump when the stored rows change (2: trains included)
+STORE_SCHEMA = 4  # bump when the stored rows change (2: trains included; 3: wheelchair flag per trip; 4: GTFS trip id per trip)
 MAX_OFF_ROUTE_M = 60.0
 _DAY = 86_400
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -60,6 +60,8 @@ _ROW_ARRAYS = ("inst", "stop", "minute", "pair")
 _FILES = (
     *(f"{n}.npy" for n in _ROW_ARRAYS),
     "inst_route.npy",
+    "inst_wheelchair.npy",
+    "inst_trip_id.npy",
     "routes.parquet",
     "stops.parquet",
     "pair_a.npy",
@@ -305,6 +307,8 @@ def _build_day(
     base: dict[str, np.ndarray],
     trip_service: np.ndarray,
     trip_route: np.ndarray,
+    trip_wheelchair: np.ndarray,
+    trip_ids: np.ndarray,
     cal: pd.DataFrame,
     routes: pd.DataFrame,
     stops: pd.DataFrame,
@@ -345,6 +349,8 @@ def _build_day(
         for name in _ROW_ARRAYS:
             np.save(os.path.join(work, f"{name}.npy"), rows[name] if name != "pair" else pair)
         np.save(os.path.join(work, "inst_route.npy"), inst_route)
+        np.save(os.path.join(work, "inst_wheelchair.npy"), trip_wheelchair[uniq % n_trips])
+        np.save(os.path.join(work, "inst_trip_id.npy"), trip_ids[uniq % n_trips].astype(str))
         np.save(os.path.join(work, "pair_a.npy"), (pair_keys // len(stops)).astype(np.int32))
         np.save(os.path.join(work, "pair_b.npy"), (pair_keys % len(stops)).astype(np.int32))
         np.save(os.path.join(work, "pair_offsets.npy"), offsets)
@@ -403,12 +409,22 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
     routes.loc[blank, "line_key"] = (
         routes.loc[blank, "agency_id"] + "/" + routes.loc[blank, "route_short_name"]
     )
+    # wheelchair_accessible: 1 = the bus can take a wheelchair, 2 = it cannot, blank or 0 = not known.
+    trip_cols = ["route_id", "service_id", "trip_id"]  # trip_id: the feed's id, for live matching
+    has_wheelchair = "wheelchair_accessible" in pd.read_csv(
+        os.path.join(raw, "trips.txt"), encoding="utf-8-sig", nrows=0
+    ).columns
+    if has_wheelchair:
+        trip_cols.append("wheelchair_accessible")
     trips = pd.read_csv(
         os.path.join(raw, "trips.txt"),
         encoding="utf-8-sig",
-        usecols=["route_id", "service_id", "trip_id"],
-        dtype={"route_id": str, "service_id": "int64", "trip_id": str},
+        usecols=trip_cols,
+        dtype={"route_id": str, "service_id": "int64", "trip_id": str, "wheelchair_accessible": str},
+        keep_default_na=False,
     )
+    if not has_wheelchair:
+        trips["wheelchair_accessible"] = ""
     wanted = set()
     for day in days:
         d = dt.date.fromisoformat(day)
@@ -425,8 +441,14 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
     )
     trip_service = trips["service_id"].to_numpy(np.int64)
     trip_route = trips["route"].to_numpy(np.int32)
+    trip_ids = trips["trip_id"].to_numpy(str)
+    trip_wheelchair = np.where(trips["wheelchair_accessible"].str.strip() == "1", 1, 0).astype(np.int8)
+    trip_wheelchair = np.where(trips["wheelchair_accessible"].str.strip() == "2", 2, trip_wheelchair).astype(np.int8)
     out = [
-        _build_day(day, base, trip_service, trip_route, cal, routes, stops, shapes, version, root)
+        _build_day(
+            day, base, trip_service, trip_route, trip_wheelchair, trip_ids, cal, routes, stops,
+            shapes, version, root,
+        )
         for day in days
     ]
     prune_old_days(root)
@@ -464,6 +486,15 @@ class DayTimetable:
     pair_b: np.ndarray
     pair_offsets: np.ndarray
     pair_coords: np.ndarray
+    inst_wheelchair: np.ndarray | None = None  # per trip: 1 accessible, 2 not, 0 not known
+    inst_trip_id: np.ndarray | None = None  # per trip: the GTFS trip_id, to match the live feed
+
+    def __post_init__(self) -> None:
+        # Tables built without these: nothing is known to be accessible, and no trip has an id.
+        if self.inst_wheelchair is None:
+            object.__setattr__(self, "inst_wheelchair", np.zeros(len(self.inst_route), dtype=np.int8))
+        if self.inst_trip_id is None:
+            object.__setattr__(self, "inst_trip_id", np.array([""] * len(self.inst_route)))
 
     @classmethod
     def load(cls, day: str, root: str = DAYS_DIR) -> DayTimetable | None:
@@ -472,7 +503,7 @@ class DayTimetable:
         base = day_dir(day, root)
         arr = {
             n: np.load(os.path.join(base, f"{n}.npy"), mmap_mode="r")
-            for n in (*_ROW_ARRAYS, "inst_route", "pair_a", "pair_b", "pair_offsets", "pair_coords")
+            for n in (*_ROW_ARRAYS, "inst_route", "inst_wheelchair", "inst_trip_id", "pair_a", "pair_b", "pair_offsets", "pair_coords")
         }
         return cls(
             day=day,

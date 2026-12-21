@@ -27,10 +27,13 @@ import json
 import logging
 import math
 import os
+import time
 from functools import partial
 
 import pandas as pd
 import pydeck as pdk
+import realtime
+import service_calendar
 import streamlit as st
 import trip_planner as tp
 import traffic_speed
@@ -66,6 +69,7 @@ MAP_HEIGHT = 520
 PICK_KEY = "rp_pick"  # the signature of the itinerary shown on the map
 SORT_KEY = "rp_sort"
 STREETS_KEY = "rp_streets"
+WHEELCHAIR_KEY = "rp_wheelchair"  # only buses and trains a wheelchair can take
 DEFAULT_CENTRE = (32.0853, 34.7818)  # Tel Aviv: where the pick-on-map view starts with nothing else to go on
 SAMPLE = ("Dizengoff Center", "Jerusalem Central Bus")  # direct and one-change options both exist
 PROTOTYPE_NOTE = (
@@ -289,13 +293,14 @@ def render() -> None:
     if origin is not None and destination is not None:
         streets = bool(st.session_state.get(STREETS_KEY, True))
         multi = bool(st.session_state.get("rp_multi", False))
+        accessible = bool(st.session_state.get(WHEELCHAIR_KEY, False))
         if arrive_by is not None:
             options = _arrive_by_options(
-                day, table.version, origin, destination, arrive_by, streets, multi
+                day, table.version, origin, destination, arrive_by, streets, multi, accessible
             )
         else:
             options = _options(
-                day, table.version, origin, destination, depart_min, streets, multi
+                day, table.version, origin, destination, depart_min, streets, multi, accessible
             )
         itineraries = _itineraries(
             table, stops, index, options, origin, destination, depart_min,
@@ -463,11 +468,14 @@ def _plan(
     depart_min: int,
     streets: bool = True,
     multi: bool = False,
+    accessible: bool = False,
 ) -> list[tp.Option]:
     loaded = day_timetable(day)
     if loaded is None:
         return []
     table, stops = loaded
+    if accessible:
+        table = tp.accessible_only(table)
     walk = None
     if streets:
         pairs = []
@@ -503,10 +511,12 @@ def _options(
     depart_min: int,
     streets: bool = True,
     multi: bool = False,
+    accessible: bool = False,
 ) -> list[tp.Option]:
     with st.spinner("Looking through today's timetable…"):
         return _plan(
-            day, version, _rounded(origin), _rounded(destination), depart_min, streets, multi
+            day, version, _rounded(origin), _rounded(destination), depart_min, streets, multi,
+            accessible,
         )
 
 
@@ -518,6 +528,7 @@ def _arrive_by_options(
     arrive_by: int,
     streets: bool = True,
     multi: bool = False,
+    accessible: bool = False,
 ) -> list[tp.Option]:
     """Options arriving by `arrive_by`: try departures leading the target by 1–5 hours."""
     found: dict[str, tp.Option] = {}
@@ -525,7 +536,7 @@ def _arrive_by_options(
         depart = arrive_by - lead
         if depart < 0:
             continue
-        for o in _options(day, version, origin, destination, depart, streets, multi):
+        for o in _options(day, version, origin, destination, depart, streets, multi, accessible):
             if o.arrive_min <= arrive_by:
                 found.setdefault(o.key, o)
     # Latest departures first (arrive as close to the target as possible).
@@ -696,6 +707,13 @@ def _inputs(
             help="Also try trips with two changes (three buses), composed around the best "
             "first stops. Slower to search; up to two such options are shown alongside the "
             "direct and one-change ones.",
+        )
+        st.toggle(
+            "Wheelchair accessible only",
+            value=False,
+            key=WHEELCHAIR_KEY,
+            help="Only the buses and trains the timetable marks as wheelchair accessible. "
+            "Trips with no accessibility information are left out too.",
         )
         st.button(
             "⇄ Switch A and B",
@@ -917,22 +935,39 @@ def _sabbath_hint(day: str | None = None) -> str:
     """Extra sentence for days when Shabbat or a holiday may explain a gap in service."""
     d = day or st.session_state.get("rp_day5") or israel_today()
     ts = pd.Timestamp(d)
-    if not ts.weekday() >= 4 and ts == pd.Timestamp(israel_today()):
+    holiday = service_calendar.holiday_name(ts.date())
+    note = (
+        f" {holiday} is a public holiday. The timetable has no holiday schedule, so service "
+        "may be lighter or different."
+        if holiday
+        else ""
+    )
+    if not holiday and not ts.weekday() >= 4 and ts == pd.Timestamp(israel_today()):
         return ""
     if ts.weekday() == 4:  # Friday afternoon
-        return (
+        return note + (
             " Buses and trains stop for Shabbat on Friday afternoon — try an earlier hour, "
             "or pick Saturday night or Sunday."
         )
     if ts.weekday() == 5:  # Saturday
-        return (
+        return note + (
             " Most services do not run on Shabbat; only some lines run on Saturday. Try "
             "Saturday night or Sunday."
         )
-    return (
+    return note + (
         " On Shabbat and holidays most lines do not run; check the day and time, or try "
         "another day."
     )
+
+
+def _access_text(table, option: tp.Option) -> str:
+    """Whether every bus of the option can take a wheelchair, by the timetable's flags."""
+    codes = [tp.leg_wheelchair(table, leg) for leg in option.legs]
+    if any(c == tp.WHEELCHAIR_NO for c in codes):
+        return "No"
+    if all(c == tp.WHEELCHAIR_YES for c in codes):
+        return "Yes"
+    return "Not known"
 
 
 def _options_tab(
@@ -986,6 +1021,7 @@ def _options_tab(
             "Option": range(1, n + 1),
             "Lines": [_lines_text(table, i.option) for i in itineraries],
             "Confidence": [_badge(i.confidence) for i in itineraries],
+            "Wheelchair": [_access_text(table, i.option) for i in itineraries],
             "Leave": [tp.clock(i.leave_min) for i in itineraries],
             "Bus leaves": [tp.clock(i.option.board_min) for i in itineraries],
             "Arrive": [tp.clock(i.arrive_min) for i in itineraries],
@@ -1019,7 +1055,65 @@ def _options_tab(
     )
     chosen = chosen_itinerary(itineraries)
     _steps(table, stops, chosen, origin, destination)
+    _leave_countdown(chosen.leave_min)
+    _official_feed(table, stops, chosen)
     _map(table, stops, chosen, origin, destination, live=None)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _feed() -> realtime.Snapshot | None:
+    """The Ministry's live feed, read at most every 30 s; None when no feed is configured."""
+    config = realtime.Config.from_env()
+    return realtime.snapshot(config) if config else None
+
+
+@st.fragment(run_every=30)
+def _leave_countdown(leave_min: int) -> None:
+    """Minutes until the chosen trip's leave time, refreshed every 30 s while the page is open.
+
+    It shows a toast once when the time comes. It runs only while this browser tab is open."""
+    now = israel_now()
+    left = leave_min - (now.hour * 60 + now.minute)
+    if left > 0:
+        st.caption(f"Leave by {tp.clock(leave_min)}: {left} min to go.")
+        return
+    if left > -5:
+        st.warning(f"Time to leave: {tp.clock(leave_min)}.", icon=":material/directions_walk:")
+        key = f"rp_left_{leave_min}"
+        if not st.session_state.get(key):
+            st.session_state[key] = True
+            st.toast(f"Time to leave for your trip ({tp.clock(leave_min)}).")
+        return
+    st.caption(f"The leave time of {tp.clock(leave_min)} has passed. Check the time or plan again.")
+
+
+def _official_feed(table, stops: pd.DataFrame, it: tp.Itinerary) -> None:
+    """Where the official feed is, and what it says about the chosen itinerary's rides."""
+    feed = _feed()
+    if feed is None:
+        st.caption("Official live feed: not configured. Times use bus positions and the timetable.")
+        return
+    if feed.error:
+        st.caption(f"Official live feed: {esc(feed.error)}. Times use bus positions and the timetable.")
+        return
+    age = int(time.time() - feed.fetched_at)
+    st.caption(f"Official live feed read {'just now' if age < 60 else f'{age // 60} min ago'}.")
+    route_ids, stop_ids, trip_ids = set(), set(), set()
+    for leg in it.option.legs:
+        route_ids.add(str(int(table.routes["route_id"].iat[leg.route])))
+        stop_ids.update(str(int(stops["stop_id"].iat[s])) for s in (leg.board_stop, leg.alight_stop))
+        trip_ids.add(str(table.inst_trip_id[leg.trip]))
+    for leg in it.option.legs:
+        trip = feed.delays.get(str(table.inst_trip_id[leg.trip]))
+        line = _line(table, leg.route)
+        if trip and trip.cancelled:
+            st.error(f"Official feed: the {esc(line)} bus at {tp.clock(leg.board_min)} is cancelled.")
+            continue
+        late = trip.delay_s.get(str(int(stops["stop_id"].iat[leg.board_stop]))) if trip else None
+        if late is not None and late >= 60:
+            st.caption(f"Official feed: line {esc(line)} is {late // 60} min late at {esc(_stop_name(stops, leg.board_stop))}.")
+    for alert in realtime.alerts_for(feed.alerts, route_ids=route_ids, stop_ids=stop_ids, trip_ids=trip_ids):
+        st.warning(f"**{esc(alert.header)}**" + (f"\n\n{esc(alert.description)}" if alert.description else ""))
 
 
 def chosen_itinerary(itineraries: list[tp.Itinerary]) -> tp.Itinerary:
