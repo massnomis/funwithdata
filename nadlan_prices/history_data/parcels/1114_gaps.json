@@ -1,0 +1,23 @@
+{
+  "settlement_code": "1114",
+  "top_blocks_by_reason": {
+    "parcel_not_in_layer": [
+      {
+        "gush": "34331",
+        "clean_sales": 21
+      },
+      {
+        "gush": "34345",
+        "clean_sales": 14
+      },
+      {
+        "gush": "34330",
+        "clean_sales": 1
+      },
+      {
+        "gush": "34299",
+        "clean_sales": 1
+      }
+    ]
+  }
+}

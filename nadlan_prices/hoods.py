@@ -64,7 +64,7 @@ def render(path: Path | None = None) -> None:
     towns = sorted(t for t in frame["town"].dropna().unique() if t)
     c1, c2 = st.columns([2, 1])
     picked = c1.multiselect(
-        "Towns (empty shows all)", towns, format_func=pr.town, key="hood_towns"
+        "Towns (none selected = all towns)", towns, format_func=pr.town, key="hood_towns"
     )
     measure = c2.radio(
         "Colour by", ["Median ₪ per m²", "Change on the period before"], key="hood_measure"
