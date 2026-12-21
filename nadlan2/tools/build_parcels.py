@@ -44,7 +44,7 @@ def main() -> None:
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     df = pd.read_sql_query(
         "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
-        "price_per_sqm_normalized AS ppm, settlement_code, gush, helka, addresses "
+        "price_per_sqm_normalized AS ppm, settlement_code, gush, helka, sub_parcel, addresses "
         "FROM deals WHERE gush IS NOT NULL AND helka IS NOT NULL AND amount > 0 AND area_sqm > 0",
         conn,
     )
@@ -76,6 +76,7 @@ def main() -> None:
             clean_num(r.rooms, 1) or None,  # 0 means "not recorded" in the register
             clean_num(r.year_built) or None,
             clean_num(r.ppm),
+            None if pd.isna(r.sub_parcel) or not str(r.sub_parcel).strip() else str(r.sub_parcel).strip(),  # unit, by sub-parcel
         ])
 
     by_code: dict[int, dict] = {}

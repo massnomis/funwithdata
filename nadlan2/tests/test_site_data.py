@@ -367,3 +367,13 @@ def test_floor_output_is_consistent(towns):
                 assert b["n"] >= 30
             if b["premium_pct"] is not None:
                 assert b["buildings"] >= 20 and -50 < b["premium_pct"] < 50
+
+
+@needs_parcels
+def test_parcel_sales_carry_unit_by_sub_parcel():
+    """Each recent sale is [date, price, area, rooms, built, ppm, sub_parcel]; the unit is the
+    registry sub-parcel (not an apartment number) and the file has no floor."""
+    body = json.loads((PARCELS / "1015.json").read_text(encoding="utf-8"))
+    sales = [s for p in body["parcels"].values() for s in p["s"]]
+    assert sales and all(len(s) == 7 for s in sales)
+    assert any(s[6] for s in sales)

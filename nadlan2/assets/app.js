@@ -102,7 +102,8 @@
 
   /* ---------- map explorer (home page) ---------- */
   const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
-  const DIV_NEG = [232, 137, 92], DIV_MID = [36, 39, 35], DIV_POS = [95, 179, 173];
+  // Change maps: red = falling / cold, green = rising / hot (same hues as the .up / .down text).
+  const DIV_NEG = [214, 84, 84], DIV_MID = [36, 39, 35], DIV_POS = [63, 176, 106];
   const METRICS = {
     ppm: { label: "Median price per m²", fmt: ils, seq: true },
     chg1: { label: "Change, one year", fmt: pct, lim: 20 },
@@ -772,7 +773,7 @@
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
-            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" data-hood="${esc(f.properties.id)}" style="border:0;background:none;padding:4px 0;text-align:start;font:inherit;cursor:pointer;color:var(--ink)"><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}</span></li>`).join("")}</ol>
+            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" data-hood="${esc(f.properties.id)}" style="border:0;background:none;padding:4px 0;text-align:start;font:inherit;cursor:pointer;color:var(--ink)"><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)} <span class="muted">· ${num(f.properties.deals)} sale${f.properties.deals === 1 ? "" : "s"}</span></span></li>`).join("")}</ol>
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
@@ -1082,7 +1083,7 @@
           <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${esc(plainName(t))} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
           <p style="margin:0 0 12px"><span class="muted">Median ₪/m² × ${A} m²:</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
           ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.</div>` : ""}
-          <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
           <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}. Medians are not adjusted for floor, condition or street.</p>
         </div>`;
       $("#cw").addEventListener("change", paintComps);
@@ -1155,6 +1156,10 @@
           <label class="field">Parcel (helka)<input name="h" inputmode="numeric" value="${esc(h)}" placeholder="parcel number"></label>
           <button class="btn" type="submit">Look up</button>
         </form>
+        <div class="card" style="margin:0 0 18px">
+          <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" placeholder="street, or street and number, in the town chosen above"></label>
+          <div id="pcl-found" aria-live="polite" style="margin-top:12px"></div>
+        </div>
         <div id="pcl-out" aria-live="polite"></div>
       </section>`);
     const out = $("#pcl-out");
@@ -1183,23 +1188,44 @@
         return;
       }
       const p = file.parcels[key];
-      const rows = p.s.map((s) => `<tr><td>${esc(s[0])}</td><td class="num">${ils(s[1])}</td><td class="num">${s[2] == null ? "—" : num(s[2]) + " m²"}</td><td class="num">${s[3] == null ? "—" : s[3]}</td><td class="num">${s[4] == null ? "—" : s[4]}</td><td class="num">${ils(s[5])}</td></tr>`).join("");
+      const hasUnit = p.s.some((s) => s[6]);
+      const buildings = (p.a || "").split(";").map((x) => x.trim()).filter(Boolean);
+      const rows = p.s.map((s) => `<tr><td>${esc(s[0])}</td><td class="num">${ils(s[1])}</td><td class="num">${s[2] == null ? "—" : num(s[2]) + " m²"}</td><td class="num">${s[3] == null ? "—" : s[3]}</td><td class="num">${s[4] == null ? "—" : s[4]}</td><td class="num">${ils(s[5])}</td>${hasUnit ? `<td class="num">${s[6] ? esc(s[6]) : "—"}</td>` : ""}</tr>`).join("");
       out.innerHTML = `
         <div class="stack">
           <div class="card">
             <p class="muted" style="margin:0">Block ${esc(gv)}, parcel ${esc(hv)} · ${esc(plainName(t))}</p>
             <p class="result num" style="margin:8px 0 2px">${num(p.n)} sale${p.n === 1 ? "" : "s"}</p>
             <p class="result-range num" style="margin:0">Median price per m²: ${ils(p.m)}</p>
-            ${p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
+            ${buildings.length > 1 ? `<p style="margin:12px 0 0"><span class="muted">${buildings.length} buildings share this block and parcel:</span> ${buildings.map(esc).join(" · ")}</p><p class="muted" style="margin:4px 0 0;font-size:.9rem">The register lists addresses for the whole parcel, not for each sale, so a sale below cannot be tied to one of these buildings.</p>` : p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
           </div>
           <div class="card">
             <h2 class="card-title">Most recent sales</h2>
-            <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th>${hasUnit ? `<th scope="col" class="num" title="Sub-parcel: the unit's number in the land registry">Unit (sub-parcel)</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></div>
           </div>
         </div>
-        <p class="muted" style="font-size:.9rem;margin-top:14px">The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
+        <p class="muted" style="font-size:.9rem;margin-top:14px">The deal records give each sale's unit by its sub-parcel number, not an apartment number, and do not give the floor. The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
       if (API) liveParcel(f.t.value, key, seq);
     };
+    // Address search: matches the register address of each parcel in the chosen town (client side).
+    const found = $("#pcl-found");
+    let addrSeq = 0;
+    const searchAddr = async () => {
+      const q = $("#pcl-addr").value.trim().replace(/\s+/g, " ").toLowerCase();
+      const seq = ++addrSeq;
+      if (!q) { found.innerHTML = `<p class="muted" style="margin:0">Type part of an address to list the parcels that match.</p>`; return; }
+      let file;
+      try { file = await parcelFile($("#pcl").t.value); } catch (err) { found.innerHTML = `<p class="muted" style="margin:0">Address data did not load. ${esc(err.message)}</p>`; return; }
+      if (seq !== addrSeq) return;
+      const hits = Object.entries(file.parcels).filter(([, p]) => p.a && p.a.replace(/\s+/g, " ").toLowerCase().includes(q)).sort((a, b) => b[1].n - a[1].n);
+      if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">No parcel in this town has an address containing “${esc(q)}”. Only parcels whose register entry has an address can be found this way.</p>`; return; }
+      const rows = hits.slice(0, 25).map(([k, p]) => `<tr><td>${esc(p.a)}</td><td class="num"><a href="#/parcel?t=${esc($("#pcl").t.value)}&g=${esc(k.split("-")[0])}&h=${esc(k.split("-")[1])}">${esc(k)}</a></td><td class="num">${num(p.n)}</td><td class="num">${ils(p.m)}</td></tr>`).join("");
+      found.innerHTML = `<p class="muted" style="margin:0 0 8px">${num(hits.length)} parcel${hits.length === 1 ? "" : "s"} match${hits.length > 25 ? ", the 25 with most sales shown" : ""}. Choose one to see its sales.</p>
+        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Address in the register</th><th scope="col" class="num">Block-parcel</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    };
+    $("#pcl-addr").addEventListener("input", searchAddr);
+    $("#pcl").addEventListener("change", () => { if ($("#pcl-addr").value.trim()) searchAddr(); });
+    searchAddr();
     $("#pcl").addEventListener("input", run);
     $("#pcl").addEventListener("change", run);
     $("#pcl").addEventListener("submit", (e) => e.preventDefault());
@@ -1220,7 +1246,7 @@
       const rows = d.sales.map((s) => `<tr><td>${esc(s.date)}</td><td class="num">${ils(s.price)}</td><td class="num">${s.area == null ? "—" : num(s.area) + " m²"}</td><td class="num">${s.rooms == null ? "—" : s.rooms}</td><td class="num">${s.built == null ? "—" : s.built}</td><td class="num">${ils(s.ppm)}</td></tr>`).join("");
       box.innerHTML = `<h2 class="card-title">Every sale on this parcel</h2>
         <p class="muted" style="margin:0 0 12px">${num(d.count)} sale${d.count === 1 ? "" : "s"}${d.shown < d.count ? `, the newest ${d.shown} shown` : ""}. Records to ${esc(d.deals_through)}. From the live service.</p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } catch (err) {
       if (seq === parcelSeq && box.isConnected) box.innerHTML = `<p class="muted" style="margin:0">The live service did not answer, so only the figures above are shown.</p>`;
     }
