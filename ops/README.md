@@ -1,0 +1,56 @@
+# Hourly health check (macOS launchd)
+
+`health_check.py` checks every ziondata.link site once an hour, two ways:
+
+- **local**: the app's own port on `127.0.0.1` (is the process running?);
+- **public**: the same health path at its hostname, through the Cloudflare tunnel
+  (can visitors reach it?).
+
+| Site | Port | Health path | Hostname |
+|---|---|---|---|
+| Front page | 8790 | `/api/health` | ziondata.link |
+| Buses | 8720 | `/_stcore/health` | bus.ziondata.link |
+| Supermarkets | 8730 | `/_stcore/health` | supermarkets.ziondata.link |
+| Mapping Aliyah | 8740 | `/_stcore/health` | mappingaliya.ziondata.link |
+| Sky over Israel | 8750 | `/api/health` | planes.ziondata.link |
+| Property prices | 8760 | `/_stcore/health` | nadlan.ziondata.link |
+| Sky Radar | 8770 | `/_stcore/health` | flights.ziondata.link |
+
+The list is `SITES` in `health_check.py`; keep it in step with `HANDOFF.md` section 2.
+A check also fails when the port answers with something other than that app's health reply,
+so another app taking the port (for example a rebuild started on 8790) is caught too.
+
+A failed check is tried once more after 30 seconds. Alerts go out only on a change: a site
+goes down, or comes back up. While a site stays down the alert repeats every 6 hours.
+If the Mac itself is off or asleep, nothing runs, so nothing alerts.
+
+## Alert routes
+
+- **Mac notification** (always on): Notification Centre, with a sound. The first one may ask
+  to allow notifications for Script Editor / osascript.
+- **iMessage** (optional): set `HEALTH_IMESSAGE_TO` to a phone number or Apple ID in the plist.
+  Messages.app on the Mac sends it with the account already signed in there, so it reaches
+  the iPhone. The first send asks to allow controlling Messages.
+- **Any command** (optional): set `HEALTH_ALERT_CMD`; the alert text arrives on its standard input.
+
+## Install on the Mac (once)
+
+```bash
+cd ~/funwithdata
+python3.11 ops/health_check.py --dry-run      # see every check, nothing saved or sent
+python3.11 ops/health_check.py --test-alert   # check the notification shows
+cp ops/com.funwithdata.health.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.funwithdata.health.plist
+tail ~/Library/Logs/funwithdata-health.log
+```
+
+## Operate
+
+- Log: `~/Library/Logs/funwithdata-health.log`, one line per run (`all ok`, or `DOWN` with the
+  reasons, and `-> alerted` when an alert went out).
+- State between runs: `~/Library/Application Support/funwithdata-health/state.json`.
+- Status: `launchctl print gui/501/com.funwithdata.health | grep -E "state|last exit"`.
+- Run now: `launchctl kickstart gui/501/com.funwithdata.health`.
+- After editing the plist: `launchctl bootout gui/501/com.funwithdata.health`, then `bootstrap`.
+- Turn off: `launchctl bootout gui/501/com.funwithdata.health` and delete the plist.
+- Tests: `python3.11 -m pytest ops/tests -q` from the repository root.

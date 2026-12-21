@@ -35,6 +35,7 @@ maps each hostname to a local port.
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
 | ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
+| (hourly health check) | n/a | `com.funwithdata.health` | `~/funwithdata/ops/health_check.py`: every site's port and hostname, alerts on a change (see `ops/README.md`) | `~/Library/Logs/funwithdata-health.log` |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
 - `ziondata.link` and `www` serve the hub (`hub/serve.py`), not a redirect to the bus site.

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hourly health check for every ziondata.link site. Install: see ops/README.md -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.funwithdata.health</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/python3.11</string>
+    <string>/Users/massnomis/funwithdata/ops/health_check.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/massnomis/funwithdata</string>
+  <!-- every hour; one run as soon as it is loaded; a run missed while the Mac slept happens on wake -->
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <!-- Optional extra alert routes. Uncomment and fill in to use them (see ops/README.md).
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HEALTH_IMESSAGE_TO</key>
+    <string>your phone number or Apple ID</string>
+    <key>HEALTH_ALERT_CMD</key>
+    <string>/path/to/a/command that reads the alert on stdin</string>
+  </dict>
+  -->
+  <!-- the script writes its own log; this catches anything before it starts -->
+  <key>StandardOutPath</key>
+  <string>/Users/massnomis/Library/Logs/funwithdata-health.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/massnomis/Library/Logs/funwithdata-health.launchd.log</string>
+</dict>
+</plist>
