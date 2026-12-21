@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import present as pr
+import proximity
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "history_data"
@@ -85,6 +86,7 @@ def _comps_for_town(
     exclude: object | None = None,
     months: int = COMP_MONTHS,
     max_comps: int = 25,
+    hood: str | None = None,
 ) -> dict:
     if town_all.empty:
         return {"status": "no_town", "n": 0, "comps": pd.DataFrame()}
@@ -95,6 +97,12 @@ def _comps_for_town(
     ].copy()
     if exclude is not None:
         pool = pool.drop(index=exclude, errors="ignore")
+    if hood is not None:
+        # Comparables come from one neighbourhood; the time trend below still uses the whole town.
+        pool = pool[pool["hood"].eq(hood)] if "hood" in pool else pool.iloc[0:0]
+        # Below the minimum the widening loop would still return an estimate from a handful of sales.
+        if len(pool) < MIN_COMP_SALES:
+            return {"status": "no_comps", "n": 0, "comps": pd.DataFrame()}
     if pool.empty:
         return {"status": "no_comps", "n": 0, "comps": pd.DataFrame()}
     # Never let corrupt rows poison weights or the estimate (production frames are pre-cleaned).
@@ -198,14 +206,19 @@ def valuation_comps(
     exclude: object | None = None,
     months: int = COMP_MONTHS,
     max_comps: int = 25,
+    hood: str | None = None,
 ) -> dict:
-    """Comparable-sales estimate for a home in ``town``, with time and attribute adjustments."""
+    """Comparable-sales estimate for a home in ``town``, with time and attribute adjustments.
+
+    ``hood`` limits the comparables to one neighbourhood (needs a ``hood`` column, see hoods_deals).
+    """
     town_all = deals[deals["settlement"].astype(str).eq(str(town))]
     as_of = pd.Timestamp(as_of) if as_of is not None else (
         town_all["date"].max() if not town_all.empty else pd.Timestamp.today()
     )
     return _comps_for_town(
-        town_all, rooms, area, year_built, as_of, exclude=exclude, months=months, max_comps=max_comps
+        town_all, rooms, area, year_built, as_of, exclude=exclude, months=months,
+        max_comps=max_comps, hood=hood,
     )
 
 
@@ -829,7 +842,11 @@ def data_quality(db_path: Path | None = None, clean: pd.DataFrame | None = None)
 # =================================================================================================
 
 import altair as alt  # noqa: E402
+import db as nadlan_db  # noqa: E402
+import deal_mix  # noqa: E402
+import hoods_deals  # noqa: E402
 import lookup as property_lookup  # noqa: E402
+import pydeck as pdk  # noqa: E402
 import sales_breakdown as sb  # noqa: E402
 import streamlit as st  # noqa: E402
 import surroundings as around  # noqa: E402
@@ -849,6 +866,16 @@ def _history(name: str) -> pd.DataFrame:
 @st.cache_data(ttl=3600, show_spinner=False)
 def _dq() -> dict:
     return data_quality()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _amenities() -> pd.DataFrame:
+    return proximity.load()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _hood_list(town: str) -> list[dict]:
+    return proximity.neighbourhoods(town)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -904,6 +931,135 @@ def _town_list(deals: pd.DataFrame) -> list[str]:
     return [t for t in counts.index.tolist() if counts[t] >= 5]
 
 
+NO_HOOD = "Whole town"
+HOOD_KEY = "pro_val_hood"
+HOOD_MAP_LAST = "pro_val_hood_map_last"
+HOOD_TOWN = "pro_val_hood_town"
+
+
+def _town_with_hoods(deals: pd.DataFrame, town: str) -> pd.DataFrame:
+    """One town's sales, each with its neighbourhood (None when it cannot be placed)."""
+    rows = deals[deals["settlement"].astype(str).eq(str(town))].copy()
+    code = ""
+    if "settlement_code" in rows and rows["settlement_code"].notna().any():
+        code = str(rows["settlement_code"].dropna().astype(str).mode().iloc[0])
+    rows["hood"] = hoods_deals.assign(rows, code, town)
+    return rows
+
+
+def _hood_map(town: str, counts: pd.Series, selected: str) -> pdk.Deck | None:
+    feats = hoods_deals.outline_feature_collection(town)
+    centre = hoods_deals.town_centre(town)
+    if not feats["features"] or centre is None:
+        return None
+    for feat in feats["features"]:
+        props = feat["properties"]
+        n = int(counts.get(props["name"], 0))
+        if props["name"] == selected:
+            fill = [255, 140, 0, 210]
+        elif n >= MIN_COMP_SALES:
+            fill = [0, 104, 201, 120]
+        else:
+            fill = [120, 120, 120, 40]
+        props["fill"] = fill
+        props["sales"] = n
+    layer = pdk.Layer(
+        "GeoJsonLayer",
+        feats,
+        id="hoods",
+        pickable=True,
+        filled=True,
+        stroked=True,
+        get_fill_color="properties.fill",
+        get_line_color=[20, 20, 20, 170],
+        line_width_min_pixels=1,
+        auto_highlight=True,
+        highlight_color=[255, 255, 255, 90],
+    )
+    return pdk.Deck(
+        layers=[layer],
+        initial_view_state=pdk.ViewState(longitude=centre[0], latitude=centre[1], zoom=11.5),
+        map_style=None,
+        tooltip={"text": "{name}\n{sales} home sales in the last 36 months"},
+    )
+
+
+def _neighbourhood_picker(town: str, town_df: pd.DataFrame) -> str | None:
+    """Map and dropdown for one neighbourhood. Clicking the map selects the neighbourhood."""
+    if town_df.empty or "hood" not in town_df or town_df["hood"].isna().all():
+        st.caption("This town has no neighbourhood outlines yet, so values are for the whole town.")
+        return None
+    latest = town_df["date"].max()
+    recent = town_df[town_df["date"].ge(latest - pd.DateOffset(months=COMP_MONTHS))]
+    counts = recent["hood"].dropna().value_counts()
+    options = [NO_HOOD] + sorted(n for n, c in counts.items() if c >= MIN_COMP_SALES)
+    if st.session_state.get(HOOD_TOWN) != town:
+        st.session_state[HOOD_TOWN] = town
+        st.session_state[HOOD_KEY] = NO_HOOD
+        st.session_state[HOOD_MAP_LAST] = None
+    if st.session_state.get(HOOD_KEY) not in options:
+        st.session_state[HOOD_KEY] = NO_HOOD
+    selected = st.session_state[HOOD_KEY]
+
+    deck = _hood_map(town, counts, selected)
+    if deck is not None:
+        state = st.pydeck_chart(
+            deck,
+            height=380,
+            on_select="rerun",
+            selection_mode="single-object",
+            key=f"pro_val_map_{town}",
+        )
+        picked = hoods_deals.picked_name(state, "hoods")
+        # Apply a click only once; otherwise the map would keep overriding the dropdown.
+        if picked and picked in options and picked != st.session_state.get(HOOD_MAP_LAST):
+            st.session_state[HOOD_MAP_LAST] = picked
+            st.session_state[HOOD_KEY] = picked
+        st.caption(
+            "Click a neighbourhood on the map to value a home there. Grey areas have too few "
+            "home sales in the last 36 months."
+        )
+    choice = st.selectbox(
+        "Neighbourhood",
+        options,
+        key=HOOD_KEY,
+        format_func=lambda n: n if n == NO_HOOD else f"{n} ({int(counts.get(n, 0)):,} sales)",
+    )
+    return None if choice == NO_HOOD else choice
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _raw_town_sales(town: str, since_iso: str) -> pd.DataFrame:
+    conn = sqlite3.connect(nadlan_db.default_path())
+    try:
+        return deal_mix.load_raw(conn, town, date.fromisoformat(since_iso))
+    finally:
+        conn.close()
+
+
+def _deal_mix_panel(town: str, town_df: pd.DataFrame) -> None:
+    if town_df.empty:
+        st.caption("No sales recorded for this town.")
+        return
+    since = (town_df["date"].max() - pd.DateOffset(months=12)).date()
+    table = deal_mix.mix_table(_raw_town_sales(town, since.isoformat()))
+    st.dataframe(
+        table,
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Median sale ₪": st.column_config.NumberColumn(format="%,.0f"),
+            "Median ₪/m²": st.column_config.NumberColumn(format="%,.0f"),
+        },
+    )
+    st.caption(
+        f"Tax Authority sales in {pr.town(town)} since {since:%d %b %Y}. Only homes priced in Pro "
+        "feed the estimates. Partial shares are part-ownership sales, and parking, storage, "
+        "business and land are different products. Medians are unadjusted and mix very different "
+        "properties, so read them for orientation only."
+    )
+
+
 def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
         "**Comparable-sales valuation.** Pick a home profile and see the adjusted comparable "
@@ -920,22 +1076,38 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     area = float(c3.number_input("Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, key="pro_val_area"))
     year_built = int(c4.number_input("Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year"))
 
-    res = valuation_comps(deals, town, rooms, area, year_built)
+    st.caption("The rooms, area and build year are example values. Change them to match the home.")
+    town_df = _town_with_hoods(deals, town)
+    hood = _neighbourhood_picker(town, town_df)
+    with st.expander("What is left out of this town's numbers"):
+        _deal_mix_panel(town, town_df)
+    res = valuation_comps(town_df, town, rooms, area, year_built, hood=hood)
     if res.get("status") != "ok":
         st.warning(
-            "Not enough comparable sales in this town for that profile. Try another town, "
+            "Not enough comparable sales for that profile here. Try another neighbourhood or town, "
             "more rooms or a wider area."
         )
         return
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Estimated value", pr.full_money(res["estimate"]))
     m2.metric("Likely range", f"{pr.full_money(res['low'])} – {pr.full_money(res['high'])}")
     m3.metric("Estimate per m²", pr.full_money(res["ppm"]))
-    m4.metric("Comparables", f"{res['n']:,}", res["confidence"].title() + " confidence")
+    spread = (res["high"] - res["low"]) / res["estimate"] if res["estimate"] else 0.0
+    confidence = res["confidence"].title()
+    m4.metric("Eligible sales", f"{res['n']:,}")
+    m5.metric("Confidence", confidence)
+    reason = (
+        f"{spread:.0%} spread between the 10th and 90th percentile"
+        if res["estimate"]
+        else "spread unavailable"
+    )
+    confidence_note = "too wide for medium or high confidence" if confidence.lower() == "low" else (
+        "too wide for high confidence" if confidence.lower() == "medium" else "within the high-confidence band"
+    )
     st.caption(
         "Range is the 10th–90th percentile of time- and attribute-adjusted comparable sale "
-        "prices. Confidence also reflects how wide that range is: a large sample with a wide "
-        "range is still uncertain."
+        f"prices. Confidence reflects sample size and range width: {reason}, {confidence_note}. "
+        "A large sample with a wide range is still uncertain."
     )
     comps = res["comps"].copy()
     table = pd.DataFrame(
@@ -956,8 +1128,8 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         hide_index=True,
         width="stretch",
         column_config={
-            "Sale ₪": st.column_config.NumberColumn(format="%d"),
-            "Adjusted ₪": st.column_config.NumberColumn(format="%d"),
+            "Sale ₪": st.column_config.NumberColumn(format="%,.0f"),
+            "Adjusted ₪": st.column_config.NumberColumn(format="%,.0f"),
             "Time factor": st.column_config.NumberColumn(format="%.2f"),
         },
     )
@@ -1175,7 +1347,7 @@ def _investment_tab() -> None:
         width="stretch",
         column_config={
             "IRR": st.column_config.NumberColumn(format="%.1f%%"),
-            "Total profit ₪": st.column_config.NumberColumn(format="%d"),
+            "Total profit ₪": st.column_config.NumberColumn(format="%,.0f"),
         },
     )
     r1, r2, r3 = st.columns(3)
@@ -1216,8 +1388,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             hide_index=True,
             width="stretch",
             column_config={
-                "Median ₪/m²": st.column_config.NumberColumn(format="%d"),
-                "Median sale ₪": st.column_config.NumberColumn(format="%d"),
+                "Median ₪/m²": st.column_config.NumberColumn(format="%,.0f"),
+                "Median sale ₪": st.column_config.NumberColumn(format="%,.0f"),
             },
         )
         st.caption(
@@ -1225,6 +1397,38 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             "from the first address in each deal and house numbers are removed. A street with "
             "8–10 sales can swing widely; treat it as a lead."
         )
+    st.markdown("#### Neighbourhood amenities")
+    hood_list = _hood_list(town)
+    if not hood_list:
+        st.info(
+            "No neighbourhood polygon is available for this town, so amenity proximity is not shown."
+        )
+    else:
+        hood_name = st.selectbox(
+            "Neighbourhood", [h["name"] for h in hood_list], key="pro_risk_hood"
+        )
+        hood = next(h for h in hood_list if h["name"] == hood_name)
+        amenities = _amenities()
+        if amenities.empty:
+            st.info("Amenity data has not been built yet. Run extract_osm_amenities.py.")
+        else:
+            near = proximity.summary(amenities, hood["lat"], hood["lon"])
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Schools ≤ 1 km", near["school"]["count"])
+            k2.metric("Kindergartens ≤ 800 m", near["kindergarten"]["count"])
+            k3.metric("Parks ≤ 800 m", near["park"]["count"])
+            k4.metric("Viewpoints ≤ 1.5 km", near["viewpoint"]["count"])
+            nearest = []
+            for cat in ("school", "kindergarten", "park", "viewpoint"):
+                metres = near[cat]["nearest_m"]
+                nearest.append(f"{cat} {metres:,.0f} m" if metres is not None else f"{cat} –")
+            st.caption(
+                "Nearest straight-line distances from the neighbourhood polygon's centre: "
+                + ", ".join(nearest)
+                + ". Counts use OpenStreetMap-mapped schools, kindergartens, parks/playgrounds "
+                "and viewpoints (ODbL); viewpoints are a proxy for an outlook, not an apartment view. "
+                "Straight-line distance is not a walking route or an official school catchment."
+            )
     cities, _ = urban.load()
     hit = cities[cities["key"].eq(urban.normalize(town))]
     if not hit.empty:
