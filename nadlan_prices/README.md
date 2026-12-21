@@ -111,6 +111,20 @@ python over_deals.py --recent 90                    # re-fetch the last 90 days 
 Deals reach the source weeks after they are signed, so on the Mac a launchd agent runs
 `--recent 90` every day at 05:15 (`ops/refresh_deals.sh`, install steps in `ops/README.md`).
 
+**Sales after the processed feed's last date (raw layer).** The processed feed stops at 17 September 2026
+and is thin for July to September, while the Tax Authority's GovMap deal layer (the same deals, unprocessed)
+has them. `pipeline/govmap_window.py` reads that layer one week at a time, by `date_from`/`date_to` and
+`property_type`, and writes JSON lines. `pipeline/govmap_ingest.py` loads apartment rows into their own table,
+`govmap_deals`, with the same columns as `deals`, so the nightly refresh never touches them. Caveats: each row
+is treated as a whole flat (`portion_fraction` = 1, so a part-share sale is understated), `year_built` is empty,
+and rows whose settlement name has no processed match carry no settlement code. Rows on or before the processed
+feed's newest date are retired by the ingest, so the processed feed wins once it publishes those dates.
+
+```bash
+python -m pipeline.govmap_window 2026-09-18 2026-12-21 data/govmap_window.jsonl
+python -m pipeline.govmap_ingest data/govmap_window.jsonl data/nadlan.sqlite --from 2026-09-18 --to 2026-12-21
+```
+
 Earlier years come from the site's SQL console, one full-table export per year, saved as
 `data/over_deals_csv/over_deals_YYYY.csv` (git-ignored). `over_history.py` loads them into the same `deals`
 table, one transaction per year, and replaces a year's rows when run again. The app loads the full
