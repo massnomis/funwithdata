@@ -120,9 +120,19 @@ is treated as a whole flat (`portion_fraction` = 1, so a part-share sale is unde
 and rows whose settlement name has no processed match carry no settlement code. Rows on or before the processed
 feed's newest date are retired by the ingest, so the processed feed wins once it publishes those dates.
 
+The same layer also fills the gap from 1 July to 17 September 2026: sales with no match in `deals`
+on gush, parcel, deal date and amount (the crosscheck_govmap.py key) are loaded with `--source gap`.
+Gap rows are retired once the processed feed holds the same sale.
+
+The app reads both tables through the `sales` view (`deals` plus `govmap_deals`) wherever recent sales and
+12-month medians are shown, and falls back to `deals` alone where the raw layer is not loaded. The Places
+and town figures still come from over.org.il's own summary tables, so they remain processed-only.
+
 ```bash
 python -m pipeline.govmap_window 2026-09-18 2026-12-21 data/govmap_window.jsonl
 python -m pipeline.govmap_ingest data/govmap_window.jsonl data/nadlan.sqlite --from 2026-09-18 --to 2026-12-21
+python -m pipeline.govmap_window 2026-07-01 2026-09-17 data/govmap_gap.jsonl
+python -m pipeline.govmap_ingest data/govmap_gap.jsonl data/nadlan.sqlite --from 2026-07-01 --to 2026-09-17 --source gap
 ```
 
 Earlier years come from the site's SQL console, one full-table export per year, saved as
