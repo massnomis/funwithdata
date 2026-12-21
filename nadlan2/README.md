@@ -47,7 +47,7 @@ cd service
 python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn redis httpx pytest pandas numpy fakeredis
 NADLAN_PRICES=/path/to/nadlan_prices NADLAN_DB=/path/to/nadlan.sqlite \
 NADLAN_REDIS_URL=redis://127.0.0.1:6379/0 NADLAN_CORS_ORIGINS=https://nadlan2.ziondata.link \
-.venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8790
+.venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8780
 .venv/bin/python -m pytest -q tests
 ```
 
