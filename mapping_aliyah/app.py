@@ -7,7 +7,6 @@ The data is built ahead of time by tools/build_data.py.
 from __future__ import annotations
 
 import html
-from datetime import UTC, datetime
 
 import altair as alt
 import mapdata
@@ -95,15 +94,14 @@ def legend(items: list[tuple[str, str, int | None]]) -> None:
     )
 
 
-DATA_DATE = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime).strftime("%-d %B %Y")
+DATA_DATE = mapdata.built_at().strftime("%-d %B %Y")
 collection, df = load()
 try:
     import freshness
 
-    built = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime, UTC)
     file_now = mapdata.year_stats(df)
     freshness.publish(
-        built,
+        mapdata.built_at(),
         (
             f"localities file; {file_now['undated']} undated, {file_now['bce']} BCE, "
             f"{file_now['gaza']} in Gaza"
