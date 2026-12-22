@@ -72,18 +72,28 @@ SITES = [
     ("Sky over Israel", 8750, "/api/health", "planes.ziondata.link"),
     ("Property prices", 8760, "/_stcore/health", "nadlan.ziondata.link"),
     ("Sky Radar", 8770, "/_stcore/health", "flights.ziondata.link"),
+    # Rebuilds listed on the front page. They run outside this repository, so only their
+    # public front page is checked; add the local port and health path once confirmed.
+    ("Property prices 2", None, "/", "nadlan2.ziondata.link"),
+    ("Supermarkets 2", None, "/", "supermarket2.ziondata.link"),
+    ("Bus map", None, "/", "bus2.ziondata.link"),
 ]
 
 
 def expected_body(path: str) -> bytes:
-    return b"ok" if path.endswith("/_stcore/health") else b'"ok": true'
+    if path.endswith("/_stcore/health"):
+        return b"ok"
+    if path.endswith("/api/health"):
+        return b'"ok": true'
+    return b""  # a plain page: any 200 answer passes
 
 
 def default_checks() -> list[Check]:
     checks = []
     for name, port, path, host in SITES:
         expect = expected_body(path)
-        checks.append(Check(name, "local", f"http://127.0.0.1:{port}{path}", expect))
+        if port is not None:
+            checks.append(Check(name, "local", f"http://127.0.0.1:{port}{path}", expect))
         # Through the tunnel: the same health path, so a cached front page can't hide a dead app.
         checks.append(Check(name, "public", f"https://{host}{path}", expect))
     return checks

@@ -15,6 +15,12 @@
 | Sky over Israel | 8750 | `/api/health` | planes.ziondata.link |
 | Property prices | 8760 | `/_stcore/health` | nadlan.ziondata.link |
 | Sky Radar | 8770 | `/_stcore/health` | flights.ziondata.link |
+| Property prices 2 | (not set) | `/` | nadlan2.ziondata.link |
+| Supermarkets 2 | (not set) | `/` | supermarket2.ziondata.link |
+| Bus map | (not set) | `/` | bus2.ziondata.link |
+
+The last three are rebuilds that run outside this repository, so only their public page is
+checked until their local port and health path are added to `SITES`.
 
 The list is `SITES` in `health_check.py`; keep it in step with `HANDOFF.md` section 2.
 A check also fails when the port answers with something other than that app's health reply,
