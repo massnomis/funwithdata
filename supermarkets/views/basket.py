@@ -1092,6 +1092,9 @@ def render() -> None:
             "from any product's Compare prices page.",
             icon=":material/shopping_cart:",
         )
+        # With no basket, the sales panel still works: pick an aisle to see its best sellers.
+        _sales_panel([], {})
+        _owner_alerts()
         return
 
     head, clear = st.columns([5, 1], vertical_alignment="bottom")
