@@ -8,6 +8,8 @@ Data
 - Price indices: Central Bureau of Statistics.
 - Long-run history since 1998: aggregates of the full Tax Authority deal archive (longrun.py, history_data/).
 - English town names: sources/locality_names_en.json (see build_names.py).
+- English neighbourhood names: sources/neighbourhood_names_en.json, from OpenStreetMap name:en (ODbL;
+  see build_neighbourhood_names.py). Hebrew only where OpenStreetMap has no English name.
 
 Not available publicly: price per square metre, balcony, land. See the About tab.
 """
@@ -1203,7 +1205,9 @@ with sec_market:
                     pd.DataFrame(
                         {
                             "Project": [pr.iso(x) for x in proj["ProjectName"].fillna("")],
-                            "Neighbourhood": [pr.iso(x) for x in proj["Neighborhood"].fillna("")],
+                            "Neighbourhood": [
+                                pr.neighbourhood_name(x, pick) for x in proj["Neighborhood"].fillna("")
+                            ],
                             "Developer": [pr.iso(x) for x in proj["ProviderName"].fillna("")],
                             "Price per m²": [pr.full_money(v) for v in proj["price_m2"]],
                             "Homes": [pr.count(v) for v in proj["units"]],
@@ -1580,7 +1584,10 @@ with sec_about:
       every rule and how many sales it removes.
     - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il).
     - **Town names:** the Central Bureau of Statistics locality list and OpenStreetMap, shown in English and
-      Hebrew. District names are bilingual too; neighbourhood names are shown in Hebrew only.
+      Hebrew. District names are bilingual too.
+    - **Neighbourhood names:** OpenStreetMap name:en (© OpenStreetMap contributors, ODbL), matched to each
+      neighbourhood by its Hebrew name and location. Shown as English · Hebrew where OpenStreetMap has an
+      English name for it; a neighbourhood without one is shown in Hebrew only. No names are machine-translated.
 
     ### How to read the figures
     - **Average price / monthly rent:** the average over the last 12 months for that apartment size. Where there

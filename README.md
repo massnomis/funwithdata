@@ -12,6 +12,9 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Live aircraft radar | [`flight_radar/`](flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
 | Sky over Israel | [`planes/`](planes/README.md) | The Israeli fleet overhead, who operates it, and what's inbound to Ben Gurion | planes.ziondata.link | adsb.lol, OpenSky |
 | Mapping Aliyah | [`mapping_aliyah/`](mapping_aliyah/README.md) | When each town, kibbutz, moshav and village in Israel and the Palestinian territories was founded, with founding movement and socioeconomic cluster | mappingaliya.ziondata.link | CBS localities and socioeconomic clusters (data.gov.il), OpenStreetMap, Wikidata |
+| Nadlan 2 | [`nadlan2/`](https://github.com/massnomis/funwithdata/tree/nadlan2/nadlan2) (branch `nadlan2`) | Median sale prices per square metre for towns and neighbourhoods across Israel | nadlan2.ziondata.link | Tax Authority deal records |
+| Basket Map (planned) | [`supermarket2`](https://github.com/massnomis/supermarket2) (separate repository) | Price a shopping basket across Israeli chains, by town and neighbourhood | supermarket2.ziondata.link | Open Israeli Supermarkets API |
+| Bus Map prototype (planned) | [`bus_map_prototype/`](https://github.com/massnomis/funwithdata/tree/feat/bus-map-prototype/bus_map_prototype) (branch `feat/bus-map-prototype`) | A live map of Israel's buses, on a small API with a MapLibre front end | bus2.ziondata.link | Open Bus Stride API (Hasadna) |
 
 The front page in [`hub/`](hub/index.html) is what **https://ziondata.link** serves. `www.ziondata.link` redirects to the apex. [`hub/serve.py`](hub/serve.py) also checks each live app and reports it on the page (`/api/status`).
 

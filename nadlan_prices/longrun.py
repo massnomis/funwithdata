@@ -346,7 +346,7 @@ def audit_tab(tables: dict) -> None:
         lambda r: {
             "partial_share": "Partial ownership (portion below 1)",
             "date_unparseable": "Deal date missing or invalid",
-            "no_settlement_code": "No settlement code (blank, צהל)",
+            "no_settlement_code": "No settlement code (blank, or צהל = army bases)",
             "area_missing_or_implausible": "Area missing or outside 10–1,000 m²",
             "amount_implausible": "Amount below ₪10,000 or missing",
             "price_per_m2_implausible": "Price per m² outside ₪1,000–200,000",
@@ -615,7 +615,7 @@ dwelling type, full ownership, a plausible area and a plausible price. The Audit
 many rows each rule removes.
 
 **Not included.** Land, offices, shops and other non-dwelling deals are counted in the volume
-columns but not in price figures. Blank-code rows (צהל) and codes CBS does not list cannot be
+columns but not in price figures. Blank-code rows (צהל, the army's code: not a town) and codes CBS does not list cannot be
 placed on the map.
         """
     )

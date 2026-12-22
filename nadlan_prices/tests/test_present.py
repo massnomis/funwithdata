@@ -47,7 +47,7 @@ def test_english_names_with_hebrew_second():
         "יישוב שאין לו שם"
     )  # no English: Hebrew only, LTR line
     assert pr.neighbourhood("צהלה", "תל אביב -יפו") == (
-        f"{pr.LRM}{pr.iso('צהלה')}, {pr.town('תל אביב -יפו')}"
+        f"{pr.LRM}Zahala · {pr.iso('צהלה')}, {pr.town('תל אביב -יפו')}"
     )
     assert pr.district("חיפה") == f"Haifa · {pr.iso('חיפה')}"
     assert pr.district("Israel") == f"Israel · {pr.iso('ישראל')}"
