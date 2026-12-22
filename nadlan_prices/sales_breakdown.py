@@ -267,7 +267,6 @@ def hedonic_card(path: Path = HEDONIC_FILE) -> dict | None:
 # =================================================================================================
 
 import altair as alt  # noqa: E402
-import present as pr  # noqa: E402
 import streamlit as st  # noqa: E402
 from db import default_path  # noqa: E402
 

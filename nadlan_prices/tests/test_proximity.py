@@ -1,9 +1,8 @@
 import json
 
 import pandas as pd
-import pytest
-
 import proximity
+import pytest
 
 
 def _amenities():

@@ -15,9 +15,9 @@ behind its timetable", and `live_arrival` applies delays to an option.
 
 from __future__ import annotations
 
-import logging
 import dataclasses
 import json
+import logging
 import math
 import threading
 import time
@@ -890,11 +890,6 @@ def plan_trips(
 # ---------------------------------------------------------------------------
 # Drawing a ride along the streets
 # ---------------------------------------------------------------------------
-
-
-def leg_stops(table: DayTimetable, leg: Leg) -> np.ndarray:
-    """Store rows of the stops from boarding to getting off, inclusive."""
-    return np.arange(leg.board_row, leg.alight_row + 1)
 
 
 def leg_path(table: DayTimetable, stops: pd.DataFrame, leg: Leg) -> list[list[float]]:

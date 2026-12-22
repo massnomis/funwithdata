@@ -1,11 +1,10 @@
 """Deal-to-neighbourhood assignment: a sale's parcel centroid decides its neighbourhood."""
 
+import hoods_deals
 import pandas as pd
+import pro
 import pytest
 from shapely.geometry import box, mapping
-
-import hoods_deals
-import pro
 
 
 def _square(name: str, west: float, south: float, size: float = 0.01) -> dict:

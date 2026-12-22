@@ -1,9 +1,8 @@
 """Deal kinds: what Pro prices, and what it leaves out (partial shares, parking, storage, ...)."""
 
-import pandas as pd
-
 import deal_mix
 import deals as dealmod
+import pandas as pd
 
 
 def test_home_kinds_match_what_pro_prices():

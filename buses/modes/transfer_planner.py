@@ -29,13 +29,6 @@ from data_processor import (
     line_directions,
     nearby_departures_board,
 )
-from modes.route_explorer import (
-    _choice_label,
-    _fit_view,
-    _line_groups,
-    _pick_direction,
-    _vehicle,
-)
 from transfer import chain_connection, meeting_points, visits_frame, walk_minutes
 from ui_components import (
     english_names,
@@ -54,6 +47,14 @@ from ui_components import (
     street_shapes,
     tooltip_html,
     you_are_here_layers,
+)
+
+from modes.route_explorer import (
+    _choice_label,
+    _fit_view,
+    _line_groups,
+    _pick_direction,
+    _vehicle,
 )
 
 MAX_LEGS = len(LEG_COLORS)  # three: see LEG_COLORS in config.py

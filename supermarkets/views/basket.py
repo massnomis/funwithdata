@@ -1021,7 +1021,7 @@ def _save_alert(items: list[dict], prices: dict) -> None:
         if mode == "Municipal areas":
             meta = D.area_meta()
             options = meta["area_id"].astype(str).tolist() if not meta.empty else []
-            label = dict(zip(meta["area_id"].astype(str), meta["area"])) if not meta.empty else {}
+            label = dict(zip(meta["area_id"].astype(str), meta["area"], strict=False)) if not meta.empty else {}
             picked = st.multiselect(
                 "Municipal areas", options, key="al_areas", format_func=lambda a: label.get(a, a)
             )

@@ -10,12 +10,13 @@ scheduled stop visit, the number of lines calling there, and the busiest line.
 from __future__ import annotations
 
 import logging
+
 import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-from config import INK, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
-from data_processor import bilingual_text, esc, iso
+from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
+from data_processor import bilingual_text, esc
 from ui_components import (
     FONT_STACK,
     day_timetable,
@@ -186,7 +187,7 @@ def render() -> None:
             "Stop visits": stats["visits"].astype(int),
             "Lines": stats["lines"].astype(int),
             "Busiest line": stats["top_line"],
-            "Open": [f"/lines?line={l}" if l and l != "—" else None for l in stats["top_line"]],
+            "Open": [f"/lines?line={n}" if n and n != "—" else None for n in stats["top_line"]],
         }
     )
     st.dataframe(

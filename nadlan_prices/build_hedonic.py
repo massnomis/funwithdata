@@ -26,7 +26,6 @@ from pathlib import Path
 import deals as dealmod
 import numpy as np
 import pandas as pd
-
 import sales_breakdown as sb
 
 HERE = Path(__file__).resolve().parent

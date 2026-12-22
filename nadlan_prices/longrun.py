@@ -16,8 +16,8 @@ import altair as alt
 import colors
 import geo
 import pandas as pd
-import pydeck as pdk
 import present as pr
+import pydeck as pdk
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"

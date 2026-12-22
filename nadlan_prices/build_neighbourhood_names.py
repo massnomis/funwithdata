@@ -19,11 +19,10 @@ import json
 import sys
 from pathlib import Path
 
+import geo
 import osmium
 from shapely import wkb
 from shapely.geometry import Point, shape
-
-import geo
 from urban import normalize
 
 HERE = Path(__file__).resolve().parent

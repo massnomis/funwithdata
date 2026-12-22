@@ -10,11 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import pandas as pd  # noqa: E402
-
 import alerts as AL  # noqa: E402
 import catalog as C  # noqa: E402
 import data as D  # noqa: E402
+import pandas as pd  # noqa: E402
 import views.basket as B  # noqa: E402
 
 MILK = 7290000000011

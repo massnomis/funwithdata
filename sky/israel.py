@@ -38,13 +38,6 @@ ISRAELI_AIRLINES = {
     "ICL": "Challenge Airlines",  # Israeli cargo airline, formerly CAL Cargo (ICAO ICL, callsign CAL)
 }
 
-# Cargo carriers seen around Israel and the world, not Israeli airlines themselves:
-# Challenge Airlines IL is already in ISRAELI_AIRLINES; Atlas Air (US) flies freighters to TLV.
-CARGO_AIRLINES = {
-    "ICL": "Challenge Airlines",
-    "GTI": "Atlas Air",
-}
-
 # Israel's block of ICAO 24-bit aircraft addresses (ICAO Annex 10, Vol. III): 738000 to 73FFFF.
 ISRAELI_HEX_RANGE = (0x738000, 0x73FFFF)
 
@@ -165,7 +158,7 @@ def classify_owner(owner: str | None) -> str:
         return "private"
     if any(p in text for p in _GOV_PATTERNS):
         return "government"
-    if any(p in text for p in _AIRLINE_PATTERNS) and not "cargo" in text:
+    if any(p in text for p in _AIRLINE_PATTERNS) and "cargo" not in text:
         return "airline"
     if any(p in text for p in _CARGO_PATTERNS):
         return "cargo"

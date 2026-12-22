@@ -134,11 +134,6 @@ def fetch_cell_all(client: Client, cell: tuple[int, int], code: str) -> tuple[li
         offset += len(features)
 
 
-def fetch_cell(client: Client, cell: tuple[int, int], code: str) -> list[dict]:
-    """Every parcel of the settlement that touches one box, across all pages."""
-    return fetch_cell_all(client, cell, code)[0]
-
-
 def _save_others(out_dir: Path, code: str, cell, others: list[dict], seen: set) -> None:
     with (out_dir / f"{code}.others.jsonl").open("a", encoding="utf-8") as f:
         for o in others:

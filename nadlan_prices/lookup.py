@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import altair as alt
 import pandas as pd
-import pydeck as pdk
 import present as pr
+import pydeck as pdk
 import requests
 import streamlit as st
 import surroundings as around

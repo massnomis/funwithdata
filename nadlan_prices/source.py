@@ -30,7 +30,6 @@ USER_AGENT = "funwithdata-nadlan/1.0 (+https://nadlan.ziondata.link)"
 CRAWL_DELAY_S = 5.0
 TIMEOUT_S = 40
 ROOMS = ("3", "4", "5", "all")
-KINDS = ("settlement", "neighborhood")
 MARKETS = ("buy", "rent")
 
 

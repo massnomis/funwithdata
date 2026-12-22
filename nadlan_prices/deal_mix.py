@@ -12,7 +12,6 @@ import sqlite3
 from datetime import date
 
 import pandas as pd
-
 from deals import APARTMENT_NATURES, full_share, sales_table
 
 PARKING = {"חניה"}
@@ -41,7 +40,6 @@ CATEGORIES = (
     ("building", "Whole building"),
     ("other", "Other"),
 )
-LABELS = dict(CATEGORIES)
 
 
 def category(nature: object, whole: bool) -> str:
@@ -81,7 +79,7 @@ def mix_table(raw: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=["Kind", "Deals", "Median sale ₪", "Median ₪/m²", "Used in Pro"])
     df = raw.copy()
     whole = full_share(df["portion_fraction"]).fillna(True).astype(bool)
-    df["kind"] = [category(n, w) for n, w in zip(df["nature"], whole)]
+    df["kind"] = [category(n, w) for n, w in zip(df["nature"], whole, strict=False)]
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
     df["area"] = pd.to_numeric(df["area_sqm"], errors="coerce")
     df["ppm"] = df["amount"] / df["area"].where(df["area"] > 0)

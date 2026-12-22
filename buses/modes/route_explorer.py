@@ -88,7 +88,6 @@ OPEN_KEY = "open_line"  # a line opened from the results list that has no number
 RESULTS_KEY = "line_results"
 RESULTS_MAX = 400
 CHOOSER_MAP_HEIGHT = 430
-ALL_KINDS = "All"
 REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
 
 

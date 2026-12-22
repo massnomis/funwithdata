@@ -31,10 +31,13 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from .israel import ISRAELI_AIRLINES
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +104,7 @@ def _quota_flock() -> Iterator[None]:
     fh = None
     try:
         QUOTA_FILE.parent.mkdir(parents=True, exist_ok=True)
-        fh = open(QUOTA_FILE.with_suffix(".lock"), "w")
+        fh = open(QUOTA_FILE.with_suffix(".lock"), "w")  # noqa: SIM115 (held across the yield)
         fcntl.flock(fh, fcntl.LOCK_EX)
     except OSError as exc:
         log.warning("adsb.lol quota lock unavailable: %s", exc)
@@ -133,22 +136,6 @@ def quota_wait_seconds(now: float | None = None) -> float:
     else:
         gap = max(MIN_CALL_GAP_S, float(reset_at - now) / float(remaining))
     return max(0.0, gap - (now - last_call))
-
-
-def quota_status(now: float | None = None) -> dict:
-    """What the last adsb.lol answer said about the quota, plus the current wait."""
-    doc = _quota_doc()
-    now = time.time() if now is None else now
-    reset_at = doc.get("reset_at") or 0
-    retry_after = doc.get("retry_after") or 0
-    return {
-        "remaining": doc.get("remaining"),
-        "limit": doc.get("limit"),
-        "reset_in": max(0.0, reset_at - now) if reset_at else None,
-        "retry_in": max(0.0, retry_after - now) if retry_after else None,
-        "wait_s": quota_wait_seconds(now),
-        "keyed": bool(API_KEY),
-    }
 
 
 def _note_quota(headers: Any, retry_after_s: float = 0.0) -> None:

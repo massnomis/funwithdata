@@ -87,7 +87,6 @@ DEFAULT_PLACE: Final[str] = "Tel Aviv-Yafo"
 # The one spelling used everywhere (the feed says "Tel Aviv Yafo", "Tel Aviv-Jaffa", ...).
 CITY_TEL_AVIV: Final[str] = "Tel Aviv-Yafo"
 LEGACY_PLACE_NAMES: Final[dict[str, str]] = {"Tel Aviv": "Tel Aviv-Yafo"}  # old links keep working
-CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
 
 # "Near me": the area around the visitor's own location (browser geolocation).
 NEAR_ME: Final[str] = "Near me"

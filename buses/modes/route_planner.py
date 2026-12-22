@@ -32,8 +32,8 @@ from functools import partial
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-import trip_planner as tp
 import traffic_speed
+import trip_planner as tp
 from api_client import StrideAPIError
 from config import (
     DISK_CACHE_DIR,
@@ -46,7 +46,6 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
-from modes.route_explorer import _fit_view
 from ui_components import (
     day_timetable,
     fetch_line_pings,
@@ -61,6 +60,8 @@ from ui_components import (
     section,
     tooltip_html,
 )
+
+from modes.route_explorer import _fit_view
 
 MAP_HEIGHT = 520
 PICK_KEY = "rp_pick"  # the signature of the itinerary shown on the map

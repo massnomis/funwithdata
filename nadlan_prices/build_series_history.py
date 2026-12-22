@@ -29,10 +29,8 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-import pandas as pd
-
-import db as nadlan_db
 import deals as dealmod
+import pandas as pd
 import sales_breakdown as sb
 
 DEFAULT_DB = Path(__file__).resolve().parent / "data" / "nadlan.sqlite"

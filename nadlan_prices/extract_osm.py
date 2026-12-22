@@ -56,9 +56,6 @@ class H(osmium.SimpleHandler):
 
 h = H()
 h.apply_file(SRC, locations=True)
-json.dump(
-    {"type": "FeatureCollection", "features": feats},
-    open(OUT, "w", encoding="utf-8"),
-    ensure_ascii=False,
-)
+with open(OUT, "w", encoding="utf-8") as out:
+    json.dump({"type": "FeatureCollection", "features": feats}, out, ensure_ascii=False)
 print("features", len(feats))

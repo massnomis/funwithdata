@@ -465,7 +465,6 @@ def diverging_rgb(value: float, limit: float) -> list[int]:
 # One green -> amber -> red ramp for every shaded map, low to high: the same scale the
 # diverging maps use (config.DIV_LOW / DIV_MID / DIV_HIGH), here with extra stops.
 SEQ_GREEN_RED: tuple[str, ...] = (DIV_LOW, "#a9d66b", DIV_MID, "#ef8a4c", DIV_HIGH)
-SEQ_DARK_TO_LIGHT = SEQ_GREEN_RED  # old name, kept for the views that import it
 
 
 def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:

@@ -3,7 +3,7 @@ owner-only access. Fake prices and promotions only; no network. Nothing is sent
 anywhere, and a guard test keeps it that way."""
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import alerts as A  # noqa: E402
 import data as D  # noqa: E402
 
-NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)  # 12:00 in Israel
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)  # 12:00 in Israel
 TS = pd.Timestamp(NOW)
 MILK = 7290000000011
 MILK_NAME = "חלב תנובה 3%"  # categorises as dairy
@@ -261,7 +261,7 @@ def _promos(prices):
     return {MILK: _promo("c1", "Rami", 12.0)}
 
 
-DAY = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+DAY = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
 
 
 def test_watches_round_trip_and_delete(files):
@@ -388,13 +388,16 @@ def test_different_chains_stay_separate_lines():
 
 
 def test_merged_deal_reaches_the_feed_once(files):
-    watch_code = "p|%d|1|Milk~p|%d|1|Cheese" % (MILK, CHEESE)
+    watch_code = f"p|{MILK}|1|Milk~p|{CHEESE}|1|Cheese"
     A.add_watch(name="Two", code=watch_code, area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10)
     both = {
         MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
         CHEESE: _pp(CHEESE, CHEESE_NAME, TYPICAL_ROWS, 10.0),
     }
-    promo = lambda prices: {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+
+    def promo(prices):
+        return {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+
     A.check_watches(DAY, price_fetch=lambda bcs: both, promo_fetch=promo)
     deal_lines = [e["line"] for e in A.load_feed() if "chain deal" in e["line"]]
     assert len(deal_lines) == 1 and "Milk" in deal_lines[0] and "Cheese" in deal_lines[0]

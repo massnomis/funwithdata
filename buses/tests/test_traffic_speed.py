@@ -2,7 +2,6 @@
 
 import pandas as pd
 import pytest
-
 import traffic_speed as ts
 
 

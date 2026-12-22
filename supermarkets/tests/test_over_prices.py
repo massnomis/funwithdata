@@ -1,6 +1,8 @@
 """The over.org.il price history page, with the API faked."""
 
+import contextlib
 import sys
+from datetime import UTC
 from pathlib import Path
 
 import pandas as pd
@@ -169,22 +171,20 @@ def test_slow_call_waits_longer_and_gives_up_after_one_timeout(monkeypatch):
     assert calls == [(10, 90)]
 
     calls.clear()
-    try:
+    with contextlib.suppress(O.OverError):
         O._get("/api/prices/products", {"q": "x"})
-    except O.OverError:
-        pass
     assert calls == [(10, 30)] * 3
 
 
 def test_retry_after_accepts_seconds_and_http_dates():
     """Retry-After may be seconds or an HTTP date; a date used to crash the fetch."""
+    from datetime import datetime, timedelta
     from email.utils import format_datetime
-    from datetime import datetime, timedelta, timezone
 
     assert O.retry_after_seconds("3") == 3.0
-    later = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=4), usegmt=True)
+    later = format_datetime(datetime.now(UTC) + timedelta(seconds=4), usegmt=True)
     assert 0.0 <= O.retry_after_seconds(later) <= 4.0
-    past = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1), usegmt=True)
+    past = format_datetime(datetime.now(UTC) - timedelta(hours=1), usegmt=True)
     assert O.retry_after_seconds(past) == 0.0
 
 

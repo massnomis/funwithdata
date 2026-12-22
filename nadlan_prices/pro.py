@@ -7,6 +7,7 @@ estimates are based on declared prices and are decision support, not a formal ap
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -568,7 +569,6 @@ def investment_scenario(
     hold = max(int(hold_years), 1)
     rows = []
     cf = [-initial]
-    equity_flows = []
     for year in range(1, hold + 1):
         rent_annual = monthly_rent * 12 * (1 + rent_growth_pct / 100) ** (year - 1)
         vacancy = rent_annual * vacancy_pct / 100
@@ -901,28 +901,18 @@ def _parcel_risk(gush: str, helka: str) -> dict:
     if not point or point.get("lat") is None:
         out["error"] = "This parcel has no map point, so around-parcel checks are limited."
         return out
-    try:
+    with contextlib.suppress(property_lookup.AROUND_ERRORS):
         out["shelters"] = around.shelters(property_lookup.fetch, point)
-    except property_lookup.AROUND_ERRORS:
-        pass
-    try:
+    with contextlib.suppress(property_lookup.AROUND_ERRORS):
         out["noise"] = around.airport_noise(property_lookup.fetch, point)
-    except property_lookup.AROUND_ERRORS:
-        pass
-    try:
+    with contextlib.suppress(property_lookup.AROUND_ERRORS):
         out["plans"] = around.zoning(property_lookup.fetch, point)
-    except property_lookup.AROUND_ERRORS:
-        pass
-    try:
+    with contextlib.suppress(property_lookup.AROUND_ERRORS):
         out["cases"] = around.crime(
             property_lookup.fetch, found.get("stat_area") or {}, found.get("town_code") or ""
         )
-    except property_lookup.AROUND_ERRORS:
-        pass
-    try:
+    with contextlib.suppress(property_lookup.AROUND_ERRORS):
         out["tenders"] = property_lookup.tenders(gush, helka)
-    except property_lookup.AROUND_ERRORS:
-        pass
     return out
 
 

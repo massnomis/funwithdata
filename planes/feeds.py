@@ -4,8 +4,8 @@ derived fields the dashboard needs (operator, phase, distance to Ben Gurion).
 
 Positions come through the shared paced client in sky/adsb.py (the same one the flights
 app uses), so both apps on this machine spend one adsb.lol quota and share live cells.
-Positions only: the free ADS-B feed has no schedules, so on-time status is a
-separate, optional schedule feed (see schedule_status)."""
+Positions only: the free ADS-B feed has no schedules; on-time status comes from the
+Airports Authority table (timetable.py)."""
 
 from __future__ import annotations
 
@@ -25,32 +25,21 @@ if str(_ROOT) not in sys.path:
 
 from sky import adsb  # noqa: E402
 from sky.israel import (  # noqa: E402
-    BANDS,
-    COMPASS,
     EMERGENCY_SQUAWKS,
     ISRAELI_AIRLINES,
-    ISRAELI_HEX_RANGE,
     NOTABLE_SQUAWKS,
     TLV,
-    altitude_band,
     bearing_deg,
     eta_minutes,
     haversine_nm,
-    hex_is_israeli,
     israeli_reason,
-    load_registry,
     phase,
-    summarize,
     where_text,
 )
 
-ADSB_POINT = "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"
 UA = "sky-over-israel/1.0 (personal dashboard)"
 CENTER = (31.6, 34.9)  # middle of Israel
 RADIUS_NM = 250  # the feed's maximum radius
-OPERATORS = ISRAELI_AIRLINES
-# The Israeli aircraft rules and the registry loader live in sky/israel.py (shared with
-# the flights app); the names above are re-exported so existing imports keep working.
 ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 
 
@@ -217,12 +206,3 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
     }
 
 
-def schedule_status() -> dict:
-    """On-time status needs scheduled and estimated times, which ADS-B does not carry.
-    Until a schedule provider is connected, the dashboard says so rather than guessing."""
-    return {
-        "connected": False,
-        "message": "On-time status is not connected yet. It needs a flight-timetable service, "
-        "because the live radar only shows where planes are, not when they were due. "
-        "Once a timetable key is added, this table fills in with scheduled and actual times.",
-    }

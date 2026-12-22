@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 
-import pandas as pd
-import pytest
-
 import build_hedonic as bh
 import build_series_history as B
 import db as nadlan_db
-import over_deals
 import deals as dealmod
+import over_deals
+import pandas as pd
+import pytest
 import sales_breakdown as sb
 
 INSERT_DEAL = """INSERT INTO deals (date, amount, declared_amount, nature, area_sqm, rooms,
@@ -161,7 +160,6 @@ def test_store_series_table_without_history_table(tmp_path):
 
 def test_fit_history_matches_fit_on_the_same_deals(tmp_path):
     conn = _empty(tmp_path)
-    rows = []
     for i in range(1500):
         city = "א" if i % 2 else "ב"
         code = "4000" if city == "א" else "4001"

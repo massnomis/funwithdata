@@ -15,13 +15,13 @@ import produce
 import streamlit as st
 import ui
 import wholesale as W
+from categories import PRODUCE_BY_KEY
+from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
 log = logging.getLogger(__name__)
 HISTORY_UNAVAILABLE = (
     "The long-term history service isn't responding right now. Try again in a few minutes."
 )
-from categories import PRODUCE_BY_KEY
-from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
 WHOLESALE_DOT, SHELF_DOT = NEUTRAL, INK
 ALL = "All"

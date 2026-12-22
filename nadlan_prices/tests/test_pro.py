@@ -1,10 +1,8 @@
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
-
 import pro
+import pytest
 
 
 def _deals(town="A", n=12, start="2023-01-01", step_days=75):
@@ -77,7 +75,7 @@ def test_valuation_comps_and_backtest():
 
 def test_repeat_sales_index_uses_matching_units():
     rows = []
-    for addr, base in [("A 1", 100.0), ("B 2", 120.0), ("C 3", 90.0)]:
+    for addr in ["A 1", "B 2", "C 3"]:
         for i, dt in enumerate(pd.date_range("2023-01-01", periods=5, freq="180D")):
             rows.append(
                 {
