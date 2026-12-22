@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 
+import alerts
 import data
 import jobs
 import nav
@@ -34,6 +35,7 @@ import site_polish
 import streamlit as st
 import ui
 from views import (
+    alert_list,
     assortment,
     basket,
     chains,
@@ -141,6 +143,15 @@ nav.PAGES.update(
         ),
     }
 )
+# Basket alerts are the owner's: the page exists only with the owner key in the address.
+OWNER = alerts.owner_key_ok(st.query_params.get("owner"))
+if OWNER:
+    nav.PAGES["alerts"] = st.Page(
+        alert_list.render,
+        title="Basket alerts",
+        icon=":material/notifications:",
+        url_path="alerts",
+    )
 
 st.logo(
     "data:image/svg+xml;utf8,"
@@ -156,7 +167,7 @@ SECTIONS = {
     "Prices": ["overview", "prices", "history", "index", "deals"],
     "Produce & meat": ["season", "exotic", "wholesale", "meat"],
     "Shop & stores": ["basket", "stores", "chains", "who"],
-    "Data": ["pipeline"],
+    "Data": ["pipeline"] + (["alerts"] if OWNER else []),
 }
 grouped = {
     title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()

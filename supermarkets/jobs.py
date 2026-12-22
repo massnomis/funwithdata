@@ -1,7 +1,7 @@
 """
 Background jobs: the wholesale market survey (Wholesale), missing store locations
-(store_locations.py, once a day), the produce prices (In season) and the aisle scan
-(Deals, basket aisles). One thread per process; each job checks its own schedule, so
+(store_locations.py, once a day), the produce prices (In season), the aisle scan
+(Deals, basket aisles) and the saved basket price alerts (hourly, alerts.py). One thread per process; each job checks its own schedule, so
 the loop can wake often. A lock file in cache/ keeps two processes (say, the
 app and a manual run) from building the same thing at once.
 """
@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Iterator
 
+import alerts
 import catalog
 import data
 import produce
@@ -25,8 +26,10 @@ from config import CACHE_DIR
 log = logging.getLogger(__name__)
 
 STALE_LOCK_SEC = 3 * 3600
+ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
 _started = False
 _start_lock = threading.Lock()
+_alerts_ran = 0.0
 
 
 @contextlib.contextmanager
@@ -71,6 +74,21 @@ def run_once() -> None:
         log.exception("freshness republish failed")
 
 
+def run_alerts_if_due() -> None:
+    """Saved basket price alerts, about once an hour. Nothing runs without a saved watch."""
+    global _alerts_ran
+    if time.time() - _alerts_ran < ALERTS_EVERY_SEC:
+        return
+    _alerts_ran = time.time()
+    try:
+        with file_lock("alerts") as mine:
+            if mine:
+                out = alerts.check_watches()
+                log.info("basket alerts: %s", out)
+    except Exception:  # keep the loop alive
+        log.exception("alerts job failed")
+
+
 def start() -> None:
     global _started
     with _start_lock:
@@ -82,6 +100,7 @@ def start() -> None:
         time.sleep(15)  # let the store directory load first
         while True:
             run_once()
+            run_alerts_if_due()
             time.sleep(900)
 
     threading.Thread(target=loop, name="osm-jobs", daemon=True).start()
