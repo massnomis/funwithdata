@@ -47,6 +47,7 @@ from config import (
 )
 from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
 from modes.route_explorer import _fit_view
+from transfer import WALK_KM_PER_MIN
 from ui_components import (
     day_timetable,
     fetch_line_pings,
@@ -468,25 +469,34 @@ def _plan(
     if loaded is None:
         return []
     table, stops = loaded
+    index = _index_for(day, version)
     walk = None
     if streets:
-        pairs = []
-        for p in (origin, destination):
-            near = tp.stops_near(stops, p.lat, p.lon, limit=12)
-            for r in near.itertuples():
-                s = stops.loc[int(r.stop)]
-                pairs.append((p.lat, p.lon, float(s["lat"]), float(s["lon"])))
-        with st.spinner("Finding walking routes to nearby stops…"):
-            tp.prefetch_walks(pairs)
+        # One distance-table request per end; full routes are fetched for the shown options only.
+        found: dict[tuple, float] = {}
+        with st.spinner("Finding walking distances to nearby stops…"):
+            for p, towards in ((origin, False), (destination, True)):
+                near = tp.access_stops(stops, index, p.lat, p.lon)
+                pts = [
+                    (float(stops["lat"].iat[s]), float(stops["lon"].iat[s]))
+                    for s in tp.walk_targets(near, index)
+                ]
+                kms = tp.street_distances((p.lat, p.lon), pts, towards=towards)
+                found.update(
+                    {(p.lat, p.lon, *q): k for q, k in zip(pts, kms, strict=True) if k is not None}
+                )
 
         def walk(lat1, lon1, lat2, lon2):
-            w = tp.street_walk(lat1, lon1, lat2, lon2, use_streets=True)
-            return w.km, w.minutes
+            km = found.get((lat1, lon1, lat2, lon2))
+            if km is None:
+                est = tp.estimate_walk(lat1, lon1, lat2, lon2)
+                return est.km, est.minutes
+            return km, max(1, math.ceil(km / WALK_KM_PER_MIN))
 
     return tp.plan_trips(
         table,
         stops,
-        _index_for(day, version),
+        index,
         origin,
         destination,
         depart_min,
@@ -898,7 +908,13 @@ def _pick_on_map(
 
 
 def _line(table, route: int) -> str:
-    return str(table.routes["route_short_name"].iat[route])
+    name = str(table.routes["route_short_name"].iat[route]).strip()
+    return name or "Train"  # Israel Railways' routes carry no line number
+
+
+def _ride(table, route: int) -> str:
+    name = _line(table, route)
+    return name if name == "Train" else f"Line {name}"
 
 
 def _lines_text(table, option: tp.Option) -> str:
@@ -1054,7 +1070,7 @@ def _steps(
     for n, leg in enumerate(option.legs):
         n_stops = leg.alight_row - leg.board_row
         lines.append(
-            f"Line **{esc(_line(table, leg.route))}** at **{tp.clock(leg.board_min)}**, "
+            f"**{esc(_ride(table, leg.route))}** at **{tp.clock(leg.board_min)}**, "
             f"{n_stops} stop{'s' if n_stops != 1 else ''}, off at "
             f"**{esc(_stop_name(stops, leg.alight_stop))}** at **{tp.clock(leg.alight_min)}**."
         )
@@ -1098,7 +1114,7 @@ def _map(
     """The ride(s) along the streets, the walks (dashed), A and B, and (on the live tab) the buses."""
     option = it.option
     items = [
-        (f"Line {_line(table, leg.route)}", LEG_COLORS[i % len(LEG_COLORS)], "line")
+        (_ride(table, leg.route), LEG_COLORS[i % len(LEG_COLORS)], "line")
         for i, leg in enumerate(option.legs)
     ]
     items += [("Walk (dashed, with its time)", INK, "line"), ("Where you get on and off", INK, "ring")]
@@ -1133,7 +1149,7 @@ def _map(
             row = {
                 **where,
                 "title_html": title,
-                "to_html": f"Line {_line(table, leg.route)} · {tp.clock(table.minute[r])}",
+                "to_html": f"{_ride(table, leg.route)} · {tp.clock(table.minute[r])}",
                 "info": "",
             }
             if r == leg.board_row:
