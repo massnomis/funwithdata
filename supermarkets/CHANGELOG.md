@@ -9,6 +9,7 @@ All notable changes to the Supermarket Explorer. Newest first.
 - Owner only (owner key from `secrets.toml`, `alerts_owner_key`, in the page URL): save a basket as a watch with an area (towns, municipal areas or within km of a town), optional aisles and a threshold. An hourly job (`jobs.py`) checks saved watches and lists each new sale once on the Basket page, newest first, with new ones marked and a mark-as-seen button. Alerts are shown on the site only; nothing is sent anywhere.
 
 ### Fixed
+- Basket: with an empty basket, Sales near you (and the owner's Basket alerts list) now show before the empty-basket note returns, so picking an aisle shows its best sellers' sales (`views/basket.py`).
 - Price history: a 429 whose `Retry-After` is an HTTP date no longer crashes the fetch; the wait is parsed, capped at 10 s, and defaults to 5 s when unreadable (`over_prices.py`).
 - Basket: shared links and CSV files can no longer put `nan`, `inf` or huge quantities into the totals; quantities are clamped to the basket's 0.25–50 limits and bad values become 1 (`nav.py`).
 - Shared TTL cache: per-key locks for keys no longer cached are pruned, so memory no longer grows with every distinct argument (`data.py`).
