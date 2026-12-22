@@ -611,7 +611,13 @@ with sec_map:
                     [i in outlined for i in shown_df.index], index=shown_df.index, dtype=bool
                 )
                 poly_fc = geo.neighbourhood_choropleth(
-                    shown_df, values, nb_bnd, diverging, lambda v: fmt(v), tips=tips, shapes=nb_shapes
+                    shown_df,
+                    values,
+                    nb_bnd,
+                    diverging,
+                    lambda v: fmt(v),
+                    tips=tips,
+                    shapes=nb_shapes,
                 )
                 if poly_fc["features"]:
                     layers.append(
@@ -660,7 +666,9 @@ with sec_map:
             with side:
                 st.markdown(f"**{metric_label(metric, rent)}**, {ROOM_LABELS[rooms].lower()}")
                 legend(
-                    values, diverging, lambda v: fmt(v).replace(" a month", "").replace(" a year", "")
+                    values,
+                    diverging,
+                    lambda v: fmt(v).replace(" a month", "").replace(" a year", ""),
                 )
                 if level == "settlement":
                     n_poly = int(geo.coverage(shown_df, boundaries()).sum())
@@ -698,7 +706,9 @@ with sec_map:
         if df.empty:
             st.info("There are no figures for this choice. Try another apartment size.")
         else:
-            query = st.text_input("Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q")
+            query = st.text_input(
+                "Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q"
+            )
             c_a, c_b = st.columns(2)
             only_urban = c_a.checkbox(
                 "Only towns with urban-renewal figures", value=False, disabled=level != "settlement"
@@ -726,7 +736,9 @@ with sec_map:
                 )
             )
             if table.empty:
-                st.info("No places match. Clear the search, or include places with few resale deals.")
+                st.info(
+                    "No places match. Clear the search, or include places with few resale deals."
+                )
             else:
                 price_col = "Monthly rent" if rent else "Average price"
                 out = pd.DataFrame(
@@ -753,7 +765,9 @@ with sec_map:
                     hide_index=True,
                     height=520,
                     width="stretch",
-                    column_config=right(*[c for c in out.columns if c not in ("Place", "Price from")]),
+                    column_config=right(
+                        *[c for c in out.columns if c not in ("Place", "Price from")]
+                    ),
                 )
                 csv = pd.DataFrame(
                     {
@@ -788,7 +802,9 @@ with sec_map:
                                 pd.DataFrame(
                                     {
                                         "Place": picked["disp"],
-                                        "Change, last year": [pr.pct(v) for v in picked["change_pct"]],
+                                        "Change, last year": [
+                                            pr.pct(v) for v in picked["change_pct"]
+                                        ],
                                     }
                                 ),
                                 hide_index=True,
@@ -979,7 +995,9 @@ with sec_map:
                         pr.pct(gap["pct_34"].median(), signed=False, digits=0),
                     )
                     if not with_small_rooms and all_n > len(gap):
-                        st.caption(min_deals_note(level, "all") + f" {all_n - len(gap):,} left out.")
+                        st.caption(
+                            min_deals_note(level, "all") + f" {all_n - len(gap):,} left out."
+                        )
                     gap = gap.sort_values("step_34", ascending=False)
                     st.dataframe(
                         pd.DataFrame(
@@ -990,7 +1008,9 @@ with sec_map:
                                 "5 rooms": [pr.money(v, rent) for v in gap["p5"]],
                                 "3 → 4": [pr.money(v, rent) for v in gap["step_34"]],
                                 "4 → 5": [pr.money(v, rent) for v in gap["step_45"]],
-                                "3 → 4 (%)": [pr.pct(v, signed=False, digits=0) for v in gap["pct_34"]],
+                                "3 → 4 (%)": [
+                                    pr.pct(v, signed=False, digits=0) for v in gap["pct_34"]
+                                ],
                             }
                         ),
                         hide_index=True,
@@ -1006,7 +1026,14 @@ with sec_map:
 
 with sec_market:
     tab_urban, tab_lot, tab_deals, tab_hist, tab_hoods, tab_sales = st.tabs(
-        ["Urban renewal", "Discounted lotteries", "Resale deals", "Long-run history", "Neighbourhoods", "Sales breakdown"]
+        [
+            "Urban renewal",
+            "Discounted lotteries",
+            "Resale deals",
+            "Long-run history",
+            "Neighbourhoods",
+            "Sales breakdown",
+        ]
     )
     with tab_urban:
         cities, meta = urban_cities()
@@ -1211,7 +1238,8 @@ with sec_market:
                         {
                             "Project": [pr.iso(x) for x in proj["ProjectName"].fillna("")],
                             "Neighbourhood": [
-                                pr.neighbourhood_name(x, pick) for x in proj["Neighborhood"].fillna("")
+                                pr.neighbourhood_name(x, pick)
+                                for x in proj["Neighborhood"].fillna("")
                             ],
                             "Developer": [pr.iso(x) for x in proj["ProviderName"].fillna("")],
                             "Price per m²": [pr.full_money(v) for v in proj["price_m2"]],
@@ -1365,7 +1393,8 @@ with sec_market:
                             "Median price per m²": [pr.full_money(v) for v in table["median_ppm"]],
                             "Median m²": [pr.count(v) for v in table["median_area"]],
                             "Median rooms": [
-                                f"{v:.1f}" if pd.notna(v) else pr.MISSING for v in table["median_rooms"]
+                                f"{v:.1f}" if pd.notna(v) else pr.MISSING
+                                for v in table["median_rooms"]
                             ],
                             "Latest deal": [pr.day(v) for v in table["latest"]],
                         }
@@ -1388,9 +1417,7 @@ with sec_market:
                             "latest": "latest_deal",
                         }
                     )
-                    csv = csv.assign(
-                        place_english=[pr.english(s) for s in csv["place_hebrew"]]
-                    )
+                    csv = csv.assign(place_english=[pr.english(s) for s in csv["place_hebrew"]])
                     st.download_button(
                         "Download CSV",
                         csv.to_csv(index=False).encode("utf-8-sig"),
@@ -1421,7 +1448,9 @@ with sec_market:
                                 "Nominal ₪ per m², full-share apartment sales only, not adjusted for inflation."
                             )
                             st.bar_chart(
-                                qd.set_index("quarter")[["deals"]].rename(columns={"deals": "Deals"}),
+                                qd.set_index("quarter")[["deals"]].rename(
+                                    columns={"deals": "Deals"}
+                                ),
                                 color="#7a7a7a",
                                 height=160,
                             )
@@ -1449,7 +1478,8 @@ with sec_market:
                                         for v in rec["area_sqm"]
                                     ],
                                     "Rooms": [
-                                        f"{v:.1f}" if pd.notna(v) else pr.MISSING for v in rec["rooms"]
+                                        f"{v:.1f}" if pd.notna(v) else pr.MISSING
+                                        for v in rec["rooms"]
                                     ],
                                     "Price per m²": [pr.full_money(v) for v in rec["ppm"]],
                                     "Built": [

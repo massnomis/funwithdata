@@ -377,9 +377,7 @@ def _detail(summ: pd.DataFrame) -> None:
                 "stores": st.column_config.NumberColumn("Stores", format="localized"),
             },
         )
-        st.caption(
-            "Fresh produce only. Packed items are converted to a per-kilo price."
-        )
+        st.caption("Fresh produce only. Packed items are converted to a per-kilo price.")
     with tabs[4]:
         _history_tab(key, r["basis"], unit)
 
@@ -413,9 +411,7 @@ def _history_tab(key: str, basis: str, unit: str) -> None:
     )
     market = W.item_history(key, basis)
     if shelf["date"].nunique() < 2 and market.empty:
-        st.caption(
-            "Not enough history yet: it grows by one point a day."
-        )
+        st.caption("Not enough history yet: it grows by one point a day.")
         return
 
     rng = (

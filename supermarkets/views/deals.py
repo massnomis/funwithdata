@@ -179,9 +179,7 @@ def _bargain_map(store: pd.DataFrame, focus: str | None = None) -> None:
     areas = (
         best.drop_duplicates("area_id")
         .merge(
-            best.groupby("area_id").agg(
-                deals=("store_id", "size"), stores=("store_id", "nunique")
-            ),
+            best.groupby("area_id").agg(deals=("store_id", "size"), stores=("store_id", "nunique")),
             on="area_id",
         )
         .merge(D.area_meta(), on="area_id", how="left")
@@ -196,9 +194,7 @@ def _bargain_map(store: pd.DataFrame, focus: str | None = None) -> None:
         f"−{r['off']:.0f}% · {ui.plain_bilingual(r.get('name_en'), r.get('name'))}" for r in recs
     ]
     areas["_store"] = [
-        ui.plain_place(
-            r.get("banner"), r.get("store_name"), r.get("city"), r.get("city_en", "")
-        )
+        ui.plain_place(r.get("banner"), r.get("store_name"), r.get("city"), r.get("city_en", ""))
         for r in recs
     ]
     areas["_price"] = [

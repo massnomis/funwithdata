@@ -89,8 +89,7 @@ def search(q: str, limit: int = 20) -> list[dict]:
 
 def history(item_code: str) -> dict:
     return (
-        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True)
-        or {}
+        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True) or {}
     )
 
 

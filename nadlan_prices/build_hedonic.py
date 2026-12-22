@@ -209,7 +209,9 @@ def main() -> None:
         result["note"] += f" Same model on 2022 on only: R² {recent['r2']:.2f}."
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n".join(result["plain_language"]))
-    print(f"\nfull sample {since}..{newest}: R2 {m['r2']:.3f}  n={m['n']:,}  towns={m['towns']} quarters={m['quarters']}")
+    print(
+        f"\nfull sample {since}..{newest}: R2 {m['r2']:.3f}  n={m['n']:,}  towns={m['towns']} quarters={m['quarters']}"
+    )
     if recent is not None:
         print(f"2022 on: R2 {recent['r2']:.3f}  n={recent['n']:,}")
 

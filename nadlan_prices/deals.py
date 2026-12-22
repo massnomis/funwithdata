@@ -46,7 +46,9 @@ RAW_NOTE = (
 def sales_table(conn: sqlite3.Connection) -> str:
     """The table or view to read sales from: processed and raw-layer sales together when the raw
     layer is loaded (the ``sales`` view), otherwise the processed ``deals`` table alone."""
-    found = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'sales'").fetchone()
+    found = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'sales'"
+    ).fetchone()
     return "sales" if found else "deals"
 
 

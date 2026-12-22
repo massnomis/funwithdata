@@ -62,12 +62,48 @@ def _produce_rows():
     }
     return pd.DataFrame(
         [
-            {**base, "barcode": 111, "basis": "kg", "price": 5.0, "typical": 10.0, "off": 50.0, "store_id": "a"},
-            {**base, "barcode": 111, "basis": "kg", "price": 5.2, "typical": 10.0, "off": 48.0, "store_id": "b"},
-            {**base, "kind": "veg", "item": "Lettuce", "name": "חסה", "barcode": 222, "basis": "unit",
-             "price": 5.0, "typical": 10.0, "off": 50.0, "store_id": "a"},
-            {**base, "kind": "veg", "item": "Lettuce", "name": "חסה", "barcode": 222, "basis": "unit",
-             "price": 5.2, "typical": 10.0, "off": 48.0, "store_id": "b"},
+            {
+                **base,
+                "barcode": 111,
+                "basis": "kg",
+                "price": 5.0,
+                "typical": 10.0,
+                "off": 50.0,
+                "store_id": "a",
+            },
+            {
+                **base,
+                "barcode": 111,
+                "basis": "kg",
+                "price": 5.2,
+                "typical": 10.0,
+                "off": 48.0,
+                "store_id": "b",
+            },
+            {
+                **base,
+                "kind": "veg",
+                "item": "Lettuce",
+                "name": "חסה",
+                "barcode": 222,
+                "basis": "unit",
+                "price": 5.0,
+                "typical": 10.0,
+                "off": 50.0,
+                "store_id": "a",
+            },
+            {
+                **base,
+                "kind": "veg",
+                "item": "Lettuce",
+                "name": "חסה",
+                "barcode": 222,
+                "basis": "unit",
+                "price": 5.2,
+                "typical": 10.0,
+                "off": 48.0,
+                "store_id": "b",
+            },
         ]
     )
 

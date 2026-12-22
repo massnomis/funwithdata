@@ -758,17 +758,13 @@ def band_counts(df: pd.DataFrame) -> pd.Series:
     counts = Counter(
         israel.altitude_band(a, g) for a, g in zip(df["alt_baro"], df["on_ground"], strict=True)
     )
-    return pd.Series(
-        [counts.get(b, 0) for b in israel.BANDS], index=israel.BANDS, name="aircraft"
-    )
+    return pd.Series([counts.get(b, 0) for b in israel.BANDS], index=israel.BANDS, name="aircraft")
 
 
 def operator_counts(df: pd.DataFrame) -> pd.Series:
     """Israeli aircraft in view by airline or registered owner (the planes dashboard's operator)."""
     il = df[df["is_il"]]
-    labels = [
-        a or o for a, o in zip(il["Airline"].fillna(""), il["Owner"].fillna(""), strict=True)
-    ]
+    labels = [a or o for a, o in zip(il["Airline"].fillna(""), il["Owner"].fillna(""), strict=True)]
     counts = Counter(label for label in labels if label)
     if not counts:
         return pd.Series(dtype="int64", name="aircraft")
@@ -856,9 +852,7 @@ def fleets_tab(df: pd.DataFrame) -> None:
         return
     fleets = israel.fleets(reg)
     now_hex = {str(h).lower() for h in df["hex"]}
-    alt_of = {
-        str(h).lower(): a for h, a in zip(df["hex"], df["alt_text"], strict=True)
-    }
+    alt_of = {str(h).lower(): a for h, a in zip(df["hex"], df["alt_text"], strict=True)}
     rows = []
     for f in fleets:
         seen = [h for h in f["hexes"] if h in now_hex]
@@ -873,8 +867,10 @@ def fleets_tab(df: pd.DataFrame) -> None:
                 "_key": f["key"],
             }
         )
-    frame = pd.DataFrame(rows) if rows else pd.DataFrame(
-        columns=["Fleet", "Kind", "Aircraft", "In view now", "Types", "_key"]
+    frame = (
+        pd.DataFrame(rows)
+        if rows
+        else pd.DataFrame(columns=["Fleet", "Kind", "Aircraft", "In view now", "Types", "_key"])
     )
     col1, col2 = st.columns(2)
     with col1:

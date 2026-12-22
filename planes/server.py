@@ -160,7 +160,9 @@ class Board:
         elif self._error:
             state = "delayed"
         elif self._snap is None:
-            state = "waiting"  # nothing fetched yet; the shared quota pacing (sky/adsb.py) says wait
+            state = (
+                "waiting"  # nothing fetched yet; the shared quota pacing (sky/adsb.py) says wait
+            )
         elif base["summary"]["israeli"] == 0:
             state = "no_israeli"
         else:

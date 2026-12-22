@@ -125,9 +125,7 @@ def visits_frame(ride_stops: list[dict] | pd.DataFrame) -> pd.DataFrame:
     return out.astype({"ride": "int64", "route_id": "int64", "stop_id": "int64"})
 
 
-def chain_connection(
-    visits: pd.DataFrame, legs: Sequence[dict], start: pd.Timestamp
-) -> list[dict]:
+def chain_connection(visits: pd.DataFrame, legs: Sequence[dict], start: pd.Timestamp) -> list[dict]:
     """The next trip through every leg, by the timetable.
 
     `legs` in riding order, each {route_id, board_stop_id, alight_stop_id, walk_min};

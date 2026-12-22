@@ -39,9 +39,7 @@ def town(monkeypatch):
 
 def test_sale_takes_the_neighbourhood_of_its_parcel(town):
     code, name = town
-    deals = pd.DataFrame(
-        {"gush": ["00001", "1", "2"], "helka": ["10", "11", "20"]}
-    )
+    deals = pd.DataFrame({"gush": ["00001", "1", "2"], "helka": ["10", "11", "20"]})
     got = hoods_deals.assign(deals, code, name).tolist()
     assert got == ["North", "South", None]
 

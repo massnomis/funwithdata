@@ -197,7 +197,10 @@ def _tzrifin_history() -> None:
         "daily survey. Daily covers the stored year, monthly about two years, and yearly about six."
     )
     opts = lat.sort_values(["item", "variety"])
-    labels = {int(r["product_id"]): f"{r['item']} — {r['variety']}  ·  {r['name']}" for _, r in opts.iterrows()}
+    labels = {
+        int(r["product_id"]): f"{r['item']} — {r['variety']}  ·  {r['name']}"
+        for _, r in opts.iterrows()
+    }
     default = next(
         (pid for pid, lbl in labels.items() if lbl.startswith("🍅") and "greenhouse" in lbl),
         next(iter(labels)),
@@ -338,9 +341,7 @@ def _staples_history() -> None:
             x=alt.X(
                 "date:T",
                 title=None,
-                axis=ui._axis_x(
-                    format="%b %Y", labelAngle=0, grid=False, tickCount="month"
-                ),
+                axis=ui._axis_x(format="%b %Y", labelAngle=0, grid=False, tickCount="month"),
             ),
             y=alt.Y(
                 "typical:Q",
@@ -371,9 +372,7 @@ def _staples_history() -> None:
 
 def render() -> None:
     st.title("Price history")
-    st.caption(
-        "Shelf prices over time at 33 chains, plus wholesale prices at Tzrifin."
-    )
+    st.caption("Shelf prices over time at 33 chains, plus wholesale prices at Tzrifin.")
     tabs = st.tabs(["Supermarket shelf", "Tzrifin wholesale", "Staples"])
     with tabs[0]:
         _shelf_history()

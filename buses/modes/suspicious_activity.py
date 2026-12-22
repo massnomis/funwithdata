@@ -235,7 +235,9 @@ def render() -> None:
     with ahead:
         ahead_anomalies = [a for a in anomalies if a.type_name == "ahead"]
         if table is None or index is None:
-            st.info("Today's timetable is still being prepared, so the ahead check is off.", icon="⏳")
+            st.info(
+                "Today's timetable is still being prepared, so the ahead check is off.", icon="⏳"
+            )
         elif ahead_anomalies:
             st.caption(
                 "Buses about 5 minutes or more ahead of the timetable for the trip they are on "

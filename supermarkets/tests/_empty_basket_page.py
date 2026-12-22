@@ -19,17 +19,65 @@ import views.basket as B  # noqa: E402
 MILK = 7290000000011
 TS = pd.Timestamp.now(tz="UTC")
 STORES = [
-    dict(store_id="s1", chain_id="c1", banner="Rami", store_name="Rami TLV", city="תל אביב",
-         area_id="", lat=32.07, lon=34.78, price=8.0, last_changed=TS - pd.Timedelta(days=1)),
-    dict(store_id="s2", chain_id="c1", banner="Rami", store_name="Rami TLV 2", city="תל אביב",
-         area_id="", lat=32.08, lon=34.79, price=8.1, last_changed=TS - pd.Timedelta(days=1)),
-    dict(store_id="s3", chain_id="c2", banner="Osher", store_name="Osher", city="חיפה",
-         area_id="", lat=32.79, lon=34.99, price=10.0, last_changed=TS - pd.Timedelta(days=1)),
+    dict(
+        store_id="s1",
+        chain_id="c1",
+        banner="Rami",
+        store_name="Rami TLV",
+        city="תל אביב",
+        area_id="",
+        lat=32.07,
+        lon=34.78,
+        price=8.0,
+        last_changed=TS - pd.Timedelta(days=1),
+    ),
+    dict(
+        store_id="s2",
+        chain_id="c1",
+        banner="Rami",
+        store_name="Rami TLV 2",
+        city="תל אביב",
+        area_id="",
+        lat=32.08,
+        lon=34.79,
+        price=8.1,
+        last_changed=TS - pd.Timedelta(days=1),
+    ),
+    dict(
+        store_id="s3",
+        chain_id="c2",
+        banner="Osher",
+        store_name="Osher",
+        city="חיפה",
+        area_id="",
+        lat=32.79,
+        lon=34.99,
+        price=10.0,
+        last_changed=TS - pd.Timedelta(days=1),
+    ),
 ]
-PP = D.ProductPrices(MILK, "חלב תנובה 3%", "", pd.DataFrame(STORES), pd.DataFrame(), 10.0, pd.DataFrame())
-PROMO = pd.DataFrame([dict(chain_id="c1", banner="Rami", deal="מבצע", kind="Deal", buy=1, pay=8.8,
-                           per_unit=8.8, shelf=10.0, saving_pct=12.0, item_deal=True,
-                           min_basket=float("nan"), ends=pd.NaT)])
+PP = D.ProductPrices(
+    MILK, "חלב תנובה 3%", "", pd.DataFrame(STORES), pd.DataFrame(), 10.0, pd.DataFrame()
+)
+PROMO = pd.DataFrame(
+    [
+        dict(
+            chain_id="c1",
+            banner="Rami",
+            deal="מבצע",
+            kind="Deal",
+            buy=1,
+            pay=8.8,
+            per_unit=8.8,
+            shelf=10.0,
+            saving_pct=12.0,
+            item_deal=True,
+            min_basket=float("nan"),
+            ends=pd.NaT,
+        )
+    ]
+)
+
 
 def _fake_promos(prices, workers=6, max_chains=16):
     return {MILK: PROMO}
@@ -44,7 +92,9 @@ def _no_network(*args, **kwargs):
 
 
 B._tab_search = B._tab_aisles = B._tab_produce = B._tab_presets = B._tab_share = lambda: None
-C.products = lambda: pd.DataFrame([{"barcode": MILK, "category": "dairy", "stores": 9, "name": "x"}])
+C.products = lambda: pd.DataFrame(
+    [{"barcode": MILK, "category": "dairy", "stores": 9, "name": "x"}]
+)
 AL.promos_for = _fake_promos
 D.many_product_prices = _fake_prices
 

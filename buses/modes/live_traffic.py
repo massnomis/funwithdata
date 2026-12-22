@@ -368,7 +368,9 @@ def _live_body(place: Place, lookback: int) -> None:
     if st.session_state.get("traffic_speed"):
         grid = traffic_speed.speed_grid(buses)
         if grid.empty:
-            st.caption("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.")
+            st.caption(
+                "Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet."
+            )
         else:
             rows = [
                 {

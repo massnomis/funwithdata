@@ -115,7 +115,10 @@ nav.PAGES.update(
             basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"
         ),
         "index": st.Page(
-            price_index.render, title="Staples index", icon=":material/leaderboard:", url_path="index"
+            price_index.render,
+            title="Staples index",
+            icon=":material/leaderboard:",
+            url_path="index",
         ),
         "meat": st.Page(
             meat_cheese.render,
@@ -158,9 +161,7 @@ SECTIONS = {
     "Shop & stores": ["basket", "stores", "chains", "who"],
     "Data": ["pipeline"],
 }
-grouped = {
-    title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()
-}
+grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()}
 assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (
     "every page belongs to exactly one section"
 )

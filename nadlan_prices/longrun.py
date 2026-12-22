@@ -286,9 +286,7 @@ def localities_tab(tables: dict, districts: list[str], min_clean: int, query: st
     table = table.assign(
         disp=[pr.town(n) for n in table["name"]],
         district_disp=[pr.district(d) for d in table["district"]],
-        subdistrict_disp=[
-            pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]
-        ],
+        subdistrict_disp=[pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]],
     )
     columns = {
         "disp": "Locality",

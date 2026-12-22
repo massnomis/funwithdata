@@ -187,7 +187,9 @@ def _show_around(found: dict, near: dict | None) -> None:
     st.markdown("#### Around this address")
     point = found.get("point")
     if not point or point.get("lat") is None:
-        st.caption("The register has no map point for this parcel, so nothing around it can be shown.")
+        st.caption(
+            "The register has no map point for this parcel, so nothing around it can be shown."
+        )
         return
 
     if near is None:
@@ -208,7 +210,9 @@ def _show_around(found: dict, near: dict | None) -> None:
     try:
         bands = around.airport_noise(fetch, point)
         if bands:
-            text = "; ".join(f"{b['ldn']} dB Ldn from {b['airfield'] or 'an airfield'}" for b in bands)
+            text = "; ".join(
+                f"{b['ldn']} dB Ldn from {b['airfield'] or 'an airfield'}" for b in bands
+            )
             st.markdown(f"**Airport noise:** inside the {text} contour.")
         else:
             st.markdown("**Airport noise:** outside every airfield noise contour on the map.")
@@ -245,7 +249,9 @@ def _show_around(found: dict, near: dict | None) -> None:
             return
         newest = years[0]
         if cases["level"] == "area":
-            where = f"statistical area {cases['area']}" if cases["area"] else "this statistical area"
+            where = (
+                f"statistical area {cases['area']}" if cases["area"] else "this statistical area"
+            )
             line = f"**Police cases in {where}, {newest['year']}:** {newest['total']:,}"
             if newest.get("town_total"):
                 line += f" (town: {newest['town_total']:,})"
@@ -260,7 +266,9 @@ def _show_around(found: dict, near: dict | None) -> None:
             "is a floor."
         )
         if cases["level"] == "town":
-            note += " This parcel has no statistical area here, so the counts are for the whole town."
+            note += (
+                " This parcel has no statistical area here, so the counts are for the whole town."
+            )
         st.caption(note)
     except AROUND_ERRORS:
         st.caption("Police cases: over.org.il did not answer just now.")
@@ -373,8 +381,13 @@ def _show(found: dict) -> None:
                 .mark_circle(size=60, opacity=0.7)
                 .encode(
                     x=alt.X("date:T", title="Sale date"),
-                    y=alt.Y("price_per_sqm:Q", title="Price per m² (₪)", scale=alt.Scale(zero=False)),
-                    tooltip=[alt.Tooltip("date:T", title="Sale date"), alt.Tooltip("price_per_sqm:Q", title="Price per m² (₪)", format=",.0f")],
+                    y=alt.Y(
+                        "price_per_sqm:Q", title="Price per m² (₪)", scale=alt.Scale(zero=False)
+                    ),
+                    tooltip=[
+                        alt.Tooltip("date:T", title="Sale date"),
+                        alt.Tooltip("price_per_sqm:Q", title="Price per m² (₪)", format=",.0f"),
+                    ],
                 )
                 .properties(height=220)
             )

@@ -58,5 +58,7 @@ def test_mix_table_agrees_with_pro_home_filter():
 
 
 def test_empty_frame_gives_an_empty_table():
-    table = deal_mix.mix_table(pd.DataFrame(columns=["date", "amount", "nature", "area_sqm", "portion_fraction"]))
+    table = deal_mix.mix_table(
+        pd.DataFrame(columns=["date", "amount", "nature", "area_sqm", "portion_fraction"])
+    )
     assert list(table["Deals"]) == [] or table["Deals"].sum() == 0

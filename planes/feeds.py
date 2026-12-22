@@ -206,5 +206,3 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
         # Low descent near Ben Gurion: used to count approximate arrivals.
         "low_descent": dist <= 6 and 0 < alt <= 1500 and baro <= 0 and not on_ground,
     }
-
-

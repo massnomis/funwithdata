@@ -123,9 +123,7 @@ def _english_names() -> dict[str, str]:
 def english(name_he: str | None) -> str:
     """The English name of a town, or "" when there is none on file."""
     return (
-        _english_names().get(normalize(name_he), "")
-        if isinstance(name_he, str) and name_he
-        else ""
+        _english_names().get(normalize(name_he), "") if isinstance(name_he, str) and name_he else ""
     )
 
 

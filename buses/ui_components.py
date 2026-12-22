@@ -210,8 +210,7 @@ def _refresh_gtfs(check_feed: bool) -> None:
         d
         for d in gtfs_timetable.wanted_days()
         if not gtfs_timetable.is_built(d, _DAYS_ROOT)
-        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema")
-        != gtfs_timetable.STORE_SCHEMA
+        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema") != gtfs_timetable.STORE_SCHEMA
     ]
     if not missing:
         if not check_feed:

@@ -104,12 +104,23 @@ def to_row(r: dict, codes: dict[str, str], source: str) -> tuple:
     address = f"{street} {house}".strip() if street else ""
     settlement = r["settlement"]
     return (
-        str(r["deal_date"])[:10], amount, amount, r.get("deal_nature"), area, r.get("rooms"),
-        None, 1.0, amount / area, settlement, codes.get(settlement),
+        str(r["deal_date"])[:10],
+        amount,
+        amount,
+        r.get("deal_nature"),
+        area,
+        r.get("rooms"),
+        None,
+        1.0,
+        amount / area,
+        settlement,
+        codes.get(settlement),
         None if r.get("gush") is None else str(r["gush"]),
         None if r.get("parcel") is None else str(r["parcel"]),
         None if r.get("sub_parcel") is None else str(r["sub_parcel"]),
-        address, int(r["objectid"]), source,
+        address,
+        int(r["objectid"]),
+        source,
     )
 
 
@@ -210,7 +221,11 @@ if __name__ == "__main__":
     p.add_argument("--to", dest="end", type=date.fromisoformat, required=True)
     p.add_argument("--source", choices=SOURCES, default="window")
     args = p.parse_args()
-    rows = [json.loads(line) for line in args.rows.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [
+        json.loads(line)
+        for line in args.rows.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     conn = sqlite3.connect(args.db)
     try:
         print(ingest(conn, rows, args.start, args.end, args.source))

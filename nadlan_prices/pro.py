@@ -48,7 +48,7 @@ def _hedonic() -> dict:
 
 def _log_coefficients() -> dict[str, float]:
     """Convert the published percentage effects in hedonic.json to log-price coefficients."""
-    c = (_hedonic().get("coefficients") or {})
+    c = _hedonic().get("coefficients") or {}
     pct = lambda key, default: float(c.get(key, default)) / 100  # noqa: E731
     return {
         "area": float(c.get("area_elasticity", 0.72)),
@@ -93,8 +93,7 @@ def _comps_for_town(
         return {"status": "no_town", "n": 0, "comps": pd.DataFrame()}
     as_of = pd.Timestamp(as_of)
     pool = town_all[
-        town_all["date"].le(as_of)
-        & town_all["date"].ge(as_of - pd.DateOffset(months=months))
+        town_all["date"].le(as_of) & town_all["date"].ge(as_of - pd.DateOffset(months=months))
     ].copy()
     if exclude is not None:
         pool = pool.drop(index=exclude, errors="ignore")
@@ -123,7 +122,9 @@ def _comps_for_town(
         if area_ok and lo is not None:
             cand = cand[cand["area_sqm"].between(float(area) * lo, float(area) * hi)]
         if rooms_ok and room_tol is not None:
-            cand = cand[(pd.to_numeric(cand["rooms"], errors="coerce") - float(rooms)).abs().le(room_tol)]
+            cand = cand[
+                (pd.to_numeric(cand["rooms"], errors="coerce") - float(rooms)).abs().le(room_tol)
+            ]
         if len(cand) >= MIN_COMP_SALES:
             chosen = cand
             break
@@ -154,7 +155,10 @@ def _comps_for_town(
     if area_ok:
         log_adj += coef["area"] * np.log(float(area) / comps["area_sqm"].to_numpy(float))
     if rooms_ok:
-        log_adj += coef["room"] * (float(rooms) - pd.to_numeric(comps["rooms"], errors="coerce").fillna(rooms).to_numpy(float))
+        log_adj += coef["room"] * (
+            float(rooms)
+            - pd.to_numeric(comps["rooms"], errors="coerce").fillna(rooms).to_numpy(float)
+        )
     log_adj += coef["age_decade"] * ((subj_age - comp_age.to_numpy(float)) / 10.0)
     log_adj += coef["new"] * (subj_new - comp_new.to_numpy(float))
     qtrend = comps["quarter"].map(trend).fillna(reference)
@@ -163,8 +167,12 @@ def _comps_for_town(
 
     days = np.maximum((as_of - comps["date"]).dt.days.to_numpy(float), 0)
     recency = np.exp(-days / 365.0 / 1.5)
-    area_w = np.exp(-((np.log(comps["area_sqm"].to_numpy(float) / float(area))) ** 2) / 0.15 ** 2) if area_ok else 1.0
-    age_w = np.exp(-((comp_age.to_numpy(float) - subj_age) / 25.0) ** 2)
+    area_w = (
+        np.exp(-((np.log(comps["area_sqm"].to_numpy(float) / float(area))) ** 2) / 0.15**2)
+        if area_ok
+        else 1.0
+    )
+    age_w = np.exp(-(((comp_age.to_numpy(float) - subj_age) / 25.0) ** 2))
     weights = recency * area_w * age_w
     weights = np.nan_to_num(weights, nan=1e-9, posinf=1e-9, neginf=1e-9)
     weights = np.maximum(weights, 1e-9)
@@ -175,9 +183,7 @@ def _comps_for_town(
     n = len(comps)
     spread = (high - low) / estimate if estimate else math.inf
     confidence = (
-        "high"
-        if n >= 20 and spread <= 0.35
-        else ("medium" if n >= 8 and spread <= 0.60 else "low")
+        "high" if n >= 20 and spread <= 0.35 else ("medium" if n >= 8 and spread <= 0.60 else "low")
     )
     comps["adjusted"] = adjusted
     comps["time_factor"] = time_factor
@@ -214,12 +220,21 @@ def valuation_comps(
     ``hood`` limits the comparables to one neighbourhood (needs a ``hood`` column, see hoods_deals).
     """
     town_all = deals[deals["settlement"].astype(str).eq(str(town))]
-    as_of = pd.Timestamp(as_of) if as_of is not None else (
-        town_all["date"].max() if not town_all.empty else pd.Timestamp.today()
+    as_of = (
+        pd.Timestamp(as_of)
+        if as_of is not None
+        else (town_all["date"].max() if not town_all.empty else pd.Timestamp.today())
     )
     return _comps_for_town(
-        town_all, rooms, area, year_built, as_of, exclude=exclude, months=months,
-        max_comps=max_comps, hood=hood,
+        town_all,
+        rooms,
+        area,
+        year_built,
+        as_of,
+        exclude=exclude,
+        months=months,
+        max_comps=max_comps,
+        hood=hood,
     )
 
 
@@ -420,12 +435,8 @@ def momentum_table(
     ].copy()
     if both.empty:
         return pd.DataFrame(), complete
-    both["price_change_pct"] = (
-        both["median_ppm_nis_now"] / both["median_ppm_nis_prev"] - 1
-    ) * 100
-    both["volume_change_pct"] = (
-        both["clean_sales_now"] / both["clean_sales_prev"] - 1
-    ) * 100
+    both["price_change_pct"] = (both["median_ppm_nis_now"] / both["median_ppm_nis_prev"] - 1) * 100
+    both["volume_change_pct"] = (both["clean_sales_now"] / both["clean_sales_prev"] - 1) * 100
     both["town"] = both["name_now"].fillna(pd.Series(both.index.astype(str), index=both.index))
     out = both[
         [
@@ -470,7 +481,9 @@ def street_premiums(
         return pd.DataFrame()
     g = (
         d.groupby("street")
-        .agg(deals=("ppm", "size"), median_ppm=("ppm", "median"), median_amount=("amount", "median"))
+        .agg(
+            deals=("ppm", "size"), median_ppm=("ppm", "median"), median_amount=("amount", "median")
+        )
         .reset_index()
     )
     g = g[g["deals"] >= min_deals].copy()
@@ -502,7 +515,12 @@ def mortgage_schedule(loan: float, annual_rate_pct: float, years: int) -> dict:
     years = max(int(years), 1)
     months = years * 12
     if loan <= 0:
-        return {"payment": 0.0, "schedule": pd.DataFrame({"year": range(1, years + 1), "interest": 0.0, "principal": 0.0, "balance": 0.0})}
+        return {
+            "payment": 0.0,
+            "schedule": pd.DataFrame(
+                {"year": range(1, years + 1), "interest": 0.0, "principal": 0.0, "balance": 0.0}
+            ),
+        }
     r = float(annual_rate_pct) / 100 / 12
     payment = loan * r / (1 - (1 + r) ** (-months)) if r else loan / months
     balance = loan
@@ -515,7 +533,9 @@ def mortgage_schedule(loan: float, annual_rate_pct: float, years: int) -> dict:
             interest += i
             principal += p
             balance = max(balance - p, 0.0)
-        rows.append({"year": year, "interest": interest, "principal": principal, "balance": balance})
+        rows.append(
+            {"year": year, "interest": interest, "principal": principal, "balance": balance}
+        )
     return {"payment": float(payment), "schedule": pd.DataFrame(rows)}
 
 
@@ -574,8 +594,16 @@ def investment_scenario(
         vacancy = rent_annual * vacancy_pct / 100
         opex = rent_annual * (maintenance_pct + management_pct) / 100
         noi = rent_annual - vacancy - opex - float(fixed_costs)
-        interest = float(schedule.loc[schedule["year"] == year, "interest"].iloc[0]) if year <= len(schedule) else 0.0
-        principal = float(schedule.loc[schedule["year"] == year, "principal"].iloc[0]) if year <= len(schedule) else 0.0
+        interest = (
+            float(schedule.loc[schedule["year"] == year, "interest"].iloc[0])
+            if year <= len(schedule)
+            else 0.0
+        )
+        principal = (
+            float(schedule.loc[schedule["year"] == year, "principal"].iloc[0])
+            if year <= len(schedule)
+            else 0.0
+        )
         debt_service = interest + principal
         levered = noi - debt_service if year <= term_years else noi
         cf.append(levered)
@@ -586,12 +614,18 @@ def investment_scenario(
                 "noi": noi,
                 "debt_service": debt_service if year <= term_years else 0.0,
                 "cash_flow": levered,
-                "balance": float(schedule.loc[schedule["year"] == year, "balance"].iloc[0]) if year <= len(schedule) else 0.0,
+                "balance": float(schedule.loc[schedule["year"] == year, "balance"].iloc[0])
+                if year <= len(schedule)
+                else 0.0,
             }
         )
     sale_price = price * (1 + price_growth_pct / 100) ** hold
     selling_cost = sale_price * selling_costs_pct / 100
-    balance_end = float(schedule.loc[schedule["year"] == hold, "balance"].iloc[0]) if hold <= len(schedule) else 0.0
+    balance_end = (
+        float(schedule.loc[schedule["year"] == hold, "balance"].iloc[0])
+        if hold <= len(schedule)
+        else 0.0
+    )
     net_sale = sale_price - selling_cost - balance_end
     cf[-1] += net_sale
     flows = pd.DataFrame(rows)
@@ -615,8 +649,8 @@ def investment_scenario(
         saving = ownership_outflow - rent_cost
         rent_wealth += saving * (1 + alt) ** (hold - year)
     distributions = float(sum(cf[1:]))  # operating cash flows plus net sale proceeds
-    total_profit = float(sum(cf))       # net of the initial cash outlay
-    buy_wealth = distributions          # terminal wealth when the initial cash bought the home
+    total_profit = float(sum(cf))  # net of the initial cash outlay
+    buy_wealth = distributions  # terminal wealth when the initial cash bought the home
     return {
         "initial_cash": float(initial),
         "down_payment": float(down),
@@ -708,7 +742,9 @@ def town_snapshot(deals: pd.DataFrame, town: str) -> dict:
     }
 
 
-def watchlist_add(items: list[dict], deals: pd.DataFrame, town: str, threshold_pct: float = 5.0) -> list[dict]:
+def watchlist_add(
+    items: list[dict], deals: pd.DataFrame, town: str, threshold_pct: float = 5.0
+) -> list[dict]:
     if any(str(i.get("town")) == str(town) for i in items):
         return items
     snap = town_snapshot(deals, town)
@@ -745,7 +781,11 @@ def watchlist_evaluate(items: list[dict], deals: pd.DataFrame) -> pd.DataFrame:
         reasons = []
         if new_deals > 0:
             reasons.append(f"{new_deals} new deals")
-        if pd.notna(snap["change_pct"]) and abs(snap["change_pct"]) >= threshold and snap["deals_12m"] >= 10:
+        if (
+            pd.notna(snap["change_pct"])
+            and abs(snap["change_pct"]) >= threshold
+            and snap["deals_12m"] >= 10
+        ):
             reasons.append(f"price {snap['change_pct']:+.1f}% vs prior 12m")
         rows.append(
             {
@@ -785,8 +825,12 @@ def _clean_quality(clean: pd.DataFrame) -> dict:
     last = clean["date"].max() if total and "date" in clean else None
     return {
         "rows": int(total),
-        "first_date": None if first is None or pd.isna(first) else pd.Timestamp(first).date().isoformat(),
-        "last_date": None if last is None or pd.isna(last) else pd.Timestamp(last).date().isoformat(),
+        "first_date": None
+        if first is None or pd.isna(first)
+        else pd.Timestamp(first).date().isoformat(),
+        "last_date": None
+        if last is None or pd.isna(last)
+        else pd.Timestamp(last).date().isoformat(),
         "missing_rooms_pct": pct(numeric("rooms").isna() | numeric("rooms").le(0)),
         "missing_year_pct": pct(numeric("year_built").isna() | numeric("year_built").le(0)),
         "missing_address_pct": pct(blank("addresses")),
@@ -798,6 +842,7 @@ def data_quality(db_path: Path | None = None, clean: pd.DataFrame | None = None)
     path = Path(db_path) if db_path else None
     if path is None:
         import db
+
         path = db.default_path()
     try:
         conn = sqlite3.connect(path)
@@ -1014,7 +1059,9 @@ def _neighbourhood_picker(town: str, town_df: pd.DataFrame) -> str | None:
         options,
         key=HOOD_KEY,
         format_func=lambda n: (
-            n if n == NO_HOOD else f"{pr.neighbourhood_name(n, town)} ({int(counts.get(n, 0)):,} sales)"
+            n
+            if n == NO_HOOD
+            else f"{pr.neighbourhood_name(n, town)} ({int(counts.get(n, 0)):,} sales)"
         ),
     )
     return None if choice == NO_HOOD else choice
@@ -1057,12 +1104,23 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     c1, c2, c3, c4 = st.columns([2.2, 1, 1, 1])
     town = c1.selectbox(
-        "Town", towns, key="pro_val_town", format_func=pr.town,
+        "Town",
+        towns,
+        key="pro_val_town",
+        format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
     rooms = int(c2.selectbox("Rooms", ["1", "2", "3", "4", "5", "6"], index=3, key="pro_val_rooms"))
-    area = float(c3.number_input("Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, key="pro_val_area"))
-    year_built = int(c4.number_input("Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year"))
+    area = float(
+        c3.number_input(
+            "Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, key="pro_val_area"
+        )
+    )
+    year_built = int(
+        c4.number_input(
+            "Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year"
+        )
+    )
 
     st.caption("The rooms, area and build year are example values. Change them to match the home.")
     town_df = _town_with_hoods(deals, town)
@@ -1089,8 +1147,14 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         if res["estimate"]
         else "spread unavailable"
     )
-    confidence_note = "too wide for medium or high confidence" if confidence.lower() == "low" else (
-        "too wide for high confidence" if confidence.lower() == "medium" else "within the high-confidence band"
+    confidence_note = (
+        "too wide for medium or high confidence"
+        if confidence.lower() == "low"
+        else (
+            "too wide for high confidence"
+            if confidence.lower() == "medium"
+            else "within the high-confidence band"
+        )
     )
     st.caption(
         "Range: 10th–90th percentile of adjusted comparable sales. "
@@ -1155,7 +1219,10 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "repeat-sales index follows the same homes over time."
     )
     town = st.selectbox(
-        "Town", towns, key="pro_idx_town", format_func=pr.town,
+        "Town",
+        towns,
+        key="pro_idx_town",
+        format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
     q = quarterly_stats(deals, town)
@@ -1166,7 +1233,11 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         m1, m2, m3 = st.columns(3)
         m1.metric("Median ₪/m², last 12m", pr.full_money(mom.get("median_ppm")))
         m2.metric("Change vs prior 12m", pr.pct(mom.get("change_pct")))
-        m3.metric("Sales, last 12m", f"{mom.get('recent_n', 0):,}", pr.pct(mom.get("volume_change_pct")) + " vs prior")
+        m3.metric(
+            "Sales, last 12m",
+            f"{mom.get('recent_n', 0):,}",
+            pr.pct(mom.get("volume_change_pct")) + " vs prior",
+        )
     if not q.empty:
         base = alt.Chart(q).encode(x=alt.X("quarter:T", title=None))
         band = base.mark_area(opacity=0.18, color="#4cc9b0").encode(
@@ -1180,11 +1251,11 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
                 alt.Tooltip("deals:Q", title="Deals"),
             ],
         )
-        roll = base.mark_line(strokeDash=[5, 3], color="#d95f4b").encode(
-            y=alt.Y("rolling_4q:Q")
-        )
+        roll = base.mark_line(strokeDash=[5, 3], color="#d95f4b").encode(y=alt.Y("rolling_4q:Q"))
         st.altair_chart(alt.layer(band, line, roll).properties(height=300), width="stretch")
-        st.caption("Area: approximate 95% band of the quarterly median. Dashed line: four-quarter median.")
+        st.caption(
+            "Area: approximate 95% band of the quarterly median. Dashed line: four-quarter median."
+        )
     idx = repeat_sales_index(deals, town)
     if idx is None:
         st.info("Not enough same-address repeat sales in this town yet for a repeat-sales index.")
@@ -1207,7 +1278,9 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             .properties(height=240)
         )
         st.altair_chart(chart, width="stretch")
-        st.caption("Same settlement, address, area, rooms and build year; pairs at least 60 days apart. Approximate 95% band.")
+        st.caption(
+            "Same settlement, address, area, rooms and build year; pairs at least 60 days apart. Approximate 95% band."
+        )
 
     st.markdown("#### Town momentum table")
     ly = _history("locality_year.csv")
@@ -1246,41 +1319,197 @@ def _investment_tab() -> None:
         "single-home brackets; edit the field if your case differs. Not tax or investment advice."
     )
     c1, c2, c3 = st.columns(3)
-    price = float(c1.number_input("Purchase price (₪)", min_value=100_000.0, max_value=100_000_000.0, value=2_500_000.0, step=50_000.0, key="pro_inv_price"))
-    rent = float(c2.number_input("Monthly rent (₪)", min_value=0.0, max_value=1_000_000.0, value=7_000.0, step=250.0, key="pro_inv_rent"))
-    down = float(c3.number_input("Down payment %", min_value=0.0, max_value=100.0, value=25.0, step=1.0, key="pro_inv_down"))
+    price = float(
+        c1.number_input(
+            "Purchase price (₪)",
+            min_value=100_000.0,
+            max_value=100_000_000.0,
+            value=2_500_000.0,
+            step=50_000.0,
+            key="pro_inv_price",
+        )
+    )
+    rent = float(
+        c2.number_input(
+            "Monthly rent (₪)",
+            min_value=0.0,
+            max_value=1_000_000.0,
+            value=7_000.0,
+            step=250.0,
+            key="pro_inv_rent",
+        )
+    )
+    down = float(
+        c3.number_input(
+            "Down payment %",
+            min_value=0.0,
+            max_value=100.0,
+            value=25.0,
+            step=1.0,
+            key="pro_inv_down",
+        )
+    )
     c4, c5, c6 = st.columns(3)
-    rate = float(c4.number_input("Mortgage rate %", min_value=0.0, max_value=20.0, value=4.5, step=0.1, key="pro_inv_rate"))
-    term = int(c5.number_input("Mortgage term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_inv_term"))
-    hold = int(c6.number_input("Holding period (years)", min_value=1, max_value=40, value=10, step=1, key="pro_inv_hold"))
+    rate = float(
+        c4.number_input(
+            "Mortgage rate %",
+            min_value=0.0,
+            max_value=20.0,
+            value=4.5,
+            step=0.1,
+            key="pro_inv_rate",
+        )
+    )
+    term = int(
+        c5.number_input(
+            "Mortgage term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_inv_term"
+        )
+    )
+    hold = int(
+        c6.number_input(
+            "Holding period (years)",
+            min_value=1,
+            max_value=40,
+            value=10,
+            step=1,
+            key="pro_inv_hold",
+        )
+    )
     with st.expander("Assumptions: growth, costs and exit"):
         a1, a2, a3 = st.columns(3)
-        rent_g = float(a1.number_input("Rent growth % / year", min_value=-20.0, max_value=30.0, value=2.0, step=0.5, key="pro_inv_rentg"))
-        price_g = float(a2.number_input("Price growth % / year", min_value=-30.0, max_value=30.0, value=2.0, step=0.5, key="pro_inv_priceg"))
-        alt_ret = float(a3.number_input("Alternative return % / year", min_value=0.0, max_value=30.0, value=4.0, step=0.5, key="pro_inv_alt"))
+        rent_g = float(
+            a1.number_input(
+                "Rent growth % / year",
+                min_value=-20.0,
+                max_value=30.0,
+                value=2.0,
+                step=0.5,
+                key="pro_inv_rentg",
+            )
+        )
+        price_g = float(
+            a2.number_input(
+                "Price growth % / year",
+                min_value=-30.0,
+                max_value=30.0,
+                value=2.0,
+                step=0.5,
+                key="pro_inv_priceg",
+            )
+        )
+        alt_ret = float(
+            a3.number_input(
+                "Alternative return % / year",
+                min_value=0.0,
+                max_value=30.0,
+                value=4.0,
+                step=0.5,
+                key="pro_inv_alt",
+            )
+        )
         b1, b2, b3 = st.columns(3)
-        vac = float(b1.number_input("Vacancy % of rent", min_value=0.0, max_value=50.0, value=4.0, step=0.5, key="pro_inv_vac"))
-        maint = float(b2.number_input("Maintenance % of rent", min_value=0.0, max_value=50.0, value=8.0, step=0.5, key="pro_inv_maint"))
-        mgmt = float(b3.number_input("Management % of rent", min_value=0.0, max_value=50.0, value=6.0, step=0.5, key="pro_inv_mgmt"))
+        vac = float(
+            b1.number_input(
+                "Vacancy % of rent",
+                min_value=0.0,
+                max_value=50.0,
+                value=4.0,
+                step=0.5,
+                key="pro_inv_vac",
+            )
+        )
+        maint = float(
+            b2.number_input(
+                "Maintenance % of rent",
+                min_value=0.0,
+                max_value=50.0,
+                value=8.0,
+                step=0.5,
+                key="pro_inv_maint",
+            )
+        )
+        mgmt = float(
+            b3.number_input(
+                "Management % of rent",
+                min_value=0.0,
+                max_value=50.0,
+                value=6.0,
+                step=0.5,
+                key="pro_inv_mgmt",
+            )
+        )
         d1, d2, d3 = st.columns(3)
-        fixed = float(d1.number_input("Annual fixed costs (₪)", min_value=0.0, max_value=1_000_000.0, value=30_000.0, step=1_000.0, key="pro_inv_fixed"))
+        fixed = float(
+            d1.number_input(
+                "Annual fixed costs (₪)",
+                min_value=0.0,
+                max_value=1_000_000.0,
+                value=30_000.0,
+                step=1_000.0,
+                key="pro_inv_fixed",
+            )
+        )
         over_tax = st.checkbox("Override purchase tax", key="pro_inv_overtax")
         tax_value = float(purchase_tax(price))
-        tax = float(
-            d2.number_input(
-                "Purchase tax (₪)", min_value=0.0, max_value=100_000_000.0,
-                value=tax_value if not over_tax else float(st.session_state.get("pro_inv_tax_value", tax_value)),
-                step=5_000.0, key="pro_inv_tax_value", disabled=not over_tax,
+        tax = (
+            float(
+                d2.number_input(
+                    "Purchase tax (₪)",
+                    min_value=0.0,
+                    max_value=100_000_000.0,
+                    value=tax_value
+                    if not over_tax
+                    else float(st.session_state.get("pro_inv_tax_value", tax_value)),
+                    step=5_000.0,
+                    key="pro_inv_tax_value",
+                    disabled=not over_tax,
+                )
             )
-        ) if over_tax else tax_value
-        buy_cost = float(d3.number_input("Buying costs %", min_value=0.0, max_value=20.0, value=2.0, step=0.5, key="pro_inv_buycost"))
+            if over_tax
+            else tax_value
+        )
+        buy_cost = float(
+            d3.number_input(
+                "Buying costs %",
+                min_value=0.0,
+                max_value=20.0,
+                value=2.0,
+                step=0.5,
+                key="pro_inv_buycost",
+            )
+        )
         e1, e2 = st.columns(2)
-        sell_cost = float(e1.number_input("Selling costs %", min_value=0.0, max_value=20.0, value=2.0, step=0.5, key="pro_inv_sellcost"))
-        st.caption(f"Estimated purchase tax at current price: {pr.full_money(purchase_tax(price))}.")
+        sell_cost = float(
+            e1.number_input(
+                "Selling costs %",
+                min_value=0.0,
+                max_value=20.0,
+                value=2.0,
+                step=0.5,
+                key="pro_inv_sellcost",
+            )
+        )
+        st.caption(
+            f"Estimated purchase tax at current price: {pr.full_money(purchase_tax(price))}."
+        )
         _ = e2
     res = investment_scenario(
-        price, rent, down, rate, term, hold, rent_g, price_g, vac, maint, mgmt, fixed, tax,
-        buy_cost, sell_cost, alt_ret,
+        price,
+        rent,
+        down,
+        rate,
+        term,
+        hold,
+        rent_g,
+        price_g,
+        vac,
+        maint,
+        mgmt,
+        fixed,
+        tax,
+        buy_cost,
+        sell_cost,
+        alt_ret,
     )
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Initial cash", pr.full_money(res["initial_cash"]))
@@ -1289,14 +1518,23 @@ def _investment_tab() -> None:
     m4.metric("Net yield", pr.pct(res["net_yield_pct"], signed=False))
     n1, n2, n3, n4 = st.columns(4)
     n1.metric("Cash-on-cash, year 1", pr.pct(res["cash_on_cash_pct"]))
-    n2.metric("IRR over hold", pr.pct((res["irr"] or 0) * 100) if res["irr"] is not None else pr.MISSING)
-    n3.metric("Equity multiple", pr.MISSING if not np.isfinite(res["equity_multiple"]) else f"{res['equity_multiple']:.2f}×")
+    n2.metric(
+        "IRR over hold", pr.pct((res["irr"] or 0) * 100) if res["irr"] is not None else pr.MISSING
+    )
+    n3.metric(
+        "Equity multiple",
+        pr.MISSING if not np.isfinite(res["equity_multiple"]) else f"{res['equity_multiple']:.2f}×",
+    )
     n4.metric("Total profit", pr.full_money(res["total_profit"]))
     flows = res["cashflows"].copy()
-    chart = alt.Chart(flows).mark_bar(color="#4cc9b0").encode(
-        x=alt.X("year:O", title="Year"),
-        y=alt.Y("cash_flow:Q", title="Cash flow ₪"),
-        tooltip=[alt.Tooltip("year:O"), alt.Tooltip("cash_flow:Q", format=",.0f")],
+    chart = (
+        alt.Chart(flows)
+        .mark_bar(color="#4cc9b0")
+        .encode(
+            x=alt.X("year:O", title="Year"),
+            y=alt.Y("cash_flow:Q", title="Cash flow ₪"),
+            tooltip=[alt.Tooltip("year:O"), alt.Tooltip("cash_flow:Q", format=",.0f")],
+        )
     )
     st.altair_chart(chart.properties(height=240), width="stretch")
     st.caption(
@@ -1307,8 +1545,11 @@ def _investment_tab() -> None:
         st.dataframe(
             flows.rename(
                 columns={
-                    "year": "Year", "rent": "Rent", "noi": "NOI",
-                    "debt_service": "Debt service", "cash_flow": "Cash flow",
+                    "year": "Year",
+                    "rent": "Rent",
+                    "noi": "NOI",
+                    "debt_service": "Debt service",
+                    "cash_flow": "Cash flow",
                     "balance": "Mortgage balance",
                 }
             ).round(0),
@@ -1319,10 +1560,30 @@ def _investment_tab() -> None:
     rows = []
     for delta in (-10, -5, 0, 5, 10):
         s = investment_scenario(
-            price, rent, down, rate, term, hold, rent_g, price_g + delta, vac, maint, mgmt,
-            fixed, tax, buy_cost, sell_cost, alt_ret,
+            price,
+            rent,
+            down,
+            rate,
+            term,
+            hold,
+            rent_g,
+            price_g + delta,
+            vac,
+            maint,
+            mgmt,
+            fixed,
+            tax,
+            buy_cost,
+            sell_cost,
+            alt_ret,
         )
-        rows.append({"Price growth": f"{price_g + delta:+.1f}%", "IRR": (s["irr"] or 0) * 100, "Total profit ₪": s["total_profit"]})
+        rows.append(
+            {
+                "Price growth": f"{price_g + delta:+.1f}%",
+                "IRR": (s["irr"] or 0) * 100,
+                "Total profit ₪": s["total_profit"],
+            }
+        )
     sens = pd.DataFrame(rows)
     st.dataframe(
         sens,
@@ -1350,7 +1611,10 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     c1, c2 = st.columns([2, 1])
     town = c1.selectbox(
-        "Town for street premiums", towns, key="pro_risk_town", format_func=pr.town,
+        "Town for street premiums",
+        towns,
+        key="pro_risk_town",
+        format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
     min_deals = int(c2.slider("Minimum street sales", 5, 30, 8, key="pro_risk_min"))
@@ -1363,7 +1627,14 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         for frame in (top, bottom):
             frame["Town premium"] = frame["premium_pct"].map(lambda v: f"{v:+.1f}%")
         shown = pd.concat([top, bottom]).drop_duplicates("street")
-        shown = shown.rename(columns={"street": "Street", "deals": "Sales", "median_ppm": "Median ₪/m²", "median_amount": "Median sale ₪"})
+        shown = shown.rename(
+            columns={
+                "street": "Street",
+                "deals": "Sales",
+                "median_ppm": "Median ₪/m²",
+                "median_amount": "Median sale ₪",
+            }
+        )
         st.dataframe(
             shown[["Street", "Sales", "Median ₪/m²", "Median sale ₪", "Town premium"]],
             hide_index=True,
@@ -1455,12 +1726,19 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             noise = risk.get("noise")
             k2.metric("Airport noise", "Inside" if noise else "Outside")
             plans = risk.get("plans")
-            k3.metric("Zoning plans", f"{plans['Plan'].nunique()}" if isinstance(plans, pd.DataFrame) and not plans.empty else "0")
+            k3.metric(
+                "Zoning plans",
+                f"{plans['Plan'].nunique()}"
+                if isinstance(plans, pd.DataFrame) and not plans.empty
+                else "0",
+            )
             cases = risk.get("cases")
             latest_case = (cases or {}).get("years") or []
             k4.metric("Police cases latest", f"{latest_case[0]['total']:,}" if latest_case else "–")
             tenders = risk.get("tenders")
-            k5.metric("Land tenders", f"{len(tenders):,}" if isinstance(tenders, pd.DataFrame) else "0")
+            k5.metric(
+                "Land tenders", f"{len(tenders):,}" if isinstance(tenders, pd.DataFrame) else "0"
+            )
             st.caption(
                 "Police cases are open cases in the town or statistical area. "
                 "Look up a property has the details of each layer."
@@ -1482,7 +1760,11 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     c1, c2, c3 = st.columns([2, 1, 1])
     town = c1.selectbox("Town to watch", towns, key="pro_w_town", format_func=pr.town)
-    threshold = float(c2.number_input("Alert threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_w_thr"))
+    threshold = float(
+        c2.number_input(
+            "Alert threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_w_thr"
+        )
+    )
     if c3.button("Add to watchlist", key="pro_w_add"):
         updated = watchlist_add(items, deals, town, threshold)
         watchlist_save(updated)
@@ -1496,18 +1778,34 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         shown["Change"] = shown["change_pct"].map(pr.pct)
         shown["Status"] = shown["alert"].map({True: "ALERT", False: "quiet"})
         shown = shown[
-            ["Town", "latest_date", "deals_12m", "Median ₪/m²", "Change", "new_deals", "Status", "alert_reason"]
+            [
+                "Town",
+                "latest_date",
+                "deals_12m",
+                "Median ₪/m²",
+                "Change",
+                "new_deals",
+                "Status",
+                "alert_reason",
+            ]
         ].rename(
             columns={
-                "latest_date": "Latest deal", "deals_12m": "Deals 12m",
-                "new_deals": "New since baseline", "alert_reason": "Reason",
+                "latest_date": "Latest deal",
+                "deals_12m": "Deals 12m",
+                "new_deals": "New since baseline",
+                "alert_reason": "Reason",
             }
         )
         st.dataframe(shown, hide_index=True, width="stretch")
         if frame["alert"].any():
-            st.caption("Reviewing a town resets its baseline to the latest deal date; existing alerts stay visible until then.")
+            st.caption(
+                "Reviewing a town resets its baseline to the latest deal date; existing alerts stay visible until then."
+            )
         manage = st.selectbox(
-            "Manage a watchlist town", frame["town"].tolist(), key="pro_w_manage", format_func=pr.town
+            "Manage a watchlist town",
+            frame["town"].tolist(),
+            key="pro_w_manage",
+            format_func=pr.town,
         )
         m1, m2 = st.columns(2)
         if m1.button("Mark reviewed (reset baseline)", key="pro_w_review"):
@@ -1537,14 +1835,15 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 def _data_tab(deals: pd.DataFrame) -> None:
     dq = {**_dq(), **_clean_quality(deals)}
     hed = _hedonic()
-    st.markdown(
-        "**Data quality, method and downloads.** The checks behind the Pro tools."
-    )
+    st.markdown("**Data quality, method and downloads.** The checks behind the Pro tools.")
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Clean resale deals (2022+)", f"{dq.get('rows', 0):,}")
     m2.metric("Deals from", pr.day(dq.get("first_date")) if dq.get("first_date") else pr.MISSING)
     m3.metric("Deals through", pr.day(dq.get("last_date")) if dq.get("last_date") else pr.MISSING)
-    m4.metric("Hedonic R²", f"{float(hed.get('r2', 0)):.2f}" if hed.get("r2") not in (None, "") else pr.MISSING)
+    m4.metric(
+        "Hedonic R²",
+        f"{float(hed.get('r2', 0)):.2f}" if hed.get("r2") not in (None, "") else pr.MISSING,
+    )
     q1, q2, q3, q4 = st.columns(4)
     q1.metric("Missing rooms", pr.pct(dq.get("missing_rooms_pct", 0), signed=False))
     q2.metric("Missing build year", pr.pct(dq.get("missing_year_pct", 0), signed=False))
@@ -1633,4 +1932,3 @@ def render() -> None:
         _watchlist_tab(deals, towns)
     with t_data:
         _data_tab(deals)
-

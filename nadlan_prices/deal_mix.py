@@ -76,7 +76,9 @@ def load_raw(conn: sqlite3.Connection, town: str, since: date) -> pd.DataFrame:
 def mix_table(raw: pd.DataFrame) -> pd.DataFrame:
     """Counts and medians per category, in the order of CATEGORIES."""
     if raw.empty:
-        return pd.DataFrame(columns=["Kind", "Deals", "Median sale ₪", "Median ₪/m²", "Used in Pro"])
+        return pd.DataFrame(
+            columns=["Kind", "Deals", "Median sale ₪", "Median ₪/m²", "Used in Pro"]
+        )
     df = raw.copy()
     whole = full_share(df["portion_fraction"]).fillna(True).astype(bool)
     df["kind"] = [category(n, w) for n, w in zip(df["nature"], whole, strict=False)]

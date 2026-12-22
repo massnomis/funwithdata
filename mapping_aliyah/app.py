@@ -218,9 +218,7 @@ else:
             [(f"Cluster {i}", hex_, None) for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)]
             + [("No data", mapdata.NO_DATA, None)]
         )
-        st.caption(
-            "1 = least well off, 10 = most. Israeli localities only."
-        )
+        st.caption("1 = least well off, 10 = most. Israeli localities only.")
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])

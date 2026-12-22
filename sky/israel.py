@@ -306,9 +306,7 @@ def summarize(planes: list[dict]) -> dict:
     group, israeli, operator, phase, emergency, on_ground, alt."""
     groups = Counter(p["group"] for p in planes)
     bands = Counter(
-        altitude_band(p["alt"], p["on_ground"])
-        for p in planes
-        if "alt" in p and "on_ground" in p
+        altitude_band(p["alt"], p["on_ground"]) for p in planes if "alt" in p and "on_ground" in p
     )
     operators = Counter(p["operator"] for p in planes if p["israeli"] and p["operator"])
     return {

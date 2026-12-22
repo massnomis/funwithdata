@@ -169,9 +169,7 @@ def _sync_leg_query_param(i: int) -> None:
 def _reset_boarding() -> None:
     """When a location first arrives, let the boarding stop and the line choices jump
     to the ones nearest you."""
-    for key in [
-        k for k in st.session_state if str(k).startswith((BOARD_PREFIX, "tx_pick"))
-    ]:
+    for key in [k for k in st.session_state if str(k).startswith((BOARD_PREFIX, "tx_pick"))]:
         del st.session_state[key]
 
 
@@ -552,7 +550,9 @@ def _boards(
             if here and leg["i"] == 0
             else (stop["coordinates"][1], stop["coordinates"][0])
         )
-        board = nearby_departures_board(mine, at, now, pings, names=names) if mine else pd.DataFrame()
+        board = (
+            nearby_departures_board(mine, at, now, pings, names=names) if mine else pd.DataFrame()
+        )
         head = (
             f"<span style='color:{leg['color']}' aria-hidden='true'>●</span> **Line {esc(leg['num'])}** to "
             f"{esc(iso(leg['to']))}  \n<span style='color:{INK_2}'>at {esc(_stop_label(stop))}</span>"
@@ -566,16 +566,18 @@ def _boards(
                 continue
             b = board.iloc[0]
             nxt = "due **now**" if b["next"] == "now" else f"next in **{esc(b['next'])}**"
-            live = f" · live: {esc(b['live'][0].lower() + b['live'][1:])}" if b["live"] else " · scheduled"
+            live = (
+                f" · live: {esc(b['live'][0].lower() + b['live'][1:])}"
+                if b["live"]
+                else " · scheduled"
+            )
             later = f"  \nThen {esc(b['later'])}" if b["later"] else ""
             st.markdown(head + f"  \n{nxt}{live}{later}", unsafe_allow_html=True)
 
 
 def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
     now_utc = pd.Timestamp.now(tz="UTC")
-    items = [
-        (f"Line {leg['num']} to {iso(leg['to'])}", leg["color"], "line") for leg in legs
-    ]
+    items = [(f"Line {leg['num']} to {iso(leg['to'])}", leg["color"], "line") for leg in legs]
     items.append(("Buses going your way, with their line", INK, "dot"))
     if any(leg["change"] for leg in legs):
         items.append(("Where you get on and change", INK, "ring"))

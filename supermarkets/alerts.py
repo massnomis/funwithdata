@@ -134,9 +134,9 @@ def area_mask(stores: pd.DataFrame, area: Area) -> pd.Series:
     if area.near_town and area.near_km > 0:
         centre = D.city_coords().get(norm_city(area.near_town))
         if centre:
-            mask |= (_km(centre[0], centre[1], stores["lat"], stores["lon"]) <= area.near_km).fillna(
-                False
-            )
+            mask |= (
+                _km(centre[0], centre[1], stores["lat"], stores["lon"]) <= area.near_km
+            ).fillna(False)
     return mask.fillna(False).astype(bool)
 
 
@@ -546,7 +546,8 @@ def remember(last: dict, prices: dict[int, D.ProductPrices]) -> None:
         if pp.empty:
             continue
         last[str(bc)] = {
-            str(sid): float(p) for sid, p in zip(pp.stores["store_id"], pp.stores["price"], strict=False)
+            str(sid): float(p)
+            for sid, p in zip(pp.stores["store_id"], pp.stores["price"], strict=False)
         }
 
 
@@ -608,7 +609,9 @@ def check_watches(
             if key in state["known"]:
                 continue
             state["known"][key] = at
-            feed.append({"key": key, "line": s.text, "watch": w.get("name", ""), "at": at, "seen": False})
+            feed.append(
+                {"key": key, "line": s.text, "watch": w.get("name", ""), "at": at, "seen": False}
+            )
             new += 1
     remember(state["last"], prices)
     _prune_known(state["known"], now)

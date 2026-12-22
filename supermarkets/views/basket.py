@@ -800,8 +800,7 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
         areas["_vs"] = [ui.pct(r["vs"], 1) for r in recs]
         areas["_med"] = [ui.pct(r["median_vs"], 1) for r in recs]
         areas["_store"] = [
-            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", ""))
-            for r in recs
+            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", "")) for r in recs
         ]
         areas["_carried"] = [f"{int(r['carried'])} of {n}" for r in recs]
         tip = ui.tooltip_html(
@@ -839,7 +838,9 @@ def _town_label(city: str) -> str:
 
 def _priced_groups(items: list[dict], prices: dict) -> tuple[list, dict]:
     groups = AL.groups_of(items)
-    priced = {b: prices[b] for g in groups for b in g.barcodes if b in prices and not prices[b].empty}
+    priced = {
+        b: prices[b] for g in groups for b in g.barcodes if b in prices and not prices[b].empty
+    }
     return groups, priced
 
 
@@ -1021,7 +1022,11 @@ def _save_alert(items: list[dict], prices: dict) -> None:
         if mode == "Municipal areas":
             meta = D.area_meta()
             options = meta["area_id"].astype(str).tolist() if not meta.empty else []
-            label = dict(zip(meta["area_id"].astype(str), meta["area"], strict=False)) if not meta.empty else {}
+            label = (
+                dict(zip(meta["area_id"].astype(str), meta["area"], strict=False))
+                if not meta.empty
+                else {}
+            )
             picked = st.multiselect(
                 "Municipal areas", options, key="al_areas", format_func=lambda a: label.get(a, a)
             )
@@ -1035,9 +1040,7 @@ def _save_alert(items: list[dict], prices: dict) -> None:
                 area = AL.Area(near_town=town, near_km=float(km))
         else:
             towns = sorted(D.stores_df()["city"].dropna().unique().tolist())
-            picked = st.multiselect(
-                "Towns", towns, key="al_towns", format_func=_town_label
-            )
+            picked = st.multiselect("Towns", towns, key="al_towns", format_func=_town_label)
             area = AL.Area(towns=tuple(picked))
         aisles = st.multiselect(
             "Aisles (optional)",
