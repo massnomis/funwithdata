@@ -16,8 +16,8 @@ optional aisles (categories.categorize on the product name) and a threshold.
 
 Saved watches live in cache/alerts/watches.json and only the owner can make them
 (an owner key from secrets.toml in the page URL). The hourly job in jobs.py calls
-check_watches(); quiet hours (22:00-07:00 Israel time) hold alerts for the morning;
-nothing is sent unless a delivery backend is configured in notifier.py.
+check_watches(), which adds new sales to a feed in cache/alerts/state.json. The feed
+is shown on the Basket page to the owner only. Nothing is sent anywhere.
 """
 
 from __future__ import annotations
@@ -32,16 +32,14 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 
 import catalog as C
 import data as D
 import nav
-import notifier
 import numpy as np
 import pandas as pd
 from categories import categorize
-from config import APP_DIR, CACHE_DIR, ISRAEL_TZ, norm_city
+from config import APP_DIR, CACHE_DIR, norm_city
 
 log = logging.getLogger(__name__)
 
@@ -49,17 +47,14 @@ ALERTS_DIR = os.path.join(CACHE_DIR, "alerts")
 WATCHES_FILE = os.path.join(ALERTS_DIR, "watches.json")
 STATE_FILE = os.path.join(ALERTS_DIR, "state.json")
 SECRETS_FILE = os.path.join(APP_DIR, ".streamlit", "secrets.toml")
-SITE_URL = "https://supermarkets.ziondata.link"
 
 DEAL_MIN_OFF = 10.0  # default threshold: a chain deal must save at least this much
 TYPICAL_MIN_OFF = 15.0  # a store price this far under the national typical
 DROP_MIN_PCT = 5.0  # a store price that fell this much since the last check
 THRESHOLD_RANGE = (5.0, 50.0)
 MAX_WATCHES = 50
-MAX_PENDING = 200
-QUIET_START, QUIET_END = 22, 7  # hours in Israel time: no sending from 22:00 to 07:00
-KEEP_SENT_DAYS = 45
-LOG_KEEP = 100
+FEED_KEEP = 200  # newest sales kept for the owner's list
+KEEP_KNOWN_DAYS = 45  # a sale already listed is not listed again for this long
 
 
 # ---------------------------------------------------------------------------
@@ -435,9 +430,8 @@ def _load_state() -> dict:
         s = {}
     return {
         "last": s.get("last") if isinstance(s.get("last"), dict) else {},
-        "sent": s.get("sent") if isinstance(s.get("sent"), dict) else {},
-        "pending": s.get("pending") if isinstance(s.get("pending"), list) else [],
-        "log": s.get("log") if isinstance(s.get("log"), list) else [],
+        "known": s.get("known") if isinstance(s.get("known"), dict) else {},
+        "feed": s.get("feed") if isinstance(s.get("feed"), list) else [],
         "checked": s.get("checked"),
     }
 
@@ -446,9 +440,33 @@ def _save_state(state: dict) -> None:
     _write_json(STATE_FILE, state)
 
 
-def load_state() -> dict:
-    """For the owner's Alerts page."""
-    return _load_state()
+def load_feed() -> list[dict]:
+    """Sales found by the saved watches, newest first. Each has key, line, watch, at, seen."""
+    feed = _load_state()["feed"]
+    return sorted(
+        (e for e in feed if isinstance(e, dict)), key=lambda e: str(e.get("at", "")), reverse=True
+    )
+
+
+def load_checked() -> str | None:
+    return _load_state()["checked"]
+
+
+def unseen_count() -> int:
+    return sum(1 for e in load_feed() if not e.get("seen"))
+
+
+def mark_all_seen() -> int:
+    """The owner has read the list: clear every 'new' marker. Returns how many changed."""
+    state = _load_state()
+    changed = 0
+    for e in state["feed"]:
+        if isinstance(e, dict) and not e.get("seen"):
+            e["seen"] = True
+            changed += 1
+    if changed:
+        _save_state(state)
+    return changed
 
 
 def remember(last: dict, prices: dict[int, D.ProductPrices]) -> None:
@@ -461,26 +479,15 @@ def remember(last: dict, prices: dict[int, D.ProductPrices]) -> None:
         }
 
 
-def quiet_now(now: datetime) -> bool:
-    hour = now.astimezone(ZoneInfo(ISRAEL_TZ)).hour
-    return hour >= QUIET_START or hour < QUIET_END
-
-
-def _prune_sent(sent: dict, now: datetime) -> None:
-    cutoff = now.timestamp() - KEEP_SENT_DAYS * 86400
-    for key in list(sent):
+def _prune_known(known: dict, now: datetime) -> None:
+    cutoff = now.timestamp() - KEEP_KNOWN_DAYS * 86400
+    for key in list(known):
         try:
-            when = datetime.fromisoformat(sent[key]).timestamp()
+            when = datetime.fromisoformat(known[key]).timestamp()
         except (TypeError, ValueError):
             when = 0.0
         if when < cutoff:
-            del sent[key]
-
-
-def digest(pending: list[dict]) -> tuple[str, str]:
-    title = f"Basket sales: {len(pending)} new"
-    body = "\n".join(f"- {p['line']} [{p['watch']}]" for p in pending[:30])
-    return title, body + f"\n\n{SITE_URL}/basket"
+            del known[key]
 
 
 # ---------------------------------------------------------------------------
@@ -493,23 +500,19 @@ def check_watches(
     *,
     price_fetch=None,
     promo_fetch=None,
-    send=None,
-    cfg: dict | None = None,
 ) -> dict:
-    """One pass over every saved watch. New sales are queued, sent as one digest in
-    the day window, and never announced twice. Prices are remembered for the drop rule
-    whether or not anything is sent."""
+    """One pass over every saved watch. Each sale not listed before goes to the feed
+    as new. Prices are remembered for the drop rule. Nothing leaves the machine."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     watches = load_watches()
     if not watches:
-        return {"watches": 0, "new": 0, "status": "no watches"}
+        return {"watches": 0, "new": 0}
     price_fetch = price_fetch or D.many_product_prices
     promo_fetch = promo_fetch or promos_for
-    send = send or notifier.send
-    cfg = secrets() if cfg is None else cfg
     ts = pd.Timestamp(now)
+    at = now.isoformat(timespec="minutes")
 
     state = _load_state()
     plans = [
@@ -526,50 +529,22 @@ def check_watches(
     prices = price_fetch(barcodes) if barcodes else {}
     promos = promo_fetch(prices) if prices else {}
 
-    pending = list(state["pending"])
-    queued = {p["key"] for p in pending}
+    feed = [e for e in state["feed"] if isinstance(e, dict)]
     new = 0
     for w, groups, area, aisles, threshold in plans:
         for s in find_sales(groups, prices, promos, area, aisles, threshold, ts, state["last"]):
             key = f"{w['id']}|{s.key}"
-            if key in state["sent"] or key in queued:
+            if key in state["known"]:
                 continue
-            queued.add(key)
-            pending.append(
-                {"key": key, "line": s.text, "watch": w.get("name", ""), "at": now.isoformat(timespec="minutes")}
-            )
+            state["known"][key] = at
+            feed.append({"key": key, "line": s.text, "watch": w.get("name", ""), "at": at, "seen": False})
             new += 1
     remember(state["last"], prices)
-    pending = pending[-MAX_PENDING:]
-    _prune_sent(state["sent"], now)
-
-    status = "nothing new"
-    if quiet_now(now):
-        status = "quiet hours"
-    elif pending:
-        title, body = digest(pending)
-        result = send(cfg, title, body)
-        status = result.status
-        state["log"] = (
-            state["log"]
-            + [
-                {
-                    "at": now.isoformat(timespec="minutes"),
-                    "status": result.status,
-                    "detail": result.detail,
-                    "count": len(pending),
-                    "lines": [p["line"] for p in pending[:10]],
-                }
-            ]
-        )[-LOG_KEEP:]
-        if result.status in ("sent", "off"):  # "off": logged, never repeated later
-            for p in pending:
-                state["sent"][p["key"]] = now.isoformat(timespec="minutes")
-            pending = []
-    state["pending"] = pending
-    state["checked"] = now.isoformat(timespec="minutes")
+    _prune_known(state["known"], now)
+    state["feed"] = sorted(feed, key=lambda e: str(e.get("at", "")))[-FEED_KEEP:]
+    state["checked"] = at
     _save_state(state)
-    return {"watches": len(watches), "new": new, "status": status, "pending": len(pending)}
+    return {"watches": len(watches), "new": new}
 
 
 # ---------------------------------------------------------------------------
@@ -606,11 +581,13 @@ __all__ = [
     "find_sales",
     "groups_of",
     "live_sales",
-    "load_state",
+    "load_checked",
+    "load_feed",
     "load_watches",
     "owner_key_ok",
     "promos_for",
-    "quiet_now",
+    "mark_all_seen",
     "remember",
     "secrets",
+    "unseen_count",
 ]

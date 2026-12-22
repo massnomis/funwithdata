@@ -5,8 +5,8 @@ All notable changes to the Supermarket Explorer. Newest first.
 ## Unreleased
 
 ### Added
-- Basket price alerts (Leah's request, 22 Dec): the Basket page shows **Sales near you** for every visitor, live, filtered by the Towns picker and an aisle picker. Chain deals of at least 10% on an item, prices 15% under the national typical, all checked against the same sanity rules as the deals page (`views/basket.py`, `alerts.py`).
-- Owner only (owner key from `secrets.toml`, `alerts_owner_key`, in the page URL): save a basket as a watch with an area (towns, municipal areas or within km of a town), optional aisles and a threshold. An hourly job checks saved watches, sends at most one digest a run, never repeats a sale, and stays quiet 22:00–07:00 Israel time. Delivery is off until `alerts_backends` lists `ntfy` and/or `email` in `secrets.toml` (`notifier.py`, `jobs.py`, `views/alert_list.py`).
+- Basket price alerts (Leah's request, 22 Dec): the Basket page shows **Sales near you** for every visitor, live, filtered by the Towns picker and an aisle picker. Chain deals of at least 10% on an item, and prices 15% under the national typical, checked against the same sanity rules as the deals page (`views/basket.py`, `alerts.py`).
+- Owner only (owner key from `secrets.toml`, `alerts_owner_key`, in the page URL): save a basket as a watch with an area (towns, municipal areas or within km of a town), optional aisles and a threshold. An hourly job (`jobs.py`) checks saved watches and lists each new sale once on the Basket page, newest first, with new ones marked and a mark-as-seen button. Alerts are shown on the site only; nothing is sent anywhere.
 
 ### Fixed
 - Price history: a 429 whose `Retry-After` is an HTTP date no longer crashes the fetch; the wait is parsed, capped at 10 s, and defaults to 5 s when unreadable (`over_prices.py`).

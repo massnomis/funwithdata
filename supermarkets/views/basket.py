@@ -905,6 +905,69 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
         st.caption(f"Showing the 30 biggest of {len(sales):,} sales.")
 
 
+def _owner_alerts() -> None:
+    """Owner only: the sales the saved watches have found, newest first, with new ones
+    marked, a button to mark them seen, and the watches themselves (deletable)."""
+    if not AL.owner_key_ok(st.query_params.get("owner")):
+        return
+    ui.section(
+        "Basket alerts",
+        "Sales the saved watches have found, newest first. Checked hourly; shown here only.",
+    )
+    unseen = AL.unseen_count()
+    checked = AL.load_checked() or "never"
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.caption(f"{unseen} new · last check {checked} (UTC)")
+    if c2.button(
+        "Mark all as seen",
+        icon=":material/done_all:",
+        disabled=unseen == 0,
+        key="al_seen",
+        width="stretch",
+    ):
+        AL.mark_all_seen()
+        st.rerun()
+    feed = AL.load_feed()
+    if not feed:
+        st.info("No sales found yet for your saved watches.", icon=":material/notifications:")
+    else:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "new": "New" if not e.get("seen") else "",
+                        "at": e.get("at", ""),
+                        "watch": e.get("watch", ""),
+                        "sale": e.get("line", ""),
+                    }
+                    for e in feed[:100]
+                ]
+            ),
+            hide_index=True,
+            column_config={
+                "new": st.column_config.TextColumn("", width="small"),
+                "at": "When (UTC)",
+                "watch": "Watch",
+                "sale": st.column_config.TextColumn("Sale", width="large"),
+            },
+        )
+        if len(feed) > 100:
+            st.caption(f"Showing the newest 100 of {len(feed):,}.")
+    watches = AL.load_watches()
+    if watches:
+        with st.expander(f"Saved watches ({len(watches)})"):
+            for w in watches:
+                c1, c2 = st.columns([6, 1], vertical_alignment="center")
+                area = AL.Area.from_dict(w.get("area") or {})
+                c1.markdown(
+                    f"**{w.get('name', 'Basket alert')}** · {area.describe()} · "
+                    f"chain deals from {float(w.get('threshold') or 10):g}% off"
+                )
+                if c2.button("Delete", key=f"del_{w['id']}", icon=":material/delete:"):
+                    AL.delete_watch(w["id"])
+                    st.rerun()
+
+
 def _save_alert(items: list[dict], prices: dict) -> None:
     """Owner only: save this basket as a price alert. Without the owner key in the
     address, nothing is shown here."""
@@ -971,8 +1034,7 @@ def _save_alert(items: list[dict], prices: dict) -> None:
                         threshold=threshold,
                     )
                     st.success(
-                        "Saved. The alert is checked hourly; messages go out only once a "
-                        "delivery backend is set up."
+                        "Saved. It is checked hourly, and new sales appear in Basket alerts above."
                     )
                 except ValueError as exc:
                     st.warning(str(exc))
@@ -1041,6 +1103,7 @@ def render() -> None:
         return
     _results(res)
     _sales_panel(items, prices)
+    _owner_alerts()
     _save_alert(items, prices)
 
     ui.section(

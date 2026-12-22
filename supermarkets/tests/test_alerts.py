@@ -1,11 +1,10 @@
-"""Basket price alerts: rules, area and aisle filters, dedupe, quiet hours, and no
-sending when delivery is off. Fake prices and promotions only; no network."""
+"""Basket price alerts: rules, area and aisle filters, dedupe, the owner's feed and
+owner-only access. Fake prices and promotions only; no network. Nothing is sent
+anywhere, and a guard test keeps it that way."""
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
-
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
@@ -15,7 +14,6 @@ sys.path.insert(0, str(ROOT))
 
 import alerts as A  # noqa: E402
 import data as D  # noqa: E402
-import notifier  # noqa: E402
 
 NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)  # 12:00 in Israel
 TS = pd.Timestamp(NOW)
@@ -235,7 +233,7 @@ def test_produce_is_not_watched():
     assert A.groups_of(items) == []
 
 
-# --- watches, dedupe, quiet hours, delivery ----------------------------------------
+# --- watches, the feed, dedupe, owner access ------------------------------------
 
 
 @pytest.fixture
@@ -249,7 +247,7 @@ def _code():
     return "p" + "|" + str(MILK) + "|1|Milk"
 
 
-def _watch(files, **kw):
+def _watch(**kw):
     args = dict(name="Weekly", code=_code(), area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10)
     args.update(kw)
     return A.add_watch(**args)
@@ -263,8 +261,11 @@ def _promos(prices):
     return {MILK: _promo("c1", "Rami", 12.0)}
 
 
+DAY = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+
+
 def test_watches_round_trip_and_delete(files):
-    w = _watch(files, threshold=99)
+    w = _watch(threshold=99)
     assert w["threshold"] == 50.0  # clamped
     assert [x["id"] for x in A.load_watches()] == [w["id"]]
     assert A.delete_watch(w["id"]) is True and A.load_watches() == []
@@ -272,78 +273,57 @@ def test_watches_round_trip_and_delete(files):
         A.add_watch(name="x", code="f|tomato|1|x", area=A.Area(), aisles=[], threshold=10)
 
 
-def test_check_sends_once_and_never_repeats(files):
-    _watch(files)
-    sent = []
+def test_check_adds_each_sale_to_the_feed_once(files):
+    _watch()
+    first = A.check_watches(DAY, price_fetch=_fetch_prices, promo_fetch=_promos)
+    assert first["new"] == 3  # two typical + one deal
+    assert len(A.load_feed()) == 3
+    again = A.check_watches(DAY.replace(hour=11), price_fetch=_fetch_prices, promo_fetch=_promos)
+    assert again["new"] == 0 and len(A.load_feed()) == 3  # never listed twice
 
-    def send(cfg, title, body):
-        sent.append(body)
-        return notifier.Result("sent", "ntfy")
 
-    day = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
-    first = A.check_watches(day, price_fetch=_fetch_prices, promo_fetch=_promos, send=send, cfg={})
-    assert first["new"] == 3 and len(sent) == 1  # two typical + one deal
-    second = A.check_watches(
-        day + timedelta(hours=1), price_fetch=_fetch_prices, promo_fetch=_promos, send=send, cfg={}
+def test_feed_is_newest_first_and_new_ones_are_marked(files):
+    _watch()
+    A.check_watches(DAY, price_fetch=_fetch_prices, promo_fetch=_promos)
+    assert A.unseen_count() == 3
+    # a later sale at a new price is a new entry, and it sorts above the older ones
+    later = {MILK: _pp(MILK, MILK_NAME, [dict(r, price=r["price"] - 0.5) for r in TYPICAL_ROWS], 10.0)}
+    A.check_watches(
+        DAY.replace(hour=15),
+        price_fetch=lambda bcs: {bc: p for bc, p in later.items() if bc in bcs},
+        promo_fetch=lambda prices: {},
     )
-    assert second["new"] == 0 and len(sent) == 1
+    feed = A.load_feed()
+    assert feed[0]["at"] > feed[-1]["at"]
+    assert all(not e["seen"] for e in feed if e["at"] == feed[0]["at"])
 
 
-def test_quiet_hours_hold_alerts_until_morning(files):
-    _watch(files)
-    sent = []
-
-    def send(cfg, title, body):
-        sent.append(body)
-        return notifier.Result("sent", "ntfy")
-
-    night = datetime(2026, 12, 22, 21, 30, tzinfo=timezone.utc)  # 23:30 Israel
-    out = A.check_watches(night, price_fetch=_fetch_prices, promo_fetch=_promos, send=send, cfg={})
-    assert out["status"] == "quiet hours" and sent == []
-    assert len(A.load_state()["pending"]) == 3
-
-    morning = datetime(2026, 12, 22, 6, 30, tzinfo=timezone.utc)  # 08:30 Israel
-    out = A.check_watches(morning, price_fetch=_fetch_prices, promo_fetch=_promos, send=send, cfg={})
-    assert out["status"] == "sent" and len(sent) == 1
-    assert A.load_state()["pending"] == []
+def test_mark_all_seen_clears_the_markers(files):
+    _watch()
+    A.check_watches(DAY, price_fetch=_fetch_prices, promo_fetch=_promos)
+    assert A.mark_all_seen() == 3
+    assert A.unseen_count() == 0 and all(e["seen"] for e in A.load_feed())
+    assert A.mark_all_seen() == 0
 
 
-def test_quiet_window_edges():
-    il = lambda h: datetime(2026, 12, 22, h, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
-    assert A.quiet_now(il(22)) and A.quiet_now(il(6)) and A.quiet_now(il(0))
-    assert not A.quiet_now(il(7)) and not A.quiet_now(il(21))
-
-
-def test_nothing_is_sent_when_delivery_is_off(files, monkeypatch):
-    _watch(files)
-    called = []
-    monkeypatch.setitem(notifier._SENDERS, "ntfy", lambda *a: called.append(a))
-    monkeypatch.setitem(notifier._SENDERS, "email", lambda *a: called.append(a))
-    day = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
-    out = A.check_watches(day, price_fetch=_fetch_prices, promo_fetch=_promos, cfg={})
-    assert out["status"] == "off" and called == []
-    log = A.load_state()["log"][-1]
-    assert log["status"] == "off" and log["count"] == 3
-    assert A.load_state()["pending"] == []  # logged, and never queued again
-
-
-def test_notifier_defaults_and_failures():
-    assert notifier.send({}, "t", "b").status == "off"
-    assert notifier.send({"alerts_backends": []}, "t", "b").status == "off"
-    # ntfy listed but no topic: a clear failure, not a crash
-    bad = notifier.send({"alerts_backends": ["ntfy"]}, "t", "b")
-    assert bad.status == "failed"
-
-
-def test_failed_delivery_keeps_alerts_for_retry(files):
-    _watch(files)
-
-    def send(cfg, title, body):
-        return notifier.Result("failed", "timeout")
-
-    day = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
-    A.check_watches(day, price_fetch=_fetch_prices, promo_fetch=_promos, send=send, cfg={})
-    assert len(A.load_state()["pending"]) == 3
+def test_drop_rule_uses_the_previous_check(files):
+    _watch(area=A.Area())  # the store that drops is in Haifa
+    # first check: store s3 at 10.0, so nothing is below typical there
+    flat = [dict(r, price=10.0) if r["store_id"] == "s3" else r for r in TYPICAL_ROWS]
+    A.check_watches(
+        DAY,
+        price_fetch=lambda bcs: {MILK: _pp(MILK, MILK_NAME, flat, 10.0)},
+        promo_fetch=lambda p: {},
+    )
+    assert [e for e in A.load_feed() if "Haifa" in e["line"]] == []
+    # next check: s3 falls to 9.5, a 5% drop since the last check
+    out = A.check_watches(
+        DAY.replace(hour=12),
+        price_fetch=lambda bcs: {MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0)},
+        promo_fetch=lambda p: {},
+    )
+    assert out["new"] == 1  # the drop; the typical-rule sales were listed on the first check
+    assert A.load_feed()[0]["line"].count("since the last check") == 1
 
 
 def test_owner_key(monkeypatch):
@@ -353,3 +333,13 @@ def test_owner_key(monkeypatch):
     assert not A.owner_key_ok(None) and not A.owner_key_ok("")
     monkeypatch.setattr(A, "secrets", lambda: {})
     assert not A.owner_key_ok("anything")  # no key configured: nobody is the owner
+
+
+def test_no_sending_code_is_left():
+    """The alerts are shown on the site only. Guard against a sender creeping back."""
+    assert not (ROOT / "notifier.py").exists()
+    banned = ("smtplib", "urllib.request", "ntfy", "send_message", "alerts_backends", "quiet")
+    for rel in ("alerts.py", "jobs.py", "views/basket.py"):
+        text = (ROOT / rel).read_text(encoding="utf-8").lower()
+        for word in banned:
+            assert word not in text, f"{rel} mentions {word!r}"
