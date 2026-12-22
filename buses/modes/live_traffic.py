@@ -127,9 +127,11 @@ _PAGE_CSS = f"""
 .st-key-live_page .react-aria-ComboBox :is(input, button) {{ outline: none !important; }}
 .st-key-live_page canvas:focus-visible {{ outline-offset: -3px; }}
 .st-key-live_page .mapboxgl-ctrl-group {{ transform: translateX(-10px); border: 1px solid {INK_2}; border-radius: 8px; overflow: hidden; }}
+.st-key-live_page [data-testid="stDeckGlJsonChart"] canvas {{ border-radius: 10px; }}
+.st-key-live_page [data-testid="stAlert"] {{ margin-top: .6rem; }}
 .st-key-live_page .mapboxgl-canvas {{ filter: brightness(1.35); }}  /* lifts the place names */
-.map-wait .bar {{ width: 180px; height: 4px; margin: .5rem auto 0; border-radius: 2px; background:
-    linear-gradient(90deg, {GRID} 0 35%, {SERIES_1} 50%, {GRID} 65% 100%) 0 0 / 300% 100%; animation: wait 1.6s linear infinite; }}
+.map-wait .bar {{ width: 200px; height: 6px; margin: .5rem auto 0; border-radius: 2px; background:
+    linear-gradient(90deg, {MUTED} 0 25%, {SERIES_1} 45% 55%, {MUTED} 75% 100%) 0 0 / 300% 100%; animation: wait 1.6s linear infinite; }}
 @keyframes wait {{ from {{ background-position: 100% 0; }} to {{ background-position: 0 0; }} }}
 @media (prefers-reduced-motion: reduce) {{ .map-wait .bar {{ animation: none; }} }}
 .st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 40px; height: 40px; }}
@@ -138,7 +140,7 @@ _PAGE_CSS = f"""
 .st-key-live_page .hero {{ margin: 0; }}
 .st-key-live_page .hero-number {{ font-size: 2.1rem; }}
 .st-key-live_page .hero-label {{ font-size: 1.05rem; }}
-.st-key-live_page .hero-sub {{ margin-bottom: .3rem; }}
+.st-key-live_page .hero-sub {{ margin-bottom: .55rem; }}
 .map-wait {{ display: grid; place-content: center; text-align: center; gap: .3rem; height: 560px;
              border: 1px solid {GRID}; border-radius: 10px; background: {SURFACE}; color: {INK_2}; }}
 .map-wait b {{ color: {INK}; font-size: 1.15rem; }}
@@ -147,7 +149,11 @@ _PAGE_CSS = f"""
 @media (max-width: 640px) {{
   .st-key-live_bar div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
   .st-key-live_bar div[data-testid="stColumn"] {{ flex: 1 1 calc(50% - .3rem); width: auto; min-width: 0; }}
-  .st-key-live_bar div[data-testid="stColumn"]:nth-child(-n+2) {{ flex-basis: 100%; }}
+  /* Title and options share a row, then area and location. */
+  .st-key-live_bar div[data-testid="stColumn"]:nth-child(1) {{ order: 1; }}
+  .st-key-live_bar div[data-testid="stColumn"]:nth-child(4) {{ order: 2; }}
+  .st-key-live_bar div[data-testid="stColumn"]:nth-child(2) {{ order: 3; }}
+  .st-key-live_bar div[data-testid="stColumn"]:nth-child(3) {{ order: 4; }}
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .brand {{ display: none; }}
   .st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 44px; height: 44px; }}
   .st-key-live_page .mapboxgl-ctrl-group {{ transform: translateX(-14px); }}
@@ -156,13 +162,13 @@ _PAGE_CSS = f"""
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .st-key-mobile_nav label,
   .st-key-live_page .st-key-area label {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .st-key-mobile_nav {{ margin: 0; }}
-  .st-key-live_page .page-title {{ padding-bottom: 1.1rem; }}
-  .st-key-live_page .hero-number {{ font-size: 1.5rem; }}
+  .st-key-live_page .page-title {{ font-size: 1.45rem; margin: 0; padding-bottom: .95rem; white-space: nowrap; }}
+  .st-key-live_page .hero-number {{ font-size: 1.4rem; }}
   .st-key-live_page .hero-label {{ font-size: 1rem; }}
   .st-key-live_page .hero {{ gap: 0 .4rem; }}
   .st-key-live_page .hero-sub {{ margin-bottom: .5rem; }}
-  .st-key-live_bar .stPopover button {{ min-height: 42px; }}
-  .st-key-live_page :is(.react-aria-ComboBox > [role="group"], .stPopover button) {{ min-height: 44px; }}
+  .st-key-live_bar .stPopover button, .st-key-live_bar .react-aria-ComboBox > [role="group"] {{ min-height: 42px; }}
+  .st-key-live_page :is(.react-aria-ComboBox > [role="group"], .stPopover button) {{ min-height: 42px; }}
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) {{ padding-top: 2.6rem; }}
   .st-key-live_follow div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
   .st-key-live_follow div[data-testid="stColumn"] {{ flex: 1 1 30%; width: auto; min-width: 0; }}
@@ -266,6 +272,15 @@ def _render() -> None:
         _live_manual(place, lookback)
 
 
+def _why_quiet(now: pd.Timestamp) -> str:
+    """The likely reason there are no buses, for this hour of this day."""
+    if now.hour >= 23 or now.hour < 5:
+        return "Most lines don't run late at night."
+    if (now.weekday() == 4 and now.hour >= 16) or (now.weekday() == 5 and now.hour < 18):
+        return "Most lines don't run on Shabbat."
+    return "Buses normally run at this hour, so the feed may be having trouble."
+
+
 def _look_back(minutes: int) -> None:
     st.session_state["mins"] = minutes
 
@@ -295,7 +310,7 @@ def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
     st.warning(
         f"The live bus feed isn't answering, so no buses are shown. "
         f"Checked at {israel_now():%H:%M}.{again}",
-        icon="⏳",
+        icon=":material/warning:",
     )
     st.button("Try again now", icon=":material/refresh:", key="live_retry")
     _base_map(place, here)
@@ -355,9 +370,8 @@ def _live_body(place: Place, lookback: int) -> None:
     if buses.empty:
         st.info(
             f"No buses have reported in this area in the last {lookback} minutes "
-            f"(checked at {fetched_at:%H:%M}). "
-            "Late at night and on Shabbat most lines don't run.",
-            icon="🌙",
+            f"(checked at {fetched_at:%H:%M}). {_why_quiet(fetched_at)}",
+            icon=":material/info:",
         )
         longest = max(LOOKBACK_CHOICES_MIN)
         longer = not place.is_country and lookback < longest
@@ -424,7 +438,7 @@ def _live_body(place: Place, lookback: int) -> None:
         else:
             hero(
                 f"{len(buses):,}",
-                f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
+                f"{'bus' if len(buses) == 1 else 'buses'} {where}",
                 updated,
             )
 
@@ -488,6 +502,10 @@ def _live_body(place: Place, lookback: int) -> None:
         key=MAP_KEY,
         on_select="rerun",
     )
+    # The base map is near black, so with every bus on it, blending lets the place names show
+    # through the dots. A followed line has solid labels, so it is drawn normally.
+    blend = "normal" if highlight else "screen"
+    st.html(f"<style>.st-key-live_page #deckgl-overlay {{ mix-blend-mode: {blend}; }}</style>")
     _map_key(buses, followed if highlight else None, here)
 
     if near_me:
@@ -632,7 +650,7 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
             [
                 (f"{sample['line_name']}, arrow shows its heading", HIGHLIGHT, "bus"),
                 ("Route", HIGHLIGHT, "line"),
-                ("Stop", HIGHLIGHT, "stop"),
+                ("Stop", INK, "dot"),
                 ("Other buses", MUTED, "dot"),
                 *you,
             ],
@@ -830,7 +848,11 @@ def _map_layers(
         colors = [(_HIGHLIGHT_RGB if h else _MUTED_RGB) for h in is_hl]
     else:
         is_hl = pd.Series(False, index=buses.index)
-        colors = [_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB) for op in buses["operator"]]
+        # Standing buses fade back, so the moving ones read first.
+        colors = [
+            [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 235 if band else 185]
+            for op, band in zip(buses["operator"], buses["band"], strict=True)
+        ]
 
     radii = [SPEED_RADIUS_M[b] for b in buses["band"]]
     cols = ["lon", "lat", "line", "title_html", "to_html", "info", "vehicle", "line_key"]
@@ -928,8 +950,8 @@ def _map_layers(
                 get_position="[lon, lat]",
                 get_fill_color="color",
                 get_radius=60,
-                radius_min_pixels=8,
-                radius_max_pixels=11,
+                radius_min_pixels=10,
+                radius_max_pixels=12,
                 stroked=True,
                 get_line_color=hex_to_rgb(INK),
                 line_width_min_pixels=2,
@@ -944,7 +966,7 @@ def _map_layers(
                 data=[r for r in line_buses if r["heading"]],
                 get_position="[lon, lat]",
                 get_text="arrow",
-                get_size=10,
+                get_size=14,
                 get_angle="angle",
                 get_color=hex_to_rgb(SURFACE),
                 font_family=f'"{FONT_STACK}"',
@@ -981,6 +1003,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             stops += [
                 {
                     "coordinates": s["coordinates"],
+                    "name": s["name"].split("/")[0],
                     "title_html": bilingual_text(s["name"], s.get("name_he")),
                     "to_html": f"Stop {s['seq']:,} of {total:,}"
                     + (f" · code {s['code']}" if s.get("code") else "")
@@ -1027,15 +1050,32 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             id="route_stops",
             data=stops,
             get_position="coordinates",
-            get_fill_color=hex_to_rgb(SURFACE),
-            get_line_color=hex_to_rgb(HIGHLIGHT),
+            get_fill_color=hex_to_rgb(INK),
+            get_line_color=hex_to_rgb(SURFACE),
             stroked=True,
-            get_radius=25,
-            radius_min_pixels=1.8,
-            radius_max_pixels=4,
+            get_radius=14,
+            radius_min_pixels=3,
+            radius_max_pixels=6,
             line_width_min_pixels=1,
             line_width_max_pixels=1.5,
             pickable=True,
+        ),
+        # Sized in metres, like the line numbers: names appear once you zoom in.
+        pdk.Layer(
+            "TextLayer",
+            id="stop_names",
+            data=stops,
+            get_position="coordinates",
+            get_text="name",
+            get_size=14,
+            size_units='"meters"',
+            size_max_pixels=13,
+            get_color=hex_to_rgb(INK),
+            get_pixel_offset=[10, 0],
+            get_text_anchor='"start"',
+            font_family=f'"{FONT_STACK}"',
+            font_weight=600,
+            character_set='"auto"',
         ),
     ]
 
