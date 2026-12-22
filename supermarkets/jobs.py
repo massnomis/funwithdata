@@ -1,7 +1,7 @@
 """
 Background jobs: the wholesale market survey (Wholesale), missing store locations
 (store_locations.py, once a day), the produce prices (In season), the aisle scan
-(Deals, basket aisles) and the saved basket price alerts (hourly, alerts.py). One thread per process; each job checks its own schedule, so
+(Deals, basket aisles), the saved basket price alerts (hourly) and the aisle best-seller sales (every 3 h), see alerts.py. One thread per process; each job checks its own schedule, so
 the loop can wake often. A lock file in cache/ keeps two processes (say, the
 app and a manual run) from building the same thing at once.
 """
@@ -89,12 +89,28 @@ def run_alerts_if_due() -> None:
         log.exception("alerts job failed")
 
 
+def _aisles_loop() -> None:
+    """Prepare every aisle's best-seller sales (alerts.refresh_aisles) in its own thread,
+    so a long run does not hold up the other jobs. The empty-basket sales view reads
+    what this saves."""
+    time.sleep(60)  # after the store directory has loaded
+    while True:
+        try:
+            with file_lock("aisles") as mine:
+                if mine:
+                    log.info("aisle sales prepared: %s", alerts.refresh_aisles())
+        except Exception:  # keep the loop alive
+            log.exception("aisle sales job failed")
+        time.sleep(alerts.AISLE_REFRESH_SEC)
+
+
 def start() -> None:
     global _started
     with _start_lock:
         if _started:
             return
         _started = True
+    threading.Thread(target=_aisles_loop, name="aisle-sales", daemon=True).start()
 
     def loop() -> None:
         time.sleep(15)  # let the store directory load first

@@ -416,3 +416,108 @@ def test_aisle_best_sellers_are_top_40_per_aisle(monkeypatch):
     assert set(both) >= {2000, 2001, 2002}
     assert A.best_seller_barcodes([]) == []
     assert A.best_seller_barcodes(["frozen"]) == []
+
+
+# --- aisle snapshots (the empty-basket sales view reads these) --------------------------
+
+
+@pytest.fixture
+def aisle_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "AISLE_DIR", str(tmp_path / "aisles"))
+    return tmp_path
+
+
+def _dairy_catalogue(monkeypatch):
+    monkeypatch.setattr(
+        A.C, "products", lambda: pd.DataFrame([{"barcode": MILK, "category": "dairy", "stores": 9, "name": "x"}])
+    )
+
+
+def test_build_aisle_checks_fewer_chains_and_round_trips(aisle_dir, monkeypatch):
+    _dairy_catalogue(monkeypatch)
+    monkeypatch.setattr(A.D, "many_product_prices", lambda bcs, workers=6: _prices())
+    seen = {}
+
+    def fake_promos(prices, workers=6, max_chains=16):
+        seen["max_chains"] = max_chains
+        return {MILK: _promo("c1", "Rami", 12.0)}
+
+    monkeypatch.setattr(A, "promos_for", fake_promos)
+    assert A.build_aisle("dairy", now=NOW) == 1
+    assert seen["max_chains"] == A.AISLE_CHAINS == 8 and seen["max_chains"] < 16
+    snap = A.load_aisle("dairy")
+    assert snap["aisle"] == "dairy" and snap["at"].startswith("2026-12-22T10:00")
+    assert snap["items"][MILK]["name"] == MILK_NAME
+    assert A.load_aisle("frozen") is None  # not prepared yet
+    assert A.load_aisle("../secrets") is None  # only known aisle keys are read or written
+    with pytest.raises(ValueError):
+        A.build_aisle("../secrets")
+
+
+def test_build_aisle_writes_nothing_without_a_catalogue(aisle_dir, monkeypatch):
+    monkeypatch.setattr(A.C, "products", lambda: pd.DataFrame())
+    assert A.build_aisle("dairy") == 0
+    assert A.load_aisle("dairy") is None
+
+
+def test_aisle_sales_reads_snapshots_only_and_filters_towns_and_aisles(monkeypatch):
+    def no_network(*a, **k):
+        raise AssertionError("snapshot reads must not touch the chains")
+
+    monkeypatch.setattr(A.D, "many_product_prices", no_network)
+    monkeypatch.setattr(A, "promos_for", no_network)
+    monkeypatch.setattr(A.C, "products", no_network)
+    snap = {
+        "aisle": "dairy",
+        "items": {
+            MILK: {
+                "name": MILK_NAME,
+                "typical": 10.0,
+                "stores": pd.DataFrame(TYPICAL_ROWS),
+                "promos": _promo("c1", "Rami", 12.0),
+            }
+        },
+    }
+    snaps = {"dairy": snap}
+    tel_aviv = A.aisle_sales(snaps, ["Tel Aviv"], {"dairy"}, TS)
+    assert {s.rule for s in tel_aviv} == {"deal", "typical"} and {s.city for s in tel_aviv} == {"Tel Aviv"}
+    assert A.aisle_sales(snaps, ["Haifa"], {"dairy"}, TS) == []  # the deal is only at Rami's stores
+    assert A.aisle_sales(snaps, [], {"drinks"}, TS) == []  # the aisle filter uses the snapshot's aisle
+    assert A.aisle_sales(snaps, [], {"dairy"}, TS)  # anywhere in Israel
+
+
+def test_request_aisle_starts_one_build_at_a_time(aisle_dir, monkeypatch):
+    import threading
+
+    gate = threading.Event()
+    calls = []
+
+    def slow_build(aisle, now=None):
+        calls.append(aisle)
+        gate.wait(5)
+        return 1
+
+    monkeypatch.setattr(A, "build_aisle", slow_build)
+    assert A.request_aisle("dairy") is True
+    assert A.request_aisle("dairy") is False  # already being prepared
+    gate.set()
+    for _ in range(100):
+        with A._building_lock:
+            if "dairy" not in A._building:
+                break
+        threading.Event().wait(0.02)
+    assert calls == ["dairy"] and "dairy" not in A._building
+
+
+def test_build_aisle_keeps_the_old_snapshot_when_prices_fail(aisle_dir, monkeypatch):
+    _dairy_catalogue(monkeypatch)
+    monkeypatch.setattr(A.D, "many_product_prices", lambda bcs, workers=6: _prices())
+    monkeypatch.setattr(A, "promos_for", lambda prices, workers=6, max_chains=16: {MILK: _promo("c1", "Rami", 12.0)})
+    assert A.build_aisle("dairy", now=NOW) == 1
+    good = A.load_aisle("dairy")
+    kept = {bc: it["name"] for bc, it in good["items"].items()}
+    # a run where the price lookups fail must not replace the good snapshot
+    monkeypatch.setattr(A.D, "many_product_prices", lambda bcs, workers=6: {})
+    assert A.build_aisle("dairy", now=NOW) == 0
+    again = A.load_aisle("dairy")
+    assert again["at"] == good["at"] and {bc: it["name"] for bc, it in again["items"].items()} == kept
