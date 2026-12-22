@@ -238,6 +238,15 @@ def _live_body(place: Place, lookback: int) -> None:
             "Late at night and on Shabbat most lines don't run.",
             icon="🌙",
         )
+        # Still show where "here" is: the base map and, if shared, your position.
+        map_deck(
+            you_are_here_layers(here),
+            lat=place.lat,
+            lon=place.lon,
+            zoom=place.zoom,
+            key=MAP_KEY,
+            on_select="rerun",
+        )
         if near_me:
             _nearby_board(place, here, pings)
         return
