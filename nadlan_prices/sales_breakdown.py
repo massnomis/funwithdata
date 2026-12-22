@@ -300,7 +300,7 @@ def base_deals(stamp: str) -> pd.DataFrame:
 def _stamp() -> str:
     conn = sqlite3.connect(default_path())
     try:
-        row = conn.execute("SELECT MAX(date), COUNT(*) FROM deals").fetchone()
+        row = conn.execute(f"SELECT MAX(date), COUNT(*) FROM {dealmod.sales_table(conn)}").fetchone()
     except sqlite3.OperationalError:
         return ""
     finally:
@@ -408,6 +408,14 @@ def _period(newest: date, oldest: date, key: str):
     return pd.Timestamp(date(lo, 1, 1)), min(pd.Timestamp(date(hi, 12, 31)), pd.Timestamp(newest))
 
 
+def _raw_rows() -> int:
+    conn = sqlite3.connect(default_path())
+    try:
+        return dealmod.raw_rows(conn)
+    finally:
+        conn.close()
+
+
 def render() -> None:
     stamp = _stamp()
     if not stamp or stamp.startswith("None"):
@@ -417,6 +425,8 @@ def render() -> None:
     if base.empty:
         st.info("There are no priced apartment deals on file yet.")
         return
+    if _raw_rows():
+        st.caption(dealmod.RAW_NOTE)
     newest = base["date"].max().date()
     oldest = base["date"].min().date()
     st.markdown(
