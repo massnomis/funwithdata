@@ -30,13 +30,14 @@
     header{max-width:1320px;margin:0 auto;padding:26px 24px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
     h1{margin:0;font-size:30px;letter-spacing:-.01em}
     .lead{margin:6px 0 0;color:var(--mute);max-width:44rem}
-    .summary{display:flex;gap:10px;align-items:stretch}
+    .summary{display:flex;gap:10px;align-items:center}
     .summary .btn{flex:none}
-    @media (max-width:760px){.summary{width:100%}.summary .chip{flex:1}}
+    @media (max-width:760px){.summary{width:100%}.summary .chip{flex:1;min-width:0}}
     .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
     .chip.up,.chip.stale,.chip.down{color:var(--ink)}
     .chip.stale{border-color:rgba(255,184,77,.5)}
-    .chip a{color:inherit;text-underline-offset:3px}
+    .chip .lines{display:grid;gap:1px;min-width:0}
+    .chip a{display:inline-block;padding:3px 0;color:inherit;text-underline-offset:3px}
     .chip a:focus-visible{outline:3px solid var(--gold);outline-offset:4px;border-radius:4px}
     .chip.down{border-color:var(--red);background:rgba(255,77,109,.14)}
     .dot{width:9px;height:9px;border-radius:50%;background:var(--grey);flex:none}
@@ -52,6 +53,8 @@
     .btn:hover{border-color:var(--ink)}
     .btn.main{background:#2f6bed;border-color:#2f6bed;color:#fff}
     .btn.main:hover{background:#4a82f5}
+    .btn.open{background:rgba(94,146,255,.2);border-color:rgba(130,170,255,.75);color:#fff}
+    .btn.open:hover{background:rgba(94,146,255,.38)}
     .btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
     .btn[hidden]{display:none}
     .skip{position:absolute;left:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
@@ -65,9 +68,12 @@
       .topic{grid-template-columns:1fr;padding:14px 0}
       .topic h2{margin:0 0 10px}
     }
-    @media (max-width:760px){.grid{grid-template-columns:1fr;gap:12px}}
+    @media (max-width:760px){
+      .grid{grid-template-columns:1fr;gap:12px}
+    }
     article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
     .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
+    @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
     .site-h h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
     .status{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
     .status.up,.status.redirect{background:rgba(61,220,151,.13);color:#7fe9bd}
@@ -144,9 +150,10 @@
     const info = status?.sites?.[site.id];
     const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
     if (st === 'degraded' && info?.data_label) return LABEL[st] + ', ' + info.data_label;
-    // "Live" is kept for data less than an hour old. Older data on schedule says when it was updated.
-    if (LABEL[st] === 'Live' && age && info.data_age_s >= 3600) return 'Updated ' + age;
-    return (LABEL[st] || st) + (age ? (st === 'stale' ? ', updated ' : ', ') + age : '');
+    if (!age) return LABEL[st] || st;
+    if (st === 'stale') return 'Behind, updated ' + age;
+    // Up means the data is within that site's own refresh limit, which is weeks for the property releases.
+    return 'Updated ' + age + (info.data_age_s >= 86400 ? ', on schedule' : '');
   }
 
   function stateOf(site) {
@@ -169,7 +176,7 @@
         <span class="status ${st}" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
-      ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
+      ${site.planned ? '' : `<div class="actions"><a class="btn open" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
       ${body}
     </article>`;
   }
@@ -235,7 +242,6 @@
     // Sign-in pages are not "up": they are counted separately (owner view only).
     const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
-    const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
     const old = live.filter(s => stateOf(s) === 'stale').length;
     const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     if (!status) {
@@ -244,20 +250,20 @@
       return;
     }
     const down = live.filter(s => stateOf(s) === 'down');
-    const parts = [
-      down.length ? `${down.length} down: ${down.map(s => s.name).join(', ')}`
-        : up + old + degraded === live.length ? `All ${live.length} up` : `${up + old + degraded} of ${live.length} up`,
-      old ? `${old} with old data` : '',
-      degraded ? `${degraded} degraded` : '',
-      TOKEN && signIn ? `${signIn} sign-in` : '',
+    const named = (title, state) => {
+      const hit = live.filter(s => stateOf(s) === state);
+      return hit.length ? `${title}: ` + hit.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join(', ') : '';
+    };
+    const lines = [
+      down.length ? '' : `All ${live.length} sites are up`,
+      named('Down', 'down'), named('Behind', 'stale'), named('Degraded', 'degraded'),
+      TOKEN && signIn ? `Sign-in: ${signIn}` : '',
     ].filter(Boolean);
     // The dot takes the colour of the worst state, so an outage never looks green.
     const worst = down.length ? 'down' : old || degraded ? 'stale' : 'up';
     $('chip-up').className = 'chip ' + worst;
-    const [first, ...rest] = parts.map(esc);
-    const more = rest.map(t => ' · ' + t).join('');
-    $('chip-up').innerHTML = `<span class="dot ${worst}"></span>` +
-      `<span>${down.length ? `<a href="#site-${esc(down[0].id)}">${first}</a>` : first}${more}</span>`;
+    $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">` +
+      lines.map((t, i) => i ? `<span>${t}</span>` : `<b>${t}</b>`).join('') + '</span>';
     $('chip-up').title = 'Checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time';
   }
 
