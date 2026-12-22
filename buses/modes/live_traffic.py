@@ -12,6 +12,8 @@ refreshes, so a visitor's pan and zoom survive each update.
 
 from __future__ import annotations
 
+import math
+
 import altair as alt
 import pandas as pd
 import pydeck as pdk
@@ -114,7 +116,18 @@ def _sync_area_query_param() -> None:
 # Scoped to this page: the map comes first, so everything above it stays small.
 _PAGE_CSS = f"""
 <style>
-.st-key-live_page .page-title {{ font-size: 1.7rem; margin-bottom: 0; }}
+.st-key-live_page .page-title {{ font-size: 1.7rem; line-height: 1.2; margin-bottom: .2rem; }}
+[data-testid="stMainBlockContainer"]:has(.st-key-live_page) {{ padding-top: 3.9rem; }}
+[data-testid="stMainBlockContainer"]:has(.st-key-live_page) .brand {{ margin: 0; }}
+/* Keyboard focus, clear on every control and on the map itself. */
+.st-key-live_page :is(button, a, summary, canvas, [tabindex]):not(input):focus-visible,
+.st-key-live_page .react-aria-ComboBox > [role="group"]:has(input:focus-visible) {{
+    outline: 3px solid #ffffff !important; outline-offset: 2px; border-radius: 8px; }}
+.st-key-live_page .react-aria-ComboBox :is(input, button) {{ outline: none !important; }}
+.st-key-live_page canvas:focus-visible {{ outline-offset: -3px; }}
+.st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 40px; height: 40px; }}
+.st-key-live_page :is(.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib) {{ background: rgba(11,11,11,.85) !important; }}
+.st-key-live_page :is(.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib) a {{ color: {INK} !important; }}
 .st-key-live_page .hero {{ margin: 0; }}
 .st-key-live_page .hero-number {{ font-size: 2.1rem; }}
 .st-key-live_page .hero-label {{ font-size: 1.05rem; }}
@@ -127,7 +140,11 @@ _PAGE_CSS = f"""
 @media (max-width: 640px) {{
   .st-key-live_bar div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
   .st-key-live_bar div[data-testid="stColumn"] {{ flex: 1 1 calc(50% - .3rem); width: auto; min-width: 0; }}
-  .st-key-live_bar div[data-testid="stColumn"]:first-child {{ flex-basis: 100%; }}
+  .st-key-live_bar div[data-testid="stColumn"]:nth-child(-n+2) {{ flex-basis: 100%; }}
+  [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .brand {{ display: none; }}
+  .st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 44px; height: 44px; }}
+  .st-key-live_page :is(.react-aria-ComboBox > [role="group"], .stPopover button) {{ min-height: 44px; }}
+  [data-testid="stMainBlockContainer"]:has(.st-key-live_page) {{ padding-top: 2.6rem; }}
   .st-key-live_follow div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
   .st-key-live_follow div[data-testid="stColumn"] {{ flex: 1 1 30%; width: auto; min-width: 0; }}
   .st-key-live_follow div[data-testid="stColumn"]:first-child {{ flex-basis: 100%; }}
@@ -146,11 +163,13 @@ def render() -> None:
 
 
 def _render() -> None:
-    st.markdown(_PAGE_CSS, unsafe_allow_html=True)
-    st.markdown("<div class='page-title'>Every bus, live</div>", unsafe_allow_html=True)
-
     with st.container(key="live_bar"):
-        c_area, c_loc, c_options = st.columns([2.4, 1.7, 1.3], vertical_alignment="bottom")
+        c_title, c_area, c_loc, c_options = st.columns(
+            [3.1, 1.28, 1.02, 1.1], vertical_alignment="bottom"
+        )
+    c_title.markdown(
+        _PAGE_CSS + "<div class='page-title'>Every bus, live</div>", unsafe_allow_html=True
+    )
     with c_loc:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
     options = c_options.popover("Map options", icon=":material/tune:", width="stretch")
@@ -236,7 +255,7 @@ def _base_map(place: Place, here: dict | None) -> None:
     map_deck(
         you_are_here_layers(here),
         lat=place.lat,
-        lon=place.lon,
+        lon=place.view_lon or place.lon,
         zoom=place.zoom,
         height=MAP_HEIGHT,
         key=MAP_KEY,
@@ -347,13 +366,6 @@ def _live_body(place: Place, lookback: int) -> None:
     # ---- Headline and "follow a line", side by side above the map ------------
     with st.container(key="live_follow"):
         c_count, c_follow, c_filter = st.columns([3.1, 2.4, 1.1], vertical_alignment="bottom")
-    with c_count:
-        hero(
-            f"{len(buses):,}",
-            f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
-            f"Last {lookback} minutes · updated {fetched_at:%H:%M} Israel time · "
-            f"newest report {humanize_age(newest_age)}",
-        )
     with c_filter.popover("Filter", icon=":material/filter_list:", width="stretch"):
         shown, filtered = line_filters(per_line, "lf")
         if filtered:
@@ -372,6 +384,24 @@ def _live_body(place: Place, lookback: int) -> None:
         help="Highlights that line's buses and draws its route. You can also click a bus on the map.",
     )
     highlight = followed != ALL_LINES
+    updated = f"Updated {fetched_at:%H:%M} Israel time, last {lookback} minutes"
+    if newest_age >= 120:
+        updated += f", newest report {humanize_age(newest_age)}"
+    with c_count:
+        if highlight:
+            row = per_line.loc[per_line["line_key"] == followed].iloc[0]
+            hero(
+                f"{row['n']:,}",
+                f"{'bus' if row['n'] == 1 else 'buses'} on {row['line_name'].lower()}, "
+                f"{iso(row['operator'])}",
+                updated,
+            )
+        else:
+            hero(
+                f"{len(buses):,}",
+                f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
+                updated,
+            )
 
     # ---- Map ----------------------------------------------------------------
     layers = _map_layers(
@@ -414,11 +444,17 @@ def _live_body(place: Place, lookback: int) -> None:
                 "(median of moving buses in each 300 m cell, at least 3 buses)."
             )
     layers += you_are_here_layers(here)
+    lat, lon, zoom = place.lat, place.view_lon or place.lon, place.zoom
+    if highlight and not place.is_country:
+        # From the route, not the buses, so the view holds still between refreshes.
+        paths = [layer.data for layer in layers if layer is not None and layer.id == "route"]
+        points = [p for rows in paths for r in rows for p in r["path"]]
+        lat, lon, zoom = _fit(points) if points else (lat, lon, zoom)
     map_deck(
         layers,
-        lat=place.lat,
-        lon=place.lon,
-        zoom=place.zoom,
+        lat=lat,
+        lon=lon,
+        zoom=zoom,
         tooltip=tooltip_html(
             [("", "{to_html}"), ("", "{info}")],
             title="{title_html}",
@@ -547,6 +583,17 @@ def _live_body(place: Place, lookback: int) -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _fit(points: list[list[float]]) -> tuple[float, float, float]:
+    """(lat, lon, zoom) that shows every [lon, lat] point with a margin, on a phone too."""
+    lons, lats = [p[0] for p in points], [p[1] for p in points]
+    lat, lon = (min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2
+    metres_x = (max(lons) - min(lons)) * 111_320 * math.cos(math.radians(lat))
+    metres_y = (max(lats) - min(lats)) * 110_570
+    per_pixel = max(metres_x / 330, metres_y / (MAP_HEIGHT - 130), 2.0)
+    world = 78_271.5 * math.cos(math.radians(lat))  # metres per pixel at zoom 0
+    return lat, lon, round(min(15.0, math.log2(world / per_pixel)), 2)
 
 
 def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> None:
@@ -883,7 +930,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
     """The followed line's route (both directions) along the streets, and its stops."""
     pairs = routes.dropna(subset=["gtfs_route_id"]).drop_duplicates("gtfs_route_id").head(4)
     shapes = street_shapes()
-    paths, stops = [], []
+    paths, stops, ends = [], [], {}
     for rid, line_ref in zip(pairs["gtfs_route_id"], pairs["line_ref"], strict=False):
         try:
             shape = fetch_route_shape(int(rid))
@@ -897,6 +944,11 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
         if shape is not None:
             lines = lines_at_stops(tuple(s["code"] for s in shape.stops if s.get("code")))
             total = len(shape.stops)
+            # Both directions usually share their ends, at stops a street apart: name each once.
+            for s in (shape.stops[0], shape.stops[-1]) if shape.stops else ():
+                at = s["coordinates"]
+                if all(abs(at[0] - e[0]) + abs(at[1] - e[1]) > 0.008 for e in ends):
+                    ends[tuple(at)] = {"name": s["name"].split("/")[0], "coordinates": at}
             stops += [
                 {
                     "coordinates": s["coordinates"],
@@ -915,6 +967,22 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
     if not paths:
         return []
     return [
+        pdk.Layer(
+            "TextLayer",
+            id="termini",
+            data=list(ends.values()),
+            get_position="coordinates",
+            get_text="name",
+            get_size=13,
+            get_color=hex_to_rgb(INK),
+            get_pixel_offset=[0, 18],
+            background=True,
+            get_background_color=hex_to_rgb(SURFACE, 235),
+            background_padding=[6, 3, 6, 3],
+            font_family=f'"{FONT_STACK}"',
+            font_weight=600,
+            character_set='"auto"',
+        ),
         pdk.Layer(
             "PathLayer",
             id="route",
