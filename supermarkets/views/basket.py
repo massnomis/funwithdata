@@ -845,23 +845,36 @@ def _priced_groups(items: list[dict], prices: dict) -> tuple[list, dict]:
 
 def _sales_panel(items: list[dict], prices: dict) -> None:
     """Sales near you: promotions and well-below-typical prices on the basket's items,
-    at stores in the Towns picked above, filtered by aisle. Live for every visitor."""
+    at stores in the Towns picked above, filtered by aisle. With an empty basket and
+    an aisle picked, that aisle's best sellers. Live for every visitor."""
     groups, priced = _priced_groups(items, prices)
-    if not priced:
-        return
-    aisles_here = sorted({AL.aisle_of(pp) for pp in priced.values()})
+    basket_aisles = sorted({AL.aisle_of(pp) for pp in priced.values()})
     ui.section(
         "Sales near you",
         "Promotions and prices well under typical on your items, at stores in the towns you "
-        "picked above (or anywhere in Israel).",
+        "picked above (or anywhere in Israel). With no basket, pick an aisle to see its best sellers.",
     )
     picked = st.multiselect(
         "Aisles",
-        aisles_here,
+        basket_aisles if priced else sorted(CATEGORY_LABEL),
         key="bk_sale_aisles",
         placeholder="All aisles",
         format_func=category_name,
     )
+    if not priced:
+        if not picked:
+            st.info(
+                "Add products to your basket, or pick an aisle, to see its sales.",
+                icon=":material/sell:",
+            )
+            return
+        with st.spinner("Pricing the aisle's best sellers…"):
+            fetched = D.many_product_prices(AL.best_seller_barcodes(picked))
+        priced = {bc: pp for bc, pp in fetched.items() if not pp.empty}
+        groups = [AL.Group(pp.name, (bc,)) for bc, pp in priced.items()]
+        if not priced:
+            st.info("No prices for that aisle right now.", icon=":material/sell:")
+            return
     with st.spinner("Checking promotions…"):
         promos = AL.promos_for(priced)
     towns = st.session_state.get("bk_towns") or []
@@ -878,7 +891,11 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
         {
             "item": s.item,
             "aisle": CATEGORY_LABEL.get(s.aisle, s.aisle),
-            "why": "Promotion" if s.rule == "deal" else "Under typical",
+            "why": (
+                f"Chain deal ({len(s.item.split(', '))} items)"
+                if s.rule == "deal" and s.barcode == 0
+                else ("Promotion" if s.rule == "deal" else "Under typical")
+            ),
             "store": s.store,
             "town": _town_label(s.city),
             "price": s.price,

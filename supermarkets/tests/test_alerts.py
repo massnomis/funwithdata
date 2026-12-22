@@ -157,7 +157,7 @@ def test_deal_rule_item_deal_threshold_and_ends():
     found = _sales(promos=promos)
     deal = [s for s in found if s.rule == "deal"]
     assert len(deal) == 1 and deal[0].store == "Rami" and deal[0].off == pytest.approx(12.0)
-    assert "Rami" in deal[0].text and "promotion" in deal[0].text
+    assert "Rami" in deal[0].text and "chain deal" in deal[0].text
 
     assert [s for s in _sales(promos={MILK: _promo("c1", "Rami", 8.0)}) if s.rule == "deal"] == []
     assert [
@@ -343,3 +343,76 @@ def test_no_sending_code_is_left():
         text = (ROOT / rel).read_text(encoding="utf-8").lower()
         for word in banned:
             assert word not in text, f"{rel} mentions {word!r}"
+
+
+# --- chain deals on several items, and the aisle best sellers -------------------------
+
+CHEESE = 7290000000028
+CHEESE_NAME = "גבינה לבנה 5%"  # categorises as dairy
+
+
+def test_one_chain_deal_on_several_items_is_one_line():
+    groups = A.groups_of(
+        [
+            {"id": "p:a", "kind": "product", "label": "Milk", "barcodes": [MILK]},
+            {"id": "p:b", "kind": "product", "label": "Cheese", "barcodes": [CHEESE]},
+        ]
+    )
+    prices = {
+        MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
+        CHEESE: _pp(CHEESE, CHEESE_NAME, TYPICAL_ROWS, 10.0),
+    }
+    promos = {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+    found = A.find_sales(groups, prices, promos, A.Area(), frozenset(), 10.0, TS)
+    deals = [s for s in found if s.rule == "deal"]
+    assert len(deals) == 1
+    assert "Milk" in deals[0].item and "Cheese" in deals[0].item
+    assert "2 items" in deals[0].text and "Rami" in deals[0].text
+    # the two items' typical-rule sales are still separate lines
+    assert sum(1 for s in found if s.rule == "typical") == 4
+
+
+def test_different_chains_stay_separate_lines():
+    groups = A.groups_of(
+        [{"id": "p:a", "kind": "product", "label": "Milk", "barcodes": [MILK]},
+         {"id": "p:b", "kind": "product", "label": "Cheese", "barcodes": [CHEESE]}]
+    )
+    prices = {
+        MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
+        CHEESE: _pp(CHEESE, CHEESE_NAME, [dict(r) for r in TYPICAL_ROWS], 10.0),
+    }
+    promos = {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c2", "Osher", 12.0)}
+    deals = [s for s in A.find_sales(groups, prices, promos, A.Area(), frozenset(), 10.0, TS)
+             if s.rule == "deal"]
+    assert sorted(s.store for s in deals) == ["Osher", "Rami"]
+
+
+def test_merged_deal_reaches_the_feed_once(files):
+    watch_code = "p|%d|1|Milk~p|%d|1|Cheese" % (MILK, CHEESE)
+    A.add_watch(name="Two", code=watch_code, area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10)
+    both = {
+        MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
+        CHEESE: _pp(CHEESE, CHEESE_NAME, TYPICAL_ROWS, 10.0),
+    }
+    promo = lambda prices: {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+    A.check_watches(DAY, price_fetch=lambda bcs: both, promo_fetch=promo)
+    deal_lines = [e["line"] for e in A.load_feed() if "chain deal" in e["line"]]
+    assert len(deal_lines) == 1 and "Milk" in deal_lines[0] and "Cheese" in deal_lines[0]
+    again = A.check_watches(DAY.replace(hour=11), price_fetch=lambda bcs: both, promo_fetch=promo)
+    assert again["new"] == 0
+
+
+def test_aisle_best_sellers_are_top_40_per_aisle(monkeypatch):
+    rows = []
+    for i in range(45):  # dairy: 45 products, store counts 1..45
+        rows.append({"barcode": 1000 + i, "category": "dairy", "stores": i + 1})
+    rows += [{"barcode": 2000 + i, "category": "drinks", "stores": i + 1} for i in range(3)]
+    monkeypatch.setattr(A.C, "products", lambda: pd.DataFrame(rows))
+    dairy = A.best_seller_barcodes(["dairy"])
+    assert len(dairy) == A.SALES_PRODUCTS_MAX == 40
+    assert dairy[0] == 1044  # most stores first
+    both = A.best_seller_barcodes(["dairy", "drinks"])
+    assert len(both) == 43  # 40 dairy + the 3 drinks
+    assert set(both) >= {2000, 2001, 2002}
+    assert A.best_seller_barcodes([]) == []
+    assert A.best_seller_barcodes(["frozen"]) == []

@@ -54,6 +54,7 @@ DROP_MIN_PCT = 5.0  # a store price that fell this much since the last check
 THRESHOLD_RANGE = (5.0, 50.0)
 MAX_WATCHES = 50
 FEED_KEEP = 200  # newest sales kept for the owner's list
+SALES_PRODUCTS_MAX = 40  # an aisle with no basket: its best sellers, by number of stores
 KEEP_KNOWN_DAYS = 45  # a sale already listed is not listed again for this long
 
 
@@ -172,10 +173,12 @@ class Sale:
     was: float
     off: float
     text: str
+    chain: str = ""  # chain_id, for merging a chain's deals on several items
+    towns: tuple[str, ...] = ()
 
 
-def _places(df: pd.DataFrame) -> str:
-    names = sorted({str(c) for c in df["city"] if str(c).strip()})
+def _places(towns) -> str:
+    names = sorted({str(c) for c in towns if str(c).strip()})
     if not names:
         return ""
     more = f" +{len(names) - 3}" if len(names) > 3 else ""
@@ -214,7 +217,8 @@ def _deal_sales(label, bc, aisle, stores, promos, threshold, now) -> list[Sale]:
         here = stores[stores["chain_id"] == r.chain_id]
         if here.empty:
             continue
-        where = _places(here)
+        towns = tuple(sorted({str(c) for c in here["city"] if str(c).strip()}))
+        where = _places(towns)
         out.append(
             Sale(
                 rule="deal",
@@ -232,6 +236,49 @@ def _deal_sales(label, bc, aisle, stores, promos, threshold, now) -> list[Sale]:
                     f"({r.saving_pct:.0f}% under the shelf ₪{r.shelf:.2f})"
                     + (f" · {where}" if where else "")
                 ),
+                chain=str(r.chain_id),
+                towns=towns,
+            )
+        )
+    return out
+
+
+def _merge_chain_deals(sales: list[Sale]) -> list[Sale]:
+    """One chain's deals on several basket items, in the same area, make one sale: a
+    single line that names the items. Other rules pass through unchanged."""
+    by_chain: dict[str, list[Sale]] = {}
+    out: list[Sale] = []
+    for s in sales:
+        if s.rule == "deal":
+            by_chain.setdefault(s.chain, []).append(s)
+        else:
+            out.append(s)
+    for chain, group in by_chain.items():
+        group.sort(key=lambda s: s.item)
+        names = ", ".join(dict.fromkeys(s.item for s in group))
+        bcs = sorted({s.barcode for s in group})
+        top = max(group, key=lambda s: s.off)
+        towns = tuple(sorted({t for s in group for t in s.towns}))
+        where = _places(towns)
+        n = len(bcs)
+        out.append(
+            Sale(
+                rule="deal",
+                key=f"deal|{chain}|" + ".".join(str(b) for b in bcs),
+                item=names,
+                barcode=0,
+                aisle=top.aisle,
+                store=top.store,
+                city=where,
+                price=float("nan"),
+                was=float("nan"),
+                off=top.off,
+                text=(
+                    f"{top.store} chain deal on {n} item{'s' if n != 1 else ''}: {names}"
+                    f" (up to {top.off:.0f}% off)" + (f" · {where}" if where else "")
+                ),
+                chain=chain,
+                towns=towns,
             )
         )
     return out
@@ -325,6 +372,7 @@ def find_sales(
             out += _typical_sales(g.label, bc, aisle, local, pp.typical)
             if last is not None:
                 out += _drop_sales(g.label, bc, aisle, local, last.get(str(bc), {}))
+    out = _merge_chain_deals(out)
     out.sort(key=lambda s: s.off, reverse=True)
     seen, unique = set(), []
     for s in out:
@@ -349,6 +397,19 @@ def promos_for(prices: dict[int, D.ProductPrices], workers: int = 6) -> dict[int
         return {}
     with ThreadPoolExecutor(max(1, min(workers, len(prices)))) as ex:
         return dict(ex.map(one, list(prices.items())))
+
+
+def best_seller_barcodes(aisles) -> list[int]:
+    """The best-selling products of each chosen aisle: up to SALES_PRODUCTS_MAX per
+    aisle, most stores first (catalog.products() is the aisle catalogue)."""
+    prods = C.products()
+    if prods.empty or not aisles:
+        return []
+    out: list[int] = []
+    for aisle in aisles:
+        top = prods[prods["category"] == aisle].sort_values("stores", ascending=False)
+        out += [int(b) for b in top["barcode"].head(SALES_PRODUCTS_MAX)]
+    return list(dict.fromkeys(out))
 
 
 def live_sales(
@@ -575,6 +636,7 @@ __all__ = [
     "Sale",
     "add_watch",
     "area_mask",
+    "best_seller_barcodes",
     "check_watches",
     "checked_stores",
     "delete_watch",

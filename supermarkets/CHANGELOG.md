@@ -5,7 +5,7 @@ All notable changes to the Supermarket Explorer. Newest first.
 ## Unreleased
 
 ### Added
-- Basket price alerts (Leah's request, 22 Dec): the Basket page shows **Sales near you** for every visitor, live, filtered by the Towns picker and an aisle picker. Chain deals of at least 10% on an item, and prices 15% under the national typical, checked against the same sanity rules as the deals page (`views/basket.py`, `alerts.py`).
+- Basket price alerts (Leah's request, 22 Dec): the Basket page shows **Sales near you** for every visitor, live, filtered by the Towns picker and an aisle picker. Chain deals of at least 10% on an item, and prices 15% under the national typical, checked against the same sanity rules as the deals page (`views/basket.py`, `alerts.py`). With an empty basket, picking an aisle shows that aisle's 40 best-selling products' sales. A chain's deals on several basket items in one area make one line that names the items.
 - Owner only (owner key from `secrets.toml`, `alerts_owner_key`, in the page URL): save a basket as a watch with an area (towns, municipal areas or within km of a town), optional aisles and a threshold. An hourly job (`jobs.py`) checks saved watches and lists each new sale once on the Basket page, newest first, with new ones marked and a mark-as-seen button. Alerts are shown on the site only; nothing is sent anywhere.
 
 ### Fixed
