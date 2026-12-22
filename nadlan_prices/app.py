@@ -140,12 +140,23 @@ def deal_span(stamp: str) -> tuple[str | None, str | None, int]:
     conn = sqlite3.connect(default_path())
     try:
         row = conn.execute(
-            "SELECT MIN(date), MAX(date), COUNT(*) FROM deals "
+            f"SELECT MIN(date), MAX(date), COUNT(*) FROM {dealmod.sales_table(conn)} "
             "WHERE portion_fraction IS NULL OR (portion_fraction >= 0.99 AND portion_fraction <= 1.01)"
         ).fetchone()
         return row[0], row[1], row[2]
     except sqlite3.OperationalError:  # the table appears once the deals download has started
         return None, None, 0
+    finally:
+        conn.close()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def raw_count(stamp: str) -> int:
+    conn = sqlite3.connect(default_path())
+    try:
+        return dealmod.raw_rows(conn)
+    except sqlite3.OperationalError:
+        return 0
     finally:
         conn.close()
 
@@ -277,6 +288,7 @@ if not cover["settlements"]:
     st.stop()
 stamp = str(cover["last_fetched"])
 first_deal, newest_deal, n_deals = deal_span(stamp)
+RAW_N = raw_count(stamp)
 try:
     from datetime import datetime
     from zoneinfo import ZoneInfo
@@ -364,6 +376,7 @@ with st.sidebar:
         f"(of {cover['neighborhoods_known']:,}). Most of the rest are villages with too few sales.  \n"
         f"Prices and rents: Tax Authority release of {RELEASE}.  \n"
         f"Resale deals: up to {NEWEST}.  \n"
+        f"{dealmod.RAW_NOTE if RAW_N else ''}  \n"
         f"Collected: {pr.day(cover['last_fetched'])}."
     )
 
@@ -1249,6 +1262,8 @@ with sec_market:
             min_deals = c3.number_input("Fewest deals to show a place", 1, 100, 5)
             since = dealmod.since_months(_date.fromisoformat(newest_deal), int(period)).isoformat()
             d_all = resale_deals(since, str(n_deals))
+            if RAW_N:
+                st.caption(dealmod.RAW_NOTE)
             d = d_all
             if rooms_pick != "All":
                 d = d[d["rooms"] >= 5] if rooms_pick == "5+" else d[d["rooms"] == float(rooms_pick)]

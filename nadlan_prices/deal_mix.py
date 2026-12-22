@@ -13,7 +13,7 @@ from datetime import date
 
 import pandas as pd
 
-from deals import APARTMENT_NATURES, full_share
+from deals import APARTMENT_NATURES, full_share, sales_table
 
 PARKING = {"חניה"}
 STORAGE = {"מחסנים", "מחסן"}
@@ -68,7 +68,7 @@ def category(nature: object, whole: bool) -> str:
 def load_raw(conn: sqlite3.Connection, town: str, since: date) -> pd.DataFrame:
     """Every recorded sale in one town since ``since``, before any filtering."""
     return pd.read_sql_query(
-        "SELECT date, amount, nature, area_sqm, portion_fraction FROM deals "
+        f"SELECT date, amount, nature, area_sqm, portion_fraction FROM {sales_table(conn)} "
         "WHERE settlement = ? AND date >= ?",
         conn,
         params=[town, since.isoformat()],
