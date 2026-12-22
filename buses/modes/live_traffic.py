@@ -41,6 +41,7 @@ from config import (
     OPERATOR_FAMILIES,
     OTHER_OPERATOR_COLOR,
     PLACES,
+    SERIES_1,
     SPEED_BANDS,
     SPEED_RADIUS_M,
     SURFACE,
@@ -125,6 +126,12 @@ _PAGE_CSS = f"""
     outline: 3px solid #ffffff !important; outline-offset: 2px; border-radius: 8px; }}
 .st-key-live_page .react-aria-ComboBox :is(input, button) {{ outline: none !important; }}
 .st-key-live_page canvas:focus-visible {{ outline-offset: -3px; }}
+.st-key-live_page .mapboxgl-ctrl-group {{ transform: translateX(-10px); border: 1px solid {INK_2}; border-radius: 8px; overflow: hidden; }}
+.st-key-live_page .mapboxgl-canvas {{ filter: brightness(1.35); }}  /* lifts the place names */
+.map-wait .bar {{ width: 180px; height: 4px; margin: .5rem auto 0; border-radius: 2px; background:
+    linear-gradient(90deg, {GRID} 0 35%, {SERIES_1} 50%, {GRID} 65% 100%) 0 0 / 300% 100%; animation: wait 1.6s linear infinite; }}
+@keyframes wait {{ from {{ background-position: 100% 0; }} to {{ background-position: 0 0; }} }}
+@media (prefers-reduced-motion: reduce) {{ .map-wait .bar {{ animation: none; }} }}
 .st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 40px; height: 40px; }}
 .st-key-live_page :is(.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib) {{ background: rgba(11,11,11,.85) !important; }}
 .st-key-live_page :is(.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib) a {{ color: {INK} !important; }}
@@ -143,6 +150,18 @@ _PAGE_CSS = f"""
   .st-key-live_bar div[data-testid="stColumn"]:nth-child(-n+2) {{ flex-basis: 100%; }}
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .brand {{ display: none; }}
   .st-key-live_page :is(.maplibregl-ctrl-group, .mapboxgl-ctrl-group) button {{ width: 44px; height: 44px; }}
+  .st-key-live_page .mapboxgl-ctrl-group {{ transform: translateX(-14px); }}
+  /* One page menu, not two; the picked town says "area" by itself. */
+  [data-testid="stApp"]:has(.st-key-live_page) [data-testid="stExpandSidebarButton"] {{ display: none; }}
+  [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .st-key-mobile_nav label,
+  .st-key-live_page .st-key-area label {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}
+  [data-testid="stMainBlockContainer"]:has(.st-key-live_page) .st-key-mobile_nav {{ margin: 0; }}
+  .st-key-live_page .page-title {{ padding-bottom: 1.1rem; }}
+  .st-key-live_page .hero-number {{ font-size: 1.5rem; }}
+  .st-key-live_page .hero-label {{ font-size: 1rem; }}
+  .st-key-live_page .hero {{ gap: 0 .4rem; }}
+  .st-key-live_page .hero-sub {{ margin-bottom: .5rem; }}
+  .st-key-live_bar .stPopover button {{ min-height: 42px; }}
   .st-key-live_page :is(.react-aria-ComboBox > [role="group"], .stPopover button) {{ min-height: 44px; }}
   [data-testid="stMainBlockContainer"]:has(.st-key-live_page) {{ padding-top: 2.6rem; }}
   .st-key-live_follow div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
@@ -164,8 +183,9 @@ def render() -> None:
 
 def _render() -> None:
     with st.container(key="live_bar"):
+        # Same edges as the row below: these widths and those there add up to one grid.
         c_title, c_area, c_loc, c_options = st.columns(
-            [3.1, 1.28, 1.02, 1.1], vertical_alignment="bottom"
+            [561.3, 235, 202.4, 201.3], vertical_alignment="bottom"
         )
     c_title.markdown(
         _PAGE_CSS + "<div class='page-title'>Every bus, live</div>", unsafe_allow_html=True
@@ -272,7 +292,11 @@ def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
         if st.session_state.get("auto", True)
         else ""
     )
-    st.warning(f"The live bus feed isn't answering, so no buses are shown.{again}", icon="⏳")
+    st.warning(
+        f"The live bus feed isn't answering, so no buses are shown. "
+        f"Checked at {israel_now():%H:%M}.{again}",
+        icon="⏳",
+    )
     st.button("Try again now", icon=":material/refresh:", key="live_retry")
     _base_map(place, here)
 
@@ -306,7 +330,7 @@ def _live_body(place: Place, lookback: int) -> None:
     if st.session_state.get("_live_view") != view:
         waiting.markdown(
             "<div class='map-wait' role='status'><b>Loading live buses…</b>"
-            "<span>The first load can take a few seconds.</span></div>",
+            "<span>The first load can take a few seconds.</span><span class='bar'></span></div>",
             unsafe_allow_html=True,
         )
     try:
@@ -330,7 +354,8 @@ def _live_body(place: Place, lookback: int) -> None:
     buses = latest_per_vehicle(pings)
     if buses.empty:
         st.info(
-            f"No buses have reported in this area in the last {lookback} minutes. "
+            f"No buses have reported in this area in the last {lookback} minutes "
+            f"(checked at {fetched_at:%H:%M}). "
             "Late at night and on Shabbat most lines don't run.",
             icon="🌙",
         )
@@ -365,7 +390,7 @@ def _live_body(place: Place, lookback: int) -> None:
 
     # ---- Headline and "follow a line", side by side above the map ------------
     with st.container(key="live_follow"):
-        c_count, c_follow, c_filter = st.columns([3.1, 2.4, 1.1], vertical_alignment="bottom")
+        c_count, c_follow, c_filter = st.columns([560, 440, 200], vertical_alignment="bottom")
     with c_filter.popover("Filter", icon=":material/filter_list:", width="stretch"):
         shown, filtered = line_filters(per_line, "lf")
         if filtered:
@@ -469,6 +494,7 @@ def _live_body(place: Place, lookback: int) -> None:
         _nearby_board(place, here, pings)
 
     # ---- Figures ------------------------------------------------------------
+    section(f"All lines {where}")
     moving_share, typical = trend_figures(buses)
     thin = len(buses) < MIN_TREND_BUSES
     trend_note = (
@@ -604,7 +630,7 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
         legend(
             "",
             [
-                (sample["line_name"], HIGHLIGHT, "dot"),
+                (f"{sample['line_name']}, arrow shows its heading", HIGHLIGHT, "bus"),
                 ("Route", HIGHLIGHT, "line"),
                 ("Stop", HIGHLIGHT, "stop"),
                 ("Other buses", MUTED, "dot"),
@@ -621,7 +647,7 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
     legend(
         "Company",
         [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
-        + [("Other companies", OTHER_OPERATOR_COLOR, "dot")]
+        + [("Other companies", OTHER_OPERATOR_COLOR, "dot"), ("Bus routes", MUTED, "line")]
         + you,
     )
     sizes = "".join(
@@ -754,22 +780,20 @@ def _on_lines(df: pd.DataFrame, shapes) -> pd.DataFrame:
 
 
 def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk.Layer]:
-    """Every line on the road, drawn along its streets in its company's colour.
+    """Every line on the road, drawn along its streets.
 
     The followed line is left out (its route is drawn by _route_layers). When a line is
     followed, the others are dimmed so that line stands out."""
     lines = buses.dropna(subset=["line_ref"]).drop_duplicates("line_ref")
     paths = []
-    for ref, op, key in zip(lines["line_ref"], lines["operator"], lines["line_key"], strict=False):
+    for ref, key in zip(lines["line_ref"], lines["line_key"], strict=False):
         if followed and key == followed:
             continue
         path = shapes.path(int(ref))
         if not path:
             continue
-        if followed:
-            color = hex_to_rgb(MUTED, 40)
-        else:
-            color = [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 60]
+        # One quiet colour: the dots carry the company, the lines only show where buses run.
+        color = hex_to_rgb(MUTED, 40 if followed else 85)
         paths.append({"path": path, "color": color})
     if not paths:
         return []
@@ -810,7 +834,13 @@ def _map_layers(
 
     radii = [SPEED_RADIUS_M[b] for b in buses["band"]]
     cols = ["lon", "lat", "line", "title_html", "to_html", "info", "vehicle", "line_key"]
-    records = buses[cols].assign(color=colors, radius=radii).to_dict("records")
+    # The feed sends 0 both for due north and for "not known", so 0 gets no arrow.
+    bearing = buses["bearing"].fillna(0) if "bearing" in buses.columns else 0
+    records = (
+        buses[cols]
+        .assign(color=colors, radius=radii, angle=-bearing, heading=bearing != 0, arrow="▲")
+        .to_dict("records")
+    )
     # Draw the followed line last so its buses sit on top.
     records.sort(key=lambda r: r["line_key"] == followed)
 
@@ -824,7 +854,7 @@ def _map_layers(
         trail_pings = pings if not followed else pings[pings["line_key"] == followed]
         trails = build_trails(trail_pings, start)
         # Neutral trails, so a bus's trail is not mistaken for the green of one company.
-        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 45)
+        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 16)
         if trails:
             layers.append(
                 pdk.Layer(
@@ -853,7 +883,7 @@ def _map_layers(
             get_radius="radius",
             # Small enough at city zoom to keep neighbouring buses apart; grows as you zoom in.
             radius_scale=0.4 if followed else 0.5,
-            radius_min_pixels=1.8 if followed or is_country else 2.4,
+            radius_min_pixels=1.8 if followed or is_country else 3.2,
             radius_max_pixels=8,
             stroked=True,
             get_line_color=hex_to_rgb(SURFACE),
@@ -888,39 +918,38 @@ def _map_layers(
     if followed:
         # The route goes over the other (grey) buses so it reads as one line,
         # and the followed line's buses go on top again.
+        line_buses = [r for r in records if r["line_key"] == followed]
         layers += _route_layers(buses.loc[is_hl, ["gtfs_route_id", "line_ref"]])
         layers.append(
             pdk.Layer(
                 "ScatterplotLayer",
                 id="buses_followed",
-                data=[r for r in records if r["line_key"] == followed],
+                data=line_buses,
                 get_position="[lon, lat]",
                 get_fill_color="color",
-                get_radius="radius",
-                radius_min_pixels=3.5,
-                radius_max_pixels=8,
+                get_radius=60,
+                radius_min_pixels=8,
+                radius_max_pixels=11,
                 stroked=True,
-                get_line_color=hex_to_rgb(SURFACE),
+                get_line_color=hex_to_rgb(INK),
                 line_width_min_pixels=2,
+                line_width_max_pixels=2,
                 pickable=False,
             )
         )
         layers.append(
             pdk.Layer(
                 "TextLayer",
-                id="labels",
-                data=[r for r in records if r["line_key"] == followed],
+                id="headings",
+                data=[r for r in line_buses if r["heading"]],
                 get_position="[lon, lat]",
-                get_text="line",
-                get_size=12,
-                get_color=hex_to_rgb(INK),
-                get_pixel_offset=[0, -16],
-                background=True,
-                get_background_color=hex_to_rgb(SURFACE, 235),
-                background_padding=[5, 2, 5, 2],
+                get_text="arrow",
+                get_size=10,
+                get_angle="angle",
+                get_color=hex_to_rgb(SURFACE),
                 font_family=f'"{FONT_STACK}"',
-                font_weight=600,
                 character_set='"auto"',
+                pickable=False,
             )
         )
     return layers
@@ -1002,9 +1031,10 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             get_line_color=hex_to_rgb(HIGHLIGHT),
             stroked=True,
             get_radius=25,
-            radius_min_pixels=2.5,
-            radius_max_pixels=5,
-            line_width_min_pixels=1.5,
+            radius_min_pixels=1.8,
+            radius_max_pixels=4,
+            line_width_min_pixels=1,
+            line_width_max_pixels=1.5,
             pickable=True,
         ),
     ]
