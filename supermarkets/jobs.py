@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Iterator
 
+import alerts
 import catalog
 import data
 import produce
@@ -55,6 +56,7 @@ def run_once() -> None:
         ("store_locations", store_locations),
         ("produce", produce),
         ("catalog", catalog),
+        ("alerts", alerts),
     )
     for name, module in jobs:
         try:

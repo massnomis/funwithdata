@@ -4,6 +4,10 @@ All notable changes to the Supermarket Explorer. Newest first.
 
 ## Unreleased
 
+### Added
+- Basket: "Sales near you" panel for every visitor: deals and low prices for the basket's items (or an aisle's best sellers) at stores in the chosen Towns, with an Aisles filter. The Towns filter now sits in this panel (`views/basket.py`, `alerts.py`).
+- Basket price alerts (owner only): with `alerts_owner_key` in `.streamlit/secrets.toml` and `?owner=<key>` in the URL, a basket can be saved as a watch (towns, municipal areas or a radius, optional aisles, minimum saving). An hourly job checks watches and lists new chain deals, prices well under typical and price drops on the Alerts page (`alerts.py`, `views/alert_list.py`, `jobs.py`). Nothing is sent. Watches and alert state live in `cache/alerts/`.
+
 ### Fixed
 - Price history: a 429 whose `Retry-After` is an HTTP date no longer crashes the fetch; the wait is parsed, capped at 10 s, and defaults to 5 s when unreadable (`over_prices.py`).
 - Basket: shared links and CSV files can no longer put `nan`, `inf` or huge quantities into the totals; quantities are clamped to the basket's 0.25–50 limits and bad values become 1 (`nav.py`).

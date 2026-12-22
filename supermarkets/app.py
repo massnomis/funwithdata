@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 
+import alerts
 import data
 import jobs
 import nav
@@ -34,6 +35,7 @@ import site_polish
 import streamlit as st
 import ui
 from views import (
+    alert_list,
     assortment,
     basket,
     chains,
@@ -158,6 +160,12 @@ SECTIONS = {
     "Shop & stores": ["basket", "stores", "chains", "who"],
     "Data": ["pipeline"],
 }
+if alerts.is_owner():  # the owner key in the URL: the saved-watch Alerts list
+    nav.PAGES["alerts"] = st.Page(
+        alert_list.render, title="Alerts", icon=":material/notifications:", url_path="alerts"
+    )
+    SECTIONS["Shop & stores"].append("alerts")
+
 grouped = {
     title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()
 }

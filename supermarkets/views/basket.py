@@ -13,6 +13,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 import altair as alt
+import alerts
 import catalog as C
 import data as D
 import nav
@@ -21,7 +22,7 @@ import pandas as pd
 import produce as P
 import streamlit as st
 import ui
-from categories import CATEGORIES, PRODUCE_BY_KEY, categorize, category_name
+from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
 from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
@@ -538,23 +539,11 @@ def _editor() -> None:
 def _results(res: D.BasketResult) -> None:
     n = res.n_items
     all_stores = res.stores
-    towns = (
-        all_stores[all_stores["city"] != ""]
-        .groupby("city")["store_id"]
-        .count()
-        .sort_values(ascending=False)
-    )
     brands = all_stores.groupby("brand")["store_id"].count().sort_values(ascending=False)
 
-    ui.section("Where to shop", "Narrow to your towns and the chains you'd go to.")
-    c1, c2, c3 = st.columns([2, 2, 2], vertical_alignment="bottom")
-    where = c1.multiselect(
-        "Towns",
-        towns.index.tolist(),
-        key="bk_towns",
-        placeholder="Anywhere in Israel",
-        format_func=lambda c: f"{ui.plain_bilingual(D.town_en(c), c)} · {towns[c]:,}",
-    )
+    ui.section("Where to shop", "Narrow to the chains you'd go to. Towns are set under Sales near you.")
+    c2, c3 = st.columns([2, 2], vertical_alignment="bottom")
+    where = list(st.session_state.get("bk_towns") or [])
     chains = c2.multiselect(
         "Chains",
         brands.index.tolist(),
@@ -829,6 +818,112 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
         )
 
 
+def _town_counts() -> pd.Series:
+    stores = D.stores_df()
+    return stores[stores["city"] != ""].groupby("city").size().sort_values(ascending=False)
+
+
+def _sales_panel(items: list[dict]) -> None:
+    """Live deals and low prices near the visitor: the basket's items (or an aisle's
+    best sellers), at stores in the chosen towns. Shown to every visitor."""
+    towns = _town_counts()
+    ui.section(
+        "Sales near you",
+        "Deals and low prices at stores in your towns, on your basket's items or on an "
+        "aisle's best sellers.",
+    )
+    c1, c2 = st.columns([2, 2], vertical_alignment="bottom")
+    where = c1.multiselect(
+        "Towns",
+        towns.index.tolist(),
+        key="bk_towns",
+        placeholder="Anywhere in Israel",
+        format_func=lambda c: f"{ui.plain_bilingual(D.town_en(c), c)} · {towns[c]:,}",
+    )
+    aisles = tuple(
+        c2.multiselect(
+            "Aisles",
+            list(CATEGORY_LABEL),
+            key="bk_sales_aisles",
+            placeholder="All aisles",
+            format_func=category_name,
+        )
+    )
+    barcodes = alerts.panel_barcodes(items, aisles)
+    if not barcodes:
+        st.info(
+            "Add products to your basket, or pick an aisle, to see its sales.",
+            icon=":material/sell:",
+        )
+        return
+    with st.spinner("Checking sales…"):
+        snaps = alerts.gather(barcodes)
+    found = alerts.sales(snaps, alerts.Area(towns=tuple(where)), aisles)
+    if found.empty:
+        st.info("No sales match those towns and aisles right now.", icon=":material/sell:")
+        return
+    found["aisle_name"] = found["aisle"].map(category_name)
+    found["kind_label"] = found["kind"].map(
+        {"deal": "Chain deal", "under_typical": "Under typical price"}
+    )
+    st.dataframe(
+        found[["name", "aisle_name", "kind_label", "detail", "banner", "city", "price", "pct"]],
+        hide_index=True,
+        column_config={
+            "name": st.column_config.TextColumn("Item", width="medium"),
+            "aisle_name": "Aisle",
+            "kind_label": "Sale",
+            "detail": st.column_config.TextColumn("Detail", width="large"),
+            "banner": "Chain",
+            "city": "Town",
+            "price": st.column_config.NumberColumn("Price", format="₪%.2f"),
+            "pct": st.column_config.NumberColumn("Saving", format="%.0f%%"),
+        },
+    )
+
+
+def _save_watch(items: list[dict]) -> None:
+    """Owner only (the owner key in the URL): save this basket as a price alert watch."""
+    if not items or not alerts.is_owner():
+        return
+    where = list(st.session_state.get("bk_towns") or [])
+    areas = D.area_meta()
+    area_names = dict(zip(areas["area_id"], areas["area"], strict=False)) if not areas.empty else {}
+    with st.expander(":material/notifications: Save as a price alert", expanded=False):
+        name = st.text_input("Name", value="My basket", key="al_name", max_chars=60)
+        area_ids = st.multiselect(
+            "Municipal areas",
+            list(area_names),
+            key="al_areas",
+            format_func=lambda a: area_names.get(a, a),
+        )
+        towns = _town_counts().index.tolist()
+        near_town = st.selectbox("Within km of a town", [""] + towns, key="al_near")
+        near_km = st.number_input("Radius (km)", 1.0, 100.0, 10.0, key="al_km")
+        aisles = st.multiselect(
+            "Aisles (optional)",
+            list(CATEGORY_LABEL),
+            key="al_aisles",
+            format_func=category_name,
+        )
+        min_pct = st.slider("Minimum saving (%)", 0, 50, 0, key="al_min")
+        st.caption(
+            "The area is the Towns filter above plus any municipal areas or radius here."
+        )
+        if st.button("Save watch", key="al_save", icon=":material/save:"):
+            area = alerts.Area(
+                towns=tuple(where),
+                area_ids=tuple(area_ids),
+                near_town=near_town,
+                near_km=float(near_km) if near_town else 0.0,
+            )
+            try:
+                alerts.add_watch(name, nav.encode(items), area, tuple(aisles), float(min_pct))
+                st.success("Saved. The hourly check lists new sales on the Alerts page.")
+            except ValueError as exc:
+                st.warning(str(exc))
+
+
 def render() -> None:
     nav.sync_url()
     ui.page_intro(
@@ -858,6 +953,7 @@ def render() -> None:
         _tab_share()
 
     items = nav.basket()
+    _sales_panel(items)
     if not items:
         st.info(
             "Your basket is empty. Start from a ready-made basket, or add products from the tabs above or "
@@ -873,6 +969,7 @@ def render() -> None:
         nav.basket_clear()
         st.rerun()
     _editor()
+    _save_watch(items)
 
     barcodes = sorted({b for it in items if it["kind"] == "product" for b in it["barcodes"]})
     with st.spinner(f"Pricing {len(items)} items at every store…"):
