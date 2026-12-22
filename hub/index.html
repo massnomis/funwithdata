@@ -40,6 +40,7 @@
     .dot.down{background:var(--red)}
     .dot.planned{background:var(--grey)}
     .dot.stale{background:var(--amber)}
+    .dot.degraded{background:var(--amber)}
     .dot.unknown{background:var(--grey)}
     button.refresh{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;color:var(--ink)}
     button.refresh:hover{border-color:var(--blue)}
@@ -111,7 +112,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Data old', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', stale:'Data old', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   let sites = [], groups = [], status = null, statusState = 'loading';
@@ -129,7 +130,8 @@
     if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
     const info = status?.sites?.[site.id];
     let label = LABEL[st] || st;
-    if (info && info.data_age_s != null) label += ' · ' + ageText(info.data_age_s);
+    if (info && info.data_label) label += ' · ' + info.data_label;
+    else if (info && info.data_age_s != null) label += ' · ' + ageText(info.data_age_s);
     else if (info && info.data_note) label += ' · no timestamp';
     return label;
   }
@@ -232,8 +234,10 @@
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
     const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
     const old = live.filter(s => stateOf(s) === 'stale').length;
+    const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     $('chip-up').innerHTML = `<span class="dot up"></span><b>${up}</b> of ${live.length} up` +
       (old ? ` · <b>${old}</b> data old` : '') +
+      (degraded ? ` · <b>${degraded}</b> degraded` : '') +
       (TOKEN && signIn ? ` · <b>${signIn}</b> sign-in` : '');
     $('chip-checked').textContent = status?.checked
       ? 'Status checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time'
