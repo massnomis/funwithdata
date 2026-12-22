@@ -17,13 +17,15 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import traffic_speed
-from api_client import StrideAPIError
+from api_client import StrideAPIError, StrideValidationError
 from config import (
     COUNTRY_LOOKBACK_MIN,
     DEFAULT_LOOKBACK_MIN,
     DEFAULT_PLACE,
+    GRID,
     HIGHLIGHT,
     INK,
+    INK_2,
     LEGACY_PLACE_NAMES,
     LIVE_REFRESH_EVERY,
     LOOKBACK_CHOICES_MIN,
@@ -75,7 +77,6 @@ from ui_components import (
     map_deck,
     my_location,
     nearby_stops,
-    page_intro,
     report_api_error,
     rounded,
     section,
@@ -87,12 +88,13 @@ from ui_components import (
 
 ALL_LINES = "__all__"
 MAP_KEY = "live_map"
+MAP_HEIGHT = 560
 LINE_KEY = "follow"
 
 _OPERATOR_RGB = {name: hex_to_rgb(color, 235) for name, color in OPERATOR_COLORS.items()}
 _OTHER_OPERATOR_RGB = hex_to_rgb(OTHER_OPERATOR_COLOR, 235)
 _HIGHLIGHT_RGB = hex_to_rgb(HIGHLIGHT, 245)
-_MUTED_RGB = hex_to_rgb(MUTED, 170)
+_MUTED_RGB = hex_to_rgb(MUTED, 120)
 
 
 def _area_index(areas: list[str]) -> int:
@@ -109,15 +111,49 @@ def _sync_area_query_param() -> None:
         st.query_params.pop("area", None)
 
 
-def render() -> None:
-    page_intro(
-        "Every bus, live",
-        "Click any bus to follow its line.",
-    )
+# Scoped to this page: the map comes first, so everything above it stays small.
+_PAGE_CSS = f"""
+<style>
+.st-key-live_page .page-title {{ font-size: 1.7rem; margin-bottom: 0; }}
+.st-key-live_page .hero {{ margin: 0; }}
+.st-key-live_page .hero-number {{ font-size: 2.1rem; }}
+.st-key-live_page .hero-label {{ font-size: 1.05rem; }}
+.st-key-live_page .hero-sub {{ margin-bottom: .3rem; }}
+.map-wait {{ display: grid; place-content: center; text-align: center; gap: .3rem; height: 560px;
+             border: 1px solid {GRID}; border-radius: 10px; background: {SURFACE}; color: {INK_2}; }}
+.map-wait b {{ color: {INK}; font-size: 1.15rem; }}
+.speed-key {{ display: inline-flex; align-items: center; gap: .35rem; }}
+.speed-key i {{ display: inline-block; border-radius: 50%; background: {INK_2}; }}
+@media (max-width: 640px) {{
+  .st-key-live_bar div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
+  .st-key-live_bar div[data-testid="stColumn"] {{ flex: 1 1 calc(50% - .3rem); width: auto; min-width: 0; }}
+  .st-key-live_bar div[data-testid="stColumn"]:first-child {{ flex-basis: 100%; }}
+  .st-key-live_follow div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
+  .st-key-live_follow div[data-testid="stColumn"] {{ flex: 1 1 30%; width: auto; min-width: 0; }}
+  .st-key-live_follow div[data-testid="stColumn"]:first-child {{ flex-basis: 100%; }}
+  .st-key-live_follow div[data-testid="stColumn"]:nth-child(2) {{ flex-basis: 55%; }}
+  .st-key-live_page [data-testid="stDeckGlJsonChart"],
+  .st-key-live_page div:has(> [data-testid="stDeckGlJsonChart"]), .map-wait {{ height: 58vh !important; }}
+  .st-key-live_page .st-key-live_map {{ height: 58vh !important; flex-basis: 58vh !important; }}
+}}
+</style>
+"""
 
-    c_area, c_window, c_auto, c_loc = st.columns([2, 1.7, 1.1, 1.8], vertical_alignment="bottom")
+
+def render() -> None:
+    with st.container(key="live_page"):
+        _render()
+
+
+def _render() -> None:
+    st.markdown(_PAGE_CSS, unsafe_allow_html=True)
+    st.markdown("<div class='page-title'>Every bus, live</div>", unsafe_allow_html=True)
+
+    with st.container(key="live_bar"):
+        c_area, c_loc, c_options = st.columns([2.4, 1.7, 1.3], vertical_alignment="bottom")
     with c_loc:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
+    options = c_options.popover("Map options", icon=":material/tune:", width="stretch")
     areas = [NEAR_ME, *PLACES]
     if st.session_state.get("area") in LEGACY_PLACE_NAMES:  # old links said "Tel Aviv"
         st.session_state["area"] = LEGACY_PLACE_NAMES[st.session_state["area"]]
@@ -148,7 +184,7 @@ def render() -> None:
     else:
         place = PLACES[place_name]
     if place.is_country:
-        c_window.segmented_control(
+        options.segmented_control(
             "Show the last",
             [COUNTRY_LOOKBACK_MIN],
             default=COUNTRY_LOOKBACK_MIN,
@@ -160,7 +196,7 @@ def render() -> None:
         lookback = COUNTRY_LOOKBACK_MIN
     else:
         lookback = (
-            c_window.segmented_control(
+            options.segmented_control(
                 "Show the last",
                 LOOKBACK_CHOICES_MIN,
                 default=DEFAULT_LOOKBACK_MIN,
@@ -171,13 +207,13 @@ def render() -> None:
             )
             or DEFAULT_LOOKBACK_MIN
         )
-    auto = c_auto.toggle(
+    auto = options.toggle(
         "Auto-refresh",
         value=True,
         key="auto",
         help=f"Updates every {LIVE_REFRESH_EVERY.rstrip('s')} seconds.",
     )
-    c_auto.toggle(
+    options.toggle(
         "Traffic speed from buses",
         value=False,
         key="traffic_speed",
@@ -189,6 +225,37 @@ def render() -> None:
         _live_auto(place, lookback)
     else:
         _live_manual(place, lookback)
+
+
+def _look_back(minutes: int) -> None:
+    st.session_state["mins"] = minutes
+
+
+def _base_map(place: Place, here: dict | None) -> None:
+    """The map with no buses on it, so a quiet or failed feed never leaves a blank page."""
+    map_deck(
+        you_are_here_layers(here),
+        lat=place.lat,
+        lon=place.lon,
+        zoom=place.zoom,
+        height=MAP_HEIGHT,
+        key=MAP_KEY,
+        on_select="rerun",
+    )
+
+
+def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
+    if isinstance(err, StrideValidationError):
+        report_api_error(err, where="live bus positions")
+        return
+    again = (
+        f" This page tries again every {LIVE_REFRESH_EVERY.rstrip('s')} seconds."
+        if st.session_state.get("auto", True)
+        else ""
+    )
+    st.warning(f"The live bus feed isn't answering, so no buses are shown.{again}", icon="⏳")
+    st.button("Try again now", icon=":material/refresh:", key="live_retry")
+    _base_map(place, here)
 
 
 def _switch_to_near_me() -> None:
@@ -214,14 +281,26 @@ def _live_manual(place: Place, lookback: int) -> None:
 def _live_body(place: Place, lookback: int) -> None:
     near_me = place.name == NEAR_ME
     here = my_location()
+    # Only the first load of a view shows the placeholder: later refreshes keep the map in place.
+    view = f"{place.name}|{lookback}"
+    waiting = st.empty()
+    if st.session_state.get("_live_view") != view:
+        waiting.markdown(
+            "<div class='map-wait' role='status'><b>Loading live buses…</b>"
+            "<span>The first load can take a few seconds.</span></div>",
+            unsafe_allow_html=True,
+        )
     try:
         if near_me:
             pings, fetched_at, truncated = fetch_live_pings_near(place.lat, place.lon, lookback)
         else:
             pings, fetched_at, truncated = fetch_live_pings(place.name, lookback)
     except StrideAPIError as e:
-        report_api_error(e, where="live bus positions")
+        waiting.empty()
+        _feed_failed(e, place, here)
         return
+    waiting.empty()
+    st.session_state["_live_view"] = view
     if truncated:
         st.warning(
             "The live feed hit its row cap, so the oldest reports in this window are missing. "
@@ -232,19 +311,18 @@ def _live_body(place: Place, lookback: int) -> None:
     buses = latest_per_vehicle(pings)
     if buses.empty:
         st.info(
-            "No buses have reported in this area in the last few minutes. "
+            f"No buses have reported in this area in the last {lookback} minutes. "
             "Late at night and on Shabbat most lines don't run.",
             icon="🌙",
         )
+        longest = max(LOOKBACK_CHOICES_MIN)
+        longer = not place.is_country and lookback < longest
+        if longer and st.button(
+            f"Look back {longest} minutes", on_click=_look_back, args=(longest,)
+        ):
+            st.rerun()
         # Still show where "here" is: the base map and, if shared, your position.
-        map_deck(
-            you_are_here_layers(here),
-            lat=place.lat,
-            lon=place.lon,
-            zoom=place.zoom,
-            key=MAP_KEY,
-            on_select="rerun",
-        )
+        _base_map(place, here)
         if near_me:
             _nearby_board(place, here, pings)
         return
@@ -262,62 +340,31 @@ def _live_body(place: Place, lookback: int) -> None:
     else:
         where = f"around {place.name}"
     newest_age = (now_utc - buses["recorded_at_time"].max()).total_seconds()
-    hero(
-        f"{len(buses):,}",
-        f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
-        f"Seen in the last {lookback} minutes · updated {fetched_at:%H:%M} Israel time · "
-        f"newest report {humanize_age(newest_age)}",
-    )
-    moving_share, typical = trend_figures(buses)
-    thin = len(buses) < MIN_TREND_BUSES
-    trend_note = (
-        f"Needs at least {MIN_TREND_BUSES} buses in view; there are {len(buses):,} now."
-        if thin
-        else None
-    )
-    stat_tiles(
-        [
-            (
-                "Lines running",
-                f"{buses['line_key'].nunique():,}",
-                "Distinct lines with at least one bus reporting.",
-            ),
-            (
-                "Moving right now",
-                "–" if thin else f"{moving_share:.0%}",
-                trend_note
-                or f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; "
-                "the rest are at stops, lights or terminals.",
-            ),
-            (
-                "Typical speed",
-                "–" if thin or pd.isna(typical) else f"{typical:.0f} km/h",
-                trend_note or "Median speed of the buses that are moving.",
-            ),
-            ("Operators", f"{buses['operator'].nunique():,}", "Bus companies with buses in view."),
-        ]
-    )
-
-    # ---- Follow a line ------------------------------------------------------
     per_line = _per_line(buses)
     _apply_map_click(set(per_line["line_key"]))
     labels = _line_labels(per_line)
-    st.markdown("**Find a line to follow**")
-    shown, filtered = line_filters(per_line, "lf")
+
+    # ---- Headline and "follow a line", side by side above the map ------------
+    with st.container(key="live_follow"):
+        c_count, c_follow, c_filter = st.columns([3.1, 2.4, 1.1], vertical_alignment="bottom")
+    with c_count:
+        hero(
+            f"{len(buses):,}",
+            f"{'bus' if len(buses) == 1 else 'buses'} on the road {where}",
+            f"Last {lookback} minutes · updated {fetched_at:%H:%M} Israel time · "
+            f"newest report {humanize_age(newest_age)}",
+        )
+    with c_filter.popover("Filter", icon=":material/filter_list:", width="stretch"):
+        shown, filtered = line_filters(per_line, "lf")
+        if filtered:
+            st.caption(f"{len(shown):,} of {len(per_line):,} lines match. " + LIVE_NOTE)
     options = [ALL_LINES, *shown["line_key"].tolist()]
     current = st.session_state.get(LINE_KEY, ALL_LINES)
     if current not in options and current in labels:
         options.append(current)  # a bus you clicked stays followed even if the filters skip it
     if current not in options:
         st.session_state[LINE_KEY] = ALL_LINES
-    if filtered:
-        st.caption(
-            f"{len(shown):,} of {len(per_line):,} lines on the road match these filters. "
-            + LIVE_NOTE
-        )
-
-    c_pick, c_link = st.columns([2.2, 3.2], vertical_alignment="bottom")
-    followed = c_pick.selectbox(
+    followed = c_follow.selectbox(
         "Follow a line",
         options,
         format_func=lambda k: labels[k],
@@ -325,43 +372,8 @@ def _live_body(place: Place, lookback: int) -> None:
         help="Highlights that line's buses and draws its route. You can also click a bus on the map.",
     )
     highlight = followed != ALL_LINES
-    if highlight:
-        sample = buses.loc[buses["line_key"] == followed].iloc[0]
-        link = f"/lines?line={sample['line']}" if sample["line"] not in ("", "?") else "/lines"
-        c_link.markdown(f"[Timetable and every stop for {sample['line_name'].lower()} →]({link})")
-        c_pick.button(
-            "Show all lines", on_click=_clear_follow, type="tertiary", icon=":material/close:"
-        )
 
     # ---- Map ----------------------------------------------------------------
-    you = [("You", INK, "ring")] if here else []
-    if highlight:
-        line = buses.loc[buses["line_key"] == followed, "line_name"].iloc[0]
-        legend(
-            "",
-            [
-                (line, HIGHLIGHT, "dot"),
-                ("Route", HIGHLIGHT, "line"),
-                ("Other buses", MUTED, "dot"),
-                *you,
-            ],
-        )
-    else:
-        legend(
-            "Company",
-            [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
-            + [("Other companies", OTHER_OPERATOR_COLOR, "dot")]
-            + you,
-        )
-        # Route lines are drawn only in an area view, and only once the street shapes are built.
-        routes_drawn = not place.is_country and street_shapes() is not None
-        st.caption(
-            "Bigger dots are faster: "
-            + " · ".join(speed_band_labels())
-            + "."
-            + (" Thin lines are the routes along the streets." if routes_drawn else "")
-        )
-
     layers = _map_layers(
         pings, buses, followed if highlight else None, place.is_country, lookback, now_utc
     )
@@ -411,12 +423,45 @@ def _live_body(place: Place, lookback: int) -> None:
             [("", "{to_html}"), ("", "{info}")],
             title="{title_html}",
         ),
+        height=MAP_HEIGHT,
         key=MAP_KEY,
         on_select="rerun",
     )
+    _map_key(buses, followed if highlight else None, here)
 
     if near_me:
         _nearby_board(place, here, pings)
+
+    # ---- Figures ------------------------------------------------------------
+    moving_share, typical = trend_figures(buses)
+    thin = len(buses) < MIN_TREND_BUSES
+    trend_note = (
+        f"Needs at least {MIN_TREND_BUSES} buses in view; there are {len(buses):,} now."
+        if thin
+        else None
+    )
+    stat_tiles(
+        [
+            (
+                "Lines running",
+                f"{buses['line_key'].nunique():,}",
+                "Distinct lines with at least one bus reporting.",
+            ),
+            (
+                "Moving right now",
+                "–" if thin else f"{moving_share:.0%}",
+                trend_note
+                or f"Share of buses going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; "
+                "the rest are at stops, lights or terminals.",
+            ),
+            (
+                "Typical speed",
+                "–" if thin or pd.isna(typical) else f"{typical:.0f} km/h",
+                trend_note or "Median speed of the buses that are moving.",
+            ),
+            ("Operators", f"{buses['operator'].nunique():,}", "Bus companies with buses in view."),
+        ]
+    )
 
     # ---- Rankings -----------------------------------------------------------
     c_lines, c_ops = st.columns(2, gap="large")
@@ -502,6 +547,46 @@ def _live_body(place: Place, lookback: int) -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> None:
+    """What the colours and sizes on the map mean, right under it."""
+    you = [("You", INK, "ring")] if here else []
+    if followed:
+        sample = buses.loc[buses["line_key"] == followed].iloc[0]
+        legend(
+            "",
+            [
+                (sample["line_name"], HIGHLIGHT, "dot"),
+                ("Route", HIGHLIGHT, "line"),
+                ("Stop", HIGHLIGHT, "stop"),
+                ("Other buses", MUTED, "dot"),
+                *you,
+            ],
+        )
+        link = f"/lines?line={sample['line']}" if sample["line"] not in ("", "?") else "/lines"
+        c_all, c_link = st.columns([1, 3], vertical_alignment="center")
+        c_all.button(
+            "Show all lines", on_click=_clear_follow, icon=":material/close:", width="stretch"
+        )
+        c_link.markdown(f"[Timetable and every stop for {sample['line_name'].lower()}]({link})")
+        return
+    legend(
+        "Company",
+        [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
+        + [("Other companies", OTHER_OPERATOR_COLOR, "dot")]
+        + you,
+    )
+    sizes = "".join(
+        f"<span class='speed-key'><i style='width:{px}px;height:{px}px' aria-hidden='true'></i>"
+        f"{label}</span>"
+        for px, label in zip((5, 8, 11, 14), speed_band_labels(), strict=True)
+    )
+    st.markdown(
+        f"<div class='legend'><span class='title'>Speed</span>{sizes}</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("Click a bus to follow its line. Zoom in to see line numbers.")
 
 
 def _line_keys(df: pd.DataFrame) -> pd.Series:
@@ -635,9 +720,9 @@ def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk
         if not path:
             continue
         if followed:
-            color = hex_to_rgb(MUTED, 90)
+            color = hex_to_rgb(MUTED, 40)
         else:
-            color = [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 120]
+            color = [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 60]
         paths.append({"path": path, "color": color})
     if not paths:
         return []
@@ -648,8 +733,8 @@ def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk
             data=paths,
             get_path="path",
             get_color="color",
-            width_min_pixels=1.5,
-            width_max_pixels=3,
+            width_min_pixels=1,
+            width_max_pixels=2.5,
             cap_rounded=True,
             joint_rounded=True,
         )
@@ -692,7 +777,7 @@ def _map_layers(
         trail_pings = pings if not followed else pings[pings["line_key"] == followed]
         trails = build_trails(trail_pings, start)
         # Neutral trails, so a bus's trail is not mistaken for the green of one company.
-        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 140)
+        trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 45)
         if trails:
             layers.append(
                 pdk.Layer(
@@ -719,16 +804,39 @@ def _map_layers(
             get_position="[lon, lat]",
             get_fill_color="color",
             get_radius="radius",
-            radius_min_pixels=2.2 if is_country else 3.5,
+            # Small enough at city zoom to keep neighbouring buses apart; grows as you zoom in.
+            radius_scale=0.4 if followed else 0.5,
+            radius_min_pixels=1.8 if followed or is_country else 2.4,
             radius_max_pixels=8,
             stroked=True,
             get_line_color=hex_to_rgb(SURFACE),
-            line_width_min_pixels=1 if is_country else 2,
+            line_width_min_pixels=1,
+            line_width_max_pixels=2,
             pickable=True,
             auto_highlight=True,
             highlight_color=[255, 255, 255, 90],
         )
     )
+
+    if not followed and not is_country:
+        # Sized in metres: too small to draw at city zoom, readable from street level.
+        layers.append(
+            pdk.Layer(
+                "TextLayer",
+                id="line_numbers",
+                data=records,
+                get_position="[lon, lat]",
+                get_text="line",
+                get_size=11,
+                size_units='"meters"',
+                size_max_pixels=14,
+                get_color=hex_to_rgb(INK),
+                get_pixel_offset=[0, -14],
+                font_family=f'"{FONT_STACK}"',
+                font_weight=600,
+                character_set='"auto"',
+            )
+        )
 
     if followed:
         # The route goes over the other (grey) buses so it reads as one line,
