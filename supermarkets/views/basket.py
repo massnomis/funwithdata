@@ -846,7 +846,8 @@ def _priced_groups(items: list[dict], prices: dict) -> tuple[list, dict]:
 def _sales_panel(items: list[dict], prices: dict) -> None:
     """Sales near you: promotions and well-below-typical prices on the basket's items,
     at stores in the Towns picked above, filtered by aisle. With an empty basket and
-    an aisle picked, that aisle's best sellers. Live for every visitor."""
+    an aisle picked, that aisle's best sellers, read from the background snapshots so
+    the page does not wait on the chains. Live for every visitor."""
     groups, priced = _priced_groups(items, prices)
     basket_aisles = sorted({AL.aisle_of(pp) for pp in priced.values()})
     ui.section(
@@ -861,32 +862,47 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
         placeholder="All aisles",
         format_func=category_name,
     )
-    if not priced:
+    towns = st.session_state.get("bk_towns") or []
+    now = pd.Timestamp.now(tz="UTC")
+    note = ""
+    if priced:
+        with st.spinner("Checking promotions…"):
+            promos = AL.promos_for(priced)
+        sales = AL.live_sales(groups, priced, promos, towns, frozenset(picked), now)
+    else:
         if not picked:
             st.info(
                 "Add products to your basket, or pick an aisle, to see its sales.",
                 icon=":material/sell:",
             )
             return
-        with st.spinner("Pricing the aisle's best sellers…"):
-            fetched = D.many_product_prices(AL.best_seller_barcodes(picked))
-        priced = {bc: pp for bc, pp in fetched.items() if not pp.empty}
-        groups = [AL.Group(pp.name, (bc,)) for bc, pp in priced.items()]
-        if not priced:
-            st.info("No prices for that aisle right now.", icon=":material/sell:")
+        ready = {a: snap for a in picked if (snap := AL.load_aisle(a))}
+        missing = [a for a in picked if a not in ready]
+        for aisle in missing:
+            AL.request_aisle(aisle)
+        if missing:
+            names = ", ".join(category_name(a) for a in missing)
+            st.info(
+                f"Sales for {names} are being prepared in the background. Pick the aisle "
+                "again in a few minutes.",
+                icon=":material/hourglass_top:",
+            )
+        if not ready:
             return
-    with st.spinner("Checking promotions…"):
-        promos = AL.promos_for(priced)
-    towns = st.session_state.get("bk_towns") or []
-    sales = AL.live_sales(
-        groups, priced, promos, towns, frozenset(picked), pd.Timestamp.now(tz="UTC")
-    )
+        sales = AL.aisle_sales(ready, towns, picked, now)
+        prepared = min(str(snap.get("at", "")) for snap in ready.values())
+        note = (
+            f"Prepared {prepared} UTC: the {AL.SALES_PRODUCTS_MAX} best sellers of each aisle, "
+            f"checked at the {AL.AISLE_CHAINS} biggest chains."
+        )
     if not sales:
         st.info(
             "No sales or below-typical prices on these items in that area right now.",
             icon=":material/sell:",
         )
         return
+    if note:
+        st.caption(note)
     rows = [
         {
             "item": s.item,

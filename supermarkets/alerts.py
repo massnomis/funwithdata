@@ -27,7 +27,9 @@ import json
 import logging
 import math
 import os
+import pickle
 import tomllib
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -38,12 +40,13 @@ import data as D
 import nav
 import numpy as np
 import pandas as pd
-from categories import categorize
+from categories import CATEGORY_ORDER, categorize
 from config import APP_DIR, CACHE_DIR, norm_city
 
 log = logging.getLogger(__name__)
 
 ALERTS_DIR = os.path.join(CACHE_DIR, "alerts")
+AISLE_DIR = os.path.join(ALERTS_DIR, "aisles")  # one snapshot file per aisle
 WATCHES_FILE = os.path.join(ALERTS_DIR, "watches.json")
 STATE_FILE = os.path.join(ALERTS_DIR, "state.json")
 SECRETS_FILE = os.path.join(APP_DIR, ".streamlit", "secrets.toml")
@@ -55,6 +58,9 @@ THRESHOLD_RANGE = (5.0, 50.0)
 MAX_WATCHES = 50
 FEED_KEEP = 200  # newest sales kept for the owner's list
 SALES_PRODUCTS_MAX = 40  # an aisle with no basket: its best sellers, by number of stores
+AISLE_MIN_PRICED = 0.8  # a snapshot is saved only when this share of its products priced
+AISLE_CHAINS = 8  # promotions for an aisle are checked at this many biggest chains (not all 16)
+AISLE_REFRESH_SEC = 3 * 3600  # the background job rebuilds every aisle this often
 KEEP_KNOWN_DAYS = 45  # a sale already listed is not listed again for this long
 
 
@@ -349,6 +355,7 @@ def find_sales(
     threshold: float,
     now: pd.Timestamp,
     last: dict | None = None,
+    aisle_map: dict[int, str] | None = None,
 ) -> list[Sale]:
     """Every sale on the basket's packaged items at stores in the area, in the chosen
     aisles. `last` maps barcode -> store -> the price at the last check; pass it to
@@ -359,7 +366,7 @@ def find_sales(
             pp = prices.get(bc)
             if pp is None or pp.empty:
                 continue
-            aisle = aisle_of(pp)
+            aisle = aisle_map[bc] if aisle_map and bc in aisle_map else aisle_of(pp)
             if aisles and aisle not in aisles:
                 continue
             checked = checked_stores(pp, now)
@@ -382,13 +389,16 @@ def find_sales(
     return unique
 
 
-def promos_for(prices: dict[int, D.ProductPrices], workers: int = 6) -> dict[int, pd.DataFrame]:
-    """Current chain promotions per barcode. A failed lookup counts as no promotions."""
+def promos_for(
+    prices: dict[int, D.ProductPrices], workers: int = 6, max_chains: int = 16
+) -> dict[int, pd.DataFrame]:
+    """Current chain promotions per barcode, at the `max_chains` biggest chains. A failed
+    lookup counts as no promotions."""
 
     def one(item: tuple[int, D.ProductPrices]) -> tuple[int, pd.DataFrame]:
         bc, pp = item
         try:
-            return bc, D.product_promotions(pp)
+            return bc, D.product_promotions(pp, max_chains=max_chains)
         except Exception:  # keep the page or the job alive
             log.exception("promotions for %s failed", bc)
             return bc, pd.DataFrame()
@@ -609,6 +619,139 @@ def check_watches(
 
 
 # ---------------------------------------------------------------------------
+# Aisle snapshots: the empty-basket sales view reads these, prepared in the background
+# ---------------------------------------------------------------------------
+
+_building: set[str] = set()
+_building_lock = threading.Lock()
+
+
+def _aisle_path(aisle: str) -> str | None:
+    """The snapshot file for an aisle; None for anything that is not a known aisle key."""
+    if aisle not in CATEGORY_ORDER:
+        return None
+    return os.path.join(AISLE_DIR, f"{aisle}.pkl")
+
+
+def build_aisle(aisle: str, now: datetime | None = None) -> int:
+    """Price the aisle's best sellers and check their promotions at the biggest
+    AISLE_CHAINS chains, then save the snapshot. Returns the number of products saved
+    (0 when the catalogue has none for this aisle yet, in which case nothing is written)."""
+    now = now or datetime.now(timezone.utc)
+    if _aisle_path(aisle) is None:
+        raise ValueError(f"unknown aisle {aisle!r}")
+    barcodes = best_seller_barcodes([aisle])
+    if not barcodes:
+        return 0
+    prices = D.many_product_prices(barcodes)
+    if len(prices) < AISLE_MIN_PRICED * len(barcodes):
+        # most price lookups failed (for example, no chain token): keep the old snapshot
+        log.warning("aisle %s: priced %d of %d, not saving", aisle, len(prices), len(barcodes))
+        return 0
+    promos = promos_for(prices, max_chains=AISLE_CHAINS)
+    items = {
+        bc: {
+            "name": pp.name,
+            "typical": float(pp.typical),
+            "stores": pp.stores,
+            "promos": promos.get(bc, pd.DataFrame()),
+        }
+        for bc, pp in prices.items()
+        if not pp.empty
+    }
+    if not items:
+        return 0
+    os.makedirs(AISLE_DIR, exist_ok=True)
+    path = _aisle_path(aisle)
+    tmp = f"{path}.tmp"
+    with open(tmp, "wb") as f:
+        pickle.dump({"at": now.isoformat(timespec="minutes"), "aisle": aisle, "items": items}, f)
+    os.replace(tmp, path)
+    return len(items)
+
+
+def load_aisle(aisle: str) -> dict | None:
+    """The saved snapshot for an aisle, or None when it has not been prepared yet."""
+    path = _aisle_path(aisle)
+    if path is None:
+        return None
+    try:
+        with open(path, "rb") as f:
+            snap = pickle.load(f)
+    except (OSError, EOFError, pickle.UnpicklingError, AttributeError, ValueError):
+        return None
+    return snap if isinstance(snap, dict) and "items" in snap else None
+
+
+def request_aisle(aisle: str) -> bool:
+    """Start preparing one aisle in a background thread, unless it is already being
+    prepared. Returns True when a build was started."""
+    with _building_lock:
+        if aisle in _building:
+            return False
+        _building.add(aisle)
+
+    def run() -> None:
+        try:
+            build_aisle(aisle)
+        except Exception:  # the page keeps working; the next request tries again
+            log.exception("preparing aisle %s failed", aisle)
+        finally:
+            with _building_lock:
+                _building.discard(aisle)
+
+    threading.Thread(target=run, name=f"aisle-{aisle}", daemon=True).start()
+    return True
+
+
+def refresh_aisles() -> dict[str, int]:
+    """Rebuild every aisle's snapshot. Called by the background job."""
+    done: dict[str, int] = {}
+    for aisle in CATEGORY_ORDER:
+        try:
+            done[aisle] = build_aisle(aisle)
+        except Exception:
+            log.exception("preparing aisle %s failed", aisle)
+            done[aisle] = -1
+    return done
+
+
+def aisle_sales(
+    snaps: dict[str, dict],
+    towns,
+    aisles,
+    now: pd.Timestamp,
+) -> list[Sale]:
+    """Sales on the snapshot products of the chosen aisles, at stores in the towns
+    picked (or anywhere). Reads only the snapshots: no network."""
+    groups: list[Group] = []
+    prices: dict[int, D.ProductPrices] = {}
+    promos: dict[int, pd.DataFrame] = {}
+    aisle_map: dict[int, str] = {}
+    for aisle, snap in snaps.items():
+        for bc, it in snap["items"].items():
+            if bc in prices:
+                continue
+            prices[bc] = D.ProductPrices(
+                int(bc), it["name"], "", it["stores"], pd.DataFrame(), it["typical"], pd.DataFrame()
+            )
+            promos[bc] = it["promos"]
+            aisle_map[bc] = aisle
+            groups.append(Group(it["name"], (int(bc),)))
+    return find_sales(
+        groups,
+        prices,
+        promos,
+        Area(towns=tuple(towns)),
+        frozenset(aisles),
+        DEAL_MIN_OFF,
+        now,
+        last=None,
+        aisle_map=aisle_map,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Owner access and settings
 # ---------------------------------------------------------------------------
 
@@ -636,7 +779,14 @@ __all__ = [
     "Sale",
     "add_watch",
     "area_mask",
+    "AISLE_CHAINS",
+    "AISLE_MIN_PRICED",
+    "aisle_sales",
     "best_seller_barcodes",
+    "build_aisle",
+    "load_aisle",
+    "refresh_aisles",
+    "request_aisle",
     "check_watches",
     "checked_stores",
     "delete_watch",
