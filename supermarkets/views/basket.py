@@ -852,8 +852,8 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
     basket_aisles = sorted({AL.aisle_of(pp) for pp in priced.values()})
     ui.section(
         "Sales near you",
-        "Promotions and prices well under typical on your items, at stores in the towns you "
-        "picked above (or anywhere in Israel). With no basket, pick an aisle to see its best sellers.",
+        "Promotions and low prices on your items, in the towns you picked above. "
+        "With no basket, pick an aisle.",
     )
     picked = st.multiselect(
         "Aisles",

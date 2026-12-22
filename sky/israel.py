@@ -8,12 +8,12 @@ the minutes-to-land estimate, and the dashboard summary counts (bands, operators
 
 Plain Python data in and out, standard library only. No Streamlit, no pandas.
 
-Both apps keep their own names for these (planes/feeds.py re-exports them,
-flight_radar/israel.py is an alias), so this module is the one place to fix a rule.
+flight_radar/israel.py is an alias of this module, so this is the one place to fix a rule.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import math
 import os
@@ -112,10 +112,12 @@ def load_registry(path: Path | None = None) -> dict[str, dict]:
         if not a.get("hex"):
             continue
         entry = dict(a)
-        if not entry.get("owner"):
+        if entry.get("owner"):
+            entry["owner"] = html.unescape(entry["owner"])
+        else:
             found = owners.get((entry.get("reg") or "").upper()) or {}
             if found.get("owner"):
-                entry["owner"] = found["owner"]
+                entry["owner"] = html.unescape(found["owner"])
                 entry["owner_country"] = found.get("country")
                 entry["owner_source"] = "airport-data.com"
         out[entry["hex"]] = entry

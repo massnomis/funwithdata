@@ -969,9 +969,7 @@ def _options_tab(
     n = len(itineraries)
     section(
         f"{n} way{'s' if n != 1 else ''} to go",
-        "By today's timetable, the first bus you can catch after walking to its stop. Travel "
-        "time is door to door, walking included. Confidence says how far to trust the times: "
-        "live buses behind them, spare time at changes, how the walks were measured.",
+        "Door to door by today's timetable, walking included. Confidence says how far to trust the times.",
     )
     st.segmented_control(
         "Sort by",

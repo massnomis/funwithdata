@@ -387,9 +387,8 @@ def _change_points(legs: list[dict]) -> bool:
     """For each pair of lines in a row, where to change. False when one pair never meets."""
     section(
         "Where to change",
-        f"Stops where one line comes within {format_distance(0.35)} of the next, after you get "
-        "on, in route order. Where the routes share a stretch, the stop pair with the shortest "
-        "walk is listed. The shortest walk is picked to start with.",
+        f"Stops where the two lines come within {format_distance(0.35)} of each other. "
+        "The shortest walk is picked to start with.",
     )
     cols = st.columns(len(legs) - 1)
     for n in range(len(legs) - 1):

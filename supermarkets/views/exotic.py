@@ -205,9 +205,7 @@ def _market_to_shelf(market: pd.DataFrame, marks: pd.DataFrame, line: pd.DataFra
     ui.section(
         "From market to shelf",
         ui.markup(
-            "The Ministry of Agriculture's wholesale prices at each market (Tzrifin daily, "
-            "Jerusalem weekly) beside the shelf price: the median of each store's cheapest "
-            "fresh version. Source: "
+            "Wholesale price (Tzrifin daily, Jerusalem weekly) beside the median shelf price. Source: "
             f"<a href='{W.SOURCE_SITE}' target='_blank'>prices.moag.gov.il</a>."
         ),
     )
@@ -747,9 +745,7 @@ def _detail(line: pd.DataFrame, std: pd.DataFrame, market: pd.DataFrame, marks) 
 def render() -> None:
     ui.page_intro(
         "Exotic fruit",
-        "Dragon fruit, mango, passion fruit, lychee and the rest: every chain's and store's "
-        "price, the wholesale market price and the markup, who carries what, and where each "
-        "is cheapest right now.",
+        "Dragon fruit, mango, passion fruit, lychee and the rest: who sells them, and for how much.",
     )
     if P.summary().empty:
         st.info(

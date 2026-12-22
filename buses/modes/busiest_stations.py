@@ -136,8 +136,7 @@ def _ramp_color(i: int, n: int) -> list[int]:
 def render() -> None:
     page_intro(
         "Busiest stations",
-        "Which bus stops see the most scheduled service, from today's planned timetable. "
-        "Pick an area and a time window.",
+        "The stops with the most scheduled buses, from today's timetable.",
     )
     with st.form("stations", border=False):
         c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")

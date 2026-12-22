@@ -306,8 +306,7 @@ def render() -> None:
             recent[cols].head(100).rename(columns=LOT_COLUMNS), hide_index=True, width="stretch"
         )
     st.caption(
-        "Source: Israel Land Authority tender site via over.org.il; home sales from the Tax "
-        "Authority archive (clean sales only). Winning bids leave out development costs, which "
-        "are paid separately. Tenders priced per m² of flat (such as Mechir Lamishtaken) are "
-        "left out of the per-home figure."
+        "Winning bids leave out development costs. Tenders priced per m² of flat (such as Mechir "
+        "Lamishtaken) are not in the per-home figure. Source: Israel Land Authority via over.org.il; "
+        "home sales from the Tax Authority."
     )

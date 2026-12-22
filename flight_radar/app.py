@@ -671,10 +671,7 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
         },
     )
     st.caption(
-        "Matched by airline and flight number, to the scheduled leg nearest now. "
-        "Times are Israel local time. Source: Israel Airports Authority, data.gov.il. "
-        "Status: **Final** means the Airports Authority has confirmed the expected time (not that the "
-        "plane is on final approach); **Not Final** means it can still change."
+        "Israel time, matched by flight number. Source: Israel Airports Authority, data.gov.il."
     )
 
 
@@ -712,9 +709,7 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
         column_config={"Status": st.column_config.TextColumn(help=STATUS_HELP)},
     )
     st.caption(
-        "Rolling window from 2 hours ago to 6 hours ahead. Source: Israel Airports Authority, data.gov.il. "
-        "Status **Time confirmed** is the feed's FINAL: the expected time is confirmed, not that the plane is "
-        "on final approach. **Time not confirmed** can still change. **Landed** and **Departed** have happened."
+        "From 2 hours ago to 6 hours ahead, Israel time. Source: Israel Airports Authority, data.gov.il."
     )
 
 
@@ -781,20 +776,21 @@ def operator_counts(df: pd.DataFrame) -> pd.Series:
 
 
 def all_aircraft(df: pd.DataFrame, listed: pd.DataFrame) -> None:
-    st.markdown("<div class='fr-section'>Altitude bands</div>", unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
+        st.markdown(
+            "<div class='fr-section'>All aircraft by altitude</div>", unsafe_allow_html=True
+        )
         st.bar_chart(band_counts(df), height=220)
     with col2:
+        st.markdown(
+            "<div class='fr-section'>Israeli aircraft by operator</div>", unsafe_allow_html=True
+        )
         ops = operator_counts(df)
         if ops.empty:
             st.caption("No Israeli operator in view.")
         else:
             st.bar_chart(ops.head(12), height=220)
-    st.caption(
-        "Altitude bands (left) count every aircraft in view; operators (right) group Israeli "
-        "aircraft by airline or registered owner. Neither follows the find box."
-    )
     table = listed.assign(Seen=listed["world"].map({False: "live", True: "snapshot"}))
     table = table.sort_values(["is_il", "world", "flight"], ascending=[False, True, True])
     sort_by = st.selectbox(
@@ -856,7 +852,7 @@ def fleets_tab(df: pd.DataFrame) -> None:
     """Israeli 4X- aircraft grouped into fleets by owner: airlines, cargo, companies, private owners."""
     reg = registry()
     if not reg:
-        st.info("The Israeli aircraft registry has not been built yet. Run planes/tools/fetch_aircraft_db.py.")
+        st.info("The Israeli aircraft registry isn't available right now.")
         return
     fleets = israel.fleets(reg)
     now_hex = {str(h).lower() for h in df["hex"]}
@@ -894,9 +890,8 @@ def fleets_tab(df: pd.DataFrame) -> None:
     else:
         frame = frame.sort_values(["Aircraft", "Fleet"], ascending=[False, True])
     st.caption(
-        f"{len(frame)} owners, {int(frame['Aircraft'].sum()) if len(frame) else 0} aircraft in the "
-        "registry. Click a row to see that fleet. 'In view now' counts aircraft on screen (live or "
-        "snapshot). Owners come from the ADS-B Exchange database and airport-data.com."
+        f"{len(frame)} owners, {int(frame['Aircraft'].sum()) if len(frame) else 0} aircraft. "
+        "Click a row to see that fleet. Owners: ADS-B Exchange, airport-data.com."
     )
     event = st.dataframe(
         frame[["Fleet", "Kind", "Aircraft", "In view now", "Types"]],
@@ -1002,7 +997,7 @@ def live_view(
     if records is None:
         dot = "<span class='fr-dot down'></span>"
         live_state = (
-            "Live feed waiting on the adsb.lol quota, retrying shortly"
+            "Live feed paused, retrying shortly"
             if adsb.quota_wait_seconds() > 0
             else "Live feed not responding, retrying"
         )
@@ -1103,10 +1098,8 @@ def live_view(
         f"Live within {radius_nm} NM",
         int((~df["world"]).sum()),
         border=True,
-        help="Aircraft from the live adsb.lol cells inside the radius. One call covers "
-        f"{LIVE_FEED_MAX_NM} NM, so a wider radius is several cells, refreshed one at a "
-        "time (nearest first) within adsb.lol's daily quota; the rest come from the "
-        "OpenSky snapshot, up to 15 minutes old.",
+        help="Aircraft with a live position (adsb.lol). The rest come from the OpenSky snapshot, "
+        "up to 15 minutes old.",
     )
     row2[2].metric(
         "Worldwide",
@@ -1118,7 +1111,6 @@ def live_view(
     if query:
         st.caption(
             f"{len(listed):,} aircraft {'matches' if len(listed) == 1 else 'match'} “{query}”. "
-            "The map, the Israeli flights and the aircraft table are filtered. "
             "The numbers above still count everyone."
         )
         if listed.empty:
@@ -1128,12 +1120,12 @@ def live_view(
 
     tab_map, tab_il, tab_board, tab_all, tab_fleets, tab_mil = st.tabs(
         [
-            "🗺️ Map",
-            "🇮🇱 Israeli flights",
-            "🛬 Ben Gurion board",
-            "📋 All aircraft",
-            "🏢 Fleets",
-            "🛩️ Military",
+            "Map",
+            "Israeli flights",
+            "Ben Gurion board",
+            "All aircraft",
+            "Fleets",
+            "Military",
         ]
     )
     with tab_map:
@@ -1201,10 +1193,9 @@ def main() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(
         "<div class='fr-hero'><h1>Sky Radar</h1>"
-        "<p>Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, "
-        "live over Israel and worldwide. For the planes directly over Israel, and who owns them, "
-        "see <a href='https://planes.ziondata.link'>Sky over Israel</a>. "
-        "More projects: <a href='https://ziondata.link/'>ziondata.link</a>.</p></div>",
+        "<p>Every Israeli airline flight in the air, over Israel and worldwide. "
+        "See also <a href='https://planes.ziondata.link'>Sky over Israel</a> and "
+        "<a href='https://ziondata.link/'>all projects</a>.</p></div>",
         unsafe_allow_html=True,
     )
 
@@ -1241,16 +1232,12 @@ def main() -> None:
             1,
             MAX_RADIUS_NM,
             DEFAULT_RADIUS_NM,
-            help=f"adsb.lol answers at most {LIVE_FEED_MAX_NM} NM per call, so a wider "
-            "radius is covered by several live cells, refreshed one at a time (nearest first).",
+            help=f"Beyond {LIVE_FEED_MAX_NM} NM, live positions refresh in turns, nearest first.",
         )
         refresh_s = st.slider("Refresh every (sec)", 5, 60, 10)
         show_military = st.toggle("Military aircraft", value=True)
         st.caption(
-            "Live aircraft come from adsb.lol in 250 NM (~463 km) cells: that is the feed's range "
-            "limit. adsb.lol meters calls (500 a day for this server's address), so cells up to "
-            "your radius refresh one at a time, nearest first, and the rest come from the OpenSky "
-            "snapshot (every 15 minutes). Set ADSB_API_KEY for a larger quota. Routes: adsbdb."
+            "Live aircraft: adsb.lol. Worldwide: OpenSky snapshot, every 15 minutes. Routes: adsbdb."
         )
 
     refreshing = st.fragment(run_every=refresh_s)(live_view)

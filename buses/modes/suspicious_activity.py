@@ -92,8 +92,7 @@ def _trip_index(day: str, version: str):
 def render() -> None:
     page_intro(
         "Unusual delays",
-        "Buses running late, standing still mid-route or off their usual route, right now. "
-        "Choose an area and press Scan.",
+        "Buses running late, stuck or off their route right now. Choose an area and press Scan.",
     )
 
     with st.form("suspicious", border=False):

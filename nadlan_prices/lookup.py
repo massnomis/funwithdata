@@ -231,9 +231,8 @@ def _show_around(found: dict, near: dict | None) -> None:
                 column_config={"Plan on mavat": st.column_config.LinkColumn(display_text="Open")},
             )
         st.caption(
-            "Land use as drawn in the plans on the Planning Administration's mavat site. Only "
-            "plans mavat has drawn digitally are here, so older plans in force can be missing; "
-            "rejected plans are left out. The plan itself on mavat is what counts."
+            "Only plans mavat has drawn digitally, so older plans in force can be missing. "
+            "The plan itself on mavat is what counts."
         )
     except AROUND_ERRORS:
         st.caption("Zoning: over.org.il did not answer just now.")
@@ -402,9 +401,8 @@ def _show(found: dict) -> None:
 
 def render() -> None:
     st.markdown(
-        "Type an address or a gush and helka to see the parcel's shape, the shelters, airport "
-        "noise, zoning plans and police cases around it, every recorded sale on it, its "
-        "statistical area and any Land Authority tender that included it."
+        "Type an address or a gush and helka to see every recorded sale on the parcel and what is "
+        "around it: shelters, airport noise, zoning, police cases and land tenders."
     )
     mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode")
     found = None

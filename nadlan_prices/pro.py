@@ -1045,19 +1045,15 @@ def _deal_mix_panel(town: str, town_df: pd.DataFrame) -> None:
         },
     )
     st.caption(
-        f"Tax Authority sales in {pr.town(town)} since {since:%d %b %Y}. Only homes priced in Pro "
-        "feed the estimates. Partial shares are part-ownership sales, and parking, storage, "
-        "business and land are different products. Medians are unadjusted and mix very different "
-        "properties, so read them for orientation only."
+        f"Tax Authority sales in {pr.town(town)} since {since:%d %b %Y}. Only homes priced in Pro feed "
+        "the estimates. Medians mix very different properties: for orientation only."
     )
 
 
 def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
-        "**Comparable-sales valuation.** Pick a home profile and see the adjusted comparable "
-        "sales, a central estimate and an 80% range. The model adjusts for size, rooms, age, "
-        "new/planned status and the town's quarterly price trend; it cannot see floor, condition, "
-        "view or exact street."
+        "**Comparable-sales valuation.** A central estimate and an 80% range from similar recent sales. "
+        "It cannot see floor, condition, view or exact street."
     )
     c1, c2, c3, c4 = st.columns([2.2, 1, 1, 1])
     town = c1.selectbox(
@@ -1097,9 +1093,8 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "too wide for high confidence" if confidence.lower() == "medium" else "within the high-confidence band"
     )
     st.caption(
-        "Range is the 10th–90th percentile of time- and attribute-adjusted comparable sale "
-        f"prices. Confidence reflects sample size and range width: {reason}, {confidence_note}. "
-        "A large sample with a wide range is still uncertain."
+        "Range: 10th–90th percentile of adjusted comparable sales. "
+        f"Confidence: {reason}, {confidence_note}."
     )
     comps = res["comps"].copy()
     table = pd.DataFrame(
@@ -1147,10 +1142,8 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             b3.metric("Within ±10%", pr.pct(b["within_10_pct"] * 100, signed=False))
             b4.metric("Range covered actual", pr.pct(b["interval_coverage"] * 100, signed=False))
             st.caption(
-                f"Each recent sale was valued using earlier comparable sales only. "
-                f"{pr.pct(b['within_20_pct'] * 100, signed=False)} were within ±20%. "
-                "This measures the model on data it has not seen, but the model still lacks "
-                "floor, condition and exact-street information."
+                "Each recent sale, valued using only earlier sales. "
+                f"{pr.pct(b['within_20_pct'] * 100, signed=False)} were within ±20%."
             )
         else:
             st.info("Not enough recent sales to run an accuracy check for this town.")
@@ -1159,8 +1152,7 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
         "**Momentum and repeat-sales index.** Quarterly medians show the market level; the "
-        "repeat-sales index follows the same address, area, rooms and build year over time, so "
-        "it is not distorted by a changing mix of apartments. Small samples produce wide bands."
+        "repeat-sales index follows the same homes over time."
     )
     town = st.selectbox(
         "Town", towns, key="pro_idx_town", format_func=pr.town,
@@ -1250,9 +1242,8 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 
 def _investment_tab() -> None:
     st.markdown(
-        "**Investment scenario.** Cash-flow and IRR model with financing, purchase tax, operating "
-        "costs and a sale at the end. Purchase-tax brackets are the 2025 single-home thresholds; "
-        "edit the tax field if your case differs. This is not tax or investment advice."
+        "**Investment scenario.** Cash flow and IRR, with a sale at the end. Purchase tax uses the 2025 "
+        "single-home brackets; edit the field if your case differs. Not tax or investment advice."
     )
     c1, c2, c3 = st.columns(3)
     price = float(c1.number_input("Purchase price (₪)", min_value=100_000.0, max_value=100_000_000.0, value=2_500_000.0, step=50_000.0, key="pro_inv_price"))
@@ -1347,17 +1338,15 @@ def _investment_tab() -> None:
     r2.metric("Rent + invest wealth", pr.full_money(res["rent_wealth"]))
     r3.metric("Buy minus rent", pr.full_money(res["rent_vs_buy_difference"]))
     st.caption(
-        "Simple rent-vs-buy check: the down payment and costs are invested at the alternative "
-        "return, and yearly ownership outflows above rent are also invested. It ignores tax on "
-        "investment gains and transaction friction beyond the stated percentages."
+        "Assumes the down payment, costs and any yearly outflow above rent are invested at the "
+        "alternative return. Ignores tax on investment gains."
     )
 
 
 def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
-        "**Micro-location and risk.** Street premiums come from recent address-level sales in "
-        "the chosen town. The parcel screen checks a specific gush/helka against live layers "
-        "(shelters, airport noise, zoning plans, police cases and land tenders)."
+        "**Micro-location and risk.** Street premiums, nearby amenities, and a check of one gush/helka "
+        "for shelters, airport noise, zoning, police cases and land tenders."
     )
     c1, c2 = st.columns([2, 1])
     town = c1.selectbox(
@@ -1385,9 +1374,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             },
         )
         st.caption(
-            "Premium is versus the median for all recent sales in the town. Street names are parsed "
-            "from the first address in each deal and house numbers are removed. A street with "
-            "8–10 sales can swing widely; treat it as a lead."
+            "Against the median of all recent sales in the town. A street with 8–10 sales can swing "
+            "widely; treat it as a lead."
         )
     st.markdown("#### Neighbourhood amenities")
     hood_list = _hood_list(town)
@@ -1405,7 +1393,7 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         hood = next(h for h in hood_list if h["name"] == hood_name)
         amenities = _amenities()
         if amenities.empty:
-            st.info("Amenity data has not been built yet. Run extract_osm_amenities.py.")
+            st.info("Amenity data isn't available right now.")
         else:
             near = proximity.summary(amenities, hood["lat"], hood["lon"])
             k1, k2, k3, k4 = st.columns(4)
@@ -1420,9 +1408,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             st.caption(
                 "Nearest straight-line distances from the neighbourhood polygon's centre: "
                 + ", ".join(nearest)
-                + ". Counts use OpenStreetMap-mapped schools, kindergartens, parks/playgrounds "
-                "and viewpoints (ODbL); viewpoints are a proxy for an outlook, not an apartment view. "
-                "Straight-line distance is not a walking route or an official school catchment."
+                + ". Not walking distance or an official school catchment. "
+                "© OpenStreetMap contributors (ODbL)."
             )
     cities, _ = urban.load()
     hit = cities[cities["key"].eq(urban.normalize(town))]
@@ -1475,9 +1462,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             tenders = risk.get("tenders")
             k5.metric("Land tenders", f"{len(tenders):,}" if isinstance(tenders, pd.DataFrame) else "0")
             st.caption(
-                "Shelters within the map radius; airport noise contours; mavat zoning plans; "
-                "police open cases (town or statistical area); Israel Land Authority tenders "
-                "that included the parcel. Each layer is also shown with its caveats in Look up a property."
+                "Police cases are open cases in the town or statistical area. "
+                "Look up a property has the details of each layer."
             )
 
 
@@ -1491,9 +1477,8 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             + "; ".join(f"{pr.town(r['town'])} — {r['alert_reason']}" for _, r in alerts.iterrows())
         )
     st.markdown(
-        "**Watchlist.** Save towns, keep a baseline, and see new deals or a price move beyond "
-        "your threshold. The list lives on this deployment, so treat it as a shared watchlist "
-        "unless the site is behind a login."
+        "**Watchlist.** Save towns and see new deals or price moves beyond your threshold. "
+        "The list is shared: every visitor can see and change it."
     )
     c1, c2, c3 = st.columns([2, 1, 1])
     town = c1.selectbox("Town to watch", towns, key="pro_w_town", format_func=pr.town)
@@ -1553,8 +1538,7 @@ def _data_tab(deals: pd.DataFrame) -> None:
     dq = {**_dq(), **_clean_quality(deals)}
     hed = _hedonic()
     st.markdown(
-        "**Data quality, methodology and exports.** These are the checks behind the Pro tools; "
-        "they are shown so a number can be audited rather than trusted blindly."
+        "**Data quality, method and downloads.** The checks behind the Pro tools."
     )
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Clean resale deals (2022+)", f"{dq.get('rows', 0):,}")
@@ -1567,15 +1551,12 @@ def _data_tab(deals: pd.DataFrame) -> None:
     q3.metric("Missing address", pr.pct(dq.get("missing_address_pct", 0), signed=False))
     q4.metric("Missing gush/helka", pr.pct(dq.get("missing_gush_pct", 0), signed=False))
     st.caption(
-        f"Counts and missingness above are the cleaned resale-deal table used by the Pro tools "
-        f"(dwellings, full ownership, 15–500 m², ₪100k+, plausible ₪/m²). The raw SQLite archive holds "
-        f"{dq.get('archive_rows', 0):,} rows from {dq.get('archive_first_date', pr.MISSING)} to "
-        f"{dq.get('archive_last_date', pr.MISSING)}, before those filters. Hedonic model: "
-        f"{hed.get('n_deals', 0):,} deals, generated {hed.get('generated_at', pr.MISSING)}. "
-        f"Generated files: audit {datetime.fromtimestamp((DATA / 'audit.md').stat().st_mtime).date() if (DATA / 'audit.md').exists() else pr.MISSING}; "
-        f"hedonic {hed.get('generated_at', pr.MISSING)}."
+        "Cleaned resale deals: dwellings, full ownership, 15–500 m², ₪100k+, plausible ₪/m². "
+        f"Before those filters: {dq.get('archive_rows', 0):,} rows from "
+        f"{dq.get('archive_first_date', pr.MISSING)} to {dq.get('archive_last_date', pr.MISSING)}. "
+        f"Hedonic model: {hed.get('n_deals', 0):,} deals, generated {hed.get('generated_at', pr.MISSING)}."
     )
-    st.markdown("#### Downloads and API-ready exports")
+    st.markdown("#### Downloads")
     loc = DATA / "localities.csv"
     if loc.exists():
         st.download_button(
@@ -1593,11 +1574,6 @@ def _data_tab(deals: pd.DataFrame) -> None:
             mime="application/json",
             key="pro_data_hedonic_json",
         )
-    st.caption(
-        "The public site is a Streamlit app, not a published API. The underlying tables are "
-        "available as CSV/JSON downloads; a separate authenticated API would need a service "
-        "layer and access control."
-    )
     st.markdown("#### Method and limitations")
     st.markdown(
         """

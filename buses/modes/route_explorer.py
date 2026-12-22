@@ -94,8 +94,7 @@ REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
 def render() -> None:
     page_intro(
         "Lines",
-        "Find a line by number, operator or type of service, then see where it runs, every "
-        "stop, today's departures and where its vehicles are right now.",
+        "Every line's route, stops, departures and live buses.",
     )
 
     routes = get_routes()

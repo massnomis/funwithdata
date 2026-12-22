@@ -169,10 +169,7 @@ def _bargain_map(store: pd.DataFrame, focus: str | None = None) -> None:
         heading = f"{heading} · {category_name(chosen)}"
     ui.section(
         heading,
-        "Each town or council shaded by its deepest confirmed discount. Use the pills to shade "
-        "by one aisle, or All aisles for the deepest deal in any aisle. Hover an area for the "
-        "best deal, its store, and how many bargains are there. Stores that can't be placed in "
-        "a town are left off.",
+        "Each town or council by its deepest confirmed discount. Hover an area for the deal.",
     )
     best = view.dropna(subset=["store_id"]).sort_values("off", ascending=False)
     best = ui.with_coords(best).dropna(subset=["area_id"])
@@ -276,9 +273,7 @@ def _featured(df: pd.DataFrame) -> pd.DataFrame:
 def render() -> None:
     ui.page_intro(
         "Deals",
-        "The deepest discounts right now: single stores selling a product far under its usual "
-        "price, chains that are cheapest across the board for it, promotions that cut the most, and fruit "
-        "& veg going cheap.",
+        "The deepest discounts right now, by store, chain and promotion.",
     )
     if not _status():
         return
@@ -492,9 +487,8 @@ def render() -> None:
         else:
             ui.section(
                 "Promotions",
-                "Each chain's current deals on the most popular products. 'Per item' is what "
-                "one works out to under the deal; 'Off' compares it with that chain's shelf price. Club and "
-                "coupon deals need a membership or coupon.",
+                "'Per item' is the price of one under the deal; 'Off' is against that chain's shelf "
+                "price. Club and coupon deals need a membership or coupon.",
             )
             p = promos.assign(
                 aisle=promos["category"].map(category_name),

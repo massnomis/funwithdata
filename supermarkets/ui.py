@@ -391,16 +391,13 @@ def footer() -> None:
     render_html(
         markup(
             "<div class='footer'>"
-            "Prices, stores and promotions are the chains' own files, published under Israel's "
-            "Food Industry Competition Law (2014) and collected by the "
-            f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> project "
+            "Shelf prices, before club and coupon discounts. Data: the chains' own files, collected by "
+            f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> "
             f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
             f"<a href='{API_DOCS}' target='_blank'>API</a>). "
-            "Shelf prices are list prices; club and coupon discounts are shown separately under Deals. "
-            "Stores are placed in their town or council, so maps show areas, not street addresses. "
-            "Town and council boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
-            "OpenStreetMap contributors</a> (ODbL). Fruit & veg seasons are the usual Israeli harvest months, "
-            "approximate. More open-data projects: <a href='https://ziondata.link/' target='_blank'>ziondata.link</a>."
+            "Boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
+            "OpenStreetMap contributors</a> (ODbL). "
+            "<a href='https://ziondata.link/' target='_blank'>All projects</a>"
             "</div>"
         )
     )

@@ -429,10 +429,8 @@ def render() -> None:
     newest = base["date"].max().date()
     oldest = base["date"].min().date()
     st.markdown(
-        "**Sales breakdown.** What apartments sold for, split by rooms, size, building age and "
-        "quarter. Full-ownership sales of dwellings only; medians of declared ₪, not adjusted for "
-        "inflation. *Rooms* of 0 and a missing build year are treated as unknown, and flats built "
-        "after the deal year are “New / planned”."
+        "**Sales breakdown.** What apartments sold for, by rooms, size, building age and quarter. "
+        "Full-ownership sales; medians, not adjusted for inflation."
     )
 
     # -- filters ---------------------------------------------------------------------------

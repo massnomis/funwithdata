@@ -142,6 +142,8 @@ def normalize(ac: dict, registry: dict[str, dict]) -> dict | None:
     hex_ = (ac.get("hex") or "").lower()
     reg = (ac.get("r") or "").strip()
     flight = (ac.get("flight") or "").strip()
+    if not any(c.isalnum() for c in flight):
+        flight = ""  # a transponder with no callsign set sends "@@@@@@@@"
     prefix = flight[:3].upper() if len(flight) >= 3 and flight[:3].isalpha() else ""
 
     alt_raw = ac.get("alt_baro")
