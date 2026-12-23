@@ -34,8 +34,8 @@ import pro
 import pydeck as pdk
 import sales_breakdown
 import site_polish
-import street_ranks
 import streamlit as st
+import street_ranks
 import tenders
 import urban
 from db import Store, default_path

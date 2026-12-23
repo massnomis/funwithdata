@@ -19,8 +19,14 @@ def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
     if usable.empty:
         return usable
     counts = usable.groupby("area_id").size().rename("stores")
-    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates("area_id")
-    cols = [c for c in ("area_id", "city_en", "city", "banner", "store_name", "est_total", "carried") if c in best]
+    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates(
+        "area_id"
+    )
+    cols = [
+        c
+        for c in ("area_id", "city_en", "city", "banner", "store_name", "est_total", "carried")
+        if c in best
+    ]
     out = best[cols].merge(counts, left_on="area_id", right_index=True)
     return out.sort_values("est_total").reset_index(drop=True)
 
@@ -47,8 +53,14 @@ def hood_summary(stores: pd.DataFrame, area_id: str | None, names: dict[int, dic
     if usable.empty:
         return usable
     counts = usable.groupby("hood").size().rename("stores")
-    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates("hood")
-    cols = [c for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried") if c in best]
+    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates(
+        "hood"
+    )
+    cols = [
+        c
+        for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried")
+        if c in best
+    ]
     out = best[cols].merge(counts, left_on="hood", right_index=True)
     out["hood"] = out["hood"].astype(int)
     out["hood_name"] = out["hood"].map(lambda h: names.get(int(h), {}).get("name", ""))

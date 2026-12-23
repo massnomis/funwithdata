@@ -65,7 +65,9 @@ def test_merged_row_without_any_price_shows_a_dash():
 
 
 def test_merged_row_with_one_priced_item_uses_that_price():
-    merged = A._merge_chain_deals([_deal("Milk", 1, 12.0, 15.0), _deal("Cheese", 2, math.nan, 14.0)])
+    merged = A._merge_chain_deals(
+        [_deal("Milk", 1, 12.0, 15.0), _deal("Cheese", 2, math.nan, 14.0)]
+    )
     row = V._sales_rows(merged)[0]
     assert row["price"] == "from ₪12.00"
     assert row["usual"] == "from ₪14.00"

@@ -5,11 +5,11 @@ from __future__ import annotations
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
-from ..bridge import data as D
 from ..bridge import config
-from ..errors import upstream, soft
+from ..bridge import data as D
+from ..errors import soft, upstream
 from ..frames import clean, records
-from ..logic.stores import in_place, filter_stores, live_stores
+from ..logic.stores import filter_stores, in_place, live_stores
 
 router = APIRouter(prefix="/api", tags=["chains"])
 
@@ -27,7 +27,9 @@ def brands() -> dict:
     return {
         "count": len(df),
         "live_days": config.LIVE_FEED_DAYS,
-        "brands": records(df, ["brand", "stores", "banners", "cities", "per_store", "last_update", "live"]),
+        "brands": records(
+            df, ["brand", "stores", "banners", "cities", "per_store", "last_update", "live"]
+        ),
     }
 
 
@@ -41,7 +43,9 @@ def brand(brand: str) -> dict:
     if row.empty:
         raise HTTPException(status_code=404, detail="No chain with that name.")
     info = row.iloc[0]
-    banners = chains[(chains["brand"] == brand) & chains["is_real"]].sort_values("stores", ascending=False)
+    banners = chains[(chains["brand"] == brand) & chains["is_real"]].sort_values(
+        "stores", ascending=False
+    )
     bstores = stores[(stores["brand"] == brand) & (stores["is_real"] == True)]  # noqa: E712
 
     feeds_err = None
@@ -59,7 +63,10 @@ def brand(brand: str) -> dict:
         lambda: D.price_index(D.staples_prices(block=True)).index, "The staples index"
     )
     if pi_result is not None:
-        staples_index = records(pi_result[pi_result["brand"] == brand], ["banner", "items", "stores", "index", "vs_typical"])
+        staples_index = records(
+            pi_result[pi_result["brand"] == brand],
+            ["banner", "items", "stores", "index", "vs_typical"],
+        )
 
     return {
         "brand": brand,
@@ -71,7 +78,17 @@ def brand(brand: str) -> dict:
         "live": bool(info["last_update"] >= _cutoff()),
         "banners": records(
             banners,
-            ["banner", "sub_he", "stores", "listings", "per_store", "promo_rows", "observed_at", "status", "hours"],
+            [
+                "banner",
+                "sub_he",
+                "stores",
+                "listings",
+                "per_store",
+                "promo_rows",
+                "observed_at",
+                "status",
+                "hours",
+            ],
         ),
         "towns": records(towns, ["area", "stores", "places", "lat", "lon"]),
         "staples_index": staples_index,
@@ -106,7 +123,11 @@ def stores(
         "banners_count": int(df["banner"].nunique()),
         "town_options": records(towns, ["city", "city_en", "count"]),
         "by_banner": records(
-            df.groupby("banner").size().sort_values(ascending=False).head(14).reset_index(name="stores"),
+            df.groupby("banner")
+            .size()
+            .sort_values(ascending=False)
+            .head(14)
+            .reset_index(name="stores"),
             ["banner", "stores"],
         ),
         "stores": records(

@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import pandas as pd
-
 from app.routers import deals as deals_router
 
 
 def _found(n):
-    return pd.DataFrame([{"barcode": 7290000000000 + i, "name": f"p{i}", "manufacturer": "", "feeds": 1} for i in range(n)])
+    return pd.DataFrame(
+        [
+            {"barcode": 7290000000000 + i, "name": f"p{i}", "manufacturer": "", "feeds": 1}
+            for i in range(n)
+        ]
+    )
 
 
 def test_search_pages_past_the_first_sixty(client, fake):
@@ -22,16 +26,37 @@ def test_search_pages_past_the_first_sixty(client, fake):
 
 def _deals():
     now = pd.Timestamp.now(tz="UTC")
-    rows = [("a", "Milk", "Alpha", 5.0, 50.0, 5.0, 1), ("b", "Bread", "Beta", 3.0, 40.0, 9.0, 100), ("c", "Milk 3%", "Beta", 9.0, 30.0, 2.0, None)]
+    rows = [
+        ("a", "Milk", "Alpha", 5.0, 50.0, 5.0, 1),
+        ("b", "Bread", "Beta", 3.0, 40.0, 9.0, 100),
+        ("c", "Milk 3%", "Beta", 9.0, 30.0, 2.0, None),
+    ]
     return pd.DataFrame(
-        [{"barcode": b, "name": n, "name_en": "", "banner": bn, "store_name": "S", "city_en": "", "city": "",
-          "price": p, "off": off, "save": save, "kind": "product", "store_id": b,
-          "updated": None if age is None else now - pd.Timedelta(days=age)} for b, n, bn, p, off, save, age in rows]
+        [
+            {
+                "barcode": b,
+                "name": n,
+                "name_en": "",
+                "banner": bn,
+                "store_name": "S",
+                "city_en": "",
+                "city": "",
+                "price": p,
+                "off": off,
+                "save": save,
+                "kind": "product",
+                "store_id": b,
+                "updated": None if age is None else now - pd.Timedelta(days=age),
+            }
+            for b, n, bn, p, off, save, age in rows
+        ]
     )
 
 
 def _get(client, monkeypatch, **params):
-    monkeypatch.setattr(deals_router, "_load", lambda min_off: (_deals(), pd.DataFrame(), pd.DataFrame()))
+    monkeypatch.setattr(
+        deals_router, "_load", lambda min_off: (_deals(), pd.DataFrame(), pd.DataFrame())
+    )
     monkeypatch.setattr(deals_router, "_with_coords", lambda df, stores: df)
     r = client.get("/api/deals", params=params)
     assert r.status_code == 200, r.text
@@ -44,7 +69,9 @@ def test_deals_keep_their_order_and_page(client, monkeypatch):
 
 
 def test_deals_sort_search_and_age(client, monkeypatch):
-    names = lambda **p: [d["barcode"] for d in _get(client, monkeypatch, **p)["deals"]]
+    def names(**p):
+        return [d["barcode"] for d in _get(client, monkeypatch, **p)["deals"]]
+
     assert names() == ["a", "b", "c"]
     assert names(sort="price") == ["b", "a", "c"]
     assert names(sort="save") == ["b", "a", "c"]
@@ -55,8 +82,22 @@ def test_deals_sort_search_and_age(client, monkeypatch):
 
 def test_store_list_can_be_narrowed_to_a_town(client, fake):
     setattr_, mod = fake
-    base = {"is_live": True, "city": "x", "city_en": "X", "brand": "A", "banner": "A", "store_name": "s", "address": ""}
-    setattr_(mod, "stores_df", lambda: pd.DataFrame([{**base, "store_id": "1", "area_id": "r1"}, {**base, "store_id": "2", "area_id": "r2"}]))
+    base = {
+        "is_live": True,
+        "city": "x",
+        "city_en": "X",
+        "brand": "A",
+        "banner": "A",
+        "store_name": "s",
+        "address": "",
+    }
+    setattr_(
+        mod,
+        "stores_df",
+        lambda: pd.DataFrame(
+            [{**base, "store_id": "1", "area_id": "r1"}, {**base, "store_id": "2", "area_id": "r2"}]
+        ),
+    )
     everything = client.get("/api/stores").json()
     assert (everything["count"], everything["placed"]) == (2, False)
     here = client.get("/api/stores", params={"area": "r2"}).json()

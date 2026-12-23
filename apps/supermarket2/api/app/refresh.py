@@ -13,7 +13,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,13 @@ class Keeper:
         directory: str | os.PathLike | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self._build, self.ttl, self.retry, self.max_stale, self._clock = build, ttl, retry, max_stale, clock
+        self._build, self.ttl, self.retry, self.max_stale, self._clock = (
+            build,
+            ttl,
+            retry,
+            max_stale,
+            clock,
+        )
         self._dir = Path(directory) if directory else None
         self._entries: dict[str, dict[str, Any]] = {}
         self._locks: dict[str, threading.Lock] = {}
@@ -61,8 +67,13 @@ class Keeper:
         refreshing = self._clock() >= entry["due"]
         if refreshing:
             self._start(key)
-        at = datetime.fromtimestamp(entry["built"], timezone.utc).isoformat()
-        return {**entry["value"], "generated_at": at, "partial": entry["partial"], "refreshing": refreshing}
+        at = datetime.fromtimestamp(entry["built"], UTC).isoformat()
+        return {
+            **entry["value"],
+            "generated_at": at,
+            "partial": entry["partial"],
+            "refreshing": refreshing,
+        }
 
     def _start(self, key: str) -> None:
         lock = self._lock(key)
@@ -89,7 +100,12 @@ class Keeper:
         if partial and old and not old["partial"]:
             old["due"] = now + self.retry
             return old
-        entry = {"value": value, "partial": partial, "built": now, "due": now + (self.retry if partial else self.ttl)}
+        entry = {
+            "value": value,
+            "partial": partial,
+            "built": now,
+            "due": now + (self.retry if partial else self.ttl),
+        }
         self._entries[key] = entry
         if not partial:
             self._write(key, entry)
@@ -100,7 +116,12 @@ class Keeper:
             return None
         try:
             saved = json.loads((self._dir / f"{key}.json").read_text(encoding="utf-8"))
-            entry = {"value": dict(saved["value"]), "partial": False, "built": float(saved["built"]), "due": float(saved["built"]) + self.ttl}
+            entry = {
+                "value": dict(saved["value"]),
+                "partial": False,
+                "built": float(saved["built"]),
+                "due": float(saved["built"]) + self.ttl,
+            }
         except (OSError, ValueError, KeyError, TypeError):
             return None
         self._entries[key] = entry
@@ -112,7 +133,9 @@ class Keeper:
         try:
             self._dir.mkdir(parents=True, exist_ok=True)
             tmp = self._dir / f"{key}.json.tmp"
-            tmp.write_text(json.dumps({"built": entry["built"], "value": entry["value"]}), encoding="utf-8")
+            tmp.write_text(
+                json.dumps({"built": entry["built"], "value": entry["value"]}), encoding="utf-8"
+            )
             os.replace(tmp, self._dir / f"{key}.json")
         except (OSError, TypeError, ValueError) as err:
             log.warning("could not save %s (%s)", key, err)

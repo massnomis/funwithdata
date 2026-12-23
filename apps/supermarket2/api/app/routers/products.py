@@ -31,7 +31,9 @@ def search(
         raise HTTPException(status_code=400, detail="Search by name; barcodes open directly.")
     with upstream():
         found = D.search_products(term)
-    results = records(found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"])
+    results = records(
+        found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"]
+    )
     for row in results:
         row["barcode"] = str(row["barcode"])
     return {"query": term, "count": len(found), "offset": offset, "results": results}
@@ -43,7 +45,9 @@ def product(barcode: str) -> dict:
     with upstream():
         pp = D.product_prices(bc)
     if pp.empty:
-        raise HTTPException(status_code=404, detail="No chain has a current price for this barcode.")
+        raise HTTPException(
+            status_code=404, detail="No chain has a current price for this barcode."
+        )
     stores = pp.stores.sort_values("price", ignore_index=True)
     banners = D.banner_summary(stores, pp.typical)
     cheapest = stores.iloc[0]
@@ -65,10 +69,24 @@ def product(barcode: str) -> dict:
             "city": cheapest.get("city_en") or cheapest.get("city_key") or "",
             "price": round(float(cheapest["price"]), 2),
         },
-        "banners": records(banners, ["banner", "brand", "stores", "min", "median", "max", "vs_typical"]),
+        "banners": records(
+            banners, ["banner", "brand", "stores", "min", "median", "max", "vs_typical"]
+        ),
         "stores": records(
             stores,
-            ["store_id", "banner", "brand", "store_name", "city_en", "city_key", "price", "lat", "lon", "dot_lat", "dot_lon"],
+            [
+                "store_id",
+                "banner",
+                "brand",
+                "store_name",
+                "city_en",
+                "city_key",
+                "price",
+                "lat",
+                "lon",
+                "dot_lat",
+                "dot_lon",
+            ],
         ),
     }
 

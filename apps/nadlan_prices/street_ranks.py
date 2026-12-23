@@ -29,8 +29,18 @@ TOP_N = 50
 TOP_MARKED = 10
 
 STREET_COLUMNS = [
-    "settlement", "street", "sales", "median_ppm", "q25_ppm", "q75_ppm", "median_amount",
-    "town_median_ppm", "premium_town_pct", "neighbourhood", "hood_sales", "hood_median_ppm",
+    "settlement",
+    "street",
+    "sales",
+    "median_ppm",
+    "q25_ppm",
+    "q75_ppm",
+    "median_amount",
+    "town_median_ppm",
+    "premium_town_pct",
+    "neighbourhood",
+    "hood_sales",
+    "hood_median_ppm",
     "premium_hood_pct",
 ]
 
@@ -160,7 +170,10 @@ def street_table(
         .size()
         .rename("hood_sales")
         .reset_index()
-        .sort_values(["settlement", "street", "hood_sales", "neighbourhood"], ascending=[True, True, False, True])
+        .sort_values(
+            ["settlement", "street", "hood_sales", "neighbourhood"],
+            ascending=[True, True, False, True],
+        )
         .drop_duplicates(keys)
         .set_index(keys)
     )
@@ -190,7 +203,11 @@ def meets_minimum(table: pd.DataFrame, min_sales: int) -> pd.DataFrame:
 def town_streets(table: pd.DataFrame, town: str, min_sales: int) -> pd.DataFrame:
     """Qualifying streets in one town, highest median ₪/m² first, with a rank."""
     t = meets_minimum(table, min_sales)
-    t = t[t["settlement"].eq(str(town))].sort_values("median_ppm", ascending=False).reset_index(drop=True)
+    t = (
+        t[t["settlement"].eq(str(town))]
+        .sort_values("median_ppm", ascending=False)
+        .reset_index(drop=True)
+    )
     t.insert(0, "rank", range(1, len(t) + 1))
     return t
 
@@ -203,7 +220,9 @@ def top_streets(table: pd.DataFrame, min_sales: int, n: int = TOP_N) -> pd.DataF
     return t
 
 
-def recent_sales(deals: pd.DataFrame, town: str, street: str, months: int, limit: int = 40) -> pd.DataFrame:
+def recent_sales(
+    deals: pd.DataFrame, town: str, street: str, months: int, limit: int = 40
+) -> pd.DataFrame:
     """Priced sales on one street in the window, newest first."""
     if deals is None or deals.empty:
         return pd.DataFrame()
@@ -241,9 +260,7 @@ _CAPTION = (
 def _style_premium(frame: pd.DataFrame, column: str) -> pd.DataFrame:
     rgba = colors.scale(frame[column], diverging=True)
     styles = pd.DataFrame("", index=frame.index, columns=frame.columns)
-    styles[column] = [
-        f"background-color: rgba({r},{g},{b},{a / 255:.2f})" for r, g, b, a in rgba
-    ]
+    styles[column] = [f"background-color: rgba({r},{g},{b},{a / 255:.2f})" for r, g, b, a in rgba]
     return styles
 
 
@@ -286,7 +303,9 @@ def _street_view(frame: pd.DataFrame, nationwide: bool) -> pd.DataFrame:
     out["vs town"] = frame["premium_town_pct"].to_numpy()
     if not nationwide:
         out["vs neighbourhood"] = frame["premium_hood_pct"].to_numpy()
-        out["₪/m² 25th–75th"] = [_range_text(a, b) for a, b in zip(frame["q25_ppm"], frame["q75_ppm"], strict=True)]
+        out["₪/m² 25th–75th"] = [
+            _range_text(a, b) for a, b in zip(frame["q25_ppm"], frame["q75_ppm"], strict=True)
+        ]
         out["Median sale ₪"] = frame["median_amount"].to_numpy()
         out["Neighbourhood"] = frame["neighbourhood"].fillna("").to_numpy()
     return out
@@ -311,7 +330,11 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
         styler,
         hide_index=True,
         width="stretch",
-        column_config={k: st.column_config.NumberColumn(format=f) for k, f in _NUMBER_FORMATS.items() if k in view},
+        column_config={
+            k: st.column_config.NumberColumn(format=f)
+            for k, f in _NUMBER_FORMATS.items()
+            if k in view
+        },
     )
 
 

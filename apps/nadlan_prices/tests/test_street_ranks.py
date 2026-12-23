@@ -1,13 +1,14 @@
 import numpy as np
 import pandas as pd
 import pytest
-
 import street_ranks as sr
 
 NEWEST = pd.Timestamp("2026-10-01")
 
 
-def _sale(town="A", street="הרצל", ppm=100.0, months_ago=1, helka="1", code="1", amount=3_000_000.0):
+def _sale(
+    town="A", street="הרצל", ppm=100.0, months_ago=1, helka="1", code="1", amount=3_000_000.0
+):
     return {
         "settlement": town,
         "settlement_code": code,
@@ -90,7 +91,10 @@ def test_premium_pct():
 
 
 def test_median_and_quartiles_for_a_street():
-    rows = [_sale(street="הרצל", ppm=p, helka=str(i)) for i, p in enumerate([10, 20, 30, 40, 50, 60, 70, 80])]
+    rows = [
+        _sale(street="הרצל", ppm=p, helka=str(i))
+        for i, p in enumerate([10, 20, 30, 40, 50, 60, 70, 80])
+    ]
     t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
     row = t.iloc[0]
     assert row["sales"] == 8
@@ -157,7 +161,9 @@ def test_hood_premium_uses_all_town_sales_in_that_neighbourhood():
 
 def test_neighbourhood_tie_breaks_by_name():
     rows = [_sale(street="הרצל", ppm=100, helka="p"), _sale(street="הרצל", ppm=100, helka="q")]
-    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka({"p": "ב", "q": "א"}))
+    t = sr.street_table(
+        _deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka({"p": "ב", "q": "א"})
+    )
     assert t.iloc[0]["neighbourhood"] == "א"
 
 
@@ -170,7 +176,10 @@ def test_street_with_no_neighbourhood_has_no_hood_premium():
 
 
 def test_spellings_merge_into_one_street():
-    rows = [_sale(street="שד' בן גוריון", ppm=100, helka="1"), _sale(street="שדרות בן גוריון", ppm=200, helka="2")]
+    rows = [
+        _sale(street="שד' בן גוריון", ppm=100, helka="1"),
+        _sale(street="שדרות בן גוריון", ppm=200, helka="2"),
+    ]
     t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
     assert len(t) == 1
     assert t.iloc[0]["street"] == "שד בן גוריון"

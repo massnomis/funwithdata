@@ -22,7 +22,9 @@ STREAMLIT_PAGE = (
 
 
 def test_every_app_has_the_same_copy():
-    copies = {app: (REPO / "apps" / app / "site_polish.py").read_text(encoding="utf-8") for app in APPS}
+    copies = {
+        app: (REPO / "apps" / app / "site_polish.py").read_text(encoding="utf-8") for app in APPS
+    }
     assert len(set(copies.values())) == 1, "site_polish.py copies differ: " + ", ".join(APPS)
 
 

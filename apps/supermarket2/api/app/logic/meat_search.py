@@ -62,7 +62,9 @@ class PagedSearch:
                 if size == PAGE:
                     size, small_until = SMALL, offset + PAGE
                     continue
-                log.warning("search rows from %d for a meat word could not be read: %s", offset, err)
+                log.warning(
+                    "search rows from %d for a meat word could not be read: %s", offset, err
+                )
                 return rows, ROWS - offset
             rows.extend(page.get("items") or [])
             if not page.get("has_more"):

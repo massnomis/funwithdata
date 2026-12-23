@@ -7,6 +7,7 @@ Writes data/amenities.json. Counts only: nothing here links amenities to prices.
 
 Run:  python3 nadlan2/tools/build_amenities.py
 """
+
 from __future__ import annotations
 
 import json
@@ -21,7 +22,12 @@ REPO = SITE.parent
 SRC = REPO / "nadlan_prices" / "sources" / "amenities.csv"
 OUT = SITE / "data" / "amenities.json"
 RADII_KM = [1, 3]
-LABELS = {"park": "Parks", "school": "Schools", "kindergarten": "Kindergartens", "viewpoint": "Viewpoints"}
+LABELS = {
+    "park": "Parks",
+    "school": "Schools",
+    "kindergarten": "Kindergartens",
+    "viewpoint": "Viewpoints",
+}
 EARTH_KM = 6371.0
 
 
@@ -42,7 +48,10 @@ def main() -> None:
         counts = {r: np.zeros(len(towns), dtype=int) for r in RADII_KM}
         for start in range(0, len(towns), 100):
             sl = slice(start, start + 100)
-            a = np.sin((alat - tlat[sl]) / 2) ** 2 + np.cos(tlat[sl]) * np.cos(alat) * np.sin((alon - tlon[sl]) / 2) ** 2
+            a = (
+                np.sin((alat - tlat[sl]) / 2) ** 2
+                + np.cos(tlat[sl]) * np.cos(alat) * np.sin((alon - tlon[sl]) / 2) ** 2
+            )
             d = 2 * EARTH_KM * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
             for r in RADII_KM:
                 counts[r][sl] = (d <= r).sum(axis=1)

@@ -6,7 +6,7 @@ from fastapi import APIRouter
 
 from ..bridge import config
 from ..bridge import data as D
-from ..errors import upstream, soft
+from ..errors import soft, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["pipeline"])
@@ -38,10 +38,23 @@ def pipeline() -> dict:
         },
         "feeds": records(
             feeds.sort_values("hours", na_position="last"),
-            ["banner", "status", "hours", "last_update", "stores", "listings_now", "price_rows", "promo_rows"],
+            [
+                "banner",
+                "status",
+                "hours",
+                "last_update",
+                "stores",
+                "listings_now",
+                "price_rows",
+                "promo_rows",
+            ],
         ),
-        "stale": records(stale, ["banner", "hours", "last_update", "stores", "listings_now", "is_real"]),
+        "stale": records(
+            stale, ["banner", "hours", "last_update", "stores", "listings_now", "is_real"]
+        ),
         "files_per_hour": records(files, ["site", "start", "files"]) if files is not None else [],
-        "rows_per_hour": records(rows, ["site", "start", "loaded", "published"]) if rows is not None else [],
+        "rows_per_hour": records(rows, ["site", "start", "loaded", "published"])
+        if rows is not None
+        else [],
         "timeline_errors": [e for e in (files_err, rows_err) if e],
     }

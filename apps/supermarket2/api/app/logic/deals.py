@@ -11,9 +11,29 @@ import pandas as pd
 from ..bridge import catalog as C
 
 COLUMNS = [
-    "barcode", "name", "name_en", "category", "price", "typical", "off", "save", "banner",
-    "brand", "store_name", "store_en", "city", "city_en", "address", "feed_at", "products",
-    "agree", "area_id", "store_id", "unit", "kind", "updated",
+    "barcode",
+    "name",
+    "name_en",
+    "category",
+    "price",
+    "typical",
+    "off",
+    "save",
+    "banner",
+    "brand",
+    "store_name",
+    "store_en",
+    "city",
+    "city_en",
+    "address",
+    "feed_at",
+    "products",
+    "agree",
+    "area_id",
+    "store_id",
+    "unit",
+    "kind",
+    "updated",
 ]
 
 
@@ -33,7 +53,10 @@ def bargains(min_off: float = 10.0) -> pd.DataFrame:
         pdeals = pdeals[
             (pdeals["agree"] >= C.MIN_AGREE)
             & (pdeals["off"] <= C.CONFIRMED_MAX_OFF)
-            & (pdeals["updated"] >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=C.MAX_PRICE_AGE_DAYS))
+            & (
+                pdeals["updated"]
+                >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=C.MAX_PRICE_AGE_DAYS)
+            )
         ]
     if not pdeals.empty:
         pdeals = pdeals.assign(

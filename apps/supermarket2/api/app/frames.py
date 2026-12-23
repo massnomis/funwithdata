@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 from datetime import date, datetime
 from typing import Any
@@ -21,10 +22,8 @@ def clean(value: Any) -> Any:
     if isinstance(value, (pd.Timestamp, datetime, date)):
         return None if pd.isna(value) else pd.Timestamp(value).isoformat()
     if hasattr(value, "item") and not isinstance(value, (str, bytes)):
-        try:
+        with contextlib.suppress(ValueError, TypeError):
             value = value.item()  # numpy scalar -> python scalar
-        except (ValueError, TypeError):
-            pass
     if isinstance(value, float):
         return None if math.isnan(value) or math.isinf(value) else round(value, 4)
     if isinstance(value, (str, int, bool)):

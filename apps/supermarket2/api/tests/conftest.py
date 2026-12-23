@@ -34,10 +34,9 @@ os.environ["SUPERMARKETS_SRC"] = str(STUB)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app.bridge import data  # noqa: E402
 from app.main import app  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 
 @pytest.fixture
@@ -48,6 +47,7 @@ def client() -> TestClient:
 @pytest.fixture
 def fake(monkeypatch):
     """The stub data module; tests set the functions they need on it."""
+
     def put(obj, name, value):
         monkeypatch.setattr(obj, name, value, raising=False)
 

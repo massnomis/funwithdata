@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
 import pandas as pd
+from fastapi import APIRouter
 
 from ..bridge import config
 from ..bridge import data as D
 from ..errors import upstream
+
 router = APIRouter(prefix="/api", tags=["overview"])
 
 
@@ -26,6 +27,8 @@ def overview() -> dict:
         "stores": int(len(live_stores)),
         "towns": int(live_stores.loc[live_stores["city"] != "", "city"].nunique()),
         "pipeline_status": (raw.get("status") or "unknown").lower(),
-        "stale_feeds": int((feeds["hours"].isna() | (feeds["hours"] > config.LIVE_FEED_DAYS * 24)).sum()),
+        "stale_feeds": int(
+            (feeds["hours"].isna() | (feeds["hours"] > config.LIVE_FEED_DAYS * 24)).sum()
+        ),
         "live_days": config.LIVE_FEED_DAYS,
     }

@@ -3,17 +3,48 @@
 from __future__ import annotations
 
 import pandas as pd
-
 from app.logic import towns
 
 
 def _stores() -> pd.DataFrame:
     return pd.DataFrame(
         [
-            {"store_id": "a", "banner": "X", "store_name": "A", "city_en": "Alpha", "est_total": 30.0, "carried": 5, "area_id": "1"},
-            {"store_id": "b", "banner": "Y", "store_name": "B", "city_en": "Alpha", "est_total": 25.0, "carried": 5, "area_id": "1"},
-            {"store_id": "c", "banner": "X", "store_name": "C", "city_en": "Beta", "est_total": 40.0, "carried": 4, "area_id": "2"},
-            {"store_id": "d", "banner": "Z", "store_name": "D", "city_en": "", "est_total": 10.0, "carried": 5, "area_id": None},
+            {
+                "store_id": "a",
+                "banner": "X",
+                "store_name": "A",
+                "city_en": "Alpha",
+                "est_total": 30.0,
+                "carried": 5,
+                "area_id": "1",
+            },
+            {
+                "store_id": "b",
+                "banner": "Y",
+                "store_name": "B",
+                "city_en": "Alpha",
+                "est_total": 25.0,
+                "carried": 5,
+                "area_id": "1",
+            },
+            {
+                "store_id": "c",
+                "banner": "X",
+                "store_name": "C",
+                "city_en": "Beta",
+                "est_total": 40.0,
+                "carried": 4,
+                "area_id": "2",
+            },
+            {
+                "store_id": "d",
+                "banner": "Z",
+                "store_name": "D",
+                "city_en": "",
+                "est_total": 10.0,
+                "carried": 5,
+                "area_id": None,
+            },
         ]
     )
 

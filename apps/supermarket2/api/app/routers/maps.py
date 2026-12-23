@@ -9,11 +9,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from ..bridge import data as D
 from ..bridge import config
+from ..bridge import data as D
 from ..errors import upstream
 from ..logic import hoods, places
-from ..logic.stores import in_place, filter_stores, live_stores
+from ..logic.stores import filter_stores, in_place, live_stores
 
 router = APIRouter(prefix="/api", tags=["maps"])
 
@@ -23,7 +23,9 @@ def areas_geojson() -> FileResponse:
     path = config.AREAS_FILE
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Area outlines are not in the data checkout.")
-    return FileResponse(path, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(
+        path, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=86400"}
+    )
 
 
 def _point(row: Any) -> list[float] | None:
@@ -37,23 +39,47 @@ def _point(row: Any) -> list[float] | None:
 
 
 @router.get("/map/stores")
-def map_stores(town: str | None = None, brand: str | None = None, q: str | None = None, area: str | None = None, hood: int | None = None) -> dict:
+def map_stores(
+    town: str | None = None,
+    brand: str | None = None,
+    q: str | None = None,
+    area: str | None = None,
+    hood: int | None = None,
+) -> dict:
     with upstream():
         all_stores = D.stores_df()
-        stores = in_place(filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood)
+        stores = in_place(
+            filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood
+        )
     points = []
     for _, row in stores.iterrows():
         xy = _point(row)
         if xy:
-            points.append({"id": row["store_id"], "lat": xy[0], "lon": xy[1], "banner": row["banner"], "brand": row["brand"]})
+            points.append(
+                {
+                    "id": row["store_id"],
+                    "lat": xy[0],
+                    "lon": xy[1],
+                    "banner": row["banner"],
+                    "brand": row["brand"],
+                }
+            )
     return {"count": len(points), "points": points}
 
 
 @router.get("/map/areas")
-def map_areas(town: str | None = None, brand: str | None = None, q: str | None = None, area: str | None = None, hood: int | None = None) -> dict:
+def map_areas(
+    town: str | None = None,
+    brand: str | None = None,
+    q: str | None = None,
+    area: str | None = None,
+    hood: int | None = None,
+) -> dict:
     with upstream():
         all_stores = D.stores_df()
-        stores = in_place(filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood)
+        stores = in_place(
+            filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood
+        )
     areas = []
     if not stores.empty:
         for area_id, n in stores.groupby("area_id").size().items():
@@ -85,5 +111,7 @@ def hoods_geojson() -> dict:
     """Neighbourhood outlines of the stores that have one, for the map of a chosen town."""
     doc = hoods.hood_outlines()
     if doc is None:
-        raise HTTPException(status_code=404, detail="Neighbourhood outlines are not in the data cache.")
+        raise HTTPException(
+            status_code=404, detail="Neighbourhood outlines are not in the data cache."
+        )
     return doc

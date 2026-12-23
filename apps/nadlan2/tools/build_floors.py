@@ -23,6 +23,7 @@ Reads GOVMAP_DIR (default: nadlan_prices/.cache/govmap). Writes data/floors.json
 
 Run:  GOVMAP_DIR=/path/to/.cache/govmap python3 nadlan2/tools/build_floors.py
 """
+
 from __future__ import annotations
 
 import json
@@ -42,17 +43,40 @@ OUT = SITE / "data" / "floors.json"
 MIN_AREA = 20
 MIN_AMOUNT = 10_000
 PPM_RANGE = (3_000, 200_000)
-MIN_BAND_SALES = 30        # below this a band's raw median is not shown
-MIN_BAND_BUILDINGS = 20    # below this a band's premium is not shown
+MIN_BAND_SALES = 30  # below this a band's raw median is not shown
+MIN_BAND_BUILDINGS = 20  # below this a band's premium is not shown
 MIN_BUILDING_SALES = 3
 
 ORDINALS = {
-    "קרקע": 0, "ראשונה": 1, "שניה": 2, "שנייה": 2, "שלישית": 3, "רביעית": 4, "חמישית": 5,
-    "שישית": 6, "שביעית": 7, "שמינית": 8, "תשיעית": 9, "עשירית": 10, "אחת עשרה": 11,
-    "שתים עשרה": 12, "שתיים עשרה": 12, "שלוש עשרה": 13, "שלש עשרה": 13, "ארבע עשרה": 14,
-    "ארבעה עשר": 14, "חמש עשרה": 15, "חמישה עשר": 15,
+    "קרקע": 0,
+    "ראשונה": 1,
+    "שניה": 2,
+    "שנייה": 2,
+    "שלישית": 3,
+    "רביעית": 4,
+    "חמישית": 5,
+    "שישית": 6,
+    "שביעית": 7,
+    "שמינית": 8,
+    "תשיעית": 9,
+    "עשירית": 10,
+    "אחת עשרה": 11,
+    "שתים עשרה": 12,
+    "שתיים עשרה": 12,
+    "שלוש עשרה": 13,
+    "שלש עשרה": 13,
+    "ארבע עשרה": 14,
+    "ארבעה עשר": 14,
+    "חמש עשרה": 15,
+    "חמישה עשר": 15,
 }
-BANDS = [("Ground floor", 0, 0), ("1st and 2nd", 1, 2), ("3rd and 4th", 3, 4), ("5th and 6th", 5, 6), ("7th and above", 7, 999)]
+BANDS = [
+    ("Ground floor", 0, 0),
+    ("1st and 2nd", 1, 2),
+    ("3rd and 4th", 3, 4),
+    ("5th and 6th", 5, 6),
+    ("7th and above", 7, 999),
+]
 _MARKS = re.compile(r"[‎‏‪-‮]")
 
 
@@ -95,14 +119,21 @@ def load_rows(path: Path) -> list[dict]:
         street, house = (r.get("street") or "").strip(), str(r.get("house_num") or "").strip()
         if not street or not house:
             continue
-        out.append({
-            "date": str(r.get("deal_date") or "")[:10], "floor": floor, "ppm": ppm,
-            "building": (street, house), "year": str(r.get("deal_date") or "")[:4],
-        })
+        out.append(
+            {
+                "date": str(r.get("deal_date") or "")[:10],
+                "floor": floor,
+                "ppm": ppm,
+                "building": (street, house),
+                "year": str(r.get("deal_date") or "")[:4],
+            }
+        )
     return out
 
 
-RECENT_YEARS = 3  # the raw medians use the latest three years in the data, so prices are of one period
+RECENT_YEARS = (
+    3  # the raw medians use the latest three years in the data, so prices are of one period
+)
 
 
 def analyse(rows: list[dict]) -> dict:
@@ -116,8 +147,8 @@ def analyse(rows: list[dict]) -> dict:
     groups = defaultdict(list)
     for r in rows:
         groups[(r["building"], r["year"])].append(r)
-    premiums = defaultdict(list)     # band -> ratios
-    buildings = defaultdict(set)     # band -> building keys
+    premiums = defaultdict(list)  # band -> ratios
+    buildings = defaultdict(set)  # band -> building keys
     for key, g in groups.items():
         if len(g) < MIN_BUILDING_SALES or len({r["floor"] for r in g}) < 2:
             continue
@@ -135,16 +166,25 @@ def analyse(rows: list[dict]) -> dict:
         raw = by_band_raw.get(label, [])
         prem = premiums.get(label, [])
         nb = len(buildings.get(label, ()))
-        out.append({
-            "band": label,
-            "n": len(raw),
-            "median_ppm": round(statistics.median(raw)) if len(raw) >= MIN_BAND_SALES else None,
-            "premium_pct": round(statistics.median(prem) * 100, 1) if nb >= MIN_BAND_BUILDINGS else None,
-            "buildings": nb if nb >= MIN_BAND_BUILDINGS else None,
-        })
+        out.append(
+            {
+                "band": label,
+                "n": len(raw),
+                "median_ppm": round(statistics.median(raw)) if len(raw) >= MIN_BAND_SALES else None,
+                "premium_pct": round(statistics.median(prem) * 100, 1)
+                if nb >= MIN_BAND_BUILDINGS
+                else None,
+                "buildings": nb if nb >= MIN_BAND_BUILDINGS else None,
+            }
+        )
     dates = sorted(r["date"] for r in rows if r["date"])
-    return {"rows": len(rows), "from": dates[0] if dates else None, "to": dates[-1] if dates else None,
-            "raw_years": [latest - RECENT_YEARS + 1, latest], "bands": out}
+    return {
+        "rows": len(rows),
+        "from": dates[0] if dates else None,
+        "to": dates[-1] if dates else None,
+        "raw_years": [latest - RECENT_YEARS + 1, latest],
+        "bands": out,
+    }
 
 
 def norm_name(name: str) -> str:
@@ -163,7 +203,9 @@ def settlement_of(path: Path) -> str | None:
 
 
 def main() -> None:
-    towns = {norm_name(t["he"]): str(t["code"]) for t in json.loads(TOWNS.read_text(encoding="utf-8"))}
+    towns = {
+        norm_name(t["he"]): str(t["code"]) for t in json.loads(TOWNS.read_text(encoding="utf-8"))
+    }
     result, skipped = {}, []
     for path in sorted(GOVMAP.glob("*.jsonl")):
         name = settlement_of(path) or path.stem
@@ -180,15 +222,20 @@ def main() -> None:
         "source": "GovMap deal layer as served on over.org.il, read through the pipeline's govmap_deals.py.",
         "rules": {
             "property": "apartments with one recorded floor",
-            "min_area_m2": MIN_AREA, "min_amount": MIN_AMOUNT, "ppm_range": list(PPM_RANGE),
-            "min_band_sales": MIN_BAND_SALES, "min_band_buildings": MIN_BAND_BUILDINGS,
+            "min_area_m2": MIN_AREA,
+            "min_amount": MIN_AMOUNT,
+            "ppm_range": list(PPM_RANGE),
+            "min_band_sales": MIN_BAND_SALES,
+            "min_band_buildings": MIN_BAND_BUILDINGS,
             "building": "same street and house number, same year, at least 3 sales on 2 or more floors",
         },
         "note": "Associations from declared prices. The within-building premium compares floors in the same building and year, so it removes what the building shares; it does not remove differences in size or condition inside it.",
         "towns": result,
     }
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"towns={len(result)} skipped={len(skipped)} {skipped[:5]} size={OUT.stat().st_size / 1024:.1f} KB")
+    print(
+        f"towns={len(result)} skipped={len(skipped)} {skipped[:5]} size={OUT.stat().st_size / 1024:.1f} KB"
+    )
 
 
 if __name__ == "__main__":
