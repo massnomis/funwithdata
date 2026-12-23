@@ -17,6 +17,19 @@ from osm_client import OSMError
 TIER_COLOR = {"Discount": DIV_LOW, "Mid-priced": NEUTRAL, "Premium": DIV_HIGH}
 
 
+def _failure_where() -> str | None:
+    """Name the data source that actually failed on this page."""
+    catalogue_failed = C.STATUS.state == "error"
+    produce_failed = P.STATUS.state == "error"
+    if catalogue_failed and produce_failed:
+        return "the product catalogue and fruit and vegetable prices"
+    if catalogue_failed:
+        return "the product catalogue"
+    if produce_failed:
+        return "fruit and vegetable prices"
+    return None
+
+
 def render() -> None:
     ui.page_intro(
         "Who sells what",
@@ -28,8 +41,9 @@ def render() -> None:
         ui.report_error(err, "the store directory")
         st.stop()
     if a.empty:
-        if "error" in (C.STATUS.state, P.STATUS.state):
-            ui.error_card("the product catalogue", retry=jobs.retry_failed)
+        where = _failure_where()
+        if where:
+            ui.error_card(where, retry=jobs.retry_failed, retry_active=jobs.retry_active)
             return
         st.info(
             "The product catalogue and produce prices are still being built in the background. "

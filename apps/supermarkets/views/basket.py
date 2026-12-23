@@ -416,6 +416,65 @@ def _tab_presets() -> None:
     )
 
 
+class _ImportProblem(Exception):
+    """A readable, bilingual problem with one imported basket row."""
+
+    def __init__(self, en: str, he: str):
+        super().__init__(en)
+        self.en = en
+        self.he = he
+
+
+def _qty_problem(row_no: int, label: object, raw_qty: str) -> _ImportProblem:
+    label_text = str(label or "").strip()
+    en_where = f"Row {row_no}" + (f" ({label_text})" if label_text else "")
+    en = (
+        f'{en_where} has quantity "{raw_qty}". Use a positive number such as 1 or 2.5 '
+        "(a dot for decimals), then upload the file again."
+    )
+    he_label = f" ({ui.esc(label_text)})" if label_text else ""
+    he = (
+        f"<div lang='he' dir='rtl'>בשורה {row_no}{he_label} הכמות "
+        f"<bdi>{ui.esc(raw_qty)}</bdi> אינה מספר חיובי. כתבו מספר חיובי כמו 1 או 2.5 "
+        "(עם נקודה עשרונית) והעלו את הקובץ שוב.</div>"
+    )
+    return _ImportProblem(en, he)
+
+
+def _import_rows(df: pd.DataFrame) -> list[dict]:
+    """Turn a saved basket CSV back into basket items. A bad quantity names its row
+    and how to fix it instead of raising a raw float error."""
+    new = []
+    for row_no, r in enumerate(df.to_dict("records"), start=2):
+        raw_qty = str(r.get("qty") or "").strip()
+        qty = 1.0
+        if raw_qty:
+            try:
+                qty = float(raw_qty)
+            except ValueError:
+                raise _qty_problem(row_no, r.get("label"), raw_qty) from None
+            if not math.isfinite(qty) or qty <= 0:
+                raise _qty_problem(row_no, r.get("label"), raw_qty)
+        if r.get("produce") in PRODUCE_BY_KEY:
+            new.append(
+                {
+                    "kind": "produce",
+                    "key": r["produce"],
+                    "label": r.get("label") or r["produce"],
+                    "qty": qty,
+                }
+            )
+        else:
+            bcs = [
+                int(b)
+                for b in str(r.get("barcodes") or r.get("barcode") or "").replace(",", " ").split()
+                if b.isdigit()
+            ]
+            if bcs:
+                new.append({"barcodes": bcs, "label": r.get("label") or str(bcs[0]), "qty": qty})
+    return new
+
+
 def _tab_share() -> None:
     items = nav.basket()
     enc = nav.encode(items)
@@ -460,30 +519,13 @@ def _tab_share() -> None:
                 unsafe_allow_html=True,
             )
             return
-        new = []
-        for r in df.to_dict("records"):
-            qty = float(r.get("qty") or 1)
-            if r.get("produce") in PRODUCE_BY_KEY:
-                new.append(
-                    {
-                        "kind": "produce",
-                        "key": r["produce"],
-                        "label": r.get("label") or r["produce"],
-                        "qty": qty,
-                    }
-                )
-            else:
-                bcs = [
-                    int(b)
-                    for b in str(r.get("barcodes") or r.get("barcode") or "")
-                    .replace(",", " ")
-                    .split()
-                    if b.isdigit()
-                ]
-                if bcs:
-                    new.append(
-                        {"barcodes": bcs, "label": r.get("label") or str(bcs[0]), "qty": qty}
-                    )
+        try:
+            new = _import_rows(df)
+        except _ImportProblem as problem:
+            log.warning("basket CSV quantity was not a positive number")
+            st.error(problem.en)
+            st.markdown(problem.he, unsafe_allow_html=True)
+            return
         nav.set_basket(new)
         st.rerun()
 

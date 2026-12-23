@@ -12,7 +12,6 @@ import logging
 import math
 import os
 import re
-import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -421,22 +420,20 @@ _WHERE_HE = {
     "fruit and vegetable prices": "את מחירי הפירות והירקות",
     "the deals scan": "את המבצעים",
     "the product catalogue": "את קטלוג המוצרים",
+    "the product catalogue and fruit and vegetable prices": (
+        "את קטלוג המוצרים ומחירי הפירות והירקות"
+    ),
 }
 
 
-# Only real price timestamps can back the error card's freshness line. Each entry maps a
-# page's `where` to the price files behind it and the column holding the moment the store
-# set the price. OSM lookups and directory caches are not evidence about prices.
+# Only the file that actually failed can back the error card's freshness line. Each entry
+# maps a page's failed source to its price file and the column holding the moment the store
+# set the price. Do not take the newest of several files: that timestamp is from another
+# source and would make a failed scan look fresher than it is. Unknown provenance omits it.
 _PRICE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
     "fruit and vegetable prices": (("produce_prices.parquet", "updated"),),
-    "the deals scan": (
-        ("produce_prices.parquet", "updated"),
-        ("catalog_store_deals.parquet", "last_changed"),
-    ),
-    "the product catalogue": (
-        ("produce_prices.parquet", "updated"),
-        ("catalog_store_deals.parquet", "last_changed"),
-    ),
+    "the deals scan": (("catalog_store_deals.parquet", "last_changed"),),
+    "the product catalogue": (("catalog_store_deals.parquet", "last_changed"),),
 }
 
 
@@ -465,7 +462,6 @@ def _price_data_at(where: str) -> datetime | None:
     )
 
 
-RETRY_ACK_SEC = 60
 _retry_seq = 0
 
 
@@ -474,16 +470,25 @@ def _retry_ack_key(where: str) -> str:
 
 
 def _retry_clicked(where: str, retry: Callable[[], object] | None) -> None:
-    """Acknowledge the click before the rerun, then start the background job (which
-    itself ignores repeated clicks)."""
-    st.session_state[_retry_ack_key(where)] = time.monotonic()
+    """Start the background job and remember which jobs it started. The acknowledgement
+    lasts as long as the job is active, not for an arbitrary timer."""
+    started = None
     if retry is not None:
-        retry()
+        result = retry()
+        if isinstance(result, (list, tuple)):
+            started = list(result)
+    st.session_state[_retry_ack_key(where)] = started
 
 
-def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
+def error_card(
+    where: str,
+    retry: Callable[[], object] | None = None,
+    retry_active: Callable[[list[str] | None], bool] | None = None,
+) -> None:
     """Bilingual "this did not load" card with a Retry button. Says nothing technical.
-    `retry` runs before the rerun, for pages fed by a background job."""
+    `retry` starts a background job and returns the job names it started; `retry_active`
+    reports whether those jobs are still running. Unknown job state re-enables Retry instead
+    of claiming a retry is still happening."""
     global _retry_seq
     at = _price_data_at(where)
     if at:
@@ -516,14 +521,13 @@ def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
         # for the same `where` on one page from sharing a key.
         _retry_seq += 1
         ack_key = _retry_ack_key(where)
-        acked_at = st.session_state.get(ack_key)
-        acked = (
-            retry is not None
-            and isinstance(acked_at, (int, float))
-            and time.monotonic() - acked_at < RETRY_ACK_SEC
-        )
+        ack = st.session_state.get(ack_key) if retry is not None else None
+        # An empty list means a duplicate click found the worker already queued; let
+        # retry_active(None) look at all retryable jobs in that case.
+        jobs = ack if isinstance(ack, list) and ack else None
+        active = bool(ack is not None and retry_active is not None and retry_active(jobs))
         retry_kwargs = (
-            {"on_click": _retry_clicked, "args": (where, retry), "disabled": acked}
+            {"on_click": _retry_clicked, "args": (where, retry), "disabled": active}
             if retry is not None
             else {}
         )
@@ -533,16 +537,35 @@ def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
             icon=":material/refresh:",
             **retry_kwargs,
         )
-        if acked:
-            render_html(
-                markup(
-                    "<div class='note retry-ack' role='status'>"
-                    "<div lang='en' dir='ltr'><b>Retrying in the background.</b> "
-                    "This can take a few minutes.</div>"
-                    "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
-                    "<b>מנסים שוב ברקע.</b> זה עשוי לקחת כמה דקות.</div></div>"
+        if ack is not None and retry_active is not None:
+            if active:
+                render_html(
+                    markup(
+                        "<div class='note retry-ack' role='status'>"
+                        "<div lang='en' dir='ltr'><b>Retry started in the background.</b> "
+                        "It runs on its own and can take a few minutes. Check again to see if "
+                        "it finished.</div>"
+                        "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
+                        "<b>הניסיון החוזר הופעל ברקע.</b> הוא פועל מעצמו ויכול לקחת כמה דקות. "
+                        "בדקו שוב כדי לראות אם הסתיים.</div></div>"
+                    )
                 )
-            )
+                st.button(
+                    "Check again · בדקו שוב",
+                    key=f"retry-check-{where}-{_retry_seq}",
+                    icon=":material/refresh:",
+                )
+            else:
+                render_html(
+                    markup(
+                        "<div class='note retry-ack' role='status'>"
+                        "<div lang='en' dir='ltr'><b>The last retry finished, but the data "
+                        "still didn't load.</b> You can try again.</div>"
+                        "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
+                        "<b>הניסיון החוזר האחרון הסתיים, אבל הנתונים עדיין לא נטענו.</b> "
+                        "אפשר לנסות שוב.</div></div>"
+                    )
+                )
 
 
 def report_error(err: Exception, where: str) -> None:

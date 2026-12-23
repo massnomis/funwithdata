@@ -89,7 +89,7 @@ ui.error_card("the store directory")
     assert "נתוני המחירים" not in text
 
 
-def test_retry_click_shows_immediate_ack_and_disables_the_button(monkeypatch):
+def test_retry_click_shows_job_tied_ack_and_disables_the_button(monkeypatch):
     import ui
 
     monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
@@ -99,20 +99,71 @@ import streamlit as st
 import ui
 def retry():
     st.session_state["retried"] = st.session_state.get("retried", 0) + 1
-ui.error_card("the deals scan", retry=retry)
+    st.session_state["active"] = True
+    return ["catalog"]
+ui.error_card(
+    "the deals scan",
+    retry=retry,
+    retry_active=lambda names: st.session_state.get("active", False),
+)
 """
     )
     before = " ".join(str(m.value) for m in at.markdown)
-    assert "Retrying in the background" not in before
+    assert "Retry started in the background" not in before
     assert at.button[0].disabled is False
 
     at.button[0].click().run()
 
     after = " ".join(str(m.value) for m in at.markdown)
-    assert "Retrying in the background" in after
-    assert "מנסים שוב ברקע" in after
+    assert "Retry started in the background" in after
+    assert "הניסיון החוזר הופעל ברקע" in after
+    assert "Check again" in after or any("Check again" in b.label for b in at.button)
     assert at.session_state["retried"] == 1
     assert at.button[0].disabled is True
+    assert len(at.button) == 2
+
+    # The job finishes but still fails: the acknowledgement stops saying it is running
+    # and Retry becomes available again.
+    at.session_state["active"] = False
+    at.run()
+    finished = " ".join(str(m.value) for m in at.markdown)
+    assert "The last retry finished" in finished
+    assert "הניסיון החוזר האחרון הסתיים" in finished
+    assert at.button[0].disabled is False
+    assert len(at.button) == 1
+
+
+def test_retry_check_action_recovers_when_the_job_loaded_the_data(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import streamlit as st
+import ui
+if st.session_state.get("loaded"):
+    st.write("Price data is ready")
+else:
+    def retry():
+        st.session_state["active"] = True
+        return ["catalog"]
+    ui.error_card(
+        "the deals scan",
+        retry=retry,
+        retry_active=lambda names: st.session_state.get("active", False),
+    )
+"""
+    )
+    at.button[0].click().run()
+    assert at.button[0].disabled is True
+    assert at.button[1].label.startswith("Check again")
+
+    at.session_state["active"] = False
+    at.session_state["loaded"] = True
+    at.button[1].click().run()
+    assert not at.exception
+    assert "Price data is ready" in " ".join(str(m.value) for m in at.markdown)
+    assert not at.button
 
 
 def test_price_timestamp_comes_from_price_data_not_osm_or_directory_caches(tmp_path, monkeypatch):
@@ -135,7 +186,7 @@ def test_price_timestamp_comes_from_price_data_not_osm_or_directory_caches(tmp_p
     assert ui._price_data_at("this page") is None
 
 
-def test_deals_price_timestamp_uses_both_price_sources(tmp_path, monkeypatch):
+def test_error_timestamp_matches_failed_source_not_newest_other_source(tmp_path, monkeypatch):
     import pandas as pd
     import ui
 
@@ -147,10 +198,17 @@ def test_deals_price_timestamp_uses_both_price_sources(tmp_path, monkeypatch):
         tmp_path / "catalog_store_deals.parquet"
     )
 
-    got = ui._price_data_at("the deals scan")
-    assert got is not None
-    assert got.isoformat() == "2026-12-23T09:00:00+02:00"
-    assert ui._price_data_at("the product catalogue") == got
+    produce = ui._price_data_at("fruit and vegetable prices")
+    assert produce is not None and produce.isoformat() == "2026-12-23T09:00:00+02:00"
+    # A failed catalog/deals scan uses the catalog timestamp, never the newer produce one.
+    for where in ("the deals scan", "the product catalogue"):
+        got = ui._price_data_at(where)
+        assert got is not None and got.isoformat() == "2026-12-23T05:56:00+02:00"
+
+    # If that source's own file is missing, omit the timestamp instead of falling back.
+    (tmp_path / "catalog_store_deals.parquet").unlink()
+    assert ui._price_data_at("the deals scan") is None
+    assert ui._price_data_at("the product catalogue") is None
 
 
 class _FakeJob:
@@ -181,6 +239,10 @@ def test_retry_failed_starts_only_failed_idle_jobs(monkeypatch):
     assert produce.done.wait(2)
     assert produce.called == [True]
     assert catalog.called == []
+    deadline = time.time() + 2
+    while jobs._retry_pending and time.time() < deadline:
+        time.sleep(0.01)
+    assert jobs.retry_active(["produce"]) is False
 
 
 class _BlockingJob:
@@ -215,10 +277,35 @@ def test_retry_failed_ignores_repeated_clicks_while_a_worker_is_queued(monkeypat
     assert produce.started.wait(2)
     # A second click before the first worker finishes must not start another worker.
     assert jobs.retry_failed() == []
+    assert jobs.retry_active(["produce"]) is True
     produce.release.set()
     assert produce.done.wait(2)
     deadline = time.time() + 2
     while jobs._retry_pending and time.time() < deadline:
         time.sleep(0.01)
     assert jobs._retry_pending == set()
+    assert jobs.retry_active(["produce"]) is False
     assert produce.calls == [True]
+
+
+def test_retry_can_start_again_after_a_worker_finishes_but_the_job_still_fails(monkeypatch):
+    import jobs
+
+    produce = _FakeJob("error")
+    catalog = _FakeJob("idle")
+    monkeypatch.setattr(jobs, "produce", produce)
+    monkeypatch.setattr(jobs, "catalog", catalog)
+    monkeypatch.setattr(jobs, "file_lock", lambda name: contextlib.nullcontext(True))
+    monkeypatch.setattr(jobs, "_retry_pending", set())
+
+    assert jobs.retry_failed() == ["produce"]
+    assert produce.done.wait(2)
+    deadline = time.time() + 2
+    while jobs._retry_pending and time.time() < deadline:
+        time.sleep(0.01)
+    assert jobs.retry_active(["produce"]) is False
+
+    produce.done.clear()
+    assert jobs.retry_failed() == ["produce"]
+    assert produce.done.wait(2)
+    assert produce.called == [True, True]

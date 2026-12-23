@@ -102,3 +102,11 @@ def test_saved_copy_ages_are_counted_from_now(cache_dir, monkeypatch):
     _, feeds = data.pipeline()
 
     assert feeds.loc[0, "hours"] == pytest.approx(10, abs=0.1)
+
+
+def test_overview_does_not_call_the_pipeline_clock_price_freshness():
+    text = ROOT.joinpath("views/overview.py").read_text(encoding="utf-8")
+    assert '"Pipeline last ran"' in text
+    assert '"Prices last updated"' not in text
+    assert "pipeline's own clock, not how old the chains' prices are" in text
+    assert "each chain's feed age is" in text

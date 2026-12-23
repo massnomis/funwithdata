@@ -34,6 +34,10 @@ _retry_lock = threading.Lock()
 _retry_pending: set[str] = set()
 
 
+def _retry_jobs():
+    return (("produce", produce), ("catalog", catalog))
+
+
 @contextlib.contextmanager
 def file_lock(name: str) -> Iterator[bool]:
     path = os.path.join(CACHE_DIR, f".{name}.lock")
@@ -84,7 +88,7 @@ def retry_failed() -> list[str]:
     """Start any background job showing an error again now, in its own thread.
     Safe from a page: never blocks, and skips jobs already running or locked elsewhere."""
     started = []
-    for name, module in (("produce", produce), ("catalog", catalog)):
+    for name, module in _retry_jobs():
         if module.STATUS.state != "error" or module.is_building():
             continue
         # Mark it before the thread starts: two rapid clicks must not queue two workers.
@@ -107,6 +111,17 @@ def retry_failed() -> list[str]:
         threading.Thread(target=run, name=f"{name}-retry", daemon=True).start()
         started.append(name)
     return started
+
+
+def retry_active(names: list[str] | None = None) -> bool:
+    """True while a retry worker for these jobs is queued or running.
+    `None` checks every retryable job, for a duplicate click that started nothing new."""
+    for name, module in _retry_jobs():
+        if names is not None and name not in names:
+            continue
+        if name in _retry_pending or module.is_building():
+            return True
+    return False
 
 
 def run_alerts_if_due() -> None:

@@ -36,7 +36,7 @@
     @keyframes spin{to{transform:rotate(360deg)}}
     /* Reduced motion: a still amber dot instead of a turning ring. */
     @media (prefers-reduced-motion:reduce){.spin{animation:none;border-color:var(--amber);background:var(--amber)}}
-    .summary{display:flex;gap:10px;align-items:center}
+    .summary{display:flex;gap:10px;align-items:center;margin-left:auto}
     .summary .btn{flex:none}
     .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
     .chip.up,.chip.stale,.chip.down{color:var(--ink)}
@@ -72,6 +72,8 @@
     .pick{margin:14px 0 12px;color:#dbe3f7;font-size:15px;max-width:64ch}
     .pick p{margin:0}
     .pick .he{color:var(--mute)}
+    /* Keep an app name such as "Nadlan 2" together at 320px; never strand its "2" on a new line. */
+    .pick bdi{white-space:nowrap}
     .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
     /* A single app stays a readable column instead of stretching across the page. */
     .grid>article:only-child{grid-column:1;max-width:40rem}
@@ -92,6 +94,7 @@
     .peek{position:relative;z-index:1;min-height:44px;padding:0 6px;border:0;background:none;color:#bcc8e4;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
     .peek:hover{color:var(--ink)}
     .peek:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:4px}
+    .peek[hidden],.placeholder[hidden]{display:none}
     .site-h .status{position:relative;z-index:1;cursor:default}
     .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
     @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
@@ -108,6 +111,7 @@
     .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
     .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
     footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13px}
+    footer p{margin:0 0 2px;max-width:72ch;line-height:1.5}
     footer a{display:inline-flex;align-items:center;min-height:44px;color:#bcc8e4;font-size:14px;text-underline-offset:3px}
     .notice{max-width:1320px;margin:10px auto 0;padding:0 24px}
     .failed{max-width:34rem;padding:28px 0}
@@ -116,18 +120,22 @@
     .warn{padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
     .warn[hidden]{display:none}
     .actions{margin-top:auto;padding:2px 16px 16px;display:flex;align-items:center;gap:14px}
-    /* Phones: title and Refresh share a row, the summary gets its own, with room kept for its result. */
+    /* Phones: title and Recheck status share a row, the summary gets its own, with room reserved. */
     @media (max-width:760px){
       header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:18px 16px 6px}
       header>div,header>.summary{display:contents}
       .lead{grid-column:1/-1;grid-row:2}
-      .summary .btn{grid-column:2;grid-row:1}
+      .summary .btn{grid-column:2;grid-row:1;padding:0 12px}
       .summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:92px}
       .summary .chip .dot{margin-top:6px}
       .names{flex-basis:100%}
       .chip a{min-height:44px}
       main{padding:8px 16px 32px}
       .notice{padding:0 16px}
+    }
+    @media (max-width:360px){
+      header h1{font-size:26px}
+      .summary .btn{font-size:13px;padding:0 10px}
     }
   </style>
 </head>
@@ -144,7 +152,7 @@
   </div>
   <div class="summary">
     <span class="chip" id="chip-up"><span class="spin" aria-hidden="true"></span>Checking sites…</span>
-    <button class="btn" id="refresh" type="button">Refresh</button>
+    <button class="btn" id="refresh" type="button" title="Recheck the sites' status; previews stay as they are" aria-label="Recheck site status">Recheck status</button>
   </div>
 </header>
 
@@ -153,6 +161,7 @@
 <main id="main"></main>
 
 <footer>
+  <p>Each project publishes on its own schedule (live, daily or monthly), so an older timestamp can still be normal. A site is flagged only after its own schedule is overdue.</p>
   <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
 </footer>
 
@@ -182,18 +191,19 @@
      he: 'משווים מוצר אחד? <bdi>Supermarket Explorer</bdi>. קונים לסל שלם? <bdi>Basket Map</bdi>.'},
     {title: 'Property', ids: ['nadlan', 'nadlan2'],
      pick: 'Buying, renting or long history: Israel Property Prices. Price per square metre in a neighbourhood: Nadlan 2.',
-     he: 'קנייה, שכירות או היסטוריה ארוכה? <bdi>Israel Property Prices</bdi>. מחיר למ״ר בשכונה? <bdi>Nadlan 2</bdi>.'},
+     he: 'קנייה, שכירות או היסטוריה ארוכה? <bdi>Israel Property Prices</bdi>. מחיר למ״ר בשכונה? <bdi>Nadlan&nbsp;2</bdi>.'},
     {title: 'Places & history', ids: ['mappingaliya'],
      pick: 'When a town or village was founded: Mapping Aliyah.',
      he: 'מתי נוסד יישוב? <bdi>Mapping Aliyah</bdi>.'},
   ];
   let sites = [], groups = [], status = null, statusState = 'loading';
 
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   function spanText(seconds) {
     const s = Math.max(0, Math.round(seconds));
-    if (s < 3600) return Math.round(s / 60) + ' min';
-    if (s < 86400 * 2) return Math.round(s / 3600) + ' hours';
-    return Math.round(s / 86400) + ' days';
+    if (s < 3600) return count(Math.max(1, Math.round(s / 60)), 'min', 'min');
+    if (s < 86400 * 2) return count(Math.round(s / 3600), 'hour', 'hours');
+    return count(Math.round(s / 86400), 'day', 'days');
   }
   const ageText = seconds => seconds < 90 ? 'just now' : spanText(seconds) + ' ago';
 
@@ -203,9 +213,14 @@
     const info = status?.sites?.[site.id];
     if (st === 'degraded') return PROBLEM[info?.data_label] || 'Some data may be missing';
     const age = info?.data_age_s;
+    const oldest = info?.data_scope === 'oldest_feed';
     if (age == null) return LABEL[st] || st;
-    if (st === 'stale') return 'Not updated for ' + spanText(age);
-    return 'Updated ' + ageText(age);
+    // A down, redirecting or sign-in page has no current data age to report.
+    if (st === 'stale') {
+      return oldest ? 'Oldest feed updated ' + ageText(age) : 'Not updated for ' + spanText(age);
+    }
+    if (st === 'up') return (oldest ? 'Oldest feed updated ' : 'Updated ') + ageText(age);
+    return LABEL[st] || st;
   }
 
   function stateOf(site) {
@@ -213,15 +228,28 @@
     return status?.sites?.[site.id]?.state || 'unknown';
   }
 
+  function placeholderFor(site, st) {
+    if (st === 'down') {
+      return {
+        title: 'Not responding right now',
+        text: site.desc + ' Preview is unavailable while the site is not responding.',
+      };
+    }
+    if (st === 'planned') return {title: 'Coming later', text: site.desc};
+    if (!site.embed) {
+      return {
+        title: 'Open it in a new tab',
+        text: site.desc + ' It asks you to sign in, so it is not shown here.',
+      };
+    }
+    return {title: '', text: site.desc};
+  }
+
   function card(site) {
     const st = stateOf(site);
     const tip = techTip(site);
-    const showFrame = site.embed && !site.planned && st !== 'down';
-    const body = showFrame
-      ? `<iframe data-src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
-      : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
-        (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
-        (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
+    const canEmbed = site.embed && !site.planned;
+    const body = `<div class="placeholder"${canEmbed ? ' hidden' : ''}><b class="ph-title"></b><span class="ph-text"></span></div>`;
     return `<article class="site ${st}" id="site-${esc(site.id)}">
       <div class="card-top">
         <div class="site-h">
@@ -229,7 +257,7 @@
           <span class="status ${st}" title="${esc(tip)}"><span class="${dotClass(st)}"></span><span class="state">${esc(labelFor(site))}</span></span>
         </div>
         <p class="site-d">${esc(site.desc)}</p>
-        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab · פתחו">Open <span class="he" lang="he" dir="rtl">פתחו</span></a></div>`}
+        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab · פתחו">Open <span class="he" lang="he" dir="rtl">פתחו</span></a>${canEmbed ? `<button class="peek" type="button" data-site="${esc(site.id)}" aria-label="Show live preview of ${esc(site.name)}">Preview</button>` : ''}</div>`}
       </div>
       ${body}
     </article>`;
@@ -258,26 +286,23 @@
     updateStatus();
   }
 
-  // The apps are heavy, so a preview loads only on request.
+  // The apps are heavy, so a preview loads only on request. Down sites never offer it.
   function armPreviews() {
-    for (const frame of document.querySelectorAll('iframe[data-src]')) {
-      const src = frame.getAttribute('data-src');
-      const title = frame.getAttribute('title') || 'this project';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'peek';
-      btn.textContent = 'Preview';
-      btn.setAttribute('aria-label', 'Show live preview of ' + title);
+    for (const btn of document.querySelectorAll('.peek')) {
       btn.addEventListener('click', () => {
+        const site = sites.find(s => s.id === btn.dataset.site);
+        if (!site || stateOf(site) === 'down') return;
         const live = document.createElement('iframe');
-        live.src = src;
-        live.title = title;
+        live.className = 'live-frame';
+        live.src = site.url;
+        live.title = site.name;
         live.referrerPolicy = 'strict-origin-when-cross-origin';
-        btn.closest('article').append(live);
-        btn.remove();
+        const article = btn.closest('article');
+        article.append(live);
+        btn.hidden = true;
+        const placeholder = article.querySelector('.placeholder');
+        if (placeholder) placeholder.hidden = true;
       });
-      frame.closest('article').querySelector('.actions').append(btn);
-      frame.remove();
     }
   }
 
@@ -304,13 +329,25 @@
         el.querySelector('.status').title = techTip(s);
         el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
         el.querySelector('.state').textContent = labelFor(s);
+        const frame = el.querySelector('iframe.live-frame');
+        if (st === 'down' && frame) frame.remove();
+        const canPreview = s.embed && !s.planned && st !== 'down';
+        const ph = el.querySelector('.placeholder');
+        if (ph) {
+          const copy = placeholderFor(s, st);
+          ph.querySelector('.ph-title').textContent = copy.title;
+          ph.querySelector('.ph-text').textContent = copy.text;
+          ph.hidden = canPreview;
+        }
+        const peek = el.querySelector('.peek');
+        if (peek) peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));
       }
     }
     // Sign-in pages are not "up": they are counted separately (owner view only).
     const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && stateOf(s) !== 'unknown');
     const unknown = sites.filter(s => !s.planned && stateOf(s) === 'unknown');
-    const old = live.filter(s => stateOf(s) === 'stale').length;
+    const oldCount = live.filter(s => stateOf(s) === 'stale').length;
     const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
     if (!status) {
@@ -327,16 +364,21 @@
       : '';
     const late = live.filter(s => stateOf(s) === 'degraded' && info(s).data_label === 'feed running late');
     const faulty = live.filter(s => stateOf(s) === 'degraded' && !late.includes(s));
+    const old = live.filter(s => stateOf(s) === 'stale');
+    const oldFeed = old.filter(s => info(s).data_scope === 'oldest_feed');
+    const oldOther = old.filter(s => info(s).data_scope !== 'oldest_feed');
     const lines = problem(down, 'site is down', 'sites are down') +
-      problem(live.filter(s => stateOf(s) === 'stale'), 'site has older data', 'sites have older data',
+      problem(oldOther, 'site has older data', 'sites have older data',
         s => info(s).data_age_s != null ? ` (${spanText(info(s).data_age_s)} old)` : '') +
+      problem(oldFeed, 'site has one older feed', 'sites have older feeds',
+        s => info(s).data_age_s != null ? ` (oldest feed ${spanText(info(s).data_age_s)} old)` : ' (oldest feed)') +
       problem(faulty, 'site has a problem', 'sites have a problem') +
       problem(late, 'site has a late feed', 'sites have late feeds') +
       problem(unknown, 'site has unknown status', 'sites have unknown status') +
       (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
       (live.length ? `<b>All ${live.length} sites are up to date</b>` : '<b>No site status yet</b>');
     // The dot takes the colour of the worst state, so an outage never looks green.
-    const worst = down.length ? 'down' : old || degraded || unknown.length ? 'stale' : 'up';
+    const worst = down.length ? 'down' : oldCount || degraded || unknown.length ? 'stale' : 'up';
     $('chip-up').className = 'chip ' + worst;
     $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">${lines}</span>`;
     $('chip-up').title = `Checked at ${clock(status.checked)}`;
@@ -359,10 +401,10 @@
       statusState = 'failed';
       $('warn').hidden = false;
       $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work.' +
-        (lastGood ? ` Last checked at ${lastGood}.` : ' Try Refresh in a minute.');
+        (lastGood ? ` Last checked at ${lastGood}.` : ' Wait a minute and try again.');
     }
     $('refresh').disabled = false;
-    $('refresh').textContent = 'Refresh';
+    $('refresh').textContent = 'Recheck status';
     updateStatus();
   }
 

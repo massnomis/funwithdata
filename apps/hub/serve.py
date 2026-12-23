@@ -136,6 +136,12 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         "data_age_s": age,
         "data_note": note,
         "data_stale": stale,
+        # The supermarkets feed publishes the age of its oldest live chain feed, not of
+        # every price it holds. Let the page name that scope instead of calling a whole
+        # site stale.
+        "data_scope": (
+            "oldest_feed" if str(doc.get("note") or "").startswith("oldest of ") else None
+        ),
         **extra,
     }
 

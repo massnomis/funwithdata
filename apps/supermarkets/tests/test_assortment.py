@@ -1,6 +1,7 @@
 """The stores-by-items matrix and chain / store profiles, on a made-up market."""
 
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -205,6 +206,25 @@ def test_page_renders():
     at.selectbox(key="as_store_banner").select("Posh").run()
     assert not at.exception
     assert len(at.dataframe[0].value) == BANNERS["Posh"][1]
+
+
+def test_failure_names_the_source_that_failed(monkeypatch):
+    import catalog as C
+    import produce as P
+    from views import assortment as page
+
+    monkeypatch.setattr(C, "STATUS", types.SimpleNamespace(state="idle"))
+    monkeypatch.setattr(P, "STATUS", types.SimpleNamespace(state="error"))
+    assert page._failure_where() == "fruit and vegetable prices"
+
+    monkeypatch.setattr(C, "STATUS", types.SimpleNamespace(state="error"))
+    assert page._failure_where() == "the product catalogue and fruit and vegetable prices"
+
+    monkeypatch.setattr(P, "STATUS", types.SimpleNamespace(state="idle"))
+    assert page._failure_where() == "the product catalogue"
+
+    monkeypatch.setattr(C, "STATUS", types.SimpleNamespace(state="idle"))
+    assert page._failure_where() is None
 
 
 # ---------------------------------------------------------------------------

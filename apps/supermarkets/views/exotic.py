@@ -750,7 +750,11 @@ def render() -> None:
     )
     if P.summary().empty:
         if P.STATUS.state == "error":
-            ui.error_card("fruit and vegetable prices", retry=jobs.retry_failed)
+            ui.error_card(
+                "fruit and vegetable prices",
+                retry=jobs.retry_failed,
+                retry_active=jobs.retry_active,
+            )
             return
         st.info(
             "Fruit prices are being collected in the background (the first run takes about "

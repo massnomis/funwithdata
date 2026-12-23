@@ -104,7 +104,11 @@ def _status() -> bool:
             f"{s.done:,} of {s.total:,}",
         )
     elif s.state == "error":
-        ui.error_card("fruit and vegetable prices", retry=jobs.retry_failed)
+        ui.error_card(
+            "fruit and vegetable prices",
+            retry=jobs.retry_failed,
+            retry_active=jobs.retry_active,
+        )
     else:
         st.info(
             "Fruit and vegetable prices are being collected in the background (the first run takes about "

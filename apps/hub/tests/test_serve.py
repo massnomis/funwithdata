@@ -233,6 +233,18 @@ def test_price_pipeline_health():
     assert serve.interpret_data({**doc, "status": "warning"}, _now())["data_degraded"]
 
 
+def test_oldest_feed_scope_is_reported_separately_from_whole_site_data():
+    doc = {
+        "at": "2026-12-19T06:29:49+00:00",
+        "note": "oldest of 67 live chain feeds",
+        "stale_after_s": 129600,
+    }
+    got = serve.interpret_data(doc, _now())
+    assert got["data_scope"] == "oldest_feed"
+    assert got["data_age_s"] > 0
+    assert serve.interpret_data({**doc, "note": "newest price file"}, _now())["data_scope"] is None
+
+
 def test_live_bus_feed_health():
     ok = serve.interpret_data({"feed_stopped": False, "positions_stale": True}, _now())
     # positions_stale only means nobody has asked for a while; it is not a fault.
@@ -321,3 +333,58 @@ def test_hub_summary_excludes_unknown_and_says_late_feed():
     assert "problem(late, 'site has a late feed', 'sites have late feeds')" in html
     assert "site is slow" not in html
     assert "'feed running late': 'Live data is running late'" in html
+
+
+def test_hub_names_the_oldest_feed_not_a_whole_stale_site():
+    html = _hub_html()
+    assert "info(s).data_scope === 'oldest_feed'" in html
+    assert "site has one older feed" in html
+    assert "sites have older feeds" in html
+    assert "(oldest feed ${spanText(info(s).data_age_s)} old)" in html
+    assert "'Oldest feed updated '" in html
+
+
+def test_hub_ages_only_suitable_states_and_uses_singular_units():
+    html = _hub_html()
+    # Down, redirect and sign-in labels fall through to LABEL[st] with no age.
+    assert (
+        "if (st === 'up') return (oldest ? 'Oldest feed updated ' : 'Updated ') + ageText(age);"
+        in html
+    )
+    assert "if (st === 'up') return" in html
+    assert "count(Math.round(s / 3600), 'hour', 'hours')" in html
+    assert "count(Math.round(s / 86400), 'day', 'days')" in html
+    assert "count(Math.max(1, Math.round(s / 60)), 'min', 'min')" in html
+    assert "+ ' hours'" not in html and "+ ' days'" not in html
+
+
+def test_hub_says_the_button_only_rechecks_status():
+    html = _hub_html()
+    assert ">Recheck status</button>" in html
+    assert ">Refresh</button>" not in html
+    assert "$('refresh').textContent = 'Recheck status';" in html
+    assert "Try Refresh" not in html
+    assert "Recheck the sites' status; previews stay as they are" in html
+
+
+def test_hub_explains_that_each_site_has_its_own_update_schedule():
+    html = _hub_html()
+    assert "Each project publishes on its own schedule" in html
+    assert "A site is flagged only after its own schedule is overdue." in html
+
+
+def test_hub_hides_preview_for_down_sites_even_after_status_loads():
+    html = _hub_html()
+    assert "Preview is unavailable while the site is not responding." in html
+    assert "site is down ? '<br>The preview is hidden" not in html
+    assert "function armPreviews()" in html
+    assert "if (st === 'down' && frame) frame.remove();" in html
+    assert "peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));" in html
+    assert "data-src" not in html
+
+
+def test_hub_keeps_nadlan_2_together_in_hebrew_at_320px():
+    html = _hub_html()
+    assert ".pick bdi{white-space:nowrap}" in html
+    assert "<bdi>Nadlan&nbsp;2</bdi>" in html
+    assert "<bdi>Nadlan 2</bdi>" not in html
