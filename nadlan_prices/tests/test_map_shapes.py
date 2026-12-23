@@ -50,7 +50,11 @@ def test_exact_spelling_wins_over_the_loose_one():
 
 def test_village_areas_fill_in_where_there_is_no_municipal_boundary(tmp_path):
     def feat(name, x, **extra):
-        return {"type": "Feature", "properties": {"name:he": name, **extra}, "geometry": _square(x, 32)}
+        return {
+            "type": "Feature",
+            "properties": {"name:he": name, **extra},
+            "geometry": _square(x, 32),
+        }
 
     src = tmp_path / "src.geojson"
     src.write_text(
@@ -117,7 +121,9 @@ def test_village_is_kept_when_only_a_far_boundary_has_the_same_loose_name(tmp_pa
             "geometry": _square(34.7, 31.5),
         },
     ]
-    src.write_text(json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8")
+    src.write_text(
+        json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8"
+    )
     assert build_boundaries.build(src, tmp_path / "o.geojson") == 2
 
 
@@ -140,9 +146,7 @@ def test_town_name_inside_a_longer_area_name():
     towns = {"טנא": (31.37, 34.95)}
     area = _sq(34.948, 31.368)
     other = _sq(34.948, 31.368)
-    got = build_boundaries.residential_shapes(
-        [("טנא עומרים", area), ("טנא עומרים", other)], towns
-    )
+    got = build_boundaries.residential_shapes([("טנא עומרים", area), ("טנא עומרים", other)], towns)
     assert len(got["טנא"]) == 2  # both areas, merged later
     assert build_boundaries.residential_shapes([("עומרים", area)], towns) == {}
 
@@ -188,7 +192,9 @@ def test_build_uses_residential_last_and_outlines_win(tmp_path):
     src.write_text(json.dumps(doc), encoding="utf-8")
     towns = {"עיר": (32.002, 35.002), "כפר": (31.002, 34.002), "אחווה": (30.5, 36.5)}
     build_boundaries.build(src, out, towns=towns)
-    feats = {f["properties"]["name"]: f["properties"] for f in json.loads(out.read_text())["features"]}
+    feats = {
+        f["properties"]["name"]: f["properties"] for f in json.loads(out.read_text())["features"]
+    }
     assert feats["עיר"] == {"name": "עיר"}
     assert feats["כפר"] == {"name": "כפר", "source": "residential"}
     assert "אחווה" not in feats  # nothing near it: stays a dot

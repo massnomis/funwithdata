@@ -245,6 +245,27 @@ def _end_label(stop: str, city: str, other_city: str) -> str:
 _END_COLS = ["origin_stop", "origin_city", "dest_stop", "dest_city"]
 
 
+ROUTE_FIELDS = (
+    "route_long_name",
+    "route_short_name",
+    "route_type",
+    "route_mkt",
+    "line_ref",
+    "operator_ref",
+    "agency_name",
+)
+STOP_FIELDS = ("id", "lat", "lon")
+
+
+def missing_fields(rows: list[dict], required: tuple[str, ...]) -> list[str]:
+    """The required keys that at least one row of a payload lacks (empty if none).
+
+    The tables built from these payloads index their columns directly, so a missing
+    key would fail later with a KeyError. Refuse the payload before it is saved.
+    Every row is checked: one short row would otherwise pass."""
+    return [f for f in required if any(f not in row for row in rows)]
+
+
 def build_routes_table(routes: list[dict], names: dict | None = None) -> pd.DataFrame:
     """Today's routes with parsed endpoints and an English operator name.
 
@@ -602,11 +623,6 @@ def filter_catalog(
             m = m | out["night"]
         out = out[m]
     return out
-
-
-def facet_counts(cat: pd.DataFrame, column: str) -> pd.Series:
-    """Number of lines per value of `column`, biggest first."""
-    return cat[column].value_counts()
 
 
 def nearest_stop_km(shape: RouteGeometry | None, lat: float, lon: float) -> float:

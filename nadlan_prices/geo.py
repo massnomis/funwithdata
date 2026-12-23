@@ -252,9 +252,7 @@ def _split(poly, sharers: list[tuple[object, Point]]) -> list[tuple[object, obje
 
 def neighbourhood_matches(places: pd.DataFrame, boundaries: dict) -> dict[int, object]:
     """Whole polygons given to one row: feature index -> row label (split polygons left out)."""
-    return {
-        s.feature: s.row for s in neighbourhood_shapes(places, boundaries) if s.how != "split"
-    }
+    return {s.feature: s.row for s in neighbourhood_shapes(places, boundaries) if s.how != "split"}
 
 
 def neighbourhood_coverage(places: pd.DataFrame, boundaries: dict) -> pd.Series:
@@ -363,8 +361,10 @@ def choropleth(
     ``towns`` keeps its index; ``values`` is aligned to it. ``detail`` gives extra tooltip lines
     per town id, e.g. the urban-renewal figure. ``tips`` gives the tooltip properties per town (by index label), see present.tooltip.
     """
-    paints = fills if fills is not None else dict(
-        zip(values.index, colors.scale(values, diverging), strict=True)
+    paints = (
+        fills
+        if fills is not None
+        else dict(zip(values.index, colors.scale(values, diverging), strict=True))
     )
     out = []
     for k, i in sorted(_town_matches(towns, boundaries).items()):

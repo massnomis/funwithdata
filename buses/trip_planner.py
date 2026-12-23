@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import math
 import threading
 import time
@@ -30,6 +31,8 @@ import pandas as pd
 from data_processor import distance_km
 from gtfs_timetable import DayTimetable
 from transfer import STREET_FACTOR, WALK_KM_PER_MIN
+
+log = logging.getLogger(__name__)
 
 MAX_WALK_KM = 0.7  # from A to the first stop and from the last stop to B
 MAX_CHANGE_WALK_KM = 0.3  # between two stops of a change
@@ -140,7 +143,8 @@ def stops_near(
     box = max_km / 111.0
     box_lon = box / math.cos(math.radians(lat))
     near = stops[
-        stops["lat"].between(lat - box, lat + box) & stops["lon"].between(lon - box_lon, lon + box_lon)
+        stops["lat"].between(lat - box, lat + box)
+        & stops["lon"].between(lon - box_lon, lon + box_lon)
     ]
     if served is not None:
         near = near[served[near.index.to_numpy()]]
@@ -260,7 +264,9 @@ def _board_candidates(
     """The first bus of each route from each stop near A that you can catch after the walk."""
     parts = []
     for r in near.itertuples():
-        km, minutes = stop_walk(int(r.stop)) if stop_walk else (float(r.dist_km), walk_min_exact(r.dist_km))
+        km, minutes = (
+            stop_walk(int(r.stop)) if stop_walk else (float(r.dist_km), walk_min_exact(r.dist_km))
+        )
         ready = depart_min + minutes
         v = _first_rows_after(table, index, int(r.stop), ready, ready + WAIT_MAX_MIN)
         if v.empty:
@@ -355,9 +361,7 @@ def _direct(
     """Rides that reach a stop near B without a change."""
     if boards.empty or near_b.empty:
         return []
-    hits = _dest_hits(
-        table, index, near_b, depart_min, depart_min + 24 * 60, stop_walk_b
-    )
+    hits = _dest_hits(table, index, near_b, depart_min, depart_min + 24 * 60, stop_walk_b)
     if hits.empty:
         return []
     j = boards.merge(hits, on="trip", suffixes=("", "_b"))
@@ -554,9 +558,7 @@ def _stop_neighbours(stops: pd.DataFrame):
         keep = cand_arr != stop
         cand_arr = cand_arr[keep]
         if len(cand_arr):
-            km = distance_km(
-                lat[stop], lon[stop], lat[cand_arr], lon[cand_arr]
-            )
+            km = distance_km(lat[stop], lon[stop], lat[cand_arr], lon[cand_arr])
             ok = km <= MAX_CHANGE_WALK_KM
             arr = [(stop, 0.0, 0)] + [
                 (int(s), float(k), int(walk_min_exact(k)))
@@ -595,9 +597,7 @@ def _search_multi(
     bounded = best_arrive + 12
 
     def remaining_ok(stop_ids: np.ndarray, minute_vals: np.ndarray) -> np.ndarray:
-        rem = 2.0 * distance_km(
-            lat[stop_ids], lon[stop_ids], destination.lat, destination.lon
-        )
+        rem = 2.0 * distance_km(lat[stop_ids], lon[stop_ids], destination.lat, destination.lon)
         return minute_vals + rem <= bounded
 
     # Round 1: one ride from A; best arrival per (stop, route).
@@ -617,7 +617,8 @@ def _search_multi(
     # Keep the search bounded: the best-potential stops, and at most 3 routes each.
     first = first.assign(
         _potential=first["minute"].astype(float)
-        + 2.0 * distance_km(
+        + 2.0
+        * distance_km(
             lat[first["stop"].to_numpy()],
             lon[first["stop"].to_numpy()],
             destination.lat,
@@ -685,23 +686,27 @@ def _search_multi(
     sec = sec[sec["row"] > sec["row_b"]].reset_index(drop=True)
     if sec.empty:
         return []
-    sec = sec[
-        remaining_ok(sec["stop"].to_numpy(), sec["minute"].to_numpy(float))
-    ]
+    sec = sec[remaining_ok(sec["stop"].to_numpy(), sec["minute"].to_numpy(float))]
     if sec.empty:
         return []
     sec = sec.sort_values("minute").drop_duplicates(["stop", "route_b"], keep="first")
     sec = sec.sort_values("minute").groupby("stop", sort=False).head(2)
     if len(sec) > 300:
-        sec = sec.assign(
-            _potential=sec["minute"].astype(float)
-            + 2.0 * distance_km(
-                lat[sec["stop"].to_numpy()],
-                lon[sec["stop"].to_numpy()],
-                destination.lat,
-                destination.lon,
+        sec = (
+            sec.assign(
+                _potential=sec["minute"].astype(float)
+                + 2.0
+                * distance_km(
+                    lat[sec["stop"].to_numpy()],
+                    lon[sec["stop"].to_numpy()],
+                    destination.lat,
+                    destination.lon,
+                )
             )
-        ).sort_values("_potential").head(300).sort_values("minute")
+            .sort_values("_potential")
+            .head(300)
+            .sort_values("minute")
+        )
     labels2 = []
     for r in sec.itertuples():
         parent = labels1[int(r.lab_b)]
@@ -887,11 +892,6 @@ def plan_trips(
 # ---------------------------------------------------------------------------
 # Drawing a ride along the streets
 # ---------------------------------------------------------------------------
-
-
-def leg_stops(table: DayTimetable, leg: Leg) -> np.ndarray:
-    """Store rows of the stops from boarding to getting off, inclusive."""
-    return np.arange(leg.board_row, leg.alight_row + 1)
 
 
 def leg_path(table: DayTimetable, stops: pd.DataFrame, leg: Leg) -> list[list[float]]:
@@ -1125,20 +1125,24 @@ def live_arrival(
                     stops["lon"].iat[nxt_leg.board_stop],
                 )
             )
-            walk = walk_change_min[n] if walk_change_min and n < len(walk_change_min) else walk_min_exact(km)
+            walk = (
+                walk_change_min[n]
+                if walk_change_min and n < len(walk_change_min)
+                else walk_min_exact(km)
+            )
             ready = alight + walk + MIN_CHANGE_SLACK_MIN
     end_walk = walk_end_min if walk_end_min is not None else walk_min_exact(option.walk_end_km)
     arrive = last_alight + end_walk
-    return LiveArrival(
-        legs=tuple(live), arrive_min=arrive, scheduled_arrive_min=option.arrive_min
-    )
+    return LiveArrival(legs=tuple(live), arrive_min=arrive, scheduled_arrive_min=option.arrive_min)
 
 
 # ---------------------------------------------------------------------------
 # Walking legs: street routes where we can get them, a labelled estimate where not
 # ---------------------------------------------------------------------------
 
-WALK_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"
+WALK_ROUTER = (
+    "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"
+)
 WALK_TIMEOUT_S = 4.0
 WALK_RETRY_AFTER_S = 120  # a failed lookup isn't repeated sooner than this
 _NO_LOOKUP_KM = 0.02  # under 20 m crow-flies: nothing to route
@@ -1176,9 +1180,14 @@ def estimate_walk(lat1: float, lon1: float, lat2: float, lon2: float) -> WalkLeg
     )
 
 
-def _osrm_fetch(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, list[list[float]]]:
+def _osrm_fetch(
+    lat1: float, lon1: float, lat2: float, lon2: float
+) -> tuple[float, list[list[float]]]:
     """(metres, [[lon, lat], …]) of the walking route, from the public OSM foot router."""
-    url = WALK_ROUTER.format(lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2) + "?overview=full&geometries=geojson"
+    url = (
+        WALK_ROUTER.format(lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2)
+        + "?overview=full&geometries=geojson"
+    )
     req = urllib.request.Request(url, headers={"User-Agent": "stride-explorer-route-planner"})
     with urllib.request.urlopen(req, timeout=WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed https URL)
         data = json.load(r)
@@ -1209,7 +1218,9 @@ def street_walk(
     est = estimate_walk(lat1, lon1, lat2, lon2)
     if not use_streets:
         return est
-    if est.km <= _NO_LOOKUP_KM * STREET_FACTOR:  # the same spot: nothing to route, nothing estimated
+    if (
+        est.km <= _NO_LOOKUP_KM * STREET_FACTOR
+    ):  # the same spot: nothing to route, nothing estimated
         return dataclasses.replace(est, source="adjacent")
     key = (round(lat1, 5), round(lon1, 5), round(lat2, 5), round(lon2, 5), fetch is None)
     now = time.monotonic()
@@ -1229,6 +1240,7 @@ def street_walk(
             source="street",
         )
     except Exception:  # network, bad JSON, no route: fall back, labelled
+        log.debug("Walking route unavailable; using a straight-line estimate.", exc_info=True)
         leg = est
     with _walk_lock:
         if len(_walk_cache) > 4000:
@@ -1422,7 +1434,8 @@ class Itinerary:
     @property
     def signature(self) -> str:
         return "|".join(
-            f"{leg.route}:{leg.board_stop}>{leg.alight_stop}@{leg.board_min}" for leg in self.option.legs
+            f"{leg.route}:{leg.board_stop}>{leg.alight_stop}@{leg.board_min}"
+            for leg in self.option.legs
         )
 
 

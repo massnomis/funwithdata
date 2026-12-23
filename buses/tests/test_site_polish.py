@@ -73,14 +73,26 @@ def test_phone_css_only_applies_on_narrow_screens():
 def _serve(response, path):
     sent = []
 
+    # Starlette's FileResponse waits for a disconnect event after the body is sent;
+    # returning "http.request" forever made this test spin without ending.
+    done = asyncio.Event()
+    delivered = False
+
     async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await done.wait()  # the client stays connected until the body is sent
+        return {"type": "http.disconnect"}
 
     async def send(message):
         sent.append(message)
+        if message["type"] == "http.response.body" and not message.get("more_body", False):
+            done.set()
 
     scope = {"type": "http", "method": "GET", "path": path, "headers": []}
-    asyncio.run(response(scope, receive, send))
+    asyncio.run(asyncio.wait_for(response(scope, receive, send), timeout=10))
     start = next(m for m in sent if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return start, body.decode("utf-8")

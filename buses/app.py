@@ -135,6 +135,7 @@ st.logo(
 
 nav = st.navigation(pages, position="top")
 brand_bar()
-mobile_menu(pages[:6], nav)
+# Every public page (the first seven); the two hidden aliases are not listed.
+mobile_menu(pages[:7], nav)
 nav.run()
 footer()

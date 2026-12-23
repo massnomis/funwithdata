@@ -5,7 +5,7 @@ Data: the Open Israeli Supermarkets API (prices, stores and promotions that
 every Israeli food chain must publish daily). Pages live in views/:
 
     Overview     – the market at a glance, staples prices, where stores are
-    Price check  – any product: every chain's and store's price, deals
+    Compare prices – any product: every chain's and store's price, deals
     In season    – fruit & veg per kilo at every store; what's cheap and falling
     Exotic fruit – dragon fruit, mango & co.: chain and store prices, wholesale
                    markets and markup, who carries what, cheapest right now
@@ -13,7 +13,7 @@ every Israeli food chain must publish daily). Pages live in views/:
                    and the gap between market and shelf
     Deals        – the deepest store-level discounts and promotions, by aisle
     Basket       – price a shopping list; cheapest banner, store or store pair
-    Price index  – 16 staples across banners, ranked
+    Staples index – 16 staples across banners, ranked
     Meat & cheese – beef and cheese per kilo, banners compared on the same products
     Stores       – store finder with a per-store shelf search
     Chains       – one retail group's banners, footprint and freshness
@@ -85,7 +85,7 @@ nav.PAGES.update(
             default=True,
         ),
         "prices": st.Page(
-            price_check.render, title="Price check", icon=":material/sell:", url_path="prices"
+            price_check.render, title="Compare prices", icon=":material/sell:", url_path="prices"
         ),
         "history": st.Page(
             price_history.render,
@@ -115,7 +115,10 @@ nav.PAGES.update(
             basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"
         ),
         "index": st.Page(
-            price_index.render, title="Price index", icon=":material/leaderboard:", url_path="index"
+            price_index.render,
+            title="Staples index",
+            icon=":material/leaderboard:",
+            url_path="index",
         ),
         "meat": st.Page(
             meat_cheese.render,
@@ -158,9 +161,7 @@ SECTIONS = {
     "Shop & stores": ["basket", "stores", "chains", "who"],
     "Data": ["pipeline"],
 }
-grouped = {
-    title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()
-}
+grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()}
 assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (
     "every page belongs to exactly one section"
 )

@@ -22,6 +22,7 @@ import feeds
 import store
 import timetable
 import world_feed
+
 from sky import israel
 
 ROOT = Path(__file__).resolve().parent
@@ -82,7 +83,7 @@ class Board:
         self._legs_error: str | None = None
         self._rate_limited = False
         self.routes = feeds.RouteCache()
-        self.registry = feeds.load_registry(REGISTRY)
+        self.registry = israel.load_registry(REGISTRY)
         self._reg_mtime = self._registry_mtime()
         self.landings = store.LandingLog(LOG_DB)
         if not self.registry:
@@ -101,7 +102,7 @@ class Board:
         """Pick up a rebuilt registry or a fresh owners file without a restart."""
         mtime = self._registry_mtime()
         if mtime != self._reg_mtime:
-            self.registry = feeds.load_registry(REGISTRY)
+            self.registry = israel.load_registry(REGISTRY)
             self._reg_mtime = mtime
 
     def fleets(self) -> dict:
@@ -159,7 +160,9 @@ class Board:
         elif self._error:
             state = "delayed"
         elif self._snap is None:
-            state = "waiting"  # nothing fetched yet; the shared quota pacing (sky/adsb.py) says wait
+            state = (
+                "waiting"  # nothing fetched yet; the shared quota pacing (sky/adsb.py) says wait
+            )
         elif base["summary"]["israeli"] == 0:
             state = "no_israeli"
         else:
@@ -179,7 +182,7 @@ class Board:
                         "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
                         "feed_time_ms": now_ms,
                         "planes": planes,
-                        "summary": feeds.summarize(planes),
+                        "summary": israel.summarize(planes),
                     }
                     self._at = time.time()
                     self._error = None
@@ -204,7 +207,7 @@ class Board:
                 "fetched_at": None,
                 "feed_time_ms": None,
                 "planes": [],
-                "summary": feeds.summarize([]),
+                "summary": israel.summarize([]),
             }
             planes = base["planes"]
             ask = sorted(

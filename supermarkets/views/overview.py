@@ -134,9 +134,8 @@ def render() -> None:
     ui.page_intro(
         "Supermarket Explorer",
         ui.markup(
-            "Israel's grocery prices, in the open. By law, every Israeli food chain publishes its prices, stores and promotions every day. "
-            f"The <a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a> project collects "
-            "those files; this app turns them into answers: what things cost, who is cheapest, and where."
+            "What groceries cost at every Israeli chain, from the price files they publish daily "
+            f"(<a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a>)."
         ),
     )
     _find_price()
@@ -205,9 +204,8 @@ def render() -> None:
     # --- staples -----------------------------------------------------------
     ui.section(
         "What everyday items cost",
-        "The typical shelf price (the median across every store that sells it) of 16 staples, and the "
-        "banner where each is cheapest. Eilat prices are VAT-free, about 15% lower, and are included "
-        "in these medians.",
+        "Median shelf price across every store, and the cheapest banner. "
+        "Includes Eilat, which is VAT-free (about 15% lower).",
     )
     staples = D.staples_prices(block=False)
     if staples is None:
@@ -223,8 +221,8 @@ def render() -> None:
         show = pd.concat([idx.head(6), idx.tail(4)]).drop_duplicates("banner")
         ui.section(
             "Who's cheapest for the staples",
-            "Each banner's typical price for the staples it carries, against the national typical. The six "
-            "cheapest and four priciest banners with at least 5 stores; green is cheaper, red pricier.",
+            "Against the national typical price. The six cheapest and four priciest banners with at "
+            "least 5 stores.",
         )
         ui.diverging_bars(
             show,
@@ -240,7 +238,7 @@ def render() -> None:
         )
         st.page_link(
             nav.page("index"),
-            label="Full price index and item-by-item heatmap",
+            label="Full staples index and item-by-item heatmap",
             icon=":material/leaderboard:",
         )
 
@@ -304,9 +302,7 @@ def render() -> None:
     # --- where ---------------------------------------------------------------
     ui.section(
         "Where the stores are",
-        "Each town, local council and regional council shaded by its stores. Hover an area for "
-        "the chains and places there. The feeds give a town, not a street position. Right: the "
-        "places with the most competing groups.",
+        "By town or council, not street address. Hover an area for its chains.",
     )
     areas = D.area_summary(real_stores)
     shade = st.segmented_control(

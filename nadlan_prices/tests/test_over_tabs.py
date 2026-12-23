@@ -114,8 +114,12 @@ def test_build_writes_a_file_the_tab_can_show(tmp_path):
 
 
 def test_tooltip_handles_missing_price():
-    props = hoods.tooltip_props({"hood": "<b>x</b>", "town": "עיר", "n": 2, "med": None, "chg": None})
-    assert "too few sales" in props["hv"] and "<b>x</b>" in props["title"]  # shown as text, not parsed
+    props = hoods.tooltip_props(
+        {"hood": "<b>x</b>", "town": "עיר", "n": 2, "med": None, "chg": None}
+    )
+    assert (
+        "too few sales" in props["hv"] and "<b>x</b>" in props["title"]
+    )  # shown as text, not parsed
 
 
 # -- property lookup ------------------------------------------------------------------------
@@ -258,7 +262,7 @@ ZONING = {
     "features": [
         plan("507-1", "מגורים ב'", "60", sample="2026-08-02T21:37:00Z"),
         plan("507-1", "מגורים ב'", "60"),  # the same use sampled again later
-        plan("507-2", "יעוד עפ\"י תכנית מאושרת אחרת", "995", status="הפקדה להתנגדויות/השגות"),
+        plan("507-2", 'יעוד עפ"י תכנית מאושרת אחרת', "995", status="הפקדה להתנגדויות/השגות"),
         plan("507-3", "התכנית אינה חלה", "999"),  # the plan does not apply here
         plan("507-4", "מגורים", "10", status="נדחתה"),  # rejected
         plan("507-5", "דרך מוצעת", "830", geometry=square(34.8, 32.1, 0.001)),  # elsewhere
@@ -268,7 +272,11 @@ ZONING = {
 
 def crime_records(filters):
     if filters.get("StatisticAreaKod") == 50000344:
-        rows = [("700", "עבירות כלפי הרכוש")] * 3 + [("400", "עבירות נגד גוף")] + [("1999", "קבוצה חדשה")]
+        rows = (
+            [("700", "עבירות כלפי הרכוש")] * 3
+            + [("400", "עבירות נגד גוף")]
+            + [("1999", "קבוצה חדשה")]
+        )
         return [
             {"StatisticGroupKod": c, "StatisticGroup": n, "StatisticArea": "הצפון הישן (21)"}
             for c, n in rows
@@ -288,7 +296,9 @@ def fake_crime(path, params):
 
 def fake_fetch(path, params=()):
     if path in around.SHELTER_LAYERS:
-        return SHELTERS if path == around.SHELTER_LAYERS[0] else {"features": SHELTERS["features"][:1]}
+        return (
+            SHELTERS if path == around.SHELTER_LAYERS[0] else {"features": SHELTERS["features"][:1]}
+        )
     if path == around.NOISE_LAYER:
         return NOISE
     if path == around.ZONING_LAYER:

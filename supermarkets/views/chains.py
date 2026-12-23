@@ -78,7 +78,7 @@ def render() -> None:
         mine = pi.index[pi.index["brand"] == brand]
         if not mine.empty:
             ui.section(
-                "Staples price index",
+                "Staples index",
                 "100 = the national typical price for the 16 staples. Below 100 is cheaper.",
             )
             ui.diverging_bars(

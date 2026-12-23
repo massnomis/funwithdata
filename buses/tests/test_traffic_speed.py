@@ -2,7 +2,6 @@
 
 import pandas as pd
 import pytest
-
 import traffic_speed as ts
 
 
@@ -45,5 +44,11 @@ def test_route_congestion_when_buses_slower_than_timetable():
 
 
 def test_route_congestion_none_when_too_few_buses():
-    pings = pd.DataFrame({"vehicle": ["a"], "velocity": [10.0], "recorded_at_time": pd.Timestamp("2026-12-17", tz="UTC")})
+    pings = pd.DataFrame(
+        {
+            "vehicle": ["a"],
+            "velocity": [10.0],
+            "recorded_at_time": pd.Timestamp("2026-12-17", tz="UTC"),
+        }
+    )
     assert ts.route_congestion(pings, 25.0) is None
