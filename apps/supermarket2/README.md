@@ -3,8 +3,9 @@
 Israel's grocery prices, in the open: one product, every chain, every store. A second
 take on the Streamlit app in `~/funwithdata/supermarkets`, built as a proper web app.
 
-- `api/`: FastAPI service. It talks to the Open Israeli Supermarkets API with a server-side
-  token, shapes the answers, caches them for four hours, and serves the built web app.
+- `api/`: FastAPI service, read-only. It reads the data layer and cache of the Streamlit app
+  (`apps/supermarkets`), which alone holds the Open Israeli Supermarkets API token and keeps the cache
+  current. This app never calls that API: it shapes the cached answers and serves the built web app.
 - `web/`: React and TypeScript (Vite). Client-side routes, Hebrew-first text, dark palette
   carried over from the Streamlit app.
 
@@ -12,14 +13,13 @@ take on the Streamlit app in `~/funwithdata/supermarkets`, built as a proper web
 
 Needs Python 3.11+ and Node 22+. Secrets are never committed.
 
-The API reads the Streamlit app's data layer, so it needs a checkout of
-[funwithdata/supermarkets](https://github.com/massnomis/funwithdata) and the cache that app keeps
-current:
+The API reads the Streamlit app's data layer, so it needs a checkout of the supermarkets app
+(`apps/supermarkets` in [funwithdata](https://github.com/massnomis/funwithdata)) and the cache that app
+keeps current. No API token is needed here: the Streamlit app holds it.
 
 ```bash
-export SUPERMARKETS_SRC="$HOME/funwithdata/supermarkets"        # the Streamlit app's code
+export SUPERMARKETS_SRC="$HOME/funwithdata/apps/supermarkets"   # the Streamlit app's code
 export SUPERMARKETS_CACHE_DIR="$HOME/Library/Application Support/supermarkets/cache"
-export OSM_API_TOKEN="<your Open Israeli Supermarkets token>"
 python3.11 -m venv ~/venvs/supermarket2 && ~/venvs/supermarket2/bin/pip install -r api/requirements.txt
 cd web && npm install && npm run build && cd ..
 ~/venvs/supermarket2/bin/uvicorn app.main:app --app-dir api --port 8800
@@ -28,8 +28,9 @@ cd web && npm install && npm run build && cd ..
 Open http://localhost:8800. For hot reload during development, run `npm run dev` in `web/`
 (http://localhost:5173 proxies `/api` to port 8800).
 
-The API never runs the data pipeline. Keep the Streamlit service (or its refresh jobs) running so the
-cache stays current; this app only reads it.
+The API never runs the data pipeline and never calls the upstream API. Keep the Streamlit service (or
+its refresh jobs) running so the cache stays current. A page whose data is not in that cache shows an
+error saying the app is read-only, until the cache has it.
 
 Tests use a stub of the data layer and need no token or cache:
 `~/venvs/supermarket2/bin/python -m pytest -q api/tests`. Map and place-search tests: `npm test` in `web/`.

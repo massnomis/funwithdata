@@ -1,6 +1,6 @@
 """supermarket2 API: Israeli grocery prices, read from the Streamlit app's data layer.
 
-Set SUPERMARKETS_SRC (checkout of funwithdata/supermarkets) and OSM_API_TOKEN, and
+Set SUPERMARKETS_SRC (checkout of funwithdata/supermarkets) and
 SUPERMARKETS_CACHE_DIR to the same cache folder the Streamlit app keeps current.
 """
 
