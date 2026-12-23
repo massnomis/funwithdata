@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ziondata.link · open data projects about Israel</title>
+  <meta name="description" content="Open-data projects about Israel: buses, supermarkets, aircraft, the founding of every locality, and property prices.">
+  <link rel="canonical" href="https://ziondata.link/">
+  <meta name="robots" content="index,follow">
+  <meta property="og:title" content="ziondata.link · open data projects about Israel">
+  <meta property="og:description" content="Open-data projects about Israel: buses, supermarkets, aircraft, the founding of every locality, and property prices.">
+  <meta property="og:url" content="https://ziondata.link/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_IL">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#070f26">
+  <link rel="icon" href="/favicon.ico" sizes="16x16" type="image/png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z' fill='none' stroke='%23e6c36a' stroke-width='2'/%3E%3C/svg%3E">
+  <style>
+    :root{
+      --bg:#070f26; --card:#0e1b40; --card2:#132352; --line:rgba(255,255,255,.09);
+      --ink:#f4f6fb; --mute:#93a4c9; --blue:#3d7dff; --gold:#e6c36a;
+      --green:#3ddc97; --amber:#ffb84d; --red:#ff4d6d; --grey:#6f86b3;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0}
+    body{background:radial-gradient(1100px 520px at 85% -12%, rgba(0,56,184,.35), transparent 70%), var(--bg);
+      color:var(--ink); font:15px/1.5 -apple-system,"Segoe UI",system-ui,Helvetica,Arial,sans-serif; min-height:100vh}
+    .stripe{height:5px;background:linear-gradient(90deg,#0038b8 0 33.3%,#fff 33.3% 66.6%,#0038b8 66.6%)}
+    header{max-width:1320px;margin:0 auto;padding:26px 24px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    h1{margin:0;font-size:30px;letter-spacing:-.01em}
+    .lead{margin:6px 0 0;color:var(--mute);max-width:44rem}
+    .summary{display:flex;gap:10px;align-items:center}
+    .summary .btn{flex:none}
+    .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+    .chip.up,.chip.stale,.chip.down{color:var(--ink)}
+    .chip.stale{border-color:rgba(255,184,77,.5)}
+    .chip .lines{display:grid;gap:2px;min-width:0}
+    .problem{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px}
+    .names{display:flex;flex-wrap:wrap;column-gap:14px}
+    .chip a{display:inline-flex;align-items:center;min-height:28px;color:inherit;text-underline-offset:3px}
+    .chip a:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:4px}
+    .chip.down{border-color:var(--red);background:rgba(255,77,109,.14)}
+    .dot{width:9px;height:9px;border-radius:50%;background:var(--grey);flex:none}
+    .dot.up{background:var(--green);box-shadow:0 0 0 3px rgba(61,220,151,.15)}
+    .dot.redirect{background:var(--blue)}
+    .dot.sign-in{background:var(--gold)}
+    .dot.down{background:var(--red)}
+    .dot.planned{background:var(--grey)}
+    .dot.stale{background:var(--amber)}
+    .dot.degraded{background:var(--amber)}
+    .dot.unknown{background:var(--grey)}
+    .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid #7285b3;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+    .btn:hover{border-color:var(--ink)}
+    .btn.main{background:#2b5cc8;border-color:#2b5cc8;color:#fff}
+    .btn.main:hover{background:#3a70e4;border-color:#3a70e4}
+    .btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    .btn:disabled{color:#b3c0de;cursor:default}
+    .btn[hidden]{display:none}
+    .skip{position:absolute;left:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
+    .skip:focus{left:16px}
+    main{max-width:1320px;margin:0 auto;padding:18px 24px 40px}
+    .topic{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 16px;padding:18px 0;border-top:1px solid var(--line)}
+    .topic:first-child{border-top:0;padding-top:6px}
+    .topic h2{margin:14px 0 0;font-size:18px;font-weight:600}
+    .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media (max-width:980px){
+      .topic{grid-template-columns:1fr;padding:14px 0}
+      .topic h2{margin:0 0 10px}
+    }
+    @media (max-width:760px){
+      .grid{grid-template-columns:1fr;gap:12px}
+    }
+    article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+    .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
+    @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
+    .site-h h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
+    .status{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+    .status[hidden],.chip[hidden]{display:none}
+    .status.up,.status.redirect{background:rgba(61,220,151,.13);color:#7fe9bd}
+    .status.stale,.status.degraded{background:rgba(255,184,77,.16);color:#ffce85}
+    .status.down{background:rgba(255,77,109,.2);color:#ffb3c1}
+    article.site.stale,article.site.degraded{border-color:rgba(255,184,77,.5)}
+    article.site.down{border-color:var(--red)}
+    .site-d{margin:0;padding:0 16px 12px;color:#bcc8e4;font-size:15px;line-height:1.45}
+    iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
+    .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
+    .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
+    footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13px}
+    footer a{display:inline-flex;align-items:center;min-height:44px;color:#bcc8e4;font-size:14px;text-underline-offset:3px}
+    .notice{max-width:1320px;margin:10px auto 0;padding:0 24px}
+    .failed{max-width:34rem;padding:28px 0}
+    .failed h2{margin:0 0 6px;font-size:20px}
+    .failed p{margin:0 0 18px;color:var(--mute)}
+    .warn{padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
+    .warn[hidden]{display:none}
+    .actions{margin-top:auto;padding:2px 16px 16px;display:flex;gap:10px}
+    /* Phones: title and Refresh share a row, the summary gets its own, with room kept for its result. */
+    @media (max-width:760px){
+      header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:18px 16px 6px}
+      header>div,header>.summary{display:contents}
+      .lead{grid-column:1/-1;grid-row:2}
+      .summary .btn{grid-column:2;grid-row:1}
+      .summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:92px}
+      .summary .chip .dot{margin-top:6px}
+      .names{flex-basis:100%}
+      .chip a{min-height:44px}
+      main{padding:8px 16px 32px}
+      .notice{padding:0 16px}
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to sites</a>
+<div class="stripe"></div>
+
+<header>
+  <div>
+    <h1>ziondata.link</h1>
+    <p class="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
+  </div>
+  <div class="summary">
+    <span class="chip" id="chip-up"><span class="dot"></span>Checking the sites…</span>
+    <button class="btn" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+
+<div class="notice"><div class="warn" id="warn" role="status" hidden></div></div>
+
+<main id="main"></main>
+
+<footer>
+  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
+</footer>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const LABEL = {up:'Live', redirect:'Live', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
+  // How the page is laid out. A site that is not listed here still shows, under "More".
+  const TOPICS = [
+    {title: 'Buses', ids: ['buses', 'busmap']},
+    {title: 'Flights', ids: ['planes', 'flights']},
+    {title: 'Groceries', ids: ['supermarkets', 'supermarket2']},
+    {title: 'Property', ids: ['nadlan', 'nadlan2']},
+    {title: 'Places', ids: ['mappingaliya']},
+  ];
+  let sites = [], groups = [], status = null, statusState = 'loading';
+
+  function ageText(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 90) return 'just now';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400 * 2) return Math.round(s / 3600) + ' hours ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+
+  function labelFor(site) {
+    const st = stateOf(site);
+    if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
+    const info = status?.sites?.[site.id];
+    const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
+    if (st === 'degraded' && info?.data_label) return LABEL[st] + ', ' + info.data_label;
+    if (!age) return LABEL[st] || st;
+    if (st === 'stale') return 'Behind, updated ' + age;
+    // Up means the data is within that site's own refresh limit, which is weeks for the property releases.
+    return 'Updated ' + age + (info.data_age_s >= 86400 ? ', on schedule' : '');
+  }
+
+  function stateOf(site) {
+    if (site.planned) return 'planned';
+    return status?.sites?.[site.id]?.state || 'unknown';
+  }
+
+  function card(site) {
+    const st = stateOf(site);
+    const tip = techTip(site);
+    const showFrame = site.embed && !site.planned && st !== 'down';
+    const body = showFrame
+      ? `<iframe data-src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
+        (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
+        (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
+    return `<article class="site ${st}" id="site-${esc(site.id)}">
+      <div class="site-h">
+        <h3>${esc(site.name)}</h3>
+        <span class="status ${st}" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
+      </div>
+      <p class="site-d">${esc(site.desc)}</p>
+      ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
+      ${body}
+    </article>`;
+  }
+
+  // Built once: the embedded sites are not reloaded when the status refreshes.
+  function build() {
+    const section = (title, items) => items.length ? `<section class="topic" aria-label="${esc(title)}">
+        <h2>${esc(title)}</h2>
+        <div class="grid">${items.map(card).join('')}</div>
+      </section>` : '';
+    const placed = new Set(TOPICS.flatMap(t => t.ids));
+    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean))).join('') +
+      groups.map(g => section(groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More', sites.filter(s => s.group === g.id && !placed.has(s.id)))).join('');
+    armPreviews();
+    updateStatus();
+  }
+
+  // The apps are heavy, so a preview loads only on request.
+  function armPreviews() {
+    for (const frame of document.querySelectorAll('iframe[data-src]')) {
+      const src = frame.getAttribute('data-src');
+      const title = frame.getAttribute('title') || 'this project';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = 'Preview';
+      btn.setAttribute('aria-label', 'Show live preview of ' + title);
+      btn.addEventListener('click', () => {
+        const live = document.createElement('iframe');
+        live.src = src;
+        live.title = title;
+        live.referrerPolicy = 'strict-origin-when-cross-origin';
+        btn.closest('article').append(live);
+        btn.remove();
+      });
+      frame.closest('article').querySelector('.actions').append(btn);
+      frame.remove();
+    }
+  }
+
+  // Technical detail lives in the hover text, not on the card.
+  function techTip(site) {
+    const st = stateOf(site);
+    const info = status?.sites?.[site.id];
+    if (st === 'planned' || !info?.code) return labelFor(site);
+    const data = info.data_note ? ' · ' + info.data_note : '';
+    return `${LABEL[st] || st}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}${data}`;
+  }
+
+  const clock = iso => new Date(iso).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'});
+
+  // Only the indicators change on each refresh.
+  function updateStatus() {
+    for (const s of sites) {
+      const st = stateOf(s);
+      const el = document.getElementById('site-' + s.id);
+      if (el) {
+        el.className = 'site ' + st;
+        el.querySelector('.dot').className = 'dot ' + st;
+        el.querySelector('.status').className = 'status ' + st;
+        el.querySelector('.status').title = techTip(s);
+        el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
+        el.querySelector('.state').textContent = labelFor(s);
+      }
+    }
+    // Sign-in pages are not "up": they are counted separately (owner view only).
+    const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
+    const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
+    const old = live.filter(s => stateOf(s) === 'stale').length;
+    const degraded = live.filter(s => stateOf(s) === 'degraded').length;
+    $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
+    if (!status) {
+      $('chip-up').className = 'chip';
+      $('chip-up').innerHTML = `<span class="dot"></span>Checking the sites…`;
+      return;
+    }
+    const down = live.filter(s => stateOf(s) === 'down');
+    // One line per problem, worst first, with links to the sites. A single line when all is well.
+    const problem = (state, one, many) => {
+      const hit = live.filter(s => stateOf(s) === state);
+      return hit.length ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}</b><span class="names">` +
+        hit.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
+    };
+    const lines = problem('down', 'site is down', 'sites are down') +
+      problem('stale', 'site is behind', 'sites are behind') +
+      problem('degraded', 'site is degraded', 'sites are degraded') +
+      (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
+      `<b>All ${live.length} sites are up to date</b>`;
+    // The dot takes the colour of the worst state, so an outage never looks green.
+    const worst = down.length ? 'down' : old || degraded ? 'stale' : 'up';
+    $('chip-up').className = 'chip ' + worst;
+    $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">${lines}</span>`;
+    $('chip-up').title = `Checked at ${clock(status.checked)}`;
+  }
+
+  let lastGood = '';
+
+  async function loadStatus() {
+    $('refresh').disabled = true;
+    $('refresh').textContent = 'Checking…';
+    try {
+      const r = await fetch('/api/status' + Q, {cache: 'no-store'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      status = await r.json();
+      statusState = 'ok';
+      lastGood = clock(status.checked);
+      $('warn').hidden = true;
+    } catch (err) {
+      status = null;
+      statusState = 'failed';
+      $('warn').hidden = false;
+      $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work.' +
+        (lastGood ? ` Last checked at ${lastGood}.` : ' Try Refresh in a minute.');
+    }
+    $('refresh').disabled = false;
+    $('refresh').textContent = 'Refresh';
+    updateStatus();
+  }
+
+  async function init() {
+    const r = await fetch('/sites.json' + Q, {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const cfg = await r.json();
+    sites = cfg.sites; groups = cfg.groups;
+    build();
+    loadStatus();
+    setInterval(loadStatus, 30000);
+    $('refresh').addEventListener('click', loadStatus);
+  }
+
+  function start() {
+    init().catch(err => {
+      console.error('site list failed to load', err);
+      $('chip-up').hidden = true;
+      $('refresh').hidden = true;
+      $('main').innerHTML = `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
+        <p>The sites themselves may still be working. Check your connection and try again.</p>
+        <button class="btn main" id="retry" type="button">Try again</button></div>`;
+      $('retry').addEventListener('click', () => {
+        $('main').innerHTML = '';
+        $('refresh').hidden = false;
+        $('chip-up').hidden = false;
+        start();
+      });
+    });
+  }
+  start();
+})();
+</script>
+</body>
+</html>
