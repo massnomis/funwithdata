@@ -1,0 +1,54 @@
+{
+ "available": true,
+ "fetched_at": "2026-12-23T18:35:22+02:00",
+ "flights": [
+  {
+   "flight": "6H 727",
+   "direction": "departure",
+   "scheduled": "16:45",
+   "expected": "17:19",
+   "delay_min": 34,
+   "status": "Departed",
+   "city": "BUDAPEST",
+   "code": "BUD",
+   "terminal": "3",
+   "operator": "ISRAIR AIRLINES"
+  },
+  {
+   "flight": "LY 5142",
+   "direction": "arrival",
+   "scheduled": "16:45",
+   "expected": "16:48",
+   "delay_min": 3,
+   "status": "Landed",
+   "city": "LARNACA",
+   "code": "LCA",
+   "terminal": "3",
+   "operator": "EL AL ISRAEL AIRLINES"
+  },
+  {
+   "flight": "AF 7071",
+   "direction": "departure",
+   "scheduled": "16:50",
+   "expected": "18:00",
+   "delay_min": 70,
+   "status": "On time",
+   "city": "PARIS",
+   "code": "CDG",
+   "terminal": "3",
+   "operator": "AIR FRANCE"
+  },
+  {
+   "flight": "AM 7853",
+   "direction": "departure",
+   "scheduled": "16:50",
+   "expected": "18:00",
+   "delay_min": 70,
+   "status": "On time",
+   "city": "PARIS",
+   "code": "CDG",
+   "terminal": "3",
+   "operator": "AERO MEXICO"
+  }
+ ]
+}
