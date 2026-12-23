@@ -4,6 +4,7 @@ Whole-unit residential sales only (``full_share`` and ``apartments`` from the pi
 ``deals.py``), so the API agrees with the static site. Every query takes parameters; no user
 text is put into SQL. The database is opened with ``mode=ro``.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -79,7 +80,9 @@ class Store:
             row = conn.execute("SELECT MAX(date) FROM deals").fetchone()
         return str(row[0])[:10] if row and row[0] else None
 
-    def parcel_sales(self, code: int, gush: str, helka: str, limit: int = 200) -> tuple[int, list[dict]]:
+    def parcel_sales(
+        self, code: int, gush: str, helka: str, limit: int = 200
+    ) -> tuple[int, list[dict]]:
         """(all matching sales, the newest ``limit`` of them as rows)."""
         with self._connect() as conn:
             df = pd.read_sql_query(
@@ -92,8 +95,16 @@ class Store:
         df = self._whole_units(df)
         return len(df), [_row(r) for r in df.head(limit).itertuples(index=False)]
 
-    def comps(self, code: int, since: str, area_lo: float, area_hi: float, rooms: float | None,
-              built: int | None, limit: int = 200) -> dict:
+    def comps(
+        self,
+        code: int,
+        since: str,
+        area_lo: float,
+        area_hi: float,
+        rooms: float | None,
+        built: int | None,
+        limit: int = 200,
+    ) -> dict:
         with self._connect() as conn:
             df = pd.read_sql_query(
                 f"SELECT {COLS}, gush, helka FROM deals WHERE settlement_code = ? AND date >= ? "

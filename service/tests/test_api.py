@@ -4,6 +4,7 @@ Database checks need the deal database (NADLAN_DB, or the pipeline's default pat
 without it. Redis is replaced by fakeredis here; a real server can be tried by setting
 NADLAN_REDIS_URL and running the Redis integration test with it.
 """
+
 import json
 import sys
 from pathlib import Path
@@ -46,6 +47,7 @@ def client(cache=None, **over):
 
 # ----- pure helpers -----
 
+
 def test_window_keeps_day_and_clamps_to_month_end():
     assert window_since("2026-09-17", 12) == "2025-09-17"
     assert window_since("2026-03-31", 1) == "2026-02-28"
@@ -57,12 +59,18 @@ def test_window_keeps_day_and_clamps_to_month_end():
 def test_settings_read_environment_and_default_safely():
     s = load_settings({})
     assert s.redis_url is None and s.rate_limit == 60 and s.trust_proxy is False
-    s = load_settings({"NADLAN_REDIS_URL": "redis://x/0", "NADLAN_CORS_ORIGINS": "https://a.example, https://b.example"})
+    s = load_settings(
+        {
+            "NADLAN_REDIS_URL": "redis://x/0",
+            "NADLAN_CORS_ORIGINS": "https://a.example, https://b.example",
+        }
+    )
     assert s.redis_url == "redis://x/0"
     assert s.cors_origins == ("https://a.example", "https://b.example")
 
 
 # ----- service without a database -----
+
 
 def test_health_reports_missing_database_without_failing(tmp_path):
     s = settings(db_path=tmp_path / "missing.sqlite")
@@ -103,6 +111,7 @@ def test_saved_token_format_is_checked():
 
 # ----- real data -----
 
+
 @needs_db
 def test_parcel_counts_match_the_site_files():
     body = json.loads((SITE_DATA / "parcels" / "3000.json").read_text(encoding="utf-8"))
@@ -138,15 +147,21 @@ def test_comps_match_the_comps_file_by_brute_force():
     expect = [r for r in rows if r[0] >= res["since"] and lo <= r[2] <= hi]
     assert res["total"] == len(expect)
     assert res["area_range"] == [round(lo, 1), round(hi, 1)]
-    assert [r["date"] for r in res["rows"]] == [r[0] for r in sorted(expect, key=lambda r: r[0], reverse=True)][:200]
+    assert [r["date"] for r in res["rows"]] == [
+        r[0] for r in sorted(expect, key=lambda r: r[0], reverse=True)
+    ][:200]
 
 
 @needs_db
 def test_comps_rooms_and_build_filters_narrow_the_result():
     c = client()
     base = c.get("/v1/comps", params={"code": 3000, "area": 80, "window": 12}).json()["total"]
-    rooms = c.get("/v1/comps", params={"code": 3000, "area": 80, "window": 12, "rooms": 3}).json()["total"]
-    built = c.get("/v1/comps", params={"code": 3000, "area": 80, "window": 12, "built": 1995}).json()["total"]
+    rooms = c.get("/v1/comps", params={"code": 3000, "area": 80, "window": 12, "rooms": 3}).json()[
+        "total"
+    ]
+    built = c.get(
+        "/v1/comps", params={"code": 3000, "area": 80, "window": 12, "built": 1995}
+    ).json()["total"]
     assert rooms <= base and built <= base
     assert rooms > 0
 
@@ -219,7 +234,10 @@ def test_saved_search_validates_its_input():
     assert c.post("/v1/saved", json={"code": 3000, "area": 80, "rooms": 30}).status_code == 422
 
 
-@pytest.mark.skipif(not __import__("os").environ.get("NADLAN_REDIS_URL"), reason="set NADLAN_REDIS_URL to test a real Redis")
+@pytest.mark.skipif(
+    not __import__("os").environ.get("NADLAN_REDIS_URL"),
+    reason="set NADLAN_REDIS_URL to test a real Redis",
+)
 def test_real_redis_round_trip():
     import os
 

@@ -13,6 +13,7 @@ unauthenticated, unless a saved copy is given with --source.
 
 Run:  python3 nadlan2/tools/build_socioeconomic.py [--source cluster2019.json]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -63,7 +64,9 @@ def main() -> None:
             raise SystemExit(f"unexpected cluster {cluster!r} for {code}")
         out[code] = cluster
     if mismatch:
-        raise SystemExit(f"names disagree with towns.json for {len(mismatch)} codes, e.g. {mismatch[:3]}")
+        raise SystemExit(
+            f"names disagree with towns.json for {len(mismatch)} codes, e.g. {mismatch[:3]}"
+        )
 
     body = {
         "year": 2019,
@@ -73,7 +76,9 @@ def main() -> None:
         "towns": out,
     }
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"records={len(recs)} matched={len(out)} not_in_towns={unmatched} size={OUT.stat().st_size / 1024:.1f} KB")
+    print(
+        f"records={len(recs)} matched={len(out)} not_in_towns={unmatched} size={OUT.stat().st_size / 1024:.1f} KB"
+    )
 
 
 if __name__ == "__main__":

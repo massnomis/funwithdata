@@ -9,6 +9,7 @@ Writes data/rooms.json. Small enough to commit.
 
 Run:  NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_rooms.py
 """
+
 from __future__ import annotations
 
 import json
@@ -69,13 +70,15 @@ def main() -> None:
         for code, r in g.iterrows():
             if r["n"] < MIN_SALES:
                 continue
-            towns.setdefault(str(code), []).append([
-                band_i,
-                int(r["n"]),
-                int(round(r["price"])),
-                int(round(r["ppm"])),
-                round(float(r["area"]), 1),
-            ])
+            towns.setdefault(str(code), []).append(
+                [
+                    band_i,
+                    int(r["n"]),
+                    int(round(r["price"])),
+                    int(round(r["ppm"])),
+                    round(float(r["area"]), 1),
+                ]
+            )
 
     body = {
         "year": year,
@@ -86,7 +89,9 @@ def main() -> None:
         "towns": towns,
     }
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"year={year} towns={len(towns)} rows={sum(len(v) for v in towns.values())} size={OUT.stat().st_size / 1024:.1f} KB")
+    print(
+        f"year={year} towns={len(towns)} rows={sum(len(v) for v in towns.values())} size={OUT.stat().st_size / 1024:.1f} KB"
+    )
 
 
 if __name__ == "__main__":

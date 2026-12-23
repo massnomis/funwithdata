@@ -7,13 +7,13 @@ Run (from the service/ folder):
 
 The site keeps working without this service. See nadlan2/README.md for the settings.
 """
+
 from __future__ import annotations
 
 import calendar
 import re
 import secrets
 from datetime import date
-from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,8 +33,8 @@ class SavedSearch(BaseModel):
     code: int = Field(..., ge=1)
     area: float = Field(..., ge=20, le=400)
     window: int = Field(12, description="months: 3, 6 or 12")
-    rooms: Optional[float] = Field(None, ge=1, le=10)
-    built: Optional[int] = Field(None, ge=1900, le=date.today().year + 1)
+    rooms: float | None = Field(None, ge=1, le=10)
+    built: int | None = Field(None, ge=1900, le=date.today().year + 1)
 
 
 def window_since(through: str, months: int) -> str:
@@ -58,7 +58,12 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
         description="Read-only sales data from the nadlan2 pipeline. Whole-unit residential sales, as on the site.",
     )
     if settings.cors_origins:
-        app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST"], allow_headers=["content-type"])
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["content-type"],
+        )
 
     def client_key(request: Request) -> str:
         if settings.trust_proxy and request.headers.get("cf-connecting-ip"):
@@ -67,9 +72,14 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
 
     @app.middleware("http")
     async def rate_limit(request: Request, call_next):
-        if request.url.path != "/v1/health" and cache.over_limit(client_key(request), settings.rate_limit, settings.rate_window):
-            return JSONResponse({"detail": "Too many requests. Try again shortly."}, status_code=429,
-                                headers={"Retry-After": str(settings.rate_window)})
+        if request.url.path != "/v1/health" and cache.over_limit(
+            client_key(request), settings.rate_limit, settings.rate_window
+        ):
+            return JSONResponse(
+                {"detail": "Too many requests. Try again shortly."},
+                status_code=429,
+                headers={"Retry-After": str(settings.rate_window)},
+            )
         return await call_next(request)
 
     def need_db() -> None:
@@ -104,22 +114,38 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
         }
 
     @app.get("/v1/parcels/{code}/{gush}/{helka}", tags=["sales"])
-    def parcel(request: Request, code: int, gush: str, helka: str, limit: int = Query(200, ge=1, le=200)):
+    def parcel(
+        request: Request, code: int, gush: str, helka: str, limit: int = Query(200, ge=1, le=200)
+    ):
         if not DIGITS.match(gush) or not DIGITS.match(helka):
             raise HTTPException(422, "Block (gush) and parcel (helka) are numbers.")
 
         def compute():
             through = through_or_404()
             total, sales = store.parcel_sales(code, gush, helka, limit)
-            return {"code": code, "gush": gush, "helka": helka, "count": total, "shown": len(sales), "sales": sales,
-                    "deals_through": through, "rule": "Whole-unit sales of residential property, as in the pipeline."}
+            return {
+                "code": code,
+                "gush": gush,
+                "helka": helka,
+                "count": total,
+                "shown": len(sales),
+                "sales": sales,
+                "deals_through": through,
+                "rule": "Whole-unit sales of residential property, as in the pipeline.",
+            }
+
         return cached(request, compute)
 
     @app.get("/v1/comps", tags=["sales"])
-    def comps(request: Request, code: int, area: float = Query(..., ge=20, le=400),
-              window: int = Query(12), rooms: Optional[float] = Query(None, ge=1, le=10),
-              built: Optional[int] = Query(None, ge=1900, le=date.today().year + 1),
-              limit: int = Query(50, ge=1, le=200)):
+    def comps(
+        request: Request,
+        code: int,
+        area: float = Query(..., ge=20, le=400),
+        window: int = Query(12),
+        rooms: float | None = Query(None, ge=1, le=10),
+        built: int | None = Query(None, ge=1900, le=date.today().year + 1),
+        limit: int = Query(50, ge=1, le=200),
+    ):
         if window not in WINDOWS:
             raise HTTPException(422, "window must be 3, 6 or 12 months.")
 
@@ -127,23 +153,40 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
             through = through_or_404()
             lo, hi = area * (1 - AREA_TOLERANCE), area * (1 + AREA_TOLERANCE)
             res = store.comps(code, window_since(through, window), lo, hi, rooms, built, limit)
-            return {"code": code, "area": area, "area_range": [round(lo, 1), round(hi, 1)],
-                    "window_months": window, "since": window_since(through, window), "rooms": rooms,
-                    "built": built, "deals_through": through, **res}
+            return {
+                "code": code,
+                "area": area,
+                "area_range": [round(lo, 1), round(hi, 1)],
+                "window_months": window,
+                "since": window_since(through, window),
+                "rooms": rooms,
+                "built": built,
+                "deals_through": through,
+                **res,
+            }
+
         return cached(request, compute)
 
     @app.get("/v1/search", tags=["search"])
-    def search(request: Request, q: str = Query(..., min_length=2, max_length=60), limit: int = Query(20, ge=1, le=50)):
+    def search(
+        request: Request,
+        q: str = Query(..., min_length=2, max_length=60),
+        limit: int = Query(20, ge=1, le=50),
+    ):
         def compute():
             need_db()
             return {"q": q, "results": store.search_places(q.strip(), limit)}
+
         return cached(request, compute)
 
     @app.get("/v1/search/addresses", tags=["search"])
-    def search_addresses(request: Request, code: int, q: str = Query(..., min_length=3, max_length=60)):
+    def search_addresses(
+        request: Request, code: int, q: str = Query(..., min_length=3, max_length=60)
+    ):
         def compute():
             need_db()
             return {"code": code, "q": q, "results": store.search_addresses(code, q.strip())}
+
         return cached(request, compute)
 
     # ----- saved searches (no accounts: the token is the key) -----
@@ -151,8 +194,15 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
     def check_window(search: dict) -> dict:
         through = through_or_404()
         lo, hi = search["area"] * (1 - AREA_TOLERANCE), search["area"] * (1 + AREA_TOLERANCE)
-        return store.comps(search["code"], window_since(through, search["window"]), lo, hi,
-                           search.get("rooms"), search.get("built"), 200) | {"deals_through": through}
+        return store.comps(
+            search["code"],
+            window_since(through, search["window"]),
+            lo,
+            hi,
+            search.get("rooms"),
+            search.get("built"),
+            200,
+        ) | {"deals_through": through}
 
     @app.post("/v1/saved", tags=["saved"], status_code=201)
     def save(body: SavedSearch):
@@ -180,8 +230,14 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
     def saved(token: str):
         rec = load_saved(token)
         res = check_window(rec["search"])
-        return {"search": rec["search"], "created": rec["created"], "last_checked": rec["last_checked"],
-                "total": res["total"], "median_ppm": res["median_ppm"], "deals_through": res["deals_through"]}
+        return {
+            "search": rec["search"],
+            "created": rec["created"],
+            "last_checked": rec["last_checked"],
+            "total": res["total"],
+            "median_ppm": res["median_ppm"],
+            "deals_through": res["deals_through"],
+        }
 
     @app.get("/v1/saved/{token}/changes", tags=["saved"])
     def saved_changes(token: str):
@@ -192,8 +248,13 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
         previous = rec["last_checked"]
         rec["last_checked"] = res["deals_through"]
         cache.update_saved(token, rec)
-        return {"search": rec["search"], "since": previous, "new_sales": len(new), "new": new[:20],
-                "deals_through": res["deals_through"]}
+        return {
+            "search": rec["search"],
+            "since": previous,
+            "new_sales": len(new),
+            "new": new[:20],
+            "deals_through": res["deals_through"],
+        }
 
     return app
 

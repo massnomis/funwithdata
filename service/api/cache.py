@@ -5,6 +5,7 @@ limit, and saved searches are refused with 503. If Redis stops during a request,
 request is served without it (the cache is skipped, the rate limit lets the request
 through), and the error is counted in ``errors`` for the health check.
 """
+
 from __future__ import annotations
 
 import json
@@ -88,7 +89,9 @@ class Cache:
         if self.client is None:
             return False
         try:
-            self.client.set(f"saved:{token}", json.dumps(record, ensure_ascii=False), ex=ttl_seconds)
+            self.client.set(
+                f"saved:{token}", json.dumps(record, ensure_ascii=False), ex=ttl_seconds
+            )
             return True
         except RedisError:
             self._fail()
