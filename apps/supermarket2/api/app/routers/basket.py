@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from ..bridge import data as D
 from ..bridge import produce as P
 from ..cache import MISS, TTLCache, key_for
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..frames import records
 from ..logic import hoods, towns
 
@@ -75,7 +75,13 @@ def _price_basket(req: BasketRequest) -> dict:
     products = [i for i in req.items if i.kind == "product"]
     for item in products:
         if not item.barcodes:
-            raise HTTPException(status_code=400, detail=f"'{item.label}' has no barcode.")
+            raise HTTPException(
+                status_code=400,
+                detail=bi(
+                    f"'{item.label}' has no barcode.",
+                    f"לפריט '{item.label}' אין ברקוד.",
+                ),
+            )
     with upstream():
         barcodes = sorted({bc for item in products for bc in item.barcodes})
         prices = D.many_product_prices(barcodes)

@@ -17,6 +17,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .bridge import data  # noqa: F401  (loads the data layer; fails fast if misconfigured)
+from .errors import bi
 from .routers import (
     assortment,
     basket,
@@ -84,7 +85,7 @@ if WEB_DIST.is_dir():
     @app.get("/{path:path}", include_in_schema=False)
     def web(path: str):
         if path.startswith("api/"):
-            return JSONResponse({"detail": "not found"}, status_code=404)
+            return JSONResponse({"detail": bi("Not found.", "לא נמצא.")}, status_code=404)
         candidate = (_root / path).resolve()
         if path and candidate.is_file() and _root in candidate.parents:
             return FileResponse(candidate)

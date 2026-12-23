@@ -44,6 +44,7 @@
     .chip .lines{display:grid;gap:2px;min-width:0}
     .problem{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px}
     .compact{display:none}
+    .bi-sep{color:var(--mute)}
     .names{display:flex;flex-wrap:wrap;column-gap:14px}
     .chip a{display:inline-flex;align-items:center;min-height:28px;color:inherit;text-underline-offset:3px}
     .chip a:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:4px}
@@ -129,12 +130,14 @@
     .actions{margin-top:auto;padding:2px 16px 16px;display:flex;align-items:center;gap:14px}
     /* Phones: title and Recheck status share a row, the summary gets its own, with room reserved. */
     @media (max-width:760px){
-      header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:18px 16px 6px}
+      header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:16px 16px 4px}
       header>div,header>.summary{display:contents}
       .lead{grid-column:1/-1;grid-row:2}
       .summary .btn{grid-column:2;grid-row:1;padding:0 12px}
-      .summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:92px}
+      .summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:44px;font-size:13px;line-height:1.35}
       .summary .chip .dot{margin-top:6px}
+      .summary .chip.many .problem{display:none}
+      .summary .chip.many .compact{display:inline}
       .names{flex-basis:100%}
       .chip a{min-height:44px}
       main{padding:8px 16px 32px}
@@ -153,8 +156,6 @@
       .lead .he{margin-top:1px}
       .summary .chip{min-height:44px;margin-top:6px;padding:6px 10px;align-items:flex-start;gap:7px;font-size:12.5px;line-height:1.35}
       .summary .chip .dot{margin-top:4px}
-      .summary .chip.multi .problem{display:none}
-      .summary .chip.multi .compact{display:inline}
       .summary .btn{font-size:13px;padding:0 10px}
       main{padding:4px 12px 28px}
       .notice{padding:0 12px}
@@ -192,23 +193,33 @@
 <main id="main"></main>
 
 <footer>
-  <p>Each project publishes on its own schedule (live, daily or monthly), so an older timestamp can still be normal. A site is flagged only after its own schedule is overdue.</p>
-  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
+  <p lang="en" dir="ltr">Each project publishes on its own schedule (live, daily or monthly), so an older timestamp can still be normal. A site is flagged only after its own schedule is overdue.</p>
+  <p lang="he" dir="rtl">כל פרויקט מפרסם לפי לוח הזמנים שלו (בזמן אמת, יומי או חודשי), ולכן חותמת זמן ישנה יכולה עדיין להיות תקינה. אתר מסומן רק אחרי שהעדכון שלו מתעכב.</p>
+  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener" aria-label="Source code">Source code <span class="he" lang="he" dir="rtl">קוד המקור</span></a>
 </footer>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Older data', degraded:'Data issue', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {
+    up: {en:'Live', he:'פעיל'},
+    redirect: {en:'Live', he:'פעיל'},
+    stale: {en:'Older data', he:'נתונים ישנים'},
+    degraded: {en:'Data issue', he:'בעיית נתונים'},
+    'sign-in': {en:'Sign-in required', he:'נדרשת התחברות'},
+    down: {en:'Not responding', he:'לא מגיב'},
+    planned: {en:'Planned', he:'מתוכנן'},
+    unknown: {en:'Checking…', he:'בודק…'},
+  };
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "More".
   // What a degraded site's data_label means for a visitor.
   const PROBLEM = {
-    'feed running late': 'Live data is running late',
-    'few or no buses reporting': 'Few or no buses reporting',
-    'health check failed': 'Not answering properly',
+    'feed running late': {en:'Live data is running late', he:'הנתונים החיים מתעכבים'},
+    'few or no buses reporting': {en:'Few or no buses reporting', he:'מעט או אין אוטובוסים מדווחים'},
+    'health check failed': {en:'Not answering properly', he:'לא עונה כראוי'},
   };
   const TOPICS = [
     {title: 'Buses', ids: ['buses', 'busmap'],
@@ -230,28 +241,69 @@
   let sites = [], groups = [], status = null, statusState = 'loading';
 
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  function spanText(seconds) {
-    const s = Math.max(0, Math.round(seconds));
-    if (s < 3600) return count(Math.max(1, Math.round(s / 60)), 'min', 'min');
-    if (s < 86400 * 2) return count(Math.round(s / 3600), 'hour', 'hours');
-    return count(Math.round(s / 86400), 'day', 'days');
+  const countHe = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const heSpan = html => `<span class="he" lang="he" dir="rtl">${html}</span>`;
+  const SEP = '<span class="bi-sep" aria-hidden="true"> · </span>';
+  const bi = (enHtml, heHtml) => heHtml ? `${enHtml}${SEP}${heSpan(heHtml)}` : enHtml;
+  function pairHtml(pair) {
+    const en = String(pair?.en ?? ''), he = String(pair?.he ?? '');
+    if (!he || he === en) return esc(en || he);
+    if (!en) return heSpan(esc(he));
+    return esc(en) + SEP + heSpan(esc(he));
   }
-  const ageText = seconds => seconds < 90 ? 'just now' : spanText(seconds) + ' ago';
+  function spanParts(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 3600) {
+      const n = Math.max(1, Math.round(s / 60));
+      return {en: count(n, 'min', 'min'), he: countHe(n, 'דקה', 'דקות')};
+    }
+    if (s < 86400 * 2) {
+      const n = Math.round(s / 3600);
+      return {en: count(n, 'hour', 'hours'), he: countHe(n, 'שעה', 'שעות')};
+    }
+    const n = Math.round(s / 86400);
+    return {en: count(n, 'day', 'days'), he: countHe(n, 'יום', 'ימים')};
+  }
+  const spanText = seconds => spanParts(seconds).en;
+  const ageParts = seconds => {
+    if (seconds < 90) return {en: 'just now', he: 'עכשיו'};
+    const span = spanParts(seconds);
+    return {en: span.en + ' ago', he: 'לפני ' + span.he};
+  };
 
-  function labelFor(site) {
+  function labelPair(site) {
     const st = stateOf(site);
-    if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
+    if (st === 'unknown') {
+      return statusState === 'loading'
+        ? {en: 'Checking…', he: 'בודק…'}
+        : {en: 'Status unknown', he: 'מצב לא ידוע'};
+    }
     const info = status?.sites?.[site.id];
-    if (st === 'degraded') return PROBLEM[info?.data_label] || 'Some data may be missing';
+    if (st === 'degraded') {
+      return PROBLEM[info?.data_label] || {en:'Some data may be missing', he:'חלק מהנתונים עשויים להיות חסרים'};
+    }
     const age = info?.data_age_s;
     const oldest = info?.data_scope === 'oldest_feed';
-    if (age == null) return LABEL[st] || st;
+    if (age == null) return LABEL[st] || {en: st, he: st};
     // A down, redirecting or sign-in page has no current data age to report.
     if (st === 'stale') {
-      return oldest ? 'Oldest price source updated ' + ageText(age) : 'Not updated for ' + spanText(age);
+      const span = spanParts(age);
+      if (oldest) {
+        const ageP = ageParts(age);
+        return {
+          en: 'Oldest price source updated ' + ageP.en,
+          he: 'מקור המחירים הישן ביותר עודכן ' + ageP.he,
+        };
+      }
+      return {en: 'Not updated for ' + span.en, he: 'לא עודכן מזה ' + span.he};
     }
-    if (st === 'up') return (oldest ? 'Oldest price source updated ' : 'Updated ') + ageText(age);
-    return LABEL[st] || st;
+    if (st === 'up') {
+      const ageP = ageParts(age);
+      return oldest
+        ? {en: 'Oldest price source updated ' + ageP.en, he: 'מקור המחירים הישן ביותר עודכן ' + ageP.he}
+        : {en: 'Updated ' + ageP.en, he: 'עודכן ' + ageP.he};
+    }
+    return LABEL[st] || {en: st, he: st};
   }
 
   function stateOf(site) {
@@ -262,33 +314,42 @@
   function placeholderFor(site, st) {
     if (st === 'down') {
       return {
-        title: 'Not responding right now',
-        text: 'Preview is unavailable while the site is not responding.',
+        title: {en:'Not responding right now', he:'לא מגיב כרגע'},
+        text: {
+          en: 'Preview is unavailable while the site is not responding.',
+          he: 'התצוגה המקדימה אינה זמינה בזמן שהאתר אינו מגיב.',
+        },
       };
     }
-    if (st === 'planned') return {title: 'Coming later', text: site.desc};
+    if (st === 'planned') {
+      return {title: {en:'Coming later', he:'בקרוב'}, text: {en: site.desc, he: site.desc}};
+    }
     if (!site.embed) {
       return {
-        title: 'Open it in a new tab',
-        text: site.desc + ' It asks you to sign in, so it is not shown here.',
+        title: {en:'Open it in a new tab', he:'פתחו בכרטיסייה חדשה'},
+        text: {
+          en: site.desc + ' It asks you to sign in, so it is not shown here.',
+          he: 'האתר דורש התחברות, ולכן אינו מוצג כאן.',
+        },
       };
     }
-    return {title: '', text: site.desc};
+    return {title: {en:'', he:''}, text: {en: site.desc, he: site.desc}};
   }
 
   function card(site) {
     const st = stateOf(site);
-    const tip = techTip(site);
+    const tip = techPair(site);
     const canEmbed = site.embed && !site.planned;
     const body = `<div class="placeholder"${canEmbed ? ' hidden' : ''}><b class="ph-title"></b><span class="ph-text"></span></div>`;
     return `<article class="site ${st}" id="site-${esc(site.id)}">
       <div class="card-top">
         <div class="site-h">
           <h3>${esc(site.name)}</h3>
-          <span class="status ${st}" title="${esc(tip)}"><span class="${dotClass(st)}"></span><span class="state">${esc(labelFor(site))}</span></span>
+          <span class="status ${st}" aria-describedby="tech-${esc(site.id)}"><span class="${dotClass(st)}"></span><span class="state">${pairHtml(labelPair(site))}</span></span>
+          <span class="sr-only" id="tech-${esc(site.id)}">${pairHtml(tip)}</span>
         </div>
         <p class="site-d">${esc(site.desc)}</p>
-        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab · פתחו">Open <span class="he" lang="he" dir="rtl">פתחו</span></a>${canEmbed ? `<button class="peek" type="button" data-site="${esc(site.id)}" aria-label="Show live preview of ${esc(site.name)}">Preview</button>` : ''}</div>`}
+        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open <span class="he" lang="he" dir="rtl">פתחו</span></a>${canEmbed ? `<button class="peek" type="button" data-site="${esc(site.id)}" aria-label="Show live preview of ${esc(site.name)}" aria-expanded="false" aria-controls="preview-${esc(site.id)}">Preview <span class="he" lang="he" dir="rtl">תצוגה</span></button>` : ''}</div>`}
       </div>
       ${body}
     </article>`;
@@ -325,25 +386,35 @@
         if (!site || stateOf(site) === 'down') return;
         const live = document.createElement('iframe');
         live.className = 'live-frame';
+        live.id = 'preview-' + site.id;
         live.src = site.url;
-        live.title = site.name;
+        live.title = site.name + ' live preview';
         live.referrerPolicy = 'strict-origin-when-cross-origin';
         const article = btn.closest('article');
         article.append(live);
+        btn.setAttribute('aria-expanded', 'true');
         btn.hidden = true;
         const placeholder = article.querySelector('.placeholder');
         if (placeholder) placeholder.hidden = true;
+        // The button that opened the preview is now hidden; keep keyboard focus on
+        // the content it revealed instead of dropping it on the document body.
+        live.focus({preventScroll: true});
       });
     }
   }
 
-  // Technical detail lives in the hover text, not on the card.
-  function techTip(site) {
+  // Technical detail is an accessible description, not a title shown only on hover.
+  function techPair(site) {
     const st = stateOf(site);
     const info = status?.sites?.[site.id];
-    if (st === 'planned' || !info?.code) return labelFor(site);
+    const label = labelPair(site);
+    if (st === 'planned' || !info?.code) return label;
     const data = info.data_note ? ' · ' + info.data_note : '';
-    return `${LABEL[st] || st}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}${data}`;
+    const enLabel = (LABEL[st] || {en: st}).en;
+    return {
+      en: `${enLabel}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}${data}`,
+      he: label.he,
+    };
   }
 
   const clock = iso => new Date(iso).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'});
@@ -357,21 +428,33 @@
         el.className = 'site ' + st;
         el.querySelector('.status > span').className = dotClass(st);
         el.querySelector('.status').className = 'status ' + st;
-        el.querySelector('.status').title = techTip(s);
         el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
-        el.querySelector('.state').textContent = labelFor(s);
+        el.querySelector('.state').innerHTML = pairHtml(labelPair(s));
+        const desc = document.getElementById('tech-' + s.id);
+        if (desc) desc.innerHTML = pairHtml(techPair(s));
+        const peek = el.querySelector('.peek');
         const frame = el.querySelector('iframe.live-frame');
-        if (st === 'down' && frame) frame.remove();
+        const hadFrameFocus = Boolean(frame && document.activeElement === frame);
+        if (st === 'down' && frame) {
+          frame.remove();
+          if (peek) peek.setAttribute('aria-expanded', 'false');
+        }
         const canPreview = s.embed && !s.planned && st !== 'down';
         const ph = el.querySelector('.placeholder');
         if (ph) {
           const copy = placeholderFor(s, st);
-          ph.querySelector('.ph-title').textContent = copy.title;
-          ph.querySelector('.ph-text').textContent = copy.text;
+          ph.querySelector('.ph-title').innerHTML = pairHtml(copy.title);
+          ph.querySelector('.ph-text').innerHTML = pairHtml(copy.text);
           ph.hidden = canPreview;
         }
-        const peek = el.querySelector('.peek');
-        if (peek) peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));
+        if (peek) {
+          peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));
+          // A preview that was open when its site went down is removed; do not leave
+          // keyboard focus on the document body.
+          if (hadFrameFocus) {
+            (peek.hidden ? el.querySelector('a.btn.main') : peek)?.focus({preventScroll: true});
+          }
+        }
       }
     }
     // Sign-in pages are not "up": they are counted separately (owner view only).
@@ -382,14 +465,15 @@
     const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
     if (!status) {
-      updateChip(`<span class="spin" aria-hidden="true"></span>Checking sites…`, 'chip');
+      updateChip(`<span class="spin" aria-hidden="true"></span>${bi(esc('Checking sites…'), esc('בודק את האתרים…'))}`, 'chip');
       return;
     }
     const down = live.filter(s => stateOf(s) === 'down');
     // One line per problem, worst first, with links to the sites. A single line when all is well.
     const info = s => status.sites?.[s.id] || {};
-    const problem = (hit, one, many, note = () => '') => hit.length
-      ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}:</b><span class="names">` +
+    const problem = (hit, one, many, heOne, heMany, note = () => '') => hit.length
+      ? `<span class="problem"><b lang="en" dir="ltr">${hit.length} ${hit.length === 1 ? one : many}:</b>${SEP}` +
+        `<span class="he" lang="he" dir="rtl"><b>${countHe(hit.length, heOne, heMany)}</b></span><span class="names">` +
         hit.map(s => `<span><a href="#site-${esc(s.id)}">${esc(s.name)}</a>${esc(note(s))}</span>`).join('') + '</span></span>'
       : '';
     const late = live.filter(s => stateOf(s) === 'degraded' && info(s).data_label === 'feed running late');
@@ -397,34 +481,43 @@
     const old = live.filter(s => stateOf(s) === 'stale');
     const oldFeed = old.filter(s => info(s).data_scope === 'oldest_feed');
     const oldOther = old.filter(s => info(s).data_scope !== 'oldest_feed');
-    const lines = problem(down, 'site is down', 'sites are down') +
-      problem(oldOther, 'site has older data', 'sites have older data',
+    const lines = problem(down, 'site is down', 'sites are down', 'אתר לא מגיב', 'אתרים לא מגיבים') +
+      problem(oldOther, 'site has older data', 'sites have older data', 'אתר עם נתונים ישנים', 'אתרים עם נתונים ישנים',
         s => info(s).data_age_s != null ? ` (${spanText(info(s).data_age_s)} old)` : '') +
       problem(oldFeed, 'site has an older price source', 'sites have older price sources',
+        'אתר עם מקור מחירים ישן', 'אתרים עם מקור מחירים ישן',
         s => info(s).data_age_s != null ? ` (oldest price source ${spanText(info(s).data_age_s)} old)` : ' (oldest price source)') +
-      problem(faulty, 'site has a problem', 'sites have a problem') +
-      problem(late, 'site has a late feed', 'sites have late feeds') +
-      problem(unknown, 'site has unknown status', 'sites have unknown status') +
-      (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
-      (live.length ? `<b>All ${live.length} sites are up to date</b>` : '<b>No site status yet</b>');
-    // Several kinds of trouble collapse to one line on short phones (see the CSS); the
-    // cards below still say what is wrong with each site.
+      problem(faulty, 'site has a problem', 'sites have a problem', 'אתר עם בעיה', 'אתרים עם בעיה') +
+      problem(late, 'site has late live data', 'sites have late live data',
+        'אתר עם נתונים חיים מתעכבים', 'אתרים עם נתונים חיים מתעכבים') +
+      problem(unknown, 'site has unknown status', 'sites have unknown status',
+        'אתר עם מצב לא ידוע', 'אתרים עם מצב לא ידוע') +
+      (TOKEN && signIn ? `<span>${bi(esc(`${signIn} behind a sign-in`), esc(`${signIn} מאחורי התחברות`))}</span>` : '') ||
+      (live.length
+        ? `<span>${bi(`<b>All ${live.length} sites are up to date</b>`, `<b>כל ${live.length} האתרים מעודכנים</b>`)}</span>`
+        : `<span>${bi('<b>No site status yet</b>', '<b>אין עדיין מצב אתרים</b>')}</span>`);
+    // Any summary naming more than one troubled site collapses to one concise line on
+    // phones (see the CSS); the cards below still say what is wrong with each site.
     const groups = [down, oldOther, oldFeed, faulty, late, unknown];
     const trouble = groups.reduce((n, list) => n + list.length, 0);
-    const multi = groups.filter(list => list.length).length > 1;
-    const compact = multi
-      ? `<span class="compact"><b>${count(trouble, 'site needs attention', 'sites need attention')}</b></span>`
+    const many = trouble > 1;
+    const compact = many
+      ? `<span class="compact">${bi(
+          `<b>${count(trouble, 'site needs attention', 'sites need attention')}</b>`,
+          `<b>${countHe(trouble, 'אתר דורש תשומת לב', 'אתרים דורשים תשומת לב')}</b>`
+        )}</span>`
       : '';
     // The dot takes the colour of the worst state, so an outage never looks green.
     const worst = down.length ? 'down' : oldCount || degraded || unknown.length ? 'stale' : 'up';
     updateChip(`<span class="dot ${worst}"></span><span class="lines">${lines}${compact}</span>`,
-      'chip ' + worst + (multi ? ' multi' : ''));
-    $('chip-up').title = `Checked at ${clock(status.checked)}`;
+      'chip ' + worst + (many ? ' many' : ''));
+    $('chip-up').title = `Checked at ${clock(status.checked)} · נבדק בשעה ${clock(status.checked)}`;
   }
 
   let lastGood = '';
   let statusBusy = false;
   let lastAnnounced = null;
+  let lastLoadFailed = false;
 
   function updateChip(markup, className) {
     const chip = $('chip-up');
@@ -445,9 +538,9 @@
     }
   }
 
-  function announceStatus(manual) {
+  function announceStatus(manual, recovered = false) {
     const summary = $('chip-up').innerText.replace(/\s+/g, ' ').trim();
-    if (!manual) {
+    if (!manual && !recovered) {
       if (lastAnnounced === null) {
         lastAnnounced = summary;
         return;
@@ -456,9 +549,22 @@
     }
     lastAnnounced = summary;
     const live = $('status-live');
-    live.textContent = '';
+    const enPrefix = [
+      manual ? 'Status refreshed.' : '',
+      recovered ? 'Site status is back.' : '',
+      !manual && !recovered ? 'Site status updated.' : '',
+    ].filter(Boolean).join(' ');
+    const hePrefix = [
+      manual ? 'הסטטוס רוענן.' : '',
+      recovered ? 'מצב האתרים חזר.' : '',
+      !manual && !recovered ? 'מצב האתרים עודכן.' : '',
+    ].filter(Boolean).join(' ');
+    live.innerHTML = '';
     requestAnimationFrame(() => {
-      live.textContent = `${manual ? 'Status refreshed.' : 'Site status updated.'} Checked at ${lastGood}. ${summary}`;
+      live.innerHTML = `${bi(
+        esc(`${enPrefix} Checked at ${lastGood}.`),
+        esc(`${hePrefix} נבדק בשעה ${lastGood}.`)
+      )} ${esc(summary)}`;
     });
   }
 
@@ -469,26 +575,33 @@
       $('refresh').classList.add('busy');
       $('refresh').setAttribute('aria-busy', 'true');
     }
+    let recovered = false;
     try {
       const r = await fetch('/api/status' + Q, {cache: 'no-store'});
       if (!r.ok) throw new Error('HTTP ' + r.status);
       status = await r.json();
       statusState = 'ok';
+      recovered = lastLoadFailed;
+      lastLoadFailed = false;
       lastGood = clock(status.checked);
       $('warn').hidden = true;
     } catch (err) {
       status = null;
       statusState = 'failed';
+      lastLoadFailed = true;
       $('warn').hidden = false;
-      $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work.' +
+      const warnEn = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work.' +
         (lastGood ? ` Last checked at ${lastGood}.` : ' Wait a minute and try again.');
+      const warnHe = 'לא מצליחים לבדוק את האתרים כרגע, ולכן מצבם אינו מוצג. הקישורים למטה עדיין עובדים.' +
+        (lastGood ? ` נבדק לאחרונה בשעה ${lastGood}.` : ' המתינו דקה ונסו שוב.');
+      $('warn').innerHTML = bi(esc(warnEn), esc(warnHe));
     } finally {
       statusBusy = false;
       $('refresh').classList.remove('busy');
       $('refresh').removeAttribute('aria-busy');
     }
     updateStatus();
-    if (statusState === 'ok') announceStatus(manual);
+    if (statusState === 'ok') announceStatus(manual, recovered);
   }
 
   async function init() {
@@ -507,9 +620,9 @@
       console.error('site list failed to load', err);
       $('chip-up').hidden = true;
       $('refresh').hidden = true;
-      $('main').innerHTML = `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
-        <p>The sites themselves may still be working. Check your connection and try again.</p>
-        <button class="btn main" id="retry" type="button">Try again</button></div>`;
+      $('main').innerHTML = `<div class="failed" role="alert"><h2>${bi(esc("The list of sites didn't load"), esc('רשימת האתרים לא נטענה'))}</h2>
+        <p>${bi(esc('The sites themselves may still be working. Check your connection and try again.'), esc('האתרים עצמם עשויים עדיין לעבוד. בדקו את החיבור ונסו שוב.'))}</p>
+        <button class="btn main" id="retry" type="button">Try again <span class="he" lang="he" dir="rtl">נסו שוב</span></button></div>`;
       $('retry').addEventListener('click', () => {
         $('main').innerHTML = '';
         $('refresh').hidden = false;

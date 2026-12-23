@@ -708,7 +708,7 @@ def _search_pages(query: str, store_id: str | None) -> tuple[list[dict], bool]:
 def search_cache_name(query: str, store_id: str | None = None) -> str:
     """The cache file that holds one search's answer. This app writes it and the read-only Basket
     Map API reads it, so both name it through this function."""
-    key = f"{store_id or ''}\x1f{query.strip()}".encode("utf-8")
+    key = f"{store_id or ''}\x1f{query.strip()}".encode()
     return "search_" + hashlib.sha1(key).hexdigest() + ".json"
 
 

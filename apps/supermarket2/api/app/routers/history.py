@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import config
 from ..bridge import data as D
+from ..errors import bi
 from ..frames import records
 from ..logic import over as O
 
@@ -22,7 +24,11 @@ def _over(call):
     except O.OverError as err:
         log.warning("over.org.il failed", exc_info=err)
         raise HTTPException(
-            status_code=502, detail="over.org.il did not answer just now. Try again in a minute."
+            status_code=502,
+            detail=bi(
+                "over.org.il did not answer just now. Try again in a minute.",
+                "over.org.il לא ענה כרגע. נסו שוב בעוד דקה.",
+            ),
         ) from err
 
 
@@ -70,14 +76,20 @@ def staples() -> dict:
 def staple_history(barcode: str) -> dict:
     valid = {str(bc) for bc, _, _ in config.STAPLES}
     if barcode not in valid:
-        raise HTTPException(status_code=404, detail="Not one of the staples.")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("Not one of the staples.", "פריט זה אינו אחד ממוצרי היסוד."),
+        )
     with_error = None
     try:
         pp = D.product_prices(int(barcode))
         long = D.long_price_history(pp.stores, start=pd.Timestamp("2020-01-01"))
     except Exception as err:  # the page shows the message and keeps the rest
         log.exception("long price history failed for %s", barcode)
-        raise HTTPException(status_code=502, detail="Prices are unavailable right now.") from err
+        raise HTTPException(
+            status_code=502,
+            detail=bi("Prices are unavailable right now.", "המחירים אינם זמינים כרגע."),
+        ) from err
     return {
         "barcode": barcode,
         "points": records(long),

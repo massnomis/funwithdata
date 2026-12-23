@@ -264,6 +264,7 @@ bdi.he {{ unicode-bidi: isolate; }}
 .error-copy {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
                gap: .25rem 1rem; line-height: 1.45; }}
 .error-copy > div {{ min-width: 0; }}
+.retry-slot:empty {{ display: none; }}
 .retry-ack {{ color: {INK_2}; font-size: .9rem; line-height: 1.45; margin: .35rem 0 .1rem 0; }}
 .retry-ack b {{ color: {INK}; }}
 .card-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .7rem;
@@ -475,6 +476,13 @@ def _price_data_at(where: str) -> datetime | None:
 # The counters live in session state so two visitors' reruns cannot advance each other's.
 def begin_run() -> None:
     """Start a fresh widget-key sequence for this rerun. Call once at the top of the page."""
+    # A card that was not on the page in the previous run is new here: forget its old
+    # acknowledgement so a returning error card does not claim a retry it never started.
+    seen = st.session_state.get("_error_card_seen") or set()
+    for key in list(st.session_state.keys()):
+        if isinstance(key, str) and key.startswith("retry-ack-") and key not in seen:
+            del st.session_state[key]
+    st.session_state["_error_card_seen"] = set()
     st.session_state["_error_card_slots"] = {}
 
 
@@ -486,10 +494,12 @@ def _retry_key(where: str) -> str:
 
 
 def _retry_ack_key(where: str) -> str:
-    return f"retry-ack-{where}"
+    """The acknowledgement belongs to one card, not to every card with the same `where`."""
+    suffix = where.removeprefix("retry-")
+    return f"retry-ack-{suffix}"
 
 
-def _retry_clicked(where: str, retry: Callable[[], object] | None) -> None:
+def _retry_clicked(ack_key: str, retry: Callable[[], object] | None) -> None:
     """Start the background job and remember which jobs it started. The acknowledgement
     lasts as long as the job is active, not for an arbitrary timer."""
     started = None
@@ -497,7 +507,21 @@ def _retry_clicked(where: str, retry: Callable[[], object] | None) -> None:
         result = retry()
         if isinstance(result, (list, tuple)):
             started = list(result)
-    st.session_state[_retry_ack_key(where)] = started
+    st.session_state[ack_key] = started
+
+
+def bilingual_alert(en: Markup, he: Markup) -> None:
+    """One bilingual alert block: English left-to-right, Hebrew right-to-left, already
+    escaped and isolated by the caller (every imported value goes through esc()/bdi())."""
+    if not isinstance(en, Markup) or not isinstance(he, Markup):
+        raise TypeError("bilingual_alert needs ui.markup(...): escape values with ui.esc(...) first")
+    render_html(
+        markup(
+            "<div class='error-copy bilingual-alert' role='alert'>"
+            f"<div lang='en' dir='ltr'>{en}</div>"
+            f"<div lang='he' dir='rtl' style='text-align:right'>{he}</div></div>"
+        )
+    )
 
 
 def error_card(
@@ -539,49 +563,49 @@ def error_card(
         # background job pass `retry` to restart that job. The same key is used for Retry
         # and Check again so the button keeps focus when the state changes.
         button_key = _retry_key(where)
-        ack_key = _retry_ack_key(where)
+        ack_key = _retry_ack_key(button_key)
+        if retry is None:
+            st.session_state.pop(ack_key, None)
+        else:
+            st.session_state.setdefault("_error_card_seen", set()).add(ack_key)
         ack = st.session_state.get(ack_key) if retry is not None else None
         # An empty list means a duplicate click found the worker already queued; let
         # retry_active(None) look at all retryable jobs in that case.
         jobs = ack if isinstance(ack, list) and ack else None
         active = bool(ack is not None and retry_active is not None and retry_active(jobs))
+        ack_html = ""
         if ack is not None and retry_active is not None:
             if active:
-                render_html(
-                    markup(
-                        "<div class='retry-ack error-copy' role='status'>"
-                        "<div lang='en' dir='ltr'><b>Retry started in the background.</b> "
-                        "It can take a few minutes.</div>"
-                        "<div lang='he' dir='rtl' style='text-align:right'>"
-                        "<b>הניסיון החוזר הופעל ברקע.</b> זה יכול לקחת כמה דקות.</div></div>"
-                    )
-                )
-                st.button(
-                    "Check again · בדקו שוב",
-                    key=button_key,
-                    icon=":material/refresh:",
+                ack_html = (
+                    "<div class='retry-ack error-copy' role='status'>"
+                    "<div lang='en' dir='ltr'><b>Retry started in the background.</b> "
+                    "It can take a few minutes.</div>"
+                    "<div lang='he' dir='rtl' style='text-align:right'>"
+                    "<b>הניסיון החוזר הופעל ברקע.</b> זה יכול לקחת כמה דקות.</div></div>"
                 )
             else:
-                render_html(
-                    markup(
-                        "<div class='retry-ack error-copy' role='status'>"
-                        "<div lang='en' dir='ltr'><b>The last retry finished, but the data "
-                        "still didn't load.</b> You can try again.</div>"
-                        "<div lang='he' dir='rtl' style='text-align:right'>"
-                        "<b>הניסיון החוזר האחרון הסתיים, אבל הנתונים עדיין לא נטענו.</b> "
-                        "אפשר לנסות שוב.</div></div>"
-                    )
+                ack_html = (
+                    "<div class='retry-ack error-copy' role='status'>"
+                    "<div lang='en' dir='ltr'><b>The last retry finished, but the data "
+                    "still didn't load.</b> You can try again.</div>"
+                    "<div lang='he' dir='rtl' style='text-align:right'>"
+                    "<b>הניסיון החוזר האחרון הסתיים, אבל הנתונים עדיין לא נטענו.</b> "
+                    "אפשר לנסות שוב.</div></div>"
                 )
-                st.button(
-                    "Retry · נסו שוב",
-                    key=button_key,
-                    icon=":material/refresh:",
-                    on_click=_retry_clicked,
-                    args=(where, retry),
-                )
+        # Always render the acknowledgement slot in the same position: the button below keeps
+        # its element position (and browser focus) when the acknowledgement appears.
+        render_html(markup(f"<div class='retry-slot'>{ack_html}</div>"))
+        if active:
+            st.button(
+                "Check again · בדקו שוב",
+                key=button_key,
+                icon=":material/refresh:",
+            )
         else:
             retry_kwargs = (
-                {"on_click": _retry_clicked, "args": (where, retry)} if retry is not None else {}
+                {"on_click": _retry_clicked, "args": (ack_key, retry)}
+                if retry is not None
+                else {}
             )
             st.button(
                 "Retry · נסו שוב",

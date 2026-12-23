@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { ApiError, type BiText } from '../api'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -32,6 +33,19 @@ export function Notice({ tone = 'warn', children }: { tone?: 'warn' | 'error'; c
   )
 }
 
+// One visitor-facing message that exists in English and Hebrew. Each half carries its
+// own lang/dir; the Hebrew is a bdi so it cannot reorder the surrounding LTR text.
+export function Bilingual({ text }: { text: string | BiText }) {
+  if (typeof text === 'string') return <>{text}</>
+  return (
+    <>
+      {text.en && <span lang="en" dir="ltr">{text.en}</span>}
+      {text.en && text.he && <span aria-hidden="true"> · </span>}
+      {text.he && <bdi lang="he" dir="rtl">{text.he}</bdi>}
+    </>
+  )
+}
+
 // A wait that says what is happening, and for a slow one how long it has been.
 export function Loading({ what, slow }: { what: string; slow?: string }) {
   const [seconds, setSeconds] = useState(0)
@@ -57,9 +71,10 @@ export function Loading({ what, slow }: { what: string; slow?: string }) {
 }
 
 export function Failed({ what, error, retry }: { what: string; error: Error; retry: () => void }) {
+  const detail: string | BiText = error instanceof ApiError ? error.detail : error.message
   return (
     <Notice tone="error">
-      Couldn't load {what}: {error.message}{' '}
+      Couldn't load {what}: <Bilingual text={detail} />{' '}
       <button type="button" className="link-button" onClick={retry}>
         Try again
       </button>

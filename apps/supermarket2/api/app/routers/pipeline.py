@@ -21,8 +21,12 @@ def pipeline() -> dict:
         "hours", ascending=False, na_position="first"
     )
     counts = feeds["status"].value_counts().to_dict()
-    files, files_err = soft(lambda: D.files_timeline(48, 60), "The file timeline")
-    rows, rows_err = soft(lambda: D.rows_timeline(48, 60), "The row timeline")
+    files, files_err = soft(
+        lambda: D.files_timeline(48, 60), "The file timeline", "ציר הזמן של הקבצים"
+    )
+    rows, rows_err = soft(
+        lambda: D.rows_timeline(48, 60), "The row timeline", "ציר הזמן של השורות"
+    )
     return {
         "status": (raw.get("status") or "unknown").lower(),
         "last_processed": raw.get("lastOverallUpdate"),

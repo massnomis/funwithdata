@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Bars, Bilingual, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import { api, ApiError, count, pct, when, type IndexRow, type Json } from '../api'
@@ -11,7 +11,11 @@ export default function ChainDetail() {
 
   if (error) {
     if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this chain" error={error} retry={retry} />
-    return <Notice tone="error">No chain with that name. <Link to="/chains">Back to chains</Link></Notice>
+    return (
+      <Notice tone="error">
+        <Bilingual text={error.detail} /> <Link to="/chains">Back to chains</Link>
+      </Notice>
+    )
   }
   if (!data) return <Loading what={name} />
 
@@ -30,8 +34,10 @@ export default function ChainDetail() {
         Newest file {when(data.last_update)}
         {!data.live && ' · no recent file, so this chain is left out of headline numbers and comparisons'}
       </p>
-      {data.warnings.map((w) => (
-        <Notice key={w}>{w}</Notice>
+      {data.warnings.map((w, i) => (
+        <Notice key={`${w.en}-${i}`}>
+          <Bilingual text={w} />
+        </Notice>
       ))}
 
       {data.staples_index.length > 0 && (

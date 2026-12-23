@@ -294,7 +294,7 @@ def test_verified_sites_are_not_planned_and_have_health():
     for site_id in ("nadlan2", "supermarket2", "busmap"):
         assert not by_id[site_id].get("planned")
         assert by_id[site_id]["data_url"].startswith(by_id[site_id]["url"])
-    assert "degraded:'Data issue'" in (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "degraded: {en:'Data issue'" in (ROOT / "index.html").read_text(encoding="utf-8")
 
 
 def _hub_html() -> str:
@@ -311,9 +311,10 @@ def test_hub_keeps_guidance_at_topic_level_and_caps_measure():
     assert ".grid>article:only-child{grid-column:1;max-width:40rem}" in html
 
 
-def test_hub_open_link_name_includes_both_visible_languages():
+def test_hub_open_accessible_name_is_english_only_with_visible_hebrew():
     html = _hub_html()
-    assert 'aria-label="Open ${esc(site.name)} in a new tab · פתחו"' in html
+    assert 'aria-label="Open ${esc(site.name)} in a new tab"' in html
+    assert 'aria-label="Open ${esc(site.name)} in a new tab · פתחו"' not in html
     assert '>Open <span class="he" lang="he" dir="rtl">פתחו</span></a>' in html
 
 
@@ -329,10 +330,14 @@ def test_hub_reduced_motion_uses_a_still_indicator():
 def test_hub_summary_excludes_unknown_and_says_late_feed():
     html = _hub_html()
     assert "stateOf(s) !== 'sign-in' && stateOf(s) !== 'unknown'" in html
-    assert "problem(unknown, 'site has unknown status', 'sites have unknown status')" in html
-    assert "problem(late, 'site has a late feed', 'sites have late feeds')" in html
+    assert "problem(unknown, 'site has unknown status', 'sites have unknown status'," in html
+    assert "problem(late, 'site has late live data', 'sites have late live data'," in html
     assert "site is slow" not in html
-    assert "'feed running late': 'Live data is running late'" in html
+    assert "late feed" not in html and "late feeds" not in html
+    assert "site has late live data" in html and "sites have late live data" in html
+    assert (
+        "'feed running late': {en:'Live data is running late', he:'הנתונים החיים מתעכבים'}" in html
+    )
 
 
 def test_hub_names_the_oldest_price_source_not_a_whole_stale_site():
@@ -342,6 +347,7 @@ def test_hub_names_the_oldest_price_source_not_a_whole_stale_site():
     assert "sites have older price sources" in html
     assert "(oldest price source ${spanText(info(s).data_age_s)} old)" in html
     assert "'Oldest price source updated '" in html
+    assert "מקור המחירים הישן ביותר עודכן" in html
     # Plain language, not the old feed jargon.
     assert "older feed" not in html and "Oldest feed" not in html
 
@@ -349,14 +355,13 @@ def test_hub_names_the_oldest_price_source_not_a_whole_stale_site():
 def test_hub_ages_only_suitable_states_and_uses_singular_units():
     html = _hub_html()
     # Down, redirect and sign-in labels fall through to LABEL[st] with no age.
-    assert (
-        "if (st === 'up') return (oldest ? 'Oldest price source updated ' : 'Updated ') "
-        "+ ageText(age);" in html
-    )
-    assert "if (st === 'up') return" in html
-    assert "count(Math.round(s / 3600), 'hour', 'hours')" in html
-    assert "count(Math.round(s / 86400), 'day', 'days')" in html
-    assert "count(Math.max(1, Math.round(s / 60)), 'min', 'min')" in html
+    assert "if (st === 'up') {" in html
+    assert "{en: 'Updated ' + ageP.en, he: 'עודכן ' + ageP.he}" in html
+    assert "{en: 'Not updated for ' + span.en, he: 'לא עודכן מזה ' + span.he}" in html
+    assert "return {en: count(n, 'hour', 'hours'), he: countHe(n, 'שעה', 'שעות')};" in html
+    assert "return {en: count(n, 'day', 'days'), he: countHe(n, 'יום', 'ימים')};" in html
+    assert "return {en: count(n, 'min', 'min'), he: countHe(n, 'דקה', 'דקות')};" in html
+    assert "function spanParts(seconds)" in html
     assert "+ ' hours'" not in html and "+ ' days'" not in html
 
 
@@ -390,18 +395,22 @@ def test_hub_short_phone_layout_tightens_without_hiding_guidance():
     assert ".summary .chip{min-height:44px;margin-top:6px" in html
     assert ".pick{margin:0 0 8px;font-size:12.5px;line-height:1.35}" in html
     assert "align-items:start}" in html
-    # Short phones keep the dot on the first line, keep 44px links, and fold several
-    # issue kinds into one concise line instead of a tall stack of status lines.
+    # All phones <=760px, not only short ones, keep the dot on the first line, keep
+    # 44px links, and fold any summary naming more than one troubled site.
+    phone = html[html.index(".summary .chip{grid-column:1/-1") : html.index("@media (max-width:360px)")]
     assert (
-        ".summary .chip{min-height:44px;margin-top:6px;padding:6px 10px;align-items:flex-start"
+        ".summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:44px;font-size:13px;line-height:1.35}"
         in html
     )
-    assert ".summary .chip .dot{margin-top:4px}" in html
-    assert ".summary .chip.multi .problem{display:none}" in html
-    assert ".summary .chip.multi .compact{display:inline}" in html
+    assert ".summary .chip.many .problem{display:none}" in phone
+    assert ".summary .chip.many .compact{display:inline}" in phone
+    assert "min-height:92px" not in html
     assert ".summary .chip a{min-height:28px}" not in html
     assert ".status .dot{margin-top:6px}" in html
+    assert "const many = trouble > 1;" in html
+    assert "const multi =" not in html
     assert "count(trouble, 'site needs attention', 'sites need attention')" in html
+    assert "countHe(trouble, 'אתר דורש תשומת לב', 'אתרים דורשים תשומת לב')" in html
 
 
 def test_hub_explains_that_each_site_has_its_own_update_schedule():
@@ -412,14 +421,60 @@ def test_hub_explains_that_each_site_has_its_own_update_schedule():
 
 def test_hub_hides_preview_for_down_sites_even_after_status_loads():
     html = _hub_html()
-    assert "text: 'Preview is unavailable while the site is not responding.'" in html
+    assert "en: 'Preview is unavailable while the site is not responding.'," in html
+    assert "he: 'התצוגה המקדימה אינה זמינה בזמן שהאתר אינו מגיב.'," in html
     # The card description above already says what the site is; do not repeat it.
     assert "text: site.desc + ' Preview is unavailable" not in html
     assert "site is down ? '<br>The preview is hidden" not in html
     assert "function armPreviews()" in html
-    assert "if (st === 'down' && frame) frame.remove();" in html
+    assert "if (st === 'down' && frame) {" in html
     assert "peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));" in html
     assert "data-src" not in html
+
+
+def test_hub_status_details_are_an_accessible_description_not_hover_title():
+    html = _hub_html()
+    assert 'aria-describedby="tech-${esc(site.id)}"' in html
+    assert 'id="tech-${esc(site.id)}"' in html
+    assert 'title="${esc(tip)}"' not in html
+    assert ".querySelector('.status').title" not in html
+    assert "function techPair(site)" in html
+    assert "desc.innerHTML = pairHtml(techPair(s))" in html
+
+
+def test_hub_preview_focus_handling_and_dom_order():
+    html = _hub_html()
+    assert "live.focus({preventScroll: true});" in html
+    assert 'aria-expanded="false" aria-controls="preview-${esc(site.id)}"' in html
+    assert "btn.setAttribute('aria-expanded', 'true');" in html
+    assert "hadFrameFocus" in html
+    assert "(peek.hidden ? el.querySelector('a.btn.main') : peek)?.focus({preventScroll: true});" in html
+    # Preview follows the Open link, and the iframe is appended after the card top.
+    assert '>Open <span class="he" lang="he" dir="rtl">פתחו</span></a>${canEmbed ? `<button class="peek"' in html
+    assert "article.append(live);" in html
+    assert "live.id = 'preview-' + site.id;" in html
+
+
+def test_hub_announces_recovery_after_a_failed_status_check():
+    html = _hub_html()
+    assert 'id="status-live" role="status" aria-live="polite" aria-atomic="true"' in html
+    assert "Site status is back." in html and "מצב האתרים חזר." in html
+    assert "recovered = lastLoadFailed;" in html
+    assert "lastLoadFailed = true;" in html
+    assert "announceStatus(manual, recovered)" in html
+    assert "if (!manual && !recovered) {" in html
+
+
+def test_hub_dynamic_copy_is_bilingual_with_marked_rtl_spans():
+    html = _hub_html()
+    assert 'const heSpan = html => `<span class="he" lang="he" dir="rtl">${html}</span>`;' in html
+    assert "function pairHtml(pair)" in html
+    assert "function labelPair(site)" in html
+    assert "title: {en:'Not responding right now', he:'לא מגיב כרגע'}," in html
+    assert "לא מצליחים לבדוק את האתרים כרגע" in html
+    assert "האתרים עצמם עשויים עדיין לעבוד" in html
+    assert '<p lang="he" dir="rtl">כל פרויקט מפרסם' in html
+    assert 'aria-label="Source code"' in html
 
 
 def test_hub_keeps_nadlan_2_together_in_hebrew_at_320px():

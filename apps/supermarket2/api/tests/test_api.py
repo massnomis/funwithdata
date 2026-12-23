@@ -142,11 +142,12 @@ def test_non_product_upstream_errors_are_neutral_and_bilingual(client, fake):
     assert r.status_code == 502
     detail = r.json()["detail"]
     assert detail == UNAVAILABLE
-    assert " · " in detail and "משהו השתבש" in detail
+    assert detail["en"] and detail["he"]
+    assert "משהו השתבש" in detail["he"]
     # The page already says "Couldn't load chains:"; the API must not repeat that prefix
     # or talk about products/prices on a chains endpoint.
     for phrase in ("couldn't load", "price", "product", "barcode"):
-        assert phrase not in detail.lower()
+        assert phrase not in f"{detail['en']} {detail['he']}".lower()
 
     def missing():
         raise OSMNotFound("missing")
@@ -156,9 +157,10 @@ def test_non_product_upstream_errors_are_neutral_and_bilingual(client, fake):
     assert r.status_code == 404
     detail = r.json()["detail"]
     assert detail == NOT_FOUND
-    assert " · " in detail and "עדיין לא זמינים" in detail
+    assert detail["en"] and detail["he"]
+    assert "עדיין לא זמינים" in detail["he"]
     for phrase in ("price", "product", "barcode"):
-        assert phrase not in detail.lower()
+        assert phrase not in f"{detail['en']} {detail['he']}".lower()
 
 
 def test_product_upstream_404_keeps_product_and_barcode_guidance(client, fake):
@@ -173,9 +175,10 @@ def test_product_upstream_404_keeps_product_and_barcode_guidance(client, fake):
     assert r.status_code == 404
     detail = r.json()["detail"]
     assert detail == PRODUCT_NOT_FOUND
-    assert "product" in detail.lower() and "barcode" in detail.lower()
-    assert " · " in detail and "נסו מוצר אחר או ברקוד" in detail
-    assert "couldn't load" not in detail.lower()
+    assert "product" in detail["en"].lower() and "barcode" in detail["en"].lower()
+    assert detail["en"] and detail["he"]
+    assert "נסו מוצר אחר או ברקוד" in detail["he"]
+    assert "couldn't load" not in f"{detail['en']} {detail['he']}".lower()
 
 
 def test_bad_barcode_is_400(client):
@@ -290,7 +293,10 @@ def test_brand_freshness_failure_is_neutral_bilingual_and_logged(client, fake, c
     assert r.status_code == 200
     body = r.json()
     assert body["warnings"] == [
-        "Feed freshness is unavailable right now. · מידע על עדכניות הנתונים אינו זמין כרגע."
+        {
+            "en": "Feed freshness is unavailable right now.",
+            "he": "מידע על עדכניות הנתונים אינו זמין כרגע.",
+        }
     ]
     text = json.dumps(body, ensure_ascii=False)
     for leaked in ("secret upstream detail", "RuntimeError", "/tmp/private", "token=abc"):
@@ -373,7 +379,12 @@ def test_basket_rejects_bad_quantity_and_empty_lists(client):
 
 
 def test_staple_history_refuses_unknown_barcode(client):
-    assert client.get("/api/history/staples/123").status_code == 404
+    r = client.get("/api/history/staples/123")
+    assert r.status_code == 404
+    assert r.json()["detail"] == {
+        "en": "Not one of the staples.",
+        "he": "פריט זה אינו אחד ממוצרי היסוד.",
+    }
 
 
 def test_wholesale_history_period_is_checked(client):
@@ -381,4 +392,63 @@ def test_wholesale_history_period_is_checked(client):
 
 
 def test_exotic_item_refuses_unknown_key(client):
-    assert client.get("/api/exotic/banana").status_code == 404
+    r = client.get("/api/exotic/banana")
+    assert r.status_code == 404
+    assert r.json()["detail"] == {
+        "en": "Not an exotic fruit on this page.",
+        "he": "פרי אקזוטי זה אינו בעמוד הזה.",
+    }
+
+
+def test_visitor_errors_are_structured_bilingual_pairs(client, fake):
+    for r, status in (
+        (client.get("/api/products/abc"), 400),
+        (client.get("/api/search", params={"q": "7290000066318"}), 400),
+        (client.get("/api/history/staples/123"), 404),
+        (client.get("/api/exotic/banana"), 404),
+        (client.post("/api/basket", json={"items": [{"kind": "product", "label": "x", "qty": 1}]}), 400),
+    ):
+        assert r.status_code == status
+        detail = r.json()["detail"]
+        assert set(detail) == {"en", "he"}, detail
+        assert detail["en"].strip() and detail["he"].strip()
+        assert " · " not in detail["en"] and " · " not in detail["he"]
+
+
+def test_pipeline_timeline_errors_are_structured_bilingual(client, fake):
+    setattr_, mod = fake
+    from osm_client import OSMError  # the stub's class
+
+    def boom(*args, **kwargs):
+        raise OSMError("down")
+
+    setattr_(mod, "files_timeline", boom)
+    setattr_(mod, "rows_timeline", boom)
+    r = client.get("/api/pipeline")
+    assert r.status_code == 200
+    assert r.json()["timeline_errors"] == [
+        {
+            "en": "The file timeline is unavailable right now.",
+            "he": "ציר הזמן של הקבצים אינו זמין כרגע.",
+        },
+        {
+            "en": "The row timeline is unavailable right now.",
+            "he": "ציר הזמן של השורות אינו זמין כרגע.",
+        },
+    ]
+
+
+def test_history_upstream_error_is_structured_bilingual(client, monkeypatch):
+    from app.logic import over
+    from app.routers import history as history_router
+
+    def boom(*args, **kwargs):
+        raise over.OverError("over down")
+
+    monkeypatch.setattr(history_router.O, "search", boom)
+    r = client.get("/api/history/shelf/search", params={"q": "milk"})
+    assert r.status_code == 502
+    assert r.json()["detail"] == {
+        "en": "over.org.il did not answer just now. Try again in a minute.",
+        "he": "over.org.il לא ענה כרגע. נסו שוב בעוד דקה.",
+    }

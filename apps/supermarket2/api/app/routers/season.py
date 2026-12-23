@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import data as D
 from ..bridge import produce as P
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["season"])
@@ -96,7 +96,10 @@ def season_item(key: str) -> dict:
         std = P.main_basis(P.standard())
     row = summ[summ["key"] == key]
     if row.empty:
-        raise HTTPException(status_code=404, detail="No such produce item.")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("No such produce item.", "פריט תוצרת זה אינו קיים."),
+        )
     h = hist[hist["key"] == key].sort_values("date")
     b = brands[brands["key"] == key].sort_values("price")
     return {

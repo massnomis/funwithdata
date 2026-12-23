@@ -7,7 +7,7 @@ import re
 from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import data as D
-from ..errors import PRODUCT_NOT_FOUND, upstream
+from ..errors import PRODUCT_NOT_FOUND, bi, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["products"])
@@ -16,7 +16,9 @@ BARCODE = re.compile(r"^\d{8,14}$")
 
 def _barcode(raw: str) -> int:
     if not BARCODE.match(raw):
-        raise HTTPException(status_code=400, detail="A barcode is 8 to 14 digits.")
+        raise HTTPException(
+            status_code=400, detail=bi("A barcode is 8 to 14 digits.", "ברקוד הוא רצף של 8 עד 14 ספרות.")
+        )
     return int(raw)
 
 
@@ -28,7 +30,10 @@ def search(
 ) -> dict:
     term = q.strip()
     if BARCODE.match(term):
-        raise HTTPException(status_code=400, detail="Search by name; barcodes open directly.")
+        raise HTTPException(
+            status_code=400,
+            detail=bi("Search by name; barcodes open directly.", "חפשו לפי שם; ברקוד נפתח ישירות."),
+        )
     with upstream():
         found = D.search_products(term)
     results = records(

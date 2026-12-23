@@ -9,16 +9,17 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import config
 from ..bridge import data as D
-from ..errors import soft, upstream
+from ..errors import bi, soft, upstream
 from ..frames import clean, records
 from ..logic.stores import filter_stores, in_place, live_stores
 
 router = APIRouter(prefix="/api", tags=["chains"])
 log = logging.getLogger(__name__)
 
-# The web app shows warnings as-is; keep the cause in the server log, not in the response.
-FEEDS_UNAVAILABLE = (
-    "Feed freshness is unavailable right now. · מידע על עדכניות הנתונים אינו זמין כרגע."
+# The web app renders warnings in both languages; keep the cause in the server log, not in the response.
+FEEDS_UNAVAILABLE = bi(
+    "Feed freshness is unavailable right now.",
+    "מידע על עדכניות הנתונים אינו זמין כרגע.",
 )
 
 
@@ -49,7 +50,7 @@ def brand(brand: str) -> dict:
         stores = D.stores_df()
     row = all_brands[all_brands["brand"] == brand]
     if row.empty:
-        raise HTTPException(status_code=404, detail="No chain with that name.")
+        raise HTTPException(status_code=404, detail=bi("No chain with that name.", "אין רשת בשם הזה."))
     info = row.iloc[0]
     banners = chains[(chains["brand"] == brand) & chains["is_real"]].sort_values(
         "stores", ascending=False
@@ -69,7 +70,9 @@ def brand(brand: str) -> dict:
     staples_index: list[dict] = []
     staples_err = None
     pi_result, staples_err = soft(
-        lambda: D.price_index(D.staples_prices(block=True)).index, "The staples index"
+        lambda: D.price_index(D.staples_prices(block=True)).index,
+        "The staples index",
+        "מדד מוצרי היסוד",
     )
     if pi_result is not None:
         staples_index = records(

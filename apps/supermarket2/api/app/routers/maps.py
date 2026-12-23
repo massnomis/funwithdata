@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 from ..bridge import config
 from ..bridge import data as D
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..logic import hoods, places
 from ..logic.stores import filter_stores, in_place, live_stores
 
@@ -22,7 +22,12 @@ router = APIRouter(prefix="/api", tags=["maps"])
 def areas_geojson() -> FileResponse:
     path = config.AREAS_FILE
     if not os.path.isfile(path):
-        raise HTTPException(status_code=404, detail="Area outlines are not in the data checkout.")
+        raise HTTPException(
+            status_code=404,
+            detail=bi(
+                "Area outlines are not in the data checkout.", "קווי המתאר של האזורים אינם בנתונים."
+            ),
+        )
     return FileResponse(
         path, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=86400"}
     )
@@ -112,6 +117,10 @@ def hoods_geojson() -> dict:
     doc = hoods.hood_outlines()
     if doc is None:
         raise HTTPException(
-            status_code=404, detail="Neighbourhood outlines are not in the data cache."
+            status_code=404,
+            detail=bi(
+                "Neighbourhood outlines are not in the data cache.",
+                "קווי המתאר של השכונות אינם בנתונים השמורים.",
+            ),
         )
     return doc

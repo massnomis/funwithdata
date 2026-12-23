@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from ..bridge import exotic as E
 from ..bridge import produce as P
 from ..bridge import wholesale as W
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["exotic"])
@@ -75,7 +75,10 @@ def exotic() -> dict:
 @router.get("/exotic/{key}")
 def exotic_item(key: str) -> dict:
     if key not in E.EXOTIC_KEYS:
-        raise HTTPException(status_code=404, detail="Not an exotic fruit on this page.")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("Not an exotic fruit on this page.", "פרי אקזוטי זה אינו בעמוד הזה."),
+        )
     with upstream():
         P.prices()
         std = P.main_basis(P.standard())

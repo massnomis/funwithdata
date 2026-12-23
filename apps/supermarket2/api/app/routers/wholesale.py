@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import wholesale as W
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["wholesale"])
@@ -73,5 +73,8 @@ def wholesale_history(
             else W.yearly_history(product_id, site)
         )
     if frame is None or frame.empty:
-        raise HTTPException(status_code=404, detail="No history for this product.")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("No history for this product.", "אין היסטוריה למוצר הזה."),
+        )
     return {"product_id": product_id, "period": period, "points": records(frame)}

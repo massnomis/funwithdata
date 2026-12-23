@@ -3,11 +3,23 @@ import { normalizeBasket } from './lib/basket'
 
 export type Json = Record<string, unknown>
 
+// A visitor-facing message in both languages. The web app marks each half with its
+// own lang/dir so Hebrew stays right-to-left and isolated from the numbers around it.
+export type BiText = { en: string; he: string }
+
+export function isBiText(value: unknown): value is BiText {
+  if (!value || typeof value !== 'object') return false
+  const v = value as Record<string, unknown>
+  return typeof v.en === 'string' && typeof v.he === 'string'
+}
+
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
-    super(message)
+  detail: string | BiText
+  constructor(status: number, detail: string | BiText) {
+    super(typeof detail === 'string' ? detail : detail.en || detail.he)
     this.status = status
+    this.detail = detail
   }
 }
 
@@ -16,13 +28,17 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   try {
     r = await fetch(path, init)
   } catch {
-    throw new ApiError(0, 'The server did not answer. Check your connection and try again.')
+    throw new ApiError(0, {
+      en: 'The server did not answer. Check your connection and try again.',
+      he: 'השרת לא ענה. בדקו את החיבור ונסו שוב.',
+    })
   }
   if (!r.ok) {
-    let detail = `HTTP ${r.status}`
+    let detail: string | BiText = `HTTP ${r.status}`
     try {
       const body = (await r.json()) as { detail?: unknown }
       if (typeof body.detail === 'string') detail = body.detail
+      else if (isBiText(body.detail)) detail = body.detail
     } catch {
       /* keep the status text */
     }
@@ -210,7 +226,7 @@ export const api = {
       banners: Json[]
       towns: { area: string; stores: number; places: string; lat: number | null; lon: number | null }[]
       staples_index: IndexRow[]
-      warnings: string[]
+      warnings: BiText[]
     }>(`/api/brands/${encodeURIComponent(name)}`),
   stores: (params: StoreFilters) => {
     const qs = storeQuery(params)
@@ -364,7 +380,7 @@ export const api = {
       stale: Json[]
       files_per_hour: Json[]
       rows_per_hour: Json[]
-      timeline_errors: string[]
+      timeline_errors: BiText[]
     }>('/api/pipeline'),
 }
 

@@ -29,12 +29,12 @@ def test_bad_quantity_names_the_row_and_value_in_english_and_hebrew():
         basket._import_rows(df)
 
     problem = caught.value
-    assert "Row 3 (Bread)" in problem.en
-    assert 'quantity "two"' in problem.en
+    assert "Row 3 (<bdi>Bread</bdi>)" in problem.en
+    assert 'quantity "<bdi>two</bdi>"' in problem.en
     assert "positive number" in problem.en
     assert "dot for decimals" in problem.en
     assert "upload the file again" in problem.en
-    assert "בשורה 3 (Bread)" in problem.he
+    assert "בשורה 3 (<bdi>Bread</bdi>)" in problem.he
     assert "<bdi>two</bdi>" in problem.he
     assert "אינה מספר חיובי" in problem.he
     assert "נקודה עשרונית" in problem.he
@@ -47,9 +47,30 @@ def test_non_positive_or_non_finite_quantity_gets_the_same_specific_recovery(raw
     with pytest.raises(basket._ImportProblem) as caught:
         basket._import_rows(df)
 
-    assert "Row 2 (Milk)" in caught.value.en
-    assert f'quantity "{raw}"' in caught.value.en
-    assert "בשורה 2 (Milk)" in caught.value.he
+    assert "Row 2 (<bdi>Milk</bdi>)" in caught.value.en
+    assert f'quantity "<bdi>{raw}</bdi>"' in caught.value.en
+    assert "בשורה 2 (<bdi>Milk</bdi>)" in caught.value.he
+
+
+def test_imported_values_are_escaped_and_isolated_in_both_languages():
+    df = _csv(
+        [
+            {
+                "label": "<img src=x onerror=alert(1)>",
+                "qty": "<b>two</b>",
+                "barcodes": "7290000066318",
+                "produce": "",
+            }
+        ]
+    )
+    with pytest.raises(basket._ImportProblem) as caught:
+        basket._import_rows(df)
+
+    for html in (caught.value.en, caught.value.he):
+        assert "<img" not in html and "<b>two" not in html
+        assert "&lt;img src=x onerror=alert(1)&gt;" in html
+        assert "<bdi>&lt;img src=x onerror=alert(1)&gt;</bdi>" in html
+        assert "<bdi>&lt;b&gt;two&lt;/b&gt;</bdi>" in html
 
 
 def test_good_csv_still_imports_products_and_produce():
@@ -104,5 +125,52 @@ basket._tab_share()
     at.button(key="bk_upload_go").click().run()
     assert not at.exception, at.exception
     assert [dict(it) for it in at.session_state["basket"]] == before
-    assert any("No usable items were found" in e.value for e in at.error)
-    assert any("לא נמצאו בקובץ פריטים" in m.value for m in at.markdown)
+    alerts = " ".join(str(m.value) for m in at.markdown)
+    assert alerts.count("bilingual-alert") == 1
+    assert "role='alert'" in alerts
+    assert "No usable items were found" in alerts
+    assert "לא נמצאו בקובץ פריטים" in alerts
+
+
+def test_bad_quantity_csv_shows_one_bilingual_alert_and_keeps_the_basket():
+    import importlib
+
+    from streamlit.testing.v1 import AppTest
+
+    importlib.reload(basket)
+
+    script = f"""
+import sys
+sys.path.insert(0, {str(ROOT)!r})
+import streamlit as st
+import nav
+import ui
+from views import basket
+ui.begin_run()
+if not st.session_state.get("seeded"):
+    st.session_state["seeded"] = True
+    nav.set_basket([{{"barcodes": [7290000066318], "label": "Milk", "qty": 1}}])
+basket._tab_share()
+"""
+    at = AppTest.from_string(script, default_timeout=60).run()
+    assert not at.exception, at.exception
+    before = [dict(it) for it in at.session_state["basket"]]
+    at.file_uploader[0].set_value(
+        (
+            "basket.csv",
+            b'label,qty,barcodes,produce\n"<i>Bread</i>","two",7290000041445,\n',
+            "text/csv",
+        )
+    )
+    at.run()
+    at.button(key="bk_upload_go").click().run()
+    assert not at.exception, at.exception
+    assert [dict(it) for it in at.session_state["basket"]] == before
+    alerts = " ".join(str(m.value) for m in at.markdown)
+    assert alerts.count("bilingual-alert") == 1
+    assert "role='alert'" in alerts
+    assert "<div lang='en' dir='ltr'>" in alerts
+    assert "<div lang='he' dir='rtl' style='text-align:right'>" in alerts
+    assert "Row 2 (<bdi>&lt;i&gt;Bread&lt;/i&gt;</bdi>)" in alerts
+    assert "<i>Bread</i>" not in alerts
+    assert "<bdi>two</bdi>" in alerts

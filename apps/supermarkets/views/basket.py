@@ -419,24 +419,25 @@ def _tab_presets() -> None:
 class _ImportProblem(Exception):
     """A readable, bilingual problem with one imported basket row."""
 
-    def __init__(self, en: str, he: str):
-        super().__init__(en)
+    def __init__(self, en: ui.Markup, he: ui.Markup):
+        super().__init__(str(en))
         self.en = en
         self.he = he
 
 
 def _qty_problem(row_no: int, label: object, raw_qty: str) -> _ImportProblem:
     label_text = str(label or "").strip()
-    en_where = f"Row {row_no}" + (f" ({label_text})" if label_text else "")
-    en = (
-        f'{en_where} has quantity "{raw_qty}". Use a positive number such as 1 or 2.5 '
+    # Imported label and quantity are arbitrary text: escape them and isolate them with
+    # <bdi> so they cannot inject markup or reorder the sentence around them.
+    where_label = f" (<bdi>{ui.esc(label_text)}</bdi>)" if label_text else ""
+    qty = f"<bdi>{ui.esc(raw_qty)}</bdi>"
+    en = ui.markup(
+        f'Row {row_no}{where_label} has quantity "{qty}". Use a positive number such as 1 or 2.5 '
         "(a dot for decimals), then upload the file again."
     )
-    he_label = f" ({ui.esc(label_text)})" if label_text else ""
-    he = (
-        f"<div lang='he' dir='rtl'>בשורה {row_no}{he_label} הכמות "
-        f"<bdi>{ui.esc(raw_qty)}</bdi> אינה מספר חיובי. כתבו מספר חיובי כמו 1 או 2.5 "
-        "(עם נקודה עשרונית) והעלו את הקובץ שוב.</div>"
+    he = ui.markup(
+        f"בשורה {row_no}{where_label} הכמות \"{qty}\" אינה מספר חיובי. "
+        "כתבו מספר חיובי כמו 1 או 2.5 (עם נקודה עשרונית) והעלו את הקובץ שוב."
     )
     return _ImportProblem(en, he)
 
@@ -513,29 +514,28 @@ def _tab_share() -> None:
             df = pd.read_csv(io.BytesIO(up.getvalue()), dtype=str).fillna("")
         except (ValueError, UnicodeDecodeError):
             log.warning("basket CSV import failed", exc_info=True)
-            st.error("Couldn't read that file. Upload a CSV saved from this page.")
-            st.markdown(
-                "<div lang='he' dir='rtl'>לא הצלחנו לקרוא את הקובץ. העלו קובץ CSV שנשמר מעמוד זה.</div>",
-                unsafe_allow_html=True,
+            ui.bilingual_alert(
+                ui.markup("Couldn't read that file. Upload a CSV saved from this page."),
+                ui.markup("לא הצלחנו לקרוא את הקובץ. העלו קובץ CSV שנשמר מעמוד זה."),
             )
             return
         try:
             new = _import_rows(df)
         except _ImportProblem as problem:
             log.warning("basket CSV quantity was not a positive number")
-            st.error(problem.en)
-            st.markdown(problem.he, unsafe_allow_html=True)
+            ui.bilingual_alert(problem.en, problem.he)
             return
         if not new:
             log.warning("basket CSV import had no usable items")
-            st.error(
-                "No usable items were found in that file. Check that it was downloaded "
-                "from this page, then upload it again."
-            )
-            st.markdown(
-                "<div lang='he' dir='rtl'>לא נמצאו בקובץ פריטים שאפשר להשתמש בהם. "
-                "בדקו שהקובץ הורד מהעמוד הזה והעלו אותו שוב.</div>",
-                unsafe_allow_html=True,
+            ui.bilingual_alert(
+                ui.markup(
+                    "No usable items were found in that file. Check that it was downloaded "
+                    "from this page, then upload it again."
+                ),
+                ui.markup(
+                    "לא נמצאו בקובץ פריטים שאפשר להשתמש בהם. "
+                    "בדקו שהקובץ הורד מהעמוד הזה והעלו אותו שוב."
+                ),
             )
             return
         nav.set_basket(new)

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Bars, Bilingual, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import MapView from '../components/MapView'
@@ -36,7 +36,7 @@ function ProductPage({ barcode }: { barcode: string }) {
     if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this product" error={error} retry={retry} />
     return (
       <Notice tone="error">
-        <strong>No chain has published a price for this barcode.</strong> <Link to="/search">Search by name instead</Link>
+        <strong><Bilingual text={error.detail} /></strong> <Link to="/search">Search by name instead</Link>
       </Notice>
     )
   }

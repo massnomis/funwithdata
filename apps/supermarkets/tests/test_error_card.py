@@ -218,6 +218,77 @@ else:
     assert not at.button
 
 
+def test_retry_ack_slot_keeps_its_place_and_the_button_key(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import ui
+ui.error_card("the deals scan", retry=lambda: ["catalog"], retry_active=lambda names: True)
+"""
+    )
+    before = [str(m.value) for m in at.markdown]
+    assert len(before) == 2
+    assert "retry-slot" in before[1] and "retry-ack" not in before[1]
+    key = at.button[0].key
+
+    at.button[0].click().run()
+
+    after = [str(m.value) for m in at.markdown]
+    assert len(after) == len(before)
+    assert "retry-slot" in after[1] and "Retry started in the background" in after[1]
+    assert at.button[0].key == key
+    assert at.button[0].label.startswith("Check again")
+
+
+def test_two_cards_at_the_same_where_keep_their_own_acknowledgement(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import ui
+ui.error_card("the deals scan", retry=lambda: ["catalog"], retry_active=lambda names: True)
+ui.error_card("the deals scan", retry=lambda: ["catalog"], retry_active=lambda names: True)
+"""
+    )
+    assert [b.key for b in at.button] == ["retry-the deals scan", "retry-the deals scan-2"]
+    at.button[0].click().run()
+    text = " ".join(str(m.value) for m in at.markdown)
+    assert text.count("Retry started in the background") == 1
+    assert at.button[0].label.startswith("Check again")
+    assert at.button[1].label.startswith("Retry")
+
+
+def test_stale_retry_ack_is_cleared_when_a_card_returns(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import streamlit as st
+import ui
+if st.session_state.get("show", True):
+    ui.error_card("the deals scan", retry=lambda: ["catalog"], retry_active=lambda names: True)
+else:
+    st.write("No error card on this page")
+"""
+    )
+    at.button[0].click().run()
+    assert "Retry started in the background" in " ".join(str(m.value) for m in at.markdown)
+
+    at.session_state["show"] = False
+    at.run()
+    at.session_state["show"] = True
+    at.run()
+
+    text = " ".join(str(m.value) for m in at.markdown)
+    assert "Retry started in the background" not in text
+    assert "The last retry finished" not in text
+    assert at.button[0].label.startswith("Retry")
+
+
 def test_price_timestamp_comes_from_price_data_not_osm_or_directory_caches(tmp_path, monkeypatch):
     import pandas as pd
     import ui

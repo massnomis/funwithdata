@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 import tomllib
 from typing import Any
 
@@ -20,9 +19,6 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 log = logging.getLogger(__name__)
-
-# When the API last answered properly (epoch seconds). Only shown on error cards.
-LAST_OK: float | None = None
 
 
 class OSMError(RuntimeError):
@@ -110,8 +106,6 @@ class OSMClient:
             body = resp.json()
         except ValueError as exc:
             raise OSMError("Response was not JSON", status=resp.status_code, path=path) from exc
-        global LAST_OK
-        LAST_OK = time.time()
         return body
 
     # --- endpoints -------------------------------------------------------

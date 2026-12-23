@@ -1,4 +1,4 @@
-import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Bilingual, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import { api, count, when, type Feed, type Json } from '../api'
@@ -28,8 +28,10 @@ export default function Pipeline() {
         <Stat label="Deal rows" value={count(data.totals.promo_rows)} />
         <Stat label="Stores covered" value={count(data.totals.stores)} />
       </Stats>
-      {data.timeline_errors.map((e) => (
-        <Notice key={e}>{e} The status above is still current.</Notice>
+      {data.timeline_errors.map((e, i) => (
+        <Notice key={`${e.en}-${i}`}>
+          <Bilingual text={e} /> The status above is still current.
+        </Notice>
       ))}
       {data.stale.length > 0 && (
         <Section title={`Stale feeds: no new file for over ${data.live_days} days`} note="Left out of the headline counts, comparisons and deals.">

@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import data as D
 from ..bridge import meat_cheese as MC
-from ..errors import upstream
+from ..errors import bi, upstream
 from ..frames import records
 from ..logic.meat_search import PagedSearch
 from ..refresh import Keeper
@@ -122,7 +122,11 @@ def warm() -> None:
 def meat(aisle: str = Query("beef")) -> dict:
     if aisle not in MC.AISLES:
         raise HTTPException(
-            status_code=400, detail=f"Unknown aisle. Use one of: {', '.join(MC.AISLES)}."
+            status_code=400,
+            detail=bi(
+                f"Unknown aisle. Use one of: {', '.join(MC.AISLES)}.",
+                f"מעבר לא ידוע. השתמשו באחד מאלה: {', '.join(MC.AISLES)}.",
+            ),
         )
     with upstream():
         return KEEPER.get(aisle)

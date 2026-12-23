@@ -82,11 +82,11 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         since = doc.get("feed_unhealthy_since")
         at_raw, forced, stale_after = None, False, 0
         if late:
-            label, note = "feed running late", f"live bus feed running late since {since}"
+            label, note = "feed running late", f"live bus data running late since {since}"
         elif stopped:
-            label, note = "few or no buses reporting", f"live bus feed unhealthy since {since}"
+            label, note = "few or no buses reporting", f"live bus data unhealthy since {since}"
         else:
-            label, note = "feed ok", "live bus feed ok"
+            label, note = "feed ok", "live bus data ok"
         extra["data_label"] = label
         if stopped:
             extra["data_degraded"] = True
@@ -96,7 +96,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         fresh = (doc.get("counts") or {}).get("Fresh", 0)
         note = (
             f"pipeline {doc.get('status') or 'unknown'}; "
-            f"{fresh} of {doc.get('total_chains')} chain feeds fresh; age is of the newest file"
+            f"{fresh} of {doc.get('total_chains')} chains fresh; age is of the newest file"
         )
         if doc.get("status") != "healthy":
             extra["data_degraded"] = True
@@ -107,7 +107,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     elif "fetched_at" in doc and "feed" in doc:
         at_raw = doc.get("fetched_at")
         feed = doc.get("feed") or {}
-        note = f"live feed {feed.get('state') or 'unknown'}"
+        note = f"live data {feed.get('state') or 'unknown'}"
         if doc.get("stale") or feed.get("state") in {"delayed", "down"}:
             forced = True
         else:
