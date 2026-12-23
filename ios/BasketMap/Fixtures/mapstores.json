@@ -1,0 +1,33 @@
+{
+ "count": 2437,
+ "points": [
+  {
+   "id": "cmxsh0z9p000551g477hw7xss",
+   "lat": 31.42094,
+   "lon": 34.58151,
+   "banner": "Chain 7290455000004",
+   "brand": "Chain 7290455000004"
+  },
+  {
+   "id": "cmxsifwye0005o4hh6g71xyzg",
+   "lat": 31.52894,
+   "lon": 34.59423,
+   "banner": "Chain 7290455000004",
+   "brand": "Chain 7290455000004"
+  },
+  {
+   "id": "cmvlg8a0a000w11l7epixqc7b",
+   "lat": 32.90358,
+   "lon": 35.0973,
+   "banner": "Salach Dabach",
+   "brand": "Salach Dabach"
+  },
+  {
+   "id": "cmvleur8o0005j7pme3ruxppq",
+   "lat": 32.83754,
+   "lon": 35.50249,
+   "banner": "Salach Dabach",
+   "brand": "Salach Dabach"
+  }
+ ]
+}

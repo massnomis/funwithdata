@@ -1,0 +1,9 @@
+{
+ "chains": 34,
+ "live_chains": 33,
+ "stores": 2461,
+ "towns": 282,
+ "pipeline_status": "healthy",
+ "stale_feeds": 5,
+ "live_days": 7
+}

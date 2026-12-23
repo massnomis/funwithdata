@@ -1,0 +1,102 @@
+{
+ "placed": false,
+ "count": 2461,
+ "towns_count": 282,
+ "chains_count": 33,
+ "banners_count": 67,
+ "town_options": [
+  {
+   "city": "תל אביב - יפו",
+   "city_en": "Tel-Aviv",
+   "count": 259
+  },
+  {
+   "city": "ירושלים",
+   "city_en": "Jerusalem",
+   "count": 166
+  },
+  {
+   "city": "חיפה",
+   "city_en": "Haifa",
+   "count": 97
+  },
+  {
+   "city": "באר שבע",
+   "city_en": "Be’er-Sheva",
+   "count": 82
+  }
+ ],
+ "by_banner": [
+  {
+   "banner": "Super-Pharm",
+   "stores": 307
+  },
+  {
+   "banner": "Paz Yellow",
+   "stores": 242
+  }
+ ],
+ "stores": [
+  {
+   "store_id": "cmvlibmc200057jv6gzgt6lrh",
+   "banner": "Carrefour",
+   "brand": "Carrefour",
+   "store_name": "@ יהלומים ביתן (9032)",
+   "address": "",
+   "city": "",
+   "city_en": "",
+   "postal": null,
+   "store_number": 472,
+   "lat": null,
+   "lon": null,
+   "last_seen": "2026-12-22T22:01:00+00:00",
+   "location_how": ""
+  },
+  {
+   "store_id": "cmxxopzy700052o0bht1guno7",
+   "banner": "Carrefour (feed 2)",
+   "brand": "Carrefour",
+   "store_name": "Store 7999",
+   "address": "",
+   "city": "",
+   "city_en": "",
+   "postal": null,
+   "store_number": 7999,
+   "lat": null,
+   "lon": null,
+   "last_seen": "2026-12-21T11:52:00+00:00",
+   "location_how": ""
+  },
+  {
+   "store_id": "cmxsh1bqk0005r05bav39e9vs",
+   "banner": "Chain 7290455000004",
+   "brand": "Chain 7290455000004",
+   "store_name": "המלאכה",
+   "address": "",
+   "city": "",
+   "city_en": "",
+   "postal": null,
+   "store_number": 1,
+   "lat": null,
+   "lon": null,
+   "last_seen": "2026-12-22T22:00:00+00:00",
+   "location_how": ""
+  },
+  {
+   "store_id": "cmxskk4t20007926b5xjmxan1",
+   "banner": "Chain 7290455000004",
+   "brand": "Chain 7290455000004",
+   "store_name": "סניף קליק וסע",
+   "address": "",
+   "city": "",
+   "city_en": "",
+   "postal": null,
+   "store_number": 35,
+   "lat": null,
+   "lon": null,
+   "last_seen": "2026-12-22T22:00:00+00:00",
+   "location_how": ""
+  }
+ ],
+ "truncated": false
+}

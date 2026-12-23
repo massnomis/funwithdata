@@ -1,0 +1,97 @@
+{
+ "barcode": "7290004131074",
+ "name": "חלב טרי 3% קרטון 1 ל' תנובה",
+ "manufacturer": "",
+ "stats": {
+  "typical": 7.35,
+  "min": 5.9,
+  "max": 7.35,
+  "stores": 1789,
+  "banners": 62
+ },
+ "cheapest": {
+  "banner": "City Market",
+  "store": "מתוק בשוק הכרמל בע\"מ, קלישר 3 תל אביב",
+  "city": "Tel-Aviv",
+  "price": 5.9
+ },
+ "banners": [
+  {
+   "banner": "Shufersal Be",
+   "brand": "Shufersal",
+   "stores": 1,
+   "min": 6.17,
+   "median": 6.17,
+   "max": 6.17,
+   "vs_typical": -16.0544
+  },
+  {
+   "banner": "Shufersal · Shaarei Revaha",
+   "brand": "Shufersal",
+   "stores": 2,
+   "min": 6.8,
+   "median": 6.8,
+   "max": 6.8,
+   "vs_typical": -7.483
+  },
+  {
+   "banner": "Carrefour (feed 2)",
+   "brand": "Carrefour",
+   "stores": 1,
+   "min": 7.18,
+   "median": 7.18,
+   "max": 7.18,
+   "vs_typical": -2.3129
+  },
+  {
+   "banner": "Rami Levy",
+   "brand": "Rami Levy",
+   "stores": 99,
+   "min": 6.2,
+   "median": 7.2,
+   "max": 7.35,
+   "vs_typical": -2.0408
+  }
+ ],
+ "stores": [
+  {
+   "store_id": "cmvlf9tkl0005j76jfdcne3b8",
+   "banner": "City Market",
+   "brand": "City Market",
+   "store_name": "מתוק בשוק הכרמל בע\"מ, קלישר 3 תל אביב",
+   "city_en": "Tel-Aviv",
+   "city_key": "תל אביב יפו",
+   "price": 5.9,
+   "lat": 32.0719,
+   "lon": 34.7862,
+   "dot_lat": 32.0827,
+   "dot_lon": 34.7955
+  },
+  {
+   "store_id": "cmvlfb9b6001nignjr3h3vn1d",
+   "banner": "Shuk HaIr",
+   "brand": "Shuk HaIr",
+   "store_name": "אונליין - רמות",
+   "city_en": "Jerusalem",
+   "city_key": "ירושלים",
+   "price": 5.94,
+   "lat": 31.7803,
+   "lon": 35.2152,
+   "dot_lat": 31.7895,
+   "dot_lon": 35.2276
+  },
+  {
+   "store_id": "cmvlerqec0005n8fqst2ozhvm",
+   "banner": "Shufersal Be",
+   "brand": "Shufersal",
+   "store_name": "BE אייס מול אילת",
+   "city_en": "Eilat",
+   "city_key": "אילת",
+   "price": 6.17,
+   "lat": 29.5551,
+   "lon": 34.9424,
+   "dot_lat": 29.5581,
+   "dot_lon": 34.9373
+  }
+ ]
+}

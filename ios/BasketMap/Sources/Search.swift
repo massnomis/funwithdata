@@ -1,0 +1,198 @@
+import SwiftUI
+import AVFoundation
+import VisionKit
+import ZiondataKit
+
+struct SearchScreen: View {
+    @Environment(Shop.self) private var shop
+    @State private var query = Launch.value("q") ?? ""
+    @State private var results = Resource<SearchResult>()
+    @State private var path: [String] = Launch.value("barcode").map { [$0] } ?? []
+    @State private var scanning = Launch.value("scan") == "1"
+
+    /// 8 to 14 digits is a barcode: the server wants those opened directly.
+    static func barcode(in text: String) -> String? {
+        let digits = text.trimmingCharacters(in: .whitespaces)
+        return (8...14).contains(digits.count) && digits.allSatisfy { ("0"..."9").contains($0) } ? digits : nil
+    }
+
+    /// The live site only answers words somebody already searched there.
+    static func friendly(_ error: String) -> String {
+        guard error.hasPrefix("Not saved yet") else { return error }
+        return tr("The server has no saved results for this word yet. Scan or type the barcode instead.",
+                  "אין עדיין בשרת תוצאות שמורות למילה הזו. אפשר לסרוק או להקליד את הברקוד.")
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    Button { scanning = true } label: {
+                        Label(tr("Scan a barcode", "סריקת ברקוד"), systemImage: "barcode.viewfinder")
+                    }
+                    if let code = Self.barcode(in: query) {
+                        NavigationLink(tr("Open barcode \(code)", "פתיחת ברקוד \(code)"), value: code)
+                    }
+                }
+                if let error = results.error {
+                    Section { Text(Self.friendly(error)).foregroundStyle(Theme.amber) }
+                } else if results.value == nil && query.isEmpty {
+                    Text(tr("Search by product name or type a barcode.", "חפשו לפי שם מוצר או הקלידו ברקוד.")).foregroundStyle(Theme.ink2)
+                }
+                if let value = results.value {
+                    Section(tr("\(value.count) products", "\(value.count) מוצרים")) {
+                        ForEach(value.results) { item in
+                            NavigationLink(value: item.barcode) {
+                                VStack(alignment: .leading) {
+                                    Text(item.name)
+                                    Text([item.manufacturer, item.barcode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                            }
+                        }
+                    }
+                }
+                if results.isLoading { ProgressView() }
+            }
+            .ziondataList()
+            .navigationTitle(tr("Search", "חיפוש"))
+            .navigationDestination(for: String.self) { ProductScreen(barcode: $0) }
+            .searchable(text: $query, prompt: tr("Product name or barcode", "שם מוצר או ברקוד"))
+            .task(id: query) {
+                let term = query.trimmingCharacters(in: .whitespaces)
+                guard term.count >= 2, Self.barcode(in: term) == nil else { results.clear(); return }
+                try? await Task.sleep(for: .milliseconds(450))
+                if Task.isCancelled { return }
+                results.clear()
+                await results.load { try await shop.api.get("api/search", query: ["q": term, "limit": "60"]) }
+            }
+            .sheet(isPresented: $scanning) {
+                ScannerSheet { code in
+                    scanning = false
+                    path = [code]
+                }
+            }
+        }
+    }
+}
+
+struct ProductScreen: View {
+    @Environment(Shop.self) private var shop
+    let barcode: String
+    @State private var product = Resource<Product>()
+    @State private var added = false
+
+    var body: some View {
+        ResourceView(product, retry: { Task { await load() } }) { value in
+            List {
+                Section {
+                    Text(value.name).font(.title3.weight(.bold))
+                    HStack {
+                        StatTile(Format.shekels(value.stats.min), tr("cheapest", "הזול ביותר"), tint: Theme.green)
+                        StatTile(Format.shekels(value.stats.typical), tr("typical", "טיפוסי"))
+                        StatTile(Format.shekels(value.stats.max), tr("priciest", "היקר ביותר"), tint: Theme.red)
+                    }
+                    .listRowInsets(EdgeInsets())
+                    Button {
+                        shop.add(value)
+                        added = true
+                    } label: {
+                        Label(added ? tr("Added to basket", "נוסף לסל") : tr("Add to basket", "הוספה לסל"),
+                              systemImage: added ? "checkmark" : "plus")
+                    }
+                }
+                Section(tr("Cheapest now", "הכי זול עכשיו")) {
+                    LabeledContent("\(value.cheapest.banner) · \(value.cheapest.city)", value: Format.shekels(value.cheapest.price))
+                    Text(value.cheapest.store).font(.caption).foregroundStyle(Theme.ink2)
+                }
+                Section(tr("By chain (\(value.stats.stores) stores)", "לפי רשת (\(value.stats.stores) חנויות)")) {
+                    ForEach(value.banners.sorted { ($0.median ?? .infinity) < ($1.median ?? .infinity) }) { banner in
+                        LabeledContent {
+                            Text(Format.shekels(banner.median)).monospacedDigit()
+                        } label: {
+                            Text(banner.banner)
+                            Text("\(Format.shekels(banner.min))–\(Format.shekels(banner.max)) · " + (banner.stores == 1 ? tr("1 store", "חנות אחת") : tr("\(banner.stores) stores", "\(banner.stores) חנויות"))).font(.caption)
+                        }
+                    }
+                }
+            }
+            .ziondataList()
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: product.asOf, cached: product.isCached) }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    private func load() async {
+        await product.load { try await shop.api.get("api/products/\(barcode)") }
+    }
+}
+
+/// Apple's live barcode reader; falls back to typing where there is no camera (the simulator).
+struct ScannerSheet: View {
+    let found: (String) -> Void
+    @State private var typed = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    BarcodeScanner(found: found).ignoresSafeArea()
+                } else {
+                    Form {
+                        Text(tr("The camera is not available. Type the barcode instead. If you turned camera access off, turn it on in Settings.",
+                                "המצלמה לא זמינה. אפשר להקליד את הברקוד. אם ביטלתם את הגישה למצלמה, הפעילו אותה בהגדרות."))
+                        TextField(tr("Barcode", "ברקוד"), text: $typed).keyboardType(.numberPad)
+                        Button(tr("Open product", "פתיחת מוצר")) {
+                            if let code = SearchScreen.barcode(in: typed) { found(code) }
+                        }
+                        .disabled(SearchScreen.barcode(in: typed) == nil)
+                    }
+                }
+            }
+            .navigationTitle(tr("Scan", "סריקה"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(tr("Close", "סגירה")) { dismiss() } }
+        }
+        .task {
+            // DataScanner reports itself unavailable until camera access is granted.
+            if DataScannerViewController.isSupported { _ = await AVCaptureDevice.requestAccess(for: .video) }
+        }
+    }
+}
+
+struct BarcodeScanner: UIViewControllerRepresentable {
+    let found: (String) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce])],
+                                                isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        try? scanner.startScanning()
+        return scanner
+    }
+
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+        controller.stopScanning()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(found) }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let found: (String) -> Void
+        private var done = false
+        init(_ found: @escaping (String) -> Void) { self.found = found }
+
+        func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            for case let .barcode(code) in items where !done {
+                if let text = code.payloadStringValue, let barcode = SearchScreen.barcode(in: text) {
+                    done = true
+                    found(barcode)
+                }
+            }
+        }
+    }
+}
