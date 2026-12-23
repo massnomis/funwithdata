@@ -844,6 +844,40 @@ def _priced_groups(items: list[dict], prices: dict) -> tuple[list, dict]:
     return groups, priced
 
 
+def _is_chain_deal(s) -> bool:
+    """A chain's deals on several items, merged into one sale (see alerts)."""
+    return s.rule == "deal" and s.barcode == 0
+
+
+def _price_text(value: float, merged: bool) -> str:
+    """A price for the Sales table: ₪ with two decimals; for a merged chain deal the
+    lowest of its items, as 'from ₪X'; a dash when there is no price at all."""
+    if value is None or math.isnan(value):
+        return "—"
+    return f"{'from ' if merged else ''}₪{value:.2f}"
+
+
+def _sales_rows(sales) -> list[dict]:
+    """The Sales table's rows. Every price cell is text, so no None or nan shows."""
+    return [
+        {
+            "item": s.item,
+            "aisle": CATEGORY_LABEL.get(s.aisle, s.aisle),
+            "why": (
+                f"Chain deal ({len(s.item.split(', '))} items)"
+                if _is_chain_deal(s)
+                else ("Promotion" if s.rule == "deal" else "Under typical")
+            ),
+            "store": s.store,
+            "town": _town_label(s.city),
+            "price": _price_text(s.price, _is_chain_deal(s)),
+            "usual": _price_text(s.was, _is_chain_deal(s)),
+            "saves": s.off,
+        }
+        for s in sales
+    ]
+
+
 def _sales_panel(items: list[dict], prices: dict) -> None:
     """Sales near you: promotions and well-below-typical prices on the basket's items,
     at stores in the Towns picked above, filtered by aisle. With an empty basket and
@@ -904,25 +938,8 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
         return
     if note:
         st.caption(note)
-    rows = [
-        {
-            "item": s.item,
-            "aisle": CATEGORY_LABEL.get(s.aisle, s.aisle),
-            "why": (
-                f"Chain deal ({len(s.item.split(', '))} items)"
-                if s.rule == "deal" and s.barcode == 0
-                else ("Promotion" if s.rule == "deal" else "Under typical")
-            ),
-            "store": s.store,
-            "town": _town_label(s.city),
-            "price": s.price,
-            "usual": s.was,
-            "saves": s.off,
-        }
-        for s in sales[:30]
-    ]
     st.dataframe(
-        pd.DataFrame(rows),
+        pd.DataFrame(_sales_rows(sales[:30])),
         hide_index=True,
         column_config={
             "item": st.column_config.TextColumn("Item", width="medium"),
@@ -930,8 +947,8 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
             "why": "Why",
             "store": st.column_config.TextColumn("Where", width="medium"),
             "town": "Town",
-            "price": st.column_config.NumberColumn("Price now", format="₪%.2f"),
-            "usual": st.column_config.NumberColumn("Usual", format="₪%.2f"),
+            "price": st.column_config.TextColumn("Price now", width="small"),
+            "usual": st.column_config.TextColumn("Usual", width="small"),
             "saves": st.column_config.NumberColumn("Saves", format="%.0f%%"),
         },
     )
