@@ -18,6 +18,7 @@ import pandas as pd
 import present as pr
 import sales_breakdown as sb
 import streamlit as st
+import street_map
 from pro import primary_street
 
 WINDOWS = (12, 24, 36)
@@ -220,6 +221,17 @@ def top_streets(table: pd.DataFrame, min_sales: int, n: int = TOP_N) -> pd.DataF
     return t
 
 
+def window_sales(deals: pd.DataFrame, months: int) -> pd.DataFrame:
+    """The window's priced sales that carry a street: the sales ``street_table`` counts, one row each."""
+    if deals is None or deals.empty:
+        return pd.DataFrame(columns=["settlement", "settlement_code", "street", "gush", "helka"])
+    d = deals[deals["date"] >= window_start(pd.Timestamp(deals["date"].max()), months)].copy()
+    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
+    d["settlement"] = d["settlement"].astype(str)
+    d = with_street(d.dropna(subset=["ppm"])).dropna(subset=["street"])
+    return d[["settlement", "settlement_code", "street", "gush", "helka"]].reset_index(drop=True)
+
+
 def recent_sales(
     deals: pd.DataFrame, town: str, street: str, months: int, limit: int = 40
 ) -> pd.DataFrame:
@@ -274,6 +286,11 @@ def _deals(stamp: str) -> pd.DataFrame:
 @st.cache_data(ttl=3600, show_spinner="Working out street prices…")
 def _cached_table(stamp: str, months: int) -> pd.DataFrame:
     return street_table(_deals(stamp), months)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_sales(stamp: str, months: int) -> pd.DataFrame:
+    return window_sales(_deals(stamp), months)
 
 
 def _town_options(table: pd.DataFrame) -> list[str]:
@@ -340,6 +357,7 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
     )
 
 
+@st.fragment  # a map click or a changed control redraws this tab only, not the whole app
 def render() -> None:
     stamp = sb._stamp()
     c1, c2 = st.columns([1, 1])
@@ -363,15 +381,31 @@ def render() -> None:
         st.info("No sales with a street address are loaded yet.")
         return
     towns = _town_options(table)
+    # The default goes in the session state, not ``index``: a map click sets the town there too, and
+    # Streamlit warns when a widget has both.
+    if st.session_state.get("streets_town") not in towns:
+        st.session_state["streets_town"] = DEFAULT_TOWN if DEFAULT_TOWN in towns else towns[0]
     town = st.selectbox(
         "Town",
         towns,
-        index=towns.index(DEFAULT_TOWN) if DEFAULT_TOWN in towns else 0,
         key="streets_town",
     )
     st.caption(_CAPTION)
 
     ts = town_streets(table, town, min_sales)
+    top = top_streets(table, min_sales, TOP_N)
+    scope = st.radio(
+        "Map",
+        ["town", "nation"],
+        horizontal=True,
+        format_func=lambda s: "This town" if s == "town" else f"Top {TOP_N} nationwide",
+        key="streets_map_scope",
+    )
+    mapped = ts if scope == "town" else top
+    if not mapped.empty:
+        key = f"streets_map_{town}" if scope == "town" else "streets_map_nation"
+        street_map.render(mapped, _cached_sales(stamp, months), key)
+
     if ts.empty:
         st.info(empty_message(table, min_sales, town))
     else:
@@ -412,7 +446,6 @@ def render() -> None:
                 )
 
     st.subheader(f"Top {TOP_N} streets nationwide by median ₪/m²")
-    top = top_streets(table, min_sales, TOP_N)
     if top.empty:
         st.info(empty_message(table, min_sales))
         return
