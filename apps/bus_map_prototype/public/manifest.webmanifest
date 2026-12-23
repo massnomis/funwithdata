@@ -1,0 +1,10 @@
+{
+  "name": "Israel's buses, live",
+  "short_name": "Live buses",
+  "description": "Where Israel's buses are right now, which line each one runs, and the route it follows.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0b",
+  "theme_color": "#0b0b0b",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -7,7 +7,7 @@ import pytest
 import site_polish
 from site_polish import MARK, PHONE_CSS, Preview, head_tags, inject, page_url
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 APPS = ["buses", "supermarkets", "flight_radar", "nadlan_prices", "mapping_aliyah"]
 PREVIEW = Preview(
     title="Stride Explorer · Israel's buses, live",
@@ -22,13 +22,13 @@ STREAMLIT_PAGE = (
 
 
 def test_every_app_has_the_same_copy():
-    copies = {app: (REPO / app / "site_polish.py").read_text(encoding="utf-8") for app in APPS}
+    copies = {app: (REPO / "apps" / app / "site_polish.py").read_text(encoding="utf-8") for app in APPS}
     assert len(set(copies.values())) == 1, "site_polish.py copies differ: " + ", ".join(APPS)
 
 
 @pytest.mark.parametrize("app", APPS)
 def test_every_app_calls_it_after_page_config(app):
-    source = (REPO / app / "app.py").read_text(encoding="utf-8")
+    source = (REPO / "apps" / app / "app.py").read_text(encoding="utf-8")
     assert "site_polish.apply(" in source
     assert source.index("st.set_page_config(") < source.index("site_polish.apply(")
 
