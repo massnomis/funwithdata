@@ -252,7 +252,7 @@ visitor types something, never from the visitor's browser, and cache each answer
   parcels their sales fall on (gush and helka, matched to `history_data/parcels/`), coloured by the
   street's median ₪/m². There is no street line in the data, and a street whose sales have no parcel
   outline is counted under the map instead of drawn. Streets in one town that share a name are told
-  apart when at least 1 km without a sale lies between them (`street_ranks.split_same_name`).
+  apart when at least 2 km without a sale lies between them (`street_ranks.split_same_name`).
 - **Risk & micro-location:** street-level premiums parsed from addresses, urban-renewal context,
   and a live parcel risk screen (shelters, airport noise, zoning, police cases, tenders).
 - **Watchlist:** town baselines, new-deal and price-move alerts stored in

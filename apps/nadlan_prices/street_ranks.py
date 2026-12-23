@@ -29,8 +29,9 @@ DEFAULT_TOWN = "תל אביב -יפו"  # the Tax Authority's spelling, with the
 TOP_N = 50
 TOP_MARKED = 10
 # Two groups of sales with one street name in one town are different streets when this many metres of
-# nothing lie between them. A long road has sales all along it, so it stays whole.
-SAME_STREET_GAP_M = 1000
+# nothing lie between them. A long road has sales along it, so it stays whole; on the real deals most
+# cuts at 1000 m were still one road (Eilat's שד ששת הימים, Ashdod's ביאליק).
+SAME_STREET_GAP_M = 2000
 
 STREET_COLUMNS = [
     "settlement",
@@ -171,7 +172,17 @@ def split_same_name(sales: pd.DataFrame, gap_m: float = SAME_STREET_GAP_M) -> pd
     """
     out = sales["street"].copy()
     placed = sales.dropna(subset=["street", "lon", "lat"])
-    for (_, street), g in placed.groupby(["settlement", "street"], sort=False):
+    # Nearly every street is far shorter than the gap: rule those out together, by their extent.
+    by = placed.groupby(["settlement", "street"], sort=False)
+    lat, lon = by["lat"], by["lon"]
+    tall = (lat.transform("max") - lat.transform("min")) * 111_320.0
+    wide = (
+        (lon.transform("max") - lon.transform("min"))
+        * 111_320.0
+        * np.cos(np.radians(placed["lat"]))
+    )
+    spread_out = placed[np.hypot(tall, wide) > gap_m * 0.99]
+    for (_, street), g in spread_out.groupby(["settlement", "street"], sort=False):
         points = g[["lon", "lat"]].drop_duplicates()
         if len(points) < 2:
             continue
