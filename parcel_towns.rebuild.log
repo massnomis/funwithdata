@@ -1,0 +1,12 @@
+{"settlement_code": "5000", "error": "KeyError: 'coordinates'"}
+{"settlement_code": "3000", "error": "KeyError: 'coordinates'"}
+{"settlement_code": "9000", "error": "KeyError: 'coordinates'"}
+{"settlement_code": "4000", "error": "KeyError: 'coordinates'"}
+{"settlement_code": "7900", "parcels_in_layer": 18313, "clean_sales": 71988, "clean_share_placed": 0.8911, "placed_by_source": {"ok_layer": 63704, "ok_layer_nearby": 445}, "unplaced_by_reason": {"parcel_not_in_layer": 7772, "block_not_in_layer": 67}, "parcels_with_polygon_and_clean_sales": 4753}
+{"settlement_code": "7400", "error": "KeyError: 'coordinates'"}
+{"settlement_code": "7100", "parcels_in_layer": 14087, "clean_sales": 63753, "clean_share_placed": 0.8269, "placed_by_source": {"ok_layer": 52712, "ok_layer_nearby": 7}, "unplaced_by_reason": {"parcel_not_in_layer": 10993, "block_not_in_layer": 41}, "parcels_with_polygon_and_clean_sales": 3273}
+{"settlement_code": "8300", "parcels_in_layer": 18561, "clean_sales": 63480, "clean_share_placed": 0.879, "placed_by_source": {"ok_layer": 55794, "ok_layer_nearby": 3}, "unplaced_by_reason": {"parcel_not_in_layer": 7635, "block_not_in_layer": 48}, "parcels_with_polygon_and_clean_sales": 5576}
+{"settlement_code": "70", "parcels_in_layer": 7809, "clean_sales": 61676, "clean_share_placed": 0.8445, "placed_by_source": {"ok_layer": 52073, "ok_layer_nearby": 10}, "unplaced_by_reason": {"parcel_not_in_layer": 9545, "block_not_in_layer": 48}, "parcels_with_polygon_and_clean_sales": 2384}
+{"settlement_code": "6600", "parcels_in_layer": 14665, "clean_sales": 43463, "clean_share_placed": 0.9854, "placed_by_source": {"ok_layer": 41057, "ok_layer_nearby": 1773}, "unplaced_by_reason": {"parcel_not_in_layer": 619, "block_not_in_layer": 14}, "parcels_with_polygon_and_clean_sales": 4408}
+{"settlement_code": "8600", "parcels_in_layer": 13248, "clean_sales": 40694, "clean_share_placed": 0.8456, "placed_by_source": {"ok_layer": 34237, "ok_layer_nearby": 173}, "unplaced_by_reason": {"parcel_not_in_layer": 6281, "block_not_in_layer": 3}, "parcels_with_polygon_and_clean_sales": 4728}
+{"settlement_code": "6200", "error": "KeyError: 'coordinates'"}

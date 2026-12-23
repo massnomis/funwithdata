@@ -1,0 +1,4 @@
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/pandas/core/computation/expressions.py:23: UserWarning: Pandas requires version '2.10.2' or newer of 'numexpr' (version '2.8.4' currently installed).
+  from pandas.core.computation.check import NUMEXPR_INSTALLED
+{"settlement_code": "3000", "parcels_in_layer": 38450, "clean_sales": 114261, "clean_share_placed": 0.836, "placed_by_source": {"ok_layer": 95374, "ok_layer_nearby": 145}, "unplaced_by_reason": {"parcel_not_in_layer": 18596, "block_not_in_layer": 146}, "parcels_with_polygon_and_clean_sales": 9703}
+exit 0

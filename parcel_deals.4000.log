@@ -1,0 +1,33 @@
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/pandas/core/computation/expressions.py:23: UserWarning: Pandas requires version '2.10.2' or newer of 'numexpr' (version '2.8.4' currently installed).
+  from pandas.core.computation.check import NUMEXPR_INSTALLED
+{
+  "settlement_code": "4000",
+  "archive_rows": 125738,
+  "clean_sales": 79598,
+  "clean_sales_placed_on_parcel": 73553,
+  "clean_share_placed": 0.9241,
+  "parcels_in_archive": 13045,
+  "parcels_with_polygon": 41654,
+  "parcels_with_polygon_from_layer": 26160,
+  "parcels_with_polygon_from_nearby": 15494,
+  "clean_sales_placed_by_source": {
+    "ok_layer": 72085,
+    "ok_layer_nearby": 1468
+  },
+  "clean_sales_unplaced_by_reason": {
+    "parcel_not_in_layer": 6005,
+    "block_not_in_layer": 40
+  },
+  "clean_sales_on_block_outline": 6005,
+  "blocks_with_outline": 137,
+  "nearby_parcels_checked": true,
+  "parcels_with_polygon_and_clean_sales": 8785,
+  "parcels_with_neighbourhood_name": 0,
+  "deal_rows_by_parcel_status": {
+    "ok_layer": 114917,
+    "no_shape": 9150,
+    "ok_layer_nearby": 1671
+  },
+  "layer_crawl_complete": true,
+  "latest_full_year": 2025
+}
