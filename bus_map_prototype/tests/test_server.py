@@ -1,5 +1,5 @@
 """Tests for the pure transforms in server.py. No network: run with
-    python3 -m unittest discover -s tests -t .
+python3 -m unittest discover -s tests -t .
 """
 
 import sys
@@ -13,17 +13,29 @@ import server  # noqa: E402
 
 def siri(**kw):
     base = {
-        "id": 1, "lat": 32.07, "lon": 34.78, "velocity": 20, "recorded_at_time": "2026-12-20T18:00:00+00:00",
-        "siri_route__line_ref": 9806, "siri_route__operator_ref": 5,
-        "siri_ride__vehicle_ref": "100", "siri_ride__id": 500,
+        "id": 1,
+        "lat": 32.07,
+        "lon": 34.78,
+        "velocity": 20,
+        "recorded_at_time": "2026-12-20T18:00:00+00:00",
+        "siri_route__line_ref": 9806,
+        "siri_route__operator_ref": 5,
+        "siri_ride__vehicle_ref": "100",
+        "siri_ride__id": 500,
     }
     base.update(kw)
     return base
 
 
 def route(line_ref, op_ref, short="161", agency="דן", gid=7, long_name="A<->B-ירושלים-3#"):
-    return {"id": gid, "line_ref": line_ref, "operator_ref": op_ref, "route_short_name": short,
-            "agency_name": agency, "route_long_name": long_name}
+    return {
+        "id": gid,
+        "line_ref": line_ref,
+        "operator_ref": op_ref,
+        "route_short_name": short,
+        "agency_name": agency,
+        "route_long_name": long_name,
+    }
 
 
 class SplitRouteName(unittest.TestCase):
@@ -37,16 +49,22 @@ class SplitRouteName(unittest.TestCase):
 
 class RouteIndex(unittest.TestCase):
     def test_first_variant_wins_and_none_keys_are_skipped(self):
-        index = server.build_route_index([
-            route(9806, 5, gid=1), route(9806, 5, gid=2), route(None, 5, gid=3),
-        ])
+        index = server.build_route_index(
+            [
+                route(9806, 5, gid=1),
+                route(9806, 5, gid=2),
+                route(None, 5, gid=3),
+            ]
+        )
         self.assertEqual(list(index), [(9806, 5)])
         self.assertEqual(index[(9806, 5)]["gtfs_route_id"], 1)
         self.assertEqual(index[(9806, 5)]["line"], "161")
         self.assertEqual(index[(9806, 5)]["operator_name"], "דן")
 
     def test_operators_are_named_and_sorted(self):
-        index = server.build_route_index([route(1, 5, agency="דן"), route(2, 3, agency="אגד"), route(3, 9, agency="")])
+        index = server.build_route_index(
+            [route(1, 5, agency="דן"), route(2, 3, agency="אגד"), route(3, 9, agency="")]
+        )
         ops = server.build_operators(index)
         self.assertEqual([o["name"] for o in ops], sorted(["דן", "אגד", "Operator 9"]))
         self.assertIn({"ref": "9", "name": "Operator 9"}, ops)
@@ -60,12 +78,18 @@ class Buses(unittest.TestCase):
         self.assertEqual(buses[0]["lat"], 32.07)
 
     def test_rows_without_vehicle_are_not_collapsed(self):
-        rows = [siri(siri_ride__vehicle_ref=None, siri_ride__id=None, id=1),
-                siri(siri_ride__vehicle_ref=None, siri_ride__id=None, id=2)]
+        rows = [
+            siri(siri_ride__vehicle_ref=None, siri_ride__id=None, id=1),
+            siri(siri_ride__vehicle_ref=None, siri_ride__id=None, id=2),
+        ]
         self.assertEqual(len(server.build_buses(rows, {})), 2)
 
     def test_drops_points_outside_israel_and_without_coordinates(self):
-        rows = [siri(lat=None), siri(lat=50.0, siri_ride__vehicle_ref="x"), siri(lon="nope", siri_ride__vehicle_ref="y")]
+        rows = [
+            siri(lat=None),
+            siri(lat=50.0, siri_ride__vehicle_ref="x"),
+            siri(lon="nope", siri_ride__vehicle_ref="y"),
+        ]
         self.assertEqual(server.build_buses(rows, {}), [])
 
     def test_names_come_from_the_route_index(self):
@@ -80,12 +104,28 @@ class Buses(unittest.TestCase):
 
 class Stops(unittest.TestCase):
     def setUp(self):
-        self.stops = server.build_stop_index([
-            {"id": 1, "name": "דרכי חיים/דרכי שלום", "city": "רכסים", "code": "4315", "lat": 32.75, "lon": 35.09},
-            {"id": 2, "name": "דרכי חיים א'", "city": "רכסים", "code": "3762", "lat": 32.75, "lon": 35.09},
-            {"id": 3, "name": "Herzl", "city": "Haifa", "code": "9", "lat": 32.8, "lon": 35.0},
-            {"id": 4, "name": "no coords", "city": "", "code": "", "lat": None, "lon": None},
-        ])
+        self.stops = server.build_stop_index(
+            [
+                {
+                    "id": 1,
+                    "name": "דרכי חיים/דרכי שלום",
+                    "city": "רכסים",
+                    "code": "4315",
+                    "lat": 32.75,
+                    "lon": 35.09,
+                },
+                {
+                    "id": 2,
+                    "name": "דרכי חיים א'",
+                    "city": "רכסים",
+                    "code": "3762",
+                    "lat": 32.75,
+                    "lon": 35.09,
+                },
+                {"id": 3, "name": "Herzl", "city": "Haifa", "code": "9", "lat": 32.8, "lon": 35.0},
+                {"id": 4, "name": "no coords", "city": "", "code": "", "lat": None, "lon": None},
+            ]
+        )
 
     def test_every_word_must_match(self):
         self.assertEqual([s["id"] for s in server.search_stops(self.stops, "דרכי שלום")], [1])
@@ -96,26 +136,50 @@ class Stops(unittest.TestCase):
 
     def test_empty_query_and_stops_without_coordinates(self):
         self.assertEqual(server.search_stops(self.stops, "   "), [])
-        self.assertNotIn(4, [s["id"] for s in server.build_stop_index([{"id": 4, "lat": None, "lon": None}])])
+        self.assertNotIn(
+            4, [s["id"] for s in server.build_stop_index([{"id": 4, "lat": None, "lon": None}])]
+        )
 
     def test_limit(self):
-        many = [{"id": i, "name": "x", "city": "", "code": "", "lat": 32.0, "lon": 35.0} for i in range(40)]
+        many = [
+            {"id": i, "name": "x", "city": "", "code": "", "lat": 32.0, "lon": 35.0}
+            for i in range(40)
+        ]
         self.assertEqual(len(server.search_stops(many, "x", limit=5)), 5)
 
 
 class Shape(unittest.TestCase):
     def test_orders_by_sequence_and_drops_points_without_coordinates(self):
         rows = [
-            {"stop_sequence": 2, "gtfs_stop__lat": 32.1, "gtfs_stop__lon": 34.8, "gtfs_stop__name": "B"},
-            {"stop_sequence": 1, "gtfs_stop__lat": 32.0, "gtfs_stop__lon": 34.7, "gtfs_stop__name": "A"},
-            {"stop_sequence": 3, "gtfs_stop__lat": None, "gtfs_stop__lon": 34.9, "gtfs_stop__name": "X"},
+            {
+                "stop_sequence": 2,
+                "gtfs_stop__lat": 32.1,
+                "gtfs_stop__lon": 34.8,
+                "gtfs_stop__name": "B",
+            },
+            {
+                "stop_sequence": 1,
+                "gtfs_stop__lat": 32.0,
+                "gtfs_stop__lon": 34.7,
+                "gtfs_stop__name": "A",
+            },
+            {
+                "stop_sequence": 3,
+                "gtfs_stop__lat": None,
+                "gtfs_stop__lon": 34.9,
+                "gtfs_stop__name": "X",
+            },
         ]
         shape = server.shape_from_ride_stops(99, rows)
         self.assertEqual([s["name"] for s in shape["stops"]], ["A", "B"])
         self.assertEqual(shape["path"], [[34.7, 32.0], [34.8, 32.1]])
 
     def test_fewer_than_two_stops_is_not_a_shape(self):
-        self.assertIsNone(server.shape_from_ride_stops(1, [{"stop_sequence": 1, "gtfs_stop__lat": 32, "gtfs_stop__lon": 34}]))
+        self.assertIsNone(
+            server.shape_from_ride_stops(
+                1, [{"stop_sequence": 1, "gtfs_stop__lat": 32, "gtfs_stop__lon": 34}]
+            )
+        )
 
 
 class Cache(unittest.TestCase):
@@ -147,13 +211,17 @@ class LateAtStart(unittest.TestCase):
         self.sched = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
 
     def test_still_at_first_stop_after_scheduled_start_is_late(self):
-        self.assertEqual(server.late_at_start(50, self.sched, self.sched + timedelta(minutes=12)), 12)
+        self.assertEqual(
+            server.late_at_start(50, self.sched, self.sched + timedelta(minutes=12)), 12
+        )
 
     def test_under_the_warning_threshold_is_not_a_delay(self):
         self.assertEqual(server.late_at_start(50, self.sched, self.sched + timedelta(minutes=4)), 0)
 
     def test_away_from_the_start_is_not_judged(self):
-        self.assertEqual(server.late_at_start(900, self.sched, self.sched + timedelta(minutes=30)), 0)
+        self.assertEqual(
+            server.late_at_start(900, self.sched, self.sched + timedelta(minutes=30)), 0
+        )
 
     def test_implausibly_late_is_a_schedule_mismatch(self):
         self.assertEqual(server.late_at_start(50, self.sched, self.sched + timedelta(hours=5)), 0)
@@ -163,16 +231,26 @@ class LateAtStart(unittest.TestCase):
         self.assertEqual(server.late_at_start(50, None, self.sched), 0)
 
     def test_build_buses_reports_delay(self):
-        row = siri(distance_from_journey_start=40,
-                   siri_ride__scheduled_start_time="2026-12-20T18:00:00+00:00",
-                   recorded_at_time="2026-12-20T18:09:00+00:00")
+        row = siri(
+            distance_from_journey_start=40,
+            siri_ride__scheduled_start_time="2026-12-20T18:00:00+00:00",
+            recorded_at_time="2026-12-20T18:09:00+00:00",
+        )
         self.assertEqual(server.build_buses([row], {})[0]["delay_min"], 9)
 
 
 def trip_row(ride, seq, when, route=10, stop=None):
-    return {"gtfs_ride_id": ride, "stop_sequence": seq, "arrival_time": when, "departure_time": when,
-            "gtfs_ride__gtfs_route_id": route, "gtfs_route__route_short_name": "12",
-            "gtfs_route__agency_name": "אגד", "gtfs_route__line_ref": 1, "gtfs_route__operator_ref": 3}
+    return {
+        "gtfs_ride_id": ride,
+        "stop_sequence": seq,
+        "arrival_time": when,
+        "departure_time": when,
+        "gtfs_ride__gtfs_route_id": route,
+        "gtfs_route__route_short_name": "12",
+        "gtfs_route__agency_name": "אגד",
+        "gtfs_route__line_ref": 1,
+        "gtfs_route__operator_ref": 3,
+    }
 
 
 class DirectTrips(unittest.TestCase):
@@ -191,12 +269,16 @@ class DirectTrips(unittest.TestCase):
         self.assertEqual(server.plan_direct_trips(origin, dest, self.now), [])
 
     def test_departures_already_gone_are_dropped_and_order_is_soonest_first(self):
-        origin = [trip_row(1, 1, "2026-12-20T17:50:00+00:00"),
-                  trip_row(2, 1, "2026-12-20T18:30:00+00:00"),
-                  trip_row(3, 1, "2026-12-20T18:10:00+00:00")]
-        dest = [trip_row(1, 5, "2026-12-20T18:05:00+00:00"),
-                trip_row(2, 5, "2026-12-20T18:45:00+00:00"),
-                trip_row(3, 5, "2026-12-20T18:25:00+00:00")]
+        origin = [
+            trip_row(1, 1, "2026-12-20T17:50:00+00:00"),
+            trip_row(2, 1, "2026-12-20T18:30:00+00:00"),
+            trip_row(3, 1, "2026-12-20T18:10:00+00:00"),
+        ]
+        dest = [
+            trip_row(1, 5, "2026-12-20T18:05:00+00:00"),
+            trip_row(2, 5, "2026-12-20T18:45:00+00:00"),
+            trip_row(3, 5, "2026-12-20T18:25:00+00:00"),
+        ]
         trips = server.plan_direct_trips(origin, dest, self.now)
         self.assertEqual([t["ride_id"] for t in trips], [3, 2])
 
@@ -207,9 +289,18 @@ class DirectTrips(unittest.TestCase):
 
 def ping(ride, minutes, dist, lat=32.07, sched="2026-12-20T18:00:00+00:00", vehicle="7"):
     base = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
-    return {"siri_ride__id": ride, "siri_ride__vehicle_ref": vehicle, "siri_ride__scheduled_start_time": sched,
-            "recorded_at_time": (base + timedelta(minutes=minutes)).isoformat(), "distance_from_journey_start": dist,
-            "lat": lat, "lon": 34.78, "siri_route__line_ref": 9806, "siri_route__operator_ref": 5, "id": ride * 100 + int(minutes)}
+    return {
+        "siri_ride__id": ride,
+        "siri_ride__vehicle_ref": vehicle,
+        "siri_ride__scheduled_start_time": sched,
+        "recorded_at_time": (base + timedelta(minutes=minutes)).isoformat(),
+        "distance_from_journey_start": dist,
+        "lat": lat,
+        "lon": 34.78,
+        "siri_route__line_ref": 9806,
+        "siri_route__operator_ref": 5,
+        "id": ride * 100 + int(minutes),
+    }
 
 
 class LeftLate(unittest.TestCase):
@@ -247,9 +338,22 @@ class StopBoard(unittest.TestCase):
 
     def test_sorted_soonest_first_and_past_departures_dropped(self):
         rows = [
-            {"gtfs_ride__gtfs_route_id": 2, "departure_time": "2026-12-20T18:30:00+00:00", "gtfs_route__route_short_name": "2", "gtfs_route__route_long_name": "A<->B-x-1#"},
-            {"gtfs_ride__gtfs_route_id": 1, "departure_time": "2026-12-20T17:59:00+00:00", "gtfs_route__route_short_name": "1"},
-            {"gtfs_ride__gtfs_route_id": 3, "departure_time": "2026-12-20T18:05:00+00:00", "gtfs_route__route_short_name": "3"},
+            {
+                "gtfs_ride__gtfs_route_id": 2,
+                "departure_time": "2026-12-20T18:30:00+00:00",
+                "gtfs_route__route_short_name": "2",
+                "gtfs_route__route_long_name": "A<->B-x-1#",
+            },
+            {
+                "gtfs_ride__gtfs_route_id": 1,
+                "departure_time": "2026-12-20T17:59:00+00:00",
+                "gtfs_route__route_short_name": "1",
+            },
+            {
+                "gtfs_ride__gtfs_route_id": 3,
+                "departure_time": "2026-12-20T18:05:00+00:00",
+                "gtfs_route__route_short_name": "3",
+            },
         ]
         board = server.build_stop_board(rows, self.now)
         self.assertEqual([b["line"] for b in board], ["3", "2"])
@@ -257,7 +361,11 @@ class StopBoard(unittest.TestCase):
         self.assertEqual(board[1]["to"], "B-x")
 
     def test_same_route_same_minute_is_one_row(self):
-        row = {"gtfs_ride__gtfs_route_id": 9, "departure_time": "2026-12-20T18:10:00+00:00", "gtfs_route__route_short_name": "9"}
+        row = {
+            "gtfs_ride__gtfs_route_id": 9,
+            "departure_time": "2026-12-20T18:10:00+00:00",
+            "gtfs_route__route_short_name": "9",
+        }
         self.assertEqual(len(server.build_stop_board([row, dict(row)], self.now)), 1)
 
 
@@ -265,7 +373,9 @@ class RateLimit(unittest.TestCase):
     def test_burst_then_refill(self):
         server._buckets.clear()
         t0 = 1_000_000.0
-        allowed = [server.allow_request("1.2.3.4", t0) for _ in range(server.RATE_LIMIT_PER_MIN + 5)]
+        allowed = [
+            server.allow_request("1.2.3.4", t0) for _ in range(server.RATE_LIMIT_PER_MIN + 5)
+        ]
         self.assertEqual(sum(allowed), server.RATE_LIMIT_PER_MIN)
         self.assertTrue(server.allow_request("1.2.3.4", t0 + 60))
 
@@ -298,7 +408,9 @@ class RealDataFixture(unittest.TestCase):
             self.assertTrue(29.0 <= b["lat"] <= 34.0 and 34.0 <= b["lon"] <= 36.0)
 
     def test_delay_rules_run_on_real_rows(self):
-        found = server.left_late_delays(self.rows, self.captured, self.captured - timedelta(minutes=30))
+        found = server.left_late_delays(
+            self.rows, self.captured, self.captured - timedelta(minutes=30)
+        )
         for entry in found.values():
             self.assertGreater(entry["late_min"], server.DELAY_WARNING_MIN)
             self.assertIn(entry["kind"], {"left", "still", "first_seen"})
@@ -315,8 +427,15 @@ class RealDataFixture(unittest.TestCase):
 
 class Bunching(unittest.TestCase):
     def test_two_buses_close_in_space_and_time(self):
-        rows = [siri(id=1, siri_ride__vehicle_ref="1", lat=32.000),
-                siri(id=2, siri_ride__vehicle_ref="2", lat=32.002, recorded_at_time="2026-12-20T18:00:30+00:00")]
+        rows = [
+            siri(id=1, siri_ride__vehicle_ref="1", lat=32.000),
+            siri(
+                id=2,
+                siri_ride__vehicle_ref="2",
+                lat=32.002,
+                recorded_at_time="2026-12-20T18:00:30+00:00",
+            ),
+        ]
         found = server.bunched_buses(rows)
         self.assertEqual(len(found), 1)
         self.assertEqual((found[0]["kind"], found[0]["severity"]), ("bunched", "info"))
@@ -324,13 +443,18 @@ class Bunching(unittest.TestCase):
         self.assertIn("vehicle-2", found[0]["bus_id"])
 
     def test_far_apart_is_not_bunched(self):
-        rows = [siri(siri_ride__vehicle_ref="1", lat=32.00), siri(siri_ride__vehicle_ref="2", lat=32.05)]
+        rows = [
+            siri(siri_ride__vehicle_ref="1", lat=32.00),
+            siri(siri_ride__vehicle_ref="2", lat=32.05),
+        ]
         self.assertEqual(server.bunched_buses(rows), [])
 
     def test_other_lines_and_rows_without_vehicle_are_ignored(self):
-        rows = [siri(siri_ride__vehicle_ref="1", lat=32.000),
-                siri(siri_ride__vehicle_ref="2", lat=32.001, siri_route__line_ref=1111),
-                siri(siri_ride__vehicle_ref=None, lat=32.001)]
+        rows = [
+            siri(siri_ride__vehicle_ref="1", lat=32.000),
+            siri(siri_ride__vehicle_ref="2", lat=32.001, siri_route__line_ref=1111),
+            siri(siri_ride__vehicle_ref=None, lat=32.001),
+        ]
         self.assertEqual(server.bunched_buses(rows), [])
 
 
@@ -357,7 +481,9 @@ class LongStops(unittest.TestCase):
     def test_at_last_stop_is_skipped_when_length_is_known(self):
         rows = self.stand(range(0, 16, 2), dist=4900)
         self.assertEqual(server.long_stops(rows, lambda row: 5000), [])
-        self.assertEqual(len(server.long_stops(rows)), 1)  # length unknown: not judged as the last stop
+        self.assertEqual(
+            len(server.long_stops(rows)), 1
+        )  # length unknown: not judged as the last stop
 
 
 class OffRoute(unittest.TestCase):
@@ -525,11 +651,15 @@ class UnusualDoesNotDeadlock(unittest.TestCase):
         server._fetch_slice = lambda start, end: []
         server.reference_routes = lambda: {}
         result = {}
-        worker = threading.Thread(target=lambda: result.update(value=server.cached_unusual()), daemon=True)
+        worker = threading.Thread(
+            target=lambda: result.update(value=server.cached_unusual()), daemon=True
+        )
         try:
             worker.start()
             worker.join(10)
-            self.assertFalse(worker.is_alive(), "cached_unusual hung: it re-entered its own cache lock")
+            self.assertFalse(
+                worker.is_alive(), "cached_unusual hung: it re-entered its own cache lock"
+            )
             self.assertEqual(result.get("value"), [])
         finally:
             server._fetch_slice, server.reference_routes = saved
@@ -546,20 +676,58 @@ class Walking(unittest.TestCase):
 
     def test_nearby_is_sorted_limited_and_within_radius(self):
         stops = [
-            {"id": 1, "name": "far", "city": "", "code": "", "lat": 32.02, "lon": 34.8},  # about 2.2 km
-            {"id": 2, "name": "near", "city": "", "code": "", "lat": 32.0005, "lon": 34.8},  # about 55 m
-            {"id": 3, "name": "mid", "city": "", "code": "", "lat": 32.002, "lon": 34.8},  # about 220 m
+            {
+                "id": 1,
+                "name": "far",
+                "city": "",
+                "code": "",
+                "lat": 32.02,
+                "lon": 34.8,
+            },  # about 2.2 km
+            {
+                "id": 2,
+                "name": "near",
+                "city": "",
+                "code": "",
+                "lat": 32.0005,
+                "lon": 34.8,
+            },  # about 55 m
+            {
+                "id": 3,
+                "name": "mid",
+                "city": "",
+                "code": "",
+                "lat": 32.002,
+                "lon": 34.8,
+            },  # about 220 m
         ]
-        self.assertEqual([s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=400)], [2, 3])
-        self.assertEqual([s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=5000, limit=2)], [2, 3])
-        self.assertEqual([s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=5000)], [2, 3, 1])
+        self.assertEqual(
+            [s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=400)], [2, 3]
+        )
+        self.assertEqual(
+            [s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=5000, limit=2)],
+            [2, 3],
+        )
+        self.assertEqual(
+            [s["id"] for s in server.nearby_stops(stops, 32.0, 34.8, radius_m=5000)], [2, 3, 1]
+        )
 
 
 def visit(ride, stop, seq, when, route=10, name=None):
-    return {"gtfs_ride_id": ride, "gtfs_stop_id": stop, "stop_sequence": seq, "arrival_time": when,
-            "departure_time": when, "gtfs_ride__gtfs_route_id": route, "gtfs_route__route_short_name": str(route),
-            "gtfs_route__agency_name": "x", "gtfs_route__line_ref": route, "gtfs_route__operator_ref": 3,
-            "gtfs_stop__name": name or f"stop {stop}", "gtfs_stop__city": ""}
+    return {
+        "gtfs_ride_id": ride,
+        "gtfs_stop_id": stop,
+        "stop_sequence": seq,
+        "arrival_time": when,
+        "departure_time": when,
+        "gtfs_ride__gtfs_route_id": route,
+        "gtfs_route__route_short_name": str(route),
+        "gtfs_route__agency_name": "x",
+        "gtfs_route__line_ref": route,
+        "gtfs_route__operator_ref": 3,
+        "gtfs_stop__name": name or f"stop {stop}",
+        "gtfs_stop__city": "",
+    }
 
 
 class Connections(unittest.TestCase):
@@ -567,10 +735,18 @@ class Connections(unittest.TestCase):
     A, B, X = 1, 9, 5
 
     def rides(self, second_dep="2026-12-20T18:25:00+00:00"):
-        a_rides = {1: [visit(1, self.A, 1, "2026-12-20T18:10:00+00:00", route=10),
-                       visit(1, self.X, 5, "2026-12-20T18:20:00+00:00", route=10)]}
-        b_rides = {2: [visit(2, self.X, 2, second_dep, route=20),
-                       visit(2, self.B, 6, "2026-12-20T18:40:00+00:00", route=20)]}
+        a_rides = {
+            1: [
+                visit(1, self.A, 1, "2026-12-20T18:10:00+00:00", route=10),
+                visit(1, self.X, 5, "2026-12-20T18:20:00+00:00", route=10),
+            ]
+        }
+        b_rides = {
+            2: [
+                visit(2, self.X, 2, second_dep, route=20),
+                visit(2, self.B, 6, "2026-12-20T18:40:00+00:00", route=20),
+            ]
+        }
         return a_rides, b_rides
 
     def test_one_change_is_found_with_both_legs(self):
@@ -597,8 +773,13 @@ class Connections(unittest.TestCase):
 
 class RouteChanges(unittest.TestCase):
     def row(self, short, long_name, op=5):
-        return {"route_short_name": short, "route_long_name": long_name, "operator_ref": op,
-                "line_ref": 1, "agency_name": "דן"}
+        return {
+            "route_short_name": short,
+            "route_long_name": long_name,
+            "operator_ref": op,
+            "line_ref": 1,
+            "agency_name": "דן",
+        }
 
     def test_added_and_removed_variants_are_reported_per_line(self):
         before = [self.row("55", "A<->B-1#"), self.row("55", "A<->C-1#"), self.row("7", "X<->Y-1#")]
@@ -616,7 +797,9 @@ class RouteChanges(unittest.TestCase):
         self.assertEqual(server.route_changes(today, before), [])
 
     def test_unnamed_lines_are_skipped(self):
-        self.assertEqual(server.route_changes([self.row("nan", "A<->B-1#")], [self.row("nan", "C<->D-1#")]), [])
+        self.assertEqual(
+            server.route_changes([self.row("nan", "A<->B-1#")], [self.row("nan", "C<->D-1#")]), []
+        )
 
     def test_unchanged_lines_and_lines_missing_a_day_are_not_reported(self):
         same = [self.row("3", "P<->Q-1#")]
