@@ -30,6 +30,9 @@ def _load(min_off: float) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 
 def _with_coords(df: pd.DataFrame, stores: pd.DataFrame) -> pd.DataFrame:
+    # No deals, or no stores table yet (the stores frame is empty when there were no deals): nothing to place.
+    if df.empty or stores.empty:
+        return df.reindex(columns=[*df.columns, "lat", "lon", "dot_lat", "dot_lon"])
     coords = (
         stores[["store_id", "lat", "lon", "dot_lat", "dot_lon"]]
         .drop_duplicates("store_id")
