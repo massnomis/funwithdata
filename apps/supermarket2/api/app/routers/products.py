@@ -7,7 +7,7 @@ import re
 from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import data as D
-from ..errors import upstream
+from ..errors import PRODUCT_NOT_FOUND, upstream
 from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["products"])
@@ -42,12 +42,10 @@ def search(
 @router.get("/products/{barcode}")
 def product(barcode: str) -> dict:
     bc = _barcode(barcode)
-    with upstream():
+    with upstream(not_found=PRODUCT_NOT_FOUND):
         pp = D.product_prices(bc)
     if pp.empty:
-        raise HTTPException(
-            status_code=404, detail="No chain has a current price for this barcode."
-        )
+        raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND)
     stores = pp.stores.sort_values("price", ignore_index=True)
     banners = D.banner_summary(stores, pp.typical)
     cheapest = stores.iloc[0]
@@ -94,7 +92,7 @@ def product(barcode: str) -> dict:
 @router.get("/products/{barcode}/deals")
 def deals(barcode: str) -> dict:
     bc = _barcode(barcode)
-    with upstream():
+    with upstream(not_found=PRODUCT_NOT_FOUND):
         pp = D.product_prices(bc)
         promos = D.product_promotions(pp)
     return {"barcode": str(bc), "deals": records(promos)}
@@ -103,10 +101,10 @@ def deals(barcode: str) -> dict:
 @router.get("/stores/{store_id}/price")
 def store_price(store_id: str, barcode: str) -> dict:
     bc = _barcode(barcode)
-    with upstream():
+    with upstream(not_found=PRODUCT_NOT_FOUND):
         pp = D.product_prices(bc)
     if pp.empty:
-        raise HTTPException(status_code=404, detail="No current price for this barcode.")
+        raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND)
     rows = pp.stores
     here = rows[rows["store_id"] == store_id]
     if here.empty:

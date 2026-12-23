@@ -89,7 +89,7 @@ ui.error_card("the store directory")
     assert "נתוני המחירים" not in text
 
 
-def test_retry_click_shows_job_tied_ack_and_disables_the_button(monkeypatch):
+def test_retry_click_shows_job_tied_ack_and_one_action_at_a_time(monkeypatch):
     import ui
 
     monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
@@ -117,10 +117,11 @@ ui.error_card(
     after = " ".join(str(m.value) for m in at.markdown)
     assert "Retry started in the background" in after
     assert "הניסיון החוזר הופעל ברקע" in after
-    assert "Check again" in after or any("Check again" in b.label for b in at.button)
     assert at.session_state["retried"] == 1
-    assert at.button[0].disabled is True
-    assert len(at.button) == 2
+    # One clear action replaces Retry while the job runs: no disabled Retry + Check again pair.
+    assert len(at.button) == 1
+    assert at.button[0].label.startswith("Check again")
+    assert not at.button[0].disabled
 
     # The job finishes but still fails: the acknowledgement stops saying it is running
     # and Retry becomes available again.
@@ -129,7 +130,31 @@ ui.error_card(
     finished = " ".join(str(m.value) for m in at.markdown)
     assert "The last retry finished" in finished
     assert "הניסיון החוזר האחרון הסתיים" in finished
-    assert at.button[0].disabled is False
+    assert len(at.button) == 1
+    assert at.button[0].label.startswith("Retry")
+    assert not at.button[0].disabled
+
+
+def test_error_card_is_compact_and_has_no_nested_note_box(monkeypatch):
+    from datetime import datetime
+
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: datetime(2026, 12, 23, 19, 10))
+    at = _run(
+        """
+import ui
+ui.error_card("the deals scan")
+"""
+    )
+    html = " ".join(str(m.value) for m in at.markdown)
+    assert "class='error-copy'" in html
+    assert "class='note" not in html
+    assert "grid-template-columns: repeat(auto-fit, minmax(250px, 1fr))" in ui._CSS
+    assert "<div lang='en' dir='ltr'>" in html
+    assert "<div lang='he' dir='rtl' style='text-align:right'>" in html
+    assert "Price data last updated: 23 Dec 2026, 19:10 (Israel time)." in html
+    assert "נתוני המחירים עודכנו לאחרונה" in html
     assert len(at.button) == 1
 
 
@@ -155,12 +180,12 @@ else:
 """
     )
     at.button[0].click().run()
-    assert at.button[0].disabled is True
-    assert at.button[1].label.startswith("Check again")
+    assert len(at.button) == 1
+    assert at.button[0].label.startswith("Check again")
 
     at.session_state["active"] = False
     at.session_state["loaded"] = True
-    at.button[1].click().run()
+    at.button[0].click().run()
     assert not at.exception
     assert "Price data is ready" in " ".join(str(m.value) for m in at.markdown)
     assert not at.button

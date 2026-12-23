@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+from app.errors import NOT_FOUND, PRODUCT_NOT_FOUND, UNAVAILABLE
 from app.frames import clean, records
 
 
@@ -61,7 +62,9 @@ def test_search_returns_results_as_strings(client, fake):
 def test_product_404_when_no_price(client, fake):
     setattr_, mod = fake
     setattr_(mod, "product_prices", lambda bc: SimpleNamespace(empty=True))
-    assert client.get("/api/products/7290000066318").status_code == 404
+    r = client.get("/api/products/7290000066318")
+    assert r.status_code == 404
+    assert r.json()["detail"] == PRODUCT_NOT_FOUND
 
 
 def test_product_uses_median_typical_and_sorted_stores(client, fake):
@@ -123,6 +126,54 @@ def test_upstream_error_becomes_502(client, fake):
     setattr_(mod, "product_prices", boom)
     r = client.get("/api/products/7290000066318")
     assert r.status_code == 502
+
+
+def test_non_product_upstream_errors_are_neutral_and_bilingual(client, fake):
+    setattr_, mod = fake
+    from osm_client import OSMError, OSMNotFound  # the stub's classes
+
+    def boom():
+        raise OSMError("down")
+
+    setattr_(mod, "brands_df", boom)
+    r = client.get("/api/brands")
+    assert r.status_code == 502
+    detail = r.json()["detail"]
+    assert detail == UNAVAILABLE
+    assert " · " in detail and "משהו השתבש" in detail
+    # The page already says "Couldn't load chains:"; the API must not repeat that prefix
+    # or talk about products/prices on a chains endpoint.
+    for phrase in ("couldn't load", "price", "product", "barcode"):
+        assert phrase not in detail.lower()
+
+    def missing():
+        raise OSMNotFound("missing")
+
+    setattr_(mod, "brands_df", missing)
+    r = client.get("/api/brands")
+    assert r.status_code == 404
+    detail = r.json()["detail"]
+    assert detail == NOT_FOUND
+    assert " · " in detail and "עדיין לא זמינים" in detail
+    for phrase in ("price", "product", "barcode"):
+        assert phrase not in detail.lower()
+
+
+def test_product_upstream_404_keeps_product_and_barcode_guidance(client, fake):
+    setattr_, mod = fake
+    from osm_client import OSMNotFound  # the stub's class
+
+    def missing(bc):
+        raise OSMNotFound("missing")
+
+    setattr_(mod, "product_prices", missing)
+    r = client.get("/api/products/7290000066318")
+    assert r.status_code == 404
+    detail = r.json()["detail"]
+    assert detail == PRODUCT_NOT_FOUND
+    assert "product" in detail.lower() and "barcode" in detail.lower()
+    assert " · " in detail and "נסו מוצר אחר או ברקוד" in detail
+    assert "couldn't load" not in detail.lower()
 
 
 def test_bad_barcode_is_400(client):

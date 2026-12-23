@@ -14,19 +14,21 @@ from .bridge import data  # noqa: F401  (imported so the bridge is loaded first)
 T = TypeVar("T")
 log = logging.getLogger(__name__)
 
-# The web app prints `detail` as is, so it is written for visitors.
-NOT_FOUND = (
-    "No prices are available for this yet. Try another product or a barcode. · "
-    "אין עדיין מחירים לחיפוש הזה. נסו מוצר אחר או ברקוד."
+# The web app puts "Couldn't load <what>:" before `detail`, so the English part is a
+# fragment that follows it rather than another "We couldn't load..." prefix. Non-product
+# endpoints get neutral data wording; only product routes use PRODUCT_NOT_FOUND.
+NOT_FOUND = "This data isn't available yet. · הנתונים האלה עדיין לא זמינים."
+PRODUCT_NOT_FOUND = (
+    "No prices are available for this product yet. Try another product or a barcode. · "
+    "אין עדיין מחירים למוצר הזה. נסו מוצר אחר או ברקוד."
 )
 UNAVAILABLE = (
-    "We couldn't load prices just now. Try again in a minute. · "
-    "לא הצלחנו לטעון מחירים כרגע. נסו שוב בעוד דקה."
+    "Something went wrong on our side. Try again in a minute. · משהו השתבש אצלנו. נסו שוב בעוד דקה."
 )
 
 
 @contextmanager
-def upstream() -> Iterator[None]:
+def upstream(*, not_found: str = NOT_FOUND, unavailable: str = UNAVAILABLE) -> Iterator[None]:
     """Turn an OSM error into a 502 with the upstream's status, or a 404 when not found."""
     from osm_client import OSMError, OSMNotFound  # type: ignore[import-not-found]
 
@@ -34,10 +36,10 @@ def upstream() -> Iterator[None]:
         yield
     except OSMNotFound as err:
         log.info("not found: %s", err)
-        raise HTTPException(status_code=404, detail=NOT_FOUND) from err
+        raise HTTPException(status_code=404, detail=not_found) from err
     except OSMError as err:
         log.warning("upstream error", exc_info=err)
-        raise HTTPException(status_code=502, detail=UNAVAILABLE) from err
+        raise HTTPException(status_code=502, detail=unavailable) from err
 
 
 def soft(fn: Callable[[], T], label: str) -> tuple[T | None, str | None]:

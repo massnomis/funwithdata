@@ -362,9 +362,32 @@ def test_hub_says_the_button_only_rechecks_status():
     html = _hub_html()
     assert ">Recheck status</button>" in html
     assert ">Refresh</button>" not in html
-    assert "$('refresh').textContent = 'Recheck status';" in html
     assert "Try Refresh" not in html
     assert "Recheck the sites' status; previews stay as they are" in html
+    assert 'aria-label="Recheck status of all sites"' in html
+    assert "Recheck status of all sites" in html
+    # Loading never disables or rewrites the visible button label, so keyboard focus stays put.
+    assert "$('refresh').disabled = true" not in html
+    assert "$('refresh').textContent = 'Checking…'" not in html
+    assert "$('refresh').classList.add('busy');" in html
+
+
+def test_hub_has_a_polite_status_live_region_and_polling_does_not_touch_focus():
+    html = _hub_html()
+    assert 'id="status-live" role="status" aria-live="polite" aria-atomic="true"' in html
+    assert "setInterval(() => loadStatus(false), 30000);" in html
+    assert "$('refresh').addEventListener('click', () => loadStatus(true));" in html
+    assert "if (statusBusy) return;" in html
+    assert "Status refreshed." in html
+    assert "Site status updated." in html
+
+
+def test_hub_short_phone_layout_tightens_without_hiding_guidance():
+    html = _hub_html()
+    assert "@media (max-width:760px) and (max-height:720px)" in html
+    assert ".summary .chip{min-height:44px;margin-top:6px" in html
+    assert ".pick{margin:0 0 8px;font-size:12.5px;line-height:1.35}" in html
+    assert "align-items:start}" in html
 
 
 def test_hub_explains_that_each_site_has_its_own_update_schedule():
@@ -386,5 +409,22 @@ def test_hub_hides_preview_for_down_sites_even_after_status_loads():
 def test_hub_keeps_nadlan_2_together_in_hebrew_at_320px():
     html = _hub_html()
     assert ".pick bdi{white-space:nowrap}" in html
-    assert "<bdi>Nadlan&nbsp;2</bdi>" in html
+    assert "<bdi>Nadlan&nbsp;2.</bdi>" in html
     assert "<bdi>Nadlan 2</bdi>" not in html
+
+
+def test_hub_keeps_english_pick_punctuation_inside_the_ltr_isolate():
+    html = _hub_html()
+    assert "</bdi>." not in html
+    for name in (
+        "Stride Explorer.",
+        "Bus Map.",
+        "Sky over Israel.",
+        "Sky Radar.",
+        "Supermarket Explorer.",
+        "Basket Map.",
+        "Israel Property Prices.",
+        "Nadlan&nbsp;2.",
+        "Mapping Aliyah.",
+    ):
+        assert f"<bdi>{name}</bdi>" in html

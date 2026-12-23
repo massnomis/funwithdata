@@ -259,6 +259,13 @@ bdi.he {{ unicode-bidi: isolate; }}
 .note {{ background: {SURFACE}; border: 1px solid {GRID}; border-radius: 10px; padding: .6rem .9rem;
          margin: .2rem 0 .8rem 0; color: {INK_2}; line-height: 1.5; }}
 .note b {{ color: {INK}; }}
+/* Error cards: two compact columns when there is room, stacked on phones. The retry
+   acknowledgement is inline, not a second box inside the card. */
+.error-copy {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+               gap: .25rem 1rem; line-height: 1.45; }}
+.error-copy > div {{ min-width: 0; }}
+.retry-ack {{ color: {INK_2}; font-size: .9rem; line-height: 1.45; margin: .35rem 0 .1rem 0; }}
+.retry-ack b {{ color: {INK}; }}
 .card-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .7rem;
               margin: .4rem 0 1rem 0; }}
 .card {{ background: {SURFACE}; border: 1px solid {GRID}; border-radius: 14px; padding: .75rem .9rem;
@@ -507,12 +514,12 @@ def error_card(
     with st.container(border=True):
         render_html(
             markup(
-                "<div role='alert'>"
+                "<div class='error-copy' role='alert'>"
                 "<div lang='en' dir='ltr'>"
-                f"<b>We couldn't load {esc(where)} right now.</b><br>"
+                f"<b>We couldn't load {esc(where)} right now.</b> "
                 f"{en_msg}</div>"
-                "<div lang='he' dir='rtl' style='text-align:right;margin-top:.6rem'>"
-                f"<b>לא הצלחנו לטעון {where_he} כרגע.</b><br>"
+                "<div lang='he' dir='rtl' style='text-align:right'>"
+                f"<b>לא הצלחנו לטעון {where_he} כרגע.</b> "
                 f"{he_msg}</div></div>"
             )
         )
@@ -526,28 +533,15 @@ def error_card(
         # retry_active(None) look at all retryable jobs in that case.
         jobs = ack if isinstance(ack, list) and ack else None
         active = bool(ack is not None and retry_active is not None and retry_active(jobs))
-        retry_kwargs = (
-            {"on_click": _retry_clicked, "args": (where, retry), "disabled": active}
-            if retry is not None
-            else {}
-        )
-        st.button(
-            "Retry · נסו שוב",
-            key=f"retry-{where}-{_retry_seq}",
-            icon=":material/refresh:",
-            **retry_kwargs,
-        )
         if ack is not None and retry_active is not None:
             if active:
                 render_html(
                     markup(
-                        "<div class='note retry-ack' role='status'>"
+                        "<div class='retry-ack error-copy' role='status'>"
                         "<div lang='en' dir='ltr'><b>Retry started in the background.</b> "
-                        "It runs on its own and can take a few minutes. Check again to see if "
-                        "it finished.</div>"
-                        "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
-                        "<b>הניסיון החוזר הופעל ברקע.</b> הוא פועל מעצמו ויכול לקחת כמה דקות. "
-                        "בדקו שוב כדי לראות אם הסתיים.</div></div>"
+                        "It can take a few minutes.</div>"
+                        "<div lang='he' dir='rtl' style='text-align:right'>"
+                        "<b>הניסיון החוזר הופעל ברקע.</b> זה יכול לקחת כמה דקות.</div></div>"
                     )
                 )
                 st.button(
@@ -558,14 +552,31 @@ def error_card(
             else:
                 render_html(
                     markup(
-                        "<div class='note retry-ack' role='status'>"
+                        "<div class='retry-ack error-copy' role='status'>"
                         "<div lang='en' dir='ltr'><b>The last retry finished, but the data "
                         "still didn't load.</b> You can try again.</div>"
-                        "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
+                        "<div lang='he' dir='rtl' style='text-align:right'>"
                         "<b>הניסיון החוזר האחרון הסתיים, אבל הנתונים עדיין לא נטענו.</b> "
                         "אפשר לנסות שוב.</div></div>"
                     )
                 )
+                st.button(
+                    "Retry · נסו שוב",
+                    key=f"retry-{where}-{_retry_seq}",
+                    icon=":material/refresh:",
+                    on_click=_retry_clicked,
+                    args=(where, retry),
+                )
+        else:
+            retry_kwargs = (
+                {"on_click": _retry_clicked, "args": (where, retry)} if retry is not None else {}
+            )
+            st.button(
+                "Retry · נסו שוב",
+                key=f"retry-{where}-{_retry_seq}",
+                icon=":material/refresh:",
+                **retry_kwargs,
+            )
 
 
 def report_error(err: Exception, where: str) -> None:
