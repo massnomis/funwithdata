@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
-
 from app.bridge import meat_cheese as MC
 from app.routers import meat as meat_router
 
@@ -17,7 +16,11 @@ def _aisle(setattr_, mod, monkeypatch, fail):
 
     setattr_(mod, "raw_search_items", lambda term: searched.append(term) or [])
     setattr_(mod, "product_prices", prices)
-    setattr_(MC, "AISLES", {"beef": {"label": "Beef", "search": ("a", "b", "c"), "match": (), "exclude": ()}})
+    setattr_(
+        MC,
+        "AISLES",
+        {"beef": {"label": "Beef", "search": ("a", "b", "c"), "match": (), "exclude": ()}},
+    )
     setattr_(MC, "MIN_PRODUCTS", 5)
     setattr_(MC, "find_products", lambda *a: {1: 1.0, 2: 1.0})
     setattr_(MC, "load", lambda aisle: (pd.DataFrame(), pd.DataFrame()))
@@ -64,7 +67,9 @@ def test_the_last_complete_meat_answer_outlives_a_day_of_upstream_failures():
 
 
 @pytest.mark.parametrize("lost, partial", [(5, False), (50, True)])
-def test_search_rows_that_could_not_be_read_make_the_answer_partial_past_a_tenth(client, fake, monkeypatch, lost, partial):
+def test_search_rows_that_could_not_be_read_make_the_answer_partial_past_a_tenth(
+    client, fake, monkeypatch, lost, partial
+):
     setattr_, mod = fake
     _aisle(setattr_, mod, monkeypatch, {})
 

@@ -37,7 +37,10 @@ def hood_names() -> dict[int, dict]:
     """neighbourhood id -> its name and settlement, from the polygon file."""
     doc = _read(HOODS_FILE) or {"features": []}
     return {
-        int(f["properties"]["id"]): {"name": f["properties"].get("name", ""), "settlement": f["properties"].get("settlement", "")}
+        int(f["properties"]["id"]): {
+            "name": f["properties"].get("name", ""),
+            "settlement": f["properties"].get("settlement", ""),
+        }
         for f in doc["features"]
     }
 
@@ -49,7 +52,14 @@ def hood_outlines() -> dict | None:
     if doc is None:
         return None
     features = [
-        {"type": "Feature", "properties": {"area_id": f"h:{f['properties']['id']}", "name_he": f["properties"].get("name", "")}, "geometry": f["geometry"]}
+        {
+            "type": "Feature",
+            "properties": {
+                "area_id": f"h:{f['properties']['id']}",
+                "name_he": f["properties"].get("name", ""),
+            },
+            "geometry": f["geometry"],
+        }
         for f in doc["features"]
     ]
     return {"type": "FeatureCollection", "features": features}

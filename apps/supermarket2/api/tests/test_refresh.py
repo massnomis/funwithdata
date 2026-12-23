@@ -7,7 +7,6 @@ import threading
 import time
 
 import pytest
-
 from app.refresh import Keeper
 
 
@@ -76,7 +75,7 @@ def test_a_partial_or_failed_rebuild_keeps_the_complete_answer():
     for expected in (2, 3):
         clock.now += 200
         assert k.get("beef")["n"] == 1
-        wait_for(lambda: len(calls) == expected and not k.busy("beef"))
+        wait_for(lambda expected=expected: len(calls) == expected and not k.busy("beef"))
         assert k.get("beef")["n"] == 1
     assert len(calls) == 3
 

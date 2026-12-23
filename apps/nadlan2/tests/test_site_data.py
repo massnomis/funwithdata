@@ -1,5 +1,6 @@
 """Checks on the exported nadlan2 data. They read the committed JSON and the source CSVs,
 so a bad rebuild fails here rather than on the live page."""
+
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,10 @@ def test_reliable_means_at_least_five_clean_sales(towns):
             assert t["clean_sales"] is not None and t["clean_sales"] >= 5, t["he"]
 
 
-@pytest.mark.skipif(not (HIST / "locality_year.csv").exists(), reason="pipeline sources not present; set NADLAN_PRICES")
+@pytest.mark.skipif(
+    not (HIST / "locality_year.csv").exists(),
+    reason="pipeline sources not present; set NADLAN_PRICES",
+)
 def test_headline_matches_locality_source(towns):
     ly = pd.read_csv(HIST / "locality_year.csv")
     row = ly[(ly.settlement_code == 5000) & (ly.year == 2025)].iloc[0]
@@ -88,7 +92,10 @@ def test_town_shapes_match_known_towns(towns):
 
 
 PARCELS = DATA / "parcels"
-needs_parcels = pytest.mark.skipif(not (PARCELS / "index.json").exists(), reason="parcel files not built; run tools/build_parcels.py")
+needs_parcels = pytest.mark.skipif(
+    not (PARCELS / "index.json").exists(),
+    reason="parcel files not built; run tools/build_parcels.py",
+)
 NADLAN_DB = Path(os.environ.get("NADLAN_DB", PRICES / "data" / "nadlan.sqlite"))
 
 
@@ -138,7 +145,10 @@ def test_parcel_counts_match_database():
 
 
 COMPS = DATA / "comps"
-needs_comps = pytest.mark.skipif(not (COMPS / "index.json").exists(), reason="comparable-sales files not built; run tools/build_comps.py")
+needs_comps = pytest.mark.skipif(
+    not (COMPS / "index.json").exists(),
+    reason="comparable-sales files not built; run tools/build_comps.py",
+)
 
 
 @needs_comps
@@ -191,21 +201,31 @@ def test_amenity_counts_are_consistent(towns):
             assert 0 <= c1 <= c3
 
 
-@pytest.mark.skipif(not (PRICES / "sources" / "amenities.csv").exists(), reason="pipeline sources not present; set NADLAN_PRICES")
+@pytest.mark.skipif(
+    not (PRICES / "sources" / "amenities.csv").exists(),
+    reason="pipeline sources not present; set NADLAN_PRICES",
+)
 def test_amenity_counts_match_brute_force(towns):
     import math
 
     body = json.loads((DATA / "amenities.json").read_text(encoding="utf-8"))
-    am = pd.read_csv(HIST.parent / "sources" / "amenities.csv").dropna(subset=["lat", "lon", "category"])
+    am = pd.read_csv(HIST.parent / "sources" / "amenities.csv").dropna(
+        subset=["lat", "lon", "category"]
+    )
     town = next(t for t in towns if str(t["code"]) == "3000")
+
     def km(lat1, lon1, lat2, lon2):
         p1, p2 = math.radians(lat1), math.radians(lat2)
         dp, dl = p2 - p1, math.radians(lon2 - lon1)
         a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
         return 2 * 6371.0 * math.asin(math.sqrt(a))
+
     for cat in body["categories"]:
         sub = am[am["category"] == cat]
-        d = [km(town["lat"], town["lon"], la, lo) for la, lo in zip(sub["lat"], sub["lon"], strict=False)]
+        d = [
+            km(town["lat"], town["lon"], la, lo)
+            for la, lo in zip(sub["lat"], sub["lon"], strict=False)
+        ]
         expect = [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
         assert body["towns"]["3000"][cat] == expect
 
@@ -307,7 +327,9 @@ def test_hood_extras_cover_every_polygon(hoods):
             assert 1000 <= h["rent"] <= 40000
 
 
-@pytest.mark.skipif(not (PRICES / "sources" / "amenities.csv").exists(), reason="amenity source not present")
+@pytest.mark.skipif(
+    not (PRICES / "sources" / "amenities.csv").exists(), reason="amenity source not present"
+)
 def test_hood_amenity_counts_match_brute_force(hoods):
     import math
 
@@ -317,17 +339,18 @@ def test_hood_amenity_counts_match_brute_force(hoods):
     am = pd.read_csv(PRICES / "sources" / "amenities.csv").dropna(subset=["lat", "lon", "category"])
     feat = next(f for f in hoods["features"] if f["properties"]["code"] == 3000)
     c = shape(feat["geometry"]).representative_point()
+
     def km(lat1, lon1, lat2, lon2):
         p1, p2 = math.radians(lat1), math.radians(lat2)
         dp, dl = p2 - p1, math.radians(lon2 - lon1)
         a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
         return 2 * 6371.0 * math.asin(math.sqrt(a))
+
     got = body["hoods"][str(feat["properties"]["id"])]["amen"]
     for cat in body["categories"]:
         sub = am[am["category"] == cat]
         d = [km(c.y, c.x, la, lo) for la, lo in zip(sub["lat"], sub["lon"], strict=False)]
         assert got[cat] == [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
-
 
 
 def test_socioeconomic_clusters_are_on_the_ten_point_scale(towns):
@@ -343,7 +366,9 @@ def test_socioeconomic_clusters_are_on_the_ten_point_scale(towns):
 def test_floor_parser_takes_single_floors_only():
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("build_floors", SITE / "tools" / "build_floors.py")
+    spec = importlib.util.spec_from_file_location(
+        "build_floors", SITE / "tools" / "build_floors.py"
+    )
     bf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bf)
     assert bf.floor_number("קרקע") == 0
@@ -351,7 +376,16 @@ def test_floor_parser_takes_single_floors_only():
     assert bf.floor_number("שניה") == 2 and bf.floor_number("שנייה") == 2
     assert bf.floor_number("עשירית") == 10
     assert bf.floor_number("‎‏קומה ‎3‏") == 3
-    for not_single in ["ראשונה ושניה", "ראשונה+שניה", "מרתף", "גג", "קרקע תחתונה", "קרקע ראשונה", None, ""]:
+    for not_single in [
+        "ראשונה ושניה",
+        "ראשונה+שניה",
+        "מרתף",
+        "גג",
+        "קרקע תחתונה",
+        "קרקע ראשונה",
+        None,
+        "",
+    ]:
         assert bf.floor_number(not_single) is None, not_single
 
 

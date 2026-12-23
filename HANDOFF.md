@@ -22,6 +22,12 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Bus Map prototype | branch `feat/bus-map-prototype`; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live prototype; reports its feed health at `/api/status` |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
+**The apps moved into `apps/` on 23 December 2026** (`buses/` is now `apps/buses/`, and so on). Folder
+names below that start with an app's name are relative to `apps/`. The paths in the launchd table in
+section 2 are where the Mac runs each app **today**, in checkouts from before the move. **Do not
+fast-forward a live checkout past the move without the steps in section 3, "Moving a live checkout to
+`apps/`": the agents would point at folders that no longer exist.**
+
 ## 2. How the live site is served
 
 Everything runs on the Mac (`/Users/massnomis`) as launchd agents, with `/usr/local/bin/python3.11`
@@ -100,6 +106,21 @@ git -C ~/funwithdata fetch --no-tags origin main
 
 Then look at `git -C ~/funwithdata diff --stat HEAD origin/main`, run
 `git -C ~/funwithdata merge --ff-only origin/main`, and restart the affected agents.
+
+### Moving a live checkout to `apps/`
+
+Needed once for each checkout, one app at a time:
+
+1. Fetch and review as above, but do not merge yet. Stop the agent
+   (`launchctl bootout gui/501/<label>`).
+2. Merge. Git moves only the files it tracks, so move that app's own data by hand from the old folder to
+   the new one: `buses/data/`, `supermarkets/cache/` (unless `SUPERMARKETS_CACHE_DIR` is set),
+   `supermarkets/.streamlit/secrets.toml`, `planes/data/`, `nadlan_prices/data/` and
+   `hub/sites.private.json`.
+3. In `~/Library/LaunchAgents/<label>.plist`, put `apps/` before the app's folder in the program path and
+   the working directory. The nadlan refresh agent and Basket Map's `SUPERMARKETS*` paths need the same.
+4. Start it again (`launchctl bootstrap gui/501 ~/Library/LaunchAgents/<label>.plist`) and run its health
+   check.
 
 Secrets, never commit or paste these:
 - `supermarkets/.streamlit/secrets.toml` holds the Open Israeli Supermarkets API token

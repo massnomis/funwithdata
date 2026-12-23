@@ -10,11 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import alerts as AL  # noqa: E402
-import catalog as C  # noqa: E402
-import data as D  # noqa: E402
 import pandas as pd  # noqa: E402
 import views.basket as B  # noqa: E402
+
+# Take the modules from the page, not by a fresh import: when several projects are tested in one
+# run, a fresh import can be a second copy, and fakes put on it would not reach the page.
+AL = B.AL
+C = AL.C
+D = AL.D
 
 MILK = 7290000000011
 TS = pd.Timestamp.now(tz="UTC")

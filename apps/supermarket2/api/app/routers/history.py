@@ -17,7 +17,10 @@ def _over(call):
     try:
         return call()
     except O.OverError as err:
-        raise HTTPException(status_code=502, detail=f"over.org.il did not answer just now ({err}). Try again in a minute.") from err
+        raise HTTPException(
+            status_code=502,
+            detail=f"over.org.il did not answer just now ({err}). Try again in a minute.",
+        ) from err
 
 
 @router.get("/history/shelf/search")
@@ -43,14 +46,21 @@ def shelf_history(item_code: str) -> dict:
         "truncated": bool(hist.get("truncated")),
         "current": records(current),
         "steps": records(steps),
-        "record_start": None if start is None or pd.isna(start) else pd.Timestamp(start).date().isoformat(),
+        "record_start": None
+        if start is None or pd.isna(start)
+        else pd.Timestamp(start).date().isoformat(),
         "promotions": records(promos.head(50)),
     }
 
 
 @router.get("/history/staples")
 def staples() -> dict:
-    return {"items": [{"barcode": str(bc), "label": label, "emoji": emoji} for bc, label, emoji in config.STAPLES]}
+    return {
+        "items": [
+            {"barcode": str(bc), "label": label, "emoji": emoji}
+            for bc, label, emoji in config.STAPLES
+        ]
+    }
 
 
 @router.get("/history/staples/{barcode}")
@@ -63,7 +73,9 @@ def staple_history(barcode: str) -> dict:
         pp = D.product_prices(int(barcode))
         long = D.long_price_history(pp.stores, start=pd.Timestamp("2020-01-01"))
     except Exception as err:  # the page shows the reason and keeps the rest
-        raise HTTPException(status_code=502, detail=f"Prices are unavailable right now ({err}).") from err
+        raise HTTPException(
+            status_code=502, detail=f"Prices are unavailable right now ({err})."
+        ) from err
     return {
         "barcode": barcode,
         "points": records(long),

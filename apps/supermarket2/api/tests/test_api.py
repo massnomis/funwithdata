@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-import math
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
-import pytest
-
 from app.frames import clean, records
-from app.bridge import data as D
 
 
 def test_clean_turns_pandas_and_numpy_values_into_json_values():
@@ -42,9 +38,21 @@ def test_search_by_barcode_is_refused(client):
 
 def test_search_returns_results_as_strings(client, fake):
     setattr_, mod = fake
-    setattr_(mod, "search_products", lambda q: pd.DataFrame(
-        [{"barcode": 7290000066318, "name": "במבה", "manufacturer": "אסם", "feeds": 40, "score": 1}]
-    ))
+    setattr_(
+        mod,
+        "search_products",
+        lambda q: pd.DataFrame(
+            [
+                {
+                    "barcode": 7290000066318,
+                    "name": "במבה",
+                    "manufacturer": "אסם",
+                    "feeds": 40,
+                    "score": 1,
+                }
+            ]
+        ),
+    )
     body = client.get("/api/search", params={"q": "במבה"}).json()
     assert body["count"] == 1
     assert body["results"][0]["barcode"] == "7290000066318"
@@ -58,14 +66,44 @@ def test_product_404_when_no_price(client, fake):
 
 def test_product_uses_median_typical_and_sorted_stores(client, fake):
     setattr_, mod = fake
-    stores = pd.DataFrame([
-        {"store_id": "1", "banner": "A", "brand": "A", "store_name": "S1", "city_en": "X", "city_key": "x", "price": 4.0},
-        {"store_id": "2", "banner": "B", "brand": "B", "store_name": "S2", "city_en": "Y", "city_key": "y", "price": 2.5},
-    ])
-    banners = pd.DataFrame([
-        {"banner": "B", "brand": "B", "stores": 1, "min": 2.5, "median": 2.5, "max": 2.5, "vs_typical": -20.0},
-    ])
-    pp = SimpleNamespace(barcode=1, name="מוצר", manufacturer="", stores=stores, typical=3.25, empty=False)
+    stores = pd.DataFrame(
+        [
+            {
+                "store_id": "1",
+                "banner": "A",
+                "brand": "A",
+                "store_name": "S1",
+                "city_en": "X",
+                "city_key": "x",
+                "price": 4.0,
+            },
+            {
+                "store_id": "2",
+                "banner": "B",
+                "brand": "B",
+                "store_name": "S2",
+                "city_en": "Y",
+                "city_key": "y",
+                "price": 2.5,
+            },
+        ]
+    )
+    banners = pd.DataFrame(
+        [
+            {
+                "banner": "B",
+                "brand": "B",
+                "stores": 1,
+                "min": 2.5,
+                "median": 2.5,
+                "max": 2.5,
+                "vs_typical": -20.0,
+            },
+        ]
+    )
+    pp = SimpleNamespace(
+        barcode=1, name="מוצר", manufacturer="", stores=stores, typical=3.25, empty=False
+    )
     setattr_(mod, "product_prices", lambda bc: pp)
     setattr_(mod, "banner_summary", lambda df, typical: banners)
     body = client.get("/api/products/7290000066318").json()
@@ -94,10 +132,26 @@ def test_bad_barcode_is_400(client):
 def test_index_rows_are_filtered_by_store_count(client, fake):
     setattr_, mod = fake
     setattr_(mod, "staples_prices", lambda block=True: {})
-    index_rows = pd.DataFrame([
-        {"banner": "one", "brand": "one", "items": 10, "stores": 1, "index": 90.0, "vs_typical": -10.0},
-        {"banner": "many", "brand": "many", "items": 12, "stores": 30, "index": 95.0, "vs_typical": -5.0},
-    ])
+    index_rows = pd.DataFrame(
+        [
+            {
+                "banner": "one",
+                "brand": "one",
+                "items": 10,
+                "stores": 1,
+                "index": 90.0,
+                "vs_typical": -10.0,
+            },
+            {
+                "banner": "many",
+                "brand": "many",
+                "items": 12,
+                "stores": 30,
+                "index": 95.0,
+                "vs_typical": -5.0,
+            },
+        ]
+    )
     setattr_(mod, "price_index", lambda prices: SimpleNamespace(index=index_rows))
     body = client.get("/api/index", params={"min_stores": 5}).json()
     assert [r["banner"] for r in body["rows"]] == ["many"]
@@ -109,17 +163,58 @@ def test_unknown_api_path_is_json_404(client):
 
 def test_stores_filters_and_counts(client, fake):
     setattr_, mod = fake
-    stores = pd.DataFrame([
-        {"store_id": "1", "is_live": True, "city": "חיפה", "city_en": "Haifa", "brand": "A", "banner": "A1",
-         "store_name": "סניף", "address": "הרצל", "postal": np.nan, "store_number": 1, "lat": 32.8, "lon": 35.0,
-         "last_seen": pd.NaT, "location_how": ""},
-        {"store_id": "2", "is_live": True, "city": "", "city_en": "", "brand": "B", "banner": "B1",
-         "store_name": "Other", "address": "", "postal": np.nan, "store_number": 2, "lat": np.nan, "lon": np.nan,
-         "last_seen": pd.NaT, "location_how": ""},
-        {"store_id": "3", "is_live": False, "city": "חיפה", "city_en": "Haifa", "brand": "A", "banner": "A1",
-         "store_name": "Gone", "address": "", "postal": np.nan, "store_number": 3, "lat": np.nan, "lon": np.nan,
-         "last_seen": pd.NaT, "location_how": ""},
-    ])
+    stores = pd.DataFrame(
+        [
+            {
+                "store_id": "1",
+                "is_live": True,
+                "city": "חיפה",
+                "city_en": "Haifa",
+                "brand": "A",
+                "banner": "A1",
+                "store_name": "סניף",
+                "address": "הרצל",
+                "postal": np.nan,
+                "store_number": 1,
+                "lat": 32.8,
+                "lon": 35.0,
+                "last_seen": pd.NaT,
+                "location_how": "",
+            },
+            {
+                "store_id": "2",
+                "is_live": True,
+                "city": "",
+                "city_en": "",
+                "brand": "B",
+                "banner": "B1",
+                "store_name": "Other",
+                "address": "",
+                "postal": np.nan,
+                "store_number": 2,
+                "lat": np.nan,
+                "lon": np.nan,
+                "last_seen": pd.NaT,
+                "location_how": "",
+            },
+            {
+                "store_id": "3",
+                "is_live": False,
+                "city": "חיפה",
+                "city_en": "Haifa",
+                "brand": "A",
+                "banner": "A1",
+                "store_name": "Gone",
+                "address": "",
+                "postal": np.nan,
+                "store_number": 3,
+                "lat": np.nan,
+                "lon": np.nan,
+                "last_seen": pd.NaT,
+                "location_how": "",
+            },
+        ]
+    )
     setattr_(mod, "stores_df", lambda: stores)
     body = client.get("/api/stores", params={"brand": "A"}).json()
     assert body["count"] == 1

@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 
 from ..bridge import data as D
 from ..bridge import produce as P
-from ..errors import upstream
 from ..cache import MISS, TTLCache, key_for
+from ..errors import upstream
 from ..frames import records
 from ..logic import hoods, towns
 
@@ -17,7 +17,20 @@ MAX_ITEMS = 60
 # Basket answers are priced from the data layer; the same list is served from here for ten minutes.
 CACHE = TTLCache(maxsize=256, ttl=600.0)
 DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en"]
-AREA_COLUMNS = ["store_id", "banner", "store_name", "city_en", "est_total", "carried", "missing", "area_id", "lat", "lon", "dot_lat", "dot_lon"]
+AREA_COLUMNS = [
+    "store_id",
+    "banner",
+    "store_name",
+    "city_en",
+    "est_total",
+    "carried",
+    "missing",
+    "area_id",
+    "lat",
+    "lon",
+    "dot_lat",
+    "dot_lon",
+]
 
 
 class BasketItem(BaseModel):
@@ -41,7 +54,9 @@ def _with_directory(stores):
     if stores.empty:
         return stores
     directory = D.stores_df()[DIRECTORY_COLUMNS].drop_duplicates("store_id")
-    directory = directory.drop(columns=[c for c in directory.columns if c in stores.columns and c != "store_id"])
+    directory = directory.drop(
+        columns=[c for c in directory.columns if c in stores.columns and c != "store_id"]
+    )
     return stores.merge(directory, on="store_id", how="left")
 
 
@@ -90,7 +105,11 @@ def _price_basket(req: BasketRequest) -> dict:
     names = hoods.hood_names()
     hood_rows = towns.hood_summary(stores, req.area, names) if req.area else stores.iloc[0:0]
     country_hoods = towns.hood_summary(stores, None, names)
-    in_hood = towns.hood_stores(stores, req.area, req.hood) if req.area and req.hood is not None else stores.iloc[0:0]
+    in_hood = (
+        towns.hood_stores(stores, req.area, req.hood)
+        if req.area and req.hood is not None
+        else stores.iloc[0:0]
+    )
     return {
         "items": records(res.items),
         "typical_total": round(float(res.typical_total), 2),

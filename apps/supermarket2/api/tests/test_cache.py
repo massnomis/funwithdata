@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from starlette.middleware.gzip import GZipMiddleware
-
 from app.cache import MISS, TTLCache, key_for
 from app.main import app
 from app.routers import basket as basket_router
+from starlette.middleware.gzip import GZipMiddleware
 
 
 class Clock:

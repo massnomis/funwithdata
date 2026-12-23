@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from app.bridge import data  # noqa: F401  (puts the stub on the path)
 from app.logic.meat_search import PagedSearch
 
@@ -42,7 +41,9 @@ def test_a_large_page_that_times_out_is_read_in_small_ones():
 
 def test_rows_that_cannot_be_read_are_counted_and_asked_for_again_later():
     now = [0.0]
-    search, asked = _upstream(400, broken=[lambda limit, offset: offset >= 260 or (limit == 100 and offset == 200)])
+    search, asked = _upstream(
+        400, broken=[lambda limit, offset: offset >= 260 or (limit == 100 and offset == 200)]
+    )
     paged = _paged(search, clock=lambda: now[0])
     assert paged("beef") == list(range(260))
     assert paged.lost("beef") == 40

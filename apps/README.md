@@ -20,10 +20,11 @@ Install each app's own requirements first (for example `pip install -r requireme
 `npm ci` in `apps/supermarket2/web`). Python apps target Python 3.11. `supermarket2` and the
 `bus_map_prototype` server need the cache/data described in their own READMEs.
 
-From the repository root, all Python tests can be run together with:
+From the repository root, the Python tests can be run together (Basket Map's run on their own, as in
+the table) with:
 
 ```bash
-python3.11 -m pytest apps/*/tests -q
+python3.11 -m pytest apps -q
 ```
 
 Lint from the root with `ruff check .` and `ruff format --check .`.

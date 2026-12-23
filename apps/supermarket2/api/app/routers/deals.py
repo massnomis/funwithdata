@@ -16,7 +16,12 @@ from ..logic.deals import bargains
 router = APIRouter(prefix="/api", tags=["deals"])
 
 
-SORTS = {"price": True, "save": False, "off": False, "updated": False}  # column: cheapest or smallest first
+SORTS = {
+    "price": True,
+    "save": False,
+    "off": False,
+    "updated": False,
+}  # column: cheapest or smallest first
 
 
 def _load(min_off: float) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -25,16 +30,22 @@ def _load(min_off: float) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 
 def _with_coords(df: pd.DataFrame, stores: pd.DataFrame) -> pd.DataFrame:
-    coords = stores[["store_id", "lat", "lon", "dot_lat", "dot_lon"]].drop_duplicates("store_id").astype({"dot_lat": "float64", "dot_lon": "float64"})
+    coords = (
+        stores[["store_id", "lat", "lon", "dot_lat", "dot_lon"]]
+        .drop_duplicates("store_id")
+        .astype({"dot_lat": "float64", "dot_lon": "float64"})
+    )
     # The geocoded street address, where there is one, beats the feed's town-level dot.
     positions = hoods.store_positions() if getattr(config, "CACHE_DIR", "") else {}
-    for i, sid in zip(coords.index, coords["store_id"]):
+    for i, sid in zip(coords.index, coords["store_id"], strict=False):
         if sid in positions:
             coords.loc[i, ["dot_lat", "dot_lon"]] = positions[sid]
     return df.merge(coords, on="store_id", how="left")
 
 
-def _narrow(df: pd.DataFrame, q: str | None, max_age_days: int | None, sort: str | None) -> pd.DataFrame:
+def _narrow(
+    df: pd.DataFrame, q: str | None, max_age_days: int | None, sort: str | None
+) -> pd.DataFrame:
     """Text search, age limit and order. With none of them the list is left as it was."""
     if df.empty:
         return df
@@ -51,7 +62,9 @@ def _narrow(df: pd.DataFrame, q: str | None, max_age_days: int | None, sort: str
         updated = pd.to_datetime(df["updated"], utc=True, errors="coerce")
         df = df[updated >= pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=max_age_days)]
     if sort:
-        key = (lambda s: pd.to_datetime(s, utc=True, errors="coerce")) if sort == "updated" else None
+        key = (
+            (lambda s: pd.to_datetime(s, utc=True, errors="coerce")) if sort == "updated" else None
+        )
         df = df.sort_values(sort, ascending=SORTS[sort], kind="stable", na_position="last", key=key)
     return df
 
@@ -84,9 +97,31 @@ def deals(
         "count": int(len(df)),
         "offset": offset,
         "min_off": min_off,
-        "deals": records(page, ["barcode", "name", "name_en", "category", "price", "typical", "off",
-                                "save", "banner", "store_name", "city_en", "city", "unit", "kind", "updated",
-                                "store_id", "dot_lat", "dot_lon", "lat", "lon"]),
+        "deals": records(
+            page,
+            [
+                "barcode",
+                "name",
+                "name_en",
+                "category",
+                "price",
+                "typical",
+                "off",
+                "save",
+                "banner",
+                "store_name",
+                "city_en",
+                "city",
+                "unit",
+                "kind",
+                "updated",
+                "store_id",
+                "dot_lat",
+                "dot_lon",
+                "lat",
+                "lon",
+            ],
+        ),
         "banner_deals": records(banners.head(200)),
         "promos": records(promos.head(200)),
     }

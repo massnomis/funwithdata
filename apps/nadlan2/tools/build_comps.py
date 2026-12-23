@@ -6,6 +6,7 @@ Writes data/comps/<town code>.json, one file per town, plus data/comps/index.jso
 
 Run:  NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_comps.py
 """
+
 from __future__ import annotations
 
 import json
@@ -54,7 +55,11 @@ def main() -> None:
     df["code"] = pd.to_numeric(df["settlement_code"], errors="coerce")
     df = df.dropna(subset=["code", "date", "amount", "area_sqm"])
     df["code"] = df["code"].astype(int)
-    df["parcel"] = df["gush"].fillna("").astype(str).str.strip() + "-" + df["helka"].fillna("").astype(str).str.strip()
+    df["parcel"] = (
+        df["gush"].fillna("").astype(str).str.strip()
+        + "-"
+        + df["helka"].fillna("").astype(str).str.strip()
+    )
     df = df.sort_values("date", ascending=False)
 
     if OUT.exists():
@@ -76,7 +81,9 @@ def main() -> None:
         ]
         counts[str(code)] = len(rows)
         body = {"code": int(code), "rows": rows}
-        (OUT / f"{code}.json").write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        (OUT / f"{code}.json").write_text(
+            json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
 
     index = {
         "deals_through": str(newest)[:10],
@@ -86,10 +93,14 @@ def main() -> None:
         "rule": "Whole-unit sales of residential property, as in the pipeline. Last 24 months.",
         "towns": counts,
     }
-    (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (OUT / "index.json").write_text(
+        json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
 
     total = sum(f.stat().st_size for f in OUT.glob("*.json"))
-    print(f"towns={len(counts)} sales={sum(counts.values())} since={since} size={total / 1024 / 1024:.1f} MB")
+    print(
+        f"towns={len(counts)} sales={sum(counts.values())} since={since} size={total / 1024 / 1024:.1f} MB"
+    )
 
 
 if __name__ == "__main__":

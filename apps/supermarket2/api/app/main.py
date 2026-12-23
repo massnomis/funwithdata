@@ -17,8 +17,22 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .bridge import data  # noqa: F401  (loads the data layer; fails fast if misconfigured)
-from .routers import assortment, basket, chains, deals, exotic, history, index, maps, meat, overview, pipeline, products, season, wholesale
-
+from .routers import (
+    assortment,
+    basket,
+    chains,
+    deals,
+    exotic,
+    history,
+    index,
+    maps,
+    meat,
+    overview,
+    pipeline,
+    products,
+    season,
+    wholesale,
+)
 
 
 @asynccontextmanager
@@ -39,7 +53,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (overview, products, chains, pipeline, index, deals, meat, assortment, wholesale, season, exotic, basket, history, maps):
+for module in (
+    overview,
+    products,
+    chains,
+    pipeline,
+    index,
+    deals,
+    meat,
+    assortment,
+    wholesale,
+    season,
+    exotic,
+    basket,
+    history,
+    maps,
+):
     app.include_router(module.router)
 
 

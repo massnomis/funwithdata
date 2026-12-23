@@ -10,9 +10,9 @@ from urllib.parse import urlsplit
 import pytest
 from ui_helpers import assert_clean, assert_link_preview, assert_links_answer, require_up, site_url
 
-SITES = json.loads((Path(__file__).resolve().parent.parent / "hub" / "sites.json").read_text())[
-    "sites"
-]
+SITES = json.loads(
+    (Path(__file__).resolve().parent.parent / "apps" / "hub" / "sites.json").read_text()
+)["sites"]
 LIVE = [s for s in SITES if not s.get("planned")]
 
 

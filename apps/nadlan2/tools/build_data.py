@@ -6,6 +6,7 @@ what the pipeline already produced, so the numbers agree with the current site.
 
 Run from anywhere:  python3 nadlan2/tools/build_data.py
 """
+
 from __future__ import annotations
 
 import gzip
@@ -167,14 +168,18 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
                 "p75_ppm": clean(head.p75_ppm_nis),
                 "clean_sales": clean(head.clean_sales),
                 "reliable": bool(head.reliable),
-                "chg_1y": pct(full.median_ppm_nis if full is not None else None,
-                              prev.median_ppm_nis if prev is not None else None),
-                "chg_5y": pct(full.median_ppm_nis if full is not None else None,
-                              five.median_ppm_nis if five is not None else None),
+                "chg_1y": pct(
+                    full.median_ppm_nis if full is not None else None,
+                    prev.median_ppm_nis if prev is not None else None,
+                ),
+                "chg_5y": pct(
+                    full.median_ppm_nis if full is not None else None,
+                    five.median_ppm_nis if five is not None else None,
+                ),
                 "ytd_ppm": clean(by_year[YTD_YEAR].median_ppm_nis) if YTD_YEAR in by_year else None,
             }
         )
-    summaries.sort(key=lambda t: (t["he"]))
+    summaries.sort(key=lambda t: t["he"])
     return summaries, series
 
 
@@ -198,7 +203,9 @@ def build_hoods(town_codes: dict[str, int]) -> dict:
             continue
         m = mapping(geom)
         if m["type"] == "Polygon":
-            m["coordinates"] = [[[round(x, 5), round(y, 5)] for x, y in ring] for ring in m["coordinates"]]
+            m["coordinates"] = [
+                [[round(x, 5), round(y, 5)] for x, y in ring] for ring in m["coordinates"]
+            ]
         elif m["type"] == "MultiPolygon":
             m["coordinates"] = [
                 [[[round(x, 5), round(y, 5)] for x, y in ring] for ring in poly]
@@ -221,7 +228,9 @@ def build_hoods(town_codes: dict[str, int]) -> dict:
             }
         )
     if unmatched:
-        print(f"neighbourhood towns not matched to a code: {sorted(unmatched)[:10]} ({len(unmatched)})")
+        print(
+            f"neighbourhood towns not matched to a code: {sorted(unmatched)[:10]} ({len(unmatched)})"
+        )
     return {"type": "FeatureCollection", "features": feats}
 
 
@@ -242,8 +251,10 @@ def build_town_shapes(town_codes: dict[str, int]) -> dict:
         if geom.is_empty:
             continue
         m = mapping(geom)
+
         def rnd(ring):
             return [[round(x, 5), round(y, 5)] for x, y in ring]
+
         if m["type"] == "Polygon":
             m["coordinates"] = [rnd(r) for r in m["coordinates"]]
         elif m["type"] == "MultiPolygon":
@@ -264,7 +275,9 @@ def build_meta(national: dict, towns: list[dict]) -> dict:
         "archive_retrieved": manifest.get("inputs", {}).get("archive_retrieved_at"),
         "built_at": manifest.get("built_at"),
         "towns_with_prices": len(towns),
-        "towns_reliable_full_year": sum(1 for t in towns if t["reliable"] and t["ppm_year"] == LATEST_FULL_YEAR),
+        "towns_reliable_full_year": sum(
+            1 for t in towns if t["reliable"] and t["ppm_year"] == LATEST_FULL_YEAR
+        ),
         "hedonic": {
             "r2": hed.get("r2"),
             "r2_from_2022": hed.get("r2_from_2022"),
@@ -284,16 +297,35 @@ def main() -> None:
     shapes = build_town_shapes(town_codes)
     meta = build_meta(national, towns)
 
-    (OUT / "national.json").write_text(json.dumps(national, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "towns.json").write_text(json.dumps(towns, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "series.json").write_text(json.dumps(series, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "hoods.geojson").write_text(json.dumps(hoods, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "town_shapes.geojson").write_text(json.dumps(shapes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (OUT / "national.json").write_text(
+        json.dumps(national, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (OUT / "towns.json").write_text(
+        json.dumps(towns, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (OUT / "series.json").write_text(
+        json.dumps(series, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (OUT / "hoods.geojson").write_text(
+        json.dumps(hoods, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (OUT / "town_shapes.geojson").write_text(
+        json.dumps(shapes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    for name in ["national.json", "towns.json", "series.json", "hoods.geojson", "town_shapes.geojson", "meta.json"]:
+    for name in [
+        "national.json",
+        "towns.json",
+        "series.json",
+        "hoods.geojson",
+        "town_shapes.geojson",
+        "meta.json",
+    ]:
         print(f"{name:16s} {(OUT / name).stat().st_size / 1024:8.1f} KB")
-    print(f"towns={len(towns)} series={len(series)} hood_polygons={len(hoods['features'])} town_shapes={len(shapes['features'])}")
+    print(
+        f"towns={len(towns)} series={len(series)} hood_polygons={len(hoods['features'])} town_shapes={len(shapes['features'])}"
+    )
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ kept in memory for six hours. Calls go from this server only.
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -31,8 +31,8 @@ def retry_after_seconds(value: str | None) -> float:
         try:
             when = parsedate_to_datetime(value)  # type: ignore[arg-type]
             if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            seconds = (when - datetime.now(timezone.utc)).total_seconds()
+                when = when.replace(tzinfo=UTC)
+            seconds = (when - datetime.now(UTC)).total_seconds()
         except (TypeError, ValueError):
             seconds = 5.0
     if seconds != seconds:  # NaN
@@ -44,7 +44,9 @@ def _get(path: str, params: dict, slow: bool = False) -> dict:
     read = 90 if slow else 30
     for attempt in range(3):
         try:
-            r = requests.get(BASE + path, params=params, timeout=(10, read), headers={"User-Agent": USER_AGENT})
+            r = requests.get(
+                BASE + path, params=params, timeout=(10, read), headers={"User-Agent": USER_AGENT}
+            )
         except requests.RequestException as exc:
             if attempt == 2 or (slow and isinstance(exc, requests.Timeout)):
                 raise OverError(str(exc)) from exc
@@ -78,11 +80,15 @@ def fetch(path: str, params: tuple, slow: bool = False) -> dict:
 def search(q: str, limit: int = 20) -> list[dict]:
     if len(q.strip()) < 2:
         return []
-    return (fetch("/api/prices/products", (("q", q.strip()), ("limit", limit))) or {}).get("items") or []
+    return (fetch("/api/prices/products", (("q", q.strip()), ("limit", limit))) or {}).get(
+        "items"
+    ) or []
 
 
 def history(item_code: str) -> dict:
-    return fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True) or {}
+    return (
+        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True) or {}
+    )
 
 
 def promotions(item_code: str) -> pd.DataFrame:
@@ -98,7 +104,9 @@ def current_by_chain(states: list[dict]) -> pd.DataFrame:
     frame = pd.DataFrame(states)
     if frame.empty:
         return pd.DataFrame(columns=["chain_name", "stores", "min", "median", "max"])
-    frame = frame[frame.get("last_seen_date", pd.Series("", index=frame.index)).fillna("").eq("")].copy()
+    frame = frame[
+        frame.get("last_seen_date", pd.Series("", index=frame.index)).fillna("").eq("")
+    ].copy()
     frame["price"] = pd.to_numeric(frame["item_price"], errors="coerce")
     frame = frame.dropna(subset=["price"])
     return (

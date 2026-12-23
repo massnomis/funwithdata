@@ -9,6 +9,7 @@ Writes data/quarters.json. Small enough to commit.
 
 Run:  NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_quarters.py
 """
+
 from __future__ import annotations
 
 import json
@@ -74,7 +75,9 @@ def main() -> None:
         "towns": towns,
     }
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"quarters={labels[0]}..{labels[-1]} towns={len(towns)} rows={sum(len(v) for v in towns.values())} size={OUT.stat().st_size / 1024:.1f} KB")
+    print(
+        f"quarters={labels[0]}..{labels[-1]} towns={len(towns)} rows={sum(len(v) for v in towns.values())} size={OUT.stat().st_size / 1024:.1f} KB"
+    )
 
 
 if __name__ == "__main__":
