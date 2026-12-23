@@ -108,18 +108,18 @@ def _find_price() -> None:
         "Chain catalogues are published in Hebrew. Type a Hebrew name or a barcode, or start from one of these.",
     )
     query = st.text_input(
-        "Find a product",
+        "Product name or barcode",
         key="ov_query",
-        label_visibility="collapsed",
-        placeholder="קוטג', נוטלה, במבה, or a barcode such as 7290000066318",
+        placeholder="e.g. קוטג' or 7290000066318",
         icon=":material/search:",
     )
+    st.caption("Hebrew product name, or a barcode such as 7290000066318.")
     if st.button("Compare prices", type="primary", icon=":material/arrow_forward:"):
         if (query or "").strip():
             _open_search(query)
         else:
             st.caption("Type a product name, or pick one below.")
-    hints = {q: f"{q}  ·  {en}" for q, en in SEARCH_SUGGESTIONS}
+    hints = {q: f"{en}  ·  \u2067{q}\u2069" for q, en in SEARCH_SUGGESTIONS}
     st.pills(
         "Common products",
         list(hints),

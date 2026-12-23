@@ -935,10 +935,10 @@ _CSS = f"""
 <style>
 .block-container {{ padding-top: 3.6rem; padding-bottom: 2.5rem; max-width: 1360px; }}
 h1, h2, h3 {{ letter-spacing: -0.01em; }}
-.page-title {{ font-size: 2.1rem; font-weight: 650; margin: 0 0 .15rem 0; color: {INK}; }}
-.page-sub {{ color: {INK_2}; font-size: 1.02rem; margin: 0 0 1.1rem 0; max-width: 60rem; }}
+.page-title {{ font-size: 1.75rem; font-weight: 650; margin: 0 0 .1rem 0; color: {INK}; }}
+.page-sub {{ color: {INK_2}; font-size: .98rem; margin: 0 0 .8rem 0; max-width: 60rem; }}
 .hero {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; margin: .2rem 0 .1rem 0; }}
-.hero-number {{ font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
+.hero-number {{ font-size: 54px; font-weight: 650; line-height: 1; color: {INK}; }}
 .hero-label {{ font-size: 1.3rem; color: {INK}; }}
 .hero-sub {{ color: {INK_2}; font-size: .92rem; margin-bottom: .9rem; }}
 .legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
@@ -976,7 +976,8 @@ div[data-testid="stMetricValue"] {{ font-size: 1.7rem; }}
 /* Phones: stat tiles two per row instead of one tall stack. */
 @media (max-width: 640px) {{
   .block-container {{ padding-top: 3.2rem; padding-left: 1rem; padding-right: 1rem; }}
-  .hero-number {{ font-size: 52px; }}
+  .page-sub {{ display: none; }}
+  .hero-number {{ font-size: 46px; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
     flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
