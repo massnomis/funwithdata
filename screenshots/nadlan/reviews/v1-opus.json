@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2437,
+  "output": 331,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2768,
+  "cost": {
+   "total": 0.0001327625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2437,
+  "output": 331,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001327625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2437,
+   "totalTokens": 2768
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2768
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.6\n\nDEDUCTIONS:\n1. Hierarchy: Key stats (\u20aa3.53M, \u22121.4%) buried in a run-on paragraph instead of emphasized; Top 5 list cut off at page bottom.\n2. Bus route legibility (map core content): no visible search/zoom-to-place affordance, no labels on colored town polygons, and legend text tiny relative to map; \"M.\" tooltip truncated on mobile map.\n3. Visual consistency: two competing tab rows (Map & rankings / Map) ambiguous; legend gradient labels \u20aa427K/\u20aa1.99M sit on colored bands with poor separation.\n4. Responsiveness: mobile desktop-copy text \"panel on the left (on a phone, tap the arrow\u2026)\" not adapted; map fills viewport width with controls clipped at right edge.\n5. Accessibility: legend threshold labels are low contrast on green/red bands; info icon (?) tap target very small; radio buttons small tap targets on desktop sidebar.\n6. Loading/empty/error states: none visible \u2014 no skeleton, empty, or error messaging for map or lookup shown.\n\nTOP 3 CHANGES:\n1. Promote the selected-place summary into a stat block (large price, delta, multiplier chips) instead of inline paragraph \u2014 high impact, low effort.\n2. Add a visible loading state (skeleton/spinner) for map tiles and the Top 5 list, plus an empty state for \"no data available\" grey areas.\n3. Enlarge legend label contrast/tap targets and add a \"zoom to selection\" button on the map.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

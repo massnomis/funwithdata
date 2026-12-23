@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 985,
+  "output": 7309,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 6840,
+  "total": 8442,
+  "cost": {
+   "total": 0.004459275,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 985,
+  "output": 7309,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.004459275,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1133,
+   "totalTokens": 8442
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6840,
+  "total": 8442
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS (total -3.0; each -0.5):\n- Information hierarchy: The FLEETS header says \u201c37 of 37 fleets,\u201d but only about 13 rows are visible before the next section, with no visible pagination, \u201cshow all,\u201d or scroll cue.\n- Legibility: Map legend, radar caption, attribution, chart labels, and footer text are very small and low-contrast; on mobile the map is short enough that labels are difficult to read.\n- Visual consistency: Empty and unknown states are treated differently\u2014some cards show \u201cWaiting\u2026\u201d copy, the ALTITUDE card shows bare 1/0 axes, and fleet rows show 0 in view\u2014while large blank panels compete with the map.\n- Responsiveness: On mobile, FLEETS shows only Fleet/Kind and ALL AIRCRAFT shows only the first column(s); key fields such as Aircraft, In view now, Types, altitude, speed, phase, and where are pushed off-screen, so the core data is not scannable.\n- Accessibility: Tap targets and text remain small/low-contrast: map +/- controls, the \u201cShow every plane worldwide\u201d checkbox and label, chart axis labels, legend text, and footer disclaimer.\n- Loading/empty/error: The delayed-feed banner says shared aircraft data is unavailable, but fleet and aircraft tables show \u201c0\u201d counts while KPI cards show \u201c\u2014\u201d; unknown is presented as zero in some places and blank in others.\n\nTOP 3 CHANGES (ranked by impact per effort):\n1. Unify unavailable/empty/error states: one explicit pattern for \u201cunavailable / last good data,\u201d remove misleading 0 counts when the feed is delayed, and replace bare chart axes with a clear empty label. Low effort, high impact.\n2. Make mobile tables responsive: priority columns or stacked row cards that keep Fleet, Aircraft, In view, Types\u2014and registration, altitude, speed, phase\u2014visible without horizontal hunting. Medium effort, high impact.\n3. Improve map and small-text accessibility: taller mobile map, larger legend/axis/footer type and contrast, larger zoom controls, and move the worldwide checkbox out of the map overlay. Medium effort, high impact.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

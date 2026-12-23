@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1563,
+  "output": 3019,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 2816,
+  "total": 4582,
+  "cost": {
+   "total": 0.00128575,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1563,
+  "output": 3019,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00128575,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1563,
+   "totalTokens": 4582
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 2816,
+  "total": 4582
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (8.0)\n\nDEDUCTIONS\n- Card grid has uneven card heights and misaligned rows across the two-column layout; creates a jarring, jagged visual rhythm.\n- Status and action controls use inconsistent colors and relatively low contrast, making at-a-glance status harder to read.\n\nTOP 3 CHANGES\n1) Normalize card sizing and grid rhythm: enforce equal-height cards, uniform padding, and consistent gutters so the desktop two-column grid feels orderly and predictable.\n2) Standardize status indicators: unify color coding and typography for statuses (Open/Live/Planned) and CTAs; ensure higher contrast and add a small icon for quick recognition.\n3) Improve mobile usability: increase tap target sizes (buttons/links), raise font line-heights slightly for readability, and ensure clean single-column stacking with generous spacing.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

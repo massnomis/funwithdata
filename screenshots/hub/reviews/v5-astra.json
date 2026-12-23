@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1508,
+  "output": 3544,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3264,
+  "total": 5052,
+  "cost": {
+   "total": 0.001493,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1508,
+  "output": 3544,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.001493,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1508,
+   "totalTokens": 5052
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3264,
+  "total": 5052
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 8.0\n\nDEDUCTIONS\n- Issue 1: Inconsistent typography and card spacing across the grid, creating visual clutter and making it harder to scan titles and descriptions at a glance.\n- Issue 2: CTAs (Open button and Preview on this page) are small and low-contrast, making taps and recognition difficult, especially on mobile.\n\nTOP 3 CHANGES\n1) Strengthen information hierarchy and card readability\n   - Standardize card padding and line-height; bolden app titles; ensure a consistent, concise description snippet; emphasize the status pill with clear contrast and alignment.\n\n2) Improve tap targets and contrast for actions\n   - Increase the size of the Open CTA and the Preview on this page link; improve color contrast for these elements; add clear focus outlines for keyboard users.\n\n3) Enhance top status strip and overall responsiveness\n   - Make the status summary (total/up/stale/planned) more prominent with a simple, accessible legend; ensure the grid switches to a clean single-column layout on small screens with equal-height cards to reduce vertical scrolling and maintain readability.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

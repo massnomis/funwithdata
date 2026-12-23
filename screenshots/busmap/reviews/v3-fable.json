@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1239,
+  "output": 7410,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 6943,
+  "total": 8797,
+  "cost": {
+   "total": 0.0022694625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1239,
+  "output": 7410,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0022694625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1387,
+   "totalTokens": 8797
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6943,
+  "total": 8797
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.3)\n\nDEDUCTIONS\n- Bus route legibility (\u22121.0): Bus dots overlap densely around Tel Aviv and Jerusalem and show no line number or route path, so individual routes cannot be read at a glance.\n- Bus route legibility (\u22120.4): City names and road numbers are dim grey on a near-black basemap, and orange \u201cFast\u201d dots are close in appearance to red-ring late markers at this size.\n- Responsiveness (\u22120.8): On mobile the bottom sheet covers about half the viewport and clips the \u201cPlan a trip\u201d cards at the bottom edge, while the legend and zoom controls take up much of the remaining map strip.\n- Accessibility (\u22120.5): Map dots are visually small and tightly packed, well below a usable tap target, with no visible keyboard focus or accessible label on the markers.\n- Accessibility (\u22120.3): Attribution is tiny plain white text laid directly over the map and dots with no backing panel, and the legend text is very small on mobile.\n- Information hierarchy (\u22120.3): The desktop panel gives similar weight to stats, the unset trip planner, and the filter, while the filter input is cut off at the bottom of the viewport.\n- Visual consistency (\u22120.2): The legend and zoom controls use styled dark boxes, but attribution is unboxed text; \u201cClear trip\u201d also looks active even though both endpoints say \u201cNot set\u201d.\n- Loading/empty/error states (\u22120.2): Only \u201cNot set\u201d and the tap hint are visible; no loading, empty-filter/no-results, or error state is demonstrated.\n\nTOP 3 CHANGES\n1. Raise map contrast and accessibility cheaply: lighten city/road labels, put attribution in a dark backed chip, enlarge dot hit areas, and add clear non-color cues plus visible focus states.\n2. Make the mobile bottom sheet compact and scrollable: start at a lower peek height with a drag handle, keep the trip planner from clipping, and shrink or collapse the map legend so the map remains usable.\n3. Declutter and label the map: cluster or offset overlapping dots at low zoom and show route/line labels or paths for selected or clustered buses, with a stronger late marker treatment.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1096,
+  "output": 11566,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 11148,
+  "total": 12662,
+  "cost": {
+   "total": 0.0070218,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1096,
+  "output": 11566,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0070218,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1096,
+   "totalTokens": 12662
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 11148,
+  "total": 12662
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.2\n\nDEDUCTIONS\n-0.7 Map legibility: town labels are tiny and dark-on-dark; on mobile central towns read as unlabeled teal specks.\n-0.5 Mobile hierarchy: \u201cTop in this view\u201d sits below the entire Show filter card, separating the rankings from the map they describe.\n-0.4 Tap targets: mobile nav links, map zoom controls, filter pills, and Reset/Export/Full screen buttons appear far below 44px touch height.\n-0.4 Contrast and type: chart axes, stat-card metadata, and secondary text are very small and low-contrast, especially on mobile.\n-0.3 Chart legibility: the National price per m\u00b2 axes and shaded middle-half band nearly disappear into the dark background.\n-0.2 Responsive nav: the single scrolling nav row clips at \u201cPar\u2026\u201d with no fade or scroll cue, hiding remaining items.\n-0.2 Desktop hierarchy consistency: two town searches appear at once, \u201cFind a town\u201d in the header and the larger hero search.\n-0.1 Color semantics: teal is used for both a decline (\u22122.1%) and large gains (+1,735.7%), weakening the meaning of change color.\n\nTOP 3 CHANGES\n1. Fix map readability first: increase label size/contrast with text halos, lighten the basemap, thin labels at national zoom, and keep a readable map height on mobile with the legend directly adjacent. High impact, moderate effort.\n2. Reorder the mobile flow: place \u201cTop in this view\u201d immediately after the map and move Show filters into a collapsed drawer/bottom sheet, with full-screen available for the map. High impact, moderate effort.\n3. Run a quick accessibility/consistency pass: 44px mobile targets, larger/brighter chart and metadata text, clear nav scroll affordance, distinct rise/fall color, and remove the duplicate desktop search. Moderate-high impact, low effort.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

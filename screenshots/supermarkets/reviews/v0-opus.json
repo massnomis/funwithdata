@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2433,
+  "output": 583,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 74,
+  "total": 3016,
+  "cost": {
+   "total": 0.0001641125,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2433,
+  "output": 583,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001641125,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2433,
+   "totalTokens": 3016
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 74,
+  "total": 3016
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.4\n\nDEDUCTIONS (one per lost point):\n1. (\u22120.5) \"What everyday items cost\" \u2014 the page's core content section below the hero \u2014 is stuck on a spinner (\"Collecting staples prices from about 1,500 stores\u2026\") in both screenshots; no skeleton, no progress detail, and the section ends the page empty.\n2. (\u22120.4) Search input placeholder truncates on mobile (\"\u2026or a barcode such as 729000\"), cutting off the example barcode exactly where it matters.\n3. (\u22120.4) Mixed RTL/LTR chips (\"\u05e7\u05d5\u05d8\u05d2' \u00b7 cottage cheese\") have no visual separator logic or directionality cue; the tiny \"\u00b7\" is the only divider and the Hebrew/English order flips visually, which is confusing at a glance.\n4. (\u22120.4) Body and secondary text is mid-gray on near-black (intro paragraph, chip text, KPI captions) \u2014 likely below 4.5:1 contrast for small text.\n5. (\u22120.3) KPI tile tooltips are icon-only \"?\" buttons with no visible labels; keyboard/AT users get no accessible name shown, and on mobile the tooltip affordance doesn't work by tap convention.\n6. (\u22120.3) Header \"Stop\" control is cryptic \u2014 an unlabeled icon plus \"Stop\" with no indication of what it stops; no visible focus/active styling distinguishable.\n7. (\u22120.3) Chip tap targets on mobile are tight vertically (~36\u201340px with dense line wrapping); several chips sit close enough to risk mis-taps.\n8. (\u22120.0 maxed) Hierarchy, consistency, and type scale are otherwise strong: clear hero \u2192 search \u2192 stats \u2192 KPI flow, consistent spacing and color.\n\nTOP 3 CHANGES (ranked by impact per effort):\n1. Replace the staples spinner with skeleton rows or a partial-results table that fills in as data arrives \u2014 the main content section is currently blank on both viewports.\n2. Shorten the search placeholder (e.g., \"Search product or barcode\") so it doesn't truncate on mobile, and/or put the barcode example as helper text below the field.\n3. Raise secondary text contrast (gray \u2192 lighter gray, ~#a0a5ab) and add accessible labels/aria-labels to the \"?\" tooltip buttons and the \"Stop\" header control.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

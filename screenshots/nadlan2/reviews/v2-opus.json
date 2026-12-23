@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1624,
+  "output": 509,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2133,
+  "cost": {
+   "total": 0.000124525,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1624,
+  "output": 509,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.000124525,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1624,
+   "totalTokens": 2133
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2133
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (x.x): 7.4\n\nDEDUCTIONS (one visible issue per lost point):\n1. -0.4 information hierarchy: mobile hero is cramped against the map with almost no breathing room; the map/filter panel is a long undifferentiated block on mobile, so key actions (year, district) don't stand out.\n2. -0.5 bus route legibility equivalent (map legibility): town labels on the dark map are very low-contrast grey and mostly unreadable; the legend (\"\u20aa5,000 \u2026 \u20aa85,325\") is tiny and the \"Grey: too few sales to rank\" note is easy to miss; sidebar layers (change 1yr/5yr, districts) are not reflected anywhere on the visible map labeling.\n3. -0.4 visual consistency: mixed typography scales in stat cards (\"\u20aa19,578\" hero number vs smaller captions) and inconsistent list styling between \"Top in this view\" and \"Highest price per m\u00b2\" (identical data repeated with different alignment/pill styles).\n4. -0.4 responsiveness: on mobile the filter panel stacks awkwardly below the map with long full-width controls, and the top-10 list forces horizontal Hebrew/English mixing that wraps inconsistently; two-column stat cards tighten but map becomes very short, hurting usability.\n5. -0.5 accessibility: teal-on-dark text (e.g., \"+1,785.7%\", layer pills) has weak contrast; \"Reliable only\" checkbox and slider lack visible focus indicators in the static view; small legend text and map labels fall below comfortable minimum sizes; search inputs lack visible labels (placeholder only).\n6. -0.3 loading, empty, and error states: no visible loading skeleton, empty-state, or error message anywhere; the \"195 towns\" counter and map appear fully populated with no hint of fallback handling.\n\nTOP 3 CHANGES (ranked by impact per effort):\n1. Raise map label and legend contrast (white/\u2011light text, larger legend type) \u2014 biggest single legibility win, cheap.\n2. Bump teal/green accent colors to pass WCAG contrast (darker fills or brighter text) across pills, percentages, and links \u2014 global consistency and accessibility lift, low effort.\n3. Add a labeled empty/loading state to the map panel and unify the two ranking lists into one consistent row style \u2014 closes the state gap and removes the duplicated, inconsistent module.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

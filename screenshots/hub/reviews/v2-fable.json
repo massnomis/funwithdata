@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1226,
+  "output": 9588,
+  "cacheRead": 174,
+  "cacheWrite": 0,
+  "reasoningTokens": 9211,
+  "total": 10988,
+  "cost": {
+   "total": 0.002922375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1226,
+  "output": 9588,
+  "cacheRead": 174,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.002922375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1400,
+   "totalTokens": 10988
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 9211,
+  "total": 10988
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.2)\n\nDEDUCTIONS\n- \u22120.4 \u2014 The summary \u201c5 of 7 up \u2022 2 data old\u201d has an unexplained denominator while nine projects are listed and two are Planned; the status picture is not self-explanatory.\n- \u22120.4 \u2014 Live cards show two near-equal actions, \u201cOpen \u2197\u201d and \u201cShow live preview,\u201d with no visible explanation of the difference; the primary action is unclear.\n- \u22120.4 \u2014 The jump nav encodes status only with tiny colored dots; Up, stale, and Planned are not readable without relying on color.\n- \u22120.4 \u2014 \u201cNadlan 2\u201d shows only \u201cUp,\u201d while other live cards show \u201cUp \u00b7 data \u2026 old\u201d; status metadata is inconsistent.\n- \u22120.4 \u2014 On mobile, the nine-pill jump nav becomes five rows of two columns before \u201cAll projects,\u201d duplicating the cards and pushing core status content down.\n- \u22120.4 \u2014 Mobile tap targets for jump pills, \u201cOpen,\u201d and \u201cRefresh status\u201d appear below 44\u00d744 px and are visibly small.\n- \u22120.4 \u2014 Host URLs and muted metadata such as \u201cbus.ziondata.link\u201d are tiny and low-contrast against the dark cards.\n\nTOP 3 CHANGES\n1. Make status self-explanatory: show \u201c5 up \u00b7 2 stale \u00b7 2 planned of 9\u201d and add text or shape cues to jump-nav statuses, not just colored dots.\n2. Consolidate card actions: keep one clear primary action per card and remove or demote the duplicate \u201cShow live preview\u201d control.\n3. Rework mobile density: turn the jump nav into a single horizontal scroller or collapsible list, and enlarge controls and raise contrast for URLs and metadata.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

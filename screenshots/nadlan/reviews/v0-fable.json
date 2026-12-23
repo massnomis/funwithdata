@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1188,
+  "output": 7607,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 7116,
+  "total": 8943,
+  "cost": {
+   "total": 0.0046533,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1188,
+  "output": 7607,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0046533,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1336,
+   "totalTokens": 8943
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 7116,
+  "total": 8943
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE\n6.5\n\nDEDUCTIONS\n-0.5 \u2014 Mobile hierarchy: the map and price context are pushed below the first viewport behind a two-line title, seven-line intro, lookup, summary, and two tab rows, so the core view is not visible at a glance.\n-0.5 \u2014 Navigation hierarchy: \u201cMap & rankings\u201d is followed by a second tab row beginning with \u201cMap\u201d in the same visual style; the duplicated levels make the active section ambiguous.\n-0.5 \u2014 Map labels: town names are tiny and visibly truncated or clipped (\u201cHa...\u201d, \u201cNAZARE...\u201d, \u201cJERUSAL...\u201d on desktop; \u201cAshdo\u201d, \u201cAshkelo\u201d on mobile), so places cannot be read reliably.\n-0.5 \u2014 Selection feedback: Tel Aviv\u2013Yafo is the active lookup, but no pin, outline, or other visible highlight identifies it on the map.\n-0.5 \u2014 Legend legibility: scale labels (\u20aa427K, \u20aa1.99M, \u20aa3.56M) are very small and hard to read at a glance; on the mobile crop no price scale is visible beside the map.\n-0.5 \u2014 Mobile filter affordance: the only filter control is a small, low-contrast \u201c>>\u201d at top left with no \u201cFilters\u201d label; it points right although the panel is described as being on the left.\n-0.5 \u2014 Color accessibility: price is encoded only by a red/yellow/green gradient with no pattern, symbol, or value labels, so color-vision-deficient users cannot distinguish bands.\nNo deduction taken for loading, empty, or error states: none are shown in the supplied screenshots, so they cannot be judged visually.\n\nTOP 3 CHANGES\n1. Remove the duplicate second tab row and use one navigation set plus a clear subheading or breadcrumb for the active level. Low effort, immediate hierarchy gain.\n2. Recompose mobile: collapse the intro copy and place the map plus a compact legend and median value above the fold; replace \u201c>>\u201d with a clearly labelled Filters button. High impact, medium effort.\n3. Improve map legibility: enlarge the map, use collision-aware full labels, highlight the selected town, enlarge legend text, and add a non-color cue for price bands. Higher effort, largest readability gain.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

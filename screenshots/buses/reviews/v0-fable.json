@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1217,
+  "output": 4243,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 3847,
+  "total": 5608,
+  "cost": {
+   "total": 0.002637075,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1217,
+  "output": 4243,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.002637075,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1365,
+   "totalTokens": 5608
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3847,
+  "total": 5608
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.4)\n\nDEDUCTIONS (-3.6 total)\n- -0.9 Information hierarchy: The live map, the page's core content, is below the fold; desktop shows only a narrow bottom slice and mobile shows none after filters and KPI cards.\n- -0.8 Route/map legibility: Visible map labels such as UNIVERSITY, HAKOZAVYA, and HADAR YOSEF are tiny and low-contrast, and bus dots/legend are too small to read at a glance; no route or stop detail is legible in the shown area.\n- -0.5 Visual consistency: The filter grid is uneven\u2014three selects in one row, then a lone \"Follow a line\" select with a wide empty gap\u2014breaking alignment and vertical rhythm.\n- -0.5 Responsiveness: Mobile stacks Area, time window, two toggles, location button, large count, and KPI cards before the map, putting primary content several screens away; the top bar also has an unexplained \">>\" icon.\n- -0.6 Accessibility: Help \"?\" icons are very small tap targets, map labels/legend have weak contrast, and company/speed meaning relies mainly on tiny colored dots.\n- -0.3 Label clarity: Desktop truncates \"Traffic speed fro...\" and the clipped toggle label is ambiguous.\n\nTOP 3 CHANGES\n1. Move the map above the fold and make it the dominant element; collapse or move filters and KPI cards below or into a compact panel, especially on mobile.\n2. Rework map legibility: larger high-contrast bus markers, readable route/stop labels on a calmer basemap, and a larger legend that does not rely on color alone.\n3. Compress the filter area into one compact bar or drawer, fix truncated labels, enlarge \"?\" targets, and remove the uneven orphan filter row.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

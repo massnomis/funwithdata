@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2572,
+  "output": 3315,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3072,
+  "total": 5887,
+  "cost": {
+   "total": 0.0014546,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2572,
+  "output": 3315,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0014546,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2572,
+   "totalTokens": 5887
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3072,
+  "total": 5887
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 8.0\n\nDEDUCTIONS\n- Issue 1 (mobile): Chips row with product categories is horizontal-scroll only, making it hard to scan and tap options at a glance on small screens.\n- Issue 2 (clarity): The search input placeholder is long and includes Hebrew text and examples, which reduces quick comprehension of what to type.\n\nTOP 3 CHANGES\n1) Make mobile chips visible without horizontal scrolling (wrap to multiple rows or use clearly labeled groups with visible arrows) to improve at-a-glance selection and tapping accuracy.\n2) Shorten and clarify the search input placeholder text (use a concise example and keep the label clear) to improve guidance and readability.\n3) Strengthen accessibility and contrast for UI controls (ensure strong focus outlines, higher contrast on borders/labels, and visible keyboard navigation cues) to raise overall usability with minimal layout changes.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

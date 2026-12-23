@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1352,
+  "output": 7020,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 6636,
+  "total": 8372,
+  "cost": {
+   "total": 0.00176592,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1352,
+  "output": 7020,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00176592,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1352,
+   "totalTokens": 8372
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6636,
+  "total": 8372
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.0)\n\nDEDUCTIONS\n1.2 points \u2014 Mobile map legibility: the color legend is hidden behind a small info icon, several map labels are cut off (\u201cTel Avi\u201d, \u201cAshdo\u201d, \u201cAshkelo\u201d), and overlay text at the right edge is clipped (\u201cM.\u201d), so the map cannot be read at a glance.\n0.6 points \u2014 Information hierarchy: on mobile, \u201cOptions\u201d appears above the H1 with a large empty gap, the long lede and summary push the map far down, and the two stacked tab rows use nearly identical styling.\n0.7 points \u2014 Responsiveness: the mobile map and its controls do not fit the viewport cleanly; right-edge overlay content is cut off and the secondary tabs require a hidden chevron to reach later items.\n0.5 points \u2014 Accessibility: several controls are small text-only tap targets (\u201cOptions\u201d, \u201c?\u201d, zoom +/-, info \u201ci\u201d), and the map/legend micro-labels are tiny and low-contrast on the dark background.\nNo separate visible loss for visual consistency or loading/empty/error states in these loaded screenshots.\n\nTOP 3 CHANGES\n1. High impact / medium effort: Make the mobile map fit the viewport and expose the legend permanently or as a compact visible strip; prevent label/overlay clipping and move the stats panel out of the clipped edge.\n2. High impact / low effort: Reduce the mobile pre-map stack: remove the dead gap under \u201cOptions\u201d, shorten or collapse the lede/summary behind an info disclosure, and bring the map much closer to the first screen.\n3. Medium impact / low effort: Increase tap targets to at least ~44px for Options, help, zoom, and info controls, and raise map/legend text size and contrast so labels remain readable on mobile.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

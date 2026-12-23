@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2581,
+  "output": 5305,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 5056,
+  "total": 7886,
+  "cost": {
+   "total": 0.00225105,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2581,
+  "output": 5305,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00225105,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2581,
+   "totalTokens": 7886
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 5056,
+  "total": 7886
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.0)\n\nDEDUTIONS\n- Accessibility/contrast: Secondary text color (#b8b8b8) on black may not meet WCAG contrast for smaller text; needs darker or lighter but higher-contrast value (e.g., around #e0e0e0).\n- Mobile chip behavior: Horizontally scrolling chips lack an edge fade gradient; abrupt cropping at edges reduces discoverability.\n- State feedback: No visible loading, empty, or error state indicators for data fetching or failures (no skeletons or messages).\n\nTOP 3 CHANGES\n1) Increase contrast for secondary text and placeholders to WCAG-compliant levels (e.g., raise #b8b8b8 toward #e0e0e0) to improve readability with minimal changes.\n2) Add edge fade gradients on the sides of horizontally scrolling mobile chips to signal more content and smooth the edges.\n3) Implement clear loading/empty/error states (skeletons or messages) for data fetches and potential failures, plus accessible focus/keyboard hints for interactive elements.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

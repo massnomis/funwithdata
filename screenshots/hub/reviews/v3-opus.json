@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2300,
+  "output": 532,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 83,
+  "total": 2832,
+  "cost": {
+   "total": 0.00015275,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2300,
+  "output": 532,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00015275,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2300,
+   "totalTokens": 2832
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 83,
+  "total": 2832
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.6)\n\nDEDUCTIONS (one per lost point)\n1. (hierarchy) Jump nav pills duplicate the card grid one-to-one \u2014 nine pills then nine cards is redundant; the nav adds clutter rather than grouping or prioritizing (e.g., live vs planned).\n2. (status legibility) Status phrasing is inconsistent across cards: \"Data old \u00b7 82 min\" and \"Data old \u00b7 4 d\" vs \"Up \u00b7 data 34s old\" vs plain \"Up\" \u2014 same states worded differently, weakening at-a-glance scanning.\n3. (consistency) \"Data old\" cards (Stride Explorer, Supermarket Explorer) get a prominent amber border, but stale is also shown as an amber dot elsewhere; border treatment is applied to only 2 of 9 cards, making the grid visually unbalanced rather than consistently signaling state.\n4. (responsiveness) On mobile, \"Open \u2197\" sits at the top-right of each card as a very small text link; tap target is well under 44px and easy to miss next to the card title.\n5. (accessibility) Secondary text (card descriptions, subdomain links like \"bus.ziondata.link\", footer text, status pills) is low-contrast gray on dark navy, likely below WCAG 4.5:1 for the smallest sizes.\n6. (states) No visible loading, empty, or error state for the status dashboard \u2014 only \"Refresh status\"; nothing shown for what happens when a check fails or the list is empty.\n\nTOP 3 CHANGES (ranked by impact per effort)\n1. Normalize status rendering: one uniform pattern per card (dot + \"Live \u00b7 updated 82 min ago\"), and either give all stale cards the amber border or none \u2014 fixes deductions 2 and 3 in one edit.\n2. Make \"Open \u2197\" a full-width or properly sized button (min 44px height) on mobile, and darken the subdomain/description text to pass contrast.\n3. Add a status-check failed/refreshing state: skeleton or spinner on \"Refresh status\" and an error banner with retry if a check times out.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

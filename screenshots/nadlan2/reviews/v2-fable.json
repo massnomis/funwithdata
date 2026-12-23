@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1086,
+  "output": 6116,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 5710,
+  "total": 7202,
+  "cost": {
+   "total": 0.00375105,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1086,
+  "output": 6116,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00375105,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1086,
+   "totalTokens": 7202
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 5710,
+  "total": 7202
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.9)\n\nDEDUCTIONS\n\u22120.6 Map legibility: town labels, legend text, and many dots are tiny and low-contrast; dense clusters overlap, and desktop overlay panels cover large portions of the map.\n\u22120.5 Hierarchy: the desktop \u201cTop in this view\u201d panel repeats the same towns and values as the \u201cHighest price per m\u00b2\u201d list below, creating competing duplicate rankings.\n\u22120.5 Mobile map responsiveness: the mobile map is too short for its labels and dots to remain readable, and the map appears before the filter controls, separating the filters from the visualization.\n\u22120.4 Mobile navigation: the single-row nav clips \u201cParcel lookup\u201d as \u201cPar\u2026\u201d with no fade, chevron, or scroll affordance, hiding destinations.\n\u22120.4 Accessibility contrast: chart axis labels, map attribution, map legend, footer/helper text, and secondary Hebrew town names are dark grey on near-black and hard to read.\n\u22120.4 Tap targets: mobile map zoom buttons, nav links, checkboxes, and Reset/Export CSV/Full screen controls are visibly small and difficult to tap.\n\u22120.3 Mobile density: the \u201cBiggest rises\u201d and ranking rows use very small type with tight spacing, making scanning difficult on a narrow screen.\n\nTOP 3 CHANGES\n1. Reclaim the map: move the filter panel off the map into a collapsible control bar, increase map height on mobile, and enlarge/high-contrast labels and dots. Biggest legibility gain for moderate effort.\n2. Remove the duplicate \u201cTop in this view\u201d panel, or replace it with a selected-town summary; this is a low-effort fix for clutter and hierarchy duplication.\n3. Run an accessibility/mobile pass: add a clear scroll affordance to the mobile nav, raise touch targets to comfortable sizes, and increase contrast and type size for map, chart, footer, and ranking text.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

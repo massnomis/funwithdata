@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2438,
+  "output": 540,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 78,
+  "total": 2978,
+  "cost": {
+   "total": 0.000158925,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2438,
+  "output": 540,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.000158925,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2438,
+   "totalTokens": 2978
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 78,
+  "total": 2978
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.6\n\nDEDUCTIONS:\n1.0 \u2014 Truncated filter chip labels in the sidebar (\"Palestinian town, villa\u2026\", \"Arab, Druze or Circas\u2026\", \"West Bank (Israeli loc\u2026\") destroy legibility of core filter content; users cannot tell what is selected.\n1.0 \u2014 No visible loading, empty, or error states anywhere: the map shows no loading indicator, and there is no demonstrated \"no results\" state for search/filters (rubric item 6 scores near zero on visible evidence).\n0.5 \u2014 Map labels collide with data points (\"JERUSALEM\", \"Nablus\", \"Tel Aviv\" are overlapped by dots), hurting line/stop/label readability on the map.\n0.5 \u2014 Duplicate/near-duplicate Area chips (\"West Bank\" and \"West Bank (Israeli loc\u2026\") sit in the same group with no visible distinction, creating hierarchy confusion.\n0.5 \u2014 Provenance/instructional text is very low-contrast grey on near-black (\"Data as of 23 December 2026\u2026\", \"Hover or tap a place\u2026\"), below comfortable contrast for secondary reading.\n0.4 \u2014 The map is cut off at the bottom of the desktop viewport with no visible scroll affordance, and no visible scale bar or attribution within the cropped view.\n0.3 \u2014 Mobile filter chips wrap to tight, inconsistently sized tap targets, and legend rows on mobile have cramped vertical rhythm compared to desktop.\n0.2 \u2014 Sidebar chips truncate without a visible tooltip/expansion affordance (the chevron exists but the collapsed state hides content with no hint of what is hidden).\n\nTOP 3 CHANGES:\n1. Fix chip truncation: allow filter chips to wrap to full label text (or add expand-on-click) in both Kind of place and Area groups \u2014 highest impact, low effort.\n2. Add visible loading skeleton on the map tiles and an empty-results state for search/filters (simple \"No places match\" message) \u2014 directly recovers the weakest rubric item.\n3. Add a text halo/outline or label-collision avoidance to map place labels so JERUSALEM, Nablus, and Tel Aviv stay readable over dense point clusters.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

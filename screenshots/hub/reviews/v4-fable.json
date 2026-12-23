@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1187,
+  "output": 7489,
+  "cacheRead": 168,
+  "cacheWrite": 0,
+  "reasoningTokens": 7055,
+  "total": 8844,
+  "cost": {
+   "total": 0.004582425,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1187,
+  "output": 7489,
+  "cacheRead": 168,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.004582425,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1355,
+   "totalTokens": 8844
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 7055,
+  "total": 8844
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE\n8.0\n\nDEDUCTIONS\n- 0.5 Information hierarchy: On live cards, the secondary-looking \u201cPreview on this page\u201d pill is visually heavier than the small \u201cOpen \u2197\u201d chip, so the likely primary action is not the most prominent.\n- 0.3 Status legibility: In \u201c5 up \u00b7 2 stale \u00b7 2 planned of 9,\u201d \u201cof 9\u201d sits directly after \u201cplanned\u201d and reads as \u201c2 planned out of 9\u201d rather than as the total project count.\n- 0.3 Visual consistency: Emoji app icons vary noticeably in size, weight, and rendering style, and planned cards use a bare \u201cComing later\u201d label while live cards use filled action pills.\n- 0.2 Responsiveness: On mobile, the status summary, check timestamp, and \u201cRefresh status\u201d button break into three separate stacked lines, leaving the refresh control isolated and visually disconnected.\n- 0.6 Accessibility: Domains, status ages, helper text, and the footer are very low-contrast grey on navy; \u201cOpen \u2197,\u201d \u201cRefresh status,\u201d and the summary chips are visibly short tap targets on mobile.\n- 0.1 Loading/error states: No in-progress or failed-check feedback is visible around the timestamp and \u201cRefresh status\u201d control; only the static checked time is shown.\n\nTOP 3 CHANGES\n1. Increase contrast and tap-target size for secondary text and controls: domains, status ages, footer, summary chips, \u201cRefresh status,\u201d and \u201cOpen \u2197.\u201d Raise mobile body text size and use at least 44px hit areas.\n2. Fix action hierarchy and card pattern consistency: make \u201cOpen\u201d the primary button, demote \u201cPreview\u201d to secondary, and give planned cards the same structured action area with a clearly disabled \u201cComing later\u201d state.\n3. Clarify the summary and add visible refresh feedback: label it as \u201cTotal 9 \u00b7 5 up \u00b7 2 stale \u00b7 2 planned,\u201d and show a busy/disabled state plus a failed-check notice when the status refresh cannot complete.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

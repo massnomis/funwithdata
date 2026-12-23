@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2474,
+  "output": 457,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 75,
+  "total": 2931,
+  "cost": {
+   "total": 0.0001499,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2474,
+  "output": 457,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001499,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2474,
+   "totalTokens": 2931
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 75,
+  "total": 2931
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.6\n\nDEDUCTIONS (one per lost point):\n- No visible loading, empty, or error state anywhere; if data or a trip search fails, nothing in the UI communicates it.\n- No route lines or stop markers on the map \u2014 only bus dots \u2014 so \"lines, stops, and routes\" (the map's core promise) are not actually visible; \"Tap a dot for its line and route\" is the only way to learn a route.\n- Dot colors (orange/green/red-ring) overlap heavily in the Tel Aviv and Jerusalem clusters with no clustering, making per-vehicle status illegible at a glance in dense areas.\n- Mobile: the zoom control overlaps/crowds the legend box at top-left, and the attribution line partially collides with the \"Data from OpenStreetMap\" text running under it.\n- No visible keyboard focus styles or skip-to-content affordance; the only label-like text is small gray helper copy, and the \"late\" red stat on dark background is the lowest-contrast accent.\n- Mobile sheet header crams title, language select, and \"Hide\" into one row with no search/filter entry point visible without scrolling \u2014 the line-number filter and trip form are buried below the fold, weakening at-a-glance status on small screens.\n\nTOP 3 CHANGES (by impact per effort):\n1. Add states: a skeleton/\"Loading buses\u2026\" overlay, an empty map message, and an error banner with retry \u2014 cheap, and it's a full rubric point.\n2. Draw selected-line route polylines and stop dots when a dot or line filter is active (the line-number input already exists), directly fixing route legibility.\n3. Add marker clustering / size-graded dots for dense clusters and give the mobile zoom + legend proper spacing, improving both mobile layout and at-a-glance status.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v4-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v4-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2564,
+  "output": 3909,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3584,
+  "total": 6473,
+  "cost": {
+   "total": 0.0016918,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2564,
+  "output": 3909,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0016918,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2564,
+   "totalTokens": 6473
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3584,
+  "total": 6473
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS\n- D1 (Information hierarchy): The opening paragraph is long and dense, making it hard to skim quickly and locate the key purpose of the page.\n- D2 (Legend readability): Legend items are densely packed with small font and many entries; at a glance, it\u2019s hard to scan and match counts to labels.\n- D3 (Filter controls accessibility/tap targets): Left filter chips and controls feel densely packed, which can hinder precise tapping on mobile and slow down interaction.\n- D4 (Map/legend contrast and label readability): The map and legend use a dark theme with light text and many blue legend markers, reducing at-a-glance contrast for some labels and data points.\n\nTOP 3 CHANGES\n1) Improve legend readability and consistency\n   - Make the legend a clean, aligned multi-column grid with larger, high-contrast typography and clearly separated items. Ensure counts are easy to read and aligned across rows (keep two-column layout on mobile and explorer-friendly on desktop).\n\n2) Collapse or streamline the Filters rail\n   - Add a collapsible filter rail or a compact, togglable panel to give more space to the map and main content, improving focus and readability on both desktop and mobile.\n\n3) Shorten and format the introductory content\n   - Replace the long introductory paragraph with a concise summary or a collapsible \u201cAbout\u201d section, plus bullet points for key facts. This improves information hierarchy and scan-ability with minimal layout changes.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

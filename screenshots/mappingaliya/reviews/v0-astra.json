@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2542,
+  "output": 3838,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3520,
+  "total": 6380,
+  "cost": {
+   "total": 0.0016623,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2542,
+  "output": 3838,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0016623,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2542,
+   "totalTokens": 6380
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3520,
+  "total": 6380
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS\n- Map legibility: The map is densely populated with many small blue markers and there is no visible legend or key explaining what the colors/markers represent, making it hard to read at a glance.\n- Mobile map visibility: On the mobile screenshot, the map is not visible or readily accessible; content appears stacked and the map area is effectively hidden, reducing usefulness on small screens.\n- Filter controls tap targets: The filter chips and controls inside the left panel are small and close together, which can make tapping and selecting on touch devices error-prone and harder to use.\n\nTOP 3 CHANGES (ranked by impact per effort)\n1) Add a concise, visible map legend and color-key\n   - Place near the map (or in a persistent header) explaining the time-period colors and marker meanings to improve at-a-glance interpretation.\n\n2) Reflow/mobile-friendly layout to keep the map visible and usable\n   - Implement a collapsible/slide-out filters panel or a bottom sheet for filters on mobile, so the map remains the core focus and easily accessible.\n\n3) Improve filter controls\u2019 tap targets and spacing\n   - Increase padding/spacing around chips, ensure clear focus indicators, and allow comfortable tapping and selecting on both mobile and desktop.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

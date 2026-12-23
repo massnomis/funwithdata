@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2559,
+  "output": 4121,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3904,
+  "total": 6680,
+  "cost": {
+   "total": 0.00177635,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2559,
+  "output": 4121,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00177635,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2559,
+   "totalTokens": 6680
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3904,
+  "total": 6680
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.0)\n\nDEDUCTIONS\n- Issue 1: Search input has very low contrast against the dark background and a barely visible border, making it hard to distinguish as a field.\n- Issue 2: The search input lacks a visible label (only a placeholder in Hebrew), which reduces accessibility for screen readers.\n- Issue 3: There are no evident, strong focus indicators shown for interactive elements (buttons and pills) in the screenshots, which weakens keyboard navigation feedback.\n\nTOP 3 CHANGES\n- 1) Improve search bar accessibility and readability: increase input contrast, add an explicit visible label (and an aria-label if needed) without changing layout.\n- 2) Add explicit, persistent focus styles on all interactive elements (buttons, chips, menu) so keyboard users can see where focus is.\n- 3) Tighten typography and hierarchy in the hero area (shorten lines, adjust font weights/margins) to improve readability and information hierarchy on desktop without sacrificing mobile layout.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

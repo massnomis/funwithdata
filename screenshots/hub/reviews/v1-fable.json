@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1313,
+  "output": 7195,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 6777,
+  "total": 8508,
+  "cost": {
+   "total": 0.0022077375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1313,
+  "output": 7195,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0022077375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1313,
+   "totalTokens": 8508
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6777,
+  "total": 8508
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.5\n\nDEDUCTIONS (3.5 points lost)\n- 1.0 \u2014 Status is unreliable at a glance: the header says \"5 of 7 up \u00b7 2 data old,\" but cards show \"Live \u00b7 15 d old\" and \"Live \u00b7 12 d old\" while a 45-minute feed is marked \"Data old\"; the amber outlines on the first two cards are also unexplained.\n- 1.0 \u2014 On mobile the jump nav is clipped horizontally: only two full chips are visible, the third is cut off, and there is no scroll cue or visible access to the remaining six apps.\n- 0.5 \u2014 The two planned cards repeat their full description twice, once above and once under \"Coming later,\" and switch to a centered layout, making card heights and structure inconsistent.\n- 0.5 \u2014 Accessibility: the \"Open \u2197\" controls are tiny text links with almost no hit area, and the jump chips and \"Show live preview\" buttons are well under comfortable 44px tap targets.\n- 0.5 \u2014 No loading or error state is visible for \"Refresh status\"; the only feedback is the muted \"Status checked 01:00 Israel time\" line.\n\nTOP 3 CHANGES\n1. Rework the mobile jump nav: use a wrapping two-row chip grid or a labeled dropdown, with an active-section highlight. High impact, low effort, and directly fixes the clipped hidden destinations.\n2. Standardize status language and freshness rules: separate \"service up\" from \"data age,\" resolve \"Live \u00b7 15 d old\" versus \"Data old \u00b7 45 min old,\" summarize as \"7/7 up \u00b7 2 stale,\" and label the amber outline. Low effort, and it removes the main comprehension risk.\n3. Increase tap targets and secondary-text legibility: 44px minimum for \"Open,\" jump chips, and preview buttons, and raise domain/timestamp text size and contrast. CSS-only and needed for accessibility and mobile use.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

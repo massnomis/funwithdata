@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2415,
+  "output": 540,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2955,
+  "cost": {
+   "total": 0.0001580625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2415,
+  "output": 540,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001580625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2415,
+   "totalTokens": 2955
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2955
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.8\n\nDEDUCTIONS:\n- 0.4 \u2014 Color key relies on eleven very similar blue swatches; eras are indistinguishable at a glance on the map, defeating \"status at a glance\".\n- 0.3 \u2014 \"Year not recorded\" is the largest category (559) yet mapped as near-invisible grey dots, burying the biggest data group.\n- 0.3 \u2014 Filter chips truncate mid-word (\"Palestinian town, villa\u2026\", \"Arab, Druze or Circa\u2026\"), hiding their meaning with no visible tooltip.\n- 0.2 \u2014 Filter panel is cut off at the viewport bottom (Moschav/Other, Golan Heights clipped), implying hidden content with no scroll affordance.\n- 0.2 \u2014 Legend count labels (\"314\", \"559\") are low-contrast grey on dark; key swatches are tiny tap targets on mobile.\n- 0.2 \u2014 Mobile layout pushes the map far below a long intro + legend scroll; no visible way to jump to the map.\n- 0.2 \u2014 Blue-on-dark link/slider values (\"1800\", \"2023\") and placeholder text appear below 4.5:1 contrast.\n- 0.2 \u2014 No visible loading, empty (\"0 results\"), or error state anywhere for search or filtered map.\n- 0.2 \u2014 Redundant/ambiguous filters: \"West Bank (Israeli loco\u2026)\" and \"West Bank\" both listed; users can't tell the difference.\n- 0.2 \u2014 Redundant \"West Bank (Israeli loco\u2026)\" vs \"West Bank\" chips also suggests inconsistent label taxonomy across the filter list.\n- 0.2 \u2014 Search field has no visible label (placeholder only) and no visible focus/submit affordance.\n- 0.2 \u2014 Legend text wraps inconsistently on desktop (\"1952\u20131966\" orphaned from its row group), breaking scannability.\n\nTOP 3 CHANGES:\n1. Redesign the era color scale into perceptually distinct hues (or a sequential ramp with visible pattern/size difference) so map classes are tellable apart at a glance \u2014 biggest legibility win for modest effort.\n2. Add search/filter result states (loading spinner, \"no matches\" message) and make grey \"Year not recorded\" dots more visible \u2014 small code, closes two rubric gaps.\n3. On mobile, collapse the intro/legend into an expandable section or sticky \"jump to map\" control so the map is reachable in one tap; also give chips full labels with wrapping or tooltips.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

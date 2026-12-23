@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1668,
+  "output": 572,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2240,
+  "cost": {
+   "total": 0.00013405,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1668,
+  "output": 572,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00013405,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1668,
+   "totalTokens": 2240
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2240
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (x.x)\n7.4\n\nDEDUCTIONS (one visible issue per lost point)\n\n- 0.4 \u2014 Information hierarchy: The dense explanatory paragraph under the map (\"The gold TLV pin is Ben Gurion airport\u2026 Click a plane to see details\u2026\") and the multi-paragraph footnote block at the bottom compete with core data; key guidance is buried in prose rather than surfaced as labeled hints or tooltips.\n- 0.7 \u2014 Bus route legibility (core dashboard content): With the feed down, all six KPI tiles show identical em-dash placeholders and several panels show near-identical \"Waiting for the first aircraft update\" text, so status at a glance is ambiguous \u2014 the user cannot tell which panels are erroring vs. merely pending without reading fine print.\n- 0.5 \u2014 Visual consistency: Inconsistent typographic scale in panel headers \u2014 some headers are uppercase with a right-aligned annotation (ON TIME, WATCH, FLEETS), others are two-line stacked (ISRAELI AIRCRAFT, LOW DESCENTS AT TLV), and label styles mix plain, italic, and small-caps within one row of cards.\n- 0.5 \u2014 Responsiveness: On mobile the map panel shrinks to a very short strip while tall text panels (OUR FLEET OVERHEAD, ISRAELI AIRCRAFT) stack above/below it, pushing the primary map far down a very long single-column scroll; the KPI tiles also wrap awkwardly.\n- 0.4 \u2014 Accessibility: The map's yellow-on-dark aircraft dots and the altitude chart's thin gray axis labels (e.g., \"15\u201319k ft\") are low contrast; small checkbox labels (\"Show every plane worldwide\") and the zoom +/- controls are borderline tap-target size on mobile.\n- 0.1 \u2014 Loading/empty/error states: Empty states are handled with explanatory text, but there is no visible retry button or per-panel error indicator beyond the single global banner; a user cannot tell if a panel will recover or when.\n\nTOP 3 CHANGES (ranked by impact per effort)\n\n1. Add a distinct state per panel: a small badge (LIVE / DELAYED / WAITING / ERROR) with a retry link on the delayed panels, replacing the repeated \"Waiting for the first aircraft update\" sentences. High impact, low effort.\n2. Compress the map caption paragraph into 1\u20132 short lines or an expandable \"How to use this map\" hint, and move the long footnotes into a collapsible section. Improves hierarchy immediately.\n3. Unify panel header pattern: one size, one case (uppercase), consistent annotation placement across all cards; on mobile, promote the map to the top of the stack with a taller default height.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

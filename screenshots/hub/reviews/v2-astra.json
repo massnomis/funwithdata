@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1455,
+  "output": 4339,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3968,
+  "total": 5794,
+  "cost": {
+   "total": 0.00180835,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1455,
+  "output": 4339,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00180835,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1455,
+   "totalTokens": 5794
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3968,
+  "total": 5794
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.0)\n\nDEDUCTIONS\n- Issue 1: The top status summary pills (\u201c5 of 7 up \u2022 2 data old\u201d and \u201cStatus checked 01:03 Israel time\u201d) are small and low-contrast, making at-a-glance interpretation harder.\n- Issue 2: The row of filter chips at the top is dense and cluttered, which hurts information hierarchy and quick scanning.\n- Issue 3: Cards that are labeled \u201cComing later\u201d aren\u2019t visually distinguished from active cards, which can confuse whether they\u2019re usable.\n- Issue 4: On mobile, tap targets like the \u201cShow live preview\u201d button may be small and close to other elements, risking mis-taps.\n- Issue 5: There is no visible loading/empty/error state treatment (skeletons or placeholders) if data is loading or fails, leaving users with nothing to indicate progress or issues.\n\nTOP 3 CHANGES (ranked)\n1) Improve the top status header: make the status summary bigger, bolder, and higher-contrast, with a single clear line (e.g., \u201cStatus: 5 of 7 up, 2 data old; checked 01:03\u201d). This instantly improves information hierarchy and at-a-glance comprehension.\n2) Simplify and desaturate/organize the filter chips: reduce clutter by grouping chips into categories or collapsing extras with a \u201cMore\u2026\u201d control, plus ensure consistent typography and spacing to improve readability and focus.\n3) Distinguish \u201cComing later\u201d cards and reinforce accessibility: give \u201cComing later\u201d a clear, persistent visual treatment (ghost badge or disabled state) and ensure consistent card affordances and accessible tap targets across cards.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

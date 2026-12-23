@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1763,
+  "output": 3929,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3520,
+  "total": 5692,
+  "cost": {
+   "total": 0.00165975,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1763,
+  "output": 3929,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00165975,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1763,
+   "totalTokens": 5692
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3520,
+  "total": 5692
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.0)\n\nDEDUCTIONS\n- Cluttered information hierarchy: Too many KPI tiles and panels are visible at once, making it hard to scan for top-line information at a glance.\n- Map legibility issues: Aircraft icons and labels are small and hard to read; the map overlay and dense content reduce readability of routes and status at a glance.\n- Mobile responsiveness: On the mobile screenshot, content is stacked tightly with small tap targets and excessive vertical scrolling, hurting quick access and readability.\n- ADS-B feed down locally: A visible note states the shared ADS-B feed is still down, implying incomplete data and potential empty states or placeholders in the UI.\n\nTOP 3 CHANGES (ranked by impact per effort)\n1) Streamline the information hierarchy\n- Action: reduce initial clutter by consolidating KPI tiles into a single, clear header row and grouping related panels into collapsible sections or a simpler grid. Use consistent typography, spacing, and a single primary focus area on first view.\n- Rationale: major improvement to information hierarchy with relatively low effort compared to reworking the entire layout; directly enhances scan-ability and decision speed.\n\n2) Improve map readability and legend clarity\n- Action: increase aircraft icon size and label legibility; ensure enough contrast against the map; adjust or relocate the map legend and notes so they don\u2019t obscure critical data.\n- Rationale: directly impacts bus route legibility at a glance and the core visual content; modest to moderate effort with substantial payoff for at-a-glance status.\n\n3) Enhance mobile responsiveness and tap targets\n- Action: adopt a clean, single-column stack for mobile with larger, tappable cards and consistent vertical rhythm; ensure primary actions and critical data remain accessible without excessive scrolling.\n- Rationale: highest impact for mobile users; improves usability with a focused, maintainable 1-column flow; relatively straightforward to implement with responsive design adjustments.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 968,
+  "output": 5499,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 5038,
+  "total": 6615,
+  "cost": {
+   "total": 0.001686,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 968,
+  "output": 5499,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.001686,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1116,
+   "totalTokens": 6615
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 5038,
+  "total": 6615
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.6\n\nDEDUCTIONS\n- Information hierarchy \u2014 0.4: Five cards repeat the same \u201cWaiting for the first aircraft update\u2026\u201d copy, so empty-state messaging takes more space than distinct information.\n- Core content legibility \u2014 0.5: On desktop the map\u2019s basemap labels, legend entries and airport chips (TLV, LLBG) are extremely small and low-contrast, so the map cannot be read at a glance.\n- Visual consistency \u2014 0.4: Type size collapses to roughly 7\u20139px in table headers, legends, attribution and footer versus larger body copy, creating an inconsistent micro-type scale.\n- Mobile responsiveness \u2014 0.7: The Fleets and All Aircraft in View tables show only their leftmost columns on mobile; Aircraft/Types and Alt/Speed/Phase fields are clipped or lost with no visible scroll cue.\n- Mobile responsiveness \u2014 0.2: The seven KPI tiles wrap into a two-column grid that ends with a single orphan tile, leaving an uneven final row.\n- Accessibility: contrast \u2014 0.4: Kicker labels, helper text, table headers and footer text are low-contrast blue-gray on navy.\n- Accessibility: targets \u2014 0.3: The map +/\u2212 controls and \u201cShow every plane worldwide\u201d checkbox are very small touch targets on mobile.\n- Empty/error state \u2014 0.5: The map reports 8,881 planes worldwide/21 in Israel from an earlier snapshot while every KPI is \u201c\u2014\u201d and the lists say they are waiting for the first update, creating a contradictory state.\n\nTOP 3 CHANGES\n1. Make the Fleets and All Aircraft tables responsive on mobile\u2014convert rows to cards or stacked fields, or provide an obvious horizontal-scroll pattern\u2014so all aircraft data remains visible. Highest impact.\n2. Raise the minimum type size and contrast for secondary labels, legends, table headers and footer text, and enlarge map controls and checkboxes to comfortable touch targets. Broad impact for low effort.\n3. Consolidate the repeated empty states into one shared message and reconcile the map with the feed status by hiding or clearly labeling cached snapshot data, with a retry action.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

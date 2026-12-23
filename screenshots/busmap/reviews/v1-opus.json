@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2467,
+  "output": 397,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2864,
+  "cost": {
+   "total": 0.0001421375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2467,
+  "output": 397,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001421375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2467,
+   "totalTokens": 2864
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2864
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.1\n\nDEDUCTIONS:\n1. Info hierarchy: left panel is a long unsegmented scroll with no section grouping or collapse \u2014 \"Operator\" filter is cut off, hiding available controls and unclear depth.\n2. Route legibility: dots only; no visible line numbers, stop labels, or route polylines \u2014 status is legible but \"which line each runs\" requires tap and isn't at a glance; legend explains colors but not the red-ringed pink dots.\n3. Visual consistency: map place labels render in mixed languages (Hebrew/Arabic/English) with no language control affecting map tiles; stat card colors (red \"10\") have no counterpart key beyond legend.\n4. Responsiveness: mobile bottom sheet covers ~55% of the map at rest, and the 2x2\u21924-in-a-row stat grid on mobile squeezes \"running late\" onto three lines, misaligning card baselines.\n5. Accessibility: dark-gray map labels on near-black tiles are low contrast; small map dots are sub-recommended tap targets; no visible focus styles on buttons/inputs in screenshots.\n6. Loading/empty/error: no skeleton or loading indicator visible over the map; trip planner shows only \"Not set\" with no empty-state guidance beyond static text; no error state shown for failed location/geocoding.\n\nTOP 3 CHANGES:\n1. Add loading, empty, and error states: skeleton/spinner overlay on map, inline feedback in the trip planner for \"use my location\" failures \u2014 low effort, closes the weakest rubric area entirely.\n2. Show line number labels on selected/high-density bus dots (or on hover/tap cluster) so route identity is visible without interaction \u2014 direct hit on the page's core content.\n3. Make the mobile sheet a compact one-line summary (stats + Hide) that expands on drag, freeing map area and fixing the squeezed stat cards.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

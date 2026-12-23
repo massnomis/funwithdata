@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1198,
+  "output": 3431,
+  "cacheRead": 184,
+  "cacheWrite": 0,
+  "reasoningTokens": 3025,
+  "total": 4813,
+  "cost": {
+   "total": 0.00214845,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1198,
+  "output": 3431,
+  "cacheRead": 184,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00214845,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1382,
+   "totalTokens": 4813
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3025,
+  "total": 4813
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE\n5.5\n\nDEDUCTIONS\n-1.0 Route legibility: the map shows only unlabeled dots\u2014no route lines, line numbers, stops, or direction\u2014and dense Tel Aviv/Jerusalem clusters overlap so individual buses cannot be resolved.\n-1.0 Accessibility: status is encoded by color alone, dots are far too small to tap reliably, basemap labels are low-contrast gray on near-black, and no keyboard focus or non-color cue is visible.\n-1.0 Mobile responsiveness: the four stat cards are squeezed into one row with \u201crunning late\u201d wrapping to two lines, the bottom sheet cuts off at \u201cA \u00b7 Start / Not set\u201d without a visible scroll cue, and legend/zoom/attribution consume much of the map.\n-0.5 Visual consistency: \u201c10 running late\u201d uses red and there is an unexplained pink/red map marker, while the legend defines only gray, green, and orange; the white attribution pill and white zoom controls also clash with the dark UI and pull focus.\n-1.0 Missing states: no visible loading, empty, or error feedback for map tiles, geolocation, line filtering, or trip planning; only the \u201cNot set\u201d placeholder is shown.\n\nTOP 3 CHANGES\n1. On dot selection or hover, reveal the route as a highlighted polyline with a line-number badge, direction, and stop labels; declutter overlapping dots or cluster them at low zoom so dense areas remain readable.\n2. Reflow the mobile stats into a 2x2 grid or horizontally scrollable cards, add a drag/scroll affordance to the bottom sheet, and shrink or collapse the legend and attribution so the map retains more usable area.\n3. Add non-color status cues and larger invisible hit areas around map dots, brighten basemap labels, include the late/pink state in the legend, and show visible focus rings plus inline loading/empty/error messages.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

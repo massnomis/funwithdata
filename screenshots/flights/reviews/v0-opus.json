@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2419,
+  "output": 394,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 72,
+  "total": 2813,
+  "cost": {
+   "total": 0.0001399625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2419,
+  "output": 394,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001399625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2419,
+   "totalTokens": 2813
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 72,
+  "total": 2813
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.5\n\nDEDUCTIONS:\n1. Stat card labels truncate on mobile (\"Israeli airlines air\u2026\", \"Israeli flights to \u2026\"), hiding the metric meaning.\n2. On mobile, the map \u2014 the page's core content \u2014 is pushed below ~6 full screens of header text, toggles, and stats; user must scroll extensively to reach it.\n3. No visible aircraft markers or flight labels on the map (only airport dots and route lines), so live flight status is not legible at a glance.\n4. Map country labels are very low contrast (dark gray on dark land) \u2014 readability and accessibility issue.\n5. Three mixed toggle/segmented controls (region tabs, Worldwide, Israeli only, Routes) have no grouping or heading, weakening information hierarchy.\n6. No visible loading, empty, or error state anywhere (e.g., for the live feed or map tiles).\n7. \"Worldwide snapshot 02:13\" and \"Live updated 23:56:54\" are ambiguous timestamps with no explanation of what each refers to.\n8. Help \"?\" icons are small tap targets, likely under 44px on mobile.\n\nTOP 3 CHANGES:\n1. Reorder mobile layout: put the map (or a compact stats strip + map) above the long intro and toggles, so the core content is immediately visible.\n2. Add visible aircraft markers with callsign/airline labels on the map, plus raise map label contrast.\n3. Fix mobile stat cards so labels wrap or use two-line layout instead of ellipsis truncation.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

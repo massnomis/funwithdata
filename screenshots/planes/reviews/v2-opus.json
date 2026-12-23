@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1538,
+  "output": 569,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 206,
+  "total": 2107,
+  "cost": {
+   "total": 0.0001288,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1538,
+  "output": 569,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001288,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1538,
+   "totalTokens": 2107
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 206,
+  "total": 2107
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.5\n\nDEDUCTIONS:\n1. Very small, low-contrast footnote text throughout (dense paragraphs at bottom, \"Worldwide: 6,889 planes...\" under the map, tiny gray labels) \u2014 hard to read against the dark background.\n2. Mobile: the wide tables (FLEETS, ALL AIRCRAFT IN VIEW) are not adapted \u2014 columns are squeezed to near-illegible width with no horizontal scroll cue or card layout.\n3. Tiny tap targets on mobile: checkbox filters (\"Israeli only\", \"Military only\"), table rows, and small map markers are well below comfortable touch size.\n4. The shared ADS-B feed is down but the only acknowledgment is a small footnote line \u2014 no visible error/alert state or badge on the dashboard itself.\n5. Map labels and legend text remain very small, especially at mobile width; stop/callsign annotations (4X-EDY, 4X-IBC) are hard to read over the dark map tiles.\n6. No visible loading or skeleton state anywhere; panels either show data or a text-only empty note (\"No Israeli flights on the timetable right now\"), which is fine, but the transition states are unaddressed.\n\nTOP 3 CHANGES:\n1. Add a visible status/error banner or badge on the dashboard when the shared feed is down (replacing the footnote-only mention) \u2014 highest impact, low effort.\n2. Make tables responsive on mobile: horizontal scroll with sticky first column, or collapse to a compact card/row layout \u2014 fixes the worst mobile failure.\n3. Raise the minimum font size and contrast of muted/footnote text by 1\u20132 steps in the type scale (and enlarge map caption/legend minimums) \u2014 broad readability win across every panel.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

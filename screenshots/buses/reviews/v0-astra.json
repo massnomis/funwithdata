@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2577,
+  "output": 3867,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3584,
+  "total": 6444,
+  "cost": {
+   "total": 0.00167565,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2577,
+  "output": 3867,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00167565,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2577,
+   "totalTokens": 6444
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3584,
+  "total": 6444
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.0)\n\nDEDUCTIONS\n1) Map lacks a readable legend: no visible key for bus lines, operators, or speed dots, making at-a-glance interpretation hard.\n2) Map and UI elements suffer from low contrast on dark background: map elements and some controls are difficult to distinguish.\n3) Visual hierarchy and spacing feel inconsistent: KPI cards, filters, and sections don\u2019t always align cleanly, reducing quick scanability.\n4) No visible loading/empty/error states: no skeletons or messages shown for data loading or failures (not visible in screenshot, but absence is noteworthy).\n\nTOP 3 CHANGES\n1) Add a clear, accessible map legend showing line kinds, operators, and speed indicators to improve at-a-glance legibility.\n2) Improve map and UI contrast and readability: adjust map colors/weights and ensure higher contrast text/icons against the dark background.\n3) Strengthen accessibility and mobile usability: increase tap target sizes, ensure focus indicators, and improve spacing/dividers for a cleaner, more scannable layout on both desktop and mobile.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

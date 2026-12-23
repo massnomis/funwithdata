@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1634,
+  "output": 430,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2064,
+  "cost": {
+   "total": 0.000115025,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1634,
+  "output": 430,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.000115025,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1634,
+   "totalTokens": 2064
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2064
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.4\n\nDEDUCTIONS:\n- 0.5: Map layer/filter panel (Show, Year, Districts) overlaps and crowds the map, covering the coastline; no visible way to collapse it.\n- 0.4: No loading or empty state visible anywhere \u2014 map, chart, and rankings render with no skeletons or \"no data\" patterns shown.\n- 0.4: Mobile map is very short and the filter panel is stacked on top of it, pushing the map nearly out of view; status-at-a-glance is lost on mobile.\n- 0.4: The cookie consent banner (\"Tell me more / Decline / Accept\") sits over the mobile map/filter controls, obscuring them.\n- 0.4: Price values in rankings rely on small \u20aa pill badges with low-contrast gray text on dark cards; key numbers are the weakest visual element.\n- 0.3: Duplicate content \u2014 \"Top in this view\" list and \"Highest price per m\u00b2\" list are identical, wasting a full dashboard row.\n- 0.3: Filter panel controls (Year slider, Min sales select, Districts accordion) have small, dense tap targets and unclear selected-state affordance.\n- 0.2: Color scale legend on the map is disconnected from the layer buttons; the link between \"Median price per m\u00b2\" chip and gradient isn't visually explicit.\n- 0.1: Hero search field and dark inputs have placeholder-only labels (no visible field labels), weak for accessibility.\n\nTOP 3 CHANGES:\n1. Make the filter panel collapsible/floating and keep the map taller and unobstructed on mobile \u2014 restores at-a-glance route/layer legibility for low effort.\n2. Show a distinct visual treatment for the price figures (larger type, higher contrast, remove redundant \u20aa pill noise) and drop or differentiate the duplicate \"Highest price per m\u00b2\" block.\n3. Add loading skeletons and an empty state (\"no towns match filters\" with a reset link) for map, chart, and rankings.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

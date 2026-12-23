@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2431,
+  "output": 448,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2879,
+  "cost": {
+   "total": 0.0001471625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2431,
+  "output": 448,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001471625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2431,
+   "totalTokens": 2879
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2879
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.8\n\nDEDUCTIONS:\n- 0.4: Map key (company color legend and speed explanation) sits below the map, requiring scroll to decode dot colors; no on-map legend.\n- 0.4: Many bus dots share similar blues/purples (Dan vs. Superbus vs. Kavim vs. Nateev Express) \u2014 company identity indistinguishable at a glance on the map.\n- 0.3: Speed status (stopped/slow/moving/fast) has no visual encoding explanation on the map itself and dot size differences are not obvious.\n- 0.3: Map labels (Kochav Hatsafon, street names) are very low contrast against the dark basemap, barely readable.\n- 0.3: Stats section (large \"16...\") is cut off/unreachable in view; core status numbers not co-visible with map.\n- 0.3: Mobile pushes map far below four stacked controls (menu select, area, time, toggles, location button) \u2014 map is off the first screen.\n- 0.3: Mobile nav collapses to a \">>\" icon plus a duplicated page selector; two competing navigation mechanisms, unclear.\n- 0.3: Info tooltips are icon-only \"?\" and dropdown toggles are small tap targets on mobile; toggle labels not tappable-looking and no visible keyboard focus indicators shown.\n- 0.2: No visible loading, empty, or error state for the map or stats; behavior when a bus feed fails is not shown.\n- 0.1: Area label duplicates as both visible label and select placeholder style; filter row alignment inconsistent (mixed control heights/widths on desktop).\n\nTOP 3 CHANGES:\n1. Add a compact collapsible legend overlaid on the map corner (colors + dot-size/speed scale), removing the need to scroll to decode.\n2. On mobile, move the map to the top of the viewport and compress filters into one horizontal scrollable row (as on desktop).\n3. Diversify the company color palette (increase hue separation for Dan/Superbus/Kavim/Nateev) and darken basemap label contrast.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

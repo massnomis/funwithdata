@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1202,
+  "output": 4654,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 4298,
+  "total": 6004,
+  "cost": {
+   "total": 0.00288255,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1202,
+  "output": 4654,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00288255,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1350,
+   "totalTokens": 6004
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 4298,
+  "total": 6004
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE\n6.5\n\nDEDUCTIONS\n- \u22121.0 \u2014 Mobile hierarchy/responsiveness: at mobile width, the map, which is the core content, is below the captured viewport; hero copy, stacked toggles, search, live status, and KPI cards consume the visible screen before it.\n- \u22121.0 \u2014 Mobile KPI consistency: the card grid is unstable\u2014the third card spans full width while others sit two-up, and the sixth card is pushed below the captured area; labels wrap unevenly into two or three lines.\n- \u22121.0 \u2014 Map/route legibility: the visible map uses very thin, low-contrast route lines and small gray labels against dark tiles; no legend is visible in the captured map area to decode rings, routes, or aircraft status.\n- \u22120.5 \u2014 Accessibility: the tiny question-mark info icons and small gray placeholder/map text create weak legibility and small tap targets; the mobile search placeholder is clipped without an ellipsis, hiding the end of the hint.\n\nTOP 3 CHANGES\n1. Compress the mobile hero and controls so the map begins near the top of the screen: put region/toggles/search into one compact or collapsible row, and collapse KPIs below the map or into a summary strip.\n2. Improve map legibility: thicker/brighter route lines, larger higher-contrast stop/airport labels, clearer aircraft markers, and a compact always-visible legend.\n3. Normalize the mobile KPI grid: consistent two-column cards, uniform heights, concise labels with ellipsis plus an expandable/tooltip label, and keep all six cards discoverable without awkward wrapping.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2422,
+  "output": 422,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2844,
+  "cost": {
+   "total": 0.000143575,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2422,
+  "output": 422,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.000143575,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2422,
+   "totalTokens": 2844
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2844
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.4\n\nDEDUCTIONS (\u22123.6 total):\n\u22120.6 Hierarchy: Two stacked nav rows (\"Map & rankings / Market data\u2026\" then \"Map / Rankings / Place explorer\u2026\") compete; the \"Pro & tools\" tab appears in the top row but its sub-nav isn't visible, creating an unclear active path.\n\u22120.6 Core content legibility: Map town labels are tiny and only a handful of names (Tel Aviv, Jerusalem, Nazareth) are readable; color patches lack on-map price labels, so status requires hovering.\n\u22120.6 Consistency: Sidebar selects and radio buttons use inconsistent styles (pill radios vs boxed select); the \"About the data\" fine print has loose, uneven line breaks vs the tighter metric list on the right.\n\u22120.6 Mobile: The \"Media/M\" control overlaps the zoom buttons at the map's right edge; large empty black gap between the collapse chevron and the H1 wastes the first viewport.\n\u22120.6 Accessibility: Map color legend green\u2192red carries meaning by color alone with no pattern/shape fallback; mobile collapse control is a bare \">>\" glyph with no label; small grey legend tick labels (\u20aa427K\u2013\u20aa3.56M) are low contrast.\n\u22120.6 Loading/empty/error states: No visible loading indicator, empty state, or error message anywhere on either screenshot.\n\nTOP 3 CHANGES:\n1. Add a loading/empty/error state for the map and stats panel (skeleton overlay + \"no data for this area\" message) \u2014 highest accessibility/rubric gain for low effort.\n2. Bigger, always-on town labels with price values on hover/tap plus a pattern fallback on the choropleth, and increase legend tick contrast \u2014 directly improves core-content legibility and accessibility.\n3. Consolidate the two nav rows into one breadcrumb-style bar and remove the mobile dead space above the H1 / fix the zoom-control overlap \u2014 clears hierarchy and mobile issues with pure CSS/layout work.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

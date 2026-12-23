@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1215,
+  "output": 5315,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 5002,
+  "total": 6678,
+  "cost": {
+   "total": 0.0016400625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1215,
+  "output": 5315,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0016400625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1363,
+   "totalTokens": 6678
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 5002,
+  "total": 6678
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.0\n\nDEDUCTIONS\n1. (-1.0, hierarchy) On desktop the KPI cards break 3 + 1, leaving \u201c12 running late\u201d orphaned on its own row; the key exception metric reads as secondary.\n2. (-1.0, route legibility) The map shows only unlabeled colored dots and rings: no legend, route lines, line numbers, or stop names are visible, and dots overlap heavily around Tel Aviv.\n3. (-1.0, mobile responsiveness) On mobile the bottom sheet dominates the first screen and clips the Start controls at the fold, with no drag handle or resize affordance; the attribution pill also covers a wide strip of the map.\n4. (-1.0, accessibility) Basemap labels and attribution are very small and low-contrast on the dark map, status appears to rely on color alone, and controls such as Clear and zoom are below comfortable tap size.\n\nTOP 3 CHANGES\n1. Add an always-visible legend plus a selected-bus route/line-number reveal and clustering for overlapping dots. High impact, medium effort.\n2. Rebalance the panel layout: 2x2 KPI grid on desktop, and a shorter draggable mobile sheet that keeps the Start controls visible. Medium-high impact, low-medium effort.\n3. Raise contrast and size for map labels, attribution, and small controls; add non-color status cues and 44px tap targets. High impact, low effort.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1187,
+  "output": 7288,
+  "cacheRead": 168,
+  "cacheWrite": 0,
+  "reasoningTokens": 6980,
+  "total": 8643,
+  "cost": {
+   "total": 0.0022309125,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1187,
+  "output": 7288,
+  "cacheRead": 168,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0022309125,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1355,
+   "totalTokens": 8643
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6980,
+  "total": 8643
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE\n7.6\n\nDEDUCTIONS\n-0.8: Status is hierarchically too quiet: the small muted status line sits under each title while the bright amber \u201cOpen \u2197\u201d pill dominates every card, so Up/Stale/Planned is not the first thing scanned.\n-0.6: Amber carries conflicting meanings: it marks stale warning borders/dots and also every primary \u201cOpen \u2197\u201d action, diluting the stale signal and weakening action hierarchy.\n-0.6: On mobile the summary block stacks into three separate rows, and Refresh/Open/Preview controls appear shorter than 44px, increasing scroll friction and weakening tap accessibility.\n-0.4: No visible loading or error treatment appears beside \u201cRefresh status\u201d or the per-card status lines; only a static \u201cStatus checked 01:12\u201d timestamp is shown.\n\nTOP 3 CHANGES\n1. Make status the scannable anchor: add a larger, high-contrast Up/Stale/Planned badge beside each title and reserve amber/red for stale warnings while moving \u201cOpen\u201d to a neutral brand color.\n2. Add explicit refresh/loading/error feedback: spinner or disabled \u201cRefreshing\u2026\u201d state, an update-failure banner, and clearer unavailable-state treatment for failed card checks.\n3. Tighten mobile presentation: compact the summary into a tighter responsive row, raise all touch targets to at least 44px, and keep primary actions visually subordinate to status on narrow screens.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

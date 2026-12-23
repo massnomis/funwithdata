@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 925,
+  "output": 11924,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 11471,
+  "total": 12997,
+  "cost": {
+   "total": 0.007223775,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 925,
+  "output": 11924,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.007223775,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1073,
+   "totalTokens": 12997
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 11471,
+  "total": 12997
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS:\n- Information hierarchy (\u22120.5): On mobile, the filter controls sit below the map, so changing the layer, year, or sales threshold scrolls the map out of view.\n- Map legibility (\u22120.5): The legend ends at \u20aa36,223, while towns listed in the same view reach \u20aa55,843, so the color scale does not explain the highest values.\n- Map legibility (\u22120.5): Basemap labels are nearly black against the dark map, and major dot clusters have no direct town labels, so the map cannot be read without the side table.\n- Visual consistency (\u22120.3): Map basemap labels, chart axes, and attribution text use much lower contrast than the rest of the interface, making data-reading text look disabled.\n- Responsiveness (\u22120.4): On mobile, the map and controls compress into a narrow column; filter chips, zoom controls, and table text are visibly tiny.\n- Accessibility (\u22120.4): Top nav links, filter chips, map zoom controls, and Reset/Export/Full screen buttons appear below a practical 44px tap target.\n- Accessibility (\u22120.1): Search and filter inputs use placeholder text as their only visible label.\n- States (\u22120.3): No loading, empty, or error state is visible in either screenshot, so state handling cannot be verified.\n\nTOP 3 CHANGES:\n1. Fix the map layer first (low effort, high impact): raise basemap label contrast, add direct labels or tap/hover callouts for top towns, and make the legend range match the highest displayed values while clearly explaining grey/no-data dots.\n2. Reclaim map space and keep controls with the map (medium effort, high impact): use a collapsible filter panel on desktop and a sticky bottom sheet or compact control bar on mobile so filtering does not scroll the map away.\n3. Run an accessibility and type pass (medium effort, broad impact): enforce 44px minimum tap targets, increase the smallest map/axis/table text, add persistent input labels, and raise contrast for secondary text, chart labels, and map labels.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

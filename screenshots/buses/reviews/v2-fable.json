@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1213,
+  "output": 5660,
+  "cacheRead": 150,
+  "cacheWrite": 0,
+  "reasoningTokens": 5198,
+  "total": 7023,
+  "cost": {
+   "total": 0.0017434875,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1213,
+  "output": 5660,
+  "cacheRead": 150,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0017434875,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1363,
+   "totalTokens": 7023
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 5198,
+  "total": 7023
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.0\n\nDEDUCTIONS\n- 0.5 \u2014 Map route lines are thin and low-contrast against the dark basemap, and many road and place labels are dark gray and hard to read.\n- 0.5 \u2014 Speed status is encoded only by dot diameter; there is no size key, and the dots are too similar to read stopped/slow/moving/fast at a glance.\n- 0.5 \u2014 No stops or stop labels are visible on the map, so riders can see routes and vehicles but not where to board.\n- 0.5 \u2014 Company color encoding is hard to distinguish: Dan, Superbus, Kavim, and \u201cOther companies\u201d use similar blue/gray tones, and color is the only identifier.\n- 0.5 \u2014 On mobile, the title, filter row, nine-item legend, and four-line speed caption push the map into the lower part of the first screen, leaving only part of it visible.\n- 0.5 \u2014 Mobile navigation is redundant: app icon row, brand line, \u201cMenu: go to page\u201d label, and select dropdown repeat the same navigation and consume vertical space.\n- 0.5 \u2014 Map zoom +/- controls are small and low-contrast, and legend and caption text is small gray on near-black, weakening tap targets and contrast.\n- 0.5 \u2014 No loading, empty, error, or \u201clast updated\u201d state is visible; the only time cue is \u201clast 10 min\u201d in the filter summary.\n\nTOP 3 CHANGES\n1. Collapse the mobile legend and speed explanation into an overlay or expander, remove the redundant \u201cMenu: go to page\u201d row, and start the map directly below the filter. Low effort, large mobile impact.\n2. Rework map legibility and status: brighter/thicker route lines, higher-contrast labels, visible stop markers, and an explicit size key for speed. Medium effort, high impact on the map\u2019s core job.\n3. Make company encoding accessible: use a more distinguishable palette plus a non-color cue such as pattern or selection highlight, enlarge legend text, and increase zoom controls to usable tap sizes. Medium effort, broad accessibility impact.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

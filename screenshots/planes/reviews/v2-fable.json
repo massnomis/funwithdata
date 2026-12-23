@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1067,
+  "output": 10946,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 10537,
+  "total": 12013,
+  "cost": {
+   "total": 0.006647625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1067,
+  "output": 10946,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.006647625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1067,
+   "totalTokens": 12013
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 10537,
+  "total": 12013
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.6/10\n\nDEDUCTIONS (3.4 total):\n- -1.0 Core map legibility: the map is compressed and very dark at both sizes; aircraft icons cluster into an unreadable pile, no aircraft callsigns are legible on the map, and the legend/caption still read as microtext.\n- -0.8 Responsiveness: on mobile the Fleets table shows only Fleet and Kind, hiding Aircraft/In view/Types counts; the All Aircraft table is crushed into tiny columns, and the seventh KPI tile sits alone as a half-width orphan.\n- -0.7 Accessibility: secondary text, map notes, footer copy, table headers, and chart axis labels are very small and low-contrast blue-gray on navy; map zoom controls and filter checkboxes are also tiny tap targets.\n- -0.5 Information hierarchy/core content: in All Aircraft in View, the Airline column is an em dash for every visible row, wasting a prime column and reducing scanability.\n- -0.4 Error/degraded state: the header still advertises Live with a fresh timestamp while the local ADS-B feed is down; no degraded, stale, or last-successful-update warning is visible.\n\nTOP 3 CHANGES:\n1. Add a degraded-feed banner and stale timestamp: replace the green Live badge with Degraded/Last good update when ADS-B is down. Very low effort, immediate trust gain.\n2. Rebuild mobile data presentation: make the last KPI span the row, show Fleets as cards preserving counts, and convert All Aircraft to priority columns or expandable rows. Medium effort, large responsiveness gain.\n3. Do a map-and-microtext legibility pass: taller map, de-overlapped/clustered aircraft, brighter base labels/legend/caption, and a higher minimum type size and contrast for notes, tables, and axis labels. Medium effort, broad legibility and accessibility gain.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

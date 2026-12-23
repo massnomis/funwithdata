@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1347,
+  "output": 1869,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 1395,
+  "total": 3216,
+  "cost": {
+   "total": 0.001222425,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1347,
+  "output": 1869,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.001222425,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1347,
+   "totalTokens": 3216
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 1395,
+  "total": 3216
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.2\n\nDEDUCTIONS\n- (-1.0) Primary CTA \"Compare prices\" is white text on bright green \u2014 contrast is roughly 2:1, failing AA on the single most important button on the page.\n- (-0.8) Mobile: the eight product chips wrap onto five rows, pushing the headline 2,457 count and all four KPI tiles below the fold, and the search placeholder truncates mid-barcode (\"...such as 729000\").\n- (-0.7) Search input has no visible label or hint text outside the placeholder; once the user types, the Hebrew/English guidance disappears, and the mixed-direction placeholder is hard to read.\n- (-0.5) \"What everyday items cost\" loading state is only a tiny spinner and a small text line in an otherwise empty region \u2014 no skeleton or card shape \u2014 and it sits under four fully rendered tiles, so the loading treatment is inconsistent.\n- (-0.5) KPI tiles: the \"?\" info icons are small text-sized hit areas with no visible focus or affordance, and \"Pipeline last ran just now\" is a non-comparable status string in a row of numeric metrics, weakening at-a-glance scanning.\n- (-0.3) Desktop hero leaves the entire right half of the content column empty, and \"stores publishing their prices\" hangs off the baseline of the oversized 2,457 in a way that reads as inline body text.\n\nTOP 3 CHANGES\n1. Switch the green CTA to dark text (or a darker green) to pass contrast \u2014 near-zero effort, fixes the worst accessibility failure and the primary action's legibility.\n2. On mobile, put the product chips into a single horizontally scrollable row (or collapse to 3 + \"More\") and move the barcode example out of the truncated placeholder into helper text below the input \u2014 small CSS/markup change that brings the 2,457 count and KPIs into the first screen.\n3. Replace the staples spinner line with a skeleton row of staple cards plus explicit error/retry copy, and enlarge the KPI info icons to a proper tap target with labels \u2014 moderate effort, closes the weakest rubric item (loading/empty/error states) and improves tap accessibility.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

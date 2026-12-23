@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1168,
+  "output": 4417,
+  "cacheRead": 174,
+  "cacheWrite": 0,
+  "reasoningTokens": 3600,
+  "total": 5759,
+  "cost": {
+   "total": 0.0027378,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1168,
+  "output": 4417,
+  "cacheRead": 174,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0027378,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1342,
+   "totalTokens": 5759
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3600,
+  "total": 5759
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (7.0)\n\nDEDUCTIONS\n\nHierarchy (about 0.5 lost): The jump-nav row of nine chips repeats every card title directly above the card grid, so the same labels appear twice with no added wayfinding value; each card also presents two competing pills (\"Open \u2197\" and \"Show live preview\") with no clear primary, since the smaller outlined \"Open\" sits far from the larger filled preview button.\n\nStatus at a glance / bus-route legibility (about 0.5 lost): The summary uses \"stale\" while the cards say \"Data old,\" so the reader must translate vocabulary to match the two amber cards; the \"Nadlan 2\" card shows only \"Up\" with no data age, unlike every other live card (\"Up \u00b7 data 34s old,\" \"Up \u00b7 data 9 min old\"), leaving its freshness unknown; the amber border/glow on the Stride and Supermarket cards is never labeled as meaning \"stale.\"\n\nVisual consistency (about 0.5 lost): Card footers are inconsistently aligned \u2014 \"Show live preview\" is right-anchored on desktop, while \"Coming later\" sits left-anchored in the same slot, and on mobile the preview button flips to left-anchored; the two amber-bordered cards break the border treatment of the other seven without explanation; the Nadlan 2 and Israel Property Prices cards both use a house emoji as their icon while other cards use distinct pictograms.\n\nResponsiveness (about 0.4 lost): On mobile the header metadata stacks into three separate rows (status pills, then \"Status checked 01:07 Israel time,\" then \"Refresh status\"), leaving the right half of each row empty and pushing the projects well below the fold; the jump-nav chips compress into a two-column grid where \"Bus Map (prototype)\" truncates awkwardly; the odd ninth card leaves a visible empty half-row on desktop.\n\nAccessibility (about 0.6 lost): Domain strings, card descriptions, and the footer are rendered in low-contrast slate grey on navy at roughly 11\u201312px, below comfortable body contrast/size; the \"Open \u2197\" pills, jump-nav chips, and \"Refresh status\" button appear well under a 44px tap height on mobile; status dots sit beside ~11px text; emoji stand in for icons with no text alternative.\n\nLoading / empty / error states (about 0.5 lost): No loading, disabled, or failure feedback is visible on \"Refresh status,\" and \"Status checked 01:07\" does not indicate whether the check succeeded; no empty or error state exists anywhere on the page \u2014 the only degraded state shown is the mislabeled \"Data old\" cards.\n\nTOP 3 CHANGES\n\n1. Unify status language and always show freshness \u2014 rename \"Data old\" to \"Stale\" to match the summary pills, add the data age to Nadlan 2's \"Up,\" and label the amber card border as \"Stale\" (badge or legend). Near-zero effort, removes the single biggest gap in at-a-glance status reading.\n\n2. Raise contrast and tap targets \u2014 lighten domain links, descriptions, and status text to at least 4.5:1 on navy, bump status/domain type to 13\u201314px, and grow the \"Open \u2197\" pill, nav chips, and \"Refresh status\" to ~44px hit areas on mobile. Low effort, large accessibility gain.\n\n3. Collapse duplicate elements and pick one primary CTA per card \u2014 remove or fold the nine-chip jump nav into the summary bar, and merge \"Open \u2197\" plus \"Show live preview\" into a single primary action per card; align \"Coming later\" with the same footer position as the preview button and give \"Refresh status\" a visible loading/disabled and error state. Moderate effort, tightens hierarchy and closes the missing-state gap.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

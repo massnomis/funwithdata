@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2549,
+  "output": 2819,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 2560,
+  "total": 5368,
+  "cost": {
+   "total": 0.00125505,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2549,
+  "output": 2819,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00125505,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2549,
+   "totalTokens": 5368
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 2560,
+  "total": 5368
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.5\n\nDEDUCTIONS\n- Desktop layout wastes horizontal space: the left filter/sidebar is very wide, shrinking the map area and hurting at-a-glance legibility.\n- Mobile intro dominates above core content: the long hero text and description push key controls (Look up one place, tabs) out of immediate view, slowing access to the map and filters.\n- Map/legend readability is cramped: map labels and the legend appear small and dense, making quick interpretation harder at a glance.\n\nTOP 3 CHANGES\n1) Collapse or slim the left filter panel on desktop (and make it collapsible on mobile) to maximize the map area and improve information hierarchy and at-a-glance legibility.\n2) Improve map legibility: increase label/legend font sizes, separate color scales with higher contrast, and provide a clearer, persistent legend near the map for quick reference.\n3) Refine mobile layout: shorten or restructure the hero/introduction text, ensure core controls (Look up one place, Map & rankings tabs) are immediately visible without excessive scrolling, and maintain consistent typographic scale for readability.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

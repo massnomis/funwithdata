@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2447,
+  "output": 529,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 75,
+  "total": 2976,
+  "cost": {
+   "total": 0.0001578875,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2447,
+  "output": 529,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001578875,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2447,
+   "totalTokens": 2976
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 75,
+  "total": 2976
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.6\n\nDEDUCTIONS:\n1. (\u22120.5) Information hierarchy: the collapsed \"Filters\" expander hides the primary controls; users must expand to discover filtering capability, and the summary text (\"Tel Aviv-Yafo \u00b7 last 10 min\") reads as static metadata rather than an affordance.\n2. (\u22120.5) Bus legibility: the company legend and speed explanation sit above the map as a dense paragraph; on desktop the KPI \"23 buses on the road\" is pushed below the fold, so status at a glance is lost.\n3. (\u22120.5) Visual consistency: map route lines (blue, teal, pink, yellow) overlap legend colors ambiguously \u2014 e.g. Superbus teal vs Metropoline teal are nearly indistinguishable on both map and legend.\n4. (\u22120.4) Responsiveness: on mobile the legend wraps to three tall lines consuming ~25% of the viewport before the map; map controls (+/\u2212) are cramped at the top-right with no visible margin.\n5. (\u22120.5) Accessibility: legend dots and speed categories are conveyed by color/size alone with no text labels on the map itself; legend dots appear to be under 24px tap targets and there is no visible keyboard-focus styling anywhere.\n6. (\u22120.5) Loading/empty/error states: no visible skeleton, spinner, or \"no buses match filters\" empty state; nothing indicates what happens while live data streams in.\n\nTOP 3 CHANGES:\n1. Add visible loading, empty, and error states (skeleton over the map, \"No buses in view\" overlay, retry banner) \u2014 highest impact, low effort.\n2. Add a compact at-a-glance status strip (live count + fastest/slowest line) pinned above the map so the KPI isn't below the fold, and collapse the long speed-explanation paragraph into a tooltip or \"\u24d8\" affordance.\n3. Differentiate the Superbus/Metropoline colors and pair each legend entry with its line color chips (or on-tap legend highlighting of that company's buses), improving map reading for color-blind and all users.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1675,
+  "output": 635,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 54,
+  "total": 2310,
+  "cost": {
+   "total": 0.0001421875,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1675,
+  "output": 635,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001421875,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1675,
+   "totalTokens": 2310
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 54,
+  "total": 2310
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS:\n1. Information hierarchy (-1.0): the two-column lower band (Inbound to Ben Gurion / On Time / Watch / Low Descents) competes with KPI tiles that all read \"\u2014\" or \"Waiting for the first aircraft update,\" so no clear primary content stands out; every panel carries similar placeholder weight.\n2. Route legibility on map (-0.5): map airport labels (TLV, ETM) are tiny dark chips on dark terrain; place names are dim and hard to read at a glance; no visible legended route lines \u2014 the radius edge is only explained in caption text below the map.\n3. Visual consistency (-0.5): mixed badge treatments on the map (yellow \"LYA\", green \"ETM\", blue \"TLV\") without a legend on the map itself; the warning banner's dense inline link (\"Sky Radar\") styling differs from other link styles.\n4. Mobile responsiveness (-0.5): desktop screenshot shows wide tables with many columns (Fleets, All Aircraft in View) relying on a swipe hint not verifiable at desktop width; the fleet table's \"Types\" column packs codes (L1P L2J H1P H2T HTT) that will wrap awkwardly on narrow screens.\n5. Accessibility (-0.5): KPI tiles and table rows show very low contrast between dim \"\u2014\" placeholders and dark card background; map chips and dark-on-dark airport labels fall below comfortable contrast; the long warning banner link has no strong focus/contrast differentiation.\n6. Loading/empty/error states (-1.0): the shared feed is unavailable, so multiple core panels (Our Fleet Overhead, Altitude chart, On Time table, All Aircraft in View, Inbound) are empty with plain text placeholders; the Altitude chart shows an empty axis with no \"no data yet\" visualization; the stale-data notice (\"Delayed, showing the last good data\") is a single small line easy to miss for data this time-sensitive.\n\nTOP 3 CHANGES:\n1. Build a unified empty/stale state component: icon + short message + retry/refresh affordance used consistently in every feed-dependent panel, and make the \"Delayed\" banner more prominent (colored background, larger type) \u2014 one component fixes six panels.\n2. Improve map legibility: larger light-on-dark airport chips with a small on-map legend for the TLV gold badge / radius edge / aircraft dot colors, and bump dark terrain label contrast.\n3. Differentiate hierarchy: visually elevate the \"Inbound to Ben Gurion\" and \"On Time\" panels (larger headings, accent border) above secondary Watch/Low Descents cards, and render the empty Altitude chart as a clear \"awaiting data\" graphic instead of bare axes.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/planes/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

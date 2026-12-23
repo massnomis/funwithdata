@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1181,
+  "output": 1863,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 1250,
+  "total": 3192,
+  "cost": {
+   "total": 0.001206375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1181,
+  "output": 1863,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.001206375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1329,
+   "totalTokens": 3192
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 1250,
+  "total": 3192
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.2\n\nDEDUCTIONS (one visible issue per point lost)\n- 0.5 \u2014 Mobile first viewport: the colour key runs 11 rows and pushes the map completely below the fold; the page's core content is not visible without scrolling.\n- 0.5 \u2014 Era encoding relies on nine near-identical light-to-mid blues with ~8px swatches, so founding eras cannot be told apart at a glance and the encoding is colour-only.\n- 0.4 \u2014 Desktop sidebar chips truncate mid-word (\"Palestinian town, villa...\", \"Arab, Druze or Circas...\", \"West Bank (Israeli loc...\") and \"Moshav\" / \"Golan Heights\" are clipped, so active filters are unreadable.\n- 0.4 \u2014 The map plot is an undifferentiated mass of overlapping dots; basemap labels (Nablus, Gaza, Beersheba) collide with markers and there is no clustering or visual relief.\n- 0.4 \u2014 On mobile the filters are hidden behind an unlabeled \">>\" chevron with no \"Filters\" text or active-filter indicator, so the panel and its state are undiscoverable.\n- 0.4 \u2014 Three different selection idioms appear in one sidebar (bordered pill for Colour by, iOS-style toggle for \"no recorded year\", removable chips for Kind of place/Area) with inconsistent spacing.\n- 0.3 \u2014 The desktop legend wraps raggedly across three rows with counts inline after each label, weakening swatch-to-label association.\n- 0.3 \u2014 No visible loading, empty, or error state and no result count for the current filters; the \"Hover or tap a place for details\" instruction is shown but no detail panel/tooltip is ever visible.\n- 0.3 \u2014 Accessibility: small tap targets (chevron, swatch squares, slider handles), and gray helper text/white map labels sit over busy marker clusters with poor contrast.\n- 0.3 \u2014 Hierarchy: two long provenance paragraphs sit above search and legend on mobile and above the map on desktop, delaying the primary map content.\n\nTOP 3 CHANGES (ranked by impact per effort)\n1. Reorder mobile: title/search \u2192 map \u2192 collapsed colour key. Put the legend behind a \"Colour key\" toggle and make the mobile filter button say \"Filters\" with an active-count badge. Low effort, restores the map to the first screen.\n2. Replace the nine near-identical blues with a perceptually stepped ordinal palette (clearly separated lightness/saturation, or a two-channel encoding) and enlarge the swatches. Directly fixes legibility and the colour-only accessibility failure.\n3. Stop chip truncation: widen the sidebar or shorten chip labels, and let chips wrap. Selected filters like \"Palestinian town, village, moshav\" must be fully readable \u2014 currently the user cannot verify what is filtered.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

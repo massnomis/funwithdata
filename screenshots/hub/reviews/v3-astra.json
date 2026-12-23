@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1491,
+  "output": 3341,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3008,
+  "total": 4832,
+  "cost": {
+   "total": 0.00141095,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1491,
+  "output": 3341,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00141095,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1491,
+   "totalTokens": 4832
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3008,
+  "total": 4832
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (5.0)\n\nDEDUCTIONS\n- Issue 1: Weak information hierarchy \u2014 the filter chip row blends with the page header and the \u201cAll projects\u201d section, making quick scanning of core content harder.\n- Issue 2: Inconsistent card spacing/border treatment \u2014 cards show varying paddings and border radii, contributing to a slightly cluttered grid.\n- Issue 3: Low-contrast status/CTA labels \u2014 the Open pill and Show live preview button have limited contrast against dark cards, reducing legibility.\n- Issue 4: Mobile spacing and tap targets \u2014 on mobile, cards feel cramped with tight vertical spacing and small touch targets, hindering easy tapping.\n- Issue 5: Accessibility gaps \u2014 no clearly visible keyboard focus indicators in the screenshot; unclear ARIA labeling and contrast for some interactive elements.\n\nTOP 3 CHANGES\n1) Improve information hierarchy and typography: establish a clear page title, distinct section headers, and stronger contrast/typography to separate filters from core card content for faster scanning.\n2) Strengthen accessibility and tap targets: ensure visible keyboard focus rings, adequate color contrast for text/CTAs, and larger, easier-to-tap controls on both desktop and mobile.\n3) Optimize mobile layout: implement a clean single-column card stack with consistent padding and rhythm; ensure mobile-friendly navigation (jump/nav) is accessible and usable.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

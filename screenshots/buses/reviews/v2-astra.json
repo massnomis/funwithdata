@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2573,
+  "output": 3215,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 2944,
+  "total": 5788,
+  "cost": {
+   "total": 0.00141465,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2573,
+  "output": 3215,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00141465,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2573,
+   "totalTokens": 5788
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 2944,
+  "total": 5788
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.0)\n\nDEDUCTIONS\n- Issue 1: Filters are shown in a collapsed expander above the map, making them not immediately visible on initial load and reducing discoverability.\n- Issue 2: The legend of bus companies/routes uses many small colored dots with labels, which is visually dense and hard to read at a glance, especially on mobile.\n- Issue 3: Mobile tap targets (map zoom controls and expander toggle) appear small, risking mis-taps and making interaction less comfortable.\n- Issue 4: KPI/stat tiles and line finder are moved below the map, reducing the information hierarchy on first view and limiting quick context.\n\nTOP 3 CHANGES (ranked by impact per effort)\n1) Make filters visible by default (or auto-expand on load) so core controls are immediately accessible and the information hierarchy improves.\n2) Improve legend readability: increase legend size and spacing, use larger text and clearer patterns or labels to reduce reliance on color alone.\n3) Increase mobile tap targets and ensure accessible controls: enlarge map controls (zoom, expander, navigation) and provide clear focus indicators to improve usability on small screens.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v2-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

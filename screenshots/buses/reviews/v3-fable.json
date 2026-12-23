@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1189,
+  "output": 4262,
+  "cacheRead": 156,
+  "cacheWrite": 0,
+  "reasoningTokens": 3918,
+  "total": 5607,
+  "cost": {
+   "total": 0.002646375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1189,
+  "output": 4262,
+  "cacheRead": 156,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.002646375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1345,
+   "totalTokens": 5607
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3918,
+  "total": 5607
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.0/10\n\nDEDUCTIONS\n-0.5 Information hierarchy \u2014 On mobile, stacked navigation, title, and filters push the map almost entirely below the first screen.\n-1.2 Route legibility \u2014 Bus status is not readable at a glance: map labels are tiny and low-contrast, route lines are thin, and speed dot sizing is layered on top of company colors.\n-0.3 Visual consistency \u2014 The company legend uses too many similar blues, pinks, and greens, so the color system does not read as distinct categories.\n-1.0 Responsiveness \u2014 Mobile keeps a desktop-like full-width filter stack, adds a duplicate \"Menu: go to page\" dropdown, and shows an unexplained \">>\" icon, leaving only a sliver of the map visible.\n-0.7 Accessibility \u2014 Map labels and legend text are small and low-contrast, help and zoom targets are small, and companies are distinguished by color alone.\n-0.3 Loading, empty, and error states \u2014 No visible loading, empty-area, or data-error treatment appears for the map or live data in either screenshot.\n\nTOP 3 CHANGES\n1. Make mobile map-first: collapse filters into a compact bar or sheet, remove the duplicate page dropdown, and keep the map visible above the fold.\n2. Rework map and legend legibility: increase label contrast and size, simplify the company palette or add company filtering, and place a clear speed/status key directly with the map.\n3. Add visible data states: loading/updating indicator, empty-area message, error/retry state, and a last-updated timestamp.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v3-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/buses/v3-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

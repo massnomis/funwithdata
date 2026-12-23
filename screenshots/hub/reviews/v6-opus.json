@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2339,
+  "output": 365,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2704,
+  "cost": {
+   "total": 0.0001333375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2339,
+  "output": 365,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001333375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2339,
+   "totalTokens": 2704
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2704
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.4\n\nDEDUCTIONS (per lost point, ~3 visible issues):\n- Hierarchy: \"Refresh status\" pill dominates the top row more than the status counts; title/tagline vs. status chips spacing is flat, no grouping emphasis.\n- Legibility: Status at a glance is good (dot + Up/Stale per card), but stale cards (Supermarket Explorer, Stride Explorer) rely only on a tiny dot + word; no stronger visual signal beyond a faint border.\n- Consistency: Card heights in the last row are uneven (empty grid cell bottom-right); \"Coming later\" chips vary in placement/size across planned cards.\n- Responsiveness: Mobile cards are very tall; the \"Preview on this page\" button wraps into a full-width row and forces long scroll before the next card.\n- Accessibility: Muted gray description text and subdomain URLs on dark navy are low contrast; \"Preview on this page\" buttons have very low contrast borders/text; small status dots carry meaning without a text fallback beyond the adjacent word.\n- Loading/empty/error states: No visible skeleton/spinner for \"Refresh status\"; the one empty grid cell suggests no placeholder handling; no error state shown if a status check fails.\n\nTOP 3 CHANGES:\n1. Raise contrast for muted text (descriptions, subdomains, \"Preview\" buttons) to meet WCAG AA \u2014 cheap, global accessibility win.\n2. Add a compact status stripe/label treatment on stale cards (e.g., amber left border + tinted status pill) so degraded apps stand out at a glance without hunting for dots.\n3. Add loading/refresh feedback: skeletons for cards on first load and a spinner/disabled state on \"Refresh status,\" plus a visible error style for failed checks.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v6-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v6-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

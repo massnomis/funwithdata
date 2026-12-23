@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2339,
+  "output": 469,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2808,
+  "cost": {
+   "total": 0.0001463375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2339,
+  "output": 469,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001463375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2339,
+   "totalTokens": 2808
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2808
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 8.5\n\nDEDUCTIONS:\n- 0.4 \u2014 Accessibility: status dots (Stale/Up/Planned) rely on color plus small text; \"Stale \u00b7 57 min\" gray/orange text is low contrast against the dark card, and muted body copy (e.g. card descriptions, \"Coming later\") sits near WCAG-fail contrast levels.\n- 0.4 \u2014 Hierarchy/consistency: Stride Explorer card is visually singled out with an orange/gold border and yellow glow while its status (\"Stale\") is arguably worse than \"Up\" cards \u2014 the highlight contradicts the status semantics and breaks card consistency.\n- 0.3 \u2014 Tap targets on mobile: \"Open \u2197\" and \"Preview on this page\" buttons are small relative to the card, with the domain link (e.g. buses.ziondata.link) as a third tiny non-emphasized target; three competing small actions per card on a narrow screen.\n- 0.2 \u2014 Information hierarchy: card layout is uneven \u2014 some cards have a \"Preview on this page\" row, planned cards show \"Coming later\" in different positions, and the two-column grid leaves an empty cell bottom-right; scanning order of live vs planned apps is not obvious.\n- 0.2 \u2014 Loading/empty/error states: no visible loading or error treatment for the \"Refresh status\" action or stale data (no timestamp per card, no retry affordance); only the summary pills convey freshness.\n\nTOP 3 CHANGES:\n1. Standardize status semantics: give every card the same status pill (icon + label + age), reserve the accent border for the freshest/featured app, and raise status-text contrast to WCAG AA. Small effort, fixes the biggest accessibility and consistency gaps.\n2. Make the whole card header a tap target on mobile: enlarge \"Open \u2197\" to a full-width or card-height button, de-emphasize \"Preview on this page\", and underline or iconify the domain link. Fixes mobile usability in one change.\n3. Add per-card last-checked timestamps plus a visible loading spinner and error/retry message next to \"Refresh status\", so stale data and refresh failures are legible per app, not only in the aggregate pills.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v5-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

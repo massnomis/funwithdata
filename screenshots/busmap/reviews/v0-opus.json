@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2447,
+  "output": 484,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2931,
+  "cost": {
+   "total": 0.0001522625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2447,
+  "output": 484,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001522625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2447,
+   "totalTokens": 2931
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2931
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.4\n\nDEDUCTIONS:\n1) Hierarchy (\u22121.0): \"Clear trip\" and \"Filter the map\" controls are far below the fold with no visual link to trip planning; the 12-running-late stat is isolated on its own row in desktop, breaking the stat grid rhythm; no legend anywhere explaining the orange/green/gray/red dot colors, so the map's core encoding is unexplained.\n2) Route legibility (\u22121.0): Buses are undifferentiated colored dots \u2014 no line numbers, no route lines, no tooltips visible, so lines/stops/labels for a specific route cannot be read at a glance; hovering/clicking behavior is not surfaced in the UI.\n3) Visual consistency (\u22120.6): Stat cards have inconsistent widths (three equal + one orphan); mobile bottom sheet is an abrupt light-to-dark mismatch versus the dark panel on desktop; \"Hide\" button styling differs from other buttons (white fill vs dark).\n4) Responsiveness (\u22120.5): Mobile bottom sheet covers more than half the viewport, leaving a cramped map strip; no visible drag handle or snap states shown; desktop panel appears fixed-width with the map pushed right, wasting the left third on long empty text lines.\n5) Accessibility (\u22120.5): Gray/white dots on dark map and small orange/green dots likely fail contrast; map dot tap targets are tiny on mobile (~8px); no visible focus indicators or ARIA labels on the map; map labels mix Latin and Arabic/Hebrew scripts at similar low contrast.\n6) Loading/empty/error (\u22120.0): Not visible in screenshots \u2014 no deduction possible, but also no evidence of skeletons or offline messaging, so this rubric row scores neutral-unknown, costing the average.\n\nTOP 3 CHANGES:\n1) Add a map legend plus tooltips/click popups on bus dots showing line number, operator, and lateness \u2014 one component, fixes the biggest legibility gap.\n2) Overlay line numbers or selected-route polylines when a line is filtered (the line-number search exists but shows no visible result affordance), turning dots into readable routes.\n3) Restrain the mobile bottom sheet: add a drag handle with a collapsed snap point showing just the stat row, so the map gets most of the screen.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/busmap/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

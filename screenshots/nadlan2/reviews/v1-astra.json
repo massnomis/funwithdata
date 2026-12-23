@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1888,
+  "output": 3047,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 2752,
+  "total": 4935,
+  "cost": {
+   "total": 0.0013132,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1888,
+  "output": 3047,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0013132,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1888,
+   "totalTokens": 4935
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 2752,
+  "total": 4935
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (4.0)\n\nDEDUCTIONS\n- Information hierarchy: The hero, map, and many data panels are crowded with no clear focal point, making it hard to identify the primary action at a glance.\n- Mobile map readability: Map content and labels are small and dense, reducing at-a-glance legibility on a narrow viewport.\n- Visual consistency: Card spacing and typography vary across sections, producing an uneven visual rhythm.\n- Mobile navigation/search: The header on mobile omits a quick search access (search lives in the hero), reducing discoverability and speed.\n- Accessibility/tap targets: Several interactive elements appear small or tightly spaced, hindering reliable tapping on touch devices.\n- Loading/empty states: No visible loading, empty, or error states are shown, so users have no clear feedback during data fetch or failure.\n\nTOP 3 CHANGES\n1) Provide easy mobile search access: add a persistent header search (or a clearly accessible search control) so users can start queries without scrolling to the hero.\n2) Simplify mobile information hierarchy: collapse non-essential panels into accordions or a stacked flow, keeping the map and core rankings visible, to reduce clutter and improve focus.\n3) Improve readability and tap targets: standardize typography and spacing across panels, increase font sizes for key stats, and enlarge tappable controls to boost readability and usability.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/nadlan2/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

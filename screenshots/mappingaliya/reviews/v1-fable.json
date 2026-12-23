@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1204,
+  "output": 3017,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "reasoningTokens": 2320,
+  "total": 4369,
+  "cost": {
+   "total": 0.0019005,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1204,
+  "output": 3017,
+  "cacheRead": 148,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0019005,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1352,
+   "totalTokens": 4369
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 2320,
+  "total": 4369
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.3\n\nDEDUCTIONS (3.7 lost)\n- 0.6 \u2014 Hierarchy: the map, the page's core content, is pushed far down; on mobile the first screen is title, intro, search, instructions, and an 11-item legend, with the map only just beginning at the bottom edge.\n- 0.5 \u2014 Legend grid is not actually aligned: on desktop \"1940\u20131947 WWII and Aliyah Bet\" wraps to three lines and its count \"81\" drops onto a separate line, while \"Before 1882 (Old Yishuv)\" breaks to two; on mobile counts (27, 81, 314) float mid-row, detached from their labels.\n- 0.5 \u2014 Sidebar filter boxes clip their contents: \"Moshav\" and \"Other\" are cut off at the bottom of \"Kind of place\", and \"Golan Heights\" is cut off at the bottom of \"Area\", with no scrollbar, fade, or \"more\" indicator.\n- 0.4 \u2014 Filter values are truncated (\"Palestinian town, villa\u2026\", \"Arab, Druze or Circas\u2026\", \"West Bank (Israeli loc\u2026\") so the distinguishing text is hidden, and no tooltip or expansion is visible.\n- 0.4 \u2014 Colour inconsistency: selected chips are a saturated royal blue while legend swatches and the \"Colour by\" active outline use a lighter periwinkle blue, so the same accent role uses two different hues; swatches are also tiny relative to chip height.\n- 0.5 \u2014 Map legibility: dense dot overplotting around Jerusalem and Tel Aviv makes clusters unreadable, the dark-gray \"Year not recorded\" dots nearly vanish against the near-black basemap, and labels like \"PALESTINIAN TERRITORIES\" and the clipped \"AL\u2026\" at right are low contrast.\n- 0.5 \u2014 Accessibility: the \"?\" help icons and legend swatches (~10 px) are very small targets, the \"Show places with no recorded year\" toggle knob is small, muted gray counts/labels and map place names sit near minimum contrast, and no keyboard focus outline is visible on any control.\n- 0.3 \u2014 States: only the loaded, populated state is shown; the search field has no visible clear button or no-results/empty message, and there is no visible loading skeleton or map-error fallback.\n\nTOP 3 CHANGES\n1. Fix the legend grid markup (low effort, high impact): fixed-height rows with the label in a flexible column and the count pinned top-right via grid/flex (no orphaned counts), and on mobile switch to one column or shorter labels so entries stop wrapping to three lines.\n2. On mobile, show the map before the legend (or make the legend a collapsed summary with a \"Show key\" toggle) so the map is visible on first load instead of after a full screen of copy and 11 legend rows.\n3. Repair the filter panel (low effort): auto-height or scrollable chip boxes with a visible fade/scrollbar so \"Moshav\", \"Other\", and \"Golan Heights\" are not clipped, add tooltips/title text for truncated chips, and unify the two blues into one token shared by chips, legend swatches, and active states.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/mappingaliya/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

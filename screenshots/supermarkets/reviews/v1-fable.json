@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1211,
+  "output": 6909,
+  "cacheRead": 150,
+  "cacheWrite": 0,
+  "reasoningTokens": 6525,
+  "total": 8270,
+  "cost": {
+   "total": 0.004236225,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1211,
+  "output": 6909,
+  "cacheRead": 150,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.004236225,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1361,
+   "totalTokens": 8270
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 6525,
+  "total": 8270
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (8.3)\n\nDEDUCTIONS\n- \u22120.5 Responsiveness: the mobile capture ends in a large empty band after the summary and shows none of the four metric cards or the \u201cWhat everyday items cost\u201d section visible on desktop; key content appears omitted or separated by a broken gap.\n- \u22120.4 Accessibility: the search field and product-chip outlines are only slightly lighter than the dark background, giving weak component boundaries; the circular \u201c?\u201d help icons are also very small.\n- \u22120.3 Accessibility: the icon-only cart, kebab menu, and help icons have no visible text labels and small apparent tap areas; the mobile \u201cStop\u201d control is ambiguous and sits in the main navigation without clear function.\n- \u22120.3 Information hierarchy: \u201c2,457\u201d is the largest element on the page and pulls focus from the search/CTA, while \u201c14.6M\u201d is repeated immediately in the paragraph and the first metric card.\n- \u22120.2 Visual consistency: the search area repeats the Hebrew-name/barcode guidance in the section sentence, placeholder, and helper, adding redundant copy and height before the CTA.\n\nTOP 3 CHANGES\n1. Fix mobile page flow: remove the blank band and ensure metric cards and the \u201cWhat everyday items cost\u201d content render or stack below the summary instead of disappearing.\n2. Strengthen control affordances: increase input/chip border contrast, raise icon-only tap targets to at least 44px, add visible labels or tooltips for cart/kebab/help, and clarify or relocate \u201cStop.\u201d\n3. Tighten the hero/search hierarchy: consolidate the redundant Hebrew/barcode instructions, demote \u201c2,457\u201d to secondary scale, and keep the search field plus \u201cCompare prices\u201d as the dominant path; if the mobile intro stays hidden, add a one-line value proposition.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/supermarkets/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

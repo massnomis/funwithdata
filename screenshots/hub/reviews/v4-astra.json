@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "openai/gpt-5-nano",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1508,
+  "output": 4009,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 3712,
+  "total": 5517,
+  "cost": {
+   "total": 0.001679,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1508,
+  "output": 4009,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.001679,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1508,
+   "totalTokens": 5517
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 3712,
+  "total": 5517
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.0\n\nDEDUCTIONS\n- Mobile tap targets too small: Action buttons (Open) and the Preview on this page controls are small on the mobile view, making tapping them error-prone.\n- Inconsistent card heights: Desktop grid shows cards with varying content height, creating uneven rows and less cohesive rhythm.\n- Low text/badge contrast: Some text and status badges blend into the dark gradient, reducing readability and quick scannability.\n\nTOP 3 CHANGES\n1) Improve mobile tap targets and button sizing\n- Make card action buttons larger with more generous padding; ensure at least 44x44 px tap targets; increase spacing around actions for easier tapping.\n\n2) Normalize card heights and grid rhythm\n- Use a consistent min-height for cards or equalize content areas so each card in a row aligns, creating a cleaner, uniform grid across desktop and tablet widths.\n\n3) Enhance color contrast and badge readability\n- Adjust text/badge colors for stronger contrast against the dark background; ensure focus indicators are visible; consider a dedicated, accessible color palette for status pills (Open/Planned) to improve at-a-glance readability.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

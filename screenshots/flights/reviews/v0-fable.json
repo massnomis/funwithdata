@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1333,
+  "output": 5533,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 4619,
+  "total": 6866,
+  "cost": {
+   "total": 0.00049596,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1333,
+  "output": 5533,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00049596,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1333,
+   "totalTokens": 6866
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 4619,
+  "total": 6866
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.3/10 (27 deductions = 2.7 points lost)\n\nDEDUCTIONS\n1. Hierarchy: On desktop, the map does not begin until well below the intro, controls, and two rows of KPI cards, so the primary map is visually subordinate.\n2. Hierarchy: On mobile, no map is visible in the first viewport; the user sees title, description, controls, and KPI cards first.\n3. Hierarchy: All six KPI cards have equal visual weight; no single metric is emphasized as the primary answer.\n4. Hierarchy: The four-line mobile intro and project links occupy as much attention as the live data.\n5. Hierarchy: Map-related controls are split into two zones: region tabs/toggles/search above the stats, then a separate tab row below the cards.\n6. Legibility: Country names on the map are small, dim gray, all-caps, and low-contrast against the near-black land.\n7. Legibility: Route lines are hairline-thin and faint, with little separation from borders and coastlines.\n8. Legibility: Aircraft are tiny yellow dots/rings without visible callsigns, altitude, heading, or flight labels.\n9. Legibility: No visible legend explains what yellow dots, rings, and gold lines mean.\n10. Legibility: The map shows a broad region with sparse, tiny marks clustered low-center; there is no visible recenter or inset cue to focus the data.\n11. Legibility: KPI labels use long parentheticals that are ellipsized on mobile, so metric definitions are not readable at a glance.\n12. Consistency: The mobile KPI grid is irregular: two half-width cards, then one full-width card, then two half-width cards.\n13. Consistency: Emoji flags/globe/camera icons in tabs and toggles clash with the monochrome line icons used for search, help, and map zoom.\n14. Consistency: The search placeholder is fully shown on desktop but clipped mid-word on mobile.\n15. Consistency: Active state uses different treatments: filled yellow region tab, yellow toggle switches, and thin yellow underline tab, with no common rule.\n16. Consistency: Help \u201c?\u201d icons appear on every KPI label but not on the search, status, or map controls, so affordance placement is inconsistent.\n17. Consistency: Yellow is used simultaneously for links, selected tabs, on-toggles, and aircraft/route marks, weakening its meaning.\n18. Responsiveness: On mobile, the three toggles stack into separate rows with large gaps, pushing live data down.\n19. Responsiveness: On mobile, two-column KPI cards force multiple labels to ellipsis (\u201cIsraeli airlines air...\u201d, \u201cIsraeli flights to ...\u201d, \u201cLive within 250 ...\u201d).\n20. Responsiveness: The mobile search field is full-width, but its placeholder still runs out of room and is cut off.\n21. Responsiveness: The mobile description and links wrap into long underlined chunks and consume the upper screen before any flight data.\n22. Accessibility: Secondary text, descriptions, and timestamps are muted gray on near-black and appear below comfortable contrast.\n23. Accessibility: The toggle switches are visually small targets, well under a 44px touch height.\n24. Accessibility: The \u201c?\u201d help buttons beside KPI labels are tiny circular targets.\n25. Accessibility: The map \u201c+\u201d and \u201c\u2212\u201d zoom buttons are small and dim.\n26. Accessibility: The search field relies on placeholder text with no persistent visible label.\n27. States: Neither screenshot shows an empty, zero-result, or feed-error treatment; only a small \u201cLive \u00b7 updated\u201d line indicates state.\n\nTOP 3 CHANGES\n1. Make the map the first content block on mobile and place it directly after controls on desktop, collapsing the six KPIs into a compact prioritized strip. This fixes the fold, hierarchy, and long-scroll issues with mostly layout work.\n2. Rebuild map legibility: brighter country labels, thicker higher-contrast routes, larger aircraft markers with callsign/flight labels, and a visible legend. This has the highest impact on the page\u2019s core purpose.\n3. Accessibility and consistency pass: raise muted-text contrast, enlarge toggles/help/zoom targets to 44px, add a persistent search label, and normalize KPI cards so labels wrap instead of ellipsizing. Medium effort, but it fixes mobile and access issues together.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2436,
+  "output": 459,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 12,
+  "total": 2895,
+  "cost": {
+   "total": 0.000148725,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2436,
+  "output": 459,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.000148725,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2436,
+   "totalTokens": 2895
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 12,
+  "total": 2895
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.5\n\nDEDUCTIONS:\n- (\u22120.5) Hierarchy: toggle controls (Worldwide / Israeli only / Routes) stack vertically on mobile, consuming ~40% of the first viewport before any live data; on desktop they float without grouping labels.\n- (\u22120.5) Core content: no visible legend on the map explaining what the yellow circles/lines mean, and only a handful of small markers \u2014 the radar's primary payload is hard to read at a glance.\n- (\u22120.5) Consistency: KPI cards on mobile use three different label-wrapping heights (\"airborne (worldwide)\" wraps to 3 lines, others 2), making grid rows ragged; desktop cards are uniform but labels wrap inconsistently there too.\n- (\u22120.5) Mobile responsiveness: search placeholder truncates mid-word (\"CDG, 4X\" cut to \"4X\u2026\"-style), and tab bar icons + text are tight with unclear tap separation between \"Israeli flights\" and \"Ben Gurion board\" tabs.\n- (\u22120.5) Accessibility: dark-gray body text on near-black background (intro sentence, timestamps, map labels like IRELAND/SPAIN) is low contrast; question-mark help icons are tiny tap targets on both breakpoints; no visible focus indicators.\n- (\u22120.0 to \u22120.5 within above) Loading/empty/error states: none visible \u2014 only a \"Live \u00b7 updated\u2026\" line; no skeleton, empty-map, or error treatment shown.\n- (\u22120.0) \"Belg\" country label on the map is clipped mid-word \u2014 a small but visible legibility defect (counted within map deduction).\n\nTOP 3 CHANGES:\n1. Add a visible map legend (marker = aircraft, line = route, color coding) \u2014 biggest lift for route legibility, low effort.\n2. Make mobile toggles a single horizontal row or collapsible group so KPIs appear in the first viewport.\n3. Enforce consistent KPI card label treatment (single-line clamp with tooltip or fixed 2-line min-height) to fix the ragged mobile grid.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v1-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/flights/v1-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

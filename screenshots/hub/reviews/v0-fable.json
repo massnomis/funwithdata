@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "deepseek/deepseek-v4.1-flash-1214",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 1406,
+  "output": 9493,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 9052,
+  "total": 10899,
+  "cost": {
+   "total": 0.002900625,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 1406,
+  "output": 9493,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.002900625,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 1406,
+   "totalTokens": 10899
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 9052,
+  "total": 10899
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE (6.3)\n\nDEDUCTIONS\n- 0.8 \u2014 Status model contradicts itself: \u201cMapping Aliyah\u201d, \u201cIsrael Property Prices\u201d, and \u201cNadlan 2\u201d show green \u201cLive\u201d with 12\u201315 day-old data, while \u201cSupermarket Explorer\u201d shows amber \u201cData old\u201d at 4 days; the top summary also uses one green dot for \u201c7 of 9 up \u00b7 2 data old.\u201d\n- 0.7 \u2014 Every card repeats \u201cLive preview stays unloaded until you open it\u201d plus a \u201cShow live preview\u201d button, while the actual status is a tiny line in the corner; the repeated placeholder dominates the card hierarchy.\n- 0.6 \u2014 On mobile, the nine-item jump nav wraps into five rows of pills and the stacked status metadata pushes the first app card well down the page.\n- 0.5 \u2014 Mobile tap targets are visibly undersized: the jump-nav chips, \u201cOpen \u2197\u201d links, and \u201cShow live preview\u201d buttons are all far below comfortable 44px height.\n- 0.4 \u2014 Footer copy, domain URLs, and status-age text are very small and faint against the navy background, reducing readability and contrast.\n- 0.4 \u2014 Emoji app icons vary in visual style and weight; the cart and satellite icons are especially hard to read on the dark cards.\n- 0.3 \u2014 The visible preview-empty state is only a blank band plus boilerplate sentence; there is no skeleton, thumbnail, or loading feedback to show what will appear.\n\nTOP 3 CHANGES\n1. Fix the freshness/status model and top summary first: define clear thresholds, stop labeling 12\u201315-day-old data as green \u201cLive,\u201d and separate service uptime from data freshness in the summary.\n2. Collapse the repeated preview placeholder into a compact disclosure or remove the boilerplate line entirely, giving card status, description, and primary action clear priority.\n3. Rework the mobile masthead/navigation: replace the five-row chip wall with a horizontal scroll or compact selector, and enlarge all mobile tap targets to at least 44px.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

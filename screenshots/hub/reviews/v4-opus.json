@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2339,
+  "output": 733,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "reasoningTokens": 87,
+  "total": 3072,
+  "cost": {
+   "total": 0.0001793375,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2339,
+  "output": 733,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.0001793375,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2339,
+   "totalTokens": 3072
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 87,
+  "total": 3072
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 7.4\n\nDEDUCTIONS\n- 0.4 \u2014 Loading, empty, and error states: no skeleton/spinner shown for \"Refresh status\" (only a static timestamp), and planned apps' empty state is a bare \"Coming later\" label with no explanation or signup; no error state visible anywhere.\n- 0.4 \u2014 Accessibility: status is conveyed by tiny colored dots plus color-coded words (green/orange/gray) at very small size; dot-and-text pairs are not obviously labeled, and the faint subdomain links (e.g. \"buses.ziondata.link\") are low-contrast against the card background.\n- 0.4 \u2014 Visual consistency: the Stride Explorer card gets a special orange border/highlight while other \"Stale\" cards (Supermarket Explorer) do not, so the emphasis logic is inconsistent; card footers also differ (Preview button vs. \"Coming later\" chip) without clear grouping.\n- 0.4 \u2014 Bus route legibility / core content at a glance: \"Stale \u00b7 54 min\" and \"Up \u00b7 data 12 d old\" use mixed units (minutes vs days) in inconsistent formats, and the two stale cards don't visually read as equally stale at a glance; the summary pill \"5 up \u00b7 2 stale \u00b7 2 planned of 9\" is dense small text.\n- 0.4 \u2014 Information hierarchy: every card carries three actions/links (Open \u2197, subdomain URL, Preview on this page) with similar visual weight, so the primary action competes with secondary ones; \"All projects\" heading and its long subtitle add little.\n- 0.3 \u2014 Responsiveness (mobile): the header status area stacks into three separate small pill rows taking large vertical space before any content; \"Refresh status\" and \"Open \u2197\" tap targets are small on mobile, and titles like \"Bus Map (prototype)\" wrap awkwardly next to the Open button.\n- 0.3 \u2014 Accessibility/type scale: body description text and the footer note (\"Status is checked every 30 seconds\u2026\") are quite small on mobile with tight line length; keyboard focus styles are not visible on any control.\n\nTOP 3 CHANGES\n1. Add explicit loading, error, and richer empty states: spinner/updated timestamp on Refresh status click, an error banner if the status check fails, and for planned apps a \"Notify me / follow on GitHub\" affordance instead of bare \"Coming later\". (Highest rubric weight, moderate effort.)\n2. Standardize the status system: one consistent badge format (\"Up \u00b7 12 d ago\" / \"Stale \u00b7 54 min ago\"), same treatment for all stale cards (either all highlighted or none), text labels always paired with dots, and a legend or aria-labels so status isn't color-only. (Fixes hierarchy + accessibility cheaply.)\n3. Simplify card actions: make \"Open \u2197\" the single primary button per card, demote the subdomain to plain text or merge with Open, and enlarge tap targets \u2014 this declutters the hierarchy and improves mobile usability in one pass.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v4-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}

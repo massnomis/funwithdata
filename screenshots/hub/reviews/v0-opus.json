@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "capability": "model.run",
+ "transport": "gateway",
+ "provider": "openrouter",
+ "model": "z-ai/glm-5.3-flash",
+ "usage": {
+  "usageReport": {
+   "state": "available"
+  },
+  "input": 2386,
+  "output": 503,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "total": 2889,
+  "cost": {
+   "total": 0.00015235,
+   "totalOrigin": "provider-billed"
+  }
+ },
+ "lastCallUsage": {
+  "input": 2386,
+  "output": 503,
+  "cacheRead": 0,
+  "cacheWrite": 0,
+  "cacheTelemetry": {
+   "state": "available"
+  },
+  "cost": {
+   "total": 0.00015235,
+   "totalOrigin": "provider-billed"
+  },
+  "contextUsage": {
+   "state": "available",
+   "promptTokens": 2386,
+   "totalTokens": 2889
+  },
+  "usageReport": {
+   "state": "available"
+  },
+  "reasoningTokens": 0,
+  "total": 2889
+ },
+ "attempts": [],
+ "outputs": [
+  {
+   "text": "SCORE: 6.5\n\nDEDUCTIONS:\n1. Information hierarchy (-0.5): \"ziondata.link\" title is repeated verbatim at top and again above the card grid with near-identical styling, so the page reads as two stacked headers with no clear primary heading.\n2. Bus route legibility / status at a glance (-1.0): the jump nav and card status dots use yellow/amber and green dots with no text labels on the dots; \"Data old\" vs \"Live\" status requires reading small adjacent text, and the two stale apps (Stride, Supermarket) are not visually differentiated from live ones at a glance.\n3. Visual consistency (-0.5): card footers vary \u2014 some cards show a domain line (bus.ziondata.link), others omit spacing differently; the two amber cards' status rows push descriptions to different heights, so card baselines are misaligned across columns.\n4. Responsiveness (-0.5): on mobile the jump nav chips wrap into a long multi-row stack at the very top, pushing the actual content far down the page before the first card.\n5. Accessibility (-1.0): muted grey-blue text (\"Live preview stays unloaded until you open it.\", domain lines, timestamp text) sits on dark navy at low contrast; \"Open \u2197\" links are small amber text with a tiny tap target; status dots convey state by color alone.\n6. Loading/empty/error states (-1.0): no visible loading state for \"Show live preview\" (it is a persistent button, but no spinner/skeleton shown), no error or empty state visible anywhere, and the \"Refresh status\" button shows no pending feedback in either screenshot.\n\nTOP 3 CHANGES:\n1. Add text labels or a legend to status indicators and tint stale cards (e.g., amber border/badge \"Data old \u00b7 38 min\") so live-vs-stale is readable at a glance without color-only cues \u2014 highest impact on the core dashboard job, low effort.\n2. Remove the duplicated \"ziondata.link\" heading above the grid and replace it with a section heading like \"All projects\", restoring a single clear H1 and cleaner hierarchy \u2014 trivial effort.\n3. Raise contrast on the muted grey body/meta text and enlarge the \"Open \u2197\" and \"Show live preview\" tap targets (full-card clickable header area, min 44px buttons) \u2014 fixes the largest accessibility deductions with CSS-level changes.",
+   "mediaUrl": null
+  }
+ ],
+ "inputs": [
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v0-desktop.png",
+   "mimeType": "image/png"
+  },
+  {
+   "path": "/Users/massnomis/funwithdata-ui-hill-climb/screenshots/hub/v0-mobile.png",
+   "mimeType": "image/png"
+  }
+ ]
+}
