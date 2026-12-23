@@ -357,6 +357,7 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
     )
 
 
+@st.fragment  # a map click or a changed control redraws this tab only, not the whole app
 def render() -> None:
     stamp = sb._stamp()
     c1, c2 = st.columns([1, 1])
@@ -380,10 +381,13 @@ def render() -> None:
         st.info("No sales with a street address are loaded yet.")
         return
     towns = _town_options(table)
+    # The default goes in the session state, not ``index``: a map click sets the town there too, and
+    # Streamlit warns when a widget has both.
+    if st.session_state.get("streets_town") not in towns:
+        st.session_state["streets_town"] = DEFAULT_TOWN if DEFAULT_TOWN in towns else towns[0]
     town = st.selectbox(
         "Town",
         towns,
-        index=towns.index(DEFAULT_TOWN) if DEFAULT_TOWN in towns else 0,
         key="streets_town",
     )
     st.caption(_CAPTION)

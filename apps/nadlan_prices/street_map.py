@@ -108,9 +108,17 @@ def badges(parcels: pd.DataFrame, n: int = BADGES) -> pd.DataFrame:
 def view(
     parcels: pd.DataFrame, width: int = 900, height: int = MAP_HEIGHT
 ) -> tuple[float, float, float]:
-    """(lat, lon, zoom) that fits the parcels, ignoring the outermost 1% on each side."""
+    """(lat, lon, zoom) that fits the parcels, ignoring the outermost 1% on each side.
+
+    The numbered streets are always inside: one with a single parcel in another town is part of that
+    1%, and must not open out of view. A lower-ranked one can, so it does not shrink the rest.
+    """
+    middles = badges(parcels)
     lon0, lon1 = parcels["lon"].quantile([0.01, 0.99])
     lat0, lat1 = parcels["lat"].quantile([0.01, 0.99])
+    if not middles.empty:
+        lon0, lon1 = min(lon0, middles["lon"].min()), max(lon1, middles["lon"].max())
+        lat0, lat1 = min(lat0, middles["lat"].min()), max(lat1, middles["lat"].max())
     lat = (lat0 + lat1) / 2
     # At zoom z the world is 512 * 2^z pixels wide; a degree of latitude is 1/cos(lat) taller.
     per_degree = 512 / 360
@@ -120,6 +128,32 @@ def view(
     ]
     zoom = math.log2(min(spans)) - 0.35  # a little air around the edge
     return float(lat), float((lon0 + lon1) / 2), float(np.clip(zoom, 6.5, 16))
+
+
+def spread(marks: pd.DataFrame, zoom: float) -> pd.DataFrame:
+    """Add each badge's pixel ``offset``, moved off the badges already placed at the opening zoom.
+
+    The best rank keeps its place just above its parcel; later ones take the nearest free spot.
+    """
+    w, h = 28, 24  # one badge with its border and a small gap
+    spots = sorted(
+        ((dx * w, dy * h - 17) for dx in range(-4, 5) for dy in range(-4, 5)),
+        key=lambda s: (math.hypot(s[0], s[1] + 17), s[1], s[0]),
+    )
+    scale = 512 * 2**zoom / 360
+    taken: list[tuple[float, float]] = []
+    offsets = []
+    for m in marks.sort_values("rank").to_dict("records"):
+        x, y = m["lon"] * scale, -m["lat"] * scale / math.cos(math.radians(m["lat"]))
+        free = (
+            (dx, dy)
+            for dx, dy in spots
+            if all(abs(x + dx - a) >= w or abs(y + dy - b) >= h for a, b in taken)
+        )
+        dx, dy = next(free, spots[0])
+        taken.append((x + dx, y + dy))
+        offsets.append([dx, dy])
+    return marks.sort_values("rank").assign(offset=offsets).reset_index(drop=True)
 
 
 def _tip(r: dict) -> dict[str, str]:
@@ -167,7 +201,7 @@ def features(parcels: pd.DataFrame, medians: pd.Series) -> list[dict]:
 def deck(parcels: pd.DataFrame, medians: pd.Series) -> pdk.Deck:
     feats = features(parcels, medians)
     lat, lon, zoom = view(parcels)
-    marks = badges(parcels)
+    marks = spread(badges(parcels), zoom)
     return pdk.Deck(
         layers=[
             # A parcel is about a pixel wide on a whole-town view: the dots keep it visible there, and
@@ -205,7 +239,7 @@ def deck(parcels: pd.DataFrame, medians: pd.Series) -> pdk.Deck:
                 get_size=13,
                 get_color=[255, 255, 255, 255],
                 font_weight=700,
-                get_pixel_offset=[0, -17],  # above the parcel, so the badge does not hide it
+                get_pixel_offset="offset",
                 background=True,
                 get_background_color=[15, 15, 15, 235],
                 background_padding=[6, 3],

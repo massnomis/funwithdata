@@ -69,9 +69,9 @@ def test_dearest_street_is_red_and_cheapest_green(ranked):
 
 
 def test_view_fits_and_handles_one_parcel():
-    one = pd.DataFrame({"lon": [34.77], "lat": [32.08]})
+    one = pd.DataFrame({"rank": [1], "lon": [34.77], "lat": [32.08]})
     assert sm.view(one)[2] == 16
-    wide = pd.DataFrame({"lon": [34.5, 35.5], "lat": [31.0, 33.0]})
+    wide = pd.DataFrame({"rank": [1, 2], "lon": [34.5, 35.5], "lat": [31.0, 33.0]})
     assert 6.5 <= sm.view(wide)[2] < 9
 
 
@@ -81,3 +81,21 @@ def test_picked_reads_parcel_and_dot_clicks():
     dot = {"selection": {"objects": {sm.DOT_LAYER: [hit]}}}
     assert sm.picked(parcel) == sm.picked(dot) == ("A", "dear")
     assert sm.picked(None) is None and sm.picked({"selection": {"objects": {}}}) is None
+
+
+def test_view_keeps_a_far_street_with_one_parcel_in_sight():
+    near = pd.DataFrame({"rank": 1, "lon": [34.77] * 500, "lat": [32.08] * 500})
+    far = pd.DataFrame({"rank": [3], "lon": [34.82], "lat": [32.17]})
+    lat, lon, zoom = sm.view(pd.concat([near, far], ignore_index=True))
+    px = 512 * 2**zoom / 360
+    assert abs(34.82 - lon) * px < 450
+    assert abs(32.17 - lat) * px / 0.846 < sm.MAP_HEIGHT / 2
+
+
+def test_spread_keeps_badges_apart_and_the_first_in_place():
+    marks = pd.DataFrame({"rank": range(1, 11), "text": "1", "lon": 34.77, "lat": 32.08})
+    offsets = sm.spread(marks, 13)["offset"].tolist()
+    assert offsets[0] == [0, -17]
+    for i, (ax, ay) in enumerate(offsets):
+        for bx, by in offsets[:i]:
+            assert abs(ax - bx) >= 28 or abs(ay - by) >= 24
