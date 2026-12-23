@@ -145,7 +145,7 @@ def test_colors_scale_and_missing():
     out = colors.scale(pd.Series([1.0, 2.0, 3.0, None]))
     assert len(out) == 4 and out[3][:3] == list(colors.GREY)
     div = colors.scale(pd.Series([-5.0, 0.0, 5.0]), diverging=True)
-    assert div[0][1] > div[2][1] and div[0][0] < div[2][0]  # green -> red
+    assert div[0][1] < div[2][1] and div[0][0] > div[2][0]  # falling is red, rising is green
 
 
 def test_cbs_parse_and_rebase():

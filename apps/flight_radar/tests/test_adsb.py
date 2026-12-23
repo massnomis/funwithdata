@@ -275,6 +275,13 @@ def test_quota_wait_when_spent_is_time_to_reset(tmp_path, monkeypatch):
     assert adsb.quota_wait_seconds(now) == pytest.approx(500, abs=1)
 
 
+def test_quota_wait_after_spent_reset_has_passed_is_zero(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    now = time.time()
+    adsb._quota_store({"remaining": 0, "reset_at": now - 500, "last_call": now - 1000})
+    assert adsb.quota_wait_seconds(now) == 0.0
+
+
 def test_quota_wait_honours_retry_after(tmp_path, monkeypatch):
     _tmp_quota(tmp_path, monkeypatch)
     now = time.time()

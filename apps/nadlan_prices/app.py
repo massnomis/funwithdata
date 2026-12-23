@@ -240,6 +240,11 @@ def right(*names: str) -> dict:
     return {n: st.column_config.TextColumn(alignment="right") for n in names}
 
 
+def centre(*names: str) -> dict:
+    """Centred text columns, for numbers in the recent-deals table."""
+    return {n: st.column_config.TextColumn(alignment="center") for n in names}
+
+
 # -- metrics: one place for what can be coloured, sorted and shown ---------------------------------
 
 METRICS = {
@@ -1495,11 +1500,44 @@ with sec_market:
                             format_func=lambda k: pr.town(lookup[k]),
                         )
                         place_deals = d[d["key"] == pick2].sort_values("date", ascending=False)
-                        rec = place_deals.head(300)
+                        q1, q2 = st.columns([2, 1])
+                        text = q1.text_input(
+                            "Search address",
+                            key="recent_addr",
+                            placeholder="street or street and number, e.g. חרמון 26",
+                        )
+                        street = q2.selectbox(
+                            "Browse by street",
+                            [""] + dealmod.streets(place_deals),
+                            key="recent_street",
+                            format_func=lambda v: v or "All streets",
+                        )
+                        place_deals = dealmod.search_address(place_deals, text, street)
+                        rec = dealmod.with_buildings(place_deals.head(300))
+                        num_cols = [
+                            "Price",
+                            "Area",
+                            "Rooms",
+                            "Price per m²",
+                            "Built",
+                            "Sub-parcel",
+                            "Buildings",
+                        ]
                         st.dataframe(
                             pd.DataFrame(
                                 {
                                     "Date": [pr.day(v) for v in rec["date"]],
+                                    "Address": [pr.iso(x) for x in rec["addresses"].fillna("")],
+                                    "Parcel (gush-helka)": [x or pr.MISSING for x in rec["parcel"]],
+                                    "Buildings": [
+                                        str(n) if n else pr.MISSING for n in rec["buildings"]
+                                    ],
+                                    "Sub-parcel": [
+                                        str(x).strip()
+                                        if pd.notna(x) and str(x).strip()
+                                        else pr.MISSING
+                                        for x in rec["sub_parcel"]
+                                    ],
                                     "Price": [pr.full_money(v) for v in rec["amount"]],
                                     "Area": [
                                         f"{v:.0f} m²" if pd.notna(v) else pr.MISSING
@@ -1515,13 +1553,19 @@ with sec_market:
                                         for v in rec["year_built"]
                                     ],
                                     "Type": [pr.iso(x) for x in rec["nature"].fillna("")],
-                                    "Address": [pr.iso(x) for x in rec["addresses"].fillna("")],
                                 }
                             ),
                             hide_index=True,
                             height=480,
                             width="stretch",
-                            column_config=right("Price", "Area", "Rooms", "Price per m²", "Built"),
+                            column_config=centre(*num_cols, "Parcel (gush-helka)"),
+                        )
+                        st.caption(
+                            "Sub-parcel is the unit's number in the land registry (tat-chelka), the "
+                            "nearest thing the deal records have to a flat number. They do not give the "
+                            "floor, so none is shown. The register lists addresses for the whole parcel, "
+                            "not for each sale: where Buildings is more than 1, the parcel has several "
+                            "buildings and the sale cannot be tied to one of them from this data."
                         )
                         shown_n = (
                             f"the newest 300 of {len(place_deals):,}"
