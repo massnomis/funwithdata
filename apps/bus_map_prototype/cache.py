@@ -112,7 +112,10 @@ class RedisCache:
         return float(self.ttl - remaining)
 
     def clear(self) -> None:
-        names = _redis_call(lambda: list(self.client.scan_iter(match=f"{_PREFIX}:{self.namespace}:*"))) or []
+        names = (
+            _redis_call(lambda: list(self.client.scan_iter(match=f"{_PREFIX}:{self.namespace}:*")))
+            or []
+        )
         for name in names:
             _redis_call(lambda n=name: self.client.delete(n))
 

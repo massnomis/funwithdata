@@ -98,7 +98,9 @@ class RedisCacheRoundTrip(unittest.TestCase):
 
 class RedisDownFallsBackToLoading(unittest.TestCase):
     def test_unreachable_redis_still_answers(self):
-        dead = redis.Redis.from_url("redis://127.0.0.1:1/0", socket_connect_timeout=0.2, socket_timeout=0.2)
+        dead = redis.Redis.from_url(
+            "redis://127.0.0.1:1/0", socket_connect_timeout=0.2, socket_timeout=0.2
+        )
         c = cache.RedisCache(dead, "down", ttl=60)
         self.assertEqual(c.get("k", lambda: "fresh"), "fresh")
         self.assertIsNone(c.peek("k"))
@@ -107,20 +109,34 @@ class RedisDownFallsBackToLoading(unittest.TestCase):
 
 class MakeCache(unittest.TestCase):
     def test_no_redis_url_gives_memory_cache(self):
-        with mock.patch.dict(os.environ, {"REDIS_URL": ""}), mock.patch.object(cache, "_client_checked", False):
+        with (
+            mock.patch.dict(os.environ, {"REDIS_URL": ""}),
+            mock.patch.object(cache, "_client_checked", False),
+        ):
             self.assertIsInstance(cache.make_cache("x", 60), cache.MemoryCache)
 
     def test_unreachable_redis_url_falls_back_to_memory(self):
-        with mock.patch.dict(os.environ, {"REDIS_URL": "redis://127.0.0.1:1/0"}), \
-                mock.patch.object(cache, "_client_checked", False), mock.patch.object(cache, "_client", None):
+        with (
+            mock.patch.dict(os.environ, {"REDIS_URL": "redis://127.0.0.1:1/0"}),
+            mock.patch.object(cache, "_client_checked", False),
+            mock.patch.object(cache, "_client", None),
+        ):
             self.assertIsInstance(cache.make_cache("x", 60), cache.MemoryCache)
 
 
 class RouteTableThroughRedis(unittest.TestCase):
     @unittest.skipUnless(TEST_REDIS_URL, "set TEST_REDIS_URL to run the Redis cache tests")
     def test_route_index_keeps_tuple_keys_after_a_redis_round_trip(self):
-        rows = [{"id": 7, "line_ref": 9806, "operator_ref": 5, "route_short_name": "161",
-                 "agency_name": "Dan", "route_long_name": "A<->B-x-3#"}]
+        rows = [
+            {
+                "id": 7,
+                "line_ref": 9806,
+                "operator_ref": 5,
+                "route_short_name": "161",
+                "agency_name": "Dan",
+                "route_long_name": "A<->B-x-3#",
+            }
+        ]
         saved = server._routes_cache
         server._routes_cache = cache.RedisCache(real_client(), "routes-test", ttl=60)
         server._routes_cache.clear()
@@ -172,8 +188,11 @@ class HttpLayer(unittest.TestCase):
     def test_upstream_failure_is_502_with_no_detail(self):
         from server import UpstreamError
 
-        with mock.patch.object(server, "positions_or_last_good",
-                               side_effect=UpstreamError("siri_vehicle_locations/list: SQL secret text")):
+        with mock.patch.object(
+            server,
+            "positions_or_last_good",
+            side_effect=UpstreamError("siri_vehicle_locations/list: SQL secret text"),
+        ):
             r = self.client.get("/api/buses")
         self.assertEqual(r.status_code, 502)
         self.assertEqual(r.json(), {"error": "live data is unavailable right now"})
@@ -205,12 +224,19 @@ class AdminPage(unittest.TestCase):
             self.assertEqual(r.status_code, 401)
             self.assertIn("Basic", r.headers["www-authenticate"])
             self.assertEqual(self.client.get("/admin", headers=_basic("wrong")).status_code, 401)
-            self.assertEqual(self.client.get("/admin", headers={"Authorization": "Basic !!!"}).status_code, 401)
-            self.assertEqual(self.client.get("/admin", headers={"Authorization": "Bearer s3cret"}).status_code, 401)
+            self.assertEqual(
+                self.client.get("/admin", headers={"Authorization": "Basic !!!"}).status_code, 401
+            )
+            self.assertEqual(
+                self.client.get("/admin", headers={"Authorization": "Bearer s3cret"}).status_code,
+                401,
+            )
 
     def test_right_password_shows_status_and_hits(self):
-        with mock.patch.object(server, "ADMIN_TOKEN", "s3cret"), \
-                mock.patch.object(server, "reference_routes", return_value={}):
+        with (
+            mock.patch.object(server, "ADMIN_TOKEN", "s3cret"),
+            mock.patch.object(server, "reference_routes", return_value={}),
+        ):
             self.client.get("/healthz")
             r = self.client.get("/admin", headers=_basic("s3cret", user="anyone"))
         self.assertEqual(r.status_code, 200)
@@ -229,33 +255,45 @@ class AdminPage(unittest.TestCase):
 
 class OffRouteWiring(unittest.TestCase):
     """Off-route buses are listed in the unusual list, judged on cached shapes only."""
+
     path = [[34.70, 32.00], [34.80, 32.00]]  # [lon, lat], east along lat 32.00
     now = datetime(2026, 12, 20, 18, 10, tzinfo=UTC)
     index = {(9806, 5): {"gtfs_route_id": 77, "line": "161"}}
 
     def row(self, minutes, lat):
         base = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
-        return {"siri_ride__id": 1, "siri_ride__vehicle_ref": "7",
-                "siri_ride__scheduled_start_time": "2026-12-20T18:00:00+00:00",
-                "recorded_at_time": (base + timedelta(minutes=minutes)).isoformat(),
-                "distance_from_journey_start": 1000 * minutes, "lat": lat, "lon": 34.78,
-                "siri_route__line_ref": 9806, "siri_route__operator_ref": 5, "id": minutes}
+        return {
+            "siri_ride__id": 1,
+            "siri_ride__vehicle_ref": "7",
+            "siri_ride__scheduled_start_time": "2026-12-20T18:00:00+00:00",
+            "recorded_at_time": (base + timedelta(minutes=minutes)).isoformat(),
+            "distance_from_journey_start": 1000 * minutes,
+            "lat": lat,
+            "lon": 34.78,
+            "siri_route__line_ref": 9806,
+            "siri_route__operator_ref": 5,
+            "id": minutes,
+        }
 
     def rows(self):
         return [self.row(0, 32.000), self.row(4, 32.002), self.row(6, 32.002)]  # on, then off twice
 
     def test_off_route_bus_is_listed_with_its_line(self):
-        with mock.patch.object(server, "reference_routes", return_value=self.index), \
-                mock.patch.object(server._shapes_cache, "peek", return_value={"path": self.path}):
+        with (
+            mock.patch.object(server, "reference_routes", return_value=self.index),
+            mock.patch.object(server._shapes_cache, "peek", return_value={"path": self.path}),
+        ):
             found = server.unusual_list(self.rows(), self.now)
         off = [u for u in found if u["kind"] == "off_route"]
         self.assertEqual(len(off), 1)
         self.assertEqual(off[0]["line"], "161")
 
     def test_without_a_cached_shape_nothing_is_judged(self):
-        with mock.patch.object(server, "reference_routes", return_value=self.index), \
-                mock.patch.object(server._shapes_cache, "peek", return_value=None), \
-                mock.patch.object(server, "cached_shape") as fetch:
+        with (
+            mock.patch.object(server, "reference_routes", return_value=self.index),
+            mock.patch.object(server._shapes_cache, "peek", return_value=None),
+            mock.patch.object(server, "cached_shape") as fetch,
+        ):
             found = server.unusual_list(self.rows(), self.now)
         self.assertEqual([u for u in found if u["kind"] == "off_route"], [])
         fetch.assert_not_called()  # the delay check never fetches a shape
@@ -265,12 +303,16 @@ class ShapeWarmer(unittest.TestCase):
     def test_targets_are_uncached_routes_that_have_buses(self):
         index = {(9806, 5): {"gtfs_route_id": 77}, (9807, 5): {"gtfs_route_id": 78}}
         keys = {(9806, 5), (9807, 5), (9999, 5)}  # 9999 is not in the route table
-        with mock.patch.object(server._shapes_cache, "age", side_effect=lambda k: None if k == 77 else 1.0):
+        with mock.patch.object(
+            server._shapes_cache, "age", side_effect=lambda k: None if k == 77 else 1.0
+        ):
             self.assertEqual(server.shape_warm_targets(keys, index), [77])
 
     def test_active_route_keys_come_from_rows_only(self):
-        rows = [{"siri_route__line_ref": 1, "siri_route__operator_ref": 2, "lat": 0}, {"siri_route__line_ref": 1,
-                 "siri_route__operator_ref": 2}]
+        rows = [
+            {"siri_route__line_ref": 1, "siri_route__operator_ref": 2, "lat": 0},
+            {"siri_route__line_ref": 1, "siri_route__operator_ref": 2},
+        ]
         self.assertEqual(server.active_route_keys(rows), {(1, 2)})
 
 

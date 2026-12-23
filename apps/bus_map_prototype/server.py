@@ -130,7 +130,11 @@ def stride_get(endpoint: str, params: dict, attempts: int = 2) -> list[dict]:
         except urllib.error.HTTPError as exc:
             if exc.code < 500 or attempt == attempts - 1:
                 raise UpstreamError(f"{endpoint}: HTTP {exc.code}") from exc
-        except (OSError, ValueError, http.client.HTTPException) as exc:  # IncompleteRead: connection dropped mid-body
+        except (
+            OSError,
+            ValueError,
+            http.client.HTTPException,
+        ) as exc:  # IncompleteRead: connection dropped mid-body
             if attempt == attempts - 1:
                 raise UpstreamError(f"{endpoint}: {type(exc).__name__}") from exc
         time.sleep(1)
@@ -202,7 +206,11 @@ def left_late_delays(rows: list[dict], now: datetime, window_start: datetime) ->
     rides: dict = {}
     for r in rows:
         sched, rec = _ts(r.get("siri_ride__scheduled_start_time")), _ts(r.get("recorded_at_time"))
-        dist, lat, lon = _num(r.get("distance_from_journey_start")), _num(r.get("lat")), _num(r.get("lon"))
+        dist, lat, lon = (
+            _num(r.get("distance_from_journey_start")),
+            _num(r.get("lat")),
+            _num(r.get("lon")),
+        )
         if r.get("siri_ride__id") is None or None in (sched, rec, dist, lat, lon):
             continue
         rides.setdefault(r["siri_ride__id"], []).append(
@@ -217,7 +225,7 @@ def left_late_delays(rows: list[dict], now: datetime, window_start: datetime) ->
             continue
         starts = [p["dist"] <= AT_START_M for p in pings]
         if any(starts):
-            rest = pings[starts.index(True):]
+            rest = pings[starts.index(True) :]
             away = next((i for i, p in enumerate(rest) if p["dist"] > AT_START_M), None)
             waiting = rest if away is None else rest[:away]
             if _spread_m(waiting) > AT_START_M:
@@ -276,8 +284,13 @@ def _pings_by_vehicle(rows: list[dict]) -> dict[str, list[dict]]:
         if rec is None or lat is None or lon is None:
             continue
         pings.setdefault(vehicle_key(r), []).append(
-            {"rec": rec, "lat": lat, "lon": lon, "row": r,
-             "dist": _num(r.get("distance_from_journey_start"))}
+            {
+                "rec": rec,
+                "lat": lat,
+                "lon": lon,
+                "row": r,
+                "dist": _num(r.get("distance_from_journey_start")),
+            }
         )
     for group in pings.values():
         group.sort(key=lambda p: p["rec"])
@@ -297,7 +310,7 @@ def bunched_buses(rows: list[dict]) -> list[dict]:
     found = []
     for line, group in by_line.items():
         for i, (key_a, a) in enumerate(group):
-            for key_b, b in group[i + 1:]:
+            for key_b, b in group[i + 1 :]:
                 gap = abs((a["rec"] - b["rec"]).total_seconds()) / 60
                 if gap > BUNCH_MAX_GAP_MIN:
                     continue
@@ -305,17 +318,20 @@ def bunched_buses(rows: list[dict]) -> list[dict]:
                 if dist > BUNCH_MAX_M:
                     continue
                 newer = a if a["rec"] >= b["rec"] else b
-                found.append({
-                    "kind": "bunched",
-                    "severity": "info",
-                    "bus_id": f"{key_a} + {key_b}",
-                    "line_ref": line,
-                    "description": f"{dist:.0f} m apart, {gap:.0f} min between reports"
-                    if gap >= 1 else f"{dist:.0f} m apart",
-                    "lat": round((a["lat"] + b["lat"]) / 2, 6),
-                    "lon": round((a["lon"] + b["lon"]) / 2, 6),
-                    "at": newer["rec"].isoformat(timespec="seconds"),
-                })
+                found.append(
+                    {
+                        "kind": "bunched",
+                        "severity": "info",
+                        "bus_id": f"{key_a} + {key_b}",
+                        "line_ref": line,
+                        "description": f"{dist:.0f} m apart, {gap:.0f} min between reports"
+                        if gap >= 1
+                        else f"{dist:.0f} m apart",
+                        "lat": round((a["lat"] + b["lat"]) / 2, 6),
+                        "lon": round((a["lon"] + b["lon"]) / 2, 6),
+                        "at": newer["rec"].isoformat(timespec="seconds"),
+                    }
+                )
                 break
     return found
 
@@ -326,9 +342,11 @@ def _longest_stop_run(group: list[dict]) -> tuple[dict, dict] | None:
     i = 0
     while i < len(group):
         j = i
-        while j + 1 < len(group) and _metres(
-            group[i]["lat"], group[i]["lon"], group[j + 1]["lat"], group[j + 1]["lon"]
-        ) <= STOP_RADIUS_M:
+        while (
+            j + 1 < len(group)
+            and _metres(group[i]["lat"], group[i]["lon"], group[j + 1]["lat"], group[j + 1]["lon"])
+            <= STOP_RADIUS_M
+        ):
             j += 1
         span = group[j]["rec"] - group[i]["rec"]
         if j > i and span > best_span:
@@ -366,16 +384,19 @@ def long_stops(rows: list[dict], length_of=lambda row: None) -> list[dict]:
             if length is not None and last["dist"] >= length - END_MARGIN_M:
                 continue  # at the last stop
         still = data_end - last["rec"] <= timedelta(minutes=STILL_REPORTING_MIN)
-        found.append({
-            "kind": "long_stop",
-            "severity": "info",
-            "bus_id": key,
-            "line_ref": last["row"].get("siri_route__line_ref"),
-            "description": f"Stood {minutes:.0f} min in one place mid-route" + (", still there" if still else ""),
-            "lat": round(last["lat"], 6),
-            "lon": round(last["lon"], 6),
-            "at": last["rec"].isoformat(timespec="seconds"),
-        })
+        found.append(
+            {
+                "kind": "long_stop",
+                "severity": "info",
+                "bus_id": key,
+                "line_ref": last["row"].get("siri_route__line_ref"),
+                "description": f"Stood {minutes:.0f} min in one place mid-route"
+                + (", still there" if still else ""),
+                "lat": round(last["lat"], 6),
+                "lon": round(last["lon"], 6),
+                "at": last["rec"].isoformat(timespec="seconds"),
+            }
+        )
     return found
 
 
@@ -426,21 +447,24 @@ def off_route_buses(rows: list[dict], now: datetime, path_of) -> list[dict]:
         line = last["row"].get("siri_route__line_ref")
         was_on = any(
             p["off"] <= OFF_ROUTE_M and p["row"].get("siri_route__line_ref") == line
-            for p in measured if p["rec"] < left_at
+            for p in measured
+            if p["rec"] < left_at
         )
         if not was_on:
             continue
         minutes = (last["rec"] - left_at).total_seconds() / 60
-        found.append({
-            "kind": "off_route",
-            "severity": "critical" if last["off"] > OFF_ROUTE_CRITICAL_M else "warning",
-            "bus_id": key,
-            "line_ref": line,
-            "description": f"{last['off']:.0f} m from its route, off it for {minutes:.0f} min",
-            "lat": round(last["lat"], 6),
-            "lon": round(last["lon"], 6),
-            "at": last["rec"].isoformat(timespec="seconds"),
-        })
+        found.append(
+            {
+                "kind": "off_route",
+                "severity": "critical" if last["off"] > OFF_ROUTE_CRITICAL_M else "warning",
+                "bus_id": key,
+                "line_ref": line,
+                "description": f"{last['off']:.0f} m from its route, off it for {minutes:.0f} min",
+                "lat": round(last["lat"], 6),
+                "lon": round(last["lon"], 6),
+                "at": last["rec"].isoformat(timespec="seconds"),
+            }
+        )
     return found
 
 
@@ -619,12 +643,16 @@ def reference_routes() -> dict[tuple, dict]:
     day = local_today()
 
     def load() -> list[dict]:
-        index = build_route_index(stride_list_all("gtfs_routes/list", {"date_from": day, "date_to": day}))
+        index = build_route_index(
+            stride_list_all("gtfs_routes/list", {"date_from": day, "date_to": day})
+        )
         return [{"_line_ref": k[0], "_op_ref": k[1], **route} for k, route in index.items()]
 
     entries = _routes_cache.get(day, load)
     return {
-        (e["_line_ref"], e["_op_ref"]): {k: v for k, v in e.items() if k not in ("_line_ref", "_op_ref")}
+        (e["_line_ref"], e["_op_ref"]): {
+            k: v for k, v in e.items() if k not in ("_line_ref", "_op_ref")
+        }
         for e in entries
     }
 
@@ -667,10 +695,13 @@ def fetch_window() -> tuple[list[dict], datetime, datetime]:
 
 def delay_state() -> dict:
     """The late list and the unusual list, from one 30-minute fetch. Cached as small JSON."""
+
     def load() -> dict:
         global _active_routes
         rows, now, start = fetch_window()
-        _active_routes = active_route_keys(rows)  # small: the shape warmer reads it, the rows are dropped
+        _active_routes = active_route_keys(
+            rows
+        )  # small: the shape warmer reads it, the rows are dropped
         late = list(left_late_delays(rows, now, start).values())
         return {"late": late, "unusual": unusual_list(rows, now)}
 
@@ -717,7 +748,9 @@ def shape_warm_loop() -> None:
         time.sleep(SHAPE_WARM_EVERY_S)
         try:
             index = reference_routes()
-            for gtfs_route_id in shape_warm_targets(set(_active_routes), index)[:SHAPE_WARM_PER_CYCLE]:
+            for gtfs_route_id in shape_warm_targets(set(_active_routes), index)[
+                :SHAPE_WARM_PER_CYCLE
+            ]:
                 cached_shape(gtfs_route_id)
                 time.sleep(SHAPE_WARM_GAP_S)
         except Exception as exc:  # never stop the warmer; the next cycle retries
@@ -732,11 +765,15 @@ def unusual_list(rows: list[dict], now: datetime | None = None) -> list[dict]:
         index = {}  # route lengths unknown: the last-stop and off-route checks are skipped
     names: dict = {}
     for (line_ref, _operator_ref), route in index.items():
-        names.setdefault(line_ref, route.get("line"))  # line number for display; operators can share one
+        names.setdefault(
+            line_ref, route.get("line")
+        )  # line number for display; operators can share one
     now = now or datetime.now(UTC)
-    found = (bunched_buses(rows)
-             + long_stops(rows, lambda row: path_length_of_route(row, index))
-             + off_route_buses(rows, now, lambda row: path_of_route(row, index)))
+    found = (
+        bunched_buses(rows)
+        + long_stops(rows, lambda row: path_length_of_route(row, index))
+        + off_route_buses(rows, now, lambda row: path_of_route(row, index))
+    )
     for entry in found:
         entry["line"] = names.get(entry["line_ref"]) or str(entry["line_ref"])
     return found
@@ -815,12 +852,14 @@ def post_alert(event: str, since: datetime | None) -> None:
     """POST the event to ALERT_WEBHOOK_URL if one is set. The body holds no visitor data."""
     if not ALERT_WEBHOOK_URL:
         return
-    body = json.dumps({
-        "event": f"feed_{event}",
-        "since": since.isoformat(timespec="seconds") if since else None,
-        "at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "service": "bus-map",
-    }).encode()
+    body = json.dumps(
+        {
+            "event": f"feed_{event}",
+            "since": since.isoformat(timespec="seconds") if since else None,
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "service": "bus-map",
+        }
+    ).encode()
     req = urllib.request.Request(
         ALERT_WEBHOOK_URL, data=body, headers={"Content-Type": "application/json"}, method="POST"
     )
@@ -835,8 +874,11 @@ def note_feed(healthy: bool) -> None:
         event = _feed.note(healthy, datetime.now(UTC))
         since = _feed.bad_since
     if event:
-        print(f"ALERT feed {event}" + (f" (unhealthy since {since.isoformat(timespec='seconds')})" if since else ""),
-              file=sys.stderr)
+        print(
+            f"ALERT feed {event}"
+            + (f" (unhealthy since {since.isoformat(timespec='seconds')})" if since else ""),
+            file=sys.stderr,
+        )
         threading.Thread(target=post_alert, args=(event, since), daemon=True).start()
 
 
@@ -899,7 +941,9 @@ def cached_shape(gtfs_route_id) -> dict | None:
     return _shapes_cache.get(int(gtfs_route_id), load)
 
 
-def plan_direct_trips(origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20) -> list[dict]:
+def plan_direct_trips(
+    origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20
+) -> list[dict]:
     """Rides that call at the origin and later at the destination, soonest first.
 
     origin_rows and dest_rows are ride-stop visits (gtfs_ride_stops). A ride counts
@@ -930,7 +974,9 @@ def plan_direct_trips(origin_rows: list[dict], dest_rows: list[dict], now: datet
                     "line": str(o.get("gtfs_route__route_short_name") or "").strip(),
                     "operator": str(o.get("gtfs_route__agency_name") or "").strip(),
                     "line_ref": o.get("gtfs_route__line_ref"),
-                    "operator_ref": None if o.get("gtfs_route__operator_ref") is None else str(o.get("gtfs_route__operator_ref")),
+                    "operator_ref": None
+                    if o.get("gtfs_route__operator_ref") is None
+                    else str(o.get("gtfs_route__operator_ref")),
                     "depart": depart.isoformat(timespec="minutes"),
                     "arrive": arrive.isoformat(timespec="minutes"),
                     "minutes": round((arrive - depart).total_seconds() / 60),
@@ -952,8 +998,9 @@ VISIT_LOOKBACK = timedelta(hours=1)
 VISIT_LOOKAHEAD = timedelta(hours=12)
 
 
-def plan_connections(a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime,
-                     limit: int = CONNECTION_LIMIT) -> list[dict]:
+def plan_connections(
+    a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime, limit: int = CONNECTION_LIMIT
+) -> list[dict]:
     """Trips with one change: ride 1 from A to a stop X, then ride 2 from X to B.
 
     a_rides and b_rides map ride id -> its stop visits (gtfs_ride_stops rows). A ride that
@@ -1003,19 +1050,29 @@ def plan_connections(a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: da
                 if key in seen:
                     continue
                 seen.add(key)
-                found.append({
-                    "change_stop": {"id": x, "name": str(v.get("gtfs_stop__name") or "").strip(),
-                                    "city": str(v.get("gtfs_stop__city") or "").strip()},
-                    "legs": [
-                        _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0, a_visit, v),
-                        _leg(b_rides[ride2], _num(boarding.get("stop_sequence")) or 0,
-                             _num(b_visit.get("stop_sequence")) or 0, boarding, b_visit),
-                    ],
-                    "depart": depart.isoformat(timespec="minutes"),
-                    "arrive": arrive.isoformat(timespec="minutes"),
-                    "minutes": round((arrive - depart).total_seconds() / 60),
-                    "changes": 1,
-                })
+                found.append(
+                    {
+                        "change_stop": {
+                            "id": x,
+                            "name": str(v.get("gtfs_stop__name") or "").strip(),
+                            "city": str(v.get("gtfs_stop__city") or "").strip(),
+                        },
+                        "legs": [
+                            _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0, a_visit, v),
+                            _leg(
+                                b_rides[ride2],
+                                _num(boarding.get("stop_sequence")) or 0,
+                                _num(b_visit.get("stop_sequence")) or 0,
+                                boarding,
+                                b_visit,
+                            ),
+                        ],
+                        "depart": depart.isoformat(timespec="minutes"),
+                        "arrive": arrive.isoformat(timespec="minutes"),
+                        "minutes": round((arrive - depart).total_seconds() / 60),
+                        "changes": 1,
+                    }
+                )
                 break
     found.sort(key=lambda c: (c["arrive"], c["depart"]))
     return found[:limit]
@@ -1027,12 +1084,24 @@ def _leg(visits, from_seq, to_seq, board, alight) -> dict:
         "line": str(head.get("gtfs_route__route_short_name") or "").strip(),
         "operator": str(head.get("gtfs_route__agency_name") or "").strip(),
         "line_ref": head.get("gtfs_route__line_ref"),
-        "operator_ref": None if head.get("gtfs_route__operator_ref") is None else str(head.get("gtfs_route__operator_ref")),
+        "operator_ref": None
+        if head.get("gtfs_route__operator_ref") is None
+        else str(head.get("gtfs_route__operator_ref")),
         "route_id": head.get("gtfs_ride__gtfs_route_id"),
-        "board": {"id": board.get("gtfs_stop_id"), "name": str(board.get("gtfs_stop__name") or "").strip()},
-        "alight": {"id": alight.get("gtfs_stop_id"), "name": str(alight.get("gtfs_stop__name") or "").strip()},
-        "depart": (_ts(board.get("departure_time") or board.get("arrival_time")) or datetime.now(UTC)).isoformat(timespec="minutes"),
-        "arrive": (_ts(alight.get("arrival_time") or alight.get("departure_time")) or datetime.now(UTC)).isoformat(timespec="minutes"),
+        "board": {
+            "id": board.get("gtfs_stop_id"),
+            "name": str(board.get("gtfs_stop__name") or "").strip(),
+        },
+        "alight": {
+            "id": alight.get("gtfs_stop_id"),
+            "name": str(alight.get("gtfs_stop__name") or "").strip(),
+        },
+        "depart": (
+            _ts(board.get("departure_time") or board.get("arrival_time")) or datetime.now(UTC)
+        ).isoformat(timespec="minutes"),
+        "arrive": (
+            _ts(alight.get("arrival_time") or alight.get("departure_time")) or datetime.now(UTC)
+        ).isoformat(timespec="minutes"),
     }
 
 
@@ -1052,16 +1121,28 @@ def trips_payload(from_id: int, to_id: int) -> dict:
         stop_filter = {"gtfs_stop__date_from": day, "gtfs_stop__date_to": day}
         origin = stride_list_all(
             "gtfs_ride_stops/list",
-            {"gtfs_stop_ids": from_id, "arrival_time_from": now.isoformat(timespec="seconds"),
-             "arrival_time_to": (now + TRIP_WINDOW).isoformat(timespec="seconds"), **stop_filter},
+            {
+                "gtfs_stop_ids": from_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + TRIP_WINDOW).isoformat(timespec="seconds"),
+                **stop_filter,
+            },
         )
         arriving = stride_list_all(
             "gtfs_ride_stops/list",
-            {"gtfs_stop_ids": to_id, "arrival_time_from": now.isoformat(timespec="seconds"),
-             "arrival_time_to": (now + B_WINDOW).isoformat(timespec="seconds"), **stop_filter},
+            {
+                "gtfs_stop_ids": to_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + B_WINDOW).isoformat(timespec="seconds"),
+                **stop_filter,
+            },
         )
-        a_ids = sorted({r.get("gtfs_ride_id") for r in origin if r.get("gtfs_ride_id") is not None})[:TRIP_RIDE_CAP]
-        b_ids = sorted({r.get("gtfs_ride_id") for r in arriving if r.get("gtfs_ride_id") is not None})[:TRIP_RIDE_CAP]
+        a_ids = sorted(
+            {r.get("gtfs_ride_id") for r in origin if r.get("gtfs_ride_id") is not None}
+        )[:TRIP_RIDE_CAP]
+        b_ids = sorted(
+            {r.get("gtfs_ride_id") for r in arriving if r.get("gtfs_ride_id") is not None}
+        )[:TRIP_RIDE_CAP]
         all_ids = sorted(set(a_ids) | set(b_ids))
         chunks = [all_ids[i : i + TRIP_CHUNK] for i in range(0, len(all_ids), TRIP_CHUNK)]
         visits: list[dict] = []
@@ -1072,8 +1153,12 @@ def trips_payload(from_id: int, to_id: int) -> dict:
                         "gtfs_ride_stops/list",
                         {
                             "gtfs_ride_ids": ",".join(map(str, chunk)),
-                            "arrival_time_from": (now - VISIT_LOOKBACK).isoformat(timespec="seconds"),
-                            "arrival_time_to": (now + VISIT_LOOKAHEAD).isoformat(timespec="seconds"),
+                            "arrival_time_from": (now - VISIT_LOOKBACK).isoformat(
+                                timespec="seconds"
+                            ),
+                            "arrival_time_to": (now + VISIT_LOOKAHEAD).isoformat(
+                                timespec="seconds"
+                            ),
                         },
                     ),
                     chunks,
@@ -1083,11 +1168,19 @@ def trips_payload(from_id: int, to_id: int) -> dict:
         a_rides = {rid: by_ride[rid] for rid in a_ids if rid in by_ride}
         b_rides = {rid: by_ride[rid] for rid in b_ids if rid in by_ride}
 
-        direct_origin = [v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == from_id]
-        direct_dest = [v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == to_id]
+        direct_origin = [
+            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == from_id
+        ]
+        direct_dest = [
+            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == to_id
+        ]
         trips = plan_direct_trips(direct_origin, direct_dest, now)
         connections = plan_connections(a_rides, b_rides, from_id, to_id, now)
-        return {"trips": trips, "connections": connections, "searched_rides": len(a_ids) + len(b_ids)}
+        return {
+            "trips": trips,
+            "connections": connections,
+            "searched_rides": len(a_ids) + len(b_ids),
+        }
 
     return _trips_cache.get((from_id, to_id, local_today()), load)
 
@@ -1126,7 +1219,9 @@ def build_stop_board(rows: list[dict], now: datetime, limit: int = BOARD_LIMIT) 
                 "line": str(r.get("gtfs_route__route_short_name") or "").strip(),
                 "operator": str(r.get("gtfs_route__agency_name") or "").strip(),
                 "line_ref": r.get("gtfs_route__line_ref"),
-                "operator_ref": None if r.get("gtfs_route__operator_ref") is None else str(r.get("gtfs_route__operator_ref")),
+                "operator_ref": None
+                if r.get("gtfs_route__operator_ref") is None
+                else str(r.get("gtfs_route__operator_ref")),
                 "depart": depart.isoformat(timespec="minutes"),
                 "in_min": max(0, round((depart - now).total_seconds() / 60)),
                 "to": split_route_name(r.get("gtfs_route__route_long_name"))[1],
@@ -1153,25 +1248,35 @@ def stop_board_payload(stop_id: int) -> dict:
         stop_name = ""
         if rows:
             stop_name = str(rows[0].get("gtfs_stop__name") or "").strip()
-        return {"stop": {"id": stop_id, "name": stop_name}, "departures": build_stop_board(rows, now), "as_of": now.isoformat(timespec="seconds")}
+        return {
+            "stop": {"id": stop_id, "name": stop_name},
+            "departures": build_stop_board(rows, now),
+            "as_of": now.isoformat(timespec="seconds"),
+        }
 
     return _board_cache.get(("board", stop_id, local_today()), load)
 
 
-
 WALK_METRES_PER_MIN = 83.0  # about 5 km/h
-WALK_DETOUR = 1.3  # straight-line distance times this approximates the street walk; labelled as an estimate
+WALK_DETOUR = (
+    1.3  # straight-line distance times this approximates the street walk; labelled as an estimate
+)
 NEARBY_MAX_M = 1500
 
 
 def walk_estimate(metres: float) -> dict:
     """Walking distance and time for a straight-line gap. An estimate, not a street route."""
     street = metres * WALK_DETOUR
-    return {"metres": round(street), "minutes": max(1, round(street / WALK_METRES_PER_MIN)) if street > 0 else 0,
-            "estimate": True}
+    return {
+        "metres": round(street),
+        "minutes": max(1, round(street / WALK_METRES_PER_MIN)) if street > 0 else 0,
+        "estimate": True,
+    }
 
 
-def nearby_stops(stops: list[dict], lat: float, lon: float, radius_m: float = 800, limit: int = 8) -> list[dict]:
+def nearby_stops(
+    stops: list[dict], lat: float, lon: float, radius_m: float = 800, limit: int = 8
+) -> list[dict]:
     """Stops within radius_m of a point, nearest first, each with a walking estimate."""
     found = []
     for stop in stops:
@@ -1184,7 +1289,10 @@ def nearby_stops(stops: list[dict], lat: float, lon: float, radius_m: float = 80
 
 def nearby_payload(lat: float, lon: float, radius_m: float, limit: int) -> dict:
     radius_m = min(max(radius_m, 50), NEARBY_MAX_M)
-    return {"stops": nearby_stops(reference_stops(), lat, lon, radius_m, limit), "radius_m": radius_m}
+    return {
+        "stops": nearby_stops(reference_stops(), lat, lon, radius_m, limit),
+        "radius_m": radius_m,
+    }
 
 
 ROUTE_CHANGES_TTL = 3600
@@ -1199,6 +1307,7 @@ def route_changes(today: list[dict], previous: list[dict]) -> list[dict]:
     A variant is identified by its long name (origin and destination stops, direction).
     A variant only in today is 'added'; only in the previous day, 'removed'. Coverage can
     differ between days, so the caller also reports how many rows each day had."""
+
     def by_line(rows: list[dict]) -> dict:
         lines: dict = {}
         for r in rows:
@@ -1206,9 +1315,13 @@ def route_changes(today: list[dict], previous: list[dict]) -> list[dict]:
             key = (short, r.get("operator_ref"))
             if short.lower() in ("", "nan", "none") or key[1] is None:
                 continue
-            entry = lines.setdefault(key, {"names": set(), "agency": "", "line_ref": r.get("line_ref")})
+            entry = lines.setdefault(
+                key, {"names": set(), "agency": "", "line_ref": r.get("line_ref")}
+            )
             origin, dest = split_route_name(str(r.get("route_long_name") or "").strip())
-            entry["names"].add((origin, dest))  # the id suffix on the raw name changes between feeds
+            entry["names"].add(
+                (origin, dest)
+            )  # the id suffix on the raw name changes between feeds
             entry["agency"] = entry["agency"] or str(r.get("agency_name") or "").strip()
             entry["line_ref"] = entry["line_ref"] or r.get("line_ref")
         return lines
@@ -1220,35 +1333,51 @@ def route_changes(today: list[dict], previous: list[dict]) -> list[dict]:
         removed = sorted(before[key]["names"] - now[key]["names"])
         # Only small swaps count as a route change. A line whose whole variant list moved is
         # almost always a feed or coverage difference, not a reroute.
-        if not added and not removed or len(added) > ROUTE_CHANGE_MAX_VARIANTS or len(removed) > ROUTE_CHANGE_MAX_VARIANTS:
+        if (
+            not added
+            and not removed
+            or len(added) > ROUTE_CHANGE_MAX_VARIANTS
+            or len(removed) > ROUTE_CHANGE_MAX_VARIANTS
+        ):
             continue
-        out.append({
-            "line": key[0],
-            "operator_ref": str(key[1]),
-            "operator": now[key]["agency"] or before[key]["agency"],
-            "line_ref": now[key]["line_ref"],
-            "added": [{"from": o, "to": d} for o, d in added],
-            "removed": [{"from": o, "to": d} for o, d in removed],
-        })
-    out.sort(key=lambda c: (len(c["added"]) + len(c["removed"])), reverse=True)
+        out.append(
+            {
+                "line": key[0],
+                "operator_ref": str(key[1]),
+                "operator": now[key]["agency"] or before[key]["agency"],
+                "line_ref": now[key]["line_ref"],
+                "added": [{"from": o, "to": d} for o, d in added],
+                "removed": [{"from": o, "to": d} for o, d in removed],
+            }
+        )
+    out.sort(key=lambda c: len(c["added"]) + len(c["removed"]), reverse=True)
     return out
 
 
 def route_changes_payload() -> dict:
     def load() -> dict:
         today = datetime.now(UTC).astimezone(ZoneInfo("Asia/Jerusalem")).date()
-        rows_today = stride_list_all("gtfs_routes/list", {"date_from": today.isoformat(), "date_to": today.isoformat()})
+        rows_today = stride_list_all(
+            "gtfs_routes/list", {"date_from": today.isoformat(), "date_to": today.isoformat()}
+        )
         # Compare with the same weekday in an earlier week whose timetable is about as complete as
         # today's. Weekday schedules differ, and a partial day would show most lines as changed.
         base_day, base_rows = None, []
         for back in range(1, ROUTE_BASE_MAX_WEEKS + 1):
             day = today - timedelta(days=7 * back)
-            rows = stride_list_all("gtfs_routes/list", {"date_from": day.isoformat(), "date_to": day.isoformat()})
+            rows = stride_list_all(
+                "gtfs_routes/list", {"date_from": day.isoformat(), "date_to": day.isoformat()}
+            )
             if rows_today and 0.8 <= len(rows) / len(rows_today) <= 1.25:
                 base_day, base_rows = day, rows
                 break
         if base_day is None:
-            return {"changes": [], "compared": None, "rows": [len(rows_today)], "reason": "no comparable earlier timetable"}
+            return {
+                "changes": [],
+                "compared": None,
+                "rows": [len(rows_today)],
+                "reason": "no comparable earlier timetable",
+            }
         return {
             "changes": route_changes(rows_today, base_rows),
             "compared": [base_day.isoformat(), today.isoformat()],
@@ -1273,7 +1402,8 @@ SHAPES_PER_LINE = 20  # a line number can have one variant per operator; cap the
 def routes_named(index: dict, line: str, limit: int = SHAPES_PER_LINE) -> tuple[list[dict], bool]:
     """Route variants (one per line and operator) with this line number, capped. Returns (routes, truncated)."""
     matches = [
-        route for route in index.values()
+        route
+        for route in index.values()
         if route.get("gtfs_route_id") is not None and str(route.get("line", "")).strip() == line
     ]
     return matches[:limit], len(matches) > limit
@@ -1299,7 +1429,11 @@ def line_payload(line_ref: int, operator_ref: int) -> dict:
     if not route or route["gtfs_route_id"] is None:
         return {"found": False}
     shape = cached_shape(route["gtfs_route_id"])
-    return {"found": shape is not None, **{k: route[k] for k in ("line", "operator_name", "from", "to")}, "shape": shape}
+    return {
+        "found": shape is not None,
+        **{k: route[k] for k in ("line", "operator_name", "from", "to")},
+        "shape": shape,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1348,7 +1482,9 @@ def status_payload() -> dict:
         "last_upstream_success": counters["last_success"],
         "positions_stale": bool(_last_good.get("payload")) and not cached_ok(),
         "feed_stopped": _feed.stopped,
-        "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds") if _feed.bad_since else None,
+        "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds")
+        if _feed.bad_since
+        else None,
     }
 
 
@@ -1385,7 +1521,9 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def _json(status: int, payload: dict, headers: dict | None = None) -> JSONResponse:
-    return JSONResponse(payload, status_code=status, headers={"Cache-Control": "no-store", **(headers or {})})
+    return JSONResponse(
+        payload, status_code=status, headers={"Cache-Control": "no-store", **(headers or {})}
+    )
 
 
 def _query(request: Request) -> dict:
@@ -1437,12 +1575,13 @@ def admin_html(data: dict) -> str:
         rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(value))}</td></tr>")
     for name in ("active_routes", "shapes_missing", "shape_warmer"):
         rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(data[name]))}</td></tr>")
-    hit_rows = "".join(
-        f"<tr><th>{html.escape(k)}</th><td>{v}</td></tr>" for k, v in data["hits"].items()
-    ) or "<tr><td colspan=2>no requests yet</td></tr>"
+    hit_rows = (
+        "".join(f"<tr><th>{html.escape(k)}</th><td>{v}</td></tr>" for k, v in data["hits"].items())
+        or "<tr><td colspan=2>no requests yet</td></tr>"
+    )
     return (
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"robots\" content=\"noindex\"><title>Bus map admin</title>"
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="robots" content="noindex"><title>Bus map admin</title>'
         "<style>body{font:14px system-ui;margin:24px}table{border-collapse:collapse;margin-bottom:24px}"
         "th,td{border-bottom:1px solid #ddd;padding:4px 12px;text-align:left}th{font-weight:600}</style>"
         "</head><body><h1>Bus map admin</h1>"
@@ -1589,7 +1728,9 @@ def admin_page(request: Request):
     if not ADMIN_TOKEN:
         return _json(404, {"error": "not found"})  # no password set: the page does not exist
     if not _admin_signed_in(request):
-        return _json(401, {"error": "sign in required"}, {"WWW-Authenticate": 'Basic realm="bus map admin"'})
+        return _json(
+            401, {"error": "sign in required"}, {"WWW-Authenticate": 'Basic realm="bus map admin"'}
+        )
     return HTMLResponse(admin_html(admin_payload()), headers={"Cache-Control": "no-store"})
 
 

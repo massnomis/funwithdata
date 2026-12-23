@@ -10,6 +10,8 @@ from __future__ import annotations
 import html
 import math
 import re
+from collections.abc import Callable
+from typing import Any
 
 import altair as alt
 import numpy as np
@@ -590,7 +592,8 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
         )
     shaded = pd.concat([shaded.reset_index(drop=True), pd.DataFrame(tips)], axis=1)
     shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
-    shaded = shaded[["polygon", "_c"] + list(tips[0])] if tips else shaded
+    # area_id stays in, so a click can say which area it was on.
+    shaded = shaded[["polygon", "_c", "area_id"] + list(tips[0])] if tips else shaded
     outline = pdk.Layer(
         "PolygonLayer",
         data=parts[["polygon"]],
@@ -604,6 +607,7 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     )
     layer = pdk.Layer(
         "PolygonLayer",
+        id="towns",  # the id a map click reports its selection under
         data=shaded,
         get_polygon="polygon",
         get_fill_color="_c",
@@ -615,6 +619,62 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
         highlight_color=[255, 255, 255, 70],
     )
     return [outline, layer]
+
+
+def hood_choropleth(
+    values: pd.DataFrame, *, tooltip: dict, polygons: pd.DataFrame, carry: tuple[str, ...] = ()
+) -> list[pdk.Layer]:
+    """Neighbourhood polygons shaded by values["_fill"] (an RGB list per `hood`), over faint
+    outlines of every neighbourhood in polygons. Clicks on a shaded one report its `hood` (and
+    the `carry` columns, such as its town) under the "hoods" layer (see map_deck's on_select)."""
+    fields = {
+        f
+        for t in [tooltip["title"], tooltip["sub"]] + [v for _, v in tooltip["rows"]]
+        for f in re.findall(r"{(\w+)}", t)
+    }
+    keep = ["hood", "_fill"] + [c for c in values.columns if c in fields or c in carry]
+    shaded = polygons.merge(values[keep].drop_duplicates("hood"), on="hood")
+    if shaded.empty:
+        return []
+    tips = []
+    for r in shaded.drop(columns=["polygon"]).to_dict("records"):
+        vals = {c: _clean(r.get(c)) for c in fields}
+        tips.append(
+            tip_fields(
+                _fill(tooltip["title"], vals),
+                [(k, _fill(v, vals)) for k, v in tooltip["rows"]],
+                _fill(tooltip["sub"], vals),
+            )
+        )
+    shaded = pd.concat([shaded.reset_index(drop=True), pd.DataFrame(tips)], axis=1)
+    shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [225])
+    outlines = pdk.Layer(
+        "PolygonLayer",
+        data=polygons[["polygon"]],
+        get_polygon="polygon",
+        filled=False,
+        stroked=True,
+        get_line_color=[110, 110, 110, 90],
+        line_width_min_pixels=0.4,
+        pickable=False,
+    )
+    carried = [c for c in carry if c in shaded.columns]
+    return [
+        outlines,
+        pdk.Layer(
+            "PolygonLayer",
+            id="hoods",
+            data=shaded[["polygon", "_c", "hood"] + carried + list(tips[0])],
+            get_polygon="polygon",
+            get_fill_color="_c",
+            stroked=True,
+            get_line_color=[14, 14, 14, 235],
+            line_width_min_pixels=0.8,
+            pickable=True,
+            auto_highlight=True,
+            highlight_color=[255, 255, 255, 70],
+        ),
+    ]
 
 
 def store_tip(
@@ -726,7 +786,10 @@ def map_deck(
     lon: float = ISRAEL_VIEW["lon"],
     zoom: float = ISRAEL_VIEW["zoom"],
     key: str | None = None,
-) -> None:
+    on_select: Callable[[], None] | None = None,
+) -> Any:
+    """Draw a deck. With `on_select`, a click calls it before the page reruns; the click's
+    selection is then in st.session_state[key] (see the "towns" layer of choropleth)."""
     deck = pdk.Deck(
         map_provider="carto",
         map_style=pdk.map_styles.CARTO_DARK,
@@ -739,7 +802,9 @@ def map_deck(
     kwargs = {"height": height}
     if key:
         kwargs["key"] = key
-    st.pydeck_chart(deck, **kwargs)
+    if on_select is not None:
+        kwargs.update(on_select=on_select, selection_mode="single-object")
+    return st.pydeck_chart(deck, **kwargs)
 
 
 def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
@@ -758,10 +823,10 @@ def fit_view(df: pd.DataFrame, height: int = 520, width: int = 480) -> dict:
         lon0, lon1 = pts["lon"].min(), pts["lon"].max()
     lat_span = max(lat1 - lat0, 0.03) * 1.2 * 1.25  # Mercator stretch at ~32°N, plus margin
     lon_span = max(lon1 - lon0, 0.03) * 1.25
-    # Web-mercator: 256 * 2^zoom pixels per 360 degrees of longitude.
-    zoom_h = math.log2(height / lat_span * 360 / 256)
-    zoom_w = math.log2(width / lon_span * 360 / 256)
-    zoom = float(np.clip(min(zoom_h, zoom_w), 6.8, 12.0))
+    # The map draws 512 * 2^zoom pixels per 360 degrees of longitude.
+    zoom_h = math.log2(height / lat_span * 360 / 512)
+    zoom_w = math.log2(width / lon_span * 360 / 512)
+    zoom = float(np.clip(min(zoom_h, zoom_w), 5.5, 12.0))
     return dict(lat=(lat0 + lat1) / 2, lon=(lon0 + lon1) / 2, zoom=zoom)
 
 
