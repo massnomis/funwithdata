@@ -34,6 +34,7 @@ import pro
 import pydeck as pdk
 import sales_breakdown
 import site_polish
+import street_ranks
 import streamlit as st
 import tenders
 import urban
@@ -552,8 +553,8 @@ if not df.empty:
 
 # -- Map -------------------------------------------------------------------------------------------
 
-sec_map, sec_market, sec_pro, sec_about = st.tabs(
-    ["Map & rankings", "Market data", "Pro & tools", "About"]
+sec_map, sec_market, sec_pro, sec_streets, sec_about = st.tabs(
+    ["Map & rankings", "Market data", "Pro & tools", "Expensive streets", "About"]
 )
 
 with sec_map:
@@ -1584,6 +1585,10 @@ with sec_pro:
                 )
 
     # -- About -----------------------------------------------------------------------------------------
+
+
+with sec_streets:
+    street_ranks.render()
 
 
 with sec_about:
