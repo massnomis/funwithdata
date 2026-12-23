@@ -26,6 +26,8 @@ def _project_of(module_path: Path) -> Path | None:
         return None
     if not rel.parts:
         return None
+    if rel.parts[0] == "apps" and len(rel.parts) > 2:
+        return ROOT / "apps" / rel.parts[1]
     return ROOT / rel.parts[0]
 
 

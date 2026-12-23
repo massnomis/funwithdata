@@ -26,7 +26,7 @@ services:
       - mapping-aliyah
 
   hub:
-    build: ./hub
+    build: ./apps/hub
     restart: unless-stopped
     environment:
       HUB_HOST: 0.0.0.0
@@ -34,20 +34,20 @@ services:
       HUB_OWNER_TOKEN: ${HUB_OWNER_TOKEN:-}
 
   planes:
-    build: ./planes
+    build: ./apps/planes
     restart: unless-stopped
     environment:
       PLANES_HOST: 0.0.0.0
       PLANES_PORT: "8750"
 
   buses:
-    build: ./buses
+    build: ./apps/buses
     restart: unless-stopped
     volumes:
       - buses_data:/app/data
 
   supermarkets:
-    build: ./supermarkets
+    build: ./apps/supermarkets
     restart: unless-stopped
     environment:
       OSM_API_TOKEN: ${OSM_API_TOKEN:?set OSM_API_TOKEN in .env}
@@ -55,18 +55,18 @@ services:
       - supermarkets_cache:/app/cache
 
   flight-radar:
-    build: ./flight_radar
+    build: ./apps/flight_radar
     restart: unless-stopped
 
   # Fill the database first: docker compose run --rm nadlan python crawl.py
   nadlan:
-    build: ./nadlan_prices
+    build: ./apps/nadlan_prices
     restart: unless-stopped
     volumes:
       - nadlan_data:/app/data
 
   mapping-aliyah:
-    build: ./mapping_aliyah
+    build: ./apps/mapping_aliyah
     restart: unless-stopped
 
 volumes:

@@ -1,0 +1,65 @@
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import SearchBox from '../components/SearchBox'
+import { Failed, Loading, Section } from '../components/ui'
+import { api, count, type SearchItem } from '../api'
+import { useAsync } from '../lib/useAsync'
+
+export default function Search() {
+  const [params] = useSearchParams()
+  const q = (params.get('q') ?? '').trim()
+  return (
+    <>
+      <h1 className="page-title">Compare prices</h1>
+      <SearchBox key={q} initial={q} autoFocus={!q} />
+      {q.length < 2 ? <p className="muted">Type at least two letters in Hebrew or English, or paste a barcode.</p> : <Results key={q} q={q} />}
+    </>
+  )
+}
+
+function Results({ q }: { q: string }) {
+  const first = useAsync(q, () => api.search(q))
+  const [extra, setExtra] = useState<{ rows: SearchItem[]; busy: boolean; error: string }>({ rows: [], busy: false, error: '' })
+  if (first.error) return <Failed what="search results" error={first.error} retry={first.retry} />
+  if (!first.data) return <Loading what="matches" slow="A new word is searched across every chain." />
+
+  const data = first.data
+  const items = [...data.results, ...extra.rows]
+  if (items.length === 0) return <p className="empty">Nothing found for “{q}”. Try a shorter word, or the Hebrew spelling.</p>
+
+  const loadMore = () => {
+    setExtra((cur) => ({ ...cur, busy: true, error: '' }))
+    api.search(q, items.length).then(
+      (d) => setExtra((cur) => ({ rows: [...cur.rows, ...d.results], busy: false, error: '' })),
+      (e: Error) => setExtra((cur) => ({ ...cur, busy: false, error: e.message })),
+    )
+  }
+
+  return (
+    <Section title={`${count(data.count)} matches`} note="Products that more chains carry come first.">
+      <ul className="results">
+        {items.map((r) => (
+          <li key={r.barcode}>
+            <Link to={`/products/${r.barcode}`}>
+              <span className="result-name" dir="auto">{r.name || r.barcode}</span>
+              {r.manufacturer && <span className="result-meta" dir="auto">{r.manufacturer}</span>}
+              <span className="result-meta">{count(r.feeds)} chain listing{r.feeds === 1 ? '' : 's'}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {items.length < data.count && (
+        <div className="load-more">
+          {data.offset !== undefined ? (
+            <button type="button" className="secondary" disabled={extra.busy} onClick={loadMore}>
+              {extra.busy ? 'Loading…' : `Load more (${count(items.length)} of ${count(data.count)} shown)`}
+            </button>
+          ) : (
+            <p className="muted small">Showing the first {count(items.length)} of {count(data.count)}. Add a word to narrow the search.</p>
+          )}
+          {extra.error && <p className="bad-text small" role="alert">Couldn't load more: {extra.error}</p>}
+        </div>
+      )}
+    </Section>
+  )
+}
