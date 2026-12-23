@@ -24,6 +24,26 @@ if not SRC or not os.path.isfile(os.path.join(SRC, "data.py")):
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+# This app is read-only. It must not call the Open Israeli Supermarkets API itself: the Streamlit app
+# owns the token and keeps the shared cache current, and this app serves what that cache holds. The
+# data layer gets its client from osm_client.OSMClient when it is first imported, so the class is
+# replaced here, before any module imports data. Any attempt to reach the API fails at once, with no
+# token read and no network call. The data layer then serves its last saved value, if it has one.
+import osm_client as _osm  # noqa: E402  (the Streamlit app's client module)
+
+READ_ONLY_MESSAGE = (
+    "Read-only: Basket Map does not call the Open Israeli Supermarkets API. "
+    "Prices come from the Streamlit app's cache, which its refresh jobs keep current."
+)
+
+
+class ReadOnlyClient:
+    def __init__(self, *args, **kwargs):
+        raise _osm.OSMError(READ_ONLY_MESSAGE)
+
+
+_osm.OSMClient = ReadOnlyClient
+
 LAZY = {
     "assortment",
     "catalog",
