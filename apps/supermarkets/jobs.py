@@ -9,6 +9,7 @@ app and a manual run) from building the same thing at once.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import logging
 import os
 import threading
@@ -25,7 +26,6 @@ from config import CACHE_DIR
 
 log = logging.getLogger(__name__)
 
-STALE_LOCK_SEC = 3 * 3600
 ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
 _started = False
 _start_lock = threading.Lock()
@@ -34,21 +34,34 @@ _alerts_ran = 0.0
 
 @contextlib.contextmanager
 def file_lock(name: str) -> Iterator[bool]:
-    path = os.path.join(CACHE_DIR, f".{name}.lock")
-    try:
-        if time.time() - os.path.getmtime(path) < STALE_LOCK_SEC:
+    """Yields True if this caller holds the lock. The kernel drops an flock when its
+    process dies, so a restart in the middle of a job does not block the next one."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    with open(os.path.join(CACHE_DIR, f".{name}.lock"), "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
             yield False
             return
-    except OSError:
-        pass
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    with open(path, "w") as f:
-        f.write(str(os.getpid()))
-    try:
+        # Closing the file releases the lock. The file stays: removing it would let
+        # two processes lock two different files of the same name.
         yield True
-    finally:
-        with contextlib.suppress(OSError):
-            os.remove(path)
+
+
+BACKOFF_FIRST_SEC, BACKOFF_MAX_SEC = 15 * 60, 6 * 3600
+_failures: dict[str, int] = {}
+_retry_at: dict[str, float] = {}
+
+
+def _note_outcome(name: str, failed: bool) -> None:
+    if not failed:
+        _failures.pop(name, None)
+        _retry_at.pop(name, None)
+        return
+    _failures[name] = _failures.get(name, 0) + 1
+    wait = min(BACKOFF_MAX_SEC, BACKOFF_FIRST_SEC * 2 ** (_failures[name] - 1))
+    _retry_at[name] = time.time() + wait
+    log.warning("%s job failed %d time(s); next try in %d min", name, _failures[name], wait // 60)
 
 
 def run_once() -> None:
@@ -60,12 +73,18 @@ def run_once() -> None:
         ("catalog", catalog),
     )
     for name, module in jobs:
+        if time.time() < _retry_at.get(name, 0.0):
+            continue
         try:
             with file_lock(name) as mine:
                 if mine:
                     module.refresh()
+                    # the jobs report their own errors instead of raising them
+                    status = getattr(module, "STATUS", None)
+                    _note_outcome(name, getattr(status, "state", "") == "error")
         except Exception:  # keep the loop alive
             log.exception("%s job failed", name)
+            _note_outcome(name, True)
     # Republish freshness.json each loop, even if no page view happened.
     try:
         chains, _stores = data._chains_and_stores()  # also calls _publish_chain_freshness

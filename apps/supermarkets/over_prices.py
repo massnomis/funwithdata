@@ -70,11 +70,14 @@ def _get(path: str, params: dict, slow: bool = False) -> dict:
             continue
         if r.status_code != 200:
             raise OverError(f"HTTP {r.status_code}")
-        return r.json()
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise OverError("over.org.il sent an unreadable answer") from exc
     raise OverError("over.org.il is busy")
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, max_entries=64, show_spinner=False)
 def fetch(path: str, params: tuple, slow: bool = False) -> dict:
     return _get(path, dict(params), slow=slow)
 
@@ -82,7 +85,7 @@ def fetch(path: str, params: tuple, slow: bool = False) -> dict:
 def search(q: str, limit: int = 20) -> list[dict]:
     if len(q.strip()) < 2:
         return []
-    return (fetch("/api/prices/products", (("q", q.strip()), ("limit", limit))) or {}).get(
+    return (fetch("/api/prices/products", (("q", q.strip()[:60]), ("limit", limit))) or {}).get(
         "items"
     ) or []
 
@@ -107,7 +110,8 @@ def current_by_chain(states: list[dict]) -> pd.DataFrame:
     frame = pd.DataFrame(states)
     if frame.empty:
         return pd.DataFrame(columns=["chain_name", "stores", "min", "median", "max"])
-    frame = frame[frame.get("last_seen_date", "").fillna("").eq("")].copy()
+    if "last_seen_date" in frame:
+        frame = frame[frame["last_seen_date"].fillna("").eq("")].copy()
     frame["price"] = pd.to_numeric(frame["item_price"], errors="coerce")
     frame = frame.dropna(subset=["price"])
     out = (

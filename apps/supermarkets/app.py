@@ -109,10 +109,13 @@ nav.PAGES.update(
             url_path="wholesale",
         ),
         "deals": st.Page(
-            deals.render, title="Deals", icon=":material/local_offer:", url_path="deals"
+            deals.render, title="Deals", icon=":material/percent:", url_path="deals"
         ),
         "basket": st.Page(
-            basket.render, title="Basket", icon=":material/shopping_cart:", url_path="basket"
+            basket.render,
+            title=f"Basket ({len(nav.basket())})" if nav.basket() else "Basket",
+            icon=":material/shopping_cart:",
+            url_path="basket",
         ),
         "index": st.Page(
             price_index.render,
@@ -138,28 +141,32 @@ nav.PAGES.update(
         ),
         "pipeline": st.Page(
             pipeline.render,
-            title="Data pipeline",
+            title="Data freshness",
             icon=":material/monitor_heart:",
             url_path="pipeline",
         ),
     }
 )
 
-st.logo(
-    "data:image/svg+xml;utf8,"
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+_CART = (
     "<path d='M2.5 4h2.6l2.3 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.2' "
-    "fill='none' stroke='%234ccb7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
-    "<circle cx='9.5' cy='19.5' r='1.7' fill='%23efefef'/><circle cx='17' cy='19.5' r='1.7' fill='%23efefef'/></svg>",
+    "fill='none' stroke='%230f7a45' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+    "<circle cx='9.5' cy='19.5' r='1.7' fill='%2317201b'/><circle cx='17' cy='19.5' r='1.7' fill='%2317201b'/>"
+)
+st.logo(
+    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='232' height='24' viewBox='0 0 232 24'>"
+    + _CART
+    + "<text x='30' y='18' font-family='Rubik,system-ui,sans-serif' font-size='16' font-weight='700' "
+    "fill='%2317201b'>Supermarket Explorer</text></svg>",
     size="large",
 )
 
-# Pages grouped by what a visitor is trying to do. Layout only: titles and URLs are unchanged.
+# The everyday tasks are links in the bar; the rest sit under two menus.
+# Layout only: titles and URLs are unchanged.
 SECTIONS = {
-    "Prices": ["overview", "prices", "history", "index", "deals"],
-    "Produce & meat": ["season", "exotic", "wholesale", "meat"],
-    "Shop & stores": ["basket", "stores", "chains", "who"],
-    "Data": ["pipeline"],
+    "": ["overview", "prices", "basket", "deals", "stores"],
+    "Fresh food": ["season", "exotic", "wholesale", "meat"],
+    "More": ["history", "index", "chains", "who", "pipeline"],
 }
 grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()}
 assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (

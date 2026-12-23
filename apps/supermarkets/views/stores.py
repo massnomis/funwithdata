@@ -8,6 +8,7 @@ import nav
 import pandas as pd
 import streamlit as st
 import ui
+from config import LIVE_FEED_DAYS, SEQ_COUNT
 from osm_client import OSMError
 
 ALL = "All towns"
@@ -105,11 +106,70 @@ def _store_detail(store: pd.Series) -> None:
     )
 
 
+PAGE = 12
+
+
+def _directory(df: pd.DataFrame, filters: str) -> None:
+    """The stores as tappable rows; the one tapped opens its shelf above the list."""
+    if st.session_state.get("sf_filters") != filters:
+        st.session_state.update(sf_filters=filters, sf_shown=PAGE, sf_open=None)
+    opened = st.session_state.get("sf_open")
+    if len(df) == 1:
+        opened = df.iloc[0]["store_id"]
+    if opened is not None and opened in set(df["store_id"]):
+        _store_detail(df[df["store_id"] == opened].iloc[0])
+    ui.section("Stores", "Pick a town above for stores near you. Tap a store to see its prices.")
+    # Complete records first: a store with no address or town is the least useful row.
+    listed = df.assign(
+        _gaps=(df["address"].fillna("") == "").astype(int)
+        + (df["city"].fillna("") == "").astype(int),
+        _hebrew=df["city_en"].fillna("") == "",
+        # main supermarkets in the biggest towns come first, not the alphabet
+        _town=-df.groupby("city_key")["store_id"].transform("size"),
+        _chain=-df.groupby("banner")["store_id"].transform("size"),
+    )
+    # Stores whose newest file is over a week old go to the end too.
+    old = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=LIVE_FEED_DAYS)
+    listed = listed.assign(_old=(listed["last_seen"] < old).astype(int)).sort_values(
+        ["_old", "_gaps", "_hebrew", "_town", "city_en", "_chain", "banner", "store_name"]
+    )
+    shown = listed.head(st.session_state.get("sf_shown", PAGE))
+    with st.container(gap=None):
+            for r in shown.to_dict("records"):
+                street = r["address"] if r["address"] not in ("", r["city"]) else ""
+                street = street or (r["store_name"] if r["store_name"] != r["city"] else "")
+                town = ui.bilingual(r["city_en"], r["city"]) or "Town not listed"
+                line = f"{town}<br>{ui.bdi(street)}" if street else str(town)
+                # prices are normally a day old at most; only say so when they aren't
+                stale = pd.isna(r["last_seen"]) or (
+                    pd.Timestamp.now(tz="UTC") - r["last_seen"] > pd.Timedelta(days=2)
+                )
+                seen = D.ago(r["last_seen"]) if pd.notna(r["last_seen"]) else "unknown"
+                when = f"Updated<br>{ui.esc(seen)}" if stale else ""
+                with st.container(key=f"tap_store_{r['store_id']}"):
+                    ui.render_html(
+                        ui.markup(
+                            f"<div class='row plain'><span class='mono'>{ui.esc(str(r['brand'])[:1])}</span>"
+                            f"<span class='nm'>{ui.esc(r['banner'])}<small>{line}</small></span>"
+                            f"<span class='p'><small>{when}</small></span>"
+                            f"<span class='go'>›</span></div>"
+                        )
+                    )
+                    if st.button(f"Open {r['banner']}", key=f"sf_go_{r['store_id']}"):
+                        st.session_state["sf_open"] = r["store_id"]
+                        st.rerun()
+    if len(listed) > len(shown) and st.button(
+        f"Show more stores ({len(listed) - len(shown):,} left)", key="sf_more"
+    ):
+        st.session_state["sf_shown"] += PAGE * 2
+        st.rerun()
+
+
 def render() -> None:
     ui.page_intro(
         "Stores",
         "Every store that publishes its prices (feeds with no new file for a week are left out). "
-        "Filter by town or chain, hover an area for its stores, and search any store's shelf.",
+        "Filter by town or chain, then pick a store to search its shelf.",
     )
     try:
         stores = D.stores_df()
@@ -121,7 +181,12 @@ def render() -> None:
     towns = stores.loc[stores["city"] != "", "city"].value_counts()
     en_of = stores.drop_duplicates("city").set_index("city")["city_en"]
     brands = stores["brand"].value_counts()
-    c1, c2, c3 = st.columns([2, 3, 2])
+    key_of = stores.drop_duplicates("city").set_index("city")["city_key"]
+    if "sf_town" not in st.session_state and nav.home_town():
+        mine = [c for c in towns.index if key_of[c] == nav.home_town()]
+        if mine:
+            st.session_state["sf_town"] = mine[0]
+    c1, c2, c3 = st.columns([2, 3, 2], vertical_alignment="bottom")
     town = c1.selectbox(
         "Town",
         [ALL] + towns.index.tolist(),
@@ -129,6 +194,7 @@ def render() -> None:
         format_func=lambda t: (
             t if t == ALL else f"{ui.plain_bilingual(en_of.get(t, ''), t)} · {towns[t]:,}"
         ),
+        on_change=lambda: nav.set_home_town(key_of.get(st.session_state["sf_town"], "")),
     )
     picked = c2.multiselect(
         "Chains",
@@ -161,102 +227,56 @@ def render() -> None:
         )
         df = df[hay.str.contains(text, case=False, regex=False)]
 
-    ui.stat_tiles(
-        [
-            ("Stores", f"{len(df):,}", None),
-            ("Towns", f"{df.loc[df['city'] != '', 'city'].nunique():,}", None),
-            ("Chains", f"{df['brand'].nunique()}", None),
-            ("Banners", f"{df['banner'].nunique()}", None),
-        ]
+    st.caption(
+        f"{len(df):,} stores in {df.loc[df['city'] != '', 'city'].nunique():,} towns, "
+        f"{df['brand'].nunique()} chains."
     )
     if df.empty:
         st.info("No stores match these filters.")
         return
 
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        towns_df = D.area_summary(df)
-        view = ui.fit_view(towns_df) if (town != ALL or picked or text) else ui.ISRAEL_VIEW
-        vmax = float(towns_df["stores"].max()) if not towns_df.empty else 1.0
-        towns_df["_fill"] = towns_df["stores"].map(lambda v: ui.seq_rgb(v, vmax))
-        tip = ui.tooltip_html(
-            [
-                ("Stores", "{stores}"),
-                ("Chains", "{brand_list}"),
-                ("Includes", "{places}"),
-            ],
-            title="{area}",
-        )
-        ui.map_deck(
-            ui.choropleth(towns_df, tooltip=tip),
-            height=520,
-            key=f"sf_map_{town}_{'-'.join(picked)}",
-            **view,
-        )
-        ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_GREEN_RED)
-    with right:
-        by_banner = (
-            df.groupby("banner")["store_id"]
-            .count()
-            .sort_values(ascending=False)
-            .reset_index(name="stores")
-            .head(14)
-        )
-        ui.hbar_chart(
-            by_banner,
-            label="banner",
-            value="stores",
-            value_title="Stores",
-            keep_order=True,
-            axis_fmt="d",
-            tooltip=[
-                alt.Tooltip("banner:N", title="Banner"),
-                alt.Tooltip("stores:Q", title="Stores", format=","),
-            ],
-        )
-
-    ui.section("Directory", "Pick a store to search its shelf and compare its prices.")
-    table = df.sort_values(["city", "banner", "store_name"])[
-        [
-            "banner",
-            "store_name",
-            "address",
-            "city_en",
-            "city",
-            "postal",
-            "location_how",
-            "store_number",
-            "last_seen",
-            "store_id",
-        ]
-    ].reset_index(drop=True)
-    event = st.dataframe(
-        table.drop(columns="store_id"),
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key=f"sf_table_{town}_{'-'.join(picked)}_{text}",
-        height=420,
-        column_config={
-            "banner": "Banner",
-            "store_name": "Store",
-            "address": "Address",
-            "city_en": "Town",
-            "city": "Town (Hebrew)",
-            "postal": st.column_config.NumberColumn("Postcode", format="%d"),
-            "location_how": st.column_config.TextColumn(
-                "Location",
-                help="Where the map point comes from: the chain's own file, or filled in "
-                "from open data when the file gives no town we can place.",
-            ),
-            "store_number": st.column_config.NumberColumn("No.", format="%d"),
-            "last_seen": st.column_config.DatetimeColumn("Last file", format="D MMM, HH:mm"),
-        },
-    )
-    rows = event.selection.rows if event and event.selection else []
-    if rows:
-        store = df.set_index("store_id").loc[table.iloc[rows[0]]["store_id"]]
-        store = pd.concat([store, pd.Series({"store_id": table.iloc[rows[0]]["store_id"]})])
-        _store_detail(store)
-    elif len(df) == 1:
-        _store_detail(df.iloc[0])
+    listing, beside = st.columns([3, 2], gap="large")
+    with listing:
+        _directory(df, f"{town}|{'-'.join(picked)}|{text}")
+    with beside:
+        ui.section("On the map", "Stores by town, and the biggest chains in this list.")
+        with st.container():
+            towns_df = D.area_summary(df)
+            view = ui.fit_view(towns_df) if (town != ALL or picked or text) else ui.ISRAEL_VIEW
+            vmax = float(towns_df["stores"].max()) if not towns_df.empty else 1.0
+            towns_df["_fill"] = towns_df["stores"].map(lambda v: ui.count_rgb(v, vmax))
+            tip = ui.tooltip_html(
+                [
+                    ("Stores", "{stores}"),
+                    ("Chains", "{brand_list}"),
+                    ("Includes", "{places}"),
+                ],
+                title="{area}",
+            )
+            ui.map_deck(
+                ui.choropleth(towns_df, tooltip=tip),
+                height=520,
+                key=f"sf_map_{town}_{'-'.join(picked)}",
+                **view,
+            )
+            ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", SEQ_COUNT)
+        with st.container():
+            by_banner = (
+                df.groupby("banner")["store_id"]
+                .count()
+                .sort_values(ascending=False)
+                .reset_index(name="stores")
+                .head(14)
+            )
+            ui.hbar_chart(
+                by_banner,
+                label="banner",
+                value="stores",
+                value_title="Stores",
+                keep_order=True,
+                axis_fmt="d",
+                tooltip=[
+                    alt.Tooltip("banner:N", title="Banner"),
+                    alt.Tooltip("stores:Q", title="Stores", format=","),
+                ],
+            )

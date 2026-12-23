@@ -169,6 +169,20 @@ def _pick_stores() -> list[dict]:
     return picks
 
 
+# A run that lost more than this share of its requests is thrown away, so an upstream
+# outage cannot replace good files with empty or half-empty ones.
+MAX_FAILED_SHARE = 0.1
+
+
+class IncompleteRun(RuntimeError):
+    """The upstream failed too often for this run's output to be saved."""
+
+
+def _check_complete(what: str, failed: int, total: int) -> None:
+    if total and failed > MAX_FAILED_SHARE * total:
+        raise IncompleteRun(f"{what}: {failed} of {total} requests failed, keeping the old file")
+
+
 def _search_store(client: OSMClient, store_id: str, query: str) -> list[dict]:
     out = []
     for page in range(MAX_PAGES):
@@ -178,7 +192,7 @@ def _search_store(client: OSMClient, store_id: str, query: str) -> list[dict]:
                 break
             except OSMError:
                 if attempt == 2:
-                    return out
+                    raise
                 time.sleep(2 + attempt * 3)
         out += res.get("items") or []
         if not res.get("has_more"):
@@ -199,10 +213,15 @@ def discover() -> dict:
     )
     records: dict[str, dict] = {}
     lock = threading.Lock()
+    failed: list[tuple] = []
 
     def one(task):
         pick, query = task
-        items = _search_store(client, pick["store_id"], query)
+        try:
+            items = _search_store(client, pick["store_id"], query)
+        except OSMError:
+            failed.append(task)
+            items = []
         found = []
         for it in items:
             prod = match_produce(it.get("productName", ""))
@@ -230,6 +249,9 @@ def discover() -> dict:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, tasks))
+    _check_complete("produce discovery", len(failed), len(tasks))
+    if not records:
+        raise IncompleteRun("produce discovery found nothing, keeping the old file")
     payload = {
         "built_at": D.now_il().isoformat(),
         "stores": picks,
@@ -322,6 +344,7 @@ def price() -> pd.DataFrame:
     )
     rows: list[dict] = []
     lock = threading.Lock()
+    failed: list[int] = []
 
     def one(batch: list[dict]):
         res = None
@@ -331,6 +354,8 @@ def price() -> pd.DataFrame:
                 break
             except OSMError:
                 time.sleep(2 + attempt * 4)
+        if res is None:
+            failed.append(len(batch))
         by_bc = {r["barcode"]: r for r in batch}
         out = []
         for comp in (res or {}).get("comparisons") or []:
@@ -368,8 +393,11 @@ def price() -> pd.DataFrame:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, batches))
+    _check_complete("produce pricing", len(failed), len(batches))
     clean = _clean_rows(pd.DataFrame(rows))
     df = _summarise_clean(clean)
+    if df.empty:
+        raise IncompleteRun("produce pricing found no prices, keeping the old file")
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = PRICES_FILE + ".tmp"
     df.to_parquet(tmp, index=False)
@@ -601,7 +629,12 @@ def refresh(force: bool = False) -> None:
     try:
         rec_age = _age_h(RECORDS_FILE)
         if force or rec_age is None or rec_age > DISCOVER_EVERY_H:
-            discover()
+            try:
+                discover()
+            except Exception:
+                if _load_records() is None:
+                    raise
+                log.exception("produce discovery failed; pricing with the last product list")
         price_age = _age_h(PRICES_FILE)
         if force or price_age is None or price_age > PRICE_EVERY_H or (rec_age is None):
             price()

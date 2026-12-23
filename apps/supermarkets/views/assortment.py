@@ -5,7 +5,9 @@ from __future__ import annotations
 import altair as alt
 import assortment as A
 import pandas as pd
+import nav
 import streamlit as st
+from views import rows
 import ui
 from categories import CATEGORY_LABEL, CATEGORY_ORDER, category_name
 from config import DIV_HIGH, DIV_LOW, NEUTRAL, SEQ_GREEN, SURFACE
@@ -25,11 +27,16 @@ def render() -> None:
         ui.report_error(err, "the store directory")
         st.stop()
     if a.empty:
-        st.info(
-            "The product catalogue and produce prices are still being built in the background. "
-            "This page fills in once they are ready.",
-            icon="⏳",
+        ui.waiting(
+            "The chain comparison is being built",
+            "It needs the full product catalogue first. This page fills in on its own, usually within half an hour.",
+            [
+                (nav.page("prices"), "Compare a product", ":material/sell:"),
+                (nav.page("index"), "Cheapest chains", ":material/leaderboard:"),
+                (nav.page("wholesale"), "Wholesale prices", ":material/agriculture:"),
+            ],
         )
+        rows.meanwhile()
         return
 
     ranked = a.banners[a.banners["ranked"]]

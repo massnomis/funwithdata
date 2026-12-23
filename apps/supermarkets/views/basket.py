@@ -24,7 +24,7 @@ import produce as P
 import streamlit as st
 import ui
 from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
-from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
+from config import ENGLISH_TERMS, DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
 # ---------------------------------------------------------------------------
@@ -219,14 +219,12 @@ def _tab_search() -> None:
         key="bk_query",
         label_visibility="collapsed",
         icon=":material/search:",
-        placeholder="Search in Hebrew (חלב, במבה, שמפו…) or paste a barcode",
+        placeholder="milk, \u2067במבה\u2069 or a barcode",
     )
-    if not q.strip():
-        st.caption(
-            "Tick one product to add it, or several interchangeable ones (say, any brand of 1 L milk) "
-            "to add them as one line that each store fills with its cheapest."
-        )
+    q = q.strip()
+    if not q:
         return
+    q = ENGLISH_TERMS.get(q.lower(), q)
     try:
         with st.spinner("Searching…"):
             res = D.search_products(q).head(40).copy()
@@ -284,6 +282,7 @@ def _tab_search() -> None:
         nav.basket_add_any(picked["barcode"].astype(int).tolist(), label, qty)
         st.toast("Added one 'any of' line", icon=":material/join:")
         st.rerun()
+    st.caption("Tick a product to add it. Tick several to let each store use its cheapest.")
 
 
 def _building_note(module, what: str) -> None:
@@ -387,6 +386,27 @@ def _tab_produce() -> None:
     )
 
 
+def _starters() -> None:
+    """What an empty basket offers: one tap to a priced list."""
+    ui.section("Or start with a ready-made basket", "One tap fills your list and prices it.")
+    with st.container(key="presets"):
+        cols = st.columns(2, gap="large")
+    for i, (key, spec) in enumerate(PRESETS.items()):
+        emoji, _, title = spec["title"].partition(" ")
+        with cols[i % 2], st.container(key=f"tap_preset_{key}"):
+            ui.render_html(
+                ui.markup(
+                    f"<div class='row plain'><span class='emo'>{ui.esc(emoji)}</span>"
+                    f"<span class='nm'>{ui.esc(title)}<small>{ui.esc(spec['about'])}</small></span>"
+                    f"<span></span><span class='go'>›</span></div>"
+                )
+            )
+            if st.button(f"Use {title}", key=f"bk_start_{key}"):
+                with st.spinner("Picking the products…"):
+                    nav.set_basket(_preset_items(key))
+                st.rerun()
+
+
 def _tab_presets() -> None:
     mode = st.segmented_control(
         "When loading",
@@ -448,13 +468,18 @@ def _tab_share() -> None:
     )
     if up is not None and st.button("Load it", icon=":material/upload:", key="bk_upload_go"):
         try:
-            df = pd.read_csv(io.BytesIO(up.getvalue()), dtype=str).fillna("")
+            df = pd.read_csv(
+                io.BytesIO(up.getvalue()), dtype=str, nrows=nav.MAX_LINES
+            ).fillna("")
         except (ValueError, UnicodeDecodeError) as exc:
             st.error(f"Couldn't read that file: {exc}")
             return
         new = []
         for r in df.to_dict("records"):
-            qty = float(r.get("qty") or 1)
+            try:
+                qty = float(r.get("qty") or 1)
+            except ValueError:
+                qty = 1.0
             if r.get("produce") in PRODUCE_BY_KEY:
                 new.append(
                     {
@@ -994,6 +1019,10 @@ def _sales_rows(sales) -> list[dict]:
     ]
 
 
+# Each product checked costs one upstream call per chain.
+SALES_CHECK_PRODUCTS, SALES_CHECK_CHAINS = 30, 10
+
+
 def _sales_panel(items: list[dict], prices: dict) -> None:
     """Sales near you: promotions and well-below-typical prices on the basket's items,
     at stores in the Towns picked above, filtered by aisle. With an empty basket and
@@ -1003,8 +1032,7 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
     basket_aisles = sorted({AL.aisle_of(pp) for pp in priced.values()})
     ui.section(
         "Sales near you",
-        "Promotions and low prices on your items, in the towns you picked above. "
-        "With no basket, pick an aisle.",
+        "Promotions and low prices on your items. With no basket, pick an aisle.",
     )
     picked = st.multiselect(
         "Aisles",
@@ -1018,7 +1046,8 @@ def _sales_panel(items: list[dict], prices: dict) -> None:
     note = ""
     if priced:
         with st.spinner("Checking promotions…"):
-            promos = AL.promos_for(priced)
+            checked = dict(list(priced.items())[:SALES_CHECK_PRODUCTS])
+            promos = AL.promos_for(checked, max_chains=SALES_CHECK_CHAINS)
         sales = AL.live_sales(groups, priced, promos, towns, frozenset(picked), now)
     else:
         if not picked:
@@ -1213,37 +1242,25 @@ def render() -> None:
     nav.sync_url()
     ui.page_intro(
         "Basket",
-        "Build a shopping list, from single products, 'any of these' groups or fruit and "
-        "veg by the kilo, and find the cheapest banner, store, or pair of stores for all of it.",
+        "Make a shopping list and see which chain, store or pair of stores is cheapest for it.",
     )
 
-    tabs = st.tabs(
-        [
-            ":material/search: Search",
-            ":material/category: Aisles",
-            ":material/nutrition: Fruit & veg",
-            ":material/shopping_basket: Ready-made",
-            ":material/share: Share & import",
-        ]
-    )
-    with tabs[0]:
-        _tab_search()
-    with tabs[1]:
-        _tab_aisles()
-    with tabs[2]:
-        _tab_produce()
-    with tabs[3]:
-        _tab_presets()
-    with tabs[4]:
-        _tab_share()
+    empty = not nav.basket()
+    names = ["Search", "Aisles", "Fruit & veg"]
+    bodies = [_tab_search, _tab_aisles, _tab_produce]
+    if not empty:  # an empty basket shows these as cards below instead
+        names.append("Ready-made")
+        bodies.append(_tab_presets)
+    names.append("Share")
+    bodies.append(_tab_share)
+    for tab, body in zip(st.tabs(names), bodies, strict=True):
+        with tab:
+            body()
 
     items = nav.basket()
     if not items:
-        st.info(
-            "Your basket is empty. Start from a ready-made basket, or add products from the tabs above or "
-            "from any product's Compare prices page.",
-            icon=":material/shopping_cart:",
-        )
+        st.markdown("Your basket is empty. Totals by chain and store appear here as you add items.")
+        _starters()
         # With no basket, the sales panel still works: pick an aisle to see its best sellers.
         _sales_panel([], {})
         _owner_alerts()
