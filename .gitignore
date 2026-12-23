@@ -32,3 +32,7 @@ hub/sites.private.json
 
 **/static/freshness.json
 **/static/freshness.tmp
+
+# Browser UI tests (ui_tests/): local venv, the Chromium it installs, failure screenshots
+.venv-ui/
+ui_tests/artifacts/
