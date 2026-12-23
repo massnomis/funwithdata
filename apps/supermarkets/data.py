@@ -13,6 +13,7 @@ Data access and transforms for Supermarket Explorer.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import logging
 import math
@@ -704,11 +705,27 @@ def _search_pages(query: str, store_id: str | None) -> tuple[list[dict], bool]:
     return items, all(p is not None for p in pages)
 
 
+def search_cache_name(query: str, store_id: str | None = None) -> str:
+    """The cache file that holds one search's answer. This app writes it and the read-only Basket
+    Map API reads it, so both name it through this function."""
+    key = f"{store_id or ''}\x1f{query.strip()}".encode("utf-8")
+    return "search_" + hashlib.sha1(key).hexdigest() + ".json"
+
+
+def _save_search(query: str, store_id: str | None, items: list[dict]) -> None:
+    """Keep a complete search on disk, so the read-only API can answer it without the upstream."""
+    try:
+        _disk_write(search_cache_name(query, store_id), items)
+    except OSError as err:
+        log.warning("could not save the search for %r: %s", query, err)
+
+
 @cached(TTL_SEARCH, maxsize=256)
 def _search_raw(query: str, store_id: str | None) -> list[dict]:
     items, complete = _search_pages(query, store_id)
     if not complete:
         raise _PartialSearch(items)  # `cached` does not keep exceptions, so this is not cached
+    _save_search(query, store_id, items)
     return items
 
 
@@ -810,10 +827,10 @@ def product_info(barcode: int) -> dict:
 
 @cached(TTL_PRICES, maxsize=160)
 def _cross_chain_raw(barcode: int) -> dict:
+    # Every barcode's answer is saved, not only the staples', so the read-only API can serve the
+    # products this app has priced. Each saved answer is about 300 KB.
     fetch = lambda: client().cross_chain(barcode)  # noqa: E731
-    if barcode in STAPLE_SET:
-        return _with_disk(f"xchain_{barcode}.json", TTL_PRICES, fetch)
-    return fetch()
+    return _with_disk(f"xchain_{barcode}.json", TTL_PRICES, fetch)
 
 
 @dataclass

@@ -38,8 +38,43 @@ READ_ONLY_MESSAGE = (
 
 
 class ReadOnlyClient:
+    """Stands in for the API client. It answers search and cross-chain prices from the Streamlit
+    app's cache folder, which that app saves each time it fetches them. A query or barcode it has
+    not saved yet is reported as not found. Every other call is refused with a read-only error."""
+
     def __init__(self, *args, **kwargs):
-        raise _osm.OSMError(READ_ONLY_MESSAGE)
+        pass  # no token is read and no session is opened
+
+    def search(self, query, *, limit=60, offset=0, store_id=None, chain_id=None):
+        from data import _disk_read, search_cache_name  # the Streamlit app's data layer
+
+        items = _disk_read(search_cache_name(query, store_id), None)
+        if items is None:
+            raise _osm.OSMNotFound(
+                f"Not saved yet: {query!r} has not been searched in the Streamlit app, "
+                "so there is nothing cached for it."
+            )
+        return {
+            "items": items[offset : offset + limit],
+            "has_more": offset + limit < len(items),
+        }
+
+    def cross_chain(self, barcode, *, current_only=True):
+        from data import _disk_read
+
+        raw = _disk_read(f"xchain_{int(barcode)}.json", None)
+        if raw is None:
+            raise _osm.OSMNotFound(f"Not saved yet: barcode {barcode} has no cached prices.")
+        return raw
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def refuse(*args, **kwargs):
+            raise _osm.OSMError(READ_ONLY_MESSAGE)
+
+        return refuse
 
 
 _osm.OSMClient = ReadOnlyClient
