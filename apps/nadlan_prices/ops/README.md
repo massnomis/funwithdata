@@ -1,3 +1,34 @@
+# Running nadlan
+
+## On the PC (WSL Ubuntu, systemd): what is live since 23 December 2026
+
+| Unit | What it does | Log |
+|---|---|---|
+| `nadlan.service` | the app on 127.0.0.1:8760; comes back by itself 5 s after it stops | `~/run-logs/nadlan.log` |
+| `nadlan-health.timer` | every 3 minutes: restarts the app after 3 failed checks in a row | `~/run-logs/nadlan-health.log` |
+| `nadlan-refresh.timer` | daily at 05:15 Israel time: `refresh_deals.sh`, 180 days back; a missed run happens at the next start | `~/run-logs/nadlan-refresh.log` |
+
+Install, or update after editing a unit (user units, no root):
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp ~/funwithdata/apps/nadlan_prices/ops/systemd/nadlan* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now nadlan.service nadlan-health.timer nadlan-refresh.timer
+loginctl enable-linger "$USER"   # keeps user units running with nobody signed in to Linux
+```
+
+```bash
+systemctl --user status nadlan                 # is it running?
+systemctl --user restart nadlan                # after updating the code
+systemctl --user list-timers 'nadlan*'         # last and next runs
+systemctl --user start nadlan-refresh          # refresh now
+systemctl --user stop nadlan                   # stop it; the health check leaves it stopped
+```
+
+After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux at sign-in, and
+these units start with it. The Cloudflare tunnel is not one of them.
+
 # Daily deals refresh (macOS launchd)
 
 `refresh_deals.sh` runs `over_deals.py --recent 90` once a day. It re-fetches the last 90 days

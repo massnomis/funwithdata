@@ -1,15 +1,21 @@
 #!/bin/bash
-# Daily refresh of resale deals from over.org.il, run by the launchd agent
-# com.funwithdata.nadlan-refresh (see ops/README.md). Safe to run by hand too.
+# Daily refresh of resale deals from over.org.il, run by nadlan-refresh.timer on the PC (systemd) or
+# the launchd agent com.funwithdata.nadlan-refresh on a Mac (see ops/README.md). Safe to run by hand too.
 #
 # Re-fetches the last DAYS days (default 90) and replaces those dates in data/nadlan.sqlite.
+# Then refreshes the raw GovMap sales dated after those (pipeline/govmap_refresh.py).
 # The app picks the new deals up within an hour (its deal caches expire hourly); no restart.
 set -u
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"          # nadlan_prices/
-PYTHON="${PYTHON:-/usr/local/bin/python3.11}"
+if [ "$(uname)" = Darwin ]; then
+  PYTHON="${PYTHON:-/usr/local/bin/python3.11}"
+  LOG="${LOG:-$HOME/Library/Logs/funwithdata-nadlan-refresh.log}"
+else
+  PYTHON="${PYTHON:-$HERE/../../.venv/bin/python}"
+  LOG="${LOG:-$HOME/run-logs/nadlan-refresh.log}"
+fi
 DAYS="${DAYS:-90}"
-LOG="${LOG:-$HOME/Library/Logs/funwithdata-nadlan-refresh.log}"
 LOCK="${TMPDIR:-/tmp}/funwithdata-nadlan-refresh.lock"
 
 mkdir -p "$(dirname "$LOG")"
@@ -34,7 +40,7 @@ trap 'rmdir "$LOCK"' EXIT
 
 echo "$(stamp) start: last $DAYS days, $HERE"
 cd "$HERE" || exit 1
-"$PYTHON" over_deals.py --recent "$DAYS"
+"$PYTHON" over_deals.py --recent "$DAYS" && "$PYTHON" -m pipeline.govmap_refresh
 status=$?
 if [ $status -eq 0 ]; then
   echo "$(stamp) ok"

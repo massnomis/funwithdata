@@ -138,6 +138,12 @@ fast-forward a live checkout past the move without the steps in section 3, "Movi
 
 ## 2. How the live site is served
 
+**Since 23 December 2026 the sites run on the PC** (`DESKTOP-5TFIFOG`, WSL Ubuntu-24.04, user `sam`), all from
+one checkout, `~/funwithdata`, on branch `live/basket-cache`, with its `.venv`. Nadlan is supervised by
+systemd user units with a daily data refresh: see `apps/nadlan_prices/ops/README.md`. The other sites and
+the tunnel were started by hand, log to `~/run-logs`, and do not come back by themselves after a restart.
+The rest of this section describes the Mac setup from before that.
+
 Everything runs on the Mac (`/Users/massnomis`) as launchd agents, with `/usr/local/bin/python3.11`
 (Python 3.11.3). Cloudflare tunnel `funwithdata` (config `~/.cloudflared-funwithdata/config.yml`)
 maps each hostname to a local port.
@@ -313,7 +319,8 @@ Secrets, never commit or paste these:
   confirmed (10 Dec) this is public government data and individual deals may be shown.
 - nadlan.gov.il's live deal feed (`api.nadlan.gov.il/deal-data`) needs a signed token and reCAPTCHA per
   request. That is bot protection: don't build a scraper around it.
-- Already live at `nadlan.ziondata.link` on port 8760. The launchd agent runs
+- Live at `nadlan.ziondata.link` on port 8760, now from the PC as `nadlan.service`
+  (`apps/nadlan_prices/ops/README.md`); the rest of this item is the old Mac setup. The launchd agent ran
   `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/` from the nadlan worktree.
   This change keeps that command, that port and that hostname. After merging, update that worktree
   and restart the agent. No plist or tunnel edit. The Long-run history tab reads the committed
