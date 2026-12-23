@@ -1,0 +1,88 @@
+--- a/buses/trip_planner.py
++++ b/buses/trip_planner.py
+@@ -1167,6 +1167,8 @@
+ # Walking legs: street routes where we can get them, a labelled estimate where not
+ # ---------------------------------------------------------------------------
+ 
++LOCAL_WALK_ROUTER = "http://127.0.0.1:5000/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"  # not localhost: AirPlay
++LOCAL_WALK_TIMEOUT_S = 3.5  # short, so a local failure falls through quickly
+ WALK_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"
+ WALK_TABLE_ROUTER = "https://routing.openstreetmap.de/routed-foot/table/v1/foot/{coords}"
+ WALK_MIN_INTERVAL_S = 1.05  # the public router allows one request a second
+@@ -1207,6 +1209,7 @@
+     )
+ 
+ 
++_local_router_lock = threading.Lock()  # one local request at a time, with no rate limit
+ _router_lock = threading.Lock()
+ _router_last = 0.0
+ _router_down_until = 0.0
+@@ -1264,10 +1267,16 @@
+ 
+ 
+ def _osrm_fetch(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, list[list[float]]]:
+-    """(metres, [[lon, lat], …]) of the walking route, from the public OSM foot router."""
+-    url = WALK_ROUTER.format(lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2) + "?overview=full&geometries=geojson"
+-    data = _router_json(url)
+-    route = data["routes"][0]
++    """(metres, [[lon, lat], …]) of the walking route: the local OSRM foot router, else the public one."""
++    ends = {"lat1": lat1, "lon1": lon1, "lat2": lat2, "lon2": lon2}
++    query = "?overview=full&geometries=geojson"
++    try:
++        url = LOCAL_WALK_ROUTER.format(**ends) + query
++        with _local_router_lock, urllib.request.urlopen(url, timeout=LOCAL_WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed loopback URL)
++            route = json.load(r)["routes"][0]
++    except Exception as e:  # not running, slow or no route there
++        log.info("Local walking router unavailable, asking the public one: %r", e)
++        route = _router_json(WALK_ROUTER.format(**ends) + query)["routes"][0]
+     return float(route["distance"]), route["geometry"]["coordinates"]
+ 
+ 
+diff --git a/buses/tests/test_walk_local_router.py b/buses/tests/test_walk_local_router.py
+new file mode 100644
+index 0000000..ee7593d
+--- /dev/null
++++ b/buses/tests/test_walk_local_router.py
+@@ -0,0 +1,42 @@
++"""Walking routes come from the local OSRM foot router first, the public one if it fails."""
++
++import io
++import json
++
++import trip_planner as tp
++
++ROUTE = {"routes": [{"distance": 250.0, "geometry": {"coordinates": [[34.1, 32.1], [34.102, 32.1]]}}]}
++
++
++def fake_urlopen(calls, local_up):
++    def urlopen(req, timeout):
++        url = getattr(req, "full_url", req)
++        calls.append((url, timeout))
++        if url.startswith("http://127.0.0.1:5000/") and not local_up:
++            raise OSError("connection refused")
++        return io.BytesIO(json.dumps(ROUTE).encode())
++
++    return urlopen
++
++
++def test_local_router_is_used_first_with_a_short_timeout(monkeypatch):
++    calls = []
++    monkeypatch.setattr(tp.urllib.request, "urlopen", fake_urlopen(calls, local_up=True))
++    metres, coords = tp._osrm_fetch(32.1, 34.1, 32.1, 34.102)
++    assert (metres, len(coords)) == (250.0, 2)
++    assert calls == [
++        (
++            "http://127.0.0.1:5000/route/v1/foot/34.1,32.1;34.102,32.1?overview=full&geometries=geojson",
++            tp.LOCAL_WALK_TIMEOUT_S,
++        )
++    ]
++    assert 3 <= tp.LOCAL_WALK_TIMEOUT_S <= 4
++
++
++def test_public_router_answers_when_the_local_one_fails(monkeypatch):
++    calls = []
++    monkeypatch.setattr(tp.urllib.request, "urlopen", fake_urlopen(calls, local_up=False))
++    monkeypatch.setattr(tp, "_router_down_until", 0.0)
++    monkeypatch.setattr(tp, "_router_last", 0.0)
++    assert tp._osrm_fetch(32.1, 34.1, 32.1, 34.102)[0] == 250.0
++    assert [url.split("/")[2] for url, _ in calls] == ["127.0.0.1:5000", "routing.openstreetmap.de"]
