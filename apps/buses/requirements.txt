@@ -7,3 +7,5 @@ numpy==2.5.5
 requests==2.34.2
 urllib3==2.8.1
 pydeck==0.9.4
+holidays==0.111
+gtfs-realtime-bindings==3.0.0

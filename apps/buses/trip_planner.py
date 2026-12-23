@@ -255,6 +255,26 @@ class Option:
         return self.legs[0].board_min
 
 
+WHEELCHAIR_YES = 1  # GTFS wheelchair_accessible: the bus can take a wheelchair
+WHEELCHAIR_NO = 2
+NO_TIME = -30_000  # a minute no search window reaches (the store keeps minutes as int16)
+
+
+def accessible_only(table: DayTimetable) -> DayTimetable:
+    """The same timetable with only the trips a wheelchair can take.
+
+    The other trips get a minute no search window reaches, so every search skips them
+    without any change to its logic. Trips whose accessibility is not known are skipped too."""
+    wc = np.asarray(table.inst_wheelchair)[np.asarray(table.inst)]
+    minute = np.where(wc == WHEELCHAIR_YES, np.asarray(table.minute), NO_TIME).astype(np.int16)
+    return dataclasses.replace(table, minute=minute)
+
+
+def leg_wheelchair(table: DayTimetable, leg: Leg) -> int:
+    """1 accessible, 2 not, 0 not known, for the bus of this leg."""
+    return int(np.asarray(table.inst_wheelchair)[leg.trip])
+
+
 def _first_rows_after(
     table: DayTimetable,
     index: StopIndex,
