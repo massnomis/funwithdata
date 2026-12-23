@@ -78,6 +78,27 @@ def run_once() -> None:
         log.exception("freshness republish failed")
 
 
+def retry_failed() -> list[str]:
+    """Start any background job showing an error again now, in its own thread.
+    Safe from a page: never blocks, and skips jobs already running or locked elsewhere."""
+    started = []
+    for name, module in (("produce", produce), ("catalog", catalog)):
+        if module.STATUS.state != "error" or module.is_building():
+            continue
+
+        def run(name=name, module=module) -> None:
+            try:
+                with file_lock(name) as mine:
+                    if mine:
+                        module.refresh(force=True)
+            except Exception:  # keep the page's Retry harmless
+                log.exception("%s retry failed", name)
+
+        threading.Thread(target=run, name=f"{name}-retry", daemon=True).start()
+        started.append(name)
+    return started
+
+
 def run_alerts_if_due() -> None:
     """Saved basket price alerts, about once an hour. Nothing runs without a saved watch."""
     global _alerts_ran

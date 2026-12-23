@@ -5,6 +5,7 @@ from __future__ import annotations
 import altair as alt
 import assortment as A
 import catalog as C
+import jobs
 import pandas as pd
 import produce as P
 import streamlit as st
@@ -28,7 +29,7 @@ def render() -> None:
         st.stop()
     if a.empty:
         if "error" in (C.STATUS.state, P.STATUS.state):
-            ui.error_card("the product catalogue")
+            ui.error_card("the product catalogue", retry=jobs.retry_failed)
             return
         st.info(
             "The product catalogue and produce prices are still being built in the background. "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import altair as alt
 import catalog as C
 import data as D
+import jobs
 import nav
 import numpy as np
 import pandas as pd
@@ -33,7 +34,7 @@ def _status() -> bool:
             text=f"Scanning for the first time: {s.step.lower()}… {s.done:,} of {s.total:,}",
         )
     elif s.state == "error":
-        ui.error_card("the deals scan")
+        ui.error_card("the deals scan", retry=jobs.retry_failed)
     else:
         st.info(
             "The deals scan runs in the background (the first one takes about 15 minutes). Check back soon.",

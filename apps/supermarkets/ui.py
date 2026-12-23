@@ -434,18 +434,21 @@ def _last_loaded() -> datetime | None:
     return datetime.fromtimestamp(max(stamps), ZoneInfo("Asia/Jerusalem")) if stamps else None
 
 
-def error_card(where: str) -> None:
-    """Bilingual "this did not load" card with a Retry button. Says nothing technical."""
+_retry_seq = 0
+
+
+def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
+    """Bilingual "this did not load" card with a Retry button. Says nothing technical.
+    `retry` runs before the rerun, for pages fed by a background job."""
+    global _retry_seq
     at = _last_loaded()
     if at:
         when = f"{at.day} {at:%b %Y, %H:%M}"
-        en_last = f"Price data last loaded successfully: {when} (Israel time)."
-        he_last = (
-            f"נתוני המחירים נטענו בהצלחה לאחרונה: <bdi>{at:%d.%m.%Y %H:%M}</bdi> (שעון ישראל)."
-        )
+        en_last = f"Price data last updated: {when} (Israel time)."
+        he_last = f"נתוני המחירים עודכנו לאחרונה: <bdi>{at:%d.%m.%Y %H:%M}</bdi> (שעון ישראל)."
     else:
-        en_last = "Price data has not loaded successfully yet."
-        he_last = "נתוני המחירים עדיין לא נטענו בהצלחה."
+        en_last = "Price data has not been updated yet."
+        he_last = "נתוני המחירים עדיין לא עודכנו."
     where_he = _WHERE_HE.get(where, "את הנתונים")
     with st.container(border=True):
         render_html(
@@ -453,14 +456,23 @@ def error_card(where: str) -> None:
                 "<div role='alert'>"
                 "<div lang='en' dir='ltr'>"
                 f"<b>We couldn't load {esc(where)} right now.</b><br>"
-                f"{en_last} Please try again in a minute.</div>"
+                f"{en_last} Please try again in a few minutes.</div>"
                 "<div lang='he' dir='rtl' style='text-align:right;margin-top:.6rem'>"
                 f"<b>לא הצלחנו לטעון {where_he} כרגע.</b><br>"
-                f"{he_last} נסו שוב בעוד דקה.</div></div>"
+                f"{he_last} נסו שוב בעוד כמה דקות.</div></div>"
             )
         )
-        # Errors are never cached, so the rerun a click causes asks the source again.
-        st.button("Retry · נסו שוב", key=f"retry-{where}", icon=":material/refresh:")
+        # Errors are never cached, so the rerun asks the source again; pages fed by a
+        # background job pass `retry` to restart that job. The suffix keeps two cards
+        # for the same `where` on one page from sharing a key.
+        _retry_seq += 1
+        retry_kwargs = {"on_click": retry} if retry is not None else {}
+        st.button(
+            "Retry · נסו שוב",
+            key=f"retry-{where}-{_retry_seq}",
+            icon=":material/refresh:",
+            **retry_kwargs,
+        )
 
 
 def report_error(err: Exception, where: str) -> None:

@@ -10,6 +10,7 @@ import calendar
 import altair as alt
 import data as D
 import exotic as E
+import jobs
 import nav
 import numpy as np
 import pandas as pd
@@ -749,7 +750,7 @@ def render() -> None:
     )
     if P.summary().empty:
         if P.STATUS.state == "error":
-            ui.error_card("fruit and vegetable prices")
+            ui.error_card("fruit and vegetable prices", retry=jobs.retry_failed)
             return
         st.info(
             "Fruit prices are being collected in the background (the first run takes about "
