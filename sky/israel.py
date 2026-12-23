@@ -1,7 +1,7 @@
 """Israeli aircraft knowledge shared by the planes and flights apps.
 
 One implementation of: the Israeli aircraft registry lookup (built from the public
-4X- registration database by planes/tools/fetch_aircraft_db.py into the shared data
+4X- registration database by apps/planes/tools/fetch_aircraft_db.py into the shared data
 directory), the "why is this plane Israeli" rule, the position-in-words text relative
 to Ben Gurion, altitude bands, the TLV flight phase (inbound / leaving / enroute) and
 the minutes-to-land estimate, and the dashboard summary counts (bands, operators).
@@ -71,7 +71,9 @@ COMPASS = [
 # The registry is shared data: one file for both apps, next to the shared quota and
 # OpenSky snapshot. Env var first, then the shared directory, then a checkout-local copy.
 SHARED_REGISTRY = Path.home() / "funwithdata-data" / "israeli_registry.json"
-LOCAL_REGISTRY = Path(__file__).resolve().parents[1] / "planes" / "data" / "israeli_registry.json"
+LOCAL_REGISTRY = (
+    Path(__file__).resolve().parents[1] / "apps" / "planes" / "data" / "israeli_registry.json"
+)
 SHARED_OWNERS = Path.home() / "funwithdata-data" / "israeli_owners.json"
 
 
