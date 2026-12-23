@@ -37,6 +37,7 @@ from config import (
     DISK_CACHE_DIR,
     DISK_CACHE_KEEP_DAYS,
     GRID,
+    HIGHLIGHT,
     INK,
     INK_2,
     ISRAEL_TIMEZONE,
@@ -210,8 +211,7 @@ def _refresh_gtfs(check_feed: bool) -> None:
         d
         for d in gtfs_timetable.wanted_days()
         if not gtfs_timetable.is_built(d, _DAYS_ROOT)
-        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema")
-        != gtfs_timetable.STORE_SCHEMA
+        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema") != gtfs_timetable.STORE_SCHEMA
     ]
     if not missing:
         if not check_feed:
@@ -948,6 +948,10 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
                 margin-right: .4rem; vertical-align: -1px; box-shadow: 0 0 0 2px {SURFACE}; }}
 .legend .ring {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem;
                  vertical-align: -1px; border: 2.5px solid {INK}; background: {SURFACE} !important; }}
+.legend .bus {{ display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: .45rem;
+                vertical-align: -2px; border: 2px solid {INK}; }}
+.legend .stop {{ display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: .4rem;
+                 vertical-align: 0; border: 2px solid {HIGHLIGHT}; background: {SURFACE} !important; }}
 .legend .line {{ display: inline-block; width: 18px; height: 3px; border-radius: 2px;
                  margin-right: .4rem; vertical-align: 3px; }}
 .legend .ramp {{ display: inline-block; width: 120px; height: 8px; border-radius: 4px;
@@ -1328,14 +1332,11 @@ def column_chart(
 def footer() -> None:
     st.markdown(
         "<div class='footer'>"
-        "Live positions and schedules from the "
+        "Live positions run a minute or two behind. Data: "
         "<a href='https://open-bus-stride-api.hasadna.org.il/docs' target='_blank'>Open Bus Stride API</a> "
-        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna (The Public Knowledge Workshop)</a>. "
-        "Buses report their position about once a minute, so the map runs a minute or two behind the street. "
-        "Routes follow the streets as published in the "
-        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport's GTFS feed</a>, "
-        "which also supplies the English stop and city names; trains are drawn station to station. "
-        "More open-data projects: <a href='https://ziondata.link/' target='_blank'>ziondata.link</a>."
+        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna</a>, "
+        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport GTFS</a>. "
+        "<a href='https://ziondata.link/' target='_blank'>All projects</a>"
         "</div>",
         unsafe_allow_html=True,
     )

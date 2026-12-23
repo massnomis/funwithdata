@@ -197,7 +197,10 @@ def _tzrifin_history() -> None:
         "daily survey. Daily covers the stored year, monthly about two years, and yearly about six."
     )
     opts = lat.sort_values(["item", "variety"])
-    labels = {int(r["product_id"]): f"{r['item']} — {r['variety']}  ·  {r['name']}" for _, r in opts.iterrows()}
+    labels = {
+        int(r["product_id"]): f"{r['item']} — {r['variety']}  ·  {r['name']}"
+        for _, r in opts.iterrows()
+    }
     default = next(
         (pid for pid, lbl in labels.items() if lbl.startswith("🍅") and "greenhouse" in lbl),
         next(iter(labels)),
@@ -290,11 +293,8 @@ def _tzrifin_history() -> None:
 def _staples_history() -> None:
     st.markdown("#### Staple items")
     st.caption(
-        "Longer-term typical shelf price for everyday staples. Older months use the stores' "
-        "current prices and the day each store last changed its price. Dashed early months "
-        "cover fewer stores (often a single chain); the solid line starts when at least 10% "
-        "of today's stores are on record. Exact recent daily changes are on the Supermarket "
-        "shelf tab."
+        "Typical shelf price over the long run. Dashed: an estimate from under 10% of today's stores. "
+        "Exact recent changes are on the Supermarket shelf tab."
     )
     labels = {bc: f"{emoji} {label}" for bc, label, emoji in STAPLES}
     default_bc = 7290000041445 if 7290000041445 in labels else next(iter(labels))
@@ -341,9 +341,7 @@ def _staples_history() -> None:
             x=alt.X(
                 "date:T",
                 title=None,
-                axis=ui._axis_x(
-                    format="%b %Y", labelAngle=0, grid=False, tickCount="month"
-                ),
+                axis=ui._axis_x(format="%b %Y", labelAngle=0, grid=False, tickCount="month"),
             ),
             y=alt.Y(
                 "typical:Q",
@@ -367,19 +365,14 @@ def _staples_history() -> None:
     if len(low):
         st.caption(
             f"The dashed part is an estimate from {int(first['stores']):,} stores on record in "
-            f"{first['date']:%B %Y}; most of those early feed records never published a newer "
-            "price, so a flat line is not proof the whole market paid that price for years. "
-            "Filtering to stores with a recorded price change leaves almost no coverage before 2025."
+            f"{first['date']:%B %Y}; most never published a newer "
+            "price, so a flat line does not prove prices stood still."
         )
 
 
 def render() -> None:
     st.title("Price history")
-    st.caption(
-        "Shelf prices over time from the files every food chain publishes, as collected by "
-        "over.org.il for 33 chains (including some this site's other pages don't cover), plus "
-        "longer-term Tzrifin wholesale and staple series."
-    )
+    st.caption("Shelf prices over time at 33 chains, plus wholesale prices at Tzrifin.")
     tabs = st.tabs(["Supermarket shelf", "Tzrifin wholesale", "Staples"])
     with tabs[0]:
         _shelf_history()

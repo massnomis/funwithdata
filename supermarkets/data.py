@@ -35,6 +35,7 @@ from config import (
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
+    CITY_SHAPES_FILE,
     HEBREW_CHAINS_EN,
     INDEX_MIN_ITEMS,
     ISRAEL_TZ,
@@ -48,7 +49,6 @@ from config import (
     STAPLE_LABELS,
     STAPLES,
     SUB_CHAINS,
-    CITY_SHAPES_FILE,
     TOWN_AREAS_FILE,
     TTL_HEALTH,
     TTL_PRICES,
@@ -200,13 +200,6 @@ def _disk_write(name: str, data: Any) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, path)
-
-
-def _disk_age(name: str) -> float | None:
-    try:
-        return time.time() - os.path.getmtime(_disk_path(name))
-    except OSError:
-        return None
 
 
 def _with_disk(name: str, ttl: float, fetch: Callable[[], Any]) -> Any:

@@ -2,7 +2,8 @@
 
 Serves index.html, sites.json, and /api/status: every public site's URL is checked
 (at most every TTL seconds, however many visitors there are) and reported as up,
-redirecting, sign-in, down, or planned. Standard library only.
+redirecting, sign-in, down, degraded, stale, or planned. A site's ``data_url`` adds data age
+or health; with ``health_required`` a failed health check means degraded. Standard library only.
 
 The page works without this server too (static hosting): it then just shows the
 sites without live status. A static host serves hub/sites.json as-is, so that
@@ -61,7 +62,10 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def interpret_data(doc: dict, now: datetime) -> dict:
-    """Age of a freshness document. Planes `/api/live` and the apps' freshness.json both fit.
+    """Age or health of one site's data document.
+
+    Fits planes `/api/live`, the apps' freshness.json, nadlan2's data/meta.json, supermarket2's
+    `/api/pipeline` and the bus map's `/api/status`.
 
     Missing timestamp does not by itself mark the site stale: the note says the age is unknown.
     A timestamp older than ``stale_after_s``, or a planes feed that says it is serving a stale
@@ -69,7 +73,31 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     """
     if not isinstance(doc, dict):
         return {"data_note": "unreadable", "data_stale": False}
-    if "fetched_at" in doc and "feed" in doc:
+    extra: dict = {}
+    if "feed_stopped" in doc:
+        # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
+        stopped = bool(doc.get("feed_stopped"))
+        since = doc.get("feed_unhealthy_since")
+        extra["data_label"] = "few or no buses reporting" if stopped else "feed ok"
+        if stopped:
+            extra["data_degraded"] = True
+        at_raw, forced, stale_after = None, False, 0
+        note = f"live bus feed unhealthy since {since}" if stopped else "live bus feed ok"
+    elif "newest_file" in doc:
+        # Price pipeline: age of the newest chain file received.
+        at_raw, forced, stale_after = doc.get("newest_file"), False, 36 * 3600
+        fresh = (doc.get("counts") or {}).get("Fresh", 0)
+        note = (
+            f"pipeline {doc.get('status') or 'unknown'}; "
+            f"{fresh} of {doc.get('total_chains')} chain feeds fresh; age is of the newest file"
+        )
+        if doc.get("status") != "healthy":
+            extra["data_degraded"] = True
+    elif "archive_retrieved" in doc:
+        # Static price build: same 30-day limit that nadlan publishes.
+        at_raw, forced, stale_after = doc.get("archive_retrieved"), False, 30 * 86400
+        note = f"deal archive snapshot; deals through {doc.get('deals_through') or 'unknown'}"
+    elif "fetched_at" in doc and "feed" in doc:
         at_raw = doc.get("fetched_at")
         feed = doc.get("feed") or {}
         note = f"live feed {feed.get('state') or 'unknown'}"
@@ -101,6 +129,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         "data_age_s": age,
         "data_note": note,
         "data_stale": stale,
+        **extra,
     }
 
 
@@ -122,6 +151,13 @@ def data_status(site: dict, now: datetime | None = None) -> dict:
         return {}
     doc = _fetch_json(url)
     if doc is None:
+        if site.get("health_required"):
+            return {
+                "data_label": "health check failed",
+                "data_note": "health check did not answer",
+                "data_stale": False,
+                "data_degraded": True,
+            }
         return {"data_note": "freshness not published", "data_stale": False}
     return interpret_data(doc, now or datetime.now(TZ))
 
@@ -231,7 +267,9 @@ def status(show_private: bool = False) -> dict:
             results = []
             for site, http in zip(sites, http_results, strict=True):
                 extra = data_status(site, now)
-                if http.get("state") == "up" and extra.get("data_stale"):
+                if http.get("state") == "up" and extra.get("data_degraded"):
+                    http = {**http, "state": "degraded"}
+                elif http.get("state") == "up" and extra.get("data_stale"):
                     http = {**http, "state": "stale"}
                 results.append({**http, **extra})
             slot["data"] = {

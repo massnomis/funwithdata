@@ -12,6 +12,7 @@ import math
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import alerts as AL
 import altair as alt
 import catalog as C
 import data as D
@@ -21,7 +22,7 @@ import pandas as pd
 import produce as P
 import streamlit as st
 import ui
-from categories import CATEGORIES, PRODUCE_BY_KEY, categorize, category_name
+from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
 from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
 
@@ -799,8 +800,7 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
         areas["_vs"] = [ui.pct(r["vs"], 1) for r in recs]
         areas["_med"] = [ui.pct(r["median_vs"], 1) for r in recs]
         areas["_store"] = [
-            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", ""))
-            for r in recs
+            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", "")) for r in recs
         ]
         areas["_carried"] = [f"{int(r['carried'])} of {n}" for r in recs]
         tip = ui.tooltip_html(
@@ -827,6 +827,253 @@ def _store_map(pool: pd.DataFrame, res: D.BasketResult) -> None:
             key="bk_map",
             **ui.fit_view(areas),
         )
+
+
+def _town_label(city: str) -> str:
+    """English town name for one town; a list of towns is shown as it is."""
+    if not city or ", " in city:
+        return city
+    return D.town_en(city) or city
+
+
+def _priced_groups(items: list[dict], prices: dict) -> tuple[list, dict]:
+    groups = AL.groups_of(items)
+    priced = {
+        b: prices[b] for g in groups for b in g.barcodes if b in prices and not prices[b].empty
+    }
+    return groups, priced
+
+
+def _sales_panel(items: list[dict], prices: dict) -> None:
+    """Sales near you: promotions and well-below-typical prices on the basket's items,
+    at stores in the Towns picked above, filtered by aisle. With an empty basket and
+    an aisle picked, that aisle's best sellers, read from the background snapshots so
+    the page does not wait on the chains. Live for every visitor."""
+    groups, priced = _priced_groups(items, prices)
+    basket_aisles = sorted({AL.aisle_of(pp) for pp in priced.values()})
+    ui.section(
+        "Sales near you",
+        "Promotions and low prices on your items, in the towns you picked above. "
+        "With no basket, pick an aisle.",
+    )
+    picked = st.multiselect(
+        "Aisles",
+        basket_aisles if priced else sorted(CATEGORY_LABEL),
+        key="bk_sale_aisles",
+        placeholder="All aisles",
+        format_func=category_name,
+    )
+    towns = st.session_state.get("bk_towns") or []
+    now = pd.Timestamp.now(tz="UTC")
+    note = ""
+    if priced:
+        with st.spinner("Checking promotions…"):
+            promos = AL.promos_for(priced)
+        sales = AL.live_sales(groups, priced, promos, towns, frozenset(picked), now)
+    else:
+        if not picked:
+            st.info(
+                "Add products to your basket, or pick an aisle, to see its sales.",
+                icon=":material/sell:",
+            )
+            return
+        ready = {a: snap for a in picked if (snap := AL.load_aisle(a))}
+        missing = [a for a in picked if a not in ready]
+        for aisle in missing:
+            AL.request_aisle(aisle)
+        if missing:
+            names = ", ".join(category_name(a) for a in missing)
+            st.info(
+                f"Sales for {names} are being prepared in the background. Pick the aisle "
+                "again in a few minutes.",
+                icon=":material/hourglass_top:",
+            )
+        if not ready:
+            return
+        sales = AL.aisle_sales(ready, towns, picked, now)
+        prepared = min(str(snap.get("at", "")) for snap in ready.values())
+        note = (
+            f"Prepared {prepared} UTC: the {AL.SALES_PRODUCTS_MAX} best sellers of each aisle, "
+            f"checked at the {AL.AISLE_CHAINS} biggest chains."
+        )
+    if not sales:
+        st.info(
+            "No sales or below-typical prices on these items in that area right now.",
+            icon=":material/sell:",
+        )
+        return
+    if note:
+        st.caption(note)
+    rows = [
+        {
+            "item": s.item,
+            "aisle": CATEGORY_LABEL.get(s.aisle, s.aisle),
+            "why": (
+                f"Chain deal ({len(s.item.split(', '))} items)"
+                if s.rule == "deal" and s.barcode == 0
+                else ("Promotion" if s.rule == "deal" else "Under typical")
+            ),
+            "store": s.store,
+            "town": _town_label(s.city),
+            "price": s.price,
+            "usual": s.was,
+            "saves": s.off,
+        }
+        for s in sales[:30]
+    ]
+    st.dataframe(
+        pd.DataFrame(rows),
+        hide_index=True,
+        column_config={
+            "item": st.column_config.TextColumn("Item", width="medium"),
+            "aisle": "Aisle",
+            "why": "Why",
+            "store": st.column_config.TextColumn("Where", width="medium"),
+            "town": "Town",
+            "price": st.column_config.NumberColumn("Price now", format="₪%.2f"),
+            "usual": st.column_config.NumberColumn("Usual", format="₪%.2f"),
+            "saves": st.column_config.NumberColumn("Saves", format="%.0f%%"),
+        },
+    )
+    if len(sales) > 30:
+        st.caption(f"Showing the 30 biggest of {len(sales):,} sales.")
+
+
+def _owner_alerts() -> None:
+    """Owner only: the sales the saved watches have found, newest first, with new ones
+    marked, a button to mark them seen, and the watches themselves (deletable)."""
+    if not AL.owner_key_ok(st.query_params.get("owner")):
+        return
+    ui.section(
+        "Basket alerts",
+        "Sales the saved watches have found, newest first. Checked hourly; shown here only.",
+    )
+    unseen = AL.unseen_count()
+    checked = AL.load_checked() or "never"
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.caption(f"{unseen} new · last check {checked} (UTC)")
+    if c2.button(
+        "Mark all as seen",
+        icon=":material/done_all:",
+        disabled=unseen == 0,
+        key="al_seen",
+        width="stretch",
+    ):
+        AL.mark_all_seen()
+        st.rerun()
+    feed = AL.load_feed()
+    if not feed:
+        st.info("No sales found yet for your saved watches.", icon=":material/notifications:")
+    else:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "new": "New" if not e.get("seen") else "",
+                        "at": e.get("at", ""),
+                        "watch": e.get("watch", ""),
+                        "sale": e.get("line", ""),
+                    }
+                    for e in feed[:100]
+                ]
+            ),
+            hide_index=True,
+            column_config={
+                "new": st.column_config.TextColumn("", width="small"),
+                "at": "When (UTC)",
+                "watch": "Watch",
+                "sale": st.column_config.TextColumn("Sale", width="large"),
+            },
+        )
+        if len(feed) > 100:
+            st.caption(f"Showing the newest 100 of {len(feed):,}.")
+    watches = AL.load_watches()
+    if watches:
+        with st.expander(f"Saved watches ({len(watches)})"):
+            for w in watches:
+                c1, c2 = st.columns([6, 1], vertical_alignment="center")
+                area = AL.Area.from_dict(w.get("area") or {})
+                c1.markdown(
+                    f"**{w.get('name', 'Basket alert')}** · {area.describe()} · "
+                    f"chain deals from {float(w.get('threshold') or 10):g}% off"
+                )
+                if c2.button("Delete", key=f"del_{w['id']}", icon=":material/delete:"):
+                    AL.delete_watch(w["id"])
+                    st.rerun()
+
+
+def _save_alert(items: list[dict], prices: dict) -> None:
+    """Owner only: save this basket as a price alert. Without the owner key in the
+    address, nothing is shown here."""
+    if not AL.owner_key_ok(st.query_params.get("owner")):
+        return
+    _groups, priced = _priced_groups(items, prices)
+    if not priced:
+        return
+    with st.expander("Save as a price alert (owner)", icon=":material/notifications:"):
+        name = st.text_input("Name", key="al_name", placeholder="Weekly shop", max_chars=60)
+        mode = st.segmented_control(
+            "Area",
+            ["Towns", "Municipal areas", "Within km of a town"],
+            default="Towns",
+            key="al_mode",
+        )
+        area = AL.Area()
+        if mode == "Municipal areas":
+            meta = D.area_meta()
+            options = meta["area_id"].astype(str).tolist() if not meta.empty else []
+            label = (
+                dict(zip(meta["area_id"].astype(str), meta["area"], strict=False))
+                if not meta.empty
+                else {}
+            )
+            picked = st.multiselect(
+                "Municipal areas", options, key="al_areas", format_func=lambda a: label.get(a, a)
+            )
+            area = AL.Area(area_ids=tuple(picked))
+        elif mode == "Within km of a town":
+            towns = sorted(D.stores_df()["city"].dropna().unique().tolist())
+            c1, c2 = st.columns(2)
+            town = c1.selectbox("Town", towns, key="al_near", format_func=_town_label, index=None)
+            km = c2.slider("Within km", 1, 30, 5, key="al_km")
+            if town:
+                area = AL.Area(near_town=town, near_km=float(km))
+        else:
+            towns = sorted(D.stores_df()["city"].dropna().unique().tolist())
+            picked = st.multiselect("Towns", towns, key="al_towns", format_func=_town_label)
+            area = AL.Area(towns=tuple(picked))
+        aisles = st.multiselect(
+            "Aisles (optional)",
+            sorted({AL.aisle_of(pp) for pp in priced.values()}),
+            key="al_aisles",
+            placeholder="Every aisle in the basket",
+            format_func=category_name,
+        )
+        threshold = st.slider(
+            "Chain deals at least this much off (%)",
+            5,
+            50,
+            10,
+            key="al_threshold",
+            help="Price-under-typical alerts need 15% and drops need 5%.",
+        )
+        if st.button("Save alert", type="primary", icon=":material/save:", key="al_save"):
+            if area.is_everywhere:
+                st.warning("Pick towns, municipal areas or a town and distance first.")
+            else:
+                try:
+                    AL.add_watch(
+                        name=name,
+                        code=nav.encode(items),
+                        area=area,
+                        aisles=aisles,
+                        threshold=threshold,
+                    )
+                    st.success(
+                        "Saved. It is checked hourly, and new sales appear in Basket alerts above."
+                    )
+                except ValueError as exc:
+                    st.warning(str(exc))
 
 
 def render() -> None:
@@ -864,6 +1111,9 @@ def render() -> None:
             "from any product's Compare prices page.",
             icon=":material/shopping_cart:",
         )
+        # With no basket, the sales panel still works: pick an aisle to see its best sellers.
+        _sales_panel([], {})
+        _owner_alerts()
         return
 
     head, clear = st.columns([5, 1], vertical_alignment="bottom")
@@ -891,6 +1141,9 @@ def render() -> None:
         st.warning("No store lists any of these items right now.")
         return
     _results(res)
+    _sales_panel(items, prices)
+    _owner_alerts()
+    _save_alert(items, prices)
 
     ui.section(
         "Item by item",

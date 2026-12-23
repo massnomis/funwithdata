@@ -11,7 +11,9 @@ def _script():
     from modes import live_traffic
 
     name = __import__("streamlit").session_state["test_area"]
-    place = Place(NEAR_ME, 32.08, 34.78, zoom=14, radius_km=1.5) if name == NEAR_ME else PLACES[name]
+    place = (
+        Place(NEAR_ME, 32.08, 34.78, zoom=14, radius_km=1.5) if name == NEAR_ME else PLACES[name]
+    )
     live_traffic._live_body(place, 15)
 
 
@@ -30,3 +32,15 @@ def test_map_is_drawn_with_no_buses(monkeypatch, area):
     assert not at.exception
     assert any("No buses have reported" in i.value for i in at.info)
     assert len(at.get("deck_gl_json_chart")) == 1
+
+
+@pytest.mark.parametrize(
+    ("when", "words"),
+    [
+        ("2026-12-22 17:10", "feed may be having trouble"),  # Tuesday afternoon
+        ("2026-12-23 01:30", "late at night"),
+        ("2026-12-26 11:00", "Shabbat"),
+    ],
+)
+def test_empty_map_gives_a_reason_that_fits_the_hour(when, words):
+    assert words in live_traffic._why_quiet(pd.Timestamp(when, tz="Asia/Jerusalem"))

@@ -92,8 +92,7 @@ def _trip_index(day: str, version: str):
 def render() -> None:
     page_intro(
         "Unusual delays",
-        "Buses running late, standing still mid-route or off their usual route, right now. "
-        "Choose an area and press Scan.",
+        "Buses running late, stuck or off their route right now. Choose an area and press Scan.",
     )
 
     with st.form("suspicious", border=False):
@@ -236,7 +235,9 @@ def render() -> None:
     with ahead:
         ahead_anomalies = [a for a in anomalies if a.type_name == "ahead"]
         if table is None or index is None:
-            st.info("Today's timetable is still being prepared, so the ahead check is off.", icon="⏳")
+            st.info(
+                "Today's timetable is still being prepared, so the ahead check is off.", icon="⏳"
+            )
         elif ahead_anomalies:
             st.caption(
                 "Buses about 5 minutes or more ahead of the timetable for the trip they are on "

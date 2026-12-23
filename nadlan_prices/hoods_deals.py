@@ -89,7 +89,7 @@ def assign(deals: pd.DataFrame, code: str, town: str) -> pd.Series:
     where = parcel_neighbourhoods(str(code), str(town))
     if not where:
         return out
-    keys = list(zip(deals["gush"].map(_number), deals["helka"].map(_number)))
+    keys = list(zip(deals["gush"].map(_number), deals["helka"].map(_number), strict=False))
     out[:] = [where.get(k) if None not in k else None for k in keys]
     return out
 

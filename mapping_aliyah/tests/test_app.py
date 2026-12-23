@@ -107,3 +107,10 @@ def test_app_renders():
     assert at.title[0].value == "Mapping Aliyah"
     at.segmented_control[0].set_value("socio").run()
     assert not at.exception
+
+
+@pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_data_date_survives_a_fresh_checkout(tmp_path):
+    copy = tmp_path / "copy.gz"
+    copy.write_bytes(mapdata.DATA.read_bytes())  # new mtime, same contents
+    assert mapdata.built_at(copy) == mapdata.built_at()

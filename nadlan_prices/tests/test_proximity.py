@@ -1,19 +1,53 @@
 import json
 
 import pandas as pd
-import pytest
-
 import proximity
+import pytest
 
 
 def _amenities():
     return pd.DataFrame(
         [
-            {"category": "school", "name": "A", "lat": 32.001, "lon": 34.8, "osm_id": "n1", "area_m2": ""},
-            {"category": "school", "name": "B", "lat": 32.02, "lon": 34.8, "osm_id": "n2", "area_m2": ""},
-            {"category": "kindergarten", "name": "K", "lat": 32.005, "lon": 34.8, "osm_id": "n3", "area_m2": ""},
-            {"category": "park", "name": "P", "lat": 32.004, "lon": 34.8, "osm_id": "n4", "area_m2": "2000"},
-            {"category": "viewpoint", "name": "V", "lat": 32.012, "lon": 34.8, "osm_id": "n5", "area_m2": ""},
+            {
+                "category": "school",
+                "name": "A",
+                "lat": 32.001,
+                "lon": 34.8,
+                "osm_id": "n1",
+                "area_m2": "",
+            },
+            {
+                "category": "school",
+                "name": "B",
+                "lat": 32.02,
+                "lon": 34.8,
+                "osm_id": "n2",
+                "area_m2": "",
+            },
+            {
+                "category": "kindergarten",
+                "name": "K",
+                "lat": 32.005,
+                "lon": 34.8,
+                "osm_id": "n3",
+                "area_m2": "",
+            },
+            {
+                "category": "park",
+                "name": "P",
+                "lat": 32.004,
+                "lon": 34.8,
+                "osm_id": "n4",
+                "area_m2": "2000",
+            },
+            {
+                "category": "viewpoint",
+                "name": "V",
+                "lat": 32.012,
+                "lon": 34.8,
+                "osm_id": "n5",
+                "area_m2": "",
+            },
         ]
     )
 
@@ -49,7 +83,15 @@ def test_neighbourhoods_matches_town_and_uses_inside_point(tmp_path):
                 "properties": {"settlement": "Testville", "name": "Center"},
                 "geometry": {
                     "type": "Polygon",
-                    "coordinates": [[[34.79, 31.99], [34.81, 31.99], [34.81, 32.01], [34.79, 32.01], [34.79, 31.99]]],
+                    "coordinates": [
+                        [
+                            [34.79, 31.99],
+                            [34.81, 31.99],
+                            [34.81, 32.01],
+                            [34.79, 32.01],
+                            [34.79, 31.99],
+                        ]
+                    ],
                 },
             },
             {
@@ -57,7 +99,9 @@ def test_neighbourhoods_matches_town_and_uses_inside_point(tmp_path):
                 "properties": {"settlement": "Other", "name": "Elsewhere"},
                 "geometry": {
                     "type": "Polygon",
-                    "coordinates": [[[34.9, 31.9], [34.91, 31.9], [34.91, 31.91], [34.9, 31.91], [34.9, 31.9]]],
+                    "coordinates": [
+                        [[34.9, 31.9], [34.91, 31.9], [34.91, 31.91], [34.9, 31.91], [34.9, 31.9]]
+                    ],
                 },
             },
         ],

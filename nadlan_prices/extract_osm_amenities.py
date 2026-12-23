@@ -40,7 +40,7 @@ def name_of(tags) -> str:
 
 def area_m2(geom) -> float:
     """Rough area in square metres at the feature's latitude."""
-    return abs(geom.area) * (111_320 ** 2) * math.cos(math.radians(geom.centroid.y))
+    return abs(geom.area) * (111_320**2) * math.cos(math.radians(geom.centroid.y))
 
 
 class Handler(osmium.SimpleHandler):
@@ -54,7 +54,9 @@ class Handler(osmium.SimpleHandler):
             return
         cat = category(n.tags)
         if cat:
-            self.rows.append((cat, name_of(n.tags), float(n.location.lat), float(n.location.lon), f"n{n.id}", ""))
+            self.rows.append(
+                (cat, name_of(n.tags), float(n.location.lat), float(n.location.lon), f"n{n.id}", "")
+            )
 
     def area(self, a) -> None:
         if not a.tags:

@@ -48,8 +48,7 @@ HOURS = [f"{h:02d}:00" for h in range(25)]  # one time format everywhere: HH:MM,
 def render() -> None:
     page_intro(
         "Busiest corridors",
-        "Which streets carry the most buses and which stops see the most service, "
-        "from today's planned timetable.",
+        "The streets that carry the most buses, from today's timetable.",
     )
 
     with st.form("corridors", border=False):

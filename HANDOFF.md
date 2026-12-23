@@ -17,6 +17,9 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Israel property prices | `nadlan_prices/` | https://nadlan.ziondata.link | Live on port 8760, from a separate worktree. The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Hub (front page) | `hub/` | https://ziondata.link | Live. `www` is the same server; `serve.py` redirects it to the apex |
+| Nadlan 2 | branch `nadlan2` | https://nadlan2.ziondata.link | Live, static files |
+| Basket Map | `massnomis/supermarket2` (separate repository) | https://supermarket2.ziondata.link | Live, supervised by `com.funwithdata.supermarket2` |
+| Bus Map prototype | branch `feat/bus-map-prototype`; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live prototype; reports its feed health at `/api/status` |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
 ## 2. How the live site is served
@@ -34,9 +37,15 @@ maps each hostname to a local port.
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
-| ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
+| nadlan2.ziondata.link | 8785 | `com.funwithdata.nadlan2` | `python3 -m http.server` in `~/nadlan2/nadlan2` | `~/Library/Logs/funwithdata-nadlan2.log` |
+| supermarket2.ziondata.link | 8800 | `com.funwithdata.supermarket2` | `~/venvs/supermarket2/bin/uvicorn app.main:app` in `~/supermarket2/api`, serving `web/dist` | `~/Library/Logs/supermarket2-api.log` |
+| bus2.ziondata.link | 8795 | `com.funwithdata.busmap` | `~/bus-map-prototype/server.py` | `~/Library/Logs/funwithdata-busmap.log` |
+| ziondata.link, www | 8790 | `com.funwithdata.hub` | `~/funwithdata/hub/serve.py` | `~/Library/Logs/funwithdata-hub.log` |
+| (hourly health check) | n/a | `com.funwithdata.health` | `~/funwithdata/ops/health_check.py`: every site's port and hostname, alerts on a change (see `ops/README.md`) | `~/Library/Logs/funwithdata-health.log` |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
+- The Basket Map plist sets the `SUPERMARKETS*` paths only. The OSM token stays in
+  `supermarkets/.streamlit/secrets.toml`. Building in `~/supermarket2/web` changes the live site at once.
 - `ziondata.link` and `www` serve the hub (`hub/serve.py`), not a redirect to the bus site.
   `www` is redirected to the apex by `serve.py` when the request `Host` is `www.ziondata.link`.
   If a Cloudflare Redirect Rule still sends the apex to `bus.ziondata.link`, remove it: it is not

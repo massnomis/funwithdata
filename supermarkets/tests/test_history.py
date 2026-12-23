@@ -170,9 +170,7 @@ def test_long_price_history_needs_the_minimum_share_of_todays_stores():
         {
             "store_id": ["a", "b", "c"],
             "price": [10.0, 20.0, 30.0],
-            "last_changed": pd.to_datetime(
-                ["2025-01-05", "2025-02-05", "2025-03-05"], utc=True
-            ),
+            "last_changed": pd.to_datetime(["2025-01-05", "2025-02-05", "2025-03-05"], utc=True),
         }
     )
     out = D.long_price_history(

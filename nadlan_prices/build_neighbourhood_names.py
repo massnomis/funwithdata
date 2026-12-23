@@ -19,11 +19,10 @@ import json
 import sys
 from pathlib import Path
 
+import geo
 import osmium
 from shapely import wkb
 from shapely.geometry import Point, shape
-
-import geo
 from urban import normalize
 
 HERE = Path(__file__).resolve().parent
@@ -69,11 +68,13 @@ def build(pbf: Path, out: Path = OUT) -> dict[str, int]:
     shapes = []
     for feat in doc["features"]:
         p = feat["properties"]
-        shapes.append((
-            f"{normalize(p['settlement'])}|{normalize(p['name'])}",
-            geo.loose_hood_key(p["name"]),
-            shape(feat["geometry"]),
-        ))
+        shapes.append(
+            (
+                f"{normalize(p['settlement'])}|{normalize(p['name'])}",
+                geo.loose_hood_key(p["name"]),
+                shape(feat["geometry"]),
+            )
+        )
     by_name: dict[str, list[tuple[str, str, Point]]] = {}
     collect = _Collect()
     collect.apply_file(str(pbf), locations=False)
@@ -90,7 +91,9 @@ def build(pbf: Path, out: Path = OUT) -> dict[str, int]:
         if best:
             names[key] = best[1]
 
-    out.write_text(json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8")
+    out.write_text(
+        json.dumps(dict(sorted(names.items())), ensure_ascii=False, indent=0), encoding="utf-8"
+    )
     return {"polygons": len(shapes), "osm_named": len(collect.rows), "matched": len(names)}
 
 

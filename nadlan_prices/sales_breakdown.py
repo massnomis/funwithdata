@@ -267,7 +267,6 @@ def hedonic_card(path: Path = HEDONIC_FILE) -> dict | None:
 # =================================================================================================
 
 import altair as alt  # noqa: E402
-import present as pr  # noqa: E402
 import streamlit as st  # noqa: E402
 from db import default_path  # noqa: E402
 
@@ -300,7 +299,9 @@ def base_deals(stamp: str) -> pd.DataFrame:
 def _stamp() -> str:
     conn = sqlite3.connect(default_path())
     try:
-        row = conn.execute("SELECT MAX(date), COUNT(*) FROM deals").fetchone()
+        row = conn.execute(
+            f"SELECT MAX(date), COUNT(*) FROM {dealmod.sales_table(conn)}"
+        ).fetchone()
     except sqlite3.OperationalError:
         return ""
     finally:
@@ -408,6 +409,14 @@ def _period(newest: date, oldest: date, key: str):
     return pd.Timestamp(date(lo, 1, 1)), min(pd.Timestamp(date(hi, 12, 31)), pd.Timestamp(newest))
 
 
+def _raw_rows() -> int:
+    conn = sqlite3.connect(default_path())
+    try:
+        return dealmod.raw_rows(conn)
+    finally:
+        conn.close()
+
+
 def render() -> None:
     stamp = _stamp()
     if not stamp or stamp.startswith("None"):
@@ -417,13 +426,13 @@ def render() -> None:
     if base.empty:
         st.info("There are no priced apartment deals on file yet.")
         return
+    if _raw_rows():
+        st.caption(dealmod.RAW_NOTE)
     newest = base["date"].max().date()
     oldest = base["date"].min().date()
     st.markdown(
-        "**Sales breakdown.** What apartments sold for, split by rooms, size, building age and "
-        "quarter. Full-ownership sales of dwellings only; medians of declared ₪, not adjusted for "
-        "inflation. *Rooms* of 0 and a missing build year are treated as unknown, and flats built "
-        "after the deal year are “New / planned”."
+        "**Sales breakdown.** What apartments sold for, by rooms, size, building age and quarter. "
+        "Full-ownership sales; medians, not adjusted for inflation."
     )
 
     # -- filters ---------------------------------------------------------------------------
@@ -515,7 +524,9 @@ def render() -> None:
             st.altair_chart(
                 _bars(g, "age_b", value, unit_title, AGE_LABELS), use_container_width=True
             )
-            st.dataframe(_table(g, "age_b", "Building age"), hide_index=True, use_container_width=True)
+            st.dataframe(
+                _table(g, "age_b", "Building age"), hide_index=True, use_container_width=True
+            )
             st.caption("Deals with no build year are left out of this view.")
 
     with t_size:
@@ -539,9 +550,9 @@ def render() -> None:
             if len(sl) > 6000:
                 sl = sl.sample(6000, random_state=0)
             scatter = (
-                alt.Chart(sl[["area_sqm", "ppm", "amount", "rooms_b"]].astype(
-                    {"rooms_b": "object"}
-                ))
+                alt.Chart(
+                    sl[["area_sqm", "ppm", "amount", "rooms_b"]].astype({"rooms_b": "object"})
+                )
                 .mark_circle(size=14, opacity=0.25)
                 .encode(
                     x=alt.X("area_sqm:Q", title="Area (m²)", scale=alt.Scale(domain=[20, 250])),
@@ -579,7 +590,9 @@ def render() -> None:
                 alt.Chart(sl[sl[col] <= cap][[col]])
                 .mark_bar(color=AGE_COLOR)
                 .encode(
-                    x=alt.X(f"{col}:Q", bin=alt.Bin(maxbins=40), title=unit_title.replace("Median ", "")),
+                    x=alt.X(
+                        f"{col}:Q", bin=alt.Bin(maxbins=40), title=unit_title.replace("Median ", "")
+                    ),
                     y=alt.Y("count()", title="Deals"),
                 )
                 .properties(height=240)
@@ -596,8 +609,28 @@ def render() -> None:
                 settlement=[pr.town(s) for s in comps["settlement"]],
                 year_built=comps["year_built"].where(comps["year_built"] > 0),
                 rooms=comps["rooms"].where(comps["rooms"] > 0),
-            )[["date", "settlement", "addresses", "amount", "area_sqm", "rooms", "year_built", "ppm"]]
-            show.columns = ["Date", "Town", "Address", "Price ₪", "m²", "Rooms", "Year built", "₪/m²"]
+            )[
+                [
+                    "date",
+                    "settlement",
+                    "addresses",
+                    "amount",
+                    "area_sqm",
+                    "rooms",
+                    "year_built",
+                    "ppm",
+                ]
+            ]
+            show.columns = [
+                "Date",
+                "Town",
+                "Address",
+                "Price ₪",
+                "m²",
+                "Rooms",
+                "Year built",
+                "₪/m²",
+            ]
             st.dataframe(show, hide_index=True, use_container_width=True)
             st.caption("The 500 most recent deals in the slice.")
             st.download_button(
@@ -644,7 +677,9 @@ def render() -> None:
                     .mark_area()
                     .encode(
                         x=alt.X("quarter:T", title=None),
-                        y=alt.Y("share:Q", stack="normalize", axis=alt.Axis(format="%"), title=None),
+                        y=alt.Y(
+                            "share:Q", stack="normalize", axis=alt.Axis(format="%"), title=None
+                        ),
                         color=alt.Color(f"{col}:N", sort=order, title=None),
                         order=alt.Order(f"{col}:N", sort="ascending"),
                         tooltip=["quarter:T", f"{col}:N", alt.Tooltip("share:Q", format=".0%")],
@@ -652,7 +687,9 @@ def render() -> None:
                     .properties(height=180)
                 )
                 st.altair_chart(area, use_container_width=True)
-            qt = g.assign(q=g["quarter"].dt.year.astype(str) + " Q" + g["quarter"].dt.quarter.astype(str))
+            qt = g.assign(
+                q=g["quarter"].dt.year.astype(str) + " Q" + g["quarter"].dt.quarter.astype(str)
+            )
             st.dataframe(_table(qt, "q", "Quarter"), hide_index=True, use_container_width=True)
 
     card = hedonic_card()

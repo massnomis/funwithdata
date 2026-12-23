@@ -80,8 +80,7 @@ def _freshness_chart(df: pd.DataFrame) -> None:
 def render() -> None:
     ui.page_intro(
         "Data pipeline",
-        "Behind the scenes: the project downloads every chain's price, store and promotion files around the "
-        "clock, then parses and publishes them. How fresh each feed is, and how much was processed lately.",
+        "How fresh each chain's price feed is.",
     )
     try:
         raw, feeds = D.pipeline()
