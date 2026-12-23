@@ -59,6 +59,16 @@ def _market_row(market: pd.DataFrame, key: str, basis: str, site: int = 1):
     return (same if not same.empty else m).iloc[0]
 
 
+def _tzrifin_text(market: pd.DataFrame, key: str, basis: str) -> str:
+    """Tzrifin's latest price for a table cell: plain on the shelf's basis, with its unit
+    where the market only prices the fruit the other way, and a dash where it doesn't."""
+    tz = _market_row(market, key, basis)
+    if tz is None:
+        return "—"
+    price = ui.ils(tz["wholesale"])
+    return price if tz["basis"] == basis else f"{price}/{_unit(tz['basis'])}"
+
+
 # ---------------------------------------------------------------------------
 #  Cards
 # ---------------------------------------------------------------------------
@@ -121,8 +131,9 @@ def _cheapest_now(line: pd.DataFrame, market: pd.DataFrame) -> None:
         st.caption("None of the exotic fruit is priced yet.")
         return
     priced["unit"] = priced["basis"].map(_unit)
-    tz = market[market["site"] == 1].drop_duplicates("key").set_index("key")
-    priced["tzrifin"] = priced["key"].map(tz["wholesale"]) if not tz.empty else np.nan
+    priced["tzrifin"] = [
+        _tzrifin_text(market, k, b) for k, b in zip(priced["key"], priced["basis"], strict=True)
+    ]
     priced["store"] = [
         ui.plain_place(b, s, c)
         for b, s, c in zip(
@@ -155,7 +166,7 @@ def _cheapest_now(line: pd.DataFrame, market: pd.DataFrame) -> None:
             "cheapest_brand": "Cheapest chain",
             "cheapest_brand_price": st.column_config.NumberColumn("…typical there", format="₪%.2f"),
             "typical": st.column_config.NumberColumn("Typical, all stores", format="₪%.2f"),
-            "tzrifin": st.column_config.NumberColumn("Tzrifin market", format="₪%.2f"),
+            "tzrifin": st.column_config.TextColumn("Tzrifin market"),
             "stores": st.column_config.NumberColumn("Stores", format="localized"),
         },
     )
@@ -238,6 +249,11 @@ def _market_to_shelf(market: pd.DataFrame, marks: pd.DataFrame, line: pd.DataFra
     table["fruit"] = table["key"].map(lambda k: PRODUCE_BY_KEY[k].label)
     table["unit"] = table["basis"].map(_unit)
     table = table.sort_values(["key", "site"])
+    # Text, so a missing figure shows a dash rather than "None".
+    table["vs_year"] = table["vs_year"].map(ui.pct)
+    table["shelf"] = table["shelf"].map(ui.ils)
+    table["markup"] = table["markup"].map(ui.pct)
+    table["note"] = table["note"].fillna("")
     st.dataframe(
         table[
             [
@@ -260,9 +276,9 @@ def _market_to_shelf(market: pd.DataFrame, marks: pd.DataFrame, line: pd.DataFra
             "unit": "Per",
             "wholesale": st.column_config.NumberColumn("Wholesale", format="₪%.2f"),
             "varieties": st.column_config.NumberColumn("Varieties", format="localized"),
-            "vs_year": st.column_config.NumberColumn("vs. its year average", format="%+.0f%%"),
-            "shelf": st.column_config.NumberColumn("Shelf", format="₪%.2f"),
-            "markup": st.column_config.NumberColumn("Markup", format="%+.0f%%"),
+            "vs_year": st.column_config.TextColumn("vs. its year average"),
+            "shelf": st.column_config.TextColumn("Shelf"),
+            "markup": st.column_config.TextColumn("Markup"),
             "date": st.column_config.DateColumn("Survey", format="D MMM"),
             "note": st.column_config.TextColumn("Why no markup", width="medium"),
         },
