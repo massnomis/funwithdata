@@ -1,4 +1,4 @@
-"""Error card: unique Retry keys, honest timestamp wording, background retry."""
+"""Error card: stable Retry keys, honest timestamp wording, background retry."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-_PRELUDE = f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
+_PRELUDE = f"import sys; sys.path.insert(0, {str(ROOT)!r})\nimport ui; ui.begin_run()\n"
 
 
 def _run(body: str):
@@ -22,7 +22,7 @@ def _run(body: str):
     return at
 
 
-def test_two_error_cards_with_same_where_get_unique_retry_keys(monkeypatch):
+def test_two_error_cards_with_same_where_get_unique_and_stable_retry_keys(monkeypatch):
     import ui
 
     monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
@@ -35,6 +35,29 @@ ui.error_card("the deals scan")
     )
     assert len(at.button) == 2
     assert len({b.key for b in at.button}) == 2
+    keys = [b.key for b in at.button]
+    at.run()
+    assert [b.key for b in at.button] == keys
+
+
+def test_retry_key_is_the_same_across_a_plain_rerun(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import ui
+ui.error_card("the deals scan")
+"""
+    )
+    assert [b.key for b in at.button] == ["retry-the deals scan"]
+    at.run()
+    at.run()
+    assert [b.key for b in at.button] == ["retry-the deals scan"]
+
+
+def test_app_starts_each_rerun_with_a_fresh_error_card_key_sequence():
+    assert "ui.begin_run()" in (ROOT / "app.py").read_text(encoding="utf-8")
 
 
 def test_error_card_does_not_claim_a_successful_load(monkeypatch):
@@ -111,10 +134,13 @@ ui.error_card(
     before = " ".join(str(m.value) for m in at.markdown)
     assert "Retry started in the background" not in before
     assert at.button[0].disabled is False
+    key = at.button[0].key
 
     at.button[0].click().run()
 
     after = " ".join(str(m.value) for m in at.markdown)
+    # The action keeps its identity (and so focus) when Retry becomes Check again.
+    assert at.button[0].key == key
     assert "Retry started in the background" in after
     assert "הניסיון החוזר הופעל ברקע" in after
     assert at.session_state["retried"] == 1
@@ -132,6 +158,7 @@ ui.error_card(
     assert "הניסיון החוזר האחרון הסתיים" in finished
     assert len(at.button) == 1
     assert at.button[0].label.startswith("Retry")
+    assert at.button[0].key == key
     assert not at.button[0].disabled
 
 

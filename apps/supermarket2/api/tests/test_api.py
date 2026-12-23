@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import logging
 from types import SimpleNamespace
 
 import numpy as np
@@ -210,6 +212,91 @@ def test_index_rows_are_filtered_by_store_count(client, fake):
 
 def test_unknown_api_path_is_json_404(client):
     assert client.get("/api/nope").status_code == 404
+
+
+def test_brand_freshness_failure_is_neutral_bilingual_and_logged(client, fake, caplog):
+    setattr_, mod = fake
+    setattr_(
+        mod,
+        "brands_df",
+        lambda: pd.DataFrame(
+            [
+                {
+                    "brand": "A",
+                    "stores": 2,
+                    "banners": 1,
+                    "cities": 1,
+                    "per_store": 2.0,
+                    "last_update": pd.Timestamp.now(tz="UTC"),
+                }
+            ]
+        ),
+    )
+    setattr_(
+        mod,
+        "chains_df",
+        lambda: pd.DataFrame(
+            [{"brand": "A", "banner": "A1", "stores": 2, "is_real": True, "chain_id": "c1"}]
+        ),
+    )
+    setattr_(
+        mod,
+        "stores_df",
+        lambda: pd.DataFrame(
+            [
+                {
+                    "store_id": "1",
+                    "is_live": True,
+                    "city": "חיפה",
+                    "city_en": "Haifa",
+                    "brand": "A",
+                    "banner": "A1",
+                    "store_name": "S",
+                    "is_real": True,
+                    "address": "",
+                    "postal": np.nan,
+                    "store_number": 1,
+                    "lat": 32.8,
+                    "lon": 35.0,
+                    "last_seen": pd.NaT,
+                    "location_how": "",
+                }
+            ]
+        ),
+    )
+    setattr_(
+        mod,
+        "area_summary",
+        lambda stores: pd.DataFrame(columns=["area", "stores", "places", "lat", "lon"]),
+    )
+
+    def boom():
+        raise RuntimeError("secret upstream detail /tmp/private token=abc")
+
+    setattr_(mod, "pipeline", boom)
+    setattr_(mod, "staples_prices", lambda block=True: {})
+    setattr_(
+        mod,
+        "price_index",
+        lambda prices: SimpleNamespace(
+            index=pd.DataFrame(
+                columns=["brand", "banner", "items", "stores", "index", "vs_typical"]
+            )
+        ),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        r = client.get("/api/brands/A")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["warnings"] == [
+        "Feed freshness is unavailable right now. · מידע על עדכניות הנתונים אינו זמין כרגע."
+    ]
+    text = json.dumps(body, ensure_ascii=False)
+    for leaked in ("secret upstream detail", "RuntimeError", "/tmp/private", "token=abc"):
+        assert leaked not in text
+    assert "feed freshness unavailable for brand A" in caplog.text
+    assert "secret upstream detail" in caplog.text  # the cause is in the server log only
 
 
 def test_stores_filters_and_counts(client, fake):

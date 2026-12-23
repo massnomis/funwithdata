@@ -43,6 +43,7 @@
     .chip.stale{border-color:rgba(255,184,77,.5)}
     .chip .lines{display:grid;gap:2px;min-width:0}
     .problem{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px}
+    .compact{display:none}
     .names{display:flex;flex-wrap:wrap;column-gap:14px}
     .chip a{display:inline-flex;align-items:center;min-height:28px;color:inherit;text-underline-offset:3px}
     .chip a:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:4px}
@@ -104,7 +105,8 @@
     .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
     @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
     .site-h h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
-    .status{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+    .status{display:inline-flex;align-items:flex-start;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+    .status .dot{margin-top:6px}
     .status[hidden],.chip[hidden]{display:none}
     .status.up,.status.redirect{background:rgba(61,220,151,.13);color:#7fe9bd}
     .status.stale,.status.degraded{background:rgba(255,184,77,.16);color:#ffce85}
@@ -149,9 +151,10 @@
       header h1{font-size:24px}
       .lead{font-size:12.5px;line-height:1.35;margin-top:1px}
       .lead .he{margin-top:1px}
-      .summary .chip{min-height:44px;margin-top:6px;padding:6px 10px;align-items:center;gap:7px;font-size:12.5px;line-height:1.35}
-      .summary .chip .dot{margin-top:0}
-      .summary .chip a{min-height:28px}
+      .summary .chip{min-height:44px;margin-top:6px;padding:6px 10px;align-items:flex-start;gap:7px;font-size:12.5px;line-height:1.35}
+      .summary .chip .dot{margin-top:4px}
+      .summary .chip.multi .problem{display:none}
+      .summary .chip.multi .compact{display:inline}
       .summary .btn{font-size:13px;padding:0 10px}
       main{padding:4px 12px 28px}
       .notice{padding:0 12px}
@@ -245,9 +248,9 @@
     if (age == null) return LABEL[st] || st;
     // A down, redirecting or sign-in page has no current data age to report.
     if (st === 'stale') {
-      return oldest ? 'Oldest feed updated ' + ageText(age) : 'Not updated for ' + spanText(age);
+      return oldest ? 'Oldest price source updated ' + ageText(age) : 'Not updated for ' + spanText(age);
     }
-    if (st === 'up') return (oldest ? 'Oldest feed updated ' : 'Updated ') + ageText(age);
+    if (st === 'up') return (oldest ? 'Oldest price source updated ' : 'Updated ') + ageText(age);
     return LABEL[st] || st;
   }
 
@@ -260,7 +263,7 @@
     if (st === 'down') {
       return {
         title: 'Not responding right now',
-        text: site.desc + ' Preview is unavailable while the site is not responding.',
+        text: 'Preview is unavailable while the site is not responding.',
       };
     }
     if (st === 'planned') return {title: 'Coming later', text: site.desc};
@@ -397,16 +400,25 @@
     const lines = problem(down, 'site is down', 'sites are down') +
       problem(oldOther, 'site has older data', 'sites have older data',
         s => info(s).data_age_s != null ? ` (${spanText(info(s).data_age_s)} old)` : '') +
-      problem(oldFeed, 'site has one older feed', 'sites have older feeds',
-        s => info(s).data_age_s != null ? ` (oldest feed ${spanText(info(s).data_age_s)} old)` : ' (oldest feed)') +
+      problem(oldFeed, 'site has an older price source', 'sites have older price sources',
+        s => info(s).data_age_s != null ? ` (oldest price source ${spanText(info(s).data_age_s)} old)` : ' (oldest price source)') +
       problem(faulty, 'site has a problem', 'sites have a problem') +
       problem(late, 'site has a late feed', 'sites have late feeds') +
       problem(unknown, 'site has unknown status', 'sites have unknown status') +
       (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
       (live.length ? `<b>All ${live.length} sites are up to date</b>` : '<b>No site status yet</b>');
+    // Several kinds of trouble collapse to one line on short phones (see the CSS); the
+    // cards below still say what is wrong with each site.
+    const groups = [down, oldOther, oldFeed, faulty, late, unknown];
+    const trouble = groups.reduce((n, list) => n + list.length, 0);
+    const multi = groups.filter(list => list.length).length > 1;
+    const compact = multi
+      ? `<span class="compact"><b>${count(trouble, 'site needs attention', 'sites need attention')}</b></span>`
+      : '';
     // The dot takes the colour of the worst state, so an outage never looks green.
     const worst = down.length ? 'down' : oldCount || degraded || unknown.length ? 'stale' : 'up';
-    updateChip(`<span class="dot ${worst}"></span><span class="lines">${lines}</span>`, 'chip ' + worst);
+    updateChip(`<span class="dot ${worst}"></span><span class="lines">${lines}${compact}</span>`,
+      'chip ' + worst + (multi ? ' multi' : ''));
     $('chip-up').title = `Checked at ${clock(status.checked)}`;
   }
 

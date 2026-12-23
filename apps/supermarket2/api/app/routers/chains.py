@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
@@ -12,6 +14,12 @@ from ..frames import clean, records
 from ..logic.stores import filter_stores, in_place, live_stores
 
 router = APIRouter(prefix="/api", tags=["chains"])
+log = logging.getLogger(__name__)
+
+# The web app shows warnings as-is; keep the cause in the server log, not in the response.
+FEEDS_UNAVAILABLE = (
+    "Feed freshness is unavailable right now. · מידע על עדכניות הנתונים אינו זמין כרגע."
+)
 
 
 def _cutoff() -> pd.Timestamp:
@@ -53,8 +61,9 @@ def brand(brand: str) -> dict:
         _, feeds = D.pipeline()
         fresh = feeds.set_index("chain_id")[["status", "hours", "promo_rows"]]
         banners = banners.join(fresh, on="chain_id")
-    except Exception as err:  # pipeline status is optional on this page
-        feeds_err = f"Feed freshness is unavailable right now ({err})."
+    except Exception:  # pipeline status is optional on this page
+        log.warning("feed freshness unavailable for brand %s", brand, exc_info=True)
+        feeds_err = FEEDS_UNAVAILABLE
 
     towns = D.area_summary(bstores)
     staples_index: list[dict] = []

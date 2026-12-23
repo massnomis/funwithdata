@@ -72,6 +72,7 @@ site_polish.apply(
 )
 
 ui.inject_css()
+ui.begin_run()  # stable error-card Retry keys across this rerun
 data.start_warmer()
 jobs.start()
 

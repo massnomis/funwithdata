@@ -335,21 +335,23 @@ def test_hub_summary_excludes_unknown_and_says_late_feed():
     assert "'feed running late': 'Live data is running late'" in html
 
 
-def test_hub_names_the_oldest_feed_not_a_whole_stale_site():
+def test_hub_names_the_oldest_price_source_not_a_whole_stale_site():
     html = _hub_html()
     assert "info(s).data_scope === 'oldest_feed'" in html
-    assert "site has one older feed" in html
-    assert "sites have older feeds" in html
-    assert "(oldest feed ${spanText(info(s).data_age_s)} old)" in html
-    assert "'Oldest feed updated '" in html
+    assert "site has an older price source" in html
+    assert "sites have older price sources" in html
+    assert "(oldest price source ${spanText(info(s).data_age_s)} old)" in html
+    assert "'Oldest price source updated '" in html
+    # Plain language, not the old feed jargon.
+    assert "older feed" not in html and "Oldest feed" not in html
 
 
 def test_hub_ages_only_suitable_states_and_uses_singular_units():
     html = _hub_html()
     # Down, redirect and sign-in labels fall through to LABEL[st] with no age.
     assert (
-        "if (st === 'up') return (oldest ? 'Oldest feed updated ' : 'Updated ') + ageText(age);"
-        in html
+        "if (st === 'up') return (oldest ? 'Oldest price source updated ' : 'Updated ') "
+        "+ ageText(age);" in html
     )
     assert "if (st === 'up') return" in html
     assert "count(Math.round(s / 3600), 'hour', 'hours')" in html
@@ -388,6 +390,18 @@ def test_hub_short_phone_layout_tightens_without_hiding_guidance():
     assert ".summary .chip{min-height:44px;margin-top:6px" in html
     assert ".pick{margin:0 0 8px;font-size:12.5px;line-height:1.35}" in html
     assert "align-items:start}" in html
+    # Short phones keep the dot on the first line, keep 44px links, and fold several
+    # issue kinds into one concise line instead of a tall stack of status lines.
+    assert (
+        ".summary .chip{min-height:44px;margin-top:6px;padding:6px 10px;align-items:flex-start"
+        in html
+    )
+    assert ".summary .chip .dot{margin-top:4px}" in html
+    assert ".summary .chip.multi .problem{display:none}" in html
+    assert ".summary .chip.multi .compact{display:inline}" in html
+    assert ".summary .chip a{min-height:28px}" not in html
+    assert ".status .dot{margin-top:6px}" in html
+    assert "count(trouble, 'site needs attention', 'sites need attention')" in html
 
 
 def test_hub_explains_that_each_site_has_its_own_update_schedule():
@@ -398,7 +412,9 @@ def test_hub_explains_that_each_site_has_its_own_update_schedule():
 
 def test_hub_hides_preview_for_down_sites_even_after_status_loads():
     html = _hub_html()
-    assert "Preview is unavailable while the site is not responding." in html
+    assert "text: 'Preview is unavailable while the site is not responding.'" in html
+    # The card description above already says what the site is; do not repeat it.
+    assert "text: site.desc + ' Preview is unavailable" not in html
     assert "site is down ? '<br>The preview is hidden" not in html
     assert "function armPreviews()" in html
     assert "if (st === 'down' && frame) frame.remove();" in html

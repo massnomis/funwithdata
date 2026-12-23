@@ -1,4 +1,4 @@
-"""Importing a saved basket CSV: a malformed quantity gets a specific bilingual recovery."""
+"""Importing a saved basket CSV: malformed quantities and empty files get a bilingual recovery."""
 
 from __future__ import annotations
 
@@ -64,3 +64,45 @@ def test_good_csv_still_imports_products_and_produce():
     assert rows[0] == {"barcodes": [7290000066318], "label": "Milk", "qty": 2.0}
     assert rows[1]["kind"] == "produce" and rows[1]["qty"] == 1.5
     assert rows[2]["qty"] == 1.0
+
+
+def test_valid_csv_with_no_usable_items_keeps_the_existing_basket_and_explains():
+    import importlib
+
+    from streamlit.testing.v1 import AppTest
+
+    # test_basket_empty's helper replaces the tab bodies on the shared module; restore
+    # the real _tab_share before rendering it here.
+    importlib.reload(basket)
+
+    script = f"""
+import sys
+sys.path.insert(0, {str(ROOT)!r})
+import streamlit as st
+import nav
+import ui
+from views import basket
+ui.begin_run()
+if not st.session_state.get("seeded"):
+    st.session_state["seeded"] = True
+    nav.set_basket([{{"barcodes": [7290000066318], "label": "Milk", "qty": 1}}])
+basket._tab_share()
+"""
+    at = AppTest.from_string(script, default_timeout=60).run()
+    assert not at.exception, at.exception
+    before = [dict(it) for it in at.session_state["basket"]]
+    assert before and before[0]["label"] == "Milk"
+
+    at.file_uploader[0].set_value(
+        (
+            "basket.csv",
+            b"label,qty,barcodes,produce\nMystery row,1,,\nAnother row,2,,\n",
+            "text/csv",
+        )
+    )
+    at.run()
+    at.button(key="bk_upload_go").click().run()
+    assert not at.exception, at.exception
+    assert [dict(it) for it in at.session_state["basket"]] == before
+    assert any("No usable items were found" in e.value for e in at.error)
+    assert any("לא נמצאו בקובץ פריטים" in m.value for m in at.markdown)

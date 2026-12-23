@@ -526,6 +526,18 @@ def _tab_share() -> None:
             st.error(problem.en)
             st.markdown(problem.he, unsafe_allow_html=True)
             return
+        if not new:
+            log.warning("basket CSV import had no usable items")
+            st.error(
+                "No usable items were found in that file. Check that it was downloaded "
+                "from this page, then upload it again."
+            )
+            st.markdown(
+                "<div lang='he' dir='rtl'>לא נמצאו בקובץ פריטים שאפשר להשתמש בהם. "
+                "בדקו שהקובץ הורד מהעמוד הזה והעלו אותו שוב.</div>",
+                unsafe_allow_html=True,
+            )
+            return
         nav.set_basket(new)
         st.rerun()
 

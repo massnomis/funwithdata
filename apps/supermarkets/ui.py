@@ -469,7 +469,20 @@ def _price_data_at(where: str) -> datetime | None:
     )
 
 
-_retry_seq = 0
+# Error-card widget keys are numbered per `where` inside one script run. app.py calls
+# begin_run() at the top of every rerun, so a card's button keeps the same key (and the
+# browser keeps focus on it) while two cards for the same `where` still get distinct keys.
+# The counters live in session state so two visitors' reruns cannot advance each other's.
+def begin_run() -> None:
+    """Start a fresh widget-key sequence for this rerun. Call once at the top of the page."""
+    st.session_state["_error_card_slots"] = {}
+
+
+def _retry_key(where: str) -> str:
+    slots = st.session_state.setdefault("_error_card_slots", {})
+    slot = slots.get(where, 0) + 1
+    slots[where] = slot
+    return f"retry-{where}" if slot == 1 else f"retry-{where}-{slot}"
 
 
 def _retry_ack_key(where: str) -> str:
@@ -496,7 +509,6 @@ def error_card(
     `retry` starts a background job and returns the job names it started; `retry_active`
     reports whether those jobs are still running. Unknown job state re-enables Retry instead
     of claiming a retry is still happening."""
-    global _retry_seq
     at = _price_data_at(where)
     if at:
         when = f"{at.day} {at:%b %Y, %H:%M}"
@@ -524,9 +536,9 @@ def error_card(
             )
         )
         # Errors are never cached, so the rerun asks the source again; pages fed by a
-        # background job pass `retry` to restart that job. The suffix keeps two cards
-        # for the same `where` on one page from sharing a key.
-        _retry_seq += 1
+        # background job pass `retry` to restart that job. The same key is used for Retry
+        # and Check again so the button keeps focus when the state changes.
+        button_key = _retry_key(where)
         ack_key = _retry_ack_key(where)
         ack = st.session_state.get(ack_key) if retry is not None else None
         # An empty list means a duplicate click found the worker already queued; let
@@ -546,7 +558,7 @@ def error_card(
                 )
                 st.button(
                     "Check again · בדקו שוב",
-                    key=f"retry-check-{where}-{_retry_seq}",
+                    key=button_key,
                     icon=":material/refresh:",
                 )
             else:
@@ -562,7 +574,7 @@ def error_card(
                 )
                 st.button(
                     "Retry · נסו שוב",
-                    key=f"retry-{where}-{_retry_seq}",
+                    key=button_key,
                     icon=":material/refresh:",
                     on_click=_retry_clicked,
                     args=(where, retry),
@@ -573,7 +585,7 @@ def error_card(
             )
             st.button(
                 "Retry · נסו שוב",
-                key=f"retry-{where}-{_retry_seq}",
+                key=button_key,
                 icon=":material/refresh:",
                 **retry_kwargs,
             )
