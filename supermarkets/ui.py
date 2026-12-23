@@ -190,10 +190,20 @@ _CSS = f"""
 h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .page-title {{ font-size: 2.1rem; font-weight: 650; margin: 0 0 .15rem 0; color: {INK}; }}
 .page-sub {{ color: {INK_2}; font-size: 1.02rem; margin: 0 0 1.1rem 0; max-width: 62rem; line-height: 1.5; }}
-.hero {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; margin: .2rem 0 .1rem 0; }}
-.hero-number {{ font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
-.hero-label {{ font-size: 1.3rem; color: {INK}; }}
-.hero-sub {{ color: {INK_2}; font-size: .95rem; margin-bottom: .9rem; line-height: 1.5; }}
+.hero {{ display: block; margin: .2rem 0 .1rem 0; }}
+.hero-number {{ display: block; font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
+.hero-label {{ display: block; font-size: 1.1rem; color: {INK}; margin-top: .35rem; }}
+.hero-sub {{ color: {INK_2}; font-size: .95rem; margin: .45rem 0 .9rem 0; line-height: 1.5; }}
+/* Primary action: dark ink on the green accent passes contrast comfortably. */
+button[kind="primary"], button[data-testid="stBaseButton-primary"] {{
+  color: #07130c !important; font-weight: 700 !important; }}
+button[kind="primary"] p, button[data-testid="stBaseButton-primary"] p {{ color: #07130c !important; }}
+/* Search field reads as a field against the dark page. */
+div[data-testid="stTextInput"] > div {{
+  background: {SURFACE} !important; border: 1px solid #555 !important; }}
+div[data-testid="stTextInput"] > div:focus-within {{
+  border-color: #4ccb7a !important; box-shadow: 0 0 0 1px #4ccb7a !important; }}
+div[data-testid="stTextInput"] input {{ color: {INK} !important; }}
 .hero-sub b {{ color: {INK}; font-weight: 600; }}
 .good {{ color: {GOOD_TEXT}; }}
 .legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
@@ -265,6 +275,12 @@ bdi.he {{ unicode-bidi: isolate; }}
 /* Phones */
 @media (max-width: 640px) {{
   .block-container {{ padding-top: 3.2rem; }}
+  .page-sub {{ display: none; }}
+  .st-key-ov_pills [role="radiogroup"] {{
+    flex-wrap: nowrap !important; overflow-x: auto !important; padding-bottom: .35rem;
+    justify-content: flex-start !important; }}
+  .st-key-ov_pills [role="radiogroup"] button {{
+    flex: 0 0 auto !important; white-space: nowrap !important; }}
   .hero-number {{ font-size: 50px; }}
   .page-title {{ font-size: 1.7rem; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{

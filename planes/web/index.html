@@ -21,7 +21,7 @@
   :root{
     --bg:#070f26; --card:#0e1b40; --card2:#132352; --line:rgba(255,255,255,.08);
     --blue:#0038b8; --blue2:#3d7dff; --white:#f4f6fb; --gold:#e6c36a;
-    --mute:#93a4c9; --red:#ff4d6d; --green:#3ddc97; --amber:#ffb84d;
+    --mute:#afbedb; --red:#ff4d6d; --green:#3ddc97; --amber:#ffb84d;
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
@@ -52,12 +52,12 @@
     border:1px solid rgba(255,77,109,.6);color:#ffd6de;font-weight:600}
   .alarm[hidden]{display:none}
   .feednote{max-width:1500px;margin:8px auto 0;padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.10);
-    border:1px solid rgba(255,184,77,.45);color:#ffe2b0;line-height:1.45}
+    border:1px solid rgba(255,184,77,.45);color:#ffe2b0;line-height:1.4;font-size:12.5px;padding:8px 14px}
   [hidden]{display:none!important}
   .hint a,.glossary a,.map-note a{color:var(--gold)}
   .feednote b{color:#fff}
   .feednote a{color:var(--gold)}
-  .empty-note{margin:0;padding:14px 4px;line-height:1.5}
+  .empty-note{margin:0;padding:14px 4px;line-height:1.5;color:#b9c7e4}
   .empty-note a{color:var(--gold)}
   .kpi.unknown .n{color:var(--mute)}
   .tag.israeli-t{background:rgba(230,195,106,.18);color:var(--gold)}
@@ -74,7 +74,7 @@
   .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;margin-bottom:14px}
   .kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px 16px}
   .kpi .n{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.1}
-  .kpi .l{color:var(--mute);font-size:12px;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
+  .kpi .l{color:#bac8e3;font-size:12.5px;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
   .kpi{position:relative}
   .kpi .hint{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media (hover:hover) and (pointer:fine){
@@ -99,10 +99,10 @@
   .span-2{grid-column:span 2}
   .span-2-row{grid-row:span 2}
   #map{height:520px;border-radius:12px;overflow:hidden;background:#0a1330}
-  .map-note{margin:8px 0 0;line-height:1.4}
+  .map-note{margin:8px 0 0;line-height:1.5;font-size:12.5px}
   .map-note b{color:#dfe7ff}
   .muted{color:var(--mute)} .small{font-size:12px}
-  .legend{display:flex;gap:12px;font-size:12px;color:var(--mute);flex-wrap:wrap}
+  .legend{display:flex;gap:12px;font-size:12.5px;color:#c2cfea;flex-wrap:wrap}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:5px;vertical-align:middle}
   .list{display:flex;flex-direction:column;gap:6px;max-height:460px;overflow:auto;padding-inline-end:4px}
   .row{all:unset;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:9px 10px;border-radius:10px;
@@ -135,8 +135,9 @@
   .tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:12.5px;color:var(--mute)}
   .tools select{background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
   .tools input[type=checkbox]{accent-color:var(--gold)}
-  .tablewrap{overflow:auto;max-height:420px}
-  .data-table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .tablewrap{overflow:auto;max-height:420px;scrollbar-width:thin;scrollbar-color:var(--blue2) rgba(255,255,255,.08)}
+  .table-hint{display:none;margin:0 0 6px;font-size:12.5px;color:#c2cfea}
+  .data-table{width:100%;border-collapse:collapse;font-size:13px}
   .data-table th,.data-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
   .data-table th{position:sticky;top:0;background:var(--card);color:var(--mute);font-weight:600;z-index:1}
   .data-table td.num,.data-table th.num{text-align:end;font-variant-numeric:tabular-nums}
@@ -164,14 +165,21 @@
   .leaflet-tooltip-top:before{border-top-color:rgba(7,15,38,.92)}
   .leaflet-control-attribution{background:rgba(7,15,38,.7)!important;color:var(--mute)!important}
   .leaflet-control-attribution a{color:var(--gold)!important}
-  .leaflet-control-zoom a{background:var(--card2)!important;color:var(--white)!important;border-color:var(--line)!important}
-  footer{max-width:1500px;margin:0 auto;padding:4px 26px 30px;color:var(--mute);font-size:12px;line-height:1.6}
+  .leaflet-control-zoom a{background:var(--card2)!important;color:var(--white)!important;border-color:var(--line)!important;width:36px!important;height:36px!important;line-height:36px!important;font-size:20px!important}
+  .tools input[type=checkbox]{width:17px;height:17px}
+  .tools label{display:inline-flex;align-items:center;gap:5px;min-height:32px}
+  .leaflet-control-zoom a:focus-visible,.row:focus-visible,.data-table tbody tr:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  footer{max-width:1500px;margin:0 auto;padding:4px 26px 30px;color:#a9b8d6;font-size:12.5px;line-height:1.65}
   footer a{color:var(--gold);text-decoration:none}
   @media (max-width:1180px){ .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .grid{grid-template-columns:repeat(2,minmax(0,1fr))} .span-2{grid-column:span 2} }
   @media (max-width:720px){
     .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .grid{grid-template-columns:1fr} .span-2{grid-column:auto}
-    #map{height:380px} h1{font-size:20px} header,main{padding-inline:14px}
+    .kpi{padding:11px 13px} .kpi .n{font-size:26px}
+    #map{height:340px} h1{font-size:20px} header,main{padding-inline:14px}
     .glossary dl{grid-template-columns:1fr}
+    .table-hint{display:block}
+    .card{padding:12px 13px}
+    .card-h{flex-wrap:wrap;gap:4px 10px}
   }
 </style>
 </head>
@@ -321,6 +329,7 @@
           <option value="kind">Kind</option>
         </select>
       </div>
+      <p class="table-hint">Swipe the table sideways to see every column.</p>
       <div class="tablewrap">
         <table class="data-table" aria-label="Israeli aircraft grouped by owner fleet">
           <thead><tr><th>Fleet</th><th>Kind</th><th class="num">Aircraft</th><th class="num">In view now</th><th>Types</th></tr></thead>
@@ -346,6 +355,7 @@
         <label><input type="checkbox" id="all-military"> Military only</label>
         <span class="muted small">Click a row to show the plane on the map.</span>
       </div>
+      <p class="table-hint">Swipe the table sideways to see every column.</p>
       <div class="tablewrap">
         <table class="data-table" aria-label="All aircraft in view">
           <thead><tr><th>Flight</th><th>Airline</th><th>Owner</th><th>Reg</th><th>Type</th><th class="num">Alt (ft)</th><th class="num">Speed (kt)</th><th>Phase</th><th>Where</th></tr></thead>
