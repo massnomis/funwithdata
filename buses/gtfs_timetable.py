@@ -50,7 +50,6 @@ from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
 SOURCE_FILES = ("calendar.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt")
-RAIL_ROUTE_TYPE = "2"
 STORE_SCHEMA = 2  # bump when the stored rows change (2: trains included)
 MAX_OFF_ROUTE_M = 60.0
 _DAY = 86_400

@@ -11,22 +11,22 @@ from trip_planner import (  # noqa: E402
     LegBasis,
     Place,
     WalkLeg,
+    build_index,
     build_itinerary,
+    bus_delays,
+    clock,
     confidence_score,
     dashed,
     describe_place,
     estimate_walk,
-    sort_itineraries,
-    street_walk,
-    build_index,
-    bus_delays,
-    clock,
     leg_delay,
     leg_path,
     live_arrival,
     plan_trips,
     search_places,
+    sort_itineraries,
     stops_near,
+    street_walk,
     trip_delay,
     walk_min_exact,
 )
@@ -187,9 +187,7 @@ def test_live_arrival_adds_delay_and_catches_the_next_bus_when_the_change_is_mis
     t = make_table()
     index = build_index(t)
     option = next(
-        o
-        for o in plan_trips(t, t.stops, index, place(0), place(2), 590)
-        if o.transfers == 1
+        o for o in plan_trips(t, t.stops, index, place(0), place(2), 590) if o.transfers == 1
     )
     on_time = live_arrival(t, index, option, [(0.0, "x"), (0.0, "x")], t.stops)
     assert on_time.arrive_min == option.arrive_min and on_time.delta_min == 0
@@ -243,7 +241,9 @@ def test_street_walk_uses_the_router_then_falls_back_labelled():
     assert f.is_estimate and f.km > 0
     assert street_walk(32.3, 34.3, 32.3, 34.3036, fetch=down, use_streets=False).is_estimate
     # A route twice as long as the estimate is nonsense, not a walk.
-    silly = street_walk(32.4, 34.4, 32.4, 34.4036, fetch=lambda *_: (9000.0, [[34.4, 32.4], [34.4, 32.5]]))
+    silly = street_walk(
+        32.4, 34.4, 32.4, 34.4036, fetch=lambda *_: (9000.0, [[34.4, 32.4], [34.4, 32.5]])
+    )
     assert silly.is_estimate
     # Under 20 m there is nothing to look up.
     boom = street_walk(32.5, 34.5, 32.5, 34.50005, fetch=lambda *_: 1 / 0)
@@ -266,7 +266,11 @@ def test_confidence_levels_and_reasons():
     two = confidence_score([LegBasis(), LegBasis()], [12], walk_estimated=True)
     assert two.score == 45 and two.level == "Low"
     tight = confidence_score([live, live], [1])
-    assert tight.score == 65 and tight.level == "Medium" and any("likely missed" in r for r in tight.reasons)
+    assert (
+        tight.score == 65
+        and tight.level == "Medium"
+        and any("likely missed" in r for r in tight.reasons)
+    )
     assert confidence_score([LegBasis("this bus", 20)], []).score == 85
     assert confidence_score([live], [], catchable=False).score == 70
     assert confidence_score([LegBasis()] * 2, [0, 0]).score == 0  # never below zero
@@ -274,7 +278,9 @@ def test_confidence_levels_and_reasons():
 
 def test_itinerary_totals_include_street_walks_and_change_slack():
     t = make_table()
-    opt = [o for o in plan_trips(t, t.stops, build_index(t), place(0), place(2), 590) if o.transfers][0]
+    opt = [
+        o for o in plan_trips(t, t.stops, build_index(t), place(0), place(2), 590) if o.transfers
+    ][0]
     walker = lambda a, b, c, d: street_walk(a, b, c, d, use_streets=False)  # noqa: E731
     it = build_itinerary(t.stops, opt, place(0), place(2), 590, walker)
     assert it.arrive_min == opt.legs[-1].alight_min + it.end_walk.minutes
@@ -295,7 +301,12 @@ def test_sort_modes_rerank():
     walker = lambda a, b, c, d: street_walk(a, b, c, d, use_streets=False)  # noqa: E731
     its = [
         build_itinerary(
-            t.stops, o, place(0), place(2), 590, walker,
+            t.stops,
+            o,
+            place(0),
+            place(2),
+            590,
+            walker,
             [LegBasis("this bus", 1) if o.transfers else LegBasis() for _ in o.legs],
         )
         for o in options
@@ -307,7 +318,9 @@ def test_sort_modes_rerank():
     assert fewest[0].transfers == min(i.transfers for i in its)
     sure = sort_itineraries(its, "confidence")
     assert sure[0].confidence.score == max(i.confidence.score for i in its)
-    assert [i.signature for i in sort_itineraries(its, "nonsense")] == [i.signature for i in sort_itineraries(its, "best")]
+    assert [i.signature for i in sort_itineraries(its, "nonsense")] == [
+        i.signature for i in sort_itineraries(its, "best")
+    ]
     # The sort modes give different first places here: the change is fastest, the direct bus has fewer changes.
     assert fastest[0].transfers == 1 and fewest[0].transfers == 0
 
@@ -324,7 +337,12 @@ def test_live_arrival_takes_street_walk_minutes():
     idx = build_index(t)
     base = live_arrival(t, idx, opt, [(0.0, "timetable only")] * len(opt.legs), t.stops)
     longer = live_arrival(
-        t, idx, opt, [(0.0, "timetable only")] * len(opt.legs), t.stops, walk_end_min=base.arrive_min - opt.legs[-1].alight_min + 7
+        t,
+        idx,
+        opt,
+        [(0.0, "timetable only")] * len(opt.legs),
+        t.stops,
+        walk_end_min=base.arrive_min - opt.legs[-1].alight_min + 7,
     )
     assert longer.arrive_min == base.arrive_min + 7
 

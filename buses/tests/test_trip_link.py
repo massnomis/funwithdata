@@ -33,8 +33,16 @@ def test_coordinates_outside_israel_are_refused():
 
 
 def test_non_numeric_or_nan_coordinates_are_refused():
-    assert rp._decode_trip(_link({"a": GOOD_PLACE, "b": {"label": "x", "lat": "abc", "lon": 34.8}})) is None
-    assert rp._decode_trip(_link({"a": GOOD_PLACE, "b": {"label": "x", "lat": float("nan"), "lon": 34.8}})) is None
+    assert (
+        rp._decode_trip(_link({"a": GOOD_PLACE, "b": {"label": "x", "lat": "abc", "lon": 34.8}}))
+        is None
+    )
+    assert (
+        rp._decode_trip(
+            _link({"a": GOOD_PLACE, "b": {"label": "x", "lat": float("nan"), "lon": 34.8}})
+        )
+        is None
+    )
 
 
 def test_overlong_label_is_refused():

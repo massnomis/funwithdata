@@ -60,6 +60,7 @@ class Place:
     lon: float
     zoom: float = 12.6
     radius_km: float | None = 4.0  # None = the whole country (no bounding box)
+    view_lon: float | None = None  # where the map opens, if not on lon (a coastal city's sea)
 
     @property
     def is_country(self) -> bool:
@@ -70,7 +71,7 @@ PLACES: Final[dict[str, Place]] = {
     p.name: p
     for p in (
         Place("All of Israel", 32.0, 35.0, zoom=7.15, radius_km=None),
-        Place("Tel Aviv-Yafo", 32.0853, 34.7818),
+        Place("Tel Aviv-Yafo", 32.0853, 34.7818, view_lon=34.7930),
         Place("Jerusalem", 31.7780, 35.2100),
         Place("Haifa", 32.8000, 35.0000),
         Place("Be'er Sheva", 31.2529, 34.7914),
@@ -87,7 +88,6 @@ DEFAULT_PLACE: Final[str] = "Tel Aviv-Yafo"
 # The one spelling used everywhere (the feed says "Tel Aviv Yafo", "Tel Aviv-Jaffa", ...).
 CITY_TEL_AVIV: Final[str] = "Tel Aviv-Yafo"
 LEGACY_PLACE_NAMES: Final[dict[str, str]] = {"Tel Aviv": "Tel Aviv-Yafo"}  # old links keep working
-CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
 
 # "Near me": the area around the visitor's own location (browser geolocation).
 NEAR_ME: Final[str] = "Near me"
@@ -202,7 +202,9 @@ AXIS: Final[str] = "#474747"
 
 SERIES_1: Final[str] = "#4ccb7a"  # green: the one-series colour (bars, routes)
 HIGHLIGHT: Final[str] = "#e76624"  # orange: the line you picked / live buses on it
-MUTED: Final[str] = "#6e6e6e"  # 3.5:1 on the page, 3.5:1 on cards (WCAG 1.4.11 for graphics)  # everything that isn't the highlighted line
+MUTED: Final[str] = (
+    "#6e6e6e"  # 3.5:1 on the page, 3.5:1 on cards (WCAG 1.4.11 for graphics)  # everything that isn't the highlighted line
+)
 
 # Transfer page: one colour per line you ride, in this fixed order (blue, orange, aqua:
 # the first three dark-mode categorical slots). Checked with the dataviz validator on

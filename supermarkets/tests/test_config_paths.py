@@ -14,7 +14,11 @@ def _cache_dir(env_value):
         env["SUPERMARKETS_CACHE_DIR"] = env_value
     out = subprocess.run(
         [sys.executable, "-c", "import config; print(config.CACHE_DIR)"],
-        cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return out.stdout.strip()
 

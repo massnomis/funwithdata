@@ -14,9 +14,10 @@ the visitor's browser, and each answer is cached for a day:
 
 from __future__ import annotations
 
+import altair as alt
 import pandas as pd
-import pydeck as pdk
 import present as pr
+import pydeck as pdk
 import requests
 import streamlit as st
 import surroundings as around
@@ -186,7 +187,9 @@ def _show_around(found: dict, near: dict | None) -> None:
     st.markdown("#### Around this address")
     point = found.get("point")
     if not point or point.get("lat") is None:
-        st.caption("The register has no map point for this parcel, so nothing around it can be shown.")
+        st.caption(
+            "The register has no map point for this parcel, so nothing around it can be shown."
+        )
         return
 
     if near is None:
@@ -207,7 +210,9 @@ def _show_around(found: dict, near: dict | None) -> None:
     try:
         bands = around.airport_noise(fetch, point)
         if bands:
-            text = "; ".join(f"{b['ldn']} dB Ldn from {b['airfield'] or 'an airfield'}" for b in bands)
+            text = "; ".join(
+                f"{b['ldn']} dB Ldn from {b['airfield'] or 'an airfield'}" for b in bands
+            )
             st.markdown(f"**Airport noise:** inside the {text} contour.")
         else:
             st.markdown("**Airport noise:** outside every airfield noise contour on the map.")
@@ -230,9 +235,8 @@ def _show_around(found: dict, near: dict | None) -> None:
                 column_config={"Plan on mavat": st.column_config.LinkColumn(display_text="Open")},
             )
         st.caption(
-            "Land use as drawn in the plans on the Planning Administration's mavat site. Only "
-            "plans mavat has drawn digitally are here, so older plans in force can be missing; "
-            "rejected plans are left out. The plan itself on mavat is what counts."
+            "Only plans mavat has drawn digitally, so older plans in force can be missing. "
+            "The plan itself on mavat is what counts."
         )
     except AROUND_ERRORS:
         st.caption("Zoning: over.org.il did not answer just now.")
@@ -245,7 +249,9 @@ def _show_around(found: dict, near: dict | None) -> None:
             return
         newest = years[0]
         if cases["level"] == "area":
-            where = f"statistical area {cases['area']}" if cases["area"] else "this statistical area"
+            where = (
+                f"statistical area {cases['area']}" if cases["area"] else "this statistical area"
+            )
             line = f"**Police cases in {where}, {newest['year']}:** {newest['total']:,}"
             if newest.get("town_total"):
                 line += f" (town: {newest['town_total']:,})"
@@ -260,7 +266,9 @@ def _show_around(found: dict, near: dict | None) -> None:
             "is a floor."
         )
         if cases["level"] == "town":
-            note += " This parcel has no statistical area here, so the counts are for the whole town."
+            note += (
+                " This parcel has no statistical area here, so the counts are for the whole town."
+            )
         st.caption(note)
     except AROUND_ERRORS:
         st.caption("Police cases: over.org.il did not answer just now.")
@@ -368,7 +376,22 @@ def _show(found: dict) -> None:
     if not frame.empty:
         chart, dropped = chart_points(frame)
         if len(chart) >= 2:
-            st.scatter_chart(chart, x="date", y="price_per_sqm", height=220)
+            points = (
+                alt.Chart(chart)
+                .mark_circle(size=60, opacity=0.7)
+                .encode(
+                    x=alt.X("date:T", title="Sale date"),
+                    y=alt.Y(
+                        "price_per_sqm:Q", title="Price per m² (₪)", scale=alt.Scale(zero=False)
+                    ),
+                    tooltip=[
+                        alt.Tooltip("date:T", title="Sale date"),
+                        alt.Tooltip("price_per_sqm:Q", title="Price per m² (₪)", format=",.0f"),
+                    ],
+                )
+                .properties(height=220)
+            )
+            st.altair_chart(points, width="stretch")
             if dropped:
                 st.caption(
                     f"{dropped:,} sale{'s' if dropped != 1 else ''} with a price per m² that can't "
@@ -391,9 +414,8 @@ def _show(found: dict) -> None:
 
 def render() -> None:
     st.markdown(
-        "Type an address or a gush and helka to see the parcel's shape, the shelters, airport "
-        "noise, zoning plans and police cases around it, every recorded sale on it, its "
-        "statistical area and any Land Authority tender that included it."
+        "Type an address or a gush and helka to see every recorded sale on the parcel and what is "
+        "around it: shelters, airport noise, zoning, police cases and land tenders."
     )
     mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode")
     found = None

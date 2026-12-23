@@ -14,10 +14,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import altair as alt
+import geo
+import hoods_deals
 import lookup
 import pandas as pd
 import present as pr
+import pydeck as pdk
 import streamlit as st
+from shapely.geometry import shape
 
 DATA = Path(__file__).resolve().parent / "history_data"
 LOT_COLUMNS = {
@@ -85,12 +89,106 @@ def compare_frame(years: pd.DataFrame, homes: pd.DataFrame) -> pd.DataFrame:
     return out[out["year"].ge(2000)]
 
 
+TOWN_PICK_LAST = "td_town_pick_last"
+HOOD_PICK_LAST = "td_hood_pick_last"
+
+
+@st.cache_data(show_spinner=False)
+def _town_points() -> list[dict]:
+    """One clickable marker per town, at a point inside its outline. Councils are left out."""
+    doc = geo.load()
+    points = []
+    for feat in doc.get("features") or []:
+        name = str((feat.get("properties") or {}).get("name") or "").strip()
+        # Regional councils share this layer and overlap towns; a click should load a town.
+        if not name or "מועצה" in name:
+            continue
+        spot = shape(feat["geometry"]).representative_point()
+        points.append({"name": name, "lon": float(spot.x), "lat": float(spot.y)})
+    return points
+
+
+def _country_map() -> pdk.Deck:
+    layer = pdk.Layer(
+        "ScatterplotLayer",
+        _town_points(),
+        id="towns",
+        pickable=True,
+        get_position="[lon, lat]",
+        get_fill_color=[0, 150, 255, 230],
+        get_line_color=[255, 255, 255, 200],
+        stroked=True,
+        line_width_min_pixels=1,
+        get_radius=1200,
+        radius_min_pixels=5,
+        radius_max_pixels=11,
+        auto_highlight=True,
+        highlight_color=[255, 255, 255, 255],
+    )
+    return pdk.Deck(
+        layers=[layer],
+        initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=6.6),
+        map_style=None,
+        tooltip={"text": "{name}"},
+    )
+
+
+def _hood_tender_map(town: str, counts: pd.Series, selected: str | None) -> pdk.Deck | None:
+    feats = hoods_deals.outline_feature_collection(town)
+    centre = hoods_deals.town_centre(town)
+    if not feats["features"] or centre is None:
+        return None
+    for feat in feats["features"]:
+        props = feat["properties"]
+        n = int(counts.get(geo.hood_key(props["name"]), 0))
+        if props["name"] == selected:
+            fill = [255, 140, 0, 210]
+        elif n:
+            fill = [0, 104, 201, 130]
+        else:
+            fill = [120, 120, 120, 40]
+        props["fill"] = fill
+        props["lots"] = n
+    layer = pdk.Layer(
+        "GeoJsonLayer",
+        feats,
+        id="hoods",
+        pickable=True,
+        filled=True,
+        stroked=True,
+        get_fill_color="properties.fill",
+        get_line_color=[20, 20, 20, 170],
+        line_width_min_pixels=1,
+        auto_highlight=True,
+        highlight_color=[255, 255, 255, 90],
+    )
+    return pdk.Deck(
+        layers=[layer],
+        initial_view_state=pdk.ViewState(longitude=centre[0], latitude=centre[1], zoom=11.5),
+        map_style=None,
+        tooltip={"text": "{name}\n{lots} tender lots"},
+    )
+
+
 def render() -> None:
     st.markdown(
         "Land the state sold by tender in a town, by year, next to the median price of homes "
         "sold there. The tender price is per lot; the chart divides it by the homes the lot "
         "allows."
     )
+    st.caption("Click a town on the map to load it, or type its name.")
+    state = st.pydeck_chart(
+        _country_map(),
+        height=340,
+        on_select="rerun",
+        selection_mode="single-object",
+        key="td_country_map",
+    )
+    picked_town = hoods_deals.picked_name(state, "towns")
+    if picked_town and picked_town != st.session_state.get(TOWN_PICK_LAST):
+        st.session_state[TOWN_PICK_LAST] = picked_town
+        st.session_state["td_town"] = picked_town
+        st.session_state.pop("td_hood", None)
     town = st.text_input(
         "Town (Hebrew, as the Land Authority writes it)",
         "",
@@ -108,6 +206,39 @@ def render() -> None:
     if years.empty and recent.empty:
         st.info("No tenders found for that town name.")
         return
+    town = town.strip()
+    if st.session_state.get("td_hood_town") != town:
+        st.session_state["td_hood_town"] = town
+        st.session_state.pop("td_hood", None)
+        st.session_state.pop(HOOD_PICK_LAST, None)
+    hood = st.session_state.get("td_hood")
+    if not recent.empty and "neighborhood" in recent:
+        counts = recent["neighborhood"].dropna().astype(str).map(geo.hood_key).value_counts()
+        deck = _hood_tender_map(town, counts, hood)
+        if deck is not None:
+            hstate = st.pydeck_chart(
+                deck,
+                height=340,
+                on_select="rerun",
+                selection_mode="single-object",
+                key=f"td_hood_map_{town}",
+            )
+            picked_hood = hoods_deals.picked_name(hstate, "hoods")
+            if picked_hood and picked_hood != st.session_state.get(HOOD_PICK_LAST):
+                st.session_state[HOOD_PICK_LAST] = picked_hood
+                st.session_state["td_hood"] = picked_hood
+                hood = picked_hood
+            st.caption(
+                "Click a neighbourhood to show only its lots. Grey areas have no recent lots."
+            )
+    if hood:
+        recent = recent[recent["neighborhood"].astype(str).map(geo.hood_key).eq(geo.hood_key(hood))]
+        cols = st.columns([3, 1])
+        cols[0].markdown(f"**Showing lots in {hood}**")
+        if cols[1].button("Show the whole town", key="td_hood_clear"):
+            st.session_state.pop("td_hood", None)
+            st.session_state.pop(HOOD_PICK_LAST, None)
+            st.rerun()
     code = ""
     if not recent.empty and "settlement_code" in recent:
         codes = recent["settlement_code"].dropna().astype(str)
@@ -175,8 +306,7 @@ def render() -> None:
             recent[cols].head(100).rename(columns=LOT_COLUMNS), hide_index=True, width="stretch"
         )
     st.caption(
-        "Source: Israel Land Authority tender site via over.org.il; home sales from the Tax "
-        "Authority archive (clean sales only). Winning bids leave out development costs, which "
-        "are paid separately. Tenders priced per m² of flat (such as Mechir Lamishtaken) are "
-        "left out of the per-home figure."
+        "Winning bids leave out development costs. Tenders priced per m² of flat (such as Mechir "
+        "Lamishtaken) are not in the per-home figure. Source: Israel Land Authority via over.org.il; "
+        "home sales from the Tax Authority."
     )

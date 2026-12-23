@@ -10,12 +10,13 @@ scheduled stop visit, the number of lines calling there, and the busiest line.
 from __future__ import annotations
 
 import logging
+
 import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-from config import INK, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
-from data_processor import bilingual_text, esc, iso
+from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
+from data_processor import bilingual_text, esc
 from ui_components import (
     FONT_STACK,
     day_timetable,
@@ -42,9 +43,7 @@ def _area_mask(table, place) -> np.ndarray | None:
         return None
     dlat = place.radius_km / 111.0
     dlon = place.radius_km / (111.0 * max(0.2, np.cos(np.radians(place.lat))))
-    return table.in_box(
-        (place.lat - dlat, place.lat + dlat), (place.lon - dlon, place.lon + dlon)
-    )
+    return table.in_box((place.lat - dlat, place.lat + dlat), (place.lon - dlon, place.lon + dlon))
 
 
 def station_stats(
@@ -64,7 +63,16 @@ def station_stats(
     rows = np.flatnonzero(mask)
     if len(rows) == 0:
         return pd.DataFrame(
-            columns=["stop", "name", "city", "visits", "per_hour", "lines", "top_line", "top_line_n"]
+            columns=[
+                "stop",
+                "name",
+                "city",
+                "visits",
+                "per_hour",
+                "lines",
+                "top_line",
+                "top_line_n",
+            ]
         )
     st_idx = stop_arr[rows]
     visits = np.bincount(st_idx, minlength=len(stops))
@@ -75,7 +83,9 @@ def station_stats(
     df = pd.DataFrame({"stop": st_idx, "route": route, "line": short})
     lines_per_stop = df.groupby("stop")["route"].nunique()
     top_line = (
-        df.groupby(["stop", "line"]).size().reset_index(name="n")
+        df.groupby(["stop", "line"])
+        .size()
+        .reset_index(name="n")
         .sort_values(["stop", "n"], ascending=[True, False])
         .drop_duplicates("stop")
         .set_index("stop")
@@ -91,7 +101,11 @@ def station_stats(
     out["lat"] = s["lat"].to_numpy()
     out["lon"] = s["lon"].to_numpy()
     out["per_hour"] = (out["visits"] / max(1, h1 - h0)).round(1)
-    return out.sort_values(["visits", "stop"], ascending=[False, True]).head(top).reset_index(drop=True)
+    return (
+        out.sort_values(["visits", "stop"], ascending=[False, True])
+        .head(top)
+        .reset_index(drop=True)
+    )
 
 
 def busiest_routes(
@@ -135,8 +149,7 @@ def _ramp_color(i: int, n: int) -> list[int]:
 def render() -> None:
     page_intro(
         "Busiest stations",
-        "Which bus stops see the most scheduled service, from today's planned timetable. "
-        "Pick an area and a time window.",
+        "The stops with the most scheduled buses, from today's timetable.",
     )
     with st.form("stations", border=False):
         c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")
@@ -186,7 +199,7 @@ def render() -> None:
             "Stop visits": stats["visits"].astype(int),
             "Lines": stats["lines"].astype(int),
             "Busiest line": stats["top_line"],
-            "Open": [f"/lines?line={l}" if l and l != "—" else None for l in stats["top_line"]],
+            "Open": [f"/lines?line={n}" if n and n != "—" else None for n in stats["top_line"]],
         }
     )
     st.dataframe(

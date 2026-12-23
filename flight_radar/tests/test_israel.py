@@ -12,7 +12,9 @@ def test_israeli_reason_rules():
     assert israel.israeli_reason("abc123", "", "ELY", False) == "El Al flight code"
     assert israel.israeli_reason("abc123", "", "AYT", False) == "Ayit Aviation flight code"
     assert israel.israeli_reason("abc123", "", "ICL", False) == "Challenge Airlines flight code"
-    assert israel.israeli_reason("abc123", "", "GTI", False) is None  # Atlas Air is cargo, not Israeli
+    assert (
+        israel.israeli_reason("abc123", "", "GTI", False) is None
+    )  # Atlas Air is cargo, not Israeli
     assert israel.israeli_reason("abc123", "", "", True) == "Israeli registry"
 
 

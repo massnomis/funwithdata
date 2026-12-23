@@ -86,7 +86,7 @@ LAND_USE = {
     "קרקע חקלאית": "Farmland",
     "מסחר": "Shops",
     "תעסוקה": "Offices and work",
-    "יעוד עפ\"י תכנית מאושרת אחרת": "As in another approved plan",
+    'יעוד עפ"י תכנית מאושרת אחרת': "As in another approved plan",
 }
 NOT_IN_FORCE = {"נדחתה", "בוטלה", "לא רלוונטי"}  # rejected, cancelled, not relevant
 PLAN_DOES_NOT_APPLY = "999"
@@ -183,7 +183,12 @@ def airport_noise(fetch, found_point: dict | None) -> list[dict]:
         if not f.get("geometry") or not shape(f["geometry"]).covers(spot):
             continue
         props = f.get("properties") or {}
-        out.append({"airfield": str(props.get("name") or "").strip(), "ldn": str(props.get("ldn") or "").strip()})
+        out.append(
+            {
+                "airfield": str(props.get("name") or "").strip(),
+                "ldn": str(props.get("ldn") or "").strip(),
+            }
+        )
     unique = {(o["airfield"], o["ldn"]): o for o in out}.values()
     return sorted(unique, key=lambda o: _ldn_floor(o["ldn"]), reverse=True)
 
@@ -213,7 +218,10 @@ def zoning(fetch, found_point: dict | None) -> pd.DataFrame:
         if not f.get("geometry") or not shape(f["geometry"]).covers(spot):
             continue
         status = str(props.get("סטטוס התכנית") or "").strip()
-        if str(props.get("קוד הישות") or "").strip() == PLAN_DOES_NOT_APPLY or status in NOT_IN_FORCE:
+        if (
+            str(props.get("קוד הישות") or "").strip() == PLAN_DOES_NOT_APPLY
+            or status in NOT_IN_FORCE
+        ):
             continue
         rows.append({c: str(props.get(c) or "").strip() for c in ZONING_COLUMNS})
     frame = pd.DataFrame(rows, columns=list(ZONING_COLUMNS))
@@ -299,7 +307,9 @@ def crime(fetch, stat_area: dict | None, town_code: str) -> dict:
             total = town_total or 0
             if not years:  # the split by group costs a request per group: newest year only
                 for code, name in CRIME_GROUPS.items():
-                    n = _count(fetch, dataset, {"YeshuvKod": int(town), "StatisticGroupKod": int(code)})
+                    n = _count(
+                        fetch, dataset, {"YeshuvKod": int(town), "StatisticGroupKod": int(code)}
+                    )
                     if n:
                         groups[name] = n
                 if total > sum(groups.values()):

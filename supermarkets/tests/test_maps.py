@@ -266,7 +266,7 @@ def test_city_shapes_replace_area_polygons():
 
     from config import CITY_SHAPES_FILE
 
-    shapes = json.load(open(CITY_SHAPES_FILE, encoding="utf-8"))
+    shapes = json.loads(Path(CITY_SHAPES_FILE).read_text(encoding="utf-8"))
     meta = D.area_meta().set_index("area_id")
     assert len(shapes) > 150
     assert not meta.loc[list(shapes), "regional"].any()  # councils keep their own polygon
@@ -285,9 +285,9 @@ def test_city_shape_matches_aliyah_outline():
         pytest.skip("mapping_aliyah data not present")
     aliyah = {
         f["properties"]["name_he"]: f["geometry"]
-        for f in json.load(gzip.open(path, "rt", encoding="utf-8"))["features"]
+        for f in json.loads(gzip.decompress(path.read_bytes()))["features"]
     }
-    haifa = D.area_meta().query("area_he == 'חיפה'")["area_id"].iloc[0]
+    haifa = D.area_meta().query("area_he == 'חיפה'")["area_id"].iloc[0]  # noqa: F841 (used in the query)
     polys = D.area_parts().query("area_id == @haifa")["polygon"].tolist()
     g = aliyah["חיפה"]
     assert polys == (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]])
