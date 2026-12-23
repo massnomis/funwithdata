@@ -45,6 +45,8 @@ apps/
   mapping_aliyah/       founding years of every locality         live at mappingaliya.ziondata.link
   bus_map_prototype/    live bus map API + MapLibre front end     live at bus2.ziondata.link
   supermarket2/         Basket Map API + React front end         live at supermarket2.ziondata.link
+shared/                 place names, map shapes and cache used by the sites
+server/                 one internal server for the shared map shapes (not running yet, see HANDOFF.md)
 deploy/Caddyfile        unused alternative: hostnames match the live ones
 docker-compose.yml      unused alternative to the Mac tunnel
 ruff.toml               shared lint and format settings

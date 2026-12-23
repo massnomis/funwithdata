@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import shapely
 from codes import LOCALITY_TYPES, NOT_LOCALITIES, RELIGIONS, family_of, movement_label
@@ -43,20 +45,16 @@ SIMPLIFY_M = 10
 # --------------------------------------------------------------------------- names
 
 
-_QUOTES = re.compile(r"[\"'`׳״’‘׳״]")
-_SEPARATORS = re.compile(r"[\s\-–—_.,()/\u05be]+")
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.append(str(_REPO))  # appended, so this folder's own modules win
+from shared.names import match_key  # noqa: E402 - the build tool only; app.py never imports this
 
 
 def normalize_name(name: str | None) -> str:
-    """Fold a place name for matching: no quotes, spaces, hyphens or case.
-
-    The doubled yod is folded too, as in קריית/קרית, which spellings mix.
-    """
-    if not name:
-        return ""
-    folded = _QUOTES.sub("", name.casefold())
-    folded = _SEPARATORS.sub("", folded)
-    return folded.replace("יי", "י")
+    """Fold a place name for matching (shared/names.match_key): the same town spelled two ways
+    gives one key. Empty for an empty name."""
+    return match_key(name)
 
 
 def names_of(*values: str | None) -> frozenset[str]:

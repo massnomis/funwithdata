@@ -1,7 +1,7 @@
 # Ziondata apps
 
 Each directory is a self-contained Ziondata.link application. Apps import nothing from one
-another; shared Python lint settings live in the repository-level `ruff.toml`.
+another. Two of them read map shapes through `shared/` when it is there, and their own files otherwise; shared Python lint settings live in the repository-level `ruff.toml`.
 
 | App | Stack | Build / run | Tests |
 |---|---|---|---|

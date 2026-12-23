@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import re
+import sys
+from pathlib import Path
 from typing import Final
 
 # ---------------------------------------------------------------------------
@@ -256,6 +258,13 @@ SEARCH_SUGGESTIONS: Final[tuple[tuple[str, str], ...]] = (
 # ---------------------------------------------------------------------------
 _CITY_PUNCT = re.compile(r"[\"'`׳״]")
 _CITY_SPACE = re.compile(r"[\s\-–־]+")
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.append(str(_REPO))  # appended, so this folder's own modules win
+try:
+    from shared.names import city_form as _shared_city_form
+except ImportError:  # container image: only this folder is there, so the local copy below runs
+    _shared_city_form = None
 
 
 def is_vat_free_city(name: str | None) -> bool:
@@ -266,6 +275,15 @@ def is_vat_free_city(name: str | None) -> bool:
 
 
 def norm_city(name: str | None) -> str:
+    """The spaced town key. The one implementation is shared/names.py (city_form)."""
+    if _shared_city_form is not None:
+        return _shared_city_form(name)
+    return _norm_city_local(name)
+
+
+def _norm_city_local(name: str | None) -> str:
+    """Same as shared/names.city_form. Kept for the Docker image, which cannot see shared/;
+    shared/tests/test_names.py checks the two agree."""
     text = (name or "").strip().replace("קריית", "קרית")
     text = _CITY_PUNCT.sub("", text)
     return _CITY_SPACE.sub(" ", text).strip()

@@ -18,8 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import cache  # noqa: E402
 import redis  # noqa: E402
-import server  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+
+import server  # noqa: E402
 
 TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "").strip()
 

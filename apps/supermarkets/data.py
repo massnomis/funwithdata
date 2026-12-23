@@ -28,14 +28,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import shapes as shapes_source
 import store_locations
 from config import (
-    AREAS_FILE,
     BANNER_PREFIX,
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
-    CITY_SHAPES_FILE,
     HEBREW_CHAINS_EN,
     INDEX_MIN_ITEMS,
     ISRAEL_TZ,
@@ -263,15 +262,13 @@ def _area_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
     """Municipal areas: (one row per area, one row per polygon part,
     locality key -> area id). Built by tools/build_areas.py from OSM."""
     try:
-        with open(AREAS_FILE, encoding="utf-8") as f:
-            gj = json.load(f)
+        gj = shapes_source.areas_doc()
         with open(TOWN_AREAS_FILE, encoding="utf-8") as f:
             town_area = json.load(f)
-    except OSError:
+    except (OSError, ValueError):
         return pd.DataFrame(), pd.DataFrame(), {}
     try:
-        with open(CITY_SHAPES_FILE, encoding="utf-8") as f:
-            shapes = json.load(f)
+        shapes = shapes_source.city_shapes()
     except (OSError, ValueError):
         shapes = {}  # no shapes file: every area keeps its municipal polygon
     meta, parts = [], []
