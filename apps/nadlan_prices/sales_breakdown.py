@@ -30,6 +30,7 @@ import deals as dealmod
 import numpy as np
 import pandas as pd
 import present as pr
+import quality
 
 HERE = Path(__file__).resolve().parent
 HEDONIC_FILE = HERE / "sources" / "hedonic.json"
@@ -453,6 +454,23 @@ def render() -> None:
     measure = f5.radio("Measure", ["₪ per m²", "Price (₪)"], horizontal=True, key="sb_measure")
     value = "median_ppm" if measure == "₪ per m²" else "median_amount"
     unit_title = "Median ₪/m²" if value == "median_ppm" else "Median price ₪"
+
+    if len(towns) == 1:
+        t = quality.town_trust(base, towns[0])
+        if t.get("status") == "ok":
+            bits = [
+                f"Trust: **{t['grade']}**",
+                f"{t['n_12m']:,} sales in 12m",
+                f"latest {t['latest_date']}",
+                f"missing build year {t['missing_year_pct']:.0f}%",
+                f"missing rooms {t['missing_rooms_pct']:.0f}%",
+                f"outliers {t['outlier_pct']:.0f}%",
+            ]
+            if t.get("partial_quarter"):
+                bits.append("latest quarter partial")
+            st.caption(" · ".join(bits))
+    elif quality.partial_quarter(base):
+        st.caption("⚠ The latest quarter is partial (the archive ends before quarter end).")
 
     s1, s2, s3 = st.columns(3)
     rooms_pick = s1.selectbox("Slice: rooms", ["Any", *ROOM_LABELS], key="sb_rooms")

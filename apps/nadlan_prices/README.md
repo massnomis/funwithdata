@@ -236,16 +236,41 @@ visitor types something, never from the visitor's browser, and cache each answer
 
 - **Valuation & comps:** time- and attribute-adjusted comparable sales, a central estimate, an
   80% range, and a last-12-months accuracy check. The model uses the hedonic coefficients in
-  `sources/hedonic.json` for area/rooms/age/new status and the town's quarterly ₪/m² trend.
-- **Indices & momentum:** quarterly medians with approximate 95% bands, a same-address
-  repeat-sales index, and a latest-complete-year momentum table.
+  `sources/hedonic.json` for area/rooms/age/new status and the town's quarterly ₪/m² trend. A trust
+  strip (sales in 12m, freshness, missing build year/rooms, outlier share, grade) sits above the
+  result, followed by a hedonic driver decomposition and a characteristics-adjusted fair-value gap
+  versus comparable towns.
+- **Indices & momentum:** quarterly medians with approximate 95% bands, a CPI-adjusted (real ₪)
+  toggle, seasonal adjustment, a same-address repeat-sales index, a hedonic mix-adjusted town index,
+  a latest-complete-year momentum table, a transaction-activity proxy (quarterly volume and
+  new-build share), and a rebased multi-town comparison basket.
 - **Investment:** levered cash-flow/IRR model with editable growth, cost, purchase-tax and exit
   assumptions, a price-growth sensitivity table and a simple rent-vs-buy comparison.
+- **Portfolio & credit:** multiple properties with value, loan, rent and opex; aggregate LTV,
+  equity, cap rate, DSCR and cash flow; town concentration/HHI; a price/rate stress grid; CSV export.
 - **Risk & micro-location:** street-level premiums parsed from addresses, urban-renewal context,
   and a live parcel risk screen (shelters, airport noise, zoning, police cases, tenders).
 - **Watchlist:** town baselines, new-deal and price-move alerts stored in
   `data/pro_watchlist.json`; `ops/watchlist_check.py` exposes the same alerts to a scheduler.
-- **Data & method:** quality/missingness checks, model card, methodology notes and CSV/JSON exports.
+- **Saved views & notes:** named town/threshold views and notes. The site is public and has no accounts, so
+  they stay in the visitor's own page and are never written to disk; JSON export and import keep them
+  between visits. `NADLAN_SHARED_WORKSPACE=1` keeps one shared file instead (`data/pro_workspace.json`, or
+  `NADLAN_WORKSPACE`), which every visitor can change: only for a private deployment.
+- **Trust & data:** per-town trust table (exportable), per-town audit, anomaly flags (₪/m² bounds,
+  non-positive amount/area, suspect duplicates, partial latest quarter), a versioned dataset manifest
+  (JSON) with schemas/source lineage/limitations, model card, methodology notes and CSV/JSON exports.
+
+The supporting modules are plain pandas/numpy and tested without Streamlit:
+
+- `quality.py` — trust grades, missingness/outliers, freshness, partial-quarter detection,
+  transaction-activity proxy, anomalies and the dataset manifest. No listings/DOM/asking-price data
+  exists in the Tax Authority archive, so activity is explicitly labelled transaction-side only.
+- `macro.py` — CBS consumer price index snapshot `sources/cpi.json` (series 120010, monthly % changes
+  chained across base years) and real-terms helpers. Refresh with `python macro.py`.
+- `analytics.py` — seasonal adjustment, hedonic mix-adjusted index (quarter + area/rooms/age/new
+  regression), driver decomposition, fair-value gap regression and rebased comparison baskets.
+- `portfolio.py` — portfolio aggregation, leverage/yield/DSCR, stress grid and concentration.
+- `workspace.py` — local saved views/notes/export/import.
 
 These are statistical screening tools built from declared sale prices, not formal appraisals. An
 authenticated API, push notifications and vector tiles are not included; the public site exposes
