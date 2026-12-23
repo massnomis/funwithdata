@@ -123,7 +123,10 @@ def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
         .groupby("siri_ride__id", sort=False)
         .tail(1)
     )
-    for _, r in latest.iterrows():
+    # Parse the scheduled times once for the whole column; parsing one string per
+    # bus inside the loop was most of this function's time.
+    sched_all = pd.to_datetime(latest["siri_ride__scheduled_start_time"], utc=True, errors="coerce")
+    for (_, r), sched in zip(latest.iterrows(), sched_all, strict=True):
         try:
             rid = str(int(r["siri_route__line_ref"]))
         except (TypeError, ValueError):
@@ -131,7 +134,6 @@ def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
         route = rmap.get(rid)
         if route is None:
             continue
-        sched = pd.to_datetime(r["siri_ride__scheduled_start_time"], utc=True, errors="coerce")
         if pd.isna(sched):
             continue
         sched = sched.tz_convert(ISRAEL_TIMEZONE)
@@ -174,22 +176,6 @@ def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
             )
         )
     return anomalies
-
-
-def _delay_along_stops(
-    stop_lat: np.ndarray,
-    stop_lon: np.ndarray,
-    stop_min: np.ndarray,
-    bus_lat: float,
-    bus_lon: float,
-    bus_min: float,
-    max_off_km: float = 0.6,
-) -> float | None:
-    """Minutes behind the timetable at the bus's position (negative is early)."""
-    delay, dist = _delay_and_dist(
-        stop_lat, stop_lon, stop_min, bus_lat, bus_lon, bus_min, max_off_km
-    )
-    return delay if dist is not None else None
 
 
 def _delay_and_dist(

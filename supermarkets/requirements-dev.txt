@@ -1,0 +1,3 @@
+# Test runner only; the container does not install this file.
+-r requirements.txt
+pytest==9.2.0

@@ -5,6 +5,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import data as D  # noqa: E402
 import produce  # noqa: E402
 import wholesale as W  # noqa: E402
 
@@ -141,3 +142,91 @@ def test_item_history_is_empty_for_items_that_dont_compare():
     df = _daily([("2026-01-05", 1, "אננס", 9.0, None)])
     assert W.item_history("pineapple", "kg", df=df).empty
     assert W.item_history("not_an_item", "kg", df=df).empty
+
+
+def test_long_price_history_only_starts_once_enough_stores_are_on_record():
+    stores = pd.DataFrame(
+        {
+            "store_id": ["a", "b", "c", "d"],
+            "price": [10.0, 12.0, 14.0, 16.0],
+            "last_changed": pd.to_datetime(
+                ["2024-01-15", "2024-06-10", "2025-03-05", "2025-09-20"], utc=True
+            ),
+        }
+    )
+    out = D.long_price_history(
+        stores, today=pd.Timestamp("2025-10-15"), min_stores=2, min_share=0.0
+    )
+    assert out["date"].dt.strftime("%Y-%m").tolist()[0] == "2024-06"
+    assert out.iloc[0]["stores"] == 2
+    assert out.iloc[0]["typical"] == 11.0
+    assert out.iloc[-1]["date"] == pd.Timestamp("2025-10-15")
+    assert out.iloc[-1]["stores"] == 4
+    assert out.iloc[-1]["typical"] == 13.0
+
+
+def test_long_price_history_needs_the_minimum_share_of_todays_stores():
+    stores = pd.DataFrame(
+        {
+            "store_id": ["a", "b", "c"],
+            "price": [10.0, 20.0, 30.0],
+            "last_changed": pd.to_datetime(["2025-01-05", "2025-02-05", "2025-03-05"], utc=True),
+        }
+    )
+    out = D.long_price_history(
+        stores, today=pd.Timestamp("2025-04-01"), min_stores=1, min_share=0.6
+    )
+    # Need ceil(3 * 0.6) = 2 stores: February is the first month with two.
+    assert out["date"].dt.strftime("%Y-%m").tolist()[0] == "2025-02"
+    assert out.iloc[0]["typical"] == 15.0
+
+
+def test_long_price_history_can_start_in_2020_and_marks_low_coverage():
+    old = pd.DataFrame(
+        {
+            "store_id": [f"old-{i}" for i in range(31)],
+            "price": [6.9] * 31,
+            "last_changed": pd.to_datetime(["2019-01-15"] * 31, utc=True),
+        }
+    )
+    recent = pd.DataFrame(
+        {
+            "store_id": [f"new-{i}" for i in range(300)],
+            "price": [6.5] * 300,
+            "last_changed": pd.to_datetime(["2025-06-01"] * 300, utc=True),
+        }
+    )
+    stores = pd.concat([old, recent], ignore_index=True)
+    out = D.long_price_history(
+        stores,
+        today=pd.Timestamp("2025-07-15"),
+        min_stores=31,
+        min_share=0.02,
+        start=pd.Timestamp("2020-01-01"),
+    )
+    first = out.iloc[0]
+    assert first["date"].strftime("%Y-%m") == "2020-01"
+    assert first["stores"] == 31
+    assert bool(first["low_coverage"]) is True
+    assert bool(out.iloc[-1]["low_coverage"]) is False
+
+
+def test_yearly_history_asks_the_ministry_for_period_four(monkeypatch):
+    seen = []
+
+    def fake_post(path, params=None, body=None):
+        seen.append(body)
+        return {
+            "prices": [
+                {"date": "2024-12-31", "priceA": "19", "priceM": None},
+                {"date": "2025-12-31", "priceA": "20", "priceM": "18"},
+            ]
+        }
+
+    monkeypatch.setattr(W, "_post", fake_post)
+    out = W.yearly_history(7)
+    assert seen[0]["period"] == 4
+    assert (seen[0]["productId"], seen[0]["siteId"]) == (7, 1)
+    assert out["date"].dt.year.tolist() == [2024, 2025]
+    assert out["price_a"].tolist() == [19.0, 20.0]
+    assert pd.isna(out.loc[0, "price_m"])

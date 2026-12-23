@@ -1,12 +1,22 @@
-"""Price history: one product's shelf price over time at every chain over.org.il tracks."""
+"""Price history: shelf prices over time, plus longer-term Tzrifin and staple series."""
 
 from __future__ import annotations
+
+import logging
 
 import altair as alt
 import data as D
 import over_prices as O
 import pandas as pd
 import streamlit as st
+import ui
+import wholesale as W
+from config import STAPLES
+
+log = logging.getLogger(__name__)
+HISTORY_UNAVAILABLE = (
+    "The long-term history service isn't responding right now. Try again in a few minutes."
+)
 
 
 def _label(item: dict) -> str:
@@ -22,13 +32,19 @@ def _english_chains(frame: pd.DataFrame) -> None:
     frame["chain_name"] = [D.chain_en(n, k) for n, k in zip(frame["chain_name"], keys, strict=True)]
 
 
-def render() -> None:
-    st.title("Price history")
-    st.caption(
-        "Shelf prices over time from the files every food chain publishes, as collected by "
-        "over.org.il for 33 chains (including some this site's other pages don't cover). "
-        "How far back the record goes depends on the product; the chart gives each one's start."
-    )
+@st.cache_data(ttl=12 * 3600, show_spinner=False)
+def _monthly_history(product_id: int, site: int, day: str) -> pd.DataFrame:
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.monthly_history(product_id, site)
+
+
+@st.cache_data(ttl=12 * 3600, show_spinner=False)
+def _yearly_history(product_id: int, site: int, day: str) -> pd.DataFrame:
+    # A failure is not cached: the caller shows a notice and the next visit asks again.
+    return W.yearly_history(product_id, site)
+
+
+def _shelf_history() -> None:
     q = st.text_input(
         "Product name or barcode",
         st.query_params.get("item", ""),
@@ -166,4 +182,202 @@ def render() -> None:
         show = promos[[c for c in cols if c in promos]].rename(columns=cols)
         st.dataframe(show, hide_index=True, width="stretch")
         st.caption("Many promotions need a club card, a coupon or a minimum quantity.")
-    st.caption("Source: chains' price files under the Food Act, via over.org.il's open API.")
+
+
+def _tzrifin_history() -> None:
+    lat = W.latest(1)
+    if lat.empty:
+        st.info("The Tzrifin wholesale survey is still loading. Try again shortly.")
+        return
+    hist = W.daily(1)
+    day = str(W.survey_date(1).date())
+    st.markdown("#### Tzrifin wholesale market")
+    st.caption(
+        "Wholesale fruit and vegetable prices at Tzrifin, from the Ministry of Agriculture's "
+        "daily survey. Daily covers the stored year, monthly about two years, and yearly about six."
+    )
+    opts = lat.sort_values(["item", "variety"])
+    labels = {
+        int(r["product_id"]): f"{r['item']} — {r['variety']}  ·  {r['name']}"
+        for _, r in opts.iterrows()
+    }
+    default = next(
+        (pid for pid, lbl in labels.items() if lbl.startswith("🍅") and "greenhouse" in lbl),
+        next(iter(labels)),
+    )
+    c1, c2 = st.columns([2.4, 1.2], vertical_alignment="bottom")
+    pid = c1.selectbox(
+        "Item",
+        list(labels),
+        index=list(labels).index(default),
+        format_func=labels.get,
+        key="ph_tz_item",
+    )
+    view = (
+        c2.segmented_control(
+            "Show",
+            ["Daily, past year", "Monthly, two years", "Yearly, about six years"],
+            default="Daily, past year",
+            key="ph_tz_view",
+        )
+        or "Daily, past year"
+    )
+    if view.startswith("Daily"):
+        h = hist[hist["product_id"] == pid]
+        when_fmt, title = "%a %-d %b %Y", "Market day"
+    elif view.startswith("Monthly"):
+        try:
+            h = _monthly_history(pid, 1, day)
+        except Exception:
+            log.exception("monthly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
+        when_fmt, title = "%B %Y", "Month"
+    else:
+        try:
+            h = _yearly_history(pid, 1, day)
+        except Exception:
+            log.exception("yearly history for %s failed", pid)
+            st.caption(HISTORY_UNAVAILABLE)
+            return
+        when_fmt, title = "%Y", "Year"
+    if h.empty:
+        st.caption("No history for this item yet.")
+        return
+    long = h.melt(
+        id_vars="date", value_vars=["price_a", "price_m"], var_name="grade", value_name="price"
+    ).dropna(subset=["price"])
+    long["grade"] = long["grade"].map({"price_a": "Class A", "price_m": "Premium"})
+    chart = (
+        alt.Chart(long)
+        .mark_line(
+            strokeWidth=2,
+            point=alt.OverlayMarkDef(size=18) if not view.startswith("Daily") else False,
+        )
+        .encode(
+            x=alt.X(
+                "date:T",
+                title=None,
+                axis=ui._axis_x(
+                    format="%Y" if view.startswith("Yearly") else "%b %Y",
+                    labelAngle=0,
+                    grid=False,
+                    tickCount="year" if view.startswith("Yearly") else "month",
+                ),
+            ),
+            y=alt.Y(
+                "price:Q",
+                title="Wholesale ₪",
+                scale=alt.Scale(zero=False),
+                axis=alt.Axis(format=",.2f"),
+            ),
+            color=alt.Color(
+                "grade:N",
+                title=None,
+                scale=alt.Scale(domain=["Class A", "Premium"], range=["#2b2b2b", "#a0a0a0"]),
+                legend=alt.Legend(orient="bottom"),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title=title, format=when_fmt),
+                alt.Tooltip("grade:N", title="Grade"),
+                alt.Tooltip("price:Q", title="₪", format=",.2f"),
+            ],
+        )
+        .properties(height=280)
+    )
+    st.altair_chart(chart, width="stretch")
+    if view.startswith("Yearly"):
+        st.caption("Yearly points are the Ministry's own yearly averages.")
+
+
+def _staples_history() -> None:
+    st.markdown("#### Staple items")
+    st.caption(
+        "Typical shelf price over the long run. Dashed: an estimate from under 10% of today's stores. "
+        "Exact recent changes are on the Supermarket shelf tab."
+    )
+    labels = {bc: f"{emoji} {label}" for bc, label, emoji in STAPLES}
+    default_bc = 7290000041445 if 7290000041445 in labels else next(iter(labels))
+    bc = st.selectbox(
+        "Staple",
+        list(labels),
+        index=list(labels).index(default_bc),
+        format_func=labels.get,
+        key="ph_st_item",
+    )
+    try:
+        prices = D.staples_prices(block=False)
+        pp = (prices or {}).get(int(bc))
+        if pp is None:
+            pp = D.product_prices(int(bc))
+    except Exception:
+        pp = None
+    if pp is None or pp.empty:
+        st.info("The staples' prices aren't available right now. Try again in a minute.")
+        return
+    long = D.long_price_history(
+        pp.stores,
+        min_stores=31,
+        min_share=0.02,
+        start=pd.Timestamp("2020-01-01"),
+    )
+    if long.empty:
+        st.info("Not enough stores have a long-enough unchanged price to chart this item yet.")
+        return
+    first, last = long.iloc[0], long.iloc[-1]
+    st.caption(
+        f"Typical today: ₪{last['typical']:,.2f} across {int(last['stores']):,} stores. "
+        f"The line starts {first['date']:%B %Y}, when {int(first['stores']):,} stores were on record."
+    )
+    low = long[long["low_coverage"]]
+    full = long[~long["low_coverage"]]
+
+    def line(frame: pd.DataFrame, dashed: bool) -> alt.Chart:
+        if dashed:
+            chart = alt.Chart(frame).mark_line(point=True, strokeDash=[4, 2], strokeWidth=2)
+        else:
+            chart = alt.Chart(frame).mark_line(point=True, strokeWidth=2)
+        return chart.encode(
+            x=alt.X(
+                "date:T",
+                title=None,
+                axis=ui._axis_x(format="%b %Y", labelAngle=0, grid=False, tickCount="month"),
+            ),
+            y=alt.Y(
+                "typical:Q",
+                title="Typical shelf price ₪",
+                scale=alt.Scale(zero=False),
+                axis=alt.Axis(format=",.2f"),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title="Month", format="%B %Y"),
+                alt.Tooltip("typical:Q", title="Typical ₪", format=",.2f"),
+                alt.Tooltip("stores:Q", title="Stores on record", format=","),
+            ],
+        )
+
+    layers = [line(low, True)] if len(low) else []
+    if len(full):
+        layers.append(line(full, False))
+    chart = layers[0] if len(layers) == 1 else alt.layer(*layers)
+    chart = chart.properties(height=280)
+    st.altair_chart(chart, width="stretch")
+    if len(low):
+        st.caption(
+            f"The dashed part is an estimate from {int(first['stores']):,} stores on record in "
+            f"{first['date']:%B %Y}; most never published a newer "
+            "price, so a flat line does not prove prices stood still."
+        )
+
+
+def render() -> None:
+    st.title("Price history")
+    st.caption("Shelf prices over time at 33 chains, plus wholesale prices at Tzrifin.")
+    tabs = st.tabs(["Supermarket shelf", "Tzrifin wholesale", "Staples"])
+    with tabs[0]:
+        _shelf_history()
+    with tabs[1]:
+        _tzrifin_history()
+    with tabs[2]:
+        _staples_history()
+    st.caption("Shelf source: chains' price files under the Food Act, via over.org.il's open API.")

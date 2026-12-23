@@ -225,6 +225,7 @@
       <dt>Inbound to TLV</dt><dd>Israeli planes within 40 nm (74 km) of Ben Gurion airport, below 10,000 ft and going down.</dd>
       <dt>Low descents at TLV today</dt><dd>Planes of any airline seen below 1,500 ft and going down within 6 nm (11 km) of Ben Gurion today, with how many of them were Israeli. The list below shows the same planes. A rough count of landings, not official figures.</dd>
       <dt>On the ground</dt><dd>Planes reporting that they are on the ground inside the area, mostly at airports.</dd>
+      <dt>On time</dt><dd>Scheduled and expected times from the Airports Authority table, matched by airline and flight number. A match can be wrong when a number is reused.</dd>
       <dt>TLV</dt><dd>Ben Gurion airport, near Tel Aviv. The gold pin on the map.</dd>
       <dt>ft, kt, nm</dt><dd>Units. Feet for height (1 ft ≈ 0.3 m). Knots for speed (1 kt ≈ 1.85 km/h). Nautical miles for distance (1 nm ≈ 1.85 km).</dd>
       <dt>ETA</dt><dd>Estimated minutes until landing, worked out from the plane's distance and speed. Not a timetable.</dd>
@@ -246,7 +247,7 @@
         </div>
       </div>
       <div id="map" role="region" aria-label="Map of aircraft over Israel"></div>
-      <p class="muted small map-note">The gold <b>TLV</b> pin is Ben Gurion airport. The dashed gold circle is the edge of the radar area, 250 nm from the middle of Israel; planes outside it are not shown. Short trails show where each plane has been since you opened the page. Hover over a plane (or tap it on a phone) for its details. Click a plane in the lists to fly to it on the map. Looking for flights further away? <a href="https://flights.ziondata.link" rel="noopener" style="color:var(--gold)">Sky Radar</a> follows every Israeli airline worldwide.</p>
+      <p class="muted small map-note">Dashed circle: the edge of the live radar area, 250 nm. Hover or tap a plane for details. Flights further away are on <a href="https://flights.ziondata.link" rel="noopener">Sky Radar</a>.</p>
     </div>
 
     <div class="card span-2-row">
@@ -301,7 +302,7 @@
 
     <div class="card" style="grid-column:1/-1">
       <div class="card-h"><h2>Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
-      <p class="muted small" style="margin:0 0 8px">Every Israeli-registered aircraft in the registry, grouped by owner: airlines, cargo, companies, private owners. <b>In view now</b> counts planes currently on the map. Click a fleet to see its aircraft.</p>
+      <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
       <div class="tools">
         <label for="fleet-kind">Owner kind</label>
         <select id="fleet-kind">
@@ -356,10 +357,8 @@
 </main>
 
 <footer>
-  <div><a href="https://ziondata.link/">All projects</a> · <a href="https://flights.ziondata.link/" rel="noopener">Sky Radar</a> follows Israeli airlines worldwide.
-  Plane positions come from the community ADS-B radar network (<a href="https://adsb.lol" rel="noopener">adsb.lol</a>). Plane details such as type and owner come from the public ADS-B Exchange aircraft database, Israeli registrations only.
-  Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</div>
-  <div><b>Read with care:</b> landings are not official and are estimated from height and distance. Owners are shown only where the public database lists one (ADS-B Exchange and airport-data.com). Airline names come from flight codes (ELY El Al, AIZ Arkia, ISR Israir, ERO Sun d'Or, HFA Air Haifa, AYT Ayit Aviation, ICL Challenge Airlines) and, where known, from the route service adsbdb. On-time times come from the Airports Authority table, matched by flight number, so a match can be wrong when a number is reused. Military flights are not filtered out.</div>
+  <div>Positions: <a href="https://adsb.lol" rel="noopener">adsb.lol</a> and OpenSky. Aircraft: ADS-B Exchange, airport-data.com. Routes: adsbdb. Times: Israel Airports Authority.
+  Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. · <a href="https://ziondata.link/">All projects</a></div>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>

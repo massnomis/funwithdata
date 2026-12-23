@@ -377,11 +377,7 @@ def _detail(summ: pd.DataFrame) -> None:
                 "stores": st.column_config.NumberColumn("Stores", format="localized"),
             },
         )
-        st.caption(
-            "Fresh produce only: jars, tins, salads, dried fruit and frozen packs named after "
-            "the item are left out. Per-kilo prices for packed items are worked out from the pack "
-            "weight in the chain's file."
-        )
+        st.caption("Fresh produce only. Packed items are converted to a per-kilo price.")
     with tabs[4]:
         _history_tab(key, r["basis"], unit)
 
@@ -415,11 +411,7 @@ def _history_tab(key: str, basis: str, unit: str) -> None:
     )
     market = W.item_history(key, basis)
     if shelf["date"].nunique() < 2 and market.empty:
-        st.caption(
-            "The price history grows by one point a day, and fills in earlier days from the "
-            "chains' own older price records after the next update. Come back soon to see the "
-            "trend. Meanwhile, 'Price changes, 3 weeks' above uses each store's previous prices."
-        )
+        st.caption("Not enough history yet: it grows by one point a day.")
         return
 
     rng = (
@@ -618,9 +610,8 @@ def render() -> None:
 
     ui.section(
         "Which way prices are moving",
-        "Of the stores that changed an item's price in the last three "
-        "weeks: the share that raised it minus the share that cut it. Green (cuts) usually means the crop "
-        "is coming into season; red, that it's ending.",
+        "Of the stores that changed a price in the last three weeks: the share that raised it minus "
+        "the share that cut it. Green: mostly cuts.",
     )
     moves = df.dropna(subset=["net_move"]).sort_values("net_move")
     if moves.empty:

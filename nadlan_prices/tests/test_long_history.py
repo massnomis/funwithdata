@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 
-import pandas as pd
-import pytest
-
 import build_hedonic as bh
 import build_series_history as B
 import db as nadlan_db
-import over_deals
 import deals as dealmod
+import over_deals
+import pandas as pd
+import pytest
 import sales_breakdown as sb
 
 INSERT_DEAL = """INSERT INTO deals (date, amount, declared_amount, nature, area_sqm, rooms,
@@ -22,8 +21,19 @@ INSERT_DEAL = """INSERT INTO deals (date, amount, declared_amount, nature, area_
 def _deal(conn, date, amount, code="4000", settlement="חיפה", rooms=3, area=80.0, yb=1990):
     conn.execute(
         INSERT_DEAL,
-        (date, amount, amount, "דירה בבית קומות", area, rooms, yb, 1.0, amount / area,
-         settlement, code),
+        (
+            date,
+            amount,
+            amount,
+            "דירה בבית קומות",
+            area,
+            rooms,
+            yb,
+            1.0,
+            amount / area,
+            settlement,
+            code,
+        ),
     )
 
 
@@ -99,7 +109,14 @@ def test_splice_scales_to_published_level():
 
 def test_splice_leaves_towns_without_a_published_series_alone():
     ours = pd.DataFrame(
-        {"id": [9], "rooms": ["all"], "year": [2000], "month": [3], "price": [1000.0], "deals": [20]}
+        {
+            "id": [9],
+            "rooms": ["all"],
+            "year": [2000],
+            "month": [3],
+            "price": [1000.0],
+            "deals": [20],
+        }
     )
     nat = pd.DataFrame({"rooms": ["all"], "year": [2000], "month": [3], "price": [1000.0]})
     published = pd.DataFrame(
@@ -130,7 +147,17 @@ def test_store_series_table_unions_published_and_history(tmp_path):
         st._db.executemany(
             "INSERT INTO series_history VALUES (?,?,?,?,?,?,?,?,?)",
             [
-                ("settlement", 5000, "buy", "3", 2020, 12, 1900000.0, 1500000.0, 30),  # ours, before
+                (
+                    "settlement",
+                    5000,
+                    "buy",
+                    "3",
+                    2020,
+                    12,
+                    1900000.0,
+                    1500000.0,
+                    30,
+                ),  # ours, before
                 ("settlement", 5000, "buy", "3", 2021, 3, 1999999.0, 1.0, 30),  # published wins
                 ("settlement", 5000, "buy", "3", 2021, 6, 1999999.0, 1.0, 30),
                 ("settlement", 5000, "buy", "3", 2026, 9, 2500000.0, 1900000.0, 40),  # ours, after
@@ -161,7 +188,6 @@ def test_store_series_table_without_history_table(tmp_path):
 
 def test_fit_history_matches_fit_on_the_same_deals(tmp_path):
     conn = _empty(tmp_path)
-    rows = []
     for i in range(1500):
         city = "א" if i % 2 else "ב"
         code = "4000" if city == "א" else "4001"

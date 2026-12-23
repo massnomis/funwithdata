@@ -182,7 +182,14 @@ class StrideClient:
             chunk = self.get(endpoint, page_params)
             if not isinstance(chunk, list) or not chunk:
                 break
-            out.extend(chunk)
+            rows = [row for row in chunk if isinstance(row, dict)]
+            if len(rows) != len(chunk):
+                log.warning(
+                    "list_all(%s) got %d non-object rows; dropped them.",
+                    endpoint,
+                    len(chunk) - len(rows),
+                )
+            out.extend(rows)
             if on_progress is not None:
                 on_progress(len(out))
             if len(chunk) < page_size:

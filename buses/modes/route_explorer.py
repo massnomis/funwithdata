@@ -88,15 +88,13 @@ OPEN_KEY = "open_line"  # a line opened from the results list that has no number
 RESULTS_KEY = "line_results"
 RESULTS_MAX = 400
 CHOOSER_MAP_HEIGHT = 430
-ALL_KINDS = "All"
 REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
 
 
 def render() -> None:
     page_intro(
         "Lines",
-        "Find a line by number, operator or type of service, then see where it runs, every "
-        "stop, today's departures and where its vehicles are right now.",
+        "Every line's route, stops, departures and live buses.",
     )
 
     routes = get_routes()
@@ -107,8 +105,11 @@ def render() -> None:
 
     c_q, _, c_loc = st.columns([1.2, 1.6, 1.3], vertical_alignment="bottom")
     query = c_q.text_input(
-        "Line number", key="line", value=st.query_params.get("line", ""),
-        placeholder="e.g. 480", max_chars=8,
+        "Line number",
+        key="line",
+        value=st.query_params.get("line", ""),
+        placeholder="e.g. 480",
+        max_chars=8,
         on_change=_sync_line_query_param,
     ).strip()
     with c_loc:

@@ -34,7 +34,11 @@ TTL_HEALTH: Final[int] = 10 * 60  # pipeline status / freshness
 TTL_TIMELINE: Final[int] = 20 * 60  # ingestion timelines
 
 APP_DIR: Final[str] = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR: Final[str] = os.path.join(APP_DIR, "cache")
+# Runtime data (catalogue, produce and wholesale files, locks). Defaults to ./cache in the
+# app folder; set SUPERMARKETS_CACHE_DIR to keep it outside the code (the container does).
+CACHE_DIR: Final[str] = os.environ.get("SUPERMARKETS_CACHE_DIR", "").strip() or os.path.join(
+    APP_DIR, "cache"
+)
 CITY_COORDS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "city_coords.json")
 AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "areas.geojson")
 TOWN_AREAS_FILE: Final[str] = os.path.join(APP_DIR, "assets", "town_areas.json")
@@ -59,7 +63,6 @@ LIVE_FEED_DAYS: Final[int] = 7
 # Look & feel: dark surfaces, green (cheaper / good) and red (pricier / bad).
 # Stride Explorer keeps its own blue palette; this app no longer shares it.
 # ---------------------------------------------------------------------------
-PAGE_BG: Final[str] = "#0b0b0b"
 SURFACE: Final[str] = "#191919"
 INK: Final[str] = "#efefef"
 INK_2: Final[str] = "#9c9c9c"
@@ -96,7 +99,6 @@ DIV_HIGH: Final[str] = RED
 # Status (reserved; always shipped with an icon + label).
 STATUS_GOOD: Final[str] = GREEN
 STATUS_WARNING: Final[str] = "#f4a3a3"
-STATUS_SERIOUS: Final[str] = "#ef6f73"
 STATUS_CRITICAL: Final[str] = RED
 
 # Neutral marks: counts and prices are not a judgement, so they are not green.

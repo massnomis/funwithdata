@@ -35,6 +35,7 @@ from config import (
     BRANDS,
     CACHE_DIR,
     CITY_COORDS_FILE,
+    CITY_SHAPES_FILE,
     HEBREW_CHAINS_EN,
     INDEX_MIN_ITEMS,
     ISRAEL_TZ,
@@ -48,7 +49,6 @@ from config import (
     STAPLE_LABELS,
     STAPLES,
     SUB_CHAINS,
-    CITY_SHAPES_FILE,
     TOWN_AREAS_FILE,
     TTL_HEALTH,
     TTL_PRICES,
@@ -140,7 +140,19 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 if len(store) > maxsize:
                     oldest = min(store, key=lambda k: store[k][0])
                     store.pop(oldest, None)
+                prune_locks()
                 return value
+
+        def prune_locks() -> None:
+            """Forget the locks of keys that are no longer cached and not in use, so the
+            lock map cannot grow with every distinct argument the process has seen."""
+            with guard:
+                if len(key_locks) <= 2 * maxsize:
+                    return
+                for k in [k for k, lk in key_locks.items() if k not in store and not lk.locked()]:
+                    key_locks.pop(k, None)
+
+        wrapper.tracked_keys = lambda: len(key_locks)
 
         def peek(*args):
             """The cached value if fresh, else None. Never fetches."""
@@ -188,13 +200,6 @@ def _disk_write(name: str, data: Any) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, path)
-
-
-def _disk_age(name: str) -> float | None:
-    try:
-        return time.time() - os.path.getmtime(_disk_path(name))
-    except OSError:
-        return None
 
 
 def _with_disk(name: str, ttl: float, fetch: Callable[[], Any]) -> Any:
@@ -1280,6 +1285,72 @@ def staples_prices(block: bool = True) -> dict[int, ProductPrices] | None:
     if not block and any(_cross_chain_raw.peek(bc) is None for bc in barcodes):
         return None
     return many_product_prices(barcodes)
+
+
+def long_price_history(
+    stores: pd.DataFrame,
+    *,
+    today: pd.Timestamp | None = None,
+    min_stores: int = 100,
+    min_share: float = 0.10,
+    start: pd.Timestamp | str | None = None,
+) -> pd.DataFrame:
+    """A staple's longer-run monthly typical shelf price, from the stores'
+    current prices and the day each store last changed its price.
+
+    A store whose price last changed before a month's end still had that price on
+    that date, so each point is the median of the stores on record by then. Old
+    months with too few such stores (under `min_stores` or `min_share` of today's
+    stores) are left out, so the line only starts once there is reasonable
+    coverage. This is not a full observation of every store's past price: a store
+    that changed its price since then is absent from earlier months.
+
+    `low_coverage` is True when a month has fewer stores than 10% of today's
+    stores; callers can render that part dashed. `start` can floor the series
+    when older coverage is too thin to chart.
+    """
+    cols = ["date", "typical", "stores", "low_coverage"]
+    if stores is None or stores.empty or not {"price", "last_changed"} <= set(stores.columns):
+        return pd.DataFrame(columns=cols)
+    df = stores[["price", "last_changed"]].copy()
+    if "store_id" in stores.columns:
+        df["store_id"] = stores["store_id"].to_numpy()
+    else:
+        df["store_id"] = range(len(df))
+    df["price"] = pd.to_numeric(df["price"], errors="coerce")
+    df["last_changed"] = pd.to_datetime(df["last_changed"], utc=True, errors="coerce")
+    df = df.dropna(subset=["price", "last_changed"])
+    df = df[df["price"] > 0].sort_values("last_changed").drop_duplicates("store_id", keep="last")
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    day = df["last_changed"].dt.tz_convert(ISRAEL_TZ).dt.tz_localize(None).dt.normalize()
+    df = df.assign(day=day)
+    first_month = df["day"].min().replace(day=1)
+    if start is not None:
+        start_ts = pd.Timestamp(start)
+        if start_ts.tzinfo is not None:
+            start_ts = start_ts.tz_convert(ISRAEL_TZ).tz_localize(None)
+        first_month = max(first_month, start_ts.normalize().replace(day=1))
+    today_ts = pd.Timestamp(today) if today is not None else now_il().tz_localize(None)
+    if today_ts.tzinfo is not None:
+        today_ts = today_ts.tz_convert(ISRAEL_TZ).tz_localize(None)
+    today_ts = today_ts.normalize()
+    need = max(int(min_stores), int(math.ceil(len(df) * float(min_share))))
+    full_need = max(int(min_stores), int(math.ceil(len(df) * 0.10)))
+    rows = []
+    for month in pd.date_range(first_month, today_ts, freq="MS"):
+        end = min((month + pd.offsets.MonthEnd(0)).normalize(), today_ts)
+        seen = df[df["day"] <= end]
+        if len(seen) >= need:
+            rows.append(
+                {
+                    "date": end,
+                    "typical": float(seen["price"].median()),
+                    "stores": int(len(seen)),
+                    "low_coverage": bool(len(seen) < full_need),
+                }
+            )
+    return pd.DataFrame(rows, columns=cols)
 
 
 @dataclass

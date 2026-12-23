@@ -16,8 +16,8 @@ import altair as alt
 import colors
 import geo
 import pandas as pd
-import pydeck as pdk
 import present as pr
+import pydeck as pdk
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"
@@ -262,14 +262,13 @@ def trends_tab(tables: dict, metric_label: str, districts: list[str], latest_ful
     st.altair_chart(volume, width="stretch")
     partial_years = volume_data.loc[volume_data["status"].eq("partial year"), "year"]
     st.caption(
-        f"Prices are nominal ₪ with no inflation adjustment. Only full years with at least 5 clean sales "
-        f"are plotted (through {latest_full}). The bars show every year and count sales by deal date. "
+        f"Not adjusted for inflation. Lines: full years with at least 5 clean sales, through {latest_full}."
         + (
-            "The grey bar"
-            + (f" ({', '.join(str(int(y)) for y in partial_years)})" if len(partial_years) else "")
-            + " is a partial year, so it is lower by design. Uses the Measure and "
-            "Districts filters; Year and Minimum clean sales do not apply."
+            f" Grey bar ({', '.join(str(int(y)) for y in partial_years)}): a partial year."
+            if len(partial_years)
+            else ""
         )
+        + " Year and Minimum clean sales do not apply here."
     )
 
 
@@ -287,9 +286,7 @@ def localities_tab(tables: dict, districts: list[str], min_clean: int, query: st
     table = table.assign(
         disp=[pr.town(n) for n in table["name"]],
         district_disp=[pr.district(d) for d in table["district"]],
-        subdistrict_disp=[
-            pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]
-        ],
+        subdistrict_disp=[pr.town(s) if pr.english(s) else pr.iso(s) for s in table["subdistrict"]],
     )
     columns = {
         "disp": "Locality",
@@ -346,7 +343,7 @@ def audit_tab(tables: dict) -> None:
         lambda r: {
             "partial_share": "Partial ownership (portion below 1)",
             "date_unparseable": "Deal date missing or invalid",
-            "no_settlement_code": "No settlement code (blank, צהל)",
+            "no_settlement_code": "No settlement code (blank, or צהל = army bases)",
             "area_missing_or_implausible": "Area missing or outside 10–1,000 m²",
             "amount_implausible": "Amount below ₪10,000 or missing",
             "price_per_m2_implausible": "Price per m² outside ₪1,000–200,000",
@@ -615,7 +612,7 @@ dwelling type, full ownership, a plausible area and a plausible price. The Audit
 many rows each rule removes.
 
 **Not included.** Land, offices, shops and other non-dwelling deals are counted in the volume
-columns but not in price figures. Blank-code rows (צהל) and codes CBS does not list cannot be
+columns but not in price figures. Blank-code rows (צהל, the army's code: not a town) and codes CBS does not list cannot be
 placed on the map.
         """
     )
@@ -639,7 +636,7 @@ placed on the map.
 def render() -> None:
     """The Long-run history tab: its own filters, then Map, Trends, Localities, Parcels, Audit."""
     if not (DATA / "audit.json").exists():
-        st.info("The long-run history has not been built yet. Run `python -m pipeline.build`.")
+        st.info("The long-run history isn't available right now.")
         return
     tables = load_tables()
     years = sorted(tables["locality_year"]["year"].dropna().astype(int).unique())
@@ -648,9 +645,8 @@ def render() -> None:
     default_year = latest_full if latest_full in years else years[-1]
 
     st.markdown(
-        f"**Every registered sale since {years[0]}**, from the Tax Authority's deal archive, as medians by "
-        f"locality, district and year. Archive built {audit['generated_at'][:10]}; latest full year "
-        f"{latest_full}. Only *clean home sales* are priced: see the Audit tab for the rules."
+        f"**Every registered sale since {years[0]}**, as medians by locality, district and year. "
+        f"Archive built {audit['generated_at'][:10]}. The Audit tab lists which sales are priced."
     )
     c1, c2, c3 = st.columns(3)
     year = c1.selectbox("Year", years, index=years.index(default_year), key="hist_year")

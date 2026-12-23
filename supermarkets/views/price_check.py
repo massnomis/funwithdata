@@ -1,4 +1,4 @@
-"""Price check: look up a product, compare every chain and store."""
+"""Compare prices: look up a product, compare every chain and store."""
 
 from __future__ import annotations
 
@@ -417,9 +417,8 @@ def _every_store(local: pd.DataFrame) -> None:
 def _deals(pp: D.ProductPrices) -> None:
     ui.section(
         "Deals on this product",
-        "Current promotions at the 16 biggest banners that sell it. "
-        "'Per unit' is what one item works out to under the deal; savings compare it with that banner's "
-        "typical shelf price. Club and coupon deals need a membership or coupon.",
+        "At the 16 biggest banners that sell it. 'Per unit' is the price of one under the deal. "
+        "Club and coupon deals need a membership or coupon.",
     )
     try:
         with st.spinner("Checking each chain's promotions…"):
@@ -547,7 +546,7 @@ def _money_cols(names: dict[str, str]) -> dict:
 
 def render() -> None:
     ui.page_intro(
-        "Price check",
+        "Compare prices",
         "Look up any product and see what every chain and store charges for it, "
         "where it's cheapest near you, and what deals are running.",
     )

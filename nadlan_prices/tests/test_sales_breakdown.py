@@ -203,7 +203,9 @@ def test_tab_renders_with_filters(tmp_path, monkeypatch):
     db = tmp_path / "n.sqlite"
     make_db(db)
     monkeypatch.setenv("NADLAN_DB", str(db))
-    script = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import sales_breakdown as s; s.render()"
+    script = (
+        f"import sys; sys.path.insert(0, {str(ROOT)!r}); import sales_breakdown as s; s.render()"
+    )
     at = AppTest.from_string(script, default_timeout=60).run()
     assert not at.exception, at.exception
     assert len(at.tabs) == 5

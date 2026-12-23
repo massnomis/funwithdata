@@ -109,7 +109,8 @@ def main() -> None:
     now = datetime.now(UTC).isoformat(timespec="seconds")
     refresh = sys.argv[2:] if len(sys.argv) > 2 and sys.argv[1] == "--refresh" else []
     todo = [
-        r for r in regs
+        r
+        for r in regs
         if r in refresh or r not in owners or owners[r].get("status") not in ("ok", "missing")
     ]
     print(f"{len(todo)} of {len(regs)} registrations to fetch", flush=True)
@@ -133,7 +134,10 @@ def main() -> None:
         if n % 20 == 0 or n == len(todo):
             save(owners)
             got = sum(1 for o in owners.values() if o.get("owner"))
-            print(f"{n}/{len(todo)} {reg} -> {res.get('owner') or res.get('status')} ({got} owners)", flush=True)
+            print(
+                f"{n}/{len(todo)} {reg} -> {res.get('owner') or res.get('status')} ({got} owners)",
+                flush=True,
+            )
         time.sleep(GAP_S * random.uniform(0.7, 1.4))
     save(owners)
     got = sum(1 for o in owners.values() if o.get("owner"))

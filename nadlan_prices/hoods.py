@@ -9,8 +9,8 @@ from pathlib import Path
 
 import longrun
 import pandas as pd
-import pydeck as pdk
 import present as pr
+import pydeck as pdk
 import streamlit as st
 
 DATA = Path(__file__).resolve().parent / "history_data"
@@ -43,7 +43,9 @@ def tooltip_props(props: dict) -> dict[str, str]:
     if chg is not None:
         rows.append(("Change on the period before", f"{chg:+.0f}%"))
     return pr.tooltip(
-        pr.iso(str(props.get("hood") or props.get("name") or "")),
+        pr.neighbourhood_name(
+            str(props.get("hood") or props.get("name") or ""), str(props.get("town") or "")
+        ),
         rows,
         ("Median per m²", f"{med:,.0f} ₪" if med is not None else "too few sales"),
         sub=pr.town(str(props["town"])) if props.get("town") else "",
