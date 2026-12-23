@@ -411,3 +411,14 @@ def test_parcel_sales_carry_unit_by_sub_parcel():
     sales = [s for p in body["parcels"].values() for s in p["s"]]
     assert sales and all(len(s) == 7 for s in sales)
     assert any(s[6] for s in sales)
+
+
+def test_script_version_matches_the_script():
+    """index.html asks for app.js?v=<hash>. A stale hash leaves visitors on an old cached copy."""
+    import hashlib
+    import re
+
+    site = Path(__file__).resolve().parents[1]
+    want = hashlib.sha256((site / "assets" / "app.js").read_bytes()).hexdigest()[:10]
+    got = re.search(r"assets/app\.js\?v=(\w+)", (site / "index.html").read_text(encoding="utf-8"))
+    assert got and got.group(1) == want

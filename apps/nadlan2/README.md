@@ -2,7 +2,7 @@
 
 A static site showing what homes in Israel sold for, by town and neighbourhood. It is the redesigned front end for the figures built by `nadlan_prices/`.
 
-No server is needed to run it: `index.html` loads small JSON files from `data/` and draws the maps with MapLibre GL, on a plain background (no third-party map tiles).
+No server is needed to run it: `index.html` loads small JSON files from `data/` and draws the maps with MapLibre GL over OpenFreeMap's dark basemap.
 
 ## Pages
 
@@ -23,38 +23,38 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 
 ## Rebuild the data
 
-The data is exported from the existing history files in `nadlan_prices/history_data` and `nadlan_prices/sources`. Nothing is recomputed here.
+The data is exported from the existing history files in `apps/nadlan_prices/history_data` and `apps/nadlan_prices/sources`. Nothing is recomputed here.
 
 ```bash
-python3 nadlan2/tools/build_data.py
-python3 nadlan2/tools/build_amenities.py
-NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_rooms.py   # rooms table, small, committed
-NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_quarters.py   # quarterly figures, small, committed
-NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
-NADLAN_DB=/path/to/nadlan.sqlite NADLAN_PRICES=/path/to/nadlan_prices python3 nadlan2/tools/build_extras.py   # rent, yield, neighbourhood rent and amenities
-NADLAN_DB=/path/to/nadlan.sqlite python3 nadlan2/tools/build_comps.py   # comparable sales, ~7 MB, not in git
-cd nadlan2 && python3 -m pytest -q tests
+python3 apps/nadlan2/tools/build_data.py
+python3 apps/nadlan2/tools/build_amenities.py
+NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_rooms.py   # rooms table, small, committed
+NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_quarters.py   # quarterly figures, small, committed
+NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
+NADLAN_DB=/path/to/nadlan.sqlite NADLAN_PRICES=/path/to/nadlan_prices python3 apps/nadlan2/tools/build_extras.py   # rent, yield, neighbourhood rent and amenities
+NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_comps.py   # comparable sales, ~7 MB, not in git
+cd apps/nadlan2 && python3 -m pytest -q tests
 ```
 
 Parcel and comparable files are gitignored: they are rebuilt from the deal database, which is not in this repository. Tests that need the database skip without `NADLAN_DB`.
 
 ## Service (optional)
 
-`service/` is a read-only FastAPI app over the deal database. It is outside the public site folder, so its source is not served. The site works without it.
+`apps/nadlan2_service/` is a read-only FastAPI app over the deal database. It is outside the public site folder, so its source is not served. The site works without it.
 
 ```bash
-cd service
-python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn redis httpx pytest pandas numpy fakeredis
+cd apps/nadlan2_service
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 NADLAN_PRICES=/path/to/nadlan_prices NADLAN_DB=/path/to/nadlan.sqlite \
 NADLAN_REDIS_URL=redis://127.0.0.1:6379/0 NADLAN_CORS_ORIGINS=https://nadlan2.ziondata.link \
-.venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8790
+.venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8780
 .venv/bin/python -m pytest -q tests
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `NADLAN_DB` | `nadlan_prices/data/nadlan.sqlite` | Deal database, opened read-only |
-| `NADLAN_PRICES` | `nadlan_prices` next to the repo | Pipeline folder, for its business rules |
+| `NADLAN_DB` | `apps/nadlan_prices/data/nadlan.sqlite` | Deal database, opened read-only |
+| `NADLAN_PRICES` | `apps/nadlan_prices` | Pipeline folder, for its business rules |
 | `NADLAN_REDIS_URL` | unset | Turns on the response cache, rate limits and saved searches |
 | `NADLAN_CACHE_TTL` | 3600 | Seconds a response is cached |
 | `NADLAN_RATE_LIMIT`, `NADLAN_RATE_WINDOW` | 60 per 60 s | Requests per client per window; 0 turns it off |
@@ -64,12 +64,12 @@ NADLAN_REDIS_URL=redis://127.0.0.1:6379/0 NADLAN_CORS_ORIGINS=https://nadlan2.zi
 
 Endpoints: `GET /v1/health`, `GET /v1/parcels/{code}/{gush}/{helka}`, `GET /v1/comps`, `GET /v1/search`, `GET /v1/search/addresses`, `POST /v1/saved`, `GET /v1/saved/{token}`, `GET /v1/saved/{token}/changes`. Interactive docs at `/docs`.
 
-Saved searches have no accounts and no email. The random token in the link is the only key. Anyone with the link can see the search, and the service sends nothing. To connect the site, set `window.NADLAN_API` in `nadlan2/assets/config.js`.
+Saved searches have no accounts and no email. The random token in the link is the only key. Anyone with the link can see the search, and the service sends nothing. To connect the site, set `window.NADLAN_API` in `apps/nadlan2/assets/config.js`.
 
 ## Run locally
 
 ```bash
-cd nadlan2
+cd apps/nadlan2
 python3 -m http.server 8781 --bind 127.0.0.1
 ```
 

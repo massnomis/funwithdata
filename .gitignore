@@ -23,6 +23,9 @@ dist/
 /apps/buses/data/
 /apps/supermarkets/cache/
 /apps/nadlan_prices/data/
+# Nadlan 2: ~43 MB of generated files; rebuild with apps/nadlan2/tools/build_parcels.py and build_comps.py
+/apps/nadlan2/data/parcels/
+/apps/nadlan2/data/comps/
 /buses/data/
 /supermarkets/cache/
 /nadlan_prices/data/

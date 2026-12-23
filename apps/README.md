@@ -10,6 +10,7 @@ another; shared Python lint settings live in the repository-level `ruff.toml`.
 | `supermarkets` (Supermarket Explorer) | Streamlit | `cd apps/supermarkets && streamlit run app.py` | `cd apps/supermarkets && python3.11 -m pytest -q` |
 | `nadlan_prices` (Israel Property Prices) | Streamlit | `cd apps/nadlan_prices && streamlit run app.py` | `cd apps/nadlan_prices && python3.11 -m pytest -q` |
 | `nadlan2` | Static HTML/JS + JSON data | Serve `apps/nadlan2/` with any static file server | `cd apps/nadlan2 && python3.11 -m pytest -q` |
+| `nadlan2_service` (optional data API for `nadlan2`) | FastAPI | see [`nadlan2/README.md`](nadlan2/README.md#service-optional) | `cd apps/nadlan2_service && python3.11 -m pytest -q` |
 | `flight_radar` (Sky Radar) | Streamlit | `cd apps/flight_radar && streamlit run app.py` | `cd apps/flight_radar && python3.11 -m pytest -q` |
 | `planes` (Sky over Israel) | Python server + static page | `cd apps/planes && python3 server.py` | `cd apps/planes && python3.11 -m pytest -q` |
 | `mapping_aliyah` (Mapping Aliyah) | Streamlit | `cd apps/mapping_aliyah && streamlit run app.py` | `cd apps/mapping_aliyah && python3.11 -m pytest -q` |
