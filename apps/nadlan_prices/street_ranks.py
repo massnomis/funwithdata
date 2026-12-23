@@ -28,6 +28,9 @@ DEFAULT_MIN_SALES = 8
 DEFAULT_TOWN = "תל אביב -יפו"  # the Tax Authority's spelling, with the space before the dash
 TOP_N = 50
 TOP_MARKED = 10
+# Two groups of sales with one street name in one town are different streets when this many metres of
+# nothing lie between them. A long road has sales all along it, so it stays whole.
+SAME_STREET_GAP_M = 1000
 
 STREET_COLUMNS = [
     "settlement",
@@ -43,6 +46,21 @@ STREET_COLUMNS = [
     "hood_sales",
     "hood_median_ppm",
     "premium_hood_pct",
+]
+
+SALE_COLUMNS = [
+    "date",
+    "settlement",
+    "settlement_code",
+    "street",
+    "neighbourhood",
+    "gush",
+    "helka",
+    "addresses",
+    "rooms",
+    "area_sqm",
+    "amount",
+    "ppm",
 ]
 
 # -- names -------------------------------------------------------------------------------------
@@ -105,16 +123,107 @@ def window_start(newest: pd.Timestamp, months: int) -> pd.Timestamp:
     return pd.Timestamp(dealmod.since_months(newest.date(), months))
 
 
-def _neighbourhoods(deals: pd.DataFrame, hood_fn) -> pd.Series:
-    """Neighbourhood for each sale, placed one town at a time from its parcel's settlement code."""
-    out = pd.Series([None] * len(deals), index=deals.index, dtype=object)
+def _places(deals: pd.DataFrame, hood_fn, spots_fn) -> pd.DataFrame:
+    """``neighbourhood``, ``lon`` and ``lat`` for each sale, from its parcel, one town at a time."""
+    out = pd.DataFrame({"neighbourhood": None, "lon": np.nan, "lat": np.nan}, index=deals.index)
+    out["neighbourhood"] = out["neighbourhood"].astype(object)
     for town, group in deals.groupby("settlement", sort=False):
         code = group["settlement_code"].dropna().astype(str)
         if code.empty:
             continue
-        values = hood_fn(group, code.mode().iloc[0], town)
-        out.loc[group.index] = values.to_numpy()
+        code = code.mode().iloc[0]
+        out.loc[group.index, "neighbourhood"] = hood_fn(group, code, town).to_numpy()
+        spots = spots_fn(code)
+        if spots:
+            keys = zip(
+                group["gush"].map(hoods_deals._number),
+                group["helka"].map(hoods_deals._number),
+                strict=True,
+            )
+            nowhere = (np.nan, np.nan)
+            out.loc[group.index, ["lon", "lat"]] = [spots.get(k, nowhere) for k in keys]
     return out
+
+
+def groups_apart(lon: np.ndarray, lat: np.ndarray, gap_m: float = SAME_STREET_GAP_M) -> np.ndarray:
+    """A group number per point: points chained by steps of at most ``gap_m`` share one."""
+    y = np.asarray(lat, dtype=float) * 111_320.0
+    x = np.asarray(lon, dtype=float) * 111_320.0 * np.cos(np.radians(np.mean(lat)))
+    group = np.full(len(x), -1)
+    for start in range(len(x)):
+        if group[start] >= 0:
+            continue
+        number = group.max() + 1
+        group[start], todo = number, [start]
+        while todo:
+            i = todo.pop()
+            near = (group < 0) & (np.hypot(x - x[i], y - y[i]) <= gap_m)
+            group[near] = number
+            todo.extend(np.flatnonzero(near))
+    return group
+
+
+def split_same_name(sales: pd.DataFrame, gap_m: float = SAME_STREET_GAP_M) -> pd.Series:
+    """The ``street`` of each sale, with streets that only share a name told apart.
+
+    The group with the most sales keeps the name, along with any sale that has no position. Every
+    other group adds its neighbourhood: ``אדם (הר חומה)``, or a number when that is missing or taken.
+    """
+    out = sales["street"].copy()
+    placed = sales.dropna(subset=["street", "lon", "lat"])
+    for (_, street), g in placed.groupby(["settlement", "street"], sort=False):
+        points = g[["lon", "lat"]].drop_duplicates()
+        if len(points) < 2:
+            continue
+        number = groups_apart(points["lon"].to_numpy(), points["lat"].to_numpy(), gap_m)
+        if number.max() == 0:
+            continue
+        of_point = dict(zip(points.itertuples(index=False, name=None), number, strict=True))
+        group = pd.Series(
+            [of_point[xy] for xy in zip(g["lon"], g["lat"], strict=True)], index=g.index
+        )
+        used = set()
+        # Most sales first; np.unique sorts by group number, so a tie always falls the same way.
+        numbers, sizes = np.unique(group, return_counts=True)
+        for k, n in enumerate(numbers[np.argsort(-sizes, kind="stable")]):
+            if k == 0:
+                continue
+            rows = group.index[group.eq(n)]
+            hood = g.loc[rows, "neighbourhood"].dropna().mode()
+            label = f"{street} ({hood.iloc[0]})" if len(hood) else f"{street} ({k + 1})"
+            if label in used:
+                label = f"{label[:-1]}, {k + 1})"
+            used.add(label)
+            out.loc[rows] = label
+    return out
+
+
+def window_sales(
+    deals: pd.DataFrame,
+    months: int = DEFAULT_WINDOW,
+    newest: pd.Timestamp | date | None = None,
+    hood_fn=None,
+    spots_fn=None,
+) -> pd.DataFrame:
+    """Every priced sale in the window with its street and neighbourhood, one row each.
+
+    The table, the map and the list of recent sales all start here, so they agree on which sales
+    belong to a street. ``street`` is None for a sale without an address.
+    """
+    if deals is None or deals.empty:
+        return pd.DataFrame(columns=SALE_COLUMNS)
+    end = pd.Timestamp(newest) if newest is not None else pd.Timestamp(deals["date"].max())
+    d = deals[deals["date"] >= window_start(end, months)].copy()
+    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
+    d["amount"] = pd.to_numeric(d["amount"], errors="coerce")
+    d = d.dropna(subset=["ppm", "settlement"]).reset_index(drop=True)
+    if d.empty:
+        return pd.DataFrame(columns=SALE_COLUMNS)
+    d["settlement"] = d["settlement"].astype(str)
+    d = with_street(d)
+    d = d.join(_places(d, hood_fn or hoods_deals.assign, spots_fn or hoods_deals.parcel_centroids))
+    d["street"] = split_same_name(d)
+    return d.reindex(columns=SALE_COLUMNS)
 
 
 def street_table(
@@ -122,6 +231,7 @@ def street_table(
     months: int = DEFAULT_WINDOW,
     newest: pd.Timestamp | date | None = None,
     hood_fn=None,
+    spots_fn=None,
 ) -> pd.DataFrame:
     """One row per (town, street) with at least one priced sale in the window.
 
@@ -130,23 +240,18 @@ def street_table(
     (default: the newest sale in ``deals``). Premiums use the town's median over all its priced
     sales in the window, including sales without an address, so a few addressed sales cannot move
     the baseline. The neighbourhood is the one where most of the street's sales are placed.
-    ``hood_fn`` defaults to ``hoods_deals.assign``; tests pass their own.
+    Streets that only share a name are separate rows (``split_same_name``). ``hood_fn`` and
+    ``spots_fn`` default to ``hoods_deals.assign`` and ``parcel_centroids``; tests pass their own.
     """
     if months not in WINDOWS:
         raise ValueError(f"window must be one of {WINDOWS} months, not {months}")
-    if deals is None or deals.empty:
-        return pd.DataFrame(columns=STREET_COLUMNS)
-    hood_fn = hood_fn or hoods_deals.assign
-    end = pd.Timestamp(newest) if newest is not None else pd.Timestamp(deals["date"].max())
-    d = deals[deals["date"] >= window_start(end, months)].copy()
-    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
-    d["settlement"] = d["settlement"].astype(str)
-    d = d.dropna(subset=["ppm", "settlement"])
+    return summarise(window_sales(deals, months, newest, hood_fn, spots_fn))
+
+
+def summarise(d: pd.DataFrame) -> pd.DataFrame:
+    """The street table from ``window_sales``."""
     if d.empty:
         return pd.DataFrame(columns=STREET_COLUMNS)
-    d = with_street(d)
-    d["amount"] = pd.to_numeric(d["amount"], errors="coerce")
-    d["neighbourhood"] = _neighbourhoods(d, hood_fn)
 
     town_median = d.groupby("settlement")["ppm"].median()
     hood_median = (
@@ -221,31 +326,10 @@ def top_streets(table: pd.DataFrame, min_sales: int, n: int = TOP_N) -> pd.DataF
     return t
 
 
-def window_sales(deals: pd.DataFrame, months: int) -> pd.DataFrame:
-    """The window's priced sales that carry a street: the sales ``street_table`` counts, one row each."""
-    if deals is None or deals.empty:
-        return pd.DataFrame(columns=["settlement", "settlement_code", "street", "gush", "helka"])
-    d = deals[deals["date"] >= window_start(pd.Timestamp(deals["date"].max()), months)].copy()
-    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
-    d["settlement"] = d["settlement"].astype(str)
-    d = with_street(d.dropna(subset=["ppm"])).dropna(subset=["street"])
-    return d[["settlement", "settlement_code", "street", "gush", "helka"]].reset_index(drop=True)
-
-
-def recent_sales(
-    deals: pd.DataFrame, town: str, street: str, months: int, limit: int = 40
-) -> pd.DataFrame:
-    """Priced sales on one street in the window, newest first."""
-    if deals is None or deals.empty:
-        return pd.DataFrame()
-    end = pd.Timestamp(deals["date"].max())
-    d = deals[deals["date"] >= window_start(end, months)].copy()
-    d["settlement"] = d["settlement"].astype(str)
-    d = d[d["settlement"].eq(str(town))]
-    d = with_street(d)
-    d = d[d["street"].eq(street)]
-    d["ppm"] = pd.to_numeric(d["ppm"], errors="coerce")
-    d = d.dropna(subset=["ppm"]).sort_values("date", ascending=False).head(int(limit))
+def sales_on(sales: pd.DataFrame, town: str, street: str, limit: int = 40) -> pd.DataFrame:
+    """One street's sales from ``window_sales``, newest first."""
+    d = sales[sales["settlement"].eq(str(town)) & sales["street"].eq(street)]
+    d = d.sort_values("date", ascending=False).head(int(limit))
     return d[["date", "addresses", "rooms", "area_sqm", "amount", "ppm"]].reset_index(drop=True)
 
 
@@ -265,7 +349,8 @@ _CAPTION = (
     "Apartments at full ownership. Only sales with a street address count, which is most sales but not all. "
     "Premium: the street's median ₪/m² against its town's median, and against the neighbourhood where most of "
     "its sales fall (neighbourhoods come from parcel outlines, so some streets have none). Small samples swing: "
-    "one sale can move a street with 8 sales a lot."
+    "one sale can move a street with 8 sales a lot. Where one name belongs to streets far apart, the smaller "
+    "ones carry their neighbourhood in brackets."
 )
 
 
@@ -285,7 +370,7 @@ def _deals(stamp: str) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600, show_spinner="Working out street prices…")
 def _cached_table(stamp: str, months: int) -> pd.DataFrame:
-    return street_table(_deals(stamp), months)
+    return summarise(_cached_sales(stamp, months))
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -421,7 +506,7 @@ def render() -> None:
             key="streets_pick",
         )
         if choice != "(none)":
-            sales_df = recent_sales(_deals(stamp), town, choice, months)
+            sales_df = sales_on(_cached_sales(stamp, months), town, choice)
             if sales_df.empty:
                 st.caption("No priced sales on this street in the window.")
             else:
