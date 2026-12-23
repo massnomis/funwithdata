@@ -60,6 +60,7 @@ class Place:
     lon: float
     zoom: float = 12.6
     radius_km: float | None = 4.0  # None = the whole country (no bounding box)
+    view_lon: float | None = None  # where the map opens, if not on lon (a coastal city's sea)
 
     @property
     def is_country(self) -> bool:
@@ -70,7 +71,7 @@ PLACES: Final[dict[str, Place]] = {
     p.name: p
     for p in (
         Place("All of Israel", 32.0, 35.0, zoom=7.15, radius_km=None),
-        Place("Tel Aviv-Yafo", 32.0853, 34.7818),
+        Place("Tel Aviv-Yafo", 32.0853, 34.7818, view_lon=34.7930),
         Place("Jerusalem", 31.7780, 35.2100),
         Place("Haifa", 32.8000, 35.0000),
         Place("Be'er Sheva", 31.2529, 34.7914),

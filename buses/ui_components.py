@@ -37,6 +37,7 @@ from config import (
     DISK_CACHE_DIR,
     DISK_CACHE_KEEP_DAYS,
     GRID,
+    HIGHLIGHT,
     INK,
     INK_2,
     ISRAEL_TIMEZONE,
@@ -947,6 +948,10 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
                 margin-right: .4rem; vertical-align: -1px; box-shadow: 0 0 0 2px {SURFACE}; }}
 .legend .ring {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem;
                  vertical-align: -1px; border: 2.5px solid {INK}; background: {SURFACE} !important; }}
+.legend .bus {{ display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: .45rem;
+                vertical-align: -2px; border: 2px solid {INK}; }}
+.legend .stop {{ display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: .4rem;
+                 vertical-align: 0; border: 2px solid {HIGHLIGHT}; background: {SURFACE} !important; }}
 .legend .line {{ display: inline-block; width: 18px; height: 3px; border-radius: 2px;
                  margin-right: .4rem; vertical-align: 3px; }}
 .legend .ramp {{ display: inline-block; width: 120px; height: 8px; border-radius: 4px;
