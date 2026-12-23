@@ -87,3 +87,12 @@ def test_names_fold_and_match(client):
     got = client.get("/geo/names", params={"q": "תל אביב יפו"}).json()["matches"]
     assert [m["id"] for m in got] == ["0"]
     assert client.get("/geo/names", params={"q": "אין כזה"}).json()["matches"] == []
+
+
+def test_layer_refuses_a_caller_with_a_different_file(client, tmp_path):
+    from shared.geostore import source_digest
+
+    now = source_digest([tmp_path / "towns.geojson"])
+    ok = client.get("/geo/layer", params={"name": "towns", "sha256": now})
+    old = client.get("/geo/layer", params={"name": "towns", "sha256": "0" * 64})
+    assert (ok.status_code, old.status_code) == (200, 409)

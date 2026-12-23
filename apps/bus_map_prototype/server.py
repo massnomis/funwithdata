@@ -1,0 +1,1751 @@
+"""Live bus map prototype: a small API in front of the Stride open-bus data.
+
+The browser never calls Stride directly. Each endpoint caches its answer, so a
+busy page costs a few upstream requests per interval, not one per visitor.
+
+Standard library only. certifi (TLS certificates) and tzdata (Israel time) are
+listed in requirements.txt and used when present.
+
+Run:  python3 server.py   then open http://127.0.0.1:8080
+"""
+
+from __future__ import annotations
+
+import base64
+import html
+import http.client
+import json
+import math
+import mimetypes
+import os
+import re
+import secrets
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import uvicorn
+from cache import MemoryCache, make_cache
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+BASE_URL = "https://open-bus-stride-api.hasadna.org.il"
+PUBLIC_DIR = Path(__file__).resolve().parent / "public"
+WINDOW = timedelta(minutes=2)  # a bus reports about once a minute
+WIDE_WINDOW = timedelta(minutes=10)
+MIN_HEALTHY_ROWS = 200
+POSITIONS_TTL = 30  # seconds
+REFERENCE_TTL = 6 * 3600  # routes and stops change once a day
+SHAPE_TTL = 3600
+ROW_CAP = 15000  # the upstream's largest page
+MAX_PAGES = 20
+ISRAEL_BOX = (29.0, 34.0, 34.0, 36.0)  # lat min, lat max, lon min, lon max
+MAX_QUERY_CHARS = 80
+SEARCH_LIMIT = 25
+# Delay rule, after modes/unusual.py: a bus still at its first stop this long after its
+# scheduled start is late. Only the live check is ported (see README).
+AT_START_M = 300
+DELAY_WARNING_MIN = 5
+DELAY_CRITICAL_MIN = 15
+MAX_PLAUSIBLE_LATE_MIN = 120
+# Trips: rides leaving the origin stop in the next hours, then checked at the destination.
+TRIP_WINDOW = timedelta(hours=3)
+TRIP_RIDE_CAP = 1000
+TRIP_CHUNK = 100
+TRIPS_TTL = 60
+# "Left late" rule, after modes/unusual.py: pings from the last LATE_LOOKBACK, fetched in slices.
+LATE_LOOKBACK = timedelta(minutes=30)
+LATE_SLICE = timedelta(minutes=2)
+START_DISTANCE_M = 1000  # a first ping this close to the start: we (almost) saw the start
+STILL_REPORTING_MIN = 3  # a bus whose last ping is older than this has gone quiet
+DELAYS_TTL = 120
+TRIP_LOOKBACK = timedelta(hours=1)
+TRIP_LOOKAHEAD = timedelta(hours=12)
+# Other rules from modes/unusual.py
+BUNCH_MAX_GAP_MIN = 2  # two buses of one line this close in time...
+BUNCH_MAX_M = 800  # ...and this close in space count as bunched
+WAIT_LIMIT_MIN = 10  # standing in one place for longer than this
+STOP_RADIUS_M = 75  # pings this close together count as one place
+END_MARGIN_M = 300  # this close to the end of the route is the last stop, not mid-route
+OFF_ROUTE_M = 150.0  # GPS noise and map differences are well under this
+OFF_ROUTE_CRITICAL_M = 400.0
+OFF_ROUTE_MIN_PINGS = 2  # off the route on at least this many recent pings
+OFF_ROUTE_RECENT_MIN = 10  # "recent" window for the off-route check
+# Feed-stopped alert. The destination is not chosen yet: set ALERT_WEBHOOK_URL to any endpoint that
+# accepts JSON POSTs (email, chat or pager bridge). Without it the alert is only logged.
+FEED_ALERT_AFTER = timedelta(minutes=10)  # unhealthy this long before the alert fires
+FEED_CHECK_EVERY = 60  # seconds between background checks (one or two upstream calls each)
+ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
+# Admin page password (HTTP Basic, any user name). Empty means the admin page does not exist.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
+SHAPE_WARM_EVERY_S = 60  # the background shape warmer runs once a minute ...
+SHAPE_WARM_PER_CYCLE = 60  # ... fetching at most this many missing shapes
+SHAPE_WARM_GAP_S = 1.0  # and pausing between fetches, so the upstream is not hammered
+
+try:
+    LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
+except ZoneInfoNotFoundError:  # no tzdata installed: fall back to UTC
+    LOCAL_TZ = UTC
+
+
+def _tls_context() -> ssl.SSLContext:
+    try:
+        import certifi  # some python.org builds on macOS ship without CA certificates
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+_TLS = _tls_context()
+
+
+class UpstreamError(Exception):
+    """Stride did not give a usable answer. The detail goes to the log, not the browser."""
+
+
+# ---------------------------------------------------------------------------
+# Upstream access
+# ---------------------------------------------------------------------------
+
+
+def stride_get(endpoint: str, params: dict, attempts: int = 2) -> list[dict]:
+    """One GET to Stride. Retries once on a server-side error or a dropped connection."""
+    url = f"{BASE_URL}/{endpoint}?{urllib.parse.urlencode(params)}"
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=30, context=_TLS) as resp:  # noqa: S310 fixed https host
+                data = json.load(resp)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500 or attempt == attempts - 1:
+                raise UpstreamError(f"{endpoint}: HTTP {exc.code}") from exc
+        except (
+            OSError,
+            ValueError,
+            http.client.HTTPException,
+        ) as exc:  # IncompleteRead: connection dropped mid-body
+            if attempt == attempts - 1:
+                raise UpstreamError(f"{endpoint}: {type(exc).__name__}") from exc
+        time.sleep(1)
+    if not isinstance(data, list):
+        detail = data.get("message", "") if isinstance(data, dict) else ""
+        raise UpstreamError(f"{endpoint}: {str(detail)[:200]}")
+    return [row for row in data if isinstance(row, dict)]
+
+
+def stride_list_all(endpoint: str, params: dict) -> list[dict]:
+    rows: list[dict] = []
+    for page_no in range(MAX_PAGES):
+        page = stride_get(endpoint, {**params, "limit": ROW_CAP, "offset": page_no * ROW_CAP})
+        rows.extend(page)
+        if len(page) < ROW_CAP:
+            break
+    return rows
+
+
+def _num(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number else None  # drop NaN
+
+
+def _ts(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def vehicle_key(r: dict) -> str:
+    """Stable id for a vehicle. Some rows have no vehicle id: fall back to the ride, then the row."""
+    if r.get("siri_ride__vehicle_ref"):
+        return f"vehicle-{r['siri_ride__vehicle_ref']}"
+    if r.get("siri_ride__id") is not None:
+        return f"ride-{r['siri_ride__id']}"
+    return f"row-{r.get('id')}"
+
+
+def _metres(lat1, lon1, lat2, lon2) -> float:
+    """Distance in metres between two points (haversine, Earth radius 6,371 km)."""
+    from math import asin, cos, radians, sin, sqrt
+
+    p1, p2 = radians(lat1), radians(lat2)
+    a = sin((p2 - p1) / 2) ** 2 + cos(p1) * cos(p2) * sin(radians(lon2 - lon1) / 2) ** 2
+    return 2 * 6371000 * asin(sqrt(a))
+
+
+def _spread_m(pings: list[dict]) -> float:
+    """Largest distance from the first ping to any other: how far the bus moved while waiting."""
+    first = pings[0]
+    return max(_metres(first["lat"], first["lon"], p["lat"], p["lon"]) for p in pings)
+
+
+def left_late_delays(rows: list[dict], now: datetime, window_start: datetime) -> dict[str, dict]:
+    """Late rides, keyed by vehicle, after the rules in modes/unusual.py (detect_late_starts).
+
+    A bus usually reports its next ride while it still waits at the first stop, so the
+    first ping of a ride says little. What counts is the first ping away from the start
+    after pings at the start. A ride still at the start well after its scheduled time is
+    late too. A ride first seen already under way is judged only when it was near the start."""
+    rides: dict = {}
+    for r in rows:
+        sched, rec = _ts(r.get("siri_ride__scheduled_start_time")), _ts(r.get("recorded_at_time"))
+        dist, lat, lon = (
+            _num(r.get("distance_from_journey_start")),
+            _num(r.get("lat")),
+            _num(r.get("lon")),
+        )
+        if r.get("siri_ride__id") is None or None in (sched, rec, dist, lat, lon):
+            continue
+        rides.setdefault(r["siri_ride__id"], []).append(
+            {"sched": sched, "rec": rec, "dist": dist, "lat": lat, "lon": lon, "row": r}
+        )
+
+    best: dict[str, dict] = {}
+    for pings in rides.values():
+        pings.sort(key=lambda p: p["rec"])
+        sched = pings[0]["sched"]
+        if sched > now:
+            continue
+        starts = [p["dist"] <= AT_START_M for p in pings]
+        if any(starts):
+            rest = pings[starts.index(True) :]
+            away = next((i for i, p in enumerate(rest) if p["dist"] > AT_START_M), None)
+            waiting = rest if away is None else rest[:away]
+            if _spread_m(waiting) > AT_START_M:
+                continue  # it moved while the feed said it hadn't: the distance is unreliable
+            if away is not None:
+                # Left between the last ping at the start and the first one away: the earlier
+                # time, so the delay is never overstated.
+                ping = rest[away]
+                late = (waiting[-1]["rec"] - sched).total_seconds() / 60
+                kind = "left"
+                text = f"Left its first stop {int(late)} min late"
+            else:
+                ping = rest[-1]
+                if now - ping["rec"] > timedelta(minutes=STILL_REPORTING_MIN):
+                    continue  # gone quiet: we can't tell when, or if, it left
+                late = (ping["rec"] - sched).total_seconds() / 60
+                kind = "still"
+                text = f"Still at its first stop {int(late)} min after its scheduled start"
+        else:
+            ping = pings[0]
+            if ping["rec"] <= window_start + timedelta(minutes=2):
+                continue  # already running before the window opened
+            if ping["dist"] > START_DISTANCE_M:
+                continue  # we did not see the start of this ride
+            late = (ping["rec"] - sched).total_seconds() / 60
+            kind = "first_seen"
+            text = f"First seen {int(late)} min after its scheduled start"
+
+        if not DELAY_WARNING_MIN < late <= MAX_PLAUSIBLE_LATE_MIN:
+            continue
+        key = vehicle_key(ping["row"])
+        entry = {
+            "bus_id": key,
+            "late_min": int(late),
+            "kind": kind,
+            "severity": "critical" if late > DELAY_CRITICAL_MIN else "warning",
+            "description": text,
+            "lat": round(ping["lat"], 6),
+            "lon": round(ping["lon"], 6),
+            "line_ref": ping["row"].get("siri_route__line_ref"),
+            "operator_ref": ping["row"].get("siri_route__operator_ref"),
+            "at": ping["rec"].isoformat(timespec="seconds"),
+        }
+        if key not in best or entry["at"] > best[key]["at"]:
+            best[key] = entry  # one entry per vehicle: its most recent late ride
+    return best
+
+
+def _pings_by_vehicle(rows: list[dict]) -> dict[str, list[dict]]:
+    """Time-sorted pings per vehicle. Rows without a vehicle id or a usable position are left out."""
+    pings: dict[str, list[dict]] = {}
+    for r in rows:
+        if not r.get("siri_ride__vehicle_ref"):
+            continue
+        rec, lat, lon = _ts(r.get("recorded_at_time")), _num(r.get("lat")), _num(r.get("lon"))
+        if rec is None or lat is None or lon is None:
+            continue
+        pings.setdefault(vehicle_key(r), []).append(
+            {
+                "rec": rec,
+                "lat": lat,
+                "lon": lon,
+                "row": r,
+                "dist": _num(r.get("distance_from_journey_start")),
+            }
+        )
+    for group in pings.values():
+        group.sort(key=lambda p: p["rec"])
+    return pings
+
+
+def bunched_buses(rows: list[dict]) -> list[dict]:
+    """Two buses of one line close together in space and time, from each bus's latest ping.
+
+    Each bus is paired with the first later bus of its line that is close enough, so a pair is reported once."""
+    latest = {key: group[-1] for key, group in _pings_by_vehicle(rows).items()}
+    by_line: dict = {}
+    for key, p in latest.items():
+        line = p["row"].get("siri_route__line_ref")
+        if line is not None:
+            by_line.setdefault(line, []).append((key, p))
+    found = []
+    for line, group in by_line.items():
+        for i, (key_a, a) in enumerate(group):
+            for key_b, b in group[i + 1 :]:
+                gap = abs((a["rec"] - b["rec"]).total_seconds()) / 60
+                if gap > BUNCH_MAX_GAP_MIN:
+                    continue
+                dist = _metres(a["lat"], a["lon"], b["lat"], b["lon"])
+                if dist > BUNCH_MAX_M:
+                    continue
+                newer = a if a["rec"] >= b["rec"] else b
+                found.append(
+                    {
+                        "kind": "bunched",
+                        "severity": "info",
+                        "bus_id": f"{key_a} + {key_b}",
+                        "line_ref": line,
+                        "description": f"{dist:.0f} m apart, {gap:.0f} min between reports"
+                        if gap >= 1
+                        else f"{dist:.0f} m apart",
+                        "lat": round((a["lat"] + b["lat"]) / 2, 6),
+                        "lon": round((a["lon"] + b["lon"]) / 2, 6),
+                        "at": newer["rec"].isoformat(timespec="seconds"),
+                    }
+                )
+                break
+    return found
+
+
+def _longest_stop_run(group: list[dict]) -> tuple[dict, dict] | None:
+    """(first, last) ping of the longest run of pings within STOP_RADIUS_M of the run's first ping."""
+    best, best_span = None, timedelta(0)
+    i = 0
+    while i < len(group):
+        j = i
+        while (
+            j + 1 < len(group)
+            and _metres(group[i]["lat"], group[i]["lon"], group[j + 1]["lat"], group[j + 1]["lon"])
+            <= STOP_RADIUS_M
+        ):
+            j += 1
+        span = group[j]["rec"] - group[i]["rec"]
+        if j > i and span > best_span:
+            best, best_span = (group[i], group[j]), span
+        i = j + 1
+    return best
+
+
+def long_stops(rows: list[dict], length_of=lambda row: None) -> list[dict]:
+    """Buses standing in one place mid-route for longer than WAIT_LIMIT_MIN.
+
+    Judged by position: the ride id stays the same while a bus drives between stops, so it cannot
+    tell a stop from a drive. Waiting at the first stop is a layover, and at the last stop the trip
+    is over: both are skipped when we can tell. length_of(row) gives the route length in metres
+    when it is known; without it the last-stop check is skipped."""
+    pings = _pings_by_vehicle(rows)
+    if not pings:
+        return []
+    data_end = max(group[-1]["rec"] for group in pings.values())
+    found = []
+    for key, group in pings.items():
+        if len(group) < 3:
+            continue
+        run = _longest_stop_run(group)
+        if run is None:
+            continue
+        first, last = run
+        minutes = (last["rec"] - first["rec"]).total_seconds() / 60
+        if minutes <= WAIT_LIMIT_MIN:
+            continue
+        if last["dist"] is not None:
+            if last["dist"] <= AT_START_M:
+                continue  # at the first stop
+            length = length_of(last["row"])
+            if length is not None and last["dist"] >= length - END_MARGIN_M:
+                continue  # at the last stop
+        still = data_end - last["rec"] <= timedelta(minutes=STILL_REPORTING_MIN)
+        found.append(
+            {
+                "kind": "long_stop",
+                "severity": "info",
+                "bus_id": key,
+                "line_ref": last["row"].get("siri_route__line_ref"),
+                "description": f"Stood {minutes:.0f} min in one place mid-route"
+                + (", still there" if still else ""),
+                "lat": round(last["lat"], 6),
+                "lon": round(last["lon"], 6),
+                "at": last["rec"].isoformat(timespec="seconds"),
+            }
+        )
+    return found
+
+
+def distance_to_path_m(path: list[list[float]], lat: float, lon: float) -> float:
+    """Shortest distance in metres from a point to a [lon, lat] polyline. Flat-earth maths, fine at city scale."""
+    kx = 111_320.0 * math.cos(math.radians(lat))
+    ky = 110_574.0
+    xs = [(p[0] - lon) * kx for p in path]
+    ys = [(p[1] - lat) * ky for p in path]
+    if len(path) == 1:
+        return math.hypot(xs[0], ys[0])
+    best = math.inf
+    for i in range(len(path) - 1):
+        x1, y1 = xs[i], ys[i]
+        dx, dy = xs[i + 1] - x1, ys[i + 1] - y1
+        seg2 = dx * dx + dy * dy
+        t = 0.0 if seg2 == 0 else max(0.0, min(1.0, -(x1 * dx + y1 * dy) / seg2))
+        best = min(best, math.hypot(x1 + t * dx, y1 + t * dy))
+    return best
+
+
+def path_length_m(path: list[list[float]]) -> float:
+    """Length of a [lon, lat] polyline in metres."""
+    return sum(_metres(a[1], a[0], b[1], b[0]) for a, b in zip(path, path[1:], strict=False))
+
+
+def off_route_buses(rows: list[dict], now: datetime, path_of) -> list[dict]:
+    """Buses away from their route's shape on several recent pings, after having been on it.
+
+    path_of(row) gives the [lon, lat] path of the row's route, or None when it is unknown.
+    One far-off fix is GPS noise; a bus off its route for more than one ping is reported. A bus that
+    never matched its route is a route-variant mismatch, not a deviation, so it is left out."""
+    recent_from = now - timedelta(minutes=OFF_ROUTE_RECENT_MIN)
+    found = []
+    for key, group in _pings_by_vehicle(rows).items():
+        for p in group:
+            path = path_of(p["row"])
+            p["off"] = distance_to_path_m(path, p["lat"], p["lon"]) if path else None
+        measured = [p for p in group if p["off"] is not None]
+        recent = [p for p in measured if p["rec"] >= recent_from]
+        if not recent or recent[-1]["off"] <= OFF_ROUTE_M:
+            continue  # no recent judgement, or back on the route
+        off = [p for p in recent if p["off"] > OFF_ROUTE_M]
+        if len(off) < OFF_ROUTE_MIN_PINGS:
+            continue  # a single noisy fix
+        last = recent[-1]
+        left_at = off[0]["rec"]
+        line = last["row"].get("siri_route__line_ref")
+        was_on = any(
+            p["off"] <= OFF_ROUTE_M and p["row"].get("siri_route__line_ref") == line
+            for p in measured
+            if p["rec"] < left_at
+        )
+        if not was_on:
+            continue
+        minutes = (last["rec"] - left_at).total_seconds() / 60
+        found.append(
+            {
+                "kind": "off_route",
+                "severity": "critical" if last["off"] > OFF_ROUTE_CRITICAL_M else "warning",
+                "bus_id": key,
+                "line_ref": line,
+                "description": f"{last['off']:.0f} m from its route, off it for {minutes:.0f} min",
+                "lat": round(last["lat"], 6),
+                "lon": round(last["lon"], 6),
+                "at": last["rec"].isoformat(timespec="seconds"),
+            }
+        )
+    return found
+
+
+def late_at_start(dist_m, scheduled, reported) -> int:
+    """Whole minutes late for a bus still at its first stop, or 0.
+
+    `reported` is the ping's own time, so the clock on this machine does not matter."""
+    if dist_m is None or scheduled is None or reported is None or dist_m > AT_START_M:
+        return 0
+    late = (reported - scheduled).total_seconds() / 60
+    if DELAY_WARNING_MIN < late <= MAX_PLAUSIBLE_LATE_MIN:
+        return int(late)
+    return 0
+
+
+def local_today(now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
+    return now.astimezone(LOCAL_TZ).date().isoformat()
+
+
+# ---------------------------------------------------------------------------
+# Pure transforms (no network, covered by tests/test_server.py)
+# ---------------------------------------------------------------------------
+
+_DIRECTION_SUFFIX = re.compile(r"-\d+[#\w]*$")  # e.g. "-3#" at the end of a route name
+
+
+def split_route_name(long_name) -> tuple[str, str]:
+    """'origin<->destination-city-3#' -> ('origin', 'destination-city')."""
+    if not isinstance(long_name, str) or "<->" not in long_name:
+        return "", ""
+    origin, dest = long_name.split("<->", 1)
+    return origin.strip(), _DIRECTION_SUFFIX.sub("", dest.strip())
+
+
+def build_route_index(rows: list[dict]) -> dict[tuple, dict]:
+    """(line_ref, operator_ref) -> one route variant. The first variant of a line wins."""
+    index: dict[tuple, dict] = {}
+    for r in rows:
+        key = (r.get("line_ref"), r.get("operator_ref"))
+        if None in key or key in index:
+            continue
+        origin, dest = split_route_name(r.get("route_long_name"))
+        index[key] = {
+            "gtfs_route_id": r.get("id"),
+            "line": str(r.get("route_short_name") or r.get("line_ref") or "").strip(),
+            "operator_ref": str(r.get("operator_ref")),
+            "operator_name": str(r.get("agency_name") or "").strip(),
+            "from": origin,
+            "to": dest,
+        }
+    return index
+
+
+def build_operators(index: dict[tuple, dict]) -> list[dict]:
+    names: dict[str, str] = {}
+    for route in index.values():
+        names.setdefault(route["operator_ref"], route["operator_name"])
+    return sorted(
+        ({"ref": ref, "name": name or f"Operator {ref}"} for ref, name in names.items()),
+        key=lambda op: op["name"],
+    )
+
+
+def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
+    """One entry per vehicle: the newest report inside the box. Rows arrive newest first."""
+    lat0, lat1, lon0, lon1 = ISRAEL_BOX
+    buses: list[dict] = []
+    seen: set[str] = set()
+    for r in rows:
+        lat, lon = _num(r.get("lat")), _num(r.get("lon"))
+        if lat is None or lon is None or not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
+            continue
+        key = vehicle_key(r)
+        if key in seen:
+            continue
+        seen.add(key)
+        line_ref, op_ref = r.get("siri_route__line_ref"), r.get("siri_route__operator_ref")
+        route = index.get((line_ref, op_ref), {})
+        delay = late_at_start(
+            _num(r.get("distance_from_journey_start")),
+            _ts(r.get("siri_ride__scheduled_start_time")),
+            _ts(r.get("recorded_at_time")),
+        )
+        buses.append(
+            {
+                "id": key,
+                "lon": round(lon, 6),
+                "lat": round(lat, 6),
+                "speed": _num(r.get("velocity")) or 0,
+                "line": route.get("line") or ("" if line_ref is None else str(line_ref)),
+                "line_ref": line_ref,
+                "operator_ref": "" if op_ref is None else str(op_ref),
+                "operator": route.get("operator_name")
+                or ("" if op_ref is None else f"Operator {op_ref}"),
+                "from": route.get("from", ""),
+                "to": route.get("to", ""),
+                "at": r.get("recorded_at_time"),
+                "delay_min": delay,
+            }
+        )
+    return buses
+
+
+def build_stop_index(rows: list[dict]) -> list[dict]:
+    stops = []
+    for r in rows:
+        lat, lon = _num(r.get("lat")), _num(r.get("lon"))
+        if lat is None or lon is None:
+            continue
+        stops.append(
+            {
+                "id": r.get("id"),
+                "code": str(r.get("code") or ""),
+                "name": str(r.get("name") or "").strip(),
+                "city": str(r.get("city") or "").strip(),
+                "lon": round(lon, 6),
+                "lat": round(lat, 6),
+            }
+        )
+    return stops
+
+
+def search_stops(stops: list[dict], query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
+    """Every word of the query must appear in the stop's name, city or code."""
+    terms = query.casefold().split()
+    if not terms:
+        return []
+    found = []
+    for stop in stops:
+        haystack = f"{stop['name']} {stop['city']} {stop['code']}".casefold()
+        if all(term in haystack for term in terms):
+            found.append(stop)
+            if len(found) >= limit:
+                break
+    return found
+
+
+def shape_from_ride_stops(ride_id, rows: list[dict]) -> dict | None:
+    """The street path and stop list of one trip, in stop order."""
+    stops = []
+    for r in sorted(rows, key=lambda r: _num(r.get("stop_sequence")) or 0):
+        lat, lon = _num(r.get("gtfs_stop__lat")), _num(r.get("gtfs_stop__lon"))
+        if lat is None or lon is None:
+            continue
+        stops.append(
+            {
+                "seq": r.get("stop_sequence"),
+                "name": str(r.get("gtfs_stop__name") or "").strip(),
+                "city": str(r.get("gtfs_stop__city") or "").strip(),
+                "coordinates": [round(lon, 6), round(lat, 6)],
+            }
+        )
+    if len(stops) < 2:
+        return None
+    return {"ride_id": ride_id, "path": [s["coordinates"] for s in stops], "stops": stops}
+
+
+# ---------------------------------------------------------------------------
+# Caches
+# ---------------------------------------------------------------------------
+
+
+# The cache classes live in cache.py: Redis when REDIS_URL is set, memory otherwise.
+# TTLCache is the memory class, kept under its old name for the tests.
+TTLCache = MemoryCache
+
+_positions_cache = make_cache("positions", POSITIONS_TTL)
+_routes_cache = make_cache("routes", REFERENCE_TTL)
+_stops_cache = make_cache("stops", REFERENCE_TTL)
+_shapes_cache = make_cache("shapes", SHAPE_TTL)
+
+
+def reference_routes() -> dict[tuple, dict]:
+    """(line_ref, operator_ref) -> route variant. Cached as a list, because Redis cannot hold tuple keys."""
+    day = local_today()
+
+    def load() -> list[dict]:
+        index = build_route_index(
+            stride_list_all("gtfs_routes/list", {"date_from": day, "date_to": day})
+        )
+        return [{"_line_ref": k[0], "_op_ref": k[1], **route} for k, route in index.items()]
+
+    entries = _routes_cache.get(day, load)
+    return {
+        (e["_line_ref"], e["_op_ref"]): {
+            k: v for k, v in e.items() if k not in ("_line_ref", "_op_ref")
+        }
+        for e in entries
+    }
+
+
+def reference_stops() -> list[dict]:
+    day = local_today()
+    return _stops_cache.get(
+        day,
+        lambda: build_stop_index(
+            stride_list_all("gtfs_stops/list", {"date_from": day, "date_to": day})
+        ),
+    )
+
+
+_delays_cache = make_cache("delays", DELAYS_TTL)
+
+
+def _fetch_slice(start: datetime, end: datetime) -> list[dict]:
+    return stride_list_all(
+        "siri_vehicle_locations/list",
+        {
+            "recorded_at_time_from": start.isoformat(timespec="seconds"),
+            "recorded_at_time_to": end.isoformat(timespec="seconds"),
+            "order_by": "recorded_at_time desc",
+        },
+    )
+
+
+def fetch_window() -> tuple[list[dict], datetime, datetime]:
+    """Position rows for the last LATE_LOOKBACK. Not cached itself: too large for Redis."""
+    now = datetime.now(UTC)
+    start = now - LATE_LOOKBACK
+    edges = [start + LATE_SLICE * i for i in range(int(LATE_LOOKBACK / LATE_SLICE) + 1)]
+    edges[-1] = now
+    windows = list(zip(edges[:-1], edges[1:], strict=False))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        chunks = list(pool.map(lambda w: _fetch_slice(*w), windows))
+    return [row for chunk in chunks for row in chunk], now, start
+
+
+def delay_state() -> dict:
+    """The late list and the unusual list, from one 30-minute fetch. Cached as small JSON."""
+
+    def load() -> dict:
+        global _active_routes
+        rows, now, start = fetch_window()
+        _active_routes = active_route_keys(
+            rows
+        )  # small: the shape warmer reads it, the rows are dropped
+        late = list(left_late_delays(rows, now, start).values())
+        return {"late": late, "unusual": unusual_list(rows, now)}
+
+    return _delays_cache.get("state", load)
+
+
+def cached_delays() -> dict[str, dict]:
+    return {entry["bus_id"]: entry for entry in delay_state()["late"]}
+
+
+_active_routes: set = set()  # (line_ref, operator_ref) pairs with a bus in the last window
+
+
+def active_route_keys(rows: list[dict]) -> set:
+    return {(r.get("siri_route__line_ref"), r.get("siri_route__operator_ref")) for r in rows}
+
+
+def path_of_route(row: dict, index: dict) -> list | None:
+    """Shape path of the row's route, only if its shape is already cached. Never fetches, so delays stay cheap."""
+    route = index.get((row.get("siri_route__line_ref"), row.get("siri_route__operator_ref")), {})
+    gtfs_route_id = route.get("gtfs_route_id")
+    shape = _shapes_cache.peek(int(gtfs_route_id)) if gtfs_route_id is not None else None
+    return shape["path"] if shape else None
+
+
+def path_length_of_route(row: dict, index: dict) -> float | None:
+    path = path_of_route(row, index)
+    return path_length_m(path) if path else None
+
+
+def shape_warm_targets(keys: set, index: dict) -> list[int]:
+    """gtfs_route_ids of the routes with a bus in the window whose shape is not cached yet."""
+    wanted = set()
+    for key in keys:
+        gtfs_route_id = index.get(key, {}).get("gtfs_route_id")
+        if gtfs_route_id is not None and _shapes_cache.age(int(gtfs_route_id)) is None:
+            wanted.add(int(gtfs_route_id))
+    return sorted(wanted)
+
+
+def shape_warm_loop() -> None:
+    """Fetch missing route shapes slowly in the background, so off-route checks have them."""
+    while True:
+        time.sleep(SHAPE_WARM_EVERY_S)
+        try:
+            index = reference_routes()
+            for gtfs_route_id in shape_warm_targets(set(_active_routes), index)[
+                :SHAPE_WARM_PER_CYCLE
+            ]:
+                cached_shape(gtfs_route_id)
+                time.sleep(SHAPE_WARM_GAP_S)
+        except Exception as exc:  # never stop the warmer; the next cycle retries
+            print(f"shape warmer: {exc}", file=sys.stderr)
+
+
+def unusual_list(rows: list[dict], now: datetime | None = None) -> list[dict]:
+    """Bunched buses, long stops and off-route buses from these rows. Off-route uses cached shapes only."""
+    try:
+        index = reference_routes()
+    except UpstreamError:
+        index = {}  # route lengths unknown: the last-stop and off-route checks are skipped
+    names: dict = {}
+    for (line_ref, _operator_ref), route in index.items():
+        names.setdefault(
+            line_ref, route.get("line")
+        )  # line number for display; operators can share one
+    now = now or datetime.now(UTC)
+    found = (
+        bunched_buses(rows)
+        + long_stops(rows, lambda row: path_length_of_route(row, index))
+        + off_route_buses(rows, now, lambda row: path_of_route(row, index))
+    )
+    for entry in found:
+        entry["line"] = names.get(entry["line_ref"]) or str(entry["line_ref"])
+    return found
+
+
+def cached_unusual() -> list[dict]:
+    return delay_state()["unusual"]
+
+
+_last_good: dict = {}
+
+
+def positions_or_last_good() -> dict:
+    """Live positions, or the last good answer marked stale when upstream is down."""
+    try:
+        payload = cached_positions()
+    except UpstreamError:
+        if not _last_good:
+            raise
+        return {**_last_good["payload"], "stale": True}
+    _last_good["payload"] = payload
+    return {**payload, "stale": False}
+
+
+def fetch_position_rows(now: datetime) -> list[dict]:
+    """Position rows from the last two minutes, or the last ten if that is almost empty (the feed lags).
+
+    Each bus still shows its own report time, so a stale position is visible as stale."""
+    rows: list[dict] = []
+    for window in (WINDOW, WIDE_WINDOW):
+        rows = stride_get(
+            "siri_vehicle_locations/list",
+            {
+                "recorded_at_time_from": (now - window).isoformat(timespec="seconds"),
+                "recorded_at_time_to": now.isoformat(timespec="seconds"),
+                "order_by": "recorded_at_time desc",
+                "limit": ROW_CAP,
+            },
+        )
+        if len(rows) >= MIN_HEALTHY_ROWS:
+            break
+    return rows
+
+
+FEED_STATE_LOCK = threading.Lock()
+
+
+class FeedWatch:
+    """Tracks whether the live feed is healthy. Reports "stopped" once it has been unhealthy for
+    `after`, and "recovered" once when it is healthy again. A short blip reports nothing."""
+
+    def __init__(self, after: timedelta):
+        self.after = after
+        self.bad_since: datetime | None = None
+        self.stopped = False
+
+    def note(self, healthy: bool, now: datetime) -> str | None:
+        if healthy:
+            self.bad_since = None
+            if self.stopped:
+                self.stopped = False
+                return "recovered"
+            return None
+        if self.bad_since is None:
+            self.bad_since = now
+        if not self.stopped and now - self.bad_since >= self.after:
+            self.stopped = True
+            return "stopped"
+        return None
+
+
+_feed = FeedWatch(FEED_ALERT_AFTER)
+
+
+def post_alert(event: str, since: datetime | None) -> None:
+    """POST the event to ALERT_WEBHOOK_URL if one is set. The body holds no visitor data."""
+    if not ALERT_WEBHOOK_URL:
+        return
+    body = json.dumps(
+        {
+            "event": f"feed_{event}",
+            "since": since.isoformat(timespec="seconds") if since else None,
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "service": "bus-map",
+        }
+    ).encode()
+    req = urllib.request.Request(
+        ALERT_WEBHOOK_URL, data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5, context=_TLS).close()
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"alert webhook failed: {exc}", file=sys.stderr)
+
+
+def note_feed(healthy: bool) -> None:
+    with FEED_STATE_LOCK:
+        event = _feed.note(healthy, datetime.now(UTC))
+        since = _feed.bad_since
+    if event:
+        print(
+            f"ALERT feed {event}"
+            + (f" (unhealthy since {since.isoformat(timespec='seconds')})" if since else ""),
+            file=sys.stderr,
+        )
+        threading.Thread(target=post_alert, args=(event, since), daemon=True).start()
+
+
+def feed_watch_loop() -> None:
+    """Background check, so the alert fires even when nobody has the page open."""
+    while True:
+        try:
+            healthy = len(fetch_position_rows(datetime.now(UTC))) >= MIN_HEALTHY_ROWS
+        except UpstreamError as exc:
+            print(f"feed check failed: {exc}", file=sys.stderr)
+            healthy = False
+        note_feed(healthy)
+        time.sleep(FEED_CHECK_EVERY)
+
+
+def cached_positions() -> dict:
+    def load() -> dict:
+        now = datetime.now(UTC)
+        rows = fetch_position_rows(now)
+        try:
+            index, names_ok = reference_routes(), True
+        except UpstreamError as exc:
+            print(f"route names unavailable: {exc}", file=sys.stderr)
+            index, names_ok = {}, False
+        buses = build_buses(rows, index)
+        try:  # the "left late" rule; if its wider fetch fails, keep the live single-ping check
+            delays = cached_delays()
+            for bus in buses:
+                hit = delays.get(bus["id"])
+                bus["delay_min"] = hit["late_min"] if hit else 0
+                bus["delay_note"] = hit["description"] if hit else ""
+        except UpstreamError as exc:
+            print(f"late-rule fetch unavailable: {exc}", file=sys.stderr)
+        return {
+            "fetched_at": now.isoformat(timespec="seconds"),
+            "count": len(buses),
+            "late": sum(1 for b in buses if b["delay_min"] >= DELAY_WARNING_MIN),
+            "names_available": names_ok,
+            "buses": buses,
+        }
+
+    return _positions_cache.get("all", load)
+
+
+def cached_shape(gtfs_route_id) -> dict | None:
+    def load() -> dict | None:
+        rides = stride_get(
+            "gtfs_rides/list",
+            {"gtfs_route_id": int(gtfs_route_id), "order_by": "start_time asc", "limit": 1},
+        )
+        if not rides:
+            return None
+        ride_id = rides[0].get("id")
+        ride_stops = stride_get(
+            "gtfs_ride_stops/list",
+            {"gtfs_ride_ids": ride_id, "order_by": "stop_sequence asc", "limit": 1000},
+        )
+        return shape_from_ride_stops(ride_id, ride_stops)
+
+    return _shapes_cache.get(int(gtfs_route_id), load)
+
+
+def plan_direct_trips(
+    origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20
+) -> list[dict]:
+    """Rides that call at the origin and later at the destination, soonest first.
+
+    origin_rows and dest_rows are ride-stop visits (gtfs_ride_stops). A ride counts
+    only if it reaches the destination after the origin."""
+    dest_by_ride: dict = {}
+    for d in dest_rows:
+        dest_by_ride.setdefault(d.get("gtfs_ride_id"), []).append(d)
+    trips, seen = [], set()
+    for o in origin_rows:
+        depart = _ts(o.get("departure_time") or o.get("arrival_time"))
+        if depart is None or depart < now:
+            continue
+        o_seq = _num(o.get("stop_sequence")) or 0
+        for d in dest_by_ride.get(o.get("gtfs_ride_id"), []):
+            if (_num(d.get("stop_sequence")) or 0) <= o_seq:
+                continue
+            arrive = _ts(d.get("arrival_time") or d.get("departure_time"))
+            if arrive is None or arrive <= depart:
+                break
+            key = (o.get("gtfs_ride__gtfs_route_id"), depart.isoformat())
+            if key in seen:
+                break
+            seen.add(key)
+            trips.append(
+                {
+                    "ride_id": o.get("gtfs_ride_id"),
+                    "route_id": o.get("gtfs_ride__gtfs_route_id"),
+                    "line": str(o.get("gtfs_route__route_short_name") or "").strip(),
+                    "operator": str(o.get("gtfs_route__agency_name") or "").strip(),
+                    "line_ref": o.get("gtfs_route__line_ref"),
+                    "operator_ref": None
+                    if o.get("gtfs_route__operator_ref") is None
+                    else str(o.get("gtfs_route__operator_ref")),
+                    "depart": depart.isoformat(timespec="minutes"),
+                    "arrive": arrive.isoformat(timespec="minutes"),
+                    "minutes": round((arrive - depart).total_seconds() / 60),
+                }
+            )
+            break
+    trips.sort(key=lambda t: t["depart"])
+    return trips[:limit]
+
+
+_trips_cache = make_cache("trips", TRIPS_TTL)
+
+
+MIN_TRANSFER = timedelta(minutes=3)  # time to change buses at a stop
+MAX_TRANSFER_WAIT = timedelta(minutes=45)
+CONNECTION_LIMIT = 15
+B_WINDOW = timedelta(hours=5)  # rides arriving at the destination within this many hours
+VISIT_LOOKBACK = timedelta(hours=1)
+VISIT_LOOKAHEAD = timedelta(hours=12)
+
+
+def plan_connections(
+    a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime, limit: int = CONNECTION_LIMIT
+) -> list[dict]:
+    """Trips with one change: ride 1 from A to a stop X, then ride 2 from X to B.
+
+    a_rides and b_rides map ride id -> its stop visits (gtfs_ride_stops rows). A ride that
+    reaches B by itself is a direct trip, not a connection, so it is skipped here."""
+    # Index the second-ride candidates by the stop where they can be boarded.
+    boardable: dict = {}
+    for ride, visits in b_rides.items():
+        b_visit = next((v for v in visits if v.get("gtfs_stop_id") == b_id), None)
+        if b_visit is None:
+            continue
+        b_seq = _num(b_visit.get("stop_sequence")) or 0
+        for v in visits:
+            seq = _num(v.get("stop_sequence")) or 0
+            dep = _ts(v.get("departure_time") or v.get("arrival_time"))
+            if dep is None or seq >= b_seq:
+                continue
+            boardable.setdefault(v.get("gtfs_stop_id"), []).append((dep, ride, v, b_visit))
+
+    found, seen = [], set()
+    for ride, visits in a_rides.items():
+        a_visit = next((v for v in visits if v.get("gtfs_stop_id") == a_id), None)
+        if a_visit is None:
+            continue
+        a_seq = _num(a_visit.get("stop_sequence")) or 0
+        depart = _ts(a_visit.get("departure_time") or a_visit.get("arrival_time"))
+        if depart is None or depart < now:
+            continue
+        if any(v.get("gtfs_stop_id") == b_id for v in visits):
+            continue  # direct
+        for v in visits:
+            if (_num(v.get("stop_sequence")) or 0) <= a_seq:
+                continue
+            change_at = _ts(v.get("arrival_time") or v.get("departure_time"))
+            x = v.get("gtfs_stop_id")
+            if change_at is None or x is None or x == b_id:
+                continue
+            for dep2, ride2, boarding, b_visit in boardable.get(x, []):
+                if ride2 == ride:
+                    continue
+                wait = dep2 - change_at
+                if not MIN_TRANSFER <= wait <= MAX_TRANSFER_WAIT:
+                    continue
+                arrive = _ts(b_visit.get("arrival_time") or b_visit.get("departure_time"))
+                if arrive is None or arrive <= dep2:
+                    continue
+                key = (ride, ride2, depart.isoformat())
+                if key in seen:
+                    continue
+                seen.add(key)
+                found.append(
+                    {
+                        "change_stop": {
+                            "id": x,
+                            "name": str(v.get("gtfs_stop__name") or "").strip(),
+                            "city": str(v.get("gtfs_stop__city") or "").strip(),
+                        },
+                        "legs": [
+                            _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0, a_visit, v),
+                            _leg(
+                                b_rides[ride2],
+                                _num(boarding.get("stop_sequence")) or 0,
+                                _num(b_visit.get("stop_sequence")) or 0,
+                                boarding,
+                                b_visit,
+                            ),
+                        ],
+                        "depart": depart.isoformat(timespec="minutes"),
+                        "arrive": arrive.isoformat(timespec="minutes"),
+                        "minutes": round((arrive - depart).total_seconds() / 60),
+                        "changes": 1,
+                    }
+                )
+                break
+    found.sort(key=lambda c: (c["arrive"], c["depart"]))
+    return found[:limit]
+
+
+def _leg(visits, from_seq, to_seq, board, alight) -> dict:
+    head = board
+    return {
+        "line": str(head.get("gtfs_route__route_short_name") or "").strip(),
+        "operator": str(head.get("gtfs_route__agency_name") or "").strip(),
+        "line_ref": head.get("gtfs_route__line_ref"),
+        "operator_ref": None
+        if head.get("gtfs_route__operator_ref") is None
+        else str(head.get("gtfs_route__operator_ref")),
+        "route_id": head.get("gtfs_ride__gtfs_route_id"),
+        "board": {
+            "id": board.get("gtfs_stop_id"),
+            "name": str(board.get("gtfs_stop__name") or "").strip(),
+        },
+        "alight": {
+            "id": alight.get("gtfs_stop_id"),
+            "name": str(alight.get("gtfs_stop__name") or "").strip(),
+        },
+        "depart": (
+            _ts(board.get("departure_time") or board.get("arrival_time")) or datetime.now(UTC)
+        ).isoformat(timespec="minutes"),
+        "arrive": (
+            _ts(alight.get("arrival_time") or alight.get("departure_time")) or datetime.now(UTC)
+        ).isoformat(timespec="minutes"),
+    }
+
+
+def _group_by_ride(rows: list[dict]) -> dict:
+    rides: dict = {}
+    for r in rows:
+        rides.setdefault(r.get("gtfs_ride_id"), []).append(r)
+    for visits in rides.values():
+        visits.sort(key=lambda v: _num(v.get("stop_sequence")) or 0)
+    return rides
+
+
+def trips_payload(from_id: int, to_id: int) -> dict:
+    def load() -> dict:
+        now = datetime.now(UTC)
+        day = local_today(now)
+        stop_filter = {"gtfs_stop__date_from": day, "gtfs_stop__date_to": day}
+        origin = stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": from_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + TRIP_WINDOW).isoformat(timespec="seconds"),
+                **stop_filter,
+            },
+        )
+        arriving = stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": to_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + B_WINDOW).isoformat(timespec="seconds"),
+                **stop_filter,
+            },
+        )
+        a_ids = sorted(
+            {r.get("gtfs_ride_id") for r in origin if r.get("gtfs_ride_id") is not None}
+        )[:TRIP_RIDE_CAP]
+        b_ids = sorted(
+            {r.get("gtfs_ride_id") for r in arriving if r.get("gtfs_ride_id") is not None}
+        )[:TRIP_RIDE_CAP]
+        all_ids = sorted(set(a_ids) | set(b_ids))
+        chunks = [all_ids[i : i + TRIP_CHUNK] for i in range(0, len(all_ids), TRIP_CHUNK)]
+        visits: list[dict] = []
+        if chunks:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for rows in pool.map(
+                    lambda chunk: stride_list_all(
+                        "gtfs_ride_stops/list",
+                        {
+                            "gtfs_ride_ids": ",".join(map(str, chunk)),
+                            "arrival_time_from": (now - VISIT_LOOKBACK).isoformat(
+                                timespec="seconds"
+                            ),
+                            "arrival_time_to": (now + VISIT_LOOKAHEAD).isoformat(
+                                timespec="seconds"
+                            ),
+                        },
+                    ),
+                    chunks,
+                ):
+                    visits.extend(rows)
+        by_ride = _group_by_ride(visits)
+        a_rides = {rid: by_ride[rid] for rid in a_ids if rid in by_ride}
+        b_rides = {rid: by_ride[rid] for rid in b_ids if rid in by_ride}
+
+        direct_origin = [
+            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == from_id
+        ]
+        direct_dest = [
+            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == to_id
+        ]
+        trips = plan_direct_trips(direct_origin, direct_dest, now)
+        connections = plan_connections(a_rides, b_rides, from_id, to_id, now)
+        return {
+            "trips": trips,
+            "connections": connections,
+            "searched_rides": len(a_ids) + len(b_ids),
+        }
+
+    return _trips_cache.get((from_id, to_id, local_today()), load)
+
+
+def delays_payload() -> dict:
+    try:
+        found = cached_delays()
+        unusual = cached_unusual()
+    except UpstreamError:
+        return {"available": False, "delays": [], "unusual": []}
+    return {
+        "available": True,
+        "delays": sorted(found.values(), key=lambda d: -d["late_min"]),
+        "unusual": unusual,  # added after the late list: bunched, long_stop (off_route later)
+    }
+
+
+BOARD_WINDOW = timedelta(minutes=90)
+BOARD_LIMIT = 20
+_board_cache = make_cache("board", TRIPS_TTL)
+
+
+def build_stop_board(rows: list[dict], now: datetime, limit: int = BOARD_LIMIT) -> list[dict]:
+    """Next departures from one stop: one row per ride, soonest first, duplicates removed."""
+    seen, board = set(), []
+    for r in rows:
+        depart = _ts(r.get("departure_time") or r.get("arrival_time"))
+        if depart is None or depart < now:
+            continue
+        key = (r.get("gtfs_ride__gtfs_route_id"), depart.isoformat(timespec="minutes"))
+        if key in seen:
+            continue
+        seen.add(key)
+        board.append(
+            {
+                "line": str(r.get("gtfs_route__route_short_name") or "").strip(),
+                "operator": str(r.get("gtfs_route__agency_name") or "").strip(),
+                "line_ref": r.get("gtfs_route__line_ref"),
+                "operator_ref": None
+                if r.get("gtfs_route__operator_ref") is None
+                else str(r.get("gtfs_route__operator_ref")),
+                "depart": depart.isoformat(timespec="minutes"),
+                "in_min": max(0, round((depart - now).total_seconds() / 60)),
+                "to": split_route_name(r.get("gtfs_route__route_long_name"))[1],
+            }
+        )
+    board.sort(key=lambda b: b["depart"])
+    return board[:limit]
+
+
+def stop_board_payload(stop_id: int) -> dict:
+    def load() -> dict:
+        now = datetime.now(UTC)
+        day = local_today(now)
+        rows = stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": stop_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + BOARD_WINDOW).isoformat(timespec="seconds"),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
+        stop_name = ""
+        if rows:
+            stop_name = str(rows[0].get("gtfs_stop__name") or "").strip()
+        return {
+            "stop": {"id": stop_id, "name": stop_name},
+            "departures": build_stop_board(rows, now),
+            "as_of": now.isoformat(timespec="seconds"),
+        }
+
+    return _board_cache.get(("board", stop_id, local_today()), load)
+
+
+WALK_METRES_PER_MIN = 83.0  # about 5 km/h
+WALK_DETOUR = (
+    1.3  # straight-line distance times this approximates the street walk; labelled as an estimate
+)
+NEARBY_MAX_M = 1500
+
+
+def walk_estimate(metres: float) -> dict:
+    """Walking distance and time for a straight-line gap. An estimate, not a street route."""
+    street = metres * WALK_DETOUR
+    return {
+        "metres": round(street),
+        "minutes": max(1, round(street / WALK_METRES_PER_MIN)) if street > 0 else 0,
+        "estimate": True,
+    }
+
+
+def nearby_stops(
+    stops: list[dict], lat: float, lon: float, radius_m: float = 800, limit: int = 8
+) -> list[dict]:
+    """Stops within radius_m of a point, nearest first, each with a walking estimate."""
+    found = []
+    for stop in stops:
+        d = _metres(lat, lon, stop["lat"], stop["lon"])
+        if d <= radius_m:
+            found.append({**stop, "distance_m": round(d), "walk": walk_estimate(d)})
+    found.sort(key=lambda s: s["distance_m"])
+    return found[:limit]
+
+
+def nearby_payload(lat: float, lon: float, radius_m: float, limit: int) -> dict:
+    radius_m = min(max(radius_m, 50), NEARBY_MAX_M)
+    return {
+        "stops": nearby_stops(reference_stops(), lat, lon, radius_m, limit),
+        "radius_m": radius_m,
+    }
+
+
+ROUTE_CHANGES_TTL = 3600
+ROUTE_CHANGE_MAX_VARIANTS = 2  # more than this on one line is coverage noise
+ROUTE_BASE_MAX_WEEKS = 4  # how many weeks back to look for a comparable timetable
+_route_changes_cache = make_cache("route_changes", ROUTE_CHANGES_TTL)
+
+
+def route_changes(today: list[dict], previous: list[dict]) -> list[dict]:
+    """Lines whose set of route variants differs between two days' timetables.
+
+    A variant is identified by its long name (origin and destination stops, direction).
+    A variant only in today is 'added'; only in the previous day, 'removed'. Coverage can
+    differ between days, so the caller also reports how many rows each day had."""
+
+    def by_line(rows: list[dict]) -> dict:
+        lines: dict = {}
+        for r in rows:
+            short = str(r.get("route_short_name") or "").strip()
+            key = (short, r.get("operator_ref"))
+            if short.lower() in ("", "nan", "none") or key[1] is None:
+                continue
+            entry = lines.setdefault(
+                key, {"names": set(), "agency": "", "line_ref": r.get("line_ref")}
+            )
+            origin, dest = split_route_name(str(r.get("route_long_name") or "").strip())
+            entry["names"].add(
+                (origin, dest)
+            )  # the id suffix on the raw name changes between feeds
+            entry["agency"] = entry["agency"] or str(r.get("agency_name") or "").strip()
+            entry["line_ref"] = entry["line_ref"] or r.get("line_ref")
+        return lines
+
+    now, before = by_line(today), by_line(previous)
+    out = []
+    for key in sorted(set(now) & set(before)):
+        added = sorted(now[key]["names"] - before[key]["names"])
+        removed = sorted(before[key]["names"] - now[key]["names"])
+        # Only small swaps count as a route change. A line whose whole variant list moved is
+        # almost always a feed or coverage difference, not a reroute.
+        if (
+            not added
+            and not removed
+            or len(added) > ROUTE_CHANGE_MAX_VARIANTS
+            or len(removed) > ROUTE_CHANGE_MAX_VARIANTS
+        ):
+            continue
+        out.append(
+            {
+                "line": key[0],
+                "operator_ref": str(key[1]),
+                "operator": now[key]["agency"] or before[key]["agency"],
+                "line_ref": now[key]["line_ref"],
+                "added": [{"from": o, "to": d} for o, d in added],
+                "removed": [{"from": o, "to": d} for o, d in removed],
+            }
+        )
+    out.sort(key=lambda c: len(c["added"]) + len(c["removed"]), reverse=True)
+    return out
+
+
+def route_changes_payload() -> dict:
+    def load() -> dict:
+        today = datetime.now(UTC).astimezone(ZoneInfo("Asia/Jerusalem")).date()
+        rows_today = stride_list_all(
+            "gtfs_routes/list", {"date_from": today.isoformat(), "date_to": today.isoformat()}
+        )
+        # Compare with the same weekday in an earlier week whose timetable is about as complete as
+        # today's. Weekday schedules differ, and a partial day would show most lines as changed.
+        base_day, base_rows = None, []
+        for back in range(1, ROUTE_BASE_MAX_WEEKS + 1):
+            day = today - timedelta(days=7 * back)
+            rows = stride_list_all(
+                "gtfs_routes/list", {"date_from": day.isoformat(), "date_to": day.isoformat()}
+            )
+            if rows_today and 0.8 <= len(rows) / len(rows_today) <= 1.25:
+                base_day, base_rows = day, rows
+                break
+        if base_day is None:
+            return {
+                "changes": [],
+                "compared": None,
+                "rows": [len(rows_today)],
+                "reason": "no comparable earlier timetable",
+            }
+        return {
+            "changes": route_changes(rows_today, base_rows),
+            "compared": [base_day.isoformat(), today.isoformat()],
+            "rows": [len(base_rows), len(rows_today)],
+            "reason": None,
+        }
+
+    return _route_changes_cache.get(local_today(), load)
+
+
+def operators_payload() -> dict:
+    return {"operators": build_operators(reference_routes())}
+
+
+def stops_payload(query: str) -> dict:
+    return {"stops": search_stops(reference_stops(), query[:MAX_QUERY_CHARS])}
+
+
+SHAPES_PER_LINE = 20  # a line number can have one variant per operator; cap the upstream work
+
+
+def routes_named(index: dict, line: str, limit: int = SHAPES_PER_LINE) -> tuple[list[dict], bool]:
+    """Route variants (one per line and operator) with this line number, capped. Returns (routes, truncated)."""
+    matches = [
+        route
+        for route in index.values()
+        if route.get("gtfs_route_id") is not None and str(route.get("line", "")).strip() == line
+    ]
+    return matches[:limit], len(matches) > limit
+
+
+def shapes_payload(line: str) -> dict:
+    """Street paths of every route variant with this line number, for the map's line filter."""
+    line = line.strip()
+    if not line or len(line) > 12:
+        return {"line": line, "shapes": [], "truncated": False}
+    routes, truncated = routes_named(reference_routes(), line)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        found = list(pool.map(lambda r: (r, cached_shape(r["gtfs_route_id"])), routes))
+    return {
+        "line": line,
+        "truncated": truncated,
+        "shapes": [{"operator_name": r["operator_name"], "path": s["path"]} for r, s in found if s],
+    }
+
+
+def line_payload(line_ref: int, operator_ref: int) -> dict:
+    route = reference_routes().get((line_ref, operator_ref))
+    if not route or route["gtfs_route_id"] is None:
+        return {"found": False}
+    shape = cached_shape(route["gtfs_route_id"])
+    return {
+        "found": shape is not None,
+        **{k: route[k] for k in ("line", "operator_name", "from", "to")},
+        "shape": shape,
+    }
+
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+
+STARTED = datetime.now(UTC)
+RATE_LIMIT_PER_MIN = 120
+_stats = {"requests": 0, "upstream_errors": 0, "rate_limited": 0, "last_success": None}
+_stats_lock = threading.Lock()
+_buckets: dict[str, tuple[float, float]] = {}  # client ip -> (tokens, last seen)
+
+
+def allow_request(client: str, now: float | None = None) -> bool:
+    """Token bucket: RATE_LIMIT_PER_MIN requests a minute per client, with a burst of the same size."""
+    now = time.time() if now is None else now
+    with _stats_lock:
+        tokens, last = _buckets.get(client, (float(RATE_LIMIT_PER_MIN), now))
+        tokens = min(float(RATE_LIMIT_PER_MIN), tokens + (now - last) * RATE_LIMIT_PER_MIN / 60)
+        allowed = tokens >= 1
+        _buckets[client] = (tokens - 1 if allowed else tokens, now)
+        if len(_buckets) > 10000:  # forget idle clients so memory stays bounded
+            for key in [k for k, (_, seen) in _buckets.items() if now - seen > 600]:
+                del _buckets[key]
+        return allowed
+
+
+def status_payload() -> dict:
+    now = datetime.now(UTC)
+    newest = None
+    if _last_good.get("payload"):
+        ats = [_ts(b.get("at")) for b in _last_good["payload"]["buses"]]
+        ats = [a for a in ats if a]
+        newest = max(ats) if ats else None
+    with _stats_lock:
+        counters = dict(_stats)
+    return {
+        "started": STARTED.isoformat(timespec="seconds"),
+        "uptime_s": int((now - STARTED).total_seconds()),
+        "feed_newest_ping": newest.isoformat(timespec="seconds") if newest else None,
+        "feed_age_s": int((now - newest).total_seconds()) if newest else None,
+        "requests": counters["requests"],
+        "upstream_errors": counters["upstream_errors"],
+        "rate_limited": counters["rate_limited"],
+        "last_upstream_success": counters["last_success"],
+        "positions_stale": bool(_last_good.get("payload")) and not cached_ok(),
+        "feed_stopped": _feed.stopped,
+        "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds")
+        if _feed.bad_since
+        else None,
+    }
+
+
+def cached_ok() -> bool:
+    return _positions_cache.age("all") is not None
+
+
+class BadRequest(Exception):
+    pass
+
+
+def _float_param(query: dict, name: str, default: float | None = None) -> float:
+    if name not in query:
+        if default is None:
+            raise BadRequest(name)
+        return default
+    try:
+        value = float(query[name][0])
+    except (IndexError, ValueError) as exc:
+        raise BadRequest(name) from exc
+    if value != value or value in (float("inf"), float("-inf")):
+        raise BadRequest(name)
+    return value
+
+
+def _int_param(query: dict, name: str) -> int:
+    try:
+        return int(query[name][0])
+    except (KeyError, IndexError, ValueError) as exc:
+        raise BadRequest(name) from exc
+
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
+def _json(status: int, payload: dict, headers: dict | None = None) -> JSONResponse:
+    return JSONResponse(
+        payload, status_code=status, headers={"Cache-Control": "no-store", **(headers or {})}
+    )
+
+
+def _query(request: Request) -> dict:
+    return urllib.parse.parse_qs(request.url.query)
+
+
+def _run(call) -> JSONResponse:
+    """Run one payload function and turn its errors into the same short answers as before."""
+    try:
+        return _json(200, call())
+    except BadRequest:
+        return _json(400, {"error": "bad request"})
+    except UpstreamError as exc:
+        with _stats_lock:
+            _stats["upstream_errors"] += 1
+        print(f"upstream error: {exc}", file=sys.stderr)  # the detail stays on the server
+        return _json(502, {"error": "live data is unavailable right now"})
+
+
+# Hits per route, in memory since start. No visitor addresses are kept.
+_hits: dict[str, int] = {}
+
+
+def _hit_key(path: str) -> str:
+    if path in {getattr(r, "path", None) for r in app.routes}:
+        return path
+    return "/api/(other)" if path.startswith("/api/") else "(page)"
+
+
+def admin_payload() -> dict:
+    with _stats_lock:
+        hits = dict(sorted(_hits.items(), key=lambda kv: -kv[1]))
+    try:
+        missing = len(shape_warm_targets(set(_active_routes), reference_routes()))
+    except UpstreamError:
+        missing = None
+    return {
+        "status": status_payload(),
+        "hits": hits,
+        "active_routes": len(_active_routes),
+        "shapes_missing": missing,
+        "shape_warmer": f"{SHAPE_WARM_PER_CYCLE} per {SHAPE_WARM_EVERY_S} s, {SHAPE_WARM_GAP_S} s apart",
+    }
+
+
+def admin_html(data: dict) -> str:
+    rows = []
+    for name, value in data["status"].items():
+        rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(value))}</td></tr>")
+    for name in ("active_routes", "shapes_missing", "shape_warmer"):
+        rows.append(f"<tr><th>{html.escape(name)}</th><td>{html.escape(str(data[name]))}</td></tr>")
+    hit_rows = (
+        "".join(f"<tr><th>{html.escape(k)}</th><td>{v}</td></tr>" for k, v in data["hits"].items())
+        or "<tr><td colspan=2>no requests yet</td></tr>"
+    )
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="robots" content="noindex"><title>Bus map admin</title>'
+        "<style>body{font:14px system-ui;margin:24px}table{border-collapse:collapse;margin-bottom:24px}"
+        "th,td{border-bottom:1px solid #ddd;padding:4px 12px;text-align:left}th{font-weight:600}</style>"
+        "</head><body><h1>Bus map admin</h1>"
+        f"<h2>Status</h2><table>{''.join(rows)}</table>"
+        f"<h2>Hits since start</h2><table>{hit_rows}</table>"
+        "<p>Counted in memory since this process started. Visitor addresses are not stored.</p>"
+        "</body></html>"
+    )
+
+
+def _admin_signed_in(request: Request) -> bool:
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "basic":
+        return False
+    try:
+        decoded = base64.b64decode(value, validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return False
+    _user, _, password = decoded.partition(":")
+    return secrets.compare_digest(password.encode(), ADMIN_TOKEN.encode())
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    threading.Thread(target=feed_watch_loop, daemon=True).start()
+    threading.Thread(target=shape_warm_loop, daemon=True).start()
+    yield
+
+
+# No interactive API docs: the public surface is the map and its /api/ calls.
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def limit_and_headers(request: Request, call_next):
+    path = request.url.path
+    api = path.startswith("/api/")
+    admin = path == "/admin"
+    if api or admin or path == "/healthz":
+        client = request.client.host if request.client else "unknown"
+        if (api or admin) and not allow_request(client):
+            with _stats_lock:
+                _stats["rate_limited"] += 1
+            return _json(429, {"error": "too many requests, slow down"}, {"Retry-After": "60"})
+        with _stats_lock:
+            _stats["requests"] += 1
+    with _stats_lock:
+        key = _hit_key(path)
+        _hits[key] = _hits.get(key, 0) + 1
+    response = await call_next(request)
+    if not (api or admin or path == "/healthz"):
+        # Static files must revalidate, so a new deploy is not hidden behind a stale cached page.
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.get("/healthz")
+def healthz() -> JSONResponse:
+    return _json(200, {"ok": True})
+
+
+@app.get("/api/buses")
+def api_buses() -> JSONResponse:
+    def call() -> dict:
+        payload = positions_or_last_good()
+        with _stats_lock:
+            if not payload.get("stale"):
+                _stats["last_success"] = datetime.now(UTC).isoformat(timespec="seconds")
+        return payload
+
+    return _run(call)
+
+
+@app.get("/api/status")
+def api_status() -> JSONResponse:
+    return _run(status_payload)
+
+
+@app.get("/api/delays")
+def api_delays() -> JSONResponse:
+    return _run(delays_payload)
+
+
+@app.get("/api/operators")
+def api_operators() -> JSONResponse:
+    return _run(operators_payload)
+
+
+@app.get("/api/route-changes")
+def api_route_changes() -> JSONResponse:
+    return _run(route_changes_payload)
+
+
+@app.get("/api/nearby")
+def api_nearby(request: Request) -> JSONResponse:
+    def call() -> dict:
+        query = _query(request)
+        lat, lon = _float_param(query, "lat"), _float_param(query, "lon")
+        radius = _float_param(query, "radius", default=800)
+        limit = int(_float_param(query, "limit", default=8))
+        return nearby_payload(lat, lon, radius, min(max(limit, 1), 20))
+
+    return _run(call)
+
+
+@app.get("/api/stops")
+def api_stops(request: Request) -> JSONResponse:
+    return _run(lambda: stops_payload(_query(request).get("q", [""])[0]))
+
+
+@app.get("/api/stop-board")
+def api_stop_board(request: Request) -> JSONResponse:
+    return _run(lambda: stop_board_payload(_int_param(_query(request), "stop_id")))
+
+
+@app.get("/api/trips")
+def api_trips(request: Request) -> JSONResponse:
+    def call() -> dict:
+        query = _query(request)
+        from_id, to_id = _int_param(query, "from"), _int_param(query, "to")
+        if from_id == to_id:
+            raise BadRequest("from == to")
+        return trips_payload(from_id, to_id)
+
+    return _run(call)
+
+
+@app.get("/api/shapes")
+def api_shapes(request: Request) -> JSONResponse:
+    return _run(lambda: shapes_payload(_query(request).get("line", [""])[0]))
+
+
+@app.get("/api/line")
+def api_line(request: Request) -> JSONResponse:
+    def call() -> dict:
+        query = _query(request)
+        return line_payload(_int_param(query, "line_ref"), _int_param(query, "operator_ref"))
+
+    return _run(call)
+
+
+@app.get("/admin")
+def admin_page(request: Request):
+    if not ADMIN_TOKEN:
+        return _json(404, {"error": "not found"})  # no password set: the page does not exist
+    if not _admin_signed_in(request):
+        return _json(
+            401, {"error": "sign in required"}, {"WWW-Authenticate": 'Basic realm="bus map admin"'}
+        )
+    return HTMLResponse(admin_html(admin_payload()), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/{rest:path}")
+def api_not_found(rest: str) -> JSONResponse:
+    return _json(404, {"error": "not found"})
+
+
+# The map itself. Mounted last so the /api/ and /healthz routes above win.
+app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")
+
+
+if __name__ == "__main__":
+    host = os.environ.get("HOST", "127.0.0.1")  # 0.0.0.0 inside a container
+    port = int(os.environ.get("PORT", "8080"))
+    print(f"Bus map prototype on http://{host}:{port}")
+    # One worker: the rate limiter and the status counters live in this process.
+    uvicorn.run(app, host=host, port=port, workers=1, log_level="info")

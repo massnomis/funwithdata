@@ -40,8 +40,15 @@ def layer(
     miny: float | None = None,
     maxx: float | None = None,
     maxy: float | None = None,
+    sha256: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> JSONResponse:
+    """One layer. With ``sha256`` (the fingerprint of the caller's file), 409 when the store was
+    built from a different version of it."""
     store = _store(request)
+    if sha256 is not None and store.exists():
+        built_from = store.digest(name)
+        if built_from is not None and built_from != sha256:
+            raise HTTPException(409, f"layer {name!r} was built from a different file")
     box = None
     if None not in (minx, miny, maxx, maxy):
         box = (minx, miny, maxx, maxy)

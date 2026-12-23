@@ -1,0 +1,289 @@
+import numpy as np
+import pandas as pd
+import pytest
+import street_ranks as sr
+
+NEWEST = pd.Timestamp("2026-10-01")
+
+
+def _sale(
+    town="A", street="הרצל", ppm=100.0, months_ago=1, helka="1", code="1", amount=3_000_000.0
+):
+    return {
+        "settlement": town,
+        "settlement_code": code,
+        "date": NEWEST - pd.DateOffset(months=months_ago),
+        "ppm": ppm,
+        "addresses": f"{street}; other" if street else None,
+        "amount": amount,
+        "gush": "10",
+        "helka": helka,
+        "area_sqm": 60.0,
+        "rooms": 3.0,
+    }
+
+
+def _deals(rows):
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df["date"] = pd.to_datetime(df["date"])
+    return df.reset_index(drop=True)
+
+
+def _no_hood(group, code, town):
+    return pd.Series([None] * len(group), index=group.index, dtype=object)
+
+
+def _hood_by_helka(mapping):
+    def fn(group, code, town):
+        return group["helka"].map(lambda h: mapping.get(h))
+
+    return fn
+
+
+# -- names -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("שד' בן גוריון", "שד בן גוריון"),
+        ("שדרות בן גוריון", "שד בן גוריון"),
+        ("שד בן גוריון", "שד בן גוריון"),
+        ("שד׳ בן גוריון", "שד בן גוריון"),
+        ("שד. בן גוריון", "שד בן גוריון"),
+        ("שדרת בן גוריון", "שד בן גוריון"),
+        ("רח׳  הרצל ", "רח הרצל"),
+        ("רחוב הרצל", "רח הרצל"),
+        ("ככר  רבין", "כיכר רבין"),
+        ("כיכר רבין", "כיכר רבין"),
+        ("הרב קוק", "הרב קוק"),
+        ("שד'", "שד"),
+    ],
+)
+def test_normalize_street_spellings(raw, expected):
+    assert sr.normalize_street(raw) == expected
+
+
+@pytest.mark.parametrize("raw", [None, "", "   ", float("nan")])
+def test_normalize_street_empty(raw):
+    assert sr.normalize_street(raw) is None
+
+
+def test_with_street_drops_house_number_and_normalises():
+    df = pd.DataFrame({"addresses": ["שדרות בן גוריון 12; הרצל 4", None, "  "]})
+    out = sr.with_street(df)
+    assert out["street"].tolist()[0] == "שד בן גוריון"
+    assert pd.isna(out["street"].tolist()[1])
+    assert pd.isna(out["street"].tolist()[2])
+
+
+# -- maths -----------------------------------------------------------------------------------
+
+
+def test_premium_pct():
+    assert sr.premium_pct(110, 100) == pytest.approx(10.0)
+    assert sr.premium_pct(80, 100) == pytest.approx(-20.0)
+    assert np.isnan(sr.premium_pct(np.nan, 100))
+    assert np.isnan(sr.premium_pct(100, np.nan))
+    assert np.isnan(sr.premium_pct(100, 0))
+
+
+def test_median_and_quartiles_for_a_street():
+    rows = [
+        _sale(street="הרצל", ppm=p, helka=str(i))
+        for i, p in enumerate([10, 20, 30, 40, 50, 60, 70, 80])
+    ]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    row = t.iloc[0]
+    assert row["sales"] == 8
+    assert row["median_ppm"] == pytest.approx(45.0)
+    assert row["q25_ppm"] == pytest.approx(27.5)
+    assert row["q75_ppm"] == pytest.approx(62.5)
+
+
+def test_town_median_uses_all_priced_sales_not_only_addressed_ones():
+    rows = [_sale(street="הרצל", ppm=100, helka=str(i)) for i in range(4)]
+    rows += [_sale(street=None, ppm=200, helka=f"x{i}") for i in range(4)]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    row = t[t["street"].eq("הרצל")].iloc[0]
+    assert row["town_median_ppm"] == pytest.approx(150.0)
+    assert row["premium_town_pct"] == pytest.approx((100 / 150 - 1) * 100)
+
+
+def test_unpriced_sales_are_not_counted():
+    rows = [_sale(ppm=100, helka=str(i)) for i in range(3)] + [_sale(ppm=np.nan, helka="z")]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    assert t.iloc[0]["sales"] == 3
+
+
+def test_window_excludes_older_sales():
+    rows = [_sale(ppm=100, months_ago=5, helka=str(i)) for i in range(3)]
+    rows += [_sale(ppm=100, months_ago=20, helka=f"o{i}") for i in range(2)]
+    rows += [_sale(ppm=100, months_ago=30, helka=f"p{i}") for i in range(4)]
+    d = _deals(rows)
+    assert sr.street_table(d, 12, newest=NEWEST, hood_fn=_no_hood).iloc[0]["sales"] == 3
+    assert sr.street_table(d, 24, newest=NEWEST, hood_fn=_no_hood).iloc[0]["sales"] == 5
+    assert sr.street_table(d, 36, newest=NEWEST, hood_fn=_no_hood).iloc[0]["sales"] == 9
+
+
+def test_invalid_window_is_refused():
+    with pytest.raises(ValueError):
+        sr.street_table(_deals([_sale()]), 18, newest=NEWEST, hood_fn=_no_hood)
+
+
+def test_neighbourhood_is_where_most_of_the_street_sales_fall():
+    rows = [
+        _sale(street="הרצל", ppm=100, helka="h1"),
+        _sale(street="הרצל", ppm=110, helka="h2"),
+        _sale(street="הרצל", ppm=120, helka="h3"),
+        _sale(street="הרצל", ppm=90, helka="h9"),
+        _sale(street="אחר", ppm=400, helka="h1"),  # another street, same neighbourhood
+    ]
+    hoods = {"h1": "צפון", "h2": "צפון", "h3": "דרום", "h9": None}
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka(hoods))
+    row = t[t["street"].eq("הרצל")].iloc[0]
+    assert row["neighbourhood"] == "צפון"
+    assert row["hood_sales"] == 2
+
+
+def test_hood_premium_uses_all_town_sales_in_that_neighbourhood():
+    rows = [_sale(street="הרצל", ppm=100, helka=f"a{i}") for i in range(8)]
+    rows += [_sale(street="אחר", ppm=200, helka=f"b{i}") for i in range(4)]
+    hoods = {**{f"a{i}": "N" for i in range(8)}, **{f"b{i}": "N" for i in range(4)}}
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka(hoods))
+    row = t[t["street"].eq("הרצל")].iloc[0]
+    # neighbourhood median over the 12 sales (8 x 100, 4 x 200) is 100
+    assert row["hood_median_ppm"] == pytest.approx(100.0)
+    assert row["premium_hood_pct"] == pytest.approx(0.0)
+
+
+def test_neighbourhood_tie_breaks_by_name():
+    rows = [_sale(street="הרצל", ppm=100, helka="p"), _sale(street="הרצל", ppm=100, helka="q")]
+    t = sr.street_table(
+        _deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka({"p": "ב", "q": "א"})
+    )
+    assert t.iloc[0]["neighbourhood"] == "א"
+
+
+def test_street_with_no_neighbourhood_has_no_hood_premium():
+    rows = [_sale(street="הרצל", ppm=100, helka=str(i)) for i in range(3)]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    row = t.iloc[0]
+    assert row["neighbourhood"] is None or pd.isna(row["neighbourhood"])
+    assert np.isnan(row["premium_hood_pct"])
+
+
+def test_spellings_merge_into_one_street():
+    rows = [
+        _sale(street="שד' בן גוריון", ppm=100, helka="1"),
+        _sale(street="שדרות בן גוריון", ppm=200, helka="2"),
+    ]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    assert len(t) == 1
+    assert t.iloc[0]["street"] == "שד בן גוריון"
+    assert t.iloc[0]["sales"] == 2
+
+
+# -- minimum sample rule ---------------------------------------------------------------------
+
+
+def _street_with(n, name="הרצל", town="A"):
+    return [_sale(town=town, street=name, ppm=100 + i, helka=f"{name}{i}") for i in range(n)]
+
+
+def test_minimum_sales_default_is_eight():
+    rows = _street_with(7, "שבע") + _street_with(8, "שמונה")
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    kept = sr.meets_minimum(t, sr.DEFAULT_MIN_SALES)
+    assert sorted(kept["street"]) == ["שמונה"]
+
+
+@pytest.mark.parametrize("requested, expected_kept", [(3, 5), (5, 5), (30, 30), (45, 30)])
+def test_minimum_sales_is_clamped_to_five_to_thirty(requested, expected_kept):
+    assert sr.clamp_min_sales(requested) == expected_kept
+
+
+def test_minimum_below_range_still_applies_the_floor():
+    rows = _street_with(4, "ארבע") + _street_with(5, "חמש")
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    kept = sr.meets_minimum(t, 1)  # clamped to 5
+    assert sorted(kept["street"]) == ["חמש"]
+
+
+def test_town_streets_ranks_only_qualifying_streets_highest_first():
+    rows = []
+    for i in range(8):
+        rows.append(_sale(street="יקר", ppm=300, helka=f"y{i}"))
+        rows.append(_sale(street="זול", ppm=50, helka=f"z{i}"))
+    rows += [_sale(street="קטן", ppm=900, helka=f"k{i}") for i in range(3)]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    ts = sr.town_streets(t, "A", 8)
+    assert ts["street"].tolist() == ["יקר", "זול"]
+    assert ts["rank"].tolist() == [1, 2]
+
+
+def test_top_streets_spans_towns_and_limits_to_n():
+    rows = []
+    for town, price in [("A", 100), ("B", 300), ("C", 200)]:
+        rows += [_sale(town=town, street="מסילה", ppm=price, helka=f"{town}{i}") for i in range(8)]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    top = sr.top_streets(t, 8, n=2)
+    assert top["settlement"].tolist() == ["B", "C"]
+    assert top["rank"].tolist() == [1, 2]
+
+
+# -- recent sales ----------------------------------------------------------------------------
+
+
+def test_recent_sales_lists_one_street_newest_first_within_window():
+    rows = [
+        _sale(street="הרצל", ppm=100, months_ago=1, helka="a"),
+        _sale(street="בן יהודה", ppm=100, months_ago=2, helka="b"),
+        _sale(street="הרצל", ppm=120, months_ago=3, helka="c"),
+        _sale(street="הרצל", ppm=130, months_ago=30, helka="d"),
+        _sale(town="B", street="הרצל", ppm=999, months_ago=1, helka="e"),
+    ]
+    out = sr.recent_sales(_deals(rows), "A", "הרצל", 24)
+    assert out["ppm"].tolist() == [100, 120]
+    assert out["date"].is_monotonic_decreasing
+
+
+def test_recent_sales_respects_the_limit():
+    rows = [_sale(ppm=100 + i, months_ago=1, helka=str(i)) for i in range(10)]
+    assert len(sr.recent_sales(_deals(rows), "A", "הרצל", 24, limit=4)) == 4
+
+
+# -- empty cases -----------------------------------------------------------------------------
+
+
+def test_empty_deals_give_an_empty_table_with_the_columns():
+    t = sr.street_table(pd.DataFrame(), 24, hood_fn=_no_hood)
+    assert t.empty
+    assert list(t.columns) == sr.STREET_COLUMNS
+
+
+def test_all_sales_without_address_give_no_streets():
+    rows = [_sale(street=None, ppm=100, helka=str(i)) for i in range(10)]
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    assert t.empty
+    assert sr.empty_message(t, 8) == "No sales with a street address in this window yet."
+
+
+def test_missing_town_and_too_high_minimum_say_why():
+    rows = _street_with(9)
+    t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_no_hood)
+    assert sr.town_streets(t, "Nowhere", 8).empty
+    assert sr.empty_message(t, 8, "Nowhere") is not None
+    assert sr.town_streets(t, "A", 30).empty
+    assert "Lower the minimum" in sr.empty_message(t, 30, "A")
+    assert sr.empty_message(t, 8, "A") is None
+
+
+def test_top_streets_empty_table_is_empty():
+    assert sr.top_streets(pd.DataFrame(columns=sr.STREET_COLUMNS), 8).empty
+
+
+def test_recent_sales_empty_deals_is_empty():
+    assert sr.recent_sales(pd.DataFrame(), "A", "הרצל", 24).empty

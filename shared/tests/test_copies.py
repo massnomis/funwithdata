@@ -13,5 +13,5 @@ SITES = ("buses", "flight_radar", "mapping_aliyah", "nadlan_prices", "supermarke
 def test_site_copies_match_shared(name):
     canonical = (ROOT / "shared" / name).read_bytes()
     for site in SITES:
-        copy = ROOT / site / name
+        copy = ROOT / "apps" / site / name
         assert copy.read_bytes() == canonical, f"{site}/{name} drifted from shared/{name}"

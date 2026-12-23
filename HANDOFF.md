@@ -1,11 +1,14 @@
 # HANDOFF: funwithdata / ziondata.link
 
-Last updated 10 December 2026. Read this before changing anything that is live.
+Last updated 23 December 2026. Read this before changing anything that is live.
 
-## 0. Shared server, shared store and shared client (branch `shared-server`)
+## 0. Shared server, shared store and shared client
 
-Not merged, not loaded, not restarted. Each of those waits for Leah's yes. Leah's ask: shared
+Merged on 23 December 2026. **Not running yet:** the agent is not loaded and no site has been restarted;
+both wait for Leah's yes. Until then the sites read their own files, as before. Leah's ask: shared
 services between the sites, including a shared cache and store of the polygons.
+
+Paths of the apps in this section are relative to `apps/`; `shared/` and `server/` are at the repo root.
 
 **Layout (repo root)**
 
@@ -48,7 +51,9 @@ Last build: all 8 layers, 0 mismatches.
 
 `geo_client.layer(name, fallback)` tries the server, then `geo.sqlite`, then the site's own file.
 After one failure the server is skipped for 60 s. A map never breaks because the server is down.
-`geo_client.served_by(name)` says which source answered.
+`geo_client.served_by(name)` says which source answered. Each site passes its own file as `source`, and
+the server and the store are used only while they were built from exactly that file. So after updating a
+shape file, rebuild the store; until then the site reads the new file.
 
 **Sites switched**
 
@@ -72,10 +77,8 @@ new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in 
 **Ports**
 
 - **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8745: free at the time of writing, and no LaunchAgent plist or cloudflared config uses it.
-- **nadlan2's service clashes with the hub.** `service/api/app.py` documents `--port 8790`, and the hub
-  (`hub/serve.py`, `HUB_PORT` in compose) is on 8790. Give nadlan2 a different port, or better, move its
-  routes into `server/routers/nadlan.py` under `/nadlan/v1`.
-- Bus map (`bus_map_prototype/server.py`, a stdlib HTTP server) and supermarket2 (`~/supermarket2/api`)
+- nadlan2's optional service (`nadlan2_service/`) uses 8780, clear of the hub on 8790.
+- Bus map (`bus_map_prototype/server.py`) and Basket Map (`supermarket2/api`)
   are read, not moved. Each becomes a router when it is ported.
 
 **Docker**
@@ -93,7 +96,7 @@ which is a deploy decision.
 **Running it**
 
 ```bash
-cd ~/funwithdata-shared
+cd ~/funwithdata
 python3 -m shared.build_geo_store        # rebuild geo.sqlite; verifies every layer
 python3 -m server                        # 127.0.0.1:8745, needs fastapi, uvicorn, shapely in the active venv
 ```
@@ -103,10 +106,11 @@ python3 -m server                        # 127.0.0.1:8745, needs fastapi, uvicor
 1. Install into a new venv `~/venvs/funwithdata-server`: `fastapi`, `uvicorn`, `shapely`. Nothing was installed.
    The server tests (6) ran in the existing `~/venvs/supermarket2` venv, with the framework's shapely
    on `PYTHONPATH` from a scratch folder. That is a test-only path, not an install.
-2. Merge `shared-server`, then load the plist. Loading it starts the server on 8745.
+2. Update `~/funwithdata` (see "Moving a live checkout to `apps/`"), then load the plist. Loading it starts the server on 8745.
 3. Restart mapping_aliyah and supermarkets on the merged code. Their live checkouts still run the old files.
 4. The Docker build-context change, if the duplicates should go.
 
+## 1. What this is
 
 One repository (`massnomis/funwithdata`) of small Israeli open-data projects, one folder
 each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloudflare tunnel under
@@ -121,7 +125,16 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Israel property prices | `nadlan_prices/` | https://nadlan.ziondata.link | Live on port 8760, from a separate worktree. The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Hub (front page) | `hub/` | https://ziondata.link | Live. `www` is the same server; `serve.py` redirects it to the apex |
+| Nadlan 2 | `nadlan2/`; runs from `~/nadlan2` | https://nadlan2.ziondata.link | Live, static files |
+| Basket Map | `supermarket2/`; runs from `~/supermarket2` | https://supermarket2.ziondata.link | Live, supervised by `com.funwithdata.supermarket2` |
+| Bus Map prototype | `bus_map_prototype/`; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live prototype; reports its feed health at `/api/status` |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
+
+**The apps moved into `apps/` on 23 December 2026** (`buses/` is now `apps/buses/`, and so on). Folder
+names below that start with an app's name are relative to `apps/`. The paths in the launchd table in
+section 2 are where the Mac runs each app **today**, in checkouts from before the move. **Do not
+fast-forward a live checkout past the move without the steps in section 3, "Moving a live checkout to
+`apps/`": the agents would point at folders that no longer exist.**
 
 ## 2. How the live site is served
 
@@ -139,9 +152,15 @@ maps each hostname to a local port.
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
-| ziondata.link, www | 8790 | (confirm the label on the Mac) | `hub/serve.py` (default port 8790) | |
+| nadlan2.ziondata.link | 8785 | `com.funwithdata.nadlan2` | `python3 -m http.server` in `~/nadlan2/nadlan2` | `~/Library/Logs/funwithdata-nadlan2.log` |
+| supermarket2.ziondata.link | 8800 | `com.funwithdata.supermarket2` | `~/venvs/supermarket2/bin/uvicorn app.main:app` in `~/supermarket2/api`, serving `web/dist` | `~/Library/Logs/supermarket2-api.log` |
+| bus2.ziondata.link | 8795 | `com.funwithdata.busmap` | `~/bus-map-prototype/server.py` | `~/Library/Logs/funwithdata-busmap.log` |
+| ziondata.link, www | 8790 | `com.funwithdata.hub` | `~/funwithdata/hub/serve.py` | `~/Library/Logs/funwithdata-hub.log` |
+| (hourly health check) | n/a | `com.funwithdata.health` | `~/funwithdata/ops/health_check.py`: every site's port and hostname, alerts on a change (see `ops/README.md`) | `~/Library/Logs/funwithdata-health.log` |
 | (the tunnel itself) | n/a | `com.funwithdata.tunnel` | `cloudflared --config ~/.cloudflared-funwithdata/config.yml tunnel run` | `~/Library/Logs/funwithdata-tunnel.log` |
 
+- The Basket Map plist sets the `SUPERMARKETS*` paths only. The OSM token stays in
+  `supermarkets/.streamlit/secrets.toml`. Building in `~/supermarket2/web` changes the live site at once.
 - `ziondata.link` and `www` serve the hub (`hub/serve.py`), not a redirect to the bus site.
   `www` is redirected to the apex by `serve.py` when the request `Host` is `www.ziondata.link`.
   If a Cloudflare Redirect Rule still sends the apex to `bus.ziondata.link`, remove it: it is not
@@ -197,6 +216,21 @@ git -C ~/funwithdata fetch --no-tags origin main
 Then look at `git -C ~/funwithdata diff --stat HEAD origin/main`, run
 `git -C ~/funwithdata merge --ff-only origin/main`, and restart the affected agents.
 
+### Moving a live checkout to `apps/`
+
+Needed once for each checkout, one app at a time:
+
+1. Fetch and review as above, but do not merge yet. Stop the agent
+   (`launchctl bootout gui/501/<label>`).
+2. Merge. Git moves only the files it tracks, so move that app's own data by hand from the old folder to
+   the new one: `buses/data/`, `supermarkets/cache/` (unless `SUPERMARKETS_CACHE_DIR` is set),
+   `supermarkets/.streamlit/secrets.toml`, `planes/data/`, `nadlan_prices/data/` and
+   `hub/sites.private.json`.
+3. In `~/Library/LaunchAgents/<label>.plist`, put `apps/` before the app's folder in the program path and
+   the working directory. The nadlan refresh agent and Basket Map's `SUPERMARKETS*` paths need the same.
+4. Start it again (`launchctl bootstrap gui/501 ~/Library/LaunchAgents/<label>.plist`) and run its health
+   check.
+
 Secrets, never commit or paste these:
 - `supermarkets/.streamlit/secrets.toml` holds the Open Israeli Supermarkets API token
   (or the `OSM_API_TOKEN` env var).
@@ -211,7 +245,7 @@ Secrets, never commit or paste these:
 
 - One folder per project. Nothing imports across projects. Each has its own `requirements.txt`
   and, where it has them, `tests/`. Tests run locally; there is no GitHub Actions workflow.
-  From the repository root: `python -m pytest hub/tests planes/tests -q`, then `cd buses && python -m pytest -q`
+  From the repository root: `python -m pytest apps/hub/tests apps/planes/tests -q`, then `cd apps/buses && python -m pytest -q`
   (buses needs pandas and numpy). Other projects: `python -m pytest` inside that folder.
 - Lint and format with ruff from the root: `ruff format . && ruff check .` (settings in `ruff.toml`).
 - **Several Claude sessions push to `main` on the same day.** Always `git fetch` before pushing,

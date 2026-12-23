@@ -1,0 +1,156 @@
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import MapView from '../components/MapView'
+import { pointOf, priceColor } from '../geo'
+import { api, ApiError, count, money, pct, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
+
+export default function Product() {
+  const { barcode = '' } = useParams()
+  return <ProductPage key={barcode} barcode={barcode} />
+}
+
+function ProductPage({ barcode }: { barcode: string }) {
+  const { data, error, retry } = useAsync(barcode, () => api.product(barcode))
+  const [wantDeals, setWantDeals] = useState(false)
+  const deals = useAsync(wantDeals ? barcode : null, () => api.productDeals(barcode))
+
+  const towns = useMemo(() => {
+    if (!data) return []
+    const map = new Map<string, { label: string; value: number; min: number }>()
+    for (const s of data.stores) {
+      const key = s.city_en || s.city_key || '—'
+      const cur = map.get(key)
+      if (!cur) map.set(key, { label: key, value: 1, min: s.price })
+      else {
+        cur.value += 1
+        cur.min = Math.min(cur.min, s.price)
+      }
+    }
+    return [...map.values()].sort((a, b) => b.value - a.value).slice(0, 15)
+  }, [data])
+
+  if (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this product" error={error} retry={retry} />
+    return (
+      <Notice tone="error">
+        <strong>No chain has published a price for this barcode.</strong> <Link to="/search">Search by name instead</Link>
+      </Notice>
+    )
+  }
+  if (!data) return <Loading what="prices" slow="Every store's price is being collected for the first time." />
+
+  return (
+    <article>
+      <Link to="/search" className="back">← Back to search</Link>
+      <header className="product-head">
+        <h1 className="page-title" dir="auto">{data.name || data.barcode}</h1>
+        <p className="muted small">Barcode {data.barcode}</p>
+        {data.manufacturer && <p className="muted" dir="auto">{data.manufacturer}</p>}
+      </header>
+
+      <Stats>
+        <Stat label="Lowest price" value={money(data.stats.min)} tone="good" />
+        <Stat label="Typical price" value={money(data.stats.typical)} hint="median across stores" />
+        <Stat label="Highest price" value={money(data.stats.max)} tone="bad" />
+        <Stat label="Stores" value={count(data.stats.stores)} hint={`${data.stats.banners} banners`} />
+      </Stats>
+
+      <p className="callout">
+        Cheapest right now: <strong>{money(data.cheapest.price)}</strong> at{' '}
+        <span dir="auto">{data.cheapest.banner}</span>, <span dir="auto">{data.cheapest.store}</span>
+        {data.cheapest.city && (
+          <>
+            {' '}· <span dir="auto">{data.cheapest.city}</span>
+          </>
+        )}
+      </p>
+
+      <Section title="Banners, cheapest first">
+        <DataTable<Banner>
+          label="Banners"
+          rows={data.banners}
+          rowKey={(b) => b.banner}
+          columns={[
+            { header: 'Banner', dir: 'auto', search: true, value: (b) => b.banner, render: (b) => <Link to={`/chains/${encodeURIComponent(b.brand)}`}>{b.banner}</Link> },
+            { header: 'Stores', num: true, value: (b) => b.stores, render: (b) => count(b.stores) },
+            { header: 'Median', num: true, value: (b) => b.median, render: (b) => money(b.median) },
+            { header: 'Range', num: true, value: (b) => b.min, render: (b) => `${money(b.min)} – ${money(b.max)}` },
+            { header: 'Vs typical', num: true, value: (b) => b.vs_typical, render: (b) => pct(b.vs_typical) },
+          ]}
+        />
+      </Section>
+
+      <Section title="Map of prices" note="Each dot is a store, green cheapest to red dearest.">
+        <ProductMap stores={data.stores} />
+      </Section>
+
+      <Section title="Towns with the most stores" note="How many of this product's stores each town has.">
+        <Bars rows={towns} format={(v) => count(v)} />
+      </Section>
+
+      <Section title="Deals on this product" note="Current promotions, checked banner by banner. This takes a little longer.">
+        {!wantDeals && (
+          <button type="button" className="secondary" onClick={() => setWantDeals(true)}>
+            Check deals
+          </button>
+        )}
+        {deals.loading && <Loading what="deals" slow="Each banner is checked." />}
+        {deals.error && <Failed what="deals" error={deals.error} retry={deals.retry} />}
+        {deals.data && (
+          <DataTable<Json>
+            label="Deals"
+            rows={deals.data.deals}
+            empty="No current deals on this product."
+            rowKey={(_, i) => String(i)}
+            columns={[
+              { header: 'Banner', dir: 'auto', search: true, value: (d) => String(d.banner ?? ''), render: (d) => String(d.banner ?? '') },
+              { header: 'Deal', dir: 'auto', search: true, value: (d) => String(d.description ?? d.text ?? ''), render: (d) => String(d.description ?? d.text ?? '') },
+            ]}
+          />
+        )}
+      </Section>
+
+      <Section title="Every store" note="Sorted by price. Open a store to see its shelf and how this price ranks.">
+        <DataTable<ProductStore>
+          label="Every store"
+          rows={data.stores}
+          rowKey={(s) => s.store_id}
+          sort={[0, 'asc']}
+          columns={[
+            { header: 'Price', num: true, value: (s) => s.price, render: (s) => money(s.price) },
+            { header: 'Store', dir: 'auto', search: true, value: (s) => s.store_name, render: (s) => <Link to={`/stores/${encodeURIComponent(s.store_id)}?barcode=${data.barcode}`}>{s.store_name}</Link> },
+            { header: 'Banner', dir: 'auto', search: true, value: (s) => s.banner, render: (s) => s.banner },
+            { header: 'Town', dir: 'auto', search: true, value: (s) => s.city_en || s.city_key, render: (s) => s.city_en || s.city_key },
+          ]}
+        />
+      </Section>
+    </article>
+  )
+}
+
+function ProductMap({ stores }: { stores: ProductData['stores'] }) {
+  const priced = stores.filter((s) => pointOf(s as unknown as Record<string, unknown>))
+  const lo = Math.min(...priced.map((s) => s.price))
+  const hi = Math.max(...priced.map((s) => s.price))
+  const span = hi - lo || 1
+  const dots = priced.map((s) => {
+    const p = pointOf(s as unknown as Record<string, unknown>)!
+    return {
+      lat: p.lat,
+      lon: p.lon,
+      radius: 2.6,
+      color: priceColor((s.price - lo) / span),
+      title: `${s.banner} · ${s.store_name} · ${money(s.price)}`,
+    }
+  })
+  return (
+    <MapView
+      label="Stores by price"
+      dots={dots}
+      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+    />
+  )
+}

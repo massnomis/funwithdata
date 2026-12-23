@@ -63,6 +63,17 @@ def test_no_server_no_store_uses_the_site_file(no_server, tmp_path, monkeypatch)
     assert geo_client.served_by("towns") == "file"
 
 
+def test_a_store_built_from_an_older_file_is_not_used(no_server, store_file, monkeypatch):
+    monkeypatch.setattr(geo_client, "STORE_PATH", store_file)
+    src = store_file.parent / "towns.geojson"
+    same = geo_client.layer("towns", fallback=lambda: pytest.fail("same file"), source=src)
+    assert same["features"][0]["properties"]["n"] == 7
+    src.write_text(src.read_text(encoding="utf-8").replace('"n": 7', '"n": 8'), encoding="utf-8")
+    new = geo_client.layer("towns", fallback=lambda: json.loads(src.read_text("utf-8")), source=src)
+    assert new["features"][0]["properties"]["n"] == 8
+    assert geo_client.served_by("towns") == "file"
+
+
 def test_no_source_and_no_file_raises(no_server, tmp_path, monkeypatch):
     monkeypatch.setattr(geo_client, "STORE_PATH", tmp_path / "absent.sqlite")
     with pytest.raises(LookupError):

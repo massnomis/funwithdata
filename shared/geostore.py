@@ -7,8 +7,10 @@ a ``names`` table holds the folded place names for ``/names``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +25,16 @@ def layer_table(name: str) -> str:
     if not name.replace("_", "").isalnum() or not name.islower():
         raise ValueError(f"bad layer name: {name!r}")
     return f"layer_{name}"
+
+
+def source_digest(paths: Iterable[str | Path]) -> str:
+    """The fingerprint of a layer's source files: their names and bytes. Stored with each layer, so
+    a reader can tell whether the store was built from the files it has now."""
+    digest = hashlib.sha256()
+    for path in map(Path, paths):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 class GeoStore:
@@ -44,6 +56,12 @@ class GeoStore:
             {"name": n, "features": f, "geom_types": json.loads(t), "built_at": b}
             for n, f, t, b in rows
         ]
+
+    def digest(self, name: str) -> str | None:
+        """The fingerprint of the files a layer was built from; None for an unknown layer."""
+        with self._connect() as db:
+            row = db.execute("SELECT sha256 FROM layers WHERE name = ?", (name,)).fetchone()
+        return None if row is None else row[0]
 
     def _layer_meta(self, db: sqlite3.Connection, name: str) -> dict[str, Any] | None:
         row = db.execute("SELECT meta FROM layers WHERE name = ?", (name,)).fetchone()

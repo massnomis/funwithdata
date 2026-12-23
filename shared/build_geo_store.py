@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import glob
 import gzip
-import hashlib
 import json
 import os
 import sqlite3
@@ -24,11 +23,12 @@ from pathlib import Path
 from typing import Any
 
 from shared import geom
-from shared.geostore import GeoStore, layer_table
+from shared.geostore import GeoStore, layer_table, source_digest
 from shared.layers import city_shapes_to_collection
 from shared.names import match_key
 
 REPO = Path(__file__).resolve().parents[1]
+APPS = REPO / "apps"
 DEFAULT_OUT = Path("~/funwithdata-data/geo.sqlite").expanduser()
 
 
@@ -48,7 +48,7 @@ def _read_city_shapes(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]
 
 
 def _parcel_files(kind: str) -> list[Path]:
-    pattern = str(REPO / "nadlan_prices" / "history_data" / "parcels" / f"*_{kind}.geojson.gz")
+    pattern = str(APPS / "nadlan_prices" / "history_data" / "parcels" / f"*_{kind}.geojson.gz")
     return [Path(p) for p in sorted(glob.glob(pattern))]
 
 
@@ -65,32 +65,32 @@ class Layer:
 LAYERS: tuple[Layer, ...] = (
     Layer(
         "mapping_aliyah_localities",
-        lambda: [REPO / "mapping_aliyah/data/localities.geojson.gz"],
+        lambda: [APPS / "mapping_aliyah/data/localities.geojson.gz"],
         name_fields=("name_he", "name", "name_en"),
     ),
     Layer(
         "supermarkets_areas",
-        lambda: [REPO / "supermarkets/assets/areas.geojson"],
+        lambda: [APPS / "supermarkets/assets/areas.geojson"],
         name_fields=("name_he", "full_he", "name_en"),
     ),
     Layer(
         "supermarkets_city_shapes",
-        lambda: [REPO / "supermarkets/assets/city_shapes.json"],
+        lambda: [APPS / "supermarkets/assets/city_shapes.json"],
         reader=_read_city_shapes,
     ),
     Layer(
         "nadlan_municipalities",
-        lambda: [REPO / "nadlan_prices/sources/municipalities.geojson"],
+        lambda: [APPS / "nadlan_prices/sources/municipalities.geojson"],
         name_fields=("name",),
     ),
     Layer(
         "nadlan_neighbourhoods",
-        lambda: [REPO / "nadlan_prices/sources/neighbourhoods.geojson"],
+        lambda: [APPS / "nadlan_prices/sources/neighbourhoods.geojson"],
         name_fields=("settlement", "name"),
     ),
     Layer(
         "nadlan_hood_prices",
-        lambda: [REPO / "nadlan_prices/history_data/hood_prices_1y.geojson.gz"],
+        lambda: [APPS / "nadlan_prices/history_data/hood_prices_1y.geojson.gz"],
         name_fields=("town", "hood"),
     ),
     Layer("nadlan_parcels", lambda: _parcel_files("parcels"), per_file_ids=True),
@@ -103,14 +103,6 @@ def _display(path: Path) -> str:
         return str(path.relative_to(REPO))
     except ValueError:
         return path.name
-
-
-def _sha256(paths: list[Path]) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.name.encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
 
 
 def _rows(layer: Layer) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any], dict[str, Any]]]]:
@@ -165,7 +157,7 @@ def _insert_layer(db: sqlite3.Connection, layer: Layer, files: list[Path]) -> in
         (
             layer.name,
             ";".join(_display(p) for p in files),
-            _sha256(files),
+            source_digest(files),
             len(rows),
             json.dumps(sorted(geom_types)),
             json.dumps(meta, ensure_ascii=False),

@@ -14,21 +14,32 @@ dist/
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
-supermarkets/.streamlit/secrets.toml
-hub/sites.private.json
+**/.streamlit/secrets.toml
+**/sites.private.json
 
-# Runtime caches that the apps build on first start
-/buses/data/
+# Runtime data that the apps build themselves. The apps moved into apps/ on 23 Dec 2026; the old
+# places stay listed because a checkout that was already running still has files there.
 /data/
+/apps/buses/data/
+/apps/supermarkets/cache/
+/apps/nadlan_prices/data/
+# Nadlan 2: ~43 MB of generated files; rebuild with apps/nadlan2/tools/build_parcels.py and build_comps.py
+/apps/nadlan2/data/parcels/
+/apps/nadlan2/data/comps/
+/buses/data/
 /supermarkets/cache/
+/nadlan_prices/data/
+/planes/data/
 
 # Editor / OS
 .DS_Store
 *.swp
 .idea/
 .vscode/
-/nadlan_prices/data/
 
 **/static/freshness.json
 **/static/freshness.tmp
+
+# Browser UI tests (ui_tests/): local venv, the Chromium it installs, failure screenshots
+.venv-ui/
+ui_tests/artifacts/

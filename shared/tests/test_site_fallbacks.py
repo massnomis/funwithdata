@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_config():
-    path = ROOT / "supermarkets/config.py"
+    path = ROOT / "apps/supermarkets/config.py"
     spec = importlib.util.spec_from_file_location("sm_config_fallback_check", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -21,7 +21,9 @@ def _load_config():
 
 
 def test_supermarkets_local_city_key_matches_shared():
-    coords = json.loads((ROOT / "supermarkets/assets/city_coords.json").read_text(encoding="utf-8"))
+    coords = json.loads(
+        (ROOT / "apps/supermarkets/assets/city_coords.json").read_text(encoding="utf-8")
+    )
     samples = ["תל אביב - יפו", "קריית-שמונה", "בני ברק'", "קרית גת", "כסרא-סמיע", "", None]
     config = _load_config()
     for name in [*samples, *list(coords)]:
