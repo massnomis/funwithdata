@@ -5,6 +5,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import feeds  # noqa: E402
 
+from sky import israel  # noqa: E402
+
 
 def ac(**kw):
     base = {"hex": "abcdef", "lat": 32.0, "lon": 34.9, "alt_baro": 3000, "gs": 150, "track": 90}
@@ -58,3 +60,14 @@ def test_route_cache_background_and_negative_caching():
     assert cache.get("ELY1")["to"] == "JFK"
     cache.want(["ELY1", "ELY2"])  # cached, including the miss: no new calls
     assert len(calls) == 2
+
+
+def test_blank_transponder_callsign_is_not_shown():
+    ac = {"hex": "4a0001", "flight": "@@@@@@@@", "lat": 32.0, "lon": 34.9, "alt_baro": "ground"}
+    assert norm(**ac)["flight"] is None
+
+
+def test_registry_owner_names_are_unescaped(tmp_path):
+    path = tmp_path / "registry.json"
+    path.write_text('{"aircraft": [{"hex": "738001", "owner": "Sun D&#039;Or"}]}')
+    assert israel.load_registry(path)["738001"]["owner"] == "Sun D'Or"

@@ -47,7 +47,6 @@ EXTRA = {
     "קריית ביאליק": "Kiryat Bialik",
     "קריית ים": "Kiryat Yam",
     "קריית אונו": "Kiryat Ono",
-    "קריית אתא": "Kiryat Ata",
     "קריית מלאכי": "Kiryat Malakhi",
     "קריית ארבע": "Kiryat Arba",
     "קריית עקרון": "Kiryat Ekron",
@@ -70,7 +69,6 @@ EXTRA = {
     "ביתר עילית": "Beitar Illit",
     "כוכב יאיר": "Kochav Yair",
     "פרדס חנה-כרכור": "Pardes Hanna-Karkur",
-    "הרצליה": "Herzliya",
     "קצרין": "Katzrin",
     # Spelling variants used by the over.org.il neighbourhood price map.
     "א-טירה": "Tire",
@@ -114,7 +112,7 @@ EXTRA = {
 
 
 def build(src: Path, out: Path = OUT) -> int:
-    doc = json.loads(gzip.open(src, "rt", encoding="utf-8").read())
+    doc = json.loads(gzip.decompress(src.read_bytes()))
     names: dict[str, str] = {}
     for feat in doc["features"]:
         p = feat["properties"]

@@ -1,11 +1,10 @@
 """Deal-to-neighbourhood assignment: a sale's parcel centroid decides its neighbourhood."""
 
+import hoods_deals
 import pandas as pd
+import pro
 import pytest
 from shapely.geometry import box, mapping
-
-import hoods_deals
-import pro
 
 
 def _square(name: str, west: float, south: float, size: float = 0.01) -> dict:
@@ -40,9 +39,7 @@ def town(monkeypatch):
 
 def test_sale_takes_the_neighbourhood_of_its_parcel(town):
     code, name = town
-    deals = pd.DataFrame(
-        {"gush": ["00001", "1", "2"], "helka": ["10", "11", "20"]}
-    )
+    deals = pd.DataFrame({"gush": ["00001", "1", "2"], "helka": ["10", "11", "20"]})
     got = hoods_deals.assign(deals, code, name).tolist()
     assert got == ["North", "South", None]
 

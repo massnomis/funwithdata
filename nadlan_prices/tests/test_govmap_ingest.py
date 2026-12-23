@@ -11,9 +11,18 @@ GAP_START, GAP_END = date(2026, 7, 1), date(2026, 9, 17)
 
 def row(**kw):
     base = {
-        "objectid": 1, "deal_date": "2026-09-20", "deal_amount": 2_000_000, "asset_area": 100.0,
-        "rooms": 3.0, "property_type": "דירה", "deal_nature": "דירה בבית קומות",
-        "settlement": "חיפה", "street": "הרצל", "house_num": 5, "gush": 8323, "parcel": 42,
+        "objectid": 1,
+        "deal_date": "2026-09-20",
+        "deal_amount": 2_000_000,
+        "asset_area": 100.0,
+        "rooms": 3.0,
+        "property_type": "דירה",
+        "deal_nature": "דירה בבית קומות",
+        "settlement": "חיפה",
+        "street": "הרצל",
+        "house_num": 5,
+        "gush": 8323,
+        "parcel": 42,
         "sub_parcel": 86,
     }
     base.update(kw)
@@ -49,8 +58,23 @@ def test_keeps_a_clean_apartment_and_maps_columns():
         " objectid, source FROM govmap_deals"
     ).fetchone()
     assert got == (
-        "2026-09-20", 2_000_000, 2_000_000, "דירה בבית קומות", 100.0, 3.0, None, 1.0, 20_000.0,
-        "חיפה", "4000", "8323", "42", "86", "הרצל 5", 1, "window",
+        "2026-09-20",
+        2_000_000,
+        2_000_000,
+        "דירה בבית קומות",
+        100.0,
+        3.0,
+        None,
+        1.0,
+        20_000.0,
+        "חיפה",
+        "4000",
+        "8323",
+        "42",
+        "86",
+        "הרצל 5",
+        1,
+        "window",
     )
 
 

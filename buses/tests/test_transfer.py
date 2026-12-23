@@ -68,9 +68,7 @@ def test_meeting_only_after_boarding_and_not_at_b_last_stop():
 def test_shared_stretch_gives_one_point_with_the_shortest_walk():
     # A and B run side by side for three stops, B 150, 50 then 250 m away.
     a = _stops([(34.00, 32.0), (34.01, 32.0), (34.02, 32.0), (34.03, 32.0), (34.04, 32.0)])
-    b = _stops(
-        [(34.01, 32.00135), (34.02, 32.00045), (34.03, 32.00225), (34.03, 32.05)]
-    )
+    b = _stops([(34.01, 32.00135), (34.02, 32.00045), (34.03, 32.00225), (34.03, 32.05)])
     pts = meeting_points(a, b)
     assert len(pts) == 1
     assert pts[0]["a_index"] == 2 and pts[0]["b_index"] == 1
@@ -143,8 +141,12 @@ def test_text_layers_pass_character_set_as_a_js_string():
 
     modes = Path(__file__).resolve().parents[1] / "modes"
     for path in modes.glob("*.py"):
-        for value in re.findall(r"character_set\s*=\s*([^,\n)]+)", path.read_text(encoding="utf-8")):
-            assert value.strip() in {"'\"auto\"'", "\"'auto'\""}, f"{path.name}: character_set={value}"
+        for value in re.findall(
+            r"character_set\s*=\s*([^,\n)]+)", path.read_text(encoding="utf-8")
+        ):
+            assert value.strip() in {"'\"auto\"'", "\"'auto'\""}, (
+                f"{path.name}: character_set={value}"
+            )
 
 
 def test_meeting_points_listed_in_route_order():

@@ -64,9 +64,12 @@ def fetch(start: date, end: date, out: Path) -> dict:
             total = None
             while total is None or offset < total:
                 params = {
-                    "date_from": s.isoformat(), "date_to": e.isoformat(),
-                    "property_type": APARTMENT, "sort": "date_desc",
-                    "limit": PAGE, "offset": offset,
+                    "date_from": s.isoformat(),
+                    "date_to": e.isoformat(),
+                    "property_type": APARTMENT,
+                    "sort": "date_desc",
+                    "limit": PAGE,
+                    "offset": offset,
                 }
                 page = _get(session, params)
                 stats["requests"] += 1

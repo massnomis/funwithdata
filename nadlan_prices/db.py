@@ -316,7 +316,10 @@ class Store:
                          AND s.year=h.year AND s.month=h.month)""",
                 (kind, place_id, market, rooms),
             )
-        except (sqlite3.OperationalError, pd.errors.DatabaseError):  # before build_series_history.py has run
+        except (
+            sqlite3.OperationalError,
+            pd.errors.DatabaseError,
+        ):  # before build_series_history.py has run
             older = None
         if older is not None and not older.empty:
             df = pd.concat([df, older], ignore_index=True)

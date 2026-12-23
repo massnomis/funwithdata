@@ -45,11 +45,17 @@ def parcel_centroids(code: str) -> dict[tuple[int, int], tuple[float, float]]:
     return out
 
 
+@lru_cache(maxsize=1)
+def _all_outlines() -> dict:
+    """The whole neighbourhood file, parsed once (it is large, and every town reads it)."""
+    return geo.load_neighbourhoods()
+
+
 @lru_cache(maxsize=64)
 def town_outlines(town: str) -> tuple[tuple[str, object, dict], ...]:
     """(name, shapely geometry, GeoJSON feature) for each named neighbourhood of one town."""
     key = geo.town_key(town)
-    doc = geo.load_neighbourhoods()
+    doc = _all_outlines()
     out = []
     for feat in doc.get("features") or []:
         props = feat.get("properties") or {}
@@ -68,8 +74,10 @@ def town_outlines(town: str) -> tuple[tuple[str, object, dict], ...]:
 def parcel_neighbourhoods(code: str, town: str) -> dict[tuple[int, int], str]:
     """(gush, chelka) -> neighbourhood name, for parcels whose centroid is inside an outline."""
     centroids = parcel_centroids(code)
+    if not centroids:
+        return {}
     outlines = town_outlines(town)
-    if not centroids or not outlines:
+    if not outlines:
         return {}
     keys = list(centroids)
     lon = np.array([centroids[k][0] for k in keys])
@@ -89,7 +97,7 @@ def assign(deals: pd.DataFrame, code: str, town: str) -> pd.Series:
     where = parcel_neighbourhoods(str(code), str(town))
     if not where:
         return out
-    keys = list(zip(deals["gush"].map(_number), deals["helka"].map(_number)))
+    keys = list(zip(deals["gush"].map(_number), deals["helka"].map(_number), strict=False))
     out[:] = [where.get(k) if None not in k else None for k in keys]
     return out
 

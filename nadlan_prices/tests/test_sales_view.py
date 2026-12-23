@@ -24,9 +24,18 @@ def processed_db():
 
 def raw(objectid, day, amount=2_200_000, parcel=43):
     return {
-        "objectid": objectid, "deal_date": day, "deal_amount": amount, "asset_area": 100.0,
-        "rooms": 3.0, "property_type": "דירה", "deal_nature": "דירה בבית קומות",
-        "settlement": "חיפה", "street": "הרצל", "house_num": 7, "gush": 8323, "parcel": parcel,
+        "objectid": objectid,
+        "deal_date": day,
+        "deal_amount": amount,
+        "asset_area": 100.0,
+        "rooms": 3.0,
+        "property_type": "דירה",
+        "deal_nature": "דירה בבית קומות",
+        "settlement": "חיפה",
+        "street": "הרצל",
+        "house_num": 7,
+        "gush": 8323,
+        "parcel": parcel,
         "sub_parcel": 1,
     }
 
@@ -57,6 +66,12 @@ def test_newest_date_for_counts_comes_from_the_raw_rows():
 
 def test_gap_row_matching_a_processed_sale_is_not_double_counted():
     conn = processed_db()
-    res = G.ingest(conn, [raw(3, "2026-09-01", amount=2_000_000, parcel=42)], date(2026, 7, 1), date(2026, 9, 17), "gap")
+    res = G.ingest(
+        conn,
+        [raw(3, "2026-09-01", amount=2_000_000, parcel=42)],
+        date(2026, 7, 1),
+        date(2026, 9, 17),
+        "gap",
+    )
     assert res["added"] == 0  # same gush, parcel, date and amount as the processed sale
     assert len(D.load(conn, date(2025, 1, 1))) == 1

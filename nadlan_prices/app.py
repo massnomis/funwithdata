@@ -34,6 +34,7 @@ import pro
 import pydeck as pdk
 import sales_breakdown
 import site_polish
+import street_ranks
 import streamlit as st
 import tenders
 import urban
@@ -314,9 +315,8 @@ COUNTS, _ = deal_counts(stamp)
 
 st.title("Israel Property Prices")
 st.markdown(
-    f"<div class='lede'>Average sale prices and rents for towns and neighbourhoods across Israel, from the "
-    f"Israel Tax Authority's public records (nadlan.gov.il). <b>Data as of {NEWEST}.</b> Choose buying or "
-    f"renting and an apartment size in the panel on the left (on a phone, tap the arrow at the top left).</div>",
+    f"<div class='lede'>Average sale prices and rents by town and neighbourhood, from the Israel Tax "
+    f"Authority. <b>Data as of {NEWEST}.</b> Buying or renting, and apartment size, are in the side panel.</div>",
     unsafe_allow_html=True,
 )
 
@@ -373,7 +373,7 @@ with st.sidebar:
     st.caption(
         f"{priced_towns:,} towns with a {'rent' if rent else 'sale price'} figure "
         f"({recent_towns:,} from the last 12 months; {cover['settlements_known']:,} towns listed) and {priced_hoods:,} neighbourhoods "
-        f"(of {cover['neighborhoods_known']:,}). Most of the rest are villages with too few sales.  \n"
+        f"(of {cover['neighborhoods_known']:,}).  \n"
         f"Prices and rents: Tax Authority release of {RELEASE}.  \n"
         f"Resale deals: up to {NEWEST}.  \n"
         f"{dealmod.RAW_NOTE if RAW_N else ''}  \n"
@@ -558,8 +558,8 @@ if not df.empty:
 
 # -- Map -------------------------------------------------------------------------------------------
 
-sec_map, sec_market, sec_pro, sec_about = st.tabs(
-    ["Map & rankings", "Market data", "Pro & tools", "About"]
+sec_map, sec_market, sec_pro, sec_streets, sec_about = st.tabs(
+    ["Map & rankings", "Market data", "Pro & tools", "Expensive streets", "About"]
 )
 
 with sec_map:
@@ -617,7 +617,13 @@ with sec_map:
                     [i in outlined for i in shown_df.index], index=shown_df.index, dtype=bool
                 )
                 poly_fc = geo.neighbourhood_choropleth(
-                    shown_df, values, nb_bnd, diverging, lambda v: fmt(v), tips=tips, shapes=nb_shapes
+                    shown_df,
+                    values,
+                    nb_bnd,
+                    diverging,
+                    lambda v: fmt(v),
+                    tips=tips,
+                    shapes=nb_shapes,
                 )
                 if poly_fc["features"]:
                     layers.append(
@@ -666,7 +672,9 @@ with sec_map:
             with side:
                 st.markdown(f"**{metric_label(metric, rent)}**, {ROOM_LABELS[rooms].lower()}")
                 legend(
-                    values, diverging, lambda v: fmt(v).replace(" a month", "").replace(" a year", "")
+                    values,
+                    diverging,
+                    lambda v: fmt(v).replace(" a month", "").replace(" a year", ""),
                 )
                 if level == "settlement":
                     n_poly = int(geo.coverage(shown_df, boundaries()).sum())
@@ -679,8 +687,7 @@ with sec_map:
                 st.caption(
                     f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} "
                     f"{'is' if len(points) == 1 else 'are'} dots (no outline "
-                    "available). Grey means no figure. Colours run from the 5th to the 95th percentile, so a "
-                    "few extremes do not wash out the rest. Hover over the map for details."
+                    "available). Grey means no figure. Colours run from the 5th to the 95th percentile."
                 )
                 st.metric("Median", fmt(values.median()))
                 ranked = shown_df.assign(v=values).dropna(subset=["v"])
@@ -705,7 +712,9 @@ with sec_map:
         if df.empty:
             st.info("There are no figures for this choice. Try another apartment size.")
         else:
-            query = st.text_input("Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q")
+            query = st.text_input(
+                "Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q"
+            )
             c_a, c_b = st.columns(2)
             only_urban = c_a.checkbox(
                 "Only towns with urban-renewal figures", value=False, disabled=level != "settlement"
@@ -733,7 +742,9 @@ with sec_map:
                 )
             )
             if table.empty:
-                st.info("No places match. Clear the search, or include places with few resale deals.")
+                st.info(
+                    "No places match. Clear the search, or include places with few resale deals."
+                )
             else:
                 price_col = "Monthly rent" if rent else "Average price"
                 out = pd.DataFrame(
@@ -760,7 +771,9 @@ with sec_map:
                     hide_index=True,
                     height=520,
                     width="stretch",
-                    column_config=right(*[c for c in out.columns if c not in ("Place", "Price from")]),
+                    column_config=right(
+                        *[c for c in out.columns if c not in ("Place", "Price from")]
+                    ),
                 )
                 csv = pd.DataFrame(
                     {
@@ -795,7 +808,9 @@ with sec_map:
                                 pd.DataFrame(
                                     {
                                         "Place": picked["disp"],
-                                        "Change, last year": [pr.pct(v) for v in picked["change_pct"]],
+                                        "Change, last year": [
+                                            pr.pct(v) for v in picked["change_pct"]
+                                        ],
                                     }
                                 ),
                                 hide_index=True,
@@ -862,9 +877,8 @@ with sec_map:
                     height=300,
                 )
                 st.caption(
-                    "Nominal ₪, not adjusted for inflation. 2021 on: the published quarterly series "
-                    "(each point a trailing average). Before 2021: the median apartment sale price per "
-                    "quarter from the Tax Authority deal archive, scaled to the published series' level."
+                    "Not adjusted for inflation. From 2021: the published quarterly series (trailing "
+                    "average). Before: quarterly medians from the deal archive, scaled to match."
                 )
                 if not has_place:
                     st.caption("This place has no figures here; only the Israel average is shown.")
@@ -951,11 +965,9 @@ with sec_map:
 
     with tab_rooms:
         st.markdown(
-            "**What an extra room costs, derived.** The tax authority publishes the average price for 3, 4 "
-            "and 5-room apartments in each place. The gap between 3 and 4 rooms (or 4 and 5) is what the "
-            "market pays on average for the larger apartment. It also gets more floor area and often a "
-            "better building, so this is the price of *moving up a size*, not of one bedroom alone. It is "
-            "not a price per square metre."
+            "**What an extra room costs.** The gap between average 3 and 4-room prices (or 4 and 5) in "
+            "the same place. It includes the extra floor area, so it is the price of moving up a size, "
+            "not of one bedroom. Derived here, not published."
         )
         if level == "neighborhood" and rent:
             st.info(
@@ -989,7 +1001,9 @@ with sec_map:
                         pr.pct(gap["pct_34"].median(), signed=False, digits=0),
                     )
                     if not with_small_rooms and all_n > len(gap):
-                        st.caption(min_deals_note(level, "all") + f" {all_n - len(gap):,} left out.")
+                        st.caption(
+                            min_deals_note(level, "all") + f" {all_n - len(gap):,} left out."
+                        )
                     gap = gap.sort_values("step_34", ascending=False)
                     st.dataframe(
                         pd.DataFrame(
@@ -1000,7 +1014,9 @@ with sec_map:
                                 "5 rooms": [pr.money(v, rent) for v in gap["p5"]],
                                 "3 → 4": [pr.money(v, rent) for v in gap["step_34"]],
                                 "4 → 5": [pr.money(v, rent) for v in gap["step_45"]],
-                                "3 → 4 (%)": [pr.pct(v, signed=False, digits=0) for v in gap["pct_34"]],
+                                "3 → 4 (%)": [
+                                    pr.pct(v, signed=False, digits=0) for v in gap["pct_34"]
+                                ],
                             }
                         ),
                         hide_index=True,
@@ -1016,14 +1032,20 @@ with sec_map:
 
 with sec_market:
     tab_urban, tab_lot, tab_deals, tab_hist, tab_hoods, tab_sales = st.tabs(
-        ["Urban renewal", "Discounted lotteries", "Resale deals", "Long-run history", "Neighbourhoods", "Sales breakdown"]
+        [
+            "Urban renewal",
+            "Discounted lotteries",
+            "Resale deals",
+            "Long-run history",
+            "Neighbourhoods",
+            "Sales breakdown",
+        ]
     )
     with tab_urban:
         cities, meta = urban_cities()
         st.markdown(
             "**Urban renewal projects by city**: homes in renewal projects, and how long approval takes. "
-            "Compiled by mitar.co.il from the Planning Administration and the Government Urban Renewal "
-            "Authority registries. Not an official publication."
+            "Not an official publication."
         )
         towns_all = places("settlement", "buy", "all", stamp)
         linked_n = int(
@@ -1032,8 +1054,7 @@ with sec_market:
             .sum()
         )
         st.caption(
-            f"{len(cities):,} cities with urban-renewal projects. {linked_n:,} of them also have price figures "
-            f"in this app and can be filtered or coloured on the other tabs. Source: mitar.co.il (CC BY 4.0), "
+            f"{len(cities):,} cities, {linked_n:,} of them with price figures here. Source: mitar.co.il (CC BY 4.0), "
             f"file generated {pr.day(meta['generated_at'])}."
         )
         shown = cities.sort_values("units_pipeline", ascending=False)
@@ -1071,9 +1092,8 @@ with sec_market:
 
     with tab_lot:
         st.markdown(
-            "**Discounted new-build homes (Mechir LaMishtaken), by lottery.** The Housing Ministry publishes "
-            "the price per square metre for each subsidised lottery on data.gov.il. These are new homes sold "
-            "at a discount, **not resale prices**, so they are not comparable with the figures on the other tabs."
+            "**Discounted new homes (Mechir LaMishtaken), by lottery.** Subsidised prices per m² from the "
+            "Housing Ministry (data.gov.il). **Not resale prices**: don't compare them with the other tabs."
         )
         recs, err = lottery_records()
         if recs is None or recs.empty:
@@ -1224,7 +1244,8 @@ with sec_market:
                         {
                             "Project": [pr.iso(x) for x in proj["ProjectName"].fillna("")],
                             "Neighbourhood": [
-                                pr.neighbourhood_name(x, pick) for x in proj["Neighborhood"].fillna("")
+                                pr.neighbourhood_name(x, pick)
+                                for x in proj["Neighborhood"].fillna("")
                             ],
                             "Developer": [pr.iso(x) for x in proj["ProviderName"].fillna("")],
                             "Price per m²": [pr.full_money(v) for v in proj["price_m2"]],
@@ -1243,9 +1264,8 @@ with sec_market:
 
     with tab_deals:
         st.markdown(
-            "**Resale deals, from the Tax Authority** (via over.org.il). Each row is a full-share sale "
-            "as declared to the Tax Authority (a partial share is left out). The figures are medians of "
-            "nominal ₪, not adjusted for inflation, and a row can be a whole building."
+            "**Resale deals, from the Tax Authority** (via over.org.il). Full-share sales as declared; "
+            "medians, not adjusted for inflation. A row can be a whole building."
         )
         if not n_deals:
             st.info("The resale deals are still being loaded. Please check back later.")
@@ -1379,7 +1399,8 @@ with sec_market:
                             "Median price per m²": [pr.full_money(v) for v in table["median_ppm"]],
                             "Median m²": [pr.count(v) for v in table["median_area"]],
                             "Median rooms": [
-                                f"{v:.1f}" if pd.notna(v) else pr.MISSING for v in table["median_rooms"]
+                                f"{v:.1f}" if pd.notna(v) else pr.MISSING
+                                for v in table["median_rooms"]
                             ],
                             "Latest deal": [pr.day(v) for v in table["latest"]],
                         }
@@ -1402,9 +1423,7 @@ with sec_market:
                             "latest": "latest_deal",
                         }
                     )
-                    csv = csv.assign(
-                        place_english=[pr.english(s) for s in csv["place_hebrew"]]
-                    )
+                    csv = csv.assign(place_english=[pr.english(s) for s in csv["place_hebrew"]])
                     st.download_button(
                         "Download CSV",
                         csv.to_csv(index=False).encode("utf-8-sig"),
@@ -1435,7 +1454,9 @@ with sec_market:
                                 "Nominal ₪ per m², full-share apartment sales only, not adjusted for inflation."
                             )
                             st.bar_chart(
-                                qd.set_index("quarter")[["deals"]].rename(columns={"deals": "Deals"}),
+                                qd.set_index("quarter")[["deals"]].rename(
+                                    columns={"deals": "Deals"}
+                                ),
                                 color="#7a7a7a",
                                 height=160,
                             )
@@ -1484,7 +1505,8 @@ with sec_market:
                                         for v in rec["area_sqm"]
                                     ],
                                     "Rooms": [
-                                        f"{v:.1f}" if pd.notna(v) else pr.MISSING for v in rec["rooms"]
+                                        f"{v:.1f}" if pd.notna(v) else pr.MISSING
+                                        for v in rec["rooms"]
                                     ],
                                     "Price per m²": [pr.full_money(v) for v in rec["ppm"]],
                                     "Built": [
@@ -1597,17 +1619,15 @@ with sec_pro:
     # -- About -----------------------------------------------------------------------------------------
 
 
+with sec_streets:
+    street_ranks.render()
+
+
 with sec_about:
     tab_about = st.container()
     with tab_about:
         st.markdown(
             f"""
-    ### What this site shows
-    For each town and neighbourhood in Israel: the **average price paid for an apartment** (or the average monthly
-    rent) over the last 12 months, split by 3, 4 and 5-room apartments, how that compares with a year earlier, the
-    rental yield, and quarterly history. Maps, rankings, a town comparison, urban-renewal figures, discounted-housing
-    lotteries, resale deals and the official price index sit alongside.
-
     ### Where the numbers come from
     - **Average prices and rents:** the public Nadlan website of the Israel Tax Authority (nadlan.gov.il). The
       figures are based on reported sales and rental contracts, not asking prices. This site holds the Tax
@@ -1665,11 +1685,7 @@ with sec_about:
     The Tax Authority refreshes its figures about once a month, and this site collects them again at about the
     same pace. The newest release collected is dated {RELEASE} and was gathered on {pr.day(cover["last_fetched"])}.
     Resale deals run up to {NEWEST}.
-
-    ### How the data was collected
-    Slowly and politely: one page at a time, with the pause the Tax Authority's website asks for, and with the
-    site's rules respected. Nothing behind a login was used.
     """
         )
 
-    st.caption("More open-data projects: [ziondata.link](https://ziondata.link/).")
+    st.caption("[All projects](https://ziondata.link/)")

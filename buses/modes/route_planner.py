@@ -32,8 +32,8 @@ from functools import partial
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-import trip_planner as tp
 import traffic_speed
+import trip_planner as tp
 from api_client import StrideAPIError
 from config import (
     DISK_CACHE_DIR,
@@ -46,7 +46,7 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
-from modes.route_explorer import _fit_view
+from transfer import WALK_KM_PER_MIN
 from ui_components import (
     day_timetable,
     fetch_line_pings,
@@ -62,11 +62,16 @@ from ui_components import (
     tooltip_html,
 )
 
+from modes.route_explorer import _fit_view
+
 MAP_HEIGHT = 520
 PICK_KEY = "rp_pick"  # the signature of the itinerary shown on the map
 SORT_KEY = "rp_sort"
 STREETS_KEY = "rp_streets"
-DEFAULT_CENTRE = (32.0853, 34.7818)  # Tel Aviv: where the pick-on-map view starts with nothing else to go on
+DEFAULT_CENTRE = (
+    32.0853,
+    34.7818,
+)  # Tel Aviv: where the pick-on-map view starts with nothing else to go on
 SAMPLE = ("Dizengoff Center", "Jerusalem Central Bus")  # direct and one-change options both exist
 PROTOTYPE_NOTE = (
     "Prototype estimate. The delay is read from live buses' GPS reports and added to the "
@@ -216,9 +221,7 @@ def render() -> None:
     )
     st.badge("Prototype", icon=":material/science:", color="orange")
     today = israel_today()
-    days = [
-        (pd.Timestamp(today) + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(5)
-    ]
+    days = [(pd.Timestamp(today) + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(5)]
 
     def _day_label(d: str) -> str:
         ts = pd.Timestamp(d)
@@ -294,11 +297,15 @@ def render() -> None:
                 day, table.version, origin, destination, arrive_by, streets, multi
             )
         else:
-            options = _options(
-                day, table.version, origin, destination, depart_min, streets, multi
-            )
+            options = _options(day, table.version, origin, destination, depart_min, streets, multi)
         itineraries = _itineraries(
-            table, stops, index, options, origin, destination, depart_min,
+            table,
+            stops,
+            index,
+            options,
+            origin,
+            destination,
+            depart_min,
             streets=streets,
         )
         if arrive_by is not None:
@@ -306,8 +313,7 @@ def render() -> None:
             if not itineraries:
                 st.info(
                     f"No option arrives by {tp.clock(arrive_by)} in the timetable window we "
-                    "looked at. Try an earlier departure or a different day."
-                    + _sabbath_hint(day),
+                    "looked at. Try an earlier departure or a different day." + _sabbath_hint(day),
                     icon=":material/search_off:",
                 )
         mode = st.session_state.get(SORT_KEY) or "best"
@@ -468,25 +474,34 @@ def _plan(
     if loaded is None:
         return []
     table, stops = loaded
+    index = _index_for(day, version)
     walk = None
     if streets:
-        pairs = []
-        for p in (origin, destination):
-            near = tp.stops_near(stops, p.lat, p.lon, limit=12)
-            for r in near.itertuples():
-                s = stops.loc[int(r.stop)]
-                pairs.append((p.lat, p.lon, float(s["lat"]), float(s["lon"])))
-        with st.spinner("Finding walking routes to nearby stops…"):
-            tp.prefetch_walks(pairs)
+        # One distance-table request per end; full routes are fetched for the shown options only.
+        found: dict[tuple, float] = {}
+        with st.spinner("Finding walking distances to nearby stops…"):
+            for p, towards in ((origin, False), (destination, True)):
+                near = tp.access_stops(stops, index, p.lat, p.lon)
+                pts = [
+                    (float(stops["lat"].iat[s]), float(stops["lon"].iat[s]))
+                    for s in tp.walk_targets(near, index)
+                ]
+                kms = tp.street_distances((p.lat, p.lon), pts, towards=towards)
+                found.update(
+                    {(p.lat, p.lon, *q): k for q, k in zip(pts, kms, strict=True) if k is not None}
+                )
 
         def walk(lat1, lon1, lat2, lon2):
-            w = tp.street_walk(lat1, lon1, lat2, lon2, use_streets=True)
-            return w.km, w.minutes
+            km = found.get((lat1, lon1, lat2, lon2))
+            if km is None:
+                est = tp.estimate_walk(lat1, lon1, lat2, lon2)
+                return est.km, est.minutes
+            return km, max(1, math.ceil(km / WALK_KM_PER_MIN))
 
     return tp.plan_trips(
         table,
         stops,
-        _index_for(day, version),
+        index,
         origin,
         destination,
         depart_min,
@@ -599,8 +614,12 @@ def _itineraries(
             pairs.append((float(lat[last]), float(lon[last]), destination.lat, destination.lon))
             for a, b in zip(o.legs, o.legs[1:], strict=False):
                 pairs.append(
-                    (float(lat[a.alight_stop]), float(lon[a.alight_stop]),
-                     float(lat[b.board_stop]), float(lon[b.board_stop]))
+                    (
+                        float(lat[a.alight_stop]),
+                        float(lon[a.alight_stop]),
+                        float(lat[b.board_stop]),
+                        float(lon[b.board_stop]),
+                    )
                 )
         with st.spinner("Finding walking routes…"):
             tp.prefetch_walks(pairs)
@@ -670,14 +689,14 @@ def _inputs(
             minute = now.hour * 60 + now.minute
             st.caption(f"From {tp.clock(minute)} ({day}).")
         elif leave_now == "Leave at":
-            picked = st.time_input(
-                "Time", value=now.floor("15min").time(), key="rp_time", step=900
-            )
+            picked = st.time_input("Time", value=now.floor("15min").time(), key="rp_time", step=900)
             minute = picked.hour * 60 + picked.minute
         else:
             picked = st.time_input(
-                "Arrive by", value=(now + pd.Timedelta(hours=1)).floor("15min").time(),
-                key="rp_arrive_time", step=900,
+                "Arrive by",
+                value=(now + pd.Timedelta(hours=1)).floor("15min").time(),
+                key="rp_arrive_time",
+                step=900,
             )
             arrive_by = picked.hour * 60 + picked.minute
             minute = max(0, arrive_by - 600)  # a floor for the 'catchable' check
@@ -717,8 +736,9 @@ def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | Non
     st.markdown(f"**{label}**")
     here = location_control(f"geo_planner_{side}", on_first_fix=partial(_set_use_here, side))
     st.caption(
-        "Tap **Use my location** and allow it in your browser; it shows the stop or place "
-        "it found." if not here else "Your location is shared; the switch below uses it."
+        "Tap **Use my location** and allow it in your browser; it shows the stop or place it found."
+        if not here
+        else "Your location is shared; the switch below uses it."
     )
     use_here_key = f"rp_use_here_{side}"
     st.session_state.setdefault(use_here_key, side == "a")
@@ -813,7 +833,10 @@ def _pick_on_map(
             )
         near = tp.stops_near(stops, centre.lat, centre.lon, max_km=radius, limit=700)
         if near.empty:
-            st.info("No bus stops in that area. Try a larger radius or another place.", icon=":material/search_off:")
+            st.info(
+                "No bus stops in that area. Try a larger radius or another place.",
+                icon=":material/search_off:",
+            )
             return
         rows = []
         for r in near.itertuples():
@@ -846,7 +869,13 @@ def _pick_on_map(
             )
         ]
         marks = [
-            {"coordinates": [p.lon, p.lat], "label": tag, "title_html": bilingual_text(p.label), "to_html": "", "info": ""}
+            {
+                "coordinates": [p.lon, p.lat],
+                "label": tag,
+                "title_html": bilingual_text(p.label),
+                "to_html": "",
+                "info": "",
+            }
             for tag, p in (("A", origin), ("B", destination))
             if p is not None
         ]
@@ -865,10 +894,15 @@ def _pick_on_map(
                     font_settings={"sdf": True},
                 )
             ]
-        zoom = max(11.0, min(16.0, 15.2 - 1.45 * (radius ** 0.5) * 1.0))
+        zoom = max(11.0, min(16.0, 15.2 - 1.45 * (radius**0.5) * 1.0))
         map_key = f"rp_pickmap_{side}"
         map_deck(
-            layers, lat=centre.lat, lon=centre.lon, zoom=zoom, height=380, key=map_key,
+            layers,
+            lat=centre.lat,
+            lon=centre.lon,
+            zoom=zoom,
+            height=380,
+            key=map_key,
             on_select="rerun",
             tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
         )
@@ -898,7 +932,13 @@ def _pick_on_map(
 
 
 def _line(table, route: int) -> str:
-    return str(table.routes["route_short_name"].iat[route])
+    name = str(table.routes["route_short_name"].iat[route]).strip()
+    return name or "Train"  # Israel Railways' routes carry no line number
+
+
+def _ride(table, route: int) -> str:
+    name = _line(table, route)
+    return name if name == "Train" else f"Line {name}"
 
 
 def _lines_text(table, option: tp.Option) -> str:
@@ -959,8 +999,7 @@ def _options_tab(
             icon=":material/search_off:",
         ) if not _sabbath_hint() else st.info(
             f"No bus or train from {origin.label} to {destination.label} that leaves in the "
-            f"next {tp.WAIT_MAX_MIN} minutes, direct or with up to {changes}."
-            + _sabbath_hint(),
+            f"next {tp.WAIT_MAX_MIN} minutes, direct or with up to {changes}." + _sabbath_hint(),
             icon=":material/search_off:",
         )
         return
@@ -968,9 +1007,7 @@ def _options_tab(
     n = len(itineraries)
     section(
         f"{n} way{'s' if n != 1 else ''} to go",
-        "By today's timetable, the first bus you can catch after walking to its stop. Travel "
-        "time is door to door, walking included. Confidence says how far to trust the times: "
-        "live buses behind them, spare time at changes, how the walks were measured.",
+        "Door to door by today's timetable, walking included. Confidence says how far to trust the times.",
     )
     st.segmented_control(
         "Sort by",
@@ -992,7 +1029,8 @@ def _options_tab(
             "Travel (min)": [i.travel_min for i in itineraries],
             "Changes": [i.transfers for i in itineraries],
             "Walking": [
-                f"{format_distance(i.walk_km)} · {i.walk_min} min" + (" (est.)" if i.walk_estimated else "")
+                f"{format_distance(i.walk_km)} · {i.walk_min} min"
+                + (" (est.)" if i.walk_estimated else "")
                 for i in itineraries
             ],
         }
@@ -1054,7 +1092,7 @@ def _steps(
     for n, leg in enumerate(option.legs):
         n_stops = leg.alight_row - leg.board_row
         lines.append(
-            f"Line **{esc(_line(table, leg.route))}** at **{tp.clock(leg.board_min)}**, "
+            f"**{esc(_ride(table, leg.route))}** at **{tp.clock(leg.board_min)}**, "
             f"{n_stops} stop{'s' if n_stops != 1 else ''}, off at "
             f"**{esc(_stop_name(stops, leg.alight_stop))}** at **{tp.clock(leg.alight_min)}**."
         )
@@ -1098,10 +1136,13 @@ def _map(
     """The ride(s) along the streets, the walks (dashed), A and B, and (on the live tab) the buses."""
     option = it.option
     items = [
-        (f"Line {_line(table, leg.route)}", LEG_COLORS[i % len(LEG_COLORS)], "line")
+        (_ride(table, leg.route), LEG_COLORS[i % len(LEG_COLORS)], "line")
         for i, leg in enumerate(option.legs)
     ]
-    items += [("Walk (dashed, with its time)", INK, "line"), ("Where you get on and off", INK, "ring")]
+    items += [
+        ("Walk (dashed, with its time)", INK, "line"),
+        ("Where you get on and off", INK, "ring"),
+    ]
     if live is not None:
         items.append(("Bus now (its delay)", INK, "dot"))
     legend("", items)
@@ -1133,7 +1174,7 @@ def _map(
             row = {
                 **where,
                 "title_html": title,
-                "to_html": f"Line {_line(table, leg.route)} · {tp.clock(table.minute[r])}",
+                "to_html": f"{_ride(table, leg.route)} · {tp.clock(table.minute[r])}",
                 "info": "",
             }
             if r == leg.board_row:
@@ -1153,7 +1194,8 @@ def _map(
         walk_labels.append(
             {
                 "coordinates": [mid[0], mid[1]],
-                "label": f"Walk {w.minutes} min · {format_distance(w.km)}" + (" est." if w.is_estimate else ""),
+                "label": f"Walk {w.minutes} min · {format_distance(w.km)}"
+                + (" est." if w.is_estimate else ""),
             }
         )
     layers.append(
@@ -1463,4 +1505,3 @@ def _leg_table(table, stops: pd.DataFrame, option: tp.Option, eta: tp.LiveArriva
             "scheduled one. This is normal for trips well ahead, or for lines that run rarely.",
             icon=":material/sensors_off:",
         )
-

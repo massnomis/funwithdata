@@ -90,7 +90,11 @@ def residential_shapes(
                 wants[i] = (d, t)
     best: dict[str, tuple[float, int]] = {}
     for i, (d, t) in wants.items():
-        if t not in best or d < best[t][0] or (d == best[t][0] and _km2(areas[i][1]) < _km2(areas[best[t][1]][1])):
+        if (
+            t not in best
+            or d < best[t][0]
+            or (d == best[t][0] and _km2(areas[i][1]) < _km2(areas[best[t][1]][1]))
+        ):
             best[t] = (d, i)
     for t, (_, i) in best.items():
         out[t] = [areas[i][1]]
@@ -146,7 +150,10 @@ def build(src: Path, out: Path = OUT, towns: dict[str, tuple[float, float]] | No
         features.append(
             {
                 "type": "Feature",
-                "properties": {"name": name, **({"source": "residential"} if name in approx else {})},
+                "properties": {
+                    "name": name,
+                    **({"source": "residential"} if name in approx else {}),
+                },
                 "geometry": _round(mapping(geom)),
             }
         )

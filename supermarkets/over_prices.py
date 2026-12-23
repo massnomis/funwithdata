@@ -14,8 +14,8 @@ Calls go from the Streamlit server only, and every answer is cached.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from datetime import datetime, timezone
 
 import pandas as pd
 import requests
@@ -38,8 +38,8 @@ def retry_after_seconds(value: str | None) -> float:
         try:
             when = parsedate_to_datetime(value)
             if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            seconds = (when - datetime.now(timezone.utc)).total_seconds()
+                when = when.replace(tzinfo=UTC)
+            seconds = (when - datetime.now(UTC)).total_seconds()
         except (TypeError, ValueError):
             seconds = 5.0
     if seconds != seconds:  # NaN
@@ -89,8 +89,7 @@ def search(q: str, limit: int = 20) -> list[dict]:
 
 def history(item_code: str) -> dict:
     return (
-        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True)
-        or {}
+        fetch("/api/prices/history", (("item_code", item_code), ("limit", 2000)), slow=True) or {}
     )
 
 

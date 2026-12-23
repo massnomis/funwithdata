@@ -178,22 +178,6 @@ def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
     return anomalies
 
 
-def _delay_along_stops(
-    stop_lat: np.ndarray,
-    stop_lon: np.ndarray,
-    stop_min: np.ndarray,
-    bus_lat: float,
-    bus_lon: float,
-    bus_min: float,
-    max_off_km: float = 0.6,
-) -> float | None:
-    """Minutes behind the timetable at the bus's position (negative is early)."""
-    delay, dist = _delay_and_dist(
-        stop_lat, stop_lon, stop_min, bus_lat, bus_lon, bus_min, max_off_km
-    )
-    return delay if dist is not None else None
-
-
 def _delay_and_dist(
     stop_lat: np.ndarray,
     stop_lon: np.ndarray,
