@@ -1,0 +1,29 @@
+# Ziondata apps
+
+Each directory is a self-contained Ziondata.link application. Apps import nothing from one
+another; shared Python lint settings live in the repository-level `ruff.toml`.
+
+| App | Stack | Build / run | Tests |
+|---|---|---|---|
+| `hub` | Static page + stdlib status server | `python3 apps/hub/serve.py` | `python3.11 -m pytest apps/hub/tests -q` |
+| `buses` (Stride Explorer) | Streamlit | `cd apps/buses && streamlit run app.py` | `cd apps/buses && python3.11 -m pytest -q` |
+| `supermarkets` (Supermarket Explorer) | Streamlit | `cd apps/supermarkets && streamlit run app.py` | `cd apps/supermarkets && python3.11 -m pytest -q` |
+| `nadlan_prices` (Israel Property Prices) | Streamlit | `cd apps/nadlan_prices && streamlit run app.py` | `cd apps/nadlan_prices && python3.11 -m pytest -q` |
+| `nadlan2` | Static HTML/JS + JSON data | Serve `apps/nadlan2/` with any static file server | `cd apps/nadlan2 && python3.11 -m pytest -q` |
+| `flight_radar` (Sky Radar) | Streamlit | `cd apps/flight_radar && streamlit run app.py` | `cd apps/flight_radar && python3.11 -m pytest -q` |
+| `planes` (Sky over Israel) | Python server + static page | `cd apps/planes && python3 server.py` | `cd apps/planes && python3.11 -m pytest -q` |
+| `mapping_aliyah` (Mapping Aliyah) | Streamlit | `cd apps/mapping_aliyah && streamlit run app.py` | `cd apps/mapping_aliyah && python3.11 -m pytest -q` |
+| `bus_map_prototype` (Bus Map) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
+| `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
+
+Install each app's own requirements first (for example `pip install -r requirements.txt`, or
+`npm ci` in `apps/supermarket2/web`). Python apps target Python 3.11. `supermarket2` and the
+`bus_map_prototype` server need the cache/data described in their own READMEs.
+
+From the repository root, all Python tests can be run together with:
+
+```bash
+python3.11 -m pytest apps/*/tests -q
+```
+
+Lint from the root with `ruff check .` and `ruff format --check .`.
