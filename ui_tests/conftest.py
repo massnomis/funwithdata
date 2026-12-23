@@ -8,6 +8,7 @@ to ui_tests/artifacts/.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -51,8 +52,6 @@ def page(browser, vp, request):
     if rep is not None and rep.failed:
         ARTIFACTS.mkdir(exist_ok=True)
         name = screenshot_name(f"{request.node.nodeid}-{vp}")
-        try:
+        with contextlib.suppress(Exception):
             pg.screenshot(path=str(ARTIFACTS / f"{name}.png"), full_page=False)
-        except Exception:  # noqa: BLE001
-            pass
     context.close()

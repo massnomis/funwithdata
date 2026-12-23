@@ -31,7 +31,8 @@ def base():
 def test_every_page_renders(page, vp, base, path):
     open_app(page, f"{base}/{path}")
     assert_clean(page, vp)
-    assert page.get_by_role("link", name=re.compile("Lines")).count() >= 1, "nav missing"
+    # The menu can arrive just after the first run ends, so wait for it.
+    page.get_by_role("link", name=re.compile("Lines")).first.wait_for(state="attached")
 
 
 def test_home_links_and_preview(page, vp, base):

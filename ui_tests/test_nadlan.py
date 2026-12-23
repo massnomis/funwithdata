@@ -19,8 +19,14 @@ from ui_helpers import (
 
 SECTIONS = {
     "Map & rankings": ["Map", "Rankings", "Place explorer", "Compare towns", "Extra room cost"],
-    "Market data": ["Urban renewal", "Discounted lotteries", "Resale deals", "Long-run history",
-                    "Neighbourhoods", "Sales breakdown"],
+    "Market data": [
+        "Urban renewal",
+        "Discounted lotteries",
+        "Resale deals",
+        "Long-run history",
+        "Neighbourhoods",
+        "Sales breakdown",
+    ],
     "Pro & tools": ["Pro analysis", "Look up a property", "Land tenders", "National index (CBS)"],
     "About": [],
 }
@@ -77,8 +83,10 @@ def test_long_run_history_slider(page, vp, base):
     open_app(page, base + "/")
     tab_exact(page, "Market data")
     tab_exact(page, "Long-run history")
-    sl = page.locator('[role="tabpanel"]:visible [data-testid="stSelectSlider"], '
-                      '[role="tabpanel"]:visible [data-testid="stSlider"]').first
+    sl = page.locator(
+        '[role="tabpanel"]:visible [data-testid="stSelectSlider"], '
+        '[role="tabpanel"]:visible [data-testid="stSlider"]'
+    ).first
     sl.wait_for(timeout=30_000)
     sl.scroll_into_view_if_needed()
     box = sl.bounding_box()
@@ -97,6 +105,7 @@ def test_rankings_csv_download(page, vp, base):
     path = download.path()
     assert path and download.suggested_filename.endswith(".csv"), "no CSV downloaded"
     import os
+
     assert os.path.getsize(path) > 100, "CSV looks empty"
     assert_clean(page, vp)
 

@@ -13,7 +13,6 @@ from ui_helpers import (
     site_url,
     toggle,
     type_into,
-    visible_tabs,
     visit_all_tabs,
     wait_streamlit,
     widget,

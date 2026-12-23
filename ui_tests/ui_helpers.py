@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import urllib.error
@@ -20,7 +21,7 @@ DEFAULTS = {
     "PLANES_URL": 8750,
     "NADLAN_URL": 8760,
     "FLIGHTS_URL": 8770,
-    "NADLAN2_URL": 8780,
+    "NADLAN2_URL": 8785,
     "HUB_URL": 8790,
 }
 
@@ -57,10 +58,9 @@ def wait_streamlit(page, timeout: int = 90_000) -> None:
     """Wait for the Streamlit app to mount and for its run (and spinners) to finish."""
     page.wait_for_selector('[data-testid="stApp"]', timeout=timeout)
     page.wait_for_function(_STREAMLIT_BUSY, timeout=timeout, polling=250)
-    try:  # placeholders and lazy images finish loading; live sockets do not count as network
+    # Placeholders and lazy images finish loading; live sockets do not count as network.
+    with contextlib.suppress(Exception):
         page.wait_for_load_state("networkidle", timeout=15_000)
-    except Exception:  # noqa: BLE001
-        pass
     page.wait_for_function(_STREAMLIT_BUSY, timeout=timeout, polling=250)
     page.wait_for_timeout(400)
 
@@ -171,7 +171,9 @@ def widget(page, label: str):
     exact = page.locator('[data-testid="stWidgetLabel"]').filter(
         has_text=re.compile(rf"^\s*{re.escape(label)}\s*$")
     )
-    lab = (exact if exact.count() else page.locator('[data-testid="stWidgetLabel"]', has_text=label)).first
+    lab = (
+        exact if exact.count() else page.locator('[data-testid="stWidgetLabel"]', has_text=label)
+    ).first
     return lab.locator(_WIDGET_ANCESTOR)
 
 
@@ -197,7 +199,11 @@ def type_into(page, label: str, text: str, submit: bool = True) -> None:
 
 def toggle(page, label: str, on: bool | None = None) -> None:
     """Flip a Streamlit toggle or checkbox by its label."""
-    el = page.locator('[data-testid="stToggle"], [data-testid="stCheckbox"]').filter(has_text=label).first
+    el = (
+        page.locator('[data-testid="stToggle"], [data-testid="stCheckbox"]')
+        .filter(has_text=label)
+        .first
+    )
     el.wait_for(timeout=15_000)
     # JS click: toggles can sit outside the visible area (sidebar, wide rows) where a mouse click misses
     el.locator("label").first.evaluate("e => e.click()")
@@ -252,8 +258,11 @@ def multi_remove_first(page, label: str) -> None:
 
 def click_slider_track(page, label_or_index=0, fraction: float = 0.3) -> None:
     """Move a Streamlit slider by clicking its track (its thumbs carry no ARIA role here)."""
-    sl = page.locator('[data-testid="stSlider"]').nth(label_or_index) if isinstance(label_or_index, int) \
+    sl = (
+        page.locator('[data-testid="stSlider"]').nth(label_or_index)
+        if isinstance(label_or_index, int)
         else widget(page, label_or_index).first
+    )
     sl.wait_for(timeout=15_000)
     sl.scroll_into_view_if_needed()
     box = sl.bounding_box()

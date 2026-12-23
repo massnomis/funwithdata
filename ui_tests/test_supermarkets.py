@@ -17,8 +17,20 @@ from ui_helpers import (
 )
 
 PAGES = [
-    "overview", "prices", "history", "index", "deals", "season", "exotic", "wholesale",
-    "meat", "basket", "stores", "chains", "who-sells-what", "pipeline",
+    "overview",
+    "prices",
+    "history",
+    "index",
+    "deals",
+    "season",
+    "exotic",
+    "wholesale",
+    "meat",
+    "basket",
+    "stores",
+    "chains",
+    "who-sells-what",
+    "pipeline",
 ]
 
 
@@ -75,9 +87,9 @@ def test_basket_add_item(page, vp, base):
 def test_price_history_chart(page, vp, base):
     open_app(page, f"{base}/history")
     type_into(page, "Product name or barcode", "במבה")
-    page.locator('[data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"]').first.wait_for(
-        timeout=60_000
-    )
+    page.locator(
+        '[data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"]'
+    ).first.wait_for(timeout=60_000)
     assert_clean(page, vp)
 
 

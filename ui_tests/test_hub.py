@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 import pytest
 from ui_helpers import assert_clean, assert_link_preview, assert_links_answer, require_up, site_url
 
-SITES = json.loads((Path(__file__).resolve().parent.parent / "hub" / "sites.json").read_text())["sites"]
+SITES = json.loads((Path(__file__).resolve().parent.parent / "hub" / "sites.json").read_text())[
+    "sites"
+]
 LIVE = [s for s in SITES if not s.get("planned")]
 
 
@@ -32,7 +34,7 @@ def test_every_site_card_shows(page, vp, base):
 @pytest.mark.parametrize("site", LIVE, ids=lambda s: s["id"])
 def test_open_link_goes_to_right_host(page, vp, base, site):
     page.goto(base + "/", wait_until="domcontentloaded")
-    link = page.locator(f"#site-{site['id']} a.open")
+    link = page.locator(f"#site-{site['id']} a.btn.main")
     assert link.count() == 1, f"no Open link for {site['name']}"
     href = link.get_attribute("href")
     assert urlsplit(href).hostname == urlsplit(site["url"]).hostname, f"{href} != {site['url']}"
@@ -42,11 +44,13 @@ def test_open_link_goes_to_right_host(page, vp, base, site):
 def test_status_loads(page, vp, base):
     page.goto(base + "/", wait_until="domcontentloaded")
     page.wait_for_function(
-        "() => !/checking/i.test(document.getElementById('chip-checked').textContent)", timeout=60_000
+        "() => !/checking/i.test(document.getElementById('chip-up').textContent)", timeout=60_000
     )
-    text = page.locator("#chip-checked").inner_text()
+    text = page.locator("#chip-up").inner_text()
     assert not re.search(r"unavailable|unknown", text, re.I), f"status did not load: {text}"
-    assert page.locator("#warn").is_hidden(), "status warning shown: " + page.locator("#warn").inner_text()
+    assert page.locator("#warn").is_hidden(), (
+        "status warning shown: " + page.locator("#warn").inner_text()
+    )
     assert_clean(page, vp)
 
 

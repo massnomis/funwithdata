@@ -9,13 +9,12 @@ from ui_helpers import (
     assert_links_answer,
     click_slider_track,
     multi_remove_first,
-    open_sidebar_if_closed,
     open_app,
+    open_sidebar_if_closed,
     require_up,
     site_url,
     toggle,
     type_into,
-    widget,
 )
 
 
@@ -54,7 +53,9 @@ def test_map_renders(page, vp, base):
     open_app(page, base + "/")
     assert_clean(page, vp)
     page.wait_for_timeout(1500)
-    assert page.locator("iframe, canvas, svg.main-svg, .leaflet-container").count() >= 1, "no map on page"
+    assert page.locator("iframe, canvas, svg.main-svg, .leaflet-container").count() >= 1, (
+        "no map on page"
+    )
 
 
 def test_links_and_preview(page, vp, base):

@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import pytest
-from ui_helpers import assert_clean, assert_link_preview, assert_links_answer, open_static, require_up, site_url
+from ui_helpers import (
+    assert_clean,
+    assert_link_preview,
+    assert_links_answer,
+    open_static,
+    require_up,
+    site_url,
+)
 
 
 @pytest.fixture(scope="module")

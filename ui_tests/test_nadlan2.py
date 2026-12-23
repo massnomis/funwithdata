@@ -1,4 +1,4 @@
-"""Nadlan 2 (median price per m2), NADLAN2_URL, default port 8780. Skipped when nothing listens there."""
+"""Nadlan 2 (median price per m2), NADLAN2_URL, default port 8785. Skipped when nothing listens there."""
 
 from __future__ import annotations
 
