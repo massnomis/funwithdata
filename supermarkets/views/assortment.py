@@ -17,10 +17,7 @@ TIER_COLOR = {"Discount": DIV_LOW, "Mid-priced": NEUTRAL, "Premium": DIV_HIGH}
 def render() -> None:
     ui.page_intro(
         "Who sells what",
-        "Which banners sell which products, and what that says about each one: how its prices "
-        "compare with the typical price, how wide its range is, and which aisles it is strong, "
-        "thin, cheap or dear in. Built from the aisle catalogue's most widely sold products and "
-        "the fresh fruit and vegetables, priced at every store.",
+        "How wide each banner's range is, how its prices compare, and which aisles it is strong in.",
     )
     try:
         a = A.load()
@@ -208,8 +205,8 @@ def _banner_order(a: A.Assortment, banners: pd.DataFrame) -> list[str]:
 def _aisle_matrix(a: A.Assortment) -> None:
     ui.section(
         "Who sells what, by aisle",
-        "The share of each aisle's compared items a banner sells (at least half its stores list "
-        "the item). Brighter is more. Banners run from cheapest at the top to dearest.",
+        "Share of each aisle's compared items sold in at least half the banner's stores. "
+        "Cheapest banner at the top.",
     )
     b = a.banners[a.banners["ranked"]]
     d = a.aisles[a.aisles["banner"].isin(b["banner"])].copy()
@@ -265,8 +262,7 @@ def _aisle_matrix(a: A.Assortment) -> None:
 def _item_matrix(a: A.Assortment) -> None:
     ui.section(
         "Item by item",
-        "Every compared item in one aisle: a cell where the banner lists it, coloured by its "
-        "usual price there against the item's typical price. A gap means the banner doesn't sell it.",
+        "Coloured by the banner's price against the item's typical price. A gap: not sold there.",
     )
     cats = sorted(a.matrix["category"].unique(), key=lambda k: CATEGORY_ORDER.get(k, 99))
     cat = st.selectbox("Aisle", cats, format_func=category_name, key="as_aisle")

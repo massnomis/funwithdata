@@ -210,8 +210,7 @@ def _refresh_gtfs(check_feed: bool) -> None:
         d
         for d in gtfs_timetable.wanted_days()
         if not gtfs_timetable.is_built(d, _DAYS_ROOT)
-        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema")
-        != gtfs_timetable.STORE_SCHEMA
+        or gtfs_timetable.read_day_meta(d, _DAYS_ROOT).get("schema") != gtfs_timetable.STORE_SCHEMA
     ]
     if not missing:
         if not check_feed:
@@ -1328,14 +1327,11 @@ def column_chart(
 def footer() -> None:
     st.markdown(
         "<div class='footer'>"
-        "Live positions and schedules from the "
+        "Live positions run a minute or two behind. Data: "
         "<a href='https://open-bus-stride-api.hasadna.org.il/docs' target='_blank'>Open Bus Stride API</a> "
-        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna (The Public Knowledge Workshop)</a>. "
-        "Buses report their position about once a minute, so the map runs a minute or two behind the street. "
-        "Routes follow the streets as published in the "
-        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport's GTFS feed</a>, "
-        "which also supplies the English stop and city names; trains are drawn station to station. "
-        "More open-data projects: <a href='https://ziondata.link/' target='_blank'>ziondata.link</a>."
+        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna</a>, "
+        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport GTFS</a>. "
+        "<a href='https://ziondata.link/' target='_blank'>All projects</a>"
         "</div>",
         unsafe_allow_html=True,
     )

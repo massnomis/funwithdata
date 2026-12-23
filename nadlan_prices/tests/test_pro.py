@@ -1,10 +1,7 @@
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
-import pytest
-
 import pro
+import pytest
 
 
 def _deals(town="A", n=12, start="2023-01-01", step_days=75):
@@ -77,13 +74,19 @@ def test_valuation_comps_and_backtest():
 
 def test_repeat_sales_index_uses_matching_units():
     rows = []
-    for addr, base in [("A 1", 100.0), ("B 2", 120.0), ("C 3", 90.0)]:
+    for addr in ["A 1", "B 2", "C 3"]:
         for i, dt in enumerate(pd.date_range("2023-01-01", periods=5, freq="180D")):
             rows.append(
                 {
-                    "settlement": "A", "addresses": addr, "area_sqm": 90.0, "rooms_b": "4",
-                    "year_built": 2000.0, "date": dt, "quarter": dt.to_period("Q").start_time,
-                    "amount": 1_000_000 * (1.05**i), "ppm": 10_000 * (1.05**i),
+                    "settlement": "A",
+                    "addresses": addr,
+                    "area_sqm": 90.0,
+                    "rooms_b": "4",
+                    "year_built": 2000.0,
+                    "date": dt,
+                    "quarter": dt.to_period("Q").start_time,
+                    "amount": 1_000_000 * (1.05**i),
+                    "ppm": 10_000 * (1.05**i),
                 }
             )
     res = pro.repeat_sales_index(pd.DataFrame(rows), "A")
@@ -141,6 +144,7 @@ def test_watchlist_roundtrip_and_alert(tmp_path):
 def test_data_quality_reads_sqlite(tmp_path):
     path = tmp_path / "x.sqlite"
     import sqlite3
+
     conn = sqlite3.connect(path)
     conn.execute(
         "CREATE TABLE deals (date TEXT, rooms REAL, year_built INTEGER, addresses TEXT, gush TEXT)"
@@ -159,9 +163,7 @@ def test_data_quality_reads_sqlite(tmp_path):
 
 def test_investment_profit_and_buy_wealth_are_net_of_initial_cash():
     # All cash, no rent, no growth, no costs: ending wealth equals the starting cash.
-    flat = pro.investment_scenario(
-        1_000_000, 0, 100, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.0
-    )
+    flat = pro.investment_scenario(1_000_000, 0, 100, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.0)
     assert flat["initial_cash"] == pytest.approx(1_000_000)
     assert flat["buy_wealth"] == pytest.approx(1_000_000)
     assert flat["total_profit"] == pytest.approx(0)
@@ -260,11 +262,13 @@ def test_watchlist_writes_strict_json_when_median_is_missing(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "NaN" not in text
     import json
+
     json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
 
 
 def test_data_quality_uses_clean_table_when_given(tmp_path):
     import sqlite3
+
     path = tmp_path / "x.sqlite"
     conn = sqlite3.connect(path)
     conn.execute(
@@ -300,6 +304,8 @@ def test_street_premium_uses_whole_town_median():
     cheaper["addresses"] = None  # no street, still part of the town median
     cheaper["ppm"] = cheaper["ppm"] * 0.5
     cheaper["amount"] = cheaper["amount"] * 0.5
-    out = pro.street_premiums(pd.concat([d, cheaper], ignore_index=True), "A", months=60, min_deals=5)
+    out = pro.street_premiums(
+        pd.concat([d, cheaper], ignore_index=True), "A", months=60, min_deals=5
+    )
     town_med = pd.concat([d, cheaper])["ppm"].median()
     assert out.iloc[0]["premium_pct"] == pytest.approx((d["ppm"].median() / town_med - 1) * 100)

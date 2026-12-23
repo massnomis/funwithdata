@@ -625,11 +625,6 @@ def filter_catalog(
     return out
 
 
-def facet_counts(cat: pd.DataFrame, column: str) -> pd.Series:
-    """Number of lines per value of `column`, biggest first."""
-    return cat[column].value_counts()
-
-
 def nearest_stop_km(shape: RouteGeometry | None, lat: float, lon: float) -> float:
     """Distance from a point to the closest stop of a route (km); NaN without stops."""
     if shape is None or not shape.stops:

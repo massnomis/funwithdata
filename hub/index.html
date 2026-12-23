@@ -40,6 +40,7 @@
     .dot.down{background:var(--red)}
     .dot.planned{background:var(--grey)}
     .dot.stale{background:var(--amber)}
+    .dot.degraded{background:var(--amber)}
     .dot.unknown{background:var(--grey)}
     button.refresh{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;color:var(--ink)}
     button.refresh:hover{border-color:var(--blue)}
@@ -66,7 +67,6 @@
     .site-h a.open{font-size:13px;color:var(--gold);text-decoration:none;white-space:nowrap}
     .site-h a.open:hover{text-decoration:underline}
     .site-d{margin:0;padding:0 16px 12px;color:var(--mute);font-size:13.5px}
-    .host{padding:0 16px 10px;font-size:12px;color:#7f93bf;font-variant-numeric:tabular-nums}
     iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
     .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
     .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
@@ -74,8 +74,7 @@
     footer a{color:var(--gold);text-decoration:none}
     .warn{max-width:1320px;margin:10px auto 0;padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
     .warn[hidden]{display:none}
-    .preview-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line);background:rgba(0,0,0,.12)}
-    .preview-bar p{margin:0;color:var(--mute);font-size:13px;flex:1;min-width:12rem}
+    .preview-bar{margin-top:auto;padding:0 16px 14px}
     button.preview{cursor:pointer;padding:8px 14px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font:inherit;font-size:13px;color:var(--ink)}
     button.preview:hover{border-color:var(--blue)}
     button.preview:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
@@ -91,9 +90,8 @@
     <p class="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
   </div>
   <div class="summary">
-    <span class="chip" id="chip-up"><span class="dot"></span><b>–</b> up</span>
-    <span class="chip" id="chip-checked">checking…</span>
-    <button class="refresh" id="refresh" type="button">Refresh status</button>
+    <span class="chip" id="chip-up"><span class="dot"></span>Checking…</span>
+    <button class="refresh" id="refresh" type="button">Refresh</button>
   </div>
 </header>
 
@@ -103,15 +101,14 @@
 <main id="main"></main>
 
 <footer>
-  <div>Status is checked every 30 seconds. A live preview loads when you open it, so this page stays quick. Each project credits its own data source on its page.
-  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code (GitHub)</a></div>
+  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
 </footer>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Data old', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', stale:'Data old', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   let sites = [], groups = [], status = null, statusState = 'loading';
@@ -129,7 +126,8 @@
     if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
     const info = status?.sites?.[site.id];
     let label = LABEL[st] || st;
-    if (info && info.data_age_s != null) label += ' · ' + ageText(info.data_age_s);
+    if (info && info.data_label) label += ' · ' + info.data_label;
+    else if (info && info.data_age_s != null) label += ' · ' + ageText(info.data_age_s);
     else if (info && info.data_note) label += ' · no timestamp';
     return label;
   }
@@ -138,8 +136,6 @@
     if (site.planned) return 'planned';
     return status?.sites?.[site.id]?.state || 'unknown';
   }
-
-  function hostOf(url) { try { return new URL(url).host; } catch { return url; } }
 
   function card(site) {
     const st = stateOf(site);
@@ -157,7 +153,6 @@
         <span class="status" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
-      <div class="host">${esc(hostOf(site.url))}</div>
       ${body}
     </article>`;
   }
@@ -166,8 +161,8 @@
   function build() {
     const byGroup = groups.map(g => {
       const items = sites.filter(s => s.group === g.id);
-      return `<section aria-labelledby="g-${g.id}">
-        <div class="group"><h2 id="g-${g.id}">${esc(g.title)}</h2><p>${esc(g.lead)}</p></div>
+      return `<section aria-label="${esc(g.title)}">
+        ${groups.length > 1 ? `<div class="group"><h2 id="g-${g.id}">${esc(g.title)}</h2><p>${esc(g.lead)}</p></div>` : ''}
         <div class="grid">${items.map(card).join('')}</div>
       </section>`;
     });
@@ -178,19 +173,17 @@
     updateStatus();
   }
 
-  // The six apps are heavy. Keep the directory itself fast and load a preview only on request.
+  // The apps are heavy, so a preview loads only on request.
   function armPreviews() {
     for (const frame of document.querySelectorAll('iframe[data-src]')) {
       const src = frame.getAttribute('data-src');
       const title = frame.getAttribute('title') || 'this project';
       const bar = document.createElement('div');
       bar.className = 'preview-bar';
-      const note = document.createElement('p');
-      note.textContent = 'Live preview stays unloaded until you open it.';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'preview';
-      btn.textContent = 'Show live preview';
+      btn.textContent = 'Preview';
       btn.setAttribute('aria-label', 'Show live preview of ' + title);
       btn.addEventListener('click', () => {
         const live = document.createElement('iframe');
@@ -199,7 +192,7 @@
         live.referrerPolicy = 'strict-origin-when-cross-origin';
         bar.replaceWith(live);
       });
-      bar.append(note, btn);
+      bar.append(btn);
       frame.replaceWith(bar);
     }
   }
@@ -232,12 +225,16 @@
     const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
     const up = live.filter(s => ['up', 'redirect'].includes(stateOf(s))).length;
     const old = live.filter(s => stateOf(s) === 'stale').length;
+    const degraded = live.filter(s => stateOf(s) === 'degraded').length;
+    if (!status) {
+      $('chip-up').innerHTML = `<span class="dot"></span>${statusState === 'loading' ? 'Checking…' : 'Status unavailable'}`;
+      return;
+    }
     $('chip-up').innerHTML = `<span class="dot up"></span><b>${up}</b> of ${live.length} up` +
       (old ? ` · <b>${old}</b> data old` : '') +
+      (degraded ? ` · <b>${degraded}</b> degraded` : '') +
       (TOKEN && signIn ? ` · <b>${signIn}</b> sign-in` : '');
-    $('chip-checked').textContent = status?.checked
-      ? 'Status checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time'
-      : 'status unavailable';
+    $('chip-up').title = 'Checked ' + new Date(status.checked).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}) + ' Israel time';
   }
 
   async function loadStatus() {

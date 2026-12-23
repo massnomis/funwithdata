@@ -37,11 +37,34 @@ def since_months(newest: date, months: int) -> date:
     return (pd.Timestamp(newest) - pd.DateOffset(months=int(months))).date()
 
 
+RAW_NOTE = (
+    "Sales after 17 September 2026 come from the Tax Authority's raw map layer (GovMap), not the "
+    "processed feed, and each one is counted as a whole flat."
+)
+
+
+def sales_table(conn: sqlite3.Connection) -> str:
+    """The table or view to read sales from: processed and raw-layer sales together when the raw
+    layer is loaded (the ``sales`` view), otherwise the processed ``deals`` table alone."""
+    found = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'sales'"
+    ).fetchone()
+    return "sales" if found else "deals"
+
+
+def raw_rows(conn: sqlite3.Connection) -> int:
+    """How many sales come from the raw layer (0 when it is not loaded)."""
+    try:
+        return conn.execute("SELECT COUNT(*) FROM govmap_deals").fetchone()[0]
+    except sqlite3.OperationalError:
+        return 0
+
+
 def load(conn: sqlite3.Connection, since: date, until: date | None = None) -> pd.DataFrame:
     sql = (
         "SELECT date, amount, nature, area_sqm, rooms, year_built, portion_fraction, "
         "price_per_sqm_normalized AS ppm, settlement, settlement_code, gush, helka, addresses "
-        "FROM deals WHERE date >= ?"
+        f"FROM {sales_table(conn)} WHERE date >= ?"
     )
     params = [since.isoformat()]
     if until is not None:
@@ -136,7 +159,7 @@ def counts_last_year(conn: sqlite3.Connection) -> tuple[dict[tuple[str, str], in
     Size is "all", or "3"/"4"/"5" for the deal's room count rounded to a whole number.
     """
     try:
-        newest = conn.execute("SELECT MAX(date) FROM deals").fetchone()[0]
+        newest = conn.execute(f"SELECT MAX(date) FROM {sales_table(conn)}").fetchone()[0]
     except sqlite3.OperationalError:
         return {}, None
     if not newest:

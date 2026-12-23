@@ -8,12 +8,12 @@ the minutes-to-land estimate, and the dashboard summary counts (bands, operators
 
 Plain Python data in and out, standard library only. No Streamlit, no pandas.
 
-Both apps keep their own names for these (planes/feeds.py re-exports them,
-flight_radar/israel.py is an alias), so this module is the one place to fix a rule.
+flight_radar/israel.py is an alias of this module, so this is the one place to fix a rule.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import math
 import os
@@ -36,13 +36,6 @@ ISRAELI_AIRLINES = {
     "HFA": "Air Haifa",
     "AYT": "Ayit Aviation",  # domestic airline, Rosh Pinna (ICAO AYT, callsign AYIT)
     "ICL": "Challenge Airlines",  # Israeli cargo airline, formerly CAL Cargo (ICAO ICL, callsign CAL)
-}
-
-# Cargo carriers seen around Israel and the world, not Israeli airlines themselves:
-# Challenge Airlines IL is already in ISRAELI_AIRLINES; Atlas Air (US) flies freighters to TLV.
-CARGO_AIRLINES = {
-    "ICL": "Challenge Airlines",
-    "GTI": "Atlas Air",
 }
 
 # Israel's block of ICAO 24-bit aircraft addresses (ICAO Annex 10, Vol. III): 738000 to 73FFFF.
@@ -119,10 +112,12 @@ def load_registry(path: Path | None = None) -> dict[str, dict]:
         if not a.get("hex"):
             continue
         entry = dict(a)
-        if not entry.get("owner"):
+        if entry.get("owner"):
+            entry["owner"] = html.unescape(entry["owner"])
+        else:
             found = owners.get((entry.get("reg") or "").upper()) or {}
             if found.get("owner"):
-                entry["owner"] = found["owner"]
+                entry["owner"] = html.unescape(found["owner"])
                 entry["owner_country"] = found.get("country")
                 entry["owner_source"] = "airport-data.com"
         out[entry["hex"]] = entry
@@ -165,7 +160,7 @@ def classify_owner(owner: str | None) -> str:
         return "private"
     if any(p in text for p in _GOV_PATTERNS):
         return "government"
-    if any(p in text for p in _AIRLINE_PATTERNS) and not "cargo" in text:
+    if any(p in text for p in _AIRLINE_PATTERNS) and "cargo" not in text:
         return "airline"
     if any(p in text for p in _CARGO_PATTERNS):
         return "cargo"
@@ -311,9 +306,7 @@ def summarize(planes: list[dict]) -> dict:
     group, israeli, operator, phase, emergency, on_ground, alt."""
     groups = Counter(p["group"] for p in planes)
     bands = Counter(
-        altitude_band(p["alt"], p["on_ground"])
-        for p in planes
-        if "alt" in p and "on_ground" in p
+        altitude_band(p["alt"], p["on_ground"]) for p in planes if "alt" in p and "on_ground" in p
     )
     operators = Counter(p["operator"] for p in planes if p["israeli"] and p["operator"])
     return {

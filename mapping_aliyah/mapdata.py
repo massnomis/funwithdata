@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import gzip
 import json
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from eras import ERAS, UNDATED, rgb
@@ -30,6 +32,15 @@ SOCIO_RAMP = (
 NO_DATA = UNDATED.hex
 # The built data bakes in colours from an older palette; the era label picks the current one.
 ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
+
+
+def built_at(path: Path = DATA) -> datetime:
+    """When the data file was built, from the time gzip stamps inside it.
+
+    The file's own mtime is only the date of the last checkout or copy."""
+    with path.open("rb") as f:
+        stamp = int.from_bytes(f.read(8)[4:8], "little")
+    return datetime.fromtimestamp(stamp or path.stat().st_mtime, ZoneInfo("Asia/Jerusalem"))
 
 
 def load(path: Path = DATA) -> dict:

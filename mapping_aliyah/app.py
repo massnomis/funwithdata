@@ -7,7 +7,6 @@ The data is built ahead of time by tools/build_data.py.
 from __future__ import annotations
 
 import html
-from datetime import UTC, datetime
 
 import altair as alt
 import mapdata
@@ -95,15 +94,14 @@ def legend(items: list[tuple[str, str, int | None]]) -> None:
     )
 
 
-DATA_DATE = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime).strftime("%-d %B %Y")
+DATA_DATE = mapdata.built_at().strftime("%-d %B %Y")
 collection, df = load()
 try:
     import freshness
 
-    built = datetime.fromtimestamp(mapdata.DATA.stat().st_mtime, UTC)
     file_now = mapdata.year_stats(df)
     freshness.publish(
-        built,
+        mapdata.built_at(),
         (
             f"localities file; {file_now['undated']} undated, {file_now['bce']} BCE, "
             f"{file_now['gaza']} in Gaza"
@@ -115,13 +113,8 @@ except OSError:
 
 st.title("Mapping Aliyah")
 st.caption(
-    "When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin and "
-    "Palestinian towns, kibbutzim and moshavim, in Israel, the Golan Heights, the West Bank "
-    "and the Gaza Strip, with who founded them and their socioeconomic cluster, where open data records it."
-)
-st.caption(
-    f"Data as of {DATA_DATE} · Sources: Israel Central Bureau of Statistics (localities 2023, "
-    "socioeconomic clusters 2019), Wikidata, OpenStreetMap contributors. Details under the map."
+    f"When each of {len(df):,} localities in Israel, the Golan Heights, the West Bank and the Gaza "
+    f"Strip was founded, and by whom. Data as of {DATA_DATE}."
 )
 if "place_q" not in st.session_state:
     st.session_state["place_q"] = st.query_params.get("q", "")
@@ -149,7 +142,7 @@ with st.sidebar:
         value=(mapdata.FIRST_YEAR, last_year),
         help=(
             f"The chart starts at {mapdata.FIRST_YEAR}. Earlier years, including BCE dates from "
-            "Wikidata, are counted above the chart and grouped here at {mapdata.FIRST_YEAR}."
+            f"Wikidata, are counted above the chart and grouped here at {mapdata.FIRST_YEAR}."
         ),
     )
     colour_by = st.segmented_control(
@@ -216,34 +209,20 @@ if shown.empty:
         else "No places match these filters."
     )
 else:
-    st.caption(
-        "Hover or tap a place for details. The colour key is just above the map. "
-        "Filters are in the side panel (the arrow at the top left on a phone)."
-        + (
-            f" Showing {len(shown):,} {'place' if len(shown) == 1 else 'places'} that match “{wanted}”."
-            if wanted
-            else ""
+    if wanted:
+        st.caption(
+            f"{len(shown):,} {'place matches' if len(shown) == 1 else 'places match'} “{wanted}”."
         )
-    )
     if colour_by == "socio":
         legend(
             [(f"Cluster {i}", hex_, None) for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)]
             + [("No data", mapdata.NO_DATA, None)]
         )
-        st.caption(
-            "CBS socioeconomic cluster, 1 = least well off, 10 = most. Israeli localities only; "
-            "towns and cities take their local authority's cluster."
-        )
+        st.caption("1 = least well off, 10 = most. Israeli localities only.")
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
     st.pydeck_chart(deck, height=620)
-    file_stats = mapdata.year_stats(df)
-    st.caption(
-        f"This file has {file_stats['gaza']:,} places in the Gaza Strip. "
-        f"{file_stats['undated']:,} places have no recorded year, and "
-        f"{file_stats['bce']:,} recorded years are BCE."
-    )
 
 # ------------------------------------------------------------------ headline numbers
 stats = mapdata.year_stats(shown)
@@ -301,9 +280,8 @@ if len(per_year):
     )
     st.altair_chart(chart, width="stretch")
     st.caption(
-        f"The axis runs from {mapdata.FIRST_YEAR} to the latest year in view. "
-        f"{stats['undated']:,} places with no year and {stats['before_chart']:,} earlier years "
-        f"({stats['bce']:,} of them BCE) are not on it. Bars share the map's era colours."
+        f"Not shown: {stats['undated']:,} places with no recorded year and "
+        f"{stats['before_chart']:,} founded before {mapdata.FIRST_YEAR}."
     )
 
 # ------------------------------------------------------------------ table
@@ -361,4 +339,4 @@ with st.expander("Sources and caveats"):
 - Eras: {", ".join(e.label for e in ERAS)}; grey is {UNDATED.label.lower()}.
 """
     )
-st.caption("More open-data projects: [ziondata.link](https://ziondata.link/).")
+st.caption("[All projects](https://ziondata.link/)")

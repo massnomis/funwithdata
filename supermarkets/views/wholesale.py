@@ -15,13 +15,13 @@ import produce
 import streamlit as st
 import ui
 import wholesale as W
+from categories import PRODUCE_BY_KEY
+from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
 log = logging.getLogger(__name__)
 HISTORY_UNAVAILABLE = (
     "The long-term history service isn't responding right now. Try again in a few minutes."
 )
-from categories import PRODUCE_BY_KEY
-from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
 WHOLESALE_DOT, SHELF_DOT = NEUTRAL, INK
 ALL = "All"
@@ -59,10 +59,9 @@ def render() -> None:
     ui.page_intro(
         "Wholesale",
         ui.markup(
-            "What greengrocers and supermarkets pay for fruit and vegetables at Tzrifin, Israel's "
-            "main wholesale market, surveyed every market morning by the Ministry of Agriculture "
-            f"(<a href='{W.SOURCE_SITE}' target='_blank'><bdi dir='rtl'>מחירי תוצרת הארץ</bdi></a>), and how far the "
-            "supermarket shelf sits above it."
+            "What shops pay for fruit and vegetables at Tzrifin, Israel's main wholesale market, and "
+            "how far the shelf price sits above it. Source: "
+            f"<a href='{W.SOURCE_SITE}' target='_blank'>Ministry of Agriculture survey</a>."
         ),
     )
     lat = W.latest(1)
@@ -229,9 +228,8 @@ def _index() -> None:
         return
     ui.section(
         "The wholesale produce index",
-        "Each item's price as a share of its own average over the period; the line is the median "
-        "across all items on each market day (100 = average). The faint line is the day itself, "
-        "the bold one a two-week rolling average.",
+        "Median across all items; 100 is each item's average over the period. "
+        "Bold: two-week rolling average.",
     )
     d = ix.copy()
     d["smooth"] = d["index"].rolling(10, min_periods=4).mean()

@@ -17,10 +17,8 @@ def _load(aisle: str):
 def render() -> None:
     ui.page_intro(
         "Meat & cheese",
-        "Beef and cheese priced per kilo at every banner. Each banner is scored on the same "
-        "products by the average of its percent gaps (not the geometric staples index): "
-        "100 is the national typical price per kilo, 95 means 5% cheaper on average. "
-        "Eilat prices are VAT-free, about 15% lower, and are included.",
+        "Beef and cheese per kilo at every banner. 100 is the national typical price; 95 means 5% "
+        "cheaper. Includes Eilat, which is VAT-free (about 15% lower).",
     )
     labels = {key: spec["label"] for key, spec in MC.AISLES.items()}
     aisle = (
@@ -82,9 +80,8 @@ def render() -> None:
 
     ui.section(
         "Index by banner",
-        "Average percent gap, not the geometric staples index. Green: cheaper than typical. "
-        "Red: pricier. Each banner is compared only on the products it sells, so check the "
-        "product count before reading too much into a gap.",
+        "Average gap to the typical price, on the products each banner sells. "
+        "Check the product count: a few products can swing it.",
     )
     ui.diverging_bars(
         idx,

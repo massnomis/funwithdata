@@ -69,7 +69,11 @@ def run_once() -> None:
     # Republish freshness.json each loop, even if no page view happened.
     try:
         chains, _stores = data._chains_and_stores()  # also calls _publish_chain_freshness
-        log.info('freshness republished: ' + str(int(chains['is_live'].sum()) if 'is_live' in chains.columns else 0) + ' live chains')
+        log.info(
+            "freshness republished: "
+            + str(int(chains["is_live"].sum()) if "is_live" in chains.columns else 0)
+            + " live chains"
+        )
     except Exception:
         log.exception("freshness republish failed")
 

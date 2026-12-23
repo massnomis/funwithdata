@@ -14,7 +14,6 @@ from pathlib import Path
 import pandas as pd
 
 PATH = Path(__file__).resolve().parent / "sources" / "mitar_cities.json"
-ATTRIBUTION = "מתאר (mitar.co.il), CC BY 4.0"
 
 
 def load(path: Path = PATH) -> tuple[pd.DataFrame, dict]:

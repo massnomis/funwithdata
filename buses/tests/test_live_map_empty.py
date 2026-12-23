@@ -11,7 +11,9 @@ def _script():
     from modes import live_traffic
 
     name = __import__("streamlit").session_state["test_area"]
-    place = Place(NEAR_ME, 32.08, 34.78, zoom=14, radius_km=1.5) if name == NEAR_ME else PLACES[name]
+    place = (
+        Place(NEAR_ME, 32.08, 34.78, zoom=14, radius_km=1.5) if name == NEAR_ME else PLACES[name]
+    )
     live_traffic._live_body(place, 15)
 
 

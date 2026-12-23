@@ -200,3 +200,70 @@ def test_owner_token_unset_never_authorizes(monkeypatch):
     monkeypatch.delenv("HUB_OWNER_TOKEN", raising=False)
     assert serve.owner_authorized("/sites.json?token=anything", {}) is False
     assert serve.owner_authorized("/sites.json", {"Authorization": "Bearer anything"}) is False
+
+
+def _now():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime(2026, 12, 22, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+
+def test_static_build_metadata_gives_data_age():
+    meta = {"archive_retrieved": "2026-12-08T09:25:32+00:00", "deals_through": "2026-09-17"}
+    got = serve.interpret_data(meta, _now())
+    assert got["data_at"] == "2026-12-08T09:25:32+00:00"
+    assert got["data_stale"] is False
+    assert "2026-09-17" in got["data_note"]
+    old = serve.interpret_data({**meta, "archive_retrieved": "2026-10-01T00:00:00+00:00"}, _now())
+    assert old["data_stale"] is True
+
+
+def test_price_pipeline_health():
+    doc = {
+        "status": "healthy",
+        "newest_file": "2026-12-22T07:20:00+00:00",
+        "total_chains": 78,
+        "counts": {"Fresh": 66, "Late": 6},
+    }
+    got = serve.interpret_data(doc, _now())
+    assert got["data_age_s"] == 2400 and got["data_stale"] is False
+    assert "66 of 78" in got["data_note"]
+    assert "data_degraded" not in got
+    assert serve.interpret_data({**doc, "status": "warning"}, _now())["data_degraded"]
+
+
+def test_live_bus_feed_health():
+    ok = serve.interpret_data({"feed_stopped": False, "positions_stale": True}, _now())
+    # positions_stale only means nobody has asked for a while; it is not a fault.
+    assert ok["data_label"] == "feed ok" and "data_degraded" not in ok
+    bad = serve.interpret_data(
+        {"feed_stopped": True, "feed_unhealthy_since": "2026-12-22T06:03:55+00:00"}, _now()
+    )
+    assert bad["data_degraded"] and bad["data_label"] == "few or no buses reporting"
+
+
+def test_failed_health_check_is_not_reported_as_live(monkeypatch):
+    monkeypatch.setattr(serve, "_fetch_json", lambda url: None)
+    site = {"id": "x", "url": "https://x.example/", "data_url": "https://x.example/h"}
+    assert serve.data_status(site).get("data_degraded") is None
+    assert serve.data_status({**site, "health_required": True})["data_degraded"]
+
+
+def test_degraded_site_state(tmp_path, monkeypatch):
+    httpd, _ = _start(monkeypatch, tmp_path)
+    try:
+        monkeypatch.setattr(serve, "data_status", lambda site, now=None: {"data_degraded": True})
+        _, _, body = _get(httpd, "/api/status")
+        assert json.loads(body)["sites"]["bus"]["state"] == "degraded"
+    finally:
+        httpd.shutdown()
+
+
+def test_verified_sites_are_not_planned_and_have_health():
+    cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
+    by_id = {s["id"]: s for s in cfg["sites"]}
+    for site_id in ("nadlan2", "supermarket2", "busmap"):
+        assert not by_id[site_id].get("planned")
+        assert by_id[site_id]["data_url"].startswith(by_id[site_id]["url"])
+    assert "degraded:'Degraded'" in (ROOT / "index.html").read_text(encoding="utf-8")

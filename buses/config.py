@@ -87,7 +87,6 @@ DEFAULT_PLACE: Final[str] = "Tel Aviv-Yafo"
 # The one spelling used everywhere (the feed says "Tel Aviv Yafo", "Tel Aviv-Jaffa", ...).
 CITY_TEL_AVIV: Final[str] = "Tel Aviv-Yafo"
 LEGACY_PLACE_NAMES: Final[dict[str, str]] = {"Tel Aviv": "Tel Aviv-Yafo"}  # old links keep working
-CITY_PLACES: Final[list[str]] = [n for n, p in PLACES.items() if not p.is_country]
 
 # "Near me": the area around the visitor's own location (browser geolocation).
 NEAR_ME: Final[str] = "Near me"
@@ -202,7 +201,9 @@ AXIS: Final[str] = "#474747"
 
 SERIES_1: Final[str] = "#4ccb7a"  # green: the one-series colour (bars, routes)
 HIGHLIGHT: Final[str] = "#e76624"  # orange: the line you picked / live buses on it
-MUTED: Final[str] = "#6e6e6e"  # 3.5:1 on the page, 3.5:1 on cards (WCAG 1.4.11 for graphics)  # everything that isn't the highlighted line
+MUTED: Final[str] = (
+    "#6e6e6e"  # 3.5:1 on the page, 3.5:1 on cards (WCAG 1.4.11 for graphics)  # everything that isn't the highlighted line
+)
 
 # Transfer page: one colour per line you ride, in this fixed order (blue, orange, aqua:
 # the first three dark-mode categorical slots). Checked with the dataviz validator on

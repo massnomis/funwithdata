@@ -15,9 +15,7 @@ SIZES = {"All banners": 1, "5+ stores": 5, "20+ stores": 20}
 def render() -> None:
     ui.page_intro(
         "Staples index",
-        "Which banner is cheapest for everyday shopping? Sixteen staples, each priced at every store that "
-        "sells it. A banner's index is its typical price for those items against the national typical: "
-        "100 is typical, 92 means 8% cheaper.",
+        "Sixteen staples at every banner. 100 is the national typical price; 92 means 8% cheaper.",
     )
     staples = D.staples_prices(block=False)
     if staples is None:

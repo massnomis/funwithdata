@@ -112,7 +112,6 @@ def _sync_area_query_param() -> None:
 def render() -> None:
     page_intro(
         "Every bus, live",
-        "Where Israel's buses are right now and how fast they're moving. "
         "Click any bus to follow its line.",
     )
 
@@ -139,9 +138,8 @@ def render() -> None:
     if place_name == NEAR_ME:
         if here is None:
             st.info(
-                "Tap **Use my location** to see the buses around you and the next buses at "
-                "the stops near you. Your location is only used to look up what's around you "
-                "while this page is open; it isn't saved.",
+                "Tap **Use my location** to see the buses and stops around you. "
+                "Your location isn't saved.",
                 icon=":material/near_me:",
             )
             return
@@ -370,7 +368,9 @@ def _live_body(place: Place, lookback: int) -> None:
     if st.session_state.get("traffic_speed"):
         grid = traffic_speed.speed_grid(buses)
         if grid.empty:
-            st.caption("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.")
+            st.caption(
+                "Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet."
+            )
         else:
             rows = [
                 {
@@ -842,9 +842,8 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
 def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
     section(
         "Next buses near you",
-        f"Every line stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
-        f"{NEARBY_WINDOW_MIN} minutes, at its closest stop. Due times are from the timetable; "
-        "“Live” shows how far the bus still is from the stop when we can see it.",
+        f"Lines stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
+        f"{NEARBY_WINDOW_MIN} minutes. Due times are from the timetable; “Live” is the bus's distance.",
     )
     if here is None:
         return

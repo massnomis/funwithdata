@@ -258,16 +258,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:
         for c in checks:
-            print(f"{'FAIL' if results[c.url] else 'ok  '} {c.site:16} {c.kind:6} {c.url}"
-                  + (f"  -> {results[c.url]}" if results[c.url] else ""))
+            print(
+                f"{'FAIL' if results[c.url] else 'ok  '} {c.site:16} {c.kind:6} {c.url}"
+                + (f"  -> {results[c.url]}" if results[c.url] else "")
+            )
         return 1 if failures else 0
 
     state, lines = decide(load_state(), failures, time.time())
     save_state(state)
     if lines:
         send_alert(lines)
-    summary = "all ok" if not failures else "DOWN " + " | ".join(
-        f"{site}: {'; '.join(r)}" for site, r in failures.items()
+    summary = (
+        "all ok"
+        if not failures
+        else "DOWN " + " | ".join(f"{site}: {'; '.join(r)}" for site, r in failures.items())
     )
     log(f"{summary} ({len(checks)} checks){' -> alerted' if lines else ''}")
     return 1 if failures else 0

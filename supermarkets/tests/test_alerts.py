@@ -3,7 +3,7 @@ owner-only access. Fake prices and promotions only; no network. Nothing is sent
 anywhere, and a guard test keeps it that way."""
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import alerts as A  # noqa: E402
 import data as D  # noqa: E402
 
-NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)  # 12:00 in Israel
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)  # 12:00 in Israel
 TS = pd.Timestamp(NOW)
 MILK = 7290000000011
 MILK_NAME = "חלב תנובה 3%"  # categorises as dairy
@@ -203,7 +203,9 @@ def test_town_filter():
 
 def test_municipal_area_filter():
     rows = [dict(r, area_id="TLV-1") for r in TYPICAL_ROWS[:2]] + TYPICAL_ROWS[2:]
-    found = _sales(prices={MILK: _pp(MILK, MILK_NAME, rows, 10.0)}, area=A.Area(area_ids=("TLV-1",)))
+    found = _sales(
+        prices={MILK: _pp(MILK, MILK_NAME, rows, 10.0)}, area=A.Area(area_ids=("TLV-1",))
+    )
     assert len(found) == 2 and all(s.city == "Tel Aviv" for s in found)
 
 
@@ -225,11 +227,15 @@ def test_live_sales_uses_towns_and_aisles_and_default_threshold():
     promos = {MILK: _promo("c1", "Rami", 12.0)}
     out = A.live_sales(_basket_milk(), _prices(), promos, ["Tel Aviv"], frozenset({"dairy"}), TS)
     assert {s.rule for s in out} == {"deal", "typical"}
-    assert A.live_sales(_basket_milk(), _prices(), promos, ["Haifa"], frozenset({"drinks"}), TS) == []
+    assert (
+        A.live_sales(_basket_milk(), _prices(), promos, ["Haifa"], frozenset({"drinks"}), TS) == []
+    )
 
 
 def test_produce_is_not_watched():
-    items = [{"id": "f:tomato", "kind": "produce", "key": "tomato", "label": "Tomato", "barcodes": []}]
+    items = [
+        {"id": "f:tomato", "kind": "produce", "key": "tomato", "label": "Tomato", "barcodes": []}
+    ]
     assert A.groups_of(items) == []
 
 
@@ -248,7 +254,9 @@ def _code():
 
 
 def _watch(**kw):
-    args = dict(name="Weekly", code=_code(), area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10)
+    args = dict(
+        name="Weekly", code=_code(), area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10
+    )
     args.update(kw)
     return A.add_watch(**args)
 
@@ -261,7 +269,7 @@ def _promos(prices):
     return {MILK: _promo("c1", "Rami", 12.0)}
 
 
-DAY = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+DAY = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
 
 
 def test_watches_round_trip_and_delete(files):
@@ -287,7 +295,9 @@ def test_feed_is_newest_first_and_new_ones_are_marked(files):
     A.check_watches(DAY, price_fetch=_fetch_prices, promo_fetch=_promos)
     assert A.unseen_count() == 3
     # a later sale at a new price is a new entry, and it sorts above the older ones
-    later = {MILK: _pp(MILK, MILK_NAME, [dict(r, price=r["price"] - 0.5) for r in TYPICAL_ROWS], 10.0)}
+    later = {
+        MILK: _pp(MILK, MILK_NAME, [dict(r, price=r["price"] - 0.5) for r in TYPICAL_ROWS], 10.0)
+    }
     A.check_watches(
         DAY.replace(hour=15),
         price_fetch=lambda bcs: {bc: p for bc, p in later.items() if bc in bcs},
@@ -374,27 +384,37 @@ def test_one_chain_deal_on_several_items_is_one_line():
 
 def test_different_chains_stay_separate_lines():
     groups = A.groups_of(
-        [{"id": "p:a", "kind": "product", "label": "Milk", "barcodes": [MILK]},
-         {"id": "p:b", "kind": "product", "label": "Cheese", "barcodes": [CHEESE]}]
+        [
+            {"id": "p:a", "kind": "product", "label": "Milk", "barcodes": [MILK]},
+            {"id": "p:b", "kind": "product", "label": "Cheese", "barcodes": [CHEESE]},
+        ]
     )
     prices = {
         MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
         CHEESE: _pp(CHEESE, CHEESE_NAME, [dict(r) for r in TYPICAL_ROWS], 10.0),
     }
     promos = {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c2", "Osher", 12.0)}
-    deals = [s for s in A.find_sales(groups, prices, promos, A.Area(), frozenset(), 10.0, TS)
-             if s.rule == "deal"]
+    deals = [
+        s
+        for s in A.find_sales(groups, prices, promos, A.Area(), frozenset(), 10.0, TS)
+        if s.rule == "deal"
+    ]
     assert sorted(s.store for s in deals) == ["Osher", "Rami"]
 
 
 def test_merged_deal_reaches_the_feed_once(files):
-    watch_code = "p|%d|1|Milk~p|%d|1|Cheese" % (MILK, CHEESE)
-    A.add_watch(name="Two", code=watch_code, area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10)
+    watch_code = f"p|{MILK}|1|Milk~p|{CHEESE}|1|Cheese"
+    A.add_watch(
+        name="Two", code=watch_code, area=A.Area(towns=("Tel Aviv",)), aisles=[], threshold=10
+    )
     both = {
         MILK: _pp(MILK, MILK_NAME, TYPICAL_ROWS, 10.0),
         CHEESE: _pp(CHEESE, CHEESE_NAME, TYPICAL_ROWS, 10.0),
     }
-    promo = lambda prices: {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+
+    def promo(prices):
+        return {MILK: _promo("c1", "Rami", 12.0), CHEESE: _promo("c1", "Rami", 12.0)}
+
     A.check_watches(DAY, price_fetch=lambda bcs: both, promo_fetch=promo)
     deal_lines = [e["line"] for e in A.load_feed() if "chain deal" in e["line"]]
     assert len(deal_lines) == 1 and "Milk" in deal_lines[0] and "Cheese" in deal_lines[0]
@@ -429,7 +449,9 @@ def aisle_dir(tmp_path, monkeypatch):
 
 def _dairy_catalogue(monkeypatch):
     monkeypatch.setattr(
-        A.C, "products", lambda: pd.DataFrame([{"barcode": MILK, "category": "dairy", "stores": 9, "name": "x"}])
+        A.C,
+        "products",
+        lambda: pd.DataFrame([{"barcode": MILK, "category": "dairy", "stores": 9, "name": "x"}]),
     )
 
 
@@ -480,9 +502,13 @@ def test_aisle_sales_reads_snapshots_only_and_filters_towns_and_aisles(monkeypat
     }
     snaps = {"dairy": snap}
     tel_aviv = A.aisle_sales(snaps, ["Tel Aviv"], {"dairy"}, TS)
-    assert {s.rule for s in tel_aviv} == {"deal", "typical"} and {s.city for s in tel_aviv} == {"Tel Aviv"}
+    assert {s.rule for s in tel_aviv} == {"deal", "typical"} and {s.city for s in tel_aviv} == {
+        "Tel Aviv"
+    }
     assert A.aisle_sales(snaps, ["Haifa"], {"dairy"}, TS) == []  # the deal is only at Rami's stores
-    assert A.aisle_sales(snaps, [], {"drinks"}, TS) == []  # the aisle filter uses the snapshot's aisle
+    assert (
+        A.aisle_sales(snaps, [], {"drinks"}, TS) == []
+    )  # the aisle filter uses the snapshot's aisle
     assert A.aisle_sales(snaps, [], {"dairy"}, TS)  # anywhere in Israel
 
 
@@ -512,7 +538,9 @@ def test_request_aisle_starts_one_build_at_a_time(aisle_dir, monkeypatch):
 def test_build_aisle_keeps_the_old_snapshot_when_prices_fail(aisle_dir, monkeypatch):
     _dairy_catalogue(monkeypatch)
     monkeypatch.setattr(A.D, "many_product_prices", lambda bcs, workers=6: _prices())
-    monkeypatch.setattr(A, "promos_for", lambda prices, workers=6, max_chains=16: {MILK: _promo("c1", "Rami", 12.0)})
+    monkeypatch.setattr(
+        A, "promos_for", lambda prices, workers=6, max_chains=16: {MILK: _promo("c1", "Rami", 12.0)}
+    )
     assert A.build_aisle("dairy", now=NOW) == 1
     good = A.load_aisle("dairy")
     kept = {bc: it["name"] for bc, it in good["items"].items()}
@@ -520,4 +548,6 @@ def test_build_aisle_keeps_the_old_snapshot_when_prices_fail(aisle_dir, monkeypa
     monkeypatch.setattr(A.D, "many_product_prices", lambda bcs, workers=6: {})
     assert A.build_aisle("dairy", now=NOW) == 0
     again = A.load_aisle("dairy")
-    assert again["at"] == good["at"] and {bc: it["name"] for bc, it in again["items"].items()} == kept
+    assert (
+        again["at"] == good["at"] and {bc: it["name"] for bc, it in again["items"].items()} == kept
+    )

@@ -42,9 +42,21 @@ def main() -> None:
     frame = pro.watchlist_evaluate(items, deals)
     alerts = frame[frame["alert"]] if not frame.empty else frame
     if args.json:
-        payload = alerts[
-            ["town", "latest_date", "deals_12m", "median_ppm", "change_pct", "new_deals", "alert_reason"]
-        ].to_dict("records") if not alerts.empty else []
+        payload = (
+            alerts[
+                [
+                    "town",
+                    "latest_date",
+                    "deals_12m",
+                    "median_ppm",
+                    "change_pct",
+                    "new_deals",
+                    "alert_reason",
+                ]
+            ].to_dict("records")
+            if not alerts.empty
+            else []
+        )
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return
     if alerts.empty:

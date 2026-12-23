@@ -29,10 +29,8 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-import pandas as pd
-
-import db as nadlan_db
 import deals as dealmod
+import pandas as pd
 import sales_breakdown as sb
 
 DEFAULT_DB = Path(__file__).resolve().parent / "data" / "nadlan.sqlite"
@@ -86,7 +84,9 @@ def _ours(conn: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame]:
             nats.append(n.reset_index())
     cols = ["id", "year", "month", "rooms", "price", "deals"]
     if not parts:
-        return pd.DataFrame(columns=cols), pd.DataFrame(columns=["year", "month", "rooms", "price", "deals"])
+        return pd.DataFrame(columns=cols), pd.DataFrame(
+            columns=["year", "month", "rooms", "price", "deals"]
+        )
     ours = pd.concat(parts, ignore_index=True)
     ours["id"] = ours["id"].astype(int)
     ours = ours[ours["deals"] >= ours["rooms"].map(MIN_DEALS)]
@@ -154,8 +154,17 @@ def build(conn: sqlite3.Connection, out: sqlite3.Connection | None = None) -> in
         return 0
     ours = splice(ours, nat, published)
     rows = [
-        ("settlement", int(r.id), "buy", str(r.rooms), int(r.year), int(r.month),
-         float(r.price), float(r.country_price), int(r.deals))
+        (
+            "settlement",
+            int(r.id),
+            "buy",
+            str(r.rooms),
+            int(r.year),
+            int(r.month),
+            float(r.price),
+            float(r.country_price),
+            int(r.deals),
+        )
         for r in ours.itertuples()
     ]
     with out:

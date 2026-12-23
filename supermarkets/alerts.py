@@ -28,12 +28,12 @@ import logging
 import math
 import os
 import pickle
-import tomllib
 import threading
+import tomllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import catalog as C
 import data as D
@@ -134,9 +134,9 @@ def area_mask(stores: pd.DataFrame, area: Area) -> pd.Series:
     if area.near_town and area.near_km > 0:
         centre = D.city_coords().get(norm_city(area.near_town))
         if centre:
-            mask |= (_km(centre[0], centre[1], stores["lat"], stores["lon"]) <= area.near_km).fillna(
-                False
-            )
+            mask |= (
+                _km(centre[0], centre[1], stores["lat"], stores["lon"]) <= area.near_km
+            ).fillna(False)
     return mask.fillna(False).astype(bool)
 
 
@@ -479,7 +479,7 @@ def add_watch(*, name: str, code: str, area: Area, aisles, threshold: float) -> 
         "area": area.to_dict(),
         "aisles": sorted({str(a) for a in aisles}),
         "threshold": min(hi, max(lo, float(threshold))),
-        "created": datetime.now(timezone.utc).isoformat(timespec="minutes"),
+        "created": datetime.now(UTC).isoformat(timespec="minutes"),
     }
     watches.append(watch)
     _write_json(WATCHES_FILE, watches)
@@ -546,7 +546,8 @@ def remember(last: dict, prices: dict[int, D.ProductPrices]) -> None:
         if pp.empty:
             continue
         last[str(bc)] = {
-            str(sid): float(p) for sid, p in zip(pp.stores["store_id"], pp.stores["price"])
+            str(sid): float(p)
+            for sid, p in zip(pp.stores["store_id"], pp.stores["price"], strict=False)
         }
 
 
@@ -574,9 +575,9 @@ def check_watches(
 ) -> dict:
     """One pass over every saved watch. Each sale not listed before goes to the feed
     as new. Prices are remembered for the drop rule. Nothing leaves the machine."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
+        now = now.replace(tzinfo=UTC)
     watches = load_watches()
     if not watches:
         return {"watches": 0, "new": 0}
@@ -608,7 +609,9 @@ def check_watches(
             if key in state["known"]:
                 continue
             state["known"][key] = at
-            feed.append({"key": key, "line": s.text, "watch": w.get("name", ""), "at": at, "seen": False})
+            feed.append(
+                {"key": key, "line": s.text, "watch": w.get("name", ""), "at": at, "seen": False}
+            )
             new += 1
     remember(state["last"], prices)
     _prune_known(state["known"], now)
@@ -637,7 +640,7 @@ def build_aisle(aisle: str, now: datetime | None = None) -> int:
     """Price the aisle's best sellers and check their promotions at the biggest
     AISLE_CHAINS chains, then save the snapshot. Returns the number of products saved
     (0 when the catalogue has none for this aisle yet, in which case nothing is written)."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if _aisle_path(aisle) is None:
         raise ValueError(f"unknown aisle {aisle!r}")
     barcodes = best_seller_barcodes([aisle])

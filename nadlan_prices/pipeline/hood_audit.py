@@ -74,7 +74,9 @@ def audit(places: pd.DataFrame, bnd: dict) -> dict:
                     taken_by = str(places.loc[who, "name"]) if who is not None else ""
                 elif inside:
                     reason = "point inside another town's polygon"
-                    inside_name = f"{pname[inside[0]]}, {feats[inside[0]]['properties']['settlement']}"
+                    inside_name = (
+                        f"{pname[inside[0]]}, {feats[inside[0]]['properties']['settlement']}"
+                    )
                 else:
                     reason = "point outside every polygon of its town"
             if same_town and has_pt:
@@ -82,7 +84,10 @@ def audit(places: pd.DataFrame, bnd: dict) -> dict:
                 near_name, near_m = pname[j], round(deg_dist_m(pt, shapes[j]))
             if same_town:
                 cand = difflib.get_close_matches(
-                    geo.hood_key(r["name"]), [geo.hood_key(pname[j]) for j in same_town], n=1, cutoff=0.6
+                    geo.hood_key(r["name"]),
+                    [geo.hood_key(pname[j]) for j in same_town],
+                    n=1,
+                    cutoff=0.6,
                 )
                 best_guess = cand[0] if cand else ""
         for g in got:
@@ -161,7 +166,10 @@ def audit(places: pd.DataFrame, bnd: dict) -> dict:
         "rows": frame,
         "wrong": pd.DataFrame(wrong),
         "unused": pd.DataFrame(
-            [{"town": feats[i]["properties"]["settlement"], "polygon_name": pname[i]} for i in unused]
+            [
+                {"town": feats[i]["properties"]["settlement"], "polygon_name": pname[i]}
+                for i in unused
+            ]
         ),
     }
 
