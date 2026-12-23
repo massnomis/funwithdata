@@ -675,23 +675,61 @@ def is_barcode(text: str) -> bool:
     return bool(_DIGITS.match(text.strip()))
 
 
-@cached(TTL_SEARCH, maxsize=256)
-def _search_raw(query: str, store_id: str | None) -> list[dict]:
+class _PartialSearch(Exception):
+    """Some later search pages failed. Carries the items that did load; never cached."""
+
+    def __init__(self, items: list[dict]):
+        super().__init__("search answered only in part")
+        self.items = items
+
+
+def _search_pages(query: str, store_id: str | None) -> tuple[list[dict], bool]:
+    """Fetch the search pages in parallel. The first page must answer (its error is raised);
+    a later page that times out or fails is skipped. Returns (items, complete)."""
     offsets = [i * SEARCH_PAGE_SIZE for i in range(SEARCH_PAGES if store_id is None else 1)]
 
-    def page(offset: int) -> dict:
-        return client().search(query, limit=SEARCH_PAGE_SIZE, offset=offset, store_id=store_id)
+    def page(offset: int) -> list[dict] | None:
+        try:
+            reply = client().search(query, limit=SEARCH_PAGE_SIZE, offset=offset, store_id=store_id)
+        except OSMError as err:
+            if offset == 0:
+                raise
+            log.warning("search page at offset %d for %r failed: %s", offset, query, err)
+            return None
+        return reply.get("items") or []
 
     with ThreadPoolExecutor(len(offsets)) as ex:
         pages = list(ex.map(page, offsets))
-    return [item for p in pages for item in (p.get("items") or [])]
+    items = [item for p in pages if p is not None for item in p]
+    return items, all(p is not None for p in pages)
+
+
+@cached(TTL_SEARCH, maxsize=256)
+def _search_raw(query: str, store_id: str | None) -> list[dict]:
+    items, complete = _search_pages(query, store_id)
+    if not complete:
+        raise _PartialSearch(items)  # `cached` does not keep exceptions, so this is not cached
+    return items
+
+
+def _search_any(query: str, store_id: str | None) -> tuple[list[dict], bool]:
+    """Cached search that may return a partial answer: (items, complete)."""
+    try:
+        return _search_raw(query, store_id), True
+    except _PartialSearch as partial:
+        return partial.items, False
 
 
 def raw_search_items(query: str) -> list[dict]:
     """Every search hit for `query` across all chains, one row per chain feed,
-    with the pack fields the per-kilo maths needs."""
+    with the pack fields the per-kilo maths needs. Raises OSMError if any page failed."""
     query = query.strip()
-    return _search_raw(query, None) if query else []
+    if not query:
+        return []
+    items, complete = _search_any(query, None)
+    if not complete:
+        raise OSMError("the search answered only in part")
+    return items
 
 
 def _best_name(names: list[str]) -> str:
@@ -731,10 +769,12 @@ def search_products(query: str, store_id: str | None = None) -> pd.DataFrame:
             ]
         )
 
-    items = _search_raw(query, store_id)
+    items, complete = _search_any(query, store_id)
     rows = [it for it in items if int(it.get("productBarcode") or 0) >= 10_000_000]
     if not rows:
-        return pd.DataFrame()
+        empty = pd.DataFrame()
+        empty.attrs["complete"] = complete
+        return empty
     df = pd.DataFrame(rows)
     q = query.lower()
     out = (
@@ -755,7 +795,9 @@ def search_products(query: str, store_id: str | None = None) -> pd.DataFrame:
     word = out["name"].str.lower().str.contains(rf"(?:^|\s){re.escape(q)}", regex=True)
     out["score"] = out["feeds"] * (1 + starts.astype(int) + word.astype(int))
     out = out.sort_values(["score", "feeds"], ascending=False, ignore_index=True)
-    return out[["barcode", "name", "manufacturer", "feeds", "score"]]
+    result = out[["barcode", "name", "manufacturer", "feeds", "score"]]
+    result.attrs["complete"] = complete  # False when some chain pages did not answer in time
+    return result
 
 
 @cached(TTL_SEARCH, maxsize=512)

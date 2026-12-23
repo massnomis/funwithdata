@@ -63,12 +63,24 @@ def _search_block() -> int | None:
     except OSMError as err:
         ui.report_error(err, "the product search")
         return None
+    complete = results.attrs.get("complete", True)
     if results.empty:
-        st.info(
-            "Nothing matched. Product names are in Hebrew; try a shorter word, or paste a barcode.",
-            icon=":material/search_off:",
-        )
+        if complete:
+            st.info(
+                "Nothing matched. Product names are in Hebrew; try a shorter word, or paste a barcode.",
+                icon=":material/search_off:",
+            )
+        else:
+            st.warning(
+                "Some chains didn't answer in time, so nothing came back. Try again in a minute.",
+                icon="⏳",
+            )
         return None
+    if not complete:
+        st.caption(
+            "Some chains didn't answer in time, so this list may be missing products. "
+            "Search again in a minute for a fuller list."
+        )
     if D.is_barcode(query) and len(results) == 1:
         return int(results.iloc[0]["barcode"])
 
