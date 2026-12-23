@@ -7,14 +7,20 @@ for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
 
 from __future__ import annotations
 
+import contextlib
 import html
+import logging
 import math
+import os
 import re
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import altair as alt
 import numpy as np
+import osm_client
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -22,6 +28,7 @@ from config import (
     API_DOCS,
     AXIS,
     BAD_TEXT,
+    CACHE_DIR,
     DIV_HIGH,
     DIV_LOW,
     DIV_MID,
@@ -42,7 +49,8 @@ from config import (
     SURFACE,
     TICK_GREY,
 )
-from osm_client import OSMError
+
+log = logging.getLogger(__name__)
 
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 ISRAEL_VIEW = dict(lat=31.45, lon=35.0, zoom=7.0)
@@ -394,15 +402,71 @@ def product_card(name: str, meta_html: Markup, emoji: str = "🛒", rtl_name: bo
     )
 
 
-def report_error(err: Exception, where: str) -> None:
-    if isinstance(err, OSMError) and err.status in (502, 503, 504, None):
-        st.warning(
-            f"The supermarket data service didn't answer in time ({where}). "
-            "It has slow spells; try again in a minute.",
-            icon="⏳",
+# What failed, in Hebrew, keyed by the `where` text the pages pass to report_error.
+_WHERE_HE = {
+    "this page": "את העמוד",
+    "the store directory": "את רשימת החנויות",
+    "the store list": "את רשימת החנויות",
+    "the chain list": "את רשימת הרשתות",
+    "the chain and store list": "את רשימת הרשתות והחנויות",
+    "the search": "את תוצאות החיפוש",
+    "the product search": "את תוצאות החיפוש",
+    "the store search": "את תוצאות החיפוש בחנות",
+    "this product's prices": "את מחירי המוצר",
+    "promotions": "את המבצעים",
+    "pipeline status": "את מצב עדכון הנתונים",
+    "the processing timeline": "את ציר הזמן של העדכונים",
+    "the staples' prices": "את מחירי מוצרי היסוד",
+    "the price history": "את היסטוריית המחירים",
+    "meat and cheese prices": "את מחירי הבשר והגבינות",
+    "fruit and vegetable prices": "את מחירי הפירות והירקות",
+    "the deals scan": "את המבצעים",
+    "the product catalogue": "את קטלוג המוצרים",
+}
+
+
+def _last_loaded() -> datetime | None:
+    """The last good answer: this process's, else the newest copy saved on disk."""
+    stamps = [osm_client.LAST_OK] if osm_client.LAST_OK else []
+    for name in ("chains.json", "pipeline.json"):
+        with contextlib.suppress(OSError):
+            stamps.append(os.path.getmtime(os.path.join(CACHE_DIR, name)))
+    return datetime.fromtimestamp(max(stamps), ZoneInfo("Asia/Jerusalem")) if stamps else None
+
+
+def error_card(where: str) -> None:
+    """Bilingual "this did not load" card with a Retry button. Says nothing technical."""
+    at = _last_loaded()
+    if at:
+        when = f"{at.day} {at:%b %Y, %H:%M}"
+        en_last = f"Price data last loaded successfully: {when} (Israel time)."
+        he_last = (
+            f"נתוני המחירים נטענו בהצלחה לאחרונה: <bdi>{at:%d.%m.%Y %H:%M}</bdi> (שעון ישראל)."
         )
     else:
-        st.warning(f"Couldn't load {where}: {err}", icon="⚠️")
+        en_last = "Price data has not loaded successfully yet."
+        he_last = "נתוני המחירים עדיין לא נטענו בהצלחה."
+    where_he = _WHERE_HE.get(where, "את הנתונים")
+    with st.container(border=True):
+        render_html(
+            markup(
+                "<div role='alert'>"
+                "<div lang='en' dir='ltr'>"
+                f"<b>We couldn't load {esc(where)} right now.</b><br>"
+                f"{en_last} Please try again in a minute.</div>"
+                "<div lang='he' dir='rtl' style='text-align:right;margin-top:.6rem'>"
+                f"<b>לא הצלחנו לטעון {where_he} כרגע.</b><br>"
+                f"{he_last} נסו שוב בעוד דקה.</div></div>"
+            )
+        )
+        # Errors are never cached, so the rerun a click causes asks the source again.
+        st.button("Retry · נסו שוב", key=f"retry-{where}", icon=":material/refresh:")
+
+
+def report_error(err: Exception, where: str) -> None:
+    """Full detail goes to the log; the visitor gets error_card."""
+    log.error("could not load %s", where, exc_info=err)
+    error_card(where)
 
 
 def footer() -> None:

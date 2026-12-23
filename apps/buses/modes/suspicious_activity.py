@@ -18,6 +18,8 @@ Missed trips are not checked yet: the live feed cannot be matched to the timetab
 
 from __future__ import annotations
 
+import logging
+
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -47,6 +49,8 @@ from unusual import (
     AnomalyType,
     detect_all,
 )
+
+log = logging.getLogger(__name__)
 
 SEVERITY_LABEL = {"critical": "Large", "warning": "Moderate", "info": "Minor"}
 SEVERITY_MARK = {"critical": "🟠", "warning": "🟡", "info": "⚪"}
@@ -142,8 +146,9 @@ def render() -> None:
         anomalies = detect_all(
             live, now - pd.Timedelta(minutes=lookback_min), shapes, now, table=table, index=index
         )
-    except (KeyError, TypeError, ValueError) as e:
-        st.warning(f"Could not analyze data: {e}")
+    except (KeyError, TypeError, ValueError):
+        log.exception("delay analysis failed")
+        st.warning("Couldn't check for delays just now. Try again in a minute.")
         return
 
     buses = live["vehicle"].nunique() if "vehicle" in live.columns else 0

@@ -16,6 +16,8 @@ showWidgetBorder = true
 chartCategoricalColors = ["#6aabf1", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
 
 [client]
+# Visitors never see exception text or tracebacks; they go to the server log.
+showErrorDetails = "none"
 toolbarMode = "minimal"
 
 [browser]

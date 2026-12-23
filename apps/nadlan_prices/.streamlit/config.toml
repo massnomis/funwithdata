@@ -13,6 +13,8 @@ baseRadius = "10px"
 showWidgetBorder = true
 
 [client]
+# Visitors never see exception text or tracebacks; they go to the server log.
+showErrorDetails = "none"
 toolbarMode = "minimal"
 
 [browser]

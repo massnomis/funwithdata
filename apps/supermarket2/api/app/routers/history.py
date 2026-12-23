@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
@@ -10,6 +11,8 @@ from ..bridge import data as D
 from ..frames import records
 from ..logic import over as O
 
+log = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api", tags=["history"])
 
 
@@ -17,9 +20,9 @@ def _over(call):
     try:
         return call()
     except O.OverError as err:
+        log.warning("over.org.il failed", exc_info=err)
         raise HTTPException(
-            status_code=502,
-            detail=f"over.org.il did not answer just now ({err}). Try again in a minute.",
+            status_code=502, detail="over.org.il did not answer just now. Try again in a minute."
         ) from err
 
 
@@ -72,10 +75,9 @@ def staple_history(barcode: str) -> dict:
     try:
         pp = D.product_prices(int(barcode))
         long = D.long_price_history(pp.stores, start=pd.Timestamp("2020-01-01"))
-    except Exception as err:  # the page shows the reason and keeps the rest
-        raise HTTPException(
-            status_code=502, detail=f"Prices are unavailable right now ({err})."
-        ) from err
+    except Exception as err:  # the page shows the message and keeps the rest
+        log.exception("long price history failed for %s", barcode)
+        raise HTTPException(status_code=502, detail="Prices are unavailable right now.") from err
     return {
         "barcode": barcode,
         "points": records(long),

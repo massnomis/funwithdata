@@ -23,7 +23,7 @@ def render() -> None:
             staples = D.staples_prices(block=True)
     pi = D.price_index(staples)
     if pi.index.empty:
-        st.warning("The staples' prices aren't available right now. Try again in a minute.")
+        ui.error_card("the staples' prices")
         return
 
     size = (

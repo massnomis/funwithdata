@@ -32,6 +32,8 @@ def _status() -> bool:
             s.progress,
             text=f"Scanning for the first time: {s.step.lower()}… {s.done:,} of {s.total:,}",
         )
+    elif s.state == "error":
+        ui.error_card("the deals scan")
     else:
         st.info(
             "The deals scan runs in the background (the first one takes about 15 minutes). Check back soon.",

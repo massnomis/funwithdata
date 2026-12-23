@@ -26,7 +26,7 @@
      "desc": "Price a shopping basket across Israeli chains, by town and neighbourhood, and see where it is cheapest.",
      "url": "https://supermarket2.ziondata.link/", "data_url": "https://supermarket2.ziondata.link/api/pipeline", "health_required": true, "embed": true},
     {"id": "busmap", "group": "ziondata", "emoji": "🗺️", "name": "Bus Map (prototype)",
-     "desc": "A live map of Israel's buses, built on a small API in front of the open-bus data and a MapLibre front end.",
+     "desc": "Every bus in Israel on one live map, with direct and one-change rides between two places you pick.",
      "url": "https://bus2.ziondata.link/", "data_url": "https://bus2.ziondata.link/api/status", "health_required": true, "embed": true}
   ]
 }

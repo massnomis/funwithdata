@@ -102,6 +102,8 @@ def _status() -> bool:
             text=f"Collecting fruit & veg prices for the first time: {s.step.lower()}… "
             f"{s.done:,} of {s.total:,}",
         )
+    elif s.state == "error":
+        ui.error_card("fruit and vegetable prices")
     else:
         st.info(
             "Fruit and vegetable prices are being collected in the background (the first run takes about "

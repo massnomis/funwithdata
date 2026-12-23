@@ -192,11 +192,10 @@ def render() -> None:
                 "Chain feeds whose newest published file is under 24 hours old.",
             ),
             (
-                "Pipeline last ran",
+                "Prices last updated",
                 D.ago(last) if last is not None else "—",
-                "When the data pipeline last finished processing any chain's file. This is the "
-                "pipeline's own clock, not how old the chains' prices are: each chain's feed age is "
-                "on the Data pipeline page.",
+                "When a price file from any chain was last processed. Some chains' prices can be "
+                "older: each chain's age is on the Data pipeline page.",
             ),
         ]
     )

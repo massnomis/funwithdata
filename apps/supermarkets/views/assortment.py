@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import altair as alt
 import assortment as A
+import catalog as C
 import pandas as pd
+import produce as P
 import streamlit as st
 import ui
 from categories import CATEGORY_LABEL, CATEGORY_ORDER, category_name
@@ -25,6 +27,9 @@ def render() -> None:
         ui.report_error(err, "the store directory")
         st.stop()
     if a.empty:
+        if "error" in (C.STATUS.state, P.STATUS.state):
+            ui.error_card("the product catalogue")
+            return
         st.info(
             "The product catalogue and produce prices are still being built in the background. "
             "This page fills in once they are ready.",

@@ -34,7 +34,11 @@ def render() -> None:
     name = labels[aisle].lower()
 
     with st.spinner(f"Pricing {name} per kilo at every store…"):
-        rows, products = _load(aisle)
+        try:
+            rows, products = _load(aisle)
+        except Exception as err:
+            ui.report_error(err, "meat and cheese prices")
+            return
     if rows.empty:
         st.info(
             f"No {name} products with a known pack size came back right now. "

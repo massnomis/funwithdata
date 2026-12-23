@@ -14,9 +14,6 @@ import wholesale as W
 from config import STAPLES
 
 log = logging.getLogger(__name__)
-HISTORY_UNAVAILABLE = (
-    "The long-term history service isn't responding right now. Try again in a few minutes."
-)
 
 
 def _label(item: dict) -> str:
@@ -53,8 +50,8 @@ def _shelf_history() -> None:
     )
     try:
         items = O.search(q)
-    except O.OverError:
-        st.warning("over.org.il did not answer just now. Try again in a minute.")
+    except O.OverError as err:
+        ui.report_error(err, "the price history")
         return
     if not items:
         if q.strip():
@@ -71,8 +68,8 @@ def _shelf_history() -> None:
         ):
             hist = O.history(code)
             promos = O.promotions(code)
-    except O.OverError:
-        st.warning("over.org.il did not answer just now. Try again in a minute.")
+    except O.OverError as err:
+        ui.report_error(err, "the price history")
         return
 
     states = [
@@ -129,9 +126,9 @@ def _shelf_history() -> None:
     if city.strip():
         try:
             local = O.in_town(code, city)
-        except O.OverError:
+        except O.OverError as err:
             local = None
-            st.warning("over.org.il did not answer just now. Try again in a minute.")
+            ui.report_error(err, "the price history")
         if local is not None and local["chains"].empty:
             st.info("No store in that town lists this product. Try the town's official spelling.")
         elif local is not None:
@@ -228,17 +225,15 @@ def _tzrifin_history() -> None:
     elif view.startswith("Monthly"):
         try:
             h = _monthly_history(pid, 1, day)
-        except Exception:
-            log.exception("monthly history for %s failed", pid)
-            st.caption(HISTORY_UNAVAILABLE)
+        except Exception as err:
+            ui.report_error(err, "the price history")
             return
         when_fmt, title = "%B %Y", "Month"
     else:
         try:
             h = _yearly_history(pid, 1, day)
-        except Exception:
-            log.exception("yearly history for %s failed", pid)
-            st.caption(HISTORY_UNAVAILABLE)
+        except Exception as err:
+            ui.report_error(err, "the price history")
             return
         when_fmt, title = "%Y", "Year"
     if h.empty:
@@ -313,7 +308,7 @@ def _staples_history() -> None:
     except Exception:
         pp = None
     if pp is None or pp.empty:
-        st.info("The staples' prices aren't available right now. Try again in a minute.")
+        ui.error_card("the staples' prices")
         return
     long = D.long_price_history(
         pp.stores,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import math
 import os
 import re
@@ -1930,8 +1931,12 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             with st.spinner("Checking over.org.il layers…"):
                 try:
                     st.session_state["pro_risk_result"] = _parcel_risk(gush.strip(), helka.strip())
-                except Exception as exc:  # network layer is best-effort
-                    st.session_state["pro_risk_result"] = {"ok": False, "error": str(exc)}
+                except Exception:  # network layer is best-effort
+                    logging.getLogger(__name__).exception("parcel risk screen failed")
+                    st.session_state["pro_risk_result"] = {
+                        "ok": False,
+                        "error": "The parcel check didn't answer just now. Try again in a minute.",
+                    }
     risk = st.session_state.get("pro_risk_result")
     if risk:
         if not risk.get("ok"):

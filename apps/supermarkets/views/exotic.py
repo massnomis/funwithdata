@@ -748,6 +748,9 @@ def render() -> None:
         "Dragon fruit, mango, passion fruit, lychee and the rest: who sells them, and for how much.",
     )
     if P.summary().empty:
+        if P.STATUS.state == "error":
+            ui.error_card("fruit and vegetable prices")
+            return
         st.info(
             "Fruit prices are being collected in the background (the first run takes about "
             "15 minutes). Check back soon.",

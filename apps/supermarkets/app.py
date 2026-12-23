@@ -165,5 +165,9 @@ grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items
 assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (
     "every page belongs to exactly one section"
 )
-st.navigation(grouped, position="top").run()
+page = st.navigation(grouped, position="top")
+try:
+    page.run()
+except Exception as err:  # st.stop and st.rerun are not Exceptions, so they pass through
+    ui.report_error(err, "this page")
 ui.footer()

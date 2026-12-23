@@ -26,10 +26,15 @@
     html,body{margin:0}
     body{background:radial-gradient(1100px 520px at 85% -12%, rgba(0,56,184,.35), transparent 70%), var(--bg);
       color:var(--ink); font:15px/1.5 -apple-system,"Segoe UI",system-ui,Helvetica,Arial,sans-serif; min-height:100vh}
-    .stripe{height:5px;background:linear-gradient(90deg,#0038b8 0 33.3%,#fff 33.3% 66.6%,#0038b8 66.6%)}
     header{max-width:1320px;margin:0 auto;padding:26px 24px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
     h1{margin:0;font-size:30px;letter-spacing:-.01em}
     .lead{margin:6px 0 0;color:var(--mute);max-width:44rem}
+    .lead p{margin:0}
+    .he{width:fit-content;max-width:100%}
+    .spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite;flex:none}
+    .btn .spin{margin-right:8px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
     .summary{display:flex;gap:10px;align-items:center}
     .summary .btn{flex:none}
     .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -63,15 +68,30 @@
     .topic{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 16px;padding:18px 0;border-top:1px solid var(--line)}
     .topic:first-child{border-top:0;padding-top:6px}
     .topic h2{margin:14px 0 0;font-size:18px;font-weight:600}
+    .pick{margin:14px 0 12px;color:#dbe3f7;font-size:15px}
+    .pick p{margin:0}
+    .pick .he{color:var(--mute)}
     .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid>article:only-child{grid-column:1/-1}
     @media (max-width:980px){
       .topic{grid-template-columns:1fr;padding:14px 0}
-      .topic h2{margin:0 0 10px}
+      .topic h2{margin:0 0 6px}
+      .pick{margin:0 0 10px}
     }
     @media (max-width:760px){
       .grid{grid-template-columns:1fr;gap:12px}
     }
     article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+    /* The whole top of a card opens the app: the Open link is stretched over it. */
+    .card-top{position:relative;display:flex;flex-direction:column;flex:1}
+    a.btn.main .he{margin-left:7px}
+    article.site a.btn.main::after{content:"";position:absolute;inset:0}
+    .card-top:has(a.btn.main:hover){background:rgba(255,255,255,.045)}
+    .use{margin:0;padding:0 16px 4px;font-size:15px;font-weight:600;line-height:1.45}
+    .peek{position:relative;z-index:1;min-height:44px;padding:0 6px;border:0;background:none;color:#bcc8e4;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+    .peek:hover{color:var(--ink)}
+    .peek:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:4px}
+    .site-h .status{position:relative;z-index:1;cursor:default}
     .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
     @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
     .site-h h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
@@ -94,7 +114,7 @@
     .failed p{margin:0 0 18px;color:var(--mute)}
     .warn{padding:10px 16px;border-radius:12px;background:rgba(255,184,77,.1);border:1px solid rgba(255,184,77,.4);color:#ffe2b0;font-size:13px}
     .warn[hidden]{display:none}
-    .actions{margin-top:auto;padding:2px 16px 16px;display:flex;gap:10px}
+    .actions{margin-top:auto;padding:2px 16px 16px;display:flex;align-items:center;gap:14px}
     /* Phones: title and Refresh share a row, the summary gets its own, with room kept for its result. */
     @media (max-width:760px){
       header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:18px 16px 6px}
@@ -112,15 +132,17 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to sites</a>
-<div class="stripe"></div>
 
 <header>
   <div>
     <h1>ziondata.link</h1>
-    <p class="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
+    <div class="lead">
+      <p>Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
+      <p class="he" lang="he" dir="rtl">פרויקטי מידע פתוח על ישראל: אוטובוסים, קניות, טיסות, היסטוריית היישובים ומחירי דירות.</p>
+    </div>
   </div>
   <div class="summary">
-    <span class="chip" id="chip-up"><span class="dot"></span>Checking the sites…</span>
+    <span class="chip" id="chip-up"><span class="spin" aria-hidden="true"></span>Checking sites…</span>
     <button class="btn" id="refresh" type="button">Refresh</button>
   </div>
 </header>
@@ -137,37 +159,63 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', stale:'Older data', degraded:'Slow', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "More".
+  // What a degraded site's data_label means for a visitor.
+  const PROBLEM = {
+    'feed running late': 'Slow: live data is running late',
+    'few or no buses reporting': 'Few or no buses reporting',
+    'health check failed': 'Not answering properly',
+  };
   const TOPICS = [
-    {title: 'Buses', ids: ['buses', 'busmap']},
-    {title: 'Flights', ids: ['planes', 'flights']},
-    {title: 'Groceries', ids: ['supermarkets', 'supermarket2']},
-    {title: 'Property', ids: ['nadlan', 'nadlan2']},
-    {title: 'Places', ids: ['mappingaliya']},
+    {title: 'Buses', ids: ['buses', 'busmap'],
+     pick: 'Use Stride Explorer if you want to see where buses are right now. Use Bus Map if you are planning a trip.',
+     he: 'רוצים לראות איפה האוטובוס עכשיו? פתחו את <bdi>Stride Explorer</bdi>. מתכננים נסיעה? השתמשו ב־<bdi>Bus Map</bdi>.'},
+    {title: 'Flights', ids: ['planes', 'flights'],
+     pick: 'Use Sky over Israel if you want to watch the planes overhead. Use Sky Radar if you want Israeli airlines worldwide or the Ben Gurion board.',
+     he: 'רוצים לראות אילו מטוסים בשמי ישראל? פתחו את <bdi>Sky over Israel</bdi>. מחפשים טיסות של חברות ישראליות בעולם או את לוח הטיסות של נתב״ג? פתחו את <bdi>Sky Radar</bdi>.'},
+    {title: 'Groceries', ids: ['supermarkets', 'supermarket2'],
+     pick: 'Use Supermarket Explorer if you are comparing one product. Use Basket Map if you are planning a whole shop.',
+     he: 'משווים מחיר של מוצר אחד? פתחו את <bdi>Supermarket Explorer</bdi>. מתכננים קנייה שלמה? השתמשו ב־<bdi>Basket Map</bdi>.'},
+    {title: 'Property', ids: ['nadlan', 'nadlan2'],
+     pick: 'Use Israel Property Prices if you want buying, renting or the long history. Use Nadlan 2 if you want the price per square metre in a neighbourhood.',
+     he: 'רוצים מחירי קנייה, שכירות או מגמות לאורך שנים? פתחו את <bdi>Israel Property Prices</bdi>. מחפשים מחיר למ״ר בשכונה? פתחו את <bdi>Nadlan 2</bdi>.'},
+    {title: 'Places & history', ids: ['mappingaliya'],
+     pick: 'Use Mapping Aliyah if you want to know when a town or village was founded.',
+     he: 'רוצים לדעת מתי נוסד יישוב? פתחו את <bdi>Mapping Aliyah</bdi>.'},
   ];
+  const USE = {
+    buses: 'Use this to see where a bus is now and which lines are running late.',
+    busmap: 'Use this to plan a trip from A to B.',
+    planes: 'Use this to see what is flying over Israel right now.',
+    flights: 'Use this to follow an Israeli airline flight or check the Ben Gurion board.',
+    supermarkets: "Use this to compare one product's price across chains and towns.",
+    supermarket2: 'Use this to price a whole basket and find the cheapest chain.',
+    nadlan: 'Use this to check home prices and rents by town.',
+    nadlan2: 'Use this to check the price per square metre in a town or neighbourhood.',
+    mappingaliya: 'Use this to look up when a place was founded.',
+  };
   let sites = [], groups = [], status = null, statusState = 'loading';
 
-  function ageText(seconds) {
+  function spanText(seconds) {
     const s = Math.max(0, Math.round(seconds));
-    if (s < 90) return 'just now';
-    if (s < 3600) return Math.round(s / 60) + ' min ago';
-    if (s < 86400 * 2) return Math.round(s / 3600) + ' hours ago';
-    return Math.round(s / 86400) + ' days ago';
+    if (s < 3600) return Math.round(s / 60) + ' min';
+    if (s < 86400 * 2) return Math.round(s / 3600) + ' hours';
+    return Math.round(s / 86400) + ' days';
   }
+  const ageText = seconds => seconds < 90 ? 'just now' : spanText(seconds) + ' ago';
 
   function labelFor(site) {
     const st = stateOf(site);
     if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
     const info = status?.sites?.[site.id];
-    const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
-    if (st === 'degraded' && info?.data_label) return LABEL[st] + ', ' + info.data_label;
-    if (!age) return LABEL[st] || st;
-    if (st === 'stale') return 'Behind, updated ' + age;
-    // Up means the data is within that site's own refresh limit, which is weeks for the property releases.
-    return 'Updated ' + age + (info.data_age_s >= 86400 ? ', on schedule' : '');
+    if (st === 'degraded') return PROBLEM[info?.data_label] || 'Some data may be missing';
+    const age = info?.data_age_s;
+    if (age == null) return LABEL[st] || st;
+    if (st === 'stale') return 'Not updated for ' + spanText(age);
+    return 'Updated ' + ageText(age);
   }
 
   function stateOf(site) {
@@ -185,26 +233,39 @@
         (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
         (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
     return `<article class="site ${st}" id="site-${esc(site.id)}">
-      <div class="site-h">
-        <h3>${esc(site.name)}</h3>
-        <span class="status ${st}" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
+      <div class="card-top">
+        <div class="site-h">
+          <h3>${esc(site.name)}</h3>
+          <span class="status ${st}" title="${esc(tip)}"><span class="${dotClass(st)}"></span><span class="state">${esc(labelFor(site))}</span></span>
+        </div>
+        ${USE[site.id] ? `<p class="use">${esc(USE[site.id])}</p>` : ''}
+        <p class="site-d">${esc(site.desc)}</p>
+        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open <span class="he" lang="he" dir="rtl">פתחו</span></a></div>`}
       </div>
-      <p class="site-d">${esc(site.desc)}</p>
-      ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
       ${body}
     </article>`;
   }
 
+  const dotClass = st => st === 'unknown' && statusState === 'loading' ? 'spin' : 'dot ' + st;
+
   // Built once: the embedded sites are not reloaded when the status refreshes.
   function build() {
-    const section = (title, items) => items.length ? `<section class="topic" aria-label="${esc(title)}">
+    // pick and he are fixed strings from TOPICS above (he carries <bdi> marks), never site data.
+    const section = (title, items, pick, he) => items.length ? `<section class="topic" aria-label="${esc(title)}">
         <h2>${esc(title)}</h2>
-        <div class="grid">${items.map(card).join('')}</div>
+        <div>
+          ${pick ? `<div class="pick"><p>${esc(pick)}</p><p class="he" lang="he" dir="rtl">${he}</p></div>` : ''}
+          <div class="grid">${items.map(card).join('')}</div>
+        </div>
       </section>` : '';
     const placed = new Set(TOPICS.flatMap(t => t.ids));
-    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean))).join('') +
+    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean), t.pick, t.he)).join('') +
       groups.map(g => section(groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More', sites.filter(s => s.group === g.id && !placed.has(s.id)))).join('');
     armPreviews();
+    // The status pill sits above the stretched link (for its tooltip), so pass its clicks on.
+    for (const pill of document.querySelectorAll('.site-h .status')) {
+      pill.addEventListener('click', () => pill.closest('article').querySelector('a.btn.main')?.click());
+    }
     updateStatus();
   }
 
@@ -215,7 +276,7 @@
       const title = frame.getAttribute('title') || 'this project';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn';
+      btn.className = 'peek';
       btn.textContent = 'Preview';
       btn.setAttribute('aria-label', 'Show live preview of ' + title);
       btn.addEventListener('click', () => {
@@ -249,7 +310,7 @@
       const el = document.getElementById('site-' + s.id);
       if (el) {
         el.className = 'site ' + st;
-        el.querySelector('.dot').className = 'dot ' + st;
+        el.querySelector('.status > span').className = dotClass(st);
         el.querySelector('.status').className = 'status ' + st;
         el.querySelector('.status').title = techTip(s);
         el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
@@ -264,19 +325,23 @@
     $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
     if (!status) {
       $('chip-up').className = 'chip';
-      $('chip-up').innerHTML = `<span class="dot"></span>Checking the sites…`;
+      $('chip-up').innerHTML = `<span class="spin" aria-hidden="true"></span>Checking sites…`;
       return;
     }
     const down = live.filter(s => stateOf(s) === 'down');
     // One line per problem, worst first, with links to the sites. A single line when all is well.
-    const problem = (state, one, many) => {
-      const hit = live.filter(s => stateOf(s) === state);
-      return hit.length ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}</b><span class="names">` +
-        hit.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
-    };
-    const lines = problem('down', 'site is down', 'sites are down') +
-      problem('stale', 'site is behind', 'sites are behind') +
-      problem('degraded', 'site is degraded', 'sites are degraded') +
+    const info = s => status.sites?.[s.id] || {};
+    const problem = (hit, one, many, note = () => '') => hit.length
+      ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}:</b><span class="names">` +
+        hit.map(s => `<span><a href="#site-${esc(s.id)}">${esc(s.name)}</a>${esc(note(s))}</span>`).join('') + '</span></span>'
+      : '';
+    const slow = live.filter(s => stateOf(s) === 'degraded' && info(s).data_label === 'feed running late');
+    const faulty = live.filter(s => stateOf(s) === 'degraded' && !slow.includes(s));
+    const lines = problem(down, 'site is down', 'sites are down') +
+      problem(live.filter(s => stateOf(s) === 'stale'), 'site has older data', 'sites have older data',
+        s => info(s).data_age_s != null ? ` (${spanText(info(s).data_age_s)} old)` : '') +
+      problem(faulty, 'site has a problem', 'sites have a problem') +
+      problem(slow, 'site is slow', 'sites are slow') +
       (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
       `<b>All ${live.length} sites are up to date</b>`;
     // The dot takes the colour of the worst state, so an outage never looks green.
@@ -290,7 +355,7 @@
 
   async function loadStatus() {
     $('refresh').disabled = true;
-    $('refresh').textContent = 'Checking…';
+    $('refresh').innerHTML = '<span class="spin" aria-hidden="true"></span>Checking…';
     try {
       const r = await fetch('/api/status' + Q, {cache: 'no-store'});
       if (!r.ok) throw new Error('HTTP ' + r.status);

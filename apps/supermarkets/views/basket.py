@@ -8,6 +8,7 @@ shared as a link."""
 from __future__ import annotations
 
 import io
+import logging
 import math
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +27,8 @@ import ui
 from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
 from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
 from osm_client import OSMError
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Ready-made baskets. Packaged goods are given as search words; each resolves
@@ -449,8 +452,13 @@ def _tab_share() -> None:
     if up is not None and st.button("Load it", icon=":material/upload:", key="bk_upload_go"):
         try:
             df = pd.read_csv(io.BytesIO(up.getvalue()), dtype=str).fillna("")
-        except (ValueError, UnicodeDecodeError) as exc:
-            st.error(f"Couldn't read that file: {exc}")
+        except (ValueError, UnicodeDecodeError):
+            log.warning("basket CSV import failed", exc_info=True)
+            st.error("Couldn't read that file. Upload a CSV saved from this page.")
+            st.markdown(
+                "<div lang='he' dir='rtl'>לא הצלחנו לקרוא את הקובץ. העלו קובץ CSV שנשמר מעמוד זה.</div>",
+                unsafe_allow_html=True,
+            )
             return
         new = []
         for r in df.to_dict("records"):

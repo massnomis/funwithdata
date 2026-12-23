@@ -19,9 +19,6 @@ from categories import PRODUCE_BY_KEY
 from config import AXIS, INK, INK_2, NEUTRAL, SURFACE
 
 log = logging.getLogger(__name__)
-HISTORY_UNAVAILABLE = (
-    "The long-term history service isn't responding right now. Try again in a few minutes."
-)
 
 WHOLESALE_DOT, SHELF_DOT = NEUTRAL, INK
 ALL = "All"
@@ -431,17 +428,15 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
     elif view.startswith("Monthly"):
         try:
             h = _monthly(pid, 1, str(W.survey_date(1).date()))
-        except Exception:
-            log.exception("wholesale monthly history for %s failed", pid)
-            st.caption(HISTORY_UNAVAILABLE)
+        except Exception as err:
+            ui.report_error(err, "the price history")
             return
         when_fmt, title = "%B %Y", "Month"
     else:
         try:
             h = _yearly(pid, 1, str(W.survey_date(1).date()))
-        except Exception:
-            log.exception("wholesale yearly history for %s failed", pid)
-            st.caption(HISTORY_UNAVAILABLE)
+        except Exception as err:
+            ui.report_error(err, "the price history")
             return
         when_fmt, title = "%Y", "Year"
     if h.empty:

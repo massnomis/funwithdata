@@ -278,4 +278,4 @@ def test_verified_sites_are_not_planned_and_have_health():
     for site_id in ("nadlan2", "supermarket2", "busmap"):
         assert not by_id[site_id].get("planned")
         assert by_id[site_id]["data_url"].startswith(by_id[site_id]["url"])
-    assert "degraded:'Degraded'" in (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "degraded:'Slow'" in (ROOT / "index.html").read_text(encoding="utf-8")
