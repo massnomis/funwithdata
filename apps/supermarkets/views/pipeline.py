@@ -88,6 +88,14 @@ def render() -> None:
         ui.report_error(err, "pipeline status")
         st.stop()
 
+    if raw.get("_saved_at"):
+        st.warning(
+            "The pipeline status service is slow right now, so this shows the status saved "
+            f"{D.ago(pd.Timestamp(raw['_saved_at']))}. Feed ages are counted from now. "
+            "It switches back to live figures on its own.",
+            icon="⏳",
+        )
+
     status = (raw.get("status") or "unknown").lower()
     color = {"healthy": STATUS_GOOD, "degraded": STATUS_WARNING}.get(status, STATUS_CRITICAL)
     icon = {"healthy": "✓", "degraded": "!"}.get(status, "✕")
