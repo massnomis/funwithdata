@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { normalizeBasket, readBasket } from '../src/lib/basket.ts'
 import { compareValues, filterRows, pageOf, sortRows } from '../src/lib/table.ts'
 import { ageDays, ageLabel } from '../src/lib/age.ts'
+import { detailHasRetryGuidance, errorDetail, isBiText } from '../src/lib/error.ts'
 
 // What the API running before areas and neighbourhoods returns for POST /api/basket.
 const oldApi = { items: [{}], typical_total: 10, missing_barcodes: [], stores: [{ store_id: 'a' }], banners: [], pairs: [] }
@@ -52,4 +53,17 @@ test('age is counted in days and worded plainly', () => {
   assert.equal(ageLabel(0), 'today')
   assert.equal(ageLabel(1), 'yesterday')
   assert.equal(ageLabel(75), '2 months ago')
+})
+
+test('structured API details survive every error consumer and keep retry copy unique', () => {
+  const detail = {
+    en: 'No prices are available for this product yet. Try another product or a barcode.',
+    he: 'אין עדיין מחירים למוצר הזה. נסו מוצר אחר או ברקוד.',
+  }
+  assert.equal(isBiText(detail), true)
+  assert.deepEqual(errorDetail({ status: 404, detail }), detail)
+  assert.equal(errorDetail(new Error('plain failure')), 'plain failure')
+  assert.equal(detailHasRetryGuidance(detail), true)
+  assert.equal(detailHasRetryGuidance('Something went wrong on our side. Try again in a minute.'), true)
+  assert.equal(detailHasRetryGuidance({ en: 'A barcode is 8 to 14 digits.', he: 'ברקוד הוא רצף של 8 עד 14 ספרות.' }), false)
 })

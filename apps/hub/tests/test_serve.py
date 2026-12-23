@@ -194,6 +194,7 @@ def test_freshness_marks_old_data_stale_and_explains_final_feed_words():
         {"at": None, "note": "no live chain feed", "stale_after_s": 3600}, now
     )
     assert unknown["data_stale"] is False and unknown["data_age_s"] is None
+    assert unknown["data_unknown"] is True
 
 
 def test_owner_token_unset_never_authorizes(monkeypatch):
@@ -214,9 +215,12 @@ def test_static_build_metadata_gives_data_age():
     got = serve.interpret_data(meta, _now())
     assert got["data_at"] == "2026-12-08T09:25:32+00:00"
     assert got["data_stale"] is False
+    assert got["data_unknown"] is False
     assert "2026-09-17" in got["data_note"]
     old = serve.interpret_data({**meta, "archive_retrieved": "2026-10-01T00:00:00+00:00"}, _now())
     assert old["data_stale"] is True
+    missing = serve.interpret_data({**meta, "archive_retrieved": None}, _now())
+    assert missing["data_unknown"] is True
 
 
 def test_price_pipeline_health():
@@ -228,9 +232,11 @@ def test_price_pipeline_health():
     }
     got = serve.interpret_data(doc, _now())
     assert got["data_age_s"] == 2400 and got["data_stale"] is False
+    assert got["data_unknown"] is False
     assert "66 of 78" in got["data_note"]
     assert "data_degraded" not in got
     assert serve.interpret_data({**doc, "status": "warning"}, _now())["data_degraded"]
+    assert serve.interpret_data({**doc, "newest_file": None}, _now())["data_unknown"] is True
 
 
 def test_oldest_feed_scope_is_reported_separately_from_whole_site_data():
@@ -274,8 +280,32 @@ def test_late_bus_feed_says_late_not_empty():
 def test_failed_health_check_is_not_reported_as_live(monkeypatch):
     monkeypatch.setattr(serve, "_fetch_json", lambda url: None)
     site = {"id": "x", "url": "https://x.example/", "data_url": "https://x.example/h"}
-    assert serve.data_status(site).get("data_degraded") is None
+    missing = serve.data_status(site)
+    assert missing.get("data_degraded") is None
+    assert missing["data_unknown"] is True
     assert serve.data_status({**site, "health_required": True})["data_degraded"]
+
+
+def test_reachable_site_with_missing_freshness_is_unknown(tmp_path, monkeypatch):
+    httpd, _ = _start(monkeypatch, tmp_path)
+    try:
+        monkeypatch.setattr(
+            serve,
+            "data_status",
+            lambda site, now=None: {"data_note": "freshness not published", "data_unknown": True},
+        )
+        _, _, body = _get(httpd, "/api/status")
+        bus = json.loads(body)["sites"]["bus"]
+        assert bus["state"] == "unknown"
+        assert bus["data_unknown"] is True
+    finally:
+        httpd.shutdown()
+
+
+def test_healthy_bus_map_is_not_unknown_without_a_timestamp():
+    got = serve.interpret_data({"feed_stopped": False, "feed_late": False}, _now())
+    assert got["data_label"] == "feed ok"
+    assert got["data_unknown"] is False
 
 
 def test_degraded_site_state(tmp_path, monkeypatch):
@@ -311,11 +341,15 @@ def test_hub_keeps_guidance_at_topic_level_and_caps_measure():
     assert ".grid>article:only-child{grid-column:1;max-width:40rem}" in html
 
 
-def test_hub_open_accessible_name_is_english_only_with_visible_hebrew():
+def test_hub_control_names_are_label_in_name_compatible_and_marked():
     html = _hub_html()
-    assert 'aria-label="Open ${esc(site.name)} in a new tab"' in html
-    assert 'aria-label="Open ${esc(site.name)} in a new tab · פתחו"' not in html
-    assert '>Open <span class="he" lang="he" dir="rtl">פתחו</span></a>' in html
+    assert 'aria-label="${esc(`Open פתחו ${site.name} in a new tab`)}"' in html
+    assert 'aria-label="${esc(`Preview תצוגה of ${site.name}`)}"' in html
+    assert "bi('Open', 'פתחו')" in html
+    assert "pairHtml({en:'Preview', he:'תצוגה'})" in html
+    assert 'aria-label="Skip to sites דלגו לאתרים"' in html
+    assert 'aria-label="Recheck status of all sites · בדקו את כל האתרים"' in html
+    assert 'aria-label="Source code קוד המקור"' in html
 
 
 def test_hub_reduced_motion_uses_a_still_indicator():
@@ -330,11 +364,12 @@ def test_hub_reduced_motion_uses_a_still_indicator():
 def test_hub_summary_excludes_unknown_and_says_late_feed():
     html = _hub_html()
     assert "stateOf(s) !== 'sign-in' && stateOf(s) !== 'unknown'" in html
-    assert "problem(unknown, 'site has unknown status', 'sites have unknown status'," in html
-    assert "problem(late, 'site has late live data', 'sites have late live data'," in html
+    assert "issue(freshUnknown, 'site has unknown data freshness'" in html
+    assert "issue(otherUnknown, 'site has unknown status'" in html
+    assert "issue(late, 'site has delayed live data', 'sites have delayed live data'," in html
     assert "site is slow" not in html
     assert "late feed" not in html and "late feeds" not in html
-    assert "site has late live data" in html and "sites have late live data" in html
+    assert "site has delayed live data" in html and "sites have delayed live data" in html
     assert (
         "'feed running late': {en:'Live data is running late', he:'הנתונים החיים מתעכבים'}" in html
     )
@@ -343,9 +378,10 @@ def test_hub_summary_excludes_unknown_and_says_late_feed():
 def test_hub_names_the_oldest_price_source_not_a_whole_stale_site():
     html = _hub_html()
     assert "info(s).data_scope === 'oldest_feed'" in html
-    assert "site has an older price source" in html
+    assert "enHead: n => n === 1 ? '1 old price source'" in html
+    assert "1 site has an older price source" in html
     assert "sites have older price sources" in html
-    assert "(oldest price source ${spanText(info(s).data_age_s)} old)" in html
+    assert "` (${spanText(info(s).data_age_s)} old)`" in html
     assert "'Oldest price source updated '" in html
     assert "מקור המחירים הישן ביותר עודכן" in html
     # Plain language, not the old feed jargon.
@@ -357,7 +393,7 @@ def test_hub_ages_only_suitable_states_and_uses_singular_units():
     # Down, redirect and sign-in labels fall through to LABEL[st] with no age.
     assert "if (st === 'up') {" in html
     assert "{en: 'Updated ' + ageP.en, he: 'עודכן ' + ageP.he}" in html
-    assert "{en: 'Not updated for ' + span.en, he: 'לא עודכן מזה ' + span.he}" in html
+    assert "{en: 'Not updated for ' + span.en, he: 'לא עודכן לפני ' + span.he}" in html
     assert "return {en: count(n, 'hour', 'hours'), he: countHe(n, 'שעה', 'שעות')};" in html
     assert "return {en: count(n, 'day', 'days'), he: countHe(n, 'יום', 'ימים')};" in html
     assert "return {en: count(n, 'min', 'min'), he: countHe(n, 'דקה', 'דקות')};" in html
@@ -367,12 +403,13 @@ def test_hub_ages_only_suitable_states_and_uses_singular_units():
 
 def test_hub_says_the_button_only_rechecks_status():
     html = _hub_html()
-    assert ">Recheck status</button>" in html
+    assert ">Recheck status</span>" in html
     assert ">Refresh</button>" not in html
     assert "Try Refresh" not in html
     assert "Recheck the sites' status; previews stay as they are" in html
-    assert 'aria-label="Recheck status of all sites"' in html
+    assert 'aria-label="Recheck status of all sites · בדקו את כל האתרים"' in html
     assert "Recheck status of all sites" in html
+    assert "בדקו את כל האתרים" in html
     # Loading never disables or rewrites the visible button label, so keyboard focus stays put.
     assert "$('refresh').disabled = true" not in html
     assert "$('refresh').textContent = 'Checking…'" not in html
@@ -393,17 +430,19 @@ def test_hub_short_phone_layout_tightens_without_hiding_guidance():
     html = _hub_html()
     assert "@media (max-width:760px) and (max-height:720px)" in html
     assert ".summary .chip{min-height:44px;margin-top:6px" in html
-    assert ".pick{margin:0 0 8px;font-size:12.5px;line-height:1.35}" in html
-    assert "align-items:start}" in html
+    assert ".pick{margin:0 0 6px;font-size:12.5px;line-height:1.3}" in html
+    assert "align-items:start;" in html
     # All phones <=760px, not only short ones, keep the dot on the first line, keep
     # 44px links, and fold any summary naming more than one troubled site.
-    phone = html[html.index(".summary .chip{grid-column:1/-1") : html.index("@media (max-width:360px)")]
+    phone = html[
+        html.index(".summary .chip{grid-column:1/-1") : html.index("@media (max-width:360px)")
+    ]
     assert (
-        ".summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:44px;font-size:13px;line-height:1.35}"
+        ".summary .chip{grid-column:1/-1;margin-top:8px;align-items:flex-start;padding:8px 14px;min-height:44px;font-size:13px;line-height:1.25}"
         in html
     )
     assert ".summary .chip.many .problem{display:none}" in phone
-    assert ".summary .chip.many .compact{display:inline}" in phone
+    assert ".summary .chip.many .compact{display:block}" in phone
     assert "min-height:92px" not in html
     assert ".summary .chip a{min-height:28px}" not in html
     assert ".status .dot{margin-top:6px}" in html
@@ -428,7 +467,8 @@ def test_hub_hides_preview_for_down_sites_even_after_status_loads():
     assert "site is down ? '<br>The preview is hidden" not in html
     assert "function armPreviews()" in html
     assert "if (st === 'down' && frame) {" in html
-    assert "peek.hidden = !canPreview || Boolean(el.querySelector('iframe.live-frame'));" in html
+    assert "peek.hidden = !canPreview;" in html
+    assert "frameRemoved" in html
     assert "data-src" not in html
 
 
@@ -446,11 +486,18 @@ def test_hub_preview_focus_handling_and_dom_order():
     html = _hub_html()
     assert "live.focus({preventScroll: true});" in html
     assert 'aria-expanded="false" aria-controls="preview-${esc(site.id)}"' in html
-    assert "btn.setAttribute('aria-expanded', 'true');" in html
+    assert "function closePreview(" in html
+    assert "function setPeekState(" in html
+    assert "btn.setAttribute('aria-expanded', next);" in html
     assert "hadFrameFocus" in html
-    assert "(peek.hidden ? el.querySelector('a.btn.main') : peek)?.focus({preventScroll: true});" in html
-    # Preview follows the Open link, and the iframe is appended after the card top.
-    assert '>Open <span class="he" lang="he" dir="rtl">פתחו</span></a>${canEmbed ? `<button class="peek"' in html
+    assert (
+        "(peek.hidden ? el.querySelector('a.btn.main') : peek)?.focus({preventScroll: true});"
+        in html
+    )
+    assert "const focusLost = (frameRemoved && hadFrameFocus)" in html
+    # Preview follows the Open link, stays visible as a toggle, and the iframe is appended after the card top.
+    assert "${bi('Open', 'פתחו')}</a>${canEmbed ? `<button class=\"peek\"" in html
+    assert "btn.hidden = true" not in html
     assert "article.append(live);" in html
     assert "live.id = 'preview-' + site.id;" in html
 
@@ -467,14 +514,18 @@ def test_hub_announces_recovery_after_a_failed_status_check():
 
 def test_hub_dynamic_copy_is_bilingual_with_marked_rtl_spans():
     html = _hub_html()
-    assert 'const heSpan = html => `<span class="he" lang="he" dir="rtl">${html}</span>`;' in html
+    assert "const bi = (enHtml, heHtml) => {" in html
+    assert 'class="bi-en" lang="en" dir="ltr"' in html
+    assert 'class="bi-he he" lang="he" dir="rtl"' in html
+    assert "bi-sep" not in html
     assert "function pairHtml(pair)" in html
     assert "function labelPair(site)" in html
     assert "title: {en:'Not responding right now', he:'לא מגיב כרגע'}," in html
     assert "לא מצליחים לבדוק את האתרים כרגע" in html
     assert "האתרים עצמם עשויים עדיין לעבוד" in html
     assert '<p lang="he" dir="rtl">כל פרויקט מפרסם' in html
-    assert 'aria-label="Source code"' in html
+    assert 'aria-label="Source code קוד המקור"' in html
+    assert 'aria-label="Try again נסו שוב"' in html
 
 
 def test_hub_keeps_nadlan_2_together_in_hebrew_at_320px():

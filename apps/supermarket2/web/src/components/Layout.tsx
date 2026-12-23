@@ -66,7 +66,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   // A new page: name the tab, and move focus to the content for screen readers.
   useEffect(() => {
     const current = sections.flatMap((s) => s.links).find((l) => l.to !== '/' && pathname.startsWith(l.to))
-    document.title = current ? `${current.label} · Supermarket2` : 'Supermarket2'
+    document.title = current ? `${current.label} · Basket Map` : 'Basket Map'
     if (first.current) first.current = false
     else {
       window.scrollTo(0, 0)
@@ -89,8 +89,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         <button ref={menuButton} type="button" className="menu-button" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Menu'}
         </button>
-        <Link to="/" className="brand" aria-label="Supermarket2 home">
-          Supermarket<span className="brand-2">2</span>
+        <Link to="/" className="brand" aria-label="Basket Map home">
+          Basket<span className="brand-2"> Map</span>
         </Link>
         <Link to="/search" className="top-link">Search prices</Link>
         <button type="button" className="theme-button" aria-pressed={theme === 'light'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>

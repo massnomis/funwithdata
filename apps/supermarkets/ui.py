@@ -262,7 +262,8 @@ bdi.he {{ unicode-bidi: isolate; }}
 /* Error cards: two compact columns when there is room, stacked on phones. The retry
    acknowledgement is inline, not a second box inside the card. */
 .error-copy {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-               gap: .25rem 1rem; line-height: 1.45; }}
+               gap: .25rem 1rem; line-height: 1.45; overflow-wrap: anywhere; }}
+.error-copy bdi {{ overflow-wrap: anywhere; }}
 .error-copy > div {{ min-width: 0; }}
 .retry-slot:empty {{ display: none; }}
 .retry-ack {{ color: {INK_2}; font-size: .9rem; line-height: 1.45; margin: .35rem 0 .1rem 0; }}
@@ -409,6 +410,11 @@ def product_card(name: str, meta_html: Markup, emoji: str = "🛒", rtl_name: bo
 
 
 # What failed, in Hebrew, keyed by the `where` text the pages pass to report_error.
+_WHERE_EN = {
+    "the deals scan": "deals",
+    "pipeline status": "the data update status",
+    "the processing timeline": "the processing history",
+}
 _WHERE_HE = {
     "this page": "את העמוד",
     "the store directory": "את רשימת החנויות",
@@ -514,7 +520,9 @@ def bilingual_alert(en: Markup, he: Markup) -> None:
     """One bilingual alert block: English left-to-right, Hebrew right-to-left, already
     escaped and isolated by the caller (every imported value goes through esc()/bdi())."""
     if not isinstance(en, Markup) or not isinstance(he, Markup):
-        raise TypeError("bilingual_alert needs ui.markup(...): escape values with ui.esc(...) first")
+        raise TypeError(
+            "bilingual_alert needs ui.markup(...): escape values with ui.esc(...) first"
+        )
     render_html(
         markup(
             "<div class='error-copy bilingual-alert' role='alert'>"
@@ -547,12 +555,13 @@ def error_card(
         en_msg = "Please try again in a few minutes."
         he_msg = "נסו שוב בעוד כמה דקות."
     where_he = _WHERE_HE.get(where, "את הנתונים")
+    where_en = _WHERE_EN.get(where, where)
     with st.container(border=True):
         render_html(
             markup(
                 "<div class='error-copy' role='alert'>"
                 "<div lang='en' dir='ltr'>"
-                f"<b>We couldn't load {esc(where)} right now.</b> "
+                f"<b>We couldn't load {esc(where_en)} right now.</b> "
                 f"{en_msg}</div>"
                 "<div lang='he' dir='rtl' style='text-align:right'>"
                 f"<b>לא הצלחנו לטעון {where_he} כרגע.</b> "
@@ -603,9 +612,7 @@ def error_card(
             )
         else:
             retry_kwargs = (
-                {"on_click": _retry_clicked, "args": (ack_key, retry)}
-                if retry is not None
-                else {}
+                {"on_click": _retry_clicked, "args": (ack_key, retry)} if retry is not None else {}
             )
             st.button(
                 "Retry · נסו שוב",

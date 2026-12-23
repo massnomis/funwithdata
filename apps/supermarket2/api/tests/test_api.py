@@ -158,7 +158,7 @@ def test_non_product_upstream_errors_are_neutral_and_bilingual(client, fake):
     detail = r.json()["detail"]
     assert detail == NOT_FOUND
     assert detail["en"] and detail["he"]
-    assert "עדיין לא זמינים" in detail["he"]
+    assert "עדיין לא זמין" in detail["he"]
     for phrase in ("price", "product", "barcode"):
         assert phrase not in f"{detail['en']} {detail['he']}".lower()
 
@@ -406,7 +406,12 @@ def test_visitor_errors_are_structured_bilingual_pairs(client, fake):
         (client.get("/api/search", params={"q": "7290000066318"}), 400),
         (client.get("/api/history/staples/123"), 404),
         (client.get("/api/exotic/banana"), 404),
-        (client.post("/api/basket", json={"items": [{"kind": "product", "label": "x", "qty": 1}]}), 400),
+        (
+            client.post(
+                "/api/basket", json={"items": [{"kind": "product", "label": "x", "qty": 1}]}
+            ),
+            400,
+        ),
     ):
         assert r.status_code == status
         detail = r.json()["detail"]

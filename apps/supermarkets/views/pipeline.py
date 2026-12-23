@@ -90,7 +90,7 @@ def render() -> None:
 
     if raw.get("_saved_at"):
         st.warning(
-            "The pipeline status service is slow right now, so this shows the status saved "
+            "The data update service is slow right now, so this shows the status saved "
             f"{D.ago(pd.Timestamp(raw['_saved_at']))}. Feed ages are counted from now. "
             "It switches back to live figures on its own.",
             icon="⏳",

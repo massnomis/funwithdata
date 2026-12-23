@@ -24,7 +24,7 @@ def bi(en: str, he: str) -> dict[str, str]:
 # The web app puts "Couldn't load <what>:" before `detail`, so the English part is a
 # fragment that follows it rather than another "We couldn't load..." prefix. Non-product
 # endpoints get neutral data wording; only product routes use PRODUCT_NOT_FOUND.
-NOT_FOUND = bi("This data isn't available yet.", "הנתונים האלה עדיין לא זמינים.")
+NOT_FOUND = bi("This data isn't available yet.", "המידע הזה עדיין לא זמין.")
 PRODUCT_NOT_FOUND = bi(
     "No prices are available for this product yet. Try another product or a barcode.",
     "אין עדיין מחירים למוצר הזה. נסו מוצר אחר או ברקוד.",
@@ -61,6 +61,4 @@ def soft(fn: Callable[[], T], label: str, label_he: str) -> tuple[T | None, dict
         return fn(), None
     except OSMError:
         log.warning("%s unavailable", label, exc_info=True)
-        return None, bi(
-            f"{label} is unavailable right now.", f"{label_he} אינו זמין כרגע."
-        )
+        return None, bi(f"{label} is unavailable right now.", f"{label_he} אינו זמין כרגע.")

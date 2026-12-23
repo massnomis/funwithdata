@@ -21,7 +21,7 @@ def _status() -> bool:
         age = C.built_age()
         note = f"Scanned {age:.0f} h ago" if age is not None and age >= 1 else "Scanned just now"
         if C.is_building():
-            note += " · rescanning now"
+            note += " · updating now"
         st.caption(
             f"{note}: the most widely sold products in every aisle, at every store, plus the big chains' "
             "promotions on the most popular of them; fruit & veg from the In-season data."
@@ -37,7 +37,7 @@ def _status() -> bool:
         ui.error_card("the deals scan", retry=jobs.retry_failed, retry_active=jobs.retry_active)
     else:
         st.info(
-            "The deals scan runs in the background (the first one takes about 15 minutes). Check back soon.",
+            "Deals are being prepared in the background (the first run takes about 15 minutes). Check back soon.",
             icon=":material/hourglass_top:",
         )
     return False

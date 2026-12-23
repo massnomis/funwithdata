@@ -67,12 +67,12 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     Fits planes `/api/live`, the apps' freshness.json, nadlan2's data/meta.json, supermarket2's
     `/api/pipeline` and the bus map's `/api/status`.
 
-    Missing timestamp does not by itself mark the site stale: the note says the age is unknown.
-    A timestamp older than ``stale_after_s``, or a planes feed that says it is serving a stale
-    snapshot, does.
+    Missing timestamp does not mark the site stale, but it does report ``data_unknown`` so a
+    reachable site is never counted as up to date without freshness. A timestamp older than
+    ``stale_after_s``, or a planes feed that says it is serving a stale snapshot, does stale it.
     """
     if not isinstance(doc, dict):
-        return {"data_note": "unreadable", "data_stale": False}
+        return {"data_note": "unreadable", "data_stale": False, "data_unknown": True}
     extra: dict = {}
     if "feed_stopped" in doc:
         # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
@@ -131,11 +131,17 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         at = at.replace(tzinfo=TZ)
     age = int((now - at).total_seconds()) if at is not None else None
     stale = forced or (age is not None and age > stale_after)
+    # Health-only feeds (the bus map) can be healthy without a data timestamp. Every
+    # timestamped feed with no readable timestamp has unknown freshness, not fresh data.
+    unknown = (
+        not stale and age is None and not extra.get("data_degraded") and "feed_stopped" not in doc
+    )
     return {
         "data_at": at.isoformat(timespec="seconds") if at is not None else None,
         "data_age_s": age,
         "data_note": note,
         "data_stale": stale,
+        "data_unknown": unknown,
         # The supermarkets feed publishes the age of its oldest live chain feed, not of
         # every price it holds. Let the page name that scope instead of calling a whole
         # site stale.
@@ -171,7 +177,7 @@ def data_status(site: dict, now: datetime | None = None) -> dict:
                 "data_stale": False,
                 "data_degraded": True,
             }
-        return {"data_note": "freshness not published", "data_stale": False}
+        return {"data_note": "freshness not published", "data_stale": False, "data_unknown": True}
     return interpret_data(doc, now or datetime.now(TZ))
 
 
@@ -284,6 +290,8 @@ def status(show_private: bool = False) -> dict:
                     http = {**http, "state": "degraded"}
                 elif http.get("state") == "up" and extra.get("data_stale"):
                     http = {**http, "state": "stale"}
+                elif http.get("state") == "up" and extra.get("data_unknown"):
+                    http = {**http, "state": "unknown"}
                 results.append({**http, **extra})
             slot["data"] = {
                 "checked": now.isoformat(timespec="seconds"),

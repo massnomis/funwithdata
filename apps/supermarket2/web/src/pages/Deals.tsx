@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Failed, Loading, Section } from '../components/ui'
+import { Bilingual, Failed, Loading, Section } from '../components/ui'
 import Choice from '../components/Choice'
 import PlaceBar from '../components/PlaceBar'
 import DataTable from '../components/DataTable'
 import MapView from '../components/MapView'
-import { api, money, pct, count, when, type Deal } from '../api'
+import { api, detailOf, money, pct, count, when, type Deal } from '../api'
 import { findHood, findTown, placeName, usePlaces } from '../places'
 import { usePlaceParam } from '../lib/place'
 import { useAsync } from '../lib/useAsync'
@@ -38,16 +38,16 @@ export default function Deals() {
   const first = useAsync(key, () => api.deals({ ...filters, offset: 0 }))
 
   // Rows loaded after the first page, kept only while the filters stay the same.
-  const [extra, setExtra] = useState<{ key: string; rows: Deal[]; busy: boolean; error: string }>({ key: '', rows: [], busy: false, error: '' })
-  const more = extra.key === key ? extra : { key, rows: [], busy: false, error: '' }
+  const [extra, setExtra] = useState<{ key: string; rows: Deal[]; busy: boolean; error: Error | null }>({ key: '', rows: [], busy: false, error: null })
+  const more = extra.key === key ? extra : { key, rows: [], busy: false, error: null }
   const data = first.data
   const pages = data?.offset !== undefined
   const rows = data ? [...data.deals, ...more.rows] : []
   const loadMore = () => {
-    setExtra({ ...more, busy: true, error: '' })
+    setExtra({ ...more, busy: true, error: null })
     api.deals({ ...filters, offset: rows.length }).then(
-      (d) => setExtra((cur) => (cur.key === key ? { key, rows: [...cur.rows, ...d.deals], busy: false, error: '' } : cur)),
-      (e: Error) => setExtra((cur) => (cur.key === key ? { ...cur, busy: false, error: e.message } : cur)),
+      (d) => setExtra((cur) => (cur.key === key ? { key, rows: [...cur.rows, ...d.deals], busy: false, error: null } : cur)),
+      (e: Error) => setExtra((cur) => (cur.key === key ? { ...cur, busy: false, error: e } : cur)),
     )
   }
 
@@ -131,7 +131,11 @@ export default function Deals() {
                   ) : (
                     <p className="muted small">This server sends only the first {count(rows.length)} of {count(data.count)}. Narrow the filters to see others.</p>
                   )}
-                  {more.error && <p className="bad-text small" role="alert">Couldn't load more: {more.error}</p>}
+                  {more.error && (
+                    <p className="bad-text small" role="alert">
+                      Couldn't load more: <Bilingual text={detailOf(more.error)} />
+                    </p>
+                  )}
                 </div>
               )}
               <h3>Where these bargains are</h3>

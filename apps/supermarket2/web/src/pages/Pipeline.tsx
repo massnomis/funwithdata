@@ -6,8 +6,8 @@ import { api, count, when, type Feed, type Json } from '../api'
 export default function Pipeline() {
   const { data, error, retry } = useAsync('pipeline', api.pipeline)
 
-  if (error) return <Failed what="the pipeline status" error={error} retry={retry} />
-  if (!data) return <Loading what="pipeline status" />
+  if (error) return <Failed what="the data freshness" error={error} retry={retry} />
+  if (!data) return <Loading what="data freshness" />
 
   return (
     <>

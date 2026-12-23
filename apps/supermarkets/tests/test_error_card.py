@@ -112,6 +112,21 @@ ui.error_card("the store directory")
     assert "נתוני המחירים" not in text
 
 
+def test_error_card_uses_plain_visitor_name_not_an_internal_job_name(monkeypatch):
+    import ui
+
+    monkeypatch.setattr(ui, "_price_data_at", lambda where: None)
+    at = _run(
+        """
+import ui
+ui.error_card("the deals scan")
+"""
+    )
+    text = " ".join(str(m.value) for m in at.markdown)
+    assert "We couldn't load deals right now." in text
+    assert "deals scan" not in text
+
+
 def test_retry_click_shows_job_tied_ack_and_one_action_at_a_time(monkeypatch):
     import ui
 
@@ -178,6 +193,7 @@ ui.error_card("the deals scan")
     assert "class='error-copy'" in html
     assert "class='note" not in html
     assert "grid-template-columns: repeat(auto-fit, minmax(250px, 1fr))" in ui._CSS
+    assert "overflow-wrap: anywhere" in ui._CSS
     assert "<div lang='en' dir='ltr'>" in html
     assert "<div lang='he' dir='rtl' style='text-align:right'>" in html
     assert "Price data last updated: 23 Dec 2026, 19:10 (Israel time)." in html

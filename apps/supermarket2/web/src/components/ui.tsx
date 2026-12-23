@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ApiError, type BiText } from '../api'
+import { ApiError, detailHasRetryGuidance, detailOf, type BiText } from '../api'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -71,13 +71,26 @@ export function Loading({ what, slow }: { what: string; slow?: string }) {
 }
 
 export function Failed({ what, error, retry }: { what: string; error: Error; retry: () => void }) {
-  const detail: string | BiText = error instanceof ApiError ? error.detail : error.message
+  const detail = detailOf(error)
+  // A 404 detail is already a complete, actionable sentence (for example the product
+  // message says to try another product or barcode). Do not wrap it in a generic prefix
+  // or add a Retry button that repeats its advice.
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <Notice tone="error">
+        <Bilingual text={detail} />
+      </Notice>
+    )
+  }
+  const alreadyRetry = detailHasRetryGuidance(detail)
   return (
     <Notice tone="error">
       Couldn't load {what}: <Bilingual text={detail} />{' '}
-      <button type="button" className="link-button" onClick={retry}>
-        Try again
-      </button>
+      {!alreadyRetry && (
+        <button type="button" className="link-button" onClick={retry}>
+          Try again
+        </button>
+      )}
     </Notice>
   )
 }

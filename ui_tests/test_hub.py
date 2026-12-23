@@ -184,9 +184,7 @@ def test_phone_summary_collapses_many_sites_and_keeps_first_open_above_fold(
         ),
     )
     page.goto(base + "/", wait_until="domcontentloaded")
-    page.wait_for_function(
-        "() => !document.querySelector('#chip-up .spin')", timeout=30_000
-    )
+    page.wait_for_function("() => !document.querySelector('#chip-up .spin')", timeout=30_000)
     compact = page.locator("#chip-up .compact")
     if attention is None:
         assert compact.count() == 0 or compact.is_hidden()
@@ -204,7 +202,8 @@ def test_phone_summary_collapses_many_sites_and_keeps_first_open_above_fold(
           const compact = chip.querySelector('.compact');
           const c = compact ? compact.getBoundingClientRect() : null;
           const line = compact ? (() => {
-            const r = document.createRange(); r.selectNodeContents(compact);
+            const r = document.createRange();
+            r.selectNodeContents(compact.querySelector('.bi-en'));
             return r.getClientRects()[0];
           })() : null;
           const d = chip.querySelector('.dot').getBoundingClientRect();
@@ -247,12 +246,13 @@ def test_short_phone_single_issue_keeps_44px_links_and_first_line_dot(page, base
           const center = r => r.top + r.height / 2;
           const chip = document.querySelector('#chip-up');
           const dot = chip.querySelector('.dot').getBoundingClientRect();
-          const first = chip.querySelector('.problem b').getBoundingClientRect();
+          const firstRange = document.createRange();
+          firstRange.selectNodeContents(chip.querySelector('.problem-head .bi-en'));
+          const first = firstRange.getClientRects()[0];
           const status = document.querySelector('#site-buses .status');
           const statusDot = status.querySelector('.dot').getBoundingClientRect();
-          const state = status.querySelector('.state');
           const range = document.createRange();
-          range.selectNodeContents(state);
+          range.selectNodeContents(status.querySelector('.state .bi-en'));
           const line = range.getClientRects()[0];
           return {chipDot: center(dot), firstLine: center(first),
                   statusDot: center(statusDot), statusLine: center(line)};
@@ -261,6 +261,7 @@ def test_short_phone_single_issue_keeps_44px_links_and_first_line_dot(page, base
     assert abs(measured["chipDot"] - measured["firstLine"]) <= 2, measured
     assert abs(measured["statusDot"] - measured["statusLine"]) <= 2, measured
     assert "older feed" not in page.locator("#chip-up").inner_text()
+    assert "oldest price source" not in page.locator("#chip-up").inner_text().lower()
     assert "Oldest price source updated" in page.locator("#site-buses .state").inner_text()
     assert_clean(page, "mobile")
 
@@ -319,9 +320,7 @@ def test_status_detail_is_an_accessible_description_not_hover_title(page, base):
     assert state.locator('[lang="he"][dir="rtl"]').count() == 1
 
 
-def test_hub_open_label_is_english_only_with_visible_hebrew_and_dynamic_copy_marked(
-    page, base
-):
+def test_hub_open_label_is_label_in_name_compatible_with_marked_visible_hebrew(page, base):
     page.set_viewport_size({"width": 390, "height": 844})
     page.route(
         "**/api/status*",
@@ -337,9 +336,21 @@ def test_hub_open_label_is_english_only_with_visible_hebrew_and_dynamic_copy_mar
     )
     link = page.locator("#site-buses a.btn.main")
     label = link.get_attribute("aria-label") or ""
-    assert label == "Open Stride Explorer in a new tab"
-    assert not re.search(r"[\u0590-\u05ff]", label)
+    assert label == "Open פתחו Stride Explorer in a new tab"
+    assert "Open" in label and "פתחו" in label
+    assert link.locator('span[lang="en"][dir="ltr"]').inner_text().strip() == "Open"
     assert link.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "פתחו"
+    preview = page.locator("#site-buses .peek")
+    preview_label = preview.get_attribute("aria-label") or ""
+    assert preview_label == "Preview תצוגה of Stride Explorer"
+    assert preview.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "תצוגה"
+    refresh_label = page.locator("#refresh").get_attribute("aria-label") or ""
+    assert "Recheck status" in refresh_label and "בדקו את כל האתרים" in refresh_label
+    footer_link = page.locator("footer a")
+    footer_label = footer_link.get_attribute("aria-label") or ""
+    assert "Source code" in footer_label and "קוד המקור" in footer_label
+    assert footer_link.locator('span[lang="en"][dir="ltr"]').inner_text().strip() == "Source code"
+    assert footer_link.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "קוד המקור"
     chip_he = page.locator('#chip-up .compact [lang="he"][dir="rtl"]')
     assert chip_he.count() == 1 and "אתרים" in chip_he.inner_text()
     assert page.locator('footer p[lang="he"][dir="rtl"]').is_visible()
@@ -355,9 +366,7 @@ def test_failed_status_then_ok_announces_recovery_in_the_live_region(page, base)
         if len(calls) == 2:
             route.fulfill(status=503, content_type="application/json", body="{}")
         else:
-            route.fulfill(
-                status=200, content_type="application/json", body=json.dumps(_status())
-            )
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(_status()))
 
     page.route("**/api/status*", status_route)
     page.goto(base + "/", wait_until="domcontentloaded")
@@ -366,9 +375,7 @@ def test_failed_status_then_ok_announces_recovery_in_the_live_region(page, base)
         timeout=30_000,
     )
     page.click("#refresh")
-    page.wait_for_function(
-        "() => !document.querySelector('#warn').hidden", timeout=30_000
-    )
+    page.wait_for_function("() => !document.querySelector('#warn').hidden", timeout=30_000)
     warn = page.locator("#warn")
     assert "We can't check the sites right now" in warn.inner_text()
     assert "לא מצליחים לבדוק את האתרים כרגע" in warn.inner_text()
@@ -387,7 +394,7 @@ def test_failed_status_then_ok_announces_recovery_in_the_live_region(page, base)
     assert page.locator("#warn").is_hidden()
 
 
-def test_preview_focus_moves_to_the_iframe_and_tab_order_stays_clean(page, base):
+def test_preview_toggle_opens_focuses_closes_and_restores_focus(page, base):
     page.set_viewport_size({"width": 390, "height": 844})
     page.route(
         "**/api/status*",
@@ -408,12 +415,17 @@ def test_preview_focus_moves_to_the_iframe_and_tab_order_stays_clean(page, base)
         "() => /Updated/.test(document.querySelector('#site-buses .state')?.textContent || '')",
         timeout=30_000,
     )
+    placeholder = page.locator("#site-buses .placeholder")
+    placeholder_before = placeholder.is_hidden()
     before = page.evaluate(
         """() => [...document.querySelectorAll('#site-buses a.btn.main, #site-buses button.peek')]
           .filter(e => !e.hidden).map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.innerText.trim()))"""
     )
-    assert len(before) == 2 and before[0].startswith("A:Open Stride Explorer") and before[1].startswith("BUTTON:")
+    assert len(before) == 2
+    assert before[0] == "A:Open פתחו Stride Explorer in a new tab"
+    assert before[1] == "BUTTON:Preview תצוגה of Stride Explorer"
     preview = page.locator("#site-buses .peek")
+    assert preview.get_attribute("aria-expanded") == "false"
     preview.focus()
     page.keyboard.press("Enter")
     page.wait_for_function(
@@ -421,7 +433,10 @@ def test_preview_focus_moves_to_the_iframe_and_tab_order_stays_clean(page, base)
         timeout=30_000,
     )
     assert page.evaluate("document.activeElement.id") == "preview-buses"
-    assert preview.is_hidden()
+    assert preview.is_visible()
+    assert preview.get_attribute("aria-expanded") == "true"
+    assert preview.get_attribute("aria-label") == "Close preview סגרו תצוגה of Stride Explorer"
+    assert preview.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "סגרו תצוגה"
     assert page.locator("#site-buses .placeholder").is_hidden()
     order = page.evaluate(
         """() => [...document.querySelector('#site-buses').children].map(e => e.className || e.tagName)"""
@@ -431,7 +446,24 @@ def test_preview_focus_moves_to_the_iframe_and_tab_order_stays_clean(page, base)
         """() => [...document.querySelectorAll('#site-buses a.btn.main, #site-buses button.peek, #site-buses iframe.live-frame')]
           .filter(e => e.tagName === 'IFRAME' || !e.hidden).map(e => e.tagName)"""
     )
-    assert after == ["A", "IFRAME"]
+    assert after == ["A", "BUTTON", "IFRAME"]
+
+    preview.click()
+    page.wait_for_function(
+        "() => !document.querySelector('#site-buses iframe.live-frame')", timeout=30_000
+    )
+    assert page.evaluate("document.activeElement.classList.contains('peek')")
+    assert preview.get_attribute("aria-expanded") == "false"
+    assert preview.get_attribute("aria-label") == "Preview תצוגה of Stride Explorer"
+    assert preview.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "תצוגה"
+    assert placeholder.count() == 1 and placeholder.is_hidden() is placeholder_before
+    live = page.locator("#status-live")
+    page.wait_for_function(
+        "() => document.querySelector('#status-live').textContent.includes('Preview closed for Stride Explorer.')",
+        timeout=30_000,
+    )
+    assert "Preview closed for Stride Explorer." in live.inner_text()
+    assert "התצוגה המקדימה של Stride Explorer נסגרה." in live.inner_text()
 
 
 def test_mixed_status_desktop_keeps_healthy_card_compact(page, base):
@@ -483,8 +515,12 @@ def test_recheck_keeps_focus_and_politely_announces_status(page, base):
     )
     assert page.evaluate("document.activeElement.id") == "refresh"
     assert page.locator("#refresh").is_disabled() is False
-    assert page.locator("#refresh").inner_text().strip() == "Recheck status"
-    assert page.get_by_role("button", name="Recheck status of all sites").count() == 1
+    refresh_text = page.locator("#refresh").inner_text()
+    assert "Recheck status" in refresh_text and "בדקו את כל האתרים" in refresh_text
+    refresh_name = page.locator("#refresh").get_attribute("aria-label") or ""
+    assert "Recheck status of all sites" in refresh_name
+    assert "בדקו את כל האתרים" in refresh_name
+    assert page.get_by_role("button", name=re.compile("Recheck status of all sites")).count() == 1
     live = page.locator("#status-live")
     assert live.get_attribute("role") == "status"
     assert live.get_attribute("aria-live") == "polite"
@@ -533,3 +569,262 @@ def test_background_poll_keeps_focus_on_status_link(page, base):
     page.clock.fast_forward(30_100)
     assert _advance_clock_until(page, lambda: len(calls) >= 2), "background poll did not run"
     assert page.evaluate("document.activeElement.getAttribute('href')") == "#site-supermarkets"
+
+
+def test_background_poll_does_not_steal_focus_from_an_open_preview(page, base):
+    page.clock.install()
+    page.set_viewport_size({"width": 390, "height": 844})
+    calls: list[int] = []
+
+    def status_route(route):
+        calls.append(1)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(_status()))
+
+    page.route("**/api/status*", status_route)
+    page.route(
+        "https://bus.ziondata.link/**",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html",
+            body="<!doctype html><title>preview</title><button id='inside'>inside</button>",
+        ),
+    )
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.clock.run_for(500)
+    assert _advance_clock_until(page, lambda: bool(calls)), "initial status request did not run"
+    assert _advance_clock_until(
+        page, lambda: page.evaluate("Boolean(document.querySelector('#site-buses .peek'))")
+    )
+    page.focus("#site-buses .peek")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "() => document.querySelector('#site-buses iframe.live-frame') && document.activeElement?.tagName === 'IFRAME'",
+        timeout=30_000,
+    )
+    page.clock.fast_forward(30_100)
+    assert _advance_clock_until(page, lambda: len(calls) >= 2), "background poll did not run"
+    assert page.evaluate("document.activeElement.id") == "preview-buses"
+    assert page.locator("#site-buses iframe.live-frame").count() == 1
+    assert page.locator("#site-buses .peek").get_attribute("aria-expanded") == "true"
+
+
+def test_mobile_compact_summary_announces_site_and_problem_even_when_hidden(page, base):
+    page.clock.install()
+    page.set_viewport_size({"width": 390, "height": 844})
+    first = _status_with(
+        {
+            "supermarkets": DOWN,
+            "flights": STALE,
+            "buses": STALE_SOURCE,
+            "busmap": LATE,
+            "nadlan2": DEGRADED,
+        }
+    )
+    second = _status_with(
+        {
+            "buses": DOWN,
+            "flights": STALE,
+            "supermarkets": STALE_SOURCE,
+            "busmap": LATE,
+            "nadlan2": DEGRADED,
+        }
+    )
+    calls: list[int] = []
+
+    def status_route(route):
+        calls.append(1)
+        body = first if len(calls) == 1 else second
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+    page.route("**/api/status*", status_route)
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.clock.run_for(500)
+    assert _advance_clock_until(page, lambda: bool(calls)), "initial status request did not run"
+    assert _advance_clock_until(
+        page,
+        lambda: page.evaluate("document.querySelector('#chip-up')?.classList.contains('many')"),
+    )
+    assert page.locator("#chip-up .compact").is_visible()
+    assert page.locator("#chip-up .problem:visible").count() == 0
+    before = page.locator("#chip-up").inner_text()
+    assert "5 sites need attention" in before
+    assert "Supermarket Explorer" not in before
+
+    page.clock.fast_forward(30_100)
+    assert _advance_clock_until(page, lambda: len(calls) >= 2), "background poll did not run"
+    assert page.wait_for_function(
+        "() => document.querySelector('#status-live').textContent.includes('Stride Explorer')",
+        timeout=30_000,
+    )
+    live = page.locator("#status-live")
+    text = live.inner_text()
+    # The visual compact summary is identical ("5 sites need attention"), yet the
+    # affected site changed; the structured announcement must still describe both.
+    assert "Site status updated." in text
+    assert "1 site is down" in text and "Stride Explorer" in text
+    assert "1 site has an older price source" in text and "Supermarket Explorer" in text
+    assert "אתר לא מגיב" in text and "אתר עם מקור מחירים ישן" in text
+    assert live.locator('[lang="en"][dir="ltr"]').count() == 1
+    assert live.locator('[lang="he"][dir="rtl"]').count() == 1
+    assert "All 9 sites are up to date" not in text
+
+
+def test_missing_price_freshness_is_not_counted_as_up_to_date(page, base):
+    page.set_viewport_size({"width": 390, "height": 844})
+    unknown = {
+        "state": "unknown",
+        "code": 200,
+        "ms": 80,
+        "data_age_s": None,
+        "data_note": "freshness not published",
+        "data_unknown": True,
+    }
+    page.route(
+        "**/api/status*",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(_status_with({"supermarkets": unknown})),
+        ),
+    )
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.wait_for_function(
+        "() => /Data freshness unknown/.test(document.querySelector('#site-supermarkets .state')?.textContent || '')",
+        timeout=30_000,
+    )
+    chip = page.locator("#chip-up")
+    assert "All 9 sites are up to date" not in chip.inner_text()
+    assert "1 site has unknown data freshness" in chip.inner_text()
+    assert "Supermarket Explorer" in chip.inner_text()
+    state = page.locator("#site-supermarkets .state")
+    assert "Data freshness unknown" in state.inner_text()
+    assert "עדכניות הנתונים לא ידועה" in state.inner_text()
+    page.click("#refresh")
+    page.wait_for_function(
+        "() => document.querySelector('#status-live').textContent.includes('unknown data freshness')",
+        timeout=30_000,
+    )
+    live = page.locator("#status-live").inner_text()
+    assert "1 site has unknown data freshness: Supermarket Explorer" in live
+    assert "All 9 sites are up to date" not in live
+    assert_clean(page, "mobile")
+
+
+SINGLE_ISSUES = [
+    ("stale-source", {"buses": STALE_SOURCE}, "Oldest price source updated"),
+    ("stale", {"buses": STALE}, "Not updated for"),
+    ("down", {"buses": DOWN}, "Not responding"),
+    ("degraded-late", {"buses": LATE}, "Live data is running late"),
+    ("degraded-health", {"buses": DEGRADED}, "Not answering properly"),
+]
+
+
+@pytest.mark.parametrize("viewport", PHONE_VIEWPORTS)
+@pytest.mark.parametrize(
+    "issues,expected",
+    [(issues, expected) for _, issues, expected in SINGLE_ISSUES],
+    ids=[name for name, _, _ in SINGLE_ISSUES],
+)
+def test_each_single_issue_keeps_first_open_above_fold(page, base, viewport, issues, expected):
+    page.set_viewport_size(viewport)
+    page.route(
+        "**/api/status*",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(_status_with(issues)),
+        ),
+    )
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.wait_for_function("() => !document.querySelector('#chip-up .spin')", timeout=30_000)
+    state = page.locator("#site-buses .state").inner_text()
+    assert expected in state
+    assert page.locator(".lead").is_visible()
+    assert page.locator("#chip-up").is_visible()
+    assert page.locator(".topic .pick").first.is_visible()
+    opened = page.locator("#site-buses a.btn.main").bounding_box()
+    assert opened is not None
+    assert opened["y"] + opened["height"] <= viewport["height"] - 16
+    assert_clean(page, "mobile")
+
+
+def test_bilingual_rows_are_stacked_and_controls_keep_44px_targets(page, base):
+    page.set_viewport_size({"width": 390, "height": 844})
+    issues = {
+        "supermarkets": DOWN,
+        "flights": STALE,
+        "buses": STALE_SOURCE,
+        "busmap": LATE,
+        "nadlan2": DEGRADED,
+    }
+    page.route(
+        "**/api/status*",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(_status_with(issues)),
+        ),
+    )
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.wait_for_function(
+        "() => document.querySelector('#chip-up')?.classList.contains('many')",
+        timeout=30_000,
+    )
+    measured = page.evaluate(
+        """() => {
+          const box = sel => {
+            const e = document.querySelector(sel);
+            const r = e.getBoundingClientRect();
+            return {height: r.height, text: e.innerText};
+          };
+          const stacked = sel => {
+            const bi = document.querySelector(sel + ' .bi');
+            const en = bi.querySelector('.bi-en').getBoundingClientRect();
+            const he = bi.querySelector('.bi-he').getBoundingClientRect();
+            return {display: getComputedStyle(bi).display, enBottom: en.bottom, heTop: he.top};
+          };
+          return {
+            refresh: box('#refresh'),
+            open: box('#site-buses a.btn.main'),
+            preview: box('#site-buses .peek'),
+            footer: box('footer a'),
+            compact: stacked('#chip-up .compact'),
+            status: stacked('#site-buses .status'),
+            footerStack: stacked('footer a'),
+            openStack: stacked('#site-buses a.btn.main'),
+            separators: document.querySelectorAll('.bi-sep').length,
+          };
+        }"""
+    )
+    for name in ("refresh", "open", "preview", "footer"):
+        assert measured[name]["height"] >= 44, (name, measured[name])
+        assert "\n" in measured[name]["text"], (name, measured[name]["text"])
+    for name in ("compact", "status", "footerStack", "openStack"):
+        assert measured[name]["display"] == "grid", (name, measured[name])
+        assert measured[name]["enBottom"] <= measured[name]["heTop"], (name, measured[name])
+    assert measured["separators"] == 0
+
+
+def test_list_failure_retry_button_is_bilingual_stacked_and_44px(page, base):
+    page.route(
+        "**/sites.json*",
+        lambda route: route.fulfill(status=503, content_type="text/plain", body="no"),
+    )
+    page.goto(base + "/", wait_until="domcontentloaded")
+    retry = page.locator("#retry")
+    retry.wait_for(timeout=30_000)
+    assert retry.get_attribute("aria-label") == "Try again נסו שוב"
+    assert retry.locator('span[lang="en"][dir="ltr"]').inner_text().strip() == "Try again"
+    assert retry.locator('span.he[lang="he"][dir="rtl"]').inner_text().strip() == "נסו שוב"
+    box = retry.bounding_box()
+    assert box is not None and box["height"] >= 44
+    measured = page.evaluate(
+        """() => {
+          const bi = document.querySelector('#retry .bi');
+          const en = bi.querySelector('.bi-en').getBoundingClientRect();
+          const he = bi.querySelector('.bi-he').getBoundingClientRect();
+          return {display: getComputedStyle(bi).display, enBottom: en.bottom, heTop: he.top};
+        }"""
+    )
+    assert measured["display"] == "grid"
+    assert measured["enBottom"] <= measured["heTop"]

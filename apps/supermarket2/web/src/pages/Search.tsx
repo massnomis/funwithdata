@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import SearchBox from '../components/SearchBox'
-import { Failed, Loading, Section } from '../components/ui'
-import { api, count, type SearchItem } from '../api'
+import { Bilingual, Failed, Loading, Section } from '../components/ui'
+import { api, count, detailOf, type SearchItem } from '../api'
 import { useAsync } from '../lib/useAsync'
 
 export default function Search() {
@@ -19,7 +19,7 @@ export default function Search() {
 
 function Results({ q }: { q: string }) {
   const first = useAsync(q, () => api.search(q))
-  const [extra, setExtra] = useState<{ rows: SearchItem[]; busy: boolean; error: string }>({ rows: [], busy: false, error: '' })
+  const [extra, setExtra] = useState<{ rows: SearchItem[]; busy: boolean; error: Error | null }>({ rows: [], busy: false, error: null })
   if (first.error) return <Failed what="search results" error={first.error} retry={first.retry} />
   if (!first.data) return <Loading what="matches" slow="A new word is searched across every chain." />
 
@@ -28,10 +28,10 @@ function Results({ q }: { q: string }) {
   if (items.length === 0) return <p className="empty">Nothing found for “{q}”. Try a shorter word, or the Hebrew spelling.</p>
 
   const loadMore = () => {
-    setExtra((cur) => ({ ...cur, busy: true, error: '' }))
+    setExtra((cur) => ({ ...cur, busy: true, error: null }))
     api.search(q, items.length).then(
-      (d) => setExtra((cur) => ({ rows: [...cur.rows, ...d.results], busy: false, error: '' })),
-      (e: Error) => setExtra((cur) => ({ ...cur, busy: false, error: e.message })),
+      (d) => setExtra((cur) => ({ rows: [...cur.rows, ...d.results], busy: false, error: null })),
+      (e: Error) => setExtra((cur) => ({ ...cur, busy: false, error: e })),
     )
   }
 
@@ -57,7 +57,11 @@ function Results({ q }: { q: string }) {
           ) : (
             <p className="muted small">Showing the first {count(items.length)} of {count(data.count)}. Add a word to narrow the search.</p>
           )}
-          {extra.error && <p className="bad-text small" role="alert">Couldn't load more: {extra.error}</p>}
+          {extra.error && (
+            <p className="bad-text small" role="alert">
+              Couldn't load more: <Bilingual text={detailOf(extra.error)} />
+            </p>
+          )}
         </div>
       )}
     </Section>

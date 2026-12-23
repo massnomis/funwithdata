@@ -1,17 +1,10 @@
 // Typed calls to the supermarket2 API. Every value rendered is plain data; React escapes it.
 import { normalizeBasket } from './lib/basket'
+import { errorDetail, isBiText, type BiText } from './lib/error'
 
 export type Json = Record<string, unknown>
 
-// A visitor-facing message in both languages. The web app marks each half with its
-// own lang/dir so Hebrew stays right-to-left and isolated from the numbers around it.
-export type BiText = { en: string; he: string }
-
-export function isBiText(value: unknown): value is BiText {
-  if (!value || typeof value !== 'object') return false
-  const v = value as Record<string, unknown>
-  return typeof v.en === 'string' && typeof v.he === 'string'
-}
+export { detailHasRetryGuidance, isBiText, type BiText } from './lib/error'
 
 export class ApiError extends Error {
   status: number
@@ -21,6 +14,12 @@ export class ApiError extends Error {
     this.status = status
     this.detail = detail
   }
+}
+
+// Every consumer of an API error should use the same structured detail, not Error.message
+// which only carries the English half.
+export function detailOf(error: Error): string | BiText {
+  return errorDetail(error)
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
