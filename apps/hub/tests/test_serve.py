@@ -245,7 +245,11 @@ def test_live_bus_feed_health():
 
 def test_late_bus_feed_says_late_not_empty():
     late = serve.interpret_data(
-        {"feed_stopped": True, "feed_late": True, "feed_unhealthy_since": "2026-12-23T13:00:00+00:00"},
+        {
+            "feed_stopped": True,
+            "feed_late": True,
+            "feed_unhealthy_since": "2026-12-23T13:00:00+00:00",
+        },
         _now(),
     )
     assert late["data_degraded"] and late["data_label"] == "feed running late"
@@ -278,4 +282,42 @@ def test_verified_sites_are_not_planned_and_have_health():
     for site_id in ("nadlan2", "supermarket2", "busmap"):
         assert not by_id[site_id].get("planned")
         assert by_id[site_id]["data_url"].startswith(by_id[site_id]["url"])
-    assert "degraded:'Slow'" in (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "degraded:'Data issue'" in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def _hub_html() -> str:
+    return (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_hub_keeps_guidance_at_topic_level_and_caps_measure():
+    html = _hub_html()
+    # One "which app?" cue per topic; cards show only their own description.
+    assert 'class="use"' not in html
+    assert "const USE = " not in html
+    assert "pick: 'See where buses are now: Stride Explorer. Plan a trip: Bus Map.'" in html
+    assert "line-height:1.45;max-width:62ch}" in html
+    assert ".grid>article:only-child{grid-column:1;max-width:40rem}" in html
+
+
+def test_hub_open_link_name_includes_both_visible_languages():
+    html = _hub_html()
+    assert 'aria-label="Open ${esc(site.name)} in a new tab · פתחו"' in html
+    assert '>Open <span class="he" lang="he" dir="rtl">פתחו</span></a>' in html
+
+
+def test_hub_reduced_motion_uses_a_still_indicator():
+    html = _hub_html()
+    assert (
+        "@media (prefers-reduced-motion:reduce){.spin{animation:none;"
+        "border-color:var(--amber);background:var(--amber)}}" in html
+    )
+    assert "animation-duration:2.4s" not in html
+
+
+def test_hub_summary_excludes_unknown_and_says_late_feed():
+    html = _hub_html()
+    assert "stateOf(s) !== 'sign-in' && stateOf(s) !== 'unknown'" in html
+    assert "problem(unknown, 'site has unknown status', 'sites have unknown status')" in html
+    assert "problem(late, 'site has a late feed', 'sites have late feeds')" in html
+    assert "site is slow" not in html
+    assert "'feed running late': 'Live data is running late'" in html

@@ -30,6 +30,8 @@ ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
 _started = False
 _start_lock = threading.Lock()
 _alerts_ran = 0.0
+_retry_lock = threading.Lock()
+_retry_pending: set[str] = set()
 
 
 @contextlib.contextmanager
@@ -85,6 +87,11 @@ def retry_failed() -> list[str]:
     for name, module in (("produce", produce), ("catalog", catalog)):
         if module.STATUS.state != "error" or module.is_building():
             continue
+        # Mark it before the thread starts: two rapid clicks must not queue two workers.
+        with _retry_lock:
+            if name in _retry_pending:
+                continue
+            _retry_pending.add(name)
 
         def run(name=name, module=module) -> None:
             try:
@@ -93,6 +100,9 @@ def retry_failed() -> list[str]:
                         module.refresh(force=True)
             except Exception:  # keep the page's Retry harmless
                 log.exception("%s retry failed", name)
+            finally:
+                with _retry_lock:
+                    _retry_pending.discard(name)
 
         threading.Thread(target=run, name=f"{name}-retry", daemon=True).start()
         started.append(name)

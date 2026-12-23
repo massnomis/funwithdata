@@ -34,7 +34,8 @@
     .spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite;flex:none}
     .btn .spin{margin-right:8px}
     @keyframes spin{to{transform:rotate(360deg)}}
-    @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+    /* Reduced motion: a still amber dot instead of a turning ring. */
+    @media (prefers-reduced-motion:reduce){.spin{animation:none;border-color:var(--amber);background:var(--amber)}}
     .summary{display:flex;gap:10px;align-items:center}
     .summary .btn{flex:none}
     .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -68,11 +69,12 @@
     .topic{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 16px;padding:18px 0;border-top:1px solid var(--line)}
     .topic:first-child{border-top:0;padding-top:6px}
     .topic h2{margin:14px 0 0;font-size:18px;font-weight:600}
-    .pick{margin:14px 0 12px;color:#dbe3f7;font-size:15px}
+    .pick{margin:14px 0 12px;color:#dbe3f7;font-size:15px;max-width:64ch}
     .pick p{margin:0}
     .pick .he{color:var(--mute)}
     .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
-    .grid>article:only-child{grid-column:1/-1}
+    /* A single app stays a readable column instead of stretching across the page. */
+    .grid>article:only-child{grid-column:1;max-width:40rem}
     @media (max-width:980px){
       .topic{grid-template-columns:1fr;padding:14px 0}
       .topic h2{margin:0 0 6px}
@@ -87,7 +89,6 @@
     a.btn.main .he{margin-left:7px}
     article.site a.btn.main::after{content:"";position:absolute;inset:0}
     .card-top:has(a.btn.main:hover){background:rgba(255,255,255,.045)}
-    .use{margin:0;padding:0 16px 4px;font-size:15px;font-weight:600;line-height:1.45}
     .peek{position:relative;z-index:1;min-height:44px;padding:0 6px;border:0;background:none;color:#bcc8e4;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
     .peek:hover{color:var(--ink)}
     .peek:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:4px}
@@ -102,7 +103,7 @@
     .status.down{background:rgba(255,77,109,.2);color:#ffb3c1}
     article.site.stale,article.site.degraded{border-color:rgba(255,184,77,.5)}
     article.site.down{border-color:var(--red)}
-    .site-d{margin:0;padding:0 16px 12px;color:#bcc8e4;font-size:15px;line-height:1.45}
+    .site-d{margin:0;padding:0 16px 12px;color:#bcc8e4;font-size:15px;line-height:1.45;max-width:62ch}
     iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
     .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
     .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
@@ -159,44 +160,33 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Older data', degraded:'Slow', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Live', stale:'Older data', degraded:'Data issue', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "More".
   // What a degraded site's data_label means for a visitor.
   const PROBLEM = {
-    'feed running late': 'Slow: live data is running late',
+    'feed running late': 'Live data is running late',
     'few or no buses reporting': 'Few or no buses reporting',
     'health check failed': 'Not answering properly',
   };
   const TOPICS = [
     {title: 'Buses', ids: ['buses', 'busmap'],
-     pick: 'Use Stride Explorer if you want to see where buses are right now. Use Bus Map if you are planning a trip.',
-     he: 'רוצים לראות איפה האוטובוס עכשיו? פתחו את <bdi>Stride Explorer</bdi>. מתכננים נסיעה? השתמשו ב־<bdi>Bus Map</bdi>.'},
+     pick: 'See where buses are now: Stride Explorer. Plan a trip: Bus Map.',
+     he: 'רואים איפה האוטובוס עכשיו? <bdi>Stride Explorer</bdi>. מתכננים נסיעה? <bdi>Bus Map</bdi>.'},
     {title: 'Flights', ids: ['planes', 'flights'],
-     pick: 'Use Sky over Israel if you want to watch the planes overhead. Use Sky Radar if you want Israeli airlines worldwide or the Ben Gurion board.',
-     he: 'רוצים לראות אילו מטוסים בשמי ישראל? פתחו את <bdi>Sky over Israel</bdi>. מחפשים טיסות של חברות ישראליות בעולם או את לוח הטיסות של נתב״ג? פתחו את <bdi>Sky Radar</bdi>.'},
+     pick: 'Watch planes overhead: Sky over Israel. Israeli airlines worldwide or the Ben Gurion board: Sky Radar.',
+     he: 'מטוסים בשמי ישראל? <bdi>Sky over Israel</bdi>. חברות ישראליות בעולם או לוח נתב״ג? <bdi>Sky Radar</bdi>.'},
     {title: 'Groceries', ids: ['supermarkets', 'supermarket2'],
-     pick: 'Use Supermarket Explorer if you are comparing one product. Use Basket Map if you are planning a whole shop.',
-     he: 'משווים מחיר של מוצר אחד? פתחו את <bdi>Supermarket Explorer</bdi>. מתכננים קנייה שלמה? השתמשו ב־<bdi>Basket Map</bdi>.'},
+     pick: 'Compare one product: Supermarket Explorer. Price a whole shop: Basket Map.',
+     he: 'משווים מוצר אחד? <bdi>Supermarket Explorer</bdi>. קונים לסל שלם? <bdi>Basket Map</bdi>.'},
     {title: 'Property', ids: ['nadlan', 'nadlan2'],
-     pick: 'Use Israel Property Prices if you want buying, renting or the long history. Use Nadlan 2 if you want the price per square metre in a neighbourhood.',
-     he: 'רוצים מחירי קנייה, שכירות או מגמות לאורך שנים? פתחו את <bdi>Israel Property Prices</bdi>. מחפשים מחיר למ״ר בשכונה? פתחו את <bdi>Nadlan 2</bdi>.'},
+     pick: 'Buying, renting or long history: Israel Property Prices. Price per square metre in a neighbourhood: Nadlan 2.',
+     he: 'קנייה, שכירות או היסטוריה ארוכה? <bdi>Israel Property Prices</bdi>. מחיר למ״ר בשכונה? <bdi>Nadlan 2</bdi>.'},
     {title: 'Places & history', ids: ['mappingaliya'],
-     pick: 'Use Mapping Aliyah if you want to know when a town or village was founded.',
-     he: 'רוצים לדעת מתי נוסד יישוב? פתחו את <bdi>Mapping Aliyah</bdi>.'},
+     pick: 'When a town or village was founded: Mapping Aliyah.',
+     he: 'מתי נוסד יישוב? <bdi>Mapping Aliyah</bdi>.'},
   ];
-  const USE = {
-    buses: 'Use this to see where a bus is now and which lines are running late.',
-    busmap: 'Use this to plan a trip from A to B.',
-    planes: 'Use this to see what is flying over Israel right now.',
-    flights: 'Use this to follow an Israeli airline flight or check the Ben Gurion board.',
-    supermarkets: "Use this to compare one product's price across chains and towns.",
-    supermarket2: 'Use this to price a whole basket and find the cheapest chain.',
-    nadlan: 'Use this to check home prices and rents by town.',
-    nadlan2: 'Use this to check the price per square metre in a town or neighbourhood.',
-    mappingaliya: 'Use this to look up when a place was founded.',
-  };
   let sites = [], groups = [], status = null, statusState = 'loading';
 
   function spanText(seconds) {
@@ -238,9 +228,8 @@
           <h3>${esc(site.name)}</h3>
           <span class="status ${st}" title="${esc(tip)}"><span class="${dotClass(st)}"></span><span class="state">${esc(labelFor(site))}</span></span>
         </div>
-        ${USE[site.id] ? `<p class="use">${esc(USE[site.id])}</p>` : ''}
         <p class="site-d">${esc(site.desc)}</p>
-        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open <span class="he" lang="he" dir="rtl">פתחו</span></a></div>`}
+        ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab · פתחו">Open <span class="he" lang="he" dir="rtl">פתחו</span></a></div>`}
       </div>
       ${body}
     </article>`;
@@ -319,7 +308,8 @@
     }
     // Sign-in pages are not "up": they are counted separately (owner view only).
     const signIn = sites.filter(s => stateOf(s) === 'sign-in').length;
-    const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && (s.embed || stateOf(s) !== 'unknown'));
+    const live = sites.filter(s => !s.planned && stateOf(s) !== 'sign-in' && stateOf(s) !== 'unknown');
+    const unknown = sites.filter(s => !s.planned && stateOf(s) === 'unknown');
     const old = live.filter(s => stateOf(s) === 'stale').length;
     const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
@@ -335,17 +325,18 @@
       ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}:</b><span class="names">` +
         hit.map(s => `<span><a href="#site-${esc(s.id)}">${esc(s.name)}</a>${esc(note(s))}</span>`).join('') + '</span></span>'
       : '';
-    const slow = live.filter(s => stateOf(s) === 'degraded' && info(s).data_label === 'feed running late');
-    const faulty = live.filter(s => stateOf(s) === 'degraded' && !slow.includes(s));
+    const late = live.filter(s => stateOf(s) === 'degraded' && info(s).data_label === 'feed running late');
+    const faulty = live.filter(s => stateOf(s) === 'degraded' && !late.includes(s));
     const lines = problem(down, 'site is down', 'sites are down') +
       problem(live.filter(s => stateOf(s) === 'stale'), 'site has older data', 'sites have older data',
         s => info(s).data_age_s != null ? ` (${spanText(info(s).data_age_s)} old)` : '') +
       problem(faulty, 'site has a problem', 'sites have a problem') +
-      problem(slow, 'site is slow', 'sites are slow') +
+      problem(late, 'site has a late feed', 'sites have late feeds') +
+      problem(unknown, 'site has unknown status', 'sites have unknown status') +
       (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
-      `<b>All ${live.length} sites are up to date</b>`;
+      (live.length ? `<b>All ${live.length} sites are up to date</b>` : '<b>No site status yet</b>');
     // The dot takes the colour of the worst state, so an outage never looks green.
-    const worst = down.length ? 'down' : old || degraded ? 'stale' : 'up';
+    const worst = down.length ? 'down' : old || degraded || unknown.length ? 'stale' : 'up';
     $('chip-up').className = 'chip ' + worst;
     $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">${lines}</span>`;
     $('chip-up').title = `Checked at ${clock(status.checked)}`;

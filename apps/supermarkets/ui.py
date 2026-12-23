@@ -7,12 +7,12 @@ for cheaper/pricier, text in ink colours, and a hover tooltip on every mark.
 
 from __future__ import annotations
 
-import contextlib
 import html
 import logging
 import math
 import os
 import re
+import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -20,7 +20,6 @@ from zoneinfo import ZoneInfo
 
 import altair as alt
 import numpy as np
-import osm_client
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -425,30 +424,80 @@ _WHERE_HE = {
 }
 
 
-def _last_loaded() -> datetime | None:
-    """The last good answer: this process's, else the newest copy saved on disk."""
-    stamps = [osm_client.LAST_OK] if osm_client.LAST_OK else []
-    for name in ("chains.json", "pipeline.json"):
-        with contextlib.suppress(OSError):
-            stamps.append(os.path.getmtime(os.path.join(CACHE_DIR, name)))
-    return datetime.fromtimestamp(max(stamps), ZoneInfo("Asia/Jerusalem")) if stamps else None
+# Only real price timestamps can back the error card's freshness line. Each entry maps a
+# page's `where` to the price files behind it and the column holding the moment the store
+# set the price. OSM lookups and directory caches are not evidence about prices.
+_PRICE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
+    "fruit and vegetable prices": (("produce_prices.parquet", "updated"),),
+    "the deals scan": (
+        ("produce_prices.parquet", "updated"),
+        ("catalog_store_deals.parquet", "last_changed"),
+    ),
+    "the product catalogue": (
+        ("produce_prices.parquet", "updated"),
+        ("catalog_store_deals.parquet", "last_changed"),
+    ),
+}
 
 
+def _price_data_at(where: str) -> datetime | None:
+    """The newest actual price timestamp behind `where`, if the page is fed by price data.
+    Unknown provenance returns None, and the card then makes no freshness claim."""
+    sources = _PRICE_SOURCES.get(where)
+    if not sources:
+        return None
+    newest: pd.Timestamp | None = None
+    for name, column in sources:
+        try:
+            values = pd.read_parquet(os.path.join(CACHE_DIR, name), columns=[column])[column]
+        except Exception:  # a missing or broken cache never breaks the error card
+            continue
+        stamps = pd.to_datetime(values, utc=True, errors="coerce").dropna()
+        if stamps.empty:
+            continue
+        top = stamps.max()
+        if newest is None or top > newest:
+            newest = top
+    return (
+        newest.tz_convert(ZoneInfo("Asia/Jerusalem")).to_pydatetime()
+        if newest is not None
+        else None
+    )
+
+
+RETRY_ACK_SEC = 60
 _retry_seq = 0
+
+
+def _retry_ack_key(where: str) -> str:
+    return f"retry-ack-{where}"
+
+
+def _retry_clicked(where: str, retry: Callable[[], object] | None) -> None:
+    """Acknowledge the click before the rerun, then start the background job (which
+    itself ignores repeated clicks)."""
+    st.session_state[_retry_ack_key(where)] = time.monotonic()
+    if retry is not None:
+        retry()
 
 
 def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
     """Bilingual "this did not load" card with a Retry button. Says nothing technical.
     `retry` runs before the rerun, for pages fed by a background job."""
     global _retry_seq
-    at = _last_loaded()
+    at = _price_data_at(where)
     if at:
         when = f"{at.day} {at:%b %Y, %H:%M}"
-        en_last = f"Price data last updated: {when} (Israel time)."
-        he_last = f"נתוני המחירים עודכנו לאחרונה: <bdi>{at:%d.%m.%Y %H:%M}</bdi> (שעון ישראל)."
+        en_msg = (
+            f"Price data last updated: {when} (Israel time). Please try again in a few minutes."
+        )
+        he_msg = (
+            f"נתוני המחירים עודכנו לאחרונה: <bdi>{at:%d.%m.%Y %H:%M}</bdi> (שעון ישראל). "
+            "נסו שוב בעוד כמה דקות."
+        )
     else:
-        en_last = "Price data has not been updated yet."
-        he_last = "נתוני המחירים עדיין לא עודכנו."
+        en_msg = "Please try again in a few minutes."
+        he_msg = "נסו שוב בעוד כמה דקות."
     where_he = _WHERE_HE.get(where, "את הנתונים")
     with st.container(border=True):
         render_html(
@@ -456,23 +505,44 @@ def error_card(where: str, retry: Callable[[], object] | None = None) -> None:
                 "<div role='alert'>"
                 "<div lang='en' dir='ltr'>"
                 f"<b>We couldn't load {esc(where)} right now.</b><br>"
-                f"{en_last} Please try again in a few minutes.</div>"
+                f"{en_msg}</div>"
                 "<div lang='he' dir='rtl' style='text-align:right;margin-top:.6rem'>"
                 f"<b>לא הצלחנו לטעון {where_he} כרגע.</b><br>"
-                f"{he_last} נסו שוב בעוד כמה דקות.</div></div>"
+                f"{he_msg}</div></div>"
             )
         )
         # Errors are never cached, so the rerun asks the source again; pages fed by a
         # background job pass `retry` to restart that job. The suffix keeps two cards
         # for the same `where` on one page from sharing a key.
         _retry_seq += 1
-        retry_kwargs = {"on_click": retry} if retry is not None else {}
+        ack_key = _retry_ack_key(where)
+        acked_at = st.session_state.get(ack_key)
+        acked = (
+            retry is not None
+            and isinstance(acked_at, (int, float))
+            and time.monotonic() - acked_at < RETRY_ACK_SEC
+        )
+        retry_kwargs = (
+            {"on_click": _retry_clicked, "args": (where, retry), "disabled": acked}
+            if retry is not None
+            else {}
+        )
         st.button(
             "Retry · נסו שוב",
             key=f"retry-{where}-{_retry_seq}",
             icon=":material/refresh:",
             **retry_kwargs,
         )
+        if acked:
+            render_html(
+                markup(
+                    "<div class='note retry-ack' role='status'>"
+                    "<div lang='en' dir='ltr'><b>Retrying in the background.</b> "
+                    "This can take a few minutes.</div>"
+                    "<div lang='he' dir='rtl' style='text-align:right;margin-top:.3rem'>"
+                    "<b>מנסים שוב ברקע.</b> זה עשוי לקחת כמה דקות.</div></div>"
+                )
+            )
 
 
 def report_error(err: Exception, where: str) -> None:
