@@ -35,11 +35,14 @@ from transfer import STREET_FACTOR, WALK_KM_PER_MIN
 log = logging.getLogger(__name__)
 
 MAX_WALK_KM = 0.7  # from A to the first stop and from the last stop to B
+RAIL_WALK_KM = 1.2  # people walk further to (and from) a train station
+RAIL_ROUTE_TYPE = "2"  # GTFS route_type of Israel Railways
 MAX_CHANGE_WALK_KM = 0.3  # between two stops of a change
 NEAR_STOPS = 60  # stops tried around each end (a big station has dozens, one per bay)
 WAIT_MAX_MIN = 90  # the first bus leaves at most this long after you are ready
 CHANGE_WAIT_MAX_MIN = 45  # the second bus leaves at most this long after you arrive
 MIN_CHANGE_SLACK_MIN = 2  # a change needs the walk plus this long to spare
+MIN_PER_KM_BEST = 0.4  # fastest anything gets to B (150 km/h train), to prune searches
 MAX_OPTIONS = 6
 _CELL = 0.004  # degrees (~440 m): grid for finding stops to change between
 
@@ -167,6 +170,7 @@ class StopIndex:
     order: np.ndarray  # row numbers sorted by stop
     offsets: np.ndarray  # stop s has rows order[offsets[s]:offsets[s+1]]
     bounds: np.ndarray  # trip i has rows bounds[i]:bounds[i+1]
+    rail: np.ndarray  # per stop: a train calls there today
 
     def rows_at(self, stop: int) -> np.ndarray:
         return self.order[self.offsets[stop] : self.offsets[stop + 1]]
@@ -179,7 +183,28 @@ def build_index(table: DayTimetable) -> StopIndex:
     order = np.argsort(stop, kind="stable")
     offsets = np.r_[0, np.cumsum(np.bincount(stop, minlength=len(table.stops)))]
     bounds = np.r_[0, np.flatnonzero(inst[1:] != inst[:-1]) + 1, len(inst)]
-    return StopIndex(order=order, offsets=offsets, bounds=bounds)
+    rail = np.zeros(len(table.stops), dtype=bool)
+    if "route_type" in table.routes:
+        is_train = table.routes["route_type"].astype(str).to_numpy() == RAIL_ROUTE_TYPE
+        rail[stop[is_train[np.asarray(table.inst_route)[inst]]]] = True
+    return StopIndex(order=order, offsets=offsets, bounds=bounds, rail=rail)
+
+
+def access_stops(stops: pd.DataFrame, index: StopIndex, lat: float, lon: float) -> pd.DataFrame:
+    """The stops you might walk to from a point: the nearest ones, plus train stations
+    a bit further away (which dozens of nearer bus stops would otherwise hide)."""
+    served = np.diff(index.offsets) > 0
+    near = stops_near(stops, lat, lon, served=served)
+    rail = stops_near(stops, lat, lon, max_km=RAIL_WALK_KM, served=served & index.rail)
+    parts = [p for p in (near, rail) if not p.empty]
+    if not parts:
+        return near
+    return pd.concat(parts, ignore_index=True).drop_duplicates("stop").reset_index(drop=True)
+
+
+def walk_targets(near: pd.DataFrame, index: StopIndex, limit: int = 12) -> list[int]:
+    """The stops of `near` worth a street-route lookup: the closest ones and every station."""
+    return [int(s) for n, s in enumerate(near["stop"]) if n < limit or index.rail[int(s)]]
 
 
 # ---------------------------------------------------------------------------
@@ -597,7 +622,9 @@ def _search_multi(
     bounded = best_arrive + 12
 
     def remaining_ok(stop_ids: np.ndarray, minute_vals: np.ndarray) -> np.ndarray:
-        rem = 2.0 * distance_km(lat[stop_ids], lon[stop_ids], destination.lat, destination.lon)
+        rem = MIN_PER_KM_BEST * distance_km(
+            lat[stop_ids], lon[stop_ids], destination.lat, destination.lon
+        )
         return minute_vals + rem <= bounded
 
     # Round 1: one ride from A; best arrival per (stop, route).
@@ -625,13 +652,10 @@ def _search_multi(
             destination.lon,
         )
     )
-    first = (
-        first.sort_values("_potential")
-        .groupby("stop", sort=False)
-        .head(3)
-        .sort_values("minute")
-        .head(150)
-    )
+    first = first.sort_values("_potential").groupby("stop", sort=False).head(3)
+    # Most promising first, and every train station reached: a long ride is not a worse one.
+    first = first[(np.arange(len(first)) < 150) | index.rail[first["stop"].to_numpy()]]
+    first = first.sort_values("minute")
     labels1 = []
     for r in first.itertuples():
         leg = Leg(
@@ -703,10 +727,9 @@ def _search_multi(
                     destination.lon,
                 )
             )
-            .sort_values("_potential")
-            .head(300)
-            .sort_values("minute")
-        )
+        ).sort_values("_potential")
+        sec = sec[(np.arange(len(sec)) < 300) | index.rail[sec["stop"].to_numpy()]]
+        sec = sec.sort_values("minute")
     labels2 = []
     for r in sec.itertuples():
         parent = labels1[int(r.lab_b)]
@@ -827,16 +850,15 @@ def plan_trips(
     Direct rides and rides with one change, each on its first catchable bus. An
     option another beats on every count (leaving later, arriving earlier, fewer
     changes, less walking) is dropped. Sorted by arrival, then fewer changes."""
-    served = np.diff(index.offsets) > 0
-    near_a = stops_near(stops, origin.lat, origin.lon, served=served)
-    near_b = stops_near(stops, destination.lat, destination.lon, served=served)
+    near_a = access_stops(stops, index, origin.lat, origin.lon)
+    near_b = access_stops(stops, index, destination.lat, destination.lon)
     if near_a.empty or near_b.empty:
         return []
 
     def walker(place: Place, near: pd.DataFrame):
         """(km, minutes) from `place` to a stop; street-routed for the nearest few."""
         cache: dict[int, tuple[float, int]] = {}
-        nearest = set(int(s) for s in near["stop"].head(street_walk_stops))
+        nearest = set(walk_targets(near, index, street_walk_stops))
 
         def f(stop: int) -> tuple[float, int]:
             if stop in cache:
@@ -857,6 +879,9 @@ def plan_trips(
     boards = _board_candidates(table, index, near_a, depart_min, walk_a)
     options = _direct(table, index, boards, near_b, depart_min, walk_b)
     options += _with_change(table, stops, index, boards, near_b, depart_min, walk_b)
+    # Nothing with one change (town to town by train often needs bus, train, bus): try two.
+    if not options:
+        max_changes = 2
     if max_changes >= 2:
         best_arrive = min((o.arrive_min for o in options), default=depart_min + 24 * 60)
         options += _search_multi(
@@ -1140,10 +1165,17 @@ def live_arrival(
 # Walking legs: street routes where we can get them, a labelled estimate where not
 # ---------------------------------------------------------------------------
 
+LOCAL_WALK_ROUTER = (
+    "http://127.0.0.1:5000/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"  # not localhost: AirPlay
+)
+LOCAL_WALK_TIMEOUT_S = 3.5  # short, so a local failure falls through quickly
+LOCAL_WALK_TABLE_ROUTER = "http://127.0.0.1:5000/table/v1/foot/{coords}"
 WALK_ROUTER = (
     "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{lon1},{lat1};{lon2},{lat2}"
 )
-WALK_TIMEOUT_S = 4.0
+WALK_TABLE_ROUTER = "https://routing.openstreetmap.de/routed-foot/table/v1/foot/{coords}"
+WALK_MIN_INTERVAL_S = 1.05  # the public router allows one request a second
+WALK_TIMEOUT_S = 12.0  # the public server is sometimes this slow
 WALK_RETRY_AFTER_S = 120  # a failed lookup isn't repeated sooner than this
 _NO_LOOKUP_KM = 0.02  # under 20 m crow-flies: nothing to route
 
@@ -1180,18 +1212,90 @@ def estimate_walk(lat1: float, lon1: float, lat2: float, lon2: float) -> WalkLeg
     )
 
 
+_local_router_lock = threading.Lock()  # one local request at a time, with no rate limit
+_router_lock = threading.Lock()
+_router_last = 0.0
+_router_down_until = 0.0
+WALK_DOWN_PAUSE_S = 30  # after two failures in a row, don't keep the page waiting
+
+
+def _router_json(url: str) -> dict:
+    """GET from the public router, one request at a time and no faster than it allows."""
+    global _router_last, _router_down_until
+    req = urllib.request.Request(url, headers={"User-Agent": "stride-explorer-route-planner"})
+    with _router_lock:
+        if time.monotonic() < _router_down_until:
+            raise OSError("walking router unavailable")
+        for attempt in (0, 1):
+            time.sleep(max(0.0, _router_last + WALK_MIN_INTERVAL_S - time.monotonic()))
+            try:
+                with urllib.request.urlopen(req, timeout=WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed https URL)
+                    return json.load(r)
+            except OSError:  # busy (429) or a dropped connection: once more, a bit later
+                if attempt:
+                    _router_down_until = time.monotonic() + WALK_DOWN_PAUSE_S
+                    raise
+                time.sleep(2 * WALK_MIN_INTERVAL_S)
+            finally:
+                _router_last = time.monotonic()
+    raise AssertionError("unreachable")
+
+
+def _local_json(url: str) -> dict:
+    """GET from the local OSRM foot router."""
+    with _local_router_lock, urllib.request.urlopen(url, timeout=LOCAL_WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed loopback URL)
+        return json.load(r)
+
+
+_table_cache: dict[tuple, float] = {}
+
+
+def street_distances(
+    place: tuple[float, float], points: list[tuple[float, float]], *, towards: bool = False
+) -> list[float | None]:
+    """Street km between `place` and each (lat, lon) of `points` in one router request
+    (`towards`: from the points to the place), from the local OSRM foot router, else the
+    public one. None where there is no answer."""
+    keys = [
+        (round(place[0], 5), round(place[1], 5), round(a, 5), round(b, 5), towards)
+        for a, b in points
+    ]
+    todo = [(k, p) for k, p in zip(keys, points, strict=True) if k not in _table_cache]
+    if todo:
+        coords = ";".join(f"{lon},{lat}" for lat, lon in [place, *(p for _, p in todo)])
+        others = ";".join(str(i) for i in range(1, len(todo) + 1))
+        ends = f"sources={others}&destinations=0" if towards else f"sources=0&destinations={others}"
+        try:
+            query = f"?annotations=distance&{ends}"
+            try:
+                data = _local_json(LOCAL_WALK_TABLE_ROUTER.format(coords=coords) + query)
+            except Exception as e:  # not running, slow or refused (e.g. too many points)
+                log.info("Local walking router unavailable, asking the public one: %r", e)
+                data = _router_json(WALK_TABLE_ROUTER.format(coords=coords) + query)
+            rows = data["distances"]
+            metres = [r[0] for r in rows] if towards else rows[0]
+            if len(_table_cache) > 20000:
+                _table_cache.clear()
+            _table_cache.update(
+                {k: m / 1000 for (k, _), m in zip(todo, metres, strict=True) if m is not None}
+            )
+        except Exception as e:  # fall back to the estimate
+            log.warning("Walking distances unavailable: %r", e)
+    return [_table_cache.get(k) for k in keys]
+
+
 def _osrm_fetch(
     lat1: float, lon1: float, lat2: float, lon2: float
 ) -> tuple[float, list[list[float]]]:
-    """(metres, [[lon, lat], …]) of the walking route, from the public OSM foot router."""
-    url = (
-        WALK_ROUTER.format(lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2)
-        + "?overview=full&geometries=geojson"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "stride-explorer-route-planner"})
-    with urllib.request.urlopen(req, timeout=WALK_TIMEOUT_S) as r:  # noqa: S310 (fixed https URL)
-        data = json.load(r)
-    route = data["routes"][0]
+    """(metres, [[lon, lat], …]) of the walking route: the local OSRM foot router, else the public one."""
+    ends = {"lat1": lat1, "lon1": lon1, "lat2": lat2, "lon2": lon2}
+    query = "?overview=full&geometries=geojson"
+    try:
+        url = LOCAL_WALK_ROUTER.format(**ends) + query
+        route = _local_json(url)["routes"][0]
+    except Exception as e:  # not running, slow or no route there
+        log.info("Local walking router unavailable, asking the public one: %r", e)
+        route = _router_json(WALK_ROUTER.format(**ends) + query)["routes"][0]
     return float(route["distance"]), route["geometry"]["coordinates"]
 
 
@@ -1212,8 +1316,8 @@ def street_walk(
 
     Distance is the route's length; minutes are that at 5 km/h. The estimate (straight
     line × 1.3, shown as such) is used when `use_streets` is off, the points are
-    under 20 m apart, the router is unreachable or answers nonsense (a route over twice
-    the estimate is treated as nonsense). Successful lookups are kept for the process;
+    under 20 m apart, the router is unreachable or answers nonsense (a route over four
+    times the estimate, plus 500 m, is treated as nonsense; highways force long detours). Successful lookups are kept for the process;
     failures are retried after two minutes. Only the two points' coordinates are sent."""
     est = estimate_walk(lat1, lon1, lat2, lon2)
     if not use_streets:
@@ -1231,7 +1335,7 @@ def street_walk(
     try:
         metres, coords = (fetch or _osrm_fetch)(lat1, lon1, lat2, lon2)
         km = metres / 1000
-        if not (len(coords) >= 2 and math.isfinite(km) and km > 0) or km > 2 * est.km + 0.2:
+        if not (len(coords) >= 2 and math.isfinite(km) and km > 0) or km > 4 * est.km + 0.5:
             raise ValueError("implausible route")
         leg = WalkLeg(
             km=km,
@@ -1239,8 +1343,8 @@ def street_walk(
             path=tuple((float(c[0]), float(c[1])) for c in coords),
             source="street",
         )
-    except Exception:  # network, bad JSON, no route: fall back, labelled
-        log.debug("Walking route unavailable; using a straight-line estimate.", exc_info=True)
+    except Exception as e:  # network, bad JSON, no route: fall back, labelled
+        log.warning("Walking route unavailable, using a straight-line estimate: %r", e)
         leg = est
     with _walk_lock:
         if len(_walk_cache) > 4000:

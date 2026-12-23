@@ -249,6 +249,12 @@ def _deal_sales(label, bc, aisle, stores, promos, threshold, now) -> list[Sale]:
     return out
 
 
+def _lowest(values) -> float:
+    """The lowest finite value, or NaN when there is none."""
+    vals = [v for v in values if not math.isnan(v)]
+    return min(vals) if vals else float("nan")
+
+
 def _merge_chain_deals(sales: list[Sale]) -> list[Sale]:
     """One chain's deals on several basket items, in the same area, make one sale: a
     single line that names the items. Other rules pass through unchanged."""
@@ -276,8 +282,9 @@ def _merge_chain_deals(sales: list[Sale]) -> list[Sale]:
                 aisle=top.aisle,
                 store=top.store,
                 city=where,
-                price=float("nan"),
-                was=float("nan"),
+                # the lowest deal price and the lowest shelf price of the group
+                price=_lowest(s.price for s in group),
+                was=_lowest(s.was for s in group),
                 off=top.off,
                 text=(
                     f"{top.store} chain deal on {n} item{'s' if n != 1 else ''}: {names}"
