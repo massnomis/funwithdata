@@ -115,7 +115,17 @@ def write_unplaced(stores, placed_ids) -> int:
         w = csv.writer(f)
         w.writerow(["store_id", "banner", "store_name", "city", "address", "lat", "lon"])
         for r in rows.itertuples(index=False):
-            w.writerow([r.store_id, r.banner or "", r.store_name or "", r.city or "", r.address or "", "", ""])
+            w.writerow(
+                [
+                    r.store_id,
+                    r.banner or "",
+                    r.store_name or "",
+                    r.city or "",
+                    r.address or "",
+                    "",
+                    "",
+                ]
+            )
     return len(rows)
 
 
@@ -127,7 +137,7 @@ def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
     feats = hoods_doc["features"]
     geoms = [shape(f["geometry"]) for f in feats]
     tree = STRtree(geoms)
-    town_of = dict(zip(stores["store_id"], stores["city"]))
+    town_of = dict(zip(stores["store_id"], stores["city"], strict=False))
     result: dict[str, int | None] = {}
     for sid, (lat, lon, _) in points.items():
         pt = Point(lon, lat)
@@ -143,7 +153,11 @@ def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
     out = [
         {
             "type": "Feature",
-            "properties": {"id": idx, "name": f["properties"].get("name", ""), "settlement": f["properties"].get("settlement", "")},
+            "properties": {
+                "id": idx,
+                "name": f["properties"].get("name", ""),
+                "settlement": f["properties"].get("settlement", ""),
+            },
             "geometry": f["geometry"],
         }
         for idx, f in enumerate(feats)
@@ -154,7 +168,9 @@ def assign(points: dict, stores, hoods_doc: dict) -> tuple[dict, dict]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("hoods", help="neighbourhoods.geojson from nadlan_prices/sources")
-    parser.add_argument("--limit", type=int, default=None, help="at most this many new addresses this run")
+    parser.add_argument(
+        "--limit", type=int, default=None, help="at most this many new addresses this run"
+    )
     args = parser.parse_args()
 
     stores = D.stores_df()
@@ -162,7 +178,10 @@ def main() -> None:
     started = time.time()
     pins = load_pins()
     points = locate(stores, asker, args.limit, pins)
-    print(f"geocoded {len(points)} stores in {time.time() - started:.0f}s ({len(pins)} hand-placed)", flush=True)
+    print(
+        f"geocoded {len(points)} stores in {time.time() - started:.0f}s ({len(pins)} hand-placed)",
+        flush=True,
+    )
     unplaced = write_unplaced(stores, set(points))
     print(f"{unplaced} live stores still need a pin: {UNPLACED_FILE}", flush=True)
 

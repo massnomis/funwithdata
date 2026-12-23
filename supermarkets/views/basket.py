@@ -16,12 +16,12 @@ import alerts as AL
 import altair as alt
 import catalog as C
 import data as D
+import hoods
 import nav
 import numpy as np
 import pandas as pd
 import produce as P
 import streamlit as st
-import hoods
 import ui
 from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
 from config import DIV_HIGH, DIV_LOW, DIV_MID, STAPLE_EMOJI, STAPLE_LABELS
@@ -592,6 +592,9 @@ def _results(res: D.BasketResult) -> None:
         if not where
         else ("in " + ", ".join(where[:3]) + ("…" if len(where) > 3 else ""))
     )
+    if hood_pick is not None:
+        names = hoods.polygons().set_index("hood")["name"]
+        place = f"in {names.get(hood_pick, 'this neighbourhood')}, {where[0]}"
     if local.empty:
         st.info("No store matches those towns and chains.")
         return
@@ -794,7 +797,9 @@ def _hood_picker(stores: pd.DataFrame, where: list[str]) -> int | None:
         "Neighbourhood",
         options,
         key="bk_hood",
-        format_func=lambda h: "Whole town" if h == NO_HOOD else f"{names.get(h, h)} · {int(counts[h]):,}",
+        format_func=lambda h: (
+            "Whole town" if h == NO_HOOD else f"{names.get(h, h)} · {int(counts[h]):,}"
+        ),
     )
     return None if choice == NO_HOOD else int(choice)
 
@@ -837,7 +842,9 @@ def _hood_map(pool: pd.DataFrame, res: D.BasketResult, where: list[str]) -> None
         recs = table.to_dict("records")
         table["_basket"] = [ui.ils(r["est_total"]) for r in recs]
         table["_vs"] = [ui.pct(r["vs"], 1) for r in recs]
-        table["_store"] = [ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", "")) for r in recs]
+        table["_store"] = [
+            ui.store_text(r.get("banner"), r.get("store_name"), r.get("city", "")) for r in recs
+        ]
         tip = ui.tooltip_html(
             [
                 ("Cheapest basket", "{_basket}"),
@@ -848,7 +855,7 @@ def _hood_map(pool: pd.DataFrame, res: D.BasketResult, where: list[str]) -> None
             title="{name}",
         )
         polys = hoods.polygons()
-        polys_here = polys[polys["hood"].isin(table["hood"])] if single else polys
+        polys_here = polys[polys["hood"].isin(table["hood"])]  # the ones with a price to show
         st.caption("Click a neighbourhood to narrow the list to it.")
         ui.map_deck(
             ui.hood_choropleth(table, tooltip=tip, polygons=polys, carry=("city",)),

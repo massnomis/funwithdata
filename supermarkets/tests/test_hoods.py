@@ -10,7 +10,9 @@ import hoods
 def _write(tmp_path, monkeypatch):
     points = tmp_path / "store_points.json"
     polys = tmp_path / "neighbourhoods.geojson"
-    points.write_text(json.dumps({"s1": [32.1, 34.8, 4], "s2": [32.2, 34.9, None]}), encoding="utf-8")
+    points.write_text(
+        json.dumps({"s1": [32.1, 34.8, 4], "s2": [32.2, 34.9, None]}), encoding="utf-8"
+    )
     polys.write_text(
         json.dumps(
             {
@@ -19,7 +21,18 @@ def _write(tmp_path, monkeypatch):
                     {
                         "type": "Feature",
                         "properties": {"id": 4, "name": "Old Town", "settlement": "Rehovot"},
-                        "geometry": {"type": "Polygon", "coordinates": [[[34.8, 32.1], [34.9, 32.1], [34.9, 32.2], [34.8, 32.2], [34.8, 32.1]]]},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [34.8, 32.1],
+                                    [34.9, 32.1],
+                                    [34.9, 32.2],
+                                    [34.8, 32.2],
+                                    [34.8, 32.1],
+                                ]
+                            ],
+                        },
                     }
                 ],
             }

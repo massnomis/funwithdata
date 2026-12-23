@@ -300,3 +300,35 @@ def test_map_scale_runs_green_to_red():
     lo, hi = ui.seq_rgb(1, 100), ui.seq_rgb(100, 100)
     assert lo[1] > lo[0] and hi[0] > hi[1]
     assert ui.seq_rgb(None, 100) == list(ui.NO_DATA_RGB)
+
+
+@pytest.mark.parametrize("lat0, lat1", [(29.5, 33.3), (31.9, 32.8), (32.03, 32.15)])
+def test_fit_view_shows_everything_it_was_given(lat0, lat1):
+    """The whole area fits in the map's height, and fills a good part of it."""
+    view = ui.fit_view(
+        pd.DataFrame({"lat0": [lat0], "lat1": [lat1], "lon0": [34.8], "lon1": [34.9]}), height=480
+    )
+
+    def y(lat):  # Mercator pixels at this zoom
+        r = np.radians(lat)
+        return np.log(np.tan(np.pi / 4 + r / 2)) * 512 * 2 ** view["zoom"] / (2 * np.pi)
+
+    used = (y(lat1) - y(lat0)) / 480
+    assert 0.5 < used <= 1
+
+
+def test_a_town_click_picks_its_towns(monkeypatch):
+    """The town layer carries area_id, and _pick_town turns a clicked one into the Towns filter."""
+    from views import basket
+
+    area = D.area_meta().iloc[0]["area_id"]
+    values = pd.DataFrame({"area_id": [area], "_fill": [[1, 2, 3]], "area": ["x"]})
+    layers = ui.choropleth(values, tooltip=ui.tooltip_html([("Area", "{area}")], title="{area}"))
+    clicked = pd.DataFrame(layers[1].data).iloc[0].to_dict()
+    state = {
+        "bk_map": {"selection": {"objects": {"towns": [clicked]}}},
+        "bk_area_cities": {area: ["Town A", "Town B"]},
+    }
+    monkeypatch.setattr(basket.st, "session_state", state)
+    basket._pick_town()
+    assert state["bk_towns"] == ["Town A", "Town B"]

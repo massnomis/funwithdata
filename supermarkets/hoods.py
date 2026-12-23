@@ -14,7 +14,6 @@ import json
 import os
 
 import pandas as pd
-
 from config import CACHE_DIR
 
 POINTS_FILE = os.path.join(CACHE_DIR, "store_points.json")
@@ -65,4 +64,6 @@ def polygons() -> pd.DataFrame:
                 "lon1": max(lons),
             }
         )
-    return pd.DataFrame(rows, columns=["hood", "name", "settlement", "polygon", "lat0", "lat1", "lon0", "lon1"])
+    return pd.DataFrame(
+        rows, columns=["hood", "name", "settlement", "polygon", "lat0", "lat1", "lon0", "lon1"]
+    )

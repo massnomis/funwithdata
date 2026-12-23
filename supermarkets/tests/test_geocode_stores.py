@@ -103,9 +103,30 @@ def test_pins_win_over_geocoding(gs, tmp_path):
 def test_write_unplaced_lists_live_stores_without_a_point(gs, tmp_path):
     stores = pd.DataFrame(
         [
-            {"store_id": "a", "is_live": True, "banner": "Rami Levy", "store_name": "X", "city": "חיפה", "address": ""},
-            {"store_id": "b", "is_live": True, "banner": "Victory", "store_name": "Y", "city": "רחובות", "address": "הרצל 1"},
-            {"store_id": "c", "is_live": False, "banner": "Osher Ad", "store_name": "Z", "city": "בני ברק", "address": ""},
+            {
+                "store_id": "a",
+                "is_live": True,
+                "banner": "Rami Levy",
+                "store_name": "X",
+                "city": "חיפה",
+                "address": "",
+            },
+            {
+                "store_id": "b",
+                "is_live": True,
+                "banner": "Victory",
+                "store_name": "Y",
+                "city": "רחובות",
+                "address": "הרצל 1",
+            },
+            {
+                "store_id": "c",
+                "is_live": False,
+                "banner": "Osher Ad",
+                "store_name": "Z",
+                "city": "בני ברק",
+                "address": "",
+            },
         ]
     )
     n = gs.write_unplaced(stores, {"b"})
