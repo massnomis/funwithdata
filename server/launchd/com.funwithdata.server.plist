@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The shared server (server/). WRITTEN, NOT LOADED. Loading it waits for Leah's yes.
+     Before loading: create the venv (needs fastapi, uvicorn, shapely; ask first) and
+     build the store with: python3 -m shared.build_geo_store
+     Load:   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.funwithdata.server.plist
+     Unload: launchctl bootout gui/$(id -u)/com.funwithdata.server
+     The checkout path below is the live one (~/funwithdata). It must be on main with this server
+     merged before the agent starts. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.funwithdata.server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/massnomis/venvs/funwithdata-server/bin/python</string>
+        <string>-m</string>
+        <string>server</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/massnomis/funwithdata</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>FW_GEO_HOST</key>
+        <string>127.0.0.1</string>
+        <key>FW_GEO_PORT</key>
+        <string>8745</string>
+        <key>FW_GEO_DB</key>
+        <string>/Users/massnomis/funwithdata-data/geo.sqlite</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/massnomis/Library/Logs/funwithdata-server.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/massnomis/Library/Logs/funwithdata-server.log</string>
+</dict>
+</plist>

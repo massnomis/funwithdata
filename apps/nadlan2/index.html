@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nadlan · What homes in Israel sold for</title>
+  <meta name="description" content="Median sale prices per square metre for towns and neighbourhoods across Israel, from Tax Authority deal records.">
+  <meta property="og:title" content="Nadlan · What homes in Israel sold for">
+  <meta property="og:description" content="Sale prices per square metre by town and neighbourhood, from official deal records.">
+  <meta name="theme-color" content="#121311">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a4f'/%3E%3Cpath d='M8 22V12l8-5 8 5v10z' fill='%23f6f2ea'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="#/">
+        <span class="mark" aria-hidden="true"></span>
+        <span><strong>Nadlan</strong><small>Israel sale prices</small></span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#/rankings" data-nav="rankings">Rankings</a>
+        <a href="#/compare" data-nav="compare">Compare</a>
+        <a href="#/estimate" data-nav="estimate">Estimate a flat</a>
+        <a href="#/parcel" data-nav="parcel">Parcel lookup</a>
+        <a href="#/about" data-nav="about">About the data</a>
+      </nav>
+      <form class="find" role="search" id="find-form" aria-label="Find a town">
+        <label class="sr" for="find-input">Find a town</label>
+        <input id="find-input" list="town-list" placeholder="Find a town" autocomplete="off">
+        <datalist id="town-list"></datalist>
+      </form>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p>Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Not an appraisal and not advice.</p>
+      <p><a href="#/about">How the numbers are made</a></p>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js?v=a8ebd3e75d" defer></script>
+</body>
+</html>

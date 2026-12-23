@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to Stride Explorer (`buses/`). Newest first.
+
+## Unreleased
+
+### Fixed (final audit pass)
+- Phone page menu lists all seven public pages; Unusual delays was missing (L5).
+- The "Use my location" button no longer carries `aria-live`; the status line announces changes (M6).
+- Reference payloads are checked row by row, so one short row is caught (M8).
+- Three broad `except` clauses that silently swallowed errors now log them (M7).
+
+### Documentation
+- Audit second pass: dependency scan clean (pip-audit), all pages checked in a browser, phone-width check, contrast figures (M9, L6 added; see AUDIT.md).
+
+### Changed
+- Dependencies pinned to the tested versions in `requirements.txt` (streamlit 1.68.0, pandas 3.1.2, and others). Builds are now reproducible (H2).
+
+### Security
+- Shared `?trip=` links are checked before use: both places must be present, coordinates must fall inside Israel, labels are capped at 120 characters, and refused links are logged (M4).
+- Busiest stations legend escapes line labels before they reach HTML (M3).
+- Container runs as a non-root user (uid 10001); only `/app/data` is writable (M2).
+- Container has a health check on Streamlit's `/_stcore/health` endpoint.
+
+### Changed
+- `MUTED` grey raised from `#5c5c5c` to `#6e6e6e`: the legend item and de-emphasised map lines now reach 3.5:1 on both backgrounds (M9).
+
+### Fixed
+- Transfer planner escapes departure text (stop names, time strings) before it reaches HTML (M3).
+- Saved route and stop files are refused, with a logged error, if their first row lacks a field the tables read by name (M8).
+- Unusual delays parses scheduled start times once per scan instead of once per bus (L4).
+- Paged list reads drop rows that are not JSON objects and log how many, instead of passing them on (M8, partial).
+- Legends have a group label, and colour swatches are hidden from screen readers because the text beside them carries the meaning (M6).
+- Argument-keyed data caches are capped at 128 entries each, so memory no longer grows with every distinct line or stop viewed (M5).
+- Share-link host comes only from a known list; the Host header is client-supplied (M4).
+- Share-link and trip-link failures are logged instead of swallowed (M7, partial).
+- Live map: "Moving right now" and "Typical speed" show "–" with a note when fewer than 10 buses are in view, instead of a percentage from one bus (M1).
+- Live map: "1 bus on the road" (singular) instead of "1 buses" (L1).
+- Test suite no longer hangs: `test_site_polish` now ends the fake ASGI connection after the body is sent (H1).

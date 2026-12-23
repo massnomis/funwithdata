@@ -1,0 +1,8 @@
+# Pinned to the versions the test suite passes with (201 tests, Python 3.12).
+# Bump deliberately: run the tests and the app before committing a new pin.
+streamlit==1.68.0
+pandas==3.1.2
+altair==6.4.0
+pydeck==0.9.4
+pyarrow==26.0.1
+requests==2.34.2

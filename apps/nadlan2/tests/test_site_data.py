@@ -1,0 +1,424 @@
+"""Checks on the exported nadlan2 data. They read the committed JSON and the source CSVs,
+so a bad rebuild fails here rather than on the live page."""
+
+import json
+import os
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+SITE = Path(__file__).resolve().parents[1]
+DATA = SITE / "data"
+PRICES = Path(os.environ.get("NADLAN_PRICES", SITE.parent / "nadlan_prices"))
+HIST = PRICES / "history_data"
+
+
+@pytest.fixture(scope="module")
+def towns():
+    return json.loads((DATA / "towns.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def meta():
+    return json.loads((DATA / "meta.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def hoods():
+    return json.loads((DATA / "hoods.geojson").read_text(encoding="utf-8"))
+
+
+def test_town_codes_are_unique_ints(towns):
+    codes = [t["code"] for t in towns]
+    assert len(codes) == len(set(codes)) > 900
+    assert all(isinstance(c, int) for c in codes)
+
+
+def test_reliable_means_at_least_five_clean_sales(towns):
+    for t in towns:
+        if t["reliable"]:
+            assert t["clean_sales"] is not None and t["clean_sales"] >= 5, t["he"]
+
+
+@pytest.mark.skipif(
+    not (HIST / "locality_year.csv").exists(),
+    reason="pipeline sources not present; set NADLAN_PRICES",
+)
+def test_headline_matches_locality_source(towns):
+    ly = pd.read_csv(HIST / "locality_year.csv")
+    row = ly[(ly.settlement_code == 5000) & (ly.year == 2025)].iloc[0]
+    tel_aviv = next(t for t in towns if t["code"] == 5000)
+    assert tel_aviv["ppm_year"] == 2025
+    assert tel_aviv["ppm"] == round(row.median_ppm_nis)
+
+
+def test_national_latest_full_year(meta):
+    nat = json.loads((DATA / "national.json").read_text(encoding="utf-8"))["series"]
+    last = next(r for r in nat if r["year"] == meta["latest_full_year"])
+    assert last["median_ppm"] == 19578
+    assert meta["towns_reliable_full_year"] >= 150
+
+
+def test_series_sorted_and_unique(towns):
+    series = json.loads((DATA / "series.json").read_text(encoding="utf-8"))
+    for code, rows in series.items():
+        years = [r[0] for r in rows]
+        assert years == sorted(set(years)), code
+
+
+def test_neighbourhoods_have_town_code_and_price(hoods):
+    feats = hoods["features"]
+    assert len(feats) > 1000
+    for f in feats:
+        p = f["properties"]
+        assert isinstance(p["code"], int)
+        assert p["ppm"] > 0
+        assert f["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+def test_english_names_cover_most_towns(towns):
+    named = sum(1 for t in towns if t.get("en"))
+    assert named / len(towns) > 0.9
+
+
+def test_town_shapes_match_known_towns(towns):
+    shapes = json.loads((DATA / "town_shapes.geojson").read_text(encoding="utf-8"))["features"]
+    codes = {t["code"] for t in towns}
+    assert len(shapes) > 800
+    for f in shapes:
+        assert f["properties"]["code"] in codes
+        assert f["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+PARCELS = DATA / "parcels"
+needs_parcels = pytest.mark.skipif(
+    not (PARCELS / "index.json").exists(),
+    reason="parcel files not built; run tools/build_parcels.py",
+)
+NADLAN_DB = Path(os.environ.get("NADLAN_DB", PRICES / "data" / "nadlan.sqlite"))
+
+
+@needs_parcels
+def test_parcel_index_matches_files():
+    idx = json.loads((PARCELS / "index.json").read_text(encoding="utf-8"))
+    assert len(idx["settlements"]) > 1000
+    for code, n in idx["settlements"].items():
+        body = json.loads((PARCELS / f"{code}.json").read_text(encoding="utf-8"))
+        assert len(body["parcels"]) == n
+
+
+@needs_parcels
+def test_parcel_sales_are_capped_and_newest_first():
+    idx = json.loads((PARCELS / "index.json").read_text(encoding="utf-8"))
+    body = json.loads((PARCELS / "3000.json").read_text(encoding="utf-8"))
+    for p in body["parcels"].values():
+        assert 1 <= len(p["s"]) <= min(p["n"], idx["recent_per_parcel"])
+        dates = [s[0] for s in p["s"]]
+        assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+@needs_parcels
+def test_parcel_counts_match_database():
+    import sqlite3
+    import sys
+
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, portion_fraction, gush, helka, settlement_code, area_sqm FROM deals "
+        "WHERE settlement_code = '3000' AND gush IS NOT NULL AND helka IS NOT NULL "
+        "AND amount > 0 AND area_sqm > 0",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    df["gush"] = df["gush"].astype(str).str.strip()
+    df["helka"] = df["helka"].astype(str).str.strip()
+    expected = {f"{g}-{h}": n for (g, h), n in df.groupby(["gush", "helka"]).size().items()}
+    body = json.loads((PARCELS / "3000.json").read_text(encoding="utf-8"))
+    got = {k: p["n"] for k, p in body["parcels"].items()}
+    assert got == expected
+
+
+COMPS = DATA / "comps"
+needs_comps = pytest.mark.skipif(
+    not (COMPS / "index.json").exists(),
+    reason="comparable-sales files not built; run tools/build_comps.py",
+)
+
+
+@needs_comps
+def test_comps_index_matches_files():
+    idx = json.loads((COMPS / "index.json").read_text(encoding="utf-8"))
+    assert idx["towns"]
+    for code, n in list(idx["towns"].items())[:200]:
+        body = json.loads((COMPS / f"{code}.json").read_text(encoding="utf-8"))
+        assert len(body["rows"]) == n
+        assert all(r[0] >= idx["since"] for r in body["rows"])
+
+
+@needs_comps
+def test_comps_are_newest_first_and_have_area():
+    body = json.loads((COMPS / "3000.json").read_text(encoding="utf-8"))
+    dates = [r[0] for r in body["rows"]]
+    assert dates == sorted(dates, reverse=True)
+    assert all(r[2] and r[2] > 0 for r in body["rows"])
+
+
+@needs_comps
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+def test_comps_counts_match_database():
+    import sqlite3
+    import sys
+
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    idx = json.loads((COMPS / "index.json").read_text(encoding="utf-8"))
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, portion_fraction FROM deals "
+        "WHERE settlement_code = '3000' AND date >= ? AND area_sqm > 0 AND amount > 0",
+        conn,
+        params=[idx["since"]],
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    assert len(df) == len(json.loads((COMPS / "3000.json").read_text(encoding="utf-8"))["rows"])
+
+
+def test_amenity_counts_are_consistent(towns):
+    body = json.loads((DATA / "amenities.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 900
+    for counts in body["towns"].values():
+        assert set(counts) == set(body["categories"])
+        for c1, c3 in counts.values():
+            assert 0 <= c1 <= c3
+
+
+@pytest.mark.skipif(
+    not (PRICES / "sources" / "amenities.csv").exists(),
+    reason="pipeline sources not present; set NADLAN_PRICES",
+)
+def test_amenity_counts_match_brute_force(towns):
+    import math
+
+    body = json.loads((DATA / "amenities.json").read_text(encoding="utf-8"))
+    am = pd.read_csv(HIST.parent / "sources" / "amenities.csv").dropna(
+        subset=["lat", "lon", "category"]
+    )
+    town = next(t for t in towns if str(t["code"]) == "3000")
+
+    def km(lat1, lon1, lat2, lon2):
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp, dl = p2 - p1, math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * 6371.0 * math.asin(math.sqrt(a))
+
+    for cat in body["categories"]:
+        sub = am[am["category"] == cat]
+        d = [
+            km(town["lat"], town["lon"], la, lo)
+            for la, lo in zip(sub["lat"], sub["lon"], strict=False)
+        ]
+        expect = [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
+        assert body["towns"]["3000"][cat] == expect
+
+
+def test_room_bands_are_reliable_and_match_database(towns):
+    import sqlite3
+    import sys
+
+    body = json.loads((DATA / "rooms.json").read_text(encoding="utf-8"))
+    assert len(body["bands"]) == 4
+    for rows in body["towns"].values():
+        assert all(n >= body["min_sales"] for _, n, *_ in rows)
+    if not NADLAN_DB.exists():
+        pytest.skip("deal database not present; set NADLAN_DB")
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, rooms, portion_fraction FROM deals "
+        "WHERE settlement_code = '3000' AND date >= '2025-01-01' AND date < '2026-01-01' "
+        "AND rooms > 0 AND area_sqm > 0 AND amount > 0",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    n4 = int(((df["rooms"] >= 4) & (df["rooms"] <= 4.5)).sum())
+    got = {b: n for b, n, *_ in body["towns"]["3000"]}
+    assert got[2] == n4
+
+
+def test_quarters_are_reliable_and_ordered(towns):
+    body = json.loads((DATA / "quarters.json").read_text(encoding="utf-8"))
+    assert len(body["quarters"]) == 12
+    for rows in body["towns"].values():
+        assert all(n >= body["min_sales"] for _, n, _ in rows)
+        idx = [i for i, *_ in rows]
+        assert idx == sorted(idx) and all(0 <= i < 12 for i in idx)
+
+
+def test_quarter_counts_match_database():
+    import sqlite3
+    import sys
+
+    if not NADLAN_DB.exists():
+        pytest.skip("deal database not present; set NADLAN_DB")
+    body = json.loads((DATA / "quarters.json").read_text(encoding="utf-8"))
+    sys.path.insert(0, str(SITE.parent / "nadlan_prices"))
+    from deals import apartments, full_share
+
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    df = pd.read_sql_query(
+        "SELECT date, amount, nature, area_sqm, portion_fraction, price_per_sqm_normalized AS ppm FROM deals "
+        "WHERE settlement_code = '3000' AND date >= '2026-07-01' AND area_sqm > 0 AND amount > 0",
+        conn,
+    )
+    conn.close()
+    df = apartments(df[full_share(df["portion_fraction"])])
+    got = {i: n for i, n, _ in body["towns"]["3000"]}
+    assert got[11] == len(df)
+
+
+def test_rent_values_are_plausible(towns):
+    body = json.loads((DATA / "rent.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 150
+    for code, r in body["towns"].items():
+        if r["rent"] is not None:
+            assert 1000 <= r["rent"] <= 40000, code
+        if r["yield"] is not None:
+            assert 0 < r["yield"] < 30, code
+        assert set(r["rooms"]) <= {"3", "4", "5"}
+
+
+@pytest.mark.skipif(not NADLAN_DB.exists(), reason="deal database not present; set NADLAN_DB")
+def test_rent_matches_database():
+    import sqlite3
+
+    body = json.loads((DATA / "rent.json").read_text(encoding="utf-8"))
+    conn = sqlite3.connect(f"file:{NADLAN_DB}?mode=ro", uri=True)
+    row = conn.execute(
+        "SELECT last_year_avg, change_pct FROM summary WHERE kind='settlement' AND market='rent' AND id=3000 AND rooms='all'"
+    ).fetchone()
+    conn.close()
+    assert row is not None
+    assert body["towns"]["3000"]["rent"] == round(row[0])
+    assert body["towns"]["3000"]["rent_chg"] == round(row[1], 1)
+
+
+def test_hood_extras_cover_every_polygon(hoods):
+    body = json.loads((DATA / "hood_extra.json").read_text(encoding="utf-8"))
+    ids = {str(f["properties"]["id"]) for f in hoods["features"]}
+    assert set(body["hoods"]) == ids
+    for h in body["hoods"].values():
+        assert set(h["amen"]) == set(body["categories"])
+        for c1, c3 in h["amen"].values():
+            assert 0 <= c1 <= c3
+        if "rent" in h:
+            assert 1000 <= h["rent"] <= 40000
+
+
+@pytest.mark.skipif(
+    not (PRICES / "sources" / "amenities.csv").exists(), reason="amenity source not present"
+)
+def test_hood_amenity_counts_match_brute_force(hoods):
+    import math
+
+    from shapely.geometry import shape
+
+    body = json.loads((DATA / "hood_extra.json").read_text(encoding="utf-8"))
+    am = pd.read_csv(PRICES / "sources" / "amenities.csv").dropna(subset=["lat", "lon", "category"])
+    feat = next(f for f in hoods["features"] if f["properties"]["code"] == 3000)
+    c = shape(feat["geometry"]).representative_point()
+
+    def km(lat1, lon1, lat2, lon2):
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp, dl = p2 - p1, math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * 6371.0 * math.asin(math.sqrt(a))
+
+    got = body["hoods"][str(feat["properties"]["id"])]["amen"]
+    for cat in body["categories"]:
+        sub = am[am["category"] == cat]
+        d = [km(c.y, c.x, la, lo) for la, lo in zip(sub["lat"], sub["lon"], strict=False)]
+        assert got[cat] == [sum(x <= 1 for x in d), sum(x <= 3 for x in d)]
+
+
+def test_socioeconomic_clusters_are_on_the_ten_point_scale(towns):
+    body = json.loads((DATA / "socioeconomic.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes and len(body["towns"]) > 750
+    assert all(isinstance(v, int) and 1 <= v <= 10 for v in body["towns"].values())
+    assert body["year"] == 2019
+    # cities are not in the list, so the largest ones have no cluster here
+    assert "3000" not in body["towns"]
+
+
+def test_floor_parser_takes_single_floors_only():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "build_floors", SITE / "tools" / "build_floors.py"
+    )
+    bf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bf)
+    assert bf.floor_number("קרקע") == 0
+    assert bf.floor_number("ראשונה") == 1
+    assert bf.floor_number("שניה") == 2 and bf.floor_number("שנייה") == 2
+    assert bf.floor_number("עשירית") == 10
+    assert bf.floor_number("‎‏קומה ‎3‏") == 3
+    for not_single in [
+        "ראשונה ושניה",
+        "ראשונה+שניה",
+        "מרתף",
+        "גג",
+        "קרקע תחתונה",
+        "קרקע ראשונה",
+        None,
+        "",
+    ]:
+        assert bf.floor_number(not_single) is None, not_single
+
+
+def test_floor_output_is_consistent(towns):
+    body = json.loads((DATA / "floors.json").read_text(encoding="utf-8"))
+    codes = {str(t["code"]) for t in towns}
+    assert set(body["towns"]) <= codes
+    for code, t in body["towns"].items():
+        assert t["rows"] >= 30, code
+        assert len(t["bands"]) == 5
+        for b in t["bands"]:
+            if b["median_ppm"] is not None:
+                assert b["n"] >= 30
+            if b["premium_pct"] is not None:
+                assert b["buildings"] >= 20 and -50 < b["premium_pct"] < 50
+
+
+@needs_parcels
+def test_parcel_sales_carry_unit_by_sub_parcel():
+    """Each recent sale is [date, price, area, rooms, built, ppm, sub_parcel]; the unit is the
+    registry sub-parcel (not an apartment number) and the file has no floor."""
+    body = json.loads((PARCELS / "1015.json").read_text(encoding="utf-8"))
+    sales = [s for p in body["parcels"].values() for s in p["s"]]
+    assert sales and all(len(s) == 7 for s in sales)
+    assert any(s[6] for s in sales)
+
+
+def test_script_version_matches_the_script():
+    """index.html asks for app.js?v=<hash>. A stale hash leaves visitors on an old cached copy."""
+    import hashlib
+    import re
+
+    site = Path(__file__).resolve().parents[1]
+    want = hashlib.sha256((site / "assets" / "app.js").read_bytes()).hexdigest()[:10]
+    got = re.search(r"assets/app\.js\?v=(\w+)", (site / "index.html").read_text(encoding="utf-8"))
+    assert got and got.group(1) == want

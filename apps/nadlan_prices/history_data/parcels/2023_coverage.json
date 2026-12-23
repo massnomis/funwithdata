@@ -1,0 +1,30 @@
+{
+  "settlement_code": "2023",
+  "archive_rows": 183,
+  "clean_sales": 91,
+  "clean_sales_placed_on_parcel": 2,
+  "clean_share_placed": 0.022,
+  "parcels_in_archive": 47,
+  "parcels_with_polygon": 2192,
+  "parcels_with_polygon_from_layer": 46,
+  "parcels_with_polygon_from_nearby": 2146,
+  "clean_sales_placed_by_source": {
+    "ok_layer_nearby": 2
+  },
+  "clean_sales_unplaced_by_reason": {
+    "block_not_in_layer": 80,
+    "parcel_not_in_layer": 9
+  },
+  "clean_sales_on_block_outline": 9,
+  "blocks_with_outline": 1,
+  "nearby_parcels_checked": true,
+  "parcels_with_polygon_and_clean_sales": 2,
+  "parcels_with_neighbourhood_name": 0,
+  "deal_rows_by_parcel_status": {
+    "no_shape": 139,
+    "ok_layer_nearby": 28,
+    "ok_layer": 16
+  },
+  "layer_crawl_complete": true,
+  "latest_full_year": 2025
+}
