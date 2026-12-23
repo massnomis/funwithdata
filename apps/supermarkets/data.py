@@ -1453,14 +1453,48 @@ def price_index(prices: dict[int, ProductPrices]) -> PriceIndex:
 # ===========================================================================
 
 
+PIPELINE_COPY = "pipeline.json"
+
+
+def _aged(rows: list[dict]) -> list[dict]:
+    """Count each feed's hours from now, not from when a saved copy was taken."""
+    now = pd.Timestamp.now(tz="UTC")
+    out = []
+    for row in rows:
+        ts = pd.to_datetime(row.get("lastUpdate"), utc=True, errors="coerce")
+        hours = (now - ts).total_seconds() / 3600 if pd.notna(ts) else row.get("hoursSinceUpdate")
+        out.append({**row, "hoursSinceUpdate": hours})
+    return out
+
+
 @cached(TTL_HEALTH, maxsize=2)
 def _pipeline_raw() -> dict:
-    return client().pipeline()
+    """The live pipeline status. The service is slow at times and then answers 502-504; then the
+    copy saved on the last good answer is served instead, marked with `_saved_at`."""
+    try:
+        raw = client().pipeline()
+    except OSMNotFound:
+        raise
+    except OSMError:
+        saved = _disk_read(PIPELINE_COPY, None)
+        if not isinstance(saved, dict) or "raw" not in saved:
+            raise
+        log.warning("pipeline status is slow; serving the copy saved at %s", saved.get("saved_at"))
+        return {**saved["raw"], "_saved_at": saved.get("saved_at")}
+    try:
+        _disk_write(
+            PIPELINE_COPY, {"saved_at": pd.Timestamp.now(tz="UTC").isoformat(), "raw": raw}
+        )
+    except OSError as err:
+        log.warning("could not save the pipeline status copy (%s)", err)
+    return raw
 
 
 def pipeline() -> tuple[dict, pd.DataFrame]:
     raw = _pipeline_raw()
     rows = raw.get("chainStatuses") or []
+    if raw.get("_saved_at"):
+        rows = _aged(rows)
     df = pd.DataFrame(rows)
     if df.empty:
         return raw, df
@@ -1591,12 +1625,12 @@ def start_warmer() -> None:
 
     def loop() -> None:
         while True:
-            try:
-                _chains_and_stores()
-                staples_prices(block=True)
-                _pipeline_raw()
-            except Exception:  # never let the warmer die
-                log.exception("warmer pass failed")
+            # Each step on its own: one slow upstream must not stop the others from warming.
+            for step in (_chains_and_stores, lambda: staples_prices(block=True), _pipeline_raw):
+                try:
+                    step()
+                except Exception:  # never let the warmer die
+                    log.exception("warmer step failed")
             time.sleep(1800)
 
     threading.Thread(target=loop, name="osm-warmer", daemon=True).start()
