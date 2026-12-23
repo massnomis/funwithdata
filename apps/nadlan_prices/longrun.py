@@ -59,11 +59,12 @@ def bins_for(values: pd.Series) -> list[float]:
     return [float(clean.quantile(q)) for q in (0.2, 0.4, 0.6, 0.8)]
 
 
-def colour_for(value, cuts: list[float]) -> list[int]:
+def colour_for(value, cuts: list[float], palette: list[list[int]] | None = None) -> list[int]:
+    palette = palette or PALETTE
     if pd.isna(value) or not cuts:
         return [180, 180, 180, 160]
     index = sum(value > c for c in cuts)
-    return PALETTE[min(index, len(PALETTE) - 1)] + [200]
+    return palette[min(index, len(palette) - 1)] + [200]
 
 
 def year_view(
@@ -113,7 +114,7 @@ def band_labels(cuts: list[float]) -> list[str]:
     )
 
 
-def legend_html(cuts: list[float], unit: str) -> str:
+def legend_html(cuts: list[float], unit: str, palette: list[list[int]] | None = None) -> str:
     """A colour key for the map: one swatch per quintile band. The palette is static."""
     if not cuts:
         return f"<div>{html.escape(unit)}: not enough data for colour bands</div>"
@@ -121,7 +122,7 @@ def legend_html(cuts: list[float], unit: str) -> str:
         '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
         f'<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
         f'vertical-align:middle;margin-right:5px;background:rgb({r},{g},{b})"></span>{label}</span>'
-        for (r, g, b), label in zip(PALETTE, band_labels(cuts), strict=True)
+        for (r, g, b), label in zip(palette or PALETTE, band_labels(cuts), strict=True)
     )
     return f"<div>{html.escape(unit)} (quintiles)<br/>{items}</div>"
 

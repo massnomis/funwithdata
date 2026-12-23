@@ -17,7 +17,11 @@ import realtime  # noqa: E402
 from test_realtime import alert, feed, trip_update  # noqa: E402
 from test_trip_planner import STOPS, make_table  # noqa: E402
 
-SCRIPT = """
+# The page script finds this folder's helpers by itself, whichever tests ran before.
+PATHS = f"import sys; sys.path[:0] = [{str(BUSES)!r}, {str(BUSES / 'tests')!r}]\n"
+SCRIPT = (
+    PATHS
+    + """
 import dataclasses
 import numpy as np
 import realtime
@@ -33,6 +37,7 @@ walker = partial(street_walk, use_streets=False)
 it = build_itinerary(table.stops, options[0], place(0), place(2), 590, walker)
 route_planner._official_feed(table, table.stops, it)
 """
+)
 
 
 @pytest.fixture

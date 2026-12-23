@@ -258,7 +258,9 @@ _CAPTION = (
 
 
 def _style_premium(frame: pd.DataFrame, column: str) -> pd.DataFrame:
-    rgba = colors.scale(frame[column], diverging=True)
+    # A premium is a price level, not a change: dear streets are red and cheap ones green, as in the
+    # caption. The diverging ramp runs the other way (red = falling), so it is given the negative.
+    rgba = colors.scale(-frame[column], diverging=True)
     styles = pd.DataFrame("", index=frame.index, columns=frame.columns)
     styles[column] = [f"background-color: rgba({r},{g},{b},{a / 255:.2f})" for r, g, b, a in rgba]
     return styles

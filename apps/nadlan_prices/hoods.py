@@ -7,6 +7,7 @@ import gzip
 import json
 from pathlib import Path
 
+import colors
 import longrun
 import pandas as pd
 import present as pr
@@ -83,8 +84,10 @@ def render(path: Path | None = None) -> None:
         return
     values = pd.Series([f["properties"].get(key) for f in features], dtype="float")
     cuts = longrun.bins_for(values)
+    # Change view: red = prices fell, green = prices rose. Price view keeps the level ramp.
+    palette = [list(c) for c in colors.DIVERGING] if key == "chg" else None
     for f in features:
-        f["properties"]["colour"] = longrun.colour_for(f["properties"].get(key), cuts)
+        f["properties"]["colour"] = longrun.colour_for(f["properties"].get(key), cuts, palette)
     centre = frame if not picked else frame[frame["town"].isin(picked)]
     lons, lats = [], []
     for f in features[:400]:
@@ -114,7 +117,7 @@ def render(path: Path | None = None) -> None:
         height=620,
     )
     unit = "Median ₪ per m²" if key == "med" else "Change on the period before, %"
-    st.markdown(longrun.legend_html(cuts, unit), unsafe_allow_html=True)
+    st.markdown(longrun.legend_html(cuts, unit, palette), unsafe_allow_html=True)
     priced = int(centre["med"].notna().sum())
     st.caption(
         f"{len(centre):,} neighbourhoods, {priced:,} with a median price for apartment sales in "
@@ -122,18 +125,41 @@ def render(path: Path | None = None) -> None:
         "Source: Tax Authority deals as aggregated by over.org.il "
         "(price-map tiles, neighbourhood level)."
     )
-    top = centre.dropna(subset=["med"]).sort_values("med", ascending=False)
-    top = top.assign(town_disp=[pr.town(t) for t in top["town"]])
+    st.markdown("**By town, then neighbourhood**")
     st.dataframe(
-        top[["hood", "town_disp", "med", "n", "chg"]].rename(
-            columns={
-                "hood": "Neighbourhood",
-                "town_disp": "Town",
-                "med": "Median ₪/m²",
-                "n": "Sales",
-                "chg": "Change %",
-            }
-        ),
+        by_town(centre),
         hide_index=True,
         width="stretch",
+        column_config={
+            c: st.column_config.TextColumn(alignment="center")
+            for c in ("Median ₪/m²", "Sales", "Change %")
+        },
+    )
+    st.caption(
+        "Sales is the number of apartment sales behind each median. Where it is small the median "
+        "is a weak guide. The source gives one median per neighbourhood, not one per unit size, so "
+        "there is no neighbourhood-by-size split here; the Sales breakdown tab has sizes by town."
+    )
+
+
+def by_town(frame: pd.DataFrame) -> pd.DataFrame:
+    """Neighbourhood rows ordered town by town (English name), then neighbourhood, with sample size.
+
+    Neighbourhoods with no median stay in the list (Sales shows how few deals there were) so a
+    thin place is visible instead of missing."""
+    f = frame.copy()
+    f["town_disp"] = [pr.town(t) for t in f["town"]]
+    f["hood_disp"] = [
+        pr.neighbourhood_name(str(h or ""), str(t or ""))
+        for h, t in zip(f["hood"], f["town"], strict=True)
+    ]
+    f = f.sort_values(["town_disp", "hood_disp"], kind="stable")
+    return pd.DataFrame(
+        {
+            "Town": f["town_disp"].to_numpy(),
+            "Neighbourhood": f["hood_disp"].to_numpy(),
+            "Median ₪/m²": [pr.MISSING if pd.isna(v) else f"{v:,.0f}" for v in f["med"]],
+            "Sales": [f"{int(n or 0):,}" for n in f["n"]],
+            "Change %": [pr.MISSING if pd.isna(v) else f"{v:+.0f}%" for v in f["chg"]],
+        }
     )

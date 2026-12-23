@@ -132,7 +132,7 @@ def quota_wait_seconds(now: float | None = None) -> float:
     if remaining is None or not reset_at:
         gap = MIN_CALL_GAP_S
     elif remaining <= 0:
-        return max(float(reset_at - now), 1.0)
+        return max(float(reset_at - now), 0.0)
     else:
         gap = max(MIN_CALL_GAP_S, float(reset_at - now) / float(remaining))
     return max(0.0, gap - (now - last_call))
