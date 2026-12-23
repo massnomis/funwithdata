@@ -289,11 +289,10 @@ def test_recent_sales_empty_deals_is_empty():
     assert sr.recent_sales(pd.DataFrame(), "A", "הרצל", 24).empty
 
 
-def test_dear_streets_are_red_and_cheap_ones_green():
+def test_dear_streets_are_rust_and_cheap_ones_blue():
     frame = pd.DataFrame({"p": [-40.0, 0.0, 40.0]})
-    red, green = [], []
-    for style in sr._style_premium(frame, "p")["p"]:
-        r, g = style.split("(")[1].split(",")[:2]
-        red.append(int(r))
-        green.append(int(g))
-    assert green[0] > red[0] and red[2] > green[2]
+    rgb = [
+        [int(v) for v in style.split("(")[1].split(",")[:3]]
+        for style in sr._style_premium(frame, "p")["p"]
+    ]
+    assert rgb[0][2] > rgb[0][0] and rgb[2][0] > rgb[2][2]

@@ -899,6 +899,7 @@ import lookup as property_lookup  # noqa: E402
 import pydeck as pdk  # noqa: E402
 import sales_breakdown as sb  # noqa: E402
 import streamlit as st  # noqa: E402
+import ui  # noqa: E402
 import surroundings as around  # noqa: E402
 import urban  # noqa: E402
 
@@ -1054,7 +1055,7 @@ def _hood_map(town: str, counts: pd.Series, selected: str) -> pdk.Deck | None:
         filled=True,
         stroked=True,
         get_fill_color="properties.fill",
-        get_line_color=[20, 20, 20, 170],
+        get_line_color=[255, 255, 255, 200],
         line_width_min_pixels=1,
         auto_highlight=True,
         highlight_color=[255, 255, 255, 90],
@@ -1086,26 +1087,27 @@ def _neighbourhood_picker(town: str, town_df: pd.DataFrame) -> str | None:
 
     deck = _hood_map(town, counts, selected)
     if deck is not None:
-        state = st.pydeck_chart(
-            deck,
-            height=380,
-            on_select="rerun",
-            selection_mode="single-object",
-            key=f"pro_val_map_{town}",
-        )
-        picked = hoods_deals.picked_name(state, "hoods")
-        # Apply a click only once; otherwise the map would keep overriding the dropdown.
-        if picked and picked in options and picked != st.session_state.get(HOOD_MAP_LAST):
-            st.session_state[HOOD_MAP_LAST] = picked
-            st.session_state[HOOD_KEY] = picked
-        st.caption(
-            "Click a neighbourhood on the map to value a home there. Grey areas have too few "
-            "home sales in the last 36 months."
-        )
+        with st.expander("Pick the neighbourhood on a map"):
+            state = st.pydeck_chart(
+                deck,
+                height=380,
+                on_select="rerun",
+                selection_mode="single-object",
+                key=f"pro_val_map_{town}",
+            )
+            picked = hoods_deals.picked_name(state, "hoods")
+            # Apply a click only once; otherwise the map would keep overriding the dropdown.
+            if picked and picked in options and picked != st.session_state.get(HOOD_MAP_LAST):
+                st.session_state[HOOD_MAP_LAST] = picked
+                st.session_state[HOOD_KEY] = picked
+            st.caption(
+                "Click a neighbourhood on the map to value a home there. Grey areas have too few "
+                "home sales in the last 36 months."
+            )
     choice = st.selectbox(
         "Neighbourhood",
         options,
-        key=HOOD_KEY,
+        key=HOOD_KEY, persist_state="session",
         format_func=lambda n: (
             n
             if n == NO_HOOD
@@ -1147,50 +1149,58 @@ def _deal_mix_panel(town: str, town_df: pd.DataFrame) -> None:
 
 def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.markdown(
-        "**Comparable-sales valuation.** A central estimate and an 80% range from similar recent sales. "
+        "An estimate and likely range from similar recent sales. "
         "It cannot see floor, condition, view or exact street."
     )
-    c1, c2, c3, c4 = st.columns([2.2, 1, 1, 1])
+    c1, c2, c3, c4 = st.container(key="pair").columns([2.2, 1, 1, 1])
     town = c1.selectbox(
         "Town",
         towns,
-        key="pro_val_town",
+        key="pro_val_town", persist_state="session",
         format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
-    rooms = int(c2.selectbox("Rooms", ["1", "2", "3", "4", "5", "6"], index=3, key="pro_val_rooms"))
+    rooms = int(c2.selectbox("Rooms", ["1", "2", "3", "4", "5", "6"], index=3, key="pro_val_rooms", persist_state="session"))
     area = float(
         c3.number_input(
-            "Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, key="pro_val_area"
+            "Area (m²)", min_value=20.0, max_value=400.0, value=90.0, step=5.0, format="%.0f", key="pro_val_area", persist_state="session"
         )
     )
     year_built = int(
         c4.number_input(
-            "Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year"
+            "Built", min_value=1900, max_value=2030, value=2000, step=1, key="pro_val_year", persist_state="session"
         )
     )
 
-    _trust_strip(deals, town)
     st.caption("The rooms, area and build year are example values. Change them to match the home.")
     town_df = _town_with_hoods(deals, town)
     hood = _neighbourhood_picker(town, town_df)
-    with st.expander("What is left out of this town's numbers"):
-        _deal_mix_panel(town, town_df)
     res = valuation_comps(town_df, town, rooms, area, year_built, hood=hood)
     if res.get("status") != "ok":
         st.warning(
             "Not enough comparable sales for that profile here. Try another neighbourhood or town, "
             "more rooms or a wider area."
         )
+        with st.expander("How reliable is this town's data?"):
+            _trust_strip(deals, town)
+            _deal_mix_panel(town, town_df)
         return
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Estimated value", pr.full_money(res["estimate"]))
-    m2.metric("Likely range", f"{pr.full_money(res['low'])} – {pr.full_money(res['high'])}")
-    m3.metric("Estimate per m²", pr.full_money(res["ppm"]))
+    low, high, mid = res["low"], res["high"], res["estimate"]
+    at = 100 * (mid - low) / ((high - low) or 1)
+    st.markdown(
+        f"<div class='card estimate'><div class='where'>Estimated value</div>"
+        f"<div class='price'>About {pr.money(mid)}</div>"
+        f"<div class='what'>Likely range {pr.money(low)} to {pr.money(high)}</div>"
+        f"<div class='range'><i style='left:{at:.0f}%'></i></div>"
+        f"<div class='ends'><span>{pr.money(low)}</span><span>{pr.money(high)}</span></div>"
+        f"<div class='facts'><span class='chip{' warn' if res['confidence'].lower() == 'low' else ''}'>"
+        f"{res['confidence'].title()} confidence</span>"
+        f"<span class='chip'>{pr.full_money(res['ppm'])} per m²</span>"
+        f"<span class='chip'>{res['n']:,} comparable sales</span></div></div>",
+        unsafe_allow_html=True,
+    )
     spread = (res["high"] - res["low"]) / res["estimate"] if res["estimate"] else 0.0
     confidence = res["confidence"].title()
-    m4.metric("Eligible sales", f"{res['n']:,}")
-    m5.metric("Confidence", confidence)
     reason = (
         f"{spread:.0%} spread between the 10th and 90th percentile"
         if res["estimate"]
@@ -1208,11 +1218,12 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     st.caption(
         "Range: 10th–90th percentile of adjusted comparable sales. "
         f"Confidence: {reason}, {confidence_note}."
+        + (" Choosing a neighbourhood usually narrows it." if confidence.lower() == "low" and not hood else "")
     )
     comps = res["comps"].copy()
     table = pd.DataFrame(
         {
-            "Date": comps["date"].dt.date,
+            "Date": [pr.day(v) for v in comps["date"]],
             "Address": comps["addresses"].fillna(""),
             "Area m²": comps["area_sqm"].round(0),
             "Rooms": comps["rooms"],
@@ -1224,7 +1235,7 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     addr = st.text_input(
         "Building / address history (optional)",
-        key="pro_val_address",
+        key="pro_val_address", persist_state="session",
         placeholder="Type part of a street or address, e.g. Dizengoff",
     )
     if addr.strip():
@@ -1234,7 +1245,7 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             st.info(f"No declared sales match that address text in this town since {since}.")
         else:
             h_table = hist.copy()
-            h_table["date"] = pd.to_datetime(h_table["date"]).dt.date
+            h_table["date"] = [pr.day(v) for v in h_table["date"]]
             h_table = h_table.rename(
                 columns={
                     "date": "Date",
@@ -1252,7 +1263,19 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
                 f"Sales since {since} whose address contains that text. Dates are the declared sale dates."
             )
     st.markdown("#### Most comparable sales")
-    st.dataframe(
+    ui.phone_rows(
+        "comps",
+        [
+            (
+                str(c["Address"]).split(",")[0] or "Address not recorded",
+                pr.full_money(c["Sale ₪"]),
+                f"{c['Date']}, {c['Rooms']:g} rooms, {c['Area m²']:.0f} m²",
+                f"adjusted {pr.full_money(c['Adjusted ₪'])}",
+            )
+            for _, c in table.head(12).iterrows()
+        ],
+    )
+    st.container(key="desk_comps").dataframe(
         table,
         hide_index=True,
         width="stretch",
@@ -1262,6 +1285,9 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             "Time factor": st.column_config.NumberColumn(format="%.2f"),
         },
     )
+    with st.expander("How reliable is this town's data?"):
+        _trust_strip(deals, town)
+        _deal_mix_panel(town, town_df)
     st.download_button(
         "Download comparable sales (CSV)",
         table.to_csv(index=False).encode("utf-8-sig"),
@@ -1270,59 +1296,60 @@ def _valuation_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         key="pro_comps_csv",
     )
 
-    if st.button("Run accuracy check on the last 12 months", key="pro_bt_btn"):
-        with st.spinner("Valuing recent sales from earlier comparable sales…"):
-            st.session_state["pro_bt"] = (town, valuation_backtest(deals, town, max_sample=60))
-    bt = st.session_state.get("pro_bt")
-    if bt and bt[0] == town:
-        b = bt[1]
-        if b.get("n"):
-            st.markdown("#### Accuracy check")
-            b1, b2, b3, b4 = st.columns(4)
-            b1.metric("Test sales", f"{b['n']:,}")
-            b2.metric("Median abs. error", pr.pct(b["median_abs_pct"] * 100, signed=False))
-            b3.metric("Within ±10%", pr.pct(b["within_10_pct"] * 100, signed=False))
-            b4.metric("Range covered actual", pr.pct(b["interval_coverage"] * 100, signed=False))
-            st.caption(
-                "Each recent sale, valued using only earlier sales. "
-                f"{pr.pct(b['within_20_pct'] * 100, signed=False)} were within ±20%."
-            )
-        else:
-            st.info("Not enough recent sales to run an accuracy check for this town.")
+    with st.expander("Accuracy and method, for professionals"):
+        if st.button("Run accuracy check on the last 12 months", key="pro_bt_btn"):
+            with st.spinner("Valuing recent sales from earlier comparable sales…"):
+                st.session_state["pro_bt"] = (town, valuation_backtest(deals, town, max_sample=60))
+        bt = st.session_state.get("pro_bt")
+        if bt and bt[0] == town:
+            b = bt[1]
+            if b.get("n"):
+                st.markdown("#### Accuracy check")
+                b1, b2, b3, b4 = st.columns(4)
+                b1.metric("Test sales", f"{b['n']:,}")
+                b2.metric("Median abs. error", pr.pct(b["median_abs_pct"] * 100, signed=False))
+                b3.metric("Within ±10%", pr.pct(b["within_10_pct"] * 100, signed=False))
+                b4.metric("Range covered actual", pr.pct(b["interval_coverage"] * 100, signed=False))
+                st.caption(
+                    "Each recent sale, valued using only earlier sales. "
+                    f"{pr.pct(b['within_20_pct'] * 100, signed=False)} were within ±20%."
+                )
+            else:
+                st.info("Not enough recent sales to run an accuracy check for this town.")
 
-    deal_year = int(pd.Timestamp(deals["date"].max()).year)
-    prem = analytics.town_premium_from_hedonic(_hedonic(), town)
-    prem_label = "hedonic town premium"
-    if prem is None:
-        prem = analytics.raw_town_premium(deals, town) or 0.0
-        prem_label = "recent premium vs national median"
-    drv = analytics.driver_decomposition(
-        _hedonic(), area, rooms, year_built, deal_year=deal_year, town_premium_pct=prem
-    )
-    st.markdown("#### What drives the estimate")
-    ddf = pd.DataFrame(drv["factors"])
-    shown = pd.DataFrame(
-        {"Factor": ddf["factor"], "Effect": ddf["effect_pct"].map(lambda v: f"{v:+.1f}%")}
-    )
-    st.dataframe(shown, hide_index=True, width="stretch")
-    st.caption(
-        f"Reference flat: {drv['reference']['area']:.0f} m², {drv['reference']['rooms']:.0f} rooms, built {drv['reference']['year_built']}; "
-        f"town premium = {prem:+.1f}% ({prem_label}). Total vs reference: {drv['total_premium_pct']:+.1f}%. "
-        "Hedonic associations, not causes."
-    )
-    fv = _fair_value(sb._stamp())
-    if not fv.empty:
-        row_fv = fv[fv["town"].astype(str).eq(str(town))]
-        if not row_fv.empty:
-            r = row_fv.iloc[0]
-            f1, f2, f3 = st.columns(3)
-            f1.metric("Fair-value gap", pr.pct(r["gap_pct"]))
-            f2.metric("Town median ₪/m²", pr.full_money(r["median_ppm"]))
-            f3.metric("Comparable-town expected", pr.full_money(r["expected_ppm"]))
-            st.caption(
-                "Characteristics-adjusted cross-town comparison (area, rooms, age, new-build share). "
-                "Positive means expensive relative to towns with similar housing stock."
-            )
+        deal_year = int(pd.Timestamp(deals["date"].max()).year)
+        prem = analytics.town_premium_from_hedonic(_hedonic(), town)
+        prem_label = "hedonic town premium"
+        if prem is None:
+            prem = analytics.raw_town_premium(deals, town) or 0.0
+            prem_label = "recent premium vs national median"
+        drv = analytics.driver_decomposition(
+            _hedonic(), area, rooms, year_built, deal_year=deal_year, town_premium_pct=prem
+        )
+        st.markdown("#### What drives the estimate")
+        ddf = pd.DataFrame(drv["factors"])
+        shown = pd.DataFrame(
+            {"Factor": ddf["factor"], "Effect": ddf["effect_pct"].map(lambda v: f"{v:+.1f}%")}
+        )
+        st.dataframe(shown, hide_index=True, width="stretch")
+        st.caption(
+            f"Reference flat: {drv['reference']['area']:.0f} m², {drv['reference']['rooms']:.0f} rooms, built {drv['reference']['year_built']}; "
+            f"town premium = {prem:+.1f}% ({prem_label}). Total vs reference: {drv['total_premium_pct']:+.1f}%. "
+            "Hedonic associations, not causes."
+        )
+        fv = _fair_value(sb._stamp())
+        if not fv.empty:
+            row_fv = fv[fv["town"].astype(str).eq(str(town))]
+            if not row_fv.empty:
+                r = row_fv.iloc[0]
+                f1, f2, f3 = st.columns(3)
+                f1.metric("Fair-value gap", pr.pct(r["gap_pct"]))
+                f2.metric("Town median ₪/m²", pr.full_money(r["median_ppm"]))
+                f3.metric("Comparable-town expected", pr.full_money(r["expected_ppm"]))
+                st.caption(
+                    "Characteristics-adjusted cross-town comparison (area, rooms, age, new-build share). "
+                    "Positive means expensive relative to towns with similar housing stock."
+                )
 
 
 def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
@@ -1333,7 +1360,7 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     town = st.selectbox(
         "Town",
         towns,
-        key="pro_idx_town",
+        key="pro_idx_town", persist_state="session",
         format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
@@ -1354,10 +1381,10 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     cpi = _cpi()
     c1, c2 = st.columns(2)
     show_real = c1.checkbox(
-        "Real terms (CPI-adjusted ₪)", value=False, key="pro_idx_real", disabled=cpi.empty
+        "Real terms (CPI-adjusted ₪)", value=False, key="pro_idx_real", persist_state="session", disabled=cpi.empty
     )
     seasonal_on = c2.checkbox(
-        "Seasonally adjust quarterly medians", value=False, key="pro_idx_seasonal"
+        "Seasonally adjust quarterly medians", value=False, key="pro_idx_seasonal", persist_state="session"
     )
     if not q.empty:
         qp = q.copy()
@@ -1375,11 +1402,11 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             for col in ("median_ppm", "low", "high", "rolling_4q"):
                 qp[col] = qp[col] * fac
         y_title = "Real ₪ per m²" if show_real else "₪ per m²"
-        base = alt.Chart(qp).encode(x=alt.X("quarter:T", title=None))
-        band = base.mark_area(opacity=0.18, color="#4cc9b0").encode(
+        base = alt.Chart(qp).encode(x=alt.X("quarter:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")))
+        band = base.mark_area(opacity=0.18, color="#0f6b8f").encode(
             y=alt.Y("low:Q", title=y_title), y2="high:Q"
         )
-        line = base.mark_line(point=True, color="#4cc9b0").encode(
+        line = base.mark_line(point=True, color="#0f6b8f").encode(
             y=alt.Y("median_ppm:Q", title=y_title),
             tooltip=[
                 alt.Tooltip("quarter:T"),
@@ -1408,10 +1435,10 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         base_q = f"{idx['base'].year} Q{(idx['base'].month - 1) // 3 + 1}"
         chart = (
             alt.Chart(idx["index"])
-            .mark_line(point=True, color="#4cc9b0")
+            .mark_line(point=True, color="#0f6b8f")
             .encode(
-                x=alt.X("quarter:T", title=None),
-                y=alt.Y("index:Q", title=f"Index, {base_q} = 1"),
+                x=alt.X("quarter:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")),
+                y=alt.Y("index:Q", title=f"Index, {base_q} = 1", scale=alt.Scale(zero=False)),
                 tooltip=[
                     alt.Tooltip("quarter:T"),
                     alt.Tooltip("index:Q", format=".3f"),
@@ -1435,10 +1462,11 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             alt.Chart(mix["index"])
             .mark_line(point=True, color="#e0a84f")
             .encode(
-                x=alt.X("quarter:T", title=None),
+                x=alt.X("quarter:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")),
                 y=alt.Y(
                     "index:Q",
                     title=f"Index, {mix['base']:%Y} Q{(mix['base'].month - 1) // 3 + 1} = 1",
+                    scale=alt.Scale(zero=False),
                 ),
                 tooltip=[
                     alt.Tooltip("quarter:T"),
@@ -1470,9 +1498,9 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         if not act.empty:
             st.altair_chart(
                 alt.Chart(act)
-                .mark_bar(color="#4cc9b0")
+                .mark_bar(color="#0f6b8f")
                 .encode(
-                    x=alt.X("quarter:T", title=None),
+                    x=alt.X("quarter:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")),
                     y=alt.Y("deals:Q", title="Deals"),
                     tooltip=[
                         alt.Tooltip("quarter:T"),
@@ -1492,7 +1520,7 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "Towns (rebased to 100 at each town's first usable quarter)",
         towns,
         default=[town],
-        key="pro_basket_towns",
+        key="pro_basket_towns", persist_state="session",
         format_func=pr.town,
     )[:6]
     if len(pick) >= 2:
@@ -1551,7 +1579,7 @@ def _investment_tab() -> None:
             max_value=100_000_000.0,
             value=2_500_000.0,
             step=50_000.0,
-            key="pro_inv_price",
+            key="pro_inv_price", persist_state="session",
         )
     )
     rent = float(
@@ -1561,7 +1589,7 @@ def _investment_tab() -> None:
             max_value=1_000_000.0,
             value=7_000.0,
             step=250.0,
-            key="pro_inv_rent",
+            key="pro_inv_rent", persist_state="session",
         )
     )
     down = float(
@@ -1571,7 +1599,7 @@ def _investment_tab() -> None:
             max_value=100.0,
             value=25.0,
             step=1.0,
-            key="pro_inv_down",
+            key="pro_inv_down", persist_state="session",
         )
     )
     c4, c5, c6 = st.columns(3)
@@ -1582,12 +1610,12 @@ def _investment_tab() -> None:
             max_value=20.0,
             value=4.5,
             step=0.1,
-            key="pro_inv_rate",
+            key="pro_inv_rate", persist_state="session",
         )
     )
     term = int(
         c5.number_input(
-            "Mortgage term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_inv_term"
+            "Mortgage term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_inv_term", persist_state="session"
         )
     )
     hold = int(
@@ -1597,7 +1625,7 @@ def _investment_tab() -> None:
             max_value=40,
             value=10,
             step=1,
-            key="pro_inv_hold",
+            key="pro_inv_hold", persist_state="session",
         )
     )
     with st.expander("Assumptions: growth, costs and exit"):
@@ -1609,7 +1637,7 @@ def _investment_tab() -> None:
                 max_value=30.0,
                 value=2.0,
                 step=0.5,
-                key="pro_inv_rentg",
+                key="pro_inv_rentg", persist_state="session",
             )
         )
         price_g = float(
@@ -1619,7 +1647,7 @@ def _investment_tab() -> None:
                 max_value=30.0,
                 value=2.0,
                 step=0.5,
-                key="pro_inv_priceg",
+                key="pro_inv_priceg", persist_state="session",
             )
         )
         alt_ret = float(
@@ -1629,7 +1657,7 @@ def _investment_tab() -> None:
                 max_value=30.0,
                 value=4.0,
                 step=0.5,
-                key="pro_inv_alt",
+                key="pro_inv_alt", persist_state="session",
             )
         )
         b1, b2, b3 = st.columns(3)
@@ -1640,7 +1668,7 @@ def _investment_tab() -> None:
                 max_value=50.0,
                 value=4.0,
                 step=0.5,
-                key="pro_inv_vac",
+                key="pro_inv_vac", persist_state="session",
             )
         )
         maint = float(
@@ -1650,7 +1678,7 @@ def _investment_tab() -> None:
                 max_value=50.0,
                 value=8.0,
                 step=0.5,
-                key="pro_inv_maint",
+                key="pro_inv_maint", persist_state="session",
             )
         )
         mgmt = float(
@@ -1660,7 +1688,7 @@ def _investment_tab() -> None:
                 max_value=50.0,
                 value=6.0,
                 step=0.5,
-                key="pro_inv_mgmt",
+                key="pro_inv_mgmt", persist_state="session",
             )
         )
         d1, d2, d3 = st.columns(3)
@@ -1671,10 +1699,10 @@ def _investment_tab() -> None:
                 max_value=1_000_000.0,
                 value=30_000.0,
                 step=1_000.0,
-                key="pro_inv_fixed",
+                key="pro_inv_fixed", persist_state="session",
             )
         )
-        over_tax = st.checkbox("Override purchase tax", key="pro_inv_overtax")
+        over_tax = st.checkbox("Override purchase tax", key="pro_inv_overtax", persist_state="session")
         tax_value = float(purchase_tax(price))
         tax = (
             float(
@@ -1686,7 +1714,7 @@ def _investment_tab() -> None:
                     if not over_tax
                     else float(st.session_state.get("pro_inv_tax_value", tax_value)),
                     step=5_000.0,
-                    key="pro_inv_tax_value",
+                    key="pro_inv_tax_value", persist_state="session",
                     disabled=not over_tax,
                 )
             )
@@ -1700,7 +1728,7 @@ def _investment_tab() -> None:
                 max_value=20.0,
                 value=2.0,
                 step=0.5,
-                key="pro_inv_buycost",
+                key="pro_inv_buycost", persist_state="session",
             )
         )
         e1, e2 = st.columns(2)
@@ -1711,7 +1739,7 @@ def _investment_tab() -> None:
                 max_value=20.0,
                 value=2.0,
                 step=0.5,
-                key="pro_inv_sellcost",
+                key="pro_inv_sellcost", persist_state="session",
             )
         )
         st.caption(
@@ -1754,7 +1782,7 @@ def _investment_tab() -> None:
     flows = res["cashflows"].copy()
     chart = (
         alt.Chart(flows)
-        .mark_bar(color="#4cc9b0")
+        .mark_bar(color="#0f6b8f")
         .encode(
             x=alt.X("year:O", title="Year"),
             y=alt.Y("cash_flow:Q", title="Cash flow ₪"),
@@ -1838,11 +1866,11 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     town = c1.selectbox(
         "Town for street premiums",
         towns,
-        key="pro_risk_town",
+        key="pro_risk_town", persist_state="session",
         format_func=pr.town,
         index=towns.index("תל אביב -יפו") if "תל אביב -יפו" in towns else 0,
     )
-    min_deals = int(c2.slider("Minimum street sales", 5, 30, 8, key="pro_risk_min"))
+    min_deals = int(c2.slider("Minimum street sales", 5, 30, 8, key="pro_risk_min", persist_state="session"))
     streets = street_premiums(deals, town, min_deals=min_deals)
     if streets.empty:
         st.info("No street has enough recent address-level sales for this threshold.")
@@ -1883,7 +1911,7 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         hood_name = st.selectbox(
             "Neighbourhood",
             [h["name"] for h in hood_list],
-            key="pro_risk_hood",
+            key="pro_risk_hood", persist_state="session",
             format_func=lambda n: pr.neighbourhood_name(n, town),
         )
         hood = next(h for h in hood_list if h["name"] == hood_name)
@@ -1921,8 +1949,8 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 
     st.markdown("#### Parcel risk screen")
     g1, g2, g3 = st.columns([1, 1, 1])
-    gush = g1.text_input("Gush", key="pro_risk_gush", placeholder="e.g. 6639")
-    helka = g2.text_input("Helka", key="pro_risk_helka", placeholder="e.g. 12")
+    gush = g1.text_input("Gush", key="pro_risk_gush", persist_state="session", placeholder="e.g. 6639")
+    helka = g2.text_input("Helka", key="pro_risk_helka", persist_state="session", placeholder="e.g. 12")
     if g3.button("Run parcel risk screen", key="pro_risk_btn"):
         if not gush.strip().isdigit() or not helka.strip().isdigit():
             st.warning("Enter numeric gush and helka.")
@@ -1984,10 +2012,10 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "The list is shared: every visitor can see and change it."
     )
     c1, c2, c3 = st.columns([2, 1, 1])
-    town = c1.selectbox("Town to watch", towns, key="pro_w_town", format_func=pr.town)
+    town = c1.selectbox("Town to watch", towns, key="pro_w_town", persist_state="session", format_func=pr.town)
     threshold = float(
         c2.number_input(
-            "Alert threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_w_thr"
+            "Alert threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_w_thr", persist_state="session"
         )
     )
     if c3.button("Add to watchlist", key="pro_w_add"):
@@ -2029,7 +2057,7 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         manage = st.selectbox(
             "Manage a watchlist town",
             frame["town"].tolist(),
-            key="pro_w_manage",
+            key="pro_w_manage", persist_state="session",
             format_func=pr.town,
         )
         m1, m2 = st.columns(2)
@@ -2065,7 +2093,7 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     props = list(st.session_state.get("pro_portfolio", []))
     c1, c2, c3 = st.columns(3)
-    town = c1.selectbox("Town", towns, key="pro_pf_town", format_func=pr.town)
+    town = c1.selectbox("Town", towns, key="pro_pf_town", persist_state="session", format_func=pr.town)
     value = float(
         c2.number_input(
             "Current value (₪)",
@@ -2073,7 +2101,7 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             max_value=100_000_000.0,
             value=2_500_000.0,
             step=50_000.0,
-            key="pro_pf_value",
+            key="pro_pf_value", persist_state="session",
         )
     )
     loan = float(
@@ -2083,7 +2111,7 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             max_value=100_000_000.0,
             value=1_500_000.0,
             step=50_000.0,
-            key="pro_pf_loan",
+            key="pro_pf_loan", persist_state="session",
         )
     )
     c4, c5, c6, c7 = st.columns(4)
@@ -2094,7 +2122,7 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             max_value=1_000_000.0,
             value=7_000.0,
             step=250.0,
-            key="pro_pf_rent",
+            key="pro_pf_rent", persist_state="session",
         )
     )
     opex = float(
@@ -2104,17 +2132,17 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             max_value=10_000_000.0,
             value=12_000.0,
             step=1_000.0,
-            key="pro_pf_opex",
+            key="pro_pf_opex", persist_state="session",
         )
     )
     rate = float(
         c6.number_input(
-            "Mortgage rate %", min_value=0.0, max_value=20.0, value=4.5, step=0.1, key="pro_pf_rate"
+            "Mortgage rate %", min_value=0.0, max_value=20.0, value=4.5, step=0.1, key="pro_pf_rate", persist_state="session"
         )
     )
     term = int(
         c7.number_input(
-            "Term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_pf_term"
+            "Term (years)", min_value=1, max_value=40, value=25, step=1, key="pro_pf_term", persist_state="session"
         )
     )
     if st.button("Add property to portfolio", key="pro_pf_add"):
@@ -2173,7 +2201,7 @@ def _portfolio_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         "Remove a property",
         list(range(len(props))),
         format_func=lambda i: f"{pr.town(props[i]['town'])} — {pr.full_money(props[i]['value'])}",
-        key="pro_pf_remove",
+        key="pro_pf_remove", persist_state="session",
     )
     if st.button("Remove selected property", key="pro_pf_remove_btn"):
         props.pop(int(rm))
@@ -2251,11 +2279,11 @@ def _workspace_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     st.markdown("#### Save a view")
     c1, c2, c3 = st.columns([2, 2, 1])
-    name = c1.text_input("View name", key="pro_ws_name", placeholder="e.g. TA 5% watch")
-    town = c2.selectbox("Town", towns, key="pro_ws_town", format_func=pr.town)
+    name = c1.text_input("View name", key="pro_ws_name", persist_state="session", placeholder="e.g. TA 5% watch")
+    town = c2.selectbox("Town", towns, key="pro_ws_town", persist_state="session", format_func=pr.town)
     threshold = float(
         c3.number_input(
-            "Threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_ws_thr"
+            "Threshold %", min_value=0.5, max_value=50.0, value=5.0, step=0.5, key="pro_ws_thr", persist_state="session"
         )
     )
     if st.button("Save view", key="pro_ws_save"):
@@ -2279,7 +2307,7 @@ def _workspace_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
         st.dataframe(vdf, hide_index=True, width="stretch")
         vpick = st.selectbox(
-            "Remove a saved view", [v["name"] for v in ws["views"]], key="pro_ws_vremove"
+            "Remove a saved view", [v["name"] for v in ws["views"]], key="pro_ws_vremove", persist_state="session"
         )
         if st.button("Remove saved view", key="pro_ws_vremove_btn"):
             _keep_workspace(workspace.remove_view(ws, vpick))
@@ -2289,11 +2317,11 @@ def _workspace_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 
     st.markdown("#### Notes")
     n1, n2 = st.columns([1, 3])
-    note_town = n1.selectbox("Town for note", towns, key="pro_ws_ntown", format_func=pr.town)
-    note_author = n2.text_input("Author (optional)", key="pro_ws_author")
+    note_town = n1.selectbox("Town for note", towns, key="pro_ws_ntown", persist_state="session", format_func=pr.town)
+    note_author = n2.text_input("Author (optional)", key="pro_ws_author", persist_state="session")
     text = st.text_area(
         "Note",
-        key="pro_ws_text",
+        key="pro_ws_text", persist_state="session",
         placeholder="e.g. Street premiums look thin; recheck after next refresh",
     )
     if st.button("Add note", key="pro_ws_note_btn"):
@@ -2310,7 +2338,7 @@ def _workspace_tab(deals: pd.DataFrame, towns: list[str]) -> None:
             columns={"created_at": "Created", "author": "Author", "text": "Note"}
         )
         st.dataframe(ndf, hide_index=True, width="stretch")
-        idx = st.selectbox("Remove note #", list(range(len(ws["notes"]))), key="pro_ws_nremove")
+        idx = st.selectbox("Remove note #", list(range(len(ws["notes"]))), key="pro_ws_nremove", persist_state="session")
         if st.button("Remove note", key="pro_ws_nremove_btn"):
             _keep_workspace(workspace.remove_note(ws, int(idx)))
             st.rerun()
@@ -2367,7 +2395,7 @@ def _data_tab(deals: pd.DataFrame) -> None:
             "Filter by trust grade",
             list(quality.DEAL_GRADES),
             default=list(quality.DEAL_GRADES),
-            key="pro_dq_grade",
+            key="pro_dq_grade", persist_state="session",
         )
         qshow = qt[qt["grade"].isin(gpick)].copy()
         qshow["Town"] = qshow["settlement"].map(pr.town)
@@ -2414,7 +2442,7 @@ def _data_tab(deals: pd.DataFrame) -> None:
     all_towns = sorted(deals["settlement"].dropna().astype(str).unique())
     if all_towns:
         audit_town = st.selectbox(
-            "Town for audit", all_towns, key="pro_dq_audit", format_func=pr.town
+            "Town for audit", all_towns, key="pro_dq_audit", persist_state="session", format_func=pr.town
         )
         at = quality.town_trust(deals, audit_town)
         an_t = quality.town_anomalies(deals, audit_town)
@@ -2499,13 +2527,32 @@ def _data_tab(deals: pd.DataFrame) -> None:
     )
 
 
-def render() -> None:
+def render(part: str = "all") -> None:
     deals = _ui_deals()
     if deals is None or deals.empty:
         st.info("The resale deals are still being loaded. Please check back later.")
         return
     deals = deals.copy()
     towns = _town_list(deals)
+    if part == "estimate":
+        _valuation_tab(deals, towns)
+        return
+    if part == "tools":
+        tools = {
+            "Indices & momentum": lambda: _indices_tab(deals, towns),
+            "Investment": _investment_tab,
+            "Portfolio & credit": lambda: _portfolio_tab(deals, towns),
+            "Risk & micro-location": lambda: _risk_tab(deals, towns),
+            "Watchlist": lambda: _watchlist_tab(deals, towns),
+            "Saved views & notes": lambda: _workspace_tab(deals, towns),
+            "Trust & data": lambda: _data_tab(deals),
+        }
+        st.caption(
+            "Decision tools built on the same declared sales. Statistical screening aids, not appraisals."
+        )
+        pick = st.selectbox("Tool", list(tools), key="pro_tool", persist_state="session")
+        tools[pick]()
+        return
     st.markdown(
         "## Pro analysis\n"
         "Decision tools built on the same declared-sale data as the rest of the site. "

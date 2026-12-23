@@ -142,6 +142,25 @@ def english_neighbourhood(name_he: str | None, town_he: str | None) -> str:
     return _english_hood_names().get(f"{normalize(town_he)}|{normalize(name_he)}", "")
 
 
+def hebrew_town(typed: str) -> str:
+    """A typed English town name as the Hebrew one the registers use; anything else unchanged."""
+
+    def plain(text: str) -> str:
+        return "".join(c for c in text.lower() if c.isascii() and c.isalnum())
+
+    wanted = plain(typed)
+    if not wanted:
+        return typed
+    from db import Store
+
+    names = Store().places_table("settlement", "buy", "all")["settlement_name"].dropna()
+    for test in (str.__eq__, str.startswith):
+        for he in names:
+            if test(plain(english(he)), wanted):
+                return he
+    return typed
+
+
 def town(name_he: str | None) -> str:
     """'Tel Aviv - Yafo · תל אביב -יפו' (English first; Hebrew only when there is no English)."""
     if not isinstance(name_he, str) or not name_he:
@@ -203,14 +222,14 @@ TIP_ROWS = 10
 
 
 def _tip_template() -> str:
-    row = "<div><span style='color:#b5b5b5'>{{k{i}}}</span> {{v{i}}}</div>"
+    row = "<div><span style='color:#52656f'>{{k{i}}}</span> {{v{i}}}</div>"
     return (
         "<div style='min-width:180px;max-width:250px;line-height:1.5'>"
         "<div style='font-size:14px;font-weight:600'>{title}</div>"
-        "<div style='color:#b5b5b5'>{sub}</div>"
-        "<div style='margin:4px 0 3px;font-size:15px'>{hk} <b style='color:#4cc9b0'>{hv}</b></div>"
+        "<div style='color:#52656f'>{sub}</div>"
+        "<div style='margin:4px 0 3px;font-size:15px'>{hk} <b style='color:#0f6b8f'>{hv}</b></div>"
         + "".join(row.format(i=i) for i in range(TIP_ROWS))
-        + "<div style='margin-top:5px;font-size:11px;color:#8a8a8a'>{foot}</div></div>"
+        + "<div style='margin-top:5px;font-size:11px;color:#6c7d86'>{foot}</div></div>"
     )
 
 
@@ -219,10 +238,10 @@ TIP_HTML = _tip_template()  # one template for every map; the values are plain t
 # The hover box's frame. deck.gl escapes values substituted into TIP_HTML, so the template is HTML
 # but every property it fills is text (like mapping_aliyah's map cards).
 TOOLTIP_STYLE = {
-    "backgroundColor": "#191919",
-    "color": "#efefef",
+    "backgroundColor": "#ffffff",
+    "color": "#10242f",
     "fontSize": "13px",
-    "border": "1px solid #303030",
+    "border": "1px solid #c3cdd1",
     "borderRadius": "8px",
 }
 

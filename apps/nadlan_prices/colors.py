@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import pandas as pd
 
-# Level maps (price, rent, yield): green (low) -> yellow -> red (high).
-# Change maps run the other way (DIVERGING): red = prices falling, green = prices rising.
-# Green starts dark enough to stay visible on the dark basemap.
-GREEN_TO_RED = [
-    (32, 150, 86),
-    (104, 190, 78),
-    (236, 208, 76),
-    (238, 138, 54),
-    (200, 45, 42),
+# Level maps (price, rent, yield): one ramp, pale sand (low) to deep navy (high). It stays in
+# order for colour-blind readers and does not call cheap "good".
+SEQUENTIAL = [
+    (244, 213, 121),
+    (140, 193, 137),
+    (47, 156, 161),
+    (31, 100, 154),
+    (28, 39, 99),
 ]
-SEQUENTIAL = GREEN_TO_RED
-# Change and "against the average" scales: red = falling / cold, green = rising / hot.
-DIVERGING = GREEN_TO_RED[::-1]
-GREY = (90, 90, 90)
+# Change and "against the average" scales: blue = falling / below, rust = rising / above.
+DIVERGING = [
+    (31, 95, 168),
+    (134, 178, 214),
+    (222, 219, 208),
+    (228, 152, 98),
+    (168, 62, 24),
+]
+GREY = (196, 201, 204)
 
 
 def _blend(stops: list[tuple[int, int, int]], t: float) -> list[int]:

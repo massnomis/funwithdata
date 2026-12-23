@@ -269,6 +269,7 @@ def hedonic_card(path: Path = HEDONIC_FILE) -> dict | None:
 
 import altair as alt  # noqa: E402
 import streamlit as st  # noqa: E402
+import ui  # noqa: E402
 from db import default_path  # noqa: E402
 
 KEEP_FROM = date(2022, 1, 1)
@@ -360,8 +361,15 @@ def _heatmap(m: pd.DataFrame, value: str, title: str):
             alt.Tooltip("n:Q", title="Deals"),
         ],
     )
-    text = base.mark_text(dy=-6, fontSize=12).encode(text="label:N", color=alt.value("#111"))
-    cnt = base.mark_text(dy=9, fontSize=10).encode(text="count_label:N", color=alt.value("#555"))
+    shown = d.loc[d["enough"], value]
+    dark = float((shown.min() + shown.max()) / 2) if len(shown) else 0.0
+    ink = alt.condition(
+        (alt.datum.enough) & (alt.datum[value] > dark), alt.value("#fff"), alt.value("#10242f")
+    )
+    text = base.mark_text(dy=-6, fontSize=12).encode(text="label:N", color=ink)
+    cnt = base.mark_text(dy=9, fontSize=10).encode(text="count_label:N", color=ink)
+    if ui.is_phone():  # the numbers overlap in narrow cells; the table below has them
+        return rect.add_params(sel).properties(height=260)
     return (rect + text + cnt).add_params(sel).properties(height=300)
 
 
@@ -398,14 +406,14 @@ def _table(g: pd.DataFrame, key: str, label: str) -> pd.DataFrame:
 
 
 def _period(newest: date, oldest: date, key: str):
-    choice = st.selectbox("Period", list(PERIODS), key=f"sb_period_{key}")
+    choice = st.selectbox("Period", list(PERIODS), key=f"sb_period_{key}", persist_state="session")
     months = PERIODS[choice]
     if months > 0:
         return pd.Timestamp(dealmod.since_months(newest, months)), pd.Timestamp(newest)
     if months == 0:
         return pd.Timestamp(oldest), pd.Timestamp(newest)
     lo, hi = st.slider(
-        "Years", oldest.year, newest.year, (newest.year - 1, newest.year), key=f"sb_years_{key}"
+        "Years", oldest.year, newest.year, (newest.year - 1, newest.year), key=f"sb_years_{key}", persist_state="session"
     )
     return pd.Timestamp(date(lo, 1, 1)), min(pd.Timestamp(date(hi, 12, 31)), pd.Timestamp(newest))
 
@@ -442,16 +450,18 @@ def render() -> None:
     towns = f1.multiselect(
         "Towns (leave empty for all Israel)",
         towns_all,
-        key="sb_towns",
+        key="sb_towns", persist_state="session",
         format_func=pr.town,
         placeholder="All Israel",
     )
     with f2:
         start, end = _period(newest, oldest, "main")
-    f3, f4, f5 = st.columns(3)
-    status_label = f3.radio("New vs resale", list(STATUS_CHOICES), horizontal=True, key="sb_status")
-    min_n = int(f4.number_input("Minimum deals per cell", 1, 500, DEFAULT_MIN_SAMPLE, key="sb_min"))
-    measure = f5.radio("Measure", ["₪ per m²", "Price (₪)"], horizontal=True, key="sb_measure")
+    measure_box = st.container()
+    more = st.expander("More filters")
+    f3, f4 = more.columns(2)
+    status_label = f3.radio("New vs resale", list(STATUS_CHOICES), horizontal=True, key="sb_status", persist_state="session")
+    min_n = int(f4.number_input("Minimum deals per cell", 1, 500, DEFAULT_MIN_SAMPLE, key="sb_min", persist_state="session"))
+    measure = measure_box.radio("Measure", ["₪ per m²", "Price (₪)"], horizontal=True, key="sb_measure", persist_state="session")
     value = "median_ppm" if measure == "₪ per m²" else "median_amount"
     unit_title = "Median ₪/m²" if value == "median_ppm" else "Median price ₪"
 
@@ -472,21 +482,21 @@ def render() -> None:
     elif quality.partial_quarter(base):
         st.caption("⚠ The latest quarter is partial (the archive ends before quarter end).")
 
-    s1, s2, s3 = st.columns(3)
-    rooms_pick = s1.selectbox("Slice: rooms", ["Any", *ROOM_LABELS], key="sb_rooms")
-    size_pick = s2.selectbox("Slice: size (m²)", ["Any", *SIZE_LABELS], key="sb_size")
-    age_pick = s3.selectbox("Slice: building age", ["Any", *AGE_LABELS], key="sb_age")
+    s1, s2, s3 = more.columns(3)
+    rooms_pick = s1.selectbox("Slice: rooms", ["Any", *ROOM_LABELS], key="sb_rooms", persist_state="session")
+    size_pick = s2.selectbox("Slice: size (m²)", ["Any", *SIZE_LABELS], key="sb_size", persist_state="session")
+    age_pick = s3.selectbox("Slice: building age", ["Any", *AGE_LABELS], key="sb_age", persist_state="session")
     rooms = None if rooms_pick == "Any" else rooms_pick
     size = None if size_pick == "Any" else size_pick
     age = None if age_pick == "Any" else age_pick
 
     t_matrix, t_age, t_size, t_dist, t_time = st.tabs(
         [
-            "1 · Rooms × size",
-            "2 · Building age",
-            "3 · Size curve",
-            "4 · Distribution & deals",
-            "5 · Over time & mix",
+            "Rooms × size",
+            "Building age",
+            "Size curve",
+            "Distribution & deals",
+            "Over time & mix",
         ]
     )
 
@@ -519,8 +529,9 @@ def render() -> None:
             shown = shown.where(wide.notna(), "·")
             cells = shown + "  (" + counts.astype(int).astype(str) + ")"
             cells.index.name = "Rooms"
-            st.dataframe(cells, use_container_width=True)
-            st.caption("Each cell: median, then (deals). “·” means too few deals.")
+            with st.expander("The same figures as a table"):
+                st.dataframe(cells, use_container_width=True)
+                st.caption("Each cell: median, then (deals). “·” means too few deals.")
 
     # Slice-dependent aggregates (a heatmap click wins over the slice selectboxes).
     agg = _aggregates(

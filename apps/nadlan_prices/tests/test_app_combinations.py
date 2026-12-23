@@ -1,7 +1,7 @@
 """Run the whole app on a small synthetic database for every combination of the sidebar choices.
 
-Every tab runs on every run, so each combination exercises all of them. A raw traceback anywhere
-(the KeyError on an empty frame was one) fails the test.
+Each combination opens every view in the navigation. A raw traceback anywhere (the KeyError on an
+empty frame was one) fails the test.
 """
 
 import itertools
@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE))
 
 import cbs  # noqa: E402
 import lotteries  # noqa: E402
+import ui  # noqa: E402
 from db import Store  # noqa: E402
 from over_deals import SCHEMA as DEALS_SCHEMA  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
@@ -161,49 +162,75 @@ def app(tmp_path, monkeypatch):
     return at
 
 
+VIEWS = [(section, view) for section, (_, views) in ui.SECTIONS.items() for view in views]
+
+
+def open_view(at, section, view):
+    at.session_state["section"] = section
+    if len(ui.SECTIONS[section][1]) > 1:
+        at.session_state[f"view_{section}"] = view
+    at.run()
+    assert not at.exception, (section, view, at.exception)
+    return at
+
+
 def test_first_screen_has_title_and_date(app):
     assert not app.exception
     assert [t.value for t in app.title] == ["Israel Property Prices"]
     assert any("Data as of 17 Sep 2026" in m.value for m in app.markdown)
-    side = " ".join(c.value for c in app.sidebar.caption)
-    assert "20 Aug 2026" in side and "17 Sep 2026" in side
+    open_view(app, "more", "about")
+    text = " ".join(m.value for m in app.markdown)
+    assert "20 Aug 2026" in text and "17 Sep 2026" in text
 
 
 def test_renting_neighbourhoods_does_not_crash(app):
-    app.sidebar.radio[0].set_value("rent")
-    app.sidebar.radio[1].set_value("neighborhood")
-    app.run()
-    assert not app.exception
+    app.session_state["f_market"] = "rent"
+    app.session_state["f_level"] = "neighborhood"
+    for section, view in VIEWS:
+        open_view(app, section, view)
 
 
 @pytest.mark.parametrize(
     "market,level", list(itertools.product(("buy", "rent"), ("settlement", "neighborhood")))
 )
 def test_every_combination_runs_without_an_error(app, market, level):
-    app.sidebar.radio[0].set_value(market)
-    app.sidebar.radio[1].set_value(level)
-    app.run()
-    assert not app.exception, (market, level)
-    sizes = ["all", "3", "4", "5"][: len(app.sidebar.selectbox[0].options)]
+    app.session_state["f_market"] = market
+    app.session_state["f_level"] = level
+    sizes = ["all"] if (market, level) == ("rent", "neighborhood") else ["all", "3", "4", "5"]
+    metrics = [
+        k
+        for k in ("price", "change_pct", "vs_country", "yield", "units_pipeline")
+        if not (k == "yield" and market == "rent")
+        and not (k == "units_pipeline" and level == "neighborhood")
+    ]
+    if market == "rent" and level == "neighborhood":
+        metrics = ["price"]
     for r in sizes:
-        app.sidebar.selectbox[0].select(r)
-        app.run()
-        assert not app.exception, (market, level, r)
-        metrics = [
-            k
-            for k in ("price", "change_pct", "vs_country", "yield", "units_pipeline")
-            if not (k == "yield" and market == "rent")
-            and not (k == "units_pipeline" and level == "neighborhood")
-        ]
-        if market == "rent" and level == "neighborhood":
-            metrics = ["price"]
+        app.session_state["f_rooms"] = r
+        for section, view in VIEWS:
+            if section in ("map", "town", "compare"):
+                open_view(app, section, view)
         for m in metrics:
-            app.sidebar.selectbox[1].select(m)
-            app.run()
-            assert not app.exception, (market, level, r, m)
+            app.session_state[f"metric_{level}_{market}"] = m
+            open_view(app, "map", "map")
+            open_view(app, "map", "rankings")
+
+
+@pytest.mark.parametrize("section,view", VIEWS)
+def test_every_view_opens(app, section, view):
+    open_view(app, section, view)
+
+
+def test_choices_survive_a_visit_to_another_section(app):
+    app.session_state["f_market"] = "rent"
+    open_view(app, "map", "map")
+    open_view(app, "more", "about")
+    open_view(app, "map", "map")
+    assert app.session_state["f_market"] == "rent"
 
 
 def test_compare_opens_on_places_with_data(app):
+    open_view(app, "compare", "compare")
     picked = app.multiselect[0]
     assert picked.value, "the comparison starts empty"
     names = [picked.format_func(i) for i in picked.value]
@@ -211,14 +238,14 @@ def test_compare_opens_on_places_with_data(app):
     assert not any("ללא נתונים" in n for n in names)
 
 
-def test_top_five_is_number_first_and_skips_tiny_places(app):
-    text = "\n".join(m.value for m in app.markdown)
-    assert "₪5.80M" not in text  # Nofit-like place with 3 deals is not ranked
-    top = [m.value for m in app.markdown if m.value.startswith("1. ")]
-    assert top and top[0].startswith("1. **₪")
+def test_top_five_skips_tiny_places(app):
+    top = next(m.value for m in app.markdown if m.value.startswith("<ol class='top'>"))
+    assert "₪5.80M" not in top  # Nofit-like place with 3 deals is not ranked
+    assert "<b>₪" in top
 
 
 def test_no_raw_none_or_na_in_tables(app):
-    for df in app.dataframe:
-        values = df.value.astype(str).to_numpy().ravel()
-        assert "None" not in values and "n/a" not in values and "nan" not in values
+    for section, view in VIEWS:
+        for df in open_view(app, section, view).dataframe:
+            values = df.value.astype(str).to_numpy().ravel()
+            assert "None" not in values and "n/a" not in values and "nan" not in values, view

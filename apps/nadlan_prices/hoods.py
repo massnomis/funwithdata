@@ -67,10 +67,10 @@ def render(path: Path | None = None) -> None:
     towns = sorted(t for t in frame["town"].dropna().unique() if t)
     c1, c2 = st.columns([2, 1])
     picked = c1.multiselect(
-        "Towns (none selected = all towns)", towns, format_func=pr.town, key="hood_towns"
+        "Towns (none selected = all towns)", towns, format_func=pr.town, key="hood_towns", persist_state="session"
     )
     measure = c2.radio(
-        "Colour by", ["Median ₪ per m²", "Change on the period before"], key="hood_measure"
+        "Colour by", ["Median ₪ per m²", "Change on the period before"], key="hood_measure", persist_state="session"
     )
     key = "med" if measure.startswith("Median") else "chg"
     features = []
@@ -99,7 +99,7 @@ def render(path: Path | None = None) -> None:
         "GeoJsonLayer",
         data={"type": "FeatureCollection", "features": features},
         get_fill_color="properties.colour",
-        get_line_color=[60, 60, 60, 140],
+        get_line_color=[255, 255, 255, 200],
         line_width_min_pixels=0.4,
         pickable=True,
     )
@@ -127,7 +127,9 @@ def render(path: Path | None = None) -> None:
     )
     st.markdown("**By town, then neighbourhood**")
     st.dataframe(
-        by_town(centre),
+        by_town(centre[centre["med"].notna()]).sort_values(
+            "Sales", key=lambda c: pd.to_numeric(c.str.replace(",", ""), errors="coerce"), ascending=False
+        ),
         hide_index=True,
         width="stretch",
         column_config={
@@ -138,7 +140,7 @@ def render(path: Path | None = None) -> None:
     st.caption(
         "Sales is the number of apartment sales behind each median. Where it is small the median "
         "is a weak guide. The source gives one median per neighbourhood, not one per unit size, so "
-        "there is no neighbourhood-by-size split here; the Sales breakdown tab has sizes by town."
+        "there is no neighbourhood-by-size split here; Sales → By size and age has sizes by town."
     )
 
 

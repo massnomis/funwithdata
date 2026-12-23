@@ -1,0 +1,349 @@
+"""The page's look and its shared parts: styles, navigation, the place card and the charts."""
+
+from __future__ import annotations
+
+import html
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+INK = "#10242f"
+MUTED = "#52656f"
+LINE = "#d9e0e2"
+ACCENT = "#0f6b8f"  # keep in step with primaryColor in .streamlit/config.toml
+UP = "#a8481c"  # prices rose
+DOWN = "#1f5fa8"  # prices fell
+AVERAGE = "#98a6ad"
+SERIES = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
+
+# Section -> (label, {view: label}). A section with one view shows no second row.
+SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
+    "map": ("Prices", {"map": "Map", "rankings": "Rankings"}),
+    "town": ("Town", {"place": "Town"}),
+    "compare": ("Compare", {"compare": "Side by side", "rooms": "Extra room cost"}),
+    "sales": (
+        "Sales",
+        {
+            "deals": "Recent sales",
+            "streets": "Expensive streets",
+            "breakdown": "By size and age",
+            "hoods": "Price per m²",
+        },
+    ),
+    "value": (
+        "Value a home",
+        {"estimate": "Estimate", "lookup": "Find a property", "pro": "Professional tools"},
+    ),
+    "more": (
+        "Trends",
+        {
+            "history": "Since 1998",
+            "cbs": "Price index",
+            "urban": "Urban renewal",
+            "lotteries": "Lotteries",
+            "tenders": "Land tenders",
+            "about": "About",
+        },
+    ),
+}
+# Views that follow the Buy/Rent, Towns/Neighbourhoods and size choices.
+FILTERED = {"map", "rankings", "place", "compare", "rooms"}
+
+CSS = f"""<style>
+.block-container{{padding:1.2rem 2rem 3rem;max-width:1280px}}
+[data-testid="stElementContainer"]:has(style),[data-testid="stElementContainer"]:has([data-testid="stHtml"] script){{position:absolute;height:0;overflow:hidden}}
+[data-testid="stHeader"]{{background:transparent}}
+h1{{font-size:1.65rem !important;letter-spacing:-.015em;padding:0 !important;margin:0}}
+h2{{font-size:1.35rem !important}} h3{{font-size:1.1rem !important;padding-top:.6rem}}
+body, .stApp{{font-variant-numeric:tabular-nums}}
+h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.45rem;vertical-align:-.08em;border-radius:6px;
+  background:linear-gradient({ACCENT},{ACCENT}) 0 0/100% 100%;
+  -webkit-mask:linear-gradient(#000 0 0) 8% 100%/22% 45% no-repeat,linear-gradient(#000 0 0) 50% 100%/22% 72% no-repeat,linear-gradient(#000 0 0) 92% 100%/22% 100% no-repeat}}
+.promise{{font-size:1.05rem;font-weight:600;color:{INK};margin:.2rem 0 0}}
+[data-testid="stButtonGroup"] button[aria-checked="true"]{{background:{ACCENT} !important;border-color:{ACCENT} !important}}
+[data-testid="stButtonGroup"] button[aria-checked="true"] p{{color:#fff !important}}
+.st-key-nav button[aria-checked="true"]{{background:transparent !important;border-color:transparent !important;border-bottom-color:{ACCENT} !important}}
+.st-key-nav button[aria-checked="true"] p{{color:{ACCENT} !important}}
+.top{{margin-bottom:.7rem !important}}
+[class*="st-key-country_map"]{{max-width:620px}}
+@media (min-width:641px){{
+  .st-key-filters [data-testid="stHorizontalBlock"]{{gap:.75rem}}
+  .st-key-filters [data-testid="stColumn"]:nth-child(-n+2){{flex:0 0 auto !important;width:auto !important;min-width:max-content !important}}
+  .st-key-filters [data-testid="stColumn"]:nth-child(n+3){{flex:0 1 250px !important}}
+}}
+.fresh{{color:{MUTED};font-size:.85rem;margin:.15rem 0 0}}
+.st-key-nav{{border-bottom:1px solid {LINE};margin-top:.7rem}}
+.st-key-nav [data-testid="stButtonGroup"] > div{{gap:1.6rem !important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}}
+.st-key-nav button{{min-height:44px;background:transparent !important;border:0 !important;border-radius:0 !important;
+  border-bottom:3px solid transparent !important;padding:.2rem .1rem !important;margin:0 !important;flex:0 0 auto}}
+.st-key-nav button p{{font-size:1.02rem;font-weight:600;color:{MUTED}}}
+.st-key-nav button[aria-checked="true"]{{border-bottom-color:{ACCENT} !important}}
+.st-key-nav button[aria-checked="true"] p{{color:{ACCENT};font-weight:800}}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{{color:{MUTED} !important;opacity:1 !important;font-size:.9rem;max-width:78ch}}
+.stMain .stButton{{margin-top:.5rem}}
+.chip.warn{{color:#8a5a00;border-color:#c9901f88;background:#c9901f18;font-weight:600}}
+.ends{{display:flex;justify-content:space-between;font-size:.8rem;color:{MUTED}}}
+.rooms em{{display:block;font-style:normal;font-size:.8rem}} .rooms em.up{{color:{UP}}} .rooms em.down{{color:{DOWN}}}
+[data-testid="stDeckGlJsonChart"]{{background:#eef1f1;border-radius:12px}}
+.st-key-phone_list,[class*="st-key-phone_"]{{display:none}}
+.keys{{display:flex;flex-wrap:wrap;gap:.2rem .9rem;font-size:.85rem;margin:0 0 .2rem}}
+.keys i{{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:.3rem}}
+.rows{{list-style:none;margin:0;padding:0}}
+.rows li{{display:grid;grid-template-columns:1fr auto;gap:.1rem .8rem;padding:.55rem 0;border-bottom:1px solid {LINE};margin:0}}
+.rows b{{text-align:right;white-space:nowrap}} .rows small{{color:{MUTED};font-size:.82rem}}
+.rows small.r{{text-align:right}}
+.estimate .range{{position:relative;height:10px;border-radius:5px;background:{ACCENT}33;margin:.9rem 0 .3rem}}
+.estimate .range i{{position:absolute;top:-4px;width:5px;height:18px;margin-left:-2px;border-radius:2px;background:{INK}}}
+.st-key-filters [data-testid="stHorizontalBlock"]{{align-items:center}}
+[data-testid="stMetric"]{{background:#fff;border:1px solid {LINE};border-radius:12px;padding:.7rem .9rem}}
+[data-testid="stMetricValue"]{{font-size:1.55rem;font-weight:700}}
+.card{{background:#fff;border:1px solid {LINE};border-radius:14px;padding:1rem 1.15rem;margin-bottom:.4rem}}
+.card .where{{font-size:1rem;font-weight:600;color:{INK}}}
+.card .price{{font-size:2.5rem;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:{INK}}}
+.card .what{{font-size:.82rem;color:{MUTED}}}
+.facts{{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.55rem 0 0}}
+.chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;white-space:nowrap}}
+.chip.up{{color:{UP};border-color:{UP}55;background:{UP}0d}}
+.chip.down{{color:{DOWN};border-color:{DOWN}55;background:{DOWN}0d}}
+.rooms{{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem;border-top:1px solid {LINE};padding-top:.7rem}}
+.rooms b{{display:block;font-size:1.05rem}} .rooms span{{font-size:.78rem;color:{MUTED}}}
+.strip{{position:relative;height:30px;margin-top:.9rem}}
+.strip i{{position:absolute;top:8px;width:1px;height:14px;background:{ACCENT};opacity:.25}}
+.strip i.me{{top:0;width:4px;height:30px;margin-left:-2px;opacity:1;background:{INK};border-radius:2px}}
+.strip-ends{{display:flex;justify-content:space-between;font-size:.75rem;color:{MUTED}}}
+.top{{list-style:none;margin:0;padding:0}}
+.top li{{display:flex;justify-content:space-between;gap:.8rem;padding:.42rem 0;border-bottom:1px solid {LINE};margin:0}}
+.top li b{{white-space:nowrap}}
+.legend{{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:.2rem 0 .15rem}}
+.legend div{{flex:1}}
+.legend-labels{{display:flex;justify-content:space-between;font-size:.8rem;color:{MUTED}}}
+.legend-labels span{{white-space:nowrap}}
+.place-name{{white-space:nowrap}}
+/* The map's tooltip layer sits in the page flow; pin it over the map so tips land by the pointer. */
+.deck-widget-container{{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}}
+[data-testid='stDeckGlJsonChart'] div{{overflow:visible !important}}
+@media (max-width:640px){{
+  .block-container{{padding:.8rem .9rem 2rem}}
+  h1{{font-size:1.3rem !important}}
+  .st-key-nav [data-testid="stElementContainer"],.st-key-nav [data-testid="stButtonGroup"],
+  .st-key-nav [data-testid="stButtonGroup"] > div{{width:100% !important}}
+  .st-key-nav [data-testid="stButtonGroup"] [role="radiogroup"]{{width:100%;justify-content:space-between;gap:.55rem !important;flex-wrap:nowrap;overflow-x:auto}}
+  .st-key-nav button p{{font-size:.88rem;white-space:nowrap}}
+  [data-testid="stButtonGroup"] button{{min-height:44px}}
+  .st-key-nav button{{padding:.2rem .15rem !important;min-width:0 !important}}
+  [class*="st-key-phone_"]{{display:block}}
+  .st-key-pair [data-testid="stHorizontalBlock"]{{flex-direction:row;flex-wrap:wrap;gap:.45rem}}
+  .st-key-pair [data-testid="stColumn"]{{min-width:0 !important;flex:1 1 47% !important}}
+  .st-key-pair [data-testid="stColumn"]:nth-child(1){{flex-basis:100% !important}}
+  [class*="st-key-desk_"]{{display:none}}
+  .card .price{{font-size:2.1rem}}
+  .fresh{{font-size:.78rem}}
+  .st-key-filters [data-testid="stHorizontalBlock"]{{flex-direction:row;flex-wrap:wrap;gap:.45rem}}
+  .st-key-filters [data-testid="stColumn"]{{min-width:0 !important}}
+  .st-key-filters [data-testid="stColumn"]:nth-child(1){{flex:1 1 32% !important}}
+  .st-key-filters [data-testid="stColumn"]:nth-child(2){{flex:1 1 62% !important}}
+  .st-key-filters [data-testid="stColumn"]:nth-child(n+3){{flex:1 1 47% !important}}
+  /* The map's wrappers keep the desktop height unless told: that left a blank half screen. */
+  [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]),
+  [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]) [data-testid="stFullScreenFrame"],
+  [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]) [data-testid="stFullScreenFrame"] > div,
+  [data-testid="stDeckGlJsonChart"]{{height:430px !important;min-height:0 !important;flex:0 0 auto !important}}
+  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]){{flex-direction:row;flex-wrap:wrap;gap:.5rem}}
+  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > [data-testid="stColumn"]{{
+    min-width:calc(50% - .3rem) !important;width:calc(50% - .3rem) !important;flex:1 1 calc(50% - .3rem) !important}}
+  [data-testid="stMetric"]{{padding:.5rem .65rem}}
+  [data-testid="stMetricValue"]{{font-size:1.25rem}}
+  [data-testid="stElementToolbar"]{{display:none}}
+}}
+</style>"""
+
+
+def styles() -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
+def navigation() -> str:
+    """Draw the section row (and the view row where a section has several) and return the view."""
+    with st.container(key="nav"):
+        section = st.segmented_control(
+            "Section",
+            list(SECTIONS),
+            format_func=lambda s: SECTIONS[s][0],
+            default="map",
+            required=True,
+            key="section",
+            bind="query-params",
+            label_visibility="collapsed",
+        )
+    views = SECTIONS[section][1]
+    if len(views) == 1:
+        return next(iter(views))
+    return st.pills(
+        "View",
+        list(views),
+        format_func=views.get,
+        default=next(iter(views)),
+        required=True,
+        key=f"view_{section}",
+        persist_state="session",
+        label_visibility="collapsed",
+    )
+
+
+def go(section: str) -> None:
+    """Button callback: open another section."""
+    st.session_state["section"] = section
+
+
+def esc(value) -> str:
+    return html.escape(str(value))
+
+
+def change_chip(pct: float | None) -> str:
+    if pct is None or pd.isna(pct):
+        return ""
+    if round(pct, 1) == 0:
+        return "<span class='chip'>No change in a year</span>"
+    cls, arrow = ("up", "▲") if pct > 0 else ("down", "▼")
+    return f"<span class='chip {cls}'>{arrow} {abs(pct):.1f}% in a year</span>"
+
+
+def against_average(ratio: float | None) -> str:
+    if ratio is None or pd.isna(ratio):
+        return ""
+    pct = round((ratio - 1) * 100)
+    words = "Same as the Israel average"
+    if pct:
+        words = f"{abs(pct)}% {'above' if pct > 0 else 'below'} the Israel average"
+    return f"<span class='chip'>{words}</span>"
+
+
+def strip(values: pd.Series, mine: float, fmt, what: str) -> str:
+    """Where one place sits among all of them: a tick per place, the chosen one tall."""
+    clean = values.dropna()
+    if len(clean) < 3 or pd.isna(mine):
+        return ""
+    lo, hi = float(clean.quantile(0.02)), float(clean.quantile(0.98))
+    span = (hi - lo) or 1.0
+
+    def at(v: float) -> float:
+        return round(min(max((v - lo) / span, 0.0), 1.0) * 100, 1)
+
+    ticks = "".join(f"<i style='left:{at(v)}%'></i>" for v in clean)
+    share = round((clean < mine).mean() * 100)
+    return (
+        f"<div class='strip' role='img' aria-label='Dearer than {share}% of {what}'>{ticks}"
+        f"<i class='me' style='left:{at(mine)}%'></i></div>"
+        f"<div class='strip-ends'><span>{fmt(lo)}</span><span>Dearer than {share}% of {what}</span>"
+        f"<span>{fmt(hi)}</span></div>"
+    )
+
+
+def card(where: str, price: str, what: str, chips: str, extra: str = "") -> None:
+    st.markdown(
+        f"<div class='card'><div class='where'>{esc(where)}</div>"
+        f"<div class='price'>{esc(price)}</div><div class='what'>{esc(what)}</div>"
+        f"<div class='facts'>{chips}</div>{extra}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def money_axis(rent: bool) -> alt.Axis:
+    expr = (
+        "'₪' + format(datum.value, ',.0f')"
+        if rent
+        else "datum.value >= 1000000 ? '₪' + format(datum.value / 1000000, '.1~f') + 'M' "
+        ": '₪' + format(datum.value / 1000, ',.0f') + 'K'"
+    )
+    return alt.Axis(labelExpr=expr, title=None, tickCount=5)
+
+
+def takeaway(frame: pd.DataFrame, place: str) -> str:
+    """One sentence from the first and last figure on screen, for the place and the country."""
+    bits = []
+    for column, name in (("price", str(place).split(" · ")[0]), ("country_price", "Israel average")):
+        if column not in frame:
+            continue
+        have = frame.dropna(subset=[column]).sort_values("date")
+        if len(have) < 2 or not have[column].iloc[0]:
+            continue
+        change = (have[column].iloc[-1] / have[column].iloc[0] - 1) * 100
+        verb = "rose" if change >= 0 else "fell"
+        since = f" since {have['date'].iloc[0]:%Y}" if not bits else ""
+        bits.append(f"{name} {verb} {abs(change):.0f}%{since}")
+    return f"**{'; '.join(bits)}.**" if bits else ""
+
+
+def price_chart(frame: pd.DataFrame, rent: bool, colors: list[str], height: int = 300) -> None:
+    """Lines over time. ``frame`` is indexed by date with one column per line. A quarter with no
+    figure leaves a gap. The key is plain HTML so long names wrap on a phone."""
+    frame = frame.rename(columns=lambda name: str(name).split(" · ")[0])
+    names = list(frame.columns)
+    st.markdown(
+        "<div class='keys'>"
+        + "".join(
+            f"<span><i style='background:{c}'></i>{esc(n)}</span>"
+            for n, c in zip(names, colors, strict=False)
+        )
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    long = frame.rename_axis("date").reset_index().melt("date", var_name="line", value_name="price")
+    long["date"] = pd.to_datetime(long["date"])
+    nearest = alt.selection_point(fields=["date"], nearest=True, on="pointerover", empty=False)
+    base = alt.Chart(long).encode(
+        x=alt.X("date:T", title=None, axis=alt.Axis(format="%Y", labelOverlap=True, tickCount="year")),
+        y=alt.Y("price:Q", axis=money_axis(rent), scale=alt.Scale(zero=False, nice=True)),
+        color=alt.Color(
+            "line:N", scale=alt.Scale(domain=names, range=colors[: len(names)]), legend=None
+        ),
+    )
+    dots = base.mark_point(filled=True, size=70).encode(
+        opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
+        tooltip=[
+            alt.Tooltip("date:T", title="Quarter", format="%b %Y"),
+            alt.Tooltip("line:N", title="Place"),
+            alt.Tooltip("price:Q", title="Price ₪", format=",.0f"),
+        ],
+    )
+    bridge = base.transform_filter("isValid(datum.price)").mark_line(
+        strokeWidth=1.5, strokeDash=[3, 4], opacity=0.7
+    )
+    chart = bridge + base.mark_line(strokeWidth=2.5) + dots.add_params(nearest)
+    st.altair_chart(chart.properties(height=height), width="stretch")
+
+
+def is_phone() -> bool:
+    """A guess from the browser's own description, for choices CSS cannot make (map zoom)."""
+    try:
+        return "Mobi" in st.context.headers.get("User-Agent", "")
+    except Exception:  # no request behind a test run
+        return False
+
+
+def span_start(key: str) -> pd.Timestamp | None:
+    """The 5 / 10 years / all control above a history chart; None means everything."""
+    span = st.segmented_control(
+        "Years shown",
+        ["5 years", "10 years", "Since 1998"],
+        default="10 years",
+        required=True,
+        key=key,
+        persist_state="session",
+        label_visibility="collapsed",
+    )
+    if span == "Since 1998":
+        return None
+    return pd.Timestamp.today().normalize() - pd.DateOffset(years=int(span.split()[0]))
+
+
+def phone_rows(key: str, rows: list[tuple[str, str, str, str]]) -> None:
+    """The narrow-screen stand-in for a wide table: (name, figure, detail, detail) per row."""
+    body = "".join(
+        f"<li><span>{esc(a)}</span><b>{esc(b)}</b><small>{esc(c)}</small>"
+        f"<small class='r'>{esc(d)}</small></li>"
+        for a, b, c, d in rows
+    )
+    with st.container(key=f"phone_{key}"):
+        st.markdown(f"<ul class='rows'>{body}</ul>", unsafe_allow_html=True)
