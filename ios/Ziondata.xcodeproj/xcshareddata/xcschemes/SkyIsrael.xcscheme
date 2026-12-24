@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A4F7985C819F4CC0DD87F73B" BuildableName="SkyIsrael.app" BlueprintName="SkyIsrael" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+    <Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="5186472408AAA581D1E3ADF2" BuildableName="SkyIsraelTests.xctest" BlueprintName="SkyIsraelTests" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></TestableReference></Testables>
+  </TestAction>
+  <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0">
+    <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A4F7985C819F4CC0DD87F73B" BuildableName="SkyIsrael.app" BlueprintName="SkyIsrael" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></BuildableProductRunnable>
+    <!-- The iOS 18 simulator drops HTTP/3 connections; this keeps runs from Xcode on HTTP/2. -->
+    <CommandLineArguments><CommandLineArgument argument="-CFNetworkHTTP3Override 0" isEnabled="YES"></CommandLineArgument></CommandLineArguments>
+  </LaunchAction>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"></ArchiveAction>
+</Scheme>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="C19A40BBCD26EDFEA042BAB8" BuildableName="SkyRadar.app" BlueprintName="SkyRadar" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+    <Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="AA527BD332308868A29D6D8B" BuildableName="SkyRadarTests.xctest" BlueprintName="SkyRadarTests" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></TestableReference></Testables>
+  </TestAction>
+  <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0">
+    <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="C19A40BBCD26EDFEA042BAB8" BuildableName="SkyRadar.app" BlueprintName="SkyRadar" ReferencedContainer="container:Ziondata.xcodeproj"></BuildableReference></BuildableProductRunnable>
+    <!-- The iOS 18 simulator drops HTTP/3 connections; this keeps runs from Xcode on HTTP/2. -->
+    <CommandLineArguments><CommandLineArgument argument="-CFNetworkHTTP3Override 0" isEnabled="YES"></CommandLineArgument></CommandLineArguments>
+  </LaunchAction>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"></ArchiveAction>
+</Scheme>

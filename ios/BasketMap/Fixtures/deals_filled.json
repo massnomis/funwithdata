@@ -1,0 +1,25 @@
+{
+ "count": 1,
+ "offset": 0,
+ "min_off": 10,
+ "deals": [
+  {
+   "barcode": 7290004131074,
+   "name": "חלב",
+   "name_en": "Milk",
+   "category": "dairy",
+   "price": 5.0,
+   "typical": 7.35,
+   "off": 32.0,
+   "save": 2.35,
+   "banner": "City Market",
+   "store_name": "x",
+   "city_en": "Tel-Aviv",
+   "city": "תל אביב",
+   "unit": "",
+   "kind": "product",
+   "updated": null,
+   "store_id": "s1"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "query": "חלב",
+ "count": 1,
+ "offset": 0,
+ "results": [
+  {
+   "barcode": "7290004131074",
+   "name": "חלב טרי 3%",
+   "manufacturer": "תנובה",
+   "feeds": 20
+  }
+ ]
+}

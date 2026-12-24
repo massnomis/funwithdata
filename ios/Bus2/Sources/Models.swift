@@ -1,0 +1,184 @@
+import Foundation
+
+struct Bus: Decodable, Sendable, Identifiable, Equatable {
+    let id: String
+    let lat: Double
+    let lon: Double
+    let speed: Double?
+    let line: String?
+    let lineRef: Int?
+    let operatorRef: String?
+    let operatorName: String?
+    let from: String?
+    let to: String?
+    let at: String?
+    let delayMin: Int?
+
+    /// The line number, without the "NaN" the server sends for some buses.
+    var lineName: String? { line.flatMap { $0.isEmpty || $0.lowercased() == "nan" ? nil : $0 } }
+
+    enum CodingKeys: String, CodingKey {
+        case id, lat, lon, speed, line, lineRef, operatorRef, from, to, at, delayMin
+        case operatorName = "operator"
+    }
+}
+
+/// `/api/buses` and `/api/area`.
+struct BusFeed: Decodable, Sendable {
+    let fetchedAt: String?
+    let count: Int?
+    let late: Int?
+    let buses: [Bus]
+}
+
+struct Stop: Codable, Sendable, Identifiable, Equatable {
+    let id: Int
+    let code: String?
+    let name: String
+    let city: String?
+    let lat: Double?
+    let lon: Double?
+    let distanceM: Int?
+    let walk: Walk?
+
+    struct Walk: Codable, Sendable, Equatable {
+        let metres: Int?
+        let minutes: Int?
+    }
+}
+
+struct Stops: Decodable, Sendable {
+    let stops: [Stop]
+}
+
+struct Departure: Decodable, Sendable, Identifiable {
+    let line: String
+    let operatorName: String?
+    let lineRef: Int?
+    let operatorRef: String?
+    let depart: String?
+    let inMin: Int?
+    let to: String?
+
+    var id: String { "\(line)|\(lineRef ?? 0)|\(depart ?? "")|\(to ?? "")" }
+
+    enum CodingKeys: String, CodingKey {
+        case line, lineRef, operatorRef, depart, inMin, to
+        case operatorName = "operator"
+    }
+}
+
+struct StopBoard: Decodable, Sendable {
+    let departures: [Departure]
+    let asOf: String?
+}
+
+struct LineRoute: Decodable, Sendable {
+    struct Shape: Decodable, Sendable {
+        struct Halt: Decodable, Sendable {
+            let name: String?
+            let city: String?
+            let coordinates: [Double]
+        }
+        let path: [[Double]]
+        let stops: [Halt]
+    }
+    let found: Bool
+    let line: String?
+    let operatorName: String?
+    let from: String?
+    let to: String?
+    let shape: Shape?
+}
+
+struct Shapes: Decodable, Sendable {
+    struct Shape: Decodable, Sendable {
+        let operatorName: String?
+        let path: [[Double]]
+    }
+    let line: String
+    let shapes: [Shape]
+    let truncated: Bool?
+}
+
+struct Delay: Decodable, Sendable, Identifiable {
+    let busId: String
+    let lateMin: Int?
+    let kind: String
+    let description: String
+    let lat: Double?
+    let lon: Double?
+    let lineRef: Int?
+    let operatorRef: Int?
+    let line: String?
+    let at: String?
+    var id: String { "\(busId)|\(kind)|\(at ?? "")" }
+}
+
+struct Delays: Decodable, Sendable {
+    let available: Bool
+    let delays: [Delay]?
+    let unusual: [Delay]?
+}
+
+struct RouteChange: Decodable, Sendable, Identifiable {
+    struct Named: Decodable, Sendable { let name: String? }
+    let line: String?
+    let lineRef: Int?
+    let operatorName: String?
+    let from: String?
+    let to: String?
+    let stopsAdded: [Named]?
+    let stopsRemoved: [Named]?
+    var id: String { "\(line ?? "")|\(lineRef ?? 0)|\(from ?? "")" }
+
+    enum CodingKeys: String, CodingKey {
+        case line, lineRef, from, to, stopsAdded, stopsRemoved
+        case operatorName = "operator"
+    }
+}
+
+struct RouteChanges: Decodable, Sendable {
+    let changes: [RouteChange]?
+    let compared: [String]?
+    let linesChecked: Int?
+    let status: String
+}
+
+struct FeedStatus: Decodable, Sendable {
+    let feedNewestPing: String?
+    let feedStopped: Bool?
+    let positionsStale: Bool?
+}
+
+struct Operators: Decodable, Sendable {
+    struct Operator: Decodable, Sendable {
+        let ref: String
+        let name: String
+    }
+    let operators: [Operator]
+}
+
+/// A line the user keeps.
+struct SavedLine: Codable, Identifiable, Equatable {
+    let line: String
+    var id: String { line }
+}
+
+/// The 0.1 degree squares `/api/area` is split into, nearest the middle first.
+enum Tiles {
+    struct Square: Hashable {
+        let y: Int
+        let x: Int
+    }
+
+    static func covering(south: Double, north: Double, west: Double, east: Double, limit: Int = 9) -> [Square] {
+        func index(_ degrees: Double, _ low: Int, _ high: Int) -> Int { min(high, max(low, Int((degrees * 10).rounded(.down)))) }
+        let ys = index(south, 290, 334)...index(north, 290, 334)
+        let xs = index(west, 340, 360)...index(east, 340, 360)
+        let midLat = (south + north) / 2, midLon = (west + east) / 2
+        let all = ys.flatMap { y in xs.map { x in Square(y: y, x: x) } }
+        func away(_ s: Square) -> Double { hypot((Double(s.y) + 0.5) / 10 - midLat, ((Double(s.x) + 0.5) / 10 - midLon) * 0.85) }
+        return Array(all.sorted { away($0) < away($1) }.prefix(limit))
+    }
+}

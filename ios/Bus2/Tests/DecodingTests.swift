@@ -1,0 +1,59 @@
+import XCTest
+import ZiondataKit
+@testable import Bus2
+
+final class DecodingTests: XCTestCase {
+    private func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        return try APIClient.decoder().decode(T.self, from: Data(contentsOf: url))
+    }
+
+    func testBusesAndStops() throws {
+        let area: BusFeed = try fixture("area")
+        XCTAssertEqual(area.buses.count, 4)
+        XCTAssertNotNil(Format.date(area.buses[0].at))
+        let near: Stops = try fixture("nearby")
+        XCTAssertNotNil(near.stops.first?.walk?.minutes)
+        XCTAssertNotNil(near.stops.first?.distanceM)
+        let search: Stops = try fixture("stops")
+        XCTAssertEqual(search.stops.count, 3)
+    }
+
+    func testNaNLineIsNotShownAndOperatorsDecode() throws {
+        let json = #"{"id": "v", "lat": 1, "lon": 2, "line": "NaN"}"#
+        XCTAssertNil(try APIClient.decoder().decode(Bus.self, from: Data(json.utf8)).lineName)
+        let operators: Operators = try fixture("operators")
+        XCTAssertFalse(operators.operators.isEmpty)
+    }
+
+    func testStopBoardAndRoutes() throws {
+        let board: StopBoard = try fixture("board")
+        XCTAssertNotNil(board.departures.first?.operatorName)
+        XCTAssertNotNil(Format.date(board.departures.first?.depart))
+        let line: LineRoute = try fixture("line")
+        XCTAssertTrue(line.found)
+        XCTAssertEqual(line.shape?.stops.first?.coordinates.count, 2)
+        let shapes: Shapes = try fixture("shapes")
+        XCTAssertEqual(shapes.shapes.count, 2)
+    }
+
+    func testDelaysStatusAndChanges() throws {
+        let delays: Delays = try fixture("delays")
+        XCTAssertEqual(delays.delays?.count, 3)
+        XCTAssertNotNil(delays.delays?.first?.lateMin)
+        XCTAssertNotNil(delays.unusual?.first?.line)
+        let status: FeedStatus = try fixture("status")
+        XCTAssertNotNil(status.feedNewestPing)
+        let none: RouteChanges = try fixture("routechanges")
+        XCTAssertEqual(none.status, "ready")
+        let some: RouteChanges = try fixture("routechanges_filled")
+        XCTAssertEqual(some.changes?.first?.stopsAdded?.count, 1)
+    }
+
+    func testTilesCoverTheViewNearestFirst() {
+        let squares = Tiles.covering(south: 32.05, north: 32.15, west: 34.75, east: 34.85)
+        XCTAssertEqual(squares.count, 4)
+        XCTAssertTrue(squares.contains(.init(y: 320, x: 347)))
+        XCTAssertEqual(Tiles.covering(south: 29, north: 33, west: 34, east: 36).count, 9)
+    }
+}

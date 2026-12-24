@@ -1,0 +1,68 @@
+{
+ "places": [
+  {
+   "kind": "town",
+   "area_id": "r1246731",
+   "hood": null,
+   "name": "Nes Ziona",
+   "name_he": "נס ציונה",
+   "town": "",
+   "town_en": "",
+   "stores": 14,
+   "bbox": [
+    34.75787,
+    31.89648,
+    34.82328,
+    31.94525
+   ]
+  },
+  {
+   "kind": "town",
+   "area_id": "r1246791",
+   "hood": null,
+   "name": "Rehovot",
+   "name_he": "רחובות",
+   "town": "",
+   "town_en": "",
+   "stores": 37,
+   "bbox": [
+    34.76219,
+    31.86636,
+    34.85114,
+    31.92052
+   ]
+  },
+  {
+   "kind": "town",
+   "area_id": "r1375242",
+   "hood": null,
+   "name": "Majdal Shams",
+   "name_he": "מג'דל א-שמס",
+   "town": "",
+   "town_en": "",
+   "stores": 0,
+   "bbox": [
+    35.75338,
+    33.23687,
+    35.79873,
+    33.30004
+   ]
+  },
+  {
+   "kind": "town",
+   "area_id": "r1375243",
+   "hood": null,
+   "name": "Buq'atha",
+   "name_he": "בוקעאתא",
+   "town": "",
+   "town_en": "",
+   "stores": 0,
+   "bbox": [
+    35.74887,
+    33.18074,
+    35.80901,
+    33.23879
+   ]
+  }
+ ]
+}

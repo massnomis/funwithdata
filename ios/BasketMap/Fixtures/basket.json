@@ -1,0 +1,177 @@
+{
+ "items": [
+  {
+   "id": 0,
+   "label": "milk",
+   "qty": 2.0,
+   "unit": "×",
+   "typical": 7.35,
+   "line_typical": 14.7,
+   "options": 1,
+   "cheapest_banner": "Shufersal Be",
+   "cheapest_price": 6.17,
+   "stores": 1789
+  },
+  {
+   "id": 1,
+   "label": "bamba",
+   "qty": 1.0,
+   "unit": "×",
+   "typical": 5.9,
+   "line_typical": 5.9,
+   "options": 1,
+   "cheapest_banner": "Keshet Teamim",
+   "cheapest_price": 3.8,
+   "stores": 1667
+  }
+ ],
+ "typical_total": 20.6,
+ "missing_barcodes": [],
+ "stores": [
+  {
+   "store_id": "cmvlivii60005szmvvdbsciy9",
+   "store_name": "קרפור מרקט אילת (2150)",
+   "banner": "Carrefour",
+   "brand": "Carrefour",
+   "city": "אילת",
+   "area_id": "r1377284",
+   "address": "חטיבת גולני 43",
+   "total": 15.76,
+   "carried": 2,
+   "missing": "",
+   "filled": 0.0,
+   "est_total": 15.76,
+   "lat": 29.5551,
+   "lon": 34.9424,
+   "dot_lat": 29.5553,
+   "dot_lon": 34.937,
+   "city_en": "Eilat",
+   "hood": null
+  },
+  {
+   "store_id": "cmvljhp1g00056no24l337gsd",
+   "store_name": "קרפור מרקט אילת",
+   "banner": "Carrefour",
+   "brand": "Carrefour",
+   "city": "אילת",
+   "area_id": "r1377284",
+   "address": "חטיבת גולני 41",
+   "total": 15.76,
+   "carried": 2,
+   "missing": "",
+   "filled": 0.0,
+   "est_total": 15.76,
+   "lat": 29.5551,
+   "lon": 34.9424,
+   "dot_lat": 29.5508,
+   "dot_lon": 34.9417,
+   "city_en": "Eilat",
+   "hood": null
+  },
+  {
+   "store_id": "cmvlfb9b6001nignjr3h3vn1d",
+   "store_name": "אונליין - רמות",
+   "banner": "Shuk HaIr",
+   "brand": "Shuk HaIr",
+   "city": "ירושלים",
+   "area_id": "r1381350",
+   "address": "",
+   "total": 15.78,
+   "carried": 2,
+   "missing": "",
+   "filled": 0.0,
+   "est_total": 15.78,
+   "lat": 31.7803,
+   "lon": 35.2152,
+   "dot_lat": 31.7895,
+   "dot_lon": 35.2276,
+   "city_en": "Jerusalem",
+   "hood": null
+  }
+ ],
+ "banners": [
+  {
+   "banner": "Shufersal · Shaarei Revaha",
+   "brand": "Shufersal",
+   "stores": 2,
+   "min": 17.5,
+   "median": 17.5,
+   "max": 17.5,
+   "carried": 2.0,
+   "vs_typical": -15.0485
+  },
+  {
+   "banner": "Osher Ad",
+   "brand": "Osher Ad",
+   "stores": 24,
+   "min": 17.3,
+   "median": 18.3,
+   "max": 18.3,
+   "carried": 2.0,
+   "vs_typical": -11.165
+  },
+  {
+   "banner": "Rami Levy",
+   "brand": "Rami Levy",
+   "stores": 99,
+   "min": 15.8,
+   "median": 18.4,
+   "max": 20.6,
+   "carried": 2.0,
+   "vs_typical": -10.6796
+  }
+ ],
+ "pairs": [
+  {
+   "city": "תל אביב - יפו",
+   "total": 15.7,
+   "single": 16.8,
+   "save": 1.1,
+   "covered": 2,
+   "store_a": "City Market · מתוק בשוק הכרמל בע\"מ, קלישר 3 תל אביב",
+   "store_b": "Osher Ad · תל אביב",
+   "items_a": 1,
+   "items_b": 1,
+   "list_a": "milk",
+   "list_b": "bamba"
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "r1377284",
+   "city_en": "Eilat",
+   "city": "אילת",
+   "banner": "Carrefour",
+   "store_name": "קרפור מרקט אילת (2150)",
+   "est_total": 15.76,
+   "carried": 2,
+   "stores": 23
+  },
+  {
+   "area_id": "r1381350",
+   "city_en": "Jerusalem",
+   "city": "ירושלים",
+   "banner": "Shuk HaIr",
+   "store_name": "אונליין - רמות",
+   "est_total": 15.78,
+   "carried": 2,
+   "stores": 149
+  },
+  {
+   "area_id": "r1382494",
+   "city_en": "Tel-Aviv",
+   "city": "תל אביב - יפו",
+   "banner": "City Market",
+   "store_name": "מתוק בשוק הכרמל בע\"מ, קלישר 3 תל אביב",
+   "est_total": 16.8,
+   "carried": 2,
+   "stores": 206
+  }
+ ],
+ "area": null,
+ "area_stores": [],
+ "hoods": [],
+ "all_hoods": [],
+ "hood": null,
+ "hood_stores": []
+}

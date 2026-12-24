@@ -1,0 +1,1 @@
+{"status": "ready", "compared": ["2026-12-16", "2026-12-23"], "lines_checked": 1, "changes": [{"line": "5", "line_ref": 1, "operator": "דן", "from": "א", "to": "ב", "stops_added": [{"name": "ג"}], "stops_removed": [], "added_count": 1, "removed_count": 0}]}

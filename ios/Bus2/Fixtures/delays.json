@@ -1,0 +1,76 @@
+{
+ "available": true,
+ "delays": [
+  {
+   "bus_id": "vehicle-72884002",
+   "late_min": 63,
+   "kind": "left",
+   "severity": "critical",
+   "description": "Left its first stop 63 min late",
+   "lat": 32.286403,
+   "lon": 34.862522,
+   "line_ref": 21999,
+   "operator_ref": 15,
+   "at": "2026-12-23T13:50:39+00:00"
+  },
+  {
+   "bus_id": "vehicle-77400902",
+   "late_min": 61,
+   "kind": "left",
+   "severity": "critical",
+   "description": "Left its first stop 61 min late",
+   "lat": 32.607494,
+   "lon": 35.291038,
+   "line_ref": 866,
+   "operator_ref": 16,
+   "at": "2026-12-23T13:52:36+00:00"
+  },
+  {
+   "bus_id": "vehicle-8347508",
+   "late_min": 60,
+   "kind": "first_seen",
+   "severity": "critical",
+   "description": "First seen 60 min after its scheduled start",
+   "lat": 32.504402,
+   "lon": 34.925899,
+   "line_ref": 12192,
+   "operator_ref": 18,
+   "at": "2026-12-23T13:57:16+00:00"
+  }
+ ],
+ "unusual": [
+  {
+   "kind": "bunched",
+   "severity": "info",
+   "bus_id": "vehicle-14950102 + vehicle-14950502",
+   "line_ref": 33347,
+   "description": "654 m apart",
+   "lat": 32.327676,
+   "lon": 34.861539,
+   "at": "2026-12-23T13:58:39+00:00",
+   "line": "16"
+  },
+  {
+   "kind": "bunched",
+   "severity": "info",
+   "bus_id": "vehicle-14950402 + vehicle-77404302",
+   "line_ref": 26437,
+   "description": "284 m apart",
+   "lat": 32.284778,
+   "lon": 34.856454,
+   "at": "2026-12-23T13:58:23+00:00",
+   "line": "63"
+  },
+  {
+   "kind": "bunched",
+   "severity": "info",
+   "bus_id": "vehicle-7801969 + vehicle-7802869",
+   "line_ref": 3315,
+   "description": "377 m apart",
+   "lat": 31.895803,
+   "lon": 34.810131,
+   "at": "2026-12-23T13:58:20+00:00",
+   "line": "164"
+  }
+ ]
+}

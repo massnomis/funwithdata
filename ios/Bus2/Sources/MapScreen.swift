@@ -1,0 +1,141 @@
+import SwiftUI
+import ZiondataKit
+
+func busItem(_ bus: Bus) -> MapItem {
+    let late = (bus.delayMin ?? 0) >= 5
+    let color: UInt32 = late ? 0xE76624 : (bus.speed ?? 0) > 3 ? 0x4CCB7A : 0x8A8A8A
+    return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon, title: tr("Line \(bus.lineName ?? "?")", "קו \(bus.lineName ?? "?")"),
+                   subtitle: bus.to ?? "", color: color, label: bus.lineName ?? "?")
+}
+
+struct LiveMapScreen: View {
+    @Environment(Buses.self) private var buses
+    @Environment(\.scenePhase) private var phase
+    @State private var area = MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05)
+    @State private var found: [Bus] = []
+    @State private var asOf: Date?
+    @State private var cached = false
+    @State private var error: String?
+    @State private var selected: Bus?
+    @State private var filter = Launch.value("line") ?? ""
+
+    private var tooWide: Bool { area.latSpan > 0.35 }
+
+    private var shown: [Bus] {
+        let wanted = filter.trimmingCharacters(in: .whitespaces)
+        let inside = found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.line == wanted) }
+        return Array(inside.prefix(350))
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ZiondataMap(items: tooWide ? [] : shown.map(busItem), initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
+                        onSelect: { id in selected = found.first { $0.id == id } }, onRegion: { area = $0 })
+                .ignoresSafeArea(edges: .top)
+            VStack(spacing: 8) {
+                TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .submitLabel(.done)
+                if tooWide {
+                    notice(tr("Zoom in to see buses.", "התקרבו כדי לראות אוטובוסים."))
+                } else if let error {
+                    notice(error)
+                } else if let warning = buses.feedWarning {
+                    notice(warning)
+                }
+                if asOf == nil && error == nil && !tooWide {
+                    HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
+                        .padding(8).background(.ultraThinMaterial, in: Capsule())
+                }
+                AsOfBar(asOf: asOf, cached: cached, note: tr("\(shown.count) buses", "\(shown.count) אוטובוסים"))
+            }
+            .padding(.horizontal)
+        }
+        .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
+        .task(id: "\(area)|\(phase == .active)") {
+            guard phase == .active, !tooWide else { return }
+            try? await Task.sleep(for: .milliseconds(400))  // wait for the map to settle
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(45))
+            }
+        }
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
+            .padding(8).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func load() async {
+        let squares = Tiles.covering(south: area.lat - area.latSpan / 2, north: area.lat + area.latSpan / 2,
+                                     west: area.lon - area.lonSpan / 2, east: area.lon + area.lonSpan / 2)
+        // Keep what is already drawn while the new squares arrive, three at a time.
+        var byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var fresh: Set<String> = []
+        var oldest: Date?
+        var anyCached = false
+        var failure: String?
+        let api = buses.api
+        await withTaskGroup(of: Result<Loaded<BusFeed>, Error>.self) { group in
+            var waiting = squares[...]
+            func next() {
+                guard let square = waiting.popFirst() else { return }
+                group.addTask {
+                    do { return .success(try await api.get("api/area", query: ["y": "\(square.y)", "x": "\(square.x)"])) }
+                    catch { return .failure(error) }
+                }
+            }
+            for _ in 0..<3 { next() }
+            for await result in group {
+                if Task.isCancelled { return }
+                switch result {
+                case .success(let loaded):
+                    for bus in loaded.value.buses where !fresh.contains(bus.id) || (byID[bus.id]?.at ?? "") <= (bus.at ?? "") {
+                        byID[bus.id] = bus
+                        fresh.insert(bus.id)
+                    }
+                    oldest = min(oldest ?? loaded.asOf, loaded.asOf)
+                    anyCached = anyCached || loaded.fromCache
+                    found = Array(byID.values)
+                    asOf = oldest
+                    cached = anyCached
+                case .failure(let problem):
+                    if !(problem is CancellationError) { failure = problem.localizedDescription }
+                }
+                next()
+            }
+        }
+        if Task.isCancelled { return }
+        // Drop buses no square reported this time.
+        if failure == nil { found = byID.values.filter { fresh.contains($0.id) } }
+        error = failure
+    }
+}
+
+struct BusDetail: View {
+    let bus: Bus
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent(tr("Operator", "מפעיל"), value: bus.operatorName ?? "–")
+                    LabeledContent(tr("From", "מ־"), value: bus.from ?? "–")
+                    LabeledContent(tr("To", "אל"), value: bus.to ?? "–")
+                    LabeledContent(tr("Speed", "מהירות"), value: tr("\(Int(bus.speed ?? 0)) km/h", "\(Int(bus.speed ?? 0)) קמ״ש"))
+                    LabeledContent(tr("Position reported", "דיווח מיקום"), value: Format.clock(bus.at))
+                }
+                if let line = bus.lineName {
+                    NavigationLink(tr("Route of line \(line)", "מסלול קו \(line)")) {
+                        RouteScreen(line: line, lineRef: bus.lineRef, operatorRef: bus.operatorRef)
+                    }
+                }
+            }
+            .ziondataList()
+            .navigationTitle(tr("Line \(bus.lineName ?? "?")", "קו \(bus.lineName ?? "?")"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}

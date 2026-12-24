@@ -1,0 +1,12 @@
+{
+ "changes": [],
+ "compared": [
+  "2026-12-16",
+  "2026-12-23"
+ ],
+ "compared_hour": 10,
+ "lines_checked": 818,
+ "lines_failed": 11,
+ "reason": null,
+ "status": "ready"
+}
