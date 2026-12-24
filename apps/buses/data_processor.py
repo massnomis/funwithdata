@@ -152,15 +152,25 @@ def esc(text: object) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def hebrew_html(text: object) -> str:
+    """HTML for Hebrew text: isolated, right-to-left, and tagged lang="he" so
+    browsers and screen readers render it in the right direction and voice.
+    Mixed Hebrew+number names (e.g. a stop with a house number) keep their
+    order instead of shuffling."""
+    return f'<bdi lang="he" dir="rtl">{esc(text)}</bdi>'
+
+
 def bilingual(en: object, he: object = None) -> str:
     """HTML for a place name: 'English · עברית' (Hebrew isolated) when the Hebrew adds
     something, the isolated Hebrew when there is no English, else just the English."""
     e = "" if en is None or (isinstance(en, float) and math.isnan(en)) else str(en).strip()
     h = "" if he is None or (isinstance(he, float) and math.isnan(he)) else str(he).strip()
     if e and _HEBREW.search(e):  # never translated: the "English" is Hebrew too
-        return f"<bdi>{esc(e)}</bdi>"
+        return hebrew_html(e)
     if e and h and h != e and _HEBREW.search(h):
-        return f"{esc(e)} · <bdi>{esc(h)}</bdi>"
+        return f"{esc(e)} · {hebrew_html(h)}"
+    if not e and h and _HEBREW.search(h):
+        return hebrew_html(h)
     return esc(e or h)
 
 

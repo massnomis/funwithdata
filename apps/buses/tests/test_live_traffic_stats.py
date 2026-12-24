@@ -47,3 +47,22 @@ def test_fleet_word_counts_rail_operators_as_mixed_even_when_labelled_bus(rail):
     live = pd.DataFrame({"service": ["Bus", "Bus"], "operator": ["Egged", rail]})
     assert fleet_word(live, 2) == "vehicles"
     assert fleet_word(live, 1) == "vehicle"
+
+
+def test_freshness_line_shows_position_age_and_cadence():
+    fetched = pd.Timestamp("2026-12-24 21:21:05", tz="Asia/Jerusalem")
+    newest = pd.Timestamp("2026-12-24 19:03:12", tz="UTC")  # 21:03:12 Israel
+    line = live_traffic.freshness_line(fetched, newest, 10, paused=False)
+    assert "Positions reported up to 21:03:12 Israel time (17 min ago)" in line
+    assert "feed normally runs 15–20 min late" in line
+    assert "checked 21:21:05" in line
+    assert "updates automatically every 15 seconds" in line
+
+
+def test_freshness_line_paused_and_fresh():
+    fetched = pd.Timestamp("2026-12-24 21:21:05", tz="Asia/Jerusalem")
+    newest = pd.Timestamp("2026-12-24 19:20:40", tz="UTC")  # 25 s old
+    line = live_traffic.freshness_line(fetched, newest, 5, paused=True)
+    assert "(25 s ago)" in line
+    assert "15–20 min late" not in line
+    assert line.endswith("auto-updates paused")

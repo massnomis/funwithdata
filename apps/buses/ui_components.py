@@ -1785,13 +1785,17 @@ def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
     deck.gl escapes the field values, so they are plain text: a "\\n" in a value is a line
     break, and Hebrew should be wrapped in isolates (data_processor.bilingual_text)."""
     body = "".join(
-        (f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; <bdi>{value}</bdi></div>")
+        (
+            f"<div><span style='color:{INK_2}'>{label}</span>&nbsp; "
+            f'<bdi dir="auto">{value}</bdi></div>'
+        )
         if label
-        else f"<div><bdi>{value}</bdi></div>"
+        else f'<div><bdi dir="auto">{value}</bdi></div>'
         for label, value in rows
     )
     head = (
-        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'><bdi>{title}</bdi></div>"
+        f"<div style='font-weight:650;font-size:14px;margin-bottom:4px'>"
+        f'<bdi dir="auto">{title}</bdi></div>'
         if title
         else ""
     )

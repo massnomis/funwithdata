@@ -48,7 +48,14 @@ from config import (
     SURFACE,
     hex_to_rgb,
 )
-from data_processor import bilingual_text, distance_km, esc, format_distance, latest_per_vehicle
+from data_processor import (
+    bilingual_text,
+    distance_km,
+    esc,
+    format_distance,
+    iso,
+    latest_per_vehicle,
+)
 from transfer import WALK_KM_PER_MIN
 from ui_components import (
     day_timetable,
@@ -459,7 +466,7 @@ def _saved_trips_bar(
                 pick = st.selectbox(
                     "Saved trips",
                     list(range(len(trips))),
-                    format_func=lambda i: trips[i].get("name", f"Trip {i + 1}"),
+                    format_func=lambda i: iso(trips[i].get("name", f"Trip {i + 1}")),
                     key="rp_saved_pick",
                     label_visibility="collapsed",
                 )
@@ -865,8 +872,9 @@ def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | Non
 
 def _place_picker(label: str, key: str, side: str, day: str) -> tp.Place | None:
     """A search box and, under it, what it found to pick from."""
+    end = "Start" if side == "a" else "Destination"
     text = st.text_input(
-        "Or type a place",
+        f"{end}: type a place",
         key=f"{key}_q",
         placeholder="a stop or town, in English or Hebrew",
         on_change=_clear_map_pick,
@@ -878,13 +886,21 @@ def _place_picker(label: str, key: str, side: str, day: str) -> tp.Place | None:
     if not found:
         st.caption("No stop or town by that name today. Try a shorter word.")
         return None
-    return st.selectbox(
-        "Which one?",
+    chosen = st.selectbox(
+        f"Which {end.lower()} place?",
         found,
-        format_func=lambda p: p.label,
+        format_func=lambda p: iso(p.label),
         key=f"{key}_pick",
-        label_visibility="collapsed",
     )
+    if chosen is not None:
+        if found and chosen == found[0]:
+            st.caption(
+                f"First match for {end.lower()}: **{iso(chosen.label)}** — "
+                "pick another above if that's not the place you meant."
+            )
+        else:
+            st.success(f"{end}: **{iso(chosen.label)}**", icon=":material/place:")
+    return chosen
 
 
 def _pick_on_map(
@@ -905,7 +921,9 @@ def _pick_on_map(
         return
     with st.container(border=True):
         c1, c2, c3 = st.columns([1, 1.4, 1], gap="medium")
-        side_label = c1.radio("Set", ["A · From", "B · To"], horizontal=True, key="rp_pick_side")
+        side_label = c1.radio(
+            "Set start or destination", ["A · From", "B · To"], horizontal=True, key="rp_pick_side"
+        )
         side = "a" if side_label.startswith("A") else "b"
         q = c2.text_input(
             "Show stops around",

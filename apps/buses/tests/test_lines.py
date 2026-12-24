@@ -3,6 +3,8 @@ from data_processor import (
     bilingual,
     bilingual_text,
     filter_catalog,
+    hebrew_html,
+    iso,
     line_name,
     service_type,
     translate,
@@ -22,9 +24,25 @@ def test_translate_quote_variants_and_compound():
 
 
 def test_bilingual():
-    assert bilingual("Stop", "עצירה") == "Stop · <bdi>עצירה</bdi>"
+    he = '<bdi lang="he" dir="rtl">עצירה</bdi>'
+    assert bilingual("Stop", "עצירה") == f"Stop · {he}"
     assert bilingual_text("Stop", "עצירה") == "Stop · ⁨עצירה⁩"
-    assert bilingual("עצירה") == "<bdi>עצירה</bdi>"
+    assert bilingual("עצירה") == he
+    assert bilingual("", "עצירה") == he
+    assert bilingual("Stop") == "Stop"
+
+
+def test_hebrew_html_mixed_with_number_keeps_order():
+    # A stop name with a house number must stay one RTL unit, number included,
+    # so the digits cannot shuffle to the wrong end of the name.
+    out = hebrew_html("הרצל 12")
+    assert out == '<bdi lang="he" dir="rtl">הרצל 12</bdi>'
+    assert bilingual("Herzl 12", "הרצל 12") == f"Herzl 12 · {out}"
+
+
+def test_iso_plain_text_labels():
+    assert iso("הרצל 12") == "⁨הרצל 12⁩"
+    assert iso("Herzl 12") == "Herzl 12"
 
 
 def test_service_and_names():

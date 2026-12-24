@@ -31,13 +31,18 @@ HARD_PAGE_LIMIT: Final[int] = 50
 # Caching
 # ---------------------------------------------------------------------------
 # st.cache_data is shared by every visitor, so a busy page still makes at most
-# one upstream call per TTL window.
+# one fetch (up to 4 pages) per distinct view per TTL window.
 
 CACHE_TTL_REFERENCE_SEC: Final[int] = 60 * 60 * 12  # stops list (per day)
 CACHE_TTL_ROUTES_SEC: Final[int] = 60 * 10  # re-read routes file from disk
 CACHE_TTL_SHAPE_SEC: Final[int] = 60 * 60  # route shapes / timetables
-CACHE_TTL_LIVE_SEC: Final[int] = 25  # live vehicle positions
-LIVE_REFRESH_EVERY: Final[str] = "30s"  # auto-refresh cadence
+CACHE_TTL_LIVE_SEC: Final[int] = 10  # live vehicle positions
+# Auto-refresh cadence. Upstream load stays bounded however many visitors
+# watch: every live fetch goes through st.cache_data (shared by all
+# sessions), so each distinct view costs at most one fetch (up to 4 pages)
+# per CACHE_TTL_LIVE_SEC window, not one per visitor per refresh. Load is
+# bounded by the number of distinct views, not by visitor count.
+LIVE_REFRESH_EVERY: Final[str] = "15s"
 
 DISK_CACHE_DIR: Final[str] = "data"
 DISK_CACHE_KEEP_DAYS: Final[int] = 3
@@ -139,11 +144,13 @@ NIGHT_SHARE: Final[float] = 0.8
 # Ends this far apart (km) or more make a bus "intercity" rather than "regional".
 INTERCITY_MIN_KM: Final[float] = 25.0
 
-# How far back the live map looks. Buses report roughly once a minute, so a few
-# minutes catches every active bus and draws a short trail behind it.
-LOOKBACK_CHOICES_MIN: Final[list[int]] = [5, 10, 20]
-DEFAULT_LOOKBACK_MIN: Final[int] = 10
-COUNTRY_LOOKBACK_MIN: Final[int] = 5  # whole-country fetch stays under the API's row cap
+# How far back the live map looks. Buses report roughly once a minute, but the
+# feed itself normally arrives 15-20 minutes late (the newest ping available
+# is that old), so a 5- or 10-minute window can contain no vehicles at all.
+# Default to 20 so the map shows the fleet, with each vehicle's age stated.
+LOOKBACK_CHOICES_MIN: Final[list[int]] = [10, 20, 30]
+DEFAULT_LOOKBACK_MIN: Final[int] = 20
+COUNTRY_LOOKBACK_MIN: Final[int] = 20  # row cap keeps the newest reports; caller warns
 
 # ---------------------------------------------------------------------------
 # Operators: English names where the common one is well known; anything not
