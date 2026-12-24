@@ -1,5 +1,5 @@
 """
-Busiest corridors: from the planned timetable, which stop-to-stop stretches
+Busiest corridors: from the planned timetable, which stop-to-stop corridors
 carry the most buses, and which stops (and, nationally, which cities) see the
 most service, for the whole country or around a city.
 
@@ -10,6 +10,8 @@ API stop by stop.
 """
 
 from __future__ import annotations
+
+import logging
 
 import altair as alt
 import pandas as pd
@@ -35,10 +37,12 @@ from ui_components import (
     tooltip_html,
 )
 
+_LOG = logging.getLogger(__name__)
+
 AREAS = list(PLACES)  # "All of Israel" first, then the cities
 API_MAX_WINDOW_HOURS = 3  # only for the slow fallback
 COUNTRY_MAP_SEGMENTS = (
-    25_000  # the country map draws this many of the busiest stretches (inc. intercity)
+    25_000  # the country map draws this many of the busiest corridors (inc. intercity)
 )
 CITY_MAP_SEGMENTS = 20_000  # a city never has this many; effectively "all"
 COUNTRY_MAP_STOPS = 150
@@ -48,7 +52,8 @@ HOURS = [f"{h:02d}:00" for h in range(25)]  # one time format everywhere: HH:MM,
 def render() -> None:
     page_intro(
         "Busiest corridors",
-        "The streets that carry the most buses, from today's timetable.",
+        "Where scheduled service is densest: the busiest cities, stops and corridors — the "
+        "links between neighbouring stops — for any area and time window.",
     )
 
     with st.form("corridors", border=False):
@@ -68,7 +73,7 @@ def render() -> None:
     loaded = day_timetable(day)
 
     if loaded is not None:
-        with st.spinner("Counting every scheduled bus…"):
+        with st.spinner("Counting every scheduled vehicle…"):
             data = corridor_view(
                 place_name,
                 day,
@@ -92,7 +97,7 @@ def render() -> None:
             )
         try:
             with st.spinner(
-                f"Counting every scheduled bus at every stop around {place_name}. "
+                f"Counting every scheduled vehicle at every stop around {place_name}. "
                 "This can take up to 20 seconds."
             ):
                 data = corridor_view_from_api(place_name, day, h0, h1)
@@ -101,7 +106,7 @@ def render() -> None:
             return
 
     if not data or data["stops"].empty:
-        st.info("No buses are scheduled here in that window.", icon="🌙")
+        st.info("No vehicles are scheduled here in that window.", icon="🌙")
         return
 
     segments, stops, cities = data["segments"], data["stops"], data["cities"]
@@ -109,13 +114,13 @@ def render() -> None:
     if place.is_country:
         hero(
             f"{data['trips']:,}",
-            "bus trips across Israel",
+            "vehicle trips across Israel",
             f"Scheduled {window}, on {data['lines']:,} lines.",
         )
     else:
         hero(
             f"{data['trips']:,}",
-            f"bus trips pass through central {place_name}",
+            f"vehicle trips pass through central {place_name}",
             f"Scheduled {window}, within {CORRIDOR_RADIUS_KM:g} km of the centre.",
         )
 
@@ -128,45 +133,52 @@ def render() -> None:
     )
     stat_tiles(
         [
-            ("Stops served", f"{len(stops):,}", None),
-            ("Lines", f"{data['lines']:,}", None),
-            ("Busiest stop", f"{top_stop['per_hour']:,.0f} buses/hour", str(stop_where)),
             (
-                "Busiest stretch",
-                f"{top_seg['per_hour']:,.0f} buses/hour" if top_seg is not None else "–",
-                f"{top_seg['from_name']} – {top_seg['to_name']}" if top_seg is not None else None,
+                "Stops served",
+                f"{len(stops):,}",
+                f"Stops with at least one scheduled vehicle in this window ({window}).",
+            ),
+            ("Lines in window", f"{data['lines']:,}", f"Scheduled {window}."),
+            (
+                "Busiest stop",
+                f"{top_stop['per_hour']:,.0f} vehicles/hour",
+                f"{stop_where} · vehicles/hour scheduled in this window.",
+            ),
+            (
+                "Busiest corridor",
+                (
+                    f"{top_seg['per_hour']:,.0f} vehicles/hour"
+                    if top_seg is not None
+                    else "No corridor"
+                ),
+                (
+                    f"{top_seg['from_name']} to {top_seg['to_name']} · "
+                    "vehicles/hour scheduled in this window."
+                    if top_seg is not None
+                    else "No stop-to-stop corridor is scheduled in this window."
+                ),
             ),
         ]
     )
+    st.caption("Vehicles/hour are scheduled vehicles per hour in the selected window.")
 
     drawn = segments[segments["path"].notna()] if "path" in segments else segments
-    ramp_legend(
-        "Scheduled buses per hour",
-        f"{drawn['per_hour'].min():g}" if not drawn.empty else "0",
-        f"{drawn['per_hour'].max():,.0f}" if not drawn.empty else "0",
-        VOLUME_RAMP,
-    )
-    _corridor_map(place_name, drawn, stops, (h0, h1))
-    if len(drawn) < len(segments):
-        st.caption(
-            f"The map shows the {len(drawn):,} busiest of {len(segments):,} stop-to-stop "
-            f"stretches (at least {drawn['per_hour'].min():g} buses an hour). "
-            "Zoom in, or pick a city to see every street."
-        )
 
     if cities is not None and place.is_country:
         c_cities, c_stops = st.columns(2, gap="small")
         with c_cities:
-            section("Busiest cities", "Scheduled bus trips per hour that stop there.")
+            section("Busiest cities", "Scheduled vehicle trips per hour that stop there.")
             top = cities.head(10)
             hbar_chart(
                 top,
                 label="city",
                 value="per_hour",
-                value_title="Bus trips per hour",
+                value_title="Vehicle trips per hour",
+                label_limit=170,
+                tick_count=4,
                 tooltip=[
                     alt.Tooltip("city:N", title="City"),
-                    alt.Tooltip("per_hour:Q", title="Bus trips per hour", format=",.1f"),
+                    alt.Tooltip("per_hour:Q", title="Vehicle trips per hour", format=",.1f"),
                 ],
             )
         with c_stops:
@@ -179,9 +191,52 @@ def render() -> None:
         with c_segs:
             _segments_table(segments, with_city=False)
 
+    # The map comes last, so the figures and charts are already on screen if its tiles
+    # stall. It gets a labelled loading state and a retry path of its own.
+    section(
+        "Map of the busiest corridors",
+        "Colour and width show scheduled vehicles per hour, dim to bright.",
+    )
+    ramp_legend(
+        "Scheduled vehicles per hour",
+        f"{drawn['per_hour'].min():g}" if not drawn.empty else "0",
+        f"{drawn['per_hour'].max():,.0f}" if not drawn.empty else "0",
+        VOLUME_RAMP,
+    )
+    map_height = 680 if place.is_country else 580
+    map_slot = st.empty()
+    map_slot.markdown(
+        f"<div class='map-skeleton' role='status' aria-live='polite' "
+        f"style='height:{map_height}px'>"
+        "<b>Loading the busiest-corridors map…</b>"
+        "<span>The stats and charts above are already ready.</span>"
+        "<span class='bar' aria-hidden='true'></span></div>",
+        unsafe_allow_html=True,
+    )
+    try:
+        with map_slot.container():
+            with st.spinner("Drawing the busiest-corridors map…"):
+                _corridor_map(place_name, drawn, stops, (h0, h1))
+    except Exception:
+        _LOG.exception("Busiest-corridors map failed")
+        map_slot.markdown(
+            f"<div class='map-skeleton' role='alert' style='height:{map_height}px'>"
+            "<b>The map couldn't be drawn.</b>"
+            "<span>The stats and charts above still show the data. Try again.</span></div>",
+            unsafe_allow_html=True,
+        )
+        if st.button("Retry map", key="corridor_map_retry", icon=":material/refresh:"):
+            st.rerun()
+    if len(drawn) < len(segments):
+        st.caption(
+            f"The map shows the {len(drawn):,} busiest of {len(segments):,} stop-to-stop "
+            f"corridors (at least {drawn['per_hour'].min():g} vehicles an hour). "
+            "Zoom in, or pick a city to see every street."
+        )
+
 
 def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
-    section("Busiest stops", "Scheduled buses per hour.")
+    section("Busiest stops", "Scheduled vehicles per hour.")
     top = stops.head(10).copy()
     top["label"] = top["name"].astype(str).map(iso)
     if with_city:
@@ -189,22 +244,27 @@ def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
     else:
         dup = top["label"].duplicated(keep=False)
         top.loc[dup, "label"] += ", " + top.loc[dup, "city"].astype(str).map(iso)
+    top["label"] = top["label"].map(
+        lambda text: text if len(text) <= 34 else text[:33].rstrip() + "…"
+    )
     hbar_chart(
         top,
         label="label",
         value="per_hour",
-        value_title="Buses per hour",
+        value_title="Vehicles per hour",
+        label_limit=250,
+        tick_count=4,
         tooltip=[
             alt.Tooltip("name:N", title="Stop"),
             alt.Tooltip("city:N", title="City"),
-            alt.Tooltip("per_hour:Q", title="Buses per hour", format=",.1f"),
+            alt.Tooltip("per_hour:Q", title="Vehicles per hour", format=",.1f"),
             alt.Tooltip("trips:Q", title="Trips in the window", format=","),
         ],
     )
 
 
 def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
-    section("Busiest stretches", "Between neighbouring stops, both directions combined.")
+    section("Busiest corridors", "Between neighbouring stops, both directions combined.")
     cols = ["from_name", "to_name", *(["city"] if with_city else []), "per_hour"]
     shown = segments.head(25).assign(
         from_name=lambda d: [bilingual_text(a) for a in d["from_name"]],
@@ -220,7 +280,7 @@ def _segments_table(segments: pd.DataFrame, with_city: bool) -> None:
             "to_name": st.column_config.TextColumn("And", width="large"),
             "city": st.column_config.TextColumn("City", width="small"),
             "per_hour": st.column_config.NumberColumn(
-                "Buses/hour", format="localized", width="small"
+                "Vehicles/hour", format="localized", width="small"
             ),
         },
     )
@@ -252,7 +312,7 @@ def _corridor_map(
         city = seg["city"] if "city" in seg else pd.Series("", index=seg.index)
         seg["place"] = [bilingual_text(c) for c in city]
         seg["detail"] = [
-            f"{ph:,.0f} buses/hour · {t:,} trips {window}" + (f" · {d:,} a day" if d else "")
+            f"{ph:,.0f} vehicles/hour · {t:,} trips {window}" + (f" · {d:,} a day" if d else "")
             for ph, t, d in zip(seg["per_hour"], seg["trips"], per_day, strict=False)
         ]
         seg["lines_html"] = [f"Lines: {x}" if x else "" for x in lines]
@@ -271,7 +331,7 @@ def _corridor_map(
                 for c, cd in zip(shown["city"], codes, strict=False)
             ],
             "detail": [
-                f"{ph:,.0f} buses/hour · {t:,} trips {window}"
+                f"{ph:,.0f} vehicles/hour · {t:,} trips {window}"
                 for ph, t in zip(shown["per_hour"], shown["trips"], strict=False)
             ],
             "lines_html": [f"Lines: {x}" if x else "" for x in lines_col],
