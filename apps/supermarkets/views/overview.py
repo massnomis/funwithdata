@@ -10,10 +10,11 @@ import pandas as pd
 import produce as P
 import streamlit as st
 import ui
-from config import LIVE_FEED_DAYS, PROJECT_SITE, SEARCH_SUGGESTIONS, STAPLES
+from config import LIVE_FEED_DAYS, PROJECT_SITE, SEARCH_SUGGESTIONS, CHAIN_MIN_STORES, SEQ_COUNT, STAPLES
 from osm_client import OSMError
 
 from views import deals as deals_view
+from views import rows
 from views import season as season_view
 
 
@@ -58,35 +59,45 @@ def _teasers() -> None:
             )
 
 
-def _staple_tiles(pi: D.PriceIndex) -> None:
-    typ = pi.typical.set_index("barcode") if not pi.typical.empty else pd.DataFrame()
-    per_row = 4
-    rows = [STAPLES[i : i + per_row] for i in range(0, len(STAPLES), per_row)]
-    for row in rows:
-        cols = st.columns(per_row)
-        for col, (bc, label, emoji) in zip(cols, row, strict=False):
-            with col.container(border=True):
-                if bc in typ.index:
-                    t = typ.loc[bc]
-                    sub = (
-                        f"from <b>{ui.ils(t['cheapest_price'])}</b> at {ui.esc(t['cheapest'])}"
-                        f"<br>{int(t['stores']):,} stores · range {ui.ils(t['min'])}–{ui.ils(t['max'])}"
-                    )
-                    price = ui.ils(t["typical"])
-                else:
-                    sub, price = "No current prices", "—"
-                ui.render_html(
-                    ui.markup(
-                        f"<div class='tile-emoji'>{ui.esc(emoji)}</div><div class='tile-label'>{ui.esc(label)}</div>"
-                        f"<div class='tile-price'>{price}</div><div class='tile-sub'>{sub}</div>"
+def _cheapest_chain(pi: D.PriceIndex) -> None:
+    """The answer, with the runners-up beside it."""
+    idx = pi.index[pi.index["stores"] >= CHAIN_MIN_STORES] if not pi.index.empty else pi.index
+    left, right = st.columns(2, gap="large")
+    with left:
+        if not idx.empty:
+            best = idx.iloc[0]
+            ui.answer(
+                str(best["banner"]),
+                "is the cheapest chain in Israel for everyday items",
+                ui.markup(
+                    f"<b>{abs(best['vs_typical']):.1f}% below</b> the national typical price, "
+                    f"based on the {int(best['items'])} of our {len(STAPLES)} everyday items it "
+                    f"sells. Only chains with {CHAIN_MIN_STORES}+ stores are ranked."
+                ),
+            )
+        ui.actions(
+            [
+                (nav.page("basket"), "Price my basket", ":material/shopping_cart:"),
+            ],
+            key="overview",
+        )
+    with right, st.container(key="runners"):
+        if len(idx) > 1:
+            ui.section("Next cheapest")
+            ui.render_html(
+                ui.markup(
+                    "".join(
+                        f"<div class='row rank'><span class='emo'>{i}</span>"
+                        f"<span class='nm'>{ui.esc(r['banner'])}<small>{int(r['stores']):,} stores</small>"
+                        f"</span><span class='p'><small class='less'>{abs(r['vs_typical']):.1f}% "
+                        f"{'below' if r['vs_typical'] < 0 else 'above'} typical</small></span></div>"
+                        for i, r in enumerate(idx.iloc[1:5].to_dict("records"), 2)
                     )
                 )
-                st.page_link(
-                    nav.page("prices"),
-                    label="Compare every store",
-                    icon=":material/arrow_forward:",
-                    query_params={"barcode": str(bc)},
-                )
+            )
+            st.page_link(
+                nav.page("index"), label="All chains compared", icon=":material/arrow_forward:"
+            )
 
 
 def _open_search(query: str) -> None:
@@ -101,20 +112,43 @@ def _jump_from_pill() -> None:
         _open_search(choice)
 
 
-def _find_price() -> None:
-    """The question most visitors arrive with, before the market-wide numbers."""
-    ui.section(
-        "Find a price",
-        "Chain catalogues are published in Hebrew. Type a Hebrew name or a barcode, or start from one of these.",
+def _town_choice(stores: pd.DataFrame) -> None:
+    named = stores[stores["city_key"] != ""]
+    counts = named.groupby("city_key")["store_id"].count().sort_values(ascending=False)
+    first = named.drop_duplicates("city_key").set_index("city_key")
+    options = [""] + counts.index.tolist()
+    current = nav.home_town()
+    st.selectbox(
+        "Your town, for product prices",
+        options,
+        index=options.index(current) if current in options else 0,
+        key="ov_town",
+        format_func=lambda k: (
+            "All of Israel"
+            if not k
+            else ui.plain_bilingual(first.loc[k, "city_en"], first.loc[k, "city"])
+        ),
+        on_change=lambda: nav.set_home_town(st.session_state["ov_town"]),
     )
-    query = st.text_input(
-        "Product name or barcode",
-        key="ov_query",
-        placeholder="e.g. קוטג' or 7290000066318",
-        icon=":material/search:",
-    )
-    st.caption("Hebrew product name, or a barcode such as 7290000066318.")
-    if st.button("Compare prices", type="primary", icon=":material/arrow_forward:"):
+
+
+def _find_price(stores: pd.DataFrame | None) -> None:
+    """The question most visitors arrive with: what, and where."""
+    with st.container(key="ov_find"):
+        field, town, go = st.columns([4, 2, 1.3], vertical_alignment="bottom")
+        query = field.text_input(
+            "Search a product (name or barcode)",
+            key="ov_query",
+            placeholder="milk, \u2067במבה\u2069 or a barcode",
+            icon=":material/search:",
+            on_change=lambda: st.session_state.update(ov_enter=True),
+        )
+        if stores is not None:
+            with town:
+                _town_choice(stores)
+        sent = go.button("Compare prices", type="primary", width="stretch", key="ov_go")
+    sent = st.session_state.pop("ov_enter", False) or sent
+    if sent:
         if (query or "").strip():
             _open_search(query)
         else:
@@ -130,123 +164,10 @@ def _find_price() -> None:
     )
 
 
-def render() -> None:
-    ui.page_intro(
-        "Supermarket Explorer",
-        ui.markup(
-            "What groceries cost at every Israeli chain, from the price files they publish daily "
-            f"(<a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a>)."
-        ),
-    )
-    _find_price()
-    try:
-        chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df(live_only=True)
-    except OSMError as err:
-        ui.report_error(err, "the chain and store list")
-        st.stop()
-
-    # Headline numbers count only feeds still publishing (newest file within LIVE_FEED_DAYS).
-    real = chains[chains["is_live"]]
-    real_stores = stores[stores["is_live"]]
-    n_stale = int((chains["is_real"] & ~chains["is_live"]).sum())
-    towns = real_stores.loc[real_stores["city_key"] != "", "city_key"].nunique()
-    ui.hero(
-        f"{len(real_stores):,}",
-        "stores publishing their prices",
-        ui.markup(
-            f"<b>{len(brands)}</b> retail groups running <b>{len(real)}</b> store banners in <b>{towns}</b> towns "
-            f"· <b>{ui.compact(real['listings'].sum())}</b> shelf prices on file right now"
-            + (
-                f"<br>Counts leave out {n_stale} feeds whose newest file is more than "
-                f"{LIVE_FEED_DAYS} days old (see Data pipeline)."
-                if n_stale
-                else ""
-            )
-        ),
-    )
-
-    try:
-        health, feeds = D.pipeline()
-    except OSMError:
-        health, feeds = {}, pd.DataFrame()
-    last = (
-        pd.to_datetime(health.get("lastOverallUpdate"), utc=True, errors="coerce")
-        if health
-        else None
-    )
-    ui.stat_tiles(
-        [
-            (
-                "Shelf prices on file",
-                ui.compact(real["listings"].sum()),
-                "One row per product per store, from each chain's latest full price file.",
-            ),
-            (
-                "Promotion records",
-                ui.compact(feeds["promo_rows"].sum()) if not feeds.empty else "—",
-                "Deal rows currently held for all chains (one per deal per branch).",
-            ),
-            (
-                "Feeds updated in a day",
-                f"{health.get('chainsWithRecentData', '—')} of {health.get('totalChains', '—')}",
-                "Chain feeds whose newest published file is under 24 hours old.",
-            ),
-            (
-                "Pipeline last ran",
-                D.ago(last) if last is not None else "—",
-                "When the data pipeline last finished processing any chain's file. This is the "
-                "pipeline's own clock, not how old the chains' prices are: each chain's feed age is "
-                "on the Data pipeline page.",
-            ),
-        ]
-    )
-
-    # --- staples -----------------------------------------------------------
-    ui.section(
-        "What everyday items cost",
-        "Median shelf price across every store, and the cheapest banner. "
-        "Includes Eilat, which is VAT-free (about 15% lower).",
-    )
-    staples = D.staples_prices(block=False)
-    if staples is None:
-        with st.spinner("Collecting staples prices from about 1,500 stores…"):
-            staples = D.staples_prices(block=True)
-    pi = D.price_index(staples)
-    _staple_tiles(pi)
-    _teasers()
-
-    # --- index teaser ------------------------------------------------------
-    if not pi.index.empty:
-        idx = pi.index[pi.index["stores"] >= 5]
-        show = pd.concat([idx.head(6), idx.tail(4)]).drop_duplicates("banner")
-        ui.section(
-            "Who's cheapest for the staples",
-            "Against the national typical price. The six cheapest and four priciest banners with at "
-            "least 5 stores.",
-        )
-        ui.diverging_bars(
-            show,
-            label="banner",
-            value="vs_typical",
-            x_title="Versus the national typical price (%)",
-            tooltip=[
-                alt.Tooltip("banner:N", title="Banner"),
-                alt.Tooltip("index:Q", title="Index (100 = typical)", format=".1f"),
-                alt.Tooltip("items:Q", title="Staples carried", format=","),
-                alt.Tooltip("stores:Q", title="Stores", format=","),
-            ],
-        )
-        st.page_link(
-            nav.page("index"),
-            label="Full staples index and item-by-item heatmap",
-            icon=":material/leaderboard:",
-        )
-
-    # --- who runs the stores -------------------------------------------------
+def _who_and_where(brands: pd.DataFrame, real_stores: pd.DataFrame) -> None:
     ui.section(
         "Who runs the stores",
-        "Retail groups by store count, and how big a typical shelf is: "
-        "the average number of products each group lists per store.",
+        "Retail groups by store count, and how many products each lists per store.",
     )
     top = brands.head(14)
     rest = brands.iloc[14:]
@@ -299,10 +220,9 @@ def render() -> None:
             ],
         )
 
-    # --- where ---------------------------------------------------------------
     ui.section(
         "Where the stores are",
-        "By town or council, not street address. Hover an area for its chains.",
+        "By town or council, not street address. Hover or tap an area for its chains.",
     )
     areas = D.area_summary(real_stores)
     shade = st.segmented_control(
@@ -314,12 +234,12 @@ def render() -> None:
     )
     col = "brands" if shade == "Competing groups" else "stores"
     vmax = float(areas[col].max()) if not areas.empty else 1.0
-    areas["_fill"] = areas[col].map(lambda v: ui.seq_rgb(v, vmax, log=col == "stores"))
+    areas["_fill"] = areas[col].map(lambda v: ui.count_rgb(v, vmax, log=col == "stores"))
     ui.ramp_legend(
         "Stores in the area" if col == "stores" else "Retail groups with a store there",
         "1",
         f"{vmax:,.0f}",
-        ui.SEQ_GREEN_RED,
+        SEQ_COUNT,
         mid="unshaded = no store publishes prices",
     )
     left, right = st.columns([3, 2], gap="large")
@@ -333,11 +253,7 @@ def render() -> None:
             ],
             title="{area}",
         )
-        ui.map_deck(
-            ui.choropleth(areas, tooltip=tip),
-            height=640,
-            key=f"ov_map_{col}",
-        )
+        ui.map_deck(ui.choropleth(areas, tooltip=tip), height=560, key=f"ov_map_{col}")
     with right:
         comp = areas.sort_values(["brands", "stores"], ascending=False).head(18)
         ui.hbar_chart(
@@ -355,18 +271,52 @@ def render() -> None:
             ],
         )
     unplaced = int((real_stores["area_id"].isna()).sum())
-    filled = int((real_stores.get("location_source", pd.Series(dtype=str)) == "filled").sum())
-    notes = []
-    if filled:
-        notes.append(
-            f"{filled} stores whose chain's file gives no town we could place are placed from "
-            "a corrected town name, their address or store name, or the CBS locality list "
-            "(marked on the Stores page)."
-        )
     if unplaced:
-        notes.append(
+        st.caption(
             f"{unplaced} stores have no town in their chain's file (or one we couldn't place) "
             "and are left off the map."
         )
-    if notes:
-        st.caption(" ".join(notes))
+
+
+def render() -> None:
+    ui.page_intro(
+        "What do groceries cost today?",
+        ui.markup(
+            "Real shelf prices from every Israeli chain, from the files they publish daily "
+            f"(<a href='{ui.esc(PROJECT_SITE)}' target='_blank'>Open Israeli Supermarkets</a>)."
+        ),
+    )
+    try:
+        chains, stores, brands = D.chains_df(), D.stores_df(), D.brands_df(live_only=True)
+    except OSMError as err:
+        _find_price(None)
+        ui.report_error(err, "the chain and store list")
+        st.stop()
+
+    # Headline numbers count only feeds still publishing (newest file within LIVE_FEED_DAYS).
+    real = chains[chains["is_live"]]
+    real_stores = stores[stores["is_live"]]
+    towns = real_stores.loc[real_stores["city_key"] != "", "city_key"].nunique()
+    _find_price(real_stores)
+    staples = D.staples_prices(block=False)
+    if staples is None:
+        with st.spinner("Collecting staples prices from about 1,500 stores…"):
+            staples = D.staples_prices(block=True)
+    pi = D.price_index(staples)
+    _cheapest_chain(pi)
+
+    ui.section(
+        "Everyday items",
+        "Yellow: the usual price at the cheapest chain. Single stores can be lower; "
+        "tap an item to see them all.",
+    )
+    rows.staple_list(staples)
+    _teasers()
+
+    if st.toggle("Show who runs the stores, and a map", key="ov_more"):
+        _who_and_where(brands, real_stores)
+    st.caption(
+        f"{len(real_stores):,} stores, {len(brands)} chains, {towns} towns, "
+        f"{ui.compact(real['listings'].sum())} shelf prices. Feeds with no file for "
+        f"{LIVE_FEED_DAYS} days are left out."
+    )

@@ -62,7 +62,7 @@ class Check:
 
 
 # Ports and hostnames as in HANDOFF.md section 2. Streamlit apps answer /_stcore/health
-# with "ok"; the two plain servers (hub, planes) answer /api/health with {"ok": true}.
+# with "ok"; the plain servers (hub, planes, Sky Radar API) answer /api/health with {"ok": true}.
 SITES = [
     # name, local port, local health path, public hostname
     ("Front page", 8790, "/api/health", "ziondata.link"),
@@ -72,6 +72,7 @@ SITES = [
     ("Sky over Israel", 8750, "/api/health", "planes.ziondata.link"),
     ("Property prices", 8760, "/_stcore/health", "nadlan.ziondata.link"),
     ("Sky Radar", 8770, "/_stcore/health", "flights.ziondata.link"),
+    ("Sky Radar API", 8765, "/api/health", "flights.ziondata.link"),
     # Rebuilds listed on the front page. They run outside this repository, so only their
     # public front page is checked; add the local port and health path once confirmed.
     ("Property prices 2", None, "/", "nadlan2.ziondata.link"),

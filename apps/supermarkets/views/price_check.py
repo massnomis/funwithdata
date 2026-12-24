@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import altair as alt
 import data as D
 import nav
@@ -11,9 +13,12 @@ import streamlit as st
 import ui
 from categories import CATEGORY_EMOJI, categorize, category_name
 from config import (
+    is_vat_free_city,
     DIV_HIGH,
     DIV_LOW,
     DIV_MID,
+    CHAIN_MIN_STORES,
+    ENGLISH_TERMS,
     SEARCH_SUGGESTIONS,
     STAPLE_EMOJI,
     STAPLE_LABELS,
@@ -22,7 +27,7 @@ from config import (
 from osm_client import OSMError
 
 ALL_ISRAEL = "All of Israel"
-VIEWS = ["By banner", "By town", "Every store", "Deals", "Price spread"]
+VIEWS = ["Chains", "Towns", "Stores", "Deals", "Range"]
 
 
 def _set_query_from_pill() -> None:
@@ -41,25 +46,31 @@ def _search_block() -> int | None:
         "Search products",
         key="pc_query",
         label_visibility="collapsed",
-        placeholder="Search in Hebrew (קוטג', נוטלה, במבה…) or type a barcode such as 7290000066318",
+        placeholder="Product name (milk, במבה…) or barcode",
         icon=":material/search:",
     )
-    hints = {q: f"{q}  ·  {en}" for q, en in SEARCH_SUGGESTIONS}
-    st.pills(
-        "Try",
-        list(hints),
-        format_func=hints.get,
-        key="pc_pill",
-        on_change=_set_query_from_pill,
-        label_visibility="collapsed",
-    )
+    hints = {q: f"{en}  ·  \u2067{q}\u2069" for q, en in SEARCH_SUGGESTIONS}
+    if not st.query_params.get("barcode") and not D.is_barcode(
+        (st.session_state.get("pc_query") or "").strip()
+    ):
+        st.pills(
+            "Try",
+            list(hints),
+            format_func=hints.get,
+            key="pc_pill",
+            on_change=_set_query_from_pill,
+            label_visibility="collapsed",
+        )
     query = (st.session_state.get("pc_query") or "").strip()
     if not query:
         return None
 
+    term = ENGLISH_TERMS.get(query.lower(), query)
+    if term != query:
+        st.caption(f"Showing products named {ui.iso(term)} ({query}).")
     try:
         with st.spinner("Searching every chain's catalogue…"):
-            results = D.search_products(query)
+            results = D.search_products(term)
     except OSMError as err:
         ui.report_error(err, "the product search")
         return None
@@ -67,7 +78,7 @@ def _search_block() -> int | None:
     if results.empty:
         if complete:
             st.info(
-                "Nothing matched. Product names are in Hebrew; try a shorter word, or paste a barcode.",
+                "Nothing matched. Product names are in Hebrew; try a Hebrew word, a common English one like milk, or a barcode.",
                 icon=":material/search_off:",
             )
         else:
@@ -140,7 +151,7 @@ def _quick_picks() -> None:
 def _add_to_basket(pp: D.ProductPrices) -> None:
     label = STAPLE_LABELS.get(pp.barcode)
     label = f"{STAPLE_EMOJI[pp.barcode]} {label}" if label else pp.name
-    c1, c2, c3 = st.columns([1, 2, 3], vertical_alignment="bottom")
+    c1, c2, c3 = st.columns([2, 2, 2], vertical_alignment="bottom")
     qty = c1.number_input(
         "Quantity", min_value=1, max_value=50, value=1, key=f"pc_qty_{pp.barcode}"
     )
@@ -178,20 +189,6 @@ def _render_product(barcode: int) -> None:
     maker = pp.manufacturer or info.get("manufacturerOrImporterName") or ""
     n_stores = pp.stores["store_id"].nunique()
     n_banners = pp.stores["banner"].nunique()
-    meta = [f"Barcode <code>{ui.esc(barcode)}</code>"]
-    if maker:
-        meta.append(ui.rtl(maker))
-    if barcode in STAPLE_LABELS:
-        meta.append(ui.esc(STAPLE_LABELS[barcode]))
-    cat = categorize(pp.name)
-    meta.append(ui.esc(category_name(cat)))
-    meta.append(f"{n_stores:,} stores · {n_banners} banners")
-    ui.product_card(
-        pp.name,
-        ui.markup(" · ".join(meta)),
-        STAPLE_EMOJI.get(barcode, CATEGORY_EMOJI.get(cat, "🛒")),
-    )
-
     # --- where -------------------------------------------------------------
     town_counts = (
         pp.stores[pp.stores["city_key"] != ""]
@@ -205,13 +202,35 @@ def _render_product(barcode: int) -> None:
         r.city_key: f"{ui.plain_bilingual(r.city_en, r.city)} · {r.store_id:,} store{'s' if r.store_id != 1 else ''}"
         for r in town_counts.itertuples()
     }
-    where = st.selectbox(
-        "Where are you shopping?",
-        options,
-        format_func=labels.get,
-        key=f"pc_town_{barcode}",
-        help="Narrows every view below to one town. Towns are listed by how many stores sell it.",
-    )
+    left, right = st.columns(2, gap="large")
+    with left:
+        meta = []
+        if barcode in STAPLE_LABELS:
+            meta.append(f"<b>{ui.esc(STAPLE_LABELS[barcode])}</b>")
+        cat = categorize(pp.name)
+        meta.append(ui.esc(category_name(cat).split(" ", 1)[-1]))
+        if maker:
+            meta.append(str(ui.rtl(maker)))
+        head = meta[:1] if barcode in STAPLE_LABELS else []
+        details = [*meta[len(head):], f"barcode&nbsp;{ui.esc(barcode)}"]
+        ui.product_card(
+            pp.name,
+            ui.markup("<br>".join([*head, " · ".join(details)])),
+            STAPLE_EMOJI.get(barcode, CATEGORY_EMOJI.get(cat, "🛒")),
+        )
+        if nav.home_town() in options and f"pc_town_{barcode}" not in st.session_state:
+            st.session_state[f"pc_town_{barcode}"] = nav.home_town()
+        where = st.selectbox(
+            "Where are you shopping?",
+            options,
+            format_func=labels.get,
+            key=f"pc_town_{barcode}",
+            on_change=lambda: nav.set_home_town(
+                ""
+                if st.session_state[f"pc_town_{barcode}"] == ALL_ISRAEL
+                else st.session_state[f"pc_town_{barcode}"]
+            ),
+        )
     local = pp.stores if where == ALL_ISRAEL else pp.stores[pp.stores["city_key"] == where]
     place = (
         "in Israel"
@@ -220,48 +239,38 @@ def _render_product(barcode: int) -> None:
     )
 
     best = local.iloc[0]
+    priciest = local.iloc[-1]
     typical_local = float(local["price"].median())
     saving = (1 - best["price"] / typical_local) * 100 if typical_local else np.nan
-    sub = (
-        f"at {ui.place(best['banner'], best['store_name'], best['city'], best['city_en'])}"
-        + f" · typical price {place}: <b>{ui.ils(typical_local)}</b>"
-    )
+    sub = f"at {ui.place(best['banner'], best['store_name'], best['city'], best['city_en'])}"
     if np.isfinite(saving) and saving >= 0.5:
-        sub += f" · <span class='good'>{saving:.0f}% below typical</span>"
-    ui.hero(ui.ils(best["price"]), f"cheapest shelf price {place}", ui.markup(sub))
-
-    priciest = local.iloc[-1]
-    spread = (priciest["price"] / best["price"] - 1) * 100 if best["price"] else np.nan
-    ui.stat_tiles(
-        [
-            (
-                "Typical price",
-                ui.ils(typical_local),
-                "The median across the stores below: half charge less, half more.",
-            ),
-            (
-                "Most expensive",
-                ui.ils(priciest["price"]),
-                ui.plain_place(
-                    priciest["banner"],
-                    priciest["store_name"],
-                    priciest["city"],
-                    priciest["city_en"],
+        sub += f", <span class='good'><b>{saving:.0f}% below typical</b></span>"
+    n = local["store_id"].nunique()
+    with right:
+        usual = D.banner_summary(local, typical_local)
+        usual = usual[usual["stores"] >= CHAIN_MIN_STORES]
+        if where == ALL_ISRAEL and not usual.empty:
+            top = usual.iloc[0]
+            ui.answer(
+                ui.ils(top["median"]),
+                f"usual price at {top['banner']}, the cheapest chain",
+                ui.markup(
+                    f"Lowest single store: <b>{ui.ils(best['price'])}</b> {sub}"
+                    f"<br>Typical price in Israel: <b>{ui.ils(typical_local)}</b>, dearest "
+                    f"<b>{ui.ils(priciest['price'])}</b>. Pick your town for prices near you."
                 ),
-            ),
-            (
-                "Price gap",
-                ui.pct(spread, signed=False) if np.isfinite(spread) else "—",
-                "How much more the most expensive store charges than the cheapest.",
-            ),
-            (
-                "Stores selling it",
-                f"{local['store_id'].nunique():,}",
-                f"{local['banner'].nunique()} banners {place}",
-            ),
-        ]
-    )
-    _add_to_basket(pp)
+            )
+        else:
+            ui.answer(
+                ui.ils(best["price"]),
+                f"cheapest single store {place}",
+                ui.markup(
+                    f"{sub}<br>Typical price {place}: <b>{ui.ils(typical_local)}</b>, dearest "
+                    f"<b>{ui.ils(priciest['price'])}</b>. Sold at {n:,} store{'s' if n != 1 else ''}."
+                ),
+            )
+        with st.container(key="pc_buy"):
+            _add_to_basket(pp)
 
     view = (
         st.segmented_control(
@@ -269,11 +278,11 @@ def _render_product(barcode: int) -> None:
         )
         or VIEWS[0]
     )
-    if view == "By banner":
+    if view == "Chains":
         _by_banner(pp, local, typical_local)
-    elif view == "By town":
+    elif view == "Towns":
         _by_town(pp)
-    elif view == "Every store":
+    elif view == "Stores":
         _every_store(local)
     elif view == "Deals":
         _deals(pp)
@@ -281,35 +290,82 @@ def _render_product(barcode: int) -> None:
         _spread(pp, local, typical_local)
 
 
+def _branch(r: dict) -> str:
+    """A second line naming the branch, unless its name only repeats the town."""
+    name = (r.get("store_name") or "").strip()
+    return f"<br>{ui.bdi(name)}" if name and name != (r.get("city") or "").strip() else ""
+
+
 def _by_banner(pp: D.ProductPrices, local: pd.DataFrame, typical: float) -> None:
     summary = D.banner_summary(local, typical)
-    shown = summary.head(30)
-    ui.section(
-        "Price by banner",
-        "Line: cheapest to dearest store of that banner. Dot and label: its typical "
-        "(median) price. Dashed: the typical price across all stores here.",
-    )
-    ui.range_chart(
-        shown,
-        reference=typical,
-        tooltip=[
-            alt.Tooltip("banner:N", title="Banner"),
-            alt.Tooltip("stores:Q", title="Stores", format=","),
-            alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
-            alt.Tooltip("median:Q", title="Typical (₪)", format=",.2f"),
-            alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
-            alt.Tooltip("vs_typical:Q", title="vs. typical (%)", format="+.1f"),
-        ],
-    )
-    if len(summary) > len(shown):
-        st.caption(f"Showing the 30 cheapest of {len(summary)} banners; all are in the table.")
-    with st.expander("Table", icon=":material/table:"):
+    def chain_rows(part: pd.DataFrame, start: int) -> None:
+        out = []
+        for i, r in enumerate(part.to_dict("records"), start):
+            vs = r["vs_typical"]
+            word = (
+                "about typical"
+                if abs(vs) < 0.5
+                else f"{abs(vs):.0f}% {'below' if vs < 0 else 'above'} typical"
+            )
+            out.append(
+                f"<div class='row rank'><span class='emo'>{i}</span>"
+                f"<span class='nm'>{ui.esc(r['banner'])}<small>{int(r['stores']):,} "
+                f"store{'s' if r['stores'] != 1 else ''}, from {ui.ils(r['min'])}</small></span>"
+                f"<span class='p'>{ui.ils(r['median'])}"
+                f"<small class='{'less' if vs <= -0.5 else ''}'>{word}</small></span></div>"
+            )
+        ui.render_html(ui.markup("".join(out)))
+
+    # Chains with one or two stores go last: one corner shop isn't "the cheapest chain".
+    ranked = summary.assign(_small=summary["stores"] < CHAIN_MIN_STORES).sort_values(["_small", "median", "min"])
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        ui.section(
+            "Cheapest chains",
+            f"The usual price at each chain. Chains with fewer than {CHAIN_MIN_STORES} stores are listed last.",
+        )
+        chain_rows(ranked.head(8), 1)
+        if len(ranked) > 8:
+            with st.expander(f"Show all {len(ranked)}"):
+                chain_rows(ranked.iloc[8:], 9)
+    with right:
+        ui.section("Cheapest stores", "The lowest shelf prices, store by store.")
+        ui.render_html(
+            ui.markup(
+                "".join(
+                    f"<div class='row rank'><span class='emo'>{i}</span>"
+                    f"<span class='nm'>{ui.esc(r['banner'])}<small>"
+                    f"{ui.bilingual(r['city_en'], r['city']) or 'Town not listed'}"
+                    f"{' (VAT-free)' if is_vat_free_city(r['city']) else ''}"
+                    f"{_branch(r)}</small></span>"
+                    f"<span class='p'>{ui.ils(r['price'])}</span></div>"
+                    for i, r in enumerate(local.head(6).to_dict("records"), 1)
+                )
+            )
+        )
+    with st.expander("Price range chart and table", icon=":material/bar_chart:"):
+        st.caption(
+            "Line: cheapest to dearest store of that chain. Dot and label: its typical price. "
+            "Dashed: the typical price across all stores here."
+        )
+        ui.range_chart(
+            summary.head(30),
+            reference=typical,
+            tooltip=[
+                alt.Tooltip("banner:N", title="Chain"),
+                alt.Tooltip("stores:Q", title="Stores", format=","),
+                alt.Tooltip("min:Q", title="Cheapest store (₪)", format=",.2f"),
+                alt.Tooltip("median:Q", title="Typical (₪)", format=",.2f"),
+                alt.Tooltip("max:Q", title="Dearest store (₪)", format=",.2f"),
+                alt.Tooltip("vs_typical:Q", title="vs. typical (%)", format="+.1f"),
+            ],
+        )
         st.dataframe(
             summary,
             hide_index=True,
             column_config=_money_cols(
                 {
-                    "banner": "Banner",
+                    "banner": "Chain",
                     "brand": "Group",
                     "stores": "Stores",
                     "min": "Cheapest",
@@ -342,7 +398,7 @@ def _by_town(pp: D.ProductPrices) -> None:
         f"cheaper ({ui.pct(-limit)})",
         f"pricier ({ui.pct(limit)})",
         (DIV_LOW, DIV_MID, DIV_HIGH),
-        mid="gray = about typical · unshaded = not sold there",
+        mid="amber = about typical · unshaded = not sold there",
     )
     left, right = st.columns([3, 2], gap="large")
     with left:
@@ -566,7 +622,7 @@ def render() -> None:
     if picked is not None and str(picked) != st.query_params.get("barcode"):
         st.query_params["barcode"] = str(picked)
     raw = st.query_params.get("barcode")
-    barcode = int(raw) if raw and raw.isdigit() else None
+    barcode = int(raw) if raw and re.fullmatch(r"[0-9]{1,14}", raw) else None
     if barcode is None:
         _quick_picks()
         return

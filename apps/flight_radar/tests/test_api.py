@@ -16,8 +16,17 @@ import api  # noqa: E402
 import schedule  # noqa: E402
 
 NOW = datetime(2026, 12, 23, 14, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
-NEAR = {"hex": "738065", "flight": "ELY1 ", "r": "4X-EDA", "t": "B789", "lat": 32.0, "lon": 34.5,
-        "alt_baro": "ground", "gs": 10, "track": 90}
+NEAR = {
+    "hex": "738065",
+    "flight": "ELY1 ",
+    "r": "4X-EDA",
+    "t": "B789",
+    "lat": 32.0,
+    "lon": 34.5,
+    "alt_baro": "ground",
+    "gs": 10,
+    "track": 90,
+}
 AWAY = {"hex": "738066", "flight": "ELY2", "lat": 51.0, "lon": 0.0, "alt_baro": 30000}
 FOREIGN_AWAY = {"hex": "400000", "flight": "BAW9", "lat": 51.0, "lon": 0.0, "alt_baro": 1000}
 
@@ -33,23 +42,47 @@ class Feed:
 class Routes:
     def lookup(self, callsigns):
         return {
-            "ELY2": {"From": "TLV", "To": "LHR", "From_City": "Tel Aviv", "To_City": "London",
-                     "From_lat": 32.0, "From_lon": 34.9, "To_lat": 51.47, "To_lon": -0.45,
-                     "Airline": "El Al", "airline_country": "IL"}
+            "ELY2": {
+                "From": "TLV",
+                "To": "LHR",
+                "From_City": "Tel Aviv",
+                "To_City": "London",
+                "From_lat": 32.0,
+                "From_lon": 34.9,
+                "To_lat": 51.47,
+                "To_lon": -0.45,
+                "Airline": "El Al",
+                "airline_country": "IL",
+            }
         }
 
 
 def table():
-    record = {"CHOPER": "LY", "CHFLTN": "0315", "CHAORD": "D", "CHSTOL": "2026-12-23T15:00:00",
-              "CHPTOL": "2026-12-23T15:30:00", "CHLOC1": "LHR", "CHLOC1D": "LONDON",
-              "CHLOC1T": "LONDON", "CHLOCCT": "UK", "CHTERM": 3, "CHRMINE": "DELAYED",
-              "CHOPERD": "EL AL"}
+    record = {
+        "CHOPER": "LY",
+        "CHFLTN": "0315",
+        "CHAORD": "D",
+        "CHSTOL": "2026-12-23T15:00:00",
+        "CHPTOL": "2026-12-23T15:30:00",
+        "CHLOC1": "LHR",
+        "CHLOC1D": "LONDON",
+        "CHLOC1T": "LONDON",
+        "CHLOCCT": "UK",
+        "CHTERM": 3,
+        "CHRMINE": "DELAYED",
+        "CHOPERD": "EL AL",
+    }
     return schedule.parse([record])
 
 
 def radar(records=(NEAR,), world=(AWAY, FOREIGN_AWAY, NEAR), fetch=table):
-    return api.Radar(Feed(None if records is None else list(records)), Routes(),
-                     lambda: (list(world), "2026-12-23T11:50:00+00:00"), fetch, registry={})
+    return api.Radar(
+        Feed(None if records is None else list(records)),
+        Routes(),
+        lambda: (list(world), "2026-12-23T11:50:00+00:00"),
+        fetch,
+        registry={},
+    )
 
 
 def test_live_has_nearby_aircraft_and_israeli_airlines_anywhere():
@@ -82,6 +115,41 @@ def test_board_survives_a_dead_data_portal():
         raise RuntimeError("down")
 
     assert radar(fetch=broken).board(NOW) == {"available": False, "fetched_at": None, "flights": []}
+
+
+def test_board_is_cached_between_requests():
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        return table()
+
+    board = radar(fetch=fetch)
+    board.board(NOW)
+    board.board(NOW)
+    assert len(calls) == 1
+
+
+def test_http_error_does_not_leak_internal_details():
+    broken = radar()
+
+    def fail():
+        raise RuntimeError("secret detail /home/sam/private")
+
+    broken.live = fail
+    server = ThreadingHTTPServer(("127.0.0.1", 0), api.make_handler(broken))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        with pytest.raises(urllib.error.HTTPError) as failed:
+            urllib.request.urlopen(base + "/api/live", timeout=5)
+        body = failed.value.read().decode()
+        assert failed.value.code == 500
+        assert json.loads(body) == {"error": "temporarily unavailable"}
+        assert "secret" not in body and "/home/sam" not in body
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_http_routes():

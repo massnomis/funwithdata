@@ -38,13 +38,15 @@ from config import (
     RAISED_SURFACE,
     RED_TINT,
     RULE_GREY,
+    SEQ_COUNT,
     SEQ_GREEN,
     SURFACE,
+    TAG,
     TICK_GREY,
 )
 from osm_client import OSMError
 
-FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+FONT = "Rubik, system-ui, -apple-system, 'Segoe UI', sans-serif"
 ISRAEL_VIEW = dict(lat=31.45, lon=35.0, zoom=7.0)
 
 # ===========================================================================
@@ -190,7 +192,8 @@ _CSS = f"""
 <style>
 .block-container {{ padding-top: 3.6rem; padding-bottom: 2.5rem; max-width: 1380px; }}
 h1, h2, h3 {{ letter-spacing: -0.01em; }}
-.page-title {{ font-size: 2.1rem; font-weight: 650; margin: 0 0 .15rem 0; color: {INK}; }}
+[data-testid="stHeading"] h1 {{ font-size: 2.1rem; padding: 0 0 .15rem; }}
+.page-title {{ font-size: 2.1rem; font-weight: 700; line-height: 1.2; margin: 0 0 .15rem 0; color: {INK}; }}
 .page-sub {{ color: {INK_2}; font-size: 1.02rem; margin: 0 0 1.1rem 0; max-width: 62rem; line-height: 1.5; }}
 .hero {{ display: block; margin: .2rem 0 .1rem 0; }}
 .hero-number {{ display: block; font-size: 64px; font-weight: 650; line-height: 1; color: {INK}; }}
@@ -198,14 +201,12 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .hero-sub {{ color: {INK_2}; font-size: .95rem; margin: .45rem 0 .9rem 0; line-height: 1.5; }}
 /* Primary action: dark ink on the green accent passes contrast comfortably. */
 button[kind="primary"], button[data-testid="stBaseButton-primary"] {{
-  color: #07130c !important; font-weight: 700 !important; }}
-button[kind="primary"] p, button[data-testid="stBaseButton-primary"] p {{ color: #07130c !important; }}
-/* Search field reads as a field against the dark page. */
-div[data-testid="stTextInput"] > div {{
-  background: {SURFACE} !important; border: 1px solid #555 !important; }}
-div[data-testid="stTextInput"] > div:focus-within {{
-  border-color: #4ccb7a !important; box-shadow: 0 0 0 1px #4ccb7a !important; }}
-div[data-testid="stTextInput"] input {{ color: {INK} !important; }}
+  color: #fff !important; font-weight: 600 !important; }}
+button[kind="primary"] p, button[data-testid="stBaseButton-primary"] p {{ color: #fff !important; }}
+/* Every field looks the same: white, one border (the theme's). */
+div[data-testid="stTextInput"] [data-baseweb], div[data-testid="stTextInput"] input,
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+div[data-testid="stMultiSelect"] [data-baseweb="select"] > div {{ background-color: #fff !important; }}
 .hero-sub b {{ color: {INK}; font-weight: 600; }}
 .good {{ color: {GOOD_TEXT}; }}
 .legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
@@ -274,16 +275,123 @@ bdi.he {{ unicode-bidi: isolate; }}
 .card .where {{ color: {INK_2}; font-size: .8rem; line-height: 1.4; }}
 .card .where b {{ color: {INK}; font-weight: 600; }}
 
+/* Shelf tag: the one loud thing on a page, always a price or the best answer. */
+.tag {{ display: inline-block; background: {TAG}; color: {INK}; font-weight: 700; line-height: 1;
+        border-radius: 4px; padding: .3rem .55rem; font-variant-numeric: tabular-nums; }}
+.tag.big {{ font-size: 3.4rem; padding: .5rem .9rem .55rem; }}
+.answer {{ margin: .6rem 0 .9rem; }}
+.answer .sub {{ margin-bottom: .2rem; }}
+.answer .label {{ display: block; font-size: 1.15rem; font-weight: 600; color: {INK}; margin-top: .55rem; }}
+.answer .sub {{ color: {INK_2}; margin-top: .25rem; line-height: 1.55; }}
+.answer .sub b {{ color: {INK}; }}
+
+/* Tappable price rows: the whole row is the link (an invisible page link covers it). */
+[class*="st-key-row_"] {{ position: relative; border-bottom: 1px solid {GRID}; gap: 0; }}
+[class*="st-key-row_"]:hover {{ background: {SURFACE}; }}
+[class*="st-key-row_"]:focus-within {{ outline: 2px solid #0f7a45; outline-offset: -2px; }}
+[class*="st-key-row_"] [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {{
+  position: absolute; inset: 0; }}
+[class*="st-key-row_"] [data-testid="stPageLink"],
+[class*="st-key-row_"] [data-testid="stPageLink"] > div,
+[class*="st-key-row_"] [data-testid="stPageLink"] a {{ width: 100%; height: 100%; margin: 0; opacity: 0; }}
+.row {{ display: grid; grid-template-columns: 2rem 1fr auto .8rem; align-items: center; gap: .7rem;
+        padding: .6rem .35rem; min-height: 4rem; }}
+.row .emo {{ font-size: 1.5rem; text-align: center; }}
+.row .nm {{ font-weight: 600; color: {INK}; line-height: 1.3; }}
+.row small {{ display: block; font-weight: 400; font-size: .88rem; color: {INK_2}; line-height: 1.4; }}
+.row .p {{ text-align: right; }}
+.row .p .tag {{ font-size: 1.15rem; }}
+.row .go {{ color: {INK_2}; font-size: 1.4rem; }}
+.row.rank {{ grid-template-columns: 2rem 1fr auto; min-height: 3.4rem; border-bottom: 1px solid {GRID}; }}
+.row.rank .emo {{ font-size: .95rem; color: {INK_2}; font-weight: 600; }}
+.row.rank .p {{ font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }}
+.row.plain {{ grid-template-columns: 2rem 1fr auto .8rem; }}
+.row .nm bdi {{ font-weight: inherit; }}
+.row.rank .p small.less {{ color: {GOOD_TEXT}; font-weight: 600; }}
+
+[class*="st-key-row_"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+
+/* Big link buttons (the next things a visitor does). */
+[class*="st-key-actions"] [data-testid="stPageLink"] a {{ border: 1.5px solid #0f7a45; border-radius: 8px;
+  padding: .55rem .9rem; justify-content: center; background: #fff; margin: 0; }}
+[class*="st-key-actions"] [data-testid="stPageLink"] a p {{ font-weight: 600; color: #0b6b3b; }}
+
+/* A page whose data is still being collected. */
+[class*="st-key-wait_"] {{ background: {SURFACE}; border-radius: 12px; padding: 1.3rem 1.5rem; max-width: 46rem; }}
+[class*="st-key-wait_"] h3 {{ font-size: 1.25rem; margin: 0 0 .35rem; padding: 0; color: {INK}; }}
+[class*="st-key-wait_"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+[class*="st-key-wait_"] p.why {{ margin: 0; color: {INK_2}; line-height: 1.55; }}
+
+/* Tappable cards whose action is a button (stores, ready-made baskets). */
+[class*="st-key-tap_"] {{ position: relative; border-bottom: 1px solid {GRID}; gap: 0; }}
+[class*="st-key-tap_"]:hover {{ background: {SURFACE}; }}
+[class*="st-key-tap_"]:focus-within {{ outline: 2px solid #0f7a45; outline-offset: -2px; }}
+[class*="st-key-tap_"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+[class*="st-key-tap_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{
+  position: absolute; inset: 0; }}
+[class*="st-key-tap_"] [data-testid="stButton"], [class*="st-key-tap_"] [data-testid="stButton"] button {{
+  width: 100%; height: 100%; margin: 0; opacity: 0; }}
+
+.mono {{ display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 8px;
+         background: {RAISED_SURFACE}; color: {INK}; font-weight: 700; }}
+.page-sub, .section-sub {{ text-wrap: pretty; }}
+
+/* Comfortable touch targets for chips and segmented buttons. */
+[data-testid="stBaseButton-pills"], [data-testid="stBaseButton-pillsActive"],
+[data-testid="stBaseButton-segmented_control"], [data-testid="stBaseButton-segmented_controlActive"] {{
+  min-height: 2.75rem; }}
+[data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stSelectbox"] [data-baseweb="select"] > div {{
+  min-height: 2.75rem; }}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"],
+[data-testid="stBaseButton-secondary"] {{ min-height: 2.75rem; }}
+
+/* The search icon sits on the field, not in a grey block. */
+[data-testid="stTextInput"] [data-testid="stTextInputRootElement"] {{ background-color: #fff !important; }}
+[data-testid="stTextInput"] [data-testid="stTextInputRootElement"] * {{ background-color: transparent !important; }}
+[data-testid="stButtonGroup"] button {{ margin-bottom: .15rem; }}
+[data-testid="stExpander"] {{ margin-top: .6rem; }}
+.st-key-pc_buy input {{ min-height: 2.75rem; }}
+.st-key-pc_buy [data-testid="stNumberInput"] button {{ min-width: 2.75rem; }}
+
 /* Phones */
 @media (max-width: 640px) {{
+  .page-title, [data-testid="stHeading"] h1 {{ margin-bottom: .75rem !important; }}
+  [data-testid="stColumn"]:empty {{ display: none; }}
+  [data-testid="stHorizontalBlock"] {{ gap: .6rem; }}
+  [data-testid="stTabs"] button {{ min-height: 2.75rem; }}
+  [class*="st-key-actions"] {{ flex-direction: column; align-items: stretch; gap: .6rem !important; }}
+  [class*="st-key-actions"] > div {{ flex: 0 0 auto !important; height: auto !important; }}
+  [class*="st-key-actions"] [data-testid="stElementContainer"],
+  [class*="st-key-actions"] [data-testid="stPageLink"], [class*="st-key-actions"] [data-testid="stPageLink"] > div {{
+    height: auto !important; min-height: max-content !important; }}
+  [class*="st-key-actions"] [data-testid="stElementContainer"] {{ margin-bottom: 0 !important; }}
+  [class*="st-key-actions"] > div {{ width: 100% !important; }}
+  .answer {{ margin-top: 0; }}
+  [class*="st-key-tap_preset"] {{ margin-bottom: 0; }}
+  .st-key-presets [data-testid="stHorizontalBlock"] {{ gap: 0 !important; }}
+  [data-testid="stButtonGroup"] {{ -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); }}
   .block-container {{ padding-top: 3.2rem; }}
   .page-sub {{ display: none; }}
-  .st-key-ov_pills [role="radiogroup"] {{
+  [data-testid="stButtonGroup"] [role="radiogroup"] {{ flex-wrap: nowrap !important; overflow-x: auto !important; }}
+  [data-testid="stButtonGroup"] [role="radiogroup"] button {{ flex: 0 0 auto !important; white-space: nowrap !important; }}
+  .st-key-staples [data-testid="stHorizontalBlock"] {{ gap: 0 !important; }}
+  .row .p small {{ max-width: 8.5rem; margin-left: auto; }}
+  [class*="st-key-pc_view"] [data-testid="stButtonGroup"] {{ -webkit-mask-image: none; }}
+  [class*="st-key-pc_view"], [class*="st-key-pc_view"] [data-testid="stButtonGroup"],
+  [class*="st-key-pc_view"] [data-testid="stButtonGroup"] > div,
+  [class*="st-key-pc_view"] [role="radiogroup"] {{ width: 100% !important; max-width: 100% !important; }}
+  [class*="st-key-pc_view"] button p {{ font-size: .86rem; }}
+  [class*="st-key-pc_view"] [role="radiogroup"] button {{ flex: 1 1 0 !important; min-width: 0 !important;
+    padding-left: .2rem !important; padding-right: .2rem !important; }}
+  .st-key-pc_buy [data-testid="stHorizontalBlock"] {{ flex-direction: row !important; flex-wrap: wrap !important; }}
+  .st-key-pc_buy [data-testid="stColumn"] {{ flex: 1 1 40% !important; width: auto !important; min-width: 40% !important; }}
+  .st-key-ov_pills [role="radiogroup"], .st-key-pc_pill [role="radiogroup"] {{
     flex-wrap: nowrap !important; overflow-x: auto !important; padding-bottom: .35rem;
     justify-content: flex-start !important; }}
-  .st-key-ov_pills [role="radiogroup"] button {{
+  .st-key-ov_pills [role="radiogroup"] button, .st-key-pc_pill [role="radiogroup"] button {{
     flex: 0 0 auto !important; white-space: nowrap !important; }}
   .hero-number {{ font-size: 50px; }}
+  .tag.big {{ font-size: 2.8rem; }}
   .page-title {{ font-size: 1.7rem; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
     flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
@@ -294,7 +402,7 @@ bdi.he {{ unicode-bidi: isolate; }}
   div[data-testid="stMetricValue"] {{ font-size: 1.3rem; }}
   /* On phones the 11-page top nav folds into a bare ">>" icon: make it a labelled Menu button. */
   button[data-testid="stExpandSidebarButton"] {{
-    width: auto !important; height: auto !important; padding: .3rem .85rem !important;
+    width: auto !important; height: auto !important; padding: .55rem 1rem !important; position: fixed !important; right: 1rem !important; top: .7rem !important; z-index: 1000000;
     border: 1px solid {AXIS} !important; border-radius: 999px !important;
     background: {SURFACE} !important; opacity: 1 !important; }}
   button[data-testid="stExpandSidebarButton"] > span {{ display: none !important; }}
@@ -405,6 +513,36 @@ def report_error(err: Exception, where: str) -> None:
         st.warning(f"Couldn't load {where}: {err}", icon="⚠️")
 
 
+def waiting(title: str, body: str, links: list[tuple[object, str, str]] | None = None) -> None:
+    """A page (or panel) whose data isn't collected yet: say what will be here, then offer
+    pages that work now. `links` are (page, label, material icon)."""
+    key = abs(hash(title)) % 10**8
+    with st.container(key=f"wait_{key}"):
+        render_html(markup(f"<h3>{esc(title)}</h3><p class='why'>{esc(body)}</p>"))
+        if links:
+            actions(links, key=f"wait{key}")
+
+
+def actions(links: list[tuple[object, str, str]], key: str) -> None:
+    """A left-aligned row of big link buttons that wraps on narrow screens."""
+    with st.container(key=f"actions_{key}", horizontal=True, gap="small"):
+        for page, label, icon in links:
+            st.page_link(page, label=label, icon=icon, width="content")
+
+
+def answer(tag: str, label: str | Markup, sub_html: Markup) -> None:
+    """The page's answer: a shelf-tag price (or figure), what it is, and where."""
+    if not isinstance(sub_html, Markup):
+        raise TypeError("answer sub_html needs ui.markup(...)")
+    render_html(
+        markup(
+            f"<div class='answer'><span class='tag big'>{esc(tag)}</span>"
+            f"<span class='label'>{label if isinstance(label, Markup) else esc(label)}</span>"
+            f"<div class='sub'>{sub_html}</div></div>"
+        )
+    )
+
+
 def footer() -> None:
     render_html(
         markup(
@@ -479,7 +617,7 @@ def diverging_rgb(value: float, limit: float) -> list[int]:
 
 # One green -> amber -> red ramp for every shaded map, low to high: the same scale the
 # diverging maps use (config.DIV_LOW / DIV_MID / DIV_HIGH), here with extra stops.
-SEQ_GREEN_RED: tuple[str, ...] = (DIV_LOW, "#a9d66b", DIV_MID, "#ef8a4c", DIV_HIGH)
+SEQ_GREEN_RED: tuple[str, ...] = (DIV_LOW, "#8cc63f", "#f2c14e", "#ef8a4c", DIV_HIGH)
 
 
 def seq_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
@@ -564,6 +702,16 @@ def _clean(v: object) -> str:
     return str(v)
 
 
+def count_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
+    """One-hue fill for a count (log scale by default): darker means more."""
+    if value is None or not math.isfinite(value) or vmax <= 0:
+        return list(NO_DATA_RGB)
+    t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
+    pos = max(0.0, min(1.0, t)) * (len(SEQ_COUNT) - 1)
+    i = min(int(pos), len(SEQ_COUNT) - 2)
+    return _mix(SEQ_COUNT[i], SEQ_COUNT[i + 1], pos - i)
+
+
 def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) -> list[pdk.Layer]:
     """Municipal areas shaded by `values["_fill"]` (an RGB list per area_id),
     over a faint outline of every other area so the country stays legible.
@@ -599,9 +747,9 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
         data=parts[["polygon"]],
         get_polygon="polygon",
         filled=True,
-        get_fill_color=[255, 255, 255, 6],
+        get_fill_color=[23, 32, 27, 8],
         stroked=True,
-        get_line_color=[110, 110, 110, 120],
+        get_line_color=[140, 148, 143, 140],
         line_width_min_pixels=0.6,
         pickable=False,
     )
@@ -612,11 +760,11 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
         get_polygon="polygon",
         get_fill_color="_c",
         stroked=True,
-        get_line_color=[14, 14, 14, 235],
+        get_line_color=[255, 255, 255, 235],
         line_width_min_pixels=0.8,
         pickable=True,
         auto_highlight=True,
-        highlight_color=[255, 255, 255, 70],
+        highlight_color=[23, 32, 27, 60],
     )
     return [outline, layer]
 
@@ -668,11 +816,11 @@ def hood_choropleth(
             get_polygon="polygon",
             get_fill_color="_c",
             stroked=True,
-            get_line_color=[14, 14, 14, 235],
+            get_line_color=[255, 255, 255, 235],
             line_width_min_pixels=0.8,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 70],
+            highlight_color=[23, 32, 27, 60],
         ),
     ]
 
@@ -727,7 +875,7 @@ def store_dots(
     fill=None,
     tips: list[dict] | None = None,
     radius: float = 150,
-    outline: tuple[int, int, int, int] = (14, 14, 14, 220),
+    outline: tuple[int, int, int, int] = (255, 255, 255, 230),
 ) -> list[pdk.Layer]:
     """One pickable dot per store (positioned around its town centre; see
     data._spread), each with a full tooltip. `df` needs dot_lat/dot_lon; `fill` is one
@@ -740,7 +888,7 @@ def store_dots(
         tips = [store_tip(r) for r in d.to_dict("records")]
     else:
         tips = [t for t, keep in zip(tips, ok, strict=False) if keep]
-    col = fill if fill is not None else [235, 235, 235, 200]
+    col = fill if fill is not None else [23, 32, 27, 200]
     if isinstance(col, list) and col and isinstance(col[0], (list, tuple)):
         cols = [list(c)[:3] + [235] for c, keep in zip(col, ok, strict=False) if keep]
     else:
@@ -772,7 +920,7 @@ def store_dots(
             line_width_min_pixels=0.8,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 120],
+            highlight_color=[23, 32, 27, 110],
         )
     ]
 
@@ -792,7 +940,7 @@ def map_deck(
     selection is then in st.session_state[key] (see the "towns" layer of choropleth)."""
     deck = pdk.Deck(
         map_provider="carto",
-        map_style=pdk.map_styles.CARTO_DARK,
+        map_style=pdk.map_styles.CARTO_LIGHT,
         initial_view_state=pdk.ViewState(
             latitude=lat, longitude=lon, zoom=zoom, pitch=0, bearing=0
         ),
@@ -853,7 +1001,7 @@ def dots_map(
     """A map of one coloured, pickable dot per store, zoomed to fit them. `stores` needs
     dot_lat/dot_lon (see with_coords); `fill` and `tips` hold one entry per row. Rows
     without coordinates are skipped. Returns how many dots were drawn (0: nothing drawn)."""
-    layers = store_dots(stores, fill=fill, tips=tips, outline=(235, 235, 235, 170))
+    layers = store_dots(stores, fill=fill, tips=tips, outline=(23, 32, 27, 150))
     if not layers:
         return 0
     pts = stores.dropna(subset=["dot_lat", "dot_lon"]).rename(
@@ -975,7 +1123,12 @@ def hbar_chart(
     )
     base = alt.Chart(df).encode(
         y=alt.Y(f"{label}:N", sort=order, title=None, axis=_axis_y()),
-        x=alt.X(f"{value}:Q", title=value_title, axis=_axis_x(format=axis_fmt, tickMinStep=1)),
+        x=alt.X(
+            f"{value}:Q",
+            title=value_title,
+            scale=alt.Scale(domain=[0, float(df[value].max()) * 1.18 or 1], nice=False),
+            axis=_axis_x(format=axis_fmt, tickMinStep=1, tickCount=5),
+        ),
         tooltip=tooltip,
     )
     chart = base.mark_bar(color=NEUTRAL, cornerRadiusEnd=4, size=14)
@@ -1072,7 +1225,7 @@ def diverging_bars(
     d = df.copy()
     d["_side"] = np.where(d[value] < 0, "Cheaper than typical", "Pricier than typical")
     d["_txt"] = d[value].map(lambda v: f"{v:{fmt}}{suffix}".replace("-", "−"))
-    lim = float(d[value].abs().max()) * 1.25 or 1
+    lim = float(d[value].abs().max()) * 1.5 or 1
     base = alt.Chart(d).encode(
         y=alt.Y(f"{label}:N", sort=d[label].tolist(), title=None, axis=_axis_y()),
         tooltip=tooltip,
@@ -1082,7 +1235,7 @@ def diverging_bars(
             f"{value}:Q",
             title=x_title,
             scale=alt.Scale(domain=[-lim, lim]),
-            axis=_axis_x(format="+~f", tickCount=7),
+            axis=_axis_x(format="+~f", tickCount=5),
         ),
         color=alt.Color(
             "_side:N",

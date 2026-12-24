@@ -243,6 +243,18 @@ def test_live_bus_feed_health():
     assert bad["data_degraded"] and bad["data_label"] == "few or no buses reporting"
 
 
+def test_late_bus_feed_says_late_not_empty():
+    late = serve.interpret_data(
+        {"feed_stopped": True, "feed_late": True, "feed_unhealthy_since": "2026-12-23T13:00:00+00:00"},
+        _now(),
+    )
+    assert late["data_degraded"] and late["data_label"] == "feed running late"
+    assert "running late since 2026-12-23T13:00:00+00:00" in late["data_note"]
+    # Late alone, before the ten-minute alert, is not shown as a fault.
+    early = serve.interpret_data({"feed_stopped": False, "feed_late": True}, _now())
+    assert early["data_label"] == "feed ok" and "data_degraded" not in early
+
+
 def test_failed_health_check_is_not_reported_as_live(monkeypatch):
     monkeypatch.setattr(serve, "_fetch_json", lambda url: None)
     site = {"id": "x", "url": "https://x.example/", "data_url": "https://x.example/h"}

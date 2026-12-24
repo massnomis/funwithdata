@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=flights.ziondata.link /api (Sky Radar JSON API)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/flight_radar
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=%h/funwithdata/.venv/bin/python api.py --host 127.0.0.1 --port 8765
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/flights-api.log
+StandardError=append:%h/run-logs/flights-api.log
+
+[Install]
+WantedBy=default.target

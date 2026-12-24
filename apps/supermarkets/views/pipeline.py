@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import altair as alt
 import data as D
+import nav
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -85,8 +86,21 @@ def render() -> None:
     try:
         raw, feeds = D.pipeline()
     except OSMError as err:
-        ui.report_error(err, "pipeline status")
+        ui.waiting(
+            "Feed status isn't available right now",
+            "The data service didn't answer. Prices elsewhere come from the last saved copy.",
+            [(nav.page("overview"), "Back to prices", ":material/storefront:")],
+        )
+        st.button("Try again", icon=":material/refresh:")
         st.stop()
+
+    if raw.get("_saved_at"):
+        st.warning(
+            "The pipeline status service is slow right now, so this shows the status saved "
+            f"{D.ago(pd.Timestamp(raw['_saved_at']))}. Feed ages are counted from now. "
+            "It switches back to live figures on its own.",
+            icon="⏳",
+        )
 
     status = (raw.get("status") or "unknown").lower()
     color = {"healthy": STATUS_GOOD, "degraded": STATUS_WARNING}.get(status, STATUS_CRITICAL)

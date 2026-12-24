@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import produce as P
 import streamlit as st
+from views import rows
 import ui
 from categories import PRODUCE_BY_KEY
 from config import (
@@ -103,11 +104,16 @@ def _status() -> bool:
             f"{s.done:,} of {s.total:,}",
         )
     else:
-        st.info(
-            "Fruit and vegetable prices are being collected in the background (the first run takes about "
-            "15 minutes). Check back soon.",
-            icon=":material/hourglass_top:",
+        ui.waiting(
+            "Fruit and vegetable prices are on the way",
+            "We're pricing every fruit and vegetable per kilo at each store. This page fills in on its own, usually within half an hour.",
+            [
+                (nav.page("prices"), "Compare a product", ":material/sell:"),
+                (nav.page("index"), "Cheapest chains", ":material/leaderboard:"),
+                (nav.page("wholesale"), "Wholesale prices", ":material/agriculture:"),
+            ],
         )
+        rows.meanwhile()
     return False
 
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the sites and restart one that stops answering
+
+[Service]
+Type=oneshot
+# the same script as nadlan-health: a restart only after 3 failed checks in a row
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-mapping-aliyah.service NADLAN_HEALTH_URL=http://127.0.0.1:8740/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-flights.service NADLAN_HEALTH_URL=http://127.0.0.1:8770/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-flights-api.service NADLAN_HEALTH_URL=http://127.0.0.1:8765/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-buses.service NADLAN_HEALTH_URL=http://127.0.0.1:8720/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarkets.service NADLAN_HEALTH_URL=http://127.0.0.1:8730/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+TimeoutStartSec=150

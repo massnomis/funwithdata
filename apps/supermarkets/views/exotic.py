@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import produce as P
 import streamlit as st
+from views import rows
 import ui
 import wholesale as W
 from categories import PRODUCE_BY_KEY
@@ -748,11 +749,16 @@ def render() -> None:
         "Dragon fruit, mango, passion fruit, lychee and the rest: who sells them, and for how much.",
     )
     if P.summary().empty:
-        st.info(
-            "Fruit prices are being collected in the background (the first run takes about "
-            "15 minutes). Check back soon.",
-            icon=":material/hourglass_top:",
+        ui.waiting(
+            "Exotic fruit prices are on the way",
+            "Dragon fruit, mango, lychee and more will be compared here. This page fills in on its own, usually within half an hour.",
+            [
+                (nav.page("prices"), "Compare a product", ":material/sell:"),
+                (nav.page("index"), "Cheapest chains", ":material/leaderboard:"),
+                (nav.page("wholesale"), "Wholesale prices", ":material/agriculture:"),
+            ],
         )
+        rows.meanwhile()
         return
     line, prices, std, market, marks = _frames()
     priced = line[line["priced"]]

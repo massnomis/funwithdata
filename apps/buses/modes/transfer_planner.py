@@ -1,17 +1,19 @@
 """
-Transfer: two or three lines on one map, with their buses right now and you.
+Transfer: two or three lines on one map, with their vehicles right now and you.
 
 Pick the lines in the order you ride them. The page draws each route in its
-own colour, the live buses going your way (numbered with their line), your
+own colour, the live vehicles going your way (numbered with their line), your
 location, and where each line meets the next. For every change it finds, by
-the timetable, the next bus that gets you there and the one you'd catch after,
-and says how far away the live buses are from your stops.
+the timetable, the next vehicle that gets you there and the one you'd catch after,
+and says how far away the live vehicles are from your stops.
 
-The line numbers are synced to the URL (?leg1=480&leg2=405), so a transfer has
+The line numbers are synced to the URL (?leg1=480&leg2=300), so a transfer has
 a link. The map and the boards refresh every 30 seconds; the pickers don't.
 """
 
 from __future__ import annotations
+
+from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
@@ -32,6 +34,8 @@ from data_processor import (
 from transfer import chain_connection, meeting_points, visits_frame, walk_minutes
 from ui_components import (
     english_names,
+    example_line_number,
+    example_transfer_pair,
     fetch_line_pings,
     fetch_nearby_arrivals,
     fetch_route_shape,
@@ -41,6 +45,7 @@ from ui_components import (
     legend,
     location_control,
     map_deck,
+    my_location,
     page_intro,
     report_api_error,
     section,
@@ -64,12 +69,13 @@ MAP_KEY = "tx_map"
 MAP_HEIGHT = 560
 WINDOW_MIN = 180  # how far ahead the timetable is read for connections
 CONTEXT_STOPS = 8  # stops shown before your boarding stop when fitting the map
+_SHARE_HOSTS = {"bus.ziondata.link", "localhost:8720", "127.0.0.1:8720"}
 
 
 def render() -> None:
     page_intro(
         "Transfer",
-        "Pick the lines you're riding, in order. See their routes, their buses right now and "
+        "Pick the lines you're riding, in order. See their routes, their vehicles right now and "
         "where you are on one map, where to change, and the next connection.",
     )
     routes = get_routes()
@@ -77,9 +83,7 @@ def render() -> None:
         st.warning("Today's schedule hasn't loaded yet. Try again in a minute.", icon="⏳")
         return
 
-    _, c_loc = st.columns([2.9, 1.3], vertical_alignment="bottom")
-    with c_loc:
-        here = location_control("geo_transfer", on_first_fix=_reset_boarding)
+    here = my_location()
 
     n = _leg_count()
     cols = st.columns(n, gap="medium")
@@ -96,10 +100,28 @@ def render() -> None:
 
     if not legs:
         st.info(
-            "Type a line number in each box, in the order you ride them. Open "
-            "`/transfer?leg1=480&leg2=405` to start from a link.",
+            "Type a line number in each box, in the order you ride them. You can also open a "
+            "shared link with your lines already filled in — and, if you share your location, "
+            "where you are.",
             icon=":material/directions_bus:",
         )
+        with st.expander("Share this transfer", expanded=False):
+            pair = example_transfer_pair()
+            if pair:
+                a, b, stop = pair
+                st.caption(
+                    "A shared link opens this page with your lines already filled in. For "
+                    f"example, {a} and {b} both run today and call at {stop}:"
+                )
+                st.code(
+                    f"https://bus.ziondata.link/transfer?leg1={a}&leg2={b}",
+                    language=None,
+                )
+            else:
+                st.caption(
+                    "A shared link opens this page with your lines already filled in. Add "
+                    "?leg1=…&leg2=… to this page's address."
+                )
         return
 
     if gaps:
@@ -108,7 +130,13 @@ def render() -> None:
             "planned. Pick another line with that number, or change the number.",
             icon=":material/warning:",
         )
-    _boarding_stop(legs[0], here)
+    with st.container(key="tx_boarding"):
+        c_board, c_loc = st.columns([1.8, 1], vertical_alignment="bottom")
+        with c_loc:
+            here = location_control("geo_transfer", on_first_fix=_reset_boarding) or here
+        with c_board:
+            _boarding_stop(legs[0], here)
+    _share_transfer(legs)
     planned = not gaps and len(legs) >= 2 and _change_points(legs)
     _transfer_live(legs, here, planned)
 
@@ -183,17 +211,37 @@ def _pick_leg(
     ?leg1=5&leg2=18 opens the 18 that meets your 5, not the first town alphabetically."""
     color = LEG_COLORS[i]
     ordinal = ("First", "Then", "Then")[i]
-    st.markdown(
+    heading = (
         f"<span style='display:inline-block;width:14px;height:4px;border-radius:2px;"
         f"background:{color};vertical-align:middle;margin-right:6px'></span>"
-        f"<b>{ordinal} line</b>",
-        unsafe_allow_html=True,
+        f"<b>{ordinal} line</b>"
     )
+    key = f"leg{i + 1}"
+    current = st.session_state.get(key)
+    if current is None:
+        current = st.query_params.get(key, "")
+    current = str(current or "").strip()
+    if current:
+        summary = st.session_state.get(f"tx_sum_{i}") or f"Line {current} · change line"
+        with st.expander(summary, expanded=False):
+            return _pick_leg_fields(i, routes, here, prev, color, ordinal)
+    st.markdown(heading, unsafe_allow_html=True)
+    return _pick_leg_fields(i, routes, here, prev, color, ordinal)
+
+
+def _pick_leg_fields(
+    i: int,
+    routes: pd.DataFrame,
+    here: dict | None,
+    prev: dict | None,
+    color: str,
+    ordinal: str,
+) -> dict | None:
     query = st.text_input(
         f"Line number ({ordinal.lower()})",
         key=f"leg{i + 1}",
         value=st.query_params.get(f"leg{i + 1}", ""),
-        placeholder="e.g. 480" if i == 0 else "e.g. 405",
+        placeholder=f"e.g. {example_line_number()}" if example_line_number() else "line number",
         max_chars=8,
         label_visibility="collapsed",
         on_change=lambda i=i: _sync_leg_query_param(i),
@@ -248,7 +296,7 @@ def _pick_leg(
         variants = ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
         labels = [f"To {iso(r.to_label)}, from {iso(r.origin_stop)}" for r in variants.itertuples()]
         idx = st.selectbox(
-            "Which way?",
+            "Direction",
             range(len(variants)),
             format_func=lambda k: labels[k],
             key=f"tx{i}_train_{chosen}",
@@ -273,6 +321,12 @@ def _pick_leg(
         return None
     shapes = street_shapes()
     path = (shapes.path(variant["line_ref"]) if shapes is not None else None) or shape.path
+    operator = iso(variant.get("operator") or "")
+    destination = iso(variant.get("to_label") or "")
+    summary = f"Line {query} · {operator} · to {destination}"
+    if st.session_state.get(f"tx_sum_{i}") != summary:
+        st.session_state[f"tx_sum_{i}"] = summary
+        st.rerun()
     return {
         "i": i,
         "num": query,
@@ -373,12 +427,33 @@ def _boarding_stop(leg: dict, here: dict | None) -> None:
         else "Share your location to start from the stop nearest you."
     )
     leg["board"] = st.selectbox(
-        f"Where do you get on line {leg['num']}?",
+        "Boarding stop",
         choices,
         format_func=lambda k: _stop_label(stops[k]),
         key=key,
-        help=hint,
+        help=f"The stop where you get on the first line. {hint}",
     )
+
+
+def _share_transfer(legs: list[dict]) -> None:
+    """A copyable link that reopens these lines in the same order."""
+    params = {}
+    for i, leg in enumerate(legs):
+        value = str(st.session_state.get(f"leg{i + 1}") or leg.get("num") or "").strip()
+        if value:
+            params[f"leg{i + 1}"] = value
+    if len(params) < 2:
+        return
+    host = "bus.ziondata.link"
+    try:
+        seen = st.context.headers.get("Host", "")
+    except Exception:  # no request context (tests, some runtimes)
+        seen = ""
+    if seen in _SHARE_HOSTS:
+        host = seen
+    with st.expander("Share this transfer", expanded=False):
+        st.caption("This link reopens the transfer page with the same lines in the same order.")
+        st.code(f"https://{host}/transfer?{urlencode(params)}", language=None)
 
 
 def _change_points(legs: list[dict]) -> bool:
@@ -448,7 +523,7 @@ def _transfer_live(legs: list[dict], here: dict | None, planned: bool) -> None:
             tuple(sorted(stop_ids)), day, now.floor("min") - pd.Timedelta(minutes=2), WINDOW_MIN
         )
     except StrideAPIError as e:
-        report_api_error(e, where="the buses on these lines")
+        report_api_error(e, where="the vehicles on these lines")
         return
     live = latest_per_vehicle(pings)
 
@@ -458,9 +533,9 @@ def _transfer_live(legs: list[dict], here: dict | None, planned: bool) -> None:
     _boards(legs if planned else legs[:1], rows, pings, now, here)
     _map(legs, live, here)
     st.caption(
-        f"Updated {now:%H:%M:%S}. Buses report about once a minute, so the map runs a minute or "
-        "two behind. Changes allow walking at 5 km/h on streets a third longer than the "
-        "straight line."
+        f"Updated {now:%H:%M:%S}. Vehicles report about once a minute, so the map runs a minute or "
+        "two behind. Changes assume 5 km/h walking on real streets; the distance is a little "
+        "longer than a straight line."
     )
 
 
@@ -496,7 +571,7 @@ def _plan(legs: list[dict], rows: list[dict], now: pd.Timestamp, here: dict | No
             start = now + pd.Timedelta(minutes=walk_minutes(km))
     trip = chain_connection(visits_frame(rows), plan_legs, start.tz_convert("UTC"))
 
-    section("Next connection", "By today's timetable. Live buses can run early or late.")
+    section("Next connection", "By today's timetable. Live vehicles can run early or late.")
     if not trip:
         st.info(
             f"No line {esc(legs[0]['num'])} stops at {_stop_label(legs[0]['stops'][legs[0]['board']])} "
@@ -534,7 +609,7 @@ def _boards(
     legs: list[dict], rows: list[dict], pings: pd.DataFrame, now: pd.Timestamp, here: dict | None
 ) -> None:
     """For each line: the next ones at the stop where you get on it, live when we can see them."""
-    section("Next at your stops", "Live distance when the bus is reporting, else by the timetable.")
+    section("Next at your stops", "Live distance when the vehicle is reporting, else by the timetable.")
     names = english_names()
     cols = st.columns(len(legs))
     for leg, col in zip(legs, cols, strict=False):
@@ -578,7 +653,7 @@ def _boards(
 def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
     now_utc = pd.Timestamp.now(tz="UTC")
     items = [(f"Line {leg['num']} to {iso(leg['to'])}", leg["color"], "line") for leg in legs]
-    items.append(("Buses going your way, with their line", INK, "dot"))
+    items.append(("Vehicles going your way, with their line", INK, "dot"))
     if any(leg["change"] for leg in legs):
         items.append(("Where you get on and change", INK, "ring"))
     if here:
@@ -621,7 +696,11 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
         # Fit the map to the stretch that matters: a few stops before you get on,
         # to where you get off (or a few stops on, for the last line).
         lo = max(0, leg["board"] - CONTEXT_STOPS)
-        hi = leg["alight"] if leg["alight"] is not None else leg["board"] + CONTEXT_STOPS
+        hi = (
+            min(total - 1, leg["alight"] + 2)
+            if leg["alight"] is not None
+            else min(total - 1, leg["board"] + CONTEXT_STOPS)
+        )
         fit += [s["coordinates"] for s in leg["stops"][lo : hi + 1]]
 
         mine = live[live["line_ref"].isin(leg["own_refs"])] if not live.empty else live
@@ -639,9 +718,9 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
                 }
             )
     if here:
-        fit.append([float(here["lon"]), float(here["lat"])])
         first = legs[0]["stops"][legs[0]["board"]]["coordinates"]
         if distance_km(float(here["lat"]), float(here["lon"]), first[1], first[0]) <= 3:
+            fit.append([float(here["lon"]), float(here["lat"])])
             layers.append(
                 pdk.Layer(
                     "PathLayer",
@@ -667,6 +746,11 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
             )
 
     lat, lon, zoom = _fit_view(fit or [p for leg in legs for p in leg["path"]], height=MAP_HEIGHT)
+    # Re-mount the map when the legs or the chosen stretch change, so the new fit
+    # is applied; live-only refreshes keep the key and the visitor's pan/zoom.
+    view_key = MAP_KEY + "_" + "_".join(
+        f"{leg['route_id']}:{leg['board']}:{leg['alight']}" for leg in legs
+    )
     layers += [
         pdk.Layer(
             "ScatterplotLayer",
@@ -733,8 +817,8 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
         lon=lon,
         zoom=zoom,
         height=MAP_HEIGHT,
-        key=MAP_KEY,
+        key=view_key,
         tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
     )
     if not buses:
-        st.caption("None of these lines has a bus reporting on the way you picked right now.")
+        st.caption("None of these lines has a vehicle reporting on the way you picked right now.")

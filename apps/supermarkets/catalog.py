@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import data as D
+import produce
 import numpy as np
 import pandas as pd
 from categories import CATEGORY_ORDER, categorize
@@ -232,7 +233,7 @@ def _retry(fn, tries: int = 3):
             return None
         except OSMError:
             if attempt == tries - 1:
-                return None
+                raise
             time.sleep(2 + attempt * 4)
 
 
@@ -249,12 +250,17 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
         0,
         len(tasks),
     )
+    failed: list[str] = []
 
     def one(task):
         cat, term = task
         items = []
         for off in (0, 100, 200):
-            res = _retry(lambda off=off: client.search(term, limit=100, offset=off))
+            try:
+                res = _retry(lambda off=off: client.search(term, limit=100, offset=off))
+            except OSMError:
+                failed.append(term)
+                break
             if not res:
                 break
             items += res.get("items") or []
@@ -284,6 +290,7 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         parts = list(ex.map(one, tasks))
+    produce._check_complete("catalog search", len(failed), len(tasks))
     out = pd.concat([p for p in parts if not p.empty], ignore_index=True)
     return out.sort_values("feeds", ascending=False).drop_duplicates("barcode", ignore_index=True)
 
@@ -299,9 +306,14 @@ def build() -> None:
     )
     priced: dict[int, D.ProductPrices] = {}
     lock = threading.Lock()
+    failed: list[int] = []
 
     def price_one(bc: int):
-        raw = _retry(lambda: client.cross_chain(int(bc)))
+        try:
+            raw = _retry(lambda: client.cross_chain(int(bc)))
+        except OSMError:
+            failed.append(bc)
+            raw = None
         pp = D.prices_from_raw(int(bc), raw) if raw else None
         with lock:
             if pp is not None and not pp.empty and len(pp.stores) >= 30:
@@ -310,6 +322,9 @@ def build() -> None:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(price_one, cands["barcode"].astype(int)))
+    produce._check_complete("catalog pricing", len(failed), len(cands))
+    if not priced:
+        raise produce.IncompleteRun("catalog pricing found nothing, keeping the old files")
 
     meta = cands.set_index("barcode")
     products, store_deals, banners, store_prices = [], [], [], []
@@ -379,10 +394,12 @@ def build() -> None:
     )
 
     def promo_fetch(barcode: int, chain_id: str) -> list[dict]:
+        # product_promotions treats a raised OSMError as "no deals at this chain"
         res = _retry(lambda: client.promotions(barcode, chain_id=chain_id))
         return (res or {}).get("promotions") or []
 
     promo_rows = []
+    promo_failed = promo_asked = 0
     for bc in top:
         try:
             pr = D.product_promotions(
@@ -391,6 +408,8 @@ def build() -> None:
         except Exception:  # one bad product shouldn't sink the scan
             log.exception("promotions for %s", bc)
             pr = pd.DataFrame()
+        promo_failed += pr.attrs.get("failed", 0)
+        promo_asked += pr.attrs.get("asked", 0)
         if not pr.empty:
             pr = pr[pr["item_deal"]].copy()
             pr["barcode"] = bc
@@ -399,7 +418,6 @@ def build() -> None:
         STATUS.done += 1
 
     os.makedirs(CACHE_DIR, exist_ok=True)
-    _write(prod_df, PRODUCTS_FILE)
     _write(pd.DataFrame(store_deals), STORE_DEALS_FILE)
     _write(pd.DataFrame(banners), BANNERS_FILE)
     if store_prices:
@@ -407,7 +425,12 @@ def build() -> None:
     promos = pd.concat(promo_rows, ignore_index=True) if promo_rows else pd.DataFrame()
     if not promos.empty:
         promos["ends"] = pd.to_datetime(promos["ends"], utc=True, errors="coerce")
-    _write(promos, PROMOS_FILE)
+    if promo_failed <= produce.MAX_FAILED_SHARE * promo_asked or not os.path.exists(PROMOS_FILE):
+        _write(promos, PROMOS_FILE)
+    else:
+        log.warning("promotions: %d of %d lookups failed, keeping the old file",
+                    promo_failed, promo_asked)
+    _write(prod_df, PRODUCTS_FILE)
     _cache.clear()
     log.info(
         "catalog: %d products, %d store deals, %d promotions",
