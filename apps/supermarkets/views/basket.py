@@ -439,8 +439,14 @@ def _tab_share() -> None:
     base = str(getattr(st.context, "url", "") or "").split("?")[0]
     if items:
         st.markdown("**Share this basket**")
+        chosen = st.session_state.get("bk_towns")
+        if chosen is None:  # share tab renders before the towns picker
+            chosen = D.town_default(st.query_params.get("town"), [D.DEFAULT_TOWN])
+        towns_q = urllib.parse.quote("|".join(chosen), safe="|")
         st.code(
-            f"{base}?b={urllib.parse.quote(enc, safe='|~,')}" if base else f"?b={enc}",
+            f"{base}?b={urllib.parse.quote(enc, safe='|~,')}&town={towns_q}"
+            if base
+            else f"?b={enc}&town={towns_q}",
             language=None,
             wrap_lines=True,
         )
@@ -578,7 +584,7 @@ def _results(res: D.BasketResult) -> None:
     where = c1.multiselect(
         "Towns",
         towns.index.tolist(),
-        default=[D.DEFAULT_TOWN] if D.DEFAULT_TOWN in towns.index else [],
+        default=D.town_default(st.query_params.get("town"), towns.index),
         key="bk_towns",
         placeholder="Anywhere in Israel",
         format_func=lambda c: f"{ui.plain_bilingual(D.town_en(c), c)} · {towns[c]:,}",
@@ -628,6 +634,21 @@ def _results(res: D.BasketResult) -> None:
         ["est_total", "carried"], ascending=[True, False]
     )
 
+    if pool.empty and where == [D.DEFAULT_TOWN] and hood_pick is None:
+        wider = all_stores
+        if chains:
+            wider = wider[wider["brand"].isin(chains)]
+        wider_pool = wider[wider["carried"] >= min_items].sort_values(
+            ["est_total", "carried"], ascending=[True, False]
+        )
+        if not wider_pool.empty:
+            st.warning(
+                f"No Tel Aviv-Yafo store carries at least {min_items} of {n} items, "
+                "so the cheapest basket anywhere in Israel is shown instead. "
+                "Lower the 'carry at least' setting or widen the towns to compare "
+                "Tel Aviv stores."
+            )
+            local, pool, place = wider, wider_pool, "in Israel (widened from Tel Aviv-Yafo)"
     if pool.empty:
         best_cov = int(local["carried"].max())
         ui.hero(

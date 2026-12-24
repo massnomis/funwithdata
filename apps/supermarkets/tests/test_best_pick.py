@@ -26,11 +26,15 @@ def _result():
         ("s2", "B", "BannerB", "BrandB", D.DEFAULT_TOWN, "", "", 5.0),
     ], typical=5.5)
     basket = [
-        {"id": "milk", "label": "Milk", "qty": 2, "kind": "product", "barcodes": [1]},
+        {"id": "milk", "label": "Milk", "qty": 2, "kind": "product", "barcodes": [1, 3]},
         {"id": "bread", "label": "Bread", "qty": 1, "kind": "product", "barcodes": [2]},
         {"id": "ghost", "label": "Ghost", "qty": 1, "kind": "product", "barcodes": [99]},
     ]
-    return D.compute_basket(basket, {1: milk, 2: bread})
+    milk_alt = _prices(3, "Milk 3%", [
+        ("s1", "A", "BannerA", "BrandA", D.DEFAULT_TOWN, "", "", 6.5),
+        ("s2", "B", "BannerB", "BrandB", D.DEFAULT_TOWN, "", "", 6.8),
+    ], typical=6.5)
+    return D.compute_basket(basket, {1: milk, 2: bread, 3: milk_alt})
 
 
 def test_best_pick_breakdown_marks_filled_and_unpriced():
@@ -45,7 +49,7 @@ def test_best_pick_breakdown_marks_filled_and_unpriced():
     assert pick["filled_total"] == 5.5
     assert pick["delivery_included"] is False
     bd = pick["breakdown"].set_index("item")
-    assert bd.loc["Milk", "status"] == "store price"
+    assert bd.loc["Milk", "status"] == "store price — cheapest of 2 options: Milk"
     assert bd.loc["Milk", "line"] == 12.0
     assert "typical" in bd.loc["Bread", "status"]
     assert bd.loc["Bread", "line"] == 5.5
@@ -62,3 +66,11 @@ def test_best_pick_empty_pool_is_none():
 
 def test_default_town_is_tel_aviv():
     assert D.DEFAULT_TOWN == "תל אביב יפו"
+
+
+def test_town_default_share_link_and_fallback():
+    towns = [D.DEFAULT_TOWN, "חיפה"]
+    assert D.town_default(None, towns) == [D.DEFAULT_TOWN]  # old links
+    assert D.town_default("", towns) == []  # shared as anywhere
+    assert D.town_default("חיפה", towns) == ["חיפה"]
+    assert D.town_default("nowhere", towns) == []
