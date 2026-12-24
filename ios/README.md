@@ -8,7 +8,7 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 | Sky over Israel | `link.ziondata.skyisrael` | planes.ziondata.link |
 | Bus2 | `link.ziondata.bus2` | bus2.ziondata.link |
 | Basket Map | `link.ziondata.basketmap` | supermarket2.ziondata.link |
-| Sky Radar | `link.ziondata.skyradar` | `apps/flight_radar/api.py` (not published yet) |
+| Sky Radar | `link.ziondata.skyradar` | `apps/flight_radar/api.py`, at flights.ziondata.link/api/ |
 
 `ZiondataKit/` is the shared package: API client that keeps the last good answer on disk and shows
 "as of" its time, the dark theme, Hebrew/English text, the map, and empty and error states.
@@ -33,7 +33,8 @@ The package has its own tests: run the same command in `ios/ZiondataKit` with `-
 
 ## Sky Radar
 
-The website is Streamlit and has no JSON API, so there is a small read-only one beside it.
+The website is Streamlit and has no JSON API, so there is a small read-only one beside it, published at
+`https://flights.ziondata.link/api/`. To run it yourself:
 
 ```bash
 cd apps/flight_radar
@@ -41,8 +42,7 @@ python3 api.py --port 8765
 ```
 
 It listens on 127.0.0.1 only. For the simulator, add `-api http://127.0.0.1:8765` to the SkyRadar
-scheme's launch arguments (debug builds only). On a phone the app needs the API published at
-`https://flights.ziondata.link/api/`; until then it says so on every screen.
+scheme's launch arguments (debug builds only).
 
 ## What the live servers do not give today (23 Dec 2026)
 
