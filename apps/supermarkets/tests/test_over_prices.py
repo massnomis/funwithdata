@@ -123,7 +123,15 @@ def fake_fetch(path, params, slow=False):
     }
 
 
-def test_page_renders_with_a_product():
+def test_page_renders_with_a_product(monkeypatch):
+    # This test is about the over.org.il shelf API, which fake_fetch above covers.
+    # The Staples tab would otherwise ask the live chains feed for its default item
+    # and the test would hang on a timeout whenever that feed is slow or down, so
+    # the staple lookups answer "not available" and the tab shows its placeholder.
+    import data as D
+
+    monkeypatch.setattr(D, "staples_prices", lambda block=True: {})
+    monkeypatch.setattr(D, "product_prices", lambda barcode: None)
     script = (
         f"import sys; sys.path.insert(0, {str(ROOT)!r}); sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
         "import over_prices, test_over_prices as T\n"
