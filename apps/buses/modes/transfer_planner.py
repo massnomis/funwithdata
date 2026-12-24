@@ -20,12 +20,21 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 from api_client import StrideAPIError
-from config import INK, INK_2, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
+from config import (
+    INK,
+    INK_2,
+    LEG_COLORS,
+    LIVE_REFRESH_EVERY,
+    LIVE_STALE_NEWEST_MIN,
+    SURFACE,
+    hex_to_rgb,
+)
 from data_processor import (
     bilingual_text,
     distance_km,
     esc,
     format_distance,
+    humanize_age,
     iso,
     latest_per_vehicle,
     line_directions,
@@ -36,7 +45,7 @@ from ui_components import (
     english_names,
     example_line_number,
     example_transfer_pair,
-    fetch_line_pings,
+    fetch_line_pings_adaptive,
     fetch_nearby_arrivals,
     fetch_route_shape,
     fetch_trip_schedules,
@@ -519,7 +528,7 @@ def _transfer_live(legs: list[dict], here: dict | None, planned: bool) -> None:
     }
     refs = tuple(sorted({r for leg in legs for r in leg["all_refs"]}))[:60]
     try:
-        pings = fetch_line_pings(refs, 10)
+        pings, lookback, newest_age_s = fetch_line_pings_adaptive(refs, 10)
         rows = fetch_nearby_arrivals(
             tuple(sorted(stop_ids)), day, now.floor("min") - pd.Timedelta(minutes=2), WINDOW_MIN
         )
@@ -533,10 +542,19 @@ def _transfer_live(legs: list[dict], here: dict | None, planned: bool) -> None:
     # Until the lines meet, only the first line's stop is known.
     _boards(legs if planned else legs[:1], rows, pings, now, here)
     _map(legs, live, here)
+    freshness = f"Updated {now:%H:%M:%S} · last {lookback} min"
+    if lookback > 10:
+        freshness += " (widened automatically)"
+    if newest_age_s is not None and newest_age_s > LIVE_STALE_NEWEST_MIN * 60:
+        freshness += (
+            f" · newest report on these lines is {humanize_age(newest_age_s)}, so "
+            "these are the last known positions"
+        )
+    elif newest_age_s is not None:
+        freshness += f" · newest report on these lines {humanize_age(newest_age_s)}"
     st.caption(
-        f"Updated {now:%H:%M:%S}. Vehicles report about once a minute, so the map runs a minute or "
-        "two behind. Changes assume 5 km/h walking on real streets; the distance is a little "
-        "longer than a straight line."
+        freshness + ". Changes assume 5 km/h walking on real streets; the distance is a "
+        "little longer than a straight line."
     )
 
 

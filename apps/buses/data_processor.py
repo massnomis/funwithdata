@@ -20,6 +20,10 @@ from config import (
     INTERCITY_MIN_KM,
     ISRAEL_LAT_RANGE,
     ISRAEL_LON_RANGE,
+    LIVE_ACTIVE_MAX_AGE_MIN,
+    LIVE_STALE_NEWEST_MIN,
+    LIVE_TAIL_MAX_AGE_MIN,
+    LOOKBACK_CHOICES_MIN,
     OPERATOR_NAMES_EN,
     ROUTE_TYPE_NAMES,
     SPEED_BANDS,
@@ -673,8 +677,7 @@ SIRI_NUMERIC_COLS = ("lat", "lon", "bearing", "velocity")
 # even if a caller passes a clock that is itself wrong.
 JUNK_FROM_YEAR = 2030
 LIVE_PAGE_LIMIT = 15000  # Stride rejects a larger limit with HTTP 500
-AREA_PAGE_LIMIT = 5000
-MAX_LIVE_PAGES = 4
+MAX_LIVE_PAGES = 4  # only for fetch_live_window's fixed time slices
 
 
 def collect_pages(fetch_page, page_size: int, max_pages: int = MAX_LIVE_PAGES):
@@ -804,6 +807,63 @@ def latest_per_vehicle(pings: pd.DataFrame) -> pd.DataFrame:
         pings.sort_values("recorded_at_time")
         .drop_duplicates("vehicle", keep="last")
         .reset_index(drop=True)
+    )
+
+
+def newest_ping_age_s(pings: pd.DataFrame, now: pd.Timestamp) -> float | None:
+    """Age in seconds of the newest ping at `now`, or None when there are none."""
+    if pings.empty or "recorded_at_time" not in pings.columns:
+        return None
+    newest = pings["recorded_at_time"].max()
+    if pd.isna(newest):
+        return None
+    return max(0.0, (now - newest).total_seconds())
+
+
+def next_lookback_min(current_min: int, newest_age_s: float | None) -> int | None:
+    """The look-back to widen to, or None to stay.
+
+    Widen only when the window came back empty (`newest_age_s` is None) or
+    the newest report in its scope is stale (over LIVE_STALE_NEWEST_MIN
+    old). Steps are LOOKBACK_CHOICES_MIN; the widest stays.
+    """
+    if newest_age_s is not None and newest_age_s <= LIVE_STALE_NEWEST_MIN * 60:
+        return None
+    for step in sorted(LOOKBACK_CHOICES_MIN):
+        if step > current_min:
+            return step
+    return None
+
+
+@dataclass(frozen=True)
+class LiveAgeStats:
+    """How current a set of latest-per-vehicle rows is, at a moment."""
+
+    active: int  # latest report within LIVE_ACTIVE_MAX_AGE_MIN
+    tail: int  # not heard from in ACTIVE..TAIL minutes
+    older: int  # not heard from in over LIVE_TAIL_MAX_AGE_MIN
+    typical_age_s: float | None  # median age of the active vehicles
+    newest_age_s: float | None
+
+
+def live_age_stats(buses: pd.DataFrame, now: pd.Timestamp) -> LiveAgeStats:
+    """Split latest-per-vehicle rows into active / tail / older by report age.
+
+    The headline count and "typically" age come from the active vehicles
+    only, so a long look-back window cannot inflate either with vehicles
+    that stopped reporting minutes ago.
+    """
+    if buses.empty or "recorded_at_time" not in buses.columns:
+        return LiveAgeStats(0, 0, 0, None, None)
+    ages = (now - buses["recorded_at_time"]).dt.total_seconds().clip(lower=0)
+    active = ages[ages <= LIVE_ACTIVE_MAX_AGE_MIN * 60]
+    tail = ages[(ages > LIVE_ACTIVE_MAX_AGE_MIN * 60) & (ages <= LIVE_TAIL_MAX_AGE_MIN * 60)]
+    return LiveAgeStats(
+        active=len(active),
+        tail=len(tail),
+        older=len(ages) - len(active) - len(tail),
+        typical_age_s=float(active.median()) if len(active) else None,
+        newest_age_s=float(ages.min()) if len(ages) else None,
     )
 
 

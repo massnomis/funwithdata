@@ -58,7 +58,6 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import (
-    AREA_PAGE_LIMIT,
     LIVE_PAGE_LIMIT,
     ROUTE_FIELDS,
     STOP_FIELDS,
@@ -76,6 +75,8 @@ from data_processor import (
     iso,
     live_ride_ids,
     missing_fields,
+    newest_ping_age_s,
+    next_lookback_min,
     place_lookup,
     sanitize_siri,
     translate,
@@ -531,10 +532,13 @@ def invalidate_reference_caches() -> None:
 # ===========================================================================
 
 
-def _siri_window(lookback_min: int) -> dict:
-    now = israel_now()
+def _siri_window(lookback_min: int, now: pd.Timestamp | None = None) -> dict:
+    now = israel_now() if now is None else now
     # An explicit upper bound keeps the query fast and excludes the feed's
-    # handful of pings stamped years in the future.
+    # handful of pings stamped years in the future. Callers compute the
+    # window once and reuse it for every request in a fetch, so per-line
+    # requests cannot drift into different windows. Newest first, so a
+    # capped page keeps the freshest reports, not the oldest.
     return {
         "recorded_at_time_from": (now - pd.Timedelta(minutes=lookback_min)).isoformat(),
         "recorded_at_time_to": now.isoformat(),
@@ -543,26 +547,26 @@ def _siri_window(lookback_min: int) -> dict:
 
 
 def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
-    """Pings, when they were fetched, and whether the row cap still cut the window off.
+    """Pings, when the query started, and whether the row cap cut the window off.
 
-    Stride allows at most 15,000 rows per request. A full page is followed by the next
-    offset. If every page we are willing to take comes back full, the oldest reports
+    One newest-first page of LIVE_PAGE_LIMIT rows, area and country alike:
+    measured 2026-12-24, sequential 5,000-row area pages took 6-10 s where a
+    single 15,000-row page took about 3.6 s. Country markers only need each
+    vehicle's latest report (no trails are drawn country-wide), so the newest
+    page is the right page there too. A full page means the oldest reports
     in the window are missing and the caller says so.
+
+    `fetched_at` is stamped when the query starts, not when it returns, so
+    position ages are never understated by the fetch's own duration.
     """
-    page_size = LIVE_PAGE_LIMIT if box is None else AREA_PAGE_LIMIT
-    client = get_client()
-
-    def fetch_page(offset: int, limit: int) -> list:
-        params = _siri_window(lookback_min)
-        params["limit"] = limit
-        if offset:
-            params["offset"] = offset
-        if box is not None:
-            params.update(box.as_api_params())
-        data = client.get("siri_vehicle_locations/list", params)
-        return data if isinstance(data, list) else []
-
-    records, truncated = collect_pages(fetch_page, page_size)
+    fetched_at = israel_now()
+    params = _siri_window(lookback_min, fetched_at)
+    params["limit"] = LIVE_PAGE_LIMIT
+    if box is not None:
+        params.update(box.as_api_params())
+    data = get_client().get("siri_vehicle_locations/list", params)
+    records = data if isinstance(data, list) else []
+    truncated = len(records) >= LIVE_PAGE_LIMIT
     pings = sanitize_siri(records)
     newest = pings["recorded_at_time"].max() if not pings.empty else None
     note = "newest SIRI ping in the fetched window"
@@ -572,14 +576,15 @@ def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, boo
     if truncated:
         note += "; row cap still cut off the oldest reports"
     publish(None if newest is None else newest.to_pydatetime(), note, 10 * 60)
-    return attach_route_info(pings, get_routes()), israel_now(), truncated
+    return attach_route_info(pings, get_routes()), fetched_at, truncated
 
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_live_pings(place_name: str, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
-    """Every GPS ping in the area over the last `lookback_min` minutes.
+    """The newest GPS pings in the area over the last `lookback_min` minutes.
 
-    The third value is true when the Stride row cap still truncated the window.
+    One page of at most 15,000 rows; the third value is true when that cap
+    truncated the window (the oldest reports are missing).
     """
     place = PLACES[place_name]
     box = None if place.is_country else haversine_bbox(place.lat, place.lon, place.radius_km)
@@ -642,7 +647,9 @@ def fetch_live_window(place_name: str, lookback_min: int) -> tuple[pd.DataFrame,
 def fetch_live_pings_near(
     lat: float, lon: float, lookback_min: int
 ) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
-    """Every GPS ping around a point. Round lat/lon (≈100 m) so neighbours share the cache."""
+    """The newest GPS pings around a point, one capped page as in fetch_live_pings.
+
+    Round lat/lon (≈100 m) so neighbours share the cache."""
     return _fetch_live(haversine_bbox(lat, lon, NEAR_ME_RADIUS_KM), lookback_min)
 
 
@@ -650,10 +657,11 @@ def fetch_live_pings_near(
 def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.DataFrame:
     """Pings for specific line variants, anywhere in the country."""
     client = get_client()
+    window = _siri_window(lookback_min)  # one fixed window for every line
 
     def one(line_ref: int) -> list[dict]:
         params = {
-            **_siri_window(lookback_min),
+            **window,
             "siri_routes__line_ref": int(line_ref),
             "limit": 2000,
         }
@@ -663,6 +671,27 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(line_refs)))) as pool:
         records = [row for chunk in pool.map(one, line_refs) for row in chunk]
     return attach_route_info(sanitize_siri(records), get_routes())
+
+
+def fetch_line_pings_adaptive(
+    line_refs: tuple[int, ...], lookback_min: int = 10
+) -> tuple[pd.DataFrame, int, float | None]:
+    """Line pings, widening the look-back only when it must.
+
+    Starts at `lookback_min`; while the window is empty or the newest
+    report on these lines is stale, widen to the next step (20, then 30
+    minutes) so the page can show the last known positions instead of
+    nothing. Returns (pings, lookback actually used, newest ping age in
+    seconds at the last check, None when still empty).
+    """
+    used = lookback_min
+    while True:
+        pings = fetch_line_pings(line_refs, used)
+        age_s = newest_ping_age_s(pings, israel_now())
+        wider = next_lookback_min(used, age_s)
+        if wider is None:
+            return pings, used, age_s
+        used = wider
 
 
 # ===========================================================================
