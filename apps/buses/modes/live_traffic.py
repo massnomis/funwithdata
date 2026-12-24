@@ -252,7 +252,7 @@ def _render() -> None:
             format_func=lambda m: f"{m} min",
             disabled=True,
             key="mins_country",
-            help="The whole-country view always shows the last 5 minutes.",
+            help=f"The whole-country view always shows the last {COUNTRY_LOOKBACK_MIN} minutes.",
         )
         lookback = COUNTRY_LOOKBACK_MIN
     else:
@@ -452,11 +452,19 @@ def _live_body(place: Place, lookback: int) -> None:
     waiting.empty()
     st.session_state["_live_view"] = view
     if truncated:
-        st.warning(
-            "The live feed hit its row cap, so the oldest reports in this window are missing. "
-            "The count below is short. Shorten the look-back for a complete picture.",
-            icon="⚠️",
-        )
+        if place.is_country:
+            st.warning(
+                "The live feed hit its row cap, so the oldest reports in this window are "
+                "missing and the count below is short. The newest reports are shown, so "
+                "the map is as current as the feed allows.",
+                icon="⚠️",
+            )
+        else:
+            st.warning(
+                "The live feed hit its row cap, so the oldest reports in this window are missing. "
+                "The count below is short. Shorten the look-back for a complete picture.",
+                icon="⚠️",
+            )
 
     buses = latest_per_vehicle(pings)
     if buses.empty:

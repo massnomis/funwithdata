@@ -31,7 +31,7 @@ HARD_PAGE_LIMIT: Final[int] = 50
 # Caching
 # ---------------------------------------------------------------------------
 # st.cache_data is shared by every visitor, so a busy page still makes at most
-# one upstream call per TTL window.
+# one fetch (up to 4 pages) per distinct view per TTL window.
 
 CACHE_TTL_REFERENCE_SEC: Final[int] = 60 * 60 * 12  # stops list (per day)
 CACHE_TTL_ROUTES_SEC: Final[int] = 60 * 10  # re-read routes file from disk
@@ -39,8 +39,9 @@ CACHE_TTL_SHAPE_SEC: Final[int] = 60 * 60  # route shapes / timetables
 CACHE_TTL_LIVE_SEC: Final[int] = 10  # live vehicle positions
 # Auto-refresh cadence. Upstream load stays bounded however many visitors
 # watch: every live fetch goes through st.cache_data (shared by all
-# sessions), so each distinct view costs at most one upstream call per
-# CACHE_TTL_LIVE_SEC window, not one per visitor per refresh.
+# sessions), so each distinct view costs at most one fetch (up to 4 pages)
+# per CACHE_TTL_LIVE_SEC window, not one per visitor per refresh. Load is
+# bounded by the number of distinct views, not by visitor count.
 LIVE_REFRESH_EVERY: Final[str] = "15s"
 
 DISK_CACHE_DIR: Final[str] = "data"

@@ -893,7 +893,13 @@ def _place_picker(label: str, key: str, side: str, day: str) -> tp.Place | None:
         key=f"{key}_pick",
     )
     if chosen is not None:
-        st.success(f"{end}: **{iso(chosen.label)}**", icon=":material/place:")
+        if found and chosen == found[0]:
+            st.caption(
+                f"First match for {end.lower()}: **{iso(chosen.label)}** — "
+                "pick another above if that's not the place you meant."
+            )
+        else:
+            st.success(f"{end}: **{iso(chosen.label)}**", icon=":material/place:")
     return chosen
 
 
