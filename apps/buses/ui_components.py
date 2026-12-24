@@ -74,12 +74,14 @@ from data_processor import (
     filter_catalog,
     haversine_bbox,
     iso,
+    live_ride_ids,
     missing_fields,
     place_lookup,
     sanitize_siri,
     translate,
 )
 from freshness import publish
+from predict import Schedule, build_schedules
 
 log = logging.getLogger(__name__)
 
@@ -782,6 +784,41 @@ def fetch_nearby_arrivals(
             "gtfs_stop__date_to": day,
         },
     )
+
+
+@st.cache_resource
+def _trip_schedules() -> dict[int, Schedule]:
+    """Trip timetables already fetched, shared by every visitor (they don't change)."""
+    return {}
+
+
+def fetch_trip_schedules(rows: list[dict], pings: pd.DataFrame) -> dict[int, Schedule]:
+    """Timetables of the trips in `rows` that have a live bus in `pings`, by ride id.
+
+    One request for the ones not seen before. Empty on failure: the board then shows
+    timetable times only."""
+    known = _trip_schedules()
+    wanted = live_ride_ids(rows, pings)
+    missing = [r for r in wanted if r not in known]
+    if missing:
+        due = pd.to_datetime([r.get("arrival_time") for r in rows], errors="coerce", utc=True)
+        try:
+            stops = get_client().list_all(
+                "gtfs_ride_stops/list",
+                {
+                    "gtfs_ride_ids": ",".join(map(str, missing)),
+                    # Required by the API with several rides; wide enough for any trip.
+                    "arrival_time_from": (due.min() - pd.Timedelta(hours=6)).isoformat(),
+                    "arrival_time_to": (due.max() + pd.Timedelta(hours=6)).isoformat(),
+                },
+            )
+        except StrideAPIError:
+            log.warning("No timetables for %d live trips", len(missing), exc_info=True)
+        else:
+            if len(known) > 2000:
+                known.clear()
+            known.update(build_schedules(stops))
+    return {r: known[r] for r in wanted if r in known}
 
 
 @st.cache_data(ttl=CACHE_TTL_SHAPE_SEC, max_entries=128, show_spinner=False)

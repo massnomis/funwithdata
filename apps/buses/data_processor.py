@@ -26,6 +26,7 @@ from config import (
     VOLUME_RAMP,
     hex_to_rgb,
 )
+from predict import Schedule, predict
 
 # ---------------------------------------------------------------------------
 # Geometry
@@ -1132,6 +1133,19 @@ def _minutes_text(m: float) -> str:
     return "now" if m < 1 else f"{m:.0f} min"
 
 
+def live_ride_ids(rows: list[dict], pings: pd.DataFrame, limit: int = 30) -> tuple[int, ...]:
+    """Ride ids of the scheduled arrivals in `rows` whose bus is in the live `pings`."""
+    if pings is None or pings.empty or "siri_ride__journey_ref" not in pings:
+        return ()
+    live = set(_siri_trip(pings["siri_ride__journey_ref"]).dropna())
+    ids: dict[int, None] = {}
+    for r in sorted(rows, key=lambda r: str(r.get("arrival_time"))):
+        trip = str(r.get("gtfs_ride__journey_ref")).split("_")[0]
+        if trip in live and r.get("gtfs_ride_id") is not None:
+            ids[int(r["gtfs_ride_id"])] = None
+    return tuple(ids)[:limit]
+
+
 def nearby_departures_board(
     ride_stops: list[dict] | pd.DataFrame,
     here: tuple[float, float],
@@ -1139,13 +1153,17 @@ def nearby_departures_board(
     live_pings: pd.DataFrame | None = None,
     live_max_age_s: int = 240,
     names: dict | None = None,
+    schedules: dict[int, Schedule] | None = None,
 ) -> pd.DataFrame:
     """A departures board for the stops around `here`.
 
     One row per line and direction, at the nearby stop closest to `here`:
     line, operator, destination, stop, walking distance, minutes to the next
     bus and the ones after. When that next bus is live in `live_pings`, `live`
-    says how far along its route it still is from the stop."""
+    says how far along its route it still is from the stop.
+
+    With `schedules` (ride id → timetable, see `predict`), a live bus also gets an
+    `expected` time of arrival, and its distance is moved on for the age of its report."""
     df = (
         ride_stops.copy()
         if isinstance(ride_stops, pd.DataFrame)
@@ -1190,6 +1208,7 @@ def nearby_departures_board(
     df["mins"] = ((df["arrival"] - now_utc).dt.total_seconds() / 60).clip(lower=0)
 
     live_togo: dict[str, float] = {}
+    live_seen: dict[str, pd.Timestamp] = {}
     if live_pings is not None and not live_pings.empty and "siri_ride__journey_ref" in live_pings:
         fresh = live_pings[
             (now_utc - live_pings["recorded_at_time"]).dt.total_seconds() <= live_max_age_s
@@ -1198,7 +1217,9 @@ def nearby_departures_board(
             "siri_ride__journey_ref", keep="last"
         )
         dist = pd.to_numeric(fresh.get("distance_from_journey_start"), errors="coerce")
-        live_togo = dict(zip(_siri_trip(fresh["siri_ride__journey_ref"]), dist, strict=False))
+        trips = _siri_trip(fresh["siri_ride__journey_ref"])
+        live_togo = dict(zip(trips, dist, strict=False))
+        live_seen = dict(zip(trips, fresh["recorded_at_time"], strict=False))
 
     def live_status(trip_row: pd.Series) -> tuple[str, bool]:
         """(text, has_passed) for a trip whose bus we can see."""
@@ -1223,6 +1244,25 @@ def nearby_departures_board(
         g = g.iloc[keep]
         first = g.iloc[0]
         live = statuses[keep[0]][0]
+        expected = None
+        ride = first.get("gtfs_ride_id")
+        # Buses only: the prediction was not tested on trains or light rail.
+        if live and schedules and pd.notna(ride) and str(first.get("gtfs_route__route_type")) == "3":
+            schedule = schedules.get(int(ride))
+            stop_at = float(pd.to_numeric(first.get("shape_dist_traveled"), errors="coerce"))
+            if schedule is not None:
+                expected = predict(
+                    schedule,
+                    float(live_togo[first["trip"]]),
+                    live_seen[first["trip"]],
+                    stop_at,
+                    now_utc,
+                )
+        expected_min = None
+        if expected is not None:
+            expected_min = max((expected.arrival - now_utc).total_seconds() / 60, 0.0)
+            togo_km = max(stop_at - expected.position_m, 0.0) / 1000
+            live = "At the stop" if togo_km < 0.15 else f"{format_distance(togo_km)} away"
         rows.append(
             {
                 "line": first["line"],
@@ -1234,6 +1274,8 @@ def nearby_departures_board(
                 "next_min": float(first["mins"]),
                 "next": _minutes_text(first["mins"]),
                 "live": live,
+                "expected_min": expected_min,
+                "expected": "" if expected_min is None else _minutes_text(expected_min),
                 "later": ", ".join(_minutes_text(m) for m in g["mins"].iloc[1:4]),
                 "route_id": first.get("gtfs_ride__gtfs_route_id"),
             }

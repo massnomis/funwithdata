@@ -54,6 +54,7 @@ from ui_components import (
     fetch_nearby_arrivals,
     fetch_route_shape,
     fetch_route_shapes,
+    fetch_trip_schedules,
     get_place_lookup,
     get_routes,
     israel_now,
@@ -926,13 +927,21 @@ def _your_stop_text(
             rows = []
         rows = [r for r in rows if str(r.get("gtfs_ride__gtfs_route_id")) == str(int(v["id"]))]
         board = nearby_departures_board(
-            rows, (float(here["lat"]), float(here["lon"])), now, line_pings, names=english_names()
+            rows,
+            (float(here["lat"]), float(here["lon"])),
+            now,
+            line_pings,
+            names=english_names(),
+            schedules=fetch_trip_schedules(rows, line_pings),
         )
     if board.empty:
         return f"{where}. Nothing more going this way stops there in the next 3 hours."
     b = board.iloc[0]
     nxt = f"a {noun} is due now" if b["next"] == "now" else f"next {noun} in {b['next']}"
     live = f" (live: {b['live'][0].lower() + b['live'][1:]})" if b["live"] else " (scheduled)"
+    if b["expected"]:
+        eta = "now" if b["expected"] == "now" else f"in {b['expected']}"
+        live += f", expected {eta}"
     later = f", then {b['later']}" if b["later"] else ""
     return f"{where}: {nxt}{live}{later}."
 
