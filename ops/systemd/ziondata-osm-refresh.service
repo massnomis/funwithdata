@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh the Israel OSM extract (Geofabrik) when it changes
+
+[Service]
+Type=oneshot
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/bin/bash %h/osrm-build/refresh_pbf.sh

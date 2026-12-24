@@ -1,0 +1,16 @@
+#!/bin/bash
+# Example alert hook. To use: copy to ~/run-logs/alert-hook.sh and chmod +x.
+# health_restart.sh calls it (10s timeout, output to ~/run-logs/alert-hook.log)
+# on every alert event, after appending the event to ~/run-logs/alerts.log.
+# A failing or missing hook never breaks the health check.
+#
+# Arguments:  $1 event (failure|restart|recovery|missing)
+#             $2 unit or container name
+#             $3 detail text
+# Environment: ALERT_EVENT ALERT_UNIT ALERT_URL ALERT_DETAIL ALERT_TIME
+#
+# No phone channel is wired yet (owner decision pending, OPS-08). When one is
+# chosen, put the send command here — e.g. a webhook POST — reading any token
+# from a mode-600 file outside the repo, never hardcoded in this script.
+set -u
+echo "$(date '+%Y-%m-%d %H:%M:%S') hook event=$1 unit=$2 detail=$3"
