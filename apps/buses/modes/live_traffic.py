@@ -302,6 +302,36 @@ def _render() -> None:
         _live_manual(place, lookback)
 
 
+def freshness_line(
+    fetched_at: pd.Timestamp,
+    newest_at: pd.Timestamp,
+    lookback_min: int,
+    paused: bool,
+    typical_age_s: float | None = None,
+) -> str:
+    """One plain line saying how old the positions are and when they update.
+
+    The feed normally runs 15-20 minutes late, so the line leads with the
+    newest position's own time and age — never just the page-check time,
+    which would make old positions look fresh."""
+    newest_local = newest_at.tz_convert("Asia/Jerusalem")
+    age_s = max(0.0, (fetched_at - newest_local).total_seconds())
+    line = (
+        f"Positions reported up to {newest_local:%H:%M:%S} Israel time "
+        f"({humanize_age(age_s)})"
+    )
+    if typical_age_s is not None and typical_age_s > age_s + 60:
+        line += f", typically {humanize_age(typical_age_s)}"
+    if age_s >= 5 * 60:
+        line += " — the feed normally runs 15–20 min late"
+    line += f" · checked {fetched_at:%H:%M:%S} · last {lookback_min} min"
+    if paused:
+        line += " · auto-updates paused"
+    else:
+        line += f" · updates automatically every {LIVE_REFRESH_EVERY.rstrip('s')} seconds"
+    return line
+
+
 def _why_quiet(now: pd.Timestamp) -> str:
     """The likely reason there are no vehicles, for this hour of this day."""
     if now.hour >= 23 or now.hour < 5:
@@ -459,7 +489,6 @@ def _live_body(place: Place, lookback: int) -> None:
         where = f"within {NEAR_ME_RADIUS_KM:g} km of you"
     else:
         where = f"around {place.name}"
-    newest_age = (now_utc - buses["recorded_at_time"].max()).total_seconds()
     per_line = _per_line(buses)
     map_key = _current_map_key()
     _apply_map_click(set(per_line["line_key"]), map_key)
@@ -485,9 +514,16 @@ def _live_body(place: Place, lookback: int) -> None:
         "on the map.",
     )
     highlight = followed != ALL_LINES
-    updated = f"Updated {fetched_at:%H:%M} Israel time · covering the last {lookback} minutes"
-    if newest_age >= 120:
-        updated += f" · newest report {humanize_age(newest_age)}"
+    updated = freshness_line(
+        fetched_at,
+        buses["recorded_at_time"].max(),
+        lookback,
+        paused=bool(st.session_state.get("pause_live", False)),
+        typical_age_s=float(
+            (fetched_at - buses["recorded_at_time"].median().tz_convert("Asia/Jerusalem"))
+            .total_seconds()
+        ),
+    )
     with c_count:
         if highlight:
             row = per_line.loc[per_line["line_key"] == followed].iloc[0]
@@ -817,8 +853,9 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
         unsafe_allow_html=True,
     )
     st.caption(
-        "Tap a vehicle to follow its line. Line numbers label vehicles at city zoom; "
-        "across the country, numbered circles count vehicles in each area."
+        "Tap a vehicle to follow its line. Faded vehicles reported longer ago. "
+        "Line numbers label vehicles at city zoom; across the country, numbered "
+        "circles count vehicles in each area."
     )
 
 
@@ -856,6 +893,7 @@ def _decorate(
         night=line_key.map(night_of).fillna(False).astype(bool),
         speed_txt=speed.astype(str) + " km/h",
         age=ages,
+        age_s=age_s,
         band=speed_band_index(velocity),
         **{col: tip[col].to_numpy() for col in ("title_html", "to_html", "info")},
     )
@@ -1017,15 +1055,29 @@ def _map_layers(
     if shapes is not None:
         buses = _on_lines(buses, shapes)
         pings = _on_lines(pings, shapes)
+    # Older reports fade: a vehicle last heard from 20 minutes ago must not
+    # look as live as one heard from a minute ago. Full strength to 2 min,
+    # fading to about a third by 25 min.
+    def age_alpha(age_s: float, base: int) -> int:
+        frac = min(1.0, max(0.0, (age_s - 120) / (23 * 60)))
+        return int(base * (1 - 0.65 * frac))
+
+    ages_s = buses["age_s"] if "age_s" in buses.columns else pd.Series(0, index=buses.index)
     if followed:
         is_hl = buses["line_key"] == followed
-        colors = [(_HIGHLIGHT_RGB if h else _MUTED_RGB) for h in is_hl]
+        colors = [
+            [*(_HIGHLIGHT_RGB if h else _MUTED_RGB)[:3], age_alpha(a, 245 if h else 120)]
+            for h, a in zip(is_hl, ages_s, strict=True)
+        ]
     else:
         is_hl = pd.Series(False, index=buses.index)
         # Standing buses fade back, so the moving ones read first.
         colors = [
-            [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], 235 if band else 185]
-            for op, band in zip(buses["operator"], buses["band"], strict=True)
+            [
+                *_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3],
+                age_alpha(a, 235 if band else 185),
+            ]
+            for op, band, a in zip(buses["operator"], buses["band"], ages_s, strict=True)
         ]
 
     radii = [SPEED_RADIUS_M[b] for b in buses["band"]]

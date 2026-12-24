@@ -8,7 +8,7 @@ the timetable, the next vehicle that gets you there and the one you'd catch afte
 and says how far away the live vehicles are from your stops.
 
 The line numbers are synced to the URL (?leg1=480&leg2=300), so a transfer has
-a link. The map and the boards refresh every 30 seconds; the pickers don't.
+a link. The map and the boards refresh every 15 seconds; the pickers don't.
 """
 
 from __future__ import annotations

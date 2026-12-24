@@ -420,8 +420,8 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
         facts = [
             f"**{esc(row['kind'])}** run by **{esc(row['operator'])}**",
             f"<span style='color:{INK_2}'>Runs {'both ways ' if both else ''}between</span>"
-            f" <bdi>{esc(row['end_a'])}</bdi>",
-            f"<span style='color:{INK_2}'>and</span> <bdi>{esc(row['end_b'])}</bdi>",
+            f" {bilingual(row['end_a'])}",
+            f"<span style='color:{INK_2}'>and</span> {bilingual(row['end_b'])}",
         ]
         extra = []
         if pd.notna(row["length_km"]) and row["length_km"] >= 1:
@@ -598,9 +598,9 @@ def _pick_variant(variants: pd.DataFrame) -> pd.Series:
     dup_to = variants["to_label"].duplicated(keep=False)
     labels = []
     for row, dup in zip(variants.itertuples(), dup_to, strict=False):
-        label = f"To {row.to_label}"
+        label = f"To {iso(row.to_label)}"
         if dup:
-            label += f", from {row.origin_stop}"
+            label += f", from {iso(row.origin_stop)}"
         if label in labels:  # still ambiguous: number it
             label += f" ({labels.count(label) + 1})"
         labels.append(label)
@@ -635,9 +635,9 @@ def _pick_direction(directions: list[dict], key: str) -> tuple[int, pd.Series]:
     def label(choice: tuple[int, int]) -> str:
         di, ri = choice
         d = directions[di]
-        text = d["label"]
+        text = iso(d["label"])
         if len(d["rows"]) > 1:
-            text += f" · {d['rows']['variant_label'].iloc[ri]}"
+            text += f" · {iso(d['rows']['variant_label'].iloc[ri])}"
         return text
 
     # Keep the old session key so links/tests that picked a way still start on it.
