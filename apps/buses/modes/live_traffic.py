@@ -981,8 +981,9 @@ def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk
         path = shapes.path(int(ref))
         if not path:
             continue
-        # One quiet colour: the dots carry the company, the lines only show where buses run.
-        color = hex_to_rgb(MUTED, 40 if followed else 85)
+        # One neutral colour: the dots carry the company, the lines only show where buses run.
+        # Strong enough to read over the dark street map (at 85 they were lost among the streets).
+        color = hex_to_rgb(MUTED, 40 if followed else 170)
         paths.append({"path": path, "color": color})
     if not paths:
         return []
@@ -993,8 +994,8 @@ def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk
             data=paths,
             get_path="path",
             get_color="color",
-            width_min_pixels=1,
-            width_max_pixels=2.5,
+            width_min_pixels=2,
+            width_max_pixels=4,
             cap_rounded=True,
             joint_rounded=True,
         )
