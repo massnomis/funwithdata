@@ -3,10 +3,26 @@ Description=Check the sites and restart one that stops answering
 
 [Service]
 Type=oneshot
-# the same script as nadlan-health: a restart only after 3 failed checks in a row
+# the same script as nadlan-health: a restart only after 3 failed checks in a row.
+# Alert events go to ~/run-logs/alerts.log (+ optional ~/run-logs/alert-hook.sh).
+# Endpoints verified 2026-12-24: hub/planes/nadlan2/busmap have no /health
+# (404), so / is probed; supermarket2 has /health; osrm / answers 400, so a
+# real /nearest query is probed; core api /health checks db+redis.
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-mapping-aliyah.service NADLAN_HEALTH_URL=http://127.0.0.1:8740/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-flights.service NADLAN_HEALTH_URL=http://127.0.0.1:8770/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-flights-api.service NADLAN_HEALTH_URL=http://127.0.0.1:8765/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-buses.service NADLAN_HEALTH_URL=http://127.0.0.1:8720/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarkets.service NADLAN_HEALTH_URL=http://127.0.0.1:8730/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
-TimeoutStartSec=150
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-hub.service NADLAN_HEALTH_URL=http://127.0.0.1:8790/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-planes.service NADLAN_HEALTH_URL=http://127.0.0.1:8750/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-nadlan2.service NADLAN_HEALTH_URL=http://127.0.0.1:8785/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-busmap.service NADLAN_HEALTH_URL=http://127.0.0.1:8795/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarket2.service NADLAN_HEALTH_URL=http://127.0.0.1:8800/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-osrm.service NADLAN_HEALTH_URL=http://127.0.0.1:5000/nearest/v1/foot/34.78,32.08 LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+# ziondata-core has no systemd unit: probe the api container and restart it
+# after 3 failures; the collector has no health endpoint, so liveness only
+# (a hung-but-running collector is not detected — add a compose healthcheck).
+ExecStart=-/usr/bin/env HEALTH_MODE=container HEALTH_CONTAINER=ziondata-core-api-1 HEALTH_URL=http://127.0.0.1:8805/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env HEALTH_MODE=container HEALTH_CONTAINER=ziondata-core-collector-1 HEALTH_URL= LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+# 13 checks x 8s curl timeout = 104s worst case, plus restart time.
+TimeoutStartSec=240

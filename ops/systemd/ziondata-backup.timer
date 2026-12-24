@@ -1,0 +1,11 @@
+[Unit]
+Description=Run ziondata-backup daily at about 03:40 Israel time
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 Asia/Jerusalem
+RandomizedDelaySec=15min
+Persistent=true
+Unit=ziondata-backup.service
+
+[Install]
+WantedBy=timers.target

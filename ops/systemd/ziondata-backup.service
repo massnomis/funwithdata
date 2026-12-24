@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily local backup of ziondata-core database and nadlan SQLite database
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/funwithdata/ops/ziondata-backup.sh
+TimeoutStartSec=1h
+Nice=10
+IOSchedulingClass=idle
+# The script logs to ~/run-logs/ziondata-backup.log, writes
+# ~/run-logs/backup-FAILED and appends ~/run-logs/alerts.log on failure,
+# and exits non-zero, so `systemctl --user status ziondata-backup` and
+# the journal also show failures.

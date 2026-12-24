@@ -1,0 +1,13 @@
+[Unit]
+Description=OSRM foot router for the bus planner (127.0.0.1:5000), run in Docker
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f ziondata-osrm
+ExecStart=/usr/bin/docker run --rm --name ziondata-osrm -p 127.0.0.1:5000:5000 -v %h/osrm-build/live:/data osrm/osrm-backend:latest osrm-routed --algorithm mld /data/israel.osrm
+ExecStop=/usr/bin/docker stop ziondata-osrm
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
