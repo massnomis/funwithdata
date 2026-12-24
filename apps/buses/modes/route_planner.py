@@ -138,7 +138,7 @@ def _encode_trip(trip: dict) -> str:
 
 
 _LABEL_MAX_CHARS = 120
-_SHARE_HOSTS = {"bus.ziondata.link", "localhost:8501", "127.0.0.1:8501"}
+_SHARE_HOSTS = {"bus.ziondata.link", "localhost:8720", "127.0.0.1:8720"}
 _LOG = logging.getLogger(__name__)
 
 
