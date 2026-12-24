@@ -14,7 +14,15 @@ import tomllib
 from typing import Any
 
 import requests
-from config import API_BASE, APP_DIR, CONNECT_TIMEOUT_SEC, MAX_PARALLEL_REQUESTS, READ_TIMEOUT_SEC
+from config import (
+    API_BASE,
+    APP_DIR,
+    CONNECT_TIMEOUT_SEC,
+    GATE_WAIT_SEC,
+    MAX_PARALLEL_REQUESTS,
+    READ_TIMEOUT_SEC,
+    RETRY_AFTER_CAP_SEC,
+)
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -49,6 +57,14 @@ def load_token() -> str:
     return token
 
 
+class _CappedRetry(Retry):
+    """A Retry-After of minutes must not hold a request slot for minutes."""
+
+    def get_retry_after(self, response):
+        seconds = super().get_retry_after(response)
+        return None if seconds is None else min(seconds, RETRY_AFTER_CAP_SEC)
+
+
 class OSMClient:
     def __init__(
         self,
@@ -65,10 +81,10 @@ class OSMClient:
                 "User-Agent": "supermarket-explorer/1.0",
             }
         )
-        retry = Retry(
+        retry = _CappedRetry(
             total=3,
             connect=3,
-            read=2,
+            read=1,
             backoff_factor=0.8,
             status_forcelist=(429, 502, 503, 504),
             allowed_methods=("GET",),
@@ -89,14 +105,16 @@ class OSMClient:
     ) -> Any:
         url = f"{self.base}{path}"
         clean = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
-        with self._gate:
-            try:
-                resp = self.session.get(
-                    url, params=clean, timeout=(CONNECT_TIMEOUT_SEC, read_timeout)
-                )
-            except requests.RequestException as exc:
-                log.warning("GET %s failed: %s", path, exc)
-                raise OSMError(f"Network error: {exc.__class__.__name__}", path=path) from exc
+        if not self._gate.acquire(timeout=GATE_WAIT_SEC):
+            log.warning("GET %s: no free request slot after %ss", path, GATE_WAIT_SEC)
+            raise OSMError("The price service is busy", path=path)
+        try:
+            resp = self.session.get(url, params=clean, timeout=(CONNECT_TIMEOUT_SEC, read_timeout))
+        except requests.RequestException as exc:
+            log.warning("GET %s failed: %s", path, exc)
+            raise OSMError(f"Network error: {exc.__class__.__name__}", path=path) from exc
+        finally:
+            self._gate.release()
         if resp.status_code == 404:
             raise OSMNotFound("Not found", status=404, path=path)
         if resp.status_code >= 400 and resp.status_code not in accept:

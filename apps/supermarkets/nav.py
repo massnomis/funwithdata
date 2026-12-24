@@ -71,17 +71,36 @@ def basket() -> list[dict]:
     return items
 
 
+# Each distinct barcode costs a price lookup and up to 16 promotion lookups, so a
+# shared link or an imported file must not be able to ask for thousands.
+MAX_LINES = 60
+MAX_PER_LINE = 40
+MAX_BARCODES = 150
+
+
+def _bounded(items: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for it in items[:MAX_LINES]:
+        codes = [b for b in it.get("barcodes") or [] if 0 < b < 10**14][:MAX_PER_LINE]
+        if it["kind"] != "produce":
+            if not codes or len(seen | set(codes)) > MAX_BARCODES:
+                continue
+            seen |= set(codes)
+        out.append({**it, "barcodes": codes, "label": it["label"][:80]})
+    return out
+
+
 def set_basket(items: list[dict]) -> None:
-    st.session_state["basket"] = [_norm(it) for it in items]
+    st.session_state["basket"] = _bounded([_norm(it) for it in items])
 
 
 def _merge(item: dict) -> None:
     items = basket()
     for it in items:
         if it["id"] == item["id"]:
-            it["qty"] = float(it["qty"]) + float(item["qty"])
+            it["qty"] = _qty(float(it["qty"]) + float(item["qty"]))
             return
-    items.append(item)
+    items[:] = _bounded([*items, item])
 
 
 def basket_add(barcode: int, label: str, qty: float = 1) -> None:
@@ -186,3 +205,15 @@ def sync_url() -> None:
             st.query_params["b"] = enc
     elif "b" in st.query_params:
         del st.query_params["b"]
+
+
+# --- the visitor's town (per session) ----------------------------------------
+
+
+def home_town() -> str:
+    """The town key the visitor last chose, or "" for all of Israel."""
+    return st.session_state.get("home_town", "")
+
+
+def set_home_town(city_key: str) -> None:
+    st.session_state["home_town"] = city_key or ""

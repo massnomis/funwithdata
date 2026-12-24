@@ -8,6 +8,7 @@ import nav
 import pandas as pd
 import streamlit as st
 import ui
+from config import SEQ_COUNT
 from config import LIVE_FEED_DAYS
 from osm_client import OSMError
 
@@ -78,8 +79,8 @@ def render() -> None:
         mine = pi.index[pi.index["brand"] == brand]
         if not mine.empty:
             ui.section(
-                "Staples index",
-                "100 = the national typical price for the 16 staples. Below 100 is cheaper.",
+                "Everyday item prices",
+                "Against the national typical price for 16 staples. Below zero is cheaper.",
             )
             ui.diverging_bars(
                 mine,
@@ -94,11 +95,9 @@ def render() -> None:
                 ],
             )
             rank = pi.index.reset_index(drop=True)
-            places = [
-                f"{b} ranks {int(rank.index[rank['banner'] == b][0]) + 1} of {len(rank)}"
-                for b in mine["banner"]
-            ]
-            st.caption(" · ".join(places))
+            first = mine.iloc[0]
+            place = int(rank.index[rank["banner"] == first["banner"]][0]) + 1
+            st.caption(f"{first['banner']} ranks {place} of {len(rank)} chains (1 is cheapest).")
 
     ui.section(
         "Banners", "Each banner is a separate price feed: its own stores and its own prices."
@@ -109,9 +108,12 @@ def render() -> None:
     except (OSMError, KeyError):
         fresh = pd.DataFrame(columns=["status", "hours", "promo_rows"])
     table = banners.join(fresh, on="chain_id")
+    table = table.dropna(axis=1, how="all")  # no all-empty columns
     st.dataframe(
         table[
             [
+                c
+                for c in [
                 "banner",
                 "sub_he",
                 "stores",
@@ -120,6 +122,8 @@ def render() -> None:
                 "promo_rows",
                 "observed_at",
                 "status",
+                ]
+                if c in table.columns
             ]
         ],
         hide_index=True,
@@ -138,8 +142,8 @@ def render() -> None:
     ui.section("Where it operates", "Towns and councils with its stores, shaded by how many.")
     towns = D.area_summary(bstores)
     vmax = float(towns["stores"].max()) if not towns.empty else 1.0
-    towns["_fill"] = towns["stores"].map(lambda v: ui.seq_rgb(v, vmax))
-    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", ui.SEQ_GREEN_RED)
+    towns["_fill"] = towns["stores"].map(lambda v: ui.count_rgb(v, vmax))
+    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", SEQ_COUNT)
     left, right = st.columns([3, 2], gap="large")
     with left:
         tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")

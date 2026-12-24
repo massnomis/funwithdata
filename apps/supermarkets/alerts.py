@@ -22,6 +22,7 @@ is shown on the Basket page to the owner only. Nothing is sent anywhere.
 
 from __future__ import annotations
 
+import functools
 import hmac
 import json
 import logging
@@ -29,6 +30,7 @@ import math
 import os
 import pickle
 import threading
+import time
 import tomllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -396,6 +398,9 @@ def find_sales(
     return unique
 
 
+BACKGROUND_WORKERS = 2  # of the client's 6 request slots
+
+
 def promos_for(
     prices: dict[int, D.ProductPrices], workers: int = 6, max_chains: int = 16
 ) -> dict[int, pd.DataFrame]:
@@ -405,7 +410,10 @@ def promos_for(
     def one(item: tuple[int, D.ProductPrices]) -> tuple[int, pd.DataFrame]:
         bc, pp = item
         try:
-            return bc, D.product_promotions(pp, max_chains=max_chains)
+            # one product at a time (the background job) also means few chains at a time
+            return bc, D.product_promotions(
+                pp, max_chains=max_chains, workers=6 if workers > 1 else BACKGROUND_WORKERS
+            )
         except Exception:  # keep the page or the job alive
             log.exception("promotions for %s failed", bc)
             return bc, pd.DataFrame()
@@ -472,6 +480,19 @@ def load_watches() -> list[dict]:
     return [w for w in data if isinstance(w, dict) and w.get("id")]
 
 
+_state_lock = threading.RLock()  # watches and feed are read, changed and saved
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def inner(*args, **kwargs):
+        with _state_lock:
+            return fn(*args, **kwargs)
+
+    return inner
+
+
+@_locked
 def add_watch(*, name: str, code: str, area: Area, aisles, threshold: float) -> dict:
     watches = load_watches()
     if len(watches) >= MAX_WATCHES:
@@ -493,6 +514,7 @@ def add_watch(*, name: str, code: str, area: Area, aisles, threshold: float) -> 
     return watch
 
 
+@_locked
 def delete_watch(watch_id: str) -> bool:
     watches = load_watches()
     kept = [w for w in watches if w["id"] != watch_id]
@@ -534,6 +556,7 @@ def unseen_count() -> int:
     return sum(1 for e in load_feed() if not e.get("seen"))
 
 
+@_locked
 def mark_all_seen() -> int:
     """The owner has read the list: clear every 'new' marker. Returns how many changed."""
     state = _load_state()
@@ -624,7 +647,13 @@ def check_watches(
     _prune_known(state["known"], now)
     state["feed"] = sorted(feed, key=lambda e: str(e.get("at", "")))[-FEED_KEEP:]
     state["checked"] = at
-    _save_state(state)
+    with _state_lock:
+        # the chains took a while: keep what the owner marked as read meanwhile
+        seen = {e.get("key") for e in _load_state()["feed"] if isinstance(e, dict) and e.get("seen")}
+        for e in state["feed"]:
+            if e.get("key") in seen:
+                e["seen"] = True
+        _save_state(state)
     return {"watches": len(watches), "new": new}
 
 
@@ -653,12 +682,17 @@ def build_aisle(aisle: str, now: datetime | None = None) -> int:
     barcodes = best_seller_barcodes([aisle])
     if not barcodes:
         return 0
-    prices = D.many_product_prices(barcodes)
+    prices = D.many_product_prices(barcodes, workers=BACKGROUND_WORKERS)
     if len(prices) < AISLE_MIN_PRICED * len(barcodes):
         # most price lookups failed (for example, no chain token): keep the old snapshot
         log.warning("aisle %s: priced %d of %d, not saving", aisle, len(prices), len(barcodes))
         return 0
-    promos = promos_for(prices, max_chains=AISLE_CHAINS)
+    promos = promos_for(prices, workers=1, max_chains=AISLE_CHAINS)
+    failed = sum(p.attrs.get("failed", 0) for p in promos.values())
+    asked = sum(p.attrs.get("asked", 0) for p in promos.values())
+    if failed > 0.1 * asked and load_aisle(aisle) is not None:
+        log.warning("aisle %s: %d of %d promotion lookups failed, not saving", aisle, failed, asked)
+        return 0
     items = {
         bc: {
             "name": pp.name,
@@ -693,18 +727,26 @@ def load_aisle(aisle: str) -> dict | None:
     return snap if isinstance(snap, dict) and "items" in snap else None
 
 
+AISLE_RETRY_SEC = 15 * 60
+_aisle_failed_at: dict[str, float] = {}
+
+
 def request_aisle(aisle: str) -> bool:
     """Start preparing one aisle in a background thread, unless it is already being
     prepared. Returns True when a build was started."""
     with _building_lock:
         if aisle in _building:
             return False
+        if time.monotonic() - _aisle_failed_at.get(aisle, float("-inf")) < AISLE_RETRY_SEC:
+            return False
         _building.add(aisle)
 
     def run() -> None:
         try:
-            build_aisle(aisle)
-        except Exception:  # the page keeps working; the next request tries again
+            if build_aisle(aisle) == 0:
+                _aisle_failed_at[aisle] = time.monotonic()
+        except Exception:  # the page keeps working; a later request tries again
+            _aisle_failed_at[aisle] = time.monotonic()
             log.exception("preparing aisle %s failed", aisle)
         finally:
             with _building_lock:
