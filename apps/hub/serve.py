@@ -77,12 +77,19 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     if "feed_stopped" in doc:
         # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
         stopped = bool(doc.get("feed_stopped"))
+        # Late: the newest minutes are empty, but the map still shows buses from a little earlier.
+        late = stopped and bool(doc.get("feed_late"))
         since = doc.get("feed_unhealthy_since")
-        extra["data_label"] = "few or no buses reporting" if stopped else "feed ok"
+        at_raw, forced, stale_after = None, False, 0
+        if late:
+            label, note = "feed running late", f"live bus feed running late since {since}"
+        elif stopped:
+            label, note = "few or no buses reporting", f"live bus feed unhealthy since {since}"
+        else:
+            label, note = "feed ok", "live bus feed ok"
+        extra["data_label"] = label
         if stopped:
             extra["data_degraded"] = True
-        at_raw, forced, stale_after = None, False, 0
-        note = f"live bus feed unhealthy since {since}" if stopped else "live bus feed ok"
     elif "newest_file" in doc:
         # Price pipeline: age of the newest chain file received.
         at_raw, forced, stale_after = doc.get("newest_file"), False, 36 * 3600

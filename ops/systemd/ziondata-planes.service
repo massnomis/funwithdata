@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=planes.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/planes
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PLANES_PORT=8750 PYTHONPATH=%h/funwithdata
+ExecStart=%h/funwithdata/.venv/bin/python server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/planes.log
+StandardError=append:%h/run-logs/planes.log
+
+[Install]
+WantedBy=default.target

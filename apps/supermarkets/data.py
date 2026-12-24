@@ -13,6 +13,7 @@ Data access and transforms for Supermarket Explorer.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import logging
 import math
@@ -748,11 +749,27 @@ def _search_pages(query: str, store_id: str | None) -> tuple[list[dict], bool]:
     return items, all(p is not None for p in pages)
 
 
+def search_cache_name(query: str, store_id: str | None = None) -> str:
+    """The cache file that holds one search's answer. This app writes it and the read-only Basket
+    Map API reads it, so both name it through this function."""
+    key = f"{store_id or ''}\x1f{query.strip()}".encode("utf-8")
+    return "search_" + hashlib.sha1(key).hexdigest() + ".json"
+
+
+def _save_search(query: str, store_id: str | None, items: list[dict]) -> None:
+    """Keep a complete search on disk, so the read-only API can answer it without the upstream."""
+    try:
+        _disk_write(search_cache_name(query, store_id), items)
+    except OSError as err:
+        log.warning("could not save the search for %r: %s", query, err)
+
+
 @cached(TTL_SEARCH, maxsize=256)
 def _search_raw(query: str, store_id: str | None) -> list[dict]:
     items, complete = _search_pages(query, store_id)
     if not complete:
         raise _PartialSearch(items)  # `cached` does not keep exceptions, so this is not cached
+    _save_search(query, store_id, items)
     return items
 
 
@@ -851,10 +868,10 @@ def product_info(barcode: int) -> dict:
 
 @cached(TTL_PRICES, maxsize=160)
 def _cross_chain_raw(barcode: int) -> dict:
+    # Every barcode's answer is saved, not only the staples', so the read-only API can serve the
+    # products this app has priced. Each saved answer is about 300 KB.
     fetch = lambda: client().cross_chain(barcode)  # noqa: E731
-    if barcode in STAPLE_SET:
-        return _with_disk(f"xchain_{barcode}.json", TTL_PRICES, fetch)
-    return fetch()
+    return _with_disk(f"xchain_{barcode}.json", TTL_PRICES, fetch)
 
 
 @dataclass
@@ -1501,14 +1518,48 @@ def price_index(prices: dict[int, ProductPrices]) -> PriceIndex:
 # ===========================================================================
 
 
+PIPELINE_COPY = "pipeline.json"
+
+
+def _aged(rows: list[dict]) -> list[dict]:
+    """Count each feed's hours from now, not from when a saved copy was taken."""
+    now = pd.Timestamp.now(tz="UTC")
+    out = []
+    for row in rows:
+        ts = pd.to_datetime(row.get("lastUpdate"), utc=True, errors="coerce")
+        hours = (now - ts).total_seconds() / 3600 if pd.notna(ts) else row.get("hoursSinceUpdate")
+        out.append({**row, "hoursSinceUpdate": hours})
+    return out
+
+
 @cached(TTL_HEALTH, maxsize=2)
 def _pipeline_raw() -> dict:
-    return client().pipeline()
+    """The live pipeline status. The service is slow at times and then answers 502-504; then the
+    copy saved on the last good answer is served instead, marked with `_saved_at`."""
+    try:
+        raw = client().pipeline()
+    except OSMNotFound:
+        raise
+    except OSMError:
+        saved = _disk_read(PIPELINE_COPY, None)
+        if not isinstance(saved, dict) or "raw" not in saved:
+            raise
+        log.warning("pipeline status is slow; serving the copy saved at %s", saved.get("saved_at"))
+        return {**saved["raw"], "_saved_at": saved.get("saved_at")}
+    try:
+        _disk_write(
+            PIPELINE_COPY, {"saved_at": pd.Timestamp.now(tz="UTC").isoformat(), "raw": raw}
+        )
+    except OSError as err:
+        log.warning("could not save the pipeline status copy (%s)", err)
+    return raw
 
 
 def pipeline() -> tuple[dict, pd.DataFrame]:
     raw = _pipeline_raw()
     rows = raw.get("chainStatuses") or []
+    if raw.get("_saved_at"):
+        rows = _aged(rows)
     df = pd.DataFrame(rows)
     if df.empty:
         return raw, df
@@ -1639,12 +1690,12 @@ def start_warmer() -> None:
 
     def loop() -> None:
         while True:
-            try:
-                _chains_and_stores()
-                staples_prices(block=True)
-                _pipeline_raw()
-            except Exception:  # never let the warmer die
-                log.exception("warmer pass failed")
+            # Each step on its own: one slow upstream must not stop the others from warming.
+            for step in (_chains_and_stores, lambda: staples_prices(block=True), _pipeline_raw):
+                try:
+                    step()
+                except Exception:  # never let the warmer die
+                    log.exception("warmer step failed")
             time.sleep(1800)
 
     threading.Thread(target=loop, name="osm-warmer", daemon=True).start()

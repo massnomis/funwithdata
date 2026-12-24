@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily refresh of the nadlan sales data
+
+[Service]
+Type=oneshot
+# The processed feed has stood still since 17 September 2026, so 90 days would no longer reach the
+# months where late sales are still being added.
+Environment=DAYS=180 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/bin/bash %h/funwithdata/apps/nadlan_prices/ops/refresh_deals.sh
+Nice=10
+TimeoutStartSec=3h

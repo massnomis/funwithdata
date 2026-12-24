@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=bus.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/buses
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8720 --server.headless true
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/buses.log
+StandardError=append:%h/run-logs/buses.log
+
+[Install]
+WantedBy=default.target

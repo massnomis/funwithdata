@@ -1,0 +1,7 @@
+[Unit]
+Description=Check nadlan and restart it when it stops answering
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+TimeoutStartSec=90

@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/hub
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 HUB_PORT=8790
+ExecStart=/usr/bin/python3 serve.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/hub.log
+StandardError=append:%h/run-logs/hub.log
+
+[Install]
+WantedBy=default.target

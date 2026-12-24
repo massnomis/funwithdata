@@ -138,6 +138,13 @@ fast-forward a live checkout past the move without the steps in section 3, "Movi
 
 ## 2. How the live site is served
 
+**Since 23 December 2026 the sites run on the PC** (`DESKTOP-5TFIFOG`, WSL Ubuntu-24.04, user `sam`), all from
+one checkout, `~/funwithdata`, on branch `live/basket-cache`, with its `.venv` (the bus map runs from
+`~/bus-map-prototype`). Every site and the tunnel is a systemd user unit that comes back by itself: see
+`ops/README.md`, and `apps/nadlan_prices/ops/README.md` for nadlan and its daily data refresh. Restart a site
+with `systemctl --user restart ziondata-<site>`, never by hand.
+The rest of this section describes the Mac setup from before that.
+
 Everything runs on the Mac (`/Users/massnomis`) as launchd agents, with `/usr/local/bin/python3.11`
 (Python 3.11.3). Cloudflare tunnel `funwithdata` (config `~/.cloudflared-funwithdata/config.yml`)
 maps each hostname to a local port.
@@ -176,7 +183,8 @@ maps each hostname to a local port.
   - `~/funwithdata-nadlan` on branch `nadlan-prices`: nadlan only. Its agent runs
     `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/`. Data lives in
     `nadlan_prices/data/nadlan.sqlite` there (checked 10 Dec: crawl complete, 2169 indexes;
-    579,070 deals, over.org.il deals through 2026-12-08 plus the yearly history CSVs).
+    579,070 deals; the over.org.il download ran to 2026-12-08, its newest sale was 2026-09-17; plus the 2022
+    and 2023 history CSVs).
     This change does not move the hostname, the port, or the entry file.
 - `planes` and `flight_radar` share the worldwide OpenSky snapshot through
   `~/funwithdata-data/world_aircraft.json`, refreshed at most every 15 minutes (OpenSky's free limit).
@@ -313,7 +321,8 @@ Secrets, never commit or paste these:
   confirmed (10 Dec) this is public government data and individual deals may be shown.
 - nadlan.gov.il's live deal feed (`api.nadlan.gov.il/deal-data`) needs a signed token and reCAPTCHA per
   request. That is bot protection: don't build a scraper around it.
-- Already live at `nadlan.ziondata.link` on port 8760. The launchd agent runs
+- Live at `nadlan.ziondata.link` on port 8760, now from the PC as `nadlan.service`
+  (`apps/nadlan_prices/ops/README.md`); the rest of this item is the old Mac setup. The launchd agent ran
   `streamlit run app.py --server.port 8760` with cwd `nadlan_prices/` from the nadlan worktree.
   This change keeps that command, that port and that hostname. After merging, update that worktree
   and restart the agent. No plist or tunnel edit. The Long-run history tab reads the committed
