@@ -21,6 +21,9 @@ PROJECT_GITHUB: Final[str] = "https://github.com/OpenIsraeliSupermarkets"
 
 CONNECT_TIMEOUT_SEC: Final[float] = 10.0
 READ_TIMEOUT_SEC: Final[float] = 75.0
+# Longest a call waits for one of the request slots, and the longest Retry-After obeyed.
+GATE_WAIT_SEC: Final[float] = 45.0
+RETRY_AFTER_CAP_SEC: Final[float] = 10.0
 MAX_PARALLEL_REQUESTS: Final[int] = 6  # politeness cap on concurrent upstream calls
 SEARCH_PAGE_SIZE: Final[int] = 100  # the API's maximum `limit`
 SEARCH_PAGES: Final[int] = 3  # pages fetched in parallel per search
@@ -62,20 +65,22 @@ PLACEHOLDER_NAMES: Final[frozenset[str]] = frozenset({"מחנות (חסר בקו
 LIVE_FEED_DAYS: Final[int] = 7
 
 # ---------------------------------------------------------------------------
-# Look & feel: dark surfaces, green (cheaper / good) and red (pricier / bad).
-# Stride Explorer keeps its own blue palette; this app no longer shares it.
+# Look & feel: a shop-shelf light theme. White page, shelf-label yellow for the price you
+# came for, green (cheaper / good) and red (pricier / bad).
+# Keep these values in step with .streamlit/config.toml.
 # ---------------------------------------------------------------------------
-SURFACE: Final[str] = "#191919"
-INK: Final[str] = "#efefef"
-INK_2: Final[str] = "#9c9c9c"
-GRID: Final[str] = "#303030"
-AXIS: Final[str] = "#474747"
-# Two brand hues. Green = cheaper, good, in season. Red = pricier, bad.
-# Green is kept lighter than red (OKLab L 0.75 vs 0.63) so the pair still
-# separates for red-green colour blindness. Every use also carries a label or arrow.
-GREEN: Final[str] = "#4ccb7a"
-RED: Final[str] = "#e5484d"
-GOOD_TEXT: Final[str] = GREEN
+SURFACE: Final[str] = "#f3f5f2"
+INK: Final[str] = "#17201b"
+INK_2: Final[str] = "#4f5a54"
+GRID: Final[str] = "#dde2de"
+AXIS: Final[str] = "#aab2ad"
+# The yellow of a supermarket shelf label. Only ever behind a price or a best answer.
+TAG: Final[str] = "#ffd43b"
+# Two brand hues. Green = cheaper, good, in season. Red = pricier, bad. They differ in
+# lightness too, and every use also carries a label or arrow (colour-blind safe).
+GREEN: Final[str] = "#0f7a45"
+RED: Final[str] = "#d63b3b"
+GOOD_TEXT: Final[str] = "#0b6b3b"
 
 # Categorical slots. Only two hues exist on this scale, so a third series
 # needs a different encoding (labels or small multiples), not a third colour.
@@ -84,39 +89,40 @@ SERIES_1: Final[str] = SERIES[0]
 
 # Sequential green ramp (magnitude), light -> dark steps of one hue.
 SEQ_GREEN: Final[tuple[str, ...]] = (
-    "#d4f5df",
-    "#a8e9bd",
-    "#7ddba0",
-    "#4ccb7a",
-    "#2fa35a",
-    "#1f7a43",
-    "#135230",
+    "#0a4a2b",
+    "#0f6a3d",
+    "#1c8a52",
+    "#3fa56e",
+    "#79c29b",
+    "#aedbc2",
+    "#d7eee2",
 )
-# Diverging: cheaper (green) <-> pricier (red), amber midpoint for "typical", so the
-# whole map scale reads green -> amber -> red.
+# Counts (how many stores) are not good or bad, so their maps use one blue hue.
+SEQ_COUNT: Final[tuple[str, ...]] = ("#dbe7f6", "#a9c4e8", "#6f97d3", "#3f6cb5", "#1f437f")
+# Diverging: cheaper (green) <-> pricier (red), amber midpoint for "typical".
 DIV_LOW: Final[str] = GREEN
 DIV_MID: Final[str] = "#f2c14e"
 DIV_HIGH: Final[str] = RED
 
 # Status (reserved; always shipped with an icon + label).
 STATUS_GOOD: Final[str] = GREEN
-STATUS_WARNING: Final[str] = "#f4a3a3"
+STATUS_WARNING: Final[str] = "#b45309"
 STATUS_CRITICAL: Final[str] = RED
 
 # Neutral marks: counts and prices are not a judgement, so they are not green.
-NEUTRAL: Final[str] = "#9a9a9a"
-MUTED_SERIES: Final[str] = "#a6a6a6"
-FAINT_SERIES: Final[str] = "#5a5a5a"
+NEUTRAL: Final[str] = "#7c8781"
+MUTED_SERIES: Final[str] = "#8f9a94"
+FAINT_SERIES: Final[str] = "#c3cac6"
 # RED as text is 4.49:1 on the surface (below AA), so red text uses BAD_TEXT.
-BAD_TEXT: Final[str] = "#f4a3a3"
-GREEN_TINT: Final[str] = "rgba(76,203,122,.17)"
-RED_TINT: Final[str] = "rgba(229,72,77,.17)"
+BAD_TEXT: Final[str] = "#b32424"
+GREEN_TINT: Final[str] = "rgba(15,122,69,.12)"
+RED_TINT: Final[str] = "rgba(214,59,59,.12)"
 # Chart and card neutrals that used to be literals in ui.py and the views.
-RAISED_SURFACE: Final[str] = "#262626"
-RULE_GREY: Final[str] = "#6b6b6b"
-TICK_GREY: Final[str] = "#8a8a8a"
-EMPTY_CELL: Final[str] = "#222222"
-NO_DATA_RGB: Final[tuple[int, int, int]] = (90, 90, 90)
+RAISED_SURFACE: Final[str] = "#e7ebe8"
+RULE_GREY: Final[str] = "#aab2ad"
+TICK_GREY: Final[str] = "#8f9a94"
+EMPTY_CELL: Final[str] = "#eef1ee"
+NO_DATA_RGB: Final[tuple[int, int, int]] = (214, 219, 216)
 
 # ---------------------------------------------------------------------------
 # Chain names. The feeds name chains in Hebrew (and sometimes not at all), so
@@ -221,10 +227,10 @@ STAPLES: Final[tuple[tuple[int, str, str], ...]] = (
     (7290000041445, "Cottage cheese 5%", "🧀"),
     (7290116932033, "Tnuva butter, 200 g", "🧈"),
     (7290000052311, "Emek yellow cheese, 15%", "🧀"),
-    (7290107974073, "Mana white-flour tortillas", "🌯"),
+    (7290107974073, "Mana white-flour tortillas", "🫓"),
     (7290000066318, "Bamba peanut snack, 80 g", "🥜"),
     (8076800195057, "Barilla spaghetti no. 5, 500 g", "🍝"),
-    (7290000211503, "Sugat white sugar, 1 kg", "🍬"),
+    (7290000211503, "Sugat white sugar, 1 kg", "🥄"),
     (7290017105895, "Yachin chickpeas, 560 g can", "🫘"),
     (7290104061417, "Achla hummus with tahini, 400 g", "🥣"),
     (8801055724284, "Nescafé Taster's Choice, 200 g", "☕"),
@@ -239,6 +245,21 @@ STAPLE_EMOJI: Final[dict[int, str]] = {bc: emoji for bc, _, emoji in STAPLES}
 
 # The price index only ranks banners that carry at least this many staples.
 INDEX_MIN_ITEMS: Final[int] = 10
+
+# A chain must have this many stores to be called "cheapest", on every page alike.
+CHAIN_MIN_STORES: Final[int] = 5
+
+# English words a visitor may type, searched under their Hebrew catalogue name.
+ENGLISH_TERMS: Final[dict[str, str]] = {
+    "milk": "חלב", "eggs": "ביצים", "bread": "לחם", "cottage": "קוטג'", "cottage cheese": "קוטג'",
+    "cheese": "גבינה", "butter": "חמאה", "yogurt": "יוגורט", "coffee": "קפה", "tea": "תה",
+    "sugar": "סוכר", "flour": "קמח", "rice": "אורז", "pasta": "פסטה", "spaghetti": "ספגטי",
+    "oil": "שמן", "olive oil": "שמן זית", "water": "מים", "tuna": "טונה", "hummus": "חומוס",
+    "bamba": "במבה", "nutella": "נוטלה", "chocolate": "שוקולד", "diapers": "חיתולים",
+    "toilet paper": "נייר טואלט", "chicken": "עוף", "beef": "בקר", "tomato": "עגבניות",
+    "cucumber": "מלפפון", "cornflakes": "קורנפלקס", "chips": "צ'יפס", "cola": "קולה",
+    "juice": "מיץ", "beer": "בירה", "wine": "יין", "detergent": "אבקת כביסה", "shampoo": "שמפו",
+}
 
 # Suggestions shown under the search box (Hebrew queries work best).
 SEARCH_SUGGESTIONS: Final[tuple[tuple[str, str], ...]] = (

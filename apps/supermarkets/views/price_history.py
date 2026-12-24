@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 import ui
 import wholesale as W
-from config import STAPLES
+from config import SEARCH_SUGGESTIONS, STAPLES
 
 log = logging.getLogger(__name__)
 HISTORY_UNAVAILABLE = (
@@ -45,12 +45,18 @@ def _yearly_history(product_id: int, site: int, day: str) -> pd.DataFrame:
 
 
 def _shelf_history() -> None:
-    q = st.text_input(
-        "Product name or barcode",
-        st.query_params.get("item", ""),
-        key="ph_q",
-        placeholder="חלב תנובה 3%",
-    )
+    if "ph_q" not in st.session_state:
+        st.session_state["ph_q"] = st.query_params.get("item", "")
+    q = st.text_input("Product name or barcode", key="ph_q", placeholder="חלב תנובה 3%")
+    if not q.strip():
+        st.pills(
+            "Try",
+            [term for term, _ in SEARCH_SUGGESTIONS[:5]],
+            format_func=lambda t: f"{dict(SEARCH_SUGGESTIONS)[t]}  ·  \u2067{t}\u2069",
+            key="ph_pill",
+            on_change=lambda: st.session_state.update(ph_q=st.session_state["ph_pill"] or ""),
+            label_visibility="collapsed",
+        )
     try:
         items = O.search(q)
     except O.OverError:
@@ -274,7 +280,7 @@ def _tzrifin_history() -> None:
             color=alt.Color(
                 "grade:N",
                 title=None,
-                scale=alt.Scale(domain=["Class A", "Premium"], range=["#2b2b2b", "#a0a0a0"]),
+                scale=alt.Scale(domain=["Class A", "Premium"], range=["#d5dbd7", "#56615b"]),
                 legend=alt.Legend(orient="bottom"),
             ),
             tooltip=[

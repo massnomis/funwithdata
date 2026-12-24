@@ -70,6 +70,13 @@ STAPLE_SET = frozenset(bc for bc, _, _ in STAPLES)
 # ===========================================================================
 
 
+# Set by _with_disk when it had to fall back to an old copy, so cached() tries the
+# upstream again soon instead of treating that copy as new for a whole TTL.
+_stale = threading.local()
+RETRY_STALE_SEC = 300.0  # how soon a stale fallback is tried again
+RETRY_FAILED_SEC = 60.0  # pause between background refreshes of a key that failed
+
+
 def cached(ttl: float, maxsize: int = 256) -> Callable:
     """Memoise on positional args for `ttl` seconds, shared across threads.
 
@@ -83,13 +90,30 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
         store: dict[tuple, tuple[float, Any]] = {}
         key_locks: dict[tuple, threading.Lock] = {}
         refreshing: set[tuple] = set()
+        failed_at: dict[tuple, float] = {}
         guard = threading.Lock()
+
+        def call(args: tuple) -> tuple[float, Any]:
+            """(stamp, value): the stamp is backdated for a stale fallback."""
+            _stale.used = False
+            value = fn(*args)
+            stamp = time.monotonic()
+            if _stale.used:
+                stamp -= max(0.0, ttl - RETRY_STALE_SEC)
+            return stamp, value
+
+        def keep(args: tuple, entry: tuple[float, Any]) -> None:
+            with guard:
+                store[args] = entry
+                failed_at.pop(args, None)
+                if len(store) > maxsize:
+                    store.pop(min(store, key=lambda k: store[k][0]), None)
 
         def refresh(args: tuple) -> None:
             try:
-                value = fn(*args)
-                store[args] = (time.monotonic(), value)
+                keep(args, call(args))
             except Exception as exc:  # keep serving the old value
+                failed_at[args] = time.monotonic()
                 log.warning(
                     "background refresh of %s%r failed (%s: %s)",
                     fn.__name__,
@@ -108,8 +132,10 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 return hit[1]
             if hit:
                 with guard:
-                    start = args not in refreshing
-                    refreshing.add(args)
+                    cooling = time.monotonic() - failed_at.get(args, float("-inf"))
+                    start = args not in refreshing and cooling >= RETRY_FAILED_SEC
+                    if start:
+                        refreshing.add(args)
                 if start:
                     threading.Thread(
                         target=refresh, args=(args,), daemon=True, name=f"refresh-{fn.__name__}"
@@ -122,7 +148,7 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                 if hit and time.monotonic() - hit[0] < ttl:
                     return hit[1]
                 try:
-                    value = fn(*args)
+                    entry = call(args)
                 except OSMNotFound:
                     raise
                 except Exception as exc:
@@ -136,12 +162,9 @@ def cached(ttl: float, maxsize: int = 256) -> Callable:
                         )
                         return hit[1]
                     raise
-                store[args] = (time.monotonic(), value)
-                if len(store) > maxsize:
-                    oldest = min(store, key=lambda k: store[k][0])
-                    store.pop(oldest, None)
+                keep(args, entry)
                 prune_locks()
-                return value
+                return entry[1]
 
         def prune_locks() -> None:
             """Forget the locks of keys that are no longer cached and not in use, so the
@@ -194,27 +217,40 @@ def _disk_read(name: str, max_age: float | None) -> Any | None:
 
 
 def _disk_write(name: str, data: Any) -> None:
-    os.makedirs(CACHE_DIR, exist_ok=True)
     path = _disk_path(name)
-    tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.replace(tmp, path)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError as exc:  # a full disk must not throw away a good answer
+        log.warning("could not save %s: %s", name, exc)
 
 
-def _with_disk(name: str, ttl: float, fetch: Callable[[], Any]) -> Any:
-    """Fresh disk copy -> API (saved to disk) -> stale disk copy -> raise."""
+def _with_disk(
+    name: str,
+    ttl: float,
+    fetch: Callable[[], Any],
+    valid: Callable[[Any, Any], bool] | None = None,
+) -> Any:
+    """Fresh disk copy -> API (saved to disk) -> stale disk copy -> raise.
+
+    `valid(new, old)` rejects an answer that must not replace the saved copy."""
     fresh = _disk_read(name, ttl)
     if fresh is not None:
         return fresh
     try:
         data = fetch()
+        if valid is not None and not valid(data, _disk_read(name, None)):
+            raise OSMError(f"Unusable answer for {name}")
     except OSMNotFound:
         raise
     except OSMError:
         stale = _disk_read(name, None)
         if stale is not None:
             log.warning("API failed for %s; using the copy on disk", name)
+            _stale.used = True
             return stale
         raise
     _disk_write(name, data)
@@ -417,10 +453,18 @@ def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("stores", ascending=False, ignore_index=True)
 
 
+def _plausible_chains(new: list[dict], old: list[dict] | None) -> bool:
+    """An empty or much shorter chain list is an upstream fault, not news."""
+    return bool(new) and (not old or len(new) >= 0.7 * len(old))
+
+
 @cached(TTL_REFERENCE, maxsize=2)
 def _chains_raw() -> list[dict]:
     return _with_disk(
-        "chains.json", TTL_REFERENCE, lambda: client().chains(stores=True, stats=True)
+        "chains.json",
+        TTL_REFERENCE,
+        lambda: client().chains(stores=True, stats=True),
+        valid=_plausible_chains,
     )
 
 
@@ -434,7 +478,7 @@ def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str,
     background scans saved before banners were renamed, so old cache rows can be mapped."""
     parent = _clean_name(parent_he)
     brand = BRANDS.get(code) or HEBREW_CHAINS_EN.get(_chain_key(parent)) or parent
-    brand = brand or f"Chain {code}"
+    brand = brand or f"Unnamed chain ({str(code)[-4:]})"
     sub_en = SUB_CHAINS.get((code, sub))
     if sub_en:
         legacy = sub_en if sub_en.lower() == brand.lower() else f"{brand} · {sub_en}"
@@ -764,14 +808,11 @@ def search_products(query: str, store_id: str | None = None) -> pd.DataFrame:
     The API matches substrings and returns them alphabetically, one row per
     chain feed; grouping by barcode and counting feeds puts the products that
     most chains carry on top."""
-    query = query.strip()
+    query = " ".join(query.split())[:60]
     if not query:
         return pd.DataFrame()
     if is_barcode(query):
-        try:
-            prod = client().barcode(query)
-        except OSMNotFound:
-            return pd.DataFrame()
+        prod = product_info(int(query))  # cached, unlike a direct client call
         if not prod:
             return pd.DataFrame()
         return pd.DataFrame(
@@ -1039,11 +1080,13 @@ def product_promotions(
         .index.tolist()
     )
     fetch = fetch or _promos_raw
+    failed: list[str] = []
 
     def one(cid: str) -> tuple[str, list[dict]]:
         try:
             return cid, fetch(pp.barcode, cid)
         except OSMError:
+            failed.append(cid)
             return cid, []
 
     with ThreadPoolExecutor(workers) as ex:
@@ -1098,7 +1141,9 @@ def product_promotions(
                 }
             )
     if not rows:
-        return pd.DataFrame()
+        empty = pd.DataFrame()
+        empty.attrs.update(failed=len(failed), asked=len(top))
+        return empty
     df = pd.DataFrame(rows)
     # The same deal is published once per branch; count branches instead.
     keys = ["chain_id", "banner", "deal", "kind", "buy", "pay", "item_deal"]
@@ -1114,7 +1159,10 @@ def product_promotions(
         )
         .reset_index()
     )
-    return out.sort_values(["item_deal", "per_unit"], ascending=[False, True], ignore_index=True)
+    out = out.sort_values(["item_deal", "per_unit"], ascending=[False, True], ignore_index=True)
+    # how many chain lookups failed, so a job can tell an outage from "no deals"
+    out.attrs.update(failed=len(failed), asked=len(top))
+    return out
 
 
 # ===========================================================================
