@@ -1,6 +1,6 @@
 """
 Lines: look up a line number and see where it goes, every stop, today's
-departures and where its buses are right now.
+departures and where its vehicles are right now.
 
 Many numbers are used by several different lines (line 1 runs in dozens of
 cities). The chooser says what kind of line each one is and where it runs,
@@ -48,6 +48,7 @@ from ui_components import (
     LIVE_NOTE,
     column_chart,
     english_names,
+    example_lines,
     fetch_departures,
     fetch_line_pings,
     fetch_nearby_arrivals,
@@ -66,20 +67,14 @@ from ui_components import (
     newest_stops_day,
     page_intro,
     report_api_error,
+    scroll_marker,
+    scroll_to_anchor,
     section,
     stat_tiles,
     street_shapes,
     tooltip_html,
     you_are_here_layers,
 )
-
-EXAMPLES = [
-    ("480", "Tel Aviv-Yafo – Jerusalem"),
-    ("1", "city lines everywhere"),
-    ("405", "Tel Aviv-Yafo – Jerusalem"),
-    ("18", "Jerusalem"),
-    ("947", "Haifa – Jerusalem"),
-]
 
 PICK_KEY = "line_pick"
 KIND_KEY = "line_kind"
@@ -94,7 +89,7 @@ REFINE_NEAREST = 8  # lines whose distance from you is measured stop by stop
 def render() -> None:
     page_intro(
         "Lines",
-        "Every line's route, stops, departures and live buses.",
+        "Every line's route, stops, departures and live vehicles.",
     )
 
     routes = get_routes()
@@ -103,25 +98,29 @@ def render() -> None:
         return
     catalog = line_catalog()
 
-    c_q, _, c_loc = st.columns([1.2, 1.6, 1.3], vertical_alignment="bottom")
-    query = c_q.text_input(
-        "Line number",
-        key="line",
-        value=st.query_params.get("line", ""),
-        placeholder="e.g. 480",
-        max_chars=8,
-        on_change=_sync_line_query_param,
-    ).strip()
-    with c_loc:
-        here = location_control("geo_lines", on_first_fix=_nearest_first)
-    if query:
-        st.session_state.pop(OPEN_KEY, None)
+    with st.container(key="line_search"):
+        with st.container(key="line_search_row"):
+            c_q, c_loc = st.columns([2.1, 1], vertical_alignment="bottom")
+            query = c_q.text_input(
+                "Line number",
+                key="line",
+                value=st.query_params.get("line", ""),
+                placeholder="e.g. 480",
+                max_chars=8,
+                on_change=_sync_line_query_param,
+            ).strip()
+            with c_loc:
+                here = location_control("geo_lines", on_first_fix=_nearest_first)
+        if query:
+            st.session_state.pop(OPEN_KEY, None)
 
-    # The filters narrow whatever the search finds (or the whole schedule without a search).
-    in_search = catalog[catalog["line"].str.casefold() == query.casefold()] if query else catalog
-    st.markdown("**Narrow the lines**")
-    allowed, filtered = line_filters(in_search, "lf_lines")
-    st.caption(LIVE_NOTE)
+        # The filters narrow whatever the search finds (or the whole schedule without a search).
+        in_search = (
+            catalog[catalog["line"].str.casefold() == query.casefold()] if query else catalog
+        )
+        st.markdown("**Narrow the lines**")
+        allowed, filtered = line_filters(in_search, "lf_lines")
+        st.caption(LIVE_NOTE)
 
     opened = st.session_state.get(OPEN_KEY)
     if not query and opened:
@@ -136,12 +135,19 @@ def render() -> None:
         if filtered:
             _results_list(allowed)
         else:
-            st.markdown("Try one of these, or use the filters above to browse every line:")
-            cols = st.columns(len(EXAMPLES))
-            for col, (num, hint) in zip(cols, EXAMPLES, strict=False):
-                col.button(
-                    f"Line {num}", help=hint, on_click=_set_line, args=(num,), width="stretch"
+            examples = example_lines(5)
+            if examples:
+                st.markdown(
+                    "**Pick a line above, or choose an example below** — its route, stops, "
+                    "departures and live vehicles will appear here."
                 )
+                cols = st.columns(len(examples))
+                for col, (num, hint) in zip(cols, examples, strict=False):
+                    col.button(
+                        f"Line {num}", help=hint, on_click=_set_line, args=(num,), width="stretch"
+                    )
+            else:
+                st.markdown("Use the filters above to browse every line.")
         return
     else:
         matches = routes[routes["route_short_name"].str.casefold() == query.casefold()]
@@ -157,8 +163,17 @@ def render() -> None:
             )
             return
 
+    # Once a line is picked, hide the search/filter stack behind a sticky summary.
+    change_open = bool(st.session_state.get("line_change_open", False))
+    if not change_open:
+        # The search box still runs (and keeps its state) but takes no vertical space.
+        st.html("<style>.st-key-line_search{display:none;}</style>")
+
     groups = _line_groups(matches, here)
-    chosen = _choose_line(groups, query or "", here)
+    with st.container(key="line_chooser_wrap"):
+        chosen = _choose_line(groups, query or "", here)
+    if not change_open and len(groups) > 1:
+        st.html("<style>.st-key-line_chooser_wrap{display:none;}</style>")
     info = groups.loc[groups["key"] == chosen].iloc[0]
     group = matches[matches["route_mkt"].astype(str) == chosen]
     ordered = group.sort_values(["route_direction", "route_alternative", "id"]).reset_index(
@@ -167,13 +182,20 @@ def render() -> None:
     if info["kind"] == "Train":
         # Trains: dozens of trips share each pair of end stations; one entry per pair.
         variants = ordered.drop_duplicates(["origin_stop", "dest_stop"]).reset_index(drop=True)
-        _render_line(_pick_variant(variants), ordered, info, here)
+        variant = _pick_variant(variants)
+        _line_summary(query, variant, change_open)
+        _maybe_scroll_to_results()
+        _render_line(variant, ordered, info, here)
+        _scroll_if_pending()
         return
 
     # Everything else runs both ways: pick a direction, then (rarely) a shorter variant.
     directions = line_directions(ordered)
+    _line_summary(query, _direction_preview(directions, chosen), change_open)
+    _maybe_scroll_to_results()
     shown, variant = _pick_direction(directions, chosen)
     _render_line(variant, ordered, info, here, directions, shown)
+    _scroll_if_pending()
 
 
 def _sync_line_query_param() -> None:
@@ -182,13 +204,74 @@ def _sync_line_query_param() -> None:
     val = st.session_state.get("line", "").strip()
     if val:
         st.query_params["line"] = val
+        st.session_state["line_change_open"] = False
     else:
         st.query_params.pop("line", None)
 
 
 def _set_line(num: str) -> None:
     st.session_state["line"] = num
+    st.session_state["line_change_open"] = False
+    st.session_state["line_scroll"] = True
     st.query_params["line"] = num
+
+
+def _maybe_scroll_to_results() -> None:
+    """Mark where a selected line's route and map start."""
+    scroll_marker("line_results")
+    if st.session_state.pop("line_scroll", False):
+        st.session_state["_line_scroll_now"] = True
+
+
+def _scroll_if_pending() -> None:
+    """After a line is picked, bring its route and map to the top of the screen."""
+    if st.session_state.pop("_line_scroll_now", False):
+        scroll_to_anchor("line_results")
+
+
+def _open_line_change() -> None:
+    st.session_state["line_change_open"] = True
+
+
+def _close_line_change() -> None:
+    st.session_state["line_change_open"] = False
+
+
+def _line_summary(query: str, variant: pd.Series, change_open: bool) -> None:
+    """The sticky 'Line 480 · To Jerusalem — Change' bar shown once a line is picked."""
+    to = iso(variant.get("to_label") or "")
+    label = f"Line {query} · To {to}" if query else f"{variant.get('line_name', '')} · To {to}"
+    with st.container(key="line_summary"):
+        c_text, c_button = st.columns([5.5, 1], vertical_alignment="center")
+        c_text.markdown(f"**{esc(label)}**")
+        if change_open:
+            c_button.button(
+                "Done",
+                key="line_change_done",
+                icon=":material/check:",
+                on_click=_close_line_change,
+                width="stretch",
+            )
+        else:
+            c_button.button(
+                "Change",
+                key="line_change",
+                icon=":material/edit:",
+                on_click=_open_line_change,
+                width="stretch",
+            )
+
+
+def _direction_preview(directions: list[dict], key: str) -> pd.Series:
+    """The variant the single direction selector currently points at (for the summary)."""
+    choices = [(di, ri) for di, d in enumerate(directions) for ri in range(len(d["rows"]))]
+    try:
+        idx = int(st.session_state.get(f"way_{key}", 0) or 0)
+    except (TypeError, ValueError):
+        idx = 0
+    idx = min(max(idx, 0), len(choices) - 1)
+    di, ri = choices[idx]
+    return directions[di]["rows"].iloc[ri]
 
 
 def _results_list(lines: pd.DataFrame) -> None:
@@ -201,7 +284,7 @@ def _results_list(lines: pd.DataFrame) -> None:
     ).sort_values(["operator", "service", "_num", "line", "area"], na_position="last")
     section(
         f"{len(lines):,} lines match",
-        "Pick a row to open that line: its route, every stop, departures and live vehicles.",
+        "Pick a row to open that line: its route, every stop, departures and live positions.",
     )
     shown = lines.head(RESULTS_MAX)
     st.session_state["_result_rows"] = shown[["key", "line"]].to_dict("records")
@@ -261,6 +344,7 @@ def _open_result() -> None:
     if item["line"]:
         st.session_state["line"] = item["line"]
         st.session_state[PICK_KEY] = item["key"]
+        st.session_state["line_scroll"] = True
     else:
         st.session_state[OPEN_KEY] = item["key"]
 
@@ -316,7 +400,7 @@ def _choose_line(groups: pd.DataFrame, query: str, here: dict | None) -> str:
     section(
         title,
         hint + "These are separate lines, not the two directions of one line. Pick one from the "
-        "list, or click it on the map, then choose which way you're going.",
+        "list, or tap it on the map, then choose a direction.",
     )
 
     shown = groups
@@ -530,7 +614,7 @@ def _pick_variant(variants: pd.DataFrame) -> pd.Series:
         )
     else:
         idx = st.selectbox(
-            f"Direction ({len(variants)} variants)",
+            f"Route variant ({len(variants)})",
             range(len(variants)),
             format_func=lambda i: labels[i],
             key=key,
@@ -539,29 +623,33 @@ def _pick_variant(variants: pd.DataFrame) -> pd.Series:
 
 
 def _pick_direction(directions: list[dict], key: str) -> tuple[int, pd.Series]:
-    """Which way: one choice per direction, named by where it goes. A direction with
-    shortened or alternative routes gets a second, smaller choice."""
-    shown = 0
-    if len(directions) > 1:
-        shown = st.radio(
-            "Which way?",
-            range(len(directions)),
-            format_func=lambda i: directions[i]["label"],
-            horizontal=True,
-            key=f"way_{key}",
-        )
-    rows = directions[shown]["rows"]
-    if len(rows) == 1:
-        return shown, rows.iloc[0]
-    labels = rows["variant_label"].tolist()
-    idx = st.selectbox(
-        f"Route ({len(rows)} versions this way)",
-        range(len(rows)),
-        format_func=lambda i: labels[i],
-        key=f"variant_{key}_{directions[shown]['direction']}",
-        help="Some trips run a shorter or different route. The main route is the usual one.",
+    """One selector for both direction and route variant (no duplicate 'Both ways' cards)."""
+    choices: list[tuple[int, int]] = [
+        (di, ri) for di, d in enumerate(directions) for ri in range(len(d["rows"]))
+    ]
+    if len(choices) == 1:
+        di, ri = choices[0]
+        return di, directions[di]["rows"].iloc[ri]
+
+    def label(choice: tuple[int, int]) -> str:
+        di, ri = choice
+        d = directions[di]
+        text = d["label"]
+        if len(d["rows"]) > 1:
+            text += f" · {d['rows']['variant_label'].iloc[ri]}"
+        return text
+
+    # Keep the old session key so links/tests that picked a way still start on it.
+    pick = st.selectbox(
+        f"Direction ({len(choices)})",
+        range(len(choices)),
+        format_func=lambda i: label(choices[i]),
+        key=f"way_{key}",
+        help="Both directions, and any shorter or alternative route, are in this one list. "
+        "The main route is the usual one.",
     )
-    return shown, rows.iloc[idx]
+    di, ri = choices[int(pick)]
+    return di, directions[di]["rows"].iloc[ri]
 
 
 # ---------------------------------------------------------------------------
@@ -630,34 +718,34 @@ def _render_line(
     upcoming = departures[departures > now] if not departures.empty else departures
     mine = _your_stop(shape, here)
 
+    stat_rows: list[tuple[str, str, str | None]] | None = None
+    mine_text: str | None = None
     if is_train or not directions:
-        stat_tiles(
-            [
-                (
-                    "Running now",
-                    f"{len(this_way):,}",
-                    f"{_plural(noun).capitalize()} on this direction that reported in the last 10 minutes.",
-                ),
-                ("Stops", f"{len(shape.stops):,}" if shape else "–", None),
-                (
-                    "Trips today",
-                    f"{len(departures):,}",
-                    "Scheduled departures in today's timetable.",
-                ),
-                (
-                    "Trip time",
-                    f"{trip_min:,} min" if trip_min else "–",
-                    "Scheduled, first stop to last.",
-                ),
-                (
-                    "Next departure",
-                    f"{upcoming.iloc[0]:%H:%M}" if not upcoming.empty else "None today",
-                    "From the first stop, per the timetable.",
-                ),
-            ]
-        )
+        stat_rows = [
+            (
+                "Running now",
+                f"{len(this_way):,}",
+                f"{_plural(noun).capitalize()} on this direction that reported in the last 10 minutes.",
+            ),
+            ("Stops", f"{len(shape.stops):,}" if shape else "No stop list", None),
+            (
+                "Trips today",
+                f"{len(departures):,}",
+                "Scheduled departures in today's timetable.",
+            ),
+            (
+                "Trip time",
+                f"{trip_min:,} min" if trip_min else "No trip time yet",
+                "Scheduled, first stop to last.",
+            ),
+            (
+                "Next departure",
+                f"{upcoming.iloc[0]:%H:%M}" if not upcoming.empty else "None today",
+                "From the first stop, per the timetable.",
+            ),
+        ]
         if mine is not None:
-            st.info(_your_stop_text(v, mine, line_pings, here, noun), icon=":material/near_me:")
+            mine_text = _your_stop_text(v, mine, line_pings, here, noun)
         other_paths: list[dict] = []
     else:
         selected = {
@@ -737,10 +825,13 @@ def _render_line(
         if shape:
             stops = pd.DataFrame(shape.stops)
             stops["stop"] = [
-                bilingual_text(n, h) for n, h in zip(stops["name"], stops["name_he"], strict=False)
+                bilingual_text(n, h)
+                + (f", {iso(c)}" if c and str(c).lower() != "nan" else "")
+                for n, h, c in zip(
+                    stops["name"], stops["name_he"], stops["city"], strict=False
+                )
             ]
-            stops["city"] = stops["city"].map(iso)
-            stops = stops[["seq", "stop", "city", "code", "minutes"]]
+            stops = stops[["seq", "stop", "code", "minutes"]]
             if mine is not None:
                 stops["you"] = [
                     "◉ nearest to you" if i == mine["index"] else "" for i in range(len(stops))
@@ -753,12 +844,17 @@ def _render_line(
                 column_config={
                     "seq": st.column_config.NumberColumn("#", width="small"),
                     "stop": st.column_config.TextColumn("Stop", width="large"),
-                    "city": st.column_config.TextColumn("City", width="medium"),
                     "code": st.column_config.TextColumn("Code", width="small"),
                     "minutes": st.column_config.NumberColumn("Min", format="+%d", width="small"),
                     "you": st.column_config.TextColumn("", width="small"),
                 },
             )
+
+    # Figures come after the map and timetable so the useful content is at the top.
+    if stat_rows is not None:
+        stat_tiles(stat_rows)
+    if mine_text:
+        st.info(mine_text, icon=":material/near_me:")
 
 
 def _vehicle(kind: str) -> str:
@@ -851,60 +947,24 @@ def _both_ways(
     noun: str,
     now: pd.Timestamp,
 ) -> list[dict]:
-    """A card per direction: buses running, next departure, trips, and your stop that way.
+    """The other directions' routes ({to, path}) for the map.
 
-    Returns the other directions' routes ({to, path}) for the map."""
-    if len(directions) > 1:
-        section(
-            "Both ways",
-            "Where each direction stands right now. The map and lists below follow the way "
-            "you picked.",
-        )
+    The direction and variant are chosen in one selector above; this no longer repeats
+    them as cards."""
     shapes = street_shapes()
     others: list[dict] = []
-    cols = st.columns(len(directions)) if len(directions) <= 3 else [st] * len(directions)
     for i, d in enumerate(directions):
         if i == shown:
-            v, shape = selected["variant"], selected["shape"]
-            deps, mine = selected["departures"], selected["mine"]
-        else:
-            v = d["rows"].iloc[0]
-            try:
-                shape = fetch_route_shape(int(v["id"]))
-                first = shape.stops[0].get("stop_id") if shape and shape.stops else None
-                deps = fetch_departures(
-                    int(v["id"]), first, str(v.get("date") or israel_today())[:10]
-                )
-            except StrideAPIError:
-                shape, deps = None, None
-            mine = _your_stop(shape, here)
-            path = (shapes.path(v["line_ref"]) if shapes is not None else None) or (
-                shape.path if shape and shape.is_drawable else None
-            )
-            others.append({"to": v["to_label"], "path": path})
-
-        running = int(live["line_ref"].isin(d["line_refs"]).sum()) if not live.empty else 0
-        lines = [f"**{running:,}** {noun if running == 1 else _plural(noun)} on the road now"]
-        if deps is None:
-            lines.append("Today's timetable didn't load.")
-        else:
-            upcoming = deps[deps > now] if not deps.empty else deps
-            lines.append(
-                f"Next leaves the first stop at **{upcoming.iloc[0]:%H:%M}**"
-                if not upcoming.empty
-                else "No more departures today"
-            )
-            trip = shape.stops[-1]["minutes"] if shape and shape.stops else None
-            lines.append(
-                f"{len(deps):,} trips today" + (f" · {trip:,} min end to end" if trip else "")
-            )
-        if mine is not None:
-            lines.append(_your_stop_text(v, mine, line_pings, here, noun))
-        head = f"**{iso(d['label'])}**" + (
-            " · shown below" if i == shown and len(directions) > 1 else ""
+            continue
+        v = d["rows"].iloc[0]
+        try:
+            shape = fetch_route_shape(int(v["id"]))
+        except StrideAPIError:
+            shape = None
+        path = (shapes.path(v["line_ref"]) if shapes is not None else None) or (
+            shape.path if shape and shape.is_drawable else None
         )
-        with cols[i].container(border=True):
-            st.markdown(head + "  \n" + "  \n".join(lines))
+        others.append({"to": v["to_label"], "path": path})
     return others
 
 

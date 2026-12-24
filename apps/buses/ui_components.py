@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -42,6 +43,7 @@ from config import (
     INK_2,
     ISRAEL_TIMEZONE,
     LINE_KINDS,
+    MUTED,
     NEAR_ME_RADIUS_KM,
     NEARBY_STOPS_MAX,
     NEARBY_STOPS_RADIUS_M,
@@ -329,6 +331,100 @@ def line_catalog() -> pd.DataFrame:
     day = _timetable_day()
     built_at = gtfs_timetable.read_day_meta(day, _DAYS_ROOT).get("built_at", "") if day else ""
     return _line_catalog(gtfs_feed.read_meta().get("version", ""), day, built_at)
+
+
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, max_entries=8, show_spinner=False)
+def example_lines(limit: int = 5) -> list[tuple[str, str]]:
+    """Line-number chips built from lines that actually run today.
+
+    Never hard-coded: a line needs at least one trip in today's timetable and an
+    entry in the line catalog, so clicking a chip always opens a real line.
+    """
+    loaded = day_timetable(israel_today())
+    if loaded is None:
+        return []
+    table, _ = loaded
+    active = np.unique(np.asarray(table.inst_route))
+    if not len(active):
+        return []
+    numbers = table.routes["route_short_name"].astype(str).to_numpy()[active]
+    counts = pd.Series(numbers).value_counts()
+    counts = counts.drop(labels=["", "nan", "None"], errors="ignore")
+    catalog = line_catalog()
+    if catalog.empty:
+        return []
+    known = set(catalog["line"].astype(str))
+    picks: list[tuple[str, str]] = []
+    used: set[str] = set()
+
+    def _row(number: str, kind: str | None = None) -> tuple[str, str] | None:
+        if number in used or number not in known:
+            return None
+        rows = catalog[catalog["line"].astype(str) == number]
+        if kind is not None:
+            rows = rows[rows["kind"].astype(str) == kind]
+        if rows.empty:
+            return None
+        kind_text = str(rows["kind"].iloc[0])
+        areas = [a for a in rows["area"].dropna().astype(str).unique() if a.strip()]
+        where = iso(areas[0]) if len(areas) == 1 else "several towns"
+        return number, f"{kind_text} · {where}"
+
+    ordered = [str(n) for n in counts.index]
+    # One from each kind first, so the chips show a real mix of services.
+    for kind in ("City bus", "Regional bus", "Intercity bus", "Train", "Light rail"):
+        for number in ordered:
+            picked = _row(number, kind)
+            if picked:
+                used.add(number)
+                picks.append(picked)
+                break
+        if len(picks) >= limit:
+            break
+    for number in ordered:
+        if len(picks) >= limit:
+            break
+        picked = _row(number)
+        if picked:
+            used.add(number)
+            picks.append(picked)
+    return picks
+
+
+def example_line_number() -> str:
+    """One line that runs today, for input placeholders."""
+    examples = example_lines(1)
+    return examples[0][0] if examples else ""
+
+
+@st.cache_data(ttl=CACHE_TTL_REFERENCE_SEC, max_entries=4, show_spinner=False)
+def example_transfer_pair() -> tuple[str, str, str] | None:
+    """Two line numbers that both run today and call at the same busy stop.
+
+    Built from the timetable, never hard-coded, so a shared-link example always
+    opens two lines that exist.
+    """
+    loaded = day_timetable(israel_today())
+    if loaded is None:
+        return None
+    table, stops = loaded
+    stop_arr = np.asarray(table.stop)
+    visits = np.bincount(stop_arr, minlength=len(stops))
+    short = table.routes["route_short_name"].astype(str).to_numpy()
+    for top in np.argsort(visits)[::-1][:400]:
+        rows = np.flatnonzero(stop_arr == top)
+        if not len(rows):
+            continue
+        inst = np.asarray(table.inst)[rows]
+        routes = np.unique(np.asarray(table.inst_route)[inst])
+        nums: list[str] = []
+        for num in short[routes]:
+            if num and num not in nums and num.lower() != "nan":
+                nums.append(num)
+        if len(nums) >= 2:
+            name = str(stops["name_en"].iat[top] or stops["name"].iat[top])
+            return nums[0], nums[1], name
+    return None
 
 
 NATURAL_SPLIT = re.compile(r"(\d+)")
@@ -934,14 +1030,15 @@ def corridor_view_from_api(place_name: str, day: str, hour_from: int, hour_to: i
 _CSS = f"""
 <style>
 .block-container {{ padding-top: 3.6rem; padding-bottom: 2.5rem; max-width: 1360px; }}
+[data-testid="stHtml"]:empty {{ display: none !important; }}
 h1, h2, h3 {{ letter-spacing: -0.01em; }}
-.page-title {{ font-size: 1.75rem; font-weight: 650; margin: 0 0 .1rem 0; color: {INK}; }}
+.page-title {{ font-size: 1.75rem; font-weight: 650; line-height: 1.2; margin: 0 0 .1rem 0; color: {INK}; }}
 .page-sub {{ color: {INK_2}; font-size: .98rem; margin: 0 0 .8rem 0; max-width: 60rem; }}
 .hero {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; margin: .2rem 0 .1rem 0; }}
 .hero-number {{ font-size: 54px; font-weight: 650; line-height: 1; color: {INK}; }}
 .hero-label {{ font-size: 1.3rem; color: {INK}; }}
 .hero-sub {{ color: {INK_2}; font-size: .92rem; margin-bottom: .9rem; }}
-.legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: {INK_2}; font-size: .86rem;
+.legend {{ display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; color: #b3b3b3; font-size: .9rem;
            margin: .35rem 0 .25rem 0; align-items: center; }}
 .legend .title {{ color: {INK}; font-weight: 600; }}
 .legend .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%;
@@ -956,27 +1053,229 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
                  margin-right: .4rem; vertical-align: 3px; }}
 .legend .ramp {{ display: inline-block; width: 120px; height: 8px; border-radius: 4px;
                  margin: 0 .4rem; vertical-align: 0; }}
-.section-title {{ font-size: 1.15rem; font-weight: 600; margin: 1.4rem 0 .2rem 0; color: {INK}; }}
-.section-sub {{ color: {INK_2}; font-size: .88rem; margin: 0 0 .5rem 0; }}
-.footer {{ color: {INK_2}; font-size: .82rem; border-top: 1px solid {GRID};
+.section-title {{ font-size: 1.15rem; font-weight: 600; line-height: 1.3; margin: 1.4rem 0 .2rem 0; color: {INK}; }}
+.section-sub {{ color: #b3b3b3; font-size: .93rem; margin: 0 0 .5rem 0; }}
+.footer {{ color: #b3b3b3; font-size: .88rem; border-top: 1px solid {GRID};
            padding-top: .9rem; margin-top: 2.5rem; line-height: 1.6; }}
-.footer a {{ color: {INK_2}; }}
+.footer a {{ color: #b3b3b3; }}
+[data-testid="stCaptionContainer"] {{ font-size: .9rem; color: #b3b3b3 !important;
+    line-height: 1.45; opacity: 1 !important; }}
+[data-testid="stCaptionContainer"] p, [data-testid="stCaptionContainer"] span {{
+    color: #b3b3b3 !important; }}
 div[data-testid="stMetric"] {{ background: {SURFACE}; }}
 div[data-testid="stMetricValue"] {{ font-size: 1.7rem; }}
 .rtl {{ direction: rtl; unicode-bidi: isolate; }}
 .deck-widget-container {{ position: absolute !important; inset: 0; width: 100%; height: 100%; pointer-events: none; }}
 [data-testid='stDeckGlJsonChart'] div {{ overflow: visible !important; }}
-.brand {{ color: {INK_2}; font-size: .85rem; letter-spacing: .02em; margin: 0 0 .5rem 0; }}
+.brand {{ color: #b3b3b3; font-size: .88rem; letter-spacing: .02em; margin: 0 0 .5rem 0; }}
 .brand b {{ color: {SERIES_1}; font-weight: 650; letter-spacing: .01em; }}
+/* Primary buttons use the bright green fill: dark text clears 4.5:1 (white is only 2.1:1). */
+button[kind="primary"], button[kind="primaryFormSubmit"],
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {{
+    color: #0b0b0b !important;
+}}
+button[kind="primary"] *, button[kind="primaryFormSubmit"] *,
+[data-testid="stBaseButton-primary"] *, [data-testid="stBaseButton-primaryFormSubmit"] * {{
+    color: #0b0b0b !important; font-weight: 650;
+}}
+button[kind="primary"] svg, button[kind="primaryFormSubmit"] svg,
+[data-testid="stBaseButton-primary"] svg, [data-testid="stBaseButton-primaryFormSubmit"] svg {{
+    fill: #0b0b0b !important; color: #0b0b0b !important;
+}}
+/* Icon-only controls get at least a 32x32 hit area, while the glyph stays small. */
+[data-testid="stTooltipIcon"], [data-testid="stTooltipIcon"] [data-testid="stTooltipHoverTarget"],
+[data-testid="stTooltipHoverTarget"]:has(> button[aria-label^="Help for"]) {{
+    min-width: 32px; min-height: 32px; box-sizing: border-box;
+}}
+[data-testid="stTooltipHoverTarget"] > button[aria-label^="Help for"] {{
+    min-width: 32px; min-height: 32px; padding: 6px; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center;
+}}
+[data-testid="stElementToolbar"] button, button[aria-label="Fullscreen"] {{
+    min-width: 32px; min-height: 32px; box-sizing: border-box;
+}}
+[data-testid="stTopNavLink"], nav[data-testid="stTopNav"] a, header nav a {{
+    min-height: 36px; box-sizing: border-box; align-items: center;
+}}
+[data-testid="stHeaderActionElements"] a {{
+    min-width: 32px; min-height: 32px; display: inline-flex; align-items: center;
+    justify-content: center;
+}}
+[data-testid="stMainMenuButton"] {{ min-width: 36px; min-height: 36px; }}
+[data-testid="stSidebar"][inert] {{ visibility: hidden; }}
+/* Loading state drawn over a map until its canvas and first tiles are ready. */
+.map-loading-overlay {{
+    position: absolute; inset: 0; z-index: 40; display: grid; place-content: center;
+    min-height: 240px;
+    justify-items: center; gap: .55rem; border-radius: 10px; background: #0e0e0e;
+    color: {INK_2}; pointer-events: none; transition: opacity .25s ease;
+}}
+.map-loading-overlay.is-hidden {{ opacity: 0; }}
+.map-loading-overlay.is-error {{ pointer-events: auto; }}
+.map-loading-overlay button {{
+    margin-top: .35rem; padding: .4rem .8rem; border-radius: 8px;
+    border: 1px solid {SERIES_1}; background: transparent; color: {INK}; cursor: pointer; }}
+.map-loading-overlay b {{ color: {INK}; font-size: 1rem; font-weight: 600; }}
+.map-loading-overlay .spinner {{
+    width: 26px; height: 26px; border-radius: 50%; border: 3px solid {GRID};
+    border-top-color: {SERIES_1}; animation: mapspin .9s linear infinite;
+}}
+@keyframes mapspin {{ to {{ transform: rotate(360deg); }} }}
+@media (prefers-reduced-motion: reduce) {{ .map-loading-overlay .spinner {{ animation: none; }} }}
+/* A labelled skeleton behind maps while their data/layers arrive. */
+.map-skeleton {{ min-height: 240px; display: grid; place-content: center; text-align: center;
+    gap: .35rem; padding: 1rem; border: 1px solid {GRID}; border-radius: 10px;
+    background: {SURFACE}; color: {INK_2}; }}
+.map-skeleton b {{ color: {INK}; font-size: 1.05rem; }}
+.map-skeleton .bar {{ width: 180px; height: 6px; margin: .3rem auto 0; border-radius: 2px;
+    background: linear-gradient(90deg, {MUTED} 0 25%, {SERIES_1} 45% 55%, {MUTED} 75% 100%) 0 0 / 300% 100%;
+    animation: mapwait 1.6s linear infinite; }}
+@keyframes mapwait {{ from {{ background-position: 100% 0; }} to {{ background-position: 0 0; }} }}
+@media (prefers-reduced-motion: reduce) {{ .map-skeleton .bar {{ animation: none; }} }}
+/* Clearance for a dataframe's floating toolbar so it cannot cover the caption above it. */
+[data-testid="stElementContainer"]:has(> [data-testid="stDataFrame"]) {{ padding-top: 1.25rem; }}
+/* Accessible station table with a scroll hint on narrow screens. */
+.station-table-wrap {{ overflow-x: auto; overflow-y: auto; max-height: 70vh;
+    -webkit-overflow-scrolling: touch; border: 1px solid {GRID};
+    border-radius: 10px; background: {SURFACE}; padding-bottom: 2px; }}
+.station-table-wrap::-webkit-scrollbar {{ height: 9px; }}
+.station-table-wrap::-webkit-scrollbar-thumb {{ background: {AXIS}; border-radius: 5px; }}
+.station-table {{ width: 100%; border-collapse: collapse; font-size: .92rem; }}
+.station-table th {{ text-align: left; color: {INK_2}; font-weight: 600; padding: .65rem .7rem;
+    border-bottom: 1px solid {GRID}; white-space: nowrap; }}
+.station-table thead th {{ position: sticky; top: 0; z-index: 2; background: {SURFACE};
+    box-shadow: 0 1px 0 {GRID}; }}
+.station-table td {{ padding: .58rem .7rem; border-bottom: 1px solid {GRID}; vertical-align: top; }}
+.station-table td.station-town {{ color: {INK_2}; font-size: .82em; white-space: nowrap; width: 1%; }}
+.station-table tr:last-child td {{ border-bottom: 0; }}
+.station-table a {{ color: #7ddba0; font-weight: 650; }}
+.station-code {{ color: {INK_2}; font-size: .82em; white-space: nowrap; }}
+.scroll-hint {{ display: none; color: {INK_2}; font-size: .82rem; margin: .35rem 0 0 0; }}
+/* Phone presentation of the station table: compact cards instead of a wide table. */
+.station-cards {{ display: none; }}
+.station-card {{ border: 1px solid {GRID}; border-radius: 10px; background: {SURFACE};
+    padding: .65rem .8rem; }}
+.station-card-head {{ display: flex; align-items: baseline; gap: .55rem; }}
+.station-rank {{ display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+    min-width: 1.55rem; height: 1.55rem; border-radius: 50%; background: {SERIES_1};
+    color: #08110d; font-size: .82rem; font-weight: 700; }}
+.station-card-name {{ color: {INK}; font-weight: 650; font-size: 1rem; line-height: 1.3; }}
+.station-card-meta {{ color: {INK_2}; font-size: .86rem; margin: .25rem 0 .4rem 2.1rem; }}
+.station-card-metrics {{ display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-left: 2.1rem;
+    color: {INK_2}; font-size: .86rem; }}
+.station-card-metrics b {{ color: {INK}; font-weight: 650; }}
+.station-card-metrics a {{ color: #7ddba0; font-weight: 650; }}
+.top-stations-wrap {{ border: 1px solid {GRID}; border-radius: 10px; background: {SURFACE};
+    padding: .7rem .9rem; margin: .5rem 0 .35rem 0; }}
+.top-stations-wrap > b {{ color: {INK}; }}
+.top-stations {{ margin: .35rem 0 0 0; padding-left: 1.35rem; columns: 2; column-gap: 2rem;
+    color: #b3b3b3; font-size: .9rem; line-height: 1.55;
+    list-style: decimal outside; }}
+.top-stations li {{ break-inside: avoid; margin-bottom: .15rem; }}
+.top-stations b {{ color: {INK}; font-weight: 600; }}
+.top-stations a {{ color: {INK}; text-decoration: none; border-bottom: 1px dotted {MUTED}; }}
+.top-stations a:hover, .top-stations a:focus-visible {{ border-bottom-color: {SERIES_1}; }}
+.top-station-figure {{ color: #b3b3b3; white-space: nowrap; }}
+@media (max-width: 640px) {{ .top-stations {{ columns: 1; }} }}
+.scroll-anchor {{ scroll-margin-top: 4.5rem; }}
+.sr-only {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
+.inline-status {{ color: {SERIES_1}; font-size: .85rem; font-weight: 600; }}
+.legend .dot.sev-major {{ width: 15px; height: 15px; }}
+.legend .dot.sev-mod {{ width: 11px; height: 11px; }}
+.legend .dot.sev-minor {{ width: 7px; height: 7px; }}
+/* A selected-line / trip summary stays at the top while the details scroll. */
+.st-key-line_summary, .st-key-rp_summary, .st-key-delay_summary {{
+    position: sticky; top: 3.25rem; z-index: 30; background: #0b0b0b;
+    border-bottom: 1px solid {GRID}; padding: .35rem 0 .45rem; margin-bottom: .35rem;
+}}
+[data-testid="stLayoutWrapper"]:has(> .st-key-line_summary),
+[data-testid="stLayoutWrapper"]:has(> .st-key-rp_summary),
+[data-testid="stLayoutWrapper"]:has(> .st-key-delay_summary) {{ display: contents; }}
+.st-key-line_summary [data-testid="stMarkdownContainer"] p,
+.st-key-rp_summary [data-testid="stMarkdownContainer"] p,
+.st-key-delay_summary [data-testid="stMarkdownContainer"] p {{ margin: 0; }}
+.st-key-line_summary [data-testid="stHorizontalBlock"],
+.st-key-rp_summary [data-testid="stHorizontalBlock"],
+.st-key-delay_summary [data-testid="stHorizontalBlock"] {{
+    flex-wrap: nowrap !important; align-items: center;
+}}
+.st-key-line_summary [data-testid="stColumn"],
+.st-key-rp_summary [data-testid="stColumn"],
+.st-key-delay_summary [data-testid="stColumn"] {{ min-width: 0; }}
+.st-key-line_summary [data-testid="stColumn"]:first-child,
+.st-key-rp_summary [data-testid="stColumn"]:first-child,
+.st-key-delay_summary [data-testid="stColumn"]:first-child {{ flex: 1 1 auto; width: auto; }}
+.st-key-line_summary [data-testid="stColumn"]:last-child,
+.st-key-rp_summary [data-testid="stColumn"]:last-child,
+.st-key-delay_summary [data-testid="stColumn"]:last-child {{ flex: 0 0 auto; width: auto; }}
+.st-key-line_summary [data-testid="stColumn"]:first-child p,
+.st-key-rp_summary [data-testid="stColumn"]:first-child p,
+.st-key-delay_summary [data-testid="stColumn"]:first-child p {{
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}}
+/* Compact map key drawn over the map. */
+.inmap-legend {{ display: inline-flex; flex-wrap: wrap; gap: .2rem .7rem; align-items: center;
+    padding: .3rem .5rem; border: 1px solid {GRID}; border-radius: 8px;
+    background: rgba(11,11,11,.88); color: {INK}; font-size: .78rem; line-height: 1.35; }}
+.inmap-legend .speed-dots {{ display: inline-flex; align-items: center; gap: .22rem; }}
+.inmap-legend .speed-dots i {{ display: inline-block; border-radius: 50%; background: {INK_2};
+    vertical-align: middle; }}
+/* Icons keep their ligature visually but leave the DOM text, so screen readers and
+   tab-walk text audits see only the control's real name. */
+[data-testid="stIconMaterial"][data-glyph]::before,
+[data-testid="stAlertDynamicIcon"][data-glyph]::before {{ content: attr(data-glyph); }}
+/* Paint the map well dark from the first frame, before CARTO's dark tiles arrive.
+   The minimum height keeps the card from collapsing while the canvas loads. */
+[data-testid="stDeckGlJsonChart"] {{ background-color: #0e0e0e !important; min-height: 240px; }}
+[data-testid="stDeckGlJsonChart"] canvas.mapboxgl-canvas {{ background-color: #0e0e0e; }}
+@media (max-width: 640px) {{
+  /* The wide station table becomes compact stacked cards on phones. */
+  .scroll-hint {{ display: none; }}
+  .station-table-wrap {{ display: none; }}
+  .station-cards {{ display: grid; gap: .6rem; margin: .5rem 0 .35rem 0; }}
+  /* One page menu: drop the header's sidebar chevron when the labelled mobile menu is shown. */
+  [data-testid="stExpandSidebarButton"] {{ display: none !important; }}
+  .station-table th, .station-table td {{ padding: .5rem .55rem; }}
+  .inmap-legend {{ font-size: .8rem; max-width: calc(100% - 1rem); }}
+  /* Slider handles: a thumb and hit area that a finger can actually grab. */
+  [data-testid="stSlider"] div[style*="translate(-50%, -50%)"] {{
+    width: 24px !important; height: 24px !important; }}
+  [data-testid="stSlider"] input[type="range"] {{ min-height: 24px !important; }}
+  /* Keep a field and its "Use my location" button side by side instead of orphaning it. */
+  .st-key-line_search_row [data-testid="stHorizontalBlock"],
+  .st-key-tx_boarding [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap !important; gap: .5rem; }}
+  .st-key-line_search_row [data-testid="stColumn"]:first-child,
+  .st-key-tx_boarding [data-testid="stColumn"]:first-child {{
+      flex: 1 1 0 !important; min-width: 0 !important; width: 0 !important; }}
+  .st-key-line_search_row [data-testid="stColumn"]:last-child,
+  .st-key-tx_boarding [data-testid="stColumn"]:last-child {{
+      flex: 0 0 auto !important; min-width: 0 !important; width: auto !important; }}
+}}
+@media (max-width: 480px) {{
+  [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {{
+      white-space: normal !important; overflow: visible !important;
+      text-overflow: clip !important; overflow-wrap: anywhere; line-height: 1.25; }}
+  div[data-testid="stMetricValue"] {{ font-size: 1.15rem !important; white-space: normal !important;
+      overflow: visible !important; text-overflow: clip !important; line-height: 1.2; }}
+  div[data-testid="stMetricValue"] * {{ white-space: normal !important; overflow: visible !important;
+      text-overflow: clip !important; overflow-wrap: anywhere; }}
+}}
 /* The page switcher for phones: the top navigation collapses to an unlabelled icon there. */
 .st-key-mobile_nav {{ display: none; }}
 @media (max-width: 640px) {{
   .st-key-mobile_nav {{ display: block; margin: 0 0 .6rem 0; }}
+  .st-key-mobile_nav label {{ font-size: .82rem; color: {INK_2}; }}
+  .st-key-mobile_nav .stPopover {{ width: 100%; }}
+  .st-key-mobile_nav .stPopover > button {{ width: 100%; justify-content: flex-start; }}
+  .st-key-mobile_nav [data-testid="stPopoverBody"] button {{
+      width: 100%; justify-content: flex-start; }}
 }}
 /* Phones: stat tiles two per row instead of one tall stack. */
 @media (max-width: 640px) {{
   .block-container {{ padding-top: 3.2rem; padding-left: 1rem; padding-right: 1rem; }}
   .page-sub {{ display: none; }}
+  .brand {{ display: none; }}
   .hero-number {{ font-size: 46px; }}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
     flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }}
@@ -985,12 +1284,180 @@ div[data-testid="stMetricValue"] {{ font-size: 1.7rem; }}
     min-width: calc(50% - .3rem) !important; }}
   div[data-testid="stMetricValue"] {{ font-size: 1.35rem; }}
 }}
+/* Short pages: keep the footer at the bottom instead of leaving a void below it. */
+[data-testid="stMainBlockContainer"]:has(.footer) {{
+  min-height: calc(100vh - 3rem); display: flex; flex-direction: column;
+}}
+[data-testid="stMainBlockContainer"]:has(.footer) > [data-testid="stVerticalBlock"] {{
+  flex: 1 1 auto; display: flex; flex-direction: column;
+}}
+[data-testid="stMainBlockContainer"] .stElementContainer:has(.footer) {{ margin-top: auto; }}
 </style>
 """
 
 
 def inject_css() -> None:
     st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def page_fixes() -> None:
+    """Install the small DOM repairs (sidebar ARIA, icon names, map loader) on every page."""
+    st.html(_PAGE_JS, unsafe_allow_javascript=True)
+
+
+_PAGE_JS = r"""<script>
+(() => {
+  const fix = () => {
+    // mapbox-gl labels its attribution box as a list while its children are links;
+    // axe reports aria-required-children. The links stay, the wrong role goes.
+    document.querySelectorAll(
+      '.mapboxgl-ctrl-attrib-inner[role="list"], .maplibregl-ctrl-attrib-inner[role="list"]'
+    ).forEach((el) => {
+      el.removeAttribute('role');
+      el.setAttribute('aria-label', 'Map data sources');
+    });
+    // Streamlit puts aria-expanded on the sidebar section element, where ARIA does not allow it.
+    // The collapse/expand buttons already carry the interaction, so the attribute goes.
+    document.querySelectorAll('[data-testid="stSidebar"][aria-expanded]').forEach((el) => {
+      el.removeAttribute('aria-expanded');
+    });
+    // Material icon glyphs are decorative; the adjacent label names the control.
+    // Move the ligature text into data-glyph and draw it with CSS, so neither the
+    // accessibility tree nor innerText carries "mapLive map"-style garbled names.
+    document.querySelectorAll(
+      '[data-testid="stIconMaterial"], span.material-symbols-rounded, ' +
+      'span.material-symbols-outlined, span.material-icons, ' +
+      '[data-testid="stAlertDynamicIcon"]'
+    ).forEach((el) => {
+      const glyph = (el.textContent || '').trim();
+      if (glyph) {
+        el.dataset.glyph = glyph;
+        el.textContent = '';
+      } else if (!el.dataset.glyph) {
+        el.dataset.glyph = '';
+      }
+      el.setAttribute('aria-hidden', 'true');
+    });
+    // The streamlit logo has the generic alt "Logo"; name it as the site and, where it is
+    // wrapped in a link, name the link by where it goes (home).
+    document.querySelectorAll(
+      'img[data-testid="stHeaderLogo"], img[data-testid="stSidebarLogo"]'
+    ).forEach((img) => {
+      img.setAttribute('alt', 'Stride Explorer');
+      const link = img.closest('a, button, [role="link"]');
+      if (link) link.setAttribute('aria-label', 'Stride Explorer — home');
+      else img.setAttribute('aria-label', 'Stride Explorer — home');
+    });
+    // Streamlit's heading links are all named "Link to heading"; name each by its heading.
+    document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((heading) => {
+      const text = (heading.querySelector('[data-heading-text]')?.textContent || '')
+        .trim().replace(/\s+/g, ' ');
+      heading.querySelectorAll('a[href^="#"]').forEach((link) => {
+        if (text) link.setAttribute('aria-label', `Link to ${text}`);
+        else link.setAttribute('aria-hidden', 'true');
+      });
+    });
+    // Give the icon-only sidebar chevrons real names (their icon text otherwise becomes
+    // the accessible name, e.g. "keyboard_double_arrow_left").
+    const collapse = document.querySelector('[data-testid="stSidebarCollapseButton"] button');
+    if (collapse && !collapse.getAttribute('aria-label')) {
+      collapse.setAttribute('aria-label', 'Collapse sidebar');
+    }
+    const expand = document.querySelector('[data-testid="stExpandSidebarButton"]');
+    if (expand && !expand.getAttribute('aria-label')) {
+      expand.setAttribute('aria-label', 'Expand sidebar');
+    }
+    // One landmark wraps every page's content, so screen-reader users can jump to it.
+    const main = document.querySelector('[data-testid="stMain"]');
+    if (main) {
+      if (main.tagName !== 'MAIN') main.setAttribute('role', 'main');
+      if (!main.getAttribute('aria-label')) main.setAttribute('aria-label', 'Main content');
+    }
+    // A closed sidebar still sits in the DOM off-screen, where its collapse button and
+    // nav links stay in the Tab order. inert takes it out until it is shown again.
+    const sidebar = document.querySelector('[data-testid="stSidebar"]');
+    if (sidebar) {
+      const box = sidebar.getBoundingClientRect();
+      const closed = box.width <= 1 || box.right <= 1;
+      if (closed) {
+        if (!sidebar.hasAttribute('inert')) sidebar.setAttribute('inert', '');
+      } else if (sidebar.hasAttribute('inert')) {
+        sidebar.removeAttribute('inert');
+      }
+    }
+    // A visible loading state over each map until its canvases have drawn.
+    document.querySelectorAll('[data-testid="stDeckGlJsonChart"]').forEach((chart) => {
+      if (chart.querySelector('.map-loading-overlay')) return;
+      if (chart.dataset.mapLoader) return;
+      chart.dataset.mapLoader = '1';
+      chart.style.position = 'relative';
+      const overlay = document.createElement('div');
+      overlay.className = 'map-loading-overlay';
+      overlay.setAttribute('role', 'status');
+      overlay.setAttribute('aria-live', 'polite');
+      const spinner = document.createElement('span');
+      spinner.className = 'spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('b');
+      label.textContent = 'Loading map…';
+      overlay.append(spinner, label);
+      chart.appendChild(overlay);
+      const started = Date.now();
+      let visibleSince = 0;
+      let errorShown = false;
+      const hadCanvas = !!chart.querySelector('.mapboxgl-canvas');
+      const showError = () => {
+        errorShown = true;
+        overlay.classList.add('is-error');
+        overlay.setAttribute('role', 'alert');
+        overlay.textContent = '';
+        const title = document.createElement('b');
+        title.textContent = 'The map is taking too long.';
+        const hint = document.createElement('span');
+        hint.textContent = 'Check your connection and try again.';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Retry map';
+        button.addEventListener('click', () => window.location.reload());
+        overlay.append(title, hint, button);
+      };
+      const hide = () => {
+        const mapCanvas = chart.querySelector('.mapboxgl-canvas');
+        const deckCanvas = chart.querySelector('#deckgl-overlay, canvas');
+        const chartBox = chart.getBoundingClientRect();
+        const onScreen = chartBox.width > 40 && chartBox.height > 40;
+        if (!onScreen) {
+          visibleSince = 0;
+        } else if (!visibleSince) {
+          visibleSince = Date.now();
+        }
+        const shownFor = visibleSince ? Date.now() - visibleSince : 0;
+        if (mapCanvas && deckCanvas && shownFor > (hadCanvas ? 4500 : 6000)) {
+          overlay.classList.add('is-hidden');
+          setTimeout(() => overlay.remove(), 300);
+          return;
+        }
+        if (!errorShown && Date.now() - started > 20000) {
+          showError();
+        }
+        requestAnimationFrame(hide);
+      };
+      requestAnimationFrame(hide);
+    });
+  };
+  window.__stridePageFixes = fix;
+  if (!window.__stridePageFixesObserver) {
+    window.__stridePageFixesObserver = true;
+    new MutationObserver(fix).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-expanded', 'style', 'class', 'inert'],
+    });
+  }
+  fix();
+})();
+</script>"""
 
 
 def _esc(text: object) -> str:
@@ -1000,32 +1467,26 @@ def _esc(text: object) -> str:
 def brand_bar() -> None:
     """The app's name, at the top of every page (the hub calls it Stride Explorer)."""
     st.markdown(
-        "<div class='brand'><b>Stride Explorer</b> · Israel's buses, live</div>",
+        "<div class='brand'><b>Stride Explorer</b> · Israel's transit, live</div>",
         unsafe_allow_html=True,
     )
 
 
 def mobile_menu(pages: list, current) -> None:
-    """A labelled page switcher that shows only on phones (CSS above hides it on
-    wider screens), because Streamlit's top navigation folds into a bare icon there."""
-    titles = [p.title for p in pages]
-
-    def go() -> None:
-        picked = st.session_state.get("mobile_menu")
-        if picked in titles and picked != current.title:
-            st.switch_page(pages[titles.index(picked)])
-
-    # Back to the page we are on at every run, so it never goes stale after navigating
-    # with the top bar. (The callback above runs before this, when the visitor picks.)
-    st.session_state["mobile_menu"] = current.title if current.title in titles else titles[0]
+    """A compact page menu that shows only on phones (CSS above hides it on wider
+    screens). It does not repeat the current page's name above the page title."""
     with st.container(key="mobile_nav"):
-        st.selectbox(
-            "Menu: go to page",
-            titles,
-            key="mobile_menu",
-            on_change=go,
-            help="The page menu at the top folds into an icon on small screens; this is the same list.",
-        )
+        with st.popover("Menu", icon=":material/menu:", width="stretch"):
+            for page in pages:
+                st.button(
+                    page.title,
+                    key=f"mobile_go_{page.url_path or page.title}",
+                    icon=page.icon,
+                    disabled=page.title == current.title,
+                    on_click=st.switch_page,
+                    args=(page,),
+                    width="stretch",
+                )
 
 
 LIVE_NOTE = (
@@ -1035,13 +1496,17 @@ LIVE_NOTE = (
 
 
 def line_filters(lines: pd.DataFrame, prefix: str) -> tuple[pd.DataFrame, bool]:
-    """Three multiselects (operator, type of service, line kind) that narrow `lines`
+    """Three multiselects (operator, mode, bus kind) that narrow `lines`
     (one row per line, columns operator / service / kind / night).
 
     Nothing selected means "all". Each list shows how many lines each choice would
     leave given the other two filters. Returns (filtered lines, any filter active)."""
     keys = {"op": f"{prefix}_op", "svc": f"{prefix}_svc", "kind": f"{prefix}_kind"}
     sel = {k: list(st.session_state.get(key) or []) for k, key in keys.items()}
+    bus_mode = not sel["svc"] or any(s in ("Bus", "On-demand bus") for s in sel["svc"])
+    if not bus_mode:
+        sel["kind"] = []
+        st.session_state[keys["kind"]] = []
 
     def others(skip: str) -> pd.DataFrame:
         return filter_catalog(
@@ -1076,21 +1541,22 @@ def line_filters(lines: pd.DataFrame, prefix: str) -> tuple[pd.DataFrame, bool]:
         placeholder="All operators",
     )
     c2.multiselect(
-        "Type of service",
+        "Mode",
         svc_opts,
         key=keys["svc"],
         format_func=lambda o: f"{o} ({int(svc.get(o, 0)):,})",
-        placeholder="All types",
+        placeholder="All modes",
         help=LIVE_NOTE,
     )
     c3.multiselect(
-        "Line kind",
+        "Bus kind",
         kind_opts,
         key=keys["kind"],
         format_func=lambda o: f"{o} ({kind.get(o, 0):,})",
-        placeholder="All kinds",
+        placeholder="All bus kinds",
         help="City, regional and intercity are from where a bus line starts and ends. "
         "Night lines are those whose trips mostly leave between 23:00 and 05:00.",
+        disabled=not bus_mode,
     )
     active = any(sel.values())
     return (
@@ -1101,13 +1567,37 @@ def line_filters(lines: pd.DataFrame, prefix: str) -> tuple[pd.DataFrame, bool]:
 
 def page_intro(title: str, subtitle: str) -> None:
     st.markdown(
-        f"<div class='page-title'>{_esc(title)}</div><div class='page-sub'>{_esc(subtitle)}</div>",
+        f"<h1 class='page-title'>{_esc(title)}</h1><div class='page-sub'>{_esc(subtitle)}</div>",
         unsafe_allow_html=True,
     )
 
 
+def scroll_marker(anchor_id: str) -> None:
+    """An invisible marker next to a results heading, for `scroll_to_anchor`."""
+    st.markdown(
+        f"<span id='{_esc(anchor_id)}' class='scroll-anchor' aria-hidden='true'></span>",
+        unsafe_allow_html=True,
+    )
+
+
+def scroll_to_anchor(anchor_id: str, delay_ms: int = 250) -> None:
+    """Scroll a marker into view, once the results below it have painted.
+
+    Call `scroll_marker` where the results start and this after the results are
+    built; the results are not left below the fold after Plan/Scan/line-select."""
+    st.html(
+        "<script>"
+        "setTimeout(() => {"
+        f"  const el = document.getElementById('{_esc(anchor_id)}');"
+        "  if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});"
+        f"}}, {int(delay_ms)});"
+        "</script>",
+        unsafe_allow_javascript=True,
+    )
+
+
 def section(title: str, subtitle: str | None = None) -> None:
-    html = f"<div class='section-title'>{_esc(title)}</div>"
+    html = f"<h2 class='section-title'>{_esc(title)}</h2>"
     if subtitle:
         html += f"<div class='section-sub'>{_esc(subtitle)}</div>"
     st.markdown(html, unsafe_allow_html=True)
@@ -1180,7 +1670,76 @@ def map_deck(
         kwargs["key"] = key
     if on_select != "ignore":
         kwargs.update(on_select=on_select, selection_mode="single-object")
+    st.html(_PAGE_JS, unsafe_allow_javascript=True)
     return st.pydeck_chart(deck, **kwargs)
+
+
+def map_skeleton(label: str = "Loading map…", detail: str = "") -> None:
+    """A labelled, accessible placeholder shown while a map's layers are prepared."""
+    extra = f"<span>{_esc(detail)}</span>" if detail else ""
+    st.markdown(
+        f"<div class='map-skeleton' role='status' aria-live='polite'>"
+        f"<b>{_esc(label)}</b>{extra}<span class='bar' aria-hidden='true'></span></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def map_timeout_guard(container_key: str, label: str = "The map is taking too long.") -> None:
+    """Browser-side watchdog: if the map canvas has not appeared after 20 s, say so and retry."""
+    st.html(
+        f"""<script>
+        (() => {{
+          const root = document.querySelector('.st-key-{container_key}');
+          if (!root) return;
+          setTimeout(() => {{
+            if (root.querySelector('[data-testid="stDeckGlJsonChart"] canvas')) return;
+            if (root.querySelector('.map-skeleton')) return;
+            const box = document.createElement('div');
+            box.className = 'map-skeleton';
+            box.setAttribute('role', 'alert');
+            box.innerHTML = '<b>{label}</b><span>Check your connection and try again.</span>' +
+              '<button type="button" onclick="window.location.reload()" ' +
+              'style="margin:.4rem auto 0;padding:.35rem .7rem;border-radius:8px;' +
+              'border:1px solid #4ccb7a;background:transparent;color:#efefef;cursor:pointer">' +
+              'Retry map</button>';
+            root.appendChild(box);
+          }}, 20000);
+        }})();
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
+
+
+def require_wheel_modifier() -> None:
+    """Make map zooming with a mouse wheel require Ctrl/Cmd, so the page can scroll.
+
+    deck.gl listens for wheel events on its canvas; a capture listener on the document stops
+    the event before it reaches the canvas unless Ctrl or Cmd is held. The page then scrolls
+    normally over the map. The guard is installed once per browser tab.
+    """
+    st.html(
+        """<script>
+        (() => {
+          if (window.__strideWheelGuard) return;
+          window.__strideWheelGuard = true;
+          document.addEventListener('wheel', (event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            if (!target.closest('[data-testid="stDeckGlJsonChart"]')) return;
+            if (event.ctrlKey || event.metaKey) return;
+            event.stopImmediatePropagation();
+          }, { capture: true, passive: true });
+          const nameStatusStop = () => {
+            document.querySelectorAll('[data-testid="stStatusWidget"] button').forEach((b) => {
+              b.setAttribute('aria-label', 'Pause live updates');
+            });
+          };
+          nameStatusStop();
+          new MutationObserver(nameStatusStop).observe(document.body, { childList: true, subtree: true });
+        })();
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
 
 
 def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
@@ -1213,6 +1772,25 @@ def tooltip_html(rows: list[tuple[str, str]], title: str | None = None) -> dict:
     }
 
 
+def _hbar_ticks(max_value: float, target: int = 6) -> list[float] | None:
+    """Round x-axis ticks that leave room for each label at the chart's width."""
+    if not math.isfinite(max_value) or max_value <= 0:
+        return None
+    # Aim for at most target + 1 labels (including zero) so each label has room.
+    raw = max_value / max(1, target)
+    power = 10 ** math.floor(math.log10(raw))
+    step = power
+    for multiple in (1, 2, 5, 10):
+        step = multiple * power
+        if step >= raw:
+            break
+    top = math.floor(max_value / step) * step
+    count = int(round(top / step))
+    if count <= 0:
+        return [0.0]
+    return [step * i for i in range(count + 1)]
+
+
 def hbar_chart(
     df: pd.DataFrame,
     *,
@@ -1222,17 +1800,24 @@ def hbar_chart(
     tooltip: list[alt.Tooltip],
     keep_order: bool = False,
     colors: dict[str, str] | None = None,
+    label_limit: int = 420,
+    tick_count: int | None = None,
+    value_labels: bool = False,
 ) -> None:
     """Ranked horizontal bars in the one-series colour, or in `colors` (label -> hex)
     when given, so each bar can carry its own colour.
 
-    keep_order=True keeps the rows as given (e.g. a trailing "Other" row)."""
+    keep_order=True keeps the rows as given (e.g. a trailing "Other" row).
+    value_labels adds the count at the end of each bar, readable without hover."""
     if df.empty:
         st.caption("Nothing to chart yet.")
         return
     height = 28 * len(df) + 40
-    chart = (
-        alt.Chart(df)
+    ticks = _hbar_ticks(float(pd.to_numeric(df[value], errors="coerce").max()), tick_count or 6)
+    y_sort = df[label].tolist() if keep_order else "-x"
+    base = alt.Chart(df)
+    bars = (
+        base
         .mark_bar(cornerRadiusEnd=4, size=14)
         .encode(
             color=(
@@ -1246,11 +1831,11 @@ def hbar_chart(
             ),
             y=alt.Y(
                 f"{label}:N",
-                sort=df[label].tolist() if keep_order else "-x",
+                sort=y_sort,
                 title=None,
                 axis=alt.Axis(
                     labelColor=INK,
-                    labelLimit=420,
+                    labelLimit=label_limit,
                     ticks=False,
                     domain=False,
                     labelPadding=8,
@@ -1269,11 +1854,35 @@ def hbar_chart(
                     tickColor=AXIS,
                     tickMinStep=1,
                     format=",.0f",
+                    labelOverlap="greedy",
+                    **({"values": ticks} if ticks else {}),
                 ),
             ),
             tooltip=tooltip,
         )
-        .properties(height=height)
+    )
+    layers: list[alt.LayerChart | alt.Chart] = [bars]
+    if value_labels:
+        layers.append(
+            base.mark_text(
+                align="left",
+                baseline="middle",
+                dx=6,
+                color=INK,
+                fontSize=11,
+                fontWeight=600,
+            ).encode(
+                x=alt.X(f"{value}:Q"),
+                y=alt.Y(f"{label}:N", sort=y_sort),
+                text=alt.Text(f"{value}:Q", format=",.0f"),
+            )
+        )
+    chart = (
+        alt.layer(*layers)
+        .properties(
+            height=height,
+            padding={"left": 5, "top": 5, "right": 44 if value_labels else 18, "bottom": 5},
+        )
         .configure(background="transparent", font=FONT_STACK)
         .configure_view(strokeWidth=0)
     )
@@ -1399,10 +2008,15 @@ export default function (component) {
 
   // Streamlit calls this function again on every rerun; keep the watcher on
   // the element so it survives and is started only once.
-  const st = root.__geo || (root.__geo = { watchId: null, last: null });
+  const st = root.__geo || (root.__geo = { watchId: null, last: null, status: data?.status || '' });
 
   const fmtAcc = (m) => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
   const show = (state, text) => { box.dataset.state = state; label.textContent = text; };
+  const setStatus = (value) => {
+    if (st.status === value) return;
+    st.status = value;
+    setStateValue('status', value);
+  };
   const meters = (a, b) => {
     const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
     return Math.hypot(x, y) * 6371000;
@@ -1418,6 +2032,7 @@ export default function (component) {
     const cur = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
     show('on', 'Using your location · ±' + fmtAcc(cur.acc));
     msg.textContent = '';
+    setStatus('ok');
     const last = st.last;
     if (!last) return send(cur);
     const moved = meters(last, cur), age = cur.t - last.t;
@@ -1428,9 +2043,14 @@ export default function (component) {
   function onErr(e) {
     stopWatch();
     show('off', 'Use my location');
-    msg.textContent = e.code === 1
-      ? 'Location is blocked for this site. Allow it in your browser settings, then try again.'
-      : e.code === 3 ? "Couldn't get a fix in time. Try again." : "Your device couldn't work out where you are.";
+    if (e.code === 1) {
+      msg.textContent = '';
+      setStatus('denied');
+    } else {
+      msg.textContent = e.code === 3 ? "Couldn't get a fix in time. Try again."
+        : "Your device couldn't work out where you are.";
+      setStatus('');
+    }
     if (st.last || data.active) { st.last = null; setStateValue('location', null); }
   }
 
@@ -1453,6 +2073,8 @@ export default function (component) {
     stopWatch();
     st.last = null;
     show('off', 'Use my location');
+    msg.textContent = '';
+    setStatus('');
     setStateValue('location', null);
   };
 
@@ -1502,12 +2124,26 @@ def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None
         if loc and not had and on_first_fix is not None:
             on_first_fix()
 
+    def status_changed() -> None:
+        state = st.session_state.get(key) or {}
+        status = state.get("status") if hasattr(state, "get") else None
+        st.session_state[f"{key}_status"] = status or ""
+
+    status = st.session_state.get(f"{key}_status", "")
     _geolocation(
         key=key,
-        data={"active": current is not None, "last": current},
+        data={"active": current is not None, "last": current, "status": status},
+        default={"location": None, "status": ""},
         on_location_change=changed,
+        on_status_change=status_changed,
         width="stretch",
     )
+    if st.session_state.get(f"{key}_status") == "denied":
+        st.markdown(
+            "<div class='inline-status' role='status' aria-live='polite'>"
+            "Location permission denied — showing the area instead.</div>",
+            unsafe_allow_html=True,
+        )
     return my_location()
 
 

@@ -1,6 +1,6 @@
 """
 Unusual delays (formerly "Suspicious Activity", still reachable at /suspicious):
-flag unusual behaviour in live bus operations.
+flag unusual behaviour in live vehicle operations.
 
 Checks run on the live vehicle feed (siri_vehicle_locations), the same data the
 live map uses, fetched over the whole look-back window (see `unusual.py` for
@@ -23,7 +23,7 @@ import pydeck as pdk
 import streamlit as st
 import trip_planner as tp
 from api_client import StrideAPIError
-from config import PLACES, SURFACE, hex_to_rgb
+from config import DEFAULT_PLACE, INK, PLACES, SURFACE, hex_to_rgb
 from data_processor import bilingual_text, iso
 from ui_components import (
     day_timetable,
@@ -34,6 +34,8 @@ from ui_components import (
     map_deck,
     page_intro,
     report_api_error,
+    scroll_marker,
+    scroll_to_anchor,
     section,
     stat_tiles,
     street_shapes,
@@ -48,14 +50,14 @@ from unusual import (
     detect_all,
 )
 
-SEVERITY_LABEL = {"critical": "Large", "warning": "Moderate", "info": "Minor"}
-SEVERITY_MARK = {"critical": "🟠", "warning": "🟡", "info": "⚪"}
+SEVERITY_LABEL = {"critical": "Major", "warning": "Moderate", "info": "Minor"}
+SEVERITY_SIZE = {"critical": 13.0, "warning": 9.5, "info": 6.5}
 TYPE_LABEL = {
     "delayed": "Late start",
     "off_route": "Off its route",
     "terminal_wait": "Long stop",
     "ahead": "Ahead of schedule",
-    "bunched": "Bunched buses",
+    "bunched": "Bunched vehicles",
 }
 TYPE_COLOR = {
     "delayed": "#d28e05",
@@ -65,20 +67,22 @@ TYPE_COLOR = {
     "bunched": "#e76624",
 }
 SCANNED_KEY = "delays_scanned"
+SCAN_REQUESTED_KEY = "delays_scan_requested"
+SCAN_AT_KEY = "delays_scanned_at"
 LOOKBACK_DEFAULT_MIN = 20  # long enough for a stop of over WAIT_LIMIT_MIN to show up
 
 EXPLAINER = (
-    "This page compares live bus positions with the timetable and picks out buses that look "
-    f"unusual: a bus that left its first stop more than {DELAY_WARNING_SEC // 60} minutes after "
-    "its scheduled start (or is still waiting there), a bus that stands in one place mid-route "
-    f"for over {WAIT_LIMIT_MIN} minutes, and a bus that is more than {OFF_ROUTE_M:.0f} m from "
-    f"its line's published route on at least {OFF_ROUTE_MIN_PINGS} recent reports. Each "
-    "flagged bus's route is drawn on the map. These are signals from public GPS data, which "
-    "can be noisy: a diversion, roadworks or a driver break can look like a problem when it is "
-    "not. Missed trips are not checked, because live rides cannot yet be matched to the "
-    "timetable. The page also shows buses running ahead of their timetable (about 5 minutes "
-    "or more early) and bunched buses: two buses on the same line seen within 2 minutes and "
-    "800 m of each other."
+    "Live GPS reports are compared with the timetable to flag unusual vehicles. These are clues, "
+    "not proof: a diversion, roadworks or a driver break can look like a problem when it is "
+    "not.\n\n"
+    f"- **Late start:** left the first stop over {DELAY_WARNING_SEC // 60} minutes late, or is "
+    "still waiting there.\n"
+    f"- **Long stop:** standing in one place mid-route for over {WAIT_LIMIT_MIN} minutes.\n"
+    f"- **Off its route:** more than {OFF_ROUTE_M:.0f} m from the line's published route on "
+    f"{OFF_ROUTE_MIN_PINGS} or more recent reports.\n"
+    "- **Ahead of schedule:** about 5 minutes or more early.\n"
+    "- **Bunched vehicles:** same line, within 2 minutes and 800 m of each other.\n\n"
+    "Missed trips are not checked, because live rides cannot yet be matched to the timetable."
 )
 
 
@@ -89,48 +93,103 @@ def _trip_index(day: str, version: str):
     return tp.build_index(loaded[0]) if loaded is not None else None
 
 
+def _toggle_delay_inputs() -> None:
+    st.session_state["delays_inputs_open"] = not bool(
+        st.session_state.get("delays_inputs_open", False)
+    )
+
+
+def _delay_summary(place_name: str, lookback_min: int) -> None:
+    """The one-line summary shown once a scan has results and the inputs are folded away."""
+    inputs_open = bool(st.session_state.get("delays_inputs_open", False))
+    with st.container(key="delay_summary"):
+        c_text, c_button = st.columns([5.5, 1], vertical_alignment="center")
+        c_text.markdown(f"**Unusual delays · {place_name} · last {lookback_min} min**")
+        c_button.button(
+            "Done" if inputs_open else "Change",
+            key="delay_change",
+            icon=":material/check:" if inputs_open else ":material/edit:",
+            on_click=_toggle_delay_inputs,
+            width="stretch",
+        )
+
+
 def render() -> None:
     page_intro(
         "Unusual delays",
-        "Buses running late, stuck or off their route right now. Choose an area and press Scan.",
+        "Vehicles running late or early, standing too long, bunched together or off their route "
+        "right now. Choose an area and press Scan.",
     )
 
-    with st.form("suspicious", border=False):
-        c_place, c_lookback, c_go = st.columns([2, 2, 0.8], vertical_alignment="bottom")
-        place_name = c_place.selectbox(
-            "Area",
-            list(PLACES.keys()),
-            key="susp_area",
-            format_func=lambda x: "All of Israel" if PLACES[x].is_country else x,
-        )
-        lookback_min = c_lookback.slider(
-            "Look back",
-            10,
-            60,
-            LOOKBACK_DEFAULT_MIN,
-            step=5,
-            format="%d min",
-            key="susp_lookback",
-        )
-        if c_go.form_submit_button("Scan", type="primary", width="stretch"):
-            st.session_state[SCANNED_KEY] = True
+    requested = bool(st.session_state.pop(SCAN_REQUESTED_KEY, False))
+    with st.container(key="delay_inputs"):
+        with st.form("suspicious", border=False):
+            c_place, c_lookback, c_go = st.columns([2, 2, 0.8], vertical_alignment="bottom")
+            place_names = list(PLACES.keys())
+            place_name = c_place.selectbox(
+                "Area",
+                place_names,
+                index=place_names.index(DEFAULT_PLACE) if DEFAULT_PLACE in place_names else 0,
+                key="susp_area",
+                format_func=lambda x: "All of Israel" if PLACES[x].is_country else x,
+            )
+            lookback_min = c_lookback.slider(
+                "How far back (minutes)",
+                10,
+                60,
+                LOOKBACK_DEFAULT_MIN,
+                step=5,
+                format="%d min",
+                key="susp_lookback",
+            )
+            submitted = c_go.form_submit_button("Scan", type="primary", width="stretch")
+            scan_note = c_go.empty()
+            if requested or submitted:
+                scan_note.markdown(
+                    "<div class='inline-status' role='status' aria-live='polite'>"
+                    f"Scanning the last {lookback_min} minutes…</div>",
+                    unsafe_allow_html=True,
+                )
+    if submitted:
+        requested = True
 
-    with st.expander("How a bus gets flagged"):
+    scanned = bool(st.session_state.get(SCANNED_KEY))
+    inputs_open = bool(st.session_state.get("delays_inputs_open", False))
+    if scanned and not requested:
+        _delay_summary(place_name, lookback_min)
+        if not inputs_open:
+            st.html("<style>.st-key-delay_inputs{display:none;}</style>")
+
+    with st.expander("How a vehicle gets flagged"):
         st.markdown(EXPLAINER)
 
-    if not st.session_state.get(SCANNED_KEY):
-        st.info(
+    # One state at a time: not scanned -> scanning -> scanned (summary + results).
+    status = st.empty()
+    result_slot = st.empty()
+    if not requested and not scanned:
+        status.info(
             "Nothing has been scanned yet. Choose an area and how far back to look, then press "
-            "**Scan**. Results appear here as a map and a list of the buses concerned.",
+            "**Scan**. Results appear here as a map and a list of the vehicles concerned.",
             icon=":material/manage_search:",
         )
         return
+    just_scanned = bool(st.session_state.pop("delays_scroll", False))
+    scroll_marker("delay_results")
+    if requested:
+        status.markdown(
+            "<div class='map-skeleton' role='status' aria-live='polite'>"
+            f"<b>Scanning the last {lookback_min} minutes…</b>"
+            "<span>Reading every vehicle report in the area.</span>"
+            "<span class='bar' aria-hidden='true'></span></div>",
+            unsafe_allow_html=True,
+        )
+        result_slot.empty()
 
     shapes = street_shapes()
     try:
-        with st.spinner("Reading every bus report in the area…"):
-            live, complete = fetch_live_window(place_name, lookback_min)
+        live, complete = fetch_live_window(place_name, lookback_min)
     except StrideAPIError as e:
+        status.empty()
         report_api_error(e, where="the live data")
         return
 
@@ -147,17 +206,30 @@ def render() -> None:
         return
 
     buses = live["vehicle"].nunique() if "vehicle" in live.columns else 0
-    checked = f"Checked {buses:,} buses over the last {lookback_min} minutes."
+    if requested or not st.session_state.get(SCAN_AT_KEY):
+        st.session_state[SCAN_AT_KEY] = f"{pd.Timestamp.now(tz='Asia/Jerusalem'):%H:%M}"
+    st.session_state[SCANNED_KEY] = True
+    status.empty()
+    if requested:
+        # Show the collapsed summary and the result on a clean rerun.
+        st.session_state["delays_scroll"] = True
+        st.rerun()
+    checked = (
+        f"Scanned at {st.session_state[SCAN_AT_KEY]} · {len(anomalies):,} vehicles flagged · "
+        f"checked {buses:,} vehicles over the last {lookback_min} minutes."
+    )
     if not complete:
         checked += " The area was too busy to read every report, so some may be missed."
-    st.caption(checked)
+    result_slot.markdown(f"**{checked}**")
 
     if not anomalies:
         st.info(
-            "No late or early buses, long stops, bunched buses or buses off their route were "
+            "No late or early vehicles, long stops, bunched vehicles or vehicles off their route were "
             f"found in this area in the last {lookback_min} minutes.",
             icon="✅",
         )
+        if just_scanned:
+            scroll_to_anchor("delay_results")
         return
 
     info = _line_info()
@@ -169,9 +241,9 @@ def render() -> None:
 
     stat_tiles(
         [
-            ("Buses flagged", f"{len(anomalies):,}", None),
+            ("Vehicles flagged", f"{len(anomalies):,}", None),
             (
-                "Large",
+                "Major",
                 f"{by_severity.get('critical', 0):,}",
                 "Over 15 minutes late, or over 400 m off the route.",
             ),
@@ -187,17 +259,25 @@ def render() -> None:
     legend(
         "",
         [(TYPE_LABEL[t], c, "dot") for t, c in TYPE_COLOR.items()]
-        + [("Route of a flagged bus", TYPE_COLOR["off_route"], "line")],
+        + [("Route of a flagged vehicle", TYPE_COLOR["off_route"], "line")],
+    )
+    legend(
+        "Marker size = severity",
+        [
+            ("Major (largest)", INK, "dot sev-major"),
+            ("Moderate", INK, "dot sev-mod"),
+            ("Minor", INK, "dot sev-minor"),
+        ],
     )
     _anomaly_map(anomalies, info, place_name, shapes)
 
     delayed, offroute, waiting, ahead, bunched = st.tabs(
         [
             f"⏱️ Late starts ({by_type.get('delayed', 0):,})",
-            f"🛣️ Off route ({by_type.get('off_route', 0):,})",
+            f"🛣️ Off its route ({by_type.get('off_route', 0):,})",
             f"🛑 Long stops ({by_type.get('terminal_wait', 0):,})",
             f"⏩ Ahead of schedule ({by_type.get('ahead', 0):,})",
-            f"🚌 Bunched ({by_type.get('bunched', 0):,})",
+            f"🚌 Bunched vehicles ({by_type.get('bunched', 0):,})",
         ]
     )
 
@@ -218,12 +298,12 @@ def render() -> None:
             off_route = [a for a in anomalies if a.type_name == "off_route"]
             if off_route:
                 st.caption(
-                    f"Buses at least {OFF_ROUTE_M:.0f} m from their line's official route on "
+                    f"Vehicles at least {OFF_ROUTE_M:.0f} m from their line's official route on "
                     f"{OFF_ROUTE_MIN_PINGS} or more recent reports. A detour or a road closure can cause this too."
                 )
-                _show_anomalies_table("Off route", off_route, info)
+                _show_anomalies_table("Off its route", off_route, info)
             else:
-                st.info("No buses found off their route.", icon="✅")
+                st.info("No vehicles found off their route.", icon="✅")
 
     with waiting:
         waiting_anomalies = [a for a in anomalies if a.type_name == "terminal_wait"]
@@ -240,23 +320,25 @@ def render() -> None:
             )
         elif ahead_anomalies:
             st.caption(
-                "Buses about 5 minutes or more ahead of the timetable for the trip they are on "
+                "Vehicles about 5 minutes or more ahead of the timetable for the trip they are on "
                 "(more than 30 minutes early is ignored as a data mismatch)."
             )
             _show_anomalies_table("Ahead of schedule", ahead_anomalies, info)
         else:
-            st.info("No buses found running ahead of schedule.", icon="✅")
+            st.info("No vehicles found running ahead of schedule.", icon="✅")
 
     with bunched:
         bunched_anomalies = [a for a in anomalies if a.type_name == "bunched"]
         if bunched_anomalies:
             st.caption(
-                "Pairs of buses on the same line whose latest reports put them within 2 minutes "
+                "Pairs of vehicles on the same line whose latest reports put them within 2 minutes "
                 "and 800 m of each other — the classic sign of a line bunching up."
             )
-            _show_anomalies_table("Bunched buses", bunched_anomalies, info)
+            _show_anomalies_table("Bunched vehicles", bunched_anomalies, info)
         else:
-            st.info("No bunched buses found.", icon="✅")
+            st.info("No bunched vehicles found.", icon="✅")
+    if just_scanned:
+        scroll_to_anchor("delay_results")
 
 
 def _line_info() -> dict[int, dict]:
@@ -307,6 +389,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
                 "lon": a.lon,
                 "lat": a.lat,
                 "color": hex_to_rgb(TYPE_COLOR[a.type_name], 230),
+                "radius": SEVERITY_SIZE.get(a.severity, 8.0),
                 "title_html": f"{line.get('line', 'Line ?')} · {bilingual_text(line.get('operator', ''))}",
                 "to_html": _route_text(line) or "Route unknown",
                 "info": "\n".join(
@@ -321,7 +404,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
             }
         )
 
-    # The route of every flagged bus, along the streets, in the colour of what was seen.
+    # The route of every flagged vehicle, along the streets, in the colour of what was seen.
     routes = []
     seen: set[int] = set()
     for a in anomalies:
@@ -338,7 +421,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
                 "color": hex_to_rgb(TYPE_COLOR[a.type_name], 150),
                 "title_html": f"{line.get('line', 'Line ?')} · {bilingual_text(line.get('operator', ''))}",
                 "to_html": _route_text(line),
-                "info": "Route of a flagged bus",
+                "info": "Route of a flagged vehicle",
             }
         )
 
@@ -364,9 +447,10 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
             get_fill_color="color",
             get_line_color=hex_to_rgb(SURFACE),
             stroked=True,
-            get_radius=90,
-            radius_min_pixels=6,
-            radius_max_pixels=11,
+            get_radius="radius",
+            radius_units='"pixels"',
+            radius_min_pixels=4,
+            radius_max_pixels=16,
             line_width_min_pixels=2,
             pickable=True,
             auto_highlight=True,
@@ -384,22 +468,21 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
 
 
 def _show_anomalies_table(title: str, anomalies: list[AnomalyType], info: dict) -> None:
-    """Display what was found in a sortable table, with each bus's route."""
-    section(title, f"{len(anomalies):,} found. Open a line to see its stops and live buses.")
+    """Display what was found in a sortable table, with each vehicle's route."""
+    section(title, f"{len(anomalies):,} found. Open a line to see its stops and live vehicles.")
     data = []
     for a in anomalies:
         line = info.get(a.line_ref or -1, {})
         number = line.get("number", "")
         data.append(
             {
-                "Size": f"{SEVERITY_MARK.get(a.severity, '⚪')} {SEVERITY_LABEL.get(a.severity, '')}",
+                "Severity": SEVERITY_LABEL.get(a.severity, ""),
                 "What we saw": a.description,
-                "Line": line.get("line", "Line ?").removeprefix("Line "),
+                "Line": f"/lines?line={number}" if number else None,
                 "Route": _route_text(line) or "—",
                 "Operator": iso(line.get("operator", "")) or "—",
                 "Vehicle": a.bus_id or "—",
                 "Last report": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
-                "Open": f"/lines?line={number}" if number else None,
             }
         )
     st.dataframe(
@@ -407,7 +490,14 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType], info: dict) 
         width="stretch",
         hide_index=True,
         column_config={
-            "Route": st.column_config.TextColumn("Route", width="large"),
-            "Open": st.column_config.LinkColumn("Line page", display_text="Open"),
+            "Severity": st.column_config.TextColumn("Severity", width="small"),
+            "What we saw": st.column_config.TextColumn("What we saw", width="large"),
+            "Line": st.column_config.LinkColumn(
+                "Line", display_text=r".*line=(.*)", width="small"
+            ),
+            "Route": st.column_config.TextColumn("Route", width="medium"),
+            "Operator": st.column_config.TextColumn("Operator", width="small"),
+            "Vehicle": st.column_config.TextColumn("Vehicle", width="small"),
+            "Last report": st.column_config.TextColumn("Last report", width="small"),
         },
     )
