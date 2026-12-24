@@ -1321,6 +1321,62 @@ def compute_basket(
     return BasketResult(items, stores, matrix, typical_total, n_items)
 
 
+DEFAULT_TOWN = "תל אביב יפו"  # Tel Aviv-Yafo: where the owner shops; visitors can clear it
+
+
+def best_pick(res: BasketResult, pool: pd.DataFrame) -> dict | None:
+    """One best pick from a compared pool, with an honest per-item breakdown.
+
+    The winner is the lowest estimated total (ties: carries more items).
+    Each breakdown row says whether the price is the store's own listed
+    price, filled at the national typical price because the store does
+    not list the item, or unpriced everywhere (left out of the total).
+    Items with several interchangeable barcodes are charged at the
+    cheapest one the store lists; the row says so. Delivery fees are
+    not in the price data, so totals are shelf (pickup) prices only.
+    """
+    if pool.empty or res.items.empty:
+        return None
+    ranked = pool.sort_values(["est_total", "carried"], ascending=[True, False])
+    best = ranked.iloc[0]
+    sid = best["store_id"]
+    own = res.lines.loc[sid] if sid in res.lines.index else pd.Series(dtype=float)
+    rows = []
+    for r in res.items.itertuples():
+        line_own = float(own.get(r.id, np.nan))
+        if np.isfinite(line_own):
+            status, line = "store price", line_own
+        elif np.isfinite(r.line_typical):
+            status, line = "not listed here — counted at typical price", float(r.line_typical)
+        else:
+            status, line = "no current price anywhere — left out", float("nan")
+        rows.append(
+            {
+                "item": r.label,
+                "qty": float(r.qty),
+                "unit": r.unit,
+                "line": line,
+                "typical_line": float(r.line_typical),
+                "status": status,
+                "options": int(r.options),
+            }
+        )
+    breakdown = pd.DataFrame(rows)
+    return {
+        "store": best,
+        "breakdown": breakdown,
+        "total": float(best["est_total"]),
+        "own_total": float(best["total"]),
+        "filled_total": float(best["filled"]),
+        "carried": int(best["carried"]),
+        "n_items": int(res.n_items),
+        "typical_total": float(res.typical_total),
+        "saving_vs_typical": float(res.typical_total - best["est_total"]),
+        "delivery_included": False,
+    }
+
+
+
 def best_store_pairs(res: BasketResult, pool: pd.DataFrame, top: int = 10) -> pd.DataFrame:
     """Split the basket between two stores in the same town: each item from
     whichever of the two sells it cheaper. Returns the best pairs and how
