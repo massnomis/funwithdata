@@ -48,6 +48,23 @@ def full_money(v) -> str:
     return MISSING if missing(v) else f"₪{v:,.0f}"
 
 
+def all_sizes_note(price, p3, share, deal_mean, deal_median) -> str:
+    """Explain the published all-sizes average and, when it sits below the 3-room figure, pair it
+    with the average and median of recorded resale deals."""
+    small = f"{share:.0%} of sales here in the last year"
+    if not missing(p3) and not missing(deal_mean) and price < p3:
+        return (
+            f"All sizes includes homes under 3 rooms ({small}), so the published all-sizes average "
+            f"({money(price)}) can sit below the 3-room figure ({money(p3)}). Recorded resale deals "
+            f"are a different measure: they average {money(deal_mean)} (median {money(deal_median)}) "
+            "over the last 12 months."
+        )
+    return (
+        f"All sizes includes homes under 3 rooms ({small}), and the mix sold changes, so this "
+        "figure can move differently from each size."
+    )
+
+
 def count(v, unit: str = "") -> str:
     if missing(v):
         return MISSING

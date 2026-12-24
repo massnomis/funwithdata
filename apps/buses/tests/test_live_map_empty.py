@@ -30,7 +30,7 @@ def test_map_is_drawn_with_no_buses(monkeypatch, area):
     at.run()
 
     assert not at.exception
-    assert any("No buses have reported" in i.value for i in at.info)
+    assert any("No vehicles have reported" in i.value for i in at.info)
     assert len(at.get("deck_gl_json_chart")) == 1
 
 

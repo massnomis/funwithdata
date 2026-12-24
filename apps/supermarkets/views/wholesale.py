@@ -113,8 +113,7 @@ def _headline(lat: pd.DataFrame, day: pd.Timestamp, mk: pd.DataFrame) -> None:
             ),
         )
     mid = float(mk["markup"].median()) if not mk.empty else np.nan
-    ui.stat_tiles(
-        [
+    tiles = [
             (
                 "Latest survey",
                 day.strftime("%a %-d %b"),
@@ -133,7 +132,7 @@ def _headline(lat: pd.DataFrame, day: pd.Timestamp, mk: pd.DataFrame) -> None:
                 "over the wholesale price.",
             ),
         ]
-    )
+    ui.stat_tiles(tiles if np.isfinite(mid) else tiles[:-1])
 
 
 def _market_to_shelf(mk: pd.DataFrame) -> None:
@@ -419,11 +418,11 @@ def _history(lat: pd.DataFrame, hist: pd.DataFrame) -> None:
     view = (
         c2.segmented_control(
             "Show",
-            ["Daily, past year", "Monthly, two years", "Yearly, about six years"],
-            default="Daily, past year",
+            ["Daily", "Monthly", "Yearly"],
+            default="Daily",
             key="ws_view",
         )
-        or "Daily, past year"
+        or "Daily"
     )
     if view.startswith("Daily"):
         h = hist[hist["product_id"] == pid]

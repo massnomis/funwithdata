@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import produce as P
 import streamlit as st
+from views import rows
 import ui
 from categories import CATEGORIES, CATEGORY_EMOJI, category_name
 from config import INK_2
@@ -33,10 +34,16 @@ def _status() -> bool:
             text=f"Scanning for the first time: {s.step.lower()}… {s.done:,} of {s.total:,}",
         )
     else:
-        st.info(
-            "The deals scan runs in the background (the first one takes about 15 minutes). Check back soon.",
-            icon=":material/hourglass_top:",
+        ui.waiting(
+            "Deals are being collected",
+            "We're checking the most sold products at every store for unusually low prices. This page fills in on its own, usually within half an hour.",
+            [
+                (nav.page("prices"), "Compare a product", ":material/sell:"),
+                (nav.page("index"), "Cheapest chains", ":material/leaderboard:"),
+                (nav.page("wholesale"), "Wholesale prices", ":material/agriculture:"),
+            ],
         )
+        rows.meanwhile()
     return False
 
 
@@ -371,7 +378,7 @@ def render() -> None:
             (
                 "Cheap chains",
                 f"{chains_cheap['banner'].nunique() if not chains_cheap.empty else 0:,}",
-                "Banners whose usual price for a product is well under everyone else's.",
+                "Chains whose usual price for a product is well under everyone else's.",
             ),
         ]
     )
@@ -531,11 +538,11 @@ def render() -> None:
             )
     with tabs[2]:
         if chains_cheap.empty:
-            st.caption("No banner prices a product this far under everyone else for these filters.")
+            st.caption("No chain prices a product this far under everyone else for these filters.")
         else:
             ui.section(
                 "Chains that are cheapest across the board",
-                "Banners whose typical price for a product, "
+                "Chains whose typical price for a product, "
                 "over all their stores, is well under the product's typical price nationally.",
             )
             cc = chains_cheap.assign(
@@ -555,7 +562,7 @@ def render() -> None:
                     ),
                     "name": st.column_config.TextColumn("Product", width="large"),
                     "aisle": "Aisle",
-                    "banner": "Banner",
+                    "banner": "Chain",
                     "median": st.column_config.NumberColumn("Its typical", format="₪%.2f"),
                     "typical": st.column_config.NumberColumn("National typical", format="₪%.2f"),
                     "min": st.column_config.NumberColumn("Its cheapest store", format="₪%.2f"),
@@ -571,7 +578,7 @@ def render() -> None:
             )
             ui.section(
                 "Who has the most of them",
-                "Products each banner sells well under the national typical.",
+                "Products each chain sells well under the national typical.",
             )
             ui.hbar_chart(
                 leaders,
@@ -581,7 +588,7 @@ def render() -> None:
                 keep_order=True,
                 axis_fmt="d",
                 tooltip=[
-                    alt.Tooltip("banner:N", title="Banner"),
+                    alt.Tooltip("banner:N", title="Chain"),
                     alt.Tooltip("products:Q", title="Products", format=","),
                 ],
             )

@@ -1476,20 +1476,20 @@ def confidence_score(
     for n, b in enumerate(bases, 1):
         ride = f"ride {n}" if len(bases) > 1 else "the ride"
         if b.basis == "this bus":
-            why.append(f"{ride}: live position of the very bus")
+            why.append(f"{ride}: live position of the very vehicle")
         elif b.basis == "buses on this line":
             score -= 10
-            why.append(f"{ride}: only other buses on the line are live (-10)")
+            why.append(f"{ride}: only other vehicles on the line are live (-10)")
         else:
             score -= 25
-            why.append(f"{ride}: timetable only, no live bus (-25)")
+            why.append(f"{ride}: timetable only, no live vehicle (-25)")
         if b.basis != "timetable only" and b.age_min is not None:
             if b.age_min > 15:
                 score -= 15
-                why.append(f"{ride}: bus report {b.age_min:.0f} min old (-15)")
+                why.append(f"{ride}: vehicle report {b.age_min:.0f} min old (-15)")
             elif b.age_min > 5:
                 score -= 5
-                why.append(f"{ride}: bus report {b.age_min:.0f} min old (-5)")
+                why.append(f"{ride}: vehicle report {b.age_min:.0f} min old (-5)")
     for slack in change_slack_min:
         if slack < 2:
             score -= 35
@@ -1507,7 +1507,9 @@ def confidence_score(
         why.append("walking is an estimate, not a street route (-5)")
     if not catchable:
         score -= 30
-        why.append("the street walk to the first stop is longer than the time before the bus (-30)")
+        why.append(
+            "the street walk to the first stop is longer than the time before the vehicle (-30)"
+        )
     return Confidence(max(0, min(100, score)), tuple(why))
 
 
@@ -1622,7 +1624,7 @@ def describe_place(stops: pd.DataFrame, lat: float, lon: float, max_km: float = 
     """What a point resolves to: 'near <stop>, <town> (120 m)', or that no stop is close."""
     near = stops_near(stops, lat, lon, max_km=max_km, limit=1)
     if near.empty:
-        return f"no bus stop within {int(max_km * 1000)} m"
+        return f"no stop within {int(max_km * 1000)} m"
     r = stops.loc[int(near["stop"].iat[0])]
     city = f", {r['city_en']}" if r["city_en"] else ""
     return f"near {r['name_en']}{city} ({int(round(float(near['dist_km'].iat[0]) * 1000, -1))} m)"

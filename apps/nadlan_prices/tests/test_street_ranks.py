@@ -237,7 +237,7 @@ def test_top_streets_spans_towns_and_limits_to_n():
 # -- recent sales ----------------------------------------------------------------------------
 
 
-def test_recent_sales_lists_one_street_newest_first_within_window():
+def test_sales_on_lists_one_street_newest_first_within_window():
     rows = [
         _sale(street="הרצל", ppm=100, months_ago=1, helka="a"),
         _sale(street="בן יהודה", ppm=100, months_ago=2, helka="b"),
@@ -245,14 +245,14 @@ def test_recent_sales_lists_one_street_newest_first_within_window():
         _sale(street="הרצל", ppm=130, months_ago=30, helka="d"),
         _sale(town="B", street="הרצל", ppm=999, months_ago=1, helka="e"),
     ]
-    out = sr.recent_sales(_deals(rows), "A", "הרצל", 24)
+    out = sr.sales_on(sr.window_sales(_deals(rows), 24), "A", "הרצל")
     assert out["ppm"].tolist() == [100, 120]
     assert out["date"].is_monotonic_decreasing
 
 
-def test_recent_sales_respects_the_limit():
+def test_sales_on_respects_the_limit():
     rows = [_sale(ppm=100 + i, months_ago=1, helka=str(i)) for i in range(10)]
-    assert len(sr.recent_sales(_deals(rows), "A", "הרצל", 24, limit=4)) == 4
+    assert len(sr.sales_on(sr.window_sales(_deals(rows), 24), "A", "הרצל", limit=4)) == 4
 
 
 # -- empty cases -----------------------------------------------------------------------------
@@ -285,8 +285,8 @@ def test_top_streets_empty_table_is_empty():
     assert sr.top_streets(pd.DataFrame(columns=sr.STREET_COLUMNS), 8).empty
 
 
-def test_recent_sales_empty_deals_is_empty():
-    assert sr.recent_sales(pd.DataFrame(), "A", "הרצל", 24).empty
+def test_sales_on_empty_deals_is_empty():
+    assert sr.sales_on(sr.window_sales(pd.DataFrame(), 24), "A", "הרצל").empty
 
 
 def test_dear_streets_are_rust_and_cheap_ones_blue():
@@ -296,3 +296,53 @@ def test_dear_streets_are_rust_and_cheap_ones_blue():
         for style in sr._style_premium(frame, "p")["p"]
     ]
     assert rgb[0][2] > rgb[0][0] and rgb[2][0] > rgb[2][2]
+
+
+# -- one name, several streets ---------------------------------------------------------------
+
+
+def _line(helkas, lon, step=0.004):
+    """Parcels in a row, ``step`` degrees (about 380 m) apart."""
+    return {(10, h): (lon + i * step, 32.0) for i, h in enumerate(helkas)}
+
+
+def _split(rows, spots, hoods=None):
+    hood_fn = _hood_by_helka(hoods) if hoods else _no_hood
+    return sr.window_sales(_deals(rows), 24, NEWEST, hood_fn, lambda code: spots)
+
+
+def test_two_streets_with_one_name_are_separate_rows():
+    rows = [_sale(ppm=100.0, helka="1")] * 5 + [_sale(ppm=300.0, helka="2")] * 3
+    spots = {(10, 1): (35.0, 32.0), (10, 2): (35.05, 32.0)}  # 4.7 km apart
+    t = sr.summarise(_split(rows, spots, {"1": "East", "2": "West"}))
+    assert dict(zip(t["street"], t["median_ppm"], strict=True)) == {
+        "הרצל": 100.0,
+        "הרצל (West)": 300.0,
+    }
+    assert t["town_median_ppm"].eq(100.0).all()  # the town's baseline does not move
+
+
+def test_a_long_street_with_sales_along_it_stays_whole():
+    helkas = [str(i) for i in range(1, 12)]
+    d = _split([_sale(helka=h) for h in helkas], _line([int(h) for h in helkas], 35.0))
+    assert d["street"].unique().tolist() == ["הרצל"]
+
+
+def test_split_groups_without_a_neighbourhood_or_with_the_same_one_get_a_number():
+    rows = [_sale(helka="1")] * 4 + [_sale(helka="2")] * 3 + [_sale(helka="3")] * 2
+    spots = _line([1, 2, 3], 35.0, step=0.05)
+    assert set(_split(rows, spots)["street"]) == {"הרצל", "הרצל (2)", "הרצל (3)"}
+    named = _split(rows, spots, {"1": "East", "2": "West", "3": "West"})
+    assert set(named["street"]) == {"הרצל", "הרצל (West)", "הרצל (West, 3)"}
+
+
+def test_a_sale_without_a_position_stays_with_the_main_street():
+    rows = [_sale(helka="1")] * 3 + [_sale(helka="2")] + [_sale(helka="99")]
+    d = _split(rows, {(10, 1): (35.0, 32.0), (10, 2): (35.05, 32.0)})
+    assert d.loc[d["helka"].eq("99"), "street"].tolist() == ["הרצל"]
+
+
+def test_same_name_in_two_towns_is_not_a_split():
+    rows = [_sale(town="A", helka="1"), _sale(town="B", helka="2")]
+    d = _split(rows, {(10, 1): (35.0, 32.0), (10, 2): (35.5, 32.0)})
+    assert d["street"].tolist() == ["הרצל", "הרצל"]

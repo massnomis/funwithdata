@@ -796,6 +796,23 @@ def latest_per_vehicle(pings: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+RAIL_OPERATORS = frozenset({"Israel Railways", "Kfir"})
+
+
+def fleet_word(buses: pd.DataFrame, count: int) -> str:
+    """The right noun for a live count: bus(es), or vehicle(s) when rail is in the feed.
+
+    The live feed carries more than buses (light rail and trains, see LIVE_NOTE).
+    Counts and table labels should not call a light-rail tram a bus."""
+    services = set(buses["service"].dropna().astype(str)) if "service" in buses else set()
+    # Rail pings whose line is missing from the route feed still say service "Bus".
+    operators = set(buses["operator"].dropna().astype(str)) if "operator" in buses else set()
+    mixed = bool(services - {"Bus", "On-demand bus"} or operators & RAIL_OPERATORS)
+    if count == 1:
+        return "vehicle" if mixed else "bus"
+    return "vehicles" if mixed else "buses"
+
+
 def speed_band_index(velocity: pd.Series) -> np.ndarray:
     """km/h → index into SPEED_BANDS."""
     v = pd.to_numeric(velocity, errors="coerce").fillna(0).clip(lower=0).to_numpy()

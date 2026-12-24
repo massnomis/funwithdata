@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=bus2.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/bus-map-prototype
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PORT=8795 TRUST_PROXY=1
+ExecStart=%h/bus-map-prototype/.venv/bin/python server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/bus-map.log
+StandardError=append:%h/run-logs/bus-map.log
+
+[Install]
+WantedBy=default.target

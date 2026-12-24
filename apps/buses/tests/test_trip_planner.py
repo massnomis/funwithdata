@@ -292,7 +292,7 @@ def test_itinerary_totals_include_street_walks_and_change_slack():
     # A 60-minute street walk at the start can't be caught from 590: flagged.
     long_walk = lambda *a: WalkLeg(5.0, 60, ((34.0, 32.0), (34.05, 32.0)), "street")  # noqa: E731
     late = build_itinerary(t.stops, opt, place(0), place(2), 590, long_walk)
-    assert any("longer than the time before the bus" in r for r in late.confidence.reasons)
+    assert any("longer than the time before the vehicle" in r for r in late.confidence.reasons)
 
 
 def test_sort_modes_rerank():
@@ -328,7 +328,7 @@ def test_sort_modes_rerank():
 def test_describe_place_names_the_nearest_stop():
     stops = make_table().stops
     assert describe_place(stops, 32.0002, 34.0).startswith("near Stop 0, Town (")
-    assert describe_place(stops, 33.0, 35.0) == "no bus stop within 700 m"
+    assert describe_place(stops, 33.0, 35.0) == "no stop within 700 m"
 
 
 def test_live_arrival_takes_street_walk_minutes():

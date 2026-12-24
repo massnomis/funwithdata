@@ -5,6 +5,7 @@ from __future__ import annotations
 import altair as alt
 import data as D
 import meat_cheese as MC
+import nav
 import streamlit as st
 import ui
 
@@ -17,7 +18,7 @@ def _load(aisle: str):
 def render() -> None:
     ui.page_intro(
         "Meat & cheese",
-        "Beef and cheese per kilo at every banner. 100 is the national typical price; 95 means 5% "
+        "Beef and cheese per kilo at every chain. 100 is the national typical price; 95 means 5% "
         "cheaper. Includes Eilat, which is VAT-free (about 15% lower).",
     )
     labels = {key: spec["label"] for key, spec in MC.AISLES.items()}
@@ -36,16 +37,21 @@ def render() -> None:
     with st.spinner(f"Pricing {name} per kilo at every store…"):
         rows, products = _load(aisle)
     if rows.empty:
-        st.info(
-            f"No {name} products with a known pack size came back right now. "
-            "Try again in a few minutes."
+        ui.waiting(
+            "Meat and cheese prices aren't in yet",
+            "The chains haven't returned enough per-kilo prices just now. Try again in a few minutes, or:",
+            [
+                (nav.page("prices"), "Compare a product", ":material/sell:"),
+                (nav.page("index"), "Cheapest chains", ":material/leaderboard:"),
+                (nav.page("wholesale"), "Wholesale prices", ":material/agriculture:"),
+            ],
         )
         return
 
     idx = MC.banner_index(rows)
     if idx.empty:
         st.info(
-            f"No banner carries at least {MC.MIN_PRODUCTS} of the {name} products, "
+            f"No chain carries at least {MC.MIN_PRODUCTS} of the {name} products, "
             "so there is nothing to rank yet."
         )
         return
@@ -65,9 +71,9 @@ def render() -> None:
         [
             ("Products compared", f"{len(products)}", f"{labels[aisle]} products priced per kilo."),
             (
-                "Banners ranked",
+                "Chains ranked",
                 f"{len(idx)}",
-                f"Banners selling at least {MC.MIN_PRODUCTS} of these products.",
+                f"Chains selling at least {MC.MIN_PRODUCTS} of these products.",
             ),
             ("Cheapest", f"{best['index']:.1f}", best["banner"]),
             (
@@ -79,8 +85,8 @@ def render() -> None:
     )
 
     ui.section(
-        "Index by banner",
-        "Average gap to the typical price, on the products each banner sells. "
+        "Index by chain",
+        "Average gap to the typical price, on the products each chain sells. "
         "Check the product count: a few products can swing it.",
     )
     ui.diverging_bars(
@@ -89,7 +95,7 @@ def render() -> None:
         value="vs_typical",
         x_title="Versus the national typical price per kilo (%)",
         tooltip=[
-            alt.Tooltip("banner:N", title="Banner"),
+            alt.Tooltip("banner:N", title="Chain"),
             alt.Tooltip("brand:N", title="Group"),
             alt.Tooltip("index:Q", title="Index", format=".1f"),
             alt.Tooltip("products:Q", title="Products compared", format=","),
@@ -125,7 +131,7 @@ def render() -> None:
             "product": st.column_config.TextColumn("Product", width="large"),
             "typical_kg": st.column_config.NumberColumn("Typical ₪/kg", format="₪%.2f"),
             "cheapest_kg": st.column_config.NumberColumn("Lowest ₪/kg", format="₪%.2f"),
-            "cheapest_banner": "Cheapest banner",
+            "cheapest_banner": "Cheapest chain",
             "cheapest_store": "Cheapest store",
             "stores": st.column_config.NumberColumn("Stores", format="localized"),
         },

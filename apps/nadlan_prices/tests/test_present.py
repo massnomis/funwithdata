@@ -31,6 +31,15 @@ def test_one_date_format():
     assert pr.month("2026-03") == "Mar 2026"
 
 
+def test_all_sizes_note_labels_published_and_recorded_deal_figures():
+    note = pr.all_sizes_note(3_531_200, 3_825_400, 0.26, 4_934_469, 4_091_809)
+    assert "₪3.53M" in note and "₪3.83M" in note
+    assert "₪4.93M" in note and "₪4.09M" in note
+    assert "26%" in note and "median" in note
+    ordinary = pr.all_sizes_note(2_000_000, 1_600_000, 0.1, 2_100_000, 1_950_000)
+    assert "can move differently from each size" in ordinary
+
+
 def test_hebrew_is_isolated_so_numbers_keep_their_place():
     line = f"₪5.78M — {pr.town('קיסריה')}"
     assert line.startswith("₪5.78M")

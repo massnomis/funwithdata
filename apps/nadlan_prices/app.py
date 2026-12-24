@@ -545,13 +545,18 @@ def town_sales(name: str) -> pd.DataFrame:
     return sales[sales["key"] == normalize(name)].sort_values("date", ascending=False)
 
 
-def small_flat_share(name: str) -> float:
+def town_deal_figures(name: str) -> tuple[float, float, float]:
+    """Small-flat share, average and median of recorded apartment deals in the last 12 months."""
     sales = town_sales(name)
     if sales.empty:
-        return 0.0
+        return 0.0, float("nan"), float("nan")
     recent = sales[sales["date"] >= sales["date"].max() - pd.DateOffset(months=12)]
     size = recent["rooms"].where(recent["rooms"] > 0).dropna()
-    return float((size < 3).mean()) if len(size) >= 30 else 0.0
+    share = float((size < 3).mean()) if len(size) >= 30 else 0.0
+    amounts = recent["amount"].dropna()
+    if amounts.empty:
+        return share, float("nan"), float("nan")
+    return share, float(amounts.mean()), float(amounts.median())
 
 
 def sale_rows(sales: pd.DataFrame) -> list[tuple[str, str, str, str]]:
@@ -600,8 +605,8 @@ def place_picker() -> pd.Series:
 def place_card(row: pd.Series, full: bool) -> None:
     """The answer for one place: price, change, against the country and, in full, by size."""
     what = (
-        f"Average {'monthly rent' if rent else 'sale price'}, {ROOM_LABELS[rooms].lower()}, "
-        "last 12 months"
+        f"Published average {'monthly rent' if rent else 'sale price'}, "
+        f"{ROOM_LABELS[rooms].lower()}, last 12 months"
     )
     if pd.notna(row["price_as_of"]):
         what = f"Last known figure, {pr.month(row['price_as_of'])}: no sales in the last year"
@@ -633,13 +638,10 @@ def place_card(row: pd.Series, full: bool) -> None:
             "towns" if level == "settlement" else "neighbourhoods",
         )
     if full and not rent and rooms == "all" and level == "settlement":
-        share = small_flat_share(str(row["name"]))
+        share, deal_mean, deal_median = town_deal_figures(str(row["name"]))
         if share >= 0.05:
-            extra += (
-                f"<div class='what' style='margin-top:.6rem'>All sizes includes homes under 3 rooms "
-                f"({share:.0%} of sales here in the last year), and the mix sold changes, so this "
-                f"figure can move differently from each size.</div>"
-            )
+            note = pr.all_sizes_note(row["price"], row["p3"], share, deal_mean, deal_median)
+            extra += f"<div class='what' style='margin-top:.6rem'>{ui.esc(note)}</div>"
     price = fmt_money(row["price"], rent) if pd.notna(row["price"]) else "No figure at this size"
     ui.card(row["disp"], price, what, chips, extra)
 

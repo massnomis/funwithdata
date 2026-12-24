@@ -1,13 +1,13 @@
 """
-Stride Explorer: Israel's buses, live.
+Stride Explorer: Israel's transit, live.
 
 Entry point. Configures the page, then hands off to the pages in `modes/`:
-    * Live map           – every bus right now (default page)
-    * Lines              – look up a line: route, stops, timetable, live buses
+    * Live map           – every vehicle right now (default page)
+    * Lines              – look up a line: route, stops, timetable, live vehicles
     * Transfer           – two or three lines on one map, live, with where to change
     * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
     * Busiest corridors  – where scheduled service is densest
-    * Unusual delays     – buses running late, waiting long or off their route
+    * Unusual delays     – vehicles running late, waiting long or off their route
 
 Run with:  streamlit run app.py
 Set STRIDE_ADMIN=1 to also list the cache and raw-API developer tools.
@@ -30,23 +30,30 @@ from modes import (
     suspicious_activity,
     transfer_planner,
 )
-from ui_components import brand_bar, footer, inject_css, mobile_menu, start_reference_warmer
+from ui_components import (
+    brand_bar,
+    footer,
+    inject_css,
+    mobile_menu,
+    page_fixes,
+    start_reference_warmer,
+)
 
 st.set_page_config(
-    page_title="Stride Explorer · Israel's buses, live",
+    page_title="Stride Explorer · Israel's transit, live",
     page_icon="🚌",
     layout="wide",
     initial_sidebar_state="collapsed",
     menu_items={
-        "About": "Live positions and schedules of Israeli buses, from the Open Bus "
+        "About": "Live positions and schedules for transit across Israel, from the Open Bus "
         "Stride API by Hasadna (The Public Knowledge Workshop).",
     },
 )
 site_polish.apply(
     site_polish.Preview(
-        title="Stride Explorer · Israel's buses, live",
-        description="Where Israel's buses are right now, every line's route and stops, "
-        "the busiest corridors, and unusual delays.",
+        title="Stride Explorer · Israel's transit, live",
+        description="Where Israel's transit is right now, routes and stops for every line, "
+        "the busiest routes, and unusual delays.",
         url="https://bus.ziondata.link",
     )
 )
@@ -135,6 +142,7 @@ st.logo(
 
 nav = st.navigation(pages, position="top")
 brand_bar()
+page_fixes()
 # Every public page (the first seven); the two hidden aliases are not listed.
 mobile_menu(pages[:7], nav)
 nav.run()

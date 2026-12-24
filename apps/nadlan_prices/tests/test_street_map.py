@@ -1,0 +1,102 @@
+import pandas as pd
+import pytest
+import street_map as sm
+import street_ranks as sr
+
+SQUARE = {"type": "Polygon", "coordinates": [[[0, 0], [0, 1], [1, 1], [0, 0]]]}
+
+
+def _shapes(code):
+    if code != "1":
+        return {}
+    return {(10, i): (34.77 + i / 1000, 32.08, SQUARE) for i in range(1, 6)}
+
+
+def _sales(rows):
+    d = pd.DataFrame(rows, columns=["street", "helka", "ppm"])
+    return d.assign(
+        settlement="A",
+        settlement_code="1",
+        gush="0010",
+        date=pd.Timestamp("2026-10-01"),
+        addresses=d["street"] + " 5",
+        amount=3_000_000.0,
+    )
+
+
+@pytest.fixture
+def ranked():
+    deals = _sales(
+        [("dear", str(h), 90_000.0) for h in (1, 2, 3, 3, 3)]
+        + [("cheap", "4", 20_000.0)] * 5
+        + [("lost", "99", 50_000.0)] * 5
+    )
+    table = sr.street_table(deals, 24, hood_fn=lambda g, c, t: pd.Series([None] * len(g), g.index))
+    return sr.town_streets(table, "A", 5), sr.window_sales(deals, 24)
+
+
+def test_place_puts_each_street_on_its_parcels(ranked):
+    placed = sm.place(*ranked, shapes_fn=_shapes)
+    dear = placed.parcels[placed.parcels["street"] == "dear"]
+    assert sorted(dear["parcel_sales"]) == [1, 1, 3]  # '0010' and 10 are the same block
+    assert placed.streets_placed == 2 and placed.streets_total == 3  # "lost" has no outline
+    assert placed.parcels["street"].iloc[-1] == "dear"  # drawn last, so on top
+
+
+def test_window_sales_are_the_ones_the_table_counts(ranked):
+    streets, sales = ranked
+    assert sales.groupby("street").size().to_dict() == dict(
+        zip(streets["street"], streets["sales"], strict=True)
+    )
+
+
+def test_place_without_any_outline_is_empty(ranked):
+    placed = sm.place(*ranked, shapes_fn=lambda code: {})
+    assert placed.parcels.empty and placed.streets_placed == 0
+
+
+def test_badge_sits_on_a_real_parcel_in_the_middle(ranked):
+    marks = sm.badges(sm.place(*ranked, shapes_fn=_shapes).parcels)
+    first = marks[marks["rank"] == 1].iloc[0]
+    assert first["text"] == "1" and first["lon"] == pytest.approx(34.772)
+
+
+def test_dearest_street_is_deep_blue_and_cheapest_pale_sand(ranked):
+    streets, sales = ranked
+    feats = sm.features(sm.place(streets, sales, _shapes).parcels, streets["median_ppm"])
+    fill = {f["properties"]["street"]: f["properties"]["fill"] for f in feats}
+    # Redesign palette: deep navy for the dearest street, pale sand for the cheapest.
+    assert fill["dear"][2] > fill["dear"][0] and fill["cheap"][0] > fill["cheap"][2]
+
+
+def test_view_fits_and_handles_one_parcel():
+    one = pd.DataFrame({"rank": [1], "lon": [34.77], "lat": [32.08]})
+    assert sm.view(one)[2] == 16
+    wide = pd.DataFrame({"rank": [1, 2], "lon": [34.5, 35.5], "lat": [31.0, 33.0]})
+    assert 6.5 <= sm.view(wide)[2] < 9
+
+
+def test_picked_reads_parcel_and_dot_clicks():
+    hit = {"settlement": "A", "street": "dear"}
+    parcel = {"selection": {"objects": {sm.PARCEL_LAYER: [{"properties": hit}]}}}
+    dot = {"selection": {"objects": {sm.DOT_LAYER: [hit]}}}
+    assert sm.picked(parcel) == sm.picked(dot) == ("A", "dear")
+    assert sm.picked(None) is None and sm.picked({"selection": {"objects": {}}}) is None
+
+
+def test_view_keeps_a_far_street_with_one_parcel_in_sight():
+    near = pd.DataFrame({"rank": 1, "lon": [34.77] * 500, "lat": [32.08] * 500})
+    far = pd.DataFrame({"rank": [3], "lon": [34.82], "lat": [32.17]})
+    lat, lon, zoom = sm.view(pd.concat([near, far], ignore_index=True))
+    px = 512 * 2**zoom / 360
+    assert abs(34.82 - lon) * px < 450
+    assert abs(32.17 - lat) * px / 0.846 < sm.MAP_HEIGHT / 2
+
+
+def test_spread_keeps_badges_apart_and_the_first_in_place():
+    marks = pd.DataFrame({"rank": range(1, 11), "text": "1", "lon": 34.77, "lat": 32.08})
+    offsets = sm.spread(marks, 13)["offset"].tolist()
+    assert offsets[0] == [0, -17]
+    for i, (ax, ay) in enumerate(offsets):
+        for bx, by in offsets[:i]:
+            assert abs(ax - bx) >= 28 or abs(ay - by) >= 24

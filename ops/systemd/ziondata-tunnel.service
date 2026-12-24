@@ -1,0 +1,19 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=Cloudflare tunnel for ziondata.link
+# never give up: the network may take a while after a start
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/local/bin/cloudflared --config %h/.cloudflared-funwithdata/config.yml --no-autoupdate tunnel run
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/tunnel-funwithdata.log
+StandardError=append:%h/run-logs/tunnel-funwithdata.log
+
+[Install]
+WantedBy=default.target

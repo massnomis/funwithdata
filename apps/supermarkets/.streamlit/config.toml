@@ -1,22 +1,26 @@
-# Look & feel for Supermarket Explorer: dark surfaces (chart surface #191919,
-# page #0b0b0b, ink #efefef / #9c9c9c) with green (cheaper) and red (pricier).
-# Keep these values in step with GREEN / RED in config.py.
+# Look & feel for Supermarket Explorer: a light shop-shelf theme, Rubik (it covers Hebrew),
+# green (cheaper) and red (pricier). Keep these values in step with config.py.
 
 [theme]
-base = "dark"
-primaryColor = "#4ccb7a"
-backgroundColor = "#0b0b0b"
-secondaryBackgroundColor = "#191919"
-textColor = "#efefef"
-borderColor = "#303030"
-linkColor = "#7ddba0"
-font = "system-ui, -apple-system, Segoe UI, sans-serif"
-headingFont = "system-ui, -apple-system, Segoe UI, sans-serif"
-baseRadius = "10px"
+base = "light"
+primaryColor = "#0f7a45"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f5f2"
+textColor = "#17201b"
+borderColor = "#d3d9d5"
+linkColor = "#0b6b3b"
+font = "Rubik:https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"
+headingFont = "Rubik:https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&display=swap"
+baseFontSize = 16
+baseRadius = "8px"
 showWidgetBorder = true
-chartCategoricalColors = ["#4ccb7a", "#e5484d"]
+blueBackgroundColor = "#eef3ef"
+blueTextColor = "#17201b"
+blueColor = "#0f7a45"
+chartCategoricalColors = ["#0f7a45", "#d63b3b"]
 
 [client]
+showErrorDetails = "none"
 toolbarMode = "minimal"
 
 [browser]
@@ -24,6 +28,7 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+maxUploadSize = 1  # MB; the only upload is a basket CSV
 enableStaticServing = true
 # Compress data pushed over the websocket (the buses app saw about 5x smaller payloads).
 enableWebsocketCompression = true
