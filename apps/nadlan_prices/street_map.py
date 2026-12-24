@@ -198,10 +198,19 @@ def features(parcels: pd.DataFrame, medians: pd.Series) -> list[dict]:
     ]
 
 
-def deck(parcels: pd.DataFrame, medians: pd.Series) -> pdk.Deck:
+def deck(
+    parcels: pd.DataFrame, medians: pd.Series, selected: tuple[str, str] | None = None
+) -> pdk.Deck:
     feats = features(parcels, medians)
     lat, lon, zoom = view(parcels)
     marks = spread(badges(parcels), zoom)
+    # Every parcel of the clicked street, not just the one under the cursor.
+    on_street = [
+        f
+        for f in feats
+        if selected
+        and (f["properties"]["settlement"], f["properties"]["street"]) == selected
+    ]
     return pdk.Deck(
         layers=[
             # A parcel is about a pixel wide on a whole-town view: the dots keep it visible there, and
@@ -229,6 +238,19 @@ def deck(parcels: pd.DataFrame, medians: pd.Series) -> pdk.Deck:
                 pickable=True,
                 auto_highlight=True,
                 highlight_color=[255, 255, 255, 80],
+            ),
+            # The clicked street as one shape: all its parcels lit together, with a white outline.
+            pdk.Layer(
+                "GeoJsonLayer",
+                {"type": "FeatureCollection", "features": on_street},
+                id="street-selected",
+                filled=True,
+                stroked=True,
+                get_fill_color=[255, 255, 255, 90],
+                get_line_color=[255, 255, 255, 255],
+                get_line_width=2,
+                line_width_min_pixels=2,
+                pickable=False,
             ),
             pdk.Layer(
                 "TextLayer",
@@ -289,8 +311,9 @@ def render(streets: pd.DataFrame, sales: pd.DataFrame, chart_key: str) -> None:
         st.info("None of these streets' sales are on a parcel with an outline, so there is no map.")
         return
     st.markdown(legend_html(streets["median_ppm"]), unsafe_allow_html=True)
+    # The last click on the map (from the previous run), so its street stays highlighted.
     st.pydeck_chart(
-        deck(placed.parcels, streets["median_ppm"]),
+        deck(placed.parcels, streets["median_ppm"], picked(st.session_state.get(chart_key))),
         height=MAP_HEIGHT,
         key=chart_key,
         on_select=lambda: _open_street(chart_key),
