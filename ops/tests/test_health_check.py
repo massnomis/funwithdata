@@ -41,6 +41,13 @@ def test_every_site_has_a_local_and_a_public_check():
     assert {c.kind for c in checks} == {"local", "public"}
     assert any(c.url == "https://bus.ziondata.link/_stcore/health" for c in checks)
     assert any(c.url == "http://127.0.0.1:8790/api/health" for c in checks)
+    assert any(
+        c.url == "http://127.0.0.1:8765/api/health" and c.expect == b'"ok": true' for c in checks
+    )
+    assert any(
+        c.url == "https://flights.ziondata.link/api/health" and c.expect == b'"ok": true'
+        for c in checks
+    )
 
 
 def test_probe_pass_and_fail_reasons(server):

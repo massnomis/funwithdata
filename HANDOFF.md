@@ -142,7 +142,9 @@ fast-forward a live checkout past the move without the steps in section 3, "Movi
 one checkout, `~/funwithdata`, on branch `live/basket-cache`, with its `.venv` (the bus map runs from
 `~/bus-map-prototype`). Every site and the tunnel is a systemd user unit that comes back by itself: see
 `ops/README.md`, and `apps/nadlan_prices/ops/README.md` for nadlan and its daily data refresh. Restart a site
-with `systemctl --user restart ziondata-<site>`, never by hand.
+with `systemctl --user restart ziondata-<site>`, never by hand. Sky Radar is two units: `ziondata-flights`
+(Streamlit, port 8770) and `ziondata-flights-api` (the read-only JSON API on port 8765, served only under
+`flights.ziondata.link/api/`).
 The rest of this section describes the Mac setup from before that.
 
 Everything runs on the Mac (`/Users/massnomis`) as launchd agents, with `/usr/local/bin/python3.11`

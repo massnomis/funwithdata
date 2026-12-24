@@ -1,0 +1,11 @@
+# Safe example for the Sky Radar JSON API tunnel route. No tunnel id or credentials.
+# Do not replace the live config with this file. Copy only the first ingress rule
+# into ~/.cloudflared-funwithdata/config.yml, immediately before the existing
+# flights.ziondata.link -> 8770 rule. See ops/cloudflared/README.md.
+ingress:
+  - hostname: flights.ziondata.link
+    path: ^/api/
+    service: http://127.0.0.1:8765
+  - hostname: flights.ziondata.link
+    service: http://127.0.0.1:8770
+  - service: http_status:404

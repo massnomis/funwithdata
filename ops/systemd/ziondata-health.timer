@@ -1,5 +1,5 @@
 [Unit]
-Description=Check the Streamlit sites every 3 minutes
+Description=Check the sites every 3 minutes
 
 [Timer]
 OnActiveSec=3min
