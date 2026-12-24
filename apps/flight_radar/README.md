@@ -21,10 +21,33 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+## JSON API for the iPhone app
+
+`api.py` is a small read-only JSON API beside the Streamlit page. It uses the same
+feed, route cache, world snapshot and airport board as the page (nothing extra is
+written), and serves only these fixed, bounded routes:
+
+| Route | What it returns |
+|---|---|
+| `/api/live` | aircraft around Israel (fixed centre and 250 NM radius) plus Israeli airlines anywhere |
+| `/api/world` | the shared OpenSky snapshot, refreshed at most every 15 minutes |
+| `/api/board` | Ben Gurion arrivals and departures, cached for 5 minutes |
+| `/api/health` | `{"ok": true}` |
+
+```bash
+python api.py --host 127.0.0.1 --port 8765
+```
+
+GET and HEAD only; other methods are rejected, and errors return a generic JSON
+message without exception details. On the PC it runs as the
+`ziondata-flights-api` service on port 8765, with `flights.ziondata.link/api/` routed
+to it through the tunnel; see `ops/README.md` and `ops/cloudflared/README.md`.
+
 ## Layout
 
 ```
 adsb.py          the adsb.lol client, table tidying, and the shared route cache
+api.py           the read-only JSON API for the iPhone app
 app.py           the Streamlit page: sidebar, maps, tables, auto-refresh
 tests/           checks on the parsing and the cache
 ```

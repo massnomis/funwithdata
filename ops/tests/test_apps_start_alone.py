@@ -15,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = [
     ("flight_radar", "adsb"),
+    ("flight_radar", "api"),
     ("flight_radar", "israel"),
     ("flight_radar", "world_feed"),
     ("planes", "feeds"),

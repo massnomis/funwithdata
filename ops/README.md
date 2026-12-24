@@ -12,11 +12,12 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-planes` | planes | 8750 | `planes.log` |
 | `nadlan` | nadlan | 8760 | `nadlan.log` |
 | `ziondata-flights` | flights | 8770 | `flights.log` |
+| `ziondata-flights-api` | Sky Radar JSON API (`/api/`) | 8765 | `flights-api.log` |
 | `ziondata-nadlan2` | nadlan2 | 8785 | `nadlan2.log` |
 | `ziondata-busmap` | bus2 (runs from `~/bus-map-prototype`) | 8795 | `bus-map.log` |
 | `ziondata-supermarket2` | supermarket2 | 8800 | `supermarket2-api.log` |
 | `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
-| `ziondata-health.timer` | every 3 minutes: restarts buses, supermarkets, mapping-aliyah or flights after 3 failed checks in a row | n/a | `ziondata-health.log` |
+| `ziondata-health.timer` | every 3 minutes: restarts buses, supermarkets, mapping-aliyah, flights or the flights API after 3 failed checks in a row | n/a | `ziondata-health.log` |
 
 ```bash
 systemctl --user list-units 'ziondata-*' 'nadlan*'    # what is running
@@ -32,11 +33,16 @@ Install, or update after editing a unit:
 ```bash
 cp ~/funwithdata/ops/systemd/ziondata-* ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,planes,flights,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
 loginctl enable-linger "$USER"
 ```
 
 The two supermarket units read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git).
+
+`ziondata-flights-api` is the Sky Radar JSON API beside the unchanged Streamlit site. The tunnel sends
+`flights.ziondata.link/api/` to 8765 and every other path on that hostname to the Streamlit site on 8770.
+The real tunnel config is private on the PC; the tracked template and exact go-live and undo steps are in
+[`ops/cloudflared/README.md`](cloudflared/README.md).
 
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
@@ -58,6 +64,7 @@ to Windows, and the units start with it. The leahmass sites and their tunnel are
 | Sky over Israel | 8750 | `/api/health` | planes.ziondata.link |
 | Property prices | 8760 | `/_stcore/health` | nadlan.ziondata.link |
 | Sky Radar | 8770 | `/_stcore/health` | flights.ziondata.link |
+| Sky Radar API | 8765 | `/api/health` | flights.ziondata.link |
 | Property prices 2 | (not set) | `/` | nadlan2.ziondata.link |
 | Supermarkets 2 | (not set) | `/` | supermarket2.ziondata.link |
 | Bus map | (not set) | `/` | bus2.ziondata.link |

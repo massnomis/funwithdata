@@ -1,0 +1,250 @@
+"""Read-only JSON API beside the Sky Radar Streamlit page, for the iPhone app.
+
+    python api.py                 # http://127.0.0.1:8765
+    python api.py --port 9000
+
+GET /api/live    live aircraft around Israel, plus Israeli airlines anywhere
+GET /api/world   the shared OpenSky snapshot, at most 15 minutes old
+GET /api/board   Ben Gurion arrivals and departures (data.gov.il)
+GET /api/health
+
+It uses the same modules as app.py (adsb, israel, schedule, world_feed), so the feed
+quota, the live tiles and the world snapshot are shared with the other sky apps.
+Nothing here writes anything those modules do not already write.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import adsb
+import israel
+import pandas as pd
+import schedule
+import world_feed
+
+log = logging.getLogger("sky_radar_api")
+
+TZ = ZoneInfo("Asia/Jerusalem")
+CENTER = (31.5, 34.9)  # app.py's default live centre
+RADIUS_NM = 250  # one adsb.lol cell
+BOARD_TTL_S = 300
+DEFAULT_PORT = 8765
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return value if value == value else None  # drop NaN
+
+
+def aircraft(record: dict, route: dict | None, registry: dict, world: bool) -> dict | None:
+    """One aircraft in the shape the app reads. None without a position."""
+    lat, lon = _number(record.get("lat")), _number(record.get("lon"))
+    if lat is None or lon is None:
+        return None
+    hex_id = str(record.get("hex") or "").lower()
+    callsign = str(record.get("flight") or "").strip()
+    reg = str(record.get("r") or "")
+    route = route or {}
+    israeli, airline = adsb.aircraft_flags(
+        hex_id, reg, callsign, route.get("airline_country") or ""
+    )
+    on_ground = record.get("alt_baro") == "ground"
+    entry = registry.get(hex_id) or {}
+    progress = None
+    ends = [route.get(k) for k in ("From_lat", "From_lon", "To_lat", "To_lon")]
+    if all(_number(v) is not None for v in ends):
+        progress = round(100 * adsb.route_progress(*ends, lat, lon))
+    return {
+        "hex": hex_id,
+        "flight": callsign,
+        "reg": reg or entry.get("reg"),
+        "type": record.get("t") or entry.get("type"),
+        "lat": lat,
+        "lon": lon,
+        "alt": 0 if on_ground else _number(record.get("alt_baro")),
+        "on_ground": on_ground,
+        "gs": _number(record.get("gs")),
+        "track": _number(record.get("track")),
+        "israeli": israeli,
+        "israeli_airline": airline,
+        "world": world,
+        "airline": route.get("Airline") or None,
+        "from": route.get("From"),
+        "from_city": route.get("From_City"),
+        "to": route.get("To"),
+        "to_city": route.get("To_City"),
+        "progress": progress,
+    }
+
+
+class Radar:
+    """The live picture and the airport board. Feeds are injected so tests need no network."""
+
+    def __init__(
+        self,
+        live_feed: Any | None = None,
+        route_cache: Any | None = None,
+        load_world: Callable[[], tuple[list[dict], str | None]] | None = None,
+        fetch_schedule: Callable[[], pd.DataFrame] | None = None,
+        registry: dict | None = None,
+    ) -> None:
+        self.live_feed = live_feed or adsb.LiveFeed()
+        self.route_cache = route_cache or adsb.RouteCache()
+        self.load_world = load_world or self._shared_world
+        self.fetch_schedule = fetch_schedule or schedule.fetch
+        self.registry = israel.load_registry() if registry is None else registry
+        self._board_lock = threading.Lock()
+        self._board: tuple[float, pd.DataFrame] | None = None
+
+    @staticmethod
+    def _shared_world() -> tuple[list[dict], str | None]:
+        world_feed.refresh_in_background(log.info)  # fetches only when the snapshot is due
+        return world_feed.load()
+
+    def live(self) -> dict:
+        records, info = self.live_feed.within(*CENTER, RADIUS_NM)
+        world, world_at = self.load_world()
+        near = records or []
+        seen = {str(r.get("hex") or "").lower() for r in near}
+        # Israeli airlines outside the live circle come from the snapshot.
+        away = [
+            w
+            for w in world
+            if str(w.get("hex") or "").lower() not in seen
+            and adsb.is_israeli(str(w.get("flight") or "").strip())
+        ]
+        pairs = [(r, False) for r in near] + [(w, True) for w in away]
+        wanted = sorted({str(r.get("flight") or "").strip() for r, _ in pairs} - {""})
+        routes = self.route_cache.lookup(wanted)
+        planes = [
+            aircraft(r, routes.get(str(r.get("flight") or "").strip()), self.registry, is_world)
+            for r, is_world in pairs
+        ]
+        fetched = info.get("fetched_at")
+        return {
+            "fetched_at": datetime.fromtimestamp(fetched, TZ).isoformat(timespec="seconds")
+            if fetched
+            else None,
+            "world_at": world_at,
+            "live_available": records is not None,
+            "center": list(CENTER),
+            "radius_nm": RADIUS_NM,
+            "planes": [p for p in planes if p],
+        }
+
+    def _schedule(self) -> tuple[pd.DataFrame | None, float | None]:
+        """The flight table and when it was read. A failed read keeps the last one."""
+        with self._board_lock:
+            now = time.time()
+            if self._board is None or now - self._board[0] > BOARD_TTL_S:
+                try:
+                    self._board = (now, self.fetch_schedule())
+                except Exception as exc:  # the data portal fails in many ways
+                    log.warning("schedule fetch failed: %s", exc)
+            if self._board is None:
+                return None, None
+            return self._board[1], self._board[0]
+
+    def board(self, now: datetime | None = None) -> dict:
+        now = now or datetime.now(TZ)
+        table, at = self._schedule()
+        if table is None:
+            return {"available": False, "fetched_at": None, "flights": []}
+        flights = []
+        for leg in schedule.board(table, now).to_dict("records"):
+            delay = schedule.delay_minutes(leg)
+            expected = leg.get("expected")
+            flights.append(
+                {
+                    "flight": f"{leg['airline']} {leg['number']}",
+                    "direction": "arrival" if leg["direction"] == "A" else "departure",
+                    "scheduled": leg["scheduled"].strftime("%H:%M"),
+                    "expected": None if pd.isna(expected) else expected.strftime("%H:%M"),
+                    "delay_min": None if delay is None else int(delay),
+                    "status": leg["status"],
+                    "city": leg["other_city"],
+                    "code": leg["other_iata"],
+                    "terminal": leg["terminal"],
+                    "operator": leg["operator"],
+                }
+            )
+        return {
+            "available": True,
+            "fetched_at": datetime.fromtimestamp(at, TZ).isoformat(timespec="seconds"),
+            "flights": flights,
+        }
+
+
+def world_document() -> bytes:
+    """The snapshot file as it is, the same answer planes.ziondata.link gives."""
+    world_feed.refresh_in_background(log.info)
+    try:
+        return world_feed.PATH.read_bytes()
+    except FileNotFoundError:
+        return b'{"fields": [], "aircraft": [], "fetched_at": null}'
+
+
+def make_handler(radar: Radar, world: Callable[[], bytes] = world_document) -> type:
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "SkyRadarAPI/1.0"
+
+        def do_GET(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            try:
+                if path == "/api/live":
+                    body = json.dumps(radar.live(), ensure_ascii=False).encode()
+                elif path == "/api/board":
+                    body = json.dumps(radar.board(), ensure_ascii=False).encode()
+                elif path == "/api/world":
+                    body = world()
+                elif path == "/api/health":
+                    body = b'{"ok": true}'
+                else:
+                    return self._send(404, b'{"error": "not found"}')
+            except Exception:
+                log.exception("%s failed", path)
+                return self._send(500, b'{"error": "temporarily unavailable"}')
+            self._send(200, body)
+
+        do_HEAD = do_GET  # noqa: N815
+
+        def _send(self, status: int, body: bytes) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            log.debug(fmt, *args)
+
+    return Handler
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(Radar()))
+    log.info("listening on http://%s:%s", args.host, args.port)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
