@@ -4,6 +4,9 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 
 ## Unreleased
 
+### Added
+- Arrival estimate for live buses (`predict.py`): an "Expected" time on the Near me board, the Lines page's "Your stop" line and the Transfer cards, and a live distance moved on for the age of the bus's last report. On lines left out of the fit the median miss was 2.3 minutes (timetable plus lateness: 3.7).
+
 ### Fixed (final audit pass)
 - Phone page menu lists all seven public pages; Unusual delays was missing (L5).
 - The "Use my location" button no longer carries `aria-live`; the status line announces changes (M6).

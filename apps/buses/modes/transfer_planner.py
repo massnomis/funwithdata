@@ -39,6 +39,7 @@ from ui_components import (
     fetch_line_pings,
     fetch_nearby_arrivals,
     fetch_route_shape,
+    fetch_trip_schedules,
     get_routes,
     israel_now,
     israel_today,
@@ -626,7 +627,16 @@ def _boards(
             else (stop["coordinates"][1], stop["coordinates"][0])
         )
         board = (
-            nearby_departures_board(mine, at, now, pings, names=names) if mine else pd.DataFrame()
+            nearby_departures_board(
+                mine,
+                at,
+                now,
+                pings,
+                names=names,
+                schedules=fetch_trip_schedules(mine, pings),
+            )
+            if mine
+            else pd.DataFrame()
         )
         head = (
             f"<span style='color:{leg['color']}' aria-hidden='true'>●</span> **Line {esc(leg['num'])}** to "
@@ -646,6 +656,9 @@ def _boards(
                 if b["live"]
                 else " · scheduled"
             )
+            if b["expected"]:
+                eta = "now" if b["expected"] == "now" else f"in {b['expected']}"
+                live += f" · expected **{esc(eta)}**"
             later = f"  \nThen {esc(b['later'])}" if b["later"] else ""
             st.markdown(head + f"  \n{nxt}{live}{later}", unsafe_allow_html=True)
 

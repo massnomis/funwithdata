@@ -49,10 +49,10 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import (
+    RAIL_OPERATORS,
     bilingual_text,
     build_trails,
     bus_tooltip_fields,
-    RAIL_OPERATORS,
     fleet_word,
     format_distance,
     humanize_age,
@@ -70,6 +70,7 @@ from ui_components import (
     fetch_live_pings_near,
     fetch_nearby_arrivals,
     fetch_route_shape,
+    fetch_trip_schedules,
     hbar_chart,
     hero,
     israel_now,
@@ -1331,8 +1332,8 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
     section(
         "Next arrivals near you",
         f"Lines stopping within {NEARBY_STOPS_RADIUS_M} m of you in the next "
-        f"{NEARBY_WINDOW_MIN} minutes. Due times are from the timetable; “Live” is the "
-        "vehicle's distance.",
+        f"{NEARBY_WINDOW_MIN} minutes. Due times are from the timetable; “Expected” and "
+        "“Live” come from the vehicle's last report.",
     )
     if here is None:
         return
@@ -1354,7 +1355,12 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         return
     names = english_names()
     board = nearby_departures_board(
-        rows, (float(here["lat"]), float(here["lon"])), now, pings, names=names
+        rows,
+        (float(here["lat"]), float(here["lon"])),
+        now,
+        pings,
+        names=names,
+        schedules=fetch_trip_schedules(rows, pings),
     )
     if board.empty:
         nearest = stops.iloc[0]
@@ -1366,7 +1372,7 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         )
         return
     st.dataframe(
-        board[["line", "to", "next", "live", "later", "stop", "walk", "operator"]],
+        board[["line", "to", "next", "expected", "live", "later", "stop", "walk", "operator"]],
         hide_index=True,
         width="stretch",
         height=min(460, 35 * len(board) + 38),
@@ -1377,6 +1383,12 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
                 "Due",
                 width="small",
                 help="When the next vehicle is due at the stop, per the timetable.",
+            ),
+            "expected": st.column_config.TextColumn(
+                "Expected",
+                width="small",
+                help="Our estimate of when the live vehicle really gets here, from where "
+                "it last reported and how slow its trip has been. Buses only.",
             ),
             "live": st.column_config.TextColumn(
                 "Live",
