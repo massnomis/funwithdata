@@ -16,6 +16,7 @@ import hoods_deals
 import numpy as np
 import pandas as pd
 import present as pr
+import ui
 import sales_breakdown as sb
 import streamlit as st
 import street_map
@@ -366,11 +367,10 @@ _CAPTION = (
 
 
 def _style_premium(frame: pd.DataFrame, column: str) -> pd.DataFrame:
-    # A premium is a price level, not a change: dear streets are red and cheap ones green, as in the
-    # caption. The diverging ramp runs the other way (red = falling), so it is given the negative.
-    rgba = colors.scale(-frame[column], diverging=True)
+    # Rust for streets dearer than their town, blue for cheaper: a pale tint under dark text.
+    rgba = colors.scale(frame[column], diverging=True)
     styles = pd.DataFrame("", index=frame.index, columns=frame.columns)
-    styles[column] = [f"background-color: rgba({r},{g},{b},{a / 255:.2f})" for r, g, b, a in rgba]
+    styles[column] = [f"background-color: rgba({r},{g},{b},{a / 255 * 0.35:.2f})" for r, g, b, a in rgba]
     return styles
 
 
@@ -412,7 +412,7 @@ def _street_view(frame: pd.DataFrame, nationwide: bool) -> pd.DataFrame:
         }
     )
     if nationwide:
-        out.insert(1, "Town", frame["settlement"].to_numpy())
+        out.insert(1, "Town", [pr.town(t) for t in frame["settlement"]])
     out["Sales"] = frame["sales"].to_numpy()
     out["Median ₪/m²"] = frame["median_ppm"].to_numpy()
     out["vs town"] = frame["premium_town_pct"].to_numpy()
@@ -441,7 +441,20 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
     for col in _PREMIUM_COLUMNS:
         if col in view:
             styler = styler.apply(_style_premium, column=col, axis=None)
-    st.dataframe(
+    name = "nation" if nationwide else "town"
+    ui.phone_rows(
+        f"streets_{name}",
+        [
+            (
+                str(r["Street"]),
+                f"₪{r['Median ₪/m²']:,.0f} per m²",
+                str(r["Town"]) if nationwide else f"{r['Sales']:,.0f} sales",
+                f"{r['vs town']:+.0f}% vs town" if pd.notna(r["vs town"]) else "",
+            )
+            for _, r in view.head(25).iterrows()
+        ],
+    )
+    st.container(key=f"desk_streets_{name}").dataframe(
         styler,
         hide_index=True,
         width="stretch",
@@ -463,14 +476,14 @@ def render() -> None:
         index=WINDOWS.index(DEFAULT_WINDOW),
         horizontal=True,
         format_func=lambda m: f"Last {m} months",
-        key="streets_window",
+        key="streets_window", persist_state="session",
     )
     min_sales = c2.slider(
         "Minimum sales per street",
         min_value=MIN_SALES_RANGE[0],
         max_value=MIN_SALES_RANGE[1],
         value=DEFAULT_MIN_SALES,
-        key="streets_min",
+        key="streets_min", persist_state="session",
     )
     table = _cached_table(stamp, months)
     if table.empty:
@@ -484,7 +497,8 @@ def render() -> None:
     town = st.selectbox(
         "Town",
         towns,
-        key="streets_town",
+        format_func=pr.town,
+        key="streets_town", persist_state="session",
     )
     st.caption(_CAPTION)
 
@@ -514,7 +528,7 @@ def render() -> None:
         choice = st.selectbox(
             "Show recent sales on a street",
             ["(none)", *ts["street"].tolist()],
-            key="streets_pick",
+            key="streets_pick", persist_state="session",
         )
         if choice != "(none)":
             sales_df = sales_on(_cached_sales(stamp, months), town, choice)

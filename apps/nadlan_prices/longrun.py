@@ -168,10 +168,10 @@ def map_tab(
                 stroked=True,
                 pickable=True,
                 get_fill_color="properties.fill",
-                get_line_color=[20, 20, 20, 200],
+                get_line_color=[255, 255, 255, 200],
                 line_width_min_pixels=0.5,
                 auto_highlight=True,
-                highlight_color=[255, 255, 255, 80],
+                highlight_color=[16, 36, 47, 60],
             )
         )
     dots = points[~covered].copy()
@@ -189,18 +189,18 @@ def map_tab(
                 radius_max_pixels=40,
                 pickable=True,
                 stroked=True,
-                get_line_color=[20, 20, 20, 200],
+                get_line_color=[255, 255, 255, 200],
                 line_width_min_pixels=1,
             )
         )
     deck = pdk.Deck(
         layers=layers,
-        initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=7.2),
+        initial_view_state=pdk.ViewState(latitude=31.55, longitude=34.95, zoom=7.1),
         map_style=None,
         tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
     )
     st.markdown(legend_html(cuts, unit), unsafe_allow_html=True)
-    st.pydeck_chart(deck, height=640)
+    st.container(key="country_map_history").pydeck_chart(deck, height=640)
     st.caption(
         f"{len(points):,} localities for {year}, each with at least {min_clean} clean home sales. "
         f"{int(covered.sum()):,} are shaded town outlines; {len(dots):,} are dots where no outline "
@@ -478,7 +478,7 @@ def parcels_tab(code: str | None = None) -> None:
                 "Town",
                 towns,
                 format_func=lambda c: pr.town(names.get(c, c)),
-                key="hist_parcel_town",
+                key="hist_parcel_town", persist_state="session",
             )
         )
     data = load_parcels(code)
@@ -502,7 +502,7 @@ def parcels_tab(code: str | None = None) -> None:
             else "Median ₪ per m², all years"
         ),
         horizontal=True,
-        key="hist_parcel_measure",
+        key="hist_parcel_measure", persist_state="session",
     )
     # the count beside the median covers the same sales: that year's, or all years
     count_col, count_label = (
@@ -541,7 +541,7 @@ def parcels_tab(code: str | None = None) -> None:
     show_blocks = bool(blocks) and st.checkbox(
         "Also shade whole blocks for sales whose parcel number is no longer in the register",
         value=True,
-        key="hist_parcel_blocks",
+        key="hist_parcel_blocks", persist_state="session",
     )
     values = pd.Series([f["properties"][value_col] for f in features + blocks])
     cuts = bins_for(values)
@@ -556,7 +556,7 @@ def parcels_tab(code: str | None = None) -> None:
                 "GeoJsonLayer",
                 data={"type": "FeatureCollection", "features": blocks},
                 get_fill_color="properties.colour",
-                get_line_color=[40, 40, 40, 220],
+                get_line_color=[255, 255, 255, 200],
                 line_width_min_pixels=1.2,
                 pickable=True,
                 filled=True,
@@ -567,7 +567,7 @@ def parcels_tab(code: str | None = None) -> None:
             "GeoJsonLayer",
             data={"type": "FeatureCollection", "features": features},
             get_fill_color="properties.colour",
-            get_line_color=[60, 60, 60, 120],
+            get_line_color=[255, 255, 255, 200],
             line_width_min_pixels=0.3,
             pickable=True,
             filled=True,
@@ -650,19 +650,19 @@ def render() -> None:
         f"Archive built {audit['generated_at'][:10]}. The Audit tab lists which sales are priced."
     )
     c1, c2, c3 = st.columns(3)
-    year = c1.selectbox("Year", years, index=years.index(default_year), key="hist_year")
-    metric = c2.selectbox("Measure", list(METRICS), key="hist_metric")
+    year = c1.selectbox("Year", years, index=years.index(default_year), key="hist_year", persist_state="session")
+    metric = c2.selectbox("Measure", list(METRICS), key="hist_metric", persist_state="session")
     min_clean = c3.select_slider(
-        "Minimum clean sales in the place", MIN_CLEAN_OPTIONS, value=5, key="hist_min"
+        "Minimum clean sales in the place", MIN_CLEAN_OPTIONS, value=5, key="hist_min", persist_state="session"
     )
     c4, c5 = st.columns(2)
     districts = c4.multiselect(
         "Districts",
         sorted(d for d in tables["localities"]["district"].dropna().unique() if d),
         format_func=pr.district,
-        key="hist_districts",
+        key="hist_districts", persist_state="session",
     )
-    query = c5.text_input("Find a locality", "", key="hist_query")
+    query = c5.text_input("Find a locality", "", key="hist_query", persist_state="session")
 
     map_t, trends_t, table_t, parcels_t, audit_t = st.tabs(
         ["Map", "Trends", "Localities", "Parcels", "Audit and downloads"]

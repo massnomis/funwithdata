@@ -20,6 +20,7 @@ import html
 import sqlite3
 from datetime import date as _date
 
+import altair as alt
 import cbs
 import colors
 import deals as dealmod
@@ -38,6 +39,7 @@ import site_polish
 import streamlit as st
 import street_ranks
 import tenders
+import ui
 import urban
 from db import Store, default_path
 from urban import normalize
@@ -52,32 +54,14 @@ site_polish.apply(
     )
 )
 
-ACCENT = "#4cc9b0"  # keep in step with primaryColor in .streamlit/config.toml
+ACCENT = ui.ACCENT
 ROOM_LABELS = {"3": "3 rooms", "4": "4 rooms", "5": "5 rooms", "all": "All apartments"}
-ISRAEL_VIEW = pdk.ViewState(latitude=31.6, longitude=35.0, zoom=7.2, pitch=0)
+ISRAEL_VIEW = pdk.ViewState(
+    latitude=32.0, longitude=34.95, zoom=6.7 if ui.is_phone() else 7.3, pitch=0
+)
 MAX_COMPARE = 4
 
-st.markdown(
-    """<style>
-    .block-container{padding-top:3.2rem;max-width:1500px}
-    .legend{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:.2rem 0 .1rem}
-    .legend div{flex:1}
-    .legend-labels{display:flex;justify-content:space-between;font-size:.75rem;color:#9c9c9c}
-    .legend-labels span{white-space:nowrap}
-    .lede{color:#b5b5b5;font-size:1rem;margin:-.4rem 0 1rem}
-    .lookup{margin:0 0 .8rem;color:#efefef}
-    .place-name{white-space:nowrap}
-    h1{padding-bottom:.4rem}
-    @media (max-width: 640px){
-      [data-testid="stDeckGlJsonChart"]{height:70vw !important;min-height:280px;max-height:480px}
-    }
-    /* Streamlit leaves the map's tooltip layer in the page flow, so tooltips land a map-height too high
-       (off screen). Pinning the layer over the map puts them next to the pointer. */
-    .deck-widget-container{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}
-    [data-testid='stDeckGlJsonChart'] div{overflow:visible !important}
-    </style>""",
-    unsafe_allow_html=True,
-)
+ui.styles()
 # The map's hover box always opens to the right of the pointer and is cut off at the window's edge;
 # move it to the left of the pointer when it would leave the map. CSS alone cannot tell where it is.
 st.html(
@@ -327,70 +311,84 @@ COUNTS, _ = deal_counts(stamp)
 
 st.title("Israel Property Prices")
 st.markdown(
-    f"<div class='lede'>Average sale prices and rents by town and neighbourhood, from the Israel Tax "
-    f"Authority. <b>Data as of {NEWEST}.</b> Buying or renting, and apartment size, are in the side panel.</div>",
+    "<p class='promise'>What homes in Israel really sold for.</p>"
+    f"<p class='fresh'>Israel Tax Authority. Data as of {NEWEST}; averages from the {RELEASE} release.</p>",
     unsafe_allow_html=True,
 )
+page = ui.navigation()
 
-with st.sidebar:
-    st.header("What to show")
-    market = st.radio(
-        "Market",
-        ["buy", "rent"],
-        horizontal=True,
-        format_func=lambda m: "Buying" if m == "buy" else "Renting",
-    )
-    level = st.radio(
-        "Level",
-        ["settlement", "neighborhood"],
-        horizontal=True,
-        format_func=lambda k: "Towns" if k == "settlement" else "Neighbourhoods",
-    )
-    if level == "neighborhood" and not cover["neighborhoods"]:
+# The choices live in session state, so views without the filter bar still know them.
+for _key, _value in (("f_market", "buy"), ("f_level", "settlement"), ("f_rooms", "all")):
+    st.session_state.setdefault(_key, _value)
+if page in ui.FILTERED:
+    with st.container(key="filters"):
+        c_market, c_level, c_rooms, c_metric = st.columns([1, 1.7, 1.4, 1.9])
+        c_market.segmented_control(
+            "Market",
+            ["buy", "rent"],
+            format_func=lambda m: "Buy" if m == "buy" else "Rent",
+            required=True,
+            key="f_market",
+            persist_state="session",
+            label_visibility="collapsed",
+        )
+        c_level.segmented_control(
+            "Areas",
+            ["settlement", "neighborhood"],
+            format_func=lambda k: "Towns" if k == "settlement" else "Neighbourhoods",
+            required=True,
+            key="f_level",
+            persist_state="session",
+            label_visibility="collapsed",
+        )
+else:
+    c_rooms = c_metric = None
+market = st.session_state["f_market"]
+level = st.session_state["f_level"]
+if level == "neighborhood" and not cover["neighborhoods"]:
+    if page in ui.FILTERED:
         st.caption("Neighbourhood figures are not available yet; showing towns.")
-        level = "settlement"
-    rent = market == "rent"
-    room_options = ["all"] if (level == "neighborhood" and rent) else ["all", "3", "4", "5"]
-    rooms = st.selectbox("Apartment size", room_options, format_func=ROOM_LABELS.get)
-    metric_keys = [
-        k
-        for k in METRICS
-        if not (k == "yield" and rent) and not (k == "units_pipeline" and level == "neighborhood")
-    ]
-    if (
-        level == "neighborhood" and rent
-    ):  # only one overall rent figure exists: nothing to compare it with
-        metric_keys = ["price"]
-    # Neighbourhoods open on the green-red change view; towns keep the price view.
-    default_metric = (
-        metric_keys.index("change_pct")
-        if level == "neighborhood" and "change_pct" in metric_keys
-        else 0
+    level = "settlement"
+rent = market == "rent"
+room_options = ["all"] if (level == "neighborhood" and rent) else ["all", "3", "4", "5"]
+if st.session_state["f_rooms"] not in room_options:
+    st.session_state["f_rooms"] = "all"
+if c_rooms is not None:
+    c_rooms.selectbox(
+        "Apartment size",
+        room_options,
+        format_func=ROOM_LABELS.get,
+        key="f_rooms",
+        persist_state="session",
+        label_visibility="collapsed",
     )
-    metric = st.selectbox(
-        "Colour by",
+rooms = st.session_state["f_rooms"]
+metric_keys = [
+    k
+    for k in METRICS
+    if not (k == "yield" and rent) and not (k == "units_pipeline" and level == "neighborhood")
+]
+if level == "neighborhood" and rent:  # only one overall rent figure: nothing to compare it with
+    metric_keys = ["price"]
+# Neighbourhoods open on the change view; towns keep the price view.
+default_metric = (
+    "change_pct" if level == "neighborhood" and "change_pct" in metric_keys else metric_keys[0]
+)
+metric_key = f"metric_{level}_{market}"
+if st.session_state.get(metric_key) not in metric_keys:
+    st.session_state[metric_key] = default_metric
+if c_metric is not None and page in ("map", "rankings"):
+    c_metric.selectbox(
+        "Colour and sort by",
         metric_keys,
-        index=default_metric,
-        key=f"metric_{level}_{market}",
-        format_func=lambda k: metric_label(k, rent),
+        key=metric_key,
+        persist_state="session",
+        format_func=lambda k: (
+            f"{'Sort' if page == 'rankings' else 'Colour'} by: {metric_label(k, rent).lower()}"
+        ),
+        label_visibility="collapsed",
     )
-    st.divider()
-    _t = places("settlement", market, "all", stamp)
-    priced_towns = int(_t["price"].notna().sum())
-    recent_towns = int((_t["price"].notna() & _t["price_as_of"].isna()).sum())
-    priced_hoods = int(places("neighborhood", market, "all", stamp)["price"].notna().sum())
-    buy_towns = int(places("settlement", "buy", "all", stamp)["price"].notna().sum())
-    buy_hoods = int(places("neighborhood", "buy", "all", stamp)["price"].notna().sum())
-    st.markdown("**About the data**")
-    st.caption(
-        f"{priced_towns:,} towns with a {'rent' if rent else 'sale price'} figure "
-        f"({recent_towns:,} from the last 12 months; {cover['settlements_known']:,} towns listed) and {priced_hoods:,} neighbourhoods "
-        f"(of {cover['neighborhoods_known']:,}).  \n"
-        f"Prices and rents: Tax Authority release of {RELEASE}.  \n"
-        f"Resale deals: up to {NEWEST}.  \n"
-        f"{dealmod.RAW_NOTE if RAW_N else ''}  \n"
-        f"Collected: {pr.day(cover['last_fetched'])}."
-    )
+metric = st.session_state[metric_key]
 
 
 def prepare(frame: pd.DataFrame, lvl: str, mkt: str, size: str) -> pd.DataFrame:
@@ -520,9 +518,8 @@ else:
     for col in ("units_pipeline", "median_days", "projects_total", "url"):
         df[col] = float("nan") if col != "url" else None
 
-# -- one place, from any tab -----------------------------------------------------------------------
+# -- the chosen place ------------------------------------------------------------------------------
 
-lookup_row = None
 if not df.empty:
     lookup_names = df.sort_values("disp")
     find_key = f"find_{level}_{market}_{rooms}"
@@ -537,48 +534,125 @@ if not df.empty:
             start = pr.default_picks(lookup_names, level, 1)
             seeded = start[0] if start else lookup_names.index[0]
         st.session_state[find_key] = seeded
-    lookup_choice = st.selectbox(
-        "Look up one place",
+
+
+def town_sales(name: str) -> pd.DataFrame:
+    """Apartment sales in one town over the last two years, newest first."""
+    if not n_deals:
+        return pd.DataFrame()
+    since = dealmod.since_months(_date.fromisoformat(newest_deal), 24).isoformat()
+    sales = resale_deals(since, str(n_deals))
+    return sales[sales["key"] == normalize(name)].sort_values("date", ascending=False)
+
+
+def town_deal_figures(name: str) -> tuple[float, float, float]:
+    """Small-flat share, average and median of recorded apartment deals in the last 12 months."""
+    sales = town_sales(name)
+    if sales.empty:
+        return 0.0, float("nan"), float("nan")
+    recent = sales[sales["date"] >= sales["date"].max() - pd.DateOffset(months=12)]
+    size = recent["rooms"].where(recent["rooms"] > 0).dropna()
+    share = float((size < 3).mean()) if len(size) >= 30 else 0.0
+    amounts = recent["amount"].dropna()
+    if amounts.empty:
+        return share, float("nan"), float("nan")
+    return share, float(amounts.mean()), float(amounts.median())
+
+
+def sale_rows(sales: pd.DataFrame) -> list[tuple[str, str, str, str]]:
+    """Sales as (address, price, date and size, price per m²) for the narrow-screen list."""
+    out = []
+    for _, s in sales.iterrows():
+        address = str(s["addresses"] or "").split(",")[0].strip() or "Address not recorded"
+        size = [pr.day(s["date"])]
+        if pd.notna(s["rooms"]) and s["rooms"]:
+            size.append(f"{s['rooms']:g} rooms")
+        if pd.notna(s["area_sqm"]) and s["area_sqm"]:
+            size.append(f"{s['area_sqm']:.0f} m²")
+        ppm = f"{pr.full_money(s['ppm'])} per m²" if pd.notna(s["ppm"]) else ""
+        out.append((pr.iso(address), pr.full_money(s["amount"]), ", ".join(size), ppm))
+    return out
+
+
+def comparable_quarters(series: pd.DataFrame, market_kind: str) -> pd.DataFrame:
+    """Leave out points that would mislead: rent before 2022 is a different measure (it jumps by
+    two thirds), and a sale quarter under 90 days old is still filling up with late reports."""
+    when = pd.to_datetime(series["date"])
+    if market_kind == "rent":
+        return series[when >= pd.Timestamp("2022-01-01")]
+    if newest_deal:
+        return series[when <= pd.Timestamp(newest_deal) - pd.DateOffset(days=90)]
+    return series
+
+
+def place_picker() -> pd.Series:
+    """The search box for one town or neighbourhood; the address keeps ?town= for sharing."""
+    choice = st.selectbox(
+        "Search a town" if level == "settlement" else "Search a neighbourhood",
         lookup_names.index.tolist(),
         format_func=lambda i, n=lookup_names: n.loc[i, "disp"],
         key=find_key,
-        help="Type an English or Hebrew name. The map still shows every place. "
-        "The address keeps ?town= so you can share this place.",
+        persist_state="session",
+        help="Type an English or Hebrew name.",
     )
-    lookup_row = lookup_names.loc[lookup_choice]
-    price_bit = (
-        fmt_money(lookup_row["price"], rent)
-        if pd.notna(lookup_row["price"])
-        else "no figure at this size"
-    )
-    parts = [html.escape(str(lookup_row["disp"])), html.escape(price_bit)]
-    if pd.notna(lookup_row["change_pct"]):
-        parts.append(html.escape(fmt_pct(lookup_row["change_pct"])) + " over the last year")
-    if pd.notna(lookup_row["vs_country"]):
-        parts.append(html.escape(fmt_ratio(lookup_row["vs_country"])) + " the Israel average")
-    st.markdown(
-        f"<p class='lookup'>{' · '.join(parts)}. "
-        "The history and the split by rooms are under <b>Place explorer</b>.</p>",
-        unsafe_allow_html=True,
-    )
-    town_id = str(int(lookup_row["id"]))
+    row = lookup_names.loc[choice]
+    town_id = str(int(row["id"]))
     if st.query_params.get("town") != town_id:
         st.query_params["town"] = town_id
+    return row
+
+
+def place_card(row: pd.Series, full: bool) -> None:
+    """The answer for one place: price, change, against the country and, in full, by size."""
+    what = (
+        f"Published average {'monthly rent' if rent else 'sale price'}, "
+        f"{ROOM_LABELS[rooms].lower()}, last 12 months"
+    )
+    if pd.notna(row["price_as_of"]):
+        what = f"Last known figure, {pr.month(row['price_as_of'])}: no sales in the last year"
+    chips = ui.change_chip(row["change_pct"]) + ui.against_average(row["vs_country"])
+    if full and not rent and pd.notna(row["yield"]):
+        chips += f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)}</span>"
+    if pd.notna(row["deals_n"]):
+        where = "" if level == "settlement" else " in the town"
+        chips += f"<span class='chip'>{pr.count(row['deals_n'])} sales{where} in a year</span>"
+    extra = ""
+    if full:
+        if any(pd.notna(row[f"p{r}"]) for r in ("3", "4", "5")):
+            sizes = db.rooms_table(level, int(row["id"]), market).set_index("rooms")["change_pct"]
+            boxes = []
+            for r in ("3", "4", "5"):
+                moved = sizes.get(r)
+                note = ""
+                if pd.notna(moved) and round(moved, 1) != 0:
+                    way, arrow = ("up", "▲") if moved > 0 else ("down", "▼")
+                    note = f"<em class='{way}'>{arrow} {abs(moved):.1f}%</em>"
+                boxes.append(
+                    f"<div><span>{r} rooms</span><b>{ui.esc(fmt_money(row[f'p{r}'], rent))}</b>{note}</div>"
+                )
+            extra += "<div class='rooms'>" + "".join(boxes) + "</div>"
+        extra += ui.strip(
+            df["price"],
+            row["price"],
+            lambda v: fmt_money(v, rent),
+            "towns" if level == "settlement" else "neighbourhoods",
+        )
+    if full and not rent and rooms == "all" and level == "settlement":
+        share, deal_mean, deal_median = town_deal_figures(str(row["name"]))
+        if share >= 0.05:
+            note = pr.all_sizes_note(row["price"], row["p3"], share, deal_mean, deal_median)
+            extra += f"<div class='what' style='margin-top:.6rem'>{ui.esc(note)}</div>"
+    price = fmt_money(row["price"], rent) if pd.notna(row["price"]) else "No figure at this size"
+    ui.card(row["disp"], price, what, chips, extra)
+
 
 # -- tabs ------------------------------------------------------------------------------------------
 
 
 # -- Map -------------------------------------------------------------------------------------------
 
-sec_map, sec_market, sec_pro, sec_streets, sec_about = st.tabs(
-    ["Map & rankings", "Market data", "Pro & tools", "Expensive streets", "About"]
-)
-
-with sec_map:
-    tab_map, tab_rank, tab_place, tab_compare, tab_rooms = st.tabs(
-        ["Map", "Rankings", "Place explorer", "Compare towns", "Extra room cost"]
-    )
-    with tab_map:
+if True:
+    if page == "map":
         shown_df = df  # places with no figure are drawn grey, not left off the map
         values, kind = (
             metric_series(shown_df, metric, rent)
@@ -614,10 +688,10 @@ with sec_map:
                         stroked=True,
                         pickable=True,
                         get_fill_color="properties.fill",
-                        get_line_color=[20, 20, 20, 220],
+                        get_line_color=[255, 255, 255, 200],
                         line_width_min_pixels=0.6,
                         auto_highlight=True,
-                        highlight_color=[255, 255, 255, 80],
+                        highlight_color=[16, 36, 47, 60],
                     )
                 )
                 points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
@@ -646,10 +720,10 @@ with sec_map:
                             stroked=True,
                             pickable=True,
                             get_fill_color="properties.fill",
-                            get_line_color=[20, 20, 20, 200],
+                            get_line_color=[255, 255, 255, 200],
                             line_width_min_pixels=0.4,
                             auto_highlight=True,
-                            highlight_color=[255, 255, 255, 80],
+                            highlight_color=[16, 36, 47, 60],
                         )
                     )
                 points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
@@ -668,20 +742,47 @@ with sec_map:
                         radius_max_pixels=14,
                         pickable=True,
                         stroked=True,
-                        get_line_color=[20, 20, 20, 200],
+                        get_line_color=[255, 255, 255, 200],
                         line_width_min_pixels=1,
                     )
                 )
+            chosen = st.session_state.get(find_key)
+            if level == "settlement" and chosen in shown_df.index:
+                picked_row = shown_df.loc[[chosen]]
+                if geo.coverage(picked_row, boundaries()).all():
+                    ring = geo.choropleth(
+                        picked_row, values.loc[[chosen]], boundaries(), diverging, fmt, tips=tips
+                    )
+                    layers.append(
+                        pdk.Layer(
+                            "GeoJsonLayer",
+                            ring,
+                            filled=False,
+                            stroked=True,
+                            get_line_color=[16, 36, 47, 255],
+                            line_width_min_pixels=3,
+                        )
+                    )
             deck = pdk.Deck(
                 layers=layers,
                 initial_view_state=ISRAEL_VIEW,
                 map_style=None,
                 tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
             )
-            left, side = st.columns([3, 1.5])
-            with left:
-                st.pydeck_chart(deck, height=660)
+            row = place_picker()
+            side, left = st.columns([1, 1.45])
             with side:
+                place_card(row, full=False)
+                st.button(
+                    "See price history, sizes and recent sales",
+                    on_click=ui.go,
+                    args=("town",),
+                    type="primary",
+                    width="stretch",
+                )
+                top_on_side = st.container()
+            with left:
+                st.pydeck_chart(deck, height=600)
                 st.markdown(f"**{metric_label(metric, rent)}**, {ROOM_LABELS[rooms].lower()}")
                 legend(
                     values,
@@ -697,35 +798,38 @@ with sec_map:
                 if len(points) == 1:
                     n_dot = n_dot.removesuffix("s")
                 st.caption(
-                    f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} "
-                    f"{'is' if len(points) == 1 else 'are'} dots (no outline "
-                    "available). Grey means no figure. Colours run from the 5th to the 95th percentile."
+                    f"Grey means no figure. {int(values.notna().sum()):,} {n_unit} have one; "
+                    f"the middle one is {fmt(values.median())}."
                 )
-                st.metric("Median", fmt(values.median()))
+            with (left if ui.is_phone() else top_on_side):
                 ranked = shown_df.assign(v=values).dropna(subset=["v"])
                 eligible = ranked[ranked["enough"]].sort_values("v", ascending=False)
-                st.markdown("**Top 5**")
+                st.markdown(f"**Top 5: {metric_label(metric, rent).lower()}**")
                 if eligible.empty:
                     st.caption("No place has enough resale deals to be ranked here.")
                 else:
-                    for n, (_, r) in enumerate(eligible.head(5).iterrows(), start=1):
-                        st.markdown(
-                            f"{n}. **{fmt(r['v'])}** — "
-                            f"<span class='place-name'>{html.escape(str(r['disp']))}</span>",
-                            unsafe_allow_html=True,
-                        )
-                st.caption(
-                    min_deals_note(level, rooms) + f" ({len(ranked) - len(eligible):,} left out.)"
-                )
+                    rows = "".join(
+                        f"<li><span>{html.escape(str(r['disp']))}</span><b>{fmt(r['v'])}</b></li>"
+                        for _, r in eligible.head(5).iterrows()
+                    )
+                    st.markdown(f"<ol class='top'>{rows}</ol>", unsafe_allow_html=True)
+                with st.expander("How the map and ranking work"):
+                    st.caption(
+                        f"{n_poly:,} {n_unit} are shaded areas and {len(points):,} {n_dot} "
+                        f"{'is' if len(points) == 1 else 'are'} dots (no outline available). "
+                        "Colours run from the 5th to the 95th percentile. "
+                        + min_deals_note(level, rooms)
+                        + f" ({len(ranked) - len(eligible):,} left out.)"
+                    )
 
     # -- Rankings --------------------------------------------------------------------------------------
 
-    with tab_rank:
+    if page == "rankings":
         if df.empty:
             st.info("There are no figures for this choice. Try another apartment size.")
         else:
             query = st.text_input(
-                "Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q"
+                "Search by name", "", placeholder="e.g. Haifa, חיפה", key="rank_q", persist_state="session"
             )
             c_a, c_b = st.columns(2)
             only_urban = c_a.checkbox(
@@ -745,7 +849,7 @@ with sec_map:
                 table = table[table["enough"]]
             table = table.sort_values(metric, ascending=False, na_position="last")
             st.caption(
-                f"Sorted by {metric_label(metric, rent).lower()} (change it with “Colour by” on the left). "
+                f"Sorted by {metric_label(metric, rent).lower()}. "
                 + min_deals_note(level, rooms)
                 + (
                     f" {n_small:,} left out; tick “Include places with few resale deals” to see them."
@@ -778,15 +882,28 @@ with sec_map:
                     ]
                 if rent:
                     out = out.drop(columns=["Rental yield"])
-                st.dataframe(
-                    out,
-                    hide_index=True,
-                    height=520,
-                    width="stretch",
-                    column_config=right(
-                        *[c for c in out.columns if c not in ("Place", "Price from")]
-                    ),
+                ui.phone_rows(
+                    "rankings",
+                    [
+                        (
+                            str(r["disp"]),
+                            pr.money(r["price"], rent),
+                            f"{pr.pct(r['change_pct'])} in a year",
+                            f"{pr.count(r['deals_n'])} sales",
+                        )
+                        for _, r in table.head(30).iterrows()
+                    ],
                 )
+                with st.container(key="desk_rankings"):
+                    st.dataframe(
+                        out,
+                        hide_index=True,
+                        height=520,
+                        width="stretch",
+                        column_config=right(
+                            *[c for c in out.columns if c not in ("Place", "Price from")]
+                        ),
+                    )
                 csv = pd.DataFrame(
                     {
                         "place_hebrew": table["name"],
@@ -832,20 +949,30 @@ with sec_map:
 
     # -- Place explorer --------------------------------------------------------------------------------
 
-    with tab_place:
-        if df.empty or lookup_row is None:
+    if page == "place":
+        if df.empty:
             st.info("There are no figures for this choice. Try another apartment size.")
         else:
-            row = lookup_row
-            st.caption("Change the place with “Look up one place”, above the tabs.")
+            row = place_picker()
             pid = int(row["id"])
             place_name = row["short"]
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Monthly rent" if rent else "Average price", fmt_money(row["price"], rent))
-            c2.metric("Change, last year", fmt_pct(row["change_pct"]))
-            idx = db.place_index(level, pid, "buy")
-            c3.metric("Rental yield", pr.pct(idx["yield"], signed=False))
-            c4.metric("Against Israel average", fmt_ratio(row["vs_country"]))
+            place_card(row, full=True)
+            latest = town_sales(str(row["name"])).head(6) if level == "settlement" else pd.DataFrame()
+            history_col, sales_col = st.columns([1.55, 1])
+            with sales_col:
+                if not latest.empty:
+                    st.subheader("Latest sales")
+                    st.markdown(
+                        "<ul class='rows'>"
+                        + "".join(
+                            f"<li><span>{ui.esc(a)}</span><b>{ui.esc(b)}</b><small>{ui.esc(c)}</small>"
+                            f"<small class='r'>{ui.esc(d)}</small></li>"
+                            for a, b, c, d in sale_rows(latest)
+                        )
+                        + "</ul>",
+                        unsafe_allow_html=True,
+                    )
+                    st.button("All recent sales", on_click=ui.go, args=("sales",), width="stretch")
             if pd.notna(row["price_as_of"]):
                 st.caption(
                     f"No sales in the last year for {row['disp']} at this size. The price shown is the "
@@ -856,11 +983,41 @@ with sec_map:
                     f"The source has no {'rent' if rent else 'sale'} figures for {row['disp']} at this size, "
                     "so the charts below show only the Israel average."
                 )
-            if pd.notna(row["deals_n"]):
-                st.caption(
-                    f"{pr.count(row['deals_n'])} resale deals in "
-                    f"{'this town' if level == 'settlement' else 'the town'} in the last 12 months."
-                )
+            with history_col:
+                st.subheader("Price history")
+                since = ui.span_start("chart_span")
+                for kind_market, title in (("buy", "Sale price"), ("rent", "Monthly rent")):
+                    st.subheader(title)
+                    s = history(level, pid, kind_market, rooms, stamp)
+                    has_place = (not s.empty) and s["price"].notna().any()
+                    has_country = (not s.empty) and s["country_price"].notna().any()
+                    if not has_place and not has_country:
+                        st.caption("No history for this selection.")
+                        continue
+                    cols = [c for c, ok in (("price", has_place), ("country_price", has_country)) if ok]
+                    s = comparable_quarters(s, kind_market)
+                    shown = s.assign(date=pd.to_datetime(s["date"])).loc[
+                        lambda t: t["date"] >= since if since is not None else t["date"].notna()
+                    ]
+                    sentence = ui.takeaway(shown, place_name)
+                    if sentence:
+                        st.markdown(sentence)
+                    ui.price_chart(
+                        shown.set_index("date")[cols]
+                        .rename(columns={"price": place_name, "country_price": "Israel average"}),
+                        kind_market == "rent",
+                        [ACCENT, ui.AVERAGE] if has_place else [ui.AVERAGE],
+                        height=280,
+                    )
+                    if not has_place:
+                        st.caption("This place has no figures here; only the Israel average is shown.")
+                with st.expander("About these charts"):
+                    st.caption(
+                        "Not adjusted for inflation. From 2021: the published quarterly series (trailing "
+                        "average). Before: quarterly medians from the deal archive, scaled to match. Rent "
+                        "starts in 2022: earlier rent figures are not comparable. A sale quarter still "
+                        "filling up with late reports is left off. Gaps are quarters with no figure."
+                    )
             if level == "settlement":
                 t = town_trust(str(row["name"]))
                 if t.get("status") == "ok":
@@ -875,59 +1032,27 @@ with sec_map:
                         bits.append("latest quarter partial")
                     if t["stale"]:
                         bits.append(f"stale ({t['stale_days']}d)")
-                    st.caption(" · ".join(bits))
+                    with st.expander(f"How reliable is this? {t['grade']}"):
+                        st.caption(
+                            ", ".join(bits[1:])
+                            + ". This count covers only apartment sales with enough detail to price, "
+                            "so it is lower than all sales."
+                        )
             if level == "settlement" and pd.notna(row["units_pipeline"]):
                 if pd.notna(row["median_days"]):
-                    st.info(
+                    st.caption(
                         f"Urban renewal (mitar): {row['units_pipeline']:,.0f} homes in the pipeline, "
                         f"{row['projects_total']:,.0f} projects, median "
                         f"{row['median_days']:,.0f} days from deposit to approval."
                     )
                 else:
-                    st.info(
+                    st.caption(
                         f"Urban renewal (mitar): {row['units_pipeline']:,.0f} homes in the pipeline."
                     )
-            for kind_market, title in (("buy", "Sale price"), ("rent", "Monthly rent")):
-                st.subheader(title)
-                s = history(level, pid, kind_market, rooms, stamp)
-                has_place = (not s.empty) and s["price"].notna().any()
-                has_country = (not s.empty) and s["country_price"].notna().any()
-                if not has_place and not has_country:
-                    st.caption("No history for this selection.")
-                    continue
-                cols = [c for c, ok in (("price", has_place), ("country_price", has_country)) if ok]
-                st.line_chart(
-                    s.set_index("date")[cols].rename(
-                        columns={"price": place_name, "country_price": "Israel average"}
-                    ),
-                    color=[ACCENT, "#7a7a7a"][: len(cols)] if has_place else ["#7a7a7a"],
-                    height=300,
-                )
-                st.caption(
-                    "Not adjusted for inflation. From 2021: the published quarterly series (trailing "
-                    "average). Before: quarterly medians from the deal archive, scaled to match."
-                )
-                if not has_place:
-                    st.caption("This place has no figures here; only the Israel average is shown.")
-            siblings = db.rooms_table(level, pid, market)
-            if not siblings.empty:
-                st.subheader("By number of rooms")
-                st.dataframe(
-                    pd.DataFrame(
-                        {
-                            "Rooms": siblings["rooms"].map(ROOM_LABELS),
-                            "Average": [pr.money(v, rent) for v in siblings["last_year_avg"]],
-                            "Change, last year": [pr.pct(v) for v in siblings["change_pct"]],
-                        }
-                    ),
-                    hide_index=True,
-                    width="stretch",
-                    column_config=right("Average", "Change, last year"),
-                )
 
     # -- Compare ---------------------------------------------------------------------------------------
 
-    with tab_compare:
+    if page == "compare":
         options = df[df["price"].notna()].sort_values("disp") if not df.empty else df
         if options.empty:
             st.info("No place has a figure for this choice. Try another apartment size.")
@@ -939,7 +1064,7 @@ with sec_map:
                 default=pr.default_picks(options, level, 3),
                 format_func=lambda i, o=options: o.loc[i, "disp"],
                 max_selections=MAX_COMPARE,
-                key=f"compare_{level}_{market}_{rooms}",
+                key=f"compare_{level}_{market}_{rooms}", persist_state="session",
             )
             if picked:
                 sel = options.loc[picked]
@@ -965,12 +1090,25 @@ with sec_map:
                     table = table.drop(columns=["Homes in renewal", "Days to approval"]).rename(
                         columns={"Resale deals, 12 mo": "Resale deals in town, 12 mo"}
                     )
-                st.dataframe(
-                    table,
-                    hide_index=True,
-                    width="stretch",
-                    column_config=right(*[c for c in table.columns if c != "Place"]),
+                ui.phone_rows(
+                    "compare",
+                    [
+                        (
+                            str(r["disp"]),
+                            pr.money(r["price"], rent),
+                            f"{pr.pct(r['change_pct'])} in a year",
+                            f"{pr.ratio(r['vs_country'])} the Israel average",
+                        )
+                        for _, r in sel.iterrows()
+                    ],
                 )
+                with st.container(key="desk_compare"):
+                    st.dataframe(
+                        table,
+                        hide_index=True,
+                        width="stretch",
+                        column_config=right(*[c for c in table.columns if c != "Place"]),
+                    )
                 frames, no_history = [], []
                 for i in picked:
                     h = history(level, int(options.loc[i, "id"]), market, rooms, stamp)
@@ -980,7 +1118,15 @@ with sec_map:
                         frames.append(h.set_index("date")["price"].rename(options.loc[i, "short"]))
                 if frames:
                     st.subheader("Price history")
-                    st.line_chart(pd.concat(frames, axis=1), height=340)
+                    since = ui.span_start("compare_span")
+                    together = pd.concat(frames, axis=1).sort_index()
+                    together.index = pd.to_datetime(together.index)
+                    together = comparable_quarters(
+                        together.rename_axis("date").reset_index(), market
+                    ).set_index("date")
+                    if since is not None:
+                        together = together[together.index >= since]
+                    ui.price_chart(together, rent, ui.SERIES, height=340)
                 if no_history:
                     st.caption("No price history for: " + ", ".join(no_history) + ".")
                 st.caption(
@@ -990,7 +1136,7 @@ with sec_map:
 
     # -- Extra room ------------------------------------------------------------------------------------
 
-    with tab_rooms:
+    if page == "rooms":
         st.markdown(
             "**What an extra room costs.** The gap between average 3 and 4-room prices (or 4 and 5) in "
             "the same place. It includes the extra floor area, so it is the price of moving up a size, "
@@ -1013,7 +1159,7 @@ with sec_map:
                 gap = gap.dropna(subset=["step_34"])
                 all_n = len(gap)
                 with_small_rooms = st.checkbox(
-                    "Include places with few resale deals", value=False, key="rooms_small"
+                    "Include places with few resale deals", value=False, key="rooms_small", persist_state="session"
                 )
                 if not with_small_rooms:
                     gap = gap[gap["enough"]]
@@ -1057,18 +1203,8 @@ with sec_map:
     # -- Urban renewal ---------------------------------------------------------------------------------
 
 
-with sec_market:
-    tab_urban, tab_lot, tab_deals, tab_hist, tab_hoods, tab_sales = st.tabs(
-        [
-            "Urban renewal",
-            "Discounted lotteries",
-            "Resale deals",
-            "Long-run history",
-            "Neighbourhoods",
-            "Sales breakdown",
-        ]
-    )
-    with tab_urban:
+if True:
+    if page == "urban":
         cities, meta = urban_cities()
         st.markdown(
             "**Urban renewal projects by city**: homes in renewal projects, and how long approval takes. "
@@ -1089,11 +1225,13 @@ with sec_market:
         st.bar_chart(
             pd.Series(
                 top["units_pipeline"].to_numpy(),
-                index=[pr.town(n) for n in top["name"]],
+                index=[pr.town(n).split(" · ")[0] for n in top["name"]],
                 name="Homes in pipeline",
             ),
             color=ACCENT,
-            height=340,
+            horizontal=True,
+            sort="-Homes in pipeline",
+            height=440,
         )
         st.dataframe(
             pd.DataFrame(
@@ -1117,10 +1255,10 @@ with sec_market:
 
     # -- Discounted lotteries --------------------------------------------------------------------------
 
-    with tab_lot:
+    if page == "lotteries":
         st.markdown(
             "**Discounted new homes (Mechir LaMishtaken), by lottery.** Subsidised prices per m² from the "
-            "Housing Ministry (data.gov.il). **Not resale prices**: don't compare them with the other tabs."
+            "Housing Ministry (data.gov.il). **Not resale prices**: don't compare them with resale prices elsewhere on this site."
         )
         recs, err = lottery_records()
         if recs is None or recs.empty:
@@ -1197,7 +1335,7 @@ with sec_market:
                             stroked=True,
                             pickable=True,
                             get_fill_color="properties.fill",
-                            get_line_color=[20, 20, 20, 220],
+                            get_line_color=[255, 255, 255, 200],
                             line_width_min_pixels=0.6,
                             auto_highlight=True,
                         ),
@@ -1210,7 +1348,7 @@ with sec_market:
                             radius_min_pixels=3,
                             radius_max_pixels=14,
                             pickable=True,
-                            get_line_color=[20, 20, 20, 200],
+                            get_line_color=[255, 255, 255, 200],
                             line_width_min_pixels=1,
                         ),
                     ],
@@ -1229,7 +1367,7 @@ with sec_market:
                         "Only towns with a discounted lottery are coloured."
                     )
             st.subheader("Towns")
-            query = st.text_input("Search towns", "", key="lot_q")
+            query = st.text_input("Search towns", "", key="lot_q", persist_state="session")
             view = (
                 lot[lot["town"].str.contains(query, case=False, na=False, regex=False)]
                 if query
@@ -1247,7 +1385,14 @@ with sec_market:
                     "Latest lottery": [pr.day(v) for v in view["latest"]],
                 }
             )
-            st.dataframe(
+            ui.phone_rows(
+                "lotteries",
+                [
+                    (t["Town"], f"{t['Town median per m²']} per m²", f"{t['Homes offered']} homes", t["Latest lottery"])
+                    for t in table.head(25).to_dict("records")
+                ],
+            )
+            st.container(key="desk_lotteries").dataframe(
                 table,
                 hide_index=True,
                 height=420,
@@ -1289,19 +1434,13 @@ with sec_market:
 
     # -- Resale deals ----------------------------------------------------------------------------------
 
-    with tab_deals:
-        st.markdown(
-            "**Resale deals, from the Tax Authority** (via over.org.il). Full-share sales as declared; "
-            "medians, not adjusted for inflation. A row can be a whole building."
-        )
+    if page == "deals":
+        st.markdown("Every resale declared to the Tax Authority, town by town.")
         if not n_deals:
             st.info("The resale deals are still being loaded. Please check back later.")
         else:
-            st.caption(
-                f"{n_deals:,} deals on file, from {pr.day(first_deal)} to {pr.day(newest_deal)}. "
-                "Everything below counts apartments and houses only."
-            )
-            c1, c2, c3 = st.columns(3)
+            filters_box = st.expander("Period, rooms and minimum sales")
+            c1, c2, c3 = filters_box.columns(3)
             period = c1.selectbox(
                 "Period", [12, 24, 36, 60], index=0, format_func=lambda m: f"Last {m} months"
             )
@@ -1309,8 +1448,6 @@ with sec_market:
             min_deals = c3.number_input("Fewest deals to show a place", 1, 100, 5)
             since = dealmod.since_months(_date.fromisoformat(newest_deal), int(period)).isoformat()
             d_all = resale_deals(since, str(n_deals))
-            if RAW_N:
-                st.caption(dealmod.RAW_NOTE)
             d = d_all
             if rooms_pick != "All":
                 d = d[d["rooms"] >= 5] if rooms_pick == "5+" else d[d["rooms"] == float(rooms_pick)]
@@ -1319,14 +1456,8 @@ with sec_market:
             else:
                 places_df = dealmod.by_place(d)
                 places_df = places_df[places_df["deals"] >= min_deals]
-                kpi = st.columns(4)
-                kpi[0].metric("Deals in view", f"{len(d):,}")
-                kpi[1].metric("Places", f"{len(places_df):,}")
-                kpi[2].metric("Median price per m²", pr.full_money(d["ppm"].median()))
-                kpi[3].metric("Median price", fmt_money(d["amount"].median()))
-
-                map_tab, rank_tab, trend_tab, recent_tab = st.tabs(
-                    ["Map", "Places", "Trend", "Recent deals"]
+                recent_tab, rank_tab, map_tab, trend_tab = st.tabs(
+                    ["Sales list", "By town", "Map", "Trend"]
                 )
                 with map_tab:
                     bnd = boundaries()
@@ -1382,7 +1513,7 @@ with sec_market:
                                 stroked=True,
                                 pickable=True,
                                 get_fill_color="properties.fill",
-                                get_line_color=[20, 20, 20, 220],
+                                get_line_color=[255, 255, 255, 200],
                                 line_width_min_pixels=0.6,
                                 auto_highlight=True,
                             )
@@ -1400,12 +1531,17 @@ with sec_market:
                         with left:
                             st.caption(
                                 f"{int(covered.sum()):,} places with a municipal outline are shaded. "
-                                f"The other {int((~covered).sum()):,} are listed in the Places tab."
+                                f"The other {int((~covered).sum()):,} are listed under Places."
                             )
                         with side:
                             legend(vals[covered], False, lambda v: f"₪{v / 1e3:,.0f}K")
                 with rank_tab:
-                    q = st.text_input("Search places", "", key="deal_q")
+                    kpi = st.columns(4)
+                    kpi[0].metric("Sales, all Israel", f"{len(d):,}")
+                    kpi[1].metric("Places", f"{len(places_df):,}")
+                    kpi[2].metric("Median price per m²", pr.full_money(d["ppm"].median()))
+                    kpi[3].metric("Median price", fmt_money(d["amount"].median()))
+                    q = st.text_input("Search places", "", key="deal_q", persist_state="session")
                     table = places_df
                     if q:
                         table = table[
@@ -1493,25 +1629,38 @@ with sec_market:
                     else:
                         names = places_df.sort_values("settlement")
                         lookup = dict(zip(names["key"], names["settlement"], strict=True))
+                        keys = names["key"].tolist()
+                        wanted = normalize("תל אביב -יפו")
+                        if st.query_params.get("town") and not df.empty:
+                            hit = df[df["id"].astype(int).astype(str) == st.query_params["town"]]
+                            if len(hit):
+                                wanted = normalize(str(hit.iloc[0]["settlement_name"]))
                         pick2 = st.selectbox(
-                            "Place",
-                            names["key"].tolist(),
-                            key="recent_pick",
+                            "Town",
+                            keys,
+                            index=keys.index(wanted) if wanted in keys else 0,
+                            key="recent_pick", persist_state="session",
                             format_func=lambda k: pr.town(lookup[k]),
                         )
                         place_deals = d[d["key"] == pick2].sort_values("date", ascending=False)
+                        town_kpi = st.container()
                         q1, q2 = st.columns([2, 1])
                         text = q1.text_input(
                             "Search address",
-                            key="recent_addr",
+                            key="recent_addr", persist_state="session",
                             placeholder="street or street and number, e.g. חרמון 26",
                         )
                         street = q2.selectbox(
                             "Browse by street",
                             [""] + dealmod.streets(place_deals),
-                            key="recent_street",
+                            key="recent_street", persist_state="session",
                             format_func=lambda v: v or "All streets",
                         )
+                        with town_kpi:
+                            k = st.columns(3)
+                            k[0].metric("Sales in this town", f"{len(place_deals):,}")
+                            k[1].metric("Median price", fmt_money(place_deals["amount"].median()))
+                            k[2].metric("Median per m²", pr.full_money(place_deals["ppm"].median()))
                         place_deals = dealmod.search_address(place_deals, text, street)
                         rec = dealmod.with_buildings(place_deals.head(300))
                         num_cols = [
@@ -1523,7 +1672,12 @@ with sec_market:
                             "Sub-parcel",
                             "Buildings",
                         ]
-                        st.dataframe(
+                        ui.phone_rows("sales", sale_rows(rec.head(25)))
+                        sales_box = st.container(key="desk_sales")
+                        registry = sales_box.toggle(
+                            "Show land-registry columns", key="recent_registry", persist_state="session"
+                        )
+                        sales_box.dataframe(
                             pd.DataFrame(
                                 {
                                     "Date": [pr.day(v) for v in rec["date"]],
@@ -1559,6 +1713,9 @@ with sec_market:
                             height=480,
                             width="stretch",
                             column_config=centre(*num_cols, "Parcel (gush-helka)"),
+                            column_order=None
+                            if registry
+                            else ["Date", "Address", "Price", "Rooms", "Area", "Price per m²", "Built"],
                         )
                         st.caption(
                             "Sub-parcel is the unit's number in the land registry (tat-chelka), the "
@@ -1586,32 +1743,32 @@ with sec_market:
 
     # -- Long-run history ------------------------------------------------------------------------------
 
-    with tab_hist:
+    if page == "history":
         longrun.render()
 
-    with tab_hoods:
+    if page == "hoods":
         hoods.render()
 
-    with tab_sales:
+    if page == "breakdown":
         sales_breakdown.render()
 
 
-with sec_pro:
-    tab_pro, tab_lookup, tab_tenders, tab_cbs = st.tabs(
-        ["Pro analysis", "Look up a property", "Land tenders", "National index (CBS)"]
-    )
-    with tab_pro:
-        pro.render()
+if True:
+    if page == "estimate":
+        pro.render("estimate")
 
-    with tab_lookup:
+    if page == "pro":
+        pro.render("tools")
+
+    if page == "lookup":
         property_lookup.render()
 
-    with tab_tenders:
+    if page == "tenders":
         tenders.render()
 
     # -- CBS -------------------------------------------------------------------------------------------
 
-    with tab_cbs:
+    if page == "cbs":
         st.markdown(
             "Official CBS **price index of dwellings** by district: how prices have moved, not what they are."
         )
@@ -1628,11 +1785,25 @@ with sec_pro:
                 years = st.slider("Years back", 1, 15, 5)
                 start = index["date"].max() - pd.DateOffset(years=years)
                 rebased = cbs.rebase(index, start)
-                st.line_chart(
-                    rebased.pivot(index="date", columns="region", values="rebased").rename(
-                        columns=pr.district
-                    ),
-                    height=420,
+                wide = rebased.pivot(index="date", columns="region", values="rebased").rename(
+                    columns=pr.district
+                )
+                long = wide.reset_index().melt("date", var_name="District", value_name="Index")
+                st.altair_chart(
+                    alt.Chart(long.dropna())
+                    .mark_line(strokeWidth=2.5)
+                    .encode(
+                        x=alt.X("date:T", title=None),
+                        y=alt.Y("Index:Q", scale=alt.Scale(zero=False), title=None),
+                        color=alt.Color("District:N", legend=alt.Legend(orient="top", title=None)),
+                        tooltip=[
+                            alt.Tooltip("date:T", title="Month", format="%b %Y"),
+                            "District:N",
+                            alt.Tooltip("Index:Q", format=".1f"),
+                        ],
+                    )
+                    .properties(height=380),
+                    width="stretch",
                 )
                 st.caption(
                     f"Each line is 100 in {start:%b %Y}. Districts and the national index use different "
@@ -1658,13 +1829,14 @@ with sec_pro:
     # -- About -----------------------------------------------------------------------------------------
 
 
-with sec_streets:
+if page == "streets":
     street_ranks.render()
 
 
-with sec_about:
-    tab_about = st.container()
-    with tab_about:
+if True:
+    if page == "about":
+        buy_towns = int(places("settlement", "buy", "all", stamp)["price"].notna().sum())
+        buy_hoods = int(places("neighborhood", "buy", "all", stamp)["price"].notna().sum())
         st.markdown(
             f"""
     ### Where the numbers come from
@@ -1672,7 +1844,7 @@ with sec_about:
       figures are based on reported sales and rental contracts, not asking prices. This site holds the Tax
       Authority's release of {RELEASE}.
     - **Resale deals:** individual sales declared to the Tax Authority, as republished by over.org.il, from
-      {pr.day(first_deal)} to {pr.day(newest_deal)}. They are used for the deal counts, the Resale deals tab, and to decide
+      {pr.day(first_deal)} to {pr.day(newest_deal)}. They are used for the deal counts, Recent sales, and to decide
       which places have enough sales to be ranked.
     - **Town outlines:** OpenStreetMap contributors (ODbL), simplified. Some West Bank boundaries are contested.
     - **Neighbourhood outlines:** the Israel Mapping Center layer, via over.org.il. The source says the layer is
@@ -1686,7 +1858,7 @@ with sec_about:
     - **Discounted lotteries:** the Ministry of Construction and Housing (data.gov.il), for the “Mechir LaMishtaken”
       programme. These are subsidised new homes sold by lottery, not resale prices.
     - **Long-run history:** the full Tax Authority deal archive from 1998, as republished by over.org.il, cleaned
-      and reduced to medians by locality, district and year. The Audit and downloads section of that tab lists
+      and reduced to medians by locality, district and year. The Audit and downloads section there lists
       every rule and how many sales it removes.
     - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il).
     - **Town names:** the Central Bureau of Statistics locality list and OpenStreetMap, shown in English and
@@ -1713,8 +1885,8 @@ with sec_about:
       with enough resale deals in the last 12 months ({dealmod.MIN_DEALS["all"]} for all apartments,
       {dealmod.MIN_DEALS["4"]} for one apartment size).
     - **Not available:** price per square metre for each place, balcony, land, floor and building age. They are
-      not in the public place-level figures. The Resale deals tab shows a price per m² from individual deals, and
-      the lotteries tab shows the Ministry's price per m² for new subsidised homes.
+      not in the public place-level figures. Recent sales shows a price per m² from individual deals, and
+      the Lotteries page shows the Ministry's price per m² for new subsidised homes.
     - **Deal values are declared amounts**, not verified market prices, and one record can be a whole building.
       About 17% of deal records carry no settlement code, so deals are matched to towns by name, and some
       parcels have no street address.
@@ -1727,4 +1899,4 @@ with sec_about:
     """
         )
 
-    st.caption("[All projects](https://ziondata.link/)")
+st.caption("[All projects](https://ziondata.link/)")

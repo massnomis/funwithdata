@@ -115,19 +115,19 @@ def _country_map() -> pdk.Deck:
         id="towns",
         pickable=True,
         get_position="[lon, lat]",
-        get_fill_color=[0, 150, 255, 230],
+        get_fill_color=[15, 107, 143, 110],
         get_line_color=[255, 255, 255, 200],
         stroked=True,
         line_width_min_pixels=1,
         get_radius=1200,
-        radius_min_pixels=5,
-        radius_max_pixels=11,
+        radius_min_pixels=3,
+        radius_max_pixels=5,
         auto_highlight=True,
         highlight_color=[255, 255, 255, 255],
     )
     return pdk.Deck(
         layers=[layer],
-        initial_view_state=pdk.ViewState(latitude=31.5, longitude=34.9, zoom=6.6),
+        initial_view_state=pdk.ViewState(latitude=31.55, longitude=34.95, zoom=7.0),
         map_style=None,
         tooltip={"text": "{name}"},
     )
@@ -157,7 +157,7 @@ def _hood_tender_map(town: str, counts: pd.Series, selected: str | None) -> pdk.
         filled=True,
         stroked=True,
         get_fill_color="properties.fill",
-        get_line_color=[20, 20, 20, 170],
+        get_line_color=[255, 255, 255, 200],
         line_width_min_pixels=1,
         auto_highlight=True,
         highlight_color=[255, 255, 255, 90],
@@ -177,9 +177,9 @@ def render() -> None:
         "allows."
     )
     st.caption("Click a town on the map to load it, or type its name.")
-    state = st.pydeck_chart(
+    state = st.container(key="country_map_tenders").pydeck_chart(
         _country_map(),
-        height=340,
+        height=520,
         on_select="rerun",
         selection_mode="single-object",
         key="td_country_map",
@@ -190,12 +190,13 @@ def render() -> None:
         st.session_state["td_town"] = picked_town
         st.session_state.pop("td_hood", None)
     town = st.text_input(
-        "Town (Hebrew, as the Land Authority writes it)",
+        "Town (English or Hebrew)",
         "",
-        key="td_town",
+        key="td_town", persist_state="session",
         placeholder="באר שבע",
     )
-    if not town.strip():
+    town = pr.hebrew_town(town.strip())
+    if not town:
         return
     try:
         years = series(town.strip())
@@ -218,7 +219,7 @@ def render() -> None:
         if deck is not None:
             hstate = st.pydeck_chart(
                 deck,
-                height=340,
+                height=520,
                 on_select="rerun",
                 selection_mode="single-object",
                 key=f"td_hood_map_{town}",

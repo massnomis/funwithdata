@@ -412,27 +412,33 @@ def _show(found: dict) -> None:
         st.caption(note)
 
 
+def _example() -> None:
+    st.session_state.update(lk_city="Tel Aviv - Yafo", lk_street="דיזנגוף", lk_number="50")
+
+
 def render() -> None:
     st.markdown(
         "Type an address or a gush and helka to see every recorded sale on the parcel and what is "
         "around it: shelters, airport noise, zoning, police cases and land tenders."
     )
-    mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode")
+    mode = st.radio("Look up by", ["Address", "Gush and helka"], horizontal=True, key="lk_mode", persist_state="session")
     found = None
     try:
         if mode == "Address":
+            st.button("Try an example: Dizengoff 50, Tel Aviv", key="lk_example", on_click=_example)
             c1, c2, c3 = st.columns([2, 2, 1])
-            city = c1.text_input("Town (Hebrew)", key="lk_city", placeholder="תל אביב יפו")
-            street = c2.text_input("Street (Hebrew)", key="lk_street", placeholder="דיזנגוף")
-            number = c3.text_input("Number", key="lk_number", placeholder="50")
+            city = c1.text_input("Town (English or Hebrew)", key="lk_city", persist_state="session", placeholder="Tel Aviv - Yafo")
+            city = pr.hebrew_town(city)
+            street = c2.text_input("Street (Hebrew)", key="lk_street", persist_state="session", placeholder="דיזנגוף")
+            number = c3.text_input("Number", key="lk_number", persist_state="session", placeholder="50")
             if city and street and number:
                 found = by_address(city, street, number)
                 if found is None:
                     st.info("No parcel found for that address. Try the town's official spelling.")
         else:
             c1, c2 = st.columns(2)
-            gush = c1.text_input("Gush", key="lk_gush")
-            helka = c2.text_input("Helka", key="lk_helka")
+            gush = c1.text_input("Gush", key="lk_gush", persist_state="session")
+            helka = c2.text_input("Helka", key="lk_helka", persist_state="session")
             if gush.strip().isdigit() and helka.strip().isdigit():
                 options = by_parcel(gush.strip(), helka.strip())
                 if not options:
@@ -448,7 +454,7 @@ def render() -> None:
                             "This parcel number exists in more than one town",
                             range(len(options)),
                             format_func=labels.__getitem__,
-                            key="lk_town",
+                            key="lk_town", persist_state="session",
                         )
                     ]
     except (RuntimeError, requests.RequestException):

@@ -61,11 +61,12 @@ def test_badge_sits_on_a_real_parcel_in_the_middle(ranked):
     assert first["text"] == "1" and first["lon"] == pytest.approx(34.772)
 
 
-def test_dearest_street_is_red_and_cheapest_green(ranked):
+def test_dearest_street_is_deep_blue_and_cheapest_pale_sand(ranked):
     streets, sales = ranked
     feats = sm.features(sm.place(streets, sales, _shapes).parcels, streets["median_ppm"])
     fill = {f["properties"]["street"]: f["properties"]["fill"] for f in feats}
-    assert fill["dear"][0] > fill["dear"][1] and fill["cheap"][1] > fill["cheap"][0]
+    # Redesign palette: deep navy for the dearest street, pale sand for the cheapest.
+    assert fill["dear"][2] > fill["dear"][0] and fill["cheap"][0] > fill["cheap"][2]
 
 
 def test_view_fits_and_handles_one_parcel():

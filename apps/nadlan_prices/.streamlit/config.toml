@@ -1,16 +1,18 @@
-# Same dark surfaces as the other ziondata apps; teal accent for the price maps.
+# Light survey-map surfaces; deep sea-blue for anything you can press.
 [theme]
-base = "dark"
-primaryColor = "#4cc9b0"
-backgroundColor = "#0b0b0b"
-secondaryBackgroundColor = "#191919"
-textColor = "#efefef"
-borderColor = "#303030"
-linkColor = "#8fe0cf"
-font = "system-ui, -apple-system, Segoe UI, sans-serif"
-headingFont = "system-ui, -apple-system, Segoe UI, sans-serif"
+base = "light"
+primaryColor = "#0f6b8f"
+backgroundColor = "#f4f6f6"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#10242f"
+borderColor = "#c3ced2"
+linkColor = "#0f6b8f"
+font = "Heebo:https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap, sans-serif"
+headingFont = "Heebo, sans-serif"
 baseRadius = "10px"
 showWidgetBorder = true
+dataframeHeaderBackgroundColor = "#e9eeef"
+chartCategoricalColors = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
 
 [client]
 toolbarMode = "minimal"
