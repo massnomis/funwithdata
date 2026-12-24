@@ -21,6 +21,14 @@ nadlan.gov.il pages do not include them. Per-m² medians are in Long-run history
 resale deals. The "extra room" figure is derived (4-room average minus 3-room average in the same
 place) and bundles extra area.
 
+**Published average versus recorded deals.** The Town card's headline is the Authority's published
+average sale price for all apartments (the same series as the map and rankings), not the mean of the
+recorded resale deals listed below it. The two cover different sales: for Tel Aviv in the October 2026
+data snapshot the
+published 12-month average was ₪3.53M, while recorded resale deals averaged ₪4.93M (median ₪4.09M).
+The card labels the headline "published average" and, when the published all-sizes figure sits below
+the 3-room figure (as in Tel Aviv), shows a note with both measures.
+
 ## Collect the data
 
 ```bash
