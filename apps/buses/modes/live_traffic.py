@@ -29,7 +29,10 @@ from config import (
     INK,
     INK_2,
     LEGACY_PLACE_NAMES,
+    LIVE_ACTIVE_MAX_AGE_MIN,
     LIVE_REFRESH_EVERY,
+    LIVE_STALE_NEWEST_MIN,
+    LIVE_TAIL_MAX_AGE_MIN,
     LOOKBACK_CHOICES_MIN,
     MUTED,
     NEAR_ME,
@@ -58,7 +61,10 @@ from data_processor import (
     humanize_age,
     iso,
     latest_per_vehicle,
+    live_age_stats,
     nearby_departures_board,
+    newest_ping_age_s,
+    next_lookback_min,
     speed_band_index,
     speed_band_labels,
 )
@@ -252,7 +258,8 @@ def _render() -> None:
             format_func=lambda m: f"{m} min",
             disabled=True,
             key="mins_country",
-            help=f"The whole-country view always shows the last {COUNTRY_LOOKBACK_MIN} minutes.",
+            help=f"The whole-country view starts with the last {COUNTRY_LOOKBACK_MIN} minutes "
+            "and widens on its own if the newest report country-wide is stale.",
         )
         lookback = COUNTRY_LOOKBACK_MIN
     else:
@@ -264,7 +271,9 @@ def _render() -> None:
                 format_func=lambda m: f"{m} min",
                 required=True,
                 key="mins",
-                help="Vehicles seen in this window. Longer windows draw longer trails.",
+                help="Vehicles seen in this window. Longer windows draw longer trails. "
+                "If the newest report in this area is stale, the window widens on its "
+                "own and the page says so.",
             )
             or DEFAULT_LOOKBACK_MIN
         )
@@ -308,12 +317,18 @@ def freshness_line(
     lookback_min: int,
     paused: bool,
     typical_age_s: float | None = None,
+    tail_n: int = 0,
+    older_n: int = 0,
+    widened: bool = False,
 ) -> str:
     """One plain line saying how old the positions are and when they update.
 
-    The feed normally runs 15-20 minutes late, so the line leads with the
-    newest position's own time and age — never just the page-check time,
-    which would make old positions look fresh."""
+    It leads with the newest position's own time and measured age — never
+    just the page-check time, which would make old positions look fresh.
+    `typical_age_s` is the median age of the active vehicles only (latest
+    report within LIVE_ACTIVE_MAX_AGE_MIN); vehicles not heard from for
+    longer are counted separately, not folded into the headline.
+    """
     newest_local = newest_at.tz_convert("Asia/Jerusalem")
     age_s = max(0.0, (fetched_at - newest_local).total_seconds())
     line = (
@@ -322,14 +337,43 @@ def freshness_line(
     )
     if typical_age_s is not None and typical_age_s > age_s + 60:
         line += f", typically {humanize_age(typical_age_s)}"
-    if age_s >= 5 * 60:
-        line += " — the feed normally runs 15–20 min late"
+    if tail_n:
+        line += (
+            f" · +{tail_n:,} not heard from in "
+            f"{LIVE_ACTIVE_MAX_AGE_MIN}–{LIVE_TAIL_MAX_AGE_MIN} min"
+        )
+    if older_n:
+        line += f" · +{older_n:,} not heard from in over {LIVE_TAIL_MAX_AGE_MIN} min"
     line += f" · checked {fetched_at:%H:%M:%S} · last {lookback_min} min"
+    if widened:
+        line += " (widened automatically)"
     if paused:
         line += " · auto-updates paused"
     else:
         line += f" · updates automatically every {LIVE_REFRESH_EVERY.rstrip('s')} seconds"
     return line
+
+
+def stale_banner_text(
+    newest_age_s: float,
+    fetched_at: pd.Timestamp,
+    lookback_min: int,
+    country_wide: bool = False,
+) -> str:
+    """The explicit stale warning, with the measured newest-report age.
+
+    Only a country-wide window can call the feed itself stalled; an area
+    window says only that the newest report in this area is that old.
+    """
+    if country_wide:
+        lead = f"The live feed looks stalled: its newest report is {humanize_age(newest_age_s)}"
+    else:
+        lead = f"The newest report in this area is {humanize_age(newest_age_s)}"
+    return (
+        f"{lead} (checked {fetched_at:%H:%M:%S}). Showing the last {lookback_min} "
+        "minutes, so these are the last known positions, not necessarily where "
+        "vehicles are now."
+    )
 
 
 def _why_quiet(now: pd.Timestamp) -> str:
@@ -339,10 +383,6 @@ def _why_quiet(now: pd.Timestamp) -> str:
     if (now.weekday() == 4 and now.hour >= 16) or (now.weekday() == 5 and now.hour < 18):
         return "Most lines don't run on Shabbat."
     return "Vehicles normally run at this hour, so the feed may be having trouble."
-
-
-def _look_back(minutes: int) -> None:
-    st.session_state["mins"] = minutes
 
 
 def _base_map(place: Place, here: dict | None) -> None:
@@ -440,15 +480,30 @@ def _live_body(place: Place, lookback: int) -> None:
             "<span>The first load can take a few seconds.</span><span class='bar'></span></div>",
             unsafe_allow_html=True,
         )
+    # Adaptive look-back: start at the chosen window and widen (20, then 30
+    # minutes) only while it is empty or the newest report in this scope is
+    # stale, so last known positions show instead of an empty map. Each
+    # width is its own shared-cache entry, so this stays one fetch per width
+    # per cache window however many visitors watch.
+    chosen_lookback = lookback
     try:
-        if near_me:
-            pings, fetched_at, truncated = fetch_live_pings_near(place.lat, place.lon, lookback)
-        else:
-            pings, fetched_at, truncated = fetch_live_pings(place.name, lookback)
+        while True:
+            if near_me:
+                pings, fetched_at, truncated = fetch_live_pings_near(
+                    place.lat, place.lon, lookback
+                )
+            else:
+                pings, fetched_at, truncated = fetch_live_pings(place.name, lookback)
+            newest_age_s = newest_ping_age_s(pings, fetched_at.tz_convert("UTC"))
+            wider = next_lookback_min(lookback, newest_age_s)
+            if wider is None:
+                break
+            lookback = wider
     except StrideAPIError as e:
         waiting.empty()
         _feed_failed(e, place, here)
         return
+    widened = lookback > chosen_lookback
     waiting.empty()
     st.session_state["_live_view"] = view
     if truncated:
@@ -473,12 +528,6 @@ def _live_body(place: Place, lookback: int) -> None:
             f"(checked at {fetched_at:%H:%M}). {_why_quiet(fetched_at)}",
             icon=":material/info:",
         )
-        longest = max(LOOKBACK_CHOICES_MIN)
-        longer = not place.is_country and lookback < longest
-        if longer and st.button(
-            f"Show the last {longest} minutes", on_click=_look_back, args=(longest,)
-        ):
-            st.rerun()
         # Still show where "here" is: the base map and, if shared, your position.
         _base_map(place, here)
         if near_me:
@@ -486,9 +535,25 @@ def _live_body(place: Place, lookback: int) -> None:
         return
 
     now_utc = pd.Timestamp.now(tz="UTC")
+    fetched_utc = fetched_at.tz_convert("UTC")
     catalog = line_catalog()
-    buses = _decorate(buses, now_utc, pings, lookback, catalog)
+    # Ages are as of the check (query start), matching the freshness line.
+    buses = _decorate(buses, fetched_utc, pings, lookback, catalog)
     pings = pings.assign(line_key=_line_keys(pings))
+    stats = live_age_stats(buses, fetched_utc)
+    stale = stats.newest_age_s is not None and stats.newest_age_s > LIVE_STALE_NEWEST_MIN * 60
+    if stale:
+        st.warning(
+            stale_banner_text(stats.newest_age_s, fetched_at, lookback, place.is_country),
+            icon=":material/warning:",
+        )
+    # The map, figures and table show active + tail vehicles. Anything not
+    # heard from in over LIVE_TAIL_MAX_AGE_MIN is dropped — unless the
+    # newest report in scope is stale, when those last known positions are
+    # the point of the widened window and stay, faded hardest.
+    full_buses = buses
+    if not stale:
+        buses = buses[buses["age_s"] <= LIVE_TAIL_MAX_AGE_MIN * 60].reset_index(drop=True)
 
     # ---- Headline ---------------------------------------------------------
     if place.is_country:
@@ -522,31 +587,40 @@ def _live_body(place: Place, lookback: int) -> None:
         "on the map.",
     )
     highlight = followed != ALL_LINES
+    # Headline count and "typically" age cover active vehicles only (latest
+    # report within LIVE_ACTIVE_MAX_AGE_MIN); the older tail is named
+    # separately in the freshness line instead of inflating either figure.
+    if highlight:
+        line_buses = full_buses.loc[full_buses["line_key"] == followed]
+        headline = live_age_stats(line_buses, fetched_utc)
+    else:
+        line_buses = full_buses
+        headline = stats
     updated = freshness_line(
         fetched_at,
-        buses["recorded_at_time"].max(),
+        full_buses["recorded_at_time"].max(),
         lookback,
         paused=bool(st.session_state.get("pause_live", False)),
-        typical_age_s=float(
-            (fetched_at - buses["recorded_at_time"].median().tz_convert("Asia/Jerusalem"))
-            .total_seconds()
-        ),
+        typical_age_s=headline.typical_age_s,
+        tail_n=headline.tail,
+        older_n=headline.older,
+        widened=widened,
     )
     with c_count:
         if highlight:
             row = per_line.loc[per_line["line_key"] == followed].iloc[0]
-            line_buses = buses.loc[buses["line_key"] == followed]
             hero(
-                f"{row['n']:,}",
-                f"{fleet_word(line_buses, int(row['n']))} on {row['line_name'].lower()}, "
-                f"{iso(row['operator'])}",
+                f"{headline.active:,}",
+                f"{fleet_word(line_buses, headline.active)} on {row['line_name'].lower()}, "
+                f"{iso(row['operator'])}, heard from in the last "
+                f"{LIVE_ACTIVE_MAX_AGE_MIN} min",
                 updated,
             )
         else:
-            n_buses = len(buses)
             hero(
-                f"{n_buses:,}",
-                f"{fleet_word(buses, n_buses)} {where}",
+                f"{headline.active:,}",
+                f"{fleet_word(full_buses, headline.active)} {where}, heard from in "
+                f"the last {LIVE_ACTIVE_MAX_AGE_MIN} min",
                 updated,
             )
 
@@ -1063,12 +1137,22 @@ def _map_layers(
     if shapes is not None:
         buses = _on_lines(buses, shapes)
         pings = _on_lines(pings, shapes)
-    # Older reports fade: a vehicle last heard from 20 minutes ago must not
+    # Older reports fade hard: a vehicle last heard from minutes ago must not
     # look as live as one heard from a minute ago. Full strength to 2 min,
-    # fading to about a third by 25 min.
+    # about half by 5 min (the active limit), about a quarter by 10 min (the
+    # tail limit), and a faint floor beyond that for last known positions
+    # when the newest report in scope is stale.
     def age_alpha(age_s: float, base: int) -> int:
-        frac = min(1.0, max(0.0, (age_s - 120) / (23 * 60)))
-        return int(base * (1 - 0.65 * frac))
+        if age_s <= 120:
+            frac = 1.0
+        elif age_s <= LIVE_ACTIVE_MAX_AGE_MIN * 60:
+            frac = 1.0 - 0.45 * (age_s - 120) / (LIVE_ACTIVE_MAX_AGE_MIN * 60 - 120)
+        elif age_s <= LIVE_TAIL_MAX_AGE_MIN * 60:
+            span = (LIVE_TAIL_MAX_AGE_MIN - LIVE_ACTIVE_MAX_AGE_MIN) * 60
+            frac = 0.55 - 0.30 * (age_s - LIVE_ACTIVE_MAX_AGE_MIN * 60) / span
+        else:
+            frac = 0.15
+        return int(base * frac)
 
     ages_s = buses["age_s"] if "age_s" in buses.columns else pd.Series(0, index=buses.index)
     if followed:
@@ -1107,7 +1191,11 @@ def _map_layers(
 
     if not is_country:
         start = now_utc - pd.Timedelta(minutes=lookback)
-        trail_pings = pings if not followed else pings[pings["line_key"] == followed]
+        # Trails only for vehicles actually drawn (older ones are dropped
+        # from the map in normal operation; see _live_body).
+        trail_pings = pings[pings["vehicle"].isin(set(buses["vehicle"]))]
+        if followed:
+            trail_pings = trail_pings[trail_pings["line_key"] == followed]
         trails = build_trails(trail_pings, start)
         # Neutral trails, so a bus's trail is not mistaken for the green of one company.
         trail_rgb = hex_to_rgb(HIGHLIGHT, 200) if followed else hex_to_rgb(INK, 16)

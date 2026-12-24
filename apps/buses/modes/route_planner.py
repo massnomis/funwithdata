@@ -45,6 +45,7 @@ from config import (
     ISRAEL_LON_RANGE,
     LEG_COLORS,
     LIVE_REFRESH_EVERY,
+    LIVE_STALE_NEWEST_MIN,
     SURFACE,
     hex_to_rgb,
 )
@@ -53,13 +54,14 @@ from data_processor import (
     distance_km,
     esc,
     format_distance,
+    humanize_age,
     iso,
     latest_per_vehicle,
 )
 from transfer import WALK_KM_PER_MIN
 from ui_components import (
     day_timetable,
-    fetch_line_pings,
+    fetch_line_pings_adaptive,
     israel_now,
     israel_today,
     legend,
@@ -628,7 +630,7 @@ def _leg_bases(table, index: tp.StopIndex, options: list[tp.Option]) -> list[lis
     if not ids:
         return unknown
     try:
-        pings = fetch_line_pings(tuple(ids), 15)
+        pings, _lookback, _newest_age_s = fetch_line_pings_adaptive(tuple(ids), 10)
     except StrideAPIError:
         return unknown
     now = pd.Timestamp.now(tz="UTC")
@@ -1622,10 +1624,15 @@ def _live_eta(
 
     per_leg: list[pd.DataFrame] = []
     delays: list[tuple[float, str]] = []
+    lookbacks: list[int] = []
+    newest_ages: list[float] = []
     try:
         for leg in option.legs:
             route_id = int(table.routes["route_id"].iat[leg.route])
-            pings = fetch_line_pings((route_id,), 15)
+            pings, used, age_s = fetch_line_pings_adaptive((route_id,), 10)
+            lookbacks.append(used)
+            if age_s is not None:
+                newest_ages.append(age_s)
             mine = pings[pings["line_ref"] == route_id] if not pings.empty else pings
             latest = latest_per_vehicle(mine)
             buses = tp.bus_delays(table, index, leg.route, latest, "Asia/Jerusalem")
@@ -1693,8 +1700,25 @@ def _live_eta(
             )
     live = pd.DataFrame(live_rows, columns=["leg", "line", "lat", "lon", "delay_min", "mine"])
     _map(table, stops, it, origin, destination, live=live)
+    freshness = f"Updated {now:%H:%M:%S}"
+    if lookbacks:
+        freshness += f" · last {max(lookbacks)} min"
+        if max(lookbacks) > 10:
+            freshness += " (widened automatically)"
+    # Per-leg ages: the stalest leg (largest newest-report age) decides, so
+    # one fresh leg cannot hide another leg resting on old positions.
+    if newest_ages and max(newest_ages) > LIVE_STALE_NEWEST_MIN * 60:
+        freshness += (
+            f" · on the stalest leg the newest report is "
+            f"{humanize_age(max(newest_ages))}, so delays there rest on the "
+            "last known positions"
+        )
+    elif newest_ages:
+        freshness += (
+            f" · newest report per leg up to {humanize_age(max(newest_ages))}"
+        )
     st.caption(
-        f"Updated {now:%H:%M:%S}. {PROTOTYPE_NOTE} Vehicles report about once a minute, so a "
+        f"{freshness}. {PROTOTYPE_NOTE} Vehicles report about once a minute, so a "
         "delay can be a minute or two old. Early vehicles are counted as on time."
     )
 

@@ -4,6 +4,9 @@ All notable changes to Stride Explorer (`buses/`). Newest first.
 
 ## Unreleased
 
+### Fixed
+- Live freshness, measured against the feed on 2026-12-24 (newest ping seconds old, a typical vehicle's latest report about 1.5–2.5 min old): the live map now defaults to a 10-minute window instead of 20, widens on its own to 20/30 only when the window is empty or the newest ping is over 5 min old (with a banner stating the measured age), and counts the headline and "typically" age from vehicles heard from in the last 5 minutes, with the older tail named separately and dropped from the map past 10 minutes unless the feed looks stalled. Area and country fetches are one newest-first 15,000-row page instead of sequential 5,000-row pages; the wrong "feed normally runs 15–20 min late" wording is gone; Lines, Transfer and Planner widen the same way, and the Lines page refreshes its live section every 15 seconds like Live.
+
 ### Added
 - Arrival estimate for live buses (`predict.py`): an "Expected" time on the Near me board, the Lines page's "Your stop" line and the Transfer cards, and a live distance moved on for the age of the bus's last report. On lines left out of the fit the median miss was 2.3 minutes (timetable plus lateness: 3.7).
 

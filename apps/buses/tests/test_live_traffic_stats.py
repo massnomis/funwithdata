@@ -54,7 +54,8 @@ def test_freshness_line_shows_position_age_and_cadence():
     newest = pd.Timestamp("2026-12-24 19:03:12", tz="UTC")  # 21:03:12 Israel
     line = live_traffic.freshness_line(fetched, newest, 10, paused=False)
     assert "Positions reported up to 21:03:12 Israel time (17 min ago)" in line
-    assert "feed normally runs 15–20 min late" in line
+    # The measured age is stated; the feed is not claimed to run late normally.
+    assert "15–20" not in line and "normally" not in line
     assert "checked 21:21:05" in line
     assert "updates automatically every 15 seconds" in line
 
@@ -64,5 +65,5 @@ def test_freshness_line_paused_and_fresh():
     newest = pd.Timestamp("2026-12-24 19:20:40", tz="UTC")  # 25 s old
     line = live_traffic.freshness_line(fetched, newest, 5, paused=True)
     assert "(25 s ago)" in line
-    assert "15–20 min late" not in line
+    assert "15–20" not in line and "normally" not in line
     assert line.endswith("auto-updates paused")

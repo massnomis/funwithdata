@@ -144,13 +144,24 @@ NIGHT_SHARE: Final[float] = 0.8
 # Ends this far apart (km) or more make a bus "intercity" rather than "regional".
 INTERCITY_MIN_KM: Final[float] = 25.0
 
-# How far back the live map looks. Buses report roughly once a minute, but the
-# feed itself normally arrives 15-20 minutes late (the newest ping available
-# is that old), so a 5- or 10-minute window can contain no vehicles at all.
-# Default to 20 so the map shows the fleet, with each vehicle's age stated.
+# How far back the live map looks. Measured on the evening of 2026-12-24, the
+# feed's newest ping was 1-48 s old and a typical vehicle's latest report was
+# about 1.5-2.5 min old, so the default window is 10 minutes: a longer one
+# mostly adds vehicles that stopped reporting. Reports do go quiet for
+# minutes at a time now and then, so when a window is empty or the newest
+# report in its scope (area, line or country) is over LIVE_STALE_NEWEST_MIN
+# old, the look-back widens on its own to the next choice (20, then 30) and
+# the page says so, with the measured age. Only a country-wide window can
+# speak for the feed as a whole; a quiet area or line proves nothing wider.
 LOOKBACK_CHOICES_MIN: Final[list[int]] = [10, 20, 30]
-DEFAULT_LOOKBACK_MIN: Final[int] = 20
-COUNTRY_LOOKBACK_MIN: Final[int] = 20  # row cap keeps the newest reports; caller warns
+DEFAULT_LOOKBACK_MIN: Final[int] = 10
+COUNTRY_LOOKBACK_MIN: Final[int] = 10  # one newest-first page; caller warns if capped
+# Headline counts cover "active" vehicles (latest report within this many
+# minutes); older ones are a separate tail, and past the tail limit they are
+# dropped from the live map unless the newest report in scope is stale.
+LIVE_ACTIVE_MAX_AGE_MIN: Final[int] = 5
+LIVE_TAIL_MAX_AGE_MIN: Final[int] = 10
+LIVE_STALE_NEWEST_MIN: Final[int] = 5  # newest report in scope older than this = stale
 
 # ---------------------------------------------------------------------------
 # Operators: English names where the common one is well known; anything not

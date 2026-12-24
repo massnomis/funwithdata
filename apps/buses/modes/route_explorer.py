@@ -22,6 +22,8 @@ from config import (
     HIGHLIGHT,
     INK,
     INK_2,
+    LIVE_REFRESH_EVERY,
+    LIVE_STALE_NEWEST_MIN,
     LIVE_TRACKED_SERVICES,
     MUTED,
     OPERATOR_COLORS,
@@ -37,6 +39,7 @@ from data_processor import (
     distance_km,
     esc,
     format_distance,
+    humanize_age,
     iso,
     latest_per_vehicle,
     line_directions,
@@ -50,7 +53,7 @@ from ui_components import (
     english_names,
     example_lines,
     fetch_departures,
-    fetch_line_pings,
+    fetch_line_pings_adaptive,
     fetch_nearby_arrivals,
     fetch_route_shape,
     fetch_route_shapes,
@@ -186,7 +189,7 @@ def render() -> None:
         variant = _pick_variant(variants)
         _line_summary(query, variant, change_open)
         _maybe_scroll_to_results()
-        _render_line(variant, ordered, info, here)
+        _render_line_live(variant, ordered, info, here)
         _scroll_if_pending()
         return
 
@@ -195,7 +198,7 @@ def render() -> None:
     _line_summary(query, _direction_preview(directions, chosen), change_open)
     _maybe_scroll_to_results()
     shown, variant = _pick_direction(directions, chosen)
-    _render_line(variant, ordered, info, here, directions, shown)
+    _render_line_live(variant, ordered, info, here, directions, shown)
     _scroll_if_pending()
 
 
@@ -658,6 +661,24 @@ def _pick_direction(directions: list[dict], key: str) -> tuple[int, pd.Series]:
 # ---------------------------------------------------------------------------
 
 
+@st.fragment(run_every=LIVE_REFRESH_EVERY)
+def _render_line_live(
+    v: pd.Series,
+    variants: pd.DataFrame,
+    info: pd.Series,
+    here: dict | None,
+    directions: list[dict] | None = None,
+    shown: int = 0,
+) -> None:
+    """The line page's live section, refreshing like the Live map.
+
+    Shape and departures come from long-lived caches, so each refresh costs
+    only the shared-cache live fetch (CACHE_TTL_LIVE_SEC), however many
+    visitors watch the same line.
+    """
+    _render_line(v, variants, info, here, directions, shown)
+
+
 def _render_line(
     v: pd.Series,
     variants: pd.DataFrame,
@@ -678,7 +699,7 @@ def _render_line(
             int(v["id"]), first_stop, str(v.get("date") or israel_today())[:10]
         )
         refs = tuple(int(x) for x in variants["line_ref"].dropna().unique())[:40]
-        line_pings = fetch_line_pings(refs, 10)
+        line_pings, lookback, newest_age_s = fetch_line_pings_adaptive(refs, 10)
     except StrideAPIError as e:
         report_api_error(e, where=str(v["line_name"]).lower())
         return
@@ -706,6 +727,21 @@ def _render_line(
         f" to {place(v['dest_stop'], v['dest_city'], v.get('dest_stop_he'))}</div>",
         unsafe_allow_html=True,
     )
+    checked = israel_now()
+    caption = (
+        f"Live positions checked {checked:%H:%M:%S}, updating automatically every "
+        f"{LIVE_REFRESH_EVERY.rstrip('s')} seconds · last {lookback} min"
+    )
+    if lookback > 10:
+        caption += " (widened automatically)"
+    if newest_age_s is not None and newest_age_s > LIVE_STALE_NEWEST_MIN * 60:
+        caption += (
+            f" · newest report on this line is {humanize_age(newest_age_s)}, so "
+            "these are the last known positions"
+        )
+    elif newest_age_s is not None:
+        caption += f" · newest report on this line {humanize_age(newest_age_s)}"
+    st.caption(caption)
 
     now = israel_now()
     noun = _vehicle(info["kind"])
@@ -726,7 +762,8 @@ def _render_line(
             (
                 "Running now",
                 f"{len(this_way):,}",
-                f"{_plural(noun).capitalize()} on this direction that reported in the last 10 minutes.",
+                f"{_plural(noun).capitalize()} on this direction that reported in the last "
+                f"{lookback} minutes.",
             ),
             ("Stops", f"{len(shape.stops):,}" if shape else "No stop list", None),
             (
@@ -792,6 +829,7 @@ def _render_line(
             line_pings,
             str(v.get("operator") or ""),
             [o["path"] for o in other_paths if o["path"]],
+            lookback_min=lookback,
         )
     else:
         st.info("No stop list for this variant today.")
@@ -1012,6 +1050,7 @@ def _line_map(
     line_pings: pd.DataFrame,
     operator: str = "",
     other_paths: list[list[list[float]]] | None = None,
+    lookback_min: int = 10,
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
@@ -1024,7 +1063,7 @@ def _line_map(
         if df.empty:
             return []
         df = df.reset_index(drop=True)
-        tip = bus_tooltip_fields(df, now_utc, line_pings, 10)
+        tip = bus_tooltip_fields(df, now_utc, line_pings, lookback_min)
         return pd.DataFrame(
             {
                 "lon": df["lon"],
