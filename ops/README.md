@@ -1,3 +1,46 @@
+# Running the sites on the PC (WSL Ubuntu, systemd)
+
+Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan has its own in
+`apps/nadlan_prices/ops/`. Each comes back by itself 5 seconds after it stops.
+
+| Unit | Site | Port | Log in `~/run-logs/` |
+|---|---|---|---|
+| `ziondata-hub` | ziondata.link | 8790 | `hub.log` |
+| `ziondata-buses` | bus | 8720 | `buses.log` |
+| `ziondata-supermarkets` | supermarkets | 8730 | `supermarkets.log` |
+| `ziondata-mapping-aliyah` | mappingaliya | 8740 | `mapping.log` |
+| `ziondata-planes` | planes | 8750 | `planes.log` |
+| `nadlan` | nadlan | 8760 | `nadlan.log` |
+| `ziondata-flights` | flights | 8770 | `flights.log` |
+| `ziondata-nadlan2` | nadlan2 | 8785 | `nadlan2.log` |
+| `ziondata-busmap` | bus2 (runs from `~/bus-map-prototype`) | 8795 | `bus-map.log` |
+| `ziondata-supermarket2` | supermarket2 | 8800 | `supermarket2-api.log` |
+| `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
+| `ziondata-health.timer` | every 3 minutes: restarts buses, supermarkets, mapping-aliyah or flights after 3 failed checks in a row | n/a | `ziondata-health.log` |
+
+```bash
+systemctl --user list-units 'ziondata-*' 'nadlan*'    # what is running
+systemctl --user restart ziondata-buses               # after updating the code
+systemctl --user stop ziondata-buses                  # stop it; it stays stopped until the next restart
+```
+
+**Restart a site only through its unit.** A copy started by hand cannot take the port while the unit runs,
+and a killed one comes back by itself.
+
+Install, or update after editing a unit:
+
+```bash
+cp ~/funwithdata/ops/systemd/ziondata-* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,planes,flights,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
+loginctl enable-linger "$USER"
+```
+
+The two supermarket units read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git).
+
+After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
+to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
+
 # Hourly health check (macOS launchd)
 
 `health_check.py` checks every ziondata.link site once an hour, two ways:

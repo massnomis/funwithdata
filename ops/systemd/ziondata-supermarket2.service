@@ -1,0 +1,20 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+[Unit]
+Description=supermarket2.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/supermarket2
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 SUPERMARKETS_CACHE_DIR=%h/funwithdata/apps/supermarkets/cache SUPERMARKETS_SRC=%h/funwithdata/apps/supermarkets
+# OSM_API_TOKEN comes from a private file (mode 600) outside the repository. It is a shell file, so bash reads it.
+ExecStart=/bin/bash -c '. %h/.config/funwithdata/osm.env && exec %h/venvs/supermarket2/bin/uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8800'
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/supermarket2-api.log
+StandardError=append:%h/run-logs/supermarket2-api.log
+
+[Install]
+WantedBy=default.target
