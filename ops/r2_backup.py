@@ -38,8 +38,14 @@ def load_config():
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
     for k in ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "AGE_RECIPIENT"):
-        if not cfg.get(k):
-            raise SystemExit(f"missing {k} in {CONFIG}")
+        if not cfg.get(k) or "<" in cfg[k]:
+            raise SystemExit(f"missing/placeholder {k} in {CONFIG}")
+    if cfg["R2_BUCKET"] != "ziondata-backups":
+        raise SystemExit("refusing: R2_BUCKET must be ziondata-backups (clinic separation)")
+    if IDENTITY.exists():
+        derived = subprocess.run(["age-keygen", "-y", str(IDENTITY)], capture_output=True, text=True)
+        if derived.returncode == 0 and derived.stdout.strip() != cfg["AGE_RECIPIENT"]:
+            raise SystemExit("AGE_RECIPIENT does not match age-identity.txt; refusing dead-key encryption")
     return cfg
 
 def alert(event, msg):
@@ -131,6 +137,7 @@ def retention_keep(keys):
     for date, k in dated:  # newest first; last write per month = earliest that month
         months[date[:7]] = k
     keep.update(list(months.values())[:3])
+    keep.update(k for k in keys if not re.search(r"\d{4}-\d{2}-\d{2}", k))  # never prune undated/manual objects
     return keep
 
 def newest_pair(source=SOURCE_DIR):
@@ -140,9 +147,16 @@ def newest_pair(source=SOURCE_DIR):
         raise SystemExit(f"no daily backup pair in {source}")
     files = [dumps[-1], sqlites[-1]]
     files += [Path(str(f) + ".sha256") for f in files if Path(str(f) + ".sha256").exists()]
-    age_h = (time.time() - dumps[-1].stat().st_mtime) / 3600
-    if age_h > 48:
-        raise SystemExit(f"newest core dump is {age_h:.0f}h old; refusing stale upload")
+    for f in (dumps[-1], sqlites[-1]):
+        age_h = (time.time() - f.stat().st_mtime) / 3600
+        if age_h > 48:
+            raise SystemExit(f"{f.name} is {age_h:.0f}h old; refusing stale upload")
+        side = Path(str(f) + ".sha256")
+        if side.exists():
+            want = side.read_text().split()[0]
+            got = hashlib.sha256(f.read_bytes()).hexdigest()
+            if want != got:
+                raise SystemExit(f"sha256 mismatch for {f.name}; refusing corrupt upload")
     return files
 
 def cmd_upload(dry_run=False):
@@ -151,7 +165,7 @@ def cmd_upload(dry_run=False):
         return 2
     cfg = load_config()
     files = newest_pair()
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M%S")
     key = f"{PREFIX}ziondata-{stamp}.tar.age"
     with tempfile.TemporaryDirectory() as td:
         tar_path = Path(td) / "backup.tar"
@@ -166,6 +180,11 @@ def cmd_upload(dry_run=False):
             print("dry-run: not uploading")
             return 0
         s3_put(cfg, key, enc)
+        back = Path(td) / "readback.age"
+        s3_get(cfg, key, back)
+        if hashlib.sha256(back.read_bytes()).hexdigest() != hashlib.sha256(enc.read_bytes()).hexdigest():
+            raise SystemExit("read-back hash mismatch after upload; not pruning")
+        print("read-back verified")
     keys = s3_list(cfg)
     keep = retention_keep(keys)
     for k in keys:
@@ -177,6 +196,9 @@ def cmd_upload(dry_run=False):
     return 0
 
 def cmd_drill():
+    if not GATE.exists():
+        print("gate closed: drill skipped until setup complete")
+        return 2
     cfg = load_config()
     keys = sorted(s3_list(cfg))
     if not keys:
@@ -190,6 +212,10 @@ def cmd_drill():
         with tarfile.open(tar_path) as tar:
             names = tar.getnames()
             tar.extractall(td, filter="data")
+        for side in Path(td).glob("*.sha256"):
+            target = Path(td) / side.name[:-7]
+            if target.exists() and side.read_text().split()[0] != hashlib.sha256(target.read_bytes()).hexdigest():
+                raise SystemExit(f"drill sha256 mismatch: {target.name}")
         dump = next(Path(td).glob("ziondata-core-*.dump"))
         sqlite = next(Path(td).glob("nadlan-*.sqlite"))
         subprocess.run(["pg_restore", "--list", str(dump)], check=True,
@@ -212,7 +238,8 @@ def main():
         return cmd_upload(a.dry_run) if a.command == "upload" else cmd_drill()
     except Exception as e:
         alert("backup-failed", f"R2 {a.command} failed: {type(e).__name__}: {e}")
-        hc_ping(False)
+        if a.command == "upload":
+            hc_ping(False)
         print("FAILED:", e, file=sys.stderr)
         return 1
 
