@@ -1,7 +1,9 @@
 """
 Background jobs: the wholesale market survey (Wholesale), missing store locations
 (store_locations.py, once a day), the produce prices (In season), the aisle scan
-(Deals, basket aisles), the saved basket price alerts (hourly) and the aisle best-seller sales (every 3 h), see alerts.py. One thread per process; each job checks its own schedule, so
+(Deals, basket aisles), the meat & cheese collection (meat_cheese.py, about every
+6 h, so Basket Map's read-only copy never ages out), the saved basket price alerts
+(hourly) and the aisle best-seller sales (every 3 h), see alerts.py. One thread per process; each job checks its own schedule, so
 the loop can wake often. A lock file in cache/ keeps two processes (say, the
 app and a manual run) from building the same thing at once.
 """
@@ -19,6 +21,7 @@ from collections.abc import Iterator
 import alerts
 import catalog
 import data
+import meat_cheese
 import produce
 import store_locations
 import wholesale
@@ -71,6 +74,9 @@ def run_once() -> None:
         ("store_locations", store_locations),
         ("produce", produce),
         ("catalog", catalog),
+        # Last: a cold meat collection is the slowest pass here, and nothing
+        # else in the loop should wait behind it.
+        ("meat_cheese", meat_cheese),
     )
     for name, module in jobs:
         if time.time() < _retry_at.get(name, 0.0):
