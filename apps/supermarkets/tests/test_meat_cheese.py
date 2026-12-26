@@ -164,6 +164,14 @@ def test_load_with_nothing_found_returns_empty_frames(monkeypatch):
     assert list(rows.columns) == MC.ROW_COLS
 
 
+def test_load_can_be_limited_to_the_search_words_already_collected(monkeypatch):
+    searched = []
+    monkeypatch.setattr(MC, "find_products", lambda search, *a, **k: searched.append(search) or {})
+    rows, products = MC.load("beef", search=("כתף בקר",))
+    assert searched == [("כתף בקר",)]
+    assert rows.empty and products.empty
+
+
 def test_load_drops_excluded_names_shown_by_the_price_record(monkeypatch):
     # The search listing said "בקר", but the price record names a ready meal.
     from types import SimpleNamespace

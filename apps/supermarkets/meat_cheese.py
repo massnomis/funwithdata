@@ -205,11 +205,17 @@ def product_summary(rows: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("typical_kg", ignore_index=True)
 
 
-def load(aisle: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load(aisle: str, search: Iterable[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(per-store rows, product summary) for one aisle. Slow the first time:
-    it fetches every product's prices from the API (cached afterwards)."""
+    it fetches every product's prices from the API (cached afterwards).
+
+    `search` limits the aisle to those search words, so a caller serving from a
+    cache can show the cuts already collected instead of failing on a word
+    nobody has collected yet."""
     spec = AISLES[aisle]
-    kilos = find_products(spec["search"], spec["match"], spec["exclude"])
+    kilos = find_products(
+        spec["search"] if search is None else search, spec["match"], spec["exclude"]
+    )
     prices = D.many_product_prices(list(kilos)) if kilos else {}
     # The search listing and the price record can carry different names, so the
     # exclusions are checked again on the name the table shows.

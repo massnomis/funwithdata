@@ -238,6 +238,7 @@ export const api = {
       prices_as_of?: string | null
       refreshing?: boolean
       partial?: boolean
+      not_collected?: string[]
       banners: Json[]
       products: Json[]
       towns: Json[]

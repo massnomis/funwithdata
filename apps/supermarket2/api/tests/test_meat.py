@@ -23,7 +23,7 @@ def _aisle(setattr_, mod, monkeypatch, fail):
     )
     setattr_(MC, "MIN_PRODUCTS", 5)
     setattr_(MC, "find_products", lambda *a: {1: 1.0, 2: 1.0})
-    setattr_(MC, "load", lambda aisle: (pd.DataFrame(), pd.DataFrame()))
+    setattr_(MC, "load", lambda aisle, search=None: (pd.DataFrame(), pd.DataFrame()))
     meat_router.KEEPER.clear()
     return searched
 
@@ -37,6 +37,82 @@ def test_meat_prefetches_every_search_word_and_marks_prices_that_failed(client, 
     assert sorted(searched) == ["a", "b", "c"]
     assert body["partial"] is True and body["banners"] == [] and body["generated_at"]
     assert client.get("/api/meat", params={"aisle": "fish"}).status_code == 400
+    meat_router.KEEPER.clear()
+
+
+def test_one_uncollected_cut_does_not_block_the_collected_cuts(client, fake, monkeypatch):
+    import time
+
+    from osm_client import OSMNotFound
+
+    setattr_, mod = fake
+    _aisle(setattr_, mod, monkeypatch, {})
+
+    def search(term):
+        if term == "b":
+            raise OSMNotFound("Not collected yet: nobody has collected prices for 'b' yet")
+        return []
+
+    setattr_(mod, "raw_search_items", search)
+    setattr_(mod, "source_fetched_at", lambda name: time.time() - 3600)
+    setattr_(
+        mod,
+        "stores_df",
+        lambda: pd.DataFrame([{"store_id": 1, "city_en": "Tel Aviv", "lat": 32.0, "lon": 34.8}]),
+    )
+    loaded_with = []
+
+    def load(aisle, search=None):
+        loaded_with.append(search)
+        rows = pd.DataFrame([{"store_id": 1}])
+        return rows, pd.DataFrame([{"product": "כתף בקר"}])
+
+    setattr_(MC, "load", load)
+    setattr_(
+        MC,
+        "banner_index",
+        lambda rows: pd.DataFrame(
+            [
+                {
+                    "banner": "B",
+                    "brand": "b",
+                    "index": 95.0,
+                    "vs_typical": -5.0,
+                    "products": 6,
+                    "stores": 1,
+                }
+            ]
+        ),
+    )
+    setattr_(
+        MC,
+        "store_index",
+        lambda rows: pd.DataFrame([{"store_id": 1, "vs_typical": -5.0, "products": 6}]),
+    )
+    response = client.get("/api/meat", params={"aisle": "beef"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["not_collected"] == ["b"]
+    assert body["partial"] is True
+    assert body["banners"] and body["products_count"] == 1
+    assert body["prices_as_of"]
+    assert loaded_with == [("a", "c")]
+    meat_router.KEEPER.clear()
+
+
+def test_meat_is_refused_only_when_no_cut_has_been_collected(client, fake, monkeypatch):
+    from osm_client import OSMNotFound
+
+    setattr_, mod = fake
+    _aisle(setattr_, mod, monkeypatch, {})
+
+    def search(term):
+        raise OSMNotFound(f"Not collected yet: nobody has collected prices for {term!r} yet")
+
+    setattr_(mod, "raw_search_items", search)
+    response = client.get("/api/meat", params={"aisle": "beef"})
+    assert response.status_code == 404
+    assert response.json()["detail"].startswith("Not collected yet")
     meat_router.KEEPER.clear()
 
 

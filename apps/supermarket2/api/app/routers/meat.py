@@ -44,12 +44,24 @@ def _failed(barcode: int) -> bool:
     return False
 
 
-def _source_at(spec: dict, wanted) -> float | None:
-    """Fetch time of the oldest saved answer this build used: the aisle's searches and each
+def _search(term: str):
+    """Read one search word into the cache. Returns the not-collected error instead of
+    raising it, so one uncollected cut cannot block the cuts already collected."""
+    from osm_client import OSMNotFound  # type: ignore[import-not-found]
+
+    try:
+        D.raw_search_items(term)
+    except OSMNotFound as err:
+        return err
+    return None
+
+
+def _source_at(terms, wanted) -> float | None:
+    """Fetch time of the oldest saved answer this build used: the collected searches and each
     wanted product's cross-chain prices. The page's "prices as of" and the keeper's 72-hour
     limit measure from this, not from when the answer was assembled, so rebuilding from old
     saved prices cannot make them look new."""
-    names = [D.search_cache_name(term) for term in spec["search"]]
+    names = [D.search_cache_name(term) for term in terms]
     names += [f"xchain_{int(barcode)}.json" for barcode in wanted]
     times = [t for t in (D.source_fetched_at(name) for name in names) if t is not None]
     return min(times) if times else None
@@ -62,25 +74,36 @@ def _build(aisle: str) -> tuple[dict, bool, float | None]:
     # first only fills the search's cache. They are most of a cold build. Each word reads its pages
     # in order, so this is two upstream calls at a time.
     with ThreadPoolExecutor(2) as pool:
-        list(pool.map(D.raw_search_items, spec["search"]))
-    wanted = list(MC.find_products(spec["search"], spec["match"], spec["exclude"]))
+        errors = list(pool.map(_search, spec["search"]))
+    collected = tuple(term for term, err in zip(spec["search"], errors, strict=True) if err is None)
+    not_collected = [
+        term for term, err in zip(spec["search"], errors, strict=True) if err is not None
+    ]
+    if not collected:
+        # Nothing to serve: the whole-page not-collected state is the honest answer.
+        raise next(err for err in errors if err is not None)
+    if not_collected:
+        log.warning("%s: not collected yet: %s", aisle, ", ".join(not_collected))
+    wanted = list(MC.find_products(collected, spec["match"], spec["exclude"]))
     with ThreadPoolExecutor(6) as pool:
         partial = sum(pool.map(_failed, wanted)) > 0.1 * len(wanted)
+    partial = partial or bool(not_collected)
     # The same one-in-ten allowance for search rows the upstream would not give.
     lost_rows = getattr(D.raw_search_items, "lost", lambda term: 0)
-    lost = sum(map(lost_rows, spec["search"]))
+    lost = sum(map(lost_rows, collected))
     if lost:
-        got = sum(len(D.raw_search_items(term)) for term in spec["search"])
+        got = sum(len(D.raw_search_items(term)) for term in collected)
         log.warning("%s: %d search rows missing, %d read", aisle, lost, got)
         partial = partial or lost > 0.1 * (lost + got)
-    rows, products = MC.load(aisle)
-    source_at = _source_at(spec, wanted)
+    rows, products = MC.load(aisle, collected)
+    source_at = _source_at(collected, wanted)
     stores_meta = D.stores_df().drop_duplicates("store_id") if not rows.empty else None
     aisles = [{"key": k, "label": v["label"]} for k, v in MC.AISLES.items()]
     if rows.empty:
         return {
             "aisle": aisle,
             "aisles": aisles,
+            "not_collected": not_collected,
             "products_count": 0,
             "banners": [],
             "products": [],
@@ -105,6 +128,7 @@ def _build(aisle: str) -> tuple[dict, bool, float | None]:
     return {
         "aisle": aisle,
         "aisles": aisles,
+        "not_collected": not_collected,
         "products_count": int(len(products)),
         "min_products": MC.MIN_PRODUCTS,
         "banners": records(idx),
