@@ -152,8 +152,8 @@ struct BasketScreen: View {
                     .listRowInsets(EdgeInsets())
             }
         }
-        if anywhere && !value.pairs.isEmpty {  // pairs are computed nationwide
-            Section(tr("Split between two stores", "פיצול בין שתי חנויות")) {
+        if !value.pairs.isEmpty {  // pairs are computed nationwide, as on the website
+            Section(tr("Split between two stores (nationwide)", "פיצול בין שתי חנויות (בכל הארץ)")) {
                 ForEach(value.pairs.prefix(5)) { pair in
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(pair.city): \(Format.shekels(pair.total))").font(.headline)

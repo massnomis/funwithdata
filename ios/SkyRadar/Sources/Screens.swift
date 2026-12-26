@@ -11,13 +11,14 @@ struct AirlinesMapScreen: View {
     @Environment(Radar.self) private var radar
     @State private var selected: Flight?
     @State private var all = Launch.value("all") == "1"
+    @State private var cool = CoolMapToggle.initial
 
     var body: some View {
         RadarContent(resource: radar.live, retry: radar.loadLive) { live in
             ZStack(alignment: .top) {
                 ZiondataMap(items: live.planes.filter { all || $0.israeliAirline }.map(flightItem),
                             // Open on Israel and the east Mediterranean, not all of Europe.
-                            initial: .eastMed,
+                            initial: .eastMed, cool: cool,
                             onSelect: { id in selected = live.planes.first { $0.hex == id } })
                     .ignoresSafeArea(edges: .top)
                 VStack(spacing: 8) {
@@ -35,6 +36,7 @@ struct AirlinesMapScreen: View {
                     AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached)
                 }
                 .padding(.horizontal)
+                VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }.padding()
             }
         }
         .sheet(item: $selected) { FlightDetail(flight: $0).presentationDetents([.medium, .large]) }

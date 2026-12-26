@@ -1,0 +1,171 @@
+import SwiftUI
+import ZiondataKit
+
+/// Trip planner, as on the bus2 website: pick a start and destination
+/// stop, get direct rides and rides with one change, soonest first.
+/// Times are the timetable's, Israel time.
+struct TripScreen: View {
+    @Environment(Buses.self) private var buses
+    @State private var from: Stop?
+    @State private var to: Stop?
+    @State private var picking: Picking?
+    @State private var plan = Resource<TripPlan>()
+
+    enum Picking: String, Identifiable {
+        case from, to
+        var id: String { rawValue }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    stopButton(tr("From", "מ־"), stop: from) { picking = .from }
+                    stopButton(tr("To", "אל"), stop: to) { picking = .to }
+                    if from != nil && to != nil && from?.id == to?.id {
+                        Text(tr("Start and destination are the same stop.", "התחנה ההתחלתית והיעד זהים."))
+                            .foregroundStyle(Theme.amber)
+                    }
+                    Button {
+                        Task { await load() }
+                    } label: {
+                        Label(tr("Find rides", "חיפוש נסיעות"), systemImage: "magnifyingglass")
+                    }
+                    .disabled(from == nil || to == nil || from?.id == to?.id || plan.isLoading)
+                    if plan.isLoading { ProgressView() }
+                    if let error = plan.error { Text(error).foregroundStyle(Theme.amber) }
+                } footer: {
+                    Text(tr("Direct rides and rides with one change. Timetable times, Israel time.",
+                            "נסיעות ישירות ונסיעות עם החלפה אחת. זמני לוח זמנים, שעון ישראל."))
+                }
+                if let value = plan.value {
+                    if value.trips.isEmpty && value.connections.isEmpty {
+                        Section {
+                            Text(tr("No rides found in the next hours.", "לא נמצאו נסיעות בשעות הקרובות."))
+                                .foregroundStyle(Theme.ink2)
+                        }
+                    }
+                    if !value.trips.isEmpty {
+                        Section(tr("Direct", "ישיר")) {
+                            ForEach(Array(value.trips.enumerated()), id: \.offset) { _, trip in
+                                NavigationLink {
+                                    RouteScreen(line: trip.line ?? "", lineRef: trip.lineRef, operatorRef: trip.operatorRef)
+                                } label: {
+                                    row(line: trip.line, depart: trip.depart, arrive: trip.arrive,
+                                        minutes: trip.minutes, note: trip.operatorName)
+                                }
+                            }
+                        }
+                    }
+                    if !value.connections.isEmpty {
+                        Section(tr("One change", "החלפה אחת")) {
+                            ForEach(Array(value.connections.enumerated()), id: \.offset) { _, connection in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    row(line: connection.legs.first?.line, depart: connection.depart,
+                                        arrive: connection.arrive, minutes: connection.minutes,
+                                        note: connection.changeStop?.name.map {
+                                            tr("Change at \($0)", "החלפה ב־\($0)")
+                                        })
+                                    ForEach(Array(connection.legs.enumerated()), id: \.offset) { _, leg in
+                                        Text("\(leg.line ?? "") · \(Format.clock(leg.depart)) \(leg.board?.name ?? "") → \(Format.clock(leg.arrive)) \(leg.alight?.name ?? "")")
+                                            .font(.caption).foregroundStyle(Theme.ink2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .ziondataList()
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: plan.asOf, cached: plan.isCached) }
+            .navigationTitle(tr("Trip planner", "תכנון נסיעה"))
+            .sheet(item: $picking) { which in
+                StopPicker(title: which == .from ? tr("From", "מ־") : tr("To", "אל")) { stop in
+                    if which == .from { from = stop } else { to = stop }
+                    plan.clear()  // old results belong to the old stops
+                    picking = nil
+                }
+            }
+        }
+    }
+
+    private func stopButton(_ title: String, stop: Stop?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).foregroundStyle(Theme.ink2).frame(width: 44, alignment: .leading)
+                Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
+                    .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
+                Spacer()
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+            }
+        }
+    }
+
+    private func row(line: String?, depart: String?, arrive: String?, minutes: Int?, note: String?) -> some View {
+        HStack(spacing: 12) {
+            Text(line ?? "–").font(.headline).monospacedDigit().foregroundStyle(.black)
+                .frame(minWidth: 44).padding(.vertical, 4)
+                .background(Theme.green, in: Capsule())
+            VStack(alignment: .leading) {
+                Text("\(Format.clock(depart)) → \(Format.clock(arrive))").font(.headline)
+                if let note, !note.isEmpty {
+                    Text(note).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                }
+            }
+            Spacer()
+            if let minutes {
+                Text(tr("\(minutes) min", "\(minutes) דק׳")).foregroundStyle(Theme.ink2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func load() async {
+        guard let from, let to else { return }
+        await plan.load {
+            try await buses.api.get("api/trips", query: ["from": "\(from.id)", "to": "\(to.id)"], timeout: 90)
+        }
+    }
+}
+
+struct StopPicker: View {
+    @Environment(Buses.self) private var buses
+    let title: String
+    let pick: (Stop) -> Void
+    @State private var query = ""
+    @State private var results = Resource<Stops>()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.trimmingCharacters(in: .whitespaces).count < 2 {
+                    Section(tr("Saved stops", "תחנות שמורות")) {
+                        ForEach(buses.savedStops.items) { stop in
+                            Button { pick(stop) } label: { StopRow(stop: stop) }
+                        }
+                    }
+                    Section {
+                        NavigationLink(tr("Stops near me", "תחנות לידי")) { NearScreen(pick: pick) }
+                    }
+                } else {
+                    ForEach(results.value?.stops ?? []) { stop in
+                        Button { pick(stop) } label: { StopRow(stop: stop) }
+                    }
+                    if results.isLoading { ProgressView() }
+                    if let error = results.error { Text(error).foregroundStyle(Theme.amber) }
+                }
+            }
+            .ziondataList()
+            .searchable(text: $query, prompt: tr("Stop name, city or number", "שם תחנה, עיר או מספר"))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .task(id: query) {
+                let term = query.trimmingCharacters(in: .whitespaces)
+                guard term.count >= 2 else { results.clear(); return }
+                try? await Task.sleep(for: .milliseconds(350))
+                if Task.isCancelled { return }
+                await results.load { try await buses.api.get("api/stops", query: ["q": term]) }
+            }
+        }
+    }
+}

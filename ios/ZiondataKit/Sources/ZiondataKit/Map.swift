@@ -14,9 +14,11 @@ public struct MapItem: Equatable, Identifiable, Sendable {
     /// Short text drawn instead of the symbol (a bus line number).
     public var label: String?
     public var clusters: Bool
+    /// Red ring around the marker (a late bus, as on the bus2 website).
+    public var ring: Bool
 
     public init(id: String, lat: Double, lon: Double, title: String, subtitle: String = "", symbol: String = "circle.fill",
-                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false) {
+                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false) {
         self.id = id
         self.lat = lat
         self.lon = lon
@@ -27,6 +29,7 @@ public struct MapItem: Equatable, Identifiable, Sendable {
         self.heading = heading
         self.label = label
         self.clusters = clusters
+        self.ring = ring
     }
 
     public var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
@@ -93,17 +96,22 @@ public struct ZiondataMap: UIViewRepresentable {
     var initial: MapArea
     var focus: MapArea?
     var showsUser: Bool
+    /// Cool mode, as on the secondary websites: dark pitched 3D at city
+    /// zoom, realistic elevation, glowing data markers. Flat when off,
+    /// and flat at country zoom even when on.
+    var cool: Bool
     var onSelect: (String) -> Void
     var onRegion: (MapArea) -> Void
 
     public init(items: [MapItem], lines: [MapLine] = [], initial: MapArea = .israel, focus: MapArea? = nil,
-                showsUser: Bool = false, onSelect: @escaping (String) -> Void = { _ in },
+                showsUser: Bool = false, cool: Bool = false, onSelect: @escaping (String) -> Void = { _ in },
                 onRegion: @escaping (MapArea) -> Void = { _ in }) {
         self.items = items
         self.lines = lines
         self.initial = initial
         self.focus = focus
         self.showsUser = showsUser
+        self.cool = cool
         self.onSelect = onSelect
         self.onRegion = onRegion
     }
@@ -114,18 +122,29 @@ public struct ZiondataMap: UIViewRepresentable {
         let map = MKMapView()
         map.delegate = context.coordinator
         map.overrideUserInterfaceStyle = .dark
-        let style = MKStandardMapConfiguration(emphasisStyle: .muted)
-        style.pointOfInterestFilter = .excludingAll
-        map.preferredConfiguration = style
+        applyStyle(to: map)
         map.showsCompass = true
         map.setRegion(initial.region, animated: false)
         return map
+    }
+
+    private func applyStyle(to map: MKMapView) {
+        let style = MKStandardMapConfiguration(emphasisStyle: .muted)
+        style.pointOfInterestFilter = .excludingAll
+        style.elevationStyle = cool ? .realistic : .flat
+        map.preferredConfiguration = style
     }
 
     public func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
         map.showsUserLocation = showsUser
+        if cool != coordinator.lastCool {
+            coordinator.lastCool = cool
+            applyStyle(to: map)
+            coordinator.applyPitch(to: map, cool: cool, animated: coordinator.pitchedOnce)
+            coordinator.pitchedOnce = true
+        }
         if let focus, focus != coordinator.lastFocus {
             coordinator.lastFocus = focus
             map.setRegion(focus.region, animated: true)
@@ -148,6 +167,8 @@ public struct ZiondataMap: UIViewRepresentable {
     public final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: ZiondataMap
         var lastFocus: MapArea?
+        var lastCool = false
+        var pitchedOnce = false
         private var pins: [String: Pin] = [:]
         private var drawn: [MapLine] = []
         private var colors: [ObjectIdentifier: UInt32] = [:]
@@ -227,7 +248,7 @@ public struct ZiondataMap: UIViewRepresentable {
 
         private func image(for item: MapItem) -> UIImage {
             let turn = item.heading.map { Int(($0 / 10).rounded()) * 10 }
-            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")"
+            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")|\(item.ring)"
             if let cached = images[key] { return cached }
             let image = Self.draw(item, turn: turn)
             images[key] = image
@@ -236,6 +257,31 @@ public struct ZiondataMap: UIViewRepresentable {
 
         static func draw(_ item: MapItem, turn: Int?) -> UIImage {
             let color = UIColor(Color(hex: item.color))
+            if item.ring {
+                // Late ring around the line pill, matching the web template.
+                let text = (item.label ?? "") as NSString
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: UIColor.black,
+                ]
+                let size = text.size(withAttributes: attributes)
+                let pill = CGRect(x: 3, y: 5, width: max(size.width + 8, 18), height: 18)
+                let bounds = CGRect(x: 0, y: 0, width: pill.width + 6, height: 28)
+                return UIGraphicsImageRenderer(bounds: bounds).image { context in
+                    let c = context.cgContext
+                    let ringColor = UIColor(Color(hex: 0xFF6469))
+                    c.setShadow(offset: .zero, blur: 5, color: ringColor.cgColor)
+                    ringColor.setStroke()
+                    c.setLineWidth(2.5)
+                    UIBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 13).stroke()
+                    color.setFill()
+                    UIBezierPath(roundedRect: pill, cornerRadius: 9).fill()
+                    if text.length > 0 {
+                        text.draw(at: CGPoint(x: pill.minX + (pill.width - size.width) / 2,
+                                              y: pill.minY + (pill.height - size.height) / 2),
+                                  withAttributes: attributes)
+                    }
+                }
+            }
             if let label = item.label, !label.isEmpty {
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: UIColor.black,
@@ -258,7 +304,7 @@ public struct ZiondataMap: UIViewRepresentable {
                 c.translateBy(x: side / 2, y: side / 2)
                 // The "airplane" symbol points east; headings count from north.
                 if let turn { c.rotate(by: CGFloat(turn - 90) * .pi / 180) }
-                c.setShadow(offset: .zero, blur: 3, color: UIColor.black.cgColor)
+                c.setShadow(offset: .zero, blur: 6, color: color.cgColor)  // data glow, cool mode
                 symbol.draw(at: CGPoint(x: -symbol.size.width / 2, y: -symbol.size.height / 2))
             }
         }
@@ -270,12 +316,51 @@ public struct ZiondataMap: UIViewRepresentable {
             }
         }
 
+        /// Pitch only at city zoom: a pitched country view hides data and
+        /// inflates the reported region. Hysteresis avoids flip-flopping.
+        func applyPitch(to map: MKMapView, cool: Bool, animated: Bool) {
+            let span = map.region.span.latitudeDelta
+            let want: CGFloat = cool && span < 0.2 ? 55 : 0
+            if want == 0 && map.camera.pitch < 5 { return }
+            if want > 0 && map.camera.pitch > 50 { return }
+            if want == 0 && span < 0.3 && cool { return }
+            let camera = MKMapCamera(lookingAtCenter: map.region.center,
+                                     fromDistance: max(map.camera.centerCoordinateDistance, 800),
+                                     pitch: want, heading: map.camera.heading)
+            map.setCamera(camera, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+        }
+
         public func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
+            applyPitch(to: map, cool: parent.cool, animated: true)
             let region = map.region
             let area = MapArea(lat: region.center.latitude, lon: region.center.longitude,
                                latSpan: region.span.latitudeDelta, lonSpan: region.span.longitudeDelta)
             let report = parent.onRegion
             DispatchQueue.main.async { report(area) }
         }
+    }
+}
+
+/// The 2D/3D cool-mode switch the secondary websites carry, remembered
+/// per app. Defaults flat for reduced motion.
+public struct CoolMapToggle: View {
+    /// Starting value: remembered choice, else on unless reduced motion.
+    public static var initial: Bool {
+        UserDefaults.standard.object(forKey: "coolMap") == nil
+            ? !UIAccessibility.isReduceMotionEnabled
+            : UserDefaults.standard.bool(forKey: "coolMap")
+    }
+    @Binding var cool: Bool
+    public init(cool: Binding<Bool>) { _cool = cool }
+    public var body: some View {
+        Button {
+            cool.toggle()
+            UserDefaults.standard.set(cool, forKey: "coolMap")
+        } label: {
+            Text(cool ? "2D" : "3D").font(.headline).monospacedDigit()
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+        }
+        .accessibilityLabel(tr("Cool 3D map mode", "מצב מפה תלת־ממדי"))
     }
 }

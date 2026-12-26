@@ -2,12 +2,15 @@ import SwiftUI
 import ZiondataKit
 
 func busItem(_ bus: Bus, clusters: Bool = false) -> MapItem {
+    // Same colours as the bus2 website: grey stopped, green moving,
+    // orange fast, red ring when late by 5+ minutes.
     let late = (bus.delayMin ?? 0) >= 5
-    let color: UInt32 = late ? 0xE76624 : (bus.speed ?? 0) > 3 ? 0x4CCB7A : 0x8A8A8A
+    let speed = bus.speed ?? 0
+    let color: UInt32 = speed >= 40 ? 0xE76624 : speed >= 3 ? 0x4CCB7A : 0x8A8A8A
     // No public line number: a plain dot, not a long internal reference.
     return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon,
                    title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
-                   subtitle: bus.to ?? "", color: color, label: bus.lineName, clusters: clusters)
+                   subtitle: bus.to ?? "", color: color, label: bus.lineName, clusters: clusters, ring: late)
 }
 
 struct LiveMapScreen: View {
@@ -20,6 +23,7 @@ struct LiveMapScreen: View {
     @State private var error: String?
     @State private var selected: Bus?
     @State private var filter = Launch.value("line") ?? ""
+    @State private var cool = CoolMapToggle.initial
 
     private var tooWide: Bool { area.latSpan > 0.35 }
 
@@ -37,7 +41,7 @@ struct LiveMapScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters) }, initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
-                        onSelect: { id in selected = found.first { $0.id == id } }, onRegion: { area = $0 })
+                        cool: cool, onSelect: { id in selected = found.first { $0.id == id } }, onRegion: { area = $0 })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
@@ -55,9 +59,12 @@ struct LiveMapScreen: View {
                     HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
-                AsOfBar(asOf: asOf, cached: cached, note: tr("\(shown.count) buses", "\(shown.count) אוטובוסים"))
+                AsOfBar(asOf: asOf, cached: cached, note: tr("\(shown.count) buses shown", "\(shown.count) אוטובוסים מוצגים"))
+                legend
             }
             .padding(.horizontal)
+            VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }
+                .padding()
         }
         .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
         .task(id: "\(area)|\(phase == .active)") {
@@ -67,6 +74,27 @@ struct LiveMapScreen: View {
                 await load()
                 try? await Task.sleep(for: .seconds(45))
             }
+        }
+    }
+
+    private var legend: some View {
+        HStack(spacing: 10) {
+            dot(Theme.grey, tr("stopped", "עומד"))
+            dot(Theme.green, tr("moving", "נוסע"))
+            dot(Theme.orange, tr("fast", "מהיר"))
+            HStack(spacing: 4) {
+                Circle().stroke(Theme.red, lineWidth: 2).frame(width: 10, height: 10)
+                Text(tr("late 5+", "איחור 5+")).font(.caption2)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    private func dot(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(text).font(.caption2)
         }
     }
 
@@ -121,6 +149,15 @@ struct LiveMapScreen: View {
     }
 }
 
+/// Share-out link in the bus2 website's own parameters, so it opens
+/// the same view there. (Opening it in the app needs universal links.)
+func shareURL(line: String, operatorRef: String?) -> URL {
+    var parts = URLComponents(string: "https://bus2.ziondata.link/")!
+    parts.queryItems = [URLQueryItem(name: "line", value: line)]
+        + (operatorRef.map { [URLQueryItem(name: "op", value: $0)] } ?? [])
+    return parts.url!
+}
+
 struct BusDetail: View {
     let bus: Bus
 
@@ -133,8 +170,15 @@ struct BusDetail: View {
                     LabeledContent(tr("To", "אל"), value: bus.to ?? "–")
                     LabeledContent(tr("Speed", "מהירות"), value: tr("\(Int(bus.speed ?? 0)) km/h", "\(Int(bus.speed ?? 0)) קמ״ש"))
                     LabeledContent(tr("Position reported", "דיווח מיקום"), value: Format.clock(bus.at))
+                    if let late = bus.delayMin, late >= 5 {
+                        LabeledContent(tr("Running late", "מאחר"), value: tr("\(late) min", "\(late) דק׳"))
+                            .foregroundStyle(Theme.red)
+                    }
                 }
                 if let line = bus.lineName {
+                    ShareLink(item: shareURL(line: line, operatorRef: bus.operatorRef)) {
+                        Label(tr("Share this line", "שיתוף הקו"), systemImage: "square.and.arrow.up")
+                    }
                     NavigationLink(tr("Route of line \(line)", "מסלול קו \(line)")) {
                         RouteScreen(line: line, lineRef: bus.lineRef, operatorRef: bus.operatorRef)
                     }

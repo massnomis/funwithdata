@@ -56,12 +56,13 @@ struct StoresScreen: View {
     @State private var places = Resource<Places>()
     @State private var focus: MapArea?
     @State private var picking = false
+    @State private var cool = CoolMapToggle.initial
 
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: (points.value?.points ?? []).map {
                 MapItem(id: $0.id, lat: $0.lat, lon: $0.lon, title: $0.banner, symbol: "cart.circle.fill", color: 0xE0AB48, clusters: true)
-            }, initial: .israel, focus: focus)
+            }, initial: .israel, focus: focus, cool: cool)
             .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 Button { picking = true } label: { Label(tr("Go to a town", "מעבר ליישוב"), systemImage: "mappin.and.ellipse") }
@@ -70,6 +71,8 @@ struct StoresScreen: View {
                 if let error = points.error { Text(error).font(.footnote).foregroundStyle(Theme.amber) }
                 if points.isLoading { ProgressView() }
             }
+            VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }
+                .padding()
         }
         .sheet(isPresented: $picking) {
             PlacePicker(places: places.value?.places ?? []) { place in
@@ -130,7 +133,16 @@ struct MoreScreen: View {
                 } else if let error = overview.error {
                     Text(error).foregroundStyle(Theme.amber)
                 }
-                NavigationLink(tr("Store directory", "רשימת החנויות")) { DirectoryScreen() }
+                Section(tr("Prices", "מחירים")) {
+                    NavigationLink(tr("Staples index: cheapest chains", "מדד מצרכי יסוד: הרשתות הזולות")) { StaplesScreen() }
+                    NavigationLink(tr("Chains", "רשתות")) { ChainsScreen() }
+                }
+                Section(tr("Shops", "חנויות")) {
+                    NavigationLink(tr("Store directory", "רשימת החנויות")) { DirectoryScreen() }
+                }
+                Section(tr("Data", "נתונים")) {
+                    NavigationLink(tr("Pipeline: feed freshness", "צנרת: טריות הקבצים")) { PipelineScreen() }
+                }
                 Link(tr("Open the website", "פתיחת האתר"), destination: URL(string: "https://supermarket2.ziondata.link")!)
             }
             .ziondataList()

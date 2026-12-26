@@ -1,0 +1,1 @@
+{"status": "ok", "total_chains": 2, "live_days": 7, "feeds": [{"banner": "Cheap", "status": "fresh", "hours": 2.0, "stores": 40}], "stale": [{"banner": "Dear", "hours": 200.0, "stores": 12}], "timeline_errors": []}

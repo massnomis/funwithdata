@@ -7,6 +7,7 @@ struct MapScreen: View {
     @State private var showWorld = Launch.value("world") == "1"
     @State private var onlyIsraeli = false
     @State private var area = MapArea.eastMed
+    @State private var cool = CoolMapToggle.initial
 
     private var items: [MapItem] {
         let live = sky.live.value?.planes ?? []
@@ -29,7 +30,7 @@ struct MapScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: items, initial: showWorld ? MapArea(lat: 38, lon: 25, latSpan: 40, lonSpan: 40) : .eastMed,
-                        onSelect: { id in selected = sky.live.value?.planes.first { $0.hex == id } },
+                        cool: cool, onSelect: { id in selected = sky.live.value?.planes.first { $0.hex == id } },
                         onRegion: { area = $0 })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
@@ -43,6 +44,7 @@ struct MapScreen: View {
                 .background(.ultraThinMaterial, in: Capsule())
             }
             .padding(.horizontal)
+            VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }.padding()
         }
         .sheet(item: $selected) { PlaneDetail(plane: $0).presentationDetents([.medium, .large]) }
         .task(id: showWorld) { if showWorld { await sky.loadWorld() } }

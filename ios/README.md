@@ -10,6 +10,28 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 | Basket Map | `link.ziondata.basketmap` | supermarket2.ziondata.link |
 | Sky Radar | `link.ziondata.skyradar` | `apps/flight_radar/api.py`, at flights.ziondata.link/api/ |
 
+## Templates (decision, 26 Dec 2026)
+
+The secondary websites are the templates for the iPhone apps: **bus2** for
+Bus2, **supermarket2** for Basket Map, and **nadlan2** for a Nadlan app
+(not built yet — it is the next app; its static `data/*.json` needs no new
+backend for a first version with map, rankings, town detail and estimate).
+Feature, design and data parity is judged against those sites, not the
+Streamlit primaries. Sky has no secondary site and needs none: planes and
+flights already pair each app with a thin JSON API beside the primary site.
+
+Parity state after the Dec 2026 alignment: Bus2 has a stop-to-stop trip planner (no GPS/map pick or walk times yet),
+web colour semantics with legend, a share-out line link and cool map mode;
+still missing Arabic and in-app deep-link receiving (universal links need
+signing). Basket Map has staples index, chains and pipeline screens (read-only subsets
+of the web pages) and the basket split in the default flow; still missing season, exotic, wholesale, meat,
+history and who-sells-what screens (their APIs already exist). Cool map
+mode (pitched 3D at city zoom, realistic elevation, 2D toggle, remembered,
+flat at country zoom; the dark basemap is always on) is shared in
+ZiondataKit and on the Bus2 live map, Basket Map stores map and both Sky
+main maps; MapKit cannot
+reproduce the websites' custom dark basemap exactly.
+
 `ZiondataKit/` is the shared package: API client that keeps the last good answer on disk and shows
 "as of" its time, the dark theme, Hebrew/English text, the map, and empty and error states.
 
@@ -53,7 +75,7 @@ scheme's launch arguments (debug builds only).
 
 ## Not built yet
 
-Trip planner (Bus2), produce in the basket, widgets, notifications, iPad layouts, final app icons
+Nadlan app, Arabic (Bus2), produce in the basket, widgets, notifications, iPad layouts, final app icons
 (the current ones are placeholders). The barcode camera has only run its no-camera fallback, because
 the simulator has no camera.
 

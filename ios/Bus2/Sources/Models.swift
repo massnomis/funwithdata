@@ -192,3 +192,49 @@ enum Tiles {
         return Array(all.sorted { away($0) < away($1) }.prefix(limit))
     }
 }
+
+/// `/api/trips`: direct rides and one-change connections, soonest first,
+/// as the bus2 website planner shows them.
+struct TripPlan: Decodable, Sendable {
+    struct Leg: Decodable, Sendable, Identifiable {
+        struct Place: Decodable, Sendable { let id: Int?; let name: String? }
+        let line: String?
+        let operatorName: String?
+        let lineRef: Int?
+        let operatorRef: String?
+        let board: Place?
+        let alight: Place?
+        let depart: String?
+        let arrive: String?
+        var id: String { "\(line ?? "")|\(depart ?? "")|\(board?.id ?? 0)" }
+        enum CodingKeys: String, CodingKey {
+            case line, lineRef, operatorRef, board, alight, depart, arrive
+            case operatorName = "operator"
+        }
+    }
+    struct Direct: Decodable, Sendable, Identifiable {
+        let line: String?
+        let operatorName: String?
+        let lineRef: Int?
+        let operatorRef: String?
+        let depart: String?
+        let arrive: String?
+        let minutes: Int?
+        var id: String { "\(line ?? "")|\(depart ?? "")|\(arrive ?? "")" }
+        enum CodingKeys: String, CodingKey {
+            case line, lineRef, operatorRef, depart, arrive, minutes
+            case operatorName = "operator"
+        }
+    }
+    struct Connection: Decodable, Sendable, Identifiable {
+        struct ChangeStop: Decodable, Sendable { let id: Int?; let name: String?; let city: String? }
+        let changeStop: ChangeStop?
+        let legs: [Leg]
+        let depart: String?
+        let arrive: String?
+        let minutes: Int?
+        var id: String { "\(depart ?? "")|\(arrive ?? "")|\(changeStop?.id ?? 0)" }
+    }
+    let trips: [Direct]
+    let connections: [Connection]
+}

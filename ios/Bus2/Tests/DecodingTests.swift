@@ -59,6 +59,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(some.changes?.first?.stopsAdded?.count, 1)
     }
 
+    func testTripPlanDecodes() throws {
+        let plan: TripPlan = try fixture("trips")
+        XCTAssertEqual(plan.trips.first?.minutes, 25)
+        XCTAssertEqual(plan.connections.first?.legs.count, 2)
+        XCTAssertEqual(plan.connections.first?.changeStop?.name, "Arlozorov")
+    }
+
     func testTilesCoverTheViewNearestFirst() {
         let squares = Tiles.covering(south: 32.05, north: 32.15, west: 34.75, east: 34.85)
         XCTAssertEqual(squares.count, 4)

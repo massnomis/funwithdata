@@ -2,7 +2,7 @@ import SwiftUI
 import ZiondataKit
 
 enum Screen: String {
-    case map, near, stops, lines, alerts
+    case map, trip, stops, lines, alerts
 }
 
 @MainActor @Observable
@@ -35,8 +35,8 @@ struct Bus2App: App {
             TabView(selection: $screen) {
                 LiveMapScreen()
                     .tabItem { Label(tr("Live map", "מפה חיה"), systemImage: "bus.fill") }.tag(Screen.map)
-                NearScreen()
-                    .tabItem { Label(tr("Near me", "לידי"), systemImage: "location.fill") }.tag(Screen.near)
+                TripScreen()
+                    .tabItem { Label(tr("Trip", "מסלול"), systemImage: "arrow.triangle.swap") }.tag(Screen.trip)
                 StopsScreen()
                     .tabItem { Label(tr("Stops", "תחנות"), systemImage: "signpost.right") }.tag(Screen.stops)
                 LinesScreen()
