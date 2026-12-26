@@ -86,7 +86,11 @@ def fetch(limit: int = 5000, timeout: float = TIMEOUT_S) -> pd.DataFrame:
     doc = r.json()
     if not doc.get("success"):
         raise RuntimeError("data.gov.il returned success=false")
-    return parse(doc["result"]["records"])
+    records = doc["result"]["records"]
+    total = doc["result"].get("total")
+    if isinstance(total, int) and total > len(records):
+        raise RuntimeError(f"flight table truncated: {len(records)} of {total} rows")
+    return parse(records)
 
 
 def parse(records: list[dict]) -> pd.DataFrame:
@@ -128,7 +132,10 @@ def parse(records: list[dict]) -> pd.DataFrame:
             "operator": df["CHOPERD"].astype(str).str.strip(),
         }
     )
-    return out.dropna(subset=["scheduled"]).reset_index(drop=True)
+    out = out.dropna(subset=["scheduled"]).reset_index(drop=True)
+    if out.empty:
+        raise ValueError("flight table rows carried no readable scheduled times")
+    return out
 
 
 _CALLSIGN = re.compile(r"^([A-Z]{3})(\d{1,4})[A-Z]?$")

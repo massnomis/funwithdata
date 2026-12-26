@@ -230,9 +230,12 @@ def _request(method: str, path: str, **kwargs: Any) -> Any | None:
 def _aircraft(payload: Any | None) -> list[dict] | None:
     if payload is None:
         return None
-    if not isinstance(payload, dict):
-        return []
-    return [a for a in (payload.get("ac") or []) if isinstance(a, dict)]
+    if not isinstance(payload, dict) or not isinstance(payload.get("ac"), list):
+        # A renamed or gutted answer is a failure (keep the last reading),
+        # never an empty sky.
+        log.warning("adsb.lol answer had no aircraft list")
+        return None
+    return [a for a in payload["ac"] if isinstance(a, dict)]
 
 
 def nearby(lat: float, lon: float, radius_nm: int) -> list[dict] | None:
