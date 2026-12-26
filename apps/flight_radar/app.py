@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import adsb
+import headline
 import israel
 import pandas as pd
 import pydeck as pdk
@@ -974,16 +975,14 @@ def live_view(
     records, live = live_feed().within(lat, lon, radius_nm)
     world, world_at = world_aircraft() if show_world else ([], None)
     live_hexes = {r.get("hex") for r in records or []}
-    if world and radius_nm < MAX_RADIUS_NM:
-        # Live cells cover the radius only as they fill in; keep the snapshot aircraft
-        # inside the chosen range so nothing inside it is missing meanwhile.
-        world = [
-            w
-            for w in world
-            if w.get("lat") is not None
-            and w.get("lon") is not None
-            and adsb.distance_nm(w["lat"], w["lon"], lat, lon) <= radius_nm
-        ]
+    # Live cells cover the radius only as they fill in; keep the snapshot aircraft
+    # inside the chosen range so nothing inside it is missing meanwhile. The radius
+    # limits the foreign snapshot aircraft drawn and listed, never the headline
+    # numbers: Israeli airlines are kept at any distance and the Worldwide number
+    # counts the whole snapshot (headline.py).
+    world, worldwide = headline.select_snapshot(
+        world, live_hexes, lat, lon, radius_nm, MAX_RADIUS_NM
+    )
     merged = [dict(r, world=False) for r in records or []] + [
         dict(w, world=True) for w in world if w.get("hex") not in live_hexes
     ]
@@ -1099,7 +1098,7 @@ def live_view(
     )
     row2[2].metric(
         "Worldwide",
-        f"{int(df['world'].sum()):,}" if show_world else "off",
+        f"{worldwide:,}" if show_world else "off",
         help="Every aircraft the OpenSky Network sees, refreshed every 15 minutes (its free limit).",
         border=True,
     )
