@@ -4,7 +4,17 @@ Description=OSRM foot router for the bus planner (127.0.0.1:5000), run in Docker
 [Service]
 Type=simple
 ExecStartPre=-/usr/bin/docker rm -f ziondata-osrm
-ExecStart=/usr/bin/docker run --rm --name ziondata-osrm -p 127.0.0.1:5000:5000 -v %h/osrm-build/live:/data osrm/osrm-backend:latest osrm-routed --algorithm mld /data/israel.osrm
+# Image pinned by digest (was :latest, so a restart could silently change
+# the router). To upgrade: pull the new image, test it, then update the
+# digest here. Pre-pull before restarting so the restart does not wait on
+# the network: docker pull osrm/osrm-backend@sha256:<digest>
+# --memory/--memory-swap cap the container at 1g with no swap headroom;
+# --log-opt bounds its Docker log. The unit's own memory drop-in
+# (ops/systemd-dropins/ziondata-osrm.service.d/) only caps the docker
+# client, not the container.
+# No Docker --restart policy: it conflicts with --rm, and systemd is the
+# supervisor here (Restart=on-failure below restarts the whole unit).
+ExecStart=/usr/bin/docker run --rm --name ziondata-osrm --memory=1g --memory-swap=1g --log-opt max-size=10m --log-opt max-file=3 -p 127.0.0.1:5000:5000 -v %h/osrm-build/live:/data osrm/osrm-backend@sha256:af5d4a83fb90086a43b1ae2ca22872e6768766ad5fcbb07a29ff90ec644ee409 osrm-routed --algorithm mld /data/israel.osrm
 ExecStop=/usr/bin/docker stop ziondata-osrm
 Restart=on-failure
 RestartSec=30

@@ -37,6 +37,18 @@ systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,pl
 loginctl enable-linger "$USER"
 ```
 
+**Warning — that wholesale copy now also stages two units that need preparation
+first.** `ziondata-osrm.service` (image pinned by digest, container capped at
+1g) and `ziondata-logrotate.{service,timer}` match the `ziondata-*` glob, so
+the copy above installs them alongside the site units. Copying is not
+enabling — neither is in the `enable --now` list — but the next restart of
+`ziondata-osrm` would switch to the pinned image and the 1g cap (pre-pull the
+digest first; see the unit's comments), and starting `ziondata-logrotate`
+before its config is installed with the real home directory substituted for
+`/home/USER` will fail by design (its `ExecStartPre` guard refuses the
+placeholder config). Stage those two deliberately, in their own steps below;
+for a routine site-unit update, copy the named unit files instead of the glob.
+
 The two supermarket units read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git).
 
 `ziondata-flights-api` is the Sky Radar JSON API beside the unchanged Streamlit site. The tunnel sends
@@ -46,6 +58,119 @@ The real tunnel config is private on the PC; the tracked template and exact go-l
 
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
+
+## Memory limits (staged, one unit at a time)
+
+Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
+(`MemoryHigh` at 80% of it). Past `MemoryHigh` the kernel reclaims from that unit
+first; past `MemoryMax` a process in the unit is OOM-killed and the unit's
+`Restart=` brings the site back. One runaway site can no longer take the whole
+PC's memory with it.
+
+### How the caps were sized (measurements)
+
+Snapshot taken 2026-12-26 20:49 IST on the PC with
+`systemctl --user show <unit> -p MemoryCurrent -p MemoryPeak`. **That night's
+peaks understate real use**: several units had been restarted earlier that
+evening, and `MemoryPeak` only covers the current run, so a unit restarted an
+hour before the snapshot shows an hour's peak, not its worst. The caps are
+therefore not fitted to that snapshot alone — they keep clear headroom over it,
+and over the longer-run peaks recorded on 2026-12-24 where those exist
+(nadlan, supermarkets and mapping-aliyah below). Re-measure after a few days
+of uptime under the caps (`MemoryPeak` against `MemoryMax`) before tightening
+any of them.
+
+| Unit | Staged `MemoryHigh` | Staged `MemoryMax` | Measured peak |
+|---|---|---|---|
+| `nadlan` | 2458M | 3G | 1.92G on 2026-12-24 |
+| `ziondata-supermarkets` | 1024M | 1280M | 0.90G on 2026-12-24 |
+| `ziondata-buses` | 614M | 768M | 2026-12-26 snapshot only (understated, see above) |
+| `ziondata-busmap` | 614M | 768M | 2026-12-26 snapshot only (understated) |
+| `ziondata-supermarket2` | 614M | 768M | 2026-12-26 snapshot only (understated) |
+| `ziondata-mapping-aliyah` | 410M | 512M | 0.28G on 2026-12-24 |
+| `ziondata-flights` | 205M | 256M | 2026-12-26 snapshot only (understated) |
+| `ziondata-flights-api` | 205M | 256M | 2026-12-26 snapshot only (understated) |
+| `ziondata-nadlan2` | 205M | 256M | 2026-12-26 snapshot only (understated) |
+| `ziondata-planes` | 205M | 256M | 2026-12-26 snapshot only (understated) |
+| `ziondata-hub` | 102M | 128M | 2026-12-26 snapshot only (understated) |
+| `ziondata-tunnel` | 102M | 128M | 2026-12-26 snapshot only (understated) |
+| `ziondata-osrm` (the `docker run` client only) | 102M | 128M | 2026-12-26 snapshot only (understated) |
+| OSRM container (Docker `--memory`, not a drop-in) | — | 1g, no swap headroom (`--memory-swap=1g`) | 489MiB measured 2026-12-26 |
+
+The OSRM container measured 489MiB, so its 1g cap is roughly twice observed
+use: room for a larger graph or a busy routing burst, still a hard stop well
+before it can pressure the PC, and `--memory-swap=1g` denies it swap headroom
+past the cap. Its image is pinned to
+`osrm/osrm-backend@sha256:af5d4a83fb90086a43b1ae2ca22872e6768766ad5fcbb07a29ff90ec644ee409`
+(image id `6e654e0e`, created 2021-07-21). That is the image already running,
+so pinning changes nothing today — but it also freezes a 2021 image: no
+upstream fixes arrive until someone deliberately pulls a newer image, tests
+routing against it, and updates the digest. Treat that as scheduled
+maintenance, not something a restart should ever do silently.
+
+These are **not** installed by the `cp ops/systemd/ziondata-*` above. Roll out one
+unit at a time, in a quiet window, and watch it before the next:
+
+```bash
+bash ~/funwithdata/ops/install-memory-limits.sh ziondata-hub.service            # dry-run, prints the plan
+bash ~/funwithdata/ops/install-memory-limits.sh --apply ziondata-hub.service    # copy drop-in + daemon-reload, no restart
+bash ~/funwithdata/ops/install-memory-limits.sh --apply --restart ziondata-hub.service
+systemctl --user show ziondata-hub -p MemoryCurrent -p MemoryPeak -p MemoryHigh -p MemoryMax
+```
+
+(`--restart` without `--apply` is refused; a dry-run restarts nothing. The
+installer also refuses a unit systemd does not know, a drop-in containing
+anything but `MemoryHigh`/`MemoryMax`, and a symlinked or non-file
+destination, and it reports partial state if the reload or restart fails
+after the copy.)
+
+Limits apply at the unit's next restart, not on install. **Crash-loop
+warning:** if a cap is too tight, the site OOM-kills, `Restart=` brings it
+back, it OOM-kills again — and after enough rapid starts systemd's start
+limit (`StartLimitBurst`/`StartLimitIntervalSec`) refuses further starts and
+leaves the unit `failed` ("start request repeated too quickly"), so the site
+stays down instead of blipping. Watch each unit after its first capped
+restart (`systemctl --user status <unit>`, `NRestarts` in
+`systemctl --user show <unit> -p NRestarts`) before moving to the next one.
+If a site starts OOM-restarting, raise its drop-in or roll back:
+`rm ~/.config/systemd/user/<unit>.d/memory.conf`, daemon-reload, then
+`systemctl --user reset-failed <unit>` (clears the start-limit refusal) and
+restart the unit.
+
+**Verify the cap is actually enforced, not just configured.** `systemctl
+--user show` reporting `MemoryMax` only proves systemd parsed the drop-in; if
+the memory controller is not delegated to the user slice (a real risk under
+WSL), the limit silently does nothing. After the first capped restart, check
+the unit's cgroup directly:
+
+```bash
+cg=$(systemctl --user show ziondata-hub -p ControlGroup --value)
+cat "/sys/fs/cgroup${cg}/memory.high" "/sys/fs/cgroup${cg}/memory.max" \
+    "/sys/fs/cgroup${cg}/memory.current" "/sys/fs/cgroup${cg}/memory.peak"
+```
+
+`memory.max` must be the cap in bytes (134217728 for 128M), not `max`, and
+`memory.high` likewise, not `max`. If either reads `max`, the controller is
+not delegated and no cap is in force — fix delegation for the user slice
+before rolling out further units, and do not trust `MemoryPeak` headroom
+readings until this passes.
+
+The osrm drop-in only caps the `docker run` client; the container itself is capped
+by `--memory=1g` in `ziondata-osrm.service`, whose image is pinned by digest
+(pre-pull it before restarting that unit; see the comments in the unit).
+
+## Log rotation (daily)
+
+`~/run-logs/*.log` grow without bound until rotated. `ops/logrotate/ziondata-run-logs.conf`
+is an explicit allowlist of the ziondata/nadlan logs above (no globs, so clinic logs
+are never touched): daily, keep 14, rotate sooner past 10M, compressed after a day.
+Install once on the PC — substitute your home for `/home/USER`, copy the
+`ziondata-logrotate.{service,timer}` units, enable the timer — the exact commands,
+plus a `--debug` dry-run, are in the header of the logrotate config. Do not
+enable the timer (or start the service) from the wholesale copy above before
+that substitution: the service's `ExecStartPre` guard fails the unit if the
+installed config is missing or still contains `/home/USER` placeholder paths,
+rather than letting `missingok` hide a config that rotates nothing.
 
 ## Data freshness and alerts (PC, every 3 minutes)
 

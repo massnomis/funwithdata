@@ -1,0 +1,12 @@
+[Unit]
+Description=Rotate ziondata run-logs daily
+
+[Timer]
+# After the 03:40 backup, before the 05:15 nadlan refresh.
+OnCalendar=*-*-* 04:20:00 Asia/Jerusalem
+RandomizedDelaySec=10min
+Persistent=true
+Unit=ziondata-logrotate.service
+
+[Install]
+WantedBy=timers.target
