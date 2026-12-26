@@ -29,6 +29,9 @@ for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesa
     "def chains_df(): return pd.DataFrame()\n"
     "def search_cache_name(query, store_id=None): return 'search_' + query\n"
     "def _disk_read(name, max_age=None): return None\n"
+    "def _disk_read_at(name, max_age=None): return None, None\n"
+    "def note_disk_echo(name, fetched_at): pass\n"
+    "def source_fetched_at(name): return None\n"
     "def stores_df(): return pd.DataFrame(columns=['store_id','is_live','city','brand','banner','store_name','address','city_en'])\n"
     "def pipeline(): return {'status': 'healthy', 'totalChains': 0}, pd.DataFrame(columns=['status','hours','last_update','chain_id','banner','stores','listings_now','price_rows','promo_rows','is_real'])\n"
 )

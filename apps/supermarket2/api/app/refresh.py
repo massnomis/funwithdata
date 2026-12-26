@@ -3,6 +3,11 @@
 The first caller waits; later callers get the kept answer at once, and an old one is rebuilt in the
 background. A rebuild that fails, or comes back partial, never replaces a complete answer. With a
 directory, complete answers are also written to disk, so a restart does not start from nothing.
+
+An answer is dated by its source, not by when it was assembled: a build may return the fetch time
+of the oldest data it used, and that is what `generated_at` reports and what `max_stale` measures.
+Rebuilding from the same old saved prices therefore never makes them look new, and once the source
+is older than `max_stale` the answer is refused instead of shown with a false date.
 """
 
 from __future__ import annotations
@@ -20,10 +25,15 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 
+class StaleAnswerError(RuntimeError):
+    """The newest answer's source data is older than max_stale, so it is not shown at all."""
+
+
 class Keeper:
     def __init__(
         self,
-        build: Callable[[str], tuple[dict, bool]],  # key -> (answer, partial)
+        # key -> (answer, partial) or (answer, partial, source_at epoch seconds | None)
+        build: Callable[[str], tuple],
         ttl: float = 1800,
         retry: float = 300,  # wait this long after a failed or partial build
         max_stale: float = 24 * 3600,  # older than this is not shown at all
@@ -59,11 +69,27 @@ class Keeper:
             return entry
         return None
 
+    def _too_old(self, entry: dict) -> bool:
+        return self._clock() - entry["built"] > self.max_stale
+
     def get(self, key: str) -> dict:
         entry = self._usable(key)
         if entry is None:
+            known = self._entries.get(key)
+            if known is not None and self._too_old(known) and self._clock() < known["due"]:
+                # A recent rebuild already found the source too old; refuse at once instead
+                # of rebuilding on every request until the retry is due.
+                raise StaleAnswerError(
+                    f"{key}: source data is older than {self.max_stale / 3600:.0f} hours"
+                )
             with self._lock(key):  # callers that arrive together share one build
                 entry = self._usable(key) or self._make(key)
+        if self._too_old(entry):
+            # Even a just-rebuilt answer is refused when its source is too old: rebuilding
+            # from stale saved data must not pass the guard that showing it would fail.
+            raise StaleAnswerError(
+                f"{key}: source data is older than {self.max_stale / 3600:.0f} hours"
+            )
         refreshing = self._clock() >= entry["due"]
         if refreshing:
             self._start(key)
@@ -94,16 +120,23 @@ class Keeper:
         threading.Thread(target=run, daemon=True, name=f"rebuild-{key}").start()
 
     def _make(self, key: str) -> dict:
-        value, partial = self._build(key)
+        built = self._build(key)
+        value, partial = built[0], built[1]
+        source_at = built[2] if len(built) > 2 else None
         now = self._clock()
+        # Dated by the source fetch time when the build reports one; the rebuild schedule
+        # still runs from now, so an old source is retried on the normal cadence.
+        entry_built = source_at if source_at is not None else now
         old = self._usable(key)
-        if partial and old and not old["partial"]:
+        if old and (entry_built < old["built"] or (partial and not old["partial"])):
+            # Never replace an answer with one built from older source data, and never
+            # replace a complete answer with a partial one.
             old["due"] = now + self.retry
             return old
         entry = {
             "value": value,
             "partial": partial,
-            "built": now,
+            "built": entry_built,
             "due": now + (self.retry if partial else self.ttl),
         }
         self._entries[key] = entry

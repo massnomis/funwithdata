@@ -103,3 +103,47 @@ def test_the_answer_survives_a_restart_and_a_damaged_file_is_ignored(tmp_path):
     assert keeper(lambda key: ({"n": 2}, False), clock, tmp_path).get("beef")["n"] == 2
     clock.now += 5000  # too old to show at all
     assert keeper(lambda key: ({"n": 3}, False), clock, tmp_path).get("beef")["n"] == 3
+
+
+def test_an_answer_is_dated_by_its_source_not_by_when_it_was_rebuilt():
+    from datetime import UTC, datetime
+
+    clock = Clock()
+    source_at = clock.now - 500  # saved prices fetched 500s before the rebuild
+    k = keeper(lambda key: ({"n": 1}, False, source_at), clock)
+    body = k.get("beef")
+    assert body["generated_at"] == datetime.fromtimestamp(source_at, UTC).isoformat()
+
+
+def test_rebuilding_from_too_old_a_source_is_refused_not_rejuvenated():
+    from app.refresh import StaleAnswerError
+
+    clock = Clock()
+    builds = [({"n": 1}, False, clock.now - 5000)]  # source older than max_stale=1000
+    calls = []
+
+    def build(key):
+        calls.append(key)
+        return builds[0]
+
+    k = keeper(build, clock)
+    with pytest.raises(StaleAnswerError):
+        k.get("beef")
+    with pytest.raises(StaleAnswerError):
+        k.get("beef")
+    assert calls == ["beef"]  # refused at once, not rebuilt on every request
+    # Once the source is refreshed and the retry is due, the same keeper serves again.
+    builds[0] = ({"n": 2}, False, clock.now + 200)
+    clock.now += 200
+    assert k.get("beef")["n"] == 2
+
+
+def test_a_rebuild_from_older_source_never_replaces_a_fresher_answer():
+    clock = Clock()
+    results = [({"n": 1}, False, clock.now), ({"n": 2}, False, clock.now - 500)]
+    k = keeper(lambda key: results.pop(0), clock)
+    assert k.get("beef")["n"] == 1
+    clock.now += 200  # past the ttl: served at once, rebuilt behind
+    assert k.get("beef")["n"] == 1
+    wait_for(lambda: not k.busy("beef"))
+    assert k.get("beef")["n"] == 1
