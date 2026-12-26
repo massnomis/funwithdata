@@ -617,9 +617,47 @@ def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str,
     return brand, brand, brand
 
 
+PIPELINE_COPY_MAX_AGE_SEC = 36 * 3600  # aligns with the freshness threshold
+
+
+def _pipeline_feed_times() -> dict:
+    """chain_id -> newest price-file time, from the saved pipeline copy.
+
+    Disk only, never a network call: the warmer and jobs loop keep
+    pipeline.json current. A missing, unreadable, malformed or old copy
+    leaves callers on the observedAt fallback: if the pipeline endpoint
+    stalls while prices keep flowing, its frozen lastUpdate values must
+    not age every feed into not-live. The warmer refreshes the copy
+    every 30 min when it runs, so 36 h only bites on a real stall."""
+    saved = _disk_read("pipeline.json", PIPELINE_COPY_MAX_AGE_SEC)
+    raw = saved.get("raw") if isinstance(saved, dict) else None
+    rows = raw.get("chainStatuses") if isinstance(raw, dict) else None
+    if not isinstance(rows, list):
+        return {}
+    times = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        chain_id = row.get("chainId")
+        at = pd.to_datetime(row.get("lastUpdate"), utc=True, errors="coerce")
+        try:
+            hash(chain_id)
+        except TypeError:
+            continue
+        if chain_id is not None and pd.notna(at):
+            if chain_id not in times or at > times[chain_id]:
+                times[chain_id] = at
+    return times
+
+
 def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     raw = _chains_raw()
-    cached_frames = _frames_cache.get(id(raw))
+    # Feed times come from the saved pipeline copy, so key the frames on
+    # its hour: a refreshed copy (or the first copy after a cold start)
+    # rebuilds within the hour instead of waiting out the 6 h chain TTL.
+    pipeline_at = disk_fetched_at("pipeline.json")
+    frames_key = (id(raw), int(pipeline_at // 3600) if pipeline_at else None)
+    cached_frames = _frames_cache.get(frames_key)
     if cached_frames is not None:
         return cached_frames
 
@@ -665,6 +703,16 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
 
     chains = pd.DataFrame(chain_rows)
     chains["observed_at"] = pd.to_datetime(chains["observed_at"], utc=True, errors="coerce")
+    # observedAt is when the chain directory record was last observed, not when
+    # its newest price file landed: on 2026-12-26 Rami Levy's observedAt was
+    # 159 h old while the pipeline's lastUpdate for the same feed was 1 h old,
+    # and Osher Ad was excluded as dead at 180 h while publishing 4 h earlier.
+    # The pipeline status (already refreshed by the warmer/jobs loop and saved
+    # to disk) carries the real per-feed file time; read that saved copy here
+    # rather than adding a slow pipeline call to the chain-list path.
+    chains["feed_at"] = pd.to_datetime(
+        chains["chain_id"].map(_pipeline_feed_times()), utc=True, errors="coerce"
+    ).combine_first(chains["observed_at"])
     chains["per_store"] = (chains["listings"] / chains["stores"].where(chains["stores"] > 0)).round(
         0
     )
@@ -673,7 +721,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     # A feed that stopped publishing weeks ago still has "current" prices in
     # the API; they're left out of price comparisons.
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=LIVE_FEED_DAYS)
-    chains["is_live"] = chains["is_real"] & (chains["observed_at"] >= cutoff)
+    chains["is_live"] = chains["is_real"] & (chains["feed_at"] >= cutoff)
     # Two feeds can end up with the same display name (a brand's main feed and
     # a small or leftover one). The biggest keeps the name; others are marked.
     chains = chains.sort_values(["is_real", "stores"], ascending=False, ignore_index=True)
@@ -708,8 +756,8 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     stores["city_en"] = stores["city_key"].map(_town_en())
     stores["city_en"] = stores["city_en"].fillna("")
     stores = stores.merge(
-        chains[["chain_id", "is_live", "observed_at", "per_store"]].rename(
-            columns={"observed_at": "feed_at", "per_store": "products"}
+        chains[["chain_id", "is_live", "feed_at", "per_store"]].rename(
+            columns={"per_store": "products"}
         ),
         on="chain_id",
         how="left",
@@ -726,7 +774,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     stores["dot_lat"], stores["dot_lon"] = _spread(stores)
 
     _frames_cache.clear()
-    _frames_cache[id(raw)] = (chains, stores)
+    _frames_cache[frames_key] = (chains, stores)
     _publish_chain_freshness(chains)
     return chains, stores
 
@@ -767,42 +815,72 @@ def _apply_filled_locations(stores: pd.DataFrame) -> None:
         )
 
 
-# Oldest chain feed still counted in prices, as last seen by this process. The
-# footer dates every price page from it without triggering a fetch of its own.
-_oldest_live_feed_at: pd.Timestamp | None = None
+# Median live chain feed, as last seen by this process. The footer dates
+# every price page from it without triggering a fetch of its own; the
+# stale tail is counted alongside so it stays visible.
+_median_live_feed_at: pd.Timestamp | None = None
+_live_feed_count = 0
+_live_feeds_over_36h = 0
 
 
 def price_age_label() -> str:
-    """One honest line dating the prices on the page by their oldest counted feed."""
-    if _oldest_live_feed_at is None:
+    """One honest line dating the prices by the median counted feed."""
+    if _median_live_feed_at is None:
         return "Price feed age unknown yet."
-    age = ago(_oldest_live_feed_at)
+    age = ago(_median_live_feed_at)
     warn = (
         " Some prices may be out of date."
-        if pd.Timestamp.now(tz="UTC") - _oldest_live_feed_at > pd.Timedelta(hours=36)
+        if pd.Timestamp.now(tz="UTC") - _median_live_feed_at > pd.Timedelta(hours=36)
+        else ""
+    )
+    tail = (
+        f" {_live_feeds_over_36h} of {_live_feed_count} live feeds are over 36h old."
+        if _live_feeds_over_36h
         else ""
     )
     return (
-        f"Oldest chain feed still counted was published {age}; "
-        f"feeds silent for over {LIVE_FEED_DAYS} days are left out.{warn}"
+        f"Median chain feed still counted was published {age}; "
+        f"feeds silent for over {LIVE_FEED_DAYS} days are left out.{tail}{warn}"
     )
 
 
 def _publish_chain_freshness(chains: pd.DataFrame) -> None:
-    """Oldest live chain feed. Eilat prices stay in the medians; the pages say so."""
-    global _oldest_live_feed_at
+    """Median live chain feed, with the stale tail counted in the note.
+
+    Oldest-of-live against a 36 h threshold could never pass: a feed counts
+    as live for LIVE_FEED_DAYS (7), so one small chain silent for two days
+    marked the whole site stale while the median feed was ~11 h old. The
+    median is the site's typical price age; the note still names how many
+    live feeds are over 36 h and how old the oldest is, so the tail is
+    visible without crying wolf. Eilat prices stay in the medians; the
+    pages say so."""
+    global _median_live_feed_at, _live_feed_count, _live_feeds_over_36h
     try:
         import freshness
 
         live = chains[chains["is_live"]] if "is_live" in chains.columns else chains.iloc[0:0]
-        oldest = live["observed_at"].min() if not live.empty else None
-        at = None if oldest is None or pd.isna(oldest) else oldest.to_pydatetime()
-        _oldest_live_feed_at = None if at is None else pd.Timestamp(at)
-        note = f"oldest of {len(live)} live chain feeds" if at is not None else "no live chain feed"
-        freshness.publish(at, note, 36 * 3600)
+        feed_at = live["feed_at"].dropna() if "feed_at" in live.columns else live.iloc[0:0]
+        if feed_at.empty:
+            _median_live_feed_at = None
+            _live_feed_count = 0
+            _live_feeds_over_36h = 0
+            freshness.publish(None, "no live chain feed", 36 * 3600)
+            return
+        median = feed_at.median()
+        oldest = feed_at.min()
+        now = pd.Timestamp.now(tz="UTC")
+        over_36 = int((now - feed_at > pd.Timedelta(hours=36)).sum())
+        oldest_h = (now - oldest).total_seconds() / 3600
+        _median_live_feed_at = pd.Timestamp(median)
+        _live_feed_count = len(feed_at)
+        _live_feeds_over_36h = over_36
+        note = (
+            f"median of {len(feed_at)} live chain feeds; "
+            f"{over_36} over 36h old, oldest {oldest_h:.0f}h"
+        )
+        freshness.publish(median.to_pydatetime(), note, 36 * 3600)
     except (OSError, ValueError, TypeError):
         return
-
 
 def _spread(stores: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     """Dot positions: the stores of one town fanned out around its centre (a
@@ -821,7 +899,7 @@ def _spread(stores: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return lat, lon
 
 
-_frames_cache: dict[int, tuple[pd.DataFrame, pd.DataFrame]] = {}
+_frames_cache: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
 ALIASES: dict[str, str] = {}  # banner name used by older cache files -> current name
 
 
@@ -847,7 +925,7 @@ def brands_df(live_only: bool = False) -> pd.DataFrame:
             stores=("stores", "sum"),
             listings=("listings", "sum"),
             banners=("chain_id", "count"),
-            last_update=("observed_at", "max"),
+            last_update=("feed_at", "max"),
         )
         .reset_index()
     )

@@ -67,11 +67,11 @@ def test_prune_refuses_in_read_only_mode(tmp_path, monkeypatch):
     assert out["deleted"] == 0
 
 
-def test_price_age_label_names_oldest_live_feed_and_warns_when_days_old(monkeypatch):
+def test_price_age_label_names_median_live_feed_and_counts_stale_tail(monkeypatch):
     chains = pd.DataFrame(
         {
             "is_live": [True, True, False],
-            "observed_at": pd.to_datetime(
+            "feed_at": pd.to_datetime(
                 [
                     pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=3),
                     pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=2),
@@ -82,11 +82,12 @@ def test_price_age_label_names_oldest_live_feed_and_warns_when_days_old(monkeypa
     )
     data._publish_chain_freshness(chains)
     label = data.price_age_label()
-    assert "3 days ago" in label
+    assert "Median chain feed" in label
+    assert "1 of 2 live feeds are over 36h old" in label
     assert "out of date" in label
     assert "7 days" in label
 
 
 def test_price_age_label_says_unknown_before_any_feed_is_seen(monkeypatch):
-    monkeypatch.setattr(data, "_oldest_live_feed_at", None)
+    monkeypatch.setattr(data, "_median_live_feed_at", None)
     assert "unknown" in data.price_age_label()

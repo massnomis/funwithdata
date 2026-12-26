@@ -120,7 +120,7 @@ def render() -> None:
                 "listings",
                 "per_store",
                 "promo_rows",
-                "observed_at",
+                "feed_at",
                 "status",
                 ]
                 if c in table.columns
@@ -134,7 +134,7 @@ def render() -> None:
             "listings": st.column_config.NumberColumn("Shelf prices", format="localized"),
             "per_store": st.column_config.NumberColumn("Per store", format="localized"),
             "promo_rows": st.column_config.NumberColumn("Deal rows", format="localized"),
-            "observed_at": st.column_config.DatetimeColumn("Newest file", format="D MMM, HH:mm"),
+            "feed_at": st.column_config.DatetimeColumn("Newest file", format="D MMM, HH:mm"),
             "status": "Freshness",
         },
     )
