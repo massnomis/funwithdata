@@ -13,7 +13,7 @@ from ..bridge import meat_cheese as MC
 from ..errors import upstream
 from ..frames import records
 from ..logic.meat_search import PagedSearch
-from ..refresh import Keeper
+from ..refresh import Keeper, StaleAnswerError
 
 router = APIRouter(prefix="/api", tags=["meat"])
 log = logging.getLogger(__name__)
@@ -44,8 +44,19 @@ def _failed(barcode: int) -> bool:
     return False
 
 
-def _build(aisle: str) -> tuple[dict, bool]:
-    """(the answer, whether some products could not be priced)."""
+def _source_at(spec: dict, wanted) -> float | None:
+    """Fetch time of the oldest saved answer this build used: the aisle's searches and each
+    wanted product's cross-chain prices. The page's "prices as of" and the keeper's 72-hour
+    limit measure from this, not from when the answer was assembled, so rebuilding from old
+    saved prices cannot make them look new."""
+    names = [D.search_cache_name(term) for term in spec["search"]]
+    names += [f"xchain_{int(barcode)}.json" for barcode in wanted]
+    times = [t for t in (D.source_fetched_at(name) for name in names) if t is not None]
+    return min(times) if times else None
+
+
+def _build(aisle: str) -> tuple[dict, bool, float | None]:
+    """(the answer, whether some products could not be priced, oldest source fetch time)."""
     spec = MC.AISLES[aisle]
     # The searches are the same calls MC.load makes one after another; making them side by side
     # first only fills the search's cache. They are most of a cold build. Each word reads its pages
@@ -63,6 +74,7 @@ def _build(aisle: str) -> tuple[dict, bool]:
         log.warning("%s: %d search rows missing, %d read", aisle, lost, got)
         partial = partial or lost > 0.1 * (lost + got)
     rows, products = MC.load(aisle)
+    source_at = _source_at(spec, wanted)
     stores_meta = D.stores_df().drop_duplicates("store_id") if not rows.empty else None
     aisles = [{"key": k, "label": v["label"]} for k, v in MC.AISLES.items()]
     if rows.empty:
@@ -73,7 +85,7 @@ def _build(aisle: str) -> tuple[dict, bool]:
             "banners": [],
             "products": [],
             "towns": [],
-        }, partial
+        }, partial, source_at
     idx = MC.banner_index(rows)
     stores = MC.store_index(rows).merge(
         stores_meta[["store_id", "city_en", "lat", "lon"]], on="store_id", how="left"
@@ -98,7 +110,7 @@ def _build(aisle: str) -> tuple[dict, bool]:
         "banners": records(idx),
         "products": records(products.head(500)),
         "towns": records(towns.head(400)),
-    }, partial
+    }, partial, source_at
 
 
 # Building an aisle takes a minute or more from cold, so the answer is kept and rebuilt behind the
@@ -125,4 +137,11 @@ def meat(aisle: str = Query("beef")) -> dict:
             status_code=400, detail=f"Unknown aisle. Use one of: {', '.join(MC.AISLES)}."
         )
     with upstream():
-        return KEEPER.get(aisle)
+        try:
+            return KEEPER.get(aisle)
+        except StaleAnswerError as err:
+            raise HTTPException(
+                status_code=503,
+                detail="Prices are too old to show: the saved prices have not been "
+                "refreshed in over three days.",
+            ) from err

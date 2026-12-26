@@ -37,34 +37,49 @@ READ_ONLY_MESSAGE = (
 )
 
 
+def _data() -> ModuleType:
+    """The Streamlit app's data layer, told that this process is read-only.
+
+    Without this, the layer treats a cache file read back here as a fresh upstream fetch and
+    writes it again, resetting the file's mtime. That mtime is the only record of when the
+    prices were fetched: resetting it hides the age here and makes the Streamlit app see its
+    own stale copy as fresh, so it skips the refresh and the prices freeze."""
+    module = importlib.import_module("data")
+    module.READ_ONLY_CACHE = True
+    return module
+
+
 class ReadOnlyClient:
     """Stands in for the API client. It answers search and cross-chain prices from the Streamlit
     app's cache folder, which that app saves each time it fetches them. A query or barcode it has
     not saved yet is reported as not found. Every other call is refused with a read-only error."""
 
     def __init__(self, *args, **kwargs):
-        pass  # no token is read and no session is opened
+        _data()  # mark the data layer read-only before any answer is read back through it
+        # no token is read and no session is opened
 
     def search(self, query, *, limit=60, offset=0, store_id=None, chain_id=None):
-        from data import _disk_read, search_cache_name  # the Streamlit app's data layer
-
-        items = _disk_read(search_cache_name(query, store_id), None)
+        data = _data()
+        name = data.search_cache_name(query, store_id)
+        items, fetched_at = data._disk_read_at(name, None)
         if items is None:
             raise _osm.OSMNotFound(
                 f"Not saved yet: {query!r} has not been searched in the Streamlit app, "
                 "so there is nothing cached for it."
             )
+        data.note_disk_echo(name, fetched_at)
         return {
             "items": items[offset : offset + limit],
             "has_more": offset + limit < len(items),
         }
 
     def cross_chain(self, barcode, *, current_only=True):
-        from data import _disk_read
-
-        raw = _disk_read(f"xchain_{int(barcode)}.json", None)
+        data = _data()
+        name = f"xchain_{int(barcode)}.json"
+        raw, fetched_at = data._disk_read_at(name, None)
         if raw is None:
             raise _osm.OSMNotFound(f"Not saved yet: barcode {barcode} has no cached prices.")
+        data.note_disk_echo(name, fetched_at)
         return raw
 
     def __getattr__(self, name):
@@ -98,6 +113,6 @@ LAZY = {
 def __getattr__(name: str) -> ModuleType:
     if name not in LAZY:
         raise AttributeError(name)
-    module = importlib.import_module(name)
+    module = _data() if name == "data" else importlib.import_module(name)
     globals()[name] = module
     return module

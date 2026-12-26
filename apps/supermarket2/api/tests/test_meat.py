@@ -80,3 +80,28 @@ def test_search_rows_that_could_not_be_read_make_the_answer_partial_past_a_tenth
     setattr_(mod, "raw_search_items", search)
     assert client.get("/api/meat", params={"aisle": "beef"}).json()["partial"] is partial
     meat_router.KEEPER.clear()
+
+
+def test_prices_as_of_is_the_oldest_source_fetch_not_the_build_time(client, fake, monkeypatch):
+    import time
+    from datetime import UTC, datetime
+
+    setattr_, mod = fake
+    _aisle(setattr_, mod, monkeypatch, {})
+    source_at = time.time() - 3600
+    setattr_(mod, "source_fetched_at", lambda name: source_at)
+    body = client.get("/api/meat", params={"aisle": "beef"}).json()
+    assert body["generated_at"] == datetime.fromtimestamp(source_at, UTC).isoformat()
+    meat_router.KEEPER.clear()
+
+
+def test_meat_is_refused_when_the_saved_prices_are_over_three_days_old(client, fake, monkeypatch):
+    import time
+
+    setattr_, mod = fake
+    _aisle(setattr_, mod, monkeypatch, {})
+    setattr_(mod, "source_fetched_at", lambda name: time.time() - 73 * 3600)
+    response = client.get("/api/meat", params={"aisle": "beef"})
+    assert response.status_code == 503
+    assert "too old" in response.json()["detail"]
+    meat_router.KEEPER.clear()

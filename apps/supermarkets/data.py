@@ -205,18 +205,68 @@ def _disk_path(name: str) -> str:
     return os.path.join(CACHE_DIR, name)
 
 
-def _disk_read(name: str, max_age: float | None) -> Any | None:
-    path = _disk_path(name)
+# Basket Map (apps/supermarket2) imports this layer read-only: it serves the cache files this
+# app saves and must never write them back. A rewrite would reset the file's mtime -- the only
+# record of when the prices were fetched -- so this app would then see its own stale copy as
+# fresh, skip the upstream refresh, and freeze a touched barcode at first-save prices. The
+# bridge sets this flag; writes are then refused, and answers read back from disk are marked
+# stale so the in-memory cache retries soon instead of holding them for a whole TTL.
+READ_ONLY_CACHE = False
+
+# Fetch time of each cache file as last read back by the read-only app: name -> the file's
+# mtime at that read. Lets a caller date the prices it shows by their source, not by when it
+# assembled them, even while the in-memory cache is serving the copy it read earlier.
+_echo_source_at: dict[str, float] = {}
+_echo_lock = threading.Lock()
+
+
+def disk_fetched_at(name: str) -> float | None:
+    """When the saved copy was fetched (its mtime), or None if there is none. Only a genuine
+    upstream fetch writes the file, so the mtime is the fetch time; reads never move it."""
     try:
-        if max_age is not None and time.time() - os.path.getmtime(path) > max_age:
-            return None
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return os.path.getmtime(_disk_path(name))
+    except OSError:
         return None
 
 
+def note_disk_echo(name: str, fetched_at: float | None) -> None:
+    """Record that the read-only app just served `name` from the copy fetched at `fetched_at`."""
+    if fetched_at is not None:
+        with _echo_lock:
+            if len(_echo_source_at) > 4096:  # bound it; a forgotten echo falls back to mtime
+                _echo_source_at.clear()
+            _echo_source_at[name] = fetched_at
+
+
+def source_fetched_at(name: str) -> float | None:
+    """Fetch time of the copy this process is serving for `name`: the disk echo it read back,
+    if there was one, else the saved file's fetch time."""
+    with _echo_lock:
+        echoed = _echo_source_at.get(name)
+    return echoed if echoed is not None else disk_fetched_at(name)
+
+
+def _disk_read_at(name: str, max_age: float | None) -> tuple[Any | None, float | None]:
+    """(saved value, when it was fetched); either is None when there is no usable copy."""
+    path = _disk_path(name)
+    try:
+        fetched_at = os.path.getmtime(path)
+        if max_age is not None and time.time() - fetched_at > max_age:
+            return None, fetched_at
+        with open(path, encoding="utf-8") as f:
+            return json.load(f), fetched_at
+    except (OSError, ValueError):
+        return None, None
+
+
+def _disk_read(name: str, max_age: float | None) -> Any | None:
+    return _disk_read_at(name, max_age)[0]
+
+
 def _disk_write(name: str, data: Any) -> None:
+    if READ_ONLY_CACHE:  # see READ_ONLY_CACHE: a read must never reset a fetch time
+        log.debug("read-only cache: not writing %s", name)
+        return
     path = _disk_path(name)
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
@@ -253,6 +303,12 @@ def _with_disk(
             _stale.used = True
             return stale
         raise
+    if READ_ONLY_CACHE:
+        # The "fetch" was the read-only app reading this same file back, however old it is.
+        # Writing it would reset its fetch time and suppress this app's next upstream refresh,
+        # so serve it as the stale copy it is and retry soon for a refreshed file.
+        _stale.used = True
+        return data
     _disk_write(name, data)
     return data
 
@@ -758,8 +814,17 @@ def search_cache_name(query: str, store_id: str | None = None) -> str:
 
 def _save_search(query: str, store_id: str | None, items: list[dict]) -> None:
     """Keep a complete search on disk, so the read-only API can answer it without the upstream."""
+    name = search_cache_name(query, store_id)
+    if READ_ONLY_CACHE:
+        # These items were read back from that file; rewriting them would reset its fetch
+        # time and hide how old the answer is. Serve them, marked stale once past the TTL so
+        # a copy this app refreshes is picked up soon instead of after a whole TTL.
+        fetched_at = source_fetched_at(name)
+        if fetched_at is None or time.time() - fetched_at > TTL_SEARCH:
+            _stale.used = True
+        return
     try:
-        _disk_write(search_cache_name(query, store_id), items)
+        _disk_write(name, items)
     except OSError as err:
         log.warning("could not save the search for %r: %s", query, err)
 
