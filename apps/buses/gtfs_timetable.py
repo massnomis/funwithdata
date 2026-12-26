@@ -51,8 +51,9 @@ from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
 SOURCE_FILES = ("calendar.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt")
 # Bump when the stored rows change (2: trains included; 3: wheelchair flag per trip; 4: GTFS trip id
-# per trip). A day store with another number is rebuilt by itself.
-STORE_SCHEMA = 4
+# per trip; 5: blank stop cities filled from clear nearest neighbour). A day store with another
+# number is rebuilt by itself.
+STORE_SCHEMA = 5
 MAX_OFF_ROUTE_M = 60.0
 _DAY = 86_400
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -136,6 +137,53 @@ def _active_services(cal: pd.DataFrame, day: dt.date) -> np.ndarray:
     return cal.loc[m, "service_id"].to_numpy()
 
 
+def _fill_blank_cities(city: pd.Series, lat: np.ndarray, lon: np.ndarray) -> pd.Series:
+    """City for stops whose stop_desc has none (all 70 railway stations in the
+    Dec 2025 feed): the clear nearest city within 400 m, else blank.
+
+    A neighbour can sit across a municipal border, so a fill needs a clear
+    winner: the nearest city-bearing stop must be at most 400 m away and no
+    other city may have a stop within 1.5x that distance. Ambiguous border
+    stations stay blank rather than risk a wrong city."""
+    out = city.to_numpy(dtype=object).copy()
+    finite = np.isfinite(lat) & np.isfinite(lon)
+    blank = np.flatnonzero((out == "") & finite)
+    known = np.flatnonzero((out != "") & finite)
+    if not len(blank) or not len(known):
+        return pd.Series(out, index=city.index)
+    kx = 111_320.0 * math.cos(math.radians(float(np.mean(lat[known]))))
+    kx_pts, ky_pts = lon[known] * kx, lat[known] * 110_574.0
+    # Grid known stops into 600 m cells: 3x3 neighbourhood covers the 400 m fill
+    # radius and the 1.5x rival radius (up to 600 m) in every direction.
+    cell = 600.0
+    grid: dict[tuple[int, int], list[int]] = {}
+    for j, (x, y) in enumerate(zip(kx_pts, ky_pts, strict=True)):
+        grid.setdefault((int(x // cell), int(y // cell)), []).append(j)
+    for i in blank:
+        x, y = lon[i] * kx, lat[i] * 110_574.0
+        cx, cy = int(x // cell), int(y // cell)
+        cand = [
+            j
+            for dx in (-1, 0, 1)
+            for dy in (-1, 0, 1)
+            for j in grid.get((cx + dx, cy + dy), [])
+        ]
+        if not cand:
+            continue
+        cand = np.asarray(cand)
+        dist = np.hypot(kx_pts[cand] - x, ky_pts[cand] - y)
+        order = np.argsort(dist)
+        best = order[0]
+        if dist[best] > 400.0:
+            continue
+        best_city = out[known[cand[best]]]
+        rival = dist[(out[known[cand]] != best_city)]
+        if len(rival) and rival.min() <= 1.5 * dist[best]:
+            continue
+        out[i] = best_city
+    return pd.Series(out, index=city.index)
+
+
 def _read_stops(path: str) -> pd.DataFrame:
     s = pd.read_csv(
         path,
@@ -152,6 +200,7 @@ def _read_stops(path: str) -> pd.DataFrame:
         },
     )
     city = s["stop_desc"].str.extract(_CITY_RE, expand=False).fillna("").str.strip()
+    city = _fill_blank_cities(city, s["stop_lat"].to_numpy(), s["stop_lon"].to_numpy())
     return pd.DataFrame(
         {
             "stop_id": s["stop_id"].to_numpy(np.int64),
