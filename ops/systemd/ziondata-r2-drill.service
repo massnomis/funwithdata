@@ -1,0 +1,7 @@
+[Unit]
+Description=Monthly R2 restore drill (download, decrypt, verify)
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 __OPS_DIR__/r2_backup.py drill
+TimeoutStartSec=3600
