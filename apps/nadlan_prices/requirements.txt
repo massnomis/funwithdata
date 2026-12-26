@@ -1,6 +1,6 @@
 # Pinned to the versions the test suite passes against (Python 3.12),
 # matching apps/buses and apps/supermarkets. Bump deliberately: run the tests.
-streamlit==1.68.0
+streamlit==1.69.0
 pandas==3.1.2
 numpy==2.5.5
 pydeck==0.9.4
