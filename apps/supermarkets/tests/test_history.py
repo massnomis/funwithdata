@@ -54,7 +54,9 @@ def test_rebuild_days_carries_each_store_price_forward():
     out = produce._rebuild_days(clean, df, TODAY, days=60)
     # 30 Nov: a1 still at 8, a2 at 7, b1 at 5 (b2 not yet on record). 3 of 4 stores.
     nov30 = out["2026-11-30"]["tomato|kg"]
-    assert nov30 == {"typical": 7.0, "cheapest_chain": 5.0, "stores": 3, "rebuilt": True}
+    assert nov30["typical"] == 7.0 and nov30["cheapest_chain"] == 5.0
+    assert nov30["stores"] == 3 and nov30["rebuilt"] is True
+    assert set(nov30["chains"].values()) == {5.0, 7.5}
     # 2 Dec: a1 has cut to 6.
     assert out["2026-12-02"]["tomato|kg"]["typical"] == 6.0
     # 6 Dec: all four stores.

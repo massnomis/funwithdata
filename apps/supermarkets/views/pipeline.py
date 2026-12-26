@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import ui
+import weekday as W
 from config import (
     AXIS,
     GRID,
@@ -186,6 +187,40 @@ def render() -> None:
         ],
     )
     _freshness_chart(feeds)
+
+    ui.section(
+        "Day-of-week prices",
+        "Friday/Saturday against Monday/Tuesday, per chain, from our own daily "
+        "produce snapshots. Shown only with enough days and items behind it; "
+        "until then this says so instead of guessing.",
+    )
+    try:
+        _eff = W.weekend_effect(W.load_chain_history())
+        _chains = D.chains_df()
+        _brand = dict(zip(_chains["chain_id"].astype(str), _chains["banner"], strict=False))
+        if _eff.empty:
+            st.caption(
+                "Not enough per-chain history yet. Daily snapshots now record "
+                "each chain's median, so this fills in over the coming weeks."
+            )
+        else:
+            _tbl = _eff.assign(
+                brand=_eff["chain_id"].map(_brand).fillna("Unknown chain")
+            )[["brand", "weekend_pct", "items", "weeks"]]
+            st.dataframe(
+                _tbl,
+                hide_index=True,
+                column_config={
+                    "brand": "Chain",
+                    "weekend_pct": st.column_config.NumberColumn(
+                        "Weekend vs Mon/Tue (%)", format="%+.1f%%"
+                    ),
+                    "items": "Items",
+                    "weeks": "Weeks",
+                },
+            )
+    except Exception:
+        st.caption("Day-of-week check unavailable right now.")
 
     try:
         files = D.files_timeline(48, 60)

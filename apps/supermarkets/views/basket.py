@@ -21,6 +21,7 @@ import nav
 import numpy as np
 import pandas as pd
 import produce as P
+import weekday as W
 import streamlit as st
 import ui
 from categories import CATEGORIES, CATEGORY_LABEL, PRODUCE_BY_KEY, categorize, category_name
@@ -716,6 +717,19 @@ def _results(res: D.BasketResult) -> None:
             "Eilat is a VAT-free zone, so its stores' shelf prices are about 15% lower. Pick your own "
             "towns above for a fair comparison."
         )
+
+    _has_produce = "kind" in res.items and (res.items["kind"] == "produce").any()
+    if _has_produce and "chain_id" in best:
+        try:
+            _note = W.note_for_chain(
+                W.weekend_effect(W.load_chain_history()),
+                best["chain_id"],
+                str(best["banner"]),
+            )
+        except Exception:
+            _note = None
+        if _note:
+            st.caption(_note)
 
     priciest = pool.iloc[-1]
     full = int((local["carried"] == n).sum())
