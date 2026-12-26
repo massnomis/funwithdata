@@ -129,8 +129,12 @@
     if (!r || r[1] == null) return null;
     if (layer === "ppm") return r[1];
     if (layer === "sales") return r[3];
-    if (layer === "chg1") { const p = S.idx[code][year - 1]; return p && p[1] ? (r[1] / p[1] - 1) * 100 : null; }
-    if (layer === "chg5") { const p = S.idx[code][year - 5]; return p && p[1] ? (r[1] / p[1] - 1) * 100 : null; }
+    if (layer === "chg1" || layer === "chg5") {
+      const p = S.idx[code][year - (layer === "chg1" ? 1 : 5)];
+      if (!p || !p[1] || !p[4]) return null; // base year must be reliable too
+      if (r[5] && p[5] && (r[5] / p[5] < 0.5 || r[5] / p[5] > 2)) return null; // size mix swung: not a price change
+      return (r[1] / p[1] - 1) * 100;
+    }
     if (layer === "vsnat") { const n = natRow(year); return n ? (r[1] / n.median_ppm - 1) * 100 : null; }
     return null;
   }
@@ -582,8 +586,8 @@
     const chg = L && P ? (L.median_ppm / P.median_ppm - 1) * 100 : null;
     const hist = S.national.filter((r) => r.median_ppm != null).map((r) => [r.year, r.median_ppm, r.p25_ppm, r.p75_ppm]);
     const cur = S.towns.filter(isCurrent);
-    const top = [...cur].sort((a, b) => b.ppm - a.ppm).slice(0, 8);
-    const risers = cur.filter((t) => t.chg_5y != null).sort((a, b) => b.chg_5y - a.chg_5y).slice(0, 8);
+    const top = cur.filter((t) => !t.large_homes).sort((a, b) => b.ppm - a.ppm).slice(0, 8);
+    const risers = cur.filter((t) => t.chg_5y != null && t.chg_5y_comparable).sort((a, b) => b.chg_5y - a.chg_5y).slice(0, 8);
     render(`
       <section class="wrap hero" aria-labelledby="h1">
         <h1 id="h1">What homes in Israel sold for</h1>
@@ -615,15 +619,15 @@
         </div>
         <div class="card">
           <h2>Highest price per m²</h2>
-          <p class="muted">Towns with a reliable ${S.meta.latest_full_year} figure.</p>
+          <p class="muted">Towns with a reliable ${S.meta.latest_full_year} figure and typical homes (median size up to 250 m²). Towns where the typical sale is a large or plot-like home are labelled in the rankings instead of ranked here.</p>
           <ol class="top-list">${top.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num">${ils(t.ppm)}</span></li>`).join("")}</ol>
           <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">All rankings →</a></p>
         </div>
       </section>
       <section class="wrap block card" style="margin-bottom:0">
         <h2>Biggest rises over five years</h2>
-        <p class="muted">Median ₪/m² in ${S.meta.latest_full_year} compared with ${S.meta.latest_full_year - 5}, reliable towns only.</p>
-        <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span></li>`).join("")}</ol>
+        <p class="muted">Median ₪/m² in ${S.meta.latest_full_year} compared with ${S.meta.latest_full_year - 5}. Only towns with at least 20 sales in both years and a similar typical home size in both years are ranked, so a change in what sold is not shown as a price rise.</p>
+        <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span><span class="muted" style="font-size:.82rem">${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² → ${num(t.clean_sales)} at ${num(t.area)} m²</span></li>`).join("")}</ol>
       </section>
     `);
     $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value); });
@@ -746,9 +750,9 @@
         ${flagged ? `<p class="note" style="margin-top:14px">${t.ppm == null ? "No median price is published for this town." : `Too few sales in ${yr} to rank this town (fewer than 5 clean sales). The figure below is shown for reference only.`}</p>` : ""}
         <div class="stats">
           <div class="stat"><div class="label">Median price per m², ${yr}</div><div class="value num">${ils(t.ppm)}</div><div class="sub">middle half ${ils(t.p25_ppm)} to ${ils(t.p75_ppm)}</div></div>
-          <div class="stat"><div class="label">Median sale price, ${yr}</div><div class="value num">${ils(t.price)}</div><div class="sub">typical size ${num(t.area)} m²</div></div>
+          <div class="stat"><div class="label">Median sale price, ${yr}</div><div class="value num">${ils(t.price)}</div><div class="sub">typical size ${num(t.area)} m²${t.large_homes ? " — large or plot-like homes, so ₪/m² is not comparable with apartment towns" : ""}</div></div>
           <div class="stat"><div class="label">Change, ${yr - 1} to ${yr}</div><div class="value ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</div><div class="sub">median ₪/m², year on year</div></div>
-          <div class="stat"><div class="label">Change over five years</div><div class="value ${pctClass(t.chg_5y)}">${pct(t.chg_5y)}</div><div class="sub">${yr - 5} to ${yr}, median ₪/m²</div></div>
+          <div class="stat"><div class="label">Change over five years</div><div class="value ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}">${pct(t.chg_5y)}</div><div class="sub">${yr - 5} to ${yr}, median ₪/m²${t.chg_5y != null && !t.chg_5y_comparable ? ` — not ranked: ${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² then, ${num(t.clean_sales)} at ${num(t.area)} m² now, so the mix changed too much to read as a price change` : ""}</div></div>
           <div class="stat"><div class="label">Against the national median</div><div class="value ${pctClass(vsNat)}">${pct(vsNat)}</div><div class="sub">${yr} · all of Israel ${ils(nat ? nat.median_ppm : null)}/m²</div></div>
           <div class="stat"><div class="label">Clean sales, ${yr}</div><div class="value num">${num(t.clean_sales)}</div><div class="sub">${t.ytd_ppm != null ? `${S.meta.ytd_year} so far: ${ils(t.ytd_ppm)}/m²` : "homes only, full sales"}</div></div>
         </div>
@@ -829,15 +833,15 @@
     const sorters = {
       ppm_desc: ["Highest ₪/m²", (a, b) => b.ppm - a.ppm],
       ppm_asc: ["Lowest ₪/m²", (a, b) => a.ppm - b.ppm],
-      rise: ["Biggest five-year rise", (a, b) => (b.chg_5y ?? -1e9) - (a.chg_5y ?? -1e9)],
-      fall: ["Biggest five-year fall", (a, b) => (a.chg_5y ?? 1e9) - (b.chg_5y ?? 1e9)],
+      rise: ["Biggest five-year rise (comparable towns)", (a, b) => ((b.chg_5y_comparable ? b.chg_5y : null) ?? -1e9) - ((a.chg_5y_comparable ? a.chg_5y : null) ?? -1e9)],
+      fall: ["Biggest five-year fall (comparable towns)", (a, b) => ((a.chg_5y_comparable ? a.chg_5y : null) ?? 1e9) - ((b.chg_5y_comparable ? b.chg_5y : null) ?? 1e9)],
       sales: ["Most sales", (a, b) => (b.clean_sales ?? 0) - (a.clean_sales ?? 0)],
     };
     const rows = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
     render(`
       <section class="wrap">
         <h1>Rankings</h1>
-        <p class="lede muted" style="max-width:70ch">Towns with at least 5 clean sales in ${S.meta.latest_full_year}. Smaller places can swing a lot from one year to the next, so read the five-year change with care.</p>
+        <p class="lede muted" style="max-width:70ch">Towns with at least 5 clean sales in ${S.meta.latest_full_year}. Five-year rises and falls rank only comparable towns (20+ sales in both years, similar typical home size); other towns sit below them, greyed. Towns marked “large homes” have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns.</p>
         <div class="form" style="margin:18px 0">
           <label class="field">Sort by
             <select id="sort">${Object.entries(sorters).map(([k, v]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${v[0]}</option>`).join("")}</select>
@@ -850,7 +854,7 @@
         <div class="table-wrap">
           <table><caption class="sr">Towns, ranked by price</caption>
             <thead><tr><th scope="col">#</th><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Typical size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col" class="num">Sales</th></tr></thead>
-            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="Fewer than 20 sales: changes can swing a lot"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${cls(t.chg_5y)}"${tip}>${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
+            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="Fewer than 20 sales: changes can swing a lot"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a>${t.large_homes ? ` <span class="muted" title="Typical sale over 250 m²: ₪/m² not comparable with apartment towns">(large homes)</span>` : ""}</td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? cls(t.chg_5y) : "muted"}" title="${t.chg_5y_comparable ? `${num(t.base_clean_sales)} sales in ${S.meta.latest_full_year - 5}, ${num(t.clean_sales)} in ${S.meta.latest_full_year}` : "Not comparable: too few sales in one year, or typical home size changed too much"}">${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
           </table>
         </div>
       </section>`);

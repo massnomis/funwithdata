@@ -422,3 +422,30 @@ def test_script_version_matches_the_script():
     want = hashlib.sha256((site / "assets" / "app.js").read_bytes()).hexdigest()[:10]
     got = re.search(r"assets/app\.js\?v=(\w+)", (site / "index.html").read_text(encoding="utf-8"))
     assert got and got.group(1) == want
+
+
+def test_five_year_rise_comparability_gate(towns):
+    """P10 A14-01/02: headline rises need both years solid and like-for-like size."""
+    for t in towns:
+        assert "chg_5y_comparable" in t, t["he"]
+        assert "base_clean_sales" in t and "base_area" in t, t["he"]
+        if t["chg_5y_comparable"]:
+            assert t["reliable"] and t["base_reliable"]
+            assert t["clean_sales"] >= 20 and t["base_clean_sales"] >= 20
+            assert t["area"] <= 250 and t["base_area"] <= 250
+            assert 0.7 <= t["area"] / t["base_area"] <= 1.43
+    comparable = [t for t in towns if t["chg_5y_comparable"] and t["chg_5y"] is not None]
+    assert len(comparable) >= 50
+    # The known mix artefacts must not be headline-comparable.
+    assert max(t["chg_5y"] for t in comparable) < 200
+
+
+def test_large_home_towns_are_flagged(towns):
+    for t in towns:
+        assert t["large_homes"] == bool(t["area"] and t["area"] > 250), t["he"]
+
+
+def test_home_risers_use_comparability_gate():
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    assert "chg_5y_comparable" in js
+    assert "large_homes" in js

@@ -132,6 +132,7 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
                     clean(r.median_price_nis),
                     clean(r.clean_sales),
                     bool(r.reliable),
+                    clean(r.median_area_m2),
                 ]
             )
         series[str(code)] = s
@@ -149,6 +150,22 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
             return round((a / b - 1) * 100, 1)
 
         head = full if full is not None else last
+
+        def comparable(a, b):
+            """Five-year change is headline-worthy only like-for-like: both years
+            reliable with >=20 sales, neither year's typical home plot-sized
+            (>250 m2), and typical size not shifting materially (mix artefact)."""
+            if a is None or b is None:
+                return False
+            vals = [a.clean_sales, b.clean_sales, a.median_area_m2, b.median_area_m2]
+            if any(v is None or (isinstance(v, float) and math.isnan(v)) for v in vals):
+                return False
+            return bool(
+                a.reliable and b.reliable
+                and a.clean_sales >= 20 and b.clean_sales >= 20
+                and a.median_area_m2 <= 250 and b.median_area_m2 <= 250
+                and 0.7 <= a.median_area_m2 / b.median_area_m2 <= 1.43
+            )
         summaries.append(
             {
                 "code": code,
@@ -175,6 +192,15 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
                 "chg_5y": pct(
                     full.median_ppm_nis if full is not None else None,
                     five.median_ppm_nis if five is not None else None,
+                ),
+                "base_clean_sales": clean(five.clean_sales) if five is not None else None,
+                "base_area": clean(five.median_area_m2) if five is not None else None,
+                "base_reliable": bool(five.reliable) if five is not None else False,
+                "chg_5y_comparable": comparable(full, five),
+                "large_homes": bool(
+                    head.median_area_m2 is not None
+                    and not (isinstance(head.median_area_m2, float) and math.isnan(head.median_area_m2))
+                    and head.median_area_m2 > 250
                 ),
                 "ytd_ppm": clean(by_year[YTD_YEAR].median_ppm_nis) if YTD_YEAR in by_year else None,
             }
