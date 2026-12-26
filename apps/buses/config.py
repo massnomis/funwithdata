@@ -18,9 +18,20 @@ from typing import Final
 
 API_BASE_URL: Final[str] = "https://open-bus-stride-api.hasadna.org.il"
 
-# Per-request safety net. Most Stride calls answer in well under a second, but
+# Per-attempt safety net. Most Stride calls answer in well under a second, but
 # the service has slow spells; better to fail visibly than hang a page forever.
-REQUEST_TIMEOUT_SEC: Final[int] = 45
+REQUEST_TIMEOUT_SEC: Final[int] = 12
+# One logical GET (all its retries together) never waits longer than this, and
+# one paged list read never waits longer than the list deadline. A slow or
+# down Stride therefore gives the visitor a labelled error in seconds, not
+# minutes, however the calls fan out.
+REQUEST_DEADLINE_SEC: Final[float] = 20.0
+LIST_DEADLINE_SEC: Final[float] = 60.0
+# After this many logical GETs fail in a row, stop calling Stride for a short
+# spell instead of every page retrying it at once. One trial call is let
+# through after the spell; success closes the circuit again.
+CIRCUIT_FAILURES: Final[int] = 3
+CIRCUIT_OPEN_SEC: Final[float] = 30.0
 
 # The Stride API rejects `limit > 15000` with HTTP 500 ("due to abuse..."), so
 # list calls page at 10000.
