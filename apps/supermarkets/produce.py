@@ -493,6 +493,9 @@ def _snapshot(std: pd.DataFrame) -> dict[str, dict]:
             "typical": round(float(g["price"].median()), 2),
             "cheapest_chain": round(float(by_chain.min()), 2),
             "stores": int(len(g)),
+            # Per-chain medians, so day-of-week patterns per chain can be
+            # measured later (weekday.py). Older snapshots lack this.
+            "chains": {str(c): round(float(v), 2) for c, v in by_chain.items()},
         }
     return snap
 
