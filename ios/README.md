@@ -23,9 +23,11 @@ flights already pair each app with a thin JSON API beside the primary site.
 Parity state after the Dec 2026 alignment: Bus2 has a stop-to-stop trip planner (no GPS/map pick or walk times yet),
 web colour semantics with legend, a share-out line link and cool map mode;
 still missing Arabic and in-app deep-link receiving (universal links need
-signing). Basket Map has staples index, chains and pipeline screens (read-only subsets
-of the web pages) and the basket split in the default flow; still missing season, exotic, wholesale, meat,
-history and who-sells-what screens (their APIs already exist). Cool map
+signing). Basket Map has staples index, chains, pipeline, season, exotic, wholesale, meat,
+price-history and who-sells-what screens (read-only subsets of the web pages, under
+More) and the basket split in the default flow. Produce and who-sells-what answers
+carry no collection date from the server, so those screens say so; wholesale shows
+its survey date and meat its prices-as-of date. Cool map
 mode (pitched 3D at city zoom, realistic elevation, 2D toggle, remembered,
 flat at country zoom; the dark basemap is always on) is shared in
 ZiondataKit and on the Bus2 live map, Basket Map stores map and both Sky

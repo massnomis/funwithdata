@@ -119,9 +119,11 @@ struct PlacePicker: View {
 struct MoreScreen: View {
     @Environment(Shop.self) private var shop
     @State private var overview = Resource<Overview>()
+    // Screenshot aid: -screen season opens that page straight away.
+    @State private var path: [String] = Launch.value("screen").map { [$0] } ?? []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if let value = overview.value {
                     Section(tr("The data", "הנתונים")) {
@@ -134,20 +136,40 @@ struct MoreScreen: View {
                     Text(error).foregroundStyle(Theme.amber)
                 }
                 Section(tr("Prices", "מחירים")) {
-                    NavigationLink(tr("Staples index: cheapest chains", "מדד מצרכי יסוד: הרשתות הזולות")) { StaplesScreen() }
-                    NavigationLink(tr("Chains", "רשתות")) { ChainsScreen() }
+                    NavigationLink(tr("In season: fruit and vegetables", "בעונה: פירות וירקות"), value: "season")
+                    NavigationLink(tr("Exotic fruit", "פירות אקזוטיים"), value: "exotic")
+                    NavigationLink(tr("Meat & cheese per kilo", "בשר וגבינה לקילו"), value: "meat")
+                    NavigationLink(tr("Wholesale: Tzrifin market", "סיטונאי: שוק צריפין"), value: "wholesale")
+                    NavigationLink(tr("Price history", "היסטוריית מחירים"), value: "history")
+                    NavigationLink(tr("Who sells what", "מי מוכר מה"), value: "assortment")
+                    NavigationLink(tr("Staples index: cheapest chains", "מדד מצרכי יסוד: הרשתות הזולות"), value: "index")
+                    NavigationLink(tr("Chains", "רשתות"), value: "chains")
                 }
                 Section(tr("Shops", "חנויות")) {
-                    NavigationLink(tr("Store directory", "רשימת החנויות")) { DirectoryScreen() }
+                    NavigationLink(tr("Store directory", "רשימת החנויות"), value: "directory")
                 }
                 Section(tr("Data", "נתונים")) {
-                    NavigationLink(tr("Pipeline: feed freshness", "צנרת: טריות הקבצים")) { PipelineScreen() }
+                    NavigationLink(tr("Pipeline: feed freshness", "צנרת: טריות הקבצים"), value: "pipeline")
                 }
                 Link(tr("Open the website", "פתיחת האתר"), destination: URL(string: "https://supermarket2.ziondata.link")!)
             }
             .ziondataList()
             .safeAreaInset(edge: .bottom) { AsOfBar(asOf: overview.asOf, cached: overview.isCached) }
             .navigationTitle(tr("More", "עוד"))
+            .navigationDestination(for: String.self) { screen in
+                switch screen {
+                case "season": SeasonScreen()
+                case "exotic": ExoticScreen()
+                case "meat": MeatScreen()
+                case "wholesale": WholesaleScreen()
+                case "history": HistoryScreen()
+                case "assortment": AssortmentScreen()
+                case "index": StaplesScreen()
+                case "chains": ChainsScreen()
+                case "directory": DirectoryScreen()
+                default: PipelineScreen()
+                }
+            }
         }
         .task { await overview.load { try await shop.api.get("api/overview") } }
     }
