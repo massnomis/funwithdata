@@ -859,7 +859,7 @@ def refresh_search(query: str) -> list[dict]:
     query = query.strip()
     name = search_cache_name(query)
     fetched = disk_fetched_at(name)
-    if fetched is not None and time.time() - fetched <= TTL_SEARCH:
+    if fetched is not None and 0 <= time.time() - fetched <= TTL_SEARCH:
         saved = _disk_read(name, None)
         if saved is not None:
             return saved
@@ -878,7 +878,7 @@ def refresh_prices(barcode: int) -> bool:
     while a background thread retries unseen."""
     name = f"xchain_{int(barcode)}.json"
     fetched = disk_fetched_at(name)
-    if fetched is not None and time.time() - fetched <= TTL_PRICES:
+    if fetched is not None and 0 <= time.time() - fetched <= TTL_PRICES:
         return True
     try:
         _with_disk(name, TTL_PRICES, lambda: client().cross_chain(int(barcode)))
@@ -886,7 +886,7 @@ def refresh_prices(barcode: int) -> bool:
         log.warning("collecting prices for %s failed: %s", barcode, err)
         return False
     fetched = disk_fetched_at(name)
-    return fetched is not None and time.time() - fetched <= TTL_PRICES
+    return fetched is not None and 0 <= time.time() - fetched <= TTL_PRICES
 
 
 def raw_search_items(query: str) -> list[dict]:

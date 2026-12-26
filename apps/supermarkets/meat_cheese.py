@@ -291,7 +291,7 @@ def _search_term(term: str) -> list[dict] | None:
 
 def _fresh_enough(name: str, ttl: float, now: float) -> bool:
     fetched = D.disk_fetched_at(name)
-    return fetched is not None and now - fetched <= ttl
+    return fetched is not None and 0 <= now - fetched <= ttl
 
 
 def collect() -> dict:
@@ -359,8 +359,11 @@ def collect() -> dict:
         STATUS.done += 1
     record["finished_at"] = time.time()
     record["seconds"] = round(record["finished_at"] - started, 1)
+    # terms_fresh too: a search whose save failed returns items it never
+    # persisted, and must not count as a complete pass.
     record["complete"] = not record["failed_terms"] and all(
-        a["priced"] == a["products"] for a in record["aisles"].values()
+        a["priced"] == a["products"] and a["terms_fresh"] == a["terms"]
+        for a in record["aisles"].values()
     )
     return record
 
