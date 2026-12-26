@@ -63,6 +63,8 @@
     .topic{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 16px;padding:18px 0;border-top:1px solid var(--line)}
     .topic:first-child{border-top:0;padding-top:6px}
     .topic h2{margin:14px 0 0;font-size:18px;font-weight:600}
+    .topic-guide{margin:6px 0 0;color:var(--mute);font-size:13.5px;line-height:1.45;max-width:13rem}
+    @media (max-width:980px){.topic-guide{max-width:none;margin:4px 0 10px}}
     .grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
     @media (max-width:980px){
       .topic{grid-template-columns:1fr;padding:14px 0}
@@ -78,9 +80,10 @@
     .status{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
     .status[hidden],.chip[hidden]{display:none}
     .status.up,.status.redirect{background:rgba(61,220,151,.13);color:#7fe9bd}
-    .status.stale,.status.degraded{background:rgba(255,184,77,.16);color:#ffce85}
+    .status.stale,.status.degraded,.status.age-unknown{background:rgba(255,184,77,.16);color:#ffce85}
+    .dot.age-unknown{background:var(--amber)}
     .status.down{background:rgba(255,77,109,.2);color:#ffb3c1}
-    article.site.stale,article.site.degraded{border-color:rgba(255,184,77,.5)}
+    article.site.stale,article.site.degraded,article.site.age-unknown{border-color:rgba(255,184,77,.5)}
     article.site.down{border-color:var(--red)}
     .site-d{margin:0;padding:0 16px 12px;color:#bcc8e4;font-size:15px;line-height:1.45}
     iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
@@ -137,15 +140,21 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Live', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL = {up:'Live', redirect:'Redirecting', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "More".
+  // Each pair overlaps on purpose; the guide says which job each sibling does best.
+  // Neither is demoted: both stay full cards until a canonical choice is made.
   const TOPICS = [
-    {title: 'Buses', ids: ['buses', 'busmap']},
-    {title: 'Flights', ids: ['planes', 'flights']},
-    {title: 'Groceries', ids: ['supermarkets', 'supermarket2']},
-    {title: 'Property', ids: ['nadlan', 'nadlan2']},
+    {title: 'Buses', ids: ['buses', 'busmap'],
+     guide: 'Which one? Stride Explorer for lines, stops and delays; Bus Map for the simple live map.'},
+    {title: 'Flights', ids: ['planes', 'flights'],
+     guide: 'Which one? Sky over Israel for the fleet, owners and arrivals; Sky Radar for Israeli airlines worldwide.'},
+    {title: 'Groceries', ids: ['supermarkets', 'supermarket2'],
+     guide: 'Which one? Supermarket Explorer to browse prices and promotions; Basket Map to price a whole basket.'},
+    {title: 'Property', ids: ['nadlan', 'nadlan2'],
+     guide: 'Which one? Israel Property Prices for history, rents and maps; Nadlan 2 for median price per square metre.'},
     {title: 'Places', ids: ['mappingaliya']},
   ];
   let sites = [], groups = [], status = null, statusState = 'loading';
@@ -158,12 +167,23 @@
     return Math.round(s / 86400) + ' days ago';
   }
 
+  // Responding is not the same as current: no published age means "Age unknown",
+  // never "Live". The bus feed publishes health instead of an age, which counts as known.
+  function ageUnknown(site) {
+    const info = status?.sites?.[site.id];
+    if (!info || stateOf(site) !== 'up') return false;
+    if (info.data_age_unknown != null) return !!info.data_age_unknown;
+    return info.data_age_s == null && !info.data_label;
+  }
+
   function labelFor(site) {
     const st = stateOf(site);
     if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
     const info = status?.sites?.[site.id];
     const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
     if (st === 'degraded' && info?.data_label) return LABEL[st] + ', ' + info.data_label;
+    if (ageUnknown(site)) return 'Age unknown';
+    if (!age && st === 'up' && info?.data_label) return 'Live, ' + info.data_label;
     if (!age) return LABEL[st] || st;
     if (st === 'stale') return 'Behind, updated ' + age;
     // Up means the data is within that site's own refresh limit, which is weeks for the property releases.
@@ -184,10 +204,11 @@
       : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
         (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
         (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
-    return `<article class="site ${st}" id="site-${esc(site.id)}">
+    const cls = st + (ageUnknown(site) ? ' age-unknown' : '');
+    return `<article class="site ${cls}" id="site-${esc(site.id)}">
       <div class="site-h">
         <h3>${esc(site.name)}</h3>
-        <span class="status ${st}" title="${esc(tip)}"><span class="dot ${st}"></span><span class="state">${esc(labelFor(site))}</span></span>
+        <span class="status ${cls}" title="${esc(tip)}"><span class="dot ${cls}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
       ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
@@ -197,12 +218,12 @@
 
   // Built once: the embedded sites are not reloaded when the status refreshes.
   function build() {
-    const section = (title, items) => items.length ? `<section class="topic" aria-label="${esc(title)}">
-        <h2>${esc(title)}</h2>
+    const section = (title, items, guide) => items.length ? `<section class="topic" aria-label="${esc(title)}">
+        <div><h2>${esc(title)}</h2>${guide ? `<p class="topic-guide">${esc(guide)}</p>` : ''}</div>
         <div class="grid">${items.map(card).join('')}</div>
       </section>` : '';
     const placed = new Set(TOPICS.flatMap(t => t.ids));
-    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean))).join('') +
+    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean), t.guide)).join('') +
       groups.map(g => section(groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More', sites.filter(s => s.group === g.id && !placed.has(s.id)))).join('');
     armPreviews();
     updateStatus();
@@ -248,9 +269,10 @@
       const st = stateOf(s);
       const el = document.getElementById('site-' + s.id);
       if (el) {
-        el.className = 'site ' + st;
-        el.querySelector('.dot').className = 'dot ' + st;
-        el.querySelector('.status').className = 'status ' + st;
+        const cls = st + (ageUnknown(s) ? ' age-unknown' : '');
+        el.className = 'site ' + cls;
+        el.querySelector('.dot').className = 'dot ' + cls;
+        el.querySelector('.status').className = 'status ' + cls;
         el.querySelector('.status').title = techTip(s);
         el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
         el.querySelector('.state').textContent = labelFor(s);
@@ -274,40 +296,62 @@
       return hit.length ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}</b><span class="names">` +
         hit.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
     };
-    const lines = problem('down', 'site is down', 'sites are down') +
+    const unknownAge = live.filter(ageUnknown);
+    const ageLine = unknownAge.length ? `<span class="problem"><b>${unknownAge.length} ${unknownAge.length === 1 ? "site's age is unknown" : "sites' ages are unknown"}</b><span class="names">` +
+      unknownAge.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
+    // "Responding" is all a redirect or an unknown age proves; "up to date" needs a known age.
+    const allKnown = live.every(s => stateOf(s) === 'up' && !ageUnknown(s));
+    const stillChecking = live.some(s => stateOf(s) === 'unknown');
+    const lines = (stillChecking ? '<b>Checking the sites…</b>' : '') +
+      problem('down', 'site is down', 'sites are down') +
       problem('stale', 'site is behind', 'sites are behind') +
       problem('degraded', 'site is degraded', 'sites are degraded') +
+      ageLine +
       (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
-      `<b>All ${live.length} sites are up to date</b>`;
+      `<b>All ${live.length} sites are responding${allKnown ? ' and up to date' : ''}</b>`;
     // The dot takes the colour of the worst state, so an outage never looks green.
-    const worst = down.length ? 'down' : old || degraded ? 'stale' : 'up';
+    const worst = down.length ? 'down' : old || degraded || unknownAge.length ? 'stale' : stillChecking ? 'unknown' : 'up';
     $('chip-up').className = 'chip ' + worst;
     $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">${lines}</span>`;
     $('chip-up').title = `Checked at ${clock(status.checked)}`;
   }
 
-  let lastGood = '';
+  let lastGood = '', checking = false, timer = null;
 
   async function loadStatus() {
+    if (checking) return;
+    checking = true;
+    clearTimeout(timer);
     $('refresh').disabled = true;
     $('refresh').textContent = 'Checking…';
     try {
-      const r = await fetch('/api/status' + Q, {cache: 'no-store'});
+      const abort = new AbortController();
+      const deadline = setTimeout(() => abort.abort(), 10000);
+      const r = await fetch('/api/status' + Q, {cache: 'no-store', signal: abort.signal})
+        .finally(() => clearTimeout(deadline));
       if (!r.ok) throw new Error('HTTP ' + r.status);
       status = await r.json();
       statusState = 'ok';
       lastGood = clock(status.checked);
       $('warn').hidden = true;
     } catch (err) {
-      status = null;
-      statusState = 'failed';
+      // Keep the last good status on screen; only a first-load failure hides it.
       $('warn').hidden = false;
-      $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work.' +
-        (lastGood ? ` Last checked at ${lastGood}.` : ' Try Refresh in a minute.');
+      if (status) {
+        $('warn').textContent = `We can't re-check the sites right now, so this is the status from ${lastGood}. The links below still work.`;
+      } else {
+        statusState = 'failed';
+        $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work. Try Refresh in a minute.';
+      }
     }
+    checking = false;
     $('refresh').disabled = false;
     $('refresh').textContent = 'Refresh';
     updateStatus();
+    // The server answers at once and probes behind the answer, so while any site is
+    // still "unknown" ask again in seconds instead of waiting the usual 30.
+    const pending = status && Object.values(status.sites || {}).some(s => s.state === 'unknown');
+    timer = setTimeout(loadStatus, pending ? 2000 : 30000);
   }
 
   async function init() {
@@ -317,7 +361,6 @@
     sites = cfg.sites; groups = cfg.groups;
     build();
     loadStatus();
-    setInterval(loadStatus, 30000);
     $('refresh').addEventListener('click', loadStatus);
   }
 

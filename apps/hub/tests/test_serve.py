@@ -67,8 +67,8 @@ def _start(monkeypatch, tmp: Path, token: str = "owner-token"):
     _write(tmp)
     monkeypatch.setattr(serve, "ROOT", tmp)
     monkeypatch.setenv("HUB_OWNER_TOKEN", token)
-    serve._cache["public"] = {"at": 0.0, "data": None}
-    serve._cache["private"] = {"at": 0.0, "data": None}
+    serve._cache["public"] = {"at": 0.0, "data": None, "refreshing": False}
+    serve._cache["private"] = {"at": 0.0, "data": None, "refreshing": False}
     seen: list[str] = []
 
     def fake_probe(site: dict) -> dict:
@@ -97,6 +97,20 @@ def _get(
     return resp.status, header_map, body
 
 
+def _status_ready(httpd, path="/api/status", token=None):
+    """Status refreshes in the background; poll until no site is still checking."""
+    import time as _time
+
+    deadline = _time.time() + 5
+    while True:
+        status, headers, body = _get(httpd, path, token=token)
+        data = json.loads(body)
+        if all(s.get("state") != "unknown" for s in data["sites"].values()):
+            return status, headers, body
+        assert _time.time() < deadline, "status never finished checking"
+        _time.sleep(0.02)
+
+
 def test_committed_catalog_has_no_private_group():
     cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
     assert all(not group.get("private") for group in cfg["groups"])
@@ -113,7 +127,7 @@ def test_public_catalog_hides_private_groups_and_file(tmp_path, monkeypatch):
         assert ids == {"bus"}
         assert "secret" not in ids and "dash" not in ids
 
-        status, _, body = _get(httpd, "/api/status?all=1&token=wrong")
+        status, _, body = _status_ready(httpd, "/api/status?all=1&token=wrong")
         assert status == 200
         assert set(json.loads(body)["sites"]) == {"bus"}
         assert seen == ["bus"]
@@ -130,7 +144,7 @@ def test_owner_token_reveals_private_file(tmp_path, monkeypatch):
         # private:true in the public file, and sites.private.json, are both owner-only.
         assert ids == {"bus", "secret", "dash"}
 
-        status, headers, body = _get(httpd, "/api/status", token="owner-token")
+        status, headers, body = _status_ready(httpd, "/api/status", token="owner-token")
         assert status == 200
         assert "dash" in json.loads(body)["sites"]
         assert "dash" in seen
@@ -266,7 +280,7 @@ def test_degraded_site_state(tmp_path, monkeypatch):
     httpd, _ = _start(monkeypatch, tmp_path)
     try:
         monkeypatch.setattr(serve, "data_status", lambda site, now=None: {"data_degraded": True})
-        _, _, body = _get(httpd, "/api/status")
+        _, _, body = _status_ready(httpd)
         assert json.loads(body)["sites"]["bus"]["state"] == "degraded"
     finally:
         httpd.shutdown()
@@ -279,3 +293,106 @@ def test_verified_sites_are_not_planned_and_have_health():
         assert not by_id[site_id].get("planned")
         assert by_id[site_id]["data_url"].startswith(by_id[site_id]["url"])
     assert "degraded:'Degraded'" in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_unknown_freshness_is_named_not_live(monkeypatch):
+    now = _now()
+    # No readable timestamp, in any of the shapes sites publish: age is unknown.
+    for doc in (
+        {"at": None, "note": "no live chain feed", "stale_after_s": 3600},
+        {"at": "not-a-date", "stale_after_s": 3600},
+        {"status": "healthy", "newest_file": None, "total_chains": 3, "counts": {}},
+        {"fetched_at": None, "feed": {"state": "ok"}},
+        "not a document",
+    ):
+        got = serve.interpret_data(doc, now)
+        assert got["data_age_unknown"] is True, doc
+        assert got["data_stale"] is False
+    # A known age, and the bus feed's known health, are not "unknown".
+    fresh = serve.interpret_data({"at": "2026-12-22T09:55:00+02:00", "stale_after_s": 3600}, now)
+    assert fresh["data_age_unknown"] is False
+    assert serve.interpret_data({"feed_stopped": False}, now)["data_age_unknown"] is False
+    # A freshness document that does not answer at all is unknown too.
+    monkeypatch.setattr(serve, "_fetch_json", lambda url: None)
+    site = {"id": "x", "url": "https://x.example/", "data_url": "https://x.example/f.json"}
+    assert serve.data_status(site)["data_age_unknown"] is True
+
+
+def test_status_never_waits_for_probes(tmp_path, monkeypatch):
+    import time as _time
+
+    httpd, _ = _start(monkeypatch, tmp_path)
+    release = threading.Event()
+    try:
+        def slow_probe(site):
+            release.wait(5)
+            return {"state": "up", "code": 200, "ms": 1}
+
+        monkeypatch.setattr(serve, "probe", slow_probe)
+        started = _time.time()
+        status, _, body = _get(httpd, "/api/status")
+        assert _time.time() - started < 1.0  # cold: partial answer, probes run behind it
+        assert status == 200
+        assert json.loads(body)["sites"]["bus"]["state"] == "unknown"
+        release.set()
+        _, _, body = _status_ready(httpd)
+        assert json.loads(body)["sites"]["bus"]["state"] == "up"
+        # Expired cache: the last known answer returns at once while it refreshes.
+        serve._cache["public"]["at"] = 0.0
+        release.clear()
+        started = _time.time()
+        _, _, body = _get(httpd, "/api/status")
+        assert _time.time() - started < 1.0
+        assert json.loads(body)["sites"]["bus"]["state"] == "up"
+        release.set()
+    finally:
+        release.set()
+        httpd.shutdown()
+
+
+def test_status_probes_sites_in_parallel(tmp_path, monkeypatch):
+    import time as _time
+
+    cfg = {
+        "groups": [{"id": "public", "title": "Public"}],
+        "sites": [
+            {"id": f"s{i}", "group": "public", "name": f"S{i}",
+             "url": f"https://s{i}.example/", "data_url": f"https://s{i}.example/f.json",
+             "embed": True}
+            for i in range(6)
+        ],
+    }
+    (tmp_path / "sites.json").write_text(json.dumps(cfg), encoding="utf-8")
+    monkeypatch.setattr(serve, "ROOT", tmp_path)
+    serve._cache["public"] = {"at": 0.0, "data": None, "refreshing": False}
+
+    def slow(site, *args):
+        _time.sleep(0.4)
+        return {"state": "up", "code": 200, "ms": 1} if not args else {"data_age_unknown": True}
+
+    monkeypatch.setattr(serve, "probe", lambda site: slow(site))
+    monkeypatch.setattr(serve, "data_status", lambda site, now=None: slow(site, now))
+    started = _time.time()
+    serve.status()  # partial answer immediately
+    deadline = started + 5
+    while serve._cache["public"]["data"] is None:
+        assert _time.time() < deadline
+        _time.sleep(0.02)
+    # 6 sites x (probe + freshness) at 0.4s each is 4.8s sequentially, ~0.8s in parallel.
+    assert _time.time() - started < 2.5
+    sites = serve._cache["public"]["data"]["sites"]
+    assert all(s["state"] == "up" and s["data_age_unknown"] for s in sites.values())
+
+
+def test_page_never_calls_unknown_age_or_redirect_live():
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "Age unknown" in page
+    assert "redirect:'Redirecting'" in page
+    assert "redirect:'Live'" not in page
+    assert "sites are responding" in page
+    assert "AbortController" in page
+    # Duplicate pairs get a "which one" line; neither sibling is demoted or removed.
+    assert "Which one?" in page
+    for site_id in ("buses", "busmap", "planes", "flights", "supermarkets",
+                    "supermarket2", "nadlan", "nadlan2"):
+        assert f"'{site_id}'" in page
