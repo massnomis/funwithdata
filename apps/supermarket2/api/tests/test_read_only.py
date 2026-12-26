@@ -42,9 +42,9 @@ def test_search_pages_come_from_the_saved_answer(monkeypatch):
     assert first["has_more"] is True
 
 
-def test_search_not_saved_yet_is_not_found(monkeypatch):
+def test_search_not_collected_yet_is_not_found(monkeypatch):
     monkeypatch.setattr(data, "_disk_read_at", lambda name, max_age=None: (None, None))
-    with pytest.raises(osm_client.OSMNotFound, match="Not saved yet"):
+    with pytest.raises(osm_client.OSMNotFound, match="Not collected yet"):
         osm_client.OSMClient().search("milk")
 
 
@@ -60,9 +60,9 @@ def test_cross_chain_comes_from_the_saved_file(monkeypatch):
     assert seen == ["xchain_7290004131074.json"]
 
 
-def test_cross_chain_not_saved_yet_is_not_found(monkeypatch):
+def test_cross_chain_not_collected_yet_is_not_found(monkeypatch):
     monkeypatch.setattr(data, "_disk_read_at", lambda name, max_age=None: (None, None))
-    with pytest.raises(osm_client.OSMNotFound, match="Not saved yet"):
+    with pytest.raises(osm_client.OSMNotFound, match="Not collected yet"):
         osm_client.OSMClient().cross_chain(7290004131074)
 
 

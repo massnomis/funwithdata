@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import SearchBox from '../components/SearchBox'
-import { Failed, Loading, Section } from '../components/ui'
-import { api, count, type SearchItem } from '../api'
+import { Failed, Loading, NotCollected, PriceAge, Section } from '../components/ui'
+import { api, count, notCollected, type SearchItem } from '../api'
 import { useAsync } from '../lib/useAsync'
 
 export default function Search() {
@@ -20,6 +20,8 @@ export default function Search() {
 function Results({ q }: { q: string }) {
   const first = useAsync(q, () => api.search(q))
   const [extra, setExtra] = useState<{ rows: SearchItem[]; busy: boolean; error: string }>({ rows: [], busy: false, error: '' })
+  if (first.error && notCollected(first.error))
+    return <NotCollected what={`prices for “${q}”`} retry={first.retry} />
   if (first.error) return <Failed what="search results" error={first.error} retry={first.retry} />
   if (!first.data) return <Loading what="matches" slow="A new word is searched across every chain." />
 
@@ -37,6 +39,7 @@ function Results({ q }: { q: string }) {
 
   return (
     <Section title={`${count(data.count)} matches`} note="Products that more chains carry come first.">
+      <PriceAge iso={data.prices_as_of} />
       <ul className="results">
         {items.map((r) => (
           <li key={r.barcode}>

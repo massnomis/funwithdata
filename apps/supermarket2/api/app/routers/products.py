@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -12,6 +13,15 @@ from ..frames import records
 
 router = APIRouter(prefix="/api", tags=["products"])
 BARCODE = re.compile(r"^\d{8,14}$")
+
+
+def _prices_as_of(cache_name: str) -> str | None:
+    """ISO fetch time of the saved source answer, so the page can date its prices by when
+    they were collected, not by when this response was assembled. None when unknown."""
+    fetched_at = D.source_fetched_at(cache_name)
+    if fetched_at is None:
+        return None
+    return datetime.fromtimestamp(fetched_at, UTC).isoformat()
 
 
 def _barcode(raw: str) -> int:
@@ -36,7 +46,14 @@ def search(
     )
     for row in results:
         row["barcode"] = str(row["barcode"])
-    return {"query": term, "count": len(found), "offset": offset, "results": results}
+    normalised = " ".join(term.split())[:60]  # the name search_products saves under
+    return {
+        "query": term,
+        "count": len(found),
+        "offset": offset,
+        "results": results,
+        "prices_as_of": _prices_as_of(D.search_cache_name(normalised)),
+    }
 
 
 @router.get("/products/{barcode}")
@@ -54,6 +71,7 @@ def product(barcode: str) -> dict:
     priciest = stores.iloc[-1]
     return {
         "barcode": str(bc),
+        "prices_as_of": _prices_as_of(f"xchain_{bc}.json"),
         "name": pp.name,
         "manufacturer": pp.manufacturer,
         "stats": {

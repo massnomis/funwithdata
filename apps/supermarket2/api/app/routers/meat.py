@@ -138,7 +138,10 @@ def meat(aisle: str = Query("beef")) -> dict:
         )
     with upstream():
         try:
-            return KEEPER.get(aisle)
+            answer = KEEPER.get(aisle)
+            # generated_at already dates the answer by its oldest source fetch; name it for
+            # what the visitor is told, so every price page reads the same field.
+            return {**answer, "prices_as_of": answer.get("generated_at")}
         except StaleAnswerError as err:
             raise HTTPException(
                 status_code=503,

@@ -64,8 +64,10 @@ class ReadOnlyClient:
         items, fetched_at = data._disk_read_at(name, None)
         if items is None:
             raise _osm.OSMNotFound(
-                f"Not saved yet: {query!r} has not been searched in the Streamlit app, "
-                "so there is nothing cached for it."
+                f"Not collected yet: nobody has collected prices for {query!r} yet, so "
+                "Basket Map has nothing saved to show. Prices are gathered by the "
+                "Supermarket Explorer app; once it has collected this search, it will "
+                "appear here. Try again later, or search there now."
             )
         data.note_disk_echo(name, fetched_at)
         return {
@@ -78,7 +80,12 @@ class ReadOnlyClient:
         name = f"xchain_{int(barcode)}.json"
         raw, fetched_at = data._disk_read_at(name, None)
         if raw is None:
-            raise _osm.OSMNotFound(f"Not saved yet: barcode {barcode} has no cached prices.")
+            raise _osm.OSMNotFound(
+                f"Not collected yet: nobody has collected prices for barcode {barcode} yet, "
+                "so Basket Map has nothing saved to show. Prices are gathered by the "
+                "Supermarket Explorer app; once it has collected this product, it will "
+                "appear here. Try again later, or search there now."
+            )
         data.note_disk_echo(name, fetched_at)
         return raw
 

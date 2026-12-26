@@ -67,6 +67,7 @@ export type ProductStore = {
 
 export type Product = {
   barcode: string
+  prices_as_of?: string | null
   name: string
   manufacturer: string
   stats: { typical: number; min: number; max: number; stores: number; banners: number }
@@ -177,7 +178,7 @@ export const api = {
   overview: () => getJson<Overview>('/api/overview'),
   // `offset` comes back only from servers that can page; older ones always send the first 60.
   search: (q: string, offset = 0) =>
-    getJson<{ query: string; count: number; offset?: number; results: SearchItem[] }>(
+    getJson<{ query: string; count: number; offset?: number; results: SearchItem[]; prices_as_of?: string | null }>(
       `/api/search?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ''}`,
     ),
   product: (barcode: string) => getJson<Product>(`/api/products/${encodeURIComponent(barcode)}`),
@@ -234,6 +235,7 @@ export const api = {
       products_count: number
       min_products?: number
       generated_at?: string
+      prices_as_of?: string | null
       refreshing?: boolean
       partial?: boolean
       banners: Json[]
@@ -377,3 +379,5 @@ export const count = (v: number | null | undefined) =>
   v === null || v === undefined ? '—' : v.toLocaleString('en')
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+
+export const notCollected = (error: Error) => error.message.startsWith('Not collected yet')
