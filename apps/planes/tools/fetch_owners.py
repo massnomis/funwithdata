@@ -1,10 +1,14 @@
 """Fill in 4X- registration owners from airport-data.com into the shared owners file.
 
 The ADS-B Exchange database (fetch_aircraft_db.py) carries an owner for almost no
-Israeli registration. airport-data.com has an Owner + Address block per registration
-page, so this walks every 4X- registration in the shared registry, one request about
-every second, and keeps what it finds in ~/funwithdata-data/israeli_owners.json
-(read by sky/israel.py for both apps).
+Israeli registration. airport-data.com has an Owner block per registration page,
+so this walks every 4X- registration in the shared registry, slowly, and keeps
+owner and country only (never the address) in
+~/funwithdata-data/israeli_owners.json (read by sky/israel.py for both apps).
+
+Respect the source: the user agent identifies this tool, requests are paced
+seconds apart, a 429 backs off, and a 403 is a stop signal — the run ends
+instead of waiting and retrying. Check the site's terms/robots before running.
 
 Resumable: registrations already in the file are skipped unless --refresh is given
 (pass a registration to refresh just that one). Missing pages (404) are recorded as
@@ -26,16 +30,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 URL = "https://www.airport-data.com/aircraft/{reg}.html"
-UA = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126 Safari/537.36"
-)
+UA = "funwithdata-owners/1.0 (+https://planes.ziondata.link; owner lookup for Israeli registrations)"
 SHARED = Path.home() / "funwithdata-data"
 REGISTRY = SHARED / "israeli_registry.json"
 OUT = SHARED / "israeli_owners.json"
 GAP_S = 8.0  # seconds between requests (plus jitter); the site blocks bursts (429, then 403)
 RETRY_S = 90  # wait after a 429/5xx before asking for the same registration again
-BLOCK_WAIT_S = 900  # a 403 "Access denied" is a temporary block: pause, then try once more
 
 
 def _cell(segment: str, label: str) -> str | None:
@@ -47,7 +47,11 @@ def _cell(segment: str, label: str) -> str | None:
 
 
 def parse_page(page: str) -> dict | None:
-    """Owner, operator and address from the registration page, or None if it has no owner block."""
+    """Owner and country from the registration page, or None if it has no owner block.
+
+    The address cell is read only to derive the country; the address itself is
+    never returned or stored.
+    """
     i = page.find("<!-- Owner Info -->")
     if i < 0:
         return None
@@ -58,7 +62,7 @@ def parse_page(page: str) -> dict | None:
     if address:
         parts = [p.strip() for p in address.split(",") if p.strip()]
         country = parts[-1] if parts else None
-    return {"owner": owner, "address": address, "country": country}
+    return {"owner": owner, "country": country}
 
 
 def fetch(reg: str) -> dict:
@@ -78,9 +82,13 @@ def fetch(reg: str) -> dict:
 
 def load() -> dict:
     try:
-        return json.loads(OUT.read_text(encoding="utf-8")).get("owners", {})
+        owners = json.loads(OUT.read_text(encoding="utf-8")).get("owners", {})
     except (FileNotFoundError, ValueError):
         return {}
+    for entry in owners.values():  # drop addresses stored by older runs
+        if isinstance(entry, dict):
+            entry.pop("address", None)
+    return owners
 
 
 def save(owners: dict) -> None:
@@ -116,17 +124,22 @@ def main() -> None:
     print(f"{len(todo)} of {len(regs)} registrations to fetch", flush=True)
     for n, reg in enumerate(todo, 1):
         res = fetch(reg)
+        if res.get("status") == "blocked":
+            # 403 is the site saying stop. End the run; do not wait and retry.
+            print("403 from airport-data.com: stopping. Do not rerun until allowed.", flush=True)
+            save(owners)
+            return
         attempt = 0
         while res.get("status") not in ("ok", "missing") and attempt < 3:
             attempt += 1
-            wait = BLOCK_WAIT_S if res.get("status") == "blocked" else RETRY_S * attempt
+            wait = RETRY_S * attempt
             print(f"  {reg}: {res.get('status')}, waiting {wait}s", flush=True)
             time.sleep(wait)
             res = fetch(reg)
-        if res.get("status") == "blocked":
-            print("still blocked: stopping, rerun later to resume", flush=True)
-            save(owners)
-            return
+            if res.get("status") == "blocked":
+                print("403 from airport-data.com: stopping. Do not rerun until allowed.", flush=True)
+                save(owners)
+                return
         res["fetched"] = now
         old = owners.get(reg) or {}
         # A missing page on re-check does not erase a known owner.

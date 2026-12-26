@@ -72,3 +72,69 @@ def test_fleets_groups_registry_by_owner(monkeypatch, tmp_path):
     assert [f["count"] for f in data["fleets"]] == [2, 1]
     assert data["fleets"][0]["kind"] == "airline"
     assert {a["reg"] for a in data["fleets"][0]["aircraft"]} == {"4X-AAA", "4X-AAB"}
+
+
+def test_snapshot_does_not_block_other_callers_behind_a_slow_refresh(monkeypatch):
+    """One slow network refresh must not queue every /api/live caller behind it."""
+    import threading
+    import time
+
+    import feeds
+    import timetable
+
+    board = server.Board.__new__(server.Board)
+    board._lock = threading.RLock()
+    board._snap = {
+        "fetched_at": "2026-12-26T20:00:00+02:00",
+        "feed_time_ms": 0,
+        "planes": [],
+        "summary": {"israeli": 0},
+    }
+    board._at = 0.0  # stale: a refresh is due
+    board._error = None
+    board._retry_at = 0.0
+    board._legs, board._legs_at, board._legs_error = [], time.time(), None
+    board._rate_limited = False
+    board.registry = {}
+    board._reg_mtime = 0.0
+
+    class Routes:
+        def want(self, flights):
+            pass
+
+        def get(self, flight):
+            return None
+
+    class Landings:
+        def record(self, planes):
+            pass
+
+        def counts_today(self):
+            return {}
+
+        def recent(self):
+            return []
+
+    board.routes, board.landings = Routes(), Landings()
+    board._refresh_lock = threading.Lock()
+    board._timetable_lock = threading.Lock()
+
+    started, release = threading.Event(), threading.Event()
+
+    def slow_fetch():
+        started.set()
+        release.wait(5)
+        return [], 0
+
+    monkeypatch.setattr(feeds, "fetch_live", slow_fetch)
+    monkeypatch.setattr(timetable, "summary", lambda planes, legs, now, err: {"error": None})
+
+    refresher = threading.Thread(target=board.snapshot)
+    refresher.start()
+    assert started.wait(2)
+    t0 = time.time()
+    answer = board.snapshot()  # served the last snapshot, not queued behind the network
+    assert time.time() - t0 < 1
+    assert answer["fetched_at"] == "2026-12-26T20:00:00+02:00"
+    release.set()
+    refresher.join(5)
