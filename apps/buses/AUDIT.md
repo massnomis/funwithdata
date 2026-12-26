@@ -1,5 +1,7 @@
 # Stride Explorer (bus.ziondata.link) — Phase 1 audit
 
+> Historical audit. The app was renamed Zion Transport on 2026-12-26; findings below use the old name.
+
 Read-only audit. No code was changed. Scope: `funwithdata/buses/` (Streamlit app, ~13.5k lines in app code), the live site at https://bus.ziondata.link/ (desktop view, Live map page), and the test suite run in a scratch venv (Python 3.12, deps from `requirements.txt`).
 
 Second pass (see "Coverage added in the second pass" below) covered the dependency scan, all seven pages in a browser, phone-width layout and contrast.

@@ -1,4 +1,4 @@
-# Stride Explorer: Israel's buses, live
+# Zion Transport: Israel's buses, live
 
 A Streamlit app that shows where Israel's buses are right now, looks up any
 line, and maps the busiest corridors in the planned timetable. Data comes from

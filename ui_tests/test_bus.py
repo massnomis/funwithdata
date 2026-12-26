@@ -1,4 +1,4 @@
-"""Stride Explorer (buses), BUS_URL, default port 8720."""
+"""Zion Transport (buses), BUS_URL, default port 8720."""
 
 from __future__ import annotations
 

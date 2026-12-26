@@ -3,7 +3,7 @@
     {"id": "ziondata", "title": "ziondata.link", "lead": "Nine open-data projects about Israel, each a separate app."}
   ],
   "sites": [
-    {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Stride Explorer",
+    {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Zion Transport",
      "desc": "Where Israel's buses are right now, every line's route and stops, the busiest corridors, and unusual delays.",
      "url": "https://bus.ziondata.link/", "data_url": "https://bus.ziondata.link/app/static/freshness.json", "embed": true},
     {"id": "supermarkets", "group": "ziondata", "emoji": "🛒", "name": "Supermarket Explorer",
