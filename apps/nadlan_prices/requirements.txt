@@ -1,8 +1,11 @@
-streamlit>=1.68
-pandas>=2.1
-pydeck>=0.9
-altair>=5
-requests>=2.31
-pyproj>=3.6
-shapely>=2
-jinja2>=3.1.5
+# Pinned to the versions the test suite passes against (Python 3.12),
+# matching apps/buses and apps/supermarkets. Bump deliberately: run the tests.
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.5.5
+pydeck==0.9.4
+altair==6.4.0
+requests==2.34.2
+pyproj==3.8.0
+shapely==2.2.0
+jinja2==3.1.6

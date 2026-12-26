@@ -9,3 +9,4 @@ urllib3==2.8.1
 pydeck==0.9.4
 holidays==0.111
 gtfs-realtime-bindings==3.0.0
+pyarrow==26.0.1
