@@ -1,12 +1,15 @@
 [Unit]
 Description=Rotate the ziondata sites' ~/run-logs logs (allowlist in ops/logrotate/)
 # Needs the installed config; see the install steps in
-# ops/logrotate/ziondata-run-logs.conf. If it is missing this unit fails
-# visibly instead of silently rotating nothing.
+# ops/logrotate/ziondata-run-logs.conf. If it is missing, or still holds
+# the repo copy's /home/USER placeholder paths (home not substituted),
+# the guard below fails this unit visibly instead of logrotate silently
+# rotating nothing (missingok would hide the wrong paths).
 
 [Service]
 Type=oneshot
 ExecStartPre=/bin/mkdir -p %h/.local/state/ziondata
+ExecStartPre=/bin/sh -c 'test -f %h/.config/ziondata/ziondata-run-logs.conf && ! grep -q "^/home/USER/" %h/.config/ziondata/ziondata-run-logs.conf'
 ExecStart=/usr/sbin/logrotate --state %h/.local/state/ziondata/logrotate.state %h/.config/ziondata/ziondata-run-logs.conf
 TimeoutStartSec=10min
 Nice=10
