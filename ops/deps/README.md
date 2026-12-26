@@ -84,3 +84,24 @@ pinned `requirements.txt` at the root and MapLibre 4.7.1 from unpkg with no
 SRI in `public/index.html`. It gets the same treatment in its own PR
 (Dependabot for pip + a CDN tracking manifest + the audit workflow), so the
 live site is watched too, not just this repo's copy.
+
+## One manual step: activating the audit workflow
+
+The GitHub App Muse pushes through does not have the `workflows`
+permission, so pushing `.github/workflows/deps-audit.yml` is rejected with
+403. The workflow file therefore ships in this PR as
+`ops/deps/deps-audit.workflow.yml`. To activate it, Samuel (repo owner)
+does one of:
+
+1. **Web UI (1 minute):** open the repo on GitHub → Add file → Create new
+   file → name it `.github/workflows/deps-audit.yml` → paste the contents
+   of `ops/deps/deps-audit.workflow.yml` → commit to `main`. Then delete
+   `ops/deps/deps-audit.workflow.yml` in the same or a follow-up commit.
+   Or, in the web editor, rename/move the file to that path.
+2. **Grant the permission:** GitHub → Settings → Applications → the Muse
+   GitHub App → grant "Workflows" write permission for this repo. After
+   that, Muse can push the file to `.github/workflows/` directly.
+
+Until then Dependabot still runs weekly (it needs no workflow file), and
+`audit_deps.py` can be run by hand or via the PC timer below. The same
+applies to `massnomis/bus-map-prototype`.
