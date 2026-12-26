@@ -9,7 +9,9 @@ dead at 180 h observed while publishing 4 h earlier.
 from __future__ import annotations
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -26,7 +28,7 @@ def _chain(chain_id, observed_hours_ago, listings=1000):
     now = pd.Timestamp.now(tz="UTC")
     return {
         "chain": {
-            "id": chain_id,
+            "id": f"c{chain_id}",
             "chainCode": 7290000000000 + chain_id,
             "subChainCode": 0,
             "chainName": f"Chain {chain_id}",
@@ -36,7 +38,7 @@ def _chain(chain_id, observed_hours_ago, listings=1000):
         "statistics": {"storeCount": 2, "currentProductListings": listings},
         "stores": [
             {
-                "id": chain_id * 10,
+                "id": f"s{chain_id}",
                 "storeNumber": 1,
                 "storeName": "Store 1",
                 "address": {"storeAddress": "1 Main", "city": "תל אביב"},
@@ -49,6 +51,7 @@ def _chain(chain_id, observed_hours_ago, listings=1000):
 @pytest.fixture()
 def cache_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(freshness, "publish", lambda *args: None)
     data._frames_cache.clear()
     yield tmp_path
     data._frames_cache.clear()
@@ -58,7 +61,7 @@ def _write_pipeline(cache_dir, ages_hours):
     now = pd.Timestamp.now(tz="UTC")
     rows = [
         {
-            "chainId": chain_id,
+            "chainId": f"c{chain_id}",
             "lastUpdate": (now - pd.Timedelta(hours=age)).isoformat(),
         }
         for chain_id, age in ages_hours.items()
@@ -81,13 +84,13 @@ def test_pipeline_time_decides_live_not_observed_at(cache_dir, monkeypatch):
     chains, _stores = data._chains_and_stores()
 
     live = dict(zip(chains["chain_id"], chains["is_live"], strict=True))
-    assert live == {1: True, 2: True, 3: False, 4: True}
+    assert live == {"c1": True, "c2": True, "c3": False, "c4": True}
     feed_age = {
         row.chain_id: (pd.Timestamp.now(tz="UTC") - row.feed_at).total_seconds() / 3600
         for row in chains.itertuples()
     }
-    assert feed_age[1] == pytest.approx(1, abs=0.1)
-    assert feed_age[3] == pytest.approx(200, abs=0.1)
+    assert feed_age["c1"] == pytest.approx(1, abs=0.1)
+    assert feed_age["c3"] == pytest.approx(200, abs=0.1)
 
 
 def test_freshness_is_median_with_stale_tail_counted(cache_dir, monkeypatch):
@@ -133,4 +136,42 @@ def test_missing_pipeline_copy_falls_back_to_observed_at(cache_dir, monkeypatch)
     chains, _stores = data._chains_and_stores()
 
     live = dict(zip(chains["chain_id"], chains["is_live"], strict=True))
-    assert live == {1: True, 2: False}
+    assert live == {"c1": True, "c2": False}
+
+
+def test_stale_pipeline_copy_is_ignored(cache_dir, monkeypatch):
+    # Pipeline endpoint stalled for days: its frozen lastUpdate must not
+    # override a fresh observedAt and age every feed into not-live.
+    raw = [_chain(1, 2)]
+    _write_pipeline(cache_dir, {1: 200})
+    old = time.time() - 48 * 3600
+    os.utime(cache_dir / "pipeline.json", (old, old))
+    monkeypatch.setattr(data, "_chains_raw", lambda: raw)
+
+    chains, _stores = data._chains_and_stores()
+
+    assert bool(chains.iloc[0]["is_live"]) is True
+
+
+def test_malformed_pipeline_copy_does_not_crash(cache_dir, monkeypatch):
+    raw = [_chain(1, 2)]
+    (cache_dir / "pipeline.json").write_text(
+        json.dumps(
+            {
+                "raw": {
+                    "chainStatuses": [
+                        None,
+                        "junk",
+                        {"chainId": ["unhashable"], "lastUpdate": "2026-01-01"},
+                        {"chainId": "c1", "lastUpdate": "not-a-date"},
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(data, "_chains_raw", lambda: raw)
+
+    chains, _stores = data._chains_and_stores()
+
+    assert bool(chains.iloc[0]["is_live"]) is True

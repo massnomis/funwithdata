@@ -86,6 +86,7 @@ def brand(brand: str) -> dict:
                 "per_store",
                 "promo_rows",
                 "observed_at",
+                "feed_at",
                 "status",
                 "hours",
             ],

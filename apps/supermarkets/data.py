@@ -548,28 +548,47 @@ def _banner_name(code: int, sub: int, parent_he: str, sub_he: str) -> tuple[str,
     return brand, brand, brand
 
 
+PIPELINE_COPY_MAX_AGE_SEC = 36 * 3600  # aligns with the freshness threshold
+
+
 def _pipeline_feed_times() -> dict:
     """chain_id -> newest price-file time, from the saved pipeline copy.
 
     Disk only, never a network call: the warmer and jobs loop keep
-    pipeline.json current, and a missing or unreadable copy simply leaves
-    callers on the observedAt fallback."""
-    saved = _disk_read("pipeline.json", None)
+    pipeline.json current. A missing, unreadable, malformed or old copy
+    leaves callers on the observedAt fallback: if the pipeline endpoint
+    stalls while prices keep flowing, its frozen lastUpdate values must
+    not age every feed into not-live. The warmer refreshes the copy
+    every 30 min when it runs, so 36 h only bites on a real stall."""
+    saved = _disk_read("pipeline.json", PIPELINE_COPY_MAX_AGE_SEC)
     raw = saved.get("raw") if isinstance(saved, dict) else None
     rows = raw.get("chainStatuses") if isinstance(raw, dict) else None
-    if not rows:
+    if not isinstance(rows, list):
         return {}
     times = {}
     for row in rows:
+        if not isinstance(row, dict):
+            continue
+        chain_id = row.get("chainId")
         at = pd.to_datetime(row.get("lastUpdate"), utc=True, errors="coerce")
-        if row.get("chainId") is not None and pd.notna(at):
-            times[row["chainId"]] = at
+        try:
+            hash(chain_id)
+        except TypeError:
+            continue
+        if chain_id is not None and pd.notna(at):
+            if chain_id not in times or at > times[chain_id]:
+                times[chain_id] = at
     return times
 
 
 def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     raw = _chains_raw()
-    cached_frames = _frames_cache.get(id(raw))
+    # Feed times come from the saved pipeline copy, so key the frames on
+    # its hour: a refreshed copy (or the first copy after a cold start)
+    # rebuilds within the hour instead of waiting out the 6 h chain TTL.
+    pipeline_at = disk_fetched_at("pipeline.json")
+    frames_key = (id(raw), int(pipeline_at // 3600) if pipeline_at else None)
+    cached_frames = _frames_cache.get(frames_key)
     if cached_frames is not None:
         return cached_frames
 
@@ -686,7 +705,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     stores["dot_lat"], stores["dot_lon"] = _spread(stores)
 
     _frames_cache.clear()
-    _frames_cache[id(raw)] = (chains, stores)
+    _frames_cache[frames_key] = (chains, stores)
     _publish_chain_freshness(chains)
     return chains, stores
 
@@ -776,7 +795,7 @@ def _spread(stores: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return lat, lon
 
 
-_frames_cache: dict[int, tuple[pd.DataFrame, pd.DataFrame]] = {}
+_frames_cache: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
 ALIASES: dict[str, str] = {}  # banner name used by older cache files -> current name
 
 
