@@ -6,14 +6,19 @@ struct EstimateScreen: View {
 
     var body: some View {
         NavigationStack {
-            EstimateForm(snapshot: snapshot, town: defaultTown)
-                .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
+            if let town = defaultTown {
+                EstimateForm(snapshot: snapshot, town: town)
+                    .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
+            } else {
+                EmptyState(tr("No towns in the bundled data", "אין יישובים בנתונים בחבילה"),
+                           symbol: "house")
+            }
         }
     }
 
     /// Jerusalem, as on the website; any town can be picked instead.
-    private var defaultTown: Town {
-        snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns[0]
+    private var defaultTown: Town? {
+        snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns.first
     }
 }
 

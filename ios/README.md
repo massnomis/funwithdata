@@ -63,7 +63,7 @@ from `apps/nadlan2/data/` in `Nadlan/Data/` and shows the snapshot's
 live data. Refresh it after rebuilding the site data:
 
 ```bash
-ios/Nadlan/tools/copy-data.sh
+sh ios/Nadlan/tools/copy-data.sh
 ```
 
 Only towns with at least 5 clean sales in the latest full year are ranked,
