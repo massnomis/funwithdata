@@ -1177,6 +1177,7 @@ class BasketResult:
     lines: pd.DataFrame  # store_id x item id -> line price (best option x qty)
     typical_total: float
     n_items: int
+    option_names: pd.DataFrame | None = None  # store_id x item id -> chosen option's name
 
 
 def banner_baskets(stores: pd.DataFrame, typical_total: float) -> pd.DataFrame:
@@ -1318,7 +1319,85 @@ def compute_basket(
         ["est_total", "carried"], ascending=[True, False], ignore_index=True
     )
     matrix = long.pivot_table(index="store_id", columns="item", values="line", aggfunc="min")
-    return BasketResult(items, stores, matrix, typical_total, n_items)
+    option_names = long.pivot_table(
+        index="store_id", columns="item", values="option", aggfunc="first"
+    )
+    return BasketResult(items, stores, matrix, typical_total, n_items, option_names)
+
+
+DEFAULT_TOWN = "תל אביב יפו"  # Tel Aviv-Yafo: where the owner shops; visitors can clear it
+
+
+def town_default(raw: str | None, towns) -> list:
+    """Towns for a fresh session: the share link's towns if it carries any
+    (?town=...; empty means anywhere), else Tel Aviv-Yafo. Old links
+    without the parameter keep opening on Tel Aviv."""
+    if raw is None:
+        return [DEFAULT_TOWN] if DEFAULT_TOWN in towns else []
+    return [t for t in str(raw).split("|") if t in towns]
+
+
+def best_pick(res: BasketResult, pool: pd.DataFrame) -> dict | None:
+    """One best pick from a compared pool, with an honest per-item breakdown.
+
+    The winner is the lowest estimated total (ties: carries more items).
+    Each breakdown row says whether the price is the store's own listed
+    price, filled at the national typical price because the store does
+    not list the item, or unpriced everywhere (left out of the total).
+    Items with several interchangeable barcodes are charged at the
+    cheapest one the store lists; the row names that option and says
+    it was the cheapest of the item's options. Delivery fees are
+    not in the price data, so totals are shelf (pickup) prices only.
+    """
+    if pool.empty or res.items.empty:
+        return None
+    ranked = pool.sort_values(["est_total", "carried"], ascending=[True, False])
+    best = ranked.iloc[0]
+    sid = best["store_id"]
+    own = res.lines.loc[sid] if sid in res.lines.index else pd.Series(dtype=float)
+    names = (
+        res.option_names.loc[sid]
+        if res.option_names is not None and sid in res.option_names.index
+        else pd.Series(dtype=object)
+    )
+    rows = []
+    for r in res.items.itertuples():
+        line_own = float(own.get(r.id, np.nan))
+        if np.isfinite(line_own):
+            status, line = "store price", line_own
+            if int(r.options) > 1:
+                chosen = names.get(r.id)
+                status = f"store price — cheapest of {int(r.options)} options"
+                if isinstance(chosen, str) and chosen.strip():
+                    status += f": {chosen.strip()}"
+        elif np.isfinite(r.line_typical):
+            status, line = "not listed here — counted at typical price", float(r.line_typical)
+        else:
+            status, line = "no current price anywhere — left out", float("nan")
+        rows.append(
+            {
+                "item": r.label,
+                "qty": float(r.qty),
+                "unit": r.unit,
+                "line": line,
+                "typical_line": float(r.line_typical),
+                "status": status,
+                "options": int(r.options),
+            }
+        )
+    breakdown = pd.DataFrame(rows)
+    return {
+        "store": best,
+        "breakdown": breakdown,
+        "total": float(best["est_total"]),
+        "own_total": float(best["total"]),
+        "filled_total": float(best["filled"]),
+        "carried": int(best["carried"]),
+        "n_items": int(res.n_items),
+        "typical_total": float(res.typical_total),
+        "saving_vs_typical": float(res.typical_total - best["est_total"]),
+        "delivery_included": False,
+    }
 
 
 def best_store_pairs(res: BasketResult, pool: pd.DataFrame, top: int = 10) -> pd.DataFrame:

@@ -439,8 +439,14 @@ def _tab_share() -> None:
     base = str(getattr(st.context, "url", "") or "").split("?")[0]
     if items:
         st.markdown("**Share this basket**")
+        chosen = st.session_state.get("bk_towns")
+        if chosen is None:  # share tab renders before the towns picker
+            chosen = D.town_default(st.query_params.get("town"), [D.DEFAULT_TOWN])
+        towns_q = urllib.parse.quote("|".join(chosen), safe="|")
         st.code(
-            f"{base}?b={urllib.parse.quote(enc, safe='|~,')}" if base else f"?b={enc}",
+            f"{base}?b={urllib.parse.quote(enc, safe='|~,')}&town={towns_q}"
+            if base
+            else f"?b={enc}&town={towns_q}",
             language=None,
             wrap_lines=True,
         )
@@ -578,6 +584,7 @@ def _results(res: D.BasketResult) -> None:
     where = c1.multiselect(
         "Towns",
         towns.index.tolist(),
+        default=D.town_default(st.query_params.get("town"), towns.index),
         key="bk_towns",
         placeholder="Anywhere in Israel",
         format_func=lambda c: f"{ui.plain_bilingual(D.town_en(c), c)} · {towns[c]:,}",
@@ -627,6 +634,21 @@ def _results(res: D.BasketResult) -> None:
         ["est_total", "carried"], ascending=[True, False]
     )
 
+    if pool.empty and where == [D.DEFAULT_TOWN] and hood_pick is None:
+        wider = all_stores
+        if chains:
+            wider = wider[wider["brand"].isin(chains)]
+        wider_pool = wider[wider["carried"] >= min_items].sort_values(
+            ["est_total", "carried"], ascending=[True, False]
+        )
+        if not wider_pool.empty:
+            st.warning(
+                f"No Tel Aviv-Yafo store carries at least {min_items} of {n} items, "
+                "so the cheapest basket anywhere in Israel is shown instead. "
+                "Lower the 'carry at least' setting or widen the towns to compare "
+                "Tel Aviv stores."
+            )
+            local, pool, place = wider, wider_pool, "in Israel (widened from Tel Aviv-Yafo)"
     if pool.empty:
         best_cov = int(local["carried"].max())
         ui.hero(
@@ -654,6 +676,34 @@ def _results(res: D.BasketResult) -> None:
             f"({saving:.0f}%)</span>"
         )
     ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", ui.markup(sub))
+    pick = D.best_pick(res, pool)
+    if pick is not None:
+        ui.section(
+            "Your best pick, item by item",
+            "Shelf prices for pickup. Delivery fees are not in the price data, "
+            "so they are not included. Items this store does not list are "
+            "counted at their national typical price and marked.",
+        )
+        bd = pick["breakdown"].copy()
+        bd["amount"] = bd["qty"].map(lambda q: f"{q:g}")
+        st.dataframe(
+            bd[["item", "amount", "unit", "line", "typical_line", "status"]],
+            hide_index=True,
+            column_config={
+                "item": "Item",
+                "amount": "Qty",
+                "unit": "Unit",
+                "line": st.column_config.NumberColumn("At this store", format="₪%.2f"),
+                "typical_line": st.column_config.NumberColumn("Typical", format="₪%.2f"),
+                "status": "Price basis",
+            },
+        )
+        if pick["filled_total"] > 0:
+            st.caption(
+                f"Of the {ui.ils(pick['total'])} total, {ui.ils(pick['own_total'])} is this "
+                f"store's own listed prices and {ui.ils(pick['filled_total'])} is typical-price "
+                "filling for items it does not list."
+            )
     from config import is_vat_free_city
 
     if is_vat_free_city(best.get("city") if hasattr(best, "get") else best["city"]):
