@@ -207,9 +207,11 @@ def _save_daily(df: pd.DataFrame) -> None:
     os.replace(tmp, DAILY_FILE)
 
 
-def refresh(force: bool = False) -> None:
+def refresh(force: bool = False, deadline: float | None = None) -> None:
     """Fetch each market's latest survey and fill in any missing Tzrifin days.
-    Cheap when nothing is new: two small requests at most every half hour."""
+    Cheap when nothing is new: two small requests at most every half hour.
+    Past the deadline (jobs.py's budget) no new fetch is started; what was
+    fetched is still saved and the backfill continues next check."""
     global _last_check
     with _lock:
         if not force and time.time() - _last_check < CHECK_EVERY_MIN * 60:
@@ -221,6 +223,9 @@ def refresh(force: bool = False) -> None:
         fresh: list[pd.DataFrame] = []
 
         for site in MARKETS:
+            if deadline is not None and time.monotonic() >= deadline:
+                log.warning("wholesale: time budget used up, stopping")
+                break
             try:
                 day = last_survey_date(site)
             except (requests.RequestException, ValueError) as e:
@@ -245,7 +250,7 @@ def refresh(force: bool = False) -> None:
         # Backfill the Tzrifin history. Market days only; a day that came back
         # empty is remembered so it isn't asked for again.
         newest = latest.get("1", {}).get("date")
-        if newest:
+        if newest and not (deadline is not None and time.monotonic() >= deadline):
             end = dt.date.fromisoformat(newest)
             checked = set(_read_json(CHECKED_FILE, []))
             have_days = (
@@ -264,6 +269,8 @@ def refresh(force: bool = False) -> None:
                 log.info("wholesale: backfilling %d Tzrifin days", len(todo))
 
                 def one(d: dt.date) -> tuple[dt.date, list[dict] | None]:
+                    if deadline is not None and time.monotonic() >= deadline:
+                        return d, None  # not checked: asked again next time
                     try:
                         return d, fetch_day(d, 1)
                     except (requests.RequestException, ValueError):

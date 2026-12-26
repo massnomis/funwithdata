@@ -183,7 +183,84 @@ def _check_complete(what: str, failed: int, total: int) -> None:
         raise IncompleteRun(f"{what}: {failed} of {total} requests failed, keeping the old file")
 
 
-def _search_store(client: OSMClient, store_id: str, query: str) -> list[dict]:
+def past_deadline(deadline: float | None) -> bool:
+    """A deadline is a time.monotonic() stamp handed down by jobs.py, so a job
+    that is grinding against a failing upstream stops starting new work once
+    its budget is used up. Nothing is killed: calls already in flight finish
+    under their own timeouts, which bounds the overshoot."""
+    return deadline is not None and time.monotonic() >= deadline
+
+
+# Circuit breaker for a fan-out stage: once this many units have been tried
+# and most of them failed (or so many failed that the run is already past
+# MAX_FAILED_SHARE and could never be saved), the rest are not started.
+# Without it a down upstream is ground through every term, each with its own
+# retries, and the jobs behind this one wait for all of it.
+BREAKER_MIN_TRIED = 16
+BREAKER_FAILED_SHARE = 0.5
+
+
+class RunGate:
+    """Cooperative deadline + circuit breaker for one fan-out stage.
+
+    Workers call admit() before starting a unit of work and note() with its
+    outcome; the stage then calls check(total), which raises IncompleteRun
+    when the breaker tripped, the deadline cut the stage short, or the
+    failure share is past MAX_FAILED_SHARE as before."""
+
+    def __init__(self, what: str, deadline: float | None = None):
+        self.what = what
+        self.deadline = deadline
+        self.tried = 0
+        self.failed = 0
+        self.skipped = 0
+        self._lock = threading.Lock()
+
+    def _tripped(self, total: int) -> bool:
+        return self.tried >= BREAKER_MIN_TRIED and (
+            self.failed > BREAKER_FAILED_SHARE * self.tried
+            or self.failed > MAX_FAILED_SHARE * total
+        )
+
+    def admit(self, total: int) -> bool:
+        with self._lock:
+            if past_deadline(self.deadline) or self._tripped(total):
+                self.skipped += 1
+                return False
+            return True
+
+    def note(self, failed: bool) -> None:
+        with self._lock:
+            self.tried += 1
+            self.failed += bool(failed)
+
+    def check(self, total: int) -> None:
+        # Any skipped unit means the stage did not cover its input, so the
+        # result must not replace the old file. Latch on skipped rather than
+        # re-testing _tripped: in-flight successes landing after the breaker
+        # refused the rest can dilute the failure share back under the
+        # threshold, which would otherwise write a near-empty file.
+        if self.skipped:
+            if past_deadline(self.deadline):
+                raise IncompleteRun(
+                    f"{self.what}: time budget used up after {self.tried} of {total}, "
+                    "keeping the old file"
+                )
+            raise IncompleteRun(
+                f"{self.what}: {self.failed} of {self.tried} tried failed "
+                "(upstream failing), stopping early, keeping the old file"
+            )
+        if self._tripped(total):
+            raise IncompleteRun(
+                f"{self.what}: {self.failed} of {self.tried} tried failed "
+                "(upstream failing), keeping the old file"
+            )
+        _check_complete(self.what, self.failed, total)
+
+
+def _search_store(
+    client: OSMClient, store_id: str, query: str, deadline: float | None = None
+) -> list[dict]:
     out = []
     for page in range(MAX_PAGES):
         for attempt in range(3):
@@ -191,7 +268,7 @@ def _search_store(client: OSMClient, store_id: str, query: str) -> list[dict]:
                 res = client.search(query, limit=100, offset=page * 100, store_id=store_id)
                 break
             except OSMError:
-                if attempt == 2:
+                if attempt == 2 or past_deadline(deadline):
                     raise
                 time.sleep(2 + attempt * 3)
         out += res.get("items") or []
@@ -200,7 +277,7 @@ def _search_store(client: OSMClient, store_id: str, query: str) -> list[dict]:
     return out
 
 
-def discover() -> dict:
+def discover(deadline: float | None = None) -> dict:
     """Search each chain's store for every produce word. Writes RECORDS_FILE."""
     client = _job_client()
     picks = _pick_stores()
@@ -213,14 +290,19 @@ def discover() -> dict:
     )
     records: dict[str, dict] = {}
     lock = threading.Lock()
-    failed: list[tuple] = []
+    gate = RunGate("produce discovery", deadline)
 
     def one(task):
         pick, query = task
+        if not gate.admit(len(tasks)):
+            with lock:
+                STATUS.done += 1
+            return
         try:
-            items = _search_store(client, pick["store_id"], query)
+            items = _search_store(client, pick["store_id"], query, deadline)
+            gate.note(False)
         except OSMError:
-            failed.append(task)
+            gate.note(True)
             items = []
         found = []
         for it in items:
@@ -249,7 +331,7 @@ def discover() -> dict:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, tasks))
-    _check_complete("produce discovery", len(failed), len(tasks))
+    gate.check(len(tasks))
     if not records:
         raise IncompleteRun("produce discovery found nothing, keeping the old file")
     payload = {
@@ -327,9 +409,9 @@ def _batches(records: list[dict], size: int = 20) -> list[list[dict]]:
     return batches
 
 
-def price() -> pd.DataFrame:
+def price(deadline: float | None = None) -> pd.DataFrame:
     """Price every discovered record at every store. Writes PRICES_FILE."""
-    payload = _load_records() or discover()
+    payload = _load_records() or discover(deadline)
     # A records file written before the fresh-only rule still holds processed products.
     records = _keep_fresh(payload["records"], "pricing")
     client = _job_client()
@@ -344,18 +426,23 @@ def price() -> pd.DataFrame:
     )
     rows: list[dict] = []
     lock = threading.Lock()
-    failed: list[int] = []
+    gate = RunGate("produce pricing", deadline)
 
     def one(batch: list[dict]):
+        if not gate.admit(len(batches)):
+            with lock:
+                STATUS.done += 1
+            return
         res = None
         for attempt in range(3):
             try:
                 res = client.compare_prices([r["id"] for r in batch], current_only=False)
                 break
             except OSMError:
+                if attempt == 2 or past_deadline(deadline):
+                    break
                 time.sleep(2 + attempt * 4)
-        if res is None:
-            failed.append(len(batch))
+        gate.note(res is None)
         by_bc = {r["barcode"]: r for r in batch}
         out = []
         for comp in (res or {}).get("comparisons") or []:
@@ -393,7 +480,7 @@ def price() -> pd.DataFrame:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(one, batches))
-    _check_complete("produce pricing", len(failed), len(batches))
+    gate.check(len(batches))
     clean = _clean_rows(pd.DataFrame(rows))
     df = _summarise_clean(clean)
     if df.empty:
@@ -625,7 +712,7 @@ def _append_history(df: pd.DataFrame, clean: pd.DataFrame | None = None) -> None
 # ===========================================================================
 
 
-def refresh(force: bool = False) -> None:
+def refresh(force: bool = False, deadline: float | None = None) -> None:
     """Rediscover weekly, reprice every few hours. Safe to call often."""
     if not _LOCK.acquire(blocking=False):
         return
@@ -633,14 +720,14 @@ def refresh(force: bool = False) -> None:
         rec_age = _age_h(RECORDS_FILE)
         if force or rec_age is None or rec_age > DISCOVER_EVERY_H:
             try:
-                discover()
+                discover(deadline)
             except Exception:
-                if _load_records() is None:
+                if _load_records() is None or past_deadline(deadline):
                     raise
                 log.exception("produce discovery failed; pricing with the last product list")
         price_age = _age_h(PRICES_FILE)
         if force or price_age is None or price_age > PRICE_EVERY_H or (rec_age is None):
-            price()
+            price(deadline)
         STATUS.state, STATUS.error = "idle", ""
     except Exception as exc:  # keep the thread alive; show the error
         log.exception("produce refresh failed")
