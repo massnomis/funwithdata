@@ -235,16 +235,25 @@ class RunGate:
             self.failed += bool(failed)
 
     def check(self, total: int) -> None:
-        if self._tripped(total):
-            early = ", stopping early" if self.skipped else ""
+        # Any skipped unit means the stage did not cover its input, so the
+        # result must not replace the old file. Latch on skipped rather than
+        # re-testing _tripped: in-flight successes landing after the breaker
+        # refused the rest can dilute the failure share back under the
+        # threshold, which would otherwise write a near-empty file.
+        if self.skipped:
+            if past_deadline(self.deadline):
+                raise IncompleteRun(
+                    f"{self.what}: time budget used up after {self.tried} of {total}, "
+                    "keeping the old file"
+                )
             raise IncompleteRun(
                 f"{self.what}: {self.failed} of {self.tried} tried failed "
-                f"(upstream failing){early}, keeping the old file"
+                "(upstream failing), stopping early, keeping the old file"
             )
-        if self.skipped and past_deadline(self.deadline):
+        if self._tripped(total):
             raise IncompleteRun(
-                f"{self.what}: time budget used up after {self.tried} of {total}, "
-                "keeping the old file"
+                f"{self.what}: {self.failed} of {self.tried} tried failed "
+                "(upstream failing), keeping the old file"
             )
         _check_complete(self.what, self.failed, total)
 

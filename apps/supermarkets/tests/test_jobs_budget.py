@@ -208,3 +208,18 @@ def test_aisles_past_their_deadline_start_nothing(monkeypatch):
 
     monkeypatch.setattr(alerts, "build_aisle", build)
     assert alerts.refresh_aisles(deadline=time.monotonic() - 1) == {}
+
+
+def test_gate_skipped_units_cannot_be_diluted_into_a_write():
+    # Breaker trips at 9/16 failed; the rest are refused. In-flight
+    # successes then dilute the share under half, but the stage still
+    # covered almost none of its input, so check must still refuse.
+    gate = produce.RunGate("catalog pricing", deadline=None)
+    for i in range(16):
+        assert gate.admit(2000)
+        gate.note(i < 9)
+    assert not gate.admit(2000)  # breaker: rest not started
+    for _ in range(4):
+        gate.note(False)  # in-flight successes land late
+    with pytest.raises(produce.IncompleteRun, match="stopping early"):
+        gate.check(2000)
