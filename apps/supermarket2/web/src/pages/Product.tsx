@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Bars, Failed, Loading, Notice, NotCollected, PriceAge, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import MapView from '../components/MapView'
 import { pointOf, priceColor } from '../geo'
-import { api, ApiError, count, money, pct, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
+import { api, ApiError, count, money, notCollected, pct, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
 
 export default function Product() {
   const { barcode = '' } = useParams()
@@ -33,6 +33,7 @@ function ProductPage({ barcode }: { barcode: string }) {
   }, [data])
 
   if (error) {
+    if (notCollected(error)) return <NotCollected what="prices for this barcode" retry={retry} />
     if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this product" error={error} retry={retry} />
     return (
       <Notice tone="error">
@@ -49,6 +50,7 @@ function ProductPage({ barcode }: { barcode: string }) {
         <h1 className="page-title" dir="auto">{data.name || data.barcode}</h1>
         <p className="muted small">Barcode {data.barcode}</p>
         {data.manufacturer && <p className="muted" dir="auto">{data.manufacturer}</p>}
+        <PriceAge iso={data.prices_as_of} />
       </header>
 
       <Stats>

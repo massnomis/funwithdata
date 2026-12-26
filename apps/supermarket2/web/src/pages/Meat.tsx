@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
-import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Failed, Loading, Notice, PriceAge, Section, Stat, Stats } from '../components/ui'
 import Choice from '../components/Choice'
 import DataTable from '../components/DataTable'
 import MapView from '../components/MapView'
-import { api, count, money, pct, when, type Json } from '../api'
+import { api, count, money, pct, type Json } from '../api'
 import { useAsync } from '../lib/useAsync'
 import { useParam } from '../lib/useParam'
 import { priceColor } from '../geo'
@@ -30,9 +30,9 @@ export default function Meat() {
       {data && (data.refreshing || data.partial) && (
         <Notice>
           {data.partial ? 'Some products could not be priced, so this comparison is incomplete.' : 'Newer prices are being collected.'}
-          {data.generated_at && ` Shown: prices as of ${when(data.generated_at)}.`}
         </Notice>
       )}
+      {data && <PriceAge iso={data.prices_as_of ?? data.generated_at} />}
       {data && data.banners.length === 0 && (
         <Notice>No banner carries at least {data.min_products ?? 'enough'} of these products right now. Try again later.</Notice>
       )}

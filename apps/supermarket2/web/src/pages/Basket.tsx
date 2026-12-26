@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Failed, Loading, NotCollected, Notice, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import PlaceBar from '../components/PlaceBar'
 import { readBasket, type BasketLine, type BasketResult as Result } from '../lib/basket'
 import { useAsync } from '../lib/useAsync'
 import { usePlaceParam } from '../lib/place'
-import { api, count, money, type Json } from '../api'
+import { api, count, money, notCollected, type Json } from '../api'
 import MapView from '../components/MapView'
 import { findHood, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
@@ -87,7 +87,7 @@ export default function Basket() {
           </label>
         </div>
         {search.loading && <p className="muted small" role="status">Searching…</p>}
-        {search.error && <Failed what="matches" error={search.error} retry={search.retry} />}
+        {search.error && (notCollected(search.error) ? <NotCollected what={`prices for “${term}”`} retry={search.retry} /> : <Failed what="matches" error={search.error} retry={search.retry} />)}
         {search.data && search.data.results.length === 0 && query.trim() === term && <p className="empty">Nothing found for “{term}”.</p>}
         {found.length > 0 && (
           <ul className="plain">

@@ -67,6 +67,7 @@ export type ProductStore = {
 
 export type Product = {
   barcode: string
+  prices_as_of?: string | null
   name: string
   manufacturer: string
   stats: { typical: number; min: number; max: number; stores: number; banners: number }
@@ -177,7 +178,7 @@ export const api = {
   overview: () => getJson<Overview>('/api/overview'),
   // `offset` comes back only from servers that can page; older ones always send the first 60.
   search: (q: string, offset = 0) =>
-    getJson<{ query: string; count: number; offset?: number; results: SearchItem[] }>(
+    getJson<{ query: string; count: number; offset?: number; results: SearchItem[]; prices_as_of?: string | null }>(
       `/api/search?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ''}`,
     ),
   product: (barcode: string) => getJson<Product>(`/api/products/${encodeURIComponent(barcode)}`),
@@ -234,6 +235,7 @@ export const api = {
       products_count: number
       min_products?: number
       generated_at?: string
+      prices_as_of?: string | null
       refreshing?: boolean
       partial?: boolean
       banners: Json[]
@@ -377,3 +379,23 @@ export const count = (v: number | null | undefined) =>
   v === null || v === undefined ? '—' : v.toLocaleString('en')
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+
+// "Prices as of 26 Dec 2026, 14:30 (5 hours ago)." Past a day the wording says so plainly:
+// old prices shown as current are worse than no prices.
+export const priceAge = (iso: string | null | undefined): string | null => {
+  if (!iso) return null
+  const at = new Date(iso).getTime()
+  if (!Number.isFinite(at)) return null
+  const hours = Math.max(0, (Date.now() - at) / 3_600_000)
+  const ago =
+    hours < 1 ? 'under an hour ago' : hours < 48 ? `${Math.round(hours)} hour${Math.round(hours) === 1 ? '' : 's'} ago` : `${Math.round(hours / 24)} days ago`
+  const stale =
+    hours > 72
+      ? ' These prices are over three days old and may have changed.'
+      : hours > 24
+        ? ' These prices are over a day old, so treat them as a guide.'
+        : ''
+  return `Prices as of ${when(iso)} (${ago}).${stale}`
+}
+
+export const notCollected = (error: Error) => error.message.startsWith('Not collected yet')

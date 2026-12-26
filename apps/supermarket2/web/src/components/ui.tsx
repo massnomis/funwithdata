@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { priceAge } from '../api'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -128,5 +129,32 @@ export function Line({
         {points[0].x} to {points[points.length - 1].x}. Lowest {format(lo)}, highest {format(hi)}, latest {format(ys[ys.length - 1])}.
       </figcaption>
     </figure>
+  )
+}
+
+// The age of the prices on the page, always shown when the source fetch time is known.
+export function PriceAge({ iso }: { iso: string | null | undefined }) {
+  const text = priceAge(iso)
+  return text ? <p className="muted small" role="status">{text}</p> : null
+}
+
+// A search nobody has collected yet is not an error and not a dead end: say who collects
+// prices, that it will appear here once collected, and offer both ways forward.
+export function NotCollected({ what, retry }: { what: string; retry: () => void }) {
+  return (
+    <Notice>
+      <p>
+        <strong>Nobody has collected {what} yet</strong>, so Basket Map has nothing saved to show. Prices are gathered by
+        the Supermarket Explorer app; once it has collected this, it will appear here.
+      </p>
+      <p>
+        <button type="button" className="secondary" onClick={retry}>
+          Check again
+        </button>{' '}
+        <a href="https://supermarkets.ziondata.link" target="_blank" rel="noreferrer">
+          Search in Supermarket Explorer now
+        </a>
+      </p>
+    </Notice>
   )
 }
