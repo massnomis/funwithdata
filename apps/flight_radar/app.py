@@ -172,7 +172,9 @@ def plane_icon(color: str) -> dict:
     return {"url": url, "width": 64, "height": 64, "anchorX": 32, "anchorY": 32}
 
 
+SNAPSHOT_GOLD = "#8a7a4a"  # muted gold: Israeli, but from the snapshot, not live
 ICON_ISRAELI, ICON_LIVE, ICON_MILITARY = plane_icon(GOLD), plane_icon(INK), plane_icon(RED)
+ICON_ISRAELI_SNAPSHOT = plane_icon(SNAPSHOT_GOLD)
 
 CSS = """
 <style>
@@ -535,8 +537,14 @@ def civil_map(
         pdk.Layer(
             "IconLayer",
             planes[MAP_COLUMNS].assign(
-                icon_data=[ICON_ISRAELI if il else ICON_LIVE for il in planes["is_il"]],
-                size=[26 if il else 18 for il in planes["is_il"]],
+                icon_data=[
+                    ICON_ISRAELI_SNAPSHOT if (il and world) else ICON_ISRAELI if il else ICON_LIVE
+                    for il, world in zip(planes["is_il"], planes["world"], strict=True)
+                ],
+                size=[
+                    20 if (il and world) else 26 if il else 18
+                    for il, world in zip(planes["is_il"], planes["world"], strict=True)
+                ],
             ),
             get_icon="icon_data",
             get_position="[lon, lat]",
@@ -807,7 +815,12 @@ def all_aircraft(df: pd.DataFrame, listed: pd.DataFrame) -> None:
         table = table.sort_values("progress", ascending=False)
     elif sort_by == "Flight":
         table = table.sort_values("flight", ascending=True)
-    st.caption(f"{len(table):,} aircraft")
+    total_rows = len(table)
+    table = table.head(500)  # the fragment redraws every refresh; cap the payload
+    st.caption(
+        f"{total_rows:,} aircraft"
+        + (f" — showing the first 500; search to narrow it down" if total_rows > 500 else "")
+    )
     st.dataframe(
         table[
             [
@@ -970,6 +983,7 @@ def live_view(
     show_routes: bool,
     show_military: bool,
     find: str,
+    paused: bool = False,
 ) -> None:
     """Redrawn on every refresh by the fragment below, not by the whole page."""
     records, live = live_feed().within(lat, lon, radius_nm)
@@ -1003,10 +1017,16 @@ def live_view(
             if live.get("fetched_at")
             else now
         )
-        live_state = "Live"
+        live_state = "Paused — showing the last update" if paused else "Live"
         if live["cells_total"] > 1:
             live_state += f" · {live['cells_live']}/{live['cells_total']} live tiles"
+        if live.get("stale_cells"):
+            live_state += f" · {live['stale_cells']} tiles over 5 min old"
         live_state += f" · updated {updated}"
+        oldest = live.get("oldest_fetched_at")
+        if oldest and live.get("fetched_at") and live["fetched_at"] - oldest > 300:
+            oldest_clock = datetime.fromtimestamp(oldest, TZ).strftime("%H:%M:%S")
+            live_state += f" (oldest tile {oldest_clock})"
     world_state = f" · worldwide snapshot {clock(world_at)}" if show_world else ""
     try:
         import freshness
@@ -1039,9 +1059,6 @@ def live_view(
         }
     )
     df = decorate(add_routes(df, route_cache().lookup(wanted)))
-    snapshot_clock = clock(world_at)
-    texts = [tip_text(r, snapshot_clock) for r in df.to_dict("records")]
-    df["head"], df["tip"] = [t[0] for t in texts], [t[1] for t in texts]
     trails = update_trails(df[~df["world"]])  # world positions are 15 minutes apart
     shown = df[df["is_il"]] if only_israeli else df
     query = (find or "").strip()
@@ -1050,6 +1067,14 @@ def live_view(
         if query
         else shown
     )
+    # Hover text only for rows actually drawn/listed, not the whole world
+    # snapshot on every refresh tick.
+    snapshot_clock = clock(world_at)
+    listed_records = listed.to_dict("records")
+    text_by_hex = {r["hex"]: tip_text(r, snapshot_clock) for r in listed_records}
+    df["head"] = [text_by_hex.get(h, ("", ""))[0] for h in df["hex"]]
+    df["tip"] = [text_by_hex.get(h, ("", ""))[1] for h in df["hex"]]
+    listed = df.loc[listed.index]
 
     airborne = df[~df["on_ground"]]
     il_air = airborne[airborne["is_airline"]]
@@ -1139,7 +1164,8 @@ def live_view(
         )
         st.markdown(
             "<div class='fr-legend'>"
-            f"<span><i style='background:{GOLD}'></i>Israeli carriers</span>"
+            f"<span><i style='background:{GOLD}'></i>Israeli carriers (live)</span>"
+            f"<span><i style='background:{SNAPSHOT_GOLD}'></i>Israeli carriers (snapshot, up to 15 min old)</span>"
             f"<span><i style='background:{INK}'></i>Live within {radius_nm} NM</span>"
             "<span><i style='background:#8c9bb9'></i>Worldwide snapshot</span>"
             f"<span><i class='line' style='background:{GOLD}'></i>Israeli routes</span>"
@@ -1194,7 +1220,7 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    controls = st.columns([2.4, 1, 1, 1], vertical_alignment="center")
+    controls = st.columns([2.4, 1, 1, 1, 1], vertical_alignment="center")
     with controls[0]:
         view_name = (
             st.segmented_control(
@@ -1210,6 +1236,12 @@ def main() -> None:
         only_israeli = st.toggle("Israeli only", value=False)
     with controls[3]:
         show_routes = st.toggle("Routes", value=True)
+    with controls[4]:
+        paused = st.toggle(
+            "Pause updates",
+            value=False,
+            help="Stop the automatic refresh so the page does not move while you read it",
+        )
     find = st.text_input(
         "Find a flight",
         placeholder="Flight, airline, airport or tail — ELY, Arkia, CDG, 4X",
@@ -1235,9 +1267,18 @@ def main() -> None:
             "Live aircraft: adsb.lol. Worldwide: OpenSky snapshot, every 15 minutes. Routes: adsbdb."
         )
 
-    refreshing = st.fragment(run_every=refresh_s)(live_view)
+    refreshing = st.fragment(run_every=None if paused else refresh_s)(live_view)
     refreshing(
-        lat, lon, radius_nm, view_name, show_world, only_israeli, show_routes, show_military, find
+        lat,
+        lon,
+        radius_nm,
+        view_name,
+        show_world,
+        only_israeli,
+        show_routes,
+        show_military,
+        find,
+        paused,
     )
 
 

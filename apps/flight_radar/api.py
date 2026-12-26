@@ -132,10 +132,16 @@ class Radar:
             for r, is_world in pairs
         ]
         fetched = info.get("fetched_at")
+        oldest = info.get("oldest_fetched_at")
         return {
             "fetched_at": datetime.fromtimestamp(fetched, TZ).isoformat(timespec="seconds")
             if fetched
             else None,
+            # Oldest live tile: the honest freshness of the whole view.
+            "oldest_fetched_at": datetime.fromtimestamp(oldest, TZ).isoformat(timespec="seconds")
+            if oldest
+            else None,
+            "stale_cells": info.get("stale_cells", 0),
             "world_at": world_at,
             "live_available": records is not None,
             "center": list(CENTER),
