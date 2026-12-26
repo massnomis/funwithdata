@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly R2 backup upload
+[Timer]
+OnCalendar=Sun 04:45
+RandomizedDelaySec=900
+Persistent=true
+[Install]
+WantedBy=timers.target

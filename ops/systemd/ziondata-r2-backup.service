@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly encrypted ziondata backup upload to Cloudflare R2
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 __OPS_DIR__/r2_backup.py upload
+TimeoutStartSec=3600
