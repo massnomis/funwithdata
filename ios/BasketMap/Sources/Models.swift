@@ -63,6 +63,8 @@ struct BasketLine: Codable, Sendable, Identifiable, Equatable {
 
 struct BasketRequest: Encodable, Sendable {
     let items: [BasketLine]
+    /// Town area id from `/api/places`; nil prices anywhere in the country.
+    var area: String? = nil
 }
 
 struct BasketAnswer: Decodable, Sendable {
@@ -104,6 +106,8 @@ struct BasketAnswer: Decodable, Sendable {
     let typicalTotal: Double
     let stores: [Store]
     let pairs: [Pair]
+    /// Cheapest stores inside the requested town, when one was requested.
+    let areaStores: [Store]?
 }
 
 /// A barcode the server may send as a number or as text.

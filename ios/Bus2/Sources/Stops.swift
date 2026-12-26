@@ -164,7 +164,7 @@ struct NearScreen: View {
         let near = (around.value?.buses ?? []).filter { abs($0.lat - lat) < 0.008 && abs($0.lon - lon) < 0.009 }
         return List {
             Section {
-                ZiondataMap(items: near.map(busItem) + (nearby.value?.stops ?? []).compactMap { stop in
+                ZiondataMap(items: near.map { busItem($0) } + (nearby.value?.stops ?? []).compactMap { stop in
                     guard let y = stop.lat, let x = stop.lon else { return nil }
                     return MapItem(id: "stop\(stop.id)", lat: y, lon: x, title: stop.name, symbol: "mappin.circle.fill", color: 0x6EA8FF)
                 }, initial: MapArea(lat: lat, lon: lon, latSpan: 0.012, lonSpan: 0.012), showsUser: true)

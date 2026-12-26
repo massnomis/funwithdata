@@ -16,7 +16,8 @@ struct AirlinesMapScreen: View {
         RadarContent(resource: radar.live, retry: radar.loadLive) { live in
             ZStack(alignment: .top) {
                 ZiondataMap(items: live.planes.filter { all || $0.israeliAirline }.map(flightItem),
-                            initial: MapArea(lat: 38, lon: 22, latSpan: 30, lonSpan: 40),
+                            // Open on Israel and the east Mediterranean, not all of Europe.
+                            initial: .eastMed,
                             onSelect: { id in selected = live.planes.first { $0.hex == id } })
                     .ignoresSafeArea(edges: .top)
                 VStack(spacing: 8) {
