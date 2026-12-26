@@ -23,6 +23,16 @@ final class DecodingTests: XCTestCase {
         let item = try XCTUnwrap(object["items"]?.first)
         XCTAssertEqual(Set(item.keys), ["kind", "label", "qty", "barcodes"])
         XCTAssertEqual(item["kind"] as? String, "product")
+        let townBody = try JSONEncoder().encode(
+            BasketRequest(items: [BasketLine(label: "milk", qty: 1, barcodes: [1])], area: "tel-aviv"))
+        let townObject = try XCTUnwrap(JSONSerialization.jsonObject(with: townBody) as? [String: Any])
+        XCTAssertEqual(townObject["area"] as? String, "tel-aviv")
+        // The server spells it "Tel-Aviv" (area r1382494), not "Tel Aviv".
+        let places = [
+            Place(kind: "town", areaId: "r1", hood: nil, name: "Eilat", nameHe: "אילת", townEn: nil, stores: 9, bbox: []),
+            Place(kind: "town", areaId: "r1382494", hood: nil, name: "Tel-Aviv", nameHe: "תל אביב יפו", townEn: nil, stores: 40, bbox: []),
+        ]
+        XCTAssertEqual(BasketScreen.defaultTown(in: places)?.areaId, "r1382494")
     }
 
     func testDealsStoresAndPlaces() throws {

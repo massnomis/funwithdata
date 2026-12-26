@@ -1,11 +1,13 @@
 import SwiftUI
 import ZiondataKit
 
-func busItem(_ bus: Bus) -> MapItem {
+func busItem(_ bus: Bus, clusters: Bool = false) -> MapItem {
     let late = (bus.delayMin ?? 0) >= 5
     let color: UInt32 = late ? 0xE76624 : (bus.speed ?? 0) > 3 ? 0x4CCB7A : 0x8A8A8A
-    return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon, title: tr("Line \(bus.lineName ?? "?")", "קו \(bus.lineName ?? "?")"),
-                   subtitle: bus.to ?? "", color: color, label: bus.lineName ?? "?")
+    // No public line number: a plain dot, not a long internal reference.
+    return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon,
+                   title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
+                   subtitle: bus.to ?? "", color: color, label: bus.lineName, clusters: clusters)
 }
 
 struct LiveMapScreen: View {
@@ -21,15 +23,20 @@ struct LiveMapScreen: View {
 
     private var tooWide: Bool { area.latSpan > 0.35 }
 
+    /// Zoomed out, hundreds of labels are an unreadable pile: cluster and
+    /// cap what is drawn. One filtered line always shows in full.
+    private var clusters: Bool { filter.trimmingCharacters(in: .whitespaces).isEmpty && area.latSpan > 0.08 }
+
     private var shown: [Bus] {
         let wanted = filter.trimmingCharacters(in: .whitespaces)
-        let inside = found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.line == wanted) }
-        return Array(inside.prefix(350))
+        let inside = found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted) }
+        let cap = wanted.isEmpty ? (area.latSpan > 0.15 ? 120 : area.latSpan > 0.08 ? 200 : 350) : 350
+        return Array(inside.prefix(cap))
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: tooWide ? [] : shown.map(busItem), initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
+            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters) }, initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
                         onSelect: { id in selected = found.first { $0.id == id } }, onRegion: { area = $0 })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
@@ -134,7 +141,7 @@ struct BusDetail: View {
                 }
             }
             .ziondataList()
-            .navigationTitle(tr("Line \(bus.lineName ?? "?")", "קו \(bus.lineName ?? "?")"))
+            .navigationTitle(bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"))
             .navigationBarTitleDisplayMode(.inline)
         }
     }

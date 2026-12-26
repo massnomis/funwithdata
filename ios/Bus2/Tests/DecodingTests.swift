@@ -22,6 +22,15 @@ final class DecodingTests: XCTestCase {
     func testNaNLineIsNotShownAndOperatorsDecode() throws {
         let json = #"{"id": "v", "lat": 1, "lon": 2, "line": "NaN"}"#
         XCTAssertNil(try APIClient.decoder().decode(Bus.self, from: Data(json.utf8)).lineName)
+        // Internal line references are not public line numbers.
+        for internalRef in ["39163", "2255", "45246"] {
+            let ref = #"{"id": "v", "lat": 1, "lon": 2, "line": "\#(internalRef)"}"#
+            XCTAssertNil(try APIClient.decoder().decode(Bus.self, from: Data(ref.utf8)).lineName, internalRef)
+        }
+        for publicLine in ["5", "480", "161"] {
+            let ref = #"{"id": "v", "lat": 1, "lon": 2, "line": "\#(publicLine)"}"#
+            XCTAssertEqual(try APIClient.decoder().decode(Bus.self, from: Data(ref.utf8)).lineName, publicLine)
+        }
         let operators: Operators = try fixture("operators")
         XCTAssertFalse(operators.operators.isEmpty)
     }

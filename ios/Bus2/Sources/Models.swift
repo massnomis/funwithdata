@@ -14,8 +14,18 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
     let at: String?
     let delayMin: Int?
 
-    /// The line number, without the "NaN" the server sends for some buses.
-    var lineName: String? { line.flatMap { $0.isEmpty || $0.lowercased() == "nan" ? nil : $0 } }
+    /// The public line number. The server falls back to the internal line
+    /// reference (4-5 digits, e.g. 39163) when it cannot name the route;
+    /// that is not a line a rider can look for, so it is not shown.
+    var lineName: String? {
+        guard let raw = line else { return nil }
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        guard !line.isEmpty, line.lowercased() != "nan" else { return nil }
+        let digits = line.prefix { $0.isNumber }
+        let suffix = line.dropFirst(digits.count)
+        guard (1...3).contains(digits.count), suffix.count <= 1 else { return nil }
+        return line
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, lat, lon, speed, line, lineRef, operatorRef, from, to, at, delayMin
