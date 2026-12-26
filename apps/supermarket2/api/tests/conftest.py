@@ -34,6 +34,11 @@ for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesa
     "def source_fetched_at(name): return None\n"
     "def stores_df(): return pd.DataFrame(columns=['store_id','is_live','city','brand','banner','store_name','address','city_en'])\n"
     "def pipeline(): return {'status': 'healthy', 'totalChains': 0}, pd.DataFrame(columns=['status','hours','last_update','chain_id','banner','stores','listings_now','price_rows','promo_rows','is_real'])\n"
+    "def banner_baskets(stores, typical_total):\n"
+    "    if stores.empty: return pd.DataFrame()\n"
+    "    out = stores.groupby(['banner','brand']).agg(stores=('store_id','count'), min=('est_total','min'), median=('est_total','median'), max=('est_total','max'), carried=('carried','median')).reset_index().sort_values('median', ignore_index=True)\n"
+    "    out['vs_typical'] = (out['median'] / typical_total - 1) * 100\n"
+    "    return out\n"
 )
 os.environ["SUPERMARKETS_SRC"] = str(STUB)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
