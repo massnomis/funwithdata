@@ -1,5 +1,5 @@
 """
-Stride Explorer: Israel's transit, live.
+Zion Transport: Israel's transit, live.
 
 Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Live map           – every vehicle right now (default page)
@@ -40,7 +40,7 @@ from ui_components import (
 )
 
 st.set_page_config(
-    page_title="Stride Explorer · Israel's transit, live",
+    page_title="Zion Transport · Israel's transit, live",
     page_icon="🚌",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -51,7 +51,7 @@ st.set_page_config(
 )
 site_polish.apply(
     site_polish.Preview(
-        title="Stride Explorer · Israel's transit, live",
+        title="Zion Transport · Israel's transit, live",
         description="Where Israel's transit is right now, routes and stops for every line, "
         "the busiest routes, and unusual delays.",
         url="https://bus.ziondata.link",

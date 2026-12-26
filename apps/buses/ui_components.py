@@ -1409,10 +1409,10 @@ _PAGE_JS = r"""<script>
     document.querySelectorAll(
       'img[data-testid="stHeaderLogo"], img[data-testid="stSidebarLogo"]'
     ).forEach((img) => {
-      img.setAttribute('alt', 'Stride Explorer');
+      img.setAttribute('alt', 'Zion Transport');
       const link = img.closest('a, button, [role="link"]');
-      if (link) link.setAttribute('aria-label', 'Stride Explorer — home');
-      else img.setAttribute('aria-label', 'Stride Explorer — home');
+      if (link) link.setAttribute('aria-label', 'Zion Transport — home');
+      else img.setAttribute('aria-label', 'Zion Transport — home');
     });
     // Streamlit's heading links are all named "Link to heading"; name each by its heading.
     document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((heading) => {
@@ -1531,9 +1531,9 @@ def _esc(text: object) -> str:
 
 
 def brand_bar() -> None:
-    """The app's name, at the top of every page (the hub calls it Stride Explorer)."""
+    """The app's name, at the top of every page (the hub calls it Zion Transport)."""
     st.markdown(
-        "<div class='brand'><b>Stride Explorer</b> · Israel's transit, live</div>",
+        "<div class='brand'><b>Zion Transport</b> · Israel's transit, live</div>",
         unsafe_allow_html=True,
     )
 

@@ -6,7 +6,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 
 | Project | Folder | What it does | Live at | Data source |
 |---|---|---|---|---|
-| Stride Explorer | [`apps/buses/`](apps/buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | bus.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
+| Zion Transport | [`apps/buses/`](apps/buses/README.md) | Where Israel's buses are right now, every line's route and stops, and the busiest corridors | bus.ziondata.link | Open Bus Stride API (Hasadna), Ministry of Transport GTFS |
 | Supermarket Explorer | [`apps/supermarkets/`](apps/supermarkets/README.md) | Grocery prices, stores and promotions from every Israeli chain | supermarkets.ziondata.link | Open Israeli Supermarkets API |
 | Israel property prices | [`apps/nadlan_prices/`](apps/nadlan_prices/README.md) | The one real-estate app: average sale price and rent by rooms for every town and neighbourhood, individual resale deals with CSV download, and medians by place and year since 1998 | nadlan.ziondata.link | nadlan.gov.il public pages, Tax Authority deal records via over.org.il, CBS |
 | Live aircraft radar | [`apps/flight_radar/`](apps/flight_radar/README.md) | Aircraft near any point, with trails, routes, and military aircraft worldwide | flights.ziondata.link | adsb.lol, OpenSky |
@@ -36,7 +36,7 @@ is an unused alternative.
 ```
 apps/
   hub/                  front page and live status               live at ziondata.link
-  buses/                Stride Explorer (Streamlit app)          live at bus.ziondata.link
+  buses/                Zion Transport (Streamlit app)          live at bus.ziondata.link
   supermarkets/         Supermarket Explorer (Streamlit app)     live at supermarkets.ziondata.link
   nadlan_prices/        prices, deals and history since 1998     live at nadlan.ziondata.link
   nadlan2/              static town and neighbourhood price map  live at nadlan2.ziondata.link
@@ -87,7 +87,7 @@ These names answer today:
 | Name | What it serves |
 |---|---|
 | `ziondata.link`, `www` | [`apps/hub/`](apps/hub/index.html) (`www` redirects to the apex) |
-| `bus` | Stride Explorer |
+| `bus` | Zion Transport |
 | `supermarkets` | Supermarket Explorer |
 | `flights` | Sky Radar |
 | `planes` | Sky over Israel |
@@ -147,6 +147,6 @@ so give the DNS records a few minutes before the first start.
 
 ## History
 
-This repository started as Stride Explorer alone. Its earlier stand-alone
+This repository started as this app alone (then called Stride Explorer). Its earlier stand-alone
 experiments (`buspp.py`, `main_.py`, `supermarket.py`, `live.html`) were removed
 in the restructure. They remain in git history, at commit `60ff885`.

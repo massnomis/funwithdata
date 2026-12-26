@@ -6,7 +6,7 @@ another. Two of them read map shapes through `shared/` when it is there, and the
 | App | Stack | Build / run | Tests |
 |---|---|---|---|
 | `hub` | Static page + stdlib status server | `python3 apps/hub/serve.py` | `python3.11 -m pytest apps/hub/tests -q` |
-| `buses` (Stride Explorer) | Streamlit | `cd apps/buses && streamlit run app.py` | `cd apps/buses && python3.11 -m pytest -q` |
+| `buses` (Zion Transport) | Streamlit | `cd apps/buses && streamlit run app.py` | `cd apps/buses && python3.11 -m pytest -q` |
 | `supermarkets` (Supermarket Explorer) | Streamlit | `cd apps/supermarkets && streamlit run app.py` | `cd apps/supermarkets && python3.11 -m pytest -q` |
 | `nadlan_prices` (Israel Property Prices) | Streamlit | `cd apps/nadlan_prices && streamlit run app.py` | `cd apps/nadlan_prices && python3.11 -m pytest -q` |
 | `nadlan2` | Static HTML/JS + JSON data | Serve `apps/nadlan2/` with any static file server | `cd apps/nadlan2 && python3.11 -m pytest -q` |

@@ -10,7 +10,7 @@ from site_polish import MARK, PHONE_CSS, Preview, head_tags, inject, page_url
 REPO = Path(__file__).resolve().parents[3]
 APPS = ["buses", "supermarkets", "flight_radar", "nadlan_prices", "mapping_aliyah"]
 PREVIEW = Preview(
-    title="Stride Explorer · Israel's buses, live",
+    title="Zion Transport · Israel's transit, live",
     description='Buses "now" & <later>',
     url="https://bus.ziondata.link/",
 )
@@ -46,7 +46,7 @@ def test_head_tags_escape_every_value():
     assert "<later>" not in tags and '"now"' not in tags
     assert "&quot;now&quot; &amp; &lt;later&gt;" in tags
     assert 'content="https://bus.ziondata.link/x&quot;y"' in tags
-    assert "<title>Stride Explorer · Israel&#x27;s buses, live</title>" in tags
+    assert "<title>Zion Transport · Israel&#x27;s transit, live</title>" in tags
     for name in ("og:title", "og:description", "og:url", "og:site_name", "twitter:card"):
         assert name in tags
 

@@ -1,8 +1,11 @@
 # Changelog
 
-All notable changes to Stride Explorer (`buses/`). Newest first.
+All notable changes to Zion Transport (`buses/`). Newest first.
 
 ## Unreleased
+
+### Changed
+- Renamed from Stride Explorer to Zion Transport. Same address (bus.ziondata.link), pages and data sources; the upstream Open Bus Stride API credit is unchanged.
 
 ### Fixed
 - Live freshness, measured against the feed on 2026-12-24 (newest ping seconds old, a typical vehicle's latest report about 1.5–2.5 min old): the live map now defaults to a 10-minute window instead of 20, widens on its own to 20/30 only when the window is empty or the newest ping is over 5 min old (with a banner stating the measured age), and counts the headline and "typically" age from vehicles heard from in the last 5 minutes, with the older tail named separately and dropped from the map past 10 minutes unless the feed looks stalled. Area and country fetches are one newest-first 15,000-row page instead of sequential 5,000-row pages; the wrong "feed normally runs 15–20 min late" wording is gone; Lines, Transfer and Planner widen the same way, and the Lines page refreshes its live section every 15 seconds like Live.

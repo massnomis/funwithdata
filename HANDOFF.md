@@ -118,7 +118,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 
 | Project | Folder | Live at | State |
 |---|---|---|---|
-| Stride Explorer (buses) | `buses/` | https://bus.ziondata.link | Live |
+| Zion Transport (buses) | `buses/` | https://bus.ziondata.link | Live |
 | Supermarket Explorer | `supermarkets/` | https://supermarkets.ziondata.link | Live, includes the new Meat & cheese page (`/meat`) |
 | Live aircraft radar | `flight_radar/` | https://flights.ziondata.link | Live, runs from a separate checkout (see 2) |
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
