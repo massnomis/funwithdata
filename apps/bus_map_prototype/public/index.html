@@ -17,7 +17,7 @@
   :root {
     --page: #0b0b0b; --surface: #191919; --field: #0b0b0b; --line: #303030; --edge: #474747;
     --ink: #efefef; --ink-2: #b9b9b9;
-    --accent: #4ccb7a; --focus: #7ddba0; --stopped: #8a8a8a; --moving: #4ccb7a; --fast: #e76624;
+    --accent: #2ee66b; --focus: #7ddba0; --stopped: #9aa4b2; --moving: #2ee66b; --fast: #ff7a1a;
     --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   * { box-sizing: border-box; }
@@ -72,6 +72,8 @@
   #status.error { color: var(--fast); }
   main { position: relative; }
   #map { position: absolute; inset: 0; }
+  .cool-toggle { position: absolute; top: 12px; right: 56px; z-index: 3; min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(18,24,36,.72); color: #fff; font: 650 .95rem var(--font); cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .cool-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--focus); }
   .map-key { position: absolute; top: 12px; left: 12px; z-index: 2; max-width: calc(100% - 100px); padding: 8px 10px; border: 1px solid #454545; border-radius: 12px; background: rgba(25, 25, 25, .94); box-shadow: 0 2px 10px rgba(0, 0, 0, .35); pointer-events: none; }
   .map-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .82rem; font-weight: 600; }
   .map-key-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -217,6 +219,7 @@
   </aside>
   <main>
     <div id="map" role="region" data-i18n-aria="map_label" aria-label="Map of buses in Israel"></div>
+    <button class="cool-toggle" type="button" id="cool-toggle" aria-pressed="false" aria-label="Toggle cool 3D map">3D</button>
     <div class="map-key" aria-label="Map key">
       <div class="map-key-row">
         <span class="map-key-item"><span class="dot" style="background:var(--stopped)"></span><span data-i18n="key_short_stopped">Stopped</span></span>
@@ -230,6 +233,7 @@
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="/cool-mode.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 
@@ -519,7 +523,8 @@ const STYLE = "https://tiles.openfreemap.org/styles/dark";
 const EMPTY = { type: "FeatureCollection", features: [] };
 
 const map = new maplibregl.Map({ container: "map", style: STYLE, center: [34.85, 32.05], zoom: 8.2, attributionControl: { compact: true } });
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "top-right");
+if (window.ZionCoolMap) ZionCoolMap.attach(map, $("cool-toggle"));
 
 const fmt = new Intl.NumberFormat("en");
 const statusEl = $("status"), lineInput = $("line"), operatorSelect = $("operator");
@@ -557,10 +562,16 @@ map.on("load", () => {
     paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 1.5 } });
   map.addLayer({ id: "found-stops", type: "circle", source: "found-stops",
     paint: { "circle-radius": 7, "circle-color": "#7ddba0", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 2 } });
+  map.addLayer({ id: "buses-glow", type: "circle", source: "buses",
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 7, 10, 11, 13, 16],
+      "circle-color": ["step", ["get", "speed"], "#9aa4b2", 3, "#2ee66b", 40, "#ff7a1a"],
+      "circle-opacity": 0.28, "circle-blur": 0.9,
+    } });
   map.addLayer({ id: "buses", type: "circle", source: "buses",
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 10, 5, 13, 8],
-      "circle-color": ["step", ["get", "speed"], "#8a8a8a", 3, "#4ccb7a", 40, "#e76624"],
+      "circle-color": ["step", ["get", "speed"], "#9aa4b2", 3, "#2ee66b", 40, "#ff7a1a"],
       "circle-stroke-color": ["case", [">=", ["get", "delay"], 5], "#ff6b6b", "#0b0b0b"],
       "circle-stroke-width": ["case", [">=", ["get", "delay"], 5], 2.5, 1],
     } });
@@ -664,7 +675,7 @@ function applyFilter() {
   const op = operatorSelect.value;
   if (line) conditions.push(["==", ["get", "line"], line]);
   if (op) conditions.push(["==", ["get", "operator_ref"], op]);
-  map.setFilter("buses", conditions.length ? ["all", ...conditions] : null);
+  const f = conditions.length ? ["all", ...conditions] : null; map.setFilter("buses", f); if (map.getLayer("buses-glow")) map.setFilter("buses-glow", f);
   scheduleShapes(line);
   updateCounts(lastBuses);
   writeUrl();
