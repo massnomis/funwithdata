@@ -1,0 +1,13 @@
+[Unit]
+Description=Rotate the ziondata sites' ~/run-logs logs (allowlist in ops/logrotate/)
+# Needs the installed config; see the install steps in
+# ops/logrotate/ziondata-run-logs.conf. If it is missing this unit fails
+# visibly instead of silently rotating nothing.
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/mkdir -p %h/.local/state/ziondata
+ExecStart=/usr/sbin/logrotate --state %h/.local/state/ziondata/logrotate.state %h/.config/ziondata/ziondata-run-logs.conf
+TimeoutStartSec=10min
+Nice=10
+IOSchedulingClass=idle

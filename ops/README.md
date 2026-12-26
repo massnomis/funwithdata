@@ -47,6 +47,42 @@ The real tunnel config is private on the PC; the tracked template and exact go-l
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
 
+## Memory limits (staged, one unit at a time)
+
+Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
+(`MemoryHigh` at 80% of it), sized from measurements on 2026-12-26: nadlan 3G,
+supermarkets 1280M, buses/busmap/supermarket2 768M, mapping-aliyah 512M,
+flights/flights-api/nadlan2/planes 256M, hub/tunnel/osrm 128M. Past `MemoryHigh`
+the kernel reclaims from that unit first; past `MemoryMax` a process in the unit is
+OOM-killed and the unit's `Restart=` brings the site back. One runaway site can no
+longer take the whole PC's memory with it.
+
+These are **not** installed by the `cp ops/systemd/ziondata-*` above. Roll out one
+unit at a time, in a quiet window, and watch it before the next:
+
+```bash
+bash ~/funwithdata/ops/install-memory-limits.sh ziondata-hub.service            # dry-run, prints the plan
+bash ~/funwithdata/ops/install-memory-limits.sh --apply ziondata-hub.service    # copy drop-in + daemon-reload, no restart
+bash ~/funwithdata/ops/install-memory-limits.sh --apply --restart ziondata-hub.service
+systemctl --user show ziondata-hub -p MemoryCurrent -p MemoryHigh -p MemoryMax
+```
+
+Limits apply at the unit's next restart, not on install. If a site starts
+OOM-restarting, raise its drop-in or roll back:
+`rm ~/.config/systemd/user/<unit>.d/memory.conf`, daemon-reload, restart the unit.
+The osrm drop-in only caps the `docker run` client; the container itself is capped
+by `--memory=1g` in `ziondata-osrm.service`, whose image is pinned by digest
+(pre-pull it before restarting that unit; see the comments in the unit).
+
+## Log rotation (daily)
+
+`~/run-logs/*.log` grow without bound until rotated. `ops/logrotate/ziondata-run-logs.conf`
+is an explicit allowlist of the ziondata/nadlan logs above (no globs, so clinic logs
+are never touched): daily, keep 14, rotate sooner past 10M, compressed after a day.
+Install once on the PC — substitute your home for `/home/USER`, copy the
+`ziondata-logrotate.{service,timer}` units, enable the timer — the exact commands,
+plus a `--debug` dry-run, are in the header of the logrotate config.
+
 ## Data freshness and alerts (PC, every 3 minutes)
 
 The process checks above only prove a site answers. `ops/data_freshness.py`
