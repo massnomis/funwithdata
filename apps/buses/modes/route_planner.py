@@ -26,7 +26,6 @@ import datetime as dt
 import json
 import logging
 import math
-import os
 import time
 from functools import partial
 
@@ -39,7 +38,6 @@ import traffic_speed
 import trip_planner as tp
 from api_client import StrideAPIError
 from config import (
-    DISK_CACHE_DIR,
     INK,
     ISRAEL_LAT_RANGE,
     ISRAEL_LON_RANGE,
@@ -94,25 +92,34 @@ PROTOTYPE_NOTE = (
     "congestion adjustment from their observed speeds is added as well."
 )
 
-SAVED_TRIPS_FILE = os.path.join(DISK_CACHE_DIR, "saved_trips.json")
 MAX_SAVED_TRIPS = 30
+SAVED_TRIPS_KEY = "rp_saved_trips"  # this visitor's session only, never a shared file
+COORD_PLACES = 3  # ~100 m: the finest a place coordinate gets in a payload, URL or cache
 
 
-def _read_saved() -> list[dict]:
-    try:
-        with open(SAVED_TRIPS_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
+def _read_saved(session=None) -> list[dict]:
+    """This visitor's saved trips, from their own session state."""
+    state = st.session_state if session is None else session
+    data = state.get(SAVED_TRIPS_KEY)
+    if not isinstance(data, list):
         return []
+    return [t for t in data if isinstance(t, dict)][:MAX_SAVED_TRIPS]
 
 
-def _write_saved(trips: list[dict]) -> None:
-    os.makedirs(os.path.dirname(SAVED_TRIPS_FILE), exist_ok=True)
-    tmp = SAVED_TRIPS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(trips[:MAX_SAVED_TRIPS], f, ensure_ascii=False, indent=1)
-    os.replace(tmp, SAVED_TRIPS_FILE)
+def _write_saved(trips: list[dict], session=None) -> None:
+    state = st.session_state if session is None else session
+    state[SAVED_TRIPS_KEY] = [t for t in trips if isinstance(t, dict)][:MAX_SAVED_TRIPS]
+
+
+def _is_my_location(place: tp.Place | None) -> bool:
+    return place is not None and place.label.startswith("My location")
+
+
+def _auto_share_ok(origin: tp.Place | None, destination: tp.Place | None) -> bool:
+    """A trip touching the visitor's own location is never auto-written to the URL:
+    the address bar, browser history and server logs are not where a home or work
+    location belongs. Sharing stays possible, but only by opening the share box."""
+    return not (_is_my_location(origin) or _is_my_location(destination))
 
 
 def _payload(
@@ -130,8 +137,19 @@ def _payload(
         return None
     return {
         "name": name or f"{origin.label} → {destination.label}",
-        "a": {"label": origin.label, "lat": origin.lat, "lon": origin.lon},
-        "b": {"label": destination.label, "lat": destination.lat, "lon": destination.lon},
+        # Coarse (~100 m) even for a searched stop: this payload is what lands in
+        # share links, saved trips and cache keys, and a precise end point there
+        # can be a home or workplace.
+        "a": {
+            "label": origin.label,
+            "lat": round(origin.lat, COORD_PLACES),
+            "lon": round(origin.lon, COORD_PLACES),
+        },
+        "b": {
+            "label": destination.label,
+            "lat": round(destination.lat, COORD_PLACES),
+            "lon": round(destination.lon, COORD_PLACES),
+        },
         "day": day,
         "when": when,
         "time": f"{minute // 60:02d}:{minute % 60:02d}",
@@ -179,6 +197,13 @@ def _decode_trip(text: str) -> dict | None:
         _LOG.info("Ignored a malformed trip link.")
         return None
     if isinstance(trip, dict) and _valid_place(trip.get("a")) and _valid_place(trip.get("b")):
+        # Old links may carry a precise end point; coarsen on the way in so it
+        # never reaches the planner, a router call or a cache.
+        for key in ("a", "b"):
+            place = trip[key]
+            if "lat" in place and "lon" in place:
+                place["lat"] = round(float(place["lat"]), COORD_PLACES)
+                place["lon"] = round(float(place["lon"]), COORD_PLACES)
         return trip
     _LOG.info("Ignored a trip link with invalid places.")
     return None
@@ -296,10 +321,20 @@ def render() -> None:
         streets_now,
         multi_now,
     )
-    if payload is not None:
+    if payload is not None and _auto_share_ok(origin, destination):
         enc = _encode_trip(payload)
         st.query_params["trip"] = enc
         st.session_state["rp_qp_applied"] = enc
+        new_trip = enc != st.session_state.get("_rp_scroll_enc")
+        if new_trip:
+            st.session_state["_rp_scroll_enc"] = enc
+    elif payload is not None:
+        # One end is the visitor's own location: keep it out of the address bar
+        # and history. The share box below still offers a link, on purpose.
+        if "trip" in st.query_params:
+            del st.query_params["trip"]
+        st.session_state.pop("rp_qp_applied", None)
+        enc = _encode_trip(payload)
         new_trip = enc != st.session_state.get("_rp_scroll_enc")
         if new_trip:
             st.session_state["_rp_scroll_enc"] = enc
@@ -374,9 +409,16 @@ def render() -> None:
         if seen in _SHARE_HOSTS:  # the Host header is client-supplied: only known hosts
             host = seen
         with st.expander("Share this trip", expanded=False):
-            st.caption("This link reopens the planner with the same from, to, day and options.")
+            if _auto_share_ok(origin, destination):
+                st.caption("This link reopens the planner with the same from, to, day and options.")
+            else:
+                st.caption(
+                    "This trip starts or ends at your location, so it is not put in the "
+                    "address bar. This link contains that end rounded to about 100 m — "
+                    "only share it with people you want to know roughly where you are."
+                )
             st.code(
-                f"https://{host}/planner?trip={st.query_params.get('trip', '')}",
+                f"https://{host}/planner?trip={_encode_trip(payload)}",
                 language=None,
             )
     if new_trip:
@@ -442,6 +484,11 @@ def _saved_trips_bar(
         st.toast(flash)
     can_save = origin is not None and destination is not None
     with st.expander("Saved trips", expanded=False):
+        st.caption(
+            "Saved trips stay in this browser session only — other visitors cannot "
+            "see them, and they are gone when the session ends. Use Share this trip "
+            "below for a link you can keep."
+        )
         cols = st.columns([1, 1.4, 0.6, 0.6], gap="small")
         with cols[0]:
             st.button(
@@ -616,8 +663,10 @@ def _arrive_by_options(
 
 
 def _rounded(place: tp.Place) -> tp.Place:
-    """Round to ≈10 m so a GPS jitter doesn't change the cache key."""
-    return tp.Place(place.label, round(place.lat, 4), round(place.lon, 4))
+    """Cache-key place: the visitor's own location at ≈100 m, a public stop or
+    town at ≈10 m so planning from it stays accurate."""
+    places = COORD_PLACES if _is_my_location(place) else 4
+    return tp.Place(place.label, round(place.lat, places), round(place.lon, places))
 
 
 def _leg_bases(table, index: tp.StopIndex, options: list[tp.Option]) -> list[list[tp.LegBasis]]:
@@ -809,7 +858,10 @@ def _inputs(
                 value=True,
                 key=STREETS_KEY,
                 help="Use real streets for the walking parts of the trip.\n\n"
-                "- On: walking follows real footpaths; only the start and end points are sent.\n"
+                "- On: walking follows real footpaths. The start and end points go to "
+                "this site's own walking router; if that is down, they go to the public "
+                "OpenStreetMap walking router instead. Your own location is rounded to "
+                "about 100 m before either.\n"
                 "- Off, or if the walking service can't be reached: walking time is estimated "
                 "from the distance in a straight line, marked (est.).",
             )
@@ -846,7 +898,9 @@ def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | Non
     Order of precedence: a stop clicked on the map (until cleared or the box is used), then
     'use my location' when switched on, then the search box."""
     st.markdown(f"**{label}**")
-    here = location_control(f"geo_planner_{side}", on_first_fix=partial(_set_use_here, side))
+    here = location_control(
+        f"geo_planner_{side}", on_first_fix=partial(_set_use_here, side), show_caption=side == "a"
+    )
     use_here_key = f"rp_use_here_{side}"
     st.session_state.setdefault(use_here_key, side == "a")
     use_here = bool(here) and st.toggle(

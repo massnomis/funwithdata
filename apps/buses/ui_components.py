@@ -2094,7 +2094,10 @@ export default function (component) {
 
   function send(cur) {
     st.last = cur;
-    setStateValue('location', { lat: +cur.lat.toFixed(5), lon: +cur.lon.toFixed(5),
+    // Rounded to about 100 m before it leaves the browser: nearby stops do not
+    // need a metre-level fix, and a precise one must not reach the server,
+    // share links or caches.
+    setStateValue('location', { lat: +cur.lat.toFixed(3), lon: +cur.lon.toFixed(3),
                                 accuracy: Math.round(cur.acc), ts: cur.t });
   }
 
@@ -2168,15 +2171,33 @@ _geolocation = st.components.v2.component(
 )
 
 
+def coarse_location(loc: object) -> dict | None:
+    """A location dict with coordinates rounded to ≈100 m, or None if unusable.
+
+    The component already rounds in the browser; this is the server-side belt to
+    that brace, so no precise fix is ever kept in session state."""
+    if not isinstance(loc, dict):
+        return None
+    try:
+        lat, lon = float(loc["lat"]), float(loc["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    out = dict(loc)
+    out["lat"], out["lon"] = round(lat, 3), round(lon, 3)
+    return out
+
+
 def my_location() -> dict | None:
-    """{'lat', 'lon', 'accuracy', 'ts'} once the visitor has shared it, else None."""
+    """{'lat', 'lon', 'accuracy', 'ts'} (coarse, ≈100 m) once shared, else None."""
     loc = st.session_state.get(MY_LOCATION)
     if isinstance(loc, dict) and loc.get("lat") is not None and loc.get("lon") is not None:
         return loc
     return None
 
 
-def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None) -> dict | None:
+def location_control(
+    key: str, *, on_first_fix: Callable[[], None] | None = None, show_caption: bool = True
+) -> dict | None:
     """Render the 'Use my location' button; return the current location (or None).
 
     `key` must be unique per page. `on_first_fix` runs (as a callback) the
@@ -2190,7 +2211,7 @@ def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None
         except (KeyError, TypeError):
             loc = None
         had = my_location() is not None
-        st.session_state[MY_LOCATION] = loc if isinstance(loc, dict) else None
+        st.session_state[MY_LOCATION] = coarse_location(loc)
         if loc and not had and on_first_fix is not None:
             on_first_fix()
 
@@ -2208,6 +2229,11 @@ def location_control(key: str, *, on_first_fix: Callable[[], None] | None = None
         on_status_change=status_changed,
         width="stretch",
     )
+    if show_caption:
+        st.caption(
+            "Your location is rounded to about 100 m before it leaves your browser, "
+            "is used only to find nearby stops and routes, and is not saved."
+        )
     if st.session_state.get(f"{key}_status") == "denied":
         st.markdown(
             "<div class='inline-status' role='status' aria-live='polite'>"

@@ -1198,6 +1198,15 @@ WALK_MIN_INTERVAL_S = 1.05  # the public router allows one request a second
 WALK_TIMEOUT_S = 12.0  # the public server is sometimes this slow
 WALK_RETRY_AFTER_S = 120  # a failed lookup isn't repeated sooner than this
 _NO_LOOKUP_KM = 0.02  # under 20 m crow-flies: nothing to route
+COORD_PLACES = 4  # ~11 m: the finest a walk end point gets in a router call or cache
+
+
+def _coarse(lat: float, lon: float) -> tuple[float, float]:
+    """Round a point to ≈11 m for router calls and cache keys. A visitor's own
+    location arrives already rounded to ≈100 m (see ui_components), so this
+    bound costs it nothing; it keeps any other precise point — an old share
+    link, say — out of the public router and the process caches."""
+    return round(float(lat), COORD_PLACES), round(float(lon), COORD_PLACES)
 
 
 @dataclass(frozen=True)
@@ -1275,11 +1284,11 @@ def street_distances(
 ) -> list[float | None]:
     """Street km between `place` and each (lat, lon) of `points` in one router request
     (`towards`: from the points to the place), from the local OSRM foot router, else the
-    public one. None where there is no answer."""
-    keys = [
-        (round(place[0], 5), round(place[1], 5), round(a, 5), round(b, 5), towards)
-        for a, b in points
-    ]
+    public one. None where there is no answer. Points are rounded before
+    any router call or cache key (see `_coarse`)."""
+    place = _coarse(*place)
+    points = [_coarse(a, b) for a, b in points]
+    keys = [(*place, *point, towards) for point in points]
     todo = [(k, p) for k, p in zip(keys, points, strict=True) if k not in _table_cache]
     if todo:
         coords = ";".join(f"{lon},{lat}" for lat, lon in [place, *(p for _, p in todo)])
@@ -1338,15 +1347,20 @@ def street_walk(
     line × 1.3, shown as such) is used when `use_streets` is off, the points are
     under 20 m apart, the router is unreachable or answers nonsense (a route over four
     times the estimate, plus 500 m, is treated as nonsense; highways force long detours). Successful lookups are kept for the process;
-    failures are retried after two minutes. Only the two points' coordinates are sent."""
+    failures are retried after two minutes. Only the two points' coordinates are
+    sent, rounded first (see `_coarse`), so a precise location reaches
+    neither router nor the cache."""
+    exact = estimate_walk(lat1, lon1, lat2, lon2)
+    lat1, lon1 = _coarse(lat1, lon1)
+    lat2, lon2 = _coarse(lat2, lon2)
     est = estimate_walk(lat1, lon1, lat2, lon2)
     if not use_streets:
-        return est
+        return exact  # shown to this visitor only; never sent or cached
     if (
-        est.km <= _NO_LOOKUP_KM * STREET_FACTOR
+        exact.km <= _NO_LOOKUP_KM * STREET_FACTOR
     ):  # the same spot: nothing to route, nothing estimated
-        return dataclasses.replace(est, source="adjacent")
-    key = (round(lat1, 5), round(lon1, 5), round(lat2, 5), round(lon2, 5), fetch is None)
+        return dataclasses.replace(exact, source="adjacent")
+    key = (lat1, lon1, lat2, lon2, fetch is None)
     now = time.monotonic()
     with _walk_lock:
         hit = _walk_cache.get(key)

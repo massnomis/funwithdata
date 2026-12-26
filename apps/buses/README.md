@@ -185,9 +185,14 @@ ETA tab says what was used.
 ## Your location
 
 *Use my location* asks the browser for its position (the page must be served
-over https). The position is kept only in the visitor's session on the server
-while the page is open, rounded to about 100 m for lookups, and is used to ask
-the Stride API for the buses and stops around it. It isn't written anywhere.
+over https). The position is rounded to about 100 m in the browser, before it
+is sent anywhere, and kept only in the visitor's session while the page is
+open. A trip that starts or ends at your location is never written into the
+address bar; the share box can still make a link, with that end rounded to
+about 100 m, when the visitor asks for one. Saved trips likewise stay in the
+visitor's own session — there is no shared list other visitors can see.
+Walking routes ask this site's own router first and the public OpenStreetMap
+walking router only if that is down; your own location is rounded either way.
 On a phone the button keeps following you, but only re-runs the page after you
 have moved about 150 m, so it doesn't redraw constantly.
 
