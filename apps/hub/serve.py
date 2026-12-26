@@ -48,8 +48,8 @@ FAVICON_PNG = base64.b64decode(
 
 _lock = threading.Lock()
 _cache: dict = {
-    "public": {"at": 0.0, "data": None},
-    "private": {"at": 0.0, "data": None},
+    "public": {"at": 0.0, "data": None, "refreshing": False},
+    "private": {"at": 0.0, "data": None, "refreshing": False},
 }
 
 
@@ -67,12 +67,13 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     Fits planes `/api/live`, the apps' freshness.json, nadlan2's data/meta.json, supermarket2's
     `/api/pipeline` and the bus map's `/api/status`.
 
-    Missing timestamp does not by itself mark the site stale: the note says the age is unknown.
-    A timestamp older than ``stale_after_s``, or a planes feed that says it is serving a stale
-    snapshot, does.
+    A missing or unreadable timestamp does not mark the site stale, but it is named
+    ``data_age_unknown`` so the page never calls it live or up to date. A timestamp older
+    than ``stale_after_s``, or a planes feed serving a stale snapshot, marks it stale.
+    The bus feed publishes health instead of an age, so its age is not unknown.
     """
     if not isinstance(doc, dict):
-        return {"data_note": "unreadable", "data_stale": False}
+        return {"data_note": "unreadable", "data_stale": False, "data_age_unknown": True}
     extra: dict = {}
     if "feed_stopped" in doc:
         # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
@@ -88,6 +89,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         else:
             label, note = "feed ok", "live bus feed ok"
         extra["data_label"] = label
+        extra["data_age_unknown"] = False
         if stopped:
             extra["data_degraded"] = True
     elif "newest_file" in doc:
@@ -136,6 +138,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         "data_age_s": age,
         "data_note": note,
         "data_stale": stale,
+        "data_age_unknown": age is None,
         **extra,
     }
 
@@ -163,9 +166,11 @@ def data_status(site: dict, now: datetime | None = None) -> dict:
                 "data_label": "health check failed",
                 "data_note": "health check did not answer",
                 "data_stale": False,
+                "data_age_unknown": True,
                 "data_degraded": True,
             }
-        return {"data_note": "freshness not published", "data_stale": False}
+        return {"data_note": "freshness not published", "data_stale": False,
+                "data_age_unknown": True}
     return interpret_data(doc, now or datetime.now(TZ))
 
 
@@ -261,31 +266,69 @@ def owner_authorized(path: str, headers) -> bool:
     return hmac.compare_digest(given.encode(), expected.encode())
 
 
+def _check_site(site: dict, now: datetime) -> dict:
+    """One site's HTTP state plus its data freshness. Never raises."""
+    try:
+        http = probe(site)
+    except Exception as exc:  # probe() already catches network errors; belt and braces
+        http = {"state": "down", "code": None, "ms": None, "error": type(exc).__name__}
+    try:
+        extra = data_status(site, now)
+    except Exception as exc:
+        log.warning("freshness check failed for %s: %s", site.get("id"), exc)
+        extra = {"data_note": "unreadable", "data_stale": False, "data_age_unknown": True}
+    if http.get("state") == "up" and extra.get("data_degraded"):
+        http = {**http, "state": "degraded"}
+    elif http.get("state") == "up" and extra.get("data_stale"):
+        http = {**http, "state": "stale"}
+    return {**http, **extra}
+
+
+def _refresh(key: str, show_private: bool, slot: dict) -> None:
+    """Probe every site in parallel and publish the snapshot. Runs off the request path."""
+    try:
+        sites = load_config(show_private)["sites"]
+        now = datetime.now(TZ)
+        with ThreadPoolExecutor(max_workers=max(1, min(16, len(sites)))) as pool:
+            results = list(pool.map(lambda site: _check_site(site, now), sites))
+        data = {
+            "checked": now.isoformat(timespec="seconds"),
+            "sites": {s["id"]: r for s, r in zip(sites, results, strict=True)},
+        }
+        with _lock:
+            if _cache[key] is slot:  # a reset cache must not receive a stale refresh
+                slot["data"] = data
+                slot["at"] = time.time()
+    except Exception:
+        log.exception("status refresh failed")
+    finally:
+        with _lock:
+            slot["refreshing"] = False
+
+
 def status(show_private: bool = False) -> dict:
-    """Cached probe. Public requests never contact the owner-only URLs."""
+    """Last known probe, refreshed in the background. Never waits for the sites.
+
+    A cold cache answers with every site "unknown" (the page re-checks in seconds);
+    an expired cache answers with the last known states while they refresh. Public
+    requests never contact the owner-only URLs.
+    """
     key = "private" if show_private else "public"
     with _lock:
         slot = _cache[key]
-        if slot["data"] is None or time.time() - slot["at"] >= TTL:
-            sites = load_config(show_private)["sites"]
-            now = datetime.now(TZ)
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                http_results = list(pool.map(probe, sites))
-            results = []
-            for site, http in zip(sites, http_results, strict=True):
-                extra = data_status(site, now)
-                if http.get("state") == "up" and extra.get("data_degraded"):
-                    http = {**http, "state": "degraded"}
-                elif http.get("state") == "up" and extra.get("data_stale"):
-                    http = {**http, "state": "stale"}
-                results.append({**http, **extra})
-            slot["data"] = {
-                "checked": now.isoformat(timespec="seconds"),
-                "sites": {s["id"]: r for s, r in zip(sites, results, strict=True)},
-            }
-            slot["at"] = time.time()
-        return slot["data"]
-
+        fresh = slot["data"] is not None and time.time() - slot["at"] < TTL
+        if not fresh and not slot.get("refreshing"):
+            slot["refreshing"] = True
+            threading.Thread(
+                target=_refresh, args=(key, show_private, slot), daemon=True
+            ).start()
+        if slot["data"] is not None:
+            return slot["data"]
+    sites = load_config(show_private)["sites"]
+    return {
+        "checked": datetime.now(TZ).isoformat(timespec="seconds"),
+        "sites": {s["id"]: {"state": "unknown", "code": None, "ms": None} for s in sites},
+    }
 
 def embed_origins() -> list[str]:
     origins: list[str] = []
