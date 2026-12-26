@@ -88,7 +88,7 @@ def registry_path() -> Path:
 
 
 def load_owners(path: Path | None = None) -> dict[str, dict]:
-    """4X- registration -> owner/address/country, from the shared owners file (fetch_owners.py)."""
+    """4X- registration -> owner/country, from the shared owners file (fetch_owners.py)."""
     try:
         data = json.loads((path or SHARED_OWNERS).read_text(encoding="utf-8"))
     except (OSError, ValueError):

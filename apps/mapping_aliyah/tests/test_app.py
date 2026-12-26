@@ -114,3 +114,16 @@ def test_data_date_survives_a_fresh_checkout(tmp_path):
     copy = tmp_path / "copy.gz"
     copy.write_bytes(mapdata.DATA.read_bytes())  # new mtime, same contents
     assert mapdata.built_at(copy) == mapdata.built_at()
+
+
+@pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_app_has_keyboard_place_details_and_chart_table():
+    """Map hover is not the only route: a labelled select gives the same card,
+    and the chart's values are available as a table."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert not at.exception
+    labels = [s.label for s in at.selectbox]
+    assert any("Place details" in label for label in labels), labels
+    assert len(at.dataframe) >= 2  # places table + foundings-per-year table

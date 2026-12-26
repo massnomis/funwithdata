@@ -223,6 +223,24 @@ else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
     st.pydeck_chart(deck, height=620)
+    # Keyboard/screen-reader route to the same card the map shows on hover.
+    by_name = {str(r["name"]): r for _, r in shown.sort_values("name").iterrows()}
+    chosen = st.selectbox(
+        "Place details (same information as hovering the map)",
+        [""] + list(by_name),
+        format_func=lambda name: name or "Choose a place…",
+        key="place_details",
+    )
+    if chosen:
+        row = by_name[chosen]
+        lines = mapdata.tooltip_lines(row.to_dict())
+        st.markdown(f"**{html.escape(chosen)}** — {html.escape(lines['tt_names'])}")
+        detail = [
+            f"- {lines[f'tt_{i}']}"
+            for i in range(1, len(mapdata.TOOLTIP_ROWS) + 1)
+            if lines[f"tt_{i}"]
+        ]
+        st.markdown("\n".join(detail) if detail else "No further details recorded.")
 
 # ------------------------------------------------------------------ headline numbers
 stats = mapdata.year_stats(shown)
@@ -279,10 +297,21 @@ if len(per_year):
         .properties(height=240)
     )
     st.altair_chart(chart, width="stretch")
+    peak = per_year.loc[per_year["places"].idxmax()]
     st.caption(
-        f"Not shown: {stats['undated']:,} places with no recorded year and "
-        f"{stats['before_chart']:,} founded before {mapdata.FIRST_YEAR}."
+        f"The busiest founding year shown is {int(peak['year'])}, with "
+        f"{int(peak['places']):,} places. Not shown: {stats['undated']:,} places with no "
+        f"recorded year and {stats['before_chart']:,} founded before {mapdata.FIRST_YEAR}."
     )
+    with st.expander("Foundings per year as a table"):
+        st.dataframe(
+            per_year.rename(
+                columns={"year": "Year", "places": "Places founded", "era": "Era"}
+            ),
+            width="stretch",
+            hide_index=True,
+            height=300,
+        )
 
 # ------------------------------------------------------------------ table
 st.subheader("All places shown")

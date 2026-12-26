@@ -73,7 +73,9 @@ def public_feed_error(internal: str | None) -> str | None:
 
 class Board:
     def __init__(self) -> None:
-        self._lock = threading.RLock()  # snapshot() calls _timetable(), which takes the same lock
+        self._lock = threading.RLock()  # guards state only; never held through network calls
+        self._refresh_lock = threading.Lock()  # one live refresh at a time
+        self._timetable_lock = threading.Lock()  # one timetable refresh at a time
         self._snap: dict | None = None
         self._at = 0.0
         self._error: str | None = None
@@ -139,18 +141,30 @@ class Board:
         }
 
     def _timetable(self) -> list[dict] | None:
-        """The Airports Authority legs, refetched every few minutes; the last good copy is kept."""
+        """The Airports Authority legs, refetched every few minutes; the last good copy is kept.
+
+        The fetch happens outside the state lock, and only one caller fetches:
+        everyone else is served the last copy instead of queueing behind a
+        slow network call.
+        """
         with self._lock:
-            if self._legs is None or time.time() - self._legs_at >= TIMETABLE_TTL:
-                try:
-                    self._legs = timetable.fetch()
-                    self._legs_at = time.time()
-                    self._legs_error = None
-                except Exception as exc:
-                    self._legs_error = f"{type(exc).__name__}: {exc}"
-                    self._legs_at = time.time()  # do not retry on every request
-                    log.warning("timetable fetch failed: %s", self._legs_error)
-            return self._legs
+            due = self._legs is None or time.time() - self._legs_at >= TIMETABLE_TTL
+            legs = self._legs
+        if not due or not self._timetable_lock.acquire(blocking=False):
+            return legs
+        try:
+            fresh, error = timetable.fetch(), None
+        except Exception as exc:
+            fresh, error = None, f"{type(exc).__name__}: {exc}"
+            log.warning("timetable fetch failed: %s", error)
+        with self._lock:
+            if fresh is not None:
+                self._legs = fresh
+            self._legs_error = error
+            self._legs_at = time.time()  # do not retry on every request
+            legs = self._legs
+        self._timetable_lock.release()
+        return legs
 
     def _feed_state(self, base: dict) -> dict:
         """What the page should say about the live feed: ok, empty (no Israeli aircraft), waiting, delayed or down."""
@@ -169,40 +183,57 @@ class Board:
             state = "ok"
         return {"state": state, "rate_limited": self._rate_limited, "last_good": last_good}
 
-    def snapshot(self) -> dict:
+    def _refresh_live(self) -> None:
+        """Fetch fresh positions if due. Network outside the state lock; only
+        one caller refreshes, the rest serve the last snapshot meanwhile."""
+        now = time.time()
         with self._lock:
-            now = time.time()
-            if (self._snap is None or now - self._at >= TTL) and now >= self._retry_at:
-                ac, now_ms = feeds.fetch_live()
-                if ac is not None:
-                    planes = [p for p in (feeds.normalize(a, self.registry) for a in ac) if p]
-                    planes.sort(key=lambda p: (p["on_ground"], -p["alt"]))
-                    self.landings.record(planes)
-                    self._snap = {
-                        "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
-                        "feed_time_ms": now_ms,
-                        "planes": planes,
-                        "summary": israel.summarize(planes),
-                    }
+            due = (self._snap is None or now - self._at >= TTL) and now >= self._retry_at
+            registry = self.registry
+        if not due or not self._refresh_lock.acquire(blocking=False):
+            return
+        try:
+            ac, now_ms = feeds.fetch_live()
+            if ac is not None:
+                planes = [p for p in (feeds.normalize(a, registry) for a in ac) if p]
+                planes.sort(key=lambda p: (p["on_ground"], -p["alt"]))
+                self.landings.record(planes)
+                snap = {
+                    "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
+                    "feed_time_ms": now_ms,
+                    "planes": planes,
+                    "summary": israel.summarize(planes),
+                }
+                with self._lock:
+                    self._snap = snap
                     self._at = time.time()
                     self._error = None
                     self._rate_limited = False
-                else:
-                    call = feeds.adsb.last_call()
-                    failed = call.get("ok") is False and now - (call.get("at") or 0) < 3 * TTL
-                    if failed:  # a request that was sent failed (network or HTTP, 429 included)
-                        limited = call.get("status") == 429 or feeds.adsb.quota_wait_seconds() > 0
+            else:
+                call = feeds.adsb.last_call()
+                failed = call.get("ok") is False and now - (call.get("at") or 0) < 3 * TTL
+                if failed:  # a request that was sent failed (network or HTTP, 429 included)
+                    limited = call.get("status") == 429 or feeds.adsb.quota_wait_seconds() > 0
+                    with self._lock:
                         self._error = f"adsb.lol request failed ({call.get('status') or 'network'})"
                         self._rate_limited = limited
                         self._retry_at = time.time() + (RATE_LIMIT_RETRY_S if limited else RETRY_S)
-                        log.warning(
-                            "live feed failed: %s (retry in %ds)",
-                            self._error,
-                            RATE_LIMIT_RETRY_S if limited else RETRY_S,
-                        )
-                    else:
-                        # Paced by the shared quota (sky/adsb.py): keep the last snapshot, look again next tick.
+                    log.warning(
+                        "live feed failed: %s (retry in %ds)",
+                        self._error,
+                        RATE_LIMIT_RETRY_S if limited else RETRY_S,
+                    )
+                else:
+                    # Paced by the shared quota (sky/adsb.py): keep the last snapshot, look again next tick.
+                    with self._lock:
                         self._at = now
+        finally:
+            self._refresh_lock.release()
+
+    def snapshot(self) -> dict:
+        self._refresh_live()
+        legs = self._timetable()
+        with self._lock:
             base = self._snap or {
                 "fetched_at": None,
                 "feed_time_ms": None,
@@ -232,9 +263,7 @@ class Board:
                 },
                 "registry": {"loaded": bool(self.registry), "entries": len(self.registry)},
                 "schedule": _public_schedule(
-                    timetable.summary(
-                        base["planes"], self._timetable(), datetime.now(TZ), self._legs_error
-                    )
+                    timetable.summary(base["planes"], legs, datetime.now(TZ), self._legs_error)
                 ),
                 "error": public_feed_error(self._error),
             }
