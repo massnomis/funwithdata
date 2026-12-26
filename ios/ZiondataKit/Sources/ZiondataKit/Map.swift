@@ -186,6 +186,15 @@ public struct ZiondataMap: UIViewRepresentable {
             for item in items where seen.insert(item.id).inserted {
                 if let pin = pins[item.id] {
                     guard pin.item != item else { continue }
+                    if pin.item.clusters != item.clusters {
+                        // Clustering is fixed when a view is created (see
+                        // viewFor); a flip needs a fresh pin and view.
+                        removed.append(pin)
+                        let fresh = Pin(item)
+                        pins[item.id] = fresh
+                        added.append(fresh)
+                        continue
+                    }
                     pin.item = item
                     pin.coordinate = item.coordinate
                     if let view = map.view(for: pin) { style(view, item) }
@@ -234,17 +243,21 @@ public struct ZiondataMap: UIViewRepresentable {
                 return view
             }
             guard let pin = annotation as? Pin else { return nil }
-            let view = map.dequeueReusableAnnotationView(withIdentifier: "pin")
-                ?? MKAnnotationView(annotation: pin, reuseIdentifier: "pin")
+            // Separate reuse pools per clustering: MapKit throws if
+            // clusteringIdentifier changes on a live annotation view, so
+            // every view from a pool must carry the same value.
+            let reuse = pin.item.clusters ? "clusterpin" : "pin"
+            let view = map.dequeueReusableAnnotationView(withIdentifier: reuse)
+                ?? MKAnnotationView(annotation: pin, reuseIdentifier: reuse)
             view.annotation = pin
             view.canShowCallout = true
+            view.clusteringIdentifier = pin.item.clusters ? "cluster" : nil
             style(view, pin.item)
             return view
         }
 
         private func style(_ view: MKAnnotationView, _ item: MapItem) {
             view.image = image(for: item)
-            view.clusteringIdentifier = item.clusters ? "cluster" : nil
             view.displayPriority = item.clusters ? .defaultHigh : .required
             view.collisionMode = .circle
         }
