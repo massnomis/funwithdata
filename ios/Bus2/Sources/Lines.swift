@@ -200,7 +200,9 @@ struct AlertsScreen: View {
         let name: String
         switch delay.kind {
         case "bunched": name = tr("Bunched", "צמודים")
-        case "long_stop": name = tr("Standing still", "עומד במקום")
+        case "long_stop", "terminal_wait": name = tr("Standing still", "עומד במקום")
+        case "off_route": name = tr("Off its route", "מחוץ למסלול")
+        case "ahead": name = tr("Ahead of schedule", "מקדים את לוח הזמנים")
         default: name = delay.lateMin.map { tr("\($0) min late", "באיחור \($0) דק׳") } ?? tr("Late", "באיחור")
         }
         return delay.line.map { "\(name) · " + tr("Line \($0)", "קו \($0)") } ?? name
@@ -209,9 +211,15 @@ struct AlertsScreen: View {
     @ViewBuilder private var routeSection: some View {
         if let value = changes.value {
             let rows = value.changes ?? []
-            Section(tr("Compared with a week earlier: \(value.linesChecked ?? 0) lines", "בהשוואה לשבוע שעבר: \(value.linesChecked ?? 0) קווים")) {
+            Section(value.unavailable
+                    ? tr("Route changes", "שינויי מסלול")
+                    : tr("Compared with a week earlier: \(value.linesChecked ?? 0) lines", "בהשוואה לשבוע שעבר: \(value.linesChecked ?? 0) קווים")) {
                 if value.status == "computing" {
                     Text(tr("Still checking. Pull to refresh in a few minutes.", "הבדיקה עדיין רצה. משכו לרענון בעוד כמה דקות."))
+                } else if value.unavailable {
+                    // The comparison could not run: say so, never "nothing changed".
+                    Text(tr("Route-change comparison is unavailable right now.", "השוואת שינויי המסלול לא זמינה כרגע."))
+                        .foregroundStyle(Theme.amber)
                 } else if rows.isEmpty {
                     Text(tr("No line changed its stops.", "אף קו לא שינה תחנות.")).foregroundStyle(Theme.ink2)
                 }

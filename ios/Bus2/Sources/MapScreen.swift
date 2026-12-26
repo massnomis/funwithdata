@@ -24,24 +24,45 @@ struct LiveMapScreen: View {
     @State private var selected: Bus?
     @State private var filter = Launch.value("line") ?? ""
     @State private var cool = CoolMapToggle.initial
+    @State private var clustersOn = false
 
     private var tooWide: Bool { area.latSpan > 0.35 }
 
+    private var filterEmpty: Bool { filter.trimmingCharacters(in: .whitespaces).isEmpty }
+
     /// Zoomed out, hundreds of labels are an unreadable pile: cluster and
     /// cap what is drawn. One filtered line always shows in full.
-    private var clusters: Bool { filter.trimmingCharacters(in: .whitespaces).isEmpty && area.latSpan > 0.08 }
+    private var clusters: Bool { clustersOn && filterEmpty }
+
+    private var inside: [Bus] {
+        let wanted = filter.trimmingCharacters(in: .whitespaces)
+        // Sorted by id so the capped subset is stable between refreshes,
+        // not whichever buses the dictionary happened to yield first.
+        return found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted) }
+            .sorted { $0.id < $1.id }
+    }
 
     private var shown: [Bus] {
-        let wanted = filter.trimmingCharacters(in: .whitespaces)
-        let inside = found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted) }
-        let cap = wanted.isEmpty ? (area.latSpan > 0.15 ? 120 : area.latSpan > 0.08 ? 200 : 350) : 350
-        return Array(inside.prefix(cap))
+        Array(inside.prefix(LiveMapRules.cap(span: area.latSpan, filterEmpty: filterEmpty)))
+    }
+
+    /// Say when the cap hides buses: "350 buses shown" alone reads as all of them.
+    private var shownNote: String {
+        if shown.count < inside.count {
+            return tr("\(shown.count) of \(inside.count) buses shown — zoom in or filter a line",
+                      "\(shown.count) מתוך \(inside.count) אוטובוסים מוצגים — התקרבו או סננו קו")
+        }
+        return tr("\(shown.count) buses shown", "\(shown.count) אוטובוסים מוצגים")
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters) }, initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
-                        cool: cool, onSelect: { id in selected = found.first { $0.id == id } }, onRegion: { area = $0 })
+                        cool: cool, onSelect: { id in selected = found.first { $0.id == id } },
+                        onRegion: { newArea in
+                            area = newArea
+                            clustersOn = LiveMapRules.clusters(span: newArea.latSpan, filterEmpty: filterEmpty, current: clustersOn)
+                        })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
@@ -59,7 +80,7 @@ struct LiveMapScreen: View {
                     HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
-                AsOfBar(asOf: asOf, cached: cached, note: tr("\(shown.count) buses shown", "\(shown.count) אוטובוסים מוצגים"))
+                AsOfBar(asOf: asOf, cached: cached, note: shownNote)
                 legend
             }
             .padding(.horizontal)
@@ -131,7 +152,8 @@ struct LiveMapScreen: View {
                         byID[bus.id] = bus
                         fresh.insert(bus.id)
                     }
-                    oldest = min(oldest ?? loaded.asOf, loaded.asOf)
+                    let tileTime = LiveMapRules.tileAsOf(fetchedAt: loaded.value.fetchedAt, receivedAt: loaded.asOf)
+                    oldest = min(oldest ?? tileTime, tileTime)
                     anyCached = anyCached || loaded.fromCache
                     found = Array(byID.values)
                     asOf = oldest

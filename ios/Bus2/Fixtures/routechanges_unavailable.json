@@ -1,0 +1,9 @@
+{
+ "status": "ready",
+ "error": "Route changes are unavailable: no comparable earlier timetable.",
+ "changes": [],
+ "compared": null,
+ "compared_hour": 10,
+ "lines_checked": 0,
+ "reason": "no comparable earlier timetable"
+}
