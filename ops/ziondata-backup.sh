@@ -201,6 +201,13 @@ if [ "$FAILURES" -gt 0 ]; then
         "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$TS" "$FAILURES" "$LOG_FILE" > "$FAILED_MARKER"
     printf '%s BACKUP FAILED run=%s errors=%d log=%s\n' \
         "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$TS" "$FAILURES" "$LOG_FILE" >> "$ALERTS_LOG"
+    # Phone alert via the same hook the health checks use, if installed.
+    if [ -x "$LOG_DIR/alert-hook.sh" ]; then
+        printf '{"event":"backup-failed","site":"backup","detail":"%d error(s), log %s"}' \
+            "$FAILURES" "$LOG_FILE" | timeout 10 "$LOG_DIR/alert-hook.sh" \
+            backup-failed backup "$FAILURES error(s); see $LOG_FILE" \
+            >> "$LOG_DIR/alert-hook.log" 2>&1 || true
+    fi
     log "backup run $TS FAILED with $FAILURES error(s)"
     exit 1
 fi
