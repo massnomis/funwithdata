@@ -4,7 +4,7 @@ Dark pitched 3D night-diorama over the existing OpenFreeMap dark style:
 extruded buildings (zoom ≥13 only), sky/fog gradient, saturated data-only
 colour, glass control sheet, fly/ease camera, one-tap flat 2D fallback.
 Default on, except reduced-motion or low-power devices; choice is remembered
-(`localStorage: cool-map`). No new runtime dependency: MapLibre GL 4.7.1 and
+(`localStorage: cool-map`). No new runtime dependency: MapLibre GL 5.24.2 and
 OpenFreeMap tiles were already in use. Keep OSM/OpenFreeMap attribution visible.
 No assets or models from any reference site are used.
 
