@@ -27,10 +27,24 @@ export default function Meat() {
       {error && <Failed what="prices per kilo" error={error} retry={retry} />}
       {error && <p className="muted small">A first load that times out keeps collecting on the server. Try again in a few minutes.</p>}
       {loading && <Loading what="prices per kilo at every store" slow="The first load collects every product from every chain and can take several minutes. You can leave this page; the work carries on." />}
-      {data && (data.refreshing || data.partial) && (
+      {data && data.not_collected && data.not_collected.length > 0 ? (
         <Notice>
-          {data.partial ? 'Some products could not be priced, so this comparison is incomplete.' : 'Newer prices are being collected.'}
+          Not collected yet:{' '}
+          {data.not_collected.map((term, i) => (
+            <span key={term}>
+              {i > 0 && ', '}
+              <span dir="auto">{term}</span>
+            </span>
+          ))}
+          . This page covers only the searches already collected; the missing ones will appear here once Supermarket Explorer has collected them.
         </Notice>
+      ) : (
+        data &&
+        (data.refreshing || data.partial) && (
+          <Notice>
+            {data.partial ? 'Some products could not be priced, so this comparison is incomplete.' : 'Newer prices are being collected.'}
+          </Notice>
+        )
       )}
       {data && <PriceAge iso={data.prices_as_of ?? data.generated_at} />}
       {data && data.banners.length === 0 && (
