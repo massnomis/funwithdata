@@ -627,7 +627,7 @@
       <section class="wrap block card" style="margin-bottom:0">
         <h2>Biggest rises over five years</h2>
         <p class="muted">Median ₪/m² in ${S.meta.latest_full_year} compared with ${S.meta.latest_full_year - 5}. Only towns with at least 20 sales in both years and a similar typical home size in both years are ranked, so a change in what sold is not shown as a price rise.</p>
-        <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span><span class="muted" style="font-size:.82rem">${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² → ${num(t.clean_sales)} at ${num(t.area)} m²</span></li>`).join("")}</ol>
+        <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li style="flex-wrap:wrap"><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span><span class="muted" style="font-size:.82rem">${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² → ${num(t.clean_sales)} at ${num(t.area)} m²</span></li>`).join("")}</ol>
       </section>
     `);
     $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value); });
@@ -899,7 +899,7 @@
         </div>
         ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">Towns compared</caption>
           <thead><tr><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">₪/m² ${S.meta.latest_full_year}</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col">Reliable</th></tr></thead>
-          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${pctClass(t.chg_5y)}">${pct(t.chg_5y)}</td><td>${isCurrent(t) ? "yes" : "few sales"}</td></tr>`; }).join("")}</tbody>
+          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="Not comparable: too few sales in one year, or typical home size changed too much"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? "yes" : "few sales"}</td></tr>`; }).join("")}</tbody>
         </table></div>` : ""}
       </section>`);
     document.querySelectorAll("[data-cmp]").forEach((sel) => sel.addEventListener("change", () => {
