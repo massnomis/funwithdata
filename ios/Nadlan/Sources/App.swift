@@ -1,0 +1,169 @@
+import SwiftUI
+import ZiondataKit
+
+enum Screen: String {
+    case map, rankings, estimate, about
+}
+
+/// The bundled nadlan2 snapshot, decoded once. A decode failure is shown,
+/// never papered over with invented figures.
+@MainActor @Observable
+final class NadlanData {
+    let snapshot: Snapshot?
+    let error: String?
+
+    init() {
+        do {
+            snapshot = try Snapshot.load()
+            error = nil
+        } catch {
+            snapshot = nil
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+@main
+struct NadlanApp: App {
+    @State private var data = NadlanData()
+    @State private var screen = Screen(rawValue: Launch.value("tab") ?? "") ?? .map
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if let snapshot = data.snapshot {
+                    TabView(selection: $screen) {
+                        MapScreen(snapshot: snapshot)
+                            .tabItem { Label(tr("Map", "מפה"), systemImage: "map") }.tag(Screen.map)
+                        RankingsScreen(snapshot: snapshot)
+                            .tabItem { Label(tr("Rankings", "דירוג"), systemImage: "list.number") }.tag(Screen.rankings)
+                        EstimateScreen(snapshot: snapshot)
+                            .tabItem { Label(tr("Estimate", "הערכת מחיר"), systemImage: "house") }.tag(Screen.estimate)
+                        AboutScreen(snapshot: snapshot)
+                            .tabItem { Label(tr("About", "אודות"), systemImage: "info.circle") }.tag(Screen.about)
+                    }
+                } else {
+                    EmptyState(tr("Could not read the bundled data", "לא ניתן לקרוא את הנתונים בחבילה"),
+                               symbol: "doc.badge.exclamationmark", message: data.error)
+                }
+            }
+            .ziondataStyle(accent: Color(hex: 0x5FB3AD))
+        }
+    }
+}
+
+/// "Records to 17 Sep 2026 · bundled snapshot" — on every screen, so the
+/// age of the figures is never a guess.
+struct DealsThroughBar: View {
+    let snapshot: Snapshot
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(Theme.amber).frame(width: 7, height: 7)
+            Text(tr("Deal records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · bundled snapshot, not live",
+                    "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · נתונים בחבילה, לא בזמן אמת"))
+                .lineLimit(2)
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.ink2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A gated change: the percentage when both years are reliable, a dash
+/// otherwise. The reason for a dash is spelled out on the town screen.
+struct ChangeChip: View {
+    let label: String
+    let value: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Fmt.pct(value))
+                .font(.headline).monospacedDigit()
+                .foregroundStyle(value == nil ? Theme.ink2 : (value! >= 0 ? Theme.green : Theme.red))
+            Text(label).font(.caption).foregroundStyle(Theme.ink2)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(value == nil
+            ? "\(label): " + tr("not shown, too few sales", "לא מוצג, מעט מדי מכירות")
+            : "\(label): \(Fmt.pct(value))")
+    }
+}
+
+struct TownRow: View {
+    let snapshot: Snapshot
+    let town: Town
+    var rank: Int?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let rank {
+                Text("\(rank)").font(.headline).monospacedDigit().foregroundStyle(Theme.ink2)
+                    .frame(minWidth: 28, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(town.name).font(.headline).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Fmt.ppm(town.ppm)).font(.headline).monospacedDigit()
+                Text(Fmt.ils(town.price)).font(.caption).foregroundStyle(Theme.ink2).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if town.ppmYear != snapshot.meta.latestFullYear {
+            parts.append(tr("latest figure \(town.ppmYear)", "נתון אחרון \(town.ppmYear)"))
+        } else if !town.reliable {
+            parts.append(tr("few sales", "מעט מכירות"))
+        } else {
+            parts.append(tr("\(Fmt.count(town.cleanSales)) sales in \(town.ppmYear)",
+                            "\(Fmt.count(town.cleanSales)) מכירות ב־\(town.ppmYear)"))
+        }
+        if town.largeHomes {
+            parts.append(tr("large homes", "בתים גדולים"))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Searchable town list, shared by the map and the estimator. Unreliable
+/// towns stay findable, labelled; they are never silently dropped.
+struct TownPicker: View {
+    let snapshot: Snapshot
+    let pick: (Town) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List(filtered) { town in
+                Button { pick(town) } label: { TownRow(snapshot: snapshot, town: town) }
+                    .foregroundStyle(Theme.ink)
+            }
+            .ziondataList()
+            .searchable(text: $query, prompt: tr("Town, in English or Hebrew", "יישוב, בעברית או באנגלית"))
+            .navigationTitle(tr("Towns", "יישובים"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var filtered: [Town] {
+        let sorted = snapshot.towns.sorted {
+            let a = $0.reliable && $0.ppmYear == snapshot.meta.latestFullYear
+            let b = $1.reliable && $1.ppmYear == snapshot.meta.latestFullYear
+            if a != b { return a }
+            return ($0.cleanSales ?? 0) > ($1.cleanSales ?? 0)
+        }
+        guard !query.isEmpty else { return sorted }
+        return sorted.filter {
+            $0.he.contains(query) || ($0.en ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+}

@@ -16,9 +16,11 @@ public struct MapItem: Equatable, Identifiable, Sendable {
     public var clusters: Bool
     /// Red ring around the marker (a late bus, as on the bus2 website).
     public var ring: Bool
+    /// Symbol point size. Dense maps (193 towns) ask for smaller dots.
+    public var size: Double
 
     public init(id: String, lat: Double, lon: Double, title: String, subtitle: String = "", symbol: String = "circle.fill",
-                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false) {
+                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false, size: Double = 17) {
         self.id = id
         self.lat = lat
         self.lon = lon
@@ -30,6 +32,7 @@ public struct MapItem: Equatable, Identifiable, Sendable {
         self.label = label
         self.clusters = clusters
         self.ring = ring
+        self.size = size
     }
 
     public var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
@@ -248,7 +251,7 @@ public struct ZiondataMap: UIViewRepresentable {
 
         private func image(for item: MapItem) -> UIImage {
             let turn = item.heading.map { Int(($0 / 10).rounded()) * 10 }
-            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")|\(item.ring)"
+            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")|\(item.ring)|\(item.size)"
             if let cached = images[key] { return cached }
             let image = Self.draw(item, turn: turn)
             images[key] = image
@@ -295,10 +298,10 @@ public struct ZiondataMap: UIViewRepresentable {
                     text.draw(at: CGPoint(x: (bounds.width - size.width) / 2, y: (20 - size.height) / 2), withAttributes: attributes)
                 }
             }
-            let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)
+            let config = UIImage.SymbolConfiguration(pointSize: item.size, weight: .bold)
             let symbol = (UIImage(systemName: item.symbol, withConfiguration: config) ?? UIImage())
                 .withTintColor(color, renderingMode: .alwaysOriginal)
-            let side: CGFloat = 28
+            let side: CGFloat = item.size + 11
             return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
                 let c = context.cgContext
                 c.translateBy(x: side / 2, y: side / 2)
