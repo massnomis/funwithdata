@@ -1,0 +1,11 @@
+[Unit]
+Description=Run ziondata-deps-audit weekly on Monday morning Israel time
+
+[Timer]
+OnCalendar=Mon *-*-* 09:20:00 Asia/Jerusalem
+RandomizedDelaySec=15min
+Persistent=true
+Unit=ziondata-deps-audit.service
+
+[Install]
+WantedBy=timers.target
