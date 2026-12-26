@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { priceAge } from '../api'
+import { priceAge } from '../lib/age'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -134,8 +134,11 @@ export function Line({
 
 // The age of the prices on the page, always shown when the source fetch time is known.
 export function PriceAge({ iso }: { iso: string | null | undefined }) {
-  const text = priceAge(iso)
-  return text ? <p className="muted small" role="status">{text}</p> : null
+  return (
+    <p className="muted small" role="status">
+      {priceAge(iso)}
+    </p>
+  )
 }
 
 // A search nobody has collected yet is not an error and not a dead end: say who collects

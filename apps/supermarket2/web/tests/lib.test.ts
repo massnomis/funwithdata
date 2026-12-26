@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { normalizeBasket, readBasket } from '../src/lib/basket.ts'
 import { compareValues, filterRows, pageOf, sortRows } from '../src/lib/table.ts'
-import { ageDays, ageLabel } from '../src/lib/age.ts'
+import { ageDays, ageLabel, priceAge } from '../src/lib/age.ts'
 
 // What the API running before areas and neighbourhoods returns for POST /api/basket.
 const oldApi = { items: [{}], typical_total: 10, missing_barcodes: [], stores: [{ store_id: 'a' }], banners: [], pairs: [] }
@@ -52,4 +52,14 @@ test('age is counted in days and worded plainly', () => {
   assert.equal(ageLabel(0), 'today')
   assert.equal(ageLabel(1), 'yesterday')
   assert.equal(ageLabel(75), '2 months ago')
+})
+
+test('unknown price age is said out loud, not silence', () => {
+  const unknown = "We don't know when these prices were collected."
+  assert.equal(priceAge(null), unknown)
+  assert.equal(priceAge(undefined), unknown)
+  assert.equal(priceAge('not a date'), unknown)
+  const now = Date.parse('2026-12-26T14:30:00Z')
+  assert.match(priceAge('2026-12-26T09:30:00Z', now), /^Prices as of .* \(5 hours ago\)\.$/)
+  assert.match(priceAge('2026-12-20T14:30:00Z', now), /over three days old/)
 })

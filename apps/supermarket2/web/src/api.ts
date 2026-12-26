@@ -380,22 +380,4 @@ export const count = (v: number | null | undefined) =>
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
-// "Prices as of 26 Dec 2026, 14:30 (5 hours ago)." Past a day the wording says so plainly:
-// old prices shown as current are worse than no prices.
-export const priceAge = (iso: string | null | undefined): string | null => {
-  if (!iso) return null
-  const at = new Date(iso).getTime()
-  if (!Number.isFinite(at)) return null
-  const hours = Math.max(0, (Date.now() - at) / 3_600_000)
-  const ago =
-    hours < 1 ? 'under an hour ago' : hours < 48 ? `${Math.round(hours)} hour${Math.round(hours) === 1 ? '' : 's'} ago` : `${Math.round(hours / 24)} days ago`
-  const stale =
-    hours > 72
-      ? ' These prices are over three days old and may have changed.'
-      : hours > 24
-        ? ' These prices are over a day old, so treat them as a guide.'
-        : ''
-  return `Prices as of ${when(iso)} (${ago}).${stale}`
-}
-
 export const notCollected = (error: Error) => error.message.startsWith('Not collected yet')
