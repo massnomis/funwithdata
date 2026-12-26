@@ -680,7 +680,75 @@ def investment_scenario(
     }
 
 
+WATCHLIST_SESSION_KEY = "pro_watchlist_items"  # this visitor's session only
+WATCHLIST_IMPORT_MAX_BYTES = 256 * 1024
+WATCHLIST_MAX_ITEMS = 100
+
+
+def watchlist_session_items(session) -> list[dict]:
+    """This visitor's watchlist, from their own session state.
+
+    The page used to keep one server file every visitor could see, change and
+    delete. It now lives in the session; download/upload below is how a visitor
+    keeps it between sessions. The file helpers further down remain only for
+    the owner's offline `ops/watchlist_check.py`, which the page no longer
+    reads or writes."""
+    data = session.get(WATCHLIST_SESSION_KEY)
+    if not isinstance(data, list):
+        return []
+    return [i for i in data if isinstance(i, dict)][:WATCHLIST_MAX_ITEMS]
+
+
+def watchlist_session_save(session, items: list[dict]) -> None:
+    session[WATCHLIST_SESSION_KEY] = [i for i in items if isinstance(i, dict)][:WATCHLIST_MAX_ITEMS]
+
+
+def watchlist_parse_import(raw: bytes, towns: list[str]) -> list[dict] | None:
+    """Read a watchlist JSON a visitor downloaded earlier; None if unusable.
+
+    Only known towns survive, thresholds are clamped to the UI range, and the
+    baseline is rebuilt from plain numbers/strings — an uploaded file is
+    untrusted input, not a session restore."""
+    if not raw or len(raw) > WATCHLIST_IMPORT_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    rows = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return None
+    known = {str(t) for t in towns}
+    items: list[dict] = []
+    seen: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        town = str(row.get("town") or "")
+        if town not in known or town in seen:
+            continue
+        seen.add(town)
+        threshold = _finite_number(row.get("threshold_pct"))
+        baseline = row.get("baseline") if isinstance(row.get("baseline"), dict) else {}
+        items.append(
+            {
+                "town": town,
+                "added": str(row.get("added") or "")[:32],
+                "baseline": {
+                    "latest_date": str(baseline.get("latest_date") or "")[:32],
+                    "deals_12m": int(_finite_number(baseline.get("deals_12m")) or 0),
+                    "median_ppm": _finite_number(baseline.get("median_ppm")),
+                },
+                "threshold_pct": min(50.0, max(0.5, threshold if threshold else 5.0)),
+            }
+        )
+        if len(items) >= WATCHLIST_MAX_ITEMS:
+            break
+    return items
+
+
 def watchlist_load(path: Path = WATCHLIST_PATH) -> list[dict]:
+    """Owner's offline watchlist file (ops/watchlist_check.py); not used by the page."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return data.get("items", []) if isinstance(data, dict) else []
@@ -1999,7 +2067,7 @@ def _risk_tab(deals: pd.DataFrame, towns: list[str]) -> None:
 
 
 def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
-    items = watchlist_load()
+    items = watchlist_session_items(st.session_state)
     frame = watchlist_evaluate(items, deals) if items else pd.DataFrame()
     if not frame.empty and frame["alert"].any():
         alerts = frame[frame["alert"]]
@@ -2009,7 +2077,8 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
         )
     st.markdown(
         "**Watchlist.** Save towns and see new deals or price moves beyond your threshold. "
-        "The list is shared: every visitor can see and change it."
+        "Your list stays in this browser session only — other visitors cannot see or "
+        "change it. Download it below to keep it, and upload it next time to restore it."
     )
     c1, c2, c3 = st.columns([2, 1, 1])
     town = c1.selectbox("Town to watch", towns, key="pro_w_town", persist_state="session", format_func=pr.town)
@@ -2020,8 +2089,23 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
     )
     if c3.button("Add to watchlist", key="pro_w_add"):
         updated = watchlist_add(items, deals, town, threshold)
-        watchlist_save(updated)
+        watchlist_session_save(st.session_state, updated)
         st.rerun()
+    with st.expander("Restore a downloaded watchlist", expanded=False):
+        uploaded = st.file_uploader(
+            "Watchlist JSON you downloaded earlier",
+            type=["json"],
+            key="pro_w_upload",
+            help="Replaces this session's list. Only towns on this site are kept.",
+        )
+        if uploaded is not None and st.session_state.get("pro_w_upload_seen") != uploaded.file_id:
+            st.session_state["pro_w_upload_seen"] = uploaded.file_id
+            restored = watchlist_parse_import(uploaded.getvalue(), towns)
+            if restored is None:
+                st.error("That file is not a watchlist this site can read.")
+            else:
+                watchlist_session_save(st.session_state, restored)
+                st.rerun()
     if frame.empty:
         st.info("No towns on the watchlist yet.")
     else:
@@ -2071,10 +2155,12 @@ def _watchlist_tab(deals: pd.DataFrame, towns: list[str]) -> None:
                             "deals_12m": snap["deals_12m"],
                             "median_ppm": snap["median_ppm"],
                         }
-                watchlist_save(items)
+                watchlist_session_save(st.session_state, items)
                 st.rerun()
         if m2.button("Remove from watchlist", key="pro_w_remove"):
-            watchlist_save([i for i in items if str(i.get("town")) != str(manage)])
+            watchlist_session_save(
+                st.session_state, [i for i in items if str(i.get("town")) != str(manage)]
+            )
             st.rerun()
         st.download_button(
             "Download watchlist (JSON)",

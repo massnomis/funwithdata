@@ -263,8 +263,11 @@ visitor types something, never from the visitor's browser, and cache each answer
   apart when at least 2 km without a sale lies between them (`street_ranks.split_same_name`).
 - **Risk & micro-location:** street-level premiums parsed from addresses, urban-renewal context,
   and a live parcel risk screen (shelters, airport noise, zoning, police cases, tenders).
-- **Watchlist:** town baselines, new-deal and price-move alerts stored in
-  `data/pro_watchlist.json`; `ops/watchlist_check.py` exposes the same alerts to a scheduler.
+- **Watchlist:** town baselines, new-deal and price-move alerts. The list stays
+  in the visitor's own session — other visitors cannot see or change it — with
+  JSON download/upload to keep it between visits. `ops/watchlist_check.py`
+  still reads the owner's offline `data/pro_watchlist.json` for a scheduler;
+  the public page no longer reads or writes that file.
 - **Saved views & notes:** named town/threshold views and notes. The site is public and has no accounts, so
   they stay in the visitor's own page and are never written to disk; JSON export and import keep them
   between visits. `NADLAN_SHARED_WORKSPACE=1` keeps one shared file instead (`data/pro_workspace.json`, or
