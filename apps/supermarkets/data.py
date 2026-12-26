@@ -1006,8 +1006,11 @@ def product_prices(barcode: int) -> ProductPrices:
 def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     """ProductPrices from a cross-chain API answer (shared with the
     background jobs, which fetch outside the page cache)."""
+    if not isinstance(raw.get("chainComparison"), list):
+        # A renamed answer shape is a feed failure, not "no store sells this".
+        raise ValueError("price answer had no chainComparison list")
     rows = []
-    for ch in raw.get("chainComparison") or []:
+    for ch in raw["chainComparison"]:
         for sp in ch.get("storePrices") or []:
             rows.append(
                 {
@@ -1021,6 +1024,8 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
                     "last_changed": sp.get("lastUpdated"),
                 }
             )
+    if rows and not any(r["price"] > 0 for r in rows):
+        raise ValueError("price answer carried store rows but no readable prices")
     name = _best_name([raw.get("productName") or ""]) or STAPLE_LABELS.get(
         int(barcode), str(barcode)
     )
@@ -1032,6 +1037,9 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     live = set(chains_df().loc[lambda c: c["is_live"], "chain_id"])
     df = df[(df["price"] > 0) & df["chain_id"].isin(live)]
     df["last_changed"] = pd.to_datetime(df["last_changed"], utc=True, errors="coerce")
+    # One row per store: a duplicated store would double-weight the median and
+    # could win "cheapest" with its older copy.
+    df = df.sort_values("last_changed").drop_duplicates("store_id", keep="last")
     med = float(df["price"].median()) if not df.empty else float("nan")
     is_out = (df["price"] < med * OUTLIER_LOW) | (df["price"] > med * OUTLIER_HIGH)
     outliers, df = df[is_out], df[~is_out]

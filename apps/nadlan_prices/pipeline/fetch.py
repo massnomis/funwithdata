@@ -53,6 +53,20 @@ def _manifest_add(entry: dict) -> None:
     path.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _check_archive(path: Path, schema: dict) -> None:
+    """The downloaded CSV must hold about as many rows as the schema claims.
+
+    A truncated or gutted download otherwise replaces the good archive and
+    every later build quietly loses deals."""
+    total = schema.get("total")
+    if not isinstance(total, int) or total <= 0:
+        raise RuntimeError("archive schema carried no row total; refusing the download")
+    with path.open("rb") as f:
+        rows = sum(1 for _ in f) - 1  # header
+    if rows < 0.99 * total:
+        raise RuntimeError(f"archive download truncated: {rows} rows vs schema total {total}")
+
+
 def fetch_archive(session: requests.Session | None = None) -> dict:
     http = session or requests.Session()
     CACHE.mkdir(exist_ok=True)
@@ -66,6 +80,7 @@ def fetch_archive(session: requests.Session | None = None) -> dict:
         with tmp.open("wb") as out:
             for block in r.iter_content(chunk_size=1 << 20):
                 out.write(block)
+    _check_archive(tmp, schema)
     tmp.replace(ARCHIVE_FILE)
     entry = {
         "source": "over.org.il archive",
