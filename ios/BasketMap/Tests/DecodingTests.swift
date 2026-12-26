@@ -72,4 +72,58 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(SearchScreen.barcode(in: "1234567"))
         XCTAssertNil(SearchScreen.barcode(in: "חלב 3%"))
     }
+
+    func testSeasonAndExoticDecode() throws {
+        let season: Season = try fixture("season")
+        XCTAssertTrue(season.ready)
+        XCTAssertEqual(season.items?.first?.key, "grapefruit")
+        XCTAssertEqual(season.items?.first?.months?.names, ["Dec", "Jan"])
+        let item: SeasonDetail = try fixture("season_item")
+        XCTAssertEqual(item.history.count, 2)
+        XCTAssertEqual(item.map.first?.mapLat, 32.07)
+        let exotic: Exotic = try fixture("exotic")
+        XCTAssertEqual(exotic.lineup?.first?.months?.names, ["Nov", "Dec"])
+        XCTAssertEqual(exotic.markups?.first?.markup, 55.3)
+        let fruit: ExoticDetail = try fixture("exotic_item")
+        XCTAssertEqual(fruit.chains.first?.median, 14.9)
+        let building: Season = try fixture("not_ready")
+        XCTAssertFalse(building.ready)
+        XCTAssertNil(building.items)
+    }
+
+    func testWholesaleAndMeatDecode() throws {
+        let wholesale: Wholesale = try fixture("wholesale")
+        XCTAssertEqual(wholesale.surveyDate, "2026-12-24")
+        XCTAssertEqual(wholesale.latest?.first?.productId, 637)
+        let history: WholesaleHistory = try fixture("wholesale_history")
+        XCTAssertEqual(history.points.last?.priceA, 3.0)
+        let meat: Meat = try fixture("meat")
+        XCTAssertEqual(meat.banners.first?.index, 90.4)
+        XCTAssertEqual(meat.notCollected, ["אנטריקוט"])
+        XCTAssertNotNil(Format.date(meat.pricesAsOf))
+    }
+
+    func testHistoryAndAssortmentDecode() throws {
+        let search: ShelfSearch = try fixture("shelf_search")
+        XCTAssertEqual(search.items.first?.itemCode, "7290004131074")
+        let shelf: ShelfHistory = try fixture("shelf_history")
+        XCTAssertEqual(shelf.promotions.first?.discountedPrice?.value, 6.0)
+        XCTAssertEqual(ShelfItemScreen.points(in: shelf).count, 2)
+        let staples: Staples = try fixture("staples")
+        XCTAssertEqual(staples.items.count, 1)
+        let staple: StapleHistory = try fixture("staple_history")
+        XCTAssertEqual(staple.storesNow, 1765)
+        let assortment: Assortment = try fixture("assortment")
+        XCTAssertEqual(assortment.banners?.first?.strong?.values, ["Fruit"])
+        XCTAssertEqual(assortment.grid?.first?.cells["Fruit"] ?? nil, -8.0)
+        XCTAssertNil(assortment.grid?.first?.cells["Baby"] ?? nil)
+    }
+
+    func testPriceAgeWording() {
+        let now = PriceAge.day("2026-12-26")!.addingTimeInterval(12 * 3600)
+        XCTAssertTrue(PriceAge.text(iso: nil, now: now).contains("don't know"))
+        XCTAssertTrue(PriceAge.text(iso: "2026-12-24", now: now).contains("days ago"))
+        XCTAssertTrue(PriceAge.text(iso: "2026-12-20", now: now).contains("over three days old"))
+        XCTAssertFalse(PriceAge.text(iso: "2026-12-26T10:00:00+02:00", now: now).contains("over a day"))
+    }
 }
