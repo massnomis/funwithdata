@@ -1,4 +1,4 @@
 -r requirements.txt
-httpx
-pytest
-fakeredis
+httpx==0.29.0
+pytest==9.2.0
+fakeredis==2.42.0

@@ -1,4 +1,6 @@
-streamlit>=1.40
-pandas>=2.1
-pydeck>=0.9
-altair>=5
+# Pinned to the versions the test suite passes against (Python 3.12),
+# matching apps/buses and apps/supermarkets. Bump deliberately: run the tests.
+streamlit==1.68.0
+pandas==3.1.2
+pydeck==0.9.4
+altair==6.4.0
