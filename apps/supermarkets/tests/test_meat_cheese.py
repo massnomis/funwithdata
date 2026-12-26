@@ -212,11 +212,9 @@ def _collect_setup(monkeypatch, tmp_path, failing=()):
             raise RuntimeError("504 from upstream")
         return []
 
-    monkeypatch.setattr(MC.D, "raw_search_items", raw)
+    monkeypatch.setattr(MC.D, "refresh_search", raw)
     monkeypatch.setattr(MC, "find_products", lambda terms, *a, **k: {10_000_001: 0.5})
-    monkeypatch.setattr(
-        MC.D, "many_product_prices", lambda barcodes, workers=6: {bc: object() for bc in barcodes}
-    )
+    monkeypatch.setattr(MC.D, "refresh_prices", lambda barcode: True)
     monkeypatch.setattr(MC.D, "disk_fetched_at", lambda name: None)
     monkeypatch.setattr(MC, "RECORD_FILE", str(tmp_path / "meat_collection.json"))
     monkeypatch.setattr(MC, "CACHE_DIR", str(tmp_path))
@@ -242,7 +240,7 @@ def test_collect_prices_the_cuts_that_answered_when_one_term_504s(monkeypatch, t
 def test_collect_retry_can_recover_a_term(monkeypatch, tmp_path):
     searched = _collect_setup(monkeypatch, tmp_path)
     attempts = {"n": 0}
-    real_raw = MC.D.raw_search_items
+    real_raw = MC.D.refresh_search
 
     def flaky(term):
         if term == "אנטריקוט":
@@ -251,7 +249,7 @@ def test_collect_retry_can_recover_a_term(monkeypatch, tmp_path):
                 raise RuntimeError("504 from upstream")
         return real_raw(term)
 
-    monkeypatch.setattr(MC.D, "raw_search_items", flaky)
+    monkeypatch.setattr(MC.D, "refresh_search", flaky)
     MC.refresh(force=True)
     assert MC.STATUS.last_run["failed_terms"] == []
     assert searched.count("אנטריקוט") == 1  # second try answered
@@ -283,3 +281,37 @@ def test_refresh_does_not_overlap_itself(monkeypatch, tmp_path):
     finally:
         MC._LOCK.release()
     assert searched == []
+
+
+def test_refresh_search_waits_when_the_saved_copy_is_past_its_ttl(monkeypatch, tmp_path):
+    # The steady state the job lives in: a saved search older than TTL_SEARCH
+    # must be refetched synchronously (and a failure must raise), never
+    # served stale while a background thread retries unseen.
+    import json
+    import os
+    import time
+
+    monkeypatch.setattr(D, "CACHE_DIR", str(tmp_path))
+    name = D.search_cache_name("אנטריקוט")
+    path = tmp_path / name
+    path.write_text(json.dumps([{"old": True}]), encoding="utf-8")
+    old = time.time() - D.TTL_SEARCH - 60
+    os.utime(path, (old, old))
+    monkeypatch.setattr(D, "_search_pages", lambda q, s: ([{"new": True}], True))
+    assert D.refresh_search("אנטריקוט") == [{"new": True}]
+    assert json.loads(path.read_text(encoding="utf-8")) == [{"new": True}]
+    # Inside the TTL now: no upstream call.
+    monkeypatch.setattr(
+        D, "_search_pages", lambda q, s: (_ for _ in ()).throw(AssertionError("upstream called"))
+    )
+    assert D.refresh_search("אנטריקוט") == [{"new": True}]
+    # Past the TTL with the upstream refusing: raises, old copy untouched.
+    os.utime(path, (old, old))
+
+    def refuse(q, s):
+        raise RuntimeError("504 from upstream")
+
+    monkeypatch.setattr(D, "_search_pages", refuse)
+    with pytest.raises(RuntimeError):
+        D.refresh_search("אנטריקוט")
+    assert json.loads(path.read_text(encoding="utf-8")) == [{"new": True}]

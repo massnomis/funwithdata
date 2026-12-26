@@ -101,13 +101,16 @@ def find_products(
     match: Iterable[str],
     exclude: Iterable[str],
     per_term: int = PER_TERM,
+    items_for=None,
 ) -> dict[int, float]:
-    """barcode -> kilos in one pack, for the most widely listed matching products."""
+    """barcode -> kilos in one pack, for the most widely listed matching products.
+    `items_for(term)` supplies a search's items; the page path reads them
+    through the cache, the collection job passes what it just collected."""
     kilos: dict[int, float] = {}
     for term in search:
         feeds: dict[int, int] = {}
         pack: dict[int, float] = {}
-        for item in D.raw_search_items(term):
+        for item in (items_for or D.raw_search_items)(term):
             barcode = int(item.get("productBarcode") or 0)
             if barcode < MIN_BARCODE or not wanted(item.get("productName", ""), match, exclude):
                 continue
@@ -246,12 +249,16 @@ def load(aisle: str, search: Iterable[str] | None = None) -> tuple[pd.DataFrame,
 #  refuses them once they are over three days old, so somebody has to keep
 #  collecting them even when no visitor opens the meat page here. That is
 #  this job: every aisle's search words, then the cross-chain prices of the
-#  products they find, through the same cached calls the page makes -- so
-#  the search (6 h) and price (4 h) TTLs still decide what reaches the
-#  upstream, and a copy a visitor just refreshed costs no new call.
+#  products they find. Collection waits for the upstream (data.refresh_*):
+#  the page calls are stale-while-revalidate, so a job using them would
+#  record success while a background thread 504'd unseen. A saved copy
+#  still inside its TTL (search 6 h, prices 4 h) costs no upstream call.
+#  The pass runs about every 6 h, so prices can sit a few hours past their
+#  TTL between passes; the point is they never approach the 72 h refusal.
 # ===========================================================================
 
 COLLECT_EVERY_SEC = 6 * 3600
+PARTIAL_RETRY_SEC = 3600  # a pass with failures retries sooner; successes are TTL hits
 RECORD_FILE = os.path.join(CACHE_DIR, "meat_collection.json")
 PRICE_WORKERS = 3  # half the page's fan-out; the upstream gate caps the rest
 
@@ -270,16 +277,16 @@ STATUS = Status()
 _LOCK = threading.Lock()
 
 
-def _search_term(term: str) -> bool:
-    """Collect one search word into the saved cache. False when the upstream
-    would not answer it (it can 504 on the big searches for hours); the
-    client already retries, so one call here is a bounded try."""
+def _search_term(term: str) -> list[dict] | None:
+    """Collect one search word into the saved cache, waiting for the answer.
+    None when the upstream would not answer it (it can 504 on the big
+    searches for hours); the client already retries, so one call here is a
+    bounded try."""
     try:
-        D.raw_search_items(term)
+        return D.refresh_search(term)
     except Exception as err:  # one cut must not block the others
         log.warning("meat collection: search %r failed (%s: %s)", term, type(err).__name__, err)
-        return False
-    return True
+        return None
 
 
 def _fresh_enough(name: str, ttl: float, now: float) -> bool:
@@ -291,61 +298,97 @@ def collect() -> dict:
     """One collection pass over every aisle. Returns the run record.
 
     Per-term tolerant, like Basket Map's partial build: a search word the
-    upstream refuses is retried once at the end of the pass (after the other
-    words, so the tries are spaced) and then left for the next pass, while
-    the words that answered still get their products priced.
+    upstream refuses is retried once after the aisle's other words, then
+    left for the next pass, while the words that answered still get their
+    products priced. One aisle failing outright does not block the other.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     started = time.time()
     record: dict = {"started_at": started, "aisles": {}, "failed_terms": []}
     for aisle, spec in AISLES.items():
         STATUS.step = aisle
-        collected = [term for term in spec["search"] if _search_term(term)]
-        failed = [term for term in spec["search"] if term not in collected]
-        if failed:  # one spaced retry; still failing terms wait for the next pass
-            retried = [term for term in failed if _search_term(term)]
-            collected += retried
-            failed = [term for term in failed if term not in retried]
-        record["failed_terms"] += failed
-        wanted = (
-            list(find_products(collected, spec["match"], spec["exclude"])) if collected else []
-        )
-        priced = D.many_product_prices(wanted, workers=PRICE_WORKERS) if wanted else {}
-        now = time.time()
-        record["aisles"][aisle] = {
-            "terms": len(collected),
-            "terms_total": len(spec["search"]),
-            "terms_fresh": sum(
-                _fresh_enough(D.search_cache_name(t), TTL_SEARCH, now) for t in collected
-            ),
-            "products": len(wanted),
-            "priced": len(priced),
-            "prices_fresh": sum(
-                _fresh_enough(f"xchain_{bc}.json", TTL_PRICES, now) for bc in wanted
-            ),
-        }
+        try:
+            items: dict[str, list[dict]] = {}
+            for term in spec["search"]:
+                got = _search_term(term)
+                if got is not None:
+                    items[term] = got
+            failed = [term for term in spec["search"] if term not in items]
+            for term in failed:  # one spaced retry; still failing waits a pass
+                got = _search_term(term)
+                if got is not None:
+                    items[term] = got
+            failed = [term for term in spec["search"] if term not in items]
+            record["failed_terms"] += failed
+            wanted = (
+                list(
+                    find_products(
+                        list(items), spec["match"], spec["exclude"], items_for=items.__getitem__
+                    )
+                )
+                if items
+                else []
+            )
+            with ThreadPoolExecutor(PRICE_WORKERS) as pool:
+                priced = sum(pool.map(D.refresh_prices, wanted)) if wanted else 0
+            now = time.time()
+            record["aisles"][aisle] = {
+                "terms": len(items),
+                "terms_total": len(spec["search"]),
+                "terms_fresh": sum(
+                    _fresh_enough(D.search_cache_name(t), TTL_SEARCH, now) for t in items
+                ),
+                "products": len(wanted),
+                "priced": priced,
+                "prices_fresh": priced,
+            }
+        except Exception:
+            log.exception("meat collection: %s aisle failed", aisle)
+            record["aisles"][aisle] = {
+                "terms": 0,
+                "terms_total": len(spec["search"]),
+                "terms_fresh": 0,
+                "products": 0,
+                "priced": 0,
+                "prices_fresh": 0,
+            }
+            record["failed_terms"] += [
+                t for t in spec["search"] if t not in record["failed_terms"]
+            ]
         STATUS.done += 1
     record["finished_at"] = time.time()
     record["seconds"] = round(record["finished_at"] - started, 1)
+    record["complete"] = not record["failed_terms"] and all(
+        a["priced"] == a["products"] for a in record["aisles"].values()
+    )
     return record
 
 
-def _record_age() -> float | None:
+def _record_age() -> tuple[float, bool] | None:
+    """(seconds since the last recorded pass, whether it was complete)."""
     try:
         with open(RECORD_FILE, encoding="utf-8") as f:
-            return time.time() - float(json.load(f)["finished_at"])
+            record = json.load(f)
+        age = time.time() - float(record["finished_at"])
+        if age < 0:  # clock skew: do not let a future stamp stall collection
+            return None
+        return age, bool(record.get("complete", True))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def _save_record(record: dict) -> None:
+def _save_record(record: dict) -> bool:
     tmp = f"{RECORD_FILE}.{os.getpid()}.tmp"
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(record, f, ensure_ascii=False)
         os.replace(tmp, RECORD_FILE)
-    except OSError as err:  # the prices are collected either way; say so
+        return True
+    except OSError as err:
         log.warning("meat collection: could not save the run record: %s", err)
+        return False
 
 
 def refresh(force: bool = False) -> None:
@@ -355,9 +398,11 @@ def refresh(force: bool = False) -> None:
     if not _LOCK.acquire(blocking=False):
         return
     try:
-        age = _record_age()
-        if not force and age is not None and age < COLLECT_EVERY_SEC:
-            return
+        last = _record_age()
+        if not force and last is not None:
+            age, complete = last
+            if age < (COLLECT_EVERY_SEC if complete else PARTIAL_RETRY_SEC):
+                return
         STATUS.state, STATUS.done, STATUS.total = "collecting", 0, len(AISLES)
         record = collect()
         STATUS.last_run = record
@@ -369,7 +414,11 @@ def refresh(force: bool = False) -> None:
             STATUS.error = "no meat or cheese search answered"
             log.warning("meat collection: %s", STATUS.error)
             return
-        _save_record(record)
+        if not _save_record(record):
+            # Without the record the next loop would recollect; error state
+            # engages the jobs loop's backoff instead.
+            STATUS.state, STATUS.error = "error", "could not save the run record"
+            return
         STATUS.state, STATUS.error, STATUS.step = "idle", "", ""
         log.info(
             "meat collection: %s; failed terms: %s; %.0fs",

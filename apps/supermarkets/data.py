@@ -846,6 +846,49 @@ def _search_any(query: str, store_id: str | None) -> tuple[list[dict], bool]:
         return partial.items, False
 
 
+def refresh_search(query: str) -> list[dict]:
+    """Synchronously collect one search into the saved cache, for background jobs.
+
+    The page path (`raw_search_items`) is stale-while-revalidate: past the TTL it
+    returns the old answer at once and refreshes behind the reader, so a job
+    calling it cannot tell whether the upstream answered or 504'd. This waits.
+    A saved copy still inside TTL_SEARCH is returned as-is with no upstream
+    call, so the TTL still bounds load. Raises OSMError when the search did
+    not answer in full; a partial answer is never saved over the old copy.
+    """
+    query = query.strip()
+    name = search_cache_name(query)
+    fetched = disk_fetched_at(name)
+    if fetched is not None and time.time() - fetched <= TTL_SEARCH:
+        saved = _disk_read(name, None)
+        if saved is not None:
+            return saved
+    items, complete = _search_pages(query, None)
+    if not complete:
+        raise OSMError("the search answered only in part")
+    _save_search(query, None, items)
+    return items
+
+
+def refresh_prices(barcode: int) -> bool:
+    """Synchronously collect one barcode's cross-chain prices into the saved
+    cache. True when the saved copy is inside TTL_PRICES afterwards (already
+    fresh, or just fetched); False when the upstream failed and only a stale
+    copy remains. Like refresh_search, this waits instead of serving stale
+    while a background thread retries unseen."""
+    name = f"xchain_{int(barcode)}.json"
+    fetched = disk_fetched_at(name)
+    if fetched is not None and time.time() - fetched <= TTL_PRICES:
+        return True
+    try:
+        _with_disk(name, TTL_PRICES, lambda: client().cross_chain(int(barcode)))
+    except OSMError as err:
+        log.warning("collecting prices for %s failed: %s", barcode, err)
+        return False
+    fetched = disk_fetched_at(name)
+    return fetched is not None and time.time() - fetched <= TTL_PRICES
+
+
 def raw_search_items(query: str) -> list[dict]:
     """Every search hit for `query` across all chains, one row per chain feed,
     with the pack fields the per-kilo maths needs. Raises OSMError if any page failed."""
