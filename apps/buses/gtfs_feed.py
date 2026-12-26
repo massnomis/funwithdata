@@ -193,6 +193,8 @@ def _build_shapes(trips_csv: str, shapes_csv: str):
         },
     )
     pts = pts[pts["shape_id"].isin(wanted)].sort_values(["shape_id", "shape_pt_sequence"])
+    # Points outside Israel (or lat/lon swapped) are feed damage, not streets.
+    pts = pts[pts["shape_pt_lat"].between(29.0, 33.6) & pts["shape_pt_lon"].between(34.0, 36.1)]
     sid = pts["shape_id"].to_numpy()
     lat = pts["shape_pt_lat"].to_numpy()
     lon = pts["shape_pt_lon"].to_numpy()
@@ -271,6 +273,29 @@ def build(force: bool = False, out_dir: str = OUT_DIR) -> bool:
         shutil.rmtree(raw, ignore_errors=True)
 
 
+def _check_plausible(arrays: dict, names: dict, old_meta: dict) -> None:
+    """Refuse a gutted feed instead of swapping it over the good store.
+
+    A renamed column or a blanked file (the Dec 2025 stop_desc case, one file
+    over) otherwise builds happily, replaces everything, and reads as fresh.
+    Floors are far below the real feed; the drop check catches slow gutting."""
+    routes, points = len(arrays["route_ids"]), len(arrays["coords"])
+    if routes < 100 or points < 1000 or len(names) < 100:
+        raise ValueError(
+            f"GTFS feed looks gutted: {routes} routes, {points} shape points, "
+            f"{len(names)} English names; keeping the previous store"
+        )
+    for label, now, before in (
+        ("routes", routes, old_meta.get("routes")),
+        ("names", len(names), old_meta.get("names")),
+    ):
+        if before and now < 0.7 * before:
+            raise ValueError(
+                f"GTFS {label} fell from {before} to {now} in one feed; "
+                "keeping the previous store"
+            )
+
+
 def _build_shape_store(raw: str, version: str, out_dir: str) -> None:
     parent = os.path.dirname(os.path.abspath(out_dir))
     work = tempfile.mkdtemp(prefix="gtfs-build-", dir=parent)
@@ -278,6 +303,7 @@ def _build_shape_store(raw: str, version: str, out_dir: str) -> None:
         t1 = time.time()
         arrays = _build_shapes(os.path.join(raw, "trips.txt"), os.path.join(raw, "shapes.txt"))
         names = _build_names(os.path.join(raw, "translations.txt"))
+        _check_plausible(arrays, names, read_meta(out_dir))
 
         for name, arr in arrays.items():
             np.save(os.path.join(work, f"{name}.npy"), arr)

@@ -34,6 +34,8 @@ PATH = Path(
 LOCK = PATH.with_suffix(".lock")
 ATTEMPT = PATH.with_suffix(".attempt")  # touched before every fetch, successful or not
 MAX_AGE_S = 15 * 60
+MIN_AIRCRAFT = 1000  # a worldwide snapshot normally holds many thousands; far fewer is a fault
+MAX_FEED_AGE_S = 30 * 60  # the payload's own clock, not ours: older than this is not live
 USER_AGENT = "funwithdata-flight-radar/1.0"
 FIELDS = ["hex", "flight", "lat", "lon", "alt_baro", "gs", "track", "country"]
 M_TO_FT = 3.28084
@@ -53,6 +55,12 @@ def compact(payload: dict) -> list[list]:
     rows = []
     for s in payload.get("states") or []:
         if not isinstance(s, list) or len(s) < 11 or s[5] is None or s[6] is None:
+            continue
+        # Positional vectors: a drifted or swapped field must drop the row, not
+        # crash the refresh or put an aircraft at an impossible place.
+        if not all(isinstance(v, (int, float)) and v == v for v in (s[5], s[6])):
+            continue
+        if not (-90 <= s[6] <= 90 and -180 <= s[5] <= 180):
             continue
         altitude_m = s[7] if s[7] is not None else (s[13] if len(s) > 13 else None)
         if s[8]:
@@ -118,8 +126,19 @@ def fetch_and_write() -> str:
         return f"OpenSky HTTP {exc.code}; keeping the last snapshot"
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         return f"OpenSky failed: {exc}; keeping the last snapshot"
+    if not isinstance(payload, dict) or not isinstance(payload.get("states"), list):
+        return "OpenSky answer had no states list; keeping the last snapshot"
+    feed_time = payload.get("time")
+    if isinstance(feed_time, (int, float)):
+        age = time.time() - feed_time
+        if age > MAX_FEED_AGE_S or age < -300:
+            return f"OpenSky snapshot is {age:.0f}s old by its own clock; keeping the last one"
     rows = compact(payload)
-    write(rows, payload.get("time"))
+    if len(rows) < MIN_AIRCRAFT:
+        # An empty or gutted answer must not replace a good snapshot and then
+        # read as a fresh, empty sky.
+        return f"OpenSky gave only {len(rows)} aircraft; keeping the last snapshot"
+    write(rows, feed_time)
     return f"wrote {len(rows)} aircraft; credits left today: {remaining}"
 
 

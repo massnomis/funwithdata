@@ -103,7 +103,7 @@ def parse_trip_updates(payload: bytes) -> dict[str, TripDelay]:
                 skipped.add(stop_id)
                 continue
             event = stu.arrival if stu.HasField("arrival") else stu.departure
-            if event.HasField("delay"):
+            if event.HasField("delay") and stop_id and abs(int(event.delay)) <= 6 * 3600:
                 delays[stop_id] = int(event.delay)
         out[trip_id] = TripDelay(
             trip_id=trip_id,
@@ -113,6 +113,21 @@ def parse_trip_updates(payload: bytes) -> dict[str, TripDelay]:
             skipped=frozenset(skipped),
         )
     return out
+
+
+def _effect_name(effect: int) -> str:
+    try:
+        return rt.Alert.Effect.Name(effect) if effect else ""
+    except ValueError:  # an effect this protobuf build does not know yet
+        return ""
+
+
+def feed_age_s(payload: bytes, now: float | None = None) -> float | None:
+    """Age of the feed by its own header clock; None when it carries none."""
+    stamp = _message(payload).header.timestamp
+    if not stamp:
+        return None
+    return (time.time() if now is None else now) - stamp
 
 
 def _translated(text, languages=("he", "en")) -> str:
@@ -150,7 +165,7 @@ def parse_alerts(payload: bytes) -> list[Alert]:
                 alert_id=entity.id,
                 header=_translated(al.header_text),
                 description=_translated(al.description_text),
-                effect=rt.Alert.Effect.Name(al.effect) if al.effect else "",
+                effect=_effect_name(al.effect),
                 route_ids=frozenset(routes),
                 stop_ids=frozenset(stops),
                 trip_ids=frozenset(trips),
@@ -201,9 +216,11 @@ def snapshot(config: Config, now: float | None = None) -> Snapshot:
     """Read the configured feeds. Never raises: a failure comes back as `error` for the page to show."""
     now = time.time() if now is None else now
     try:
-        delays = parse_trip_updates(
-            fetch(config.trip_updates_url, config.api_key, config.key_header)
-        )
+        raw = fetch(config.trip_updates_url, config.api_key, config.key_header)
+        age = feed_age_s(raw, now)
+        if age is not None and age > 600:
+            return Snapshot({}, [], now, error=f"the live feed is {age / 60:.0f} minutes old")
+        delays = parse_trip_updates(raw)
         alerts = (
             parse_alerts(fetch(config.alerts_url, config.api_key, config.key_header))
             if config.alerts_url

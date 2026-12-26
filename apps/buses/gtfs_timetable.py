@@ -213,6 +213,27 @@ def _read_stops(path: str) -> pd.DataFrame:
     )
 
 
+def _check_stops(stops: pd.DataFrame) -> None:
+    """Refuse a stops file whose names or cities mostly vanished.
+
+    Blank stop_desc on the 70 rail stations was survivable; the same damage
+    across the file (a renamed city marker, a blanked column) would silently
+    blank every city on the site while the store still reads as fresh."""
+    if len(stops) < 1000:
+        raise ValueError(f"GTFS stops file has only {len(stops)} stops; keeping the old store")
+    blank_city = float((stops["city"] == "").mean())
+    blank_name = float((stops["name"] == "").mean())
+    if blank_city > 0.2 or blank_name > 0.05:
+        raise ValueError(
+            f"GTFS stops look gutted: {blank_city:.0%} blank cities, "
+            f"{blank_name:.0%} blank names; keeping the old store"
+        )
+    if not stops["lat"].between(29.0, 33.6).mean() > 0.99 or not stops["lon"].between(
+        34.0, 36.1
+    ).mean() > 0.99:
+        raise ValueError("GTFS stop coordinates are mostly outside Israel; keeping the old store")
+
+
 def _read_stop_times(path: str, trip_ids: pd.Index, stop_ids: pd.Index) -> dict[str, np.ndarray]:
     """Rows of the wanted trips: trip index, seconds after the service day's midnight,
     stop index and sequence, ordered by (trip, sequence)."""
@@ -491,6 +512,7 @@ def build_days(raw: str, days: list[str], shapes, version: str, root: str = DAYS
     trips = trips.assign(route=route_index.get_indexer(trips["route_id"]))
     trips = trips[trips["route"] >= 0].reset_index(drop=True)
     stops = _read_stops(os.path.join(raw, "stops.txt"))
+    _check_stops(stops)
 
     base = _read_stop_times(
         os.path.join(raw, "stop_times.txt"), pd.Index(trips["trip_id"]), pd.Index(stops["stop_id"])

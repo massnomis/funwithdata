@@ -282,7 +282,9 @@ class StrideClient:
             page_params["limit"] = page_size
 
             chunk = self.get(endpoint, page_params, deadline=min(self.deadline, remaining))
-            if not isinstance(chunk, list) or not chunk:
+            if not isinstance(chunk, list):
+                raise StrideAPIError(f"{endpoint}: answer was not a list")
+            if not chunk:
                 break
             rows = [row for row in chunk if isinstance(row, dict)]
             if len(rows) != len(chunk):
@@ -298,11 +300,11 @@ class StrideClient:
                 break
             offset += page_size
         else:
-            log.warning(
-                "list_all(%s) hit HARD_PAGE_LIMIT=%d (%d rows). Narrow your filters.",
-                endpoint,
-                HARD_PAGE_LIMIT,
-                len(out),
+            # Partial rows presented as the whole answer would silently skew
+            # every count built on them; fail loudly instead.
+            raise StrideAPIError(
+                f"{endpoint}: more than {HARD_PAGE_LIMIT * page_size} rows; "
+                "refusing a partial answer"
             )
         return out
 

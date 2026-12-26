@@ -86,7 +86,11 @@ def fetch(timeout: float = TIMEOUT_S) -> list[dict]:
         doc = json.load(resp)
     if not doc.get("success"):
         raise RuntimeError("data.gov.il returned success=false")
-    return parse(doc["result"]["records"])
+    records = doc["result"]["records"]
+    total = doc["result"].get("total")
+    if isinstance(total, int) and total > len(records):
+        raise RuntimeError(f"flight table truncated: {len(records)} of {total} rows")
+    return parse(records)
 
 
 def _time(value: str | None) -> datetime | None:
@@ -117,6 +121,8 @@ def parse(records: list[dict]) -> list[dict]:
                 "operator": str(r.get("CHOPERD", "")).strip().title(),
             }
         )
+    if records and not legs:
+        raise ValueError("flight table rows carried no readable scheduled times")
     return legs
 
 

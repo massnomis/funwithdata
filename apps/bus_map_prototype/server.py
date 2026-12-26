@@ -150,8 +150,9 @@ def stride_list_all(endpoint: str, params: dict) -> list[dict]:
         page = stride_get(endpoint, {**params, "limit": ROW_CAP, "offset": page_no * ROW_CAP})
         rows.extend(page)
         if len(page) < ROW_CAP:
-            break
-    return rows
+            return rows
+    # A partial answer shown as the whole fleet is a silent lie; fail instead.
+    raise UpstreamError(f"{endpoint}: more than {MAX_PAGES * ROW_CAP} rows; refusing a partial answer")
 
 
 def _num(value) -> float | None:
@@ -530,18 +531,21 @@ def build_operators(index: dict[tuple, dict]) -> list[dict]:
 
 
 def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
-    """One entry per vehicle: the newest report inside the box. Rows arrive newest first."""
+    """One entry per vehicle: its newest report inside the box, whatever order
+    the rows arrive in (upstream ordering is not a contract)."""
     lat0, lat1, lon0, lon1 = ISRAEL_BOX
     buses: list[dict] = []
-    seen: set[str] = set()
+    seen: dict[str, datetime | None] = {}
     for r in rows:
         lat, lon = _num(r.get("lat")), _num(r.get("lon"))
         if lat is None or lon is None or not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
             continue
         key = vehicle_key(r)
-        if key in seen:
+        at = _ts(r.get("recorded_at_time"))
+        if key in seen and (seen[key] is not None and (at is None or at <= seen[key])):
             continue
-        seen.add(key)
+        seen[key] = at
+        buses = [b for b in buses if b["id"] != key]
         line_ref, op_ref = r.get("siri_route__line_ref"), r.get("siri_route__operator_ref")
         route = index.get((line_ref, op_ref), {})
         delay = late_at_start(
