@@ -630,25 +630,41 @@ def _results(res: D.BasketResult) -> None:
     if local.empty:
         st.info("No store matches those towns and chains.")
         return
-    pool = local[local["carried"] >= min_items].sort_values(
-        ["est_total", "carried"], ascending=[True, False]
-    )
+    pool, used_min = D.comparison_pool(local, min_items, n)
 
     if pool.empty and where == [D.DEFAULT_TOWN] and hood_pick is None:
         wider = all_stores
         if chains:
             wider = wider[wider["brand"].isin(chains)]
-        wider_pool = wider[wider["carried"] >= min_items].sort_values(
-            ["est_total", "carried"], ascending=[True, False]
-        )
+        wider_pool, wider_used = D.comparison_pool(wider, min_items, n)
         if not wider_pool.empty:
             st.warning(
-                f"No Tel Aviv-Yafo store carries at least {min_items} of {n} items, "
+                f"No Tel Aviv-Yafo store carries at least {used_min} of {n} items, "
                 "so the cheapest basket anywhere in Israel is shown instead. "
                 "Lower the 'carry at least' setting or widen the towns to compare "
                 "Tel Aviv stores."
             )
             local, pool, place = wider, wider_pool, "in Israel (widened from Tel Aviv-Yafo)"
+            used_min = wider_used
+    if not pool.empty and used_min < min_items:
+        st.info(
+            f"Fewer than 3 stores {place} carry at least {min_items} of {n} items, "
+            f"so the comparison stepped down to stores carrying at least {used_min} of {n}: "
+            f"{len(pool):,} stores compared. Items a store does not list are counted "
+            "at their national typical price, so totals stay comparable."
+        )
+    if len(pool) == 1:
+        st.warning(
+            f"Only one store {place} carries at least {used_min} of {n} items, so there "
+            "is nothing to compare it against — treat this as that store's price, "
+            "not proof it is the cheapest. Widen the towns or lower the "
+            "'carry at least' setting for a real comparison."
+        )
+    elif len(pool) == 2:
+        st.info(
+            f"Only 2 stores {place} carry at least {used_min} of {n} items, "
+            "so this comparison is thin. Widen the towns for more choice."
+        )
     if pool.empty:
         best_cov = int(local["carried"].max())
         ui.hero(
@@ -675,7 +691,9 @@ def _results(res: D.BasketResult) -> None:
             f" · <span class='good'>you save {ui.ils(res.typical_total - best['est_total'])} "
             f"({saving:.0f}%)</span>"
         )
-    ui.hero(ui.ils(best["est_total"]), f"cheapest basket {place}", ui.markup(sub))
+    sub += f" · {len(pool):,} store{'s' if len(pool) != 1 else ''} compared"
+    hero_label = f"only store compared {place}" if len(pool) == 1 else f"cheapest basket {place}"
+    ui.hero(ui.ils(best["est_total"]), hero_label, ui.markup(sub))
     pick = D.best_pick(res, pool)
     if pick is not None:
         ui.section(
@@ -684,20 +702,7 @@ def _results(res: D.BasketResult) -> None:
             "so they are not included. Items this store does not list are "
             "counted at their national typical price and marked.",
         )
-        bd = pick["breakdown"].copy()
-        bd["amount"] = bd["qty"].map(lambda q: f"{q:g}")
-        st.dataframe(
-            bd[["item", "amount", "unit", "line", "typical_line", "status"]],
-            hide_index=True,
-            column_config={
-                "item": "Item",
-                "amount": "Qty",
-                "unit": "Unit",
-                "line": st.column_config.NumberColumn("At this store", format="₪%.2f"),
-                "typical_line": st.column_config.NumberColumn("Typical", format="₪%.2f"),
-                "status": "Price basis",
-            },
-        )
+        ui.render_html(ui.breakdown_table(pick["breakdown"].to_dict("records")))
         if pick["filled_total"] > 0:
             st.caption(
                 f"Of the {ui.ils(pick['total'])} total, {ui.ils(pick['own_total'])} is this "

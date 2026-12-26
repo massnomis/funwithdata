@@ -81,6 +81,40 @@ def ils(value: float | None, decimals: int = 2) -> str:
     return f"₪{value:,.{decimals}f}"
 
 
+def breakdown_table(rows) -> Markup:
+    """Item-by-item best-pick breakdown that fits a phone screen.
+
+    ``rows`` are mappings with item, qty, unit, line, typical_line and
+    status. Two columns only — item/quantity/basis (wrapping, Hebrew
+    isolated with dir=auto) and price with the typical price under it —
+    so nothing needs sideways scrolling at 360px.
+    """
+    out = [
+        "<div class='breakdown'>",
+        "<div class='bd-row bd-head'><div>Item</div><div class='bd-price'>At this store</div></div>",
+    ]
+    for r in rows:
+        qty = f"{float(r['qty']):g}"
+        unit = str(r.get("unit") or "").strip()
+        amount = f"× {qty}" + (f" {unit}" if unit else "")
+        typical = r.get("typical_line")
+        typical_html = (
+            f"<small>typical {ils(float(typical))}</small>"
+            if typical is not None and math.isfinite(float(typical))
+            else ""
+        )
+        out.append(
+            "<div class='bd-row'>"
+            f"<div class='bd-item'><span dir='auto'>{esc(r['item'])}</span> "
+            f"<span class='bd-qty'>{esc(amount)}</span>"
+            f"<span class='bd-basis' dir='auto'>{esc(r['status'])}</span></div>"
+            f"<div class='bd-price'>{ils(r.get('line'))}{typical_html}</div>"
+            "</div>"
+        )
+    out.append("</div>")
+    return markup("".join(out))
+
+
 def pct(value: float | None, decimals: int = 0, signed: bool = True) -> str:
     if value is None or not math.isfinite(value):
         return "—"
@@ -352,6 +386,24 @@ bdi.he {{ unicode-bidi: isolate; }}
 [data-testid="stExpander"] {{ margin-top: .6rem; }}
 .st-key-pc_buy input {{ min-height: 2.75rem; }}
 .st-key-pc_buy [data-testid="stNumberInput"] button {{ min-width: 2.75rem; }}
+
+/* Best-pick item breakdown: two columns that always fit the screen.
+   Item, quantity and price basis wrap on the left; the line price and
+   typical price sit right. Nothing scrolls sideways at phone width. */
+.breakdown {{ width: 100%; max-width: 46rem; }}
+.breakdown .bd-row {{ display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: .2rem 1rem; padding: .55rem 0; border-bottom: 1px solid {GRID}; }}
+.breakdown .bd-item {{ font-weight: 600; color: {INK}; line-height: 1.35;
+  overflow-wrap: anywhere; min-width: 0; }}
+.breakdown .bd-item .bd-qty {{ font-weight: 400; color: {INK_2}; white-space: nowrap; }}
+.breakdown .bd-basis {{ display: block; font-weight: 400; font-size: .86rem;
+  color: {INK_2}; line-height: 1.4; overflow-wrap: anywhere; }}
+.breakdown .bd-price {{ text-align: right; font-weight: 700; color: {INK};
+  font-variant-numeric: tabular-nums; white-space: nowrap; }}
+.breakdown .bd-price small {{ display: block; font-weight: 400; font-size: .84rem;
+  color: {INK_2}; }}
+.breakdown .bd-head {{ font-size: .82rem; font-weight: 600; color: {INK_2};
+  text-transform: uppercase; letter-spacing: .04em; padding-bottom: .3rem; }}
 
 /* Phones */
 @media (max-width: 640px) {{
