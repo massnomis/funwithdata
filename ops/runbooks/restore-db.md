@@ -29,38 +29,75 @@ If a checksum fails, do not restore that file; try the previous set.
 
 ## 1. Restore the nadlan SQLite database
 
+The database runs in WAL mode, so the current database is the
+`nadlan.sqlite` file **plus** its `-wal` and `-shm` sidecars: copying
+only the `.sqlite` file can lose the newest committed data, and leaving
+the old `-wal` next to a restored file can make SQLite replay the old
+database's journal into the restored one. Preserve and remove them as a
+set, as below.
+
 ```bash
 # Stop only the nadlan unit so nothing writes during the swap.
 systemctl --user stop nadlan
 
-# Keep the current database, whatever state it is in.
-cp -a ~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite \
-      ~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite.before-restore-$(date +%Y%m%d-%H%M%S)
+# Keep the current database set, whatever state it is in: the .sqlite
+# file and its -wal / -shm sidecars together, under one timestamp.
+ts="$(date +%Y%m%d-%H%M%S)"
+db=~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite
+cp -a "$db" "$db.before-restore-$ts"
+[ -e "$db-wal" ] && cp -a "$db-wal" "$db.before-restore-$ts-wal"
+[ -e "$db-shm" ] && cp -a "$db-shm" "$db.before-restore-$ts-shm"
+
+# Remove the old sidecars before putting the backup in place, so the
+# old journal can never be replayed into the restored file. (The copies
+# above are the preserved set; these are the live paths.)
+rm -f "$db-wal" "$db-shm"
 
 # Put the backup in place (copy, never move: the backup set stays intact).
-cp -a /mnt/d/ziondata-backups/daily/nadlan-YYYYMMDD-HHMMSS.sqlite \
-      ~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite
-rm -f ~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite-wal \
-      ~/funwithdata/apps/nadlan_prices/data/nadlan.sqlite-shm
+cp -a /mnt/d/ziondata-backups/daily/nadlan-YYYYMMDD-HHMMSS.sqlite "$db"
+```
 
-# Integrity-check the restored file before starting the site.
-python3 - <<'PY'
-import sqlite3
+Now the integrity gate. Run this on its own and read the result before
+starting anything:
+
+```bash
+python3 - <<'PYEOF'
+import sqlite3, sys
 from pathlib import Path
 path = Path.home() / "funwithdata/apps/nadlan_prices/data/nadlan.sqlite"
 con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-print(con.execute("PRAGMA integrity_check").fetchone()[0])
+result = con.execute("PRAGMA integrity_check").fetchone()[0]
 con.close()
-PY
+print(result)
+sys.exit(0 if result == "ok" else 1)
+PYEOF
+echo "integrity exit code: $?"
+```
 
+**STOP if the result is anything other than `ok`, or the exit code is
+not 0. Do not start nadlan on a database that failed the integrity
+check.** Put the preserved set back instead — the `.sqlite` copy and
+its `-wal` / `-shm` copies together, removing any sidecars the failed
+attempt created first — then try an older backup set, checksum and
+integrity check first, before swapping anything:
+
+```bash
+# Only on integrity failure: restore the preserved set as a set.
+rm -f "$db-wal" "$db-shm"
+cp -a "$db.before-restore-$ts" "$db"
+[ -e "$db.before-restore-$ts-wal" ] && cp -a "$db.before-restore-$ts-wal" "$db-wal"
+[ -e "$db.before-restore-$ts-shm" ] && cp -a "$db.before-restore-$ts-shm" "$db-shm"
+```
+
+Only when the integrity check printed `ok` with exit code 0, start the
+site and verify it:
+
+```bash
 systemctl --user start nadlan
 sleep 5
 curl -fsS http://127.0.0.1:8760/_stcore/health
 curl -fsS https://nadlan.ziondata.link/_stcore/health
 ```
-
-Expect `ok` from the integrity check. If it prints anything else, stop,
-put the `.before-restore-*` copy back, and try an older backup.
 
 ## 2. Restore the ziondata-core Postgres database
 
@@ -94,15 +131,22 @@ docker exec "$cid" sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"
   > /mnt/d/ziondata-backups/daily/ziondata-core-before-restore-$(date +%Y%m%d-%H%M%S).dump
 
 docker exec -i "$cid" sh -c \
-  'exec pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  'exec pg_restore --clean --if-exists --no-owner --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < /mnt/d/ziondata-backups/daily/ziondata-core-YYYYMMDD-HHMMSS.dump
+echo "pg_restore exit code: $?"
 ```
 
-`pg_restore --clean` drops existing objects before recreating them; some
-"does not exist" notices are normal with `--if-exists`, real errors are
-not — read the output. Then restart the writer containers you stopped and
-check the sites that depend on the core data, locally and publicly
-([README.md](README.md) table).
+`pg_restore --clean` drops existing objects before recreating them.
+`--exit-on-error` stops at the first real error instead of ploughing on
+and leaving a half-restored database that looks finished, and
+`--single-transaction` wraps the whole restore in one transaction, so
+on any error nothing is committed and the database is left as it was
+before the restore. **If the exit code is not 0, STOP: do not restart
+the writer containers against a restore that did not complete.** Read
+the first error, fix the cause (or pick the previous backup set), and
+re-run the restore from the top. Only on exit code 0, restart the
+writer containers you stopped and check the sites that depend on the
+core data, locally and publicly ([README.md](README.md) table).
 
 ## 3. After any restore
 
@@ -111,7 +155,8 @@ check the sites that depend on the core data, locally and publicly
 - Run one backup by hand to prove the backup path still works:
   `~/funwithdata/ops/ziondata-backup.sh` and check
   `tail ~/run-logs/ziondata-backup.log`.
-- Keep the `.before-restore-*` copy until you are sure the restore is
-  good, then delete it deliberately.
+- Keep the `.before-restore-*` set (`.sqlite` plus its `-wal` / `-shm`
+  copies) until you are sure the restore is good, then delete the whole
+  set deliberately.
 - If the restore was needed because of a bad deploy, roll the code back
   too ([site-down.md](site-down.md) step 4) so code and data match.

@@ -27,15 +27,52 @@ ops/deploy.sh buses --rollback # back to the commit from before the last deploy
 
 Sites: `hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2
 flights flights-api planes`. The script refuses anything else, refuses a
-dirty or diverged checkout, records the previous commit outside the repo
-(`~/.local/state/funwithdata-deploy/<site>.previous`), restarts only that
-site's unit, checks it on its local port and at its public hostname, and
-rolls itself back if either check keeps failing.
+dirty or diverged checkout (including assume-unchanged / skip-worktree
+files, which hide changes from `git status`; cleanliness is re-checked
+immediately before the merge and before every reset), restarts only that
+site's unit, and rolls itself back if the health gate keeps failing. The
+health gate is strict: exactly HTTP 200 locally and publicly (redirects
+are not followed, so a 302 fails), the body must match that site's own
+anchored marker (exact `ok` / `{"ok": true}`, the busmap and nadlan2 page
+titles, supermarket2's `/api/pipeline` status object), and the restart
+must be real — `MainPID` / `ActiveEnterTimestamp` must change, so the
+health of the old process cannot pass the gate.
 
-One shared checkout serves every site except busmap, so a deploy also
-updates the code other units will load at their next restart. Deploy one
-site, watch it, then move on — do not restart everything at once to "pick
-up" a change unless you mean to.
+The rollback point (`~/.local/state/funwithdata-deploy/<site>.previous`)
+is written only after HEAD actually changes: after a successful merge on
+deploy, after a successful reset on rollback. A failed merge, a failed
+reset, and a no-op deploy (already at `origin/main` — restart and health
+check only) all leave the recorded rollback point untouched. Before HEAD
+moves, the script writes a pending marker
+(`~/.local/state/funwithdata-deploy/<site>.pending`) and clears it only
+once the site is healthy or safely back where it started. If a run is
+interrupted or leaves the site unhealthy, the marker stays and the next
+deploy/rollback of that site refuses: check the checkout HEAD and the
+unit yourself, fix what is wrong, then remove the marker and re-run. Do
+not just delete it to make the error go away.
+
+`DEPLOY_*` environment overrides (repo/state/lock/health timing) exist
+for the stub tests and are refused unless `DEPLOY_TEST_MODE=1`, so a
+stray variable can never silently redirect a real deploy.
+
+One shared checkout serves every site except busmap, so a deploy — or a
+rollback reset — also changes the code other units will load at their
+next restart, whenever that happens: a manual restart, `Restart=always`
+after a crash, or `ziondata-health.timer`, which checks every 3 minutes
+and restarts a site after repeated failed checks. The deploy lock does
+not stop the health timer, so during a deploy the timer can restart the
+site being deployed, or another site straight onto the new shared code
+before its own deploy and health gate. Deploy one site, watch it, then
+move on — do not restart everything at once to "pick up" a change unless
+you mean to. For a change you want to watch closely, stop the timer
+first, deploy and verify, then start it again, and do not leave it
+stopped:
+
+```bash
+systemctl --user stop ziondata-health.timer
+ops/deploy.sh buses
+systemctl --user start ziondata-health.timer
+```
 
 ## The site table
 

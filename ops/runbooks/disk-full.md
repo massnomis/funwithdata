@@ -36,8 +36,15 @@ pip cache purge 2>/dev/null || true
 # systemd journal (user) — cap it rather than wiping it
 journalctl --user --vacuum-time=14d
 
-# Docker images/containers that are not running (never --volumes)
-docker system prune -f
+# Docker: inspect only. Do NOT run a blanket Docker prune here — it can
+# delete the OSRM image and stopped containers the sites need in order
+# to come back, which turns a disk problem into a rebuild. List what is
+# there and remove a specific image only if you can name it as unused
+# (never a volume):
+docker system df
+docker images
+docker ps -a
+# docker rmi <one-image-you-have-identified-as-unused>
 ```
 
 App caches under `apps/*/cache` can usually be regenerated, but check the

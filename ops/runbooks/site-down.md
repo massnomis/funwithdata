@@ -60,7 +60,12 @@ ops/deploy.sh buses --rollback
 
 This returns the checkout to the commit recorded before the last deploy,
 restarts only that unit, and health-checks locally and publicly. Running
-it again toggles forward. If the rollback is also unhealthy, the problem
+it again toggles forward. If it refuses because a `.pending` marker
+exists in `~/.local/state/funwithdata-deploy/`, a previous deploy or
+rollback did not settle: read the marker (it names the from/to commits),
+check the checkout HEAD and the unit, fix what is wrong, and only then
+remove the marker and re-run — do not delete it just to clear the error.
+If the rollback is also unhealthy, the problem
 is probably not the code: check disk space ([disk-full.md](disk-full.md)),
 then the tunnel, then whether an upstream data file or database is
 missing/corrupt ([restore-db.md](restore-db.md)).

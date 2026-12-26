@@ -48,14 +48,16 @@ Do not restart the whole set to fix one site.
 ## 3. Check the helpers came back too
 
 ```bash
-systemctl --user status ziondata-tunnel ziondata-health.timer ziondata-backup.timer --no-pager
+systemctl --user status ziondata-tunnel ziondata-health.timer ziondata-backup.timer ziondata-osrm ziondata-osm-refresh.timer --no-pager
 tail -n 20 ~/run-logs/alerts.log
 tail -n 5 ~/run-logs/ziondata-backup.log
 ```
 
 - Tunnel down but local checks pass → [tunnel-down.md](tunnel-down.md).
 - A timer inactive → `systemctl --user enable --now ziondata-health.timer`
-  (same for the backup timer), then re-check.
+  (same for the backup and osm-refresh timers), then re-check. OSRM
+  (`ziondata-osrm`) down → bus-planner routing fails while the sites
+  still look up; check `journalctl --user -u ziondata-osrm -n 50`.
 - Data looks stale after a long off period → collectors catch up on their
   own schedules; check `tail ~/run-logs/ziondata-freshness.log` before
   restarting anything.

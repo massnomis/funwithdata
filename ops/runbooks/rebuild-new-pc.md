@@ -88,6 +88,25 @@ systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,pl
 systemctl --user enable --now ziondata-health.timer ziondata-backup.timer
 ```
 
+The bus planner's router is two more units, and they need their data
+first: `ziondata-osrm.service` runs the OSRM container against
+`~/osrm-build/live/israel.osrm`, and `ziondata-osm-refresh.timer` runs
+the weekly OSM extract refresh (`~/osrm-build/refresh_pbf.sh`). Neither
+`~/osrm-build/` nor the built extract is in git — copy `~/osrm-build/`
+from the old PC (or rebuild the extract following the refresh script)
+before enabling them, or OSRM will crash-loop on a missing dataset and
+the refresh will fail on a missing script. With `~/osrm-build/` in
+place and Docker installed:
+
+```bash
+ls ~/osrm-build/live/israel.osrm ~/osrm-build/refresh_pbf.sh
+systemctl --user enable --now ziondata-osrm.service
+systemctl --user enable --now ziondata-osm-refresh.timer
+curl -fsS 'http://127.0.0.1:5000/nearest/v1/foot/34.78,32.08'
+systemctl --user list-timers ziondata-osm-refresh.timer --no-pager
+```
+```
+
 Start the tunnel unit **last**, and only once local checks pass — if the
 old PC is still serving, starting the tunnel here moves public traffic.
 
