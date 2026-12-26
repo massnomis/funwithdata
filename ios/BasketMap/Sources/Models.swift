@@ -189,3 +189,79 @@ struct Place: Decodable, Sendable, Identifiable {
 struct Places: Decodable, Sendable {
     let places: [Place]
 }
+
+/// `/api/index`: staples index per banner, as the supermarket2 website.
+struct StaplesIndex: Decodable, Sendable {
+    struct Row: Decodable, Sendable, Identifiable {
+        let banner: String
+        let brand: String?
+        let items: Int?
+        let stores: Int?
+        let index: Double?
+        let vsTypical: Double?
+        var id: String { banner }
+    }
+    let count: Int
+    let rows: [Row]
+}
+
+/// `/api/brands` and `/api/brands/{brand}`.
+struct Brands: Decodable, Sendable {
+    struct Brand: Decodable, Sendable, Identifiable {
+        let brand: String
+        let stores: Int?
+        let banners: Int?
+        let cities: Int?
+        let perStore: Double?
+        let lastUpdate: String?
+        let live: Bool?
+        var id: String { brand }
+    }
+    let count: Int
+    let liveDays: Int?
+    let brands: [Brand]
+}
+
+struct BrandDetail: Decodable, Sendable {
+    struct Banner: Decodable, Sendable, Identifiable {
+        let banner: String
+        let stores: Int?
+        let listings: Int?
+        let status: String?
+        let hours: Double?
+        var id: String { banner }
+    }
+    struct Town: Decodable, Sendable, Identifiable {
+        let area: String?
+        let stores: Int?
+        var id: String { area ?? "" }
+    }
+    let brand: String
+    let stores: Int
+    let bannersCount: Int
+    let townsCount: Int
+    let perStore: Double?
+    let lastUpdate: String?
+    let live: Bool?
+    let banners: [Banner]
+    let towns: [Town]
+    let staplesIndex: [StaplesIndex.Row]
+    let warnings: [String]?
+}
+
+/// `/api/pipeline`: feed freshness, the website's Data page.
+struct Pipeline: Decodable, Sendable {
+    struct Feed: Decodable, Sendable, Identifiable {
+        let banner: String?
+        let status: String?
+        let hours: Double?
+        let stores: Int?
+        var id: String { banner ?? status ?? "" }
+    }
+    let status: String
+    let totalChains: Int?
+    let liveDays: Int?
+    let feeds: [Feed]
+    let stale: [Feed]
+    let timelineErrors: [String]?
+}

@@ -124,6 +124,8 @@ struct StopsScreen: View {
 }
 
 struct NearScreen: View {
+    /// When set, tapping a stop picks it (trip planner) instead of opening its board.
+    var pick: ((Stop) -> Void)? = nil
     @Environment(Buses.self) private var buses
     @State private var location = LocationProvider()
     @State private var nearby = Resource<Stops>()
@@ -178,7 +180,11 @@ struct NearScreen: View {
                     Text(tr("No stops within 800 m.", "אין תחנות ברדיוס 800 מטר.")).foregroundStyle(Theme.ink2)
                 }
                 ForEach(nearby.value?.stops ?? []) { stop in
-                    NavigationLink { StopBoardScreen(stop: stop) } label: { StopRow(stop: stop) }
+                    if let pick {
+                        Button { pick(stop) } label: { StopRow(stop: stop) }
+                    } else {
+                        NavigationLink { StopBoardScreen(stop: stop) } label: { StopRow(stop: stop) }
+                    }
                 }
                 if nearby.isLoading && nearby.value == nil { ProgressView() }
             }

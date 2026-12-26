@@ -52,6 +52,16 @@ final class DecodingTests: XCTestCase {
         XCTAssertGreaterThan(overview.stores, 0)
     }
 
+    func testIndexBrandsPipelineDecode() throws {
+        let index: StaplesIndex = try fixture("index")
+        XCTAssertEqual(index.rows.first?.banner, "Cheap")
+        XCTAssertEqual(index.rows.first?.vsTypical, -7.5)
+        let brands: Brands = try fixture("brands")
+        XCTAssertEqual(brands.brands.first?.live, true)
+        let pipeline: Pipeline = try fixture("pipeline")
+        XCTAssertEqual(pipeline.stale.count, 1)
+    }
+
     func testUnsavedSearchGetsAPlainMessage() {
         XCTAssertFalse(SearchScreen.friendly("Not saved yet: 'x' has not been searched").contains("Not saved"))
         XCTAssertEqual(SearchScreen.friendly("HTTP 502"), "HTTP 502")
