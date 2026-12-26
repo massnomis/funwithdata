@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "description": "Tracking manifest only: pins the exact CDN library versions the sites load, so Dependabot and npm audit can see them. Nothing here is installed or served.",
   "dependencies": {
-    "chart.js": "4.4.1",
+    "chart.js": "4.6.3",
     "leaflet": "1.9.4",
     "maplibre-gl": "4.7.1"
   }
