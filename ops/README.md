@@ -17,7 +17,7 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-busmap` | bus2 (runs from `~/bus-map-prototype`) | 8795 | `bus-map.log` |
 | `ziondata-supermarket2` | supermarket2 | 8800 | `supermarket2-api.log` |
 | `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
-| `ziondata-health.timer` | every 3 minutes: restarts buses, supermarkets, mapping-aliyah, flights or the flights API after 3 failed checks in a row | n/a | `ziondata-health.log` |
+| `ziondata-health.timer` | every 3 minutes: restarts a site after 3 failed checks in a row, and alerts when a site's data goes stale | n/a | `ziondata-health.log` |
 
 ```bash
 systemctl --user list-units 'ziondata-*' 'nadlan*'    # what is running
@@ -46,6 +46,34 @@ The real tunnel config is private on the PC; the tracked template and exact go-l
 
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
+
+## Data freshness and alerts (PC, every 3 minutes)
+
+The process checks above only prove a site answers. `ops/data_freshness.py`
+runs in the same timer and checks the data itself: for every site that
+publishes a `data_url` in `apps/hub/sites.json` it fetches that document from
+the site's local port and judges its age with the hub's own thresholds (buses
+10 min, flights 20 min, supermarkets 36 h, property prices 30 days, mapping
+120 days, planes 90 s; bus2's feed flags and supermarket2's pipeline status
+count too). Stale or degraded data alerts once, repeats every 6 hours while
+it stays stale, and alerts again on recovery. It never restarts anything:
+restarting does not fix an upstream feed. A freshness document that does not
+answer is logged as `unknown`, never treated as fresh and never alerted (the
+process checks already cover a site being down).
+
+```bash
+python3 ~/funwithdata/ops/data_freshness.py --dry-run   # ages now, nothing saved or sent
+tail ~/run-logs/ziondata-freshness.log                  # one line per run
+tail ~/run-logs/alerts.log                              # every alert event
+```
+
+Every alert (process or freshness) appends to `~/run-logs/alerts.log` and, if
+`~/run-logs/alert-hook.sh` is executable, calls it with the event, site and
+detail as arguments, `ALERT_*` in the environment, and a JSON payload in
+`ALERT_PAYLOAD` and on standard input. No phone channel is wired yet; the
+options (ntfy, Telegram bot, Pushover, WhatsApp) are listed in
+`ops/alert-hook.sh.example`. Until one is chosen, alerts reach only the log
+and the hook on the PC itself.
 
 # Hourly health check (macOS launchd)
 

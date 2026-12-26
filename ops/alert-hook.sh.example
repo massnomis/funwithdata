@@ -1,16 +1,33 @@
 #!/bin/bash
 # Example alert hook. To use: copy to ~/run-logs/alert-hook.sh and chmod +x.
-# health_restart.sh calls it (10s timeout, output to ~/run-logs/alert-hook.log)
-# on every alert event, after appending the event to ~/run-logs/alerts.log.
-# A failing or missing hook never breaks the health check.
+# health_restart.sh (process checks, every 3 minutes) and data_freshness.py
+# (data-age checks, same timer) call it with a 10s timeout, output appended
+# to ~/run-logs/alert-hook.log, after appending the event to
+# ~/run-logs/alerts.log. A failing or missing hook never breaks the check.
 #
-# Arguments:  $1 event (failure|restart|recovery|missing)
-#             $2 unit or container name
-#             $3 detail text
+# Arguments:  $1 event (failure|restart|recovery|missing|stale)
+#             $2 unit or site id          $3 detail text
 # Environment: ALERT_EVENT ALERT_UNIT ALERT_URL ALERT_DETAIL ALERT_TIME
+#              ALERT_PAYLOAD  JSON, also on standard input:
+#   {"event": "stale", "site": "supermarkets", "detail": "data age 156.0 h; ...",
+#    "status": "stale", "age_s": 561600, "data_at": "2026-12-20T03:19:44+00:00",
+#    "url": "http://127.0.0.1:8730/app/static/freshness.json",
+#    "severity": "warning", "time": "2026-12-26 20:15:00",
+#    "source": "ziondata-data-freshness"}
 #
-# No phone channel is wired yet (owner decision pending, OPS-08). When one is
-# chosen, put the send command here — e.g. a webhook POST — reading any token
-# from a mode-600 file outside the repo, never hardcoded in this script.
+# No phone channel is wired yet (owner decision pending). Options, cheapest
+# first; whichever is chosen, the send command goes here and any token is
+# read from a mode-600 file outside the repo, never hardcoded:
+#   1. ntfy (free): install the ntfy app, pick a long random topic, then
+#        curl -s -H "Title: ziondata $1 $2" -d "$3" "https://ntfy.sh/$TOPIC"
+#      Anyone who knows the topic can read/post, so keep it secret; a
+#      self-hosted ntfy removes that. No account needed for the public one.
+#   2. Telegram bot (free): create a bot with @BotFather, message it once,
+#      then POST to api.telegram.org/bot<token>/sendMessage with the chat id.
+#   3. Pushover (~US$5 one-time per platform): app + user key, POST to
+#      api.pushover.net/1/messages.json; supports priority/emergency repeat.
+#   4. WhatsApp: only via the existing Business number's own tooling; never
+#      send from here without the owner's explicit say-so.
 set -u
-echo "$(date '+%Y-%m-%d %H:%M:%S') hook event=$1 unit=$2 detail=$3"
+payload="$(cat)"
+echo "$(date '+%Y-%m-%d %H:%M:%S') hook event=$1 unit=$2 detail=$3 payload=$payload"

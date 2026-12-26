@@ -46,8 +46,20 @@ alert() { # $1 event, $2 detail — never let alerting break the health check
   now="$(date '+%Y-%m-%d %H:%M:%S')"
   echo "$now ALERT $event unit=$NAME detail=\"$detail\"" >>"$ALERT_LOG" || true
   if [ -x "$ALERT_HOOK" ]; then
-    ALERT_EVENT="$event" ALERT_UNIT="$NAME" ALERT_URL="$URL" \
-      ALERT_DETAIL="$detail" ALERT_TIME="$now" \
+    # JSON payload for a phone channel: ALERT_PAYLOAD + stdin, same shape as
+    # ops/data_freshness.py. Built by python3 from the environment so detail
+    # text can never break the JSON. Empty if python3 is unavailable.
+    payload="$(ALERT_EVENT="$event" ALERT_UNIT="$NAME" ALERT_URL="$URL" \
+      ALERT_DETAIL="$detail" ALERT_TIME="$now" python3 -c '
+import json, os
+e = os.environ
+print(json.dumps({"event": e["ALERT_EVENT"], "site": e["ALERT_UNIT"],
+  "detail": e["ALERT_DETAIL"], "status": e["ALERT_EVENT"], "age_s": None,
+  "data_at": None, "url": e["ALERT_URL"],
+  "severity": "info" if e["ALERT_EVENT"] == "recovery" else "warning",
+  "time": e["ALERT_TIME"], "source": "ziondata-health"}))' 2>/dev/null || true)"
+    printf '%s' "$payload" | ALERT_EVENT="$event" ALERT_UNIT="$NAME" ALERT_URL="$URL" \
+      ALERT_DETAIL="$detail" ALERT_TIME="$now" ALERT_PAYLOAD="$payload" \
       timeout 10 "$ALERT_HOOK" "$event" "$NAME" "$detail" \
       >>"$HOME/run-logs/alert-hook.log" 2>&1 || true
   fi

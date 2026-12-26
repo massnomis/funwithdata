@@ -24,5 +24,9 @@ ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-osrm.service NADLAN_HEALTH_URL=http
 # (a hung-but-running collector is not detected — add a compose healthcheck).
 ExecStart=-/usr/bin/env HEALTH_MODE=container HEALTH_CONTAINER=ziondata-core-api-1 HEALTH_URL=http://127.0.0.1:8805/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env HEALTH_MODE=container HEALTH_CONTAINER=ziondata-core-collector-1 HEALTH_URL= LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
-# 13 checks x 8s curl timeout = 104s worst case, plus restart time.
-TimeoutStartSec=240
+# Data freshness: alert (never restart) when a site's data goes stale, judged
+# with the hub's thresholds. See ops/data_freshness.py.
+ExecStart=-/usr/bin/python3 %h/funwithdata/ops/data_freshness.py
+# 13 checks x 8s curl timeout = 104s worst case, plus restart time and the
+# freshness fetches (9 sites x 8s).
+TimeoutStartSec=360
