@@ -9,13 +9,15 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 | Bus2 | `link.ziondata.bus2` | bus2.ziondata.link |
 | Basket Map | `link.ziondata.basketmap` | supermarket2.ziondata.link |
 | Sky Radar | `link.ziondata.skyradar` | `apps/flight_radar/api.py`, at flights.ziondata.link/api/ |
+| Nadlan | `link.ziondata.nadlan` | bundled snapshot of `apps/nadlan2/data/*.json` (no fetching) |
 
 ## Templates (decision, 26 Dec 2026)
 
 The secondary websites are the templates for the iPhone apps: **bus2** for
-Bus2, **supermarket2** for Basket Map, and **nadlan2** for a Nadlan app
-(not built yet — it is the next app; its static `data/*.json` needs no new
-backend for a first version with map, rankings, town detail and estimate).
+Bus2, **supermarket2** for Basket Map, and **nadlan2** for the Nadlan app
+(built Dec 2026 as a first version with map, rankings, town detail and
+estimate over a bundled snapshot of its static `data/*.json`, so it needs
+no new backend and fetches nothing).
 Feature, design and data parity is judged against those sites, not the
 Streamlit primaries. Sky has no secondary site and needs none: planes and
 flights already pair each app with a thin JSON API beside the primary site.
@@ -38,7 +40,7 @@ reproduce the websites' custom dark basemap exactly.
 ## Run in Xcode
 
 1. Open `ios/Ziondata.xcodeproj`.
-2. Pick a scheme (`SkyIsrael`, `Bus2`, `BasketMap`, `SkyRadar`) and an iPhone simulator.
+2. Pick a scheme (`SkyIsrael`, `Bus2`, `BasketMap`, `SkyRadar`, `Nadlan`) and an iPhone simulator.
 3. Run (⌘R). Test with ⌘U.
 
 The shared schemes pass `-CFNetworkHTTP3Override 0`: on the iOS 18.4 simulator HTTP/3 requests to
@@ -52,6 +54,26 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Zio
 ```
 
 The package has its own tests: run the same command in `ios/ZiondataKit` with `-scheme ZiondataKit`.
+
+## Nadlan
+
+The app bundles `meta.json`, `towns.json`, `series.json` and `national.json`
+from `apps/nadlan2/data/` in `Nadlan/Data/` and shows the snapshot's
+`deals_through` date on every screen, labelled as a bundled snapshot, not
+live data. Refresh it after rebuilding the site data:
+
+```bash
+ios/Nadlan/tools/copy-data.sh
+```
+
+Only towns with at least 5 clean sales in the latest full year are ranked,
+mapped or estimated from their own median. A change percentage is shown
+only when both years behind it are reliable (five-year changes also need
+the site's comparable flag: 20+ sales in both years, similar typical home
+size); otherwise the town screen says why it is hidden. Not built yet:
+neighbourhoods, compare, parcel lookup, comparable sales, rent/yield,
+quarters, rooms, amenities and saved searches from the website, a live
+data refresh, and a final app icon.
 
 ## Sky Radar
 
@@ -75,7 +97,7 @@ scheme's launch arguments (debug builds only).
 
 ## Not built yet
 
-Nadlan app, Arabic (Bus2), produce in the basket, widgets, notifications, iPad layouts, final app icons
+Arabic (Bus2), Nadlan neighbourhoods/compare/parcel/comps (see above), produce in the basket, widgets, notifications, iPad layouts, final app icons
 (the current ones are placeholders). The barcode camera has only run its no-camera fallback, because
 the simulator has no camera.
 

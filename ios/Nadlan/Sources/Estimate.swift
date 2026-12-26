@@ -1,0 +1,174 @@
+import SwiftUI
+import ZiondataKit
+
+struct EstimateScreen: View {
+    let snapshot: Snapshot
+
+    var body: some View {
+        NavigationStack {
+            EstimateForm(snapshot: snapshot, town: defaultTown)
+                .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
+        }
+    }
+
+    /// Jerusalem, as on the website; any town can be picked instead.
+    private var defaultTown: Town {
+        snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns[0]
+    }
+}
+
+struct EstimateForm: View {
+    let snapshot: Snapshot
+    @State private var town: Town
+    @State private var area = 80.0
+    @State private var builtYearText = ""
+    @State private var isNew = false
+    @State private var picking = false
+
+    init(snapshot: Snapshot, town: Town) {
+        self.snapshot = snapshot
+        _town = State(initialValue: town)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(tr("A rough figure from the town's median ₪/m² for \(snapshot.meta.latestFullYear), scaled for size, age and new builds with the price-model coefficients. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
+                        "נתון גס מה־₪/מ\"ר החציוני של היישוב ל־\(snapshot.meta.latestFullYear), מותאם לגודל, גיל ובנייה חדשה לפי מקדמי מודל המחירים. הוא לא מכיר את הרחוב, הקומה, המצב, החניה או המרפסת — נקודת פתיחה, לא הערכת שווי."))
+                    .font(.footnote).foregroundStyle(Theme.ink2)
+                Button { picking = true } label: {
+                    LabeledContent(tr("Town", "יישוב")) {
+                        Text(town.name + (usesTown ? "" : tr(" (few sales)", " (מעט מכירות)")))
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                VStack(alignment: .leading) {
+                    LabeledContent(tr("Size", "גודל"), value: Fmt.area(area))
+                    Slider(value: $area, in: 20...400, step: 1)
+                        .accessibilityLabel(tr("Size in square metres", "גודל במ\"ר"))
+                }
+                LabeledContent(tr("Year built (optional)", "שנת בנייה (לא חובה)")) {
+                    TextField("1995", text: $builtYearText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                }
+                Toggle(tr("New or still under construction", "חדש או עדיין בבנייה"), isOn: $isNew)
+            }
+            if let estimate {
+                Section(tr("Estimated sale price", "מחיר מכירה משוער")) {
+                    Text(Fmt.ils(estimate.mid))
+                        .font(.largeTitle.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(Color(hex: 0x5FB3AD))
+                    Text(tr("Middle half of sales for this town: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
+                            "המחצית האמצעית של המכירות ביישוב: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))"))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                    if !estimate.usesTown {
+                        Text(tr("This town has too few sales in \(snapshot.meta.latestFullYear) to give its own price, so the national median is used instead. Treat this as very rough.",
+                                "ביישוב הזה מעט מדי מכירות ב־\(snapshot.meta.latestFullYear) למחיר משלו, ולכן נעשה שימוש בחציון הארצי. זה גס מאוד."))
+                            .font(.footnote).foregroundStyle(Theme.amber)
+                    }
+                }
+                Section(tr("How the figure is made", "איך הנתון נבנה")) {
+                    let co = snapshot.meta.hedonic.coefficients
+                    Text(tr("Start from the \(estimate.usesTown ? "town" : "national") median of \(Fmt.ppm(estimate.basePpm)) (\(snapshot.meta.latestFullYear)), at a typical size of \(Fmt.area(estimate.typicalArea)).",
+                            "מתחילים מהחציון ה\(estimate.usesTown ? "יישובי" : "ארצי") של \(Fmt.ppm(estimate.basePpm)) (\(snapshot.meta.latestFullYear)), בגודל טיפוסי של \(Fmt.area(estimate.typicalArea))."))
+                    Text(tr("Size: price rises with area, roughly with elasticity \(co.areaElasticity). \(Fmt.area(area)) vs \(Fmt.area(estimate.typicalArea)) gives ×\(factor(estimate.areaFactor)).",
+                            "גודל: המחיר עולה עם השטח, בערך בגמישות \(co.areaElasticity). \(Fmt.area(area)) מול \(Fmt.area(estimate.typicalArea)) נותן ×\(factor(estimate.areaFactor))."))
+                    Text(builtYear == nil
+                         ? tr("Age: no build year given, so no age adjustment.",
+                              "גיל: לא ניתנה שנת בנייה, ולכן אין התאמת גיל.")
+                         : tr("Age: \(co.perDecadeOlderPct)% per decade gives ×\(factor(estimate.ageFactor)).",
+                              "גיל: \(co.perDecadeOlderPct)% לעשור נותן ×\(factor(estimate.ageFactor))."))
+                    Text(isNew
+                         ? tr("New or under construction: \(co.newOrPlannedPct)% gives ×\(factor(estimate.newFactor)).",
+                              "חדש או בבנייה: \(co.newOrPlannedPct)% נותן ×\(factor(estimate.newFactor)).")
+                         : tr("New or under construction: not applied.", "חדש או בבנייה: לא הופעל."))
+                    Text(tr("Range: the town's 25th to 75th percentile of ₪/m² for \(snapshot.meta.latestFullYear).",
+                            "טווח: האחוזון ה־25 עד ה־75 של ה־₪/מ\"ר ביישוב ל־\(snapshot.meta.latestFullYear)."))
+                    Text(tr("Price model R² \(snapshot.meta.hedonic.r2) on \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) sales (R² \(snapshot.meta.hedonic.r2From2022) using 2022 on). Associations from declared prices, not causes.",
+                            "מודל המחירים R² \(snapshot.meta.hedonic.r2) על \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) מכירות (R² \(snapshot.meta.hedonic.r2From2022) מ־2022 והלאה). קשרים ממחירים מוצהרים, לא סיבות."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+        }
+        .ziondataList()
+        .environment(\.font, .subheadline)
+        .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
+        .sheet(isPresented: $picking) {
+            TownPicker(snapshot: snapshot) { picked in
+                town = picked
+                picking = false
+            }
+        }
+    }
+
+    private var usesTown: Bool {
+        town.reliable && town.ppmYear == snapshot.meta.latestFullYear && town.ppm != nil
+    }
+
+    private var builtYear: Int? {
+        guard let year = Int(builtYearText), (1900...snapshot.meta.ytdYear).contains(year) else { return nil }
+        return year
+    }
+
+    private var estimate: Estimate? {
+        Estimate.make(snapshot: snapshot, town: town, area: area, builtYear: builtYear, isNew: isNew)
+    }
+
+    private func factor(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(2)).locale(AppLanguage.locale))
+    }
+}
+
+struct AboutScreen: View {
+    let snapshot: Snapshot
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(tr("The data", "הנתונים")) {
+                    LabeledContent(tr("Deal records to", "עסקאות עד"),
+                                   value: Fmt.dealsThrough(snapshot.meta.dealsThrough))
+                    LabeledContent(tr("Latest full year", "השנה המלאה האחרונה"),
+                                   value: String(snapshot.meta.latestFullYear))
+                    LabeledContent(tr("Towns with prices", "יישובים עם מחירים"),
+                                   value: Fmt.count(Double(snapshot.meta.townsWithPrices)))
+                    LabeledContent(tr("Reliable in \(snapshot.meta.latestFullYear)",
+                                      "אמינים ב־\(snapshot.meta.latestFullYear)"),
+                                   value: Fmt.count(Double(snapshot.meta.townsReliableFullYear)))
+                    Text(tr("Every sale is a deal record published by the Israel Tax Authority (gov.il), copied for public use by over.org.il, processed as on nadlan2.ziondata.link. This app bundles a snapshot of that site's static data; it does not fetch anything, so figures age until the app is updated.",
+                            "כל מכירה היא רשומת עסקה שפרסמה רשות המסים (gov.il), הועתקה לשימוש ציבורי על ידי over.org.il, ועובדה כמו ב־nadlan2.ziondata.link. האפליקציה כוללת תמונת־מצב של הנתונים הסטטיים של האתר; היא לא מושכת נתונים, ולכן הנתונים מתיישנים עד עדכון האפליקציה."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+                Section(tr("Reliability rules", "כללי אמינות")) {
+                    Text(tr("A town is reliable when it has at least 5 clean sales in the year. Other towns show a figure only for reference and are not ranked or mapped.",
+                            "יישוב אמין כשיש לו 5 מכירות נקיות לפחות בשנה. יישובים אחרים מראים נתון לעיון בלבד ואינם מדורגים או מופיעים במפה."))
+                    Text(tr("A change percentage is shown only when both years behind it are reliable. Five-year changes also need 20+ sales in both years and a similar typical home size, or the mix of homes sold — not prices — may be what changed.",
+                            "אחוז שינוי מוצג רק כששתי השנים שמאחוריו אמינות. שינוי חמש־שנתי דורש גם 20+ מכירות בשתי השנים וגודל דירה טיפוסי דומה, אחרת תמהיל הדירות שנמכרו — לא המחירים — הוא מה שהשתנה."))
+                    Text(tr("“Large homes” towns have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns. They are grey on the map and labelled in rankings.",
+                            "ביישובי \"בתים גדולים\" המכירה הטיפוסית מעל 250 מ\"ר, ולכן ה־₪/מ\"ר שלהם לא בר־השוואה ליישובי דירות. הם אפורים במפה ומסומנים בדירוג."))
+                    Text(tr("The \(snapshot.meta.ytdYear) figure covers the months so far and can move as more deals are recorded. It is shown only when the partial year itself has at least 5 clean sales.",
+                            "נתון \(snapshot.meta.ytdYear) מכסה את החודשים עד כה ויכול להשתנות כשיירשמו עוד עסקאות. הוא מוצג רק כשלשנה החלקית עצמה יש 5 מכירות נקיות לפחות."))
+                }
+                Section(tr("The price model", "מודל המחירים")) {
+                    ForEach(snapshot.meta.hedonic.plainLanguage, id: \.self) { line in
+                        Text(line)
+                    }
+                    Text(snapshot.meta.hedonic.note).font(.footnote).foregroundStyle(Theme.ink2)
+                }
+                Section {
+                    Link(tr("Open nadlan2.ziondata.link", "פתיחת nadlan2.ziondata.link"),
+                         destination: URL(string: "https://nadlan2.ziondata.link")!)
+                    Text(tr("Not an appraisal. Check comparable sales before deciding anything.",
+                            "לא שמאות. בדקו מכירות דומות לפני כל החלטה."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+            .ziondataList()
+            .environment(\.font, .subheadline)
+            .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
+            .navigationTitle(tr("About the data", "אודות הנתונים"))
+        }
+    }
+}

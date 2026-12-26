@@ -1,0 +1,29 @@
+{
+  "latest_full_year": 2025,
+  "ytd_year": 2026,
+  "deals_through": "2026-09-17",
+  "archive_retrieved": "2026-12-08T09:25:32+00:00",
+  "built_at": "2026-12-08T09:37:49+00:00",
+  "towns_with_prices": 982,
+  "towns_reliable_full_year": 193,
+  "hedonic": {
+    "r2": 0.801,
+    "r2_from_2022": 0.695,
+    "n_deals": 1549111,
+    "coefficients": {
+      "area_elasticity": 0.74,
+      "extra_room_pct": 4.3,
+      "extra_10sqm_pct_at_median_area": 7.5,
+      "per_decade_older_pct": -4.1,
+      "new_or_planned_pct": -3.9
+    },
+    "plain_language": [
+      "One extra room: +4.3% on the price, same size, age, town and quarter.",
+      "10 m² more (from 97 m²): +7.5% on the price.",
+      "Each decade older: -4.1% on the price (up to 60 years).",
+      "Sold off plan or still under construction, compared with a just-finished building: -3.9%.",
+      "Highest town premiums over the average town: תל אביב -יפו +118%, גבעתיים +91%, רמת השרון +83%, הרצלייה +77%, מכבים-רעות +74%."
+    ],
+    "note": "Least-squares fit of log price on 1,549,111 sales with a known room count and build year, 1998 to 2026-09-17; R² 0.80. Declared prices; associations, not causes. Rebuild with `python build_hedonic.py`. Same model on 2022 on only: R² 0.69."
+  }
+}
