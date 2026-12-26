@@ -227,10 +227,30 @@ def main() -> None:
     build.fill_missing_outlines(everything)
 
     collection = build.feature_collection(everything, to_wgs84)
+    _check_collection(collection)
     OUT.parent.mkdir(exist_ok=True)
-    with gzip.open(OUT, "wt", encoding="utf-8") as f:
+    tmp = OUT.with_suffix(".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
         json.dump(collection, f, ensure_ascii=False, separators=(",", ":"))
+    tmp.replace(OUT)
     _report(everything)
+
+
+def _check_collection(collection: dict) -> None:
+    """Refuse a build whose source columns mostly vanished.
+
+    CBS column names carry their year ("population 2023"), so a renamed
+    column parses as blank everywhere and would otherwise overwrite the good
+    map with a hollow one. Rates sit well above today's blanks."""
+    feats = collection.get("features") or []
+    if len(feats) < 1000:
+        raise SystemExit(f"only {len(feats)} localities built; keeping the previous map")
+    for field, max_blank in (("name", 0.05), ("population", 0.5), ("founded", 0.6)):
+        blank = sum(1 for f in feats if not f["properties"].get(field)) / len(feats)
+        if blank > max_blank:
+            raise SystemExit(
+                f"{field} is blank for {blank:.0%} of localities; keeping the previous map"
+            )
 
 
 def _report(localities) -> None:

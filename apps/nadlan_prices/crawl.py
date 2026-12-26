@@ -78,7 +78,18 @@ def fetch_one(
             )
         return
     run["missing"] = 0
-    store.save_page(kind, market, source.parse_page(kind, market, doc))
+    try:
+        page = source.parse_page(kind, market, doc)
+    except (ValueError, KeyError, TypeError) as exc:
+        # Do not save, and do not mark fresh: the old page stays until the
+        # feed shape is understood. A run of these stops the crawl loudly.
+        tally.errors += 1
+        run["errors"] += 1
+        tally.notes.append(f"{kind} {market} {pid}: {exc}")
+        if run["errors"] >= MAX_CONSECUTIVE_ERRORS:
+            raise Stop(f"{run['errors']} unparsable pages in a row, last: {exc}") from exc
+        return
+    store.save_page(kind, market, page)
     tally.fetched += 1
 
 

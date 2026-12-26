@@ -29,7 +29,7 @@ def parse_cpi(doc: dict) -> pd.DataFrame:
                 {
                     "date": pd.Timestamp(year=int(p["year"]), month=int(p["month"]), day=1),
                     "value": float(base.get("value")),
-                    "pct": float(p.get("percent", 0.0) or 0.0),
+                    "pct": float(p["percent"]) if p.get("percent") is not None else None,
                 }
             )
     return (
@@ -49,7 +49,10 @@ def chain_cpi(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return pd.DataFrame(columns=["date", "value"])
     out = df.sort_values("date").copy()
-    growth = (1 + pd.to_numeric(out["pct"], errors="coerce").fillna(0.0) / 100).cumprod()
+    pct = pd.to_numeric(out["pct"], errors="coerce")
+    if pct.isna().any():
+        raise ValueError("CPI series has months with no % change; refusing to chain it flat")
+    growth = (1 + pct / 100).cumprod()
     anchor = float(out["value"].iloc[-1]) / float(growth.iloc[-1])
     out["value"] = growth * anchor
     return out[["date", "value"]].reset_index(drop=True)

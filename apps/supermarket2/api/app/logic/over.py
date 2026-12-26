@@ -80,9 +80,10 @@ def fetch(path: str, params: tuple, slow: bool = False) -> dict:
 def search(q: str, limit: int = 20) -> list[dict]:
     if len(q.strip()) < 2:
         return []
-    return (fetch("/api/prices/products", (("q", q.strip()), ("limit", limit))) or {}).get(
-        "items"
-    ) or []
+    page = fetch("/api/prices/products", (("q", q.strip()), ("limit", limit))) or {}
+    if not isinstance(page.get("items"), list):
+        raise OverError("over.org.il product search answer had no items list")
+    return page["items"]
 
 
 def history(item_code: str) -> dict:
@@ -96,6 +97,8 @@ def promotions(item_code: str) -> pd.DataFrame:
     frame = pd.DataFrame(page.get("promotions") or [])
     if frame.empty:
         return frame
+    if "discounted_price" not in frame:
+        raise OverError("over.org.il promotions lost their discounted_price field")
     frame["discounted_price"] = pd.to_numeric(frame["discounted_price"], errors="coerce")
     return frame
 
@@ -107,8 +110,10 @@ def current_by_chain(states: list[dict]) -> pd.DataFrame:
     frame = frame[
         frame.get("last_seen_date", pd.Series("", index=frame.index)).fillna("").eq("")
     ].copy()
+    if "item_price" not in frame or "chain_name" not in frame:
+        raise OverError("over.org.il price states lost their price or chain field")
     frame["price"] = pd.to_numeric(frame["item_price"], errors="coerce")
-    frame = frame.dropna(subset=["price"])
+    frame = frame[frame["price"] > 0]
     return (
         frame.groupby("chain_name")["price"]
         .agg(stores="size", min="min", median="median", max="max")

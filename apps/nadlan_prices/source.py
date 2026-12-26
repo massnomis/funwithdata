@@ -165,6 +165,10 @@ def parse_page(kind: str, market: str, doc: dict) -> dict:
                 to_float(stats.get("priceDifferencePercentage")),
             )
         )
+    if not series or all(row[3] is None for row in series):
+        # A renamed trends block otherwise parses as an empty place, replaces
+        # the good page, and stays "fresh" for the whole refresh window.
+        raise ValueError(f"{kind} {market} page {place_id} carried no price series")
     indexes = trends.get("indexes") or {}
     return {
         "id": int(place_id),
