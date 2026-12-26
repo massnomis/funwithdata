@@ -5,11 +5,13 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 
 | App | Bundle id | Reads |
 |---|---|---|
-| Sky over Israel | `link.ziondata.skyisrael` | planes.ziondata.link |
 | Bus2 | `link.ziondata.bus2` | bus2.ziondata.link |
 | Basket Map | `link.ziondata.basketmap` | supermarket2.ziondata.link |
-| Sky Radar | `link.ziondata.skyradar` | `apps/flight_radar/api.py`, at flights.ziondata.link/api/ |
+| Sky Radar | `link.ziondata.skyradar` | planes.ziondata.link + flights.ziondata.link/api/ |
 | Nadlan | `link.ziondata.nadlan` | bundled snapshot of `apps/nadlan2/data/*.json` (no fetching) |
+
+Four apps; a free personal team installs three at once, so pick three
+(Bus2, Basket Map and Nadlan first, Sky Radar rotates in).
 
 ## Templates (decision, 26 Dec 2026)
 
@@ -19,8 +21,16 @@ Bus2, **supermarket2** for Basket Map, and **nadlan2** for the Nadlan app
 estimate over a bundled snapshot of its static `data/*.json`, so it needs
 no new backend and fetches nothing).
 Feature, design and data parity is judged against those sites, not the
-Streamlit primaries. Sky has no secondary site and needs none: planes and
-flights already pair each app with a thin JSON API beside the primary site.
+Streamlit primaries. Sky has no secondary site and needs none. The two sky apps merged into
+one **Sky Radar** on 26 Dec 2026 (Samuel: the planes one was meh):
+Sky tab (live map, Israeli-only and World toggles), Ben Gurion tab
+(inbound now + on-time board), Airlines tab (Israeli airline flights
+with route progress, Israeli aircraft, fleets) and Numbers tab
+(landings, altitude, operators). It reads both thin JSON APIs —
+planes.ziondata.link for the live picture and flights.ziondata.link
+for airline progress and the richer board — and each tab still works
+if one service is down. The retired Sky over Israel app and its
+bundle id `link.ziondata.skyisrael` are gone; both websites stay.
 
 Parity state after the Dec 2026 alignment: Bus2 has a stop-to-stop trip planner (no GPS/map pick or walk times yet),
 web colour semantics with legend, a share-out line link and cool map mode;
@@ -32,8 +42,8 @@ carry no collection date from the server, so those screens say so; wholesale sho
 its survey date and meat its prices-as-of date. Cool map
 mode (pitched 3D at city zoom, realistic elevation, 2D toggle, remembered,
 flat at country zoom; the dark basemap is always on) is shared in
-ZiondataKit and on the Bus2 live map, Basket Map stores map and both Sky
-main maps; MapKit cannot
+ZiondataKit and on the Bus2 live map, Basket Map stores map and the Sky Radar
+main map; MapKit cannot
 reproduce the websites' custom dark basemap exactly.
 
 `ZiondataKit/` is the shared package: API client that keeps the last good answer on disk and shows
@@ -42,7 +52,7 @@ reproduce the websites' custom dark basemap exactly.
 ## Run in Xcode
 
 1. Open `ios/Ziondata.xcodeproj`.
-2. Pick a scheme (`SkyIsrael`, `Bus2`, `BasketMap`, `SkyRadar`, `Nadlan`) and an iPhone simulator.
+2. Pick a scheme (`Bus2`, `BasketMap`, `SkyRadar`, `Nadlan`) and an iPhone simulator.
 3. Run (⌘R). Test with ⌘U.
 
 The shared schemes pass `-CFNetworkHTTP3Override 0`: on the iOS 18.4 simulator HTTP/3 requests to
@@ -77,10 +87,12 @@ neighbourhoods, compare, parcel lookup, comparable sales, rent/yield,
 quarters, rooms, amenities and saved searches from the website, a live
 data refresh, and a final app icon.
 
-## Sky Radar
+## Sky Radar data
 
-The website is Streamlit and has no JSON API, so there is a small read-only one beside it, published at
-`https://flights.ziondata.link/api/`. To run it yourself:
+The merged app reads `https://planes.ziondata.link/api/` (live, fleets,
+world) and `https://flights.ziondata.link/api/` (airline flights, board).
+The flights website is Streamlit, so there is a small read-only API beside
+it (`apps/flight_radar/api.py`). To run that one yourself:
 
 ```bash
 cd apps/flight_radar
