@@ -756,10 +756,16 @@ def request_aisle(aisle: str) -> bool:
     return True
 
 
-def refresh_aisles() -> dict[str, int]:
-    """Rebuild every aisle's snapshot. Called by the background job."""
+def refresh_aisles(deadline: float | None = None) -> dict[str, int]:
+    """Rebuild every aisle's snapshot. Called by the background job. Past the
+    deadline (jobs.py's budget) no new aisle is started, so this thread stops
+    competing with the other jobs for a failing upstream; the aisles it did
+    not reach keep their old snapshots until the next run."""
     done: dict[str, int] = {}
     for aisle in CATEGORY_ORDER:
+        if deadline is not None and time.monotonic() >= deadline:
+            log.warning("aisle sales: time budget used up after %d aisles, stopping", len(done))
+            break
         try:
             done[aisle] = build_aisle(aisle)
         except Exception:

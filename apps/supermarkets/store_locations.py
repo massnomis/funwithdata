@@ -575,9 +575,12 @@ def fill_all(
     coords: dict,
     previous: dict[str, dict] | None = None,
     geocode: Callable[[str], tuple[float, float, str] | None] | None = None,
+    deadline: float | None = None,
 ) -> dict[str, Fill]:
     """Fills for every store the file can't place. A store the file now places is
-    dropped, so a chain that fixes its file wins over an old fill."""
+    dropped, so a chain that fixes its file wins over an old fill. Past the
+    deadline (jobs.py's budget) the local fills still happen, but no new
+    geocode lookup is started."""
     previous = previous or {}
     out: dict[str, Fill] = {}
     for row in rows:
@@ -587,7 +590,7 @@ def fill_all(
         fill = fill_one(row, gaz, None)
         if fill is None and sid in previous and previous[sid].get("method") == "geocoded":
             fill = Fill(**previous[sid])  # looked up before: keep it
-        if fill is None and geocode:
+        if fill is None and geocode and (deadline is None or time.monotonic() < deadline):
             fill = fill_one(row, gaz, geocode)
         if fill:
             out[sid] = fill
@@ -718,7 +721,9 @@ def area_for(fill: dict, town_areas: dict) -> str | None:
     return town_areas.get(fill.get("city_key") or "") or area_of_point(fill["lat"], fill["lon"])
 
 
-def refresh(geocode: bool = True, force: bool = False) -> dict | None:
+def refresh(
+    geocode: bool = True, force: bool = False, deadline: float | None = None
+) -> dict | None:
     """The background job: rebuild the fills once a day from the cached store list."""
     meta = _read_json(FILLED_FILE, {})
     if not force and time.time() - float(meta.get("built_at") or 0) < REFRESH_EVERY_SEC:
@@ -726,15 +731,17 @@ def refresh(geocode: bool = True, force: bool = False) -> dict | None:
     import data  # late: data imports this module
 
     rows = store_rows(data._chains_raw())
-    out = build(rows, geocode=geocode)
+    out = build(rows, geocode=geocode, deadline=deadline)
     data._frames_cache.clear()  # the next store list read picks the fills up
     return out
 
 
-def build(rows: list[dict], geocode: bool = False) -> dict:
+def build(rows: list[dict], geocode: bool = False, deadline: float | None = None) -> dict:
     coords = _read_json(CITY_COORDS_FILE, {})
     previous = load()
-    fills = fill_all(rows, gazetteer(), coords, previous, Nominatim() if geocode else None)
+    fills = fill_all(
+        rows, gazetteer(), coords, previous, Nominatim() if geocode else None, deadline=deadline
+    )
     out = {
         "built_at": time.time(),
         "note": "Filled in by store_locations.py; not from the chains' files.",

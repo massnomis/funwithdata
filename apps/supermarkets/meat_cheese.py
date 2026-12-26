@@ -28,7 +28,7 @@ import data as D
 import pandas as pd
 from config import CACHE_DIR, TTL_PRICES, TTL_SEARCH
 from data import ProductPrices
-from produce import _basis
+from produce import _basis, past_deadline
 
 log = logging.getLogger(__name__)
 
@@ -294,13 +294,15 @@ def _fresh_enough(name: str, ttl: float, now: float) -> bool:
     return fetched is not None and 0 <= now - fetched <= ttl
 
 
-def collect() -> dict:
+def collect(deadline: float | None = None) -> dict:
     """One collection pass over every aisle. Returns the run record.
 
     Per-term tolerant, like Basket Map's partial build: a search word the
     upstream refuses is retried once after the aisle's other words, then
     left for the next pass, while the words that answered still get their
     products priced. One aisle failing outright does not block the other.
+    When the deadline (jobs.py's budget) is used up, no new search or price
+    lookup is started; what was collected is still recorded, incomplete.
     """
     from concurrent.futures import ThreadPoolExecutor
 
@@ -311,14 +313,22 @@ def collect() -> dict:
         try:
             items: dict[str, list[dict]] = {}
             for term in spec["search"]:
+                if past_deadline(deadline):
+                    break
                 got = _search_term(term)
                 if got is not None:
                     items[term] = got
             failed = [term for term in spec["search"] if term not in items]
-            for term in failed:  # one spaced retry; still failing waits a pass
-                got = _search_term(term)
-                if got is not None:
-                    items[term] = got
+            # One spaced retry, but only when something in the aisle answered:
+            # if every word was refused the upstream is down, and retrying
+            # them all at once just doubles the grind. The next pass tries again.
+            if items:
+                for term in failed:
+                    if past_deadline(deadline):
+                        break
+                    got = _search_term(term)
+                    if got is not None:
+                        items[term] = got
             failed = [term for term in spec["search"] if term not in items]
             record["failed_terms"] += failed
             wanted = (
@@ -330,8 +340,12 @@ def collect() -> dict:
                 if items
                 else []
             )
+
+            def price_one(barcode: int) -> bool:
+                return not past_deadline(deadline) and D.refresh_prices(barcode)
+
             with ThreadPoolExecutor(PRICE_WORKERS) as pool:
-                priced = sum(pool.map(D.refresh_prices, wanted)) if wanted else 0
+                priced = sum(pool.map(price_one, wanted)) if wanted else 0
             now = time.time()
             record["aisles"][aisle] = {
                 "terms": len(items),
@@ -394,7 +408,7 @@ def _save_record(record: dict) -> bool:
         return False
 
 
-def refresh(force: bool = False) -> None:
+def refresh(force: bool = False, deadline: float | None = None) -> None:
     """Collect meat & cheese about every 6 hours. Safe to call often: the
     run record (not process memory, so restarts do not re-collect) is the
     schedule, and jobs.py's file lock plus this lock keep passes apart."""
@@ -407,7 +421,7 @@ def refresh(force: bool = False) -> None:
             if age < (COLLECT_EVERY_SEC if complete else PARTIAL_RETRY_SEC):
                 return
         STATUS.state, STATUS.done, STATUS.total = "collecting", 0, len(AISLES)
-        record = collect()
+        record = collect(deadline)
         STATUS.last_run = record
         collected = sum(a["terms"] for a in record["aisles"].values())
         if not collected:

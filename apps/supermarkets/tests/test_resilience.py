@@ -122,24 +122,28 @@ def test_deal_unit_price(desc, qty, pay, shelf, unit):
 def test_a_failed_discovery_still_prices_the_last_list(tmp_path, monkeypatch):
     priced = []
 
-    def down():
+    def down(deadline=None):
         raise OSMError("down")
 
     monkeypatch.setattr(produce, "RECORDS_FILE", str(tmp_path / "none"))
     monkeypatch.setattr(produce, "PRICES_FILE", str(tmp_path / "none2"))
     monkeypatch.setattr(produce, "discover", down)
     monkeypatch.setattr(produce, "_load_records", lambda: {"records": [1]})
-    monkeypatch.setattr(produce, "price", lambda: priced.append(1))
+    monkeypatch.setattr(produce, "price", lambda deadline=None: priced.append(1))
     produce.refresh()
     assert priced == [1]
 
 
-def test_job_backoff_doubles_and_resets(monkeypatch):
+def test_job_backoff_doubles_and_resets(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "CACHE_DIR", str(tmp_path))
     monkeypatch.setattr(jobs.time, "time", lambda: 1000.0)
+    jobs._note_started("t", 600)
     jobs._note_outcome("t", True)
     assert jobs._retry_at["t"] == 1000.0 + jobs.BACKOFF_FIRST_SEC
+    jobs._note_started("t", 600)
     jobs._note_outcome("t", True)
     assert jobs._retry_at["t"] == 1000.0 + 2 * jobs.BACKOFF_FIRST_SEC
+    jobs._note_started("t", 600)
     jobs._note_outcome("t", False)
     assert "t" not in jobs._retry_at
 

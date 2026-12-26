@@ -1,17 +1,27 @@
 """
-Background jobs: the wholesale market survey (Wholesale), missing store locations
-(store_locations.py, once a day), the produce prices (In season), the aisle scan
-(Deals, basket aisles), the meat & cheese collection (meat_cheese.py, about every
-6 h, so Basket Map's read-only copy never ages out), the saved basket price alerts
-(hourly) and the aisle best-seller sales (every 3 h), see alerts.py. One thread per process; each job checks its own schedule, so
-the loop can wake often. A lock file in cache/ keeps two processes (say, the
-app and a manual run) from building the same thing at once.
+Background jobs: the wholesale market survey (Wholesale), the meat & cheese
+collection (meat_cheese.py, about every 6 h, so Basket Map's read-only copy
+never ages out), missing store locations (store_locations.py, once a day),
+the produce prices (In season), the aisle scan (Deals, basket aisles), the
+saved basket price alerts (hourly) and the aisle best-seller sales (every
+3 h), see alerts.py. One thread per process; each job checks its own
+schedule, so the loop can wake often. A lock file in cache/ keeps two
+processes (say, the app and a manual run) from building the same thing at
+once.
+
+No job may starve the ones behind it. Each gets a time budget, handed to
+its refresh() as a deadline: the job checks it between stages, terms and
+lookups and stops starting new work once it is used up (nothing is killed;
+a call already in flight finishes under its own timeout). Failure backoff
+is kept in cache/job_backoff.json, not just in memory, so a restart does
+not immediately re-grind a job that just failed against a down upstream.
 """
 
 from __future__ import annotations
 
 import contextlib
 import fcntl
+import json
 import logging
 import os
 import threading
@@ -31,6 +41,17 @@ log = logging.getLogger(__name__)
 
 ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
 PRUNE_EVERY_SEC = 86400  # bound the search/cross-chain disk cache: daily
+# Per-job time budgets. Generous against a healthy run (each job only does
+# real work when its own schedule says so); they exist so a job grinding
+# against a failing upstream hands the loop back instead of holding it.
+JOB_BUDGET_SEC = {
+    "wholesale": 10 * 60,  # two small surveys; the history backfill resumes next check
+    "meat_cheese": 30 * 60,
+    "store_locations": 20 * 60,  # local fills, plus at most 40 geocode lookups
+    "produce": 30 * 60,
+    "catalog": 30 * 60,  # the slowest pass: search, pricing, then promotions
+}
+AISLES_BUDGET_SEC = 30 * 60
 _started = False
 _start_lock = threading.Lock()
 _alerts_ran = 0.0
@@ -53,43 +74,191 @@ def file_lock(name: str) -> Iterator[bool]:
         yield True
 
 
+# ---------------------------------------------------------------------------
+# Failure backoff, persisted across restarts
+#
+# A failed job waits 15 min, doubling to 6 h. The state lives in
+# cache/job_backoff.json: in memory alone it reset on every restart, so a
+# restart during an upstream outage immediately re-ran the failing job at
+# full length. Starting a job writes a provisional entry (this attempt
+# counted, retry after budget + backoff) which a success clears and a
+# failure shortens to the plain backoff; if the process dies mid-job, the
+# provisional entry is what paces the next start instead of a fresh grind.
+# ---------------------------------------------------------------------------
+
 BACKOFF_FIRST_SEC, BACKOFF_MAX_SEC = 15 * 60, 6 * 3600
+BACKOFF_FILE_NAME = "job_backoff.json"
 _failures: dict[str, int] = {}
 _retry_at: dict[str, float] = {}
+_backoff_lock = threading.Lock()
+_backoff_loaded_path: str | None = None
+
+
+def _backoff_path() -> str:
+    return os.path.join(CACHE_DIR, BACKOFF_FILE_NAME)
+
+
+def _read_backoff_file() -> dict[str, tuple[int, float]]:
+    """{job: (failures, retry_at)} from disk; {} when missing or unreadable.
+    Values are sanity-clamped so a corrupt file or a clock jump cannot park
+    a job for longer than the longest legitimate wait."""
+    try:
+        with open(_backoff_path(), encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    latest = time.time() + BACKOFF_MAX_SEC + max(JOB_BUDGET_SEC.values())
+    out: dict[str, tuple[int, float]] = {}
+    for name, entry in raw.items():
+        try:
+            failures = int(entry["failures"])
+            retry_at = float(entry["retry_at"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if failures > 0:
+            out[str(name)] = (min(failures, 20), min(retry_at, latest))
+    return out
+
+
+def _load_backoff_locked() -> None:
+    """Adopt the persisted backoff once (again if the cache dir changed)."""
+    global _backoff_loaded_path
+    path = _backoff_path()
+    if _backoff_loaded_path == path:
+        return
+    _backoff_loaded_path = path
+    _failures.clear()
+    _retry_at.clear()
+    for name, (failures, retry_at) in _read_backoff_file().items():
+        _failures[name] = failures
+        _retry_at[name] = retry_at
+        if retry_at > time.time():
+            log.info(
+                "%s job is in backoff from before the restart; next try in %d min",
+                name,
+                (retry_at - time.time()) // 60,
+            )
+
+
+def _persist_backoff_locked(changed: str) -> None:
+    """Write the backoff state, merging entries another process saved for
+    other jobs. Best effort: if the write fails the in-memory backoff still
+    applies until the next restart."""
+    for _ in range(40):  # the lock is only held for a small file write
+        with file_lock("backoff") as mine:
+            if not mine:
+                time.sleep(0.05)
+                continue
+            disk = _read_backoff_file()
+            for name in list(_failures):
+                if name != changed and name not in disk:
+                    # Another process cleared it (a success); do not resurrect it.
+                    _failures.pop(name, None)
+                    _retry_at.pop(name, None)
+            for name, (failures, retry_at) in disk.items():
+                if name != changed:
+                    _failures[name] = failures
+                    _retry_at[name] = retry_at
+            payload = {
+                name: {"failures": _failures[name], "retry_at": _retry_at[name]}
+                for name in _failures
+            }
+            tmp = f"{_backoff_path()}.{os.getpid()}.tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(payload, f)
+                os.replace(tmp, _backoff_path())
+            except OSError as err:
+                log.warning("could not save job backoff: %s", err)
+            return
+    log.warning("could not save job backoff: lock held by another process")
+
+
+def _wait_sec(failures: int) -> int:
+    return min(BACKOFF_MAX_SEC, BACKOFF_FIRST_SEC * 2 ** (failures - 1))
+
+
+def _note_started(name: str, budget_sec: float) -> None:
+    """Count this attempt and provisionally pace the next one, so dying
+    mid-job does not reset the backoff. Cleared/shortened by the outcome."""
+    with _backoff_lock:
+        _load_backoff_locked()
+        _failures[name] = _failures.get(name, 0) + 1
+        _retry_at[name] = time.time() + budget_sec + _wait_sec(_failures[name])
+        _persist_backoff_locked(name)
 
 
 def _note_outcome(name: str, failed: bool) -> None:
-    if not failed:
-        _failures.pop(name, None)
-        _retry_at.pop(name, None)
-        return
-    _failures[name] = _failures.get(name, 0) + 1
-    wait = min(BACKOFF_MAX_SEC, BACKOFF_FIRST_SEC * 2 ** (_failures[name] - 1))
-    _retry_at[name] = time.time() + wait
-    log.warning("%s job failed %d time(s); next try in %d min", name, _failures[name], wait // 60)
+    with _backoff_lock:
+        _load_backoff_locked()
+        if not failed:
+            if name in _failures:
+                _failures.pop(name, None)
+                _retry_at.pop(name, None)
+                _persist_backoff_locked(name)
+            return
+        # The attempt was counted at start; an outcome with no start (a
+        # caller that bypassed run_once) counts as the first failure.
+        _failures[name] = max(1, _failures.get(name, 0))
+        wait = _wait_sec(_failures[name])
+        _retry_at[name] = time.time() + wait
+        _persist_backoff_locked(name)
+        log.warning(
+            "%s job failed %d time(s); next try in %d min", name, _failures[name], wait // 60
+        )
 
 
 def run_once() -> None:
-    # Wholesale first: it is quick, and the morning survey should show up promptly.
+    with _backoff_lock:
+        _load_backoff_locked()
+        # Adopt a later backoff another process saved since we loaded (say a
+        # manual run just failed); never adopt an earlier one, so a failed
+        # save here cannot shorten a wait.
+        for name, (failures, retry_at) in _read_backoff_file().items():
+            if retry_at > _retry_at.get(name, 0.0):
+                _failures[name] = failures
+                _retry_at[name] = retry_at
+    # Wholesale first: it is quick, and the morning survey should show up
+    # promptly. Meat & cheese next, ahead of the slower scans: Basket Map
+    # refuses its copy once it is three days old, so this collection is the
+    # one with a hard external deadline, while produce and catalog keep
+    # serving their last files while they wait. Catalog, the slowest pass
+    # on the loosest schedule (12 h), goes last. Meat keeps its place in
+    # this loop rather than a thread of its own: a parallel thread would
+    # compete with catalog and the aisles thread for the same upstream
+    # (which is exactly what 504s), and the budgets bound its wait here.
     jobs = (
         ("wholesale", wholesale),
+        ("meat_cheese", meat_cheese),
         ("store_locations", store_locations),
         ("produce", produce),
         ("catalog", catalog),
-        # Last: a cold meat collection is the slowest pass here, and nothing
-        # else in the loop should wait behind it.
-        ("meat_cheese", meat_cheese),
     )
     for name, module in jobs:
         if time.time() < _retry_at.get(name, 0.0):
             continue
+        budget = JOB_BUDGET_SEC[name]
+        started = time.monotonic()
         try:
             with file_lock(name) as mine:
                 if mine:
-                    module.refresh()
+                    _note_started(name, budget)
+                    module.refresh(deadline=started + budget)
                     # the jobs report their own errors instead of raising them
                     status = getattr(module, "STATUS", None)
                     _note_outcome(name, getattr(status, "state", "") == "error")
+                    elapsed = time.monotonic() - started
+                    if elapsed > budget:
+                        # Cooperative deadlines bound new work, not a call
+                        # already in flight; make the overshoot visible.
+                        log.warning(
+                            "%s job overran its %d min budget by %d min",
+                            name,
+                            budget // 60,
+                            (elapsed - budget) // 60,
+                        )
         except Exception:  # keep the loop alive
             log.exception("%s job failed", name)
             _note_outcome(name, True)
@@ -138,13 +307,15 @@ def run_prune_if_due() -> None:
 def _aisles_loop() -> None:
     """Prepare every aisle's best-seller sales (alerts.refresh_aisles) in its own thread,
     so a long run does not hold up the other jobs. The empty-basket sales view reads
-    what this saves."""
+    what this saves. Budgeted like the other jobs, so it stops competing for a
+    failing upstream instead of grinding aisle after aisle."""
     time.sleep(60)  # after the store directory has loaded
     while True:
         try:
             with file_lock("aisles") as mine:
                 if mine:
-                    log.info("aisle sales prepared: %s", alerts.refresh_aisles())
+                    deadline = time.monotonic() + AISLES_BUDGET_SEC
+                    log.info("aisle sales prepared: %s", alerts.refresh_aisles(deadline=deadline))
         except Exception:  # keep the loop alive
             log.exception("aisle sales job failed")
         time.sleep(alerts.AISLE_REFRESH_SEC)

@@ -225,16 +225,21 @@ def _age_h(path: str) -> float | None:
         return None
 
 
-def _retry(fn, tries: int = 3):
+def _retry(fn, tries: int = 3, deadline: float | None = None):
     for attempt in range(tries):
+        if produce.past_deadline(deadline):
+            raise OSMError("time budget used up")
         try:
             return fn()
         except OSMNotFound:
             return None
         except OSMError:
-            if attempt == tries - 1:
+            if attempt == tries - 1 or produce.past_deadline(deadline):
                 raise
-            time.sleep(2 + attempt * 4)
+            pause = 2 + attempt * 4
+            if deadline is not None:
+                pause = min(pause, max(0.0, deadline - time.monotonic()))
+            time.sleep(pause)
 
 
 # ===========================================================================
@@ -242,7 +247,7 @@ def _retry(fn, tries: int = 3):
 # ===========================================================================
 
 
-def _candidates(client: OSMClient) -> pd.DataFrame:
+def _candidates(client: OSMClient, deadline: float | None = None) -> pd.DataFrame:
     tasks = [(cat, term) for cat, terms in TERMS.items() for term in terms]
     STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
         "searching",
@@ -250,22 +255,32 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
         0,
         len(tasks),
     )
-    failed: list[str] = []
+    # When the upstream is 504ing, most terms failing early means the pass
+    # cannot be saved anyway: stop instead of grinding through every term
+    # (each with retries) while the jobs behind this one wait.
+    gate = produce.RunGate("catalog search", deadline)
 
     def one(task):
         cat, term = task
+        if not gate.admit(len(tasks)):
+            STATUS.done += 1
+            return pd.DataFrame()
         items = []
+        failed = False
         for off in (0, 100, 200):
             try:
-                res = _retry(lambda off=off: client.search(term, limit=100, offset=off))
+                res = _retry(
+                    lambda off=off: client.search(term, limit=100, offset=off), deadline=deadline
+                )
             except OSMError:
-                failed.append(term)
+                failed = True
                 break
             if not res:
                 break
             items += res.get("items") or []
             if not res.get("has_more"):
                 break
+        gate.note(failed)
         STATUS.done += 1
         rows = [it for it in items if int(it.get("productBarcode") or 0) >= 10_000_000]
         if not rows:
@@ -290,14 +305,17 @@ def _candidates(client: OSMClient) -> pd.DataFrame:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         parts = list(ex.map(one, tasks))
-    produce._check_complete("catalog search", len(failed), len(tasks))
-    out = pd.concat([p for p in parts if not p.empty], ignore_index=True)
+    gate.check(len(tasks))
+    parts = [p for p in parts if not p.empty]
+    if not parts:
+        raise produce.IncompleteRun("catalog search found nothing, keeping the old files")
+    out = pd.concat(parts, ignore_index=True)
     return out.sort_values("feeds", ascending=False).drop_duplicates("barcode", ignore_index=True)
 
 
-def build() -> None:
+def build(deadline: float | None = None) -> None:
     client = OSMClient(max_parallel=JOB_PARALLEL)
-    cands = _candidates(client)
+    cands = _candidates(client, deadline)
     STATUS.state, STATUS.step, STATUS.done, STATUS.total = (
         "pricing",
         "Pricing them at every store",
@@ -306,13 +324,18 @@ def build() -> None:
     )
     priced: dict[int, D.ProductPrices] = {}
     lock = threading.Lock()
-    failed: list[int] = []
+    gate = produce.RunGate("catalog pricing", deadline)
 
     def price_one(bc: int):
+        if not gate.admit(len(cands)):
+            with lock:
+                STATUS.done += 1
+            return
         try:
-            raw = _retry(lambda: client.cross_chain(int(bc)))
+            raw = _retry(lambda: client.cross_chain(int(bc)), deadline=deadline)
+            gate.note(False)
         except OSMError:
-            failed.append(bc)
+            gate.note(True)
             raw = None
         pp = D.prices_from_raw(int(bc), raw) if raw else None
         with lock:
@@ -322,7 +345,7 @@ def build() -> None:
 
     with ThreadPoolExecutor(JOB_PARALLEL) as ex:
         list(ex.map(price_one, cands["barcode"].astype(int)))
-    produce._check_complete("catalog pricing", len(failed), len(cands))
+    gate.check(len(cands))
     if not priced:
         raise produce.IncompleteRun("catalog pricing found nothing, keeping the old files")
 
@@ -395,12 +418,26 @@ def build() -> None:
 
     def promo_fetch(barcode: int, chain_id: str) -> list[dict]:
         # product_promotions treats a raised OSMError as "no deals at this chain"
-        res = _retry(lambda: client.promotions(barcode, chain_id=chain_id))
+        res = _retry(lambda: client.promotions(barcode, chain_id=chain_id), deadline=deadline)
         return (res or {}).get("promotions") or []
 
     promo_rows = []
     promo_failed = promo_asked = 0
+    promo_stopped = False
     for bc in top:
+        # Promotions are the add-on stage: if the budget is used up or most
+        # lookups are failing, stop here and keep the old promotions file
+        # rather than sink the products and prices already collected.
+        if produce.past_deadline(deadline) or (
+            promo_asked >= 48 and promo_failed > produce.BREAKER_FAILED_SHARE * promo_asked
+        ):
+            promo_stopped = True
+            log.warning(
+                "promotions: stopping early (%d of %d lookups failed)",
+                promo_failed,
+                promo_asked,
+            )
+            break
         try:
             pr = D.product_promotions(
                 priced[bc], max_chains=PROMO_CHAINS, fetch=promo_fetch, workers=JOB_PARALLEL
@@ -425,7 +462,9 @@ def build() -> None:
     promos = pd.concat(promo_rows, ignore_index=True) if promo_rows else pd.DataFrame()
     if not promos.empty:
         promos["ends"] = pd.to_datetime(promos["ends"], utc=True, errors="coerce")
-    if promo_failed <= produce.MAX_FAILED_SHARE * promo_asked or not os.path.exists(PROMOS_FILE):
+    if (not promo_stopped and promo_failed <= produce.MAX_FAILED_SHARE * promo_asked) or (
+        not os.path.exists(PROMOS_FILE)
+    ):
         _write(promos, PROMOS_FILE)
     else:
         log.warning("promotions: %d of %d lookups failed, keeping the old file",
@@ -446,13 +485,13 @@ def _write(df: pd.DataFrame, path: str) -> None:
     os.replace(tmp, path)
 
 
-def refresh(force: bool = False) -> None:
+def refresh(force: bool = False, deadline: float | None = None) -> None:
     if not _LOCK.acquire(blocking=False):
         return
     try:
         age = _age_h(PRODUCTS_FILE)
         if force or age is None or age > REFRESH_H:
-            build()
+            build(deadline)
         STATUS.state, STATUS.error = "idle", ""
     except Exception as exc:
         log.exception("catalog refresh failed")
