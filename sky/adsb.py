@@ -77,6 +77,8 @@ TILES_FILE = Path(
 )
 SHARED_TILES_MAX = 24  # newest cells kept in the shared file
 MAX_TILES_IN_MEMORY = 200
+MAX_TILE_AGE_S = 1800  # a live tile older than this is expired, never served as live
+STALE_TILE_S = 300  # a served tile older than this is reported as stale
 
 
 def _quota_doc() -> dict:
@@ -319,11 +321,17 @@ class LiveFeed:
             self._merge_shared()
             self._refresh_one(cells)
             records = self._collect(cells, lat, lon, radius_nm)
+            now = time.time()
             fetched = [self._tiles[c][0] for c in cells if c in self._tiles]
+            served = [t for t in fetched if now - t <= MAX_TILE_AGE_S]
             info = {
-                "cells_live": len(fetched),
+                "cells_live": len(served),
                 "cells_total": len(cells),
-                "fetched_at": max(fetched) if fetched else None,
+                # Newest tile, kept for existing callers; oldest is the honest
+                # freshness of the whole view and what the status line shows.
+                "fetched_at": max(served) if served else None,
+                "oldest_fetched_at": min(served) if served else None,
+                "stale_cells": sum(1 for t in fetched if now - t > STALE_TILE_S),
             }
         return records, info
 
@@ -395,10 +403,17 @@ class LiveFeed:
     ) -> list[dict] | None:
         fetched = False
         merged: dict[str, dict] = {}
-        for cell in cells:
-            tile = self._tiles.get(cell)
-            if tile is None:
-                continue
+        now = time.time()
+        # Newest tile first, so a duplicated aircraft keeps its newest record.
+        ordered = sorted(
+            (c for c in cells if c in self._tiles),
+            key=lambda c: self._tiles[c][0],
+            reverse=True,
+        )
+        for cell in ordered:
+            tile = self._tiles[cell]
+            if now - tile[0] > MAX_TILE_AGE_S:
+                continue  # expired: an hour-old position is not live
             fetched = True
             for rec in tile[1]:
                 hex_id = rec.get("hex")
@@ -593,23 +608,55 @@ class RouteCache:
         self._fetch = fetch
         self._lock = threading.Lock()
         self._entries: dict[str, tuple[float, dict | None]] = {}
+        self._inflight: set[str] = set()
+        self._threads: list[threading.Thread] = []
 
     def lookup(self, callsigns: list[str]) -> dict[str, dict]:
-        """Route summaries (see ``route_summary``) for the callsigns that have one."""
+        """Route summaries (see ``route_summary``) for the callsigns that have one.
+
+        Never blocks on the network: missing callsigns are fetched on a
+        background thread and appear on a later refresh. Callsigns already
+        being fetched are not fetched again, so concurrent visitors cannot
+        stampede the route service with duplicates.
+        """
         now = time.time()
         with self._lock:
-            missing = [c for c in callsigns if is_route_callsign(c) and self._stale(c, now)][
-                :MAX_ROUTE_LOOKUPS
-            ]
+            missing = [
+                c
+                for c in callsigns
+                if is_route_callsign(c) and self._stale(c, now) and c not in self._inflight
+            ][:MAX_ROUTE_LOOKUPS]
+            self._inflight.update(missing)
+            result = {c: self._entries[c][1] for c in callsigns if self._has_route(c)}
         if missing:
-            fetched = self._fetch(missing)  # the network call happens outside the lock
-            if fetched is not None:
-                with self._lock:
-                    for c in missing:
-                        route = fetched.get(c)
-                        self._entries[c] = (now, route_summary(route) if route else None)
+            thread = threading.Thread(
+                target=self._fetch_missing, args=(missing,), name="route-lookup", daemon=True
+            )
+            with self._lock:
+                self._threads = [t for t in self._threads if t.is_alive()] + [thread]
+            thread.start()
+        return result
+
+    def _fetch_missing(self, missing: list[str]) -> None:
+        try:
+            fetched = self._fetch(missing)
+        except Exception:  # a background fetch must never take the app down
+            log.warning("route lookup failed", exc_info=True)
+            fetched = None
+        now = time.time()
         with self._lock:
-            return {c: self._entries[c][1] for c in callsigns if self._has_route(c)}
+            if fetched is not None:
+                for c in missing:
+                    route = fetched.get(c)
+                    self._entries[c] = (now, route_summary(route) if route else None)
+            self._inflight.difference_update(missing)
+
+    def wait_idle(self, timeout: float | None = None) -> None:
+        """Wait for background fetches (tests and shutdown; not the request path)."""
+        with self._lock:
+            threads = list(self._threads)
+        for thread in threads:
+            thread.join(timeout)
 
     def _stale(self, callsign: str, now: float) -> bool:
         return callsign not in self._entries or now - self._entries[callsign][0] > ROUTE_TTL_S

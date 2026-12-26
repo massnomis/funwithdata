@@ -116,6 +116,8 @@ def test_route_cache_fetches_once_and_remembers_misses():
         return {"ELY1": FLIGHTROUTE} if "ELY1" in callsigns else {}
 
     cache = adsb.RouteCache(fetch=fake_fetch)
+    cache.lookup(["ELY1", "XYZ9"])  # background fetch; route appears next refresh
+    cache.wait_idle(5)
     first = cache.lookup(["ELY1", "XYZ9"])
     assert set(first) == {"ELY1"}
     assert first["ELY1"]["To"] == "TLV"
@@ -134,7 +136,9 @@ def test_route_cache_does_not_cache_failures():
 
     cache = adsb.RouteCache(fetch=failing_fetch)
     assert cache.lookup(["ELY1"]) == {}
-    cache.lookup(["ELY1"])
+    cache.wait_idle(5)
+    cache.lookup(["ELY1"])  # failure was not cached, so it retries
+    cache.wait_idle(5)
     assert len(calls) == 2
 
 
@@ -148,8 +152,10 @@ def test_route_cache_limits_lookups_per_call():
     cache = adsb.RouteCache(fetch=fake_fetch)
     callsigns = [f"ELY{i}" for i in range(adsb.MAX_ROUTE_LOOKUPS + 5)]
     cache.lookup(callsigns)
+    cache.wait_idle(5)
     assert len(calls[0]) == adsb.MAX_ROUTE_LOOKUPS
     cache.lookup(callsigns)
+    cache.wait_idle(5)
     assert len(calls[1]) == 5, "the callsigns skipped the first time are looked up next"
 
 
@@ -375,3 +381,56 @@ def test_last_call_is_only_updated_by_requests_that_are_sent(tmp_path, monkeypat
     adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
     assert adsb.nearby(31.5, 34.9, 250) is None  # paced: no request went out
     assert adsb.last_call() == {"at": 1.0, "ok": True, "status": 200}
+
+
+def test_route_cache_lookup_never_blocks_on_network():
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def slow_fetch(callsigns):
+        calls.append(list(callsigns))
+        started.set()
+        release.wait(5)
+        return {"ELY1": FLIGHTROUTE}
+
+    cache = adsb.RouteCache(fetch=slow_fetch)
+    t0 = time.time()
+    assert cache.lookup(["ELY1"]) == {}  # returns cached (empty) at once
+    assert time.time() - t0 < 1
+    assert started.wait(2)
+    # A concurrent lookup for the same callsign must not stampede a second fetch.
+    assert cache.lookup(["ELY1"]) == {}
+    release.set()
+    cache.wait_idle(5)
+    assert set(cache.lookup(["ELY1"])) == {"ELY1"}
+    assert calls == [["ELY1"]]
+
+
+def test_live_feed_reports_oldest_tile_and_expires_ancient_tiles(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
+    feed = adsb.LiveFeed()
+    now = time.time()
+    cells = adsb.cover_cells(31.5, 34.9, 500)
+    feed._tiles[cells[0]] = (now, [{"hex": "new", "lat": 31.6, "lon": 34.9}])
+    feed._tiles[cells[1]] = (now - 3600, [{"hex": "old", "lat": 31.6, "lon": 34.9}])
+    records, info = feed.within(31.5, 34.9, 500)
+    assert {r["hex"] for r in records} == {"new"}  # hour-old tile expired, not served as live
+    assert info["oldest_fetched_at"] == now
+    assert info["stale_cells"] >= 1
+
+
+def test_live_feed_dedupes_by_newest_tile(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
+    feed = adsb.LiveFeed()
+    now = time.time()
+    cells = adsb.cover_cells(31.5, 34.9, 500)
+    feed._tiles[cells[0]] = (now - 600, [{"hex": "dup", "lat": 31.0, "lon": 34.9}])
+    feed._tiles[cells[1]] = (now, [{"hex": "dup", "lat": 31.9, "lon": 34.9}])
+    records, info = feed.within(31.5, 34.9, 500)
+    assert [r["lat"] for r in records] == [31.9]  # newest record wins
+    assert info["oldest_fetched_at"] == now - 600
