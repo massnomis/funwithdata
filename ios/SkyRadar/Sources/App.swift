@@ -1,78 +1,95 @@
 import SwiftUI
 import ZiondataKit
 
+/// One sky app (merged Dec 2026): Sky Radar keeps its name and bundle id,
+/// and reads both sky services. planes.ziondata.link gives the live picture,
+/// fleets, landings and numbers; flights.ziondata.link adds Israeli-airline
+/// flight progress and the richer Ben Gurion board. Either service can be
+/// down without taking the whole app with it.
 enum Screen: String {
-    case map, flights, world, board
+    case map, airport, airlines, numbers
+
+    init?(launchValue: String?) {
+        switch launchValue {
+        case "map", "world": self = .map
+        case "airport", "board": self = .airport
+        case "airlines", "flights", "fleet": self = .airlines
+        case "numbers", "charts": self = .numbers
+        default: return nil
+        }
+    }
 }
 
 @MainActor @Observable
 final class Radar {
+    let planesAPI = APIClient(baseURL: URL(string: "https://planes.ziondata.link")!)
     /// `-api http://127.0.0.1:8765` points a debug build at apps/flight_radar/api.py on this Mac.
-    let api = APIClient(baseURL: Launch.value("api").flatMap(URL.init(string:)) ?? URL(string: "https://flights.ziondata.link")!)
-    let live = Resource<LiveAnswer>()
+    let flightsAPI: APIClient = {
+        #if DEBUG
+        if let local = Launch.value("api").flatMap(URL.init(string:)) { return APIClient(baseURL: local) }
+        #endif
+        return APIClient(baseURL: URL(string: "https://flights.ziondata.link")!)
+    }()
+
+    /// Live picture from planes.ziondata.link (summary, inbound, schedule, landings).
+    let live = Resource<Live>()
+    /// Israeli-airline flights with route progress, from flights.ziondata.link.
+    let airlines = Resource<LiveAnswer>()
+    /// Ben Gurion board from flights.ziondata.link (city, code, operator).
     let board = Resource<BoardAnswer>()
+    let fleets = Resource<Fleets>()
     let world = Resource<WorldSnapshot>()
     private(set) var worldPlanes: [WorldPlane] = []
 
-    func loadLive() async { await live.load { try await api.get("api/live", timeout: 90) } }
-    func loadBoard() async { await board.load { try await api.get("api/board", timeout: 60) } }
+    func loadLive() async { await live.load { try await planesAPI.get("api/live") } }
+    func loadAirlines() async { await airlines.load { try await flightsAPI.get("api/live", timeout: 90) } }
+    func loadBoard() async { await board.load { try await flightsAPI.get("api/board", timeout: 60) } }
+    func loadFleets() async { await fleets.load { try await planesAPI.get("api/fleets") } }
     func loadWorld() async {
-        await world.load { try await api.get("api/world", timeout: 90) }
+        await world.load { try await planesAPI.get("api/world") }
         worldPlanes = world.value?.planes() ?? []
-    }
-
-    var notLiveHint: String {
-        tr("This app needs the Sky Radar data service, which is not published on flights.ziondata.link yet.",
-           "האפליקציה צריכה את שירות הנתונים של מכ״ם השמיים, שעדיין לא פורסם ב־flights.ziondata.link.")
     }
 }
 
 @main
 struct SkyRadarApp: App {
     @State private var radar = Radar()
-    @State private var screen = Screen(rawValue: Launch.value("tab") ?? "") ?? .map
+    @State private var screen = Screen(launchValue: Launch.value("tab")) ?? .map
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             TabView(selection: $screen) {
-                AirlinesMapScreen()
-                    .tabItem { Label(tr("Ours live", "שלנו בשידור"), systemImage: "dot.radiowaves.left.and.right") }.tag(Screen.map)
-                FlightsScreen()
-                    .tabItem { Label(tr("Flights", "טיסות"), systemImage: "airplane") }.tag(Screen.flights)
-                WorldScreen()
-                    .tabItem { Label(tr("World", "עולם"), systemImage: "globe.europe.africa") }.tag(Screen.world)
-                BoardScreen()
-                    .tabItem { Label(tr("Board", "לוח טיסות"), systemImage: "list.bullet.rectangle") }.tag(Screen.board)
+                MapScreen()
+                    .tabItem { Label(tr("Sky", "שמיים"), systemImage: "airplane") }.tag(Screen.map)
+                AirportScreen()
+                    .tabItem { Label(tr("Ben Gurion", "נתב״ג"), systemImage: "airplane.arrival") }.tag(Screen.airport)
+                AirlinesScreen()
+                    .tabItem { Label(tr("Airlines", "חברות"), systemImage: "flag") }.tag(Screen.airlines)
+                ChartsScreen()
+                    .tabItem { Label(tr("Numbers", "נתונים"), systemImage: "chart.bar") }.tag(Screen.numbers)
             }
             .environment(radar)
-            .ziondataStyle(accent: Theme.gold)
+            .ziondataStyle(accent: Theme.sky)
             .task(id: phase) {
+                // Refresh only while the app is on screen.
                 guard phase == .active else { return }
+                var tick = 0
                 while !Task.isCancelled {
-                    await radar.loadLive()
-                    try? await Task.sleep(for: .seconds(30))
+                    // Planes every 20s; the slower flights service every ~60s,
+                    // so board and airline progress never pose as fresh for hours.
+                    if tick % 3 == 0 {
+                        async let live: Void = radar.loadLive()
+                        async let airlines: Void = radar.loadAirlines()
+                        async let board: Void = radar.loadBoard()
+                        _ = await (live, airlines, board)
+                    } else {
+                        await radar.loadLive()
+                    }
+                    tick += 1
+                    try? await Task.sleep(for: .seconds(20))
                 }
             }
-        }
-    }
-}
-
-/// Error with the reason the service may be missing.
-struct RadarContent<Value: Sendable, Content: View>: View {
-    @Environment(Radar.self) private var radar
-    let resource: Resource<Value>
-    let retry: () async -> Void
-    @ViewBuilder let content: (Value) -> Content
-
-    var body: some View {
-        if let value = resource.value {
-            content(value)
-        } else if let error = resource.error {
-            EmptyState(tr("No data yet", "אין עדיין נתונים"), symbol: "antenna.radiowaves.left.and.right.slash",
-                       message: radar.notLiveHint + "\n\n" + error) { Task { await retry() } }
-        } else {
-            ProgressView(tr("Loading…", "טוען…")).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

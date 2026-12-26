@@ -1,16 +1,19 @@
 import SwiftUI
 import ZiondataKit
 
+/// The one sky map: live planes over Israel and the east Mediterranean.
+/// Israeli aircraft are blue, everyone else grey, emergencies red.
+/// World adds the worldwide snapshot, thinned to stay readable.
 struct MapScreen: View {
-    @Environment(Sky.self) private var sky
+    @Environment(Radar.self) private var radar
     @State private var selected: Plane?
     @State private var showWorld = Launch.value("world") == "1"
-    @State private var onlyIsraeli = false
+    @State private var onlyIsraeli = Launch.value("israeli") == "1"
     @State private var area = MapArea.eastMed
     @State private var cool = CoolMapToggle.initial
 
     private var items: [MapItem] {
-        let live = sky.live.value?.planes ?? []
+        let live = radar.live.value?.planes ?? []
         var items = live.filter { !onlyIsraeli || $0.israeli }.map { plane in
             MapItem(id: plane.hex, lat: plane.lat, lon: plane.lon, title: plane.name,
                     subtitle: plane.route?.short ?? (plane.type ?? ""), symbol: "airplane",
@@ -19,9 +22,11 @@ struct MapScreen: View {
         }
         if showWorld && !onlyIsraeli {
             let known = Set(live.map(\.hex))
-            items += WorldSnapshot.thin(sky.worldPlanes.filter { !known.contains($0.id) }, to: area, limit: 350).map {
+            let ours = Set((radar.airlines.value?.airlines ?? []).map(\.hex))
+            items += WorldSnapshot.thin(radar.worldPlanes.filter { !known.contains($0.id) }, to: area, limit: 350).map {
                 MapItem(id: "w" + $0.id, lat: $0.lat, lon: $0.lon, title: $0.flight.isEmpty ? $0.id.uppercased() : $0.flight,
-                        subtitle: $0.country, symbol: "airplane", color: 0x5A5A5A, heading: $0.track ?? 0)
+                        subtitle: $0.country, symbol: "airplane",
+                        color: ours.contains($0.id) ? 0xE6C36A : 0x5A5A5A, heading: $0.track ?? 0)
             }
         }
         return items
@@ -30,7 +35,7 @@ struct MapScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: items, initial: showWorld ? MapArea(lat: 38, lon: 25, latSpan: 40, lonSpan: 40) : .eastMed,
-                        cool: cool, onSelect: { id in selected = sky.live.value?.planes.first { $0.hex == id } },
+                        cool: cool, onSelect: { id in selected = radar.live.value?.planes.first { $0.hex == id } },
                         onRegion: { area = $0 })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
@@ -42,32 +47,48 @@ struct MapScreen: View {
                 .toggleStyle(.button)
                 .font(.footnote.weight(.semibold))
                 .background(.ultraThinMaterial, in: Capsule())
+                Text(tr("Blue: Israeli · Gold: our airlines worldwide · Grey: everyone else · Red: emergency",
+                        "כחול: ישראלי · זהב: החברות שלנו בעולם · אפור: כל השאר · אדום: חירום"))
+                    .font(.caption2).foregroundStyle(Theme.ink2)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
             }
             .padding(.horizontal)
             VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }.padding()
         }
         .sheet(item: $selected) { PlaneDetail(plane: $0).presentationDetents([.medium, .large]) }
-        .task(id: showWorld) { if showWorld { await sky.loadWorld() } }
-        .onChange(of: sky.live.asOf) {
+        .task(id: showWorld) {
+            if showWorld {
+                async let world: Void = radar.loadWorld()
+                async let airlines: Void = radar.loadAirlines()
+                _ = await (world, airlines)
+            }
+        }
+        .onChange(of: radar.live.asOf) {
             if selected == nil, let hex = Launch.value("plane") {
-                selected = sky.live.value?.planes.first { $0.hex == hex || hex == "any" && $0.israeli }
+                selected = radar.live.value?.planes.first { $0.hex == hex || hex == "any" && $0.israeli }
             }
         }
     }
 
     @ViewBuilder private var header: some View {
-        if let live = sky.live.value {
+        if let live = radar.live.value {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     StatTile(Format.number(live.summary.total), tr("in the air", "באוויר"))
                     StatTile(Format.number(live.summary.israeli), tr("Israeli", "ישראלים"), tint: Theme.sky)
                     StatTile(Format.number(live.inbound.count), tr("heading to TLV", "בדרך לנתב״ג"), tint: Theme.gold)
                 }
-                AsOfBar(asOf: sky.live.asOf, cached: sky.live.isCached || live.stale == true)
+                AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached || live.stale == true,
+                        note: showWorld && !onlyIsraeli
+                            ? (radar.world.error.map { _ in tr("World snapshot unavailable", "התמונה העולמית לא זמינה") }
+                               ?? tr("\(radar.worldPlanes.count) aircraft worldwide",
+                                     "\(radar.worldPlanes.count) מטוסים בעולם"))
+                            : nil)
             }
-        } else if let error = sky.live.error {
+        } else if let error = radar.live.error {
             EmptyState(tr("No live picture", "אין תמונה חיה"), symbol: "airplane.circle", message: error) {
-                Task { await sky.loadLive() }
+                Task { await radar.loadLive() }
             }
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
             .frame(maxHeight: 280)

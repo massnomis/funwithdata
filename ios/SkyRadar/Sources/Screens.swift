@@ -1,45 +1,236 @@
+import Charts
 import SwiftUI
 import ZiondataKit
 
-func flightItem(_ flight: Flight) -> MapItem {
-    MapItem(id: flight.hex, lat: flight.lat, lon: flight.lon, title: flight.name, subtitle: flight.route ?? "",
-            symbol: "airplane", color: flight.israeliAirline ? 0xE6C36A : flight.israeli ? 0xEFEFEF : 0x8A8A8A,
-            heading: flight.track ?? 0)
+// MARK: - Ben Gurion: inbound now + the board
+
+enum BoardKind: String, CaseIterable {
+    case arrivals, departures
 }
 
-struct AirlinesMapScreen: View {
+struct AirportScreen: View {
     @Environment(Radar.self) private var radar
-    @State private var selected: Flight?
-    @State private var all = Launch.value("all") == "1"
-    @State private var cool = CoolMapToggle.initial
+    @State private var kind = BoardKind(rawValue: Launch.value("board") ?? "") ?? .arrivals
 
     var body: some View {
-        RadarContent(resource: radar.live, retry: radar.loadLive) { live in
-            ZStack(alignment: .top) {
-                ZiondataMap(items: live.planes.filter { all || $0.israeliAirline }.map(flightItem),
-                            // Open on Israel and the east Mediterranean, not all of Europe.
-                            initial: .eastMed, cool: cool,
-                            onSelect: { id in selected = live.planes.first { $0.hex == id } })
-                    .ignoresSafeArea(edges: .top)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        StatTile("\(live.airlines.count)", tr("Israeli airline flights", "טיסות של חברות ישראליות"), tint: Theme.gold)
-                        StatTile("\(live.planes.count)", tr("aircraft tracked", "מטוסים במעקב"))
+        NavigationStack {
+            List {
+                Section(tr("Inbound now", "בדרך עכשיו")) {
+                    if let live = radar.live.value {
+                        if live.inbound.isEmpty {
+                            Text(tr("Nothing inbound in range.", "אין כרגע מטוסים בדרך בטווח.")).foregroundStyle(Theme.ink2)
+                        }
+                        ForEach(live.inbound) { PlaneRow(plane: $0) }
+                    } else {
+                        Text(radar.live.error ?? tr("Loading live planes…", "טוען מטוסים חיים…"))
+                            .foregroundStyle(Theme.ink2)
                     }
-                    Toggle(tr("All aircraft", "כל המטוסים"), isOn: $all)
-                        .toggleStyle(.button).font(.footnote.weight(.semibold))
-                        .background(.ultraThinMaterial, in: Capsule())
-                    if !live.liveAvailable {
-                        Text(tr("Live feed paused. Showing the worldwide snapshot.", "השידור החי מושהה. מוצגת התמונה העולמית."))
-                            .font(.footnote).foregroundStyle(Theme.amber)
-                    }
-                    AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached)
                 }
-                .padding(.horizontal)
-                VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }.padding()
+                Section {
+                    Picker("", selection: $kind) {
+                        Text(tr("Arrivals", "נחיתות")).tag(BoardKind.arrivals)
+                        Text(tr("Departures", "המראות")).tag(BoardKind.departures)
+                    }
+                    .pickerStyle(.segmented)
+                    boardRows
+                } header: {
+                    Text(tr("On-time board", "לוח זמנים"))
+                } footer: {
+                    if radar.board.value?.available == true {
+                        AsOfBar(asOf: radar.board.asOf, cached: radar.board.isCached)
+                    }
+                }
+            }
+            .ziondataList()
+            .refreshable {
+                async let live: Void = radar.loadLive()
+                async let board: Void = radar.loadBoard()
+                _ = await (live, board)
+            }
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached) }
+            .navigationTitle(tr("Ben Gurion", "נתב״ג"))
+            .task { await radar.loadBoard() }
+        }
+    }
+
+    /// The flights board (city, code, operator) when it answers; otherwise
+    /// the schedule already inside the planes live answer. Never blank
+    /// just because one service is slow.
+    @ViewBuilder private var boardRows: some View {
+        let direction = kind == .arrivals ? "arrival" : "departure"
+        if radar.board.value?.available == true {
+            let flights = (radar.board.value?.flights ?? []).filter { $0.direction == direction }
+            if flights.isEmpty {
+                Text(tr("No flights listed right now.", "אין טיסות ברשימה כרגע.")).foregroundStyle(Theme.ink2)
+            }
+            ForEach(flights) { BoardFlightRow(row: $0) }
+        } else {
+            let legs = (radar.live.value?.schedule?.board ?? []).filter { $0.isArrival == (kind == .arrivals) }
+            if legs.isEmpty {
+                Text(tr("No flights listed right now.", "אין טיסות ברשימה כרגע.")).foregroundStyle(Theme.ink2)
+            }
+            ForEach(legs) { LegRow(leg: $0) }
+        }
+    }
+}
+
+struct BoardFlightRow: View {
+    let row: BoardFlight
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading) {
+                Text(row.scheduled).font(.headline).monospacedDigit()
+                if let expected = row.expected, expected != row.scheduled {
+                    Text(expected).font(.caption).monospacedDigit()
+                        .foregroundStyle((row.delayMin ?? 0) >= 15 ? Theme.red : Theme.green)
+                }
+            }
+            .frame(width: 52, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(row.city) (\(row.code))").font(.subheadline).lineLimit(1)
+                Text("\(row.flight) · \(row.operatorName) · " + tr("Terminal \(row.terminal)", "טרמינל \(row.terminal)"))
+                    .font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(row.status).font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+                if let delay = row.delayMin, abs(delay) >= 5 {
+                    Text(delay > 0 ? "+\(delay)′" : "\(delay)′").font(.caption)
+                        .foregroundStyle(delay >= 30 ? Theme.red : delay >= 10 ? Theme.amber : Theme.green)
+                }
             }
         }
-        .sheet(item: $selected) { FlightDetail(flight: $0).presentationDetents([.medium, .large]) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct LegRow: View {
+    let leg: Leg
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading) {
+                Text(leg.scheduled ?? "–").font(.headline).monospacedDigit()
+                if let expected = leg.expected, expected != leg.scheduled {
+                    Text(expected).font(.caption).monospacedDigit().foregroundStyle(tint)
+                }
+            }
+            .frame(width: 52, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(leg.other ?? "").font(.subheadline).lineLimit(1)
+                Text([leg.flight, leg.terminal.map { tr("Terminal \($0)", "טרמינל \($0)") }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(leg.status ?? "").font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+                if let delay = leg.delayMin, abs(delay) >= 5 {
+                    Text(delay > 0 ? "+\(delay)′" : "\(delay)′").font(.caption).foregroundStyle(tint)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tint: Color {
+        guard let delay = leg.delayMin else { return Theme.ink2 }
+        return delay >= 30 ? Theme.red : delay >= 10 ? Theme.amber : Theme.green
+    }
+}
+
+// MARK: - Airlines: our flights with progress, Israeli aircraft, fleets
+
+struct AirlinesScreen: View {
+    @Environment(Radar.self) private var radar
+    @State private var selected: Flight?
+
+    var body: some View {
+        NavigationStack {
+            let live = radar.live.value
+            let flying = Set((live?.israeliPlanes ?? []).map(\.hex))
+            List {
+                Section {
+                    airlineRows
+                } header: {
+                    Text(tr("Israeli airline flights", "טיסות של חברות ישראליות"))
+                } footer: {
+                    if radar.airlines.value != nil {
+                        AsOfBar(asOf: radar.airlines.asOf, cached: radar.airlines.isCached)
+                    }
+                }
+                Section(tr("Israeli aircraft in the sky: \(live?.israeliPlanes.count ?? 0)",
+                           "מטוסים ישראליים בשמיים: \(live?.israeliPlanes.count ?? 0)")) {
+                    if let live {
+                        if live.israeliPlanes.isEmpty {
+                            Text(tr("None in range right now.", "אין כרגע בטווח.")).foregroundStyle(Theme.ink2)
+                        }
+                        ForEach(live.israeliPlanes.sorted { $0.name < $1.name }) { PlaneRow(plane: $0) }
+                    } else {
+                        Text(radar.live.error ?? tr("Loading live planes…", "טוען מטוסים חיים…"))
+                            .foregroundStyle(Theme.ink2)
+                    }
+                }
+                Section(tr("Fleets", "ציים")) {
+                    let fleets = radar.fleets.value?.fleets ?? []
+                    if fleets.isEmpty {
+                        Text(radar.fleets.error ?? tr("The fleet register is not loaded on the server right now.",
+                                                      "מרשם הציים לא טעון כרגע בשרת."))
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    ForEach(fleets) { fleet in
+                        LabeledContent {
+                            VStack(alignment: .trailing) {
+                                Text("\(fleet.count)").monospacedDigit()
+                                let up = fleet.hexes.filter(flying.contains).count
+                                if up > 0 { Text(tr("\(up) flying", "\(up) באוויר")).font(.caption).foregroundStyle(Theme.green) }
+                            }
+                        } label: {
+                            Text(fleet.label)
+                            Text(fleet.types.prefix(3).joined(separator: ", ")).font(.caption)
+                        }
+                    }
+                }
+            }
+            .ziondataList()
+            .refreshable {
+                async let live: Void = radar.loadLive()
+                async let airlines: Void = radar.loadAirlines()
+                async let fleets: Void = radar.loadFleets()
+                _ = await (live, airlines, fleets)
+            }
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached) }
+            .navigationTitle(tr("Airlines", "חברות"))
+            .sheet(item: $selected) { FlightDetail(flight: $0).presentationDetents([.medium, .large]) }
+            .task {
+                async let airlines: Void = radar.loadAirlines()
+                async let fleets: Void = radar.loadFleets()
+                _ = await (airlines, fleets)
+            }
+        }
+    }
+
+    @ViewBuilder private var airlineRows: some View {
+        if let answer = radar.airlines.value {
+            if !answer.liveAvailable {
+                Text(tr("Live feed paused. Showing the worldwide snapshot.",
+                        "השידור החי מושהה. מוצגת התמונה העולמית."))
+                    .font(.footnote).foregroundStyle(Theme.amber)
+            }
+            if answer.airlines.isEmpty {
+                Text(tr("No Israeli airline flights seen right now.",
+                        "לא נראות כרגע טיסות של חברות ישראליות.")).foregroundStyle(Theme.ink2)
+            }
+            ForEach(answer.airlines) { flight in
+                Button { selected = flight } label: { FlightRow(flight: flight) }
+                    .buttonStyle(.plain)
+            }
+        } else if radar.airlines.error != nil {
+            Text(tr("Airline flight progress is unavailable right now.",
+                    "התקדמות טיסות החברות לא זמינה כרגע.")).foregroundStyle(Theme.ink2)
+        } else {
+            HStack { ProgressView(); Text(tr("Loading airline flights…", "טוען טיסות חברות…")).foregroundStyle(Theme.ink2) }
+        }
     }
 }
 
@@ -86,90 +277,68 @@ struct FlightDetail: View {
     }
 }
 
-struct FlightsScreen: View {
+// MARK: - Numbers
+
+struct ChartsScreen: View {
     @Environment(Radar.self) private var radar
 
     var body: some View {
         NavigationStack {
-            RadarContent(resource: radar.live, retry: radar.loadLive) { live in
-                List {
-                    if live.airlines.isEmpty {
-                        Text(tr("No Israeli airline flights seen right now.", "לא נראות כרגע טיסות של חברות ישראליות.")).foregroundStyle(Theme.ink2)
-                    }
-                    ForEach(live.airlines) { FlightRow(flight: $0) }
-                }
-                .ziondataList()
-                .refreshable { await radar.loadLive() }
-                .safeAreaInset(edge: .bottom) { AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached) }
-            }
-            .navigationTitle(tr("Israeli airlines", "חברות ישראליות"))
-        }
-    }
-}
-
-struct WorldScreen: View {
-    @Environment(Radar.self) private var radar
-    @State private var area = MapArea(lat: 40, lon: 20, latSpan: 50, lonSpan: 60)
-
-    var body: some View {
-        RadarContent(resource: radar.world, retry: radar.loadWorld) { snapshot in
-            let ours = Set((radar.live.value?.airlines ?? []).map(\.hex))
-            ZStack(alignment: .top) {
-                ZiondataMap(items: WorldSnapshot.thin(radar.worldPlanes, to: area, limit: 500).map {
-                    MapItem(id: $0.id, lat: $0.lat, lon: $0.lon, title: $0.flight.isEmpty ? $0.id.uppercased() : $0.flight,
-                            subtitle: $0.country, symbol: "airplane", color: ours.contains($0.id) ? 0xE6C36A : 0x9A9A9A,
-                            heading: $0.track ?? 0)
-                }, initial: MapArea(lat: 40, lon: 20, latSpan: 50, lonSpan: 60), onRegion: { area = $0 })
-                .ignoresSafeArea(edges: .top)
-                AsOfBar(asOf: Format.date(snapshot.fetchedAt) ?? radar.world.asOf, cached: radar.world.isCached,
-                        note: tr("\(radar.worldPlanes.count) aircraft worldwide", "\(radar.worldPlanes.count) מטוסים בעולם"))
-            }
-        }
-        .task { await radar.loadWorld() }
-    }
-}
-
-struct BoardScreen: View {
-    @Environment(Radar.self) private var radar
-    @State private var direction = Launch.value("board") ?? "arrival"
-
-    var body: some View {
-        NavigationStack {
-            RadarContent(resource: radar.board, retry: radar.loadBoard) { board in
-                List {
-                    Picker("", selection: $direction) {
-                        Text(tr("Arrivals", "נחיתות")).tag("arrival")
-                        Text(tr("Departures", "המראות")).tag("departure")
-                    }
-                    .pickerStyle(.segmented)
-                    if !board.available {
-                        Text(tr("The airport table is unavailable right now.", "טבלת הטיסות לא זמינה כרגע.")).foregroundStyle(Theme.amber)
-                    }
-                    ForEach(board.flights.filter { $0.direction == direction }) { row in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading) {
-                                Text(row.scheduled).font(.headline).monospacedDigit()
-                                if let expected = row.expected, expected != row.scheduled {
-                                    Text(expected).font(.caption).monospacedDigit().foregroundStyle((row.delayMin ?? 0) >= 15 ? Theme.red : Theme.green)
-                                }
-                            }
-                            .frame(width: 52, alignment: .leading)
-                            VStack(alignment: .leading) {
-                                Text("\(row.city) (\(row.code))").font(.subheadline).lineLimit(1)
-                                Text("\(row.flight) · " + tr("Terminal \(row.terminal)", "טרמינל \(row.terminal)")).font(.caption).foregroundStyle(Theme.ink2)
-                            }
-                            Spacer()
-                            Text(row.status).font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+            ResourceView(radar.live, retry: { Task { await radar.loadLive() } }) { live in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack {
+                            StatTile(Format.number(live.landings?.today.all), tr("landings seen today", "נחיתות שנצפו היום"))
+                            StatTile(Format.number(live.landings?.today.israeli), tr("of them Israeli", "מהן ישראליות"), tint: Theme.sky)
                         }
-                        .accessibilityElement(children: .combine)
+                        card(tr("Altitude now", "גובה טיסה כעת")) {
+                            Chart(live.altitudeBands) { band in
+                                BarMark(x: .value(tr("Aircraft", "מטוסים"), band.count), y: .value(tr("Altitude", "גובה"), bandName(band.label)))
+                                    .foregroundStyle(Theme.sky)
+                                    .annotation(position: .trailing) { Text("\(band.count)").font(.caption).foregroundStyle(Theme.ink2) }
+                            }
+                            .frame(height: 220)
+                        }
+                        card(tr("Altitude by distance from Ben Gurion", "גובה לפי מרחק מנתב״ג")) {
+                            Chart(live.planes.filter { $0.alt != nil && $0.distTlv != nil }) { plane in
+                                PointMark(x: .value("km", (plane.distTlv ?? 0) * 1.852), y: .value("ft", plane.alt ?? 0))
+                                    .foregroundStyle(plane.israeli ? Theme.sky : Theme.grey)
+                            }
+                            .chartXAxisLabel(tr("km from TLV", "ק״מ מנתב״ג"))
+                            .chartYAxisLabel(tr("feet", "רגל"))
+                            .frame(height: 220)
+                        }
+                        if !live.summary.operators.isEmpty {
+                            card(tr("Israeli operators flying", "חברות ישראליות באוויר")) {
+                                Chart(live.summary.operators) { op in
+                                    BarMark(x: .value(tr("Aircraft", "מטוסים"), op.count), y: .value(tr("Operator", "חברה"), op.label))
+                                        .foregroundStyle(Theme.gold)
+                                }
+                                .frame(height: CGFloat(live.summary.operators.count) * 34 + 30)
+                            }
+                        }
+                        AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached || live.stale == true)
                     }
+                    .padding()
                 }
-                .ziondataList()
-                .refreshable { await radar.loadBoard() }
-                .safeAreaInset(edge: .bottom) { AsOfBar(asOf: radar.board.asOf, cached: radar.board.isCached) }
+                .background(Theme.background)
             }
-            .navigationTitle(tr("Ben Gurion", "נתב״ג"))
+            .navigationTitle(tr("Numbers", "נתונים"))
         }
-        .task { await radar.loadBoard() }
+    }
+
+    private func card<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            content()
+        }
+        .padding()
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func bandName(_ label: String) -> String {
+        guard AppLanguage.isHebrew else { return label }
+        return ["Ground": "על הקרקע", "Under 5k ft": "עד 5,000 רגל", "5–15k ft": "5–15 אלף", "15–25k ft": "15–25 אלף",
+                "25–35k ft": "25–35 אלף", "35k ft+": "מעל 35 אלף"][label] ?? label
     }
 }
