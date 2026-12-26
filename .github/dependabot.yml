@@ -1,0 +1,147 @@
+# Weekly dependency updates. Approved by Samuel 2026-12-26 after the
+# dependency audit (a CVSS-10 MapLibre advisory sat unnoticed because CDN
+# libraries were invisible to every scanner).
+#
+# How this fits together: ops/deps/README.md
+# - pip: one entry per directory that holds a requirements.txt. The audit
+#   script (ops/deps/audit_deps.py) additionally covers requirements-dev.txt
+#   / requirements-build.txt, which Dependabot does not read.
+# - npm: the real supermarket2 web app, plus ops/deps/cdn — a tracking-only
+#   manifest pinning the exact versions the sites load from CDNs
+#   (MapLibre, Leaflet, Chart.js). A Dependabot PR there is a signal to
+#   update the CDN URL + SRI hash in the HTML and cdn-manifest.json in the
+#   same change; nothing is installed from that folder.
+# - Minor/patch updates are grouped into one PR per ecosystem directory so
+#   this stays one review a week, not thirty. Major updates arrive as
+#   individual PRs and need a decision + a rendered check.
+version: 2
+updates:
+  # --- Python (pip) ---
+  - package-ecosystem: pip
+    directory: /apps/buses
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/supermarkets
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/bus_map_prototype
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/supermarket2/api
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/flight_radar
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/mapping_aliyah
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/nadlan_prices
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /apps/nadlan2_service
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /server
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /ui_tests
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # --- JavaScript (npm) ---
+  - package-ecosystem: npm
+    directory: /apps/supermarket2/web
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  # Tracking manifest for CDN-loaded libraries (see header). Exact pins on
+  # purpose: any Dependabot PR here means "the CDN copy is behind".
+  - package-ecosystem: npm
+    directory: /ops/deps/cdn
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "deps(cdn)" }
+    labels: [dependencies, cdn]
+
+  # --- GitHub Actions used by .github/workflows ---
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: deps }
+    labels: [dependencies]

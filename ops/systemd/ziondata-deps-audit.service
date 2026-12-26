@@ -1,0 +1,14 @@
+[Unit]
+Description=Weekly dependency audit (pip-audit + npm audit + CDN drift)
+After=network.target
+
+[Service]
+Type=oneshot
+# TEMPLATE ONLY: not installed/enabled. Enabling needs Samuel's go-ahead;
+# see ops/deps/README.md. Needs pip-audit and npm on PATH on the PC.
+ExecStart=/bin/bash -c 'mkdir -p %h/run-logs && cd %h/funwithdata && python3 ops/deps/audit_deps.py --json %h/run-logs/ziondata-deps-audit.json >> %h/run-logs/ziondata-deps-audit.log 2>&1'
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+# Exit 1 = findings, exit 2 = a check could not run; both show as a failed
+# unit in `systemctl --user status ziondata-deps-audit` and the journal.
