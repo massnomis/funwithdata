@@ -269,6 +269,7 @@ def neighbourhood_choropleth(
     label_fmt,
     tips: dict | None = None,
     shapes: list[HoodShape] | None = None,
+    domain=None,
 ) -> dict:
     """A FeatureCollection of neighbourhood outlines filled by ``values`` (aligned to ``places``).
 
@@ -278,7 +279,7 @@ def neighbourhood_choropleth(
     """
     shapes = shapes if shapes is not None else neighbourhood_shapes(places, boundaries)
     vals = pd.Series([values.get(s.row) for s in shapes], index=range(len(shapes)), dtype="float64")
-    fills = colors.scale(vals, diverging)
+    fills = colors.scale(vals, diverging, domain=domain)
     out = []
     for k, s in enumerate(shapes):
         row = s.row
@@ -355,6 +356,7 @@ def choropleth(
     detail: dict[str, str] | None = None,
     tips: dict | None = None,
     fills: dict | None = None,
+    domain=None,
 ) -> dict:
     """A FeatureCollection of the towns that have a polygon, filled by ``values``.
 
@@ -364,7 +366,7 @@ def choropleth(
     paints = (
         fills
         if fills is not None
-        else dict(zip(values.index, colors.scale(values, diverging), strict=True))
+        else dict(zip(values.index, colors.scale(values, diverging, domain=domain), strict=True))
     )
     out = []
     for k, i in sorted(_town_matches(towns, boundaries).items()):

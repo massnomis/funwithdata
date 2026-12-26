@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS deals_date ON deals(date);
 CREATE INDEX IF NOT EXISTS deals_settlement ON deals(settlement);
 CREATE TABLE IF NOT EXISTS deal_windows (
     start TEXT NOT NULL, end TEXT NOT NULL, rows INTEGER NOT NULL, done_at TEXT NOT NULL,
+    total INTEGER,
     PRIMARY KEY (start, end)
 );
 """
@@ -63,6 +64,9 @@ class Capped(Exception):
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(deal_windows)")}
+    if "total" not in cols:  # older databases: fetched-vs-reported audit column
+        conn.execute("ALTER TABLE deal_windows ADD COLUMN total INTEGER")
 
 
 def _get(session: requests.Session, params: dict, sleep) -> dict:
@@ -111,10 +115,21 @@ def fetch_window(session: requests.Session, start: date, end: date, sleep=time.s
     while len(rows) < total:
         sleep(PAUSE_S)
         params["offset"] = len(rows)
-        page = _get(session, params, sleep).get("data") or []
+        body = _get(session, params, sleep)
+        if (body.get("total") or 0) != total:
+            raise Stop(
+                f"total changed mid-pagination for {start}..{end}: "
+                f"{total} then {body.get('total')}; window left unstored, rerun"
+            )
+        page = body.get("data") or []
         if not page:
-            break
+            raise Stop(
+                f"empty page at offset {len(rows)} of {total} for {start}..{end}; "
+                "partial window left unstored, rerun"
+            )
         rows.extend(page)
+    if len(rows) != total:
+        raise Stop(f"fetched {len(rows)} of {total} for {start}..{end}; window left unstored")
     return rows
 
 
@@ -139,17 +154,25 @@ def _row(d: dict) -> tuple:
 
 
 def store(conn: sqlite3.Connection, start: date, end: date, rows: list[dict]) -> None:
+    """Replace the window's dates with ``rows`` in one transaction, so an
+    overlapping rerun can never double the deals (there is no row key)."""
     with conn:
+        conn.execute(
+            "DELETE FROM deals WHERE date >= ? AND date <= ?",
+            (start.isoformat(), end.isoformat()),
+        )
         conn.executemany(
             "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows]
         )
         conn.execute(
-            "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+            "INSERT OR REPLACE INTO deal_windows (start, end, rows, done_at, total)"
+            " VALUES (?,?,?,?,?)",
             (
                 start.isoformat(),
                 end.isoformat(),
                 len(rows),
                 datetime.now().isoformat(timespec="seconds"),
+                len(rows),  # fetch_window only returns a complete window
             ),
         )
 
@@ -195,12 +218,14 @@ def run(
                 sleep(PAUSE_S)
             with conn:  # the week is done once all its days are stored
                 conn.execute(
-                    "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
+                    "INSERT OR REPLACE INTO deal_windows (start, end, rows, done_at, total)"
+                    " VALUES (?,?,?,?,?)",
                     (
                         s.isoformat(),
                         e.isoformat(),
                         new,
                         datetime.now().isoformat(timespec="seconds"),
+                        new,
                     ),
                 )
             total += new
@@ -276,8 +301,9 @@ def refresh(
                 "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [_row(r) for r in rows]
             )
             conn.execute(
-                "INSERT OR REPLACE INTO deal_windows VALUES (?,?,?,?)",
-                (*span, len(rows), datetime.now().isoformat(timespec="seconds")),
+                "INSERT OR REPLACE INTO deal_windows (start, end, rows, done_at, total)"
+                " VALUES (?,?,?,?,?)",
+                (*span, len(rows), datetime.now().isoformat(timespec="seconds"), len(rows)),
             )
         added += len(rows) - had
         log(f"  {i}/{len(todo)} {s}..{e}: {len(rows)} deals ({len(rows) - had:+d})")

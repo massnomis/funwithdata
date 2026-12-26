@@ -206,8 +206,8 @@ def price_by_id(level: str, market: str, rooms: str, stamp: str) -> pd.Series:
 fmt_money, fmt_pct, fmt_ratio = pr.money, pr.pct, pr.ratio
 
 
-def legend(values: pd.Series, diverging: bool, fmt) -> None:
-    stops = colors.legend_stops(values, diverging)
+def legend(values: pd.Series, diverging: bool, fmt, domain=None) -> None:
+    stops = colors.legend_stops(values, diverging, domain=domain)
     if not stops:
         return
     bar = "".join(f"<div style='background:{c}'></div>" for _, c in stops)
@@ -666,6 +666,7 @@ if True:
             )
         else:
             diverging = METRICS[metric]["diverging"]
+            dom = colors.domain(values, diverging)  # one domain: polygons, dots, legend
             fmt = lambda v: show_value(v, kind)  # noqa: E731
             tips = place_tips(shown_df, level, market, rooms, metric, values, kind)
             layers = []
@@ -679,6 +680,7 @@ if True:
                     lambda v: fmt(v),
                     detail=None,
                     tips=tips,
+                    domain=dom,
                 )
                 layers.append(
                     pdk.Layer(
@@ -710,6 +712,7 @@ if True:
                     lambda v: fmt(v),
                     tips=tips,
                     shapes=nb_shapes,
+                    domain=dom,
                 )
                 if poly_fc["features"]:
                     layers.append(
@@ -729,7 +732,7 @@ if True:
                 points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
             if not points.empty:
                 pv = values.reindex(points.index)
-                points["rgba"] = colors.scale(pv, diverging)
+                points["rgba"] = colors.scale(pv, diverging, domain=dom)
                 points = with_tips(points[["lat", "lon", "rgba"]], tips)
                 layers.append(
                     pdk.Layer(
@@ -751,7 +754,7 @@ if True:
                 picked_row = shown_df.loc[[chosen]]
                 if geo.coverage(picked_row, boundaries()).all():
                     ring = geo.choropleth(
-                        picked_row, values.loc[[chosen]], boundaries(), diverging, fmt, tips=tips
+                        picked_row, values.loc[[chosen]], boundaries(), diverging, fmt, tips=tips, domain=dom
                     )
                     layers.append(
                         pdk.Layer(
@@ -788,6 +791,7 @@ if True:
                     values,
                     diverging,
                     lambda v: fmt(v).replace(" a month", "").replace(" a year", ""),
+                    domain=dom,
                 )
                 if level == "settlement":
                     n_poly = int(geo.coverage(shown_df, boundaries()).sum())
@@ -1315,6 +1319,7 @@ if True:
                 }
                 boundary = boundaries()
                 covered = geo.coverage(map_towns, boundary)
+                dom = colors.domain(values)  # polygons, dots and legend share it
                 fc = geo.choropleth(
                     map_towns[covered],
                     values[covered],
@@ -1322,9 +1327,10 @@ if True:
                     False,
                     lambda v: f"₪{v:,.0f} per m² (median)",
                     tips=lot_tips,
+                    domain=dom,
                 )
                 pts = map_towns[~covered].copy()
-                pts["rgba"] = colors.scale(pts["median_price_m2"])
+                pts["rgba"] = colors.scale(pts["median_price_m2"], domain=dom)
                 pts = with_tips(pts[["lat", "lon", "rgba"]], lot_tips)
                 deck = pdk.Deck(
                     layers=[
@@ -1361,7 +1367,7 @@ if True:
                     st.pydeck_chart(deck, height=600)
                 with side:
                     st.markdown("**Map colour: each town's median price per m²**")
-                    legend(values, False, lambda v: f"₪{v / 1e3:,.0f}K")
+                    legend(values, False, lambda v: f"₪{v / 1e3:,.0f}K", domain=dom)
                     st.caption(
                         f"{int(covered.sum()):,} towns are shaded areas and {len(pts):,} are dots. "
                         "Only towns with a discounted lottery are coloured."
@@ -1504,6 +1510,7 @@ if True:
                             False,
                             lambda v: f"₪{v:,.0f} per m² (median)",
                             tips=deal_tips,
+                            domain=colors.domain(vals),
                         )
                         layers = [
                             pdk.Layer(
@@ -1534,7 +1541,7 @@ if True:
                                 f"The other {int((~covered).sum()):,} are listed under Places."
                             )
                         with side:
-                            legend(vals[covered], False, lambda v: f"₪{v / 1e3:,.0f}K")
+                            legend(vals, False, lambda v: f"₪{v / 1e3:,.0f}K", domain=colors.domain(vals))
                 with rank_tab:
                     kpi = st.columns(4)
                     kpi[0].metric("Sales, all Israel", f"{len(d):,}")
