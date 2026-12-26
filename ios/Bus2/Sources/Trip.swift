@@ -92,7 +92,7 @@ struct TripScreen: View {
     private func stopButton(_ title: String, stop: Stop?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title).foregroundStyle(Theme.ink2).frame(width: 44, alignment: .leading)
+                Text(title).foregroundStyle(Theme.ink2).frame(minWidth: 44, alignment: .leading).lineLimit(1)
                 Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
                     .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
                 Spacer()

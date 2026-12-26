@@ -55,6 +55,11 @@ final class DecodingTests: XCTestCase {
         XCTAssertNotNil(status.feedNewestPing)
         let none: RouteChanges = try fixture("routechanges")
         XCTAssertEqual(none.status, "ready")
+        XCTAssertFalse(none.unavailable)
+        // A comparison that could not run is unavailable, not "nothing changed".
+        let down: RouteChanges = try fixture("routechanges_unavailable")
+        XCTAssertTrue(down.unavailable)
+        XCTAssertEqual(down.linesChecked, 0)
         let some: RouteChanges = try fixture("routechanges_filled")
         XCTAssertEqual(some.changes?.first?.stopsAdded?.count, 1)
     }
@@ -71,5 +76,25 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(squares.count, 4)
         XCTAssertTrue(squares.contains(.init(y: 320, x: 347)))
         XCTAssertEqual(Tiles.covering(south: 29, north: 33, west: 34, east: 36).count, 9)
+    }
+
+    func testLiveMapRules() {
+        // Clustering hysteresis: on past 0.10, off only below 0.07, so
+        // hovering at one zoom does not flip every pin back and forth.
+        XCTAssertFalse(LiveMapRules.clusters(span: 0.09, filterEmpty: true, current: false))
+        XCTAssertTrue(LiveMapRules.clusters(span: 0.11, filterEmpty: true, current: false))
+        XCTAssertTrue(LiveMapRules.clusters(span: 0.08, filterEmpty: true, current: true))
+        XCTAssertFalse(LiveMapRules.clusters(span: 0.06, filterEmpty: true, current: true))
+        XCTAssertFalse(LiveMapRules.clusters(span: 0.20, filterEmpty: false, current: true))
+        XCTAssertEqual(LiveMapRules.cap(span: 0.05, filterEmpty: true), 350)
+        XCTAssertEqual(LiveMapRules.cap(span: 0.10, filterEmpty: true), 200)
+        XCTAssertEqual(LiveMapRules.cap(span: 0.20, filterEmpty: true), 120)
+        XCTAssertEqual(LiveMapRules.cap(span: 0.20, filterEmpty: false), 350)
+        // As-of is the server's fetch time, never later than receipt.
+        let received = Format.date("2026-12-26T20:20:00+00:00")!
+        XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: "2026-12-26T20:18:11+00:00", receivedAt: received),
+                       Format.date("2026-12-26T20:18:11+00:00"))
+        XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: nil, receivedAt: received), received)
+        XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: "2026-12-26T20:25:00+00:00", receivedAt: received), received)
     }
 }

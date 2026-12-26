@@ -1,4 +1,5 @@
 import Foundation
+import ZiondataKit
 
 struct Bus: Decodable, Sendable, Identifiable, Equatable {
     let id: String
@@ -153,6 +154,12 @@ struct RouteChanges: Decodable, Sendable {
     let compared: [String]?
     let linesChecked: Int?
     let status: String
+    /// Set when the comparison could not run at all (e.g. no comparable
+    /// earlier timetable). That is "unavailable", not "nothing changed".
+    let error: String?
+    let reason: String?
+
+    var unavailable: Bool { error != nil || reason != nil }
 }
 
 struct FeedStatus: Decodable, Sendable {
@@ -237,4 +244,31 @@ struct TripPlan: Decodable, Sendable {
     }
     let trips: [Direct]
     let connections: [Connection]
+}
+
+
+/// Live-map drawing rules, kept pure so they can be tested without a map.
+enum LiveMapRules {
+    /// Cluster only when zoomed out, with hysteresis: crossing one span
+    /// threshold back and forth must not flip every pin's clustering flag
+    /// (each flip replaces the pin in the map kit and drops its callout).
+    static func clusters(span: Double, filterEmpty: Bool, current: Bool) -> Bool {
+        guard filterEmpty else { return false }
+        if current { return span > 0.07 }
+        return span > 0.10
+    }
+
+    /// How many buses to draw at this span. One filtered line shows in full.
+    static func cap(span: Double, filterEmpty: Bool) -> Int {
+        guard filterEmpty else { return 350 }
+        return span > 0.15 ? 120 : span > 0.08 ? 200 : 350
+    }
+
+    /// The as-of time of a tile is when the server fetched the positions,
+    /// not when the phone received them: a slow fetch must not make old
+    /// positions look fresh. Falls back to the phone's fetch time.
+    static func tileAsOf(fetchedAt: String?, receivedAt: Date) -> Date {
+        guard let fetchedAt, let parsed = Format.date(fetchedAt) else { return receivedAt }
+        return min(parsed, receivedAt)
+    }
 }
