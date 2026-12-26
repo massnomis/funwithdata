@@ -1402,6 +1402,33 @@ def town_default(raw: str | None, towns) -> list:
     return [t for t in str(raw).split("|") if t in towns]
 
 
+def comparison_pool(
+    local: pd.DataFrame, min_items: int, n_items: int, min_stores: int = 3
+) -> tuple[pd.DataFrame, int]:
+    """Stores to compare, stepping the carry requirement down if needed.
+
+    A strict threshold can leave a single store, and crowning it
+    "cheapest" when nothing was compared against it is misleading.
+    If fewer than ``min_stores`` stores carry at least ``min_items``
+    items, lower the requirement one item at a time — down to half
+    the basket (rounded up), so a winner still lists most of it —
+    until enough stores qualify or the floor is reached. Items a
+    store does not list are already counted at typical prices in
+    ``est_total``, so stores stay comparable across thresholds.
+    Returns (pool sorted cheapest first, requirement actually used);
+    the caller must label any step-down and any still-tiny pool.
+    """
+    floor = max(1, -(-n_items // 2)) if n_items > 1 else 1
+    used = max(min_items, 1)
+    while True:
+        pool = local[local["carried"] >= used].sort_values(
+            ["est_total", "carried"], ascending=[True, False]
+        )
+        if len(pool) >= min_stores or used <= floor:
+            return pool, used
+        used -= 1
+
+
 def best_pick(res: BasketResult, pool: pd.DataFrame) -> dict | None:
     """One best pick from a compared pool, with an honest per-item breakdown.
 
@@ -1458,6 +1485,7 @@ def best_pick(res: BasketResult, pool: pd.DataFrame) -> dict | None:
         "own_total": float(best["total"]),
         "filled_total": float(best["filled"]),
         "carried": int(best["carried"]),
+        "compared": int(len(pool)),
         "n_items": int(res.n_items),
         "typical_total": float(res.typical_total),
         "saving_vs_typical": float(res.typical_total - best["est_total"]),
