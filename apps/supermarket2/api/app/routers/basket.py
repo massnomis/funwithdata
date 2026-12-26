@@ -92,21 +92,29 @@ def _price_basket(req: BasketRequest) -> dict:
             for idx, item in enumerate(req.items)
         ]
         res = D.compute_basket(payload, prices, produce_std)
-        banners = D.banner_baskets(res.stores, res.typical_total)
-        pairs = D.best_store_pairs(res, res.stores)
+        # Cheapest headlines only among stores carrying most of the basket
+        # (three quarters, stepping down to half), as in Supermarket Explorer.
+        ranked = towns.ranked_stores(res.stores, res.n_items) if not res.stores.empty else res.stores
+        banners = D.banner_baskets(ranked, res.typical_total)
+        pairs = D.best_store_pairs(res, ranked)
+    # Town/hood summaries count every compared store but headline the cheapest
+    # eligible one; the ranked list itself holds eligible stores only.
     stores = res.stores.sort_values("est_total") if not res.stores.empty else res.stores
     if not stores.empty:
         stores = _with_directory(stores)
         hood_of = hoods.store_hoods()
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
+    ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
     # Every compared store with a mapped area, so the map can show each town's cheapest store.
-    areas = towns.area_summary(stores)
-    picked = towns.area_stores(stores, req.area) if req.area else stores.iloc[0:0]
+    areas = towns.area_summary(stores, res.n_items)
+    picked = towns.area_stores(stores, req.area, n_items=res.n_items) if req.area else stores.iloc[0:0]
     names = hoods.hood_names()
-    hood_rows = towns.hood_summary(stores, req.area, names) if req.area else stores.iloc[0:0]
-    country_hoods = towns.hood_summary(stores, None, names)
+    hood_rows = (
+        towns.hood_summary(stores, req.area, names, res.n_items) if req.area else stores.iloc[0:0]
+    )
+    country_hoods = towns.hood_summary(stores, None, names, res.n_items)
     in_hood = (
-        towns.hood_stores(stores, req.area, req.hood)
+        towns.hood_stores(stores, req.area, req.hood, n_items=res.n_items)
         if req.area and req.hood is not None
         else stores.iloc[0:0]
     )
@@ -114,7 +122,7 @@ def _price_basket(req: BasketRequest) -> dict:
         "items": records(res.items),
         "typical_total": round(float(res.typical_total), 2),
         "missing_barcodes": [bc for bc in barcodes if bc not in prices],
-        "stores": records(stores.head(20)),
+        "stores": records(ranked.head(20)),
         "banners": records(banners),
         "pairs": records(pairs.head(10)),
         "areas": records(areas),

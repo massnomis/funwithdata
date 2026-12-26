@@ -30,9 +30,11 @@ from config import CACHE_DIR
 log = logging.getLogger(__name__)
 
 ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
+PRUNE_EVERY_SEC = 86400  # bound the search/cross-chain disk cache: daily
 _started = False
 _start_lock = threading.Lock()
 _alerts_ran = 0.0
+_prune_ran = 0.0
 
 
 @contextlib.contextmanager
@@ -118,6 +120,21 @@ def run_alerts_if_due() -> None:
         log.exception("alerts job failed")
 
 
+def run_prune_if_due() -> None:
+    """Delete search/cross-chain cache copies past their age/size bounds, about
+    once a day, so the folder cannot grow without bound (see data.prune_disk_cache)."""
+    global _prune_ran
+    if time.time() - _prune_ran < PRUNE_EVERY_SEC:
+        return
+    _prune_ran = time.time()
+    try:
+        with file_lock("cache-prune") as mine:
+            if mine:
+                log.info("disk cache prune: %s", data.prune_disk_cache())
+    except Exception:  # keep the loop alive
+        log.exception("disk cache prune failed")
+
+
 def _aisles_loop() -> None:
     """Prepare every aisle's best-seller sales (alerts.refresh_aisles) in its own thread,
     so a long run does not hold up the other jobs. The empty-basket sales view reads
@@ -146,6 +163,7 @@ def start() -> None:
         while True:
             run_once()
             run_alerts_if_due()
+            run_prune_if_due()
             time.sleep(900)
 
     threading.Thread(target=loop, name="osm-jobs", daemon=True).start()

@@ -1,6 +1,17 @@
-"""Area (town) views of a basket: the cheapest compared store in each area, and the stores in one area."""
+"""Area (town) views of a basket: the cheapest compared store in each area, and the stores in one area.
+
+Cheapest means cheapest among stores that carry most of the basket, the same
+rule Supermarket Explorer uses: at least three quarters of the items, stepping
+down to half (never below) when fewer than three stores in the group qualify.
+A store listing 1 of 20 items is mostly estimated at typical prices, so it
+must not headline as cheapest; it is left out of the ranked list entirely.
+A group where no store reaches half still shows its best-carrying store, so a
+town never vanishes from the map.
+"""
 
 from __future__ import annotations
+
+import math
 
 import pandas as pd
 
@@ -13,15 +24,39 @@ def usable_areas(stores: pd.DataFrame) -> pd.DataFrame:
     return stores[area.notna() & (area.astype(str) != "")]
 
 
-def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
-    """One row per area: its number of compared stores and its cheapest store's estimated total."""
+def _pool(group: pd.DataFrame, n_items: int | None) -> pd.DataFrame:
+    """Stores in one group eligible to headline as cheapest, cheapest first."""
+    if group.empty or not n_items or n_items <= 1 or "carried" not in group.columns:
+        return group.sort_values(["est_total", "carried"], ascending=[True, False])
+    floor = max(1, math.ceil(n_items / 2))
+    used = max(math.ceil(n_items * 0.75), floor)
+    while True:
+        pool = group[group["carried"] >= used]
+        if len(pool) >= min(3, len(group)) or used <= floor:
+            break
+        used -= 1
+    if pool.empty:  # nobody carries half: best-carrying stores only, town stays visible
+        pool = group[group["carried"] == group["carried"].max()]
+    return pool.sort_values(["est_total", "carried"], ascending=[True, False])
+
+
+def ranked_stores(stores: pd.DataFrame, n_items: int | None = None) -> pd.DataFrame:
+    """Every compared store, eligible cheapest first (the headline order)."""
+    return _pool(stores, n_items)
+
+
+def _cheapest_per_group(usable: pd.DataFrame, key: str, n_items: int | None) -> pd.DataFrame:
+    rows = [_pool(group, n_items).iloc[0] for _, group in usable.groupby(key, sort=False)]
+    return pd.DataFrame(rows) if rows else usable.iloc[0:0]
+
+
+def area_summary(stores: pd.DataFrame, n_items: int | None = None) -> pd.DataFrame:
+    """One row per area: its number of compared stores and its cheapest eligible store."""
     usable = usable_areas(stores)
     if usable.empty:
         return usable
     counts = usable.groupby("area_id").size().rename("stores")
-    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates(
-        "area_id"
-    )
+    best = _cheapest_per_group(usable, "area_id", n_items)
     cols = [
         c
         for c in ("area_id", "city_en", "city", "banner", "store_name", "est_total", "carried")
@@ -31,18 +66,21 @@ def area_summary(stores: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("est_total").reset_index(drop=True)
 
 
-def area_stores(stores: pd.DataFrame, area_id: str, limit: int = 200) -> pd.DataFrame:
-    """The compared stores in one area, cheapest first."""
+def area_stores(
+    stores: pd.DataFrame, area_id: str, limit: int = 200, n_items: int | None = None
+) -> pd.DataFrame:
+    """The eligible compared stores in one area, cheapest first."""
     usable = usable_areas(stores)
     if usable.empty:
         return usable
-    picked = usable[usable["area_id"] == area_id]
-    return picked.sort_values(["est_total", "carried"], ascending=[True, False]).head(limit)
+    return _pool(usable[usable["area_id"] == area_id], n_items).head(limit)
 
 
-def hood_summary(stores: pd.DataFrame, area_id: str | None, names: dict[int, dict]) -> pd.DataFrame:
+def hood_summary(
+    stores: pd.DataFrame, area_id: str | None, names: dict[int, dict], n_items: int | None = None
+) -> pd.DataFrame:
     """One row per neighbourhood that has compared stores (of one area, or of the whole country when
-    area_id is None): its name, its number of stores and its cheapest store's estimated total.
+    area_id is None): its name, its number of stores and its cheapest eligible store's total.
     Needs a `hood` column."""
     if stores.empty or "hood" not in stores.columns:
         return stores.iloc[0:0]
@@ -53,9 +91,7 @@ def hood_summary(stores: pd.DataFrame, area_id: str | None, names: dict[int, dic
     if usable.empty:
         return usable
     counts = usable.groupby("hood").size().rename("stores")
-    best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates(
-        "hood"
-    )
+    best = _cheapest_per_group(usable, "hood", n_items)
     cols = [
         c
         for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried")
@@ -67,10 +103,12 @@ def hood_summary(stores: pd.DataFrame, area_id: str | None, names: dict[int, dic
     return out.sort_values("est_total").reset_index(drop=True)
 
 
-def hood_stores(stores: pd.DataFrame, area_id: str, hood: int, limit: int = 200) -> pd.DataFrame:
-    """The compared stores of one neighbourhood, cheapest first."""
+def hood_stores(
+    stores: pd.DataFrame, area_id: str, hood: int, limit: int = 200, n_items: int | None = None
+) -> pd.DataFrame:
+    """The eligible compared stores of one neighbourhood, cheapest first."""
     if stores.empty or "hood" not in stores.columns:
         return stores.iloc[0:0]
     usable = usable_areas(stores)
     picked = usable[(usable["area_id"] == area_id) & (usable["hood"] == hood)]
-    return picked.sort_values(["est_total", "carried"], ascending=[True, False]).head(limit)
+    return _pool(picked, n_items).head(limit)

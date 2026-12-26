@@ -217,7 +217,14 @@ function Results({
     <>
       <Stats>
         <Stat label="Typical total" value={money(result.typical_total)} hint="Median price for each item" />
-        {best && <Stat label="Cheapest store" value={money(Number(best.est_total))} tone="good" hint={`${String(best.banner)}, ${String(best.store_name)}`} />}
+        {best && (
+          <Stat
+            label="Cheapest store"
+            value={money(Number(best.est_total))}
+            tone="good"
+            hint={`${String(best.banner)}, ${String(best.store_name)} · carries ${count(Number(best.carried))} of ${count(result.items.length)}; the rest estimated`}
+          />
+        )}
         <Stat label="Items priced" value={count(result.items.length)} />
       </Stats>
       {result.missing_barcodes.length > 0 && (

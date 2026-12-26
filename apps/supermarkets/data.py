@@ -278,6 +278,75 @@ def _disk_write(name: str, data: Any) -> None:
         log.warning("could not save %s: %s", name, exc)
 
 
+# Only these two families are one file per distinct query/barcode (~300 KB each for
+# xchain), so only they can grow without bound. Everything else in CACHE_DIR --
+# reference data, catalogues, locks, snapshots -- is never pruned here.
+_PRUNABLE_PREFIXES = ("search_", "xchain_")
+DISK_CACHE_MAX_AGE_DAYS = 30.0
+DISK_CACHE_MAX_BYTES = 2 * 1024**3
+DISK_CACHE_KEEP_FRESH_SEC = 86400.0  # never evict a just-collected answer for size
+
+
+def prune_disk_cache(
+    now: float | None = None,
+    max_age_days: float = DISK_CACHE_MAX_AGE_DAYS,
+    max_bytes: int = DISK_CACHE_MAX_BYTES,
+) -> dict:
+    """Bound the search/cross-chain disk cache: drop copies older than
+    ``max_age_days``, then oldest first until under ``max_bytes``.
+
+    A copy that old is long past its TTL, so deleting it only means the next
+    request refetches (or Basket Map says nobody has collected it yet) instead
+    of serving days-old prices as current. Files younger than a day are never
+    evicted for size, and the read-only app never deletes anything: the files
+    are the other app's cache. Returns counts for the job log."""
+    out = {"deleted": 0, "bytes_before": 0, "bytes_after": 0, "files": 0}
+    if READ_ONLY_CACHE:
+        return out
+    now = time.time() if now is None else now
+    try:
+        names = os.listdir(CACHE_DIR)
+    except OSError:
+        return out
+    entries: list[tuple[float, int, str]] = []  # (mtime, size, path), oldest first
+    for name in names:
+        if not name.startswith(_PRUNABLE_PREFIXES) or not name.endswith(".json"):
+            continue
+        path = os.path.join(CACHE_DIR, name)
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        if not os.path.isfile(path):
+            continue
+        entries.append((st.st_mtime, st.st_size, path))
+    entries.sort()
+    out["files"] = len(entries)
+    out["bytes_before"] = sum(size for _, size, _ in entries)
+    remaining = out["bytes_before"]
+    for mtime, size, path in entries:
+        too_old = now - mtime > max_age_days * 86400.0
+        over_budget = remaining > max_bytes and now - mtime > DISK_CACHE_KEEP_FRESH_SEC
+        if not (too_old or over_budget):
+            continue
+        try:
+            os.unlink(path)
+        except OSError as exc:  # a file another process just replaced is not an error
+            log.debug("cache prune could not delete %s: %s", path, exc)
+            continue
+        out["deleted"] += 1
+        remaining -= size
+    out["bytes_after"] = remaining
+    if out["deleted"]:
+        log.info(
+            "disk cache prune: deleted %d file(s), %.0f MB -> %.0f MB",
+            out["deleted"],
+            out["bytes_before"] / 1e6,
+            remaining / 1e6,
+        )
+    return out
+
+
 def _with_disk(
     name: str,
     ttl: float,
@@ -698,14 +767,37 @@ def _apply_filled_locations(stores: pd.DataFrame) -> None:
         )
 
 
+# Oldest chain feed still counted in prices, as last seen by this process. The
+# footer dates every price page from it without triggering a fetch of its own.
+_oldest_live_feed_at: pd.Timestamp | None = None
+
+
+def price_age_label() -> str:
+    """One honest line dating the prices on the page by their oldest counted feed."""
+    if _oldest_live_feed_at is None:
+        return "Price feed age unknown yet."
+    age = ago(_oldest_live_feed_at)
+    warn = (
+        " Some prices may be out of date."
+        if pd.Timestamp.now(tz="UTC") - _oldest_live_feed_at > pd.Timedelta(hours=36)
+        else ""
+    )
+    return (
+        f"Oldest chain feed still counted was published {age}; "
+        f"feeds silent for over {LIVE_FEED_DAYS} days are left out.{warn}"
+    )
+
+
 def _publish_chain_freshness(chains: pd.DataFrame) -> None:
     """Oldest live chain feed. Eilat prices stay in the medians; the pages say so."""
+    global _oldest_live_feed_at
     try:
         import freshness
 
         live = chains[chains["is_live"]] if "is_live" in chains.columns else chains.iloc[0:0]
         oldest = live["observed_at"].min() if not live.empty else None
         at = None if oldest is None or pd.isna(oldest) else oldest.to_pydatetime()
+        _oldest_live_feed_at = None if at is None else pd.Timestamp(at)
         note = f"oldest of {len(live)} live chain feeds" if at is not None else "no live chain feed"
         freshness.publish(at, note, 36 * 3600)
     except (OSError, ValueError, TypeError):

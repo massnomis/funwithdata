@@ -596,9 +596,12 @@ def answer(tag: str, label: str | Markup, sub_html: Markup) -> None:
 
 
 def footer() -> None:
+    import data as D  # local: ui stays importable without the data layer
+
     render_html(
         markup(
             "<div class='footer'>"
+            f"{esc(D.price_age_label())} "
             "Shelf prices, before club and coupon discounts. Data: the chains' own files, collected by "
             f"<a href='{PROJECT_SITE}' target='_blank'>Open Israeli Supermarkets</a> "
             f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
