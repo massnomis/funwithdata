@@ -271,4 +271,46 @@ enum LiveMapRules {
         guard let fetchedAt, let parsed = Format.date(fetchedAt) else { return receivedAt }
         return min(parsed, receivedAt)
     }
+
+    /// Line-number pills only close in (or for one filtered line): zoomed
+    /// out they are an unreadable pile, dots plus clustering are the answer.
+    static func showsLabels(span: Double, filterEmpty: Bool) -> Bool {
+        !filterEmpty || span <= 0.08
+    }
+
+    /// One traffic-speed disc: median speed of the moving buses in a
+    /// 300 m square, after the Streamlit app (shown with 3+ of them).
+    struct TrafficCell: Equatable, Identifiable {
+        let id: String
+        let lat: Double
+        let lon: Double
+        let speed: Int
+        let buses: Int
+    }
+
+    static func trafficCells(_ buses: [Bus]) -> [TrafficCell] {
+        let latStep = 300.0 / 111_320
+        let lonStep = 300.0 / (111_320 * cos(31.8 * .pi / 180))
+        var cells: [String: [Double]] = [:]
+        var centres: [String: (Double, Double)] = [:]
+        for bus in buses where (bus.speed ?? 0) >= 3 {
+            let cy = Int((bus.lat / latStep).rounded(.down))
+            let cx = Int((bus.lon / lonStep).rounded(.down))
+            let key = "\(cy),\(cx)"
+            cells[key, default: []].append(bus.speed ?? 0)
+            centres[key] = ((Double(cy) + 0.5) * latStep, (Double(cx) + 0.5) * lonStep)
+        }
+        return cells.compactMap { key, speeds in
+            guard speeds.count >= 3, let centre = centres[key] else { return nil }
+            let sorted = speeds.sorted()
+            return TrafficCell(id: key, lat: centre.0, lon: centre.1,
+                               speed: Int(sorted[sorted.count / 2].rounded()), buses: speeds.count)
+        }.sorted { $0.id < $1.id }
+    }
+
+    /// The buses running one route now: same line reference and operator.
+    static func onRoute(_ buses: [Bus], lineRef: Int, operatorRef: String) -> [Bus] {
+        buses.filter { $0.lineRef == lineRef && $0.operatorRef == operatorRef }
+            .sorted { $0.id < $1.id }
+    }
 }

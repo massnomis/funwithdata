@@ -807,5 +807,54 @@ class RouteChanges(unittest.TestCase):
         self.assertEqual(server.route_changes([self.row("9", "M<->N-1#")], []), [])
 
 
+
+class AreaPayload(unittest.TestCase):
+    """The iOS live map's squares: /api/area must exist in the repo server,
+    or a redeploy from main breaks the app (it was live-only before)."""
+
+    def payload(self):
+        return {
+            "fetched_at": "2026-12-27T10:00:00+00:00",
+            "names_available": True,
+            "stale": False,
+            "count": 3,
+            "late": 1,
+            "buses": [
+                {"id": "a", "lat": 32.075, "lon": 34.79, "delay_min": 7},
+                {"id": "b", "lat": 32.099, "lon": 34.799, "delay_min": 0},
+                {"id": "c", "lat": 32.10, "lon": 34.79, "delay_min": 9},  # next square north
+                {"id": "d", "lat": 31.78, "lon": 35.21, "delay_min": 0},
+            ],
+        }
+
+    def test_square_keeps_only_its_buses_and_recounts(self):
+        area = server.area_payload(self.payload(), 320, 347)
+        self.assertEqual([b["id"] for b in area["buses"]], ["a", "b"])
+        self.assertEqual(area["count"], 2)
+        self.assertEqual(area["late"], 1)
+        self.assertEqual(area["fetched_at"], "2026-12-27T10:00:00+00:00")
+        self.assertFalse(area["stale"])
+
+    def test_empty_square_is_empty_not_an_error(self):
+        area = server.area_payload(self.payload(), 300, 350)
+        self.assertEqual(area["buses"], [])
+        self.assertEqual(area["count"], 0)
+
+
+class PageWiring(unittest.TestCase):
+    def page(self):
+        from pathlib import Path
+
+        return (Path(__file__).resolve().parent.parent / "public" / "index.html").read_text()
+
+    def test_labels_traffic_and_freshness_are_wired(self):
+        html = self.page()
+        assert 'id: "bus-labels"' in html and "minzoom: 12" in html
+        assert 'id="traffic"' in html and "trafficFeatures" in html
+        assert "status_newest" in html and "loading_buses" in html
+        # The planner does one-change rides; the page must not claim direct only.
+        assert "Direct rides only" not in html
+
+
 if __name__ == "__main__":
     unittest.main()

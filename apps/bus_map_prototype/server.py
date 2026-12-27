@@ -1392,6 +1392,28 @@ def route_changes_payload() -> dict:
     return _route_changes_cache.get(local_today(), load)
 
 
+def area_payload(payload: dict, y: int, x: int) -> dict:
+    """The buses in one 0.1-degree square, for the iOS live map.
+
+    The phone asks for the squares covering its view instead of the whole
+    country. Same shape as /api/buses (fetched_at, stale, buses) so the app
+    decodes both the same way; count and late describe this square only.
+    Square y covers latitude y/10 to (y+1)/10, x the same for longitude.
+    """
+    lat0, lon0 = y / 10, x / 10
+    buses = [
+        b
+        for b in payload.get("buses", [])
+        if lat0 <= b["lat"] < lat0 + 0.1 and lon0 <= b["lon"] < lon0 + 0.1
+    ]
+    return {
+        **{k: payload[k] for k in ("fetched_at", "names_available", "stale") if k in payload},
+        "count": len(buses),
+        "late": sum(1 for b in buses if b.get("delay_min", 0) >= DELAY_WARNING_MIN),
+        "buses": buses,
+    }
+
+
 def operators_payload() -> dict:
     return {"operators": build_operators(reference_routes())}
 
@@ -1414,7 +1436,10 @@ def routes_named(index: dict, line: str, limit: int = SHAPES_PER_LINE) -> tuple[
 
 
 def shapes_payload(line: str) -> dict:
-    """Street paths of every route variant with this line number, for the map's line filter."""
+    """Stop-to-stop paths of every route variant with this line number, for the map's line filter.
+
+    The path joins the trip's stops; it is not street-true geometry.
+    """
     line = line.strip()
     if not line or len(line) > 12:
         return {"line": line, "shapes": [], "truncated": False}
@@ -1655,6 +1680,19 @@ def api_buses() -> JSONResponse:
             if not payload.get("stale"):
                 _stats["last_success"] = datetime.now(UTC).isoformat(timespec="seconds")
         return payload
+
+    return _run(call)
+
+
+@app.get("/api/area")
+def api_area(request: Request) -> JSONResponse:
+    def call() -> dict:
+        query = _query(request)
+        y, x = _int_param(query, "y"), _int_param(query, "x")
+        # Squares outside Israel are a client bug, not an empty answer.
+        if not (290 <= y <= 334 and 340 <= x <= 360):
+            raise BadRequest("square outside Israel")
+        return area_payload(positions_or_last_good(), y, x)
 
     return _run(call)
 
