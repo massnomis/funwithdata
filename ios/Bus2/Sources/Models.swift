@@ -47,6 +47,12 @@ struct Stop: Codable, Sendable, Identifiable, Equatable {
     let code: String?
     let name: String
     let city: String?
+    /// Street address, when the source provides one. The bus2 server and
+    /// the GTFS feed behind it send no address/street field today (only
+    /// name, city, code, lat/lon), so this stays nil and the UI says so
+    /// instead of guessing an address from the name or coordinates.
+    let address: String?
+    let street: String?
     let lat: Double?
     let lon: Double?
     let distanceM: Int?
@@ -55,6 +61,30 @@ struct Stop: Codable, Sendable, Identifiable, Equatable {
     struct Walk: Codable, Sendable, Equatable {
         let metres: Int?
         let minutes: Int?
+    }
+
+    /// The server sends "" (not null) for a stop with no city in the feed,
+    /// e.g. a railway station the feed leaves blank. Blank means unknown.
+    var cityName: String? { Self.cleaned(city) }
+
+    /// The source-provided street address, if any. Never derived.
+    var streetAddress: String? { Self.cleaned(address) ?? Self.cleaned(street) }
+
+    /// "Street address, City" from source fields only; nil when the
+    /// source provides no street address, however good the name looks.
+    /// The official stop name (often "street / cross street") is shown
+    /// separately, labelled as the stop name, not as an address.
+    var addressLine: String? {
+        guard let streetAddress else { return nil }
+        return [streetAddress, cityName].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var codeText: String? { Self.cleaned(code) }
+
+    static func cleaned(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -89,7 +119,16 @@ struct LineRoute: Decodable, Sendable {
         struct Halt: Decodable, Sendable {
             let name: String?
             let city: String?
+            /// As on `Stop`: only when the source provides one.
+            let address: String?
+            let street: String?
             let coordinates: [Double]
+
+            var cityName: String? { Stop.cleaned(city) }
+            var streetAddress: String? { Stop.cleaned(address) ?? Stop.cleaned(street) }
+            /// Source address if there is one, else the city, else blank:
+            /// a blank city in the feed is unknown, not a place to invent.
+            var locationText: String { streetAddress ?? cityName ?? "" }
         }
         let path: [[Double]]
         let stops: [Halt]
@@ -270,5 +309,80 @@ enum LiveMapRules {
     static func tileAsOf(fetchedAt: String?, receivedAt: Date) -> Date {
         guard let fetchedAt, let parsed = Format.date(fetchedAt) else { return receivedAt }
         return min(parsed, receivedAt)
+    }
+}
+
+/// One traffic-speed disc: the median speed of the moving buses in one
+/// 300 m grid cell, as the OG buses site draws it (`traffic_speed.py`
+/// `speed_grid`, live-traffic page). A rough signal from the buses' own
+/// GPS reports, not a road-traffic feed.
+struct TrafficDisc: Identifiable, Equatable, Sendable {
+    let id: String
+    let lat: Double
+    let lon: Double
+    /// Median moving-bus speed, rounded to whole km/h as OG shows "~N".
+    let kmh: Int
+    /// Moving buses the median rests on. Always at least 3.
+    let vehicles: Int
+    let colour: UInt32
+}
+
+/// Port of OG `traffic_speed.speed_grid` / `speed_colour`, on the buses
+/// `/api/area` already sends (lat/lon/speed per bus), so no new endpoint.
+/// Same rules: 300 m cells, only moving buses (3+ km/h; stopped buses at
+/// stops and lights are left out), a cell needs at least 3 moving buses,
+/// disc centre is the mean position of those buses, radius 220 m.
+enum TrafficSpeed {
+    static let cellMetres = 300.0
+    static let minVehicles = 3
+    static let movingMinKmh = 3.0
+    static let radiusMetres = 220.0
+
+    static func discs(from buses: [Bus]) -> [TrafficDisc] {
+        let moving = buses.filter { bus in
+            guard let speed = bus.speed, speed.isFinite, speed >= movingMinKmh else { return false }
+            return bus.lat.isFinite && bus.lon.isFinite
+        }
+        guard !moving.isEmpty else { return [] }
+        let lat0 = median(moving.map(\.lat))
+        let dy = cellMetres / 110_574.0
+        let dx = cellMetres / (111_320.0 * cos(lat0 * .pi / 180))
+        guard dy > 0, dx > 0 else { return [] }
+        var cells: [String: [Bus]] = [:]
+        for bus in moving {
+            let key = "\(Int((bus.lat / dy).rounded(.down)))-\(Int((bus.lon / dx).rounded(.down)))"
+            cells[key, default: []].append(bus)
+        }
+        return cells.compactMap { key, cell -> TrafficDisc? in
+            guard cell.count >= minVehicles else { return nil }
+            let kmh = Int(median(cell.compactMap(\.speed)).rounded())
+            return TrafficDisc(
+                id: "traffic-\(key)",
+                lat: cell.map(\.lat).reduce(0, +) / Double(cell.count),
+                lon: cell.map(\.lon).reduce(0, +) / Double(cell.count),
+                kmh: kmh,
+                vehicles: cell.count,
+                colour: colour(kmh: Double(kmh)))
+        }
+        .sorted { $0.id < $1.id }
+    }
+
+    /// OG colours: green at 30+ km/h, amber through 15-30, red under 15.
+    static func colour(kmh: Double) -> UInt32 {
+        if kmh >= 30 { return 0x4CCB7A }
+        if kmh >= 15 {
+            let f = (kmh - 15) / 15
+            let r = UInt32(239 + 3 * f)
+            let g = UInt32(170 - f)
+            return (r << 16) | (g << 8) | 59
+        }
+        return 0xEF4444
+    }
+
+    static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return 0 }
+        let mid = sorted.count / 2
+        return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 }

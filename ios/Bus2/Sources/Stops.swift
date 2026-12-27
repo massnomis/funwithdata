@@ -7,7 +7,10 @@ struct StopRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(stop.name).font(.headline)
-            Text([stop.city, stop.code.map { tr("Stop \($0)", "תחנה \($0)") }].compactMap { $0 }.joined(separator: " · "))
+            // Source fields only: a street address when the source sends
+            // one, else the city; a blank city is unknown, not a separator.
+            Text([stop.addressLine ?? stop.cityName,
+                  stop.codeText.map { tr("Stop \($0)", "תחנה \($0)") }].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(Theme.ink2)
             if let minutes = stop.walk?.minutes {
                 Label(tr("About \(minutes) min walk", "כ־\(minutes) דק׳ הליכה"), systemImage: "figure.walk")
@@ -25,6 +28,7 @@ struct StopBoardScreen: View {
     var body: some View {
         ResourceView(board, retry: { Task { await load() } }) { value in
             List {
+                locationSection
                 Section(tr("Next 90 minutes, Israel time", "90 הדקות הקרובות, שעון ישראל")) {
                     if value.departures.isEmpty {
                         Text(tr("No departures in the next 90 minutes.", "אין יציאות ב־90 הדקות הקרובות.")).foregroundStyle(Theme.ink2)
@@ -71,6 +75,33 @@ struct StopBoardScreen: View {
 
     private func load() async {
         await board.load { try await buses.api.get("api/stop-board", query: ["stop_id": "\(stop.id)"]) }
+    }
+
+    /// Where the stop is, from the timetable data itself. The feed gives
+    /// an official name (often "street / cross street"), a city, a stop
+    /// number and coordinates — and no street address. Show exactly
+    /// that, labelled as what it is; never invent an address from the
+    /// name or reverse-geocode the coordinates into a confident guess.
+    private var locationSection: some View {
+        Section(tr("Where it is", "איפה התחנה")) {
+            LabeledContent(tr("Stop name", "שם התחנה"), value: stop.name)
+            if let addressLine = stop.addressLine {
+                LabeledContent(tr("Street address", "כתובת"), value: addressLine)
+            } else {
+                LabeledContent(tr("Street address", "כתובת"),
+                               value: tr("Not provided by the timetable data", "לא מסופקת בנתוני לוח הזמנים"))
+                    .foregroundStyle(Theme.ink2)
+            }
+            LabeledContent(tr("City", "עיר"),
+                           value: stop.cityName ?? tr("Not provided by the timetable data", "לא מסופקת בנתוני לוח הזמנים"))
+            if let code = stop.codeText {
+                LabeledContent(tr("Stop number", "מספר תחנה"), value: code)
+            }
+            if let lat = stop.lat, let lon = stop.lon {
+                LabeledContent(tr("Coordinates", "קואורדינטות"),
+                               value: String(format: "%.5f, %.5f", lat, lon))
+            }
+        }
     }
 }
 
