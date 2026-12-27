@@ -37,6 +37,24 @@
     return "#" + a.map((x, k) => Math.round(x + (b[k] - x) * f).toString(16).padStart(2, "0")).join("");
   }
   const NO_DATA = "#3a3d37";
+  // A neighbourhood needs the same 5 sales as a town before any figure
+  // is shown: the raw median exists for a single sale (the wildest
+  // bundled hood is ₪258,844/m² on 1 sale) and must never headline,
+  // colour a polygon, or stretch a colour scale.
+  const HOOD_MIN_SALES = 5;
+  const hoodReliable = (p) => p && p.deals >= HOOD_MIN_SALES && p.ppm != null;
+  const hoodFigure = (p) => (hoodReliable(p) ? p.ppm : null);
+  function hoodPanelHTML(p, t, extra = "") {
+    const head = `<h3><bdi dir="rtl">${esc(p.hood)}</bdi></h3>
+        <p class="muted">${esc(plainName(t))} · last 12 months · records to ${esc(S.meta.deals_through)}</p>`;
+    if (!hoodReliable(p)) {
+      return `${head}
+        <p class="note">Too few sales (${num(p.deals)}) for a figure — at least ${HOOD_MIN_SALES} are needed, so none is shown.</p>${extra}`;
+    }
+    const vs = t.ppm && isCurrent(t) && !t.large_homes ? (p.ppm / t.ppm - 1) * 100 : null;
+    return `${head}
+        <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(p.ppm)}</dd><dt>Sales</dt><dd class="num">${num(p.deals)}</dd><dt>vs town median, ${S.meta.latest_full_year}</dt><dd class="num ${pctClass(vs)}">${pct(vs)}</dd></dl>${extra}`;
+  }
 
   function setTitle(text) { document.title = text ? `${text} · Nadlan` : "Nadlan · What homes in Israel sold for"; }
 
@@ -247,38 +265,32 @@
       map.addSource("labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("hoods", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      // Filled areas go through the shared polygon component
-      // (shared/map/polygons.js, copied to assets/polygons.js): fill +
-      // outline + pointer + tap/hover, same layer ids and paint as before.
-      const hoverTown = (f, e) => {
-        if (!f) { pop.remove(); return; }
-        const t = S.byCode.get(String(f.properties.code));
-        const v = valueOf(t.code, ex.year, ex.layer);
-        const r = S.idx[t.code] && S.idx[t.code][ex.year];
-        const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
-        pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
-      };
-      ZionPolygons.add(map, {
-        id: "town", source: "towns", color: ["get", "c"],
-        fillOpacity: ["case", ["get", "show"], 0.88, 0],
-        lineOpacity: ["case", ["get", "show"], 0.9, 0],
-        onHover: hoverTown,
-        onClick: (f) => select(Number(f.properties.code)),
-      });
+      map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], 0.88, 0] } });
+      map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#1b1d1a", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
       map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
-      ZionPolygons.add(map, {
-        id: "hood", source: "hoods", color: ["get", "c"], fillOpacity: 0.88, lineOpacity: 1,
-        onClick: (f) => showHood(f.properties),
-      });
+      map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.88 } });
+      map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.6 } });
       map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#ece8df", "line-width": 2.8 } });
       map.addLayer({ id: "town-label", type: "symbol", source: "labels", minzoom: 8.5,
         layout: { "text-field": ["case", ["==", ["get", "en"], ""], ["get", "he"], ["get", "en"]], "text-size": 12, "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
         paint: { "text-color": "#ece8df", "text-halo-color": "#1b1d1a", "text-halo-width": 1.4, "text-opacity": ["case", ["get", "show"], 1, 0.25] } });
-      // Town dots (places with no outline) keep the same hover/click.
-      map.on("mouseenter", "town-pt", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "town-pt", () => { map.getCanvas().style.cursor = ""; pop.remove(); });
-      map.on("mousemove", "town-pt", (e) => hoverTown(e.features[0], e));
-      map.on("click", "town-pt", (e) => select(Number(e.features[0].properties.code)));
+      // hover and click
+      ["town-fill", "town-pt"].forEach((layer) => {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; pop.remove(); });
+        map.on("mousemove", layer, (e) => {
+          const p = e.features[0].properties;
+          const t = S.byCode.get(String(p.code));
+          const v = valueOf(t.code, ex.year, ex.layer);
+          const r = S.idx[t.code] && S.idx[t.code][ex.year];
+          const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
+          pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
+        });
+        map.on("click", layer, (e) => select(Number(e.features[0].properties.code)));
+      });
+      map.on("mouseenter", "hood-fill", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "hood-fill", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "hood-fill", (e) => showHood(e.features[0].properties));
     };
 
     const refresh = () => {
@@ -299,20 +311,18 @@
       const sf = ex.sel && selectedFeature();
       map.getSource("sel").setData(sf ? { type: "FeatureCollection", features: [sf] } : { type: "FeatureCollection", features: [] });
       const hf = ex.sel ? S.hoods.features.filter((f) => f.properties.code === ex.sel) : [];
-      const vals = hf.map((f) => f.properties.ppm).sort((a, b) => a - b);
+      const vals = hf.filter((f) => hoodReliable(f.properties)).map((f) => f.properties.ppm).sort((a, b) => a - b);
       const lo = vals[Math.floor(0.05 * (vals.length - 1))] || 1, hi = vals[Math.ceil(0.95 * (vals.length - 1))] || 2;
       const sc = { lo, hi: hi > lo ? hi : lo * 1.5 };
-      map.getSource("hoods").setData({ type: "FeatureCollection", features: hf.map((f) => ({ ...f, properties: { ...f.properties, c: colourOf(f.properties.ppm, { kind: "seq", lo: sc.lo, hi: sc.hi }) } })) });
+      map.getSource("hoods").setData({ type: "FeatureCollection", features: hf.map((f) => ({ ...f, properties: { ...f.properties, c: hoodReliable(f.properties) ? colourOf(f.properties.ppm, { kind: "seq", lo: sc.lo, hi: sc.hi }) : "#4a4f4a" } })) });
       refresh();
     };
 
     const showHood = (p) => {
       const panel = $m("#exp-panel");
       const t = S.byCode.get(String(p.code));
-      panel.innerHTML = `<h3><bdi dir="rtl">${esc(p.hood)}</bdi></h3>
-        <p class="muted">${esc(plainName(t))} · last 12 months</p>
-        <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(p.ppm)}</dd><dt>Sales</dt><dd class="num">${num(p.deals)}</dd><dt>vs town median</dt><dd class="num ${pctClass(t.ppm ? (p.ppm / t.ppm - 1) * 100 : null)}">${t.ppm ? pct((p.ppm / t.ppm - 1) * 100) : "—"}</dd></dl>
-        <p style="margin-top:12px"><button class="btn ghost" id="exp-back" type="button">← Back to ${esc(plainName(t))}</button></p>`;
+      panel.innerHTML = hoodPanelHTML(p, t,
+        `<p style="margin-top:12px"><button class="btn ghost" id="exp-back" type="button">← Back to ${esc(plainName(t))}</button></p>`);
       $m("#exp-back").addEventListener("click", renderPanel);
     };
 
@@ -480,11 +490,11 @@
 
   function hoodMap(el, t, onSelect) {
     const feats = S.hoods.features.filter((f) => f.properties.code === t.code);
-    const vals = feats.map((f) => f.properties.ppm).sort((a, b) => a - b);
+    const vals = feats.filter((f) => hoodReliable(f.properties)).map((f) => f.properties.ppm).sort((a, b) => a - b);
     const local = { lo: vals[Math.floor(0.05 * (vals.length - 1))], hi: vals[Math.ceil(0.95 * (vals.length - 1))] };
     const fc = {
       type: "FeatureCollection",
-      features: feats.map((f) => ({ ...f, properties: { ...f.properties, color: rampColor(f.properties.ppm, local.hi > local.lo ? local : S.scale) } })),
+      features: feats.map((f) => ({ ...f, properties: { ...f.properties, color: hoodReliable(f.properties) ? rampColor(f.properties.ppm, local.hi > local.lo ? local : S.scale) : "#4a4f4a" } })),
     };
     let bounds = null;
     feats.forEach((f) => {
@@ -493,11 +503,16 @@
     });
     const map = newMap(el, { bounds: bounds || undefined, fitBoundsOptions: { padding: 24, maxZoom: 15 } });
     map.on("load", () => {
-      const hoodsLayer = ZionPolygons.add(map, {
-        id: "hoods", source: "hoods", data: fc, color: ["get", "color"],
-        fillOpacity: 0.86, lineWidth: 0.8, lineOpacity: 1,
-        selected: { property: "id" },
-        onClick: (f) => { hoodsLayer.setSelected(f.properties.id); onSelect(f.properties); },
+      map.addSource("hoods", { type: "geojson", data: fc });
+      map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.86 } });
+      map.addLayer({ id: "hoods-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.8 } });
+      map.addLayer({ id: "hoods-sel", type: "line", source: "hoods", filter: ["==", ["get", "id"], "__none__"], paint: { "line-color": "#ece8df", "line-width": 2.6 } });
+      map.on("mouseenter", "hoods-fill", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "hoods-fill", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "hoods-fill", (e) => {
+        const p = e.features[0].properties;
+        map.setFilter("hoods-sel", ["==", ["get", "id"], String(p.id)]);
+        onSelect(p);
       });
     });
     return map;
@@ -593,6 +608,7 @@
       <section class="wrap hero" aria-labelledby="h1">
         <h1 id="h1">What homes in Israel sold for</h1>
         <p class="lede">Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Pick a layer, a year and filters, then click any town.</p>
+        <p class="hero-answer"><strong>${ils(L.median_ppm)}/m²</strong> national median, ${S.meta.latest_full_year} · ${num(S.meta.towns_reliable_full_year)} towns with a reliable figure (5+ sales) · records to ${esc(S.meta.deals_through)}</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
           <input id="hero-input" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off">
@@ -736,7 +752,15 @@
     const rows = S.series[code] || [];
     const tcs = rows.filter((r) => r[1] != null);
     const natPts = S.national.filter((r) => r.median_ppm != null && r.year >= 2000).map((r) => [r.year, r.median_ppm]);
-    const hoods = S.hoods.features.filter((f) => f.properties.code === t.code).sort((a, b) => b.properties.ppm - a.properties.ppm);
+    const hoods = S.hoods.features.filter((f) => f.properties.code === t.code)
+      .sort((a, b) => (hoodFigure(b.properties) ?? -1) - (hoodFigure(a.properties) ?? -1));
+    const reliableHoods = hoods.filter((f) => hoodReliable(f.properties));
+    // Headline changes are gated like the iOS app: one year needs both
+    // years reliable, five years needs the comparable flag. Anything
+    // else shows a dash and the reason, never the raw percentage.
+    const prevRow = (S.idx[code] || {})[yr - 1];
+    const chg1 = isCurrent(t) && prevRow && prevRow[4] ? t.chg_1y : null;
+    const chg5 = isCurrent(t) && t.chg_5y_comparable ? t.chg_5y : null;
     const flagged = !isCurrent(t);
     render(`
       <section class="wrap">
@@ -752,8 +776,8 @@
         <div class="stats">
           <div class="stat"><div class="label">Median price per m², ${yr}</div><div class="value num">${ils(t.ppm)}</div><div class="sub">middle half ${ils(t.p25_ppm)} to ${ils(t.p75_ppm)}</div></div>
           <div class="stat"><div class="label">Median sale price, ${yr}</div><div class="value num">${ils(t.price)}</div><div class="sub">typical size ${num(t.area)} m²${t.large_homes ? " — large or plot-like homes, so ₪/m² is not comparable with apartment towns" : ""}</div></div>
-          <div class="stat"><div class="label">Change, ${yr - 1} to ${yr}</div><div class="value ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</div><div class="sub">median ₪/m², year on year</div></div>
-          <div class="stat"><div class="label">Change over five years</div><div class="value ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}">${pct(t.chg_5y)}</div><div class="sub">${yr - 5} to ${yr}, median ₪/m²${t.chg_5y != null && !t.chg_5y_comparable ? ` — not ranked: ${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² then, ${num(t.clean_sales)} at ${num(t.area)} m² now, so the mix changed too much to read as a price change` : ""}</div></div>
+          <div class="stat"><div class="label">Change, ${yr - 1} to ${yr}</div><div class="value ${pctClass(chg1)}">${pct(chg1)}</div><div class="sub">${chg1 == null ? "not shown: both years need at least 5 clean sales" : "median ₪/m², year on year"}</div></div>
+          <div class="stat"><div class="label">Change over five years</div><div class="value ${chg5 == null ? "muted" : pctClass(chg5)}">${pct(chg5)}</div><div class="sub">${yr - 5} to ${yr}, median ₪/m²${t.chg_5y != null && !t.chg_5y_comparable ? ` — not ranked: ${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² then, ${num(t.clean_sales)} at ${num(t.area)} m² now, so the mix changed too much to read as a price change` : ""}</div></div>
           <div class="stat"><div class="label">Against the national median</div><div class="value ${pctClass(vsNat)}">${pct(vsNat)}</div><div class="sub">${yr} · all of Israel ${ils(nat ? nat.median_ppm : null)}/m²</div></div>
           <div class="stat"><div class="label">Clean sales, ${yr}</div><div class="value num">${num(t.clean_sales)}</div><div class="sub">${t.ytd_ppm != null ? `${S.meta.ytd_year} so far: ${ils(t.ytd_ppm)}/m²` : "homes only, full sales"}</div></div>
         </div>
@@ -770,15 +794,15 @@
         ${tcs.length < 4 ? `<p class="muted">Few years have enough sales here to draw a long line.</p>` : ""}
       </section>
       <section class="wrap block">
-        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded by median ₪/m², last 12 months. Click one to see it.</span></div>
+        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded by median ₪/m², last 12 months. Grey: fewer than ${HOOD_MIN_SALES} sales, no figure. Click one to see it.</span></div>
         ${hoods.length ? `
         <div class="grid2">
           <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainName(t))}"></div>
-            <div class="legend"><span>${ils(hoods[hoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(hoods[0].properties.ppm)}</span><span>· colours run within ${esc(plainName(t))}</span></div>
+            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· colours run within ${esc(plainName(t))}, reliable hoods only</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
-            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" data-hood="${esc(f.properties.id)}" style="border:0;background:none;padding:4px 0;text-align:start;font:inherit;cursor:pointer;color:var(--ink)"><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)} <span class="muted">· ${num(f.properties.deals)} sale${f.properties.deals === 1 ? "" : "s"}</span></span></li>`).join("")}</ol>
+            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" data-hood="${esc(f.properties.id)}" style="border:0;background:none;padding:4px 0;text-align:start;font:inherit;cursor:pointer;color:var(--ink)"><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${hoodReliable(f.properties) ? ils(f.properties.ppm) : `<span class="muted">too few sales</span>`} <span class="muted">· ${num(f.properties.deals)} sale${f.properties.deals === 1 ? "" : "s"}</span></span></li>`).join("")}</ol>
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
@@ -807,10 +831,8 @@
         const rentRow = x && x.rent != null ? `<dt>Average rent a month</dt><dd class="num">${ils(x.rent)}</dd>` : "";
         const amen = x && x.amen ? `<h4 style="margin-top:14px">Nearby, mapped points</h4>
           <div class="table-wrap"><table><thead><tr><th scope="col">What</th><th scope="col" class="num">1 km</th><th scope="col" class="num">3 km</th></tr></thead><tbody>${Object.keys(S.hoodExtra.categories).map((c) => `<tr><td>${esc(S.hoodExtra.categories[c])}</td><td class="num">${num(x.amen[c][0])}</td><td class="num">${num(x.amen[c][1])}</td></tr>`).join("")}</tbody></table></div>` : "";
-        panel.innerHTML = `<h3><bdi dir="rtl">${esc(pr.hood)}</bdi></h3>
-          <p class="muted">${esc(plainName(t))} · last 12 months</p>
-          <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(pr.ppm)}</dd><dt>Sales</dt><dd class="num">${num(pr.deals)}</dd><dt>vs town median</dt><dd class="num ${pctClass(t.ppm ? (pr.ppm / t.ppm - 1) * 100 : null)}">${t.ppm ? pct((pr.ppm / t.ppm - 1) * 100) : "—"}</dd>${rentRow}</dl>
-          ${amen}`;
+        panel.innerHTML = hoodPanelHTML(pr, t,
+          `${hoodReliable(pr) && rentRow ? `<dl class="kv">${rentRow}</dl>` : ""}${amen}`);
         document.querySelectorAll("[data-hood]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hood === String(pr.id))));
       };
       document.querySelectorAll("[data-hood]").forEach((b) => b.addEventListener("click", () => {

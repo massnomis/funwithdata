@@ -65,6 +65,8 @@ nav a:hover, nav a[aria-current="page"] { background: var(--card); box-shadow: i
 /* hero */
 .hero { padding: 48px 0 18px; display: grid; gap: 14px; }
 .hero p.lede { font-size: 1.12rem; color: var(--ink-2); max-width: 60ch; }
+.hero-answer { font-size: 1rem; color: var(--ink-2); }
+.hero-answer strong { color: var(--ink); font-family: var(--serif); font-size: 1.35rem; }
 .search-big { display: flex; gap: 10px; max-width: 560px; flex-wrap: wrap; }
 .search-big input { flex: 1 1 260px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 1.05rem; }
 .btn {
@@ -75,7 +77,7 @@ nav a:hover, nav a[aria-current="page"] { background: var(--card); box-shadow: i
 .btn:hover { filter: brightness(1.08); }
 
 /* stats */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 22px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin: 22px 0; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
 .stat .label { color: var(--muted); font-size: .85rem; }
 .stat .value { font-family: var(--serif); font-size: 1.8rem; line-height: 1.15; margin-top: 4px; }
@@ -167,6 +169,7 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; margi
 footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px 0 40px; color: var(--muted); font-size: .9rem; }
 
 @media (max-width: 880px) {
+  .hero { padding: 24px 0 10px; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
   .find { margin-left: 0; width: 100%; }
   .find input { width: 100%; }
@@ -208,7 +211,8 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
 .exp-pick:hover { color: var(--accent); text-decoration: underline; }
 .exp-panel .top-list li { align-items: center; }
 @media (max-width: 880px) {
-  .exp { height: auto; min-height: 0; display: grid; gap: 12px; border: 0; background: none; overflow: visible; }
+  .exp { height: auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; background: none; overflow: visible; }
+  .exp > * { min-width: 0; }
   .exp-map { position: relative; height: 62vh; border-radius: 12px; border: 1px solid var(--line); }
   .exp-card { position: static; width: auto !important; max-height: none !important; }
 }
