@@ -95,6 +95,16 @@
   .maplibregl-ctrl-attrib a { color: #d8d8d8; }
   [dir="auto"] { unicode-bidi: plaintext; }
 
+  .combo { position: relative; flex: 1; min-width: 0; }
+  .combo > input { width: 100%; }
+  .trip-end .combo { margin-top: 8px; }
+  .combo-list { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 30; list-style: none; margin: 0; padding: 4px; max-height: 320px; overflow-y: auto; overflow-x: hidden; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+  .combo-list [role="option"] { padding: 9px 10px; border-radius: 8px; cursor: pointer; text-align: start; overflow-wrap: anywhere; }
+  .combo-list [role="option"].active { background: var(--page); outline: 1px solid var(--focus); }
+  .combo-name { display: block; font-weight: 600; }
+  .combo-list small { display: block; color: var(--ink-2); }
+  .combo-head { padding: 6px 10px 2px; color: var(--ink-2); font-size: .8rem; font-weight: 650; text-align: start; }
+  .combo-empty { padding: 10px; color: var(--ink-2); text-align: start; overflow-wrap: anywhere; }
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
     main { grid-row: 1; }
@@ -151,6 +161,7 @@
       <div class="trip-end">
         <div class="end-label" data-i18n="end_a">A · Start</div>
         <div class="end-value" dir="auto" id="trip-from" data-i18n="not_set">Not set</div>
+        <div class="combo"><input id="trip-from-input" type="search" dir="auto" autocomplete="off" placeholder="Type a stop or city…" data-i18n-ph="ph_trip_stop" aria-label="Start stop search" data-i18n-aria="lbl_from_search"></div>
         <div class="end-actions">
           <button class="btn" type="button" data-pick="from" data-how="gps" data-i18n="use_location">Use my location</button>
           <button class="btn" type="button" data-pick="from" data-how="map" data-i18n="pick_map">Pick on map</button>
@@ -159,6 +170,7 @@
       <div class="trip-end">
         <div class="end-label" data-i18n="end_b">B · Destination</div>
         <div class="end-value" dir="auto" id="trip-to" data-i18n="not_set">Not set</div>
+        <div class="combo"><input id="trip-to-input" type="search" dir="auto" autocomplete="off" placeholder="Type a stop or city…" data-i18n-ph="ph_trip_stop" aria-label="Destination stop search" data-i18n-aria="lbl_to_search"></div>
         <div class="end-actions">
           <button class="btn" type="button" data-pick="to" data-how="gps" data-i18n="use_location">Use my location</button>
           <button class="btn" type="button" data-pick="to" data-how="map" data-i18n="pick_map">Pick on map</button>
@@ -183,7 +195,7 @@
 
       <h2 data-i18n="h_stop">Find a stop</h2>
       <div class="row">
-        <input id="stop" type="search" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help" data-i18n-ph="ph_stop">
+        <div class="combo"><input id="stop" type="search" dir="auto" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help" aria-label="Find a stop" data-i18n-aria="h_stop" data-i18n-ph="ph_stop"></div>
       </div>
       <p id="stop-help" class="muted" data-i18n="stop_help">Type at least two letters. Stop names are in Hebrew; try the stop code if English finds nothing. Use "From here" and "To here" to plan a trip.</p>
       <ul class="results" id="stop-results" data-i18n-aria="stop_results_label" aria-label="Stop results"></ul>
@@ -252,7 +264,10 @@ const STRINGS = {
     sub: "Where Israel's buses are right now, which line each one runs, and the route it follows.",
     lbl_buses: "buses", lbl_moving: "moving", lbl_operators: "operators", lbl_late: "late",
     h_trip: "Plan a trip",
-    trip_intro: "Set A and B using your location, the map, or a stop search.",
+    trip_intro: "Type a stop or city for A and B — suggestions appear as you type — or use your location or the map.",
+    ph_trip_stop: "Type a stop or city…", lbl_from_search: "Start stop search", lbl_to_search: "Destination stop search",
+    suggest_label: "Stop suggestions", recent: "Recent", nearby: "Near you", city_stops: "{n} stops",
+    no_suggest: "No stops match that. Try a city, part of a stop name, or a stop code.",
     end_a: "A · Start", end_b: "B · Destination", not_set: "Not set",
     use_location: "Use my location", pick_map: "Pick on map",
     trip_default: "Direct rides first, then rides with one change, soonest first.",
@@ -265,7 +280,7 @@ const STRINGS = {
     status_newest: "Newest bus report {time} ({age} min ago).",
     lbl_operator: "Operator", all_operators: "All operators",
     h_stop: "Find a stop", ph_stop: "Stop name, city or code",
-    stop_help: 'Type at least two letters. Stop names are in Hebrew; try the stop code if English finds nothing. Use "From here" and "To here" to plan a trip.',
+    stop_help: 'Start typing and pick a suggestion. Hebrew, English or Arabic all work, typos included, or type a stop code. Use "From here" and "To here" to plan a trip.',
     stop_results_label: "Stop results", route: "Route", clear_route: "Clear route",
     board_from: "Departures from", board_results_label: "Next departures",
     h_unusual: "Unusual right now", loading: "Loading…", unusual_label: "Unusual buses",
@@ -337,7 +352,10 @@ const STRINGS = {
     sub: "איפה נמצאים האוטובוסים בישראל כרגע, איזה קו כל אחד מהם מפעיל, והמסלול שהוא עוקב אחריו.",
     lbl_buses: "אוטובוסים", lbl_moving: "בתנועה", lbl_operators: "מפעילים", lbl_late: "מאחרים",
     h_trip: "תכנון נסיעה",
-    trip_intro: "קבעו את A ואת B באמצעות המיקום, המפה או חיפוש תחנה.",
+    trip_intro: "הקלידו תחנה או עיר עבור א ו-ב — ההצעות מופיעות תוך כדי הקלדה — או השתמשו במיקום או במפה.",
+    ph_trip_stop: "הקלידו תחנה או עיר…", lbl_from_search: "חיפוש תחנת התחלה", lbl_to_search: "חיפוש תחנת יעד",
+    suggest_label: "הצעות תחנות", recent: "אחרונים", nearby: "קרוב אליכם", city_stops: "{n} תחנות",
+    no_suggest: "אין תחנות שמתאימות. נסו עיר, חלק משם תחנה, או קוד תחנה.",
     end_a: "א · התחלה", end_b: "ב · יעד", not_set: "לא נבחר",
     use_location: "השתמש במיקומי", pick_map: "בחר במפה",
     trip_default: "נסיעות ישירות תחילה, ואז נסיעות עם החלפה אחת, הקרובות ראשונות.",
@@ -350,7 +368,7 @@ const STRINGS = {
     status_newest: "הדיווח האחרון {time} (לפני {age} דק׳).",
     lbl_operator: "מפעיל", all_operators: "כל המפעילים",
     h_stop: "חיפוש תחנה", ph_stop: "שם תחנה, עיר או קוד",
-    stop_help: 'הקלידו לפחות שתי אותיות. השתמשו ב"מכאן" וב"לכאן" כדי לתכנן נסיעה.',
+    stop_help: 'התחילו להקליד ובחרו הצעה. עברית, אנגלית או ערבית, גם עם שגיאות, או קוד תחנה. השתמשו ב"מכאן" וב"לכאן" כדי לתכנן נסיעה.',
     stop_results_label: "תוצאות תחנות", route: "מסלול", clear_route: "נקה מסלול",
     board_from: "יציאות מ-", board_results_label: "היציאות הבאות",
     h_unusual: "חריגות כרגע", loading: "טוען…", unusual_label: "אוטובוסים חריגים",
@@ -422,7 +440,10 @@ const STRINGS = {
     sub: "أين تقع حافلات إسرائيل الآن، وما الخط الذي تسير عليه كل حافلة، والمسار الذي تتبعه.",
     lbl_buses: "حافلات", lbl_moving: "تتحرك", lbl_operators: "مشغّلون", lbl_late: "متأخرة",
     h_trip: "تخطيط رحلة",
-    trip_intro: "حدّد A وB باستخدام موقعك أو الخريطة أو البحث عن محطة.",
+    trip_intro: "اكتب محطة أو مدينة لـA وB — تظهر الاقتراحات أثناء الكتابة — أو استخدم موقعك أو الخريطة.",
+    ph_trip_stop: "اكتب محطة أو مدينة…", lbl_from_search: "بحث محطة البداية", lbl_to_search: "بحث محطة الوجهة",
+    suggest_label: "اقتراحات المحطات", recent: "الأخيرة", nearby: "بالقرب منك", city_stops: "{n} محطة",
+    no_suggest: "لا توجد محطات مطابقة. جرّب مدينة أو جزءًا من اسم محطة أو رمز محطة.",
     end_a: "أ · البداية", end_b: "ب · الوجهة", not_set: "غير محدد",
     use_location: "استخدم موقعي", pick_map: "اختر على الخريطة",
     trip_default: "الرحلات المباشرة أولاً، ثم الرحلات مع تغيير واحد، الأقرب أولاً.",
@@ -435,7 +456,7 @@ const STRINGS = {
     status_newest: "أحدث تقرير {time} (قبل {age} دقيقة).",
     lbl_operator: "المشغّل", all_operators: "كل المشغّلين",
     h_stop: "البحث عن محطة", ph_stop: "اسم المحطة أو المدينة أو الرمز",
-    stop_help: 'اكتب حرفين على الأقل. استخدم "من هنا" و"إلى هنا" لتخطيط رحلة.',
+    stop_help: 'ابدأ الكتابة واختر اقتراحًا. العربية أو العبرية أو الإنجليزية تعمل كلها، حتى مع الأخطاء، أو اكتب رمز محطة. استخدم "من هنا" و"إلى هنا" لتخطيط رحلة.',
     stop_results_label: "نتائج المحطات", route: "المسار", clear_route: "مسح المسار",
     board_from: "المغادرات من", board_results_label: "المغادرات التالية",
     h_unusual: "حالات غير معتادة الآن", loading: "جارٍ التحميل…", unusual_label: "حافلات غير معتادة",
@@ -921,60 +942,272 @@ function matchesFilter(b) {
 
 // ---- Stops ---------------------------------------------------------------
 
-stopInput.addEventListener("input", () => {
-  clearTimeout(stopTimer);
-  const q = stopInput.value.trim();
-  if (q.length < 2) { stopResults.replaceChildren(); return; }
-  stopTimer = setTimeout(() => searchStops(q), 250);
-});
+const L = {
+  suggest_label: t("suggest_label"), recent: t("recent"), nearby: t("nearby"),
+  city_stops: t("city_stops"), no_suggest: t("no_suggest"),
+  suggest_unavailable: t("stop_search_unavailable"), unnamed_stop: t("unnamed_stop"),
+  code_short: t("code_short"),
+};
+// ---- Stop typeahead --------------------------------------------------------
+// Every location box (trip A, trip B, find-a-stop) is an ARIA combobox:
+// suggestions as you type from /api/suggest (Hebrew, English and Arabic,
+// typos and missing final letters forgiven server-side), recent stops and
+// nearby stops on focus, full keyboard control. Choosing a city fills the
+// box with the city and keeps suggesting its stops.
 
-async function searchStops(q) {
+const RECENT_KEY = "bus2-recent-stops";
+
+function recentStops() {
   try {
-    const res = await fetch(`/api/stops?q=${encodeURIComponent(q)}`, { cache: "no-store" });
-    const data = await res.json();
-    if (!res.ok) throw new Error();
-    stopResults.replaceChildren();
-    if (!data.stops.length) {
-      const li = document.createElement("li");
-      li.className = "muted";
-      li.textContent = t("no_stops");
-      stopResults.appendChild(li);
-    }
-    for (const stop of data.stops) {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const name = document.createElement("span");
-      name.dir = "auto";
-      name.textContent = stop.name || t("unnamed_stop");
-      const where = document.createElement("small");
-      where.dir = "auto";
-      where.textContent = [stop.city, stop.code && t("code_short", { code: stop.code })].filter(Boolean).join(" · ");
-      btn.append(name, where);
-      btn.addEventListener("click", () => selectStop(stop));
-      li.appendChild(btn);
-      const pick = document.createElement("div");
-      pick.className = "pick";
-      for (const [label, role] of [[t("from_here"), "from"], [t("to_here"), "to"]]) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "btn";
-        b.textContent = label;
-        b.addEventListener("click", () => setTripEnd(role, stop));
-        pick.appendChild(b);
-      }
-      li.appendChild(pick);
-      stopResults.appendChild(li);
-    }
-  } catch (_) {
-    stopResults.replaceChildren();
-    const li = document.createElement("li");
-    li.className = "muted";
-    li.textContent = t("stop_search_unavailable");
-    stopResults.appendChild(li);
-  }
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((s) => s && s.id != null).slice(0, 6) : [];
+  } catch (_) { return []; }
 }
 
+function rememberStop(stop) {
+  if (!stop || stop.id == null) return;
+  try {
+    const slim = { kind: "stop", id: stop.id, name: stop.name, city: stop.city,
+      code: stop.code, lat: stop.lat, lon: stop.lon };
+    const list = [slim, ...recentStops().filter((s) => s.id !== stop.id)].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch (_) {}
+}
+
+async function nearbySuggestions() {
+  // Only when location was already granted (or a trip end already used it):
+  // focusing a search box must never pop a permission prompt.
+  let point = mePoint;  // set when a trip end already used GPS
+  if (!point && navigator.permissions && navigator.geolocation) {
+    try {
+      const state = await navigator.permissions.query({ name: "geolocation" });
+      if (state.state !== "granted") return [];
+      point = await new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+          () => resolve(null),
+          { timeout: 4000, maximumAge: 300000 },
+        );
+      });
+    } catch (_) { return []; }
+  }
+  if (!point) return [];
+  try {
+    const res = await fetch(
+      `/api/nearby?lat=${point.lat}&lon=${point.lon}&radius=1000&limit=5`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.stops || []).map((s) => ({ kind: "stop", ...s }));
+  } catch (_) { return []; }
+}
+
+function attachTypeahead(input, onChoose) {
+  const list = document.createElement("ul");
+  list.className = "combo-list";
+  list.id = `${input.id}-list`;
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", L.suggest_label);
+  list.hidden = true;
+  input.parentElement.appendChild(list);
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-controls", list.id);
+  input.setAttribute("autocomplete", "off");
+  input.setAttribute("autocorrect", "off");
+  input.setAttribute("spellcheck", "false");
+
+  let items = [];       // selectable suggestions, in display order
+  let active = -1;      // highlighted index into items
+  let timer = null;
+  let seq = 0;          // stale-response guard
+
+  function close() {
+    list.hidden = true;
+    items = [];
+    active = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function setActive(next) {
+    active = next;
+    [...list.querySelectorAll('[role="option"]')].forEach((el, i) => {
+      el.setAttribute("aria-selected", i === active ? "true" : "false");
+      el.classList.toggle("active", i === active);
+      if (i === active) el.scrollIntoView({ block: "nearest" });
+    });
+    if (active >= 0) input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    else input.removeAttribute("aria-activedescendant");
+  }
+
+  function render(groups) {
+    // groups: [{label, items}] — label may be null for plain suggestions.
+    list.replaceChildren();
+    items = [];
+    for (const group of groups) {
+      if (!group.items.length) continue;
+      if (group.label) {
+        const head = document.createElement("li");
+        head.className = "combo-head";
+        head.setAttribute("role", "presentation");
+        head.textContent = group.label;
+        list.appendChild(head);
+      }
+      for (const item of group.items) {
+        const index = items.length;
+        items.push(item);
+        const li = document.createElement("li");
+        li.id = `${list.id}-${index}`;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+        li.dir = "auto";
+        const name = document.createElement("span");
+        name.className = "combo-name";
+        name.dir = "auto";
+        name.textContent = item.name || L.unnamed_stop;
+        const where = document.createElement("small");
+        where.dir = "auto";
+        where.textContent = item.kind === "city"
+          ? L.city_stops.replace("{n}", item.count)
+          : [item.city, item.code && L.code_short.replace("{code}", item.code),
+             item.distance_m != null && `${item.distance_m} m`]
+              .filter(Boolean).join(" · ");
+        li.append(name, where);
+        // pointerdown, not click: choose before the input loses focus.
+        li.addEventListener("pointerdown", (e) => { e.preventDefault(); choose(item); });
+        li.addEventListener("pointermove", () => { if (active !== index) setActive(index); });
+        list.appendChild(li);
+      }
+    }
+    if (!items.length) { close(); return; }
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    setActive(0);
+  }
+
+  function renderMessage(text) {
+    list.replaceChildren();
+    items = [];
+    active = -1;
+    const li = document.createElement("li");
+    li.className = "combo-empty";
+    li.setAttribute("role", "presentation");
+    li.textContent = text;
+    list.appendChild(li);
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function choose(item) {
+    if (item.kind === "city") {
+      input.value = `${item.name} `;
+      input.focus();
+      queryNow();
+      return;
+    }
+    rememberStop(item);
+    input.value = item.name || "";
+    close();
+    onChoose(item);
+  }
+
+  async function queryNow() {
+    const q = input.value.trim();
+    const mine = ++seq;
+    if (q.length < 2) { showRecentsNearby(mine); return; }
+    try {
+      const res = await fetch(`/api/suggest?q=${encodeURIComponent(q)}&limit=8`,
+        { cache: "no-store" });
+      const data = await res.json();
+      if (mine !== seq || document.activeElement !== input) return;
+      if (!res.ok) throw new Error();
+      if (!data.suggestions.length) renderMessage(L.no_suggest);
+      else render([{ label: null, items: data.suggestions }]);
+    } catch (_) {
+      if (mine === seq) renderMessage(L.suggest_unavailable);
+    }
+  }
+
+  async function showRecentsNearby(mine) {
+    const recent = recentStops();
+    const nearby = await nearbySuggestions();
+    if (mine !== seq || document.activeElement !== input) return;
+    if (input.value.trim().length >= 2) return;
+    const seen = new Set(recent.map((s) => s.id));
+    render([
+      { label: L.recent, items: recent },
+      { label: L.nearby, items: nearby.filter((s) => !seen.has(s.id)) },
+    ]);
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    seq += 1;
+    if (input.value.trim().length < 2) { close(); return; }
+    timer = setTimeout(queryNow, 180);
+  });
+  input.addEventListener("focus", () => {
+    if (input.value.trim().length < 2) showRecentsNearby(++seq);
+    else if (list.hidden) queryNow();
+  });
+  input.addEventListener("blur", () => setTimeout(close, 120));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) { queryNow(); return; }
+      if (!items.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((active + step + items.length) % items.length);
+    } else if (e.key === "Enter") {
+      if (!list.hidden && active >= 0 && items[active]) {
+        e.preventDefault();
+        choose(items[active]);
+      }
+    } else if (e.key === "Escape") {
+      if (!list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
+    } else if (e.key === "Tab") {
+      close();
+    }
+  });
+  return { close };
+}
+
+
+attachTypeahead(stopInput, (stop) => { renderStopCard(stop); selectStop(stop); });
+attachTypeahead($("trip-from-input"), (stop) => setTripEnd("from", stop));
+attachTypeahead($("trip-to-input"), (stop) => setTripEnd("to", stop));
+
+function renderStopCard(stop) {
+  stopResults.replaceChildren();
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  const name = document.createElement("span");
+  name.dir = "auto";
+  name.textContent = stop.name || t("unnamed_stop");
+  const where = document.createElement("small");
+  where.dir = "auto";
+  where.textContent = [stop.city, stop.code && t("code_short", { code: stop.code })].filter(Boolean).join(" · ");
+  btn.append(name, where);
+  btn.addEventListener("click", () => selectStop(stop));
+  li.appendChild(btn);
+  const pick = document.createElement("div");
+  pick.className = "pick";
+  for (const [label, role] of [[t("from_here"), "from"], [t("to_here"), "to"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = label;
+    b.addEventListener("click", () => setTripEnd(role, stop));
+    pick.appendChild(b);
+  }
+  li.appendChild(pick);
+  stopResults.appendChild(li);
+}
 function selectStop(stop) {
   activeStop = stop;
   writeUrl();
@@ -1011,6 +1244,7 @@ function setTripEnd(role, stop) {
   trip[role] = stop;
   writeUrl();
   $(`trip-${role}`).textContent = [stop.name, stop.city].filter(Boolean).join(", ") || t("stop_word");
+  $(`trip-${role}-input`).value = stop.name || "";
   drawWalks();
   if (trip.from && trip.to) findTrips();
   else {
@@ -1046,6 +1280,8 @@ function clearTrip() {
   trip.from = trip.to = null;
   $("trip-from").textContent = t("not_set");
   $("trip-to").textContent = t("not_set");
+  $("trip-from-input").value = "";
+  $("trip-to-input").value = "";
   tripResults.replaceChildren();
   $("trip-help").textContent = t("trip_default");
   map.getSource("walk").setData(EMPTY);

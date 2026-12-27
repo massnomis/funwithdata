@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import html
+import hashlib
 import http.client
 import json
 import math
@@ -23,11 +24,13 @@ import secrets
 import ssl
 import sys
 import threading
+import unicodedata
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -592,20 +595,446 @@ def build_stop_index(rows: list[dict]) -> list[dict]:
     return stops
 
 
-def search_stops(stops: list[dict], query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
-    """Every word of the query must appear in the stop's name, city or code."""
-    terms = query.casefold().split()
-    if not terms:
-        return []
-    found = []
-    for stop in stops:
-        haystack = f"{stop['name']} {stop['city']} {stop['code']}".casefold()
-        if all(term in haystack for term in terms):
-            found.append(stop)
-            if len(found) >= limit:
-                break
-    return found
+# Stop names and cities come from the timetable in Hebrew, so an English or
+# Arabic visitor typing a city name matched nothing, and a Hebrew typo or a
+# missing final letter matched nothing either. Search therefore folds every
+# name and query to a comparable form (niqqud and accents dropped, Hebrew
+# final letters unified, punctuation treated as spaces), translates common
+# English/Arabic place names to the Hebrew the data uses, and ranks exact,
+# prefix, substring and near-miss (small edit distance) matches in that order.
+CITY_ALIASES = {
+    "jerusalem": "ירושלים", "tel aviv": "תל אביב", "tel-aviv": "תל אביב",
+    "telaviv": "תל אביב", "jaffa": "יפו", "yafo": "יפו", "haifa": "חיפה",
+    "beer sheva": "באר שבע", "beersheba": "באר שבע", "be'er sheva": "באר שבע",
+    "rishon lezion": "ראשון לציון", "petah tikva": "פתח תקווה",
+    "bnei brak": "בני ברק", "netanya": "נתניה", "ashdod": "אשדוד",
+    "ashkelon": "אשקלון", "eilat": "אילת", "nazareth": "נצרת",
+    "acre": "עכו", "akko": "עכו", "tiberias": "טבריה", "safed": "צפת",
+    "tzfat": "צפת", "herzliya": "הרצליה", "raanana": "רעננה",
+    "ra'anana": "רעננה", "kfar saba": "כפר סבא", "hod hasharon": "הוד השרון",
+    "ramla": "רמלה", "lod": "לוד", "rehovot": "רחובות", "bat yam": "בת ים",
+    "holon": "חולון", "ramat gan": "רמת גן", "givatayim": "גבעתיים",
+    "modiin": "מודיעין", "beit shemesh": "בית שמש", "hadera": "חדרה",
+    "nahariya": "נהריה", "afula": "עפולה", "dimona": "דימונה",
+    "arad": "ערד", "mitzpe ramon": "מצפה רמון", "kiryat gat": "קריית גת",
+    "kiryat shmona": "קריית שמונה", "sderot": "שדרות", "ofakim": "אופקים",
+    "yavne": "יבנה", "nes ziona": "נס ציונה", "rosh haayin": "ראש העין",
+    "maale adumim": "מעלה אדומים", "ariel": "אריאל", "karmiel": "כרמיאל",
+    "nof hagalil": "נוף הגליל", "yokneam": "יקנעם", "tirat carmel": "טירת כרמל",
+    "nesher": "נשר", "kiryat motzkin": "קריית מוצקין",
+    "kiryat bialik": "קריית ביאליק", "kiryat yam": "קריית ים",
+    "kiryat ata": "קריית אתא", "beit shean": "בית שאן",
+    "givat shmuel": "גבעת שמואל", "or yehuda": "אור יהודה",
+    "yehud": "יהוד", "ramat hasharon": "רמת השרון",
+    "caesarea": "קיסריה", "zikhron yaakov": "זכרון יעקב",
+    "zichron yaakov": "זכרון יעקב", "pardes hana": "פרדס חנה",
+    "sakhnin": "סחנין", "shfaram": "שפרעם", "shefa amr": "שפרעם",
+    "tayibe": "טייבה", "umm al fahm": "אום אל פחם", "rahat": "רהט",
+    "atlit": "עתלית", "tiberia": "טבריה", "kiryat ono": "קריית אונו",
+    "even yehuda": "אבן יהודה", "kadima": "קדימה", "tel mond": "תל מונד",
+    "mazkeret batya": "מזכרת בתיה", "gedera": "גדרה", "kiryat malakhi": "קריית מלאכי",
+    "netivot": "נתיבות", "yeruham": "ירוחם", "kiryat arba": "קריית ארבע",
+    "gush etzion": "גוש עציון", "efrat": "אפרת", "beitar illit": "ביתר עילית",
+    "modiin illit": "מודיעין עילית", "elad": "אלעד", "shoham": "שוהם",
+    "beer yaakov": "באר יעקב", "ramat yishai": "רמת ישי", "migdal haemek": "מגדל העמק",
+    "yokneam illit": "יקנעם עילית", "harish": "חריש", "or akiva": "אור עקיבא",
+    "binyamina": "בנימינה", "givat ada": "גבעת עדה", "katzrin": "קצרין",
+    "maalot": "מעלות", "shlomi": "שלומי", "rosh pina": "ראש פינה",
+    "hazor": "חצור", "metula": "מטולה", "beit jann": "בית ג'ן",
+    # Common places and streets, so English finds stops and not only cities.
+    "central station": "תחנה מרכזית", "train station": "תחנת רכבת",
+    "university": "אוניברסיטה", "hospital": "בית חולים", "airport": "תעופה",
+    "market": "שוק", "beach": "חוף", "mall": "קניון", "station": "תחנה",
+    "dizengoff": "דיזנגוף", "rothschild": "רוטשילד", "allenby": "אלנבי",
+    "arlozorov": "ארלוזורוב", "sarona": "שרונה", "florentin": "פלורנטין",
+    "herzl": "הרצל", "king george": "המלך ג'ורג", "ibn gabirol": "אבן גבירול",
+    "weizmann": "ויצמן", "jabotinsky": "ז'בוטינסקי", "ayalon": "איילון",
+    "namal": "נמל", "carmel": "כרמל", "hadar": "הדר", "malha": "מלחה",
+    "gilo": "גילה", "pisgat zeev": "פסגת זאב", "ramot": "רמות",
+    "har homa": "חומת שמואל", "neve shaanan": "נווה שאנן",
+    # Arabic names for the same places.
+    "القدس": "ירושלים", "تل أبيب": "תל אביב", "حيفا": "חיפה",
+    "بئر السبع": "באר שבע", "الناصرة": "נצרת", "عكا": "עכו",
+    "طبريا": "טבריה", "صفد": "צפת", "الرملة": "רמלה", "اللد": "לוד",
+    "يافا": "יפו", "عسقلان": "אשקלון", "أشدود": "אשדוד", "إيلات": "אילת",
+    "نتانيا": "נתניה", "هرتسليا": "הרצליה", "الخضيرة": "חדרה",
+    "نهاريا": "נהריה", "العفولة": "עפולה", "كفر سابا": "כפר סבא",
+    "رحوفوت": "רחובות", "بات يام": "בת ים", "حولون": "חולון",
+    "رمات غان": "רמת גן", "بني براك": "בני ברק", "بتاح تكفا": "פתח תקווה",
+    "ريشون لتسيون": "ראשון לציון", "موديعين": "מודיעין",
+    "بيت شيمش": "בית שמש", "كرميئيل": "כרמיאל", "سخنين": "סחנין",
+    "شفاعمرو": "שפרעם", "الطيبة": "טייבה", "أم الفحم": "אום אל פחם",
+    "رهط": "רהט", "ديمونا": "דימונה", "عراد": "ערד", "سديروت": "שדרות",
+    "أوفاكيم": "אופקים", "يفنه": "יבנה", "نيس تسيونا": "נס ציונה",
+    "روش هعاين": "ראש העין", "معاليه أدوميم": "מעלה אדומים",
+    "أريئيل": "אריאל", "يكنعام": "יקנעם", "عتليت": "עתלית",
+    "قيساريا": "קיסריה", "زخرون يعقوب": "זכרון יעקב",
+    "برديس حنا": "פרדס חנה", "المحطة المركزية": "תחנה מרכזית",
+    "محطة القطار": "תחנת רכבת", "الجامعة": "אוניברסיטה",
+    "المستشفى": "בית חולים", "السوق": "שוק", "الشاطئ": "חוף",
+}
 
+_HEBREW_FINALS = str.maketrans("םןףץך", "מנפצכ")
+_ARABIC_FOLD = str.maketrans("ةىإأآؤئ", "هيييييي")
+
+
+@lru_cache(maxsize=65536)
+def _fold(text: str) -> str:
+    """One comparable form for names and queries in any of the three scripts."""
+    text = unicodedata.normalize("NFKD", text or "")
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.casefold().translate(_HEBREW_FINALS).translate(_ARABIC_FOLD)
+    text = re.sub(r"[^0-9a-z\u0590-\u05ff\u0600-\u06ff]+", " ", text)
+    return " ".join(text.split())
+
+
+def _latin_fold(term: str) -> str:
+    """Transliteration variants collapse: ph/f, kh/ch/h, tz/ts, doubled letters."""
+    term = term.replace("ph", "f").replace("kh", "h").replace("ch", "h")
+    term = term.replace("tz", "ts").replace("q", "k").replace("y", "i")
+    return re.sub(r"(.)\1+", r"\1", term)
+
+
+def _edit(a: str, b: str, cap: int) -> int:
+    """Levenshtein distance, giving up above cap (returns cap + 1)."""
+    if abs(len(a) - len(b)) > cap:
+        return cap + 1
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        best = row[0]
+        for j, cb in enumerate(b, 1):
+            cur = min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+            prev, row[j] = row[j], cur
+            best = min(best, cur)
+        if best > cap:
+            return cap + 1
+    return row[-1]
+
+
+_QUERY_FILLER = {"bus", "stop", "stops", "the", "in", "near", "at", "to", "from", "a"}
+
+_ALIASES_FOLDED = {_fold(k): _fold(v) for k, v in CITY_ALIASES.items()}
+_ALIAS_WORDS = [
+    (alias, _latin_fold(alias), hebrew)
+    for alias, hebrew in _ALIASES_FOLDED.items()
+    if " " not in alias
+]
+
+
+def _alias_for(term: str) -> str | None:
+    """Hebrew for one typed term, allowing a partial or mistyped alias."""
+    if term in _ALIASES_FOLDED:
+        return _ALIASES_FOLDED[term]
+    folded = _latin_fold(term)
+    best, best_score = None, None
+    for alias, alias_folded, hebrew in _ALIAS_WORDS:
+        score = None
+        if len(term) >= 4 and alias.startswith(term):
+            score = 1  # still typing: "jerus", "dizeng"
+        elif alias_folded == folded:
+            score = 0  # transliteration variant: "dizengof", "hertslia"
+        elif len(term) >= 4:
+            cap = 1 if len(term) < 7 else 2
+            dist = _edit(folded, alias_folded, cap)
+            if dist <= cap:
+                score = 2 + dist  # typo: "jerusalm", "haiffa"
+        if score is not None and (best_score is None or score < best_score):
+            best, best_score = hebrew, score
+    return best
+
+
+def _search_groups(query: str) -> list[list[list[str]]]:
+    """Query words as groups of alternatives.
+
+    Each group must match; within a group any alternative may match, so
+    "herzl" finds both הרצל in the Hebrew data and a stop literally named
+    Herzl, and "tel aviv" matches תל אביב as one place.
+    """
+    text = _fold(query)
+    if not text:
+        return []
+    # A whole query that is the start of a place name ("tel a", "beer sh")
+    # means that place.
+    if len(text) >= 3:
+        # Dictionary order puts the larger places first.
+        for alias in _ALIASES_FOLDED:
+            if alias.startswith(text) and alias != text:
+                return [[_ALIASES_FOLDED[alias].split(), text.split()]]
+    padded = f" {text} "
+    groups: list[list[list[str]]] = []
+    # Finished multi-word aliases inside a longer query become one group.
+    for alias in sorted(_ALIASES_FOLDED, key=len, reverse=True):
+        if " " in alias and f" {alias} " in padded:
+            padded = padded.replace(f" {alias} ", " \x00 ")
+            groups.append([_ALIASES_FOLDED[alias].split(), alias.split()])
+    words = [w for w in padded.split() if w != "\x00"]
+    if len(words) > 1:
+        # "bus station jerusalem", "stop near haifa": filler, not a place.
+        words = [w for w in words if w not in _QUERY_FILLER] or words
+    for term in words:
+        if (term.isascii() and not term.isdigit()) or any(
+            "\u0600" <= c <= "\u06ff" for c in term
+        ):
+            hebrew = _alias_for(term)
+            groups.append([hebrew.split(), [term]] if hebrew else [[term]])
+        else:
+            groups.append([[term]])
+    return groups
+
+
+def _group_score(group: list[list[str]], tokens: list[str], code: str) -> int | None:
+    best = None
+    for alternative in group:
+        scores = [_term_score(term, tokens, code) for term in alternative]
+        if any(score is None for score in scores):
+            continue
+        total = sum(scores)
+        best = total if best is None else min(best, total)
+    return best
+
+
+def _term_score(term: str, tokens: list[str], code: str) -> int | None:
+    """0 exact, 1 prefix, 2 typed past the word, 3 substring, 4+ near miss."""
+    if term.isdigit():
+        if code == term:
+            return 0
+        if code.startswith(term):
+            return 1
+        if term in code:
+            return 3
+    best = None
+    for token in tokens:
+        if token == term:
+            return 0
+        if token.startswith(term):
+            best = 1 if best is None else min(best, 1)
+        elif len(token) >= 3 and term.startswith(token):
+            best = 2 if best is None else min(best, 2)
+        elif term in token:
+            best = 3 if best is None else min(best, 3)
+    if best is not None or len(term) < 4:
+        return best
+    cap = 1 if len(term) < 7 else 2
+    for token in tokens:
+        dist = _edit(term, token, cap)
+        if dist <= cap:
+            best = 4 + dist if best is None else min(best, 4 + dist)
+    return best
+
+
+_search_cache: dict = {}
+
+
+def _stop_index(stops: list[dict]) -> dict:
+    """Folded-token index over the stop list, built once per list object.
+
+    Without this, folding 30k Hebrew names per keystroke took over a
+    second; with it, a query is a scan of the distinct name words.
+    """
+    cached = _search_cache.get("index")
+    if cached is not None and cached[0] is stops:
+        return cached[2]
+    # A Redis-backed cache hands back a fresh list per request, so identity
+    # alone would rebuild the index every time. Fingerprint the content
+    # (a few ms) and reuse the index when the stops are the same.
+    fingerprint = hashlib.blake2b(
+        "\n".join(
+            f"{stop['id']}|{stop['code']}|{stop['name']}|{stop['city']}" for stop in stops
+        ).encode(),
+        digest_size=16,
+    ).digest()
+    if cached is not None and cached[1] == fingerprint:
+        _search_cache["index"] = (stops, fingerprint, cached[2])
+        return cached[2]
+    token_stops: dict[str, list[int]] = {}
+    city_token_cities: dict[str, set[str]] = {}
+    city_stops: dict[str, list[int]] = {}
+    codes: dict[str, list[int]] = {}
+    for idx, stop in enumerate(stops):
+        tokens = set(_fold(f"{stop['name']} {stop['city']}").split())
+        for token in tokens:
+            token_stops.setdefault(token, []).append(idx)
+        if stop["city"]:
+            city_stops.setdefault(stop["city"], []).append(idx)
+            for token in set(_fold(stop["city"]).split()):
+                city_token_cities.setdefault(token, set()).add(stop["city"])
+        if stop["code"]:
+            codes.setdefault(stop["code"], []).append(idx)
+    index = {
+        "token_stops": token_stops,
+        "city_token_cities": city_token_cities,
+        "city_stops": city_stops,
+        "codes": codes,
+    }
+    _search_cache["index"] = (stops, fingerprint, index)
+    return index
+
+
+def _cheap_score(term: str, token: str) -> int | None:
+    if token == term:
+        return 0
+    if token.startswith(term):
+        return 1
+    if len(token) >= 3 and term.startswith(token):
+        return 2
+    if term in token:
+        return 3
+    return None
+
+
+def _term_stop_scores(term: str, index: dict) -> dict[int, int]:
+    """Stop index -> best score for one query word, via the token index."""
+    scores: dict[int, int] = {}
+
+    def offer(idxs, score):
+        for idx in idxs:
+            if idx not in scores or score < scores[idx]:
+                scores[idx] = score
+
+    if term.isdigit():
+        for code, idxs in index["codes"].items():
+            if code == term:
+                offer(idxs, 0)
+            elif code.startswith(term):
+                offer(idxs, 1)
+            elif term in code:
+                offer(idxs, 3)
+    fuzzy_tokens = []
+    for token, idxs in index["token_stops"].items():
+        score = _cheap_score(term, token)
+        if score is not None:
+            offer(idxs, score)
+        elif len(term) >= 4:
+            fuzzy_tokens.append((token, idxs))
+    # Near misses only matter when cheap matches are scarce; with hundreds
+    # of exact/prefix hits a typo match (score 5+) cannot reach the top.
+    if fuzzy_tokens and len(scores) < 200:
+        cap = 1 if len(term) < 7 else 2
+        for token, idxs in fuzzy_tokens:
+            if abs(len(token) - len(term)) > cap:
+                continue
+            dist = _edit(term, token, cap)
+            if dist <= cap:
+                offer(idxs, 4 + dist)
+    return scores
+
+
+def _group_stop_scores(group: list[list[str]], index: dict) -> dict[int, int]:
+    best: dict[int, int] = {}
+    for alternative in group:
+        combined: dict[int, int] | None = None
+        for term in alternative:
+            term_scores = _term_stop_scores(term, index)
+            if combined is None:
+                combined = dict(term_scores)
+            else:
+                combined = {
+                    idx: score + term_scores[idx]
+                    for idx, score in combined.items()
+                    if idx in term_scores
+                }
+            if not combined:
+                break
+        for idx, score in (combined or {}).items():
+            if idx not in best or score < best[idx]:
+                best[idx] = score
+    return best
+
+
+def _matching_cities(groups: list[list[list[str]]], index: dict) -> set[str]:
+    """Cities whose name matches every query group well (exact or prefix)."""
+    matched: set[str] | None = None
+    for group in groups:
+        group_cities: set[str] = set()
+        for alternative in group:
+            alt_cities: set[str] | None = None
+            for term in alternative:
+                term_cities = set()
+                for token, cities in index["city_token_cities"].items():
+                    score = _cheap_score(term, token)
+                    if score is not None and score <= 1:
+                        term_cities |= cities
+                alt_cities = term_cities if alt_cities is None else alt_cities & term_cities
+            group_cities |= alt_cities or set()
+        matched = group_cities if matched is None else matched & group_cities
+        if not matched:
+            break
+    return matched or set()
+
+
+def search_stops(stops: list[dict], query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
+    """Stops matching every word of the query, best match first.
+
+    Hebrew, English and Arabic queries all work (see CITY_ALIASES); a missing
+    final letter, a final-letter form typed mid-word, niqqud, and small typos
+    still match. Stops in a named city rank before stops that mention it.
+    """
+    groups = _search_groups(query)
+    if not groups or limit <= 0:
+        return []
+    index = _stop_index(stops)
+    combined: dict[int, int] | None = None
+    for group in groups:
+        group_scores = _group_stop_scores(group, index)
+        if combined is None:
+            combined = group_scores
+        else:
+            combined = {
+                idx: score + group_scores[idx]
+                for idx, score in combined.items()
+                if idx in group_scores
+            }
+        if not combined:
+            return []
+    in_city: set[int] = set()
+    for city in _matching_cities(groups, index):
+        in_city.update(index["city_stops"].get(city, []))
+    ranked = sorted(
+        combined.items(),
+        key=lambda item: (
+            item[1],
+            0 if item[0] in in_city else 1,
+            len(stops[item[0]]["name"]),
+            item[0],
+        ),
+    )
+    return [stops[idx] for idx, _score in ranked[:limit]]
+
+
+def suggest_stops(stops: list[dict], query: str, limit: int = 8) -> dict:
+    """Typeahead suggestions: matching cities first, then the best stops."""
+    limit = min(max(limit, 1), 10)
+    groups = _search_groups(query)
+    if not groups:
+        return {"query": query, "suggestions": []}
+    index = _stop_index(stops)
+    folded_query = _fold(query)
+    cities = [
+        city
+        for city in _matching_cities(groups, index)
+        if _fold(city) != folded_query  # typed in full: offer its stops
+    ]
+    cities.sort(key=lambda city: -len(index["city_stops"].get(city, [])))
+    suggestions = [
+        {
+            "kind": "city",
+            "name": city,
+            "city": city,
+            "count": len(index["city_stops"].get(city, [])),
+        }
+        for city in cities[:2]
+    ]
+    seen = set()
+    for stop in search_stops(stops, query, limit=limit * 3):
+        key = (stop["code"], stop["name"], stop["city"])
+        if key in seen:
+            continue
+        seen.add(key)
+        suggestions.append({"kind": "stop", **stop})
+        if len(suggestions) >= limit:
+            break
+    return {"query": query, "suggestions": suggestions[:limit]}
 
 def shape_from_ride_stops(ride_id, rows: list[dict]) -> dict | None:
     """The street path and stop list of one trip, in stop order."""
@@ -1418,8 +1847,13 @@ def operators_payload() -> dict:
     return {"operators": build_operators(reference_routes())}
 
 
-def stops_payload(query: str) -> dict:
-    return {"stops": search_stops(reference_stops(), query[:MAX_QUERY_CHARS])}
+def stops_payload(query: str, limit: int = SEARCH_LIMIT) -> dict:
+    limit = min(max(limit, 1), SEARCH_LIMIT)
+    return {"stops": search_stops(reference_stops(), query[:MAX_QUERY_CHARS], limit)}
+
+
+def suggest_payload(query: str, limit: int = 8) -> dict:
+    return suggest_stops(reference_stops(), query[:MAX_QUERY_CHARS], limit)
 
 
 SHAPES_PER_LINE = 20  # a line number can have one variant per operator; cap the upstream work
@@ -1731,7 +2165,24 @@ def api_nearby(request: Request) -> JSONResponse:
 
 @app.get("/api/stops")
 def api_stops(request: Request) -> JSONResponse:
-    return _run(lambda: stops_payload(_query(request).get("q", [""])[0]))
+    def call() -> dict:
+        query = _query(request)
+        limit = int(_float_param(query, "limit", default=SEARCH_LIMIT))
+        return stops_payload(query.get("q", [""])[0], limit)
+
+    return _run(call)
+
+
+@app.get("/api/suggest")
+def api_suggest(request: Request) -> JSONResponse:
+    """Typeahead suggestions for a stop/city search box. Additive endpoint:
+    /api/stops keeps its shape for existing callers."""
+    def call() -> dict:
+        query = _query(request)
+        limit = int(_float_param(query, "limit", default=8))
+        return suggest_payload(query.get("q", [""])[0], limit)
+
+    return _run(call)
 
 
 @app.get("/api/stop-board")
