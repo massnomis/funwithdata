@@ -147,3 +147,68 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(PriceAge.text(iso: "2026-12-26T10:00:00+02:00", now: now).contains("over a day"))
     }
 }
+
+final class TownPolygonAndAddressTests: XCTestCase {
+    private func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        return try APIClient.decoder().decode(T.self, from: Data(contentsOf: url))
+    }
+
+    func testGeoAreasDecodePolygonAndMultiPolygon() throws {
+        let geo: GeoAreas = try fixture("geoareas")
+        XCTAssertEqual(geo.features.count, 2)
+        XCTAssertEqual(geo.features[0].nameEn, "Haifa")
+        XCTAssertEqual(geo.features[0].parts.count, 1)
+        XCTAssertEqual(geo.features[0].parts[0].holes.count, 1)
+        XCTAssertTrue(geo.features[1].regional)
+        XCTAssertEqual(geo.features[1].parts.count, 2)
+        let counts: AreaCounts = try fixture("areacounts")
+        XCTAssertEqual(counts.byId["r1"], 97)
+        XCTAssertEqual(counts.max, 261)
+    }
+
+    func testMapStoresCarryAddressAndPinKind() throws {
+        let points: StorePoints = try fixture("mapstores")
+        XCTAssertEqual(points.unplaced, 41)
+        XCTAssertEqual(points.points[0].address, "הרצל 5")
+        XCTAssertEqual(points.points[0].pin, "town")
+        XCTAssertNil(points.points[1].address)
+        XCTAssertEqual(points.points[1].pin, "street")
+    }
+
+    func testStreetAddressIsNeverInvented() {
+        XCTAssertEqual(StoreAddress.street(address: "הרצל 5", city: "חיפה"), "הרצל 5")
+        XCTAssertNil(StoreAddress.street(address: "", city: "חיפה"))
+        XCTAssertNil(StoreAddress.street(address: nil, city: "חיפה"))
+        // An address that is only the town's name is not a street.
+        XCTAssertNil(StoreAddress.street(address: "חיפה", city: "חיפה"))
+        XCTAssertNil(StoreAddress.line(address: nil, city: nil, cityEn: nil))
+        XCTAssertNotNil(StoreAddress.line(address: nil, city: "חיפה", cityEn: "Haifa"))
+    }
+
+    func testCountShadeIsLogScaledAndUnshadedWithoutStores() {
+        XCTAssertNil(TownShade.countColour(stores: 0, max: 261))
+        XCTAssertEqual(TownShade.countColour(stores: 261, max: 261), TownShade.countRamp.last)
+        XCTAssertEqual(TownShade.countColour(stores: 1, max: 261), TownShade.countRamp.first)
+        let mid = TownShade.countColour(stores: 16, max: 261)
+        XCTAssertNotNil(mid)
+        XCTAssertNotEqual(mid, TownShade.countRamp.first)
+        XCTAssertNotEqual(mid, TownShade.countRamp.last)
+    }
+
+    func testGapShadeAndLimitMatchTheWebsiteClamp() {
+        XCTAssertEqual(TownShade.gapColour(gapPercent: -50, limit: 10), TownShade.gapRamp.first)
+        XCTAssertEqual(TownShade.gapColour(gapPercent: 50, limit: 10), TownShade.gapRamp.last)
+        XCTAssertEqual(TownShade.gapLimit(gaps: [1, 2]), 5)
+        XCTAssertEqual(TownShade.gapLimit(gaps: [100, 100]), 30)
+    }
+
+    func testRegionalCouncilsDrawUnderTowns() {
+        let town = TownArea(id: "r1", nameEn: "Haifa", nameHe: "חיפה")
+        let council = TownArea(id: "r2", nameEn: "Council", nameHe: "מועצה", regional: true)
+        let polygons = TownShade.polygons(areas: [town, council], colours: [:], selectedId: "r1")
+        XCTAssertEqual(polygons.map(\.id), ["r2", "r1"])
+        XCTAssertTrue(polygons[1].selected)
+        XCTAssertFalse(polygons[0].selected)
+    }
+}

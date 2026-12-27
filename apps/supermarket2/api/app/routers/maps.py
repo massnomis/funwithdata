@@ -38,6 +38,18 @@ def _point(row: Any) -> list[float] | None:
     return [round(float(lat), 5), round(float(lon), 5)]
 
 
+def _text(row: Any, key: str) -> str | None:
+    """A feed text field, or None when the feed gives nothing usable.
+
+    Blank stays blank in the directory, but on the map a missing address
+    or town must read as unknown, never as an empty string a client
+    might join into a made-up-looking address."""
+    value = row.get(key)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 @router.get("/map/stores")
 def map_stores(
     town: str | None = None,
@@ -51,20 +63,41 @@ def map_stores(
         stores = in_place(
             filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood
         )
+    # The geocoded street address, where there is one, beats the feed's
+    # town-level dot (the same rule the deals map already used; this map
+    # ignored the geocoded points, so every pin sat on a fanned-out
+    # town-centre dot even for stores whose street was known).
+    positions = hoods.store_positions() if getattr(config, "CACHE_DIR", "") else {}
     points = []
+    unplaced = 0
     for _, row in stores.iterrows():
-        xy = _point(row)
-        if xy:
-            points.append(
-                {
-                    "id": row["store_id"],
-                    "lat": xy[0],
-                    "lon": xy[1],
-                    "banner": row["banner"],
-                    "brand": row["brand"],
-                }
-            )
-    return {"count": len(points), "points": points}
+        street = positions.get(row["store_id"])
+        xy = [round(float(street[0]), 5), round(float(street[1]), 5)] if street else _point(row)
+        if not xy:
+            # No town the app can place: counted, never pinned at a guess.
+            unplaced += 1
+            continue
+        points.append(
+            {
+                "id": row["store_id"],
+                "lat": xy[0],
+                "lon": xy[1],
+                "banner": row["banner"],
+                "brand": row["brand"],
+                "store_name": _text(row, "store_name"),
+                # The chain feed's own address and town, as given. Either
+                # may be null; clients show that as unknown.
+                "address": _text(row, "address"),
+                "city": _text(row, "city"),
+                "city_en": _text(row, "city_en"),
+                "area_id": _text(row, "area_id"),
+                # "street": geocoded from the street address.
+                # "town": only the town is known; the dot is fanned out
+                # around the town centre and is not the shop's spot.
+                "pin": "street" if street else "town",
+            }
+        )
+    return {"count": len(points), "unplaced": unplaced, "points": points}
 
 
 @router.get("/map/areas")

@@ -54,39 +54,124 @@ struct StoresScreen: View {
     @Environment(Shop.self) private var shop
     @State private var points = Resource<StorePoints>()
     @State private var places = Resource<Places>()
+    @State private var geo = Resource<GeoAreas>()
+    @State private var counts = Resource<AreaCounts>()
     @State private var focus: MapArea?
     @State private var picking = false
     @State private var cool = CoolMapToggle.initial
+    /// Town tapped on the map (or picked): pins filter to it.
+    @State private var selectedAreaId: String?
+    @State private var selectedStore: StorePlace?
+    /// Built once per data change, not in body (kit diffing guidance).
+    @State private var polygons: [MapPolygon] = []
+
+    private var areasById: [String: TownArea] {
+        Dictionary(uniqueKeysWithValues: (geo.value?.features ?? []).map { ($0.id, $0) })
+    }
+
+    private var visiblePoints: [StorePoint] {
+        let all = points.value?.points ?? []
+        guard let selectedAreaId else { return all }
+        // Older servers send no area_id on points; filtering then would
+        // hide every pin, so only filter when the data can answer.
+        guard all.contains(where: { $0.areaId != nil }) else { return all }
+        return all.filter { $0.areaId == selectedAreaId }
+    }
+
+    private func rebuildPolygons() {
+        let countsById = counts.value?.byId ?? [:]
+        let maxCount = counts.value?.max ?? 0
+        var colours: [String: UInt32?] = [:]
+        for area in geo.value?.features ?? [] {
+            colours[area.id] = TownShade.countColour(stores: countsById[area.id] ?? 0, max: maxCount)
+        }
+        polygons = TownShade.polygons(areas: geo.value?.features ?? [], colours: colours,
+                                      selectedId: selectedAreaId)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: (points.value?.points ?? []).map {
-                MapItem(id: $0.id, lat: $0.lat, lon: $0.lon, title: $0.banner, symbol: "cart.circle.fill", color: 0xE0AB48, clusters: true)
-            }, initial: .israel, focus: focus, cool: cool)
+            ZiondataMap(items: visiblePoints.map {
+                MapItem(id: $0.id, lat: $0.lat, lon: $0.lon, title: $0.banner,
+                        subtitle: StoreAddress.line(address: $0.address, city: $0.city, cityEn: $0.cityEn)
+                            ?? tr("Address unknown", "הכתובת אינה ידועה"),
+                        symbol: "cart.circle.fill", color: 0xE0AB48, clusters: true)
+            }, polygons: polygons, initial: .israel, focus: focus, cool: cool,
+               onSelect: { id in
+                   selectedStore = points.value?.points.first { $0.id == id }?.place
+               },
+               onSelectPolygon: { id in
+                   selectedAreaId = id
+                   focus = areasById[id]?.focus
+               })
             .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 Button { picking = true } label: { Label(tr("Go to a town", "מעבר ליישוב"), systemImage: "mappin.and.ellipse") }
                     .buttonStyle(.borderedProminent)
-                AsOfBar(asOf: points.asOf, cached: points.isCached, note: points.value.map { tr("\($0.count) stores", "\($0.count) חנויות") })
+                AsOfBar(asOf: points.asOf, cached: points.isCached, note: points.value.map { value in
+                    var note = tr("\(value.count) stores on the map", "\(value.count) חנויות במפה")
+                    if let unplaced = value.unplaced, unplaced > 0 {
+                        note += tr(" · \(unplaced) with no known town, not pinned",
+                                   " · \(unplaced) ללא יישוב ידוע, ללא סיכה")
+                    }
+                    return note
+                })
                 if let error = points.error { Text(error).font(.footnote).foregroundStyle(Theme.amber) }
                 if points.isLoading { ProgressView() }
+                if let selectedAreaId, let area = areasById[selectedAreaId] {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(area.name).font(.headline)
+                            Text(tr("\(visiblePoints.count) stores here · \(area.otherName)",
+                                    "\(visiblePoints.count) חנויות כאן · \(area.otherName)"))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                        }
+                        Spacer()
+                        Button(tr("All towns", "כל היישובים")) {
+                            self.selectedAreaId = nil
+                            focus = .israel
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(10)
+                    .background(Theme.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal)
+                }
             }
-            VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }
-                .padding()
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom) {
+                    TownLegend(lowLabel: tr("Fewer stores", "פחות חנויות"),
+                               highLabel: tr("More", "יותר"),
+                               ramp: TownShade.countRamp)
+                    Spacer()
+                    CoolMapToggle(cool: $cool)
+                }
+            }
+            .padding()
         }
         .sheet(isPresented: $picking) {
             PlacePicker(places: places.value?.places ?? []) { place in
                 picking = false
+                selectedAreaId = place.areaId
                 if place.bbox.count == 4 {
                     focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
                                     latSpan: place.bbox[3] - place.bbox[1], lonSpan: place.bbox[2] - place.bbox[0])
                 }
             }
         }
+        .sheet(item: $selectedStore) { place in
+            StoreDetailView(place: place)
+                .presentationDetents([.medium, .large])
+        }
         .task {
             await points.load { try await shop.api.get("api/map/stores") }
             await places.load { try await shop.api.get("api/places") }
+            await geo.load { try await shop.api.get("api/geo/areas") }
+            await counts.load { try await shop.api.get("api/map/areas") }
+            rebuildPolygons()
         }
+        .onChange(of: selectedAreaId) { rebuildPolygons() }
     }
 }
 
@@ -179,16 +264,29 @@ struct DirectoryScreen: View {
     @Environment(Shop.self) private var shop
     @State private var list = Resource<StoreList>()
     @State private var query = ""
+    @State private var selectedStore: StorePlace?
 
     var body: some View {
         ResourceView(list, retry: { Task { await load() } }) { value in
             List {
                 Section(tr("\(value.count) stores", "\(value.count) חנויות")) {
-                    ForEach(value.stores.filter { query.isEmpty || "\($0.banner) \($0.storeName) \($0.city ?? "") \($0.cityEn ?? "")".localizedCaseInsensitiveContains(query) }) { store in
-                        VStack(alignment: .leading) {
-                            Text(store.banner).font(.headline)
-                            Text([store.storeName, store.address, store.city].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.ink2)
+                    ForEach(value.stores.filter { query.isEmpty || "\($0.banner) \($0.storeName) \($0.address ?? "") \($0.city ?? "") \($0.cityEn ?? "")".localizedCaseInsensitiveContains(query) }) { store in
+                        Button { selectedStore = store.place } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.banner).font(.headline).foregroundStyle(Theme.ink)
+                                Text(store.storeName).font(.subheadline).foregroundStyle(Theme.ink2)
+                                if let line = StoreAddress.line(address: store.address, city: store.city, cityEn: store.cityEn),
+                                   StoreAddress.street(address: store.address, city: store.city, cityEn: store.cityEn) != nil {
+                                    Text(line).font(.caption).foregroundStyle(Theme.ink2)
+                                } else if let town = store.place.town {
+                                    Text(tr("\(town) · street address unknown",
+                                            "\(town) · כתובת הרחוב אינה ידועה"))
+                                        .font(.caption).foregroundStyle(Theme.amber)
+                                } else {
+                                    Text(tr("Address and town unknown", "הכתובת והיישוב אינם ידועים"))
+                                        .font(.caption).foregroundStyle(Theme.amber)
+                                }
+                            }
                         }
                     }
                 }
@@ -196,7 +294,11 @@ struct DirectoryScreen: View {
             .ziondataList()
             .safeAreaInset(edge: .bottom) { AsOfBar(asOf: list.asOf, cached: list.isCached) }
         }
-        .searchable(text: $query, prompt: tr("Chain, store or town", "רשת, חנות או יישוב"))
+        .searchable(text: $query, prompt: tr("Chain, store, street or town", "רשת, חנות, רחוב או יישוב"))
+        .sheet(item: $selectedStore) { place in
+            StoreDetailView(place: place)
+                .presentationDetents([.medium, .large])
+        }
         .navigationTitle(tr("Stores", "חנויות"))
         .task { await load() }
     }

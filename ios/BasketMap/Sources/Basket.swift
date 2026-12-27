@@ -11,6 +11,9 @@ struct BasketScreen: View {
     @State private var anywhere = false
     @State private var picking = false
     @State private var placesLoaded = false
+    @State private var geo = Resource<GeoAreas>()
+    /// Cheapest-towns shading, rebuilt when the answer or town changes.
+    @State private var townPolygons: [MapPolygon] = []
 
     /// Quantity as the OG editor shows it: 0.25 steps, no trailing zeros.
     static func qtyText(_ qty: Double) -> String {
@@ -53,6 +56,8 @@ struct BasketScreen: View {
                 if town == nil && !anywhere { town = Self.defaultTown(in: places) }
             }
             placesLoaded = true
+            await geo.load { try await shop.api.get("api/geo/areas") }
+            rebuildTownPolygons()
         }
         .task(id: "\(shop.basket.items)|\(town?.areaId ?? "")|\(anywhere)|\(placesLoaded)") {
             guard placesLoaded else { return }
@@ -141,6 +146,13 @@ struct BasketScreen: View {
                     }
                     Text([store.storeName, AppLanguage.isHebrew ? store.city : store.cityEn].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
+                    if let line = StoreAddress.line(address: store.address, city: store.city, cityEn: store.cityEn),
+                       StoreAddress.street(address: store.address, city: store.city, cityEn: store.cityEn) != nil {
+                        Text(line).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                    } else {
+                        Text(tr("Street address unknown", "כתובת הרחוב אינה ידועה"))
+                            .font(.caption).foregroundStyle(Theme.amber)
+                    }
                     if let missing = store.missing, !missing.isEmpty {
                         Text(tr("Missing: \(missing) (estimated)", "חסר: \(missing) (הערכה)")).font(.caption).foregroundStyle(Theme.amber)
                     }
@@ -162,6 +174,33 @@ struct BasketScreen: View {
                 ZiondataMap(items: points, initial: MapArea.fitting(points.map(\.coordinate)) ?? .israel)
                     .frame(height: 220)
                     .listRowInsets(EdgeInsets())
+            }
+        }
+        if !townPolygons.isEmpty, let areas = value.areas, !areas.isEmpty {
+            Section(tr("Cheapest towns for this list", "היישובים הזולים לרשימה הזו")) {
+                ZiondataMap(items: [], polygons: townPolygons, initial: .israel,
+                            onSelectPolygon: { areaId in
+                                if let place = places.first(where: { $0.kind == "town" && $0.areaId == areaId }) {
+                                    town = place
+                                    anywhere = false
+                                }
+                            })
+                    .frame(height: 300)
+                    .listRowInsets(EdgeInsets())
+                TownLegend(lowLabel: tr("Cheaper", "זול יותר"), highLabel: tr("Dearer", "יקר יותר"),
+                           ramp: TownShade.gapRamp)
+                Text(tr("Each town is shaded by its cheapest store carrying most of the list, against the typical total. Tap a town to shop there. Unshaded towns had no compared store.",
+                        "כל יישוב מוצלל לפי החנות הזולה בו שמחזיקה את רוב הרשימה, מול המחיר הטיפוסי. הקישו על יישוב כדי לקנות שם. ביישובים ללא הצללה לא הושוותה חנות."))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+                ForEach(areas.prefix(5)) { area in
+                    HStack {
+                        Text([AppLanguage.isHebrew ? area.city : area.cityEn, area.banner]
+                            .compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
+                        Spacer()
+                        Text(Format.shekels(area.estTotal)).monospacedDigit()
+                    }
+                    .font(.subheadline)
+                }
             }
         }
         if let missing = value.missingBarcodes, !missing.isEmpty {
@@ -222,11 +261,36 @@ struct BasketScreen: View {
         }
     }
 
+    /// Towns shaded by their cheapest eligible basket against the
+    /// typical total (OG "Map of the cheapest towns"): green cheaper,
+    /// red dearer, unshaded where no store was compared.
+    private func rebuildTownPolygons() {
+        guard let value = answer.value, let areas = value.areas, !areas.isEmpty,
+              value.typicalTotal > 0 else {
+            townPolygons = []
+            return
+        }
+        var gaps: [String: Double] = [:]
+        for area in areas {
+            if let total = area.estTotal {
+                gaps[area.areaId] = (total / value.typicalTotal - 1) * 100
+            }
+        }
+        let limit = TownShade.gapLimit(gaps: Array(gaps.values))
+        var colours: [String: UInt32?] = [:]
+        for (areaId, gap) in gaps {
+            colours[areaId] = TownShade.gapColour(gapPercent: gap, limit: limit)
+        }
+        townPolygons = TownShade.polygons(areas: geo.value?.features ?? [], colours: colours,
+                                          selectedId: anywhere ? nil : town?.areaId)
+    }
+
     private func price() async {
         let items = shop.basket.items
         guard !items.isEmpty else { answer.clear(); return }
         try? await Task.sleep(for: .milliseconds(500))  // let the stepper settle
         if Task.isCancelled { return }
         await answer.load { try await shop.api.post("api/basket", body: BasketRequest(items: items, area: anywhere ? nil : town?.areaId)) }
+        rebuildTownPolygons()
     }
 }

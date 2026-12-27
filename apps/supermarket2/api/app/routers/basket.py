@@ -16,12 +16,14 @@ router = APIRouter(prefix="/api", tags=["basket"])
 MAX_ITEMS = 60
 # Basket answers are priced from the data layer; the same list is served from here for ten minutes.
 CACHE = TTLCache(maxsize=256, ttl=600.0)
-DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en"]
+DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en", "address", "city"]
 AREA_COLUMNS = [
     "store_id",
     "banner",
     "store_name",
     "city_en",
+    "address",
+    "city",
     "est_total",
     "carried",
     "missing",

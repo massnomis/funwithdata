@@ -59,7 +59,7 @@ def area_summary(stores: pd.DataFrame, n_items: int | None = None) -> pd.DataFra
     best = _cheapest_per_group(usable, "area_id", n_items)
     cols = [
         c
-        for c in ("area_id", "city_en", "city", "banner", "store_name", "est_total", "carried")
+        for c in ("area_id", "city_en", "city", "banner", "store_name", "address", "est_total", "carried")
         if c in best
     ]
     out = best[cols].merge(counts, left_on="area_id", right_index=True)

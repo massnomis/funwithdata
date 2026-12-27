@@ -1,0 +1,13 @@
+{
+ "max": 261,
+ "areas": [
+  {
+   "area_id": "r1",
+   "stores": 97
+  },
+  {
+   "area_id": "r2",
+   "stores": 3
+  }
+ ]
+}

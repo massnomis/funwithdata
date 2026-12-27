@@ -147,6 +147,7 @@ def stores(
                 "lon",
                 "last_seen",
                 "location_how",
+                "area_id",
             ],
         ),
         "truncated": bool(len(df) > 3000),
