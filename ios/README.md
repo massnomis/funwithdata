@@ -69,7 +69,8 @@ The package has its own tests: run the same command in `ios/ZiondataKit` with `-
 
 ## Nadlan
 
-The app bundles `meta.json`, `towns.json`, `series.json` and `national.json`
+The app bundles `meta.json`, `towns.json`, `series.json`, `national.json`,
+`town_shapes.geojson` and `hoods.geojson`
 from `apps/nadlan2/data/` in `Nadlan/Data/` and shows the snapshot's
 `deals_through` date on every screen, labelled as a bundled snapshot, not
 live data. Refresh it after rebuilding the site data:
@@ -78,12 +79,17 @@ live data. Refresh it after rebuilding the site data:
 sh ios/Nadlan/tools/copy-data.sh
 ```
 
-Only towns with at least 5 clean sales in the latest full year are ranked,
-mapped or estimated from their own median. A change percentage is shown
+The map shades town outlines by median ₪/m² (876 of 982 towns have an
+outline in the bundled join; towns with no reliable figure are grey, and
+reliable towns without an outline — Tel Aviv among them — stay dots).
+Selecting a town at city zoom shades its neighbourhoods by last-12-months
+median ₪/m²; a neighbourhood under 5 sales is grey with no figure.
+Only towns with at least 5 clean sales in the latest full year are ranked
+or estimated from their own median. A change percentage is shown
 only when both years behind it are reliable (five-year changes also need
 the site's comparable flag: 20+ sales in both years, similar typical home
 size); otherwise the town screen says why it is hidden. Not built yet:
-neighbourhoods, compare, parcel lookup, comparable sales, rent/yield,
+compare, parcel lookup, comparable sales, rent/yield,
 quarters, rooms, amenities and saved searches from the website, a live
 data refresh, and a final app icon.
 
@@ -111,7 +117,7 @@ scheme's launch arguments (debug builds only).
 
 ## Not built yet
 
-Arabic (Bus2), Nadlan neighbourhoods/compare/parcel/comps (see above), produce in the basket, widgets, notifications, iPad layouts, final app icons
+Arabic (Bus2), Nadlan compare/parcel/comps (see above), produce in the basket, widgets, notifications, iPad layouts, final app icons
 (the current ones are placeholders). The barcode camera has only run its no-camera fallback, because
 the simulator has no camera.
 

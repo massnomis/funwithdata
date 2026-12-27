@@ -181,8 +181,8 @@ struct AboutScreen: View {
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
                 Section(tr("Reliability rules", "כללי אמינות")) {
-                    Text(tr("A town is reliable when it has at least 5 clean sales in the year. Other towns show a figure only for reference and are not ranked or mapped.",
-                            "יישוב אמין כשיש לו 5 מכירות נקיות לפחות בשנה. יישובים אחרים מראים נתון לעיון בלבד ואינם מדורגים או מופיעים במפה."))
+                    Text(tr("A town is reliable when it has at least 5 clean sales in the year. Other towns are grey on the map with no ranked figure. Neighbourhoods follow the same rule over the last 12 months: under 5 sales, grey and no figure is shown.",
+                            "יישוב אמין כשיש לו 5 מכירות נקיות לפחות בשנה. יישובים אחרים אפורים במפה בלי נתון מדורג. שכונות לפי אותו כלל ב־12 החודשים האחרונים: מתחת ל־5 מכירות, אפור ולא מוצג נתון."))
                     Text(tr("A change percentage is shown only when both years behind it are reliable. Five-year changes also need 20+ sales in both years and a similar typical home size, or the mix of homes sold — not prices — may be what changed.",
                             "אחוז שינוי מוצג רק כששתי השנים שמאחוריו אמינות. שינוי חמש־שנתי דורש גם 20+ מכירות בשתי השנים וגודל דירה טיפוסי דומה, אחרת תמהיל הדירות שנמכרו — לא המחירים — הוא מה שהשתנה."))
                     Text(tr("“Large homes” towns have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns. They are grey on the map and labelled in rankings.",
@@ -209,6 +209,9 @@ struct AboutScreen: View {
                          destination: URL(string: "https://nadlan.gov.il")!)
                     Link(tr("over.org.il (public copy of the records)", "over.org.il (עותק ציבורי של הרשומות)"),
                          destination: URL(string: "https://over.org.il")!)
+                    Text(tr("Town outlines: Central Bureau of Statistics municipality boundaries. Neighbourhood outlines are drawn from parcel positions, as on nadlan2. Basemap: Apple Maps.",
+                            "מתארי יישובים: גבולות רשויות מקומיות של הלשכה המרכזית לסטטיסטיקה. מתארי שכונות צוירו ממיקומי חלקות, כמו ב־nadlan2. מפת רקע: Apple Maps."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
                     Text(tr("Not an appraisal. Check comparable sales before deciding anything.",
                             "לא שמאות. בדקו מכירות דומות לפני כל החלטה."))
                         .font(.footnote).foregroundStyle(Theme.ink2)

@@ -44,6 +44,30 @@ struct TownScreen: View {
                     Label(tr("Estimate a flat here", "הערכת מחיר דירה כאן"), systemImage: "house")
                 }
             }
+
+            let townHoods = snapshot.hoods(of: town)
+            if !townHoods.isEmpty {
+                Section(tr("Neighbourhoods, last 12 months", "שכונות, 12 החודשים האחרונים")) {
+                    Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). Tap the town on the map to see these shaded. A neighbourhood needs at least \(Hood.minSales) sales for a figure; below that none is shown.\(townHoods.count > 20 ? " Showing the 20 dearest of \(townHoods.count)." : "")",
+                            "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). הקישו על היישוב במפה כדי לראות אותן מוצללות. שכונה צריכה \(Hood.minSales) מכירות לפחות לנתון; מתחת לזה לא מוצג נתון.\(townHoods.count > 20 ? " מוצגות 20 היקרות מתוך \(townHoods.count)." : "")"))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                    ForEach(townHoods.prefix(20)) { hood in
+                        HStack {
+                            Text(hood.name)
+                            Spacer()
+                            if let ppm = hood.headlinePpm {
+                                Text(Fmt.ppm(ppm)).monospacedDigit()
+                                Text(tr("\(hood.deals) sales", "\(hood.deals) מכירות"))
+                                    .font(.caption).foregroundStyle(Theme.ink2)
+                            } else {
+                                Text(tr("too few sales (\(hood.deals))", "מעט מדי מכירות (\(hood.deals))"))
+                                    .font(.caption).foregroundStyle(Theme.amber)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
             if chartRows.count > 1 {
                 Section(tr("Median ₪/m² by year", "₪/מ\"ר חציוני לפי שנה")) {
                     Chart(chartRows) { row in

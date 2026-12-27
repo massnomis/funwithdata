@@ -204,3 +204,71 @@ final class NadlanTests: XCTestCase {
         XCTAssertEqual(Fmt.dealsThrough("not-a-date"), "not-a-date")
     }
 }
+
+extension NadlanTests {
+    /// Polygons: outlines bundle, every shaped town is drawn (grey when
+    /// it has no reliable figure), hoods appear only for the selected
+    /// town at city zoom, and a hood under 5 sales never headlines a
+    /// figure. Counts pin the bundled join coverage: 876 of 982 towns
+    /// have an outline; 169 of the 193 reliable towns do, so 24 stay
+    /// dots (Tel Aviv among them — its outline is missing from the
+    /// source join, and no shape is invented for it).
+    func testPolygonsAndHoodGating() throws {
+        let snapshot = try snapshot()
+        XCTAssertEqual(snapshot.townShapes.count, 876)
+        XCTAssertEqual(snapshot.hoods.count, 1352)
+        XCTAssertEqual(Set(snapshot.hoods.map(\.townCode)).count, 105)
+        XCTAssertEqual(snapshot.hoods.filter(\.reliable).count, 1005)
+        for hood in snapshot.hoods {
+            if hood.deals < Hood.minSales {
+                XCTAssertNil(hood.headlinePpm, hood.name)
+            } else {
+                XCTAssertEqual(hood.headlinePpm, hood.ppm, hood.name)
+            }
+        }
+        // The wildest bundled hood (₪258,844/m² on 1 sale) stays figureless.
+        let wild = try XCTUnwrap(snapshot.hoods.max { ($0.ppm ?? 0) < ($1.ppm ?? 0) })
+        XCTAssertEqual(wild.deals, 1)
+        XCTAssertNil(wild.headlinePpm)
+
+        let country = snapshot.mapPolygons(selectedTown: nil, selectedHood: nil)
+        XCTAssertEqual(country.count, 876)
+        XCTAssertFalse(country.contains { $0.id.hasPrefix("hood:") })
+        // Grey no-figure towns are drawn, not omitted: 707 of the 876
+        // shaped towns have no reliable current figure, 29 more are
+        // grey large-homes towns, and 140 are coloured.
+        XCTAssertEqual(country.filter { $0.style.fill == 0x4A4F4A }.count, 707)
+        XCTAssertEqual(country.filter { $0.style.fill == 0x8A8A8A }.count, 29)
+        // The legend/polygon/dot scale excludes large-homes towns.
+        let scale = try XCTUnwrap(snapshot.mapScale)
+        XCTAssertEqual(scale.lo, 2667, accuracy: 1)
+        XCTAssertEqual(scale.hi, 36207, accuracy: 1)
+
+        // Jerusalem has both an outline and neighbourhoods.
+        let jerusalem = try XCTUnwrap(snapshot.byCode[3000])
+        let city = snapshot.mapPolygons(selectedTown: jerusalem, selectedHood: nil)
+        let hoodPolys = city.filter { $0.id.hasPrefix("hood:") }
+        XCTAssertEqual(hoodPolys.count, snapshot.hoods(of: jerusalem).count)
+        XCTAssertGreaterThan(hoodPolys.count, 10)
+        XCTAssertTrue(city.contains { $0.id == "town:3000" && $0.selected })
+        // At country zoom the hood layer hides; the town outline stays.
+        let zoomedOut = snapshot.mapPolygons(selectedTown: jerusalem,
+                                             selectedHood: nil, showHoods: false)
+        XCTAssertFalse(zoomedOut.contains { $0.id.hasPrefix("hood:") })
+        XCTAssertTrue(zoomedOut.contains { $0.id == "town:3000" && $0.selected })
+        // Tap hit-test: Jerusalem's centre selects a hood or the town,
+        // never a neighbouring town.
+        let hit = MapPolygon.hitTest(lat: 31.7767, lon: 35.2345, in: city)
+        XCTAssertTrue(hit?.id.hasPrefix("hood:") == true || hit?.id == "town:3000",
+                      hit?.id ?? "nil")
+
+        // Tel Aviv has no town outline in the bundled join: no polygon
+        // is invented, it stays a dot, and its 60 hoods still shade
+        // when it is selected at city zoom.
+        let telAviv = try XCTUnwrap(snapshot.byCode[5000])
+        XCTAssertNil(snapshot.townShapes[telAviv.code])
+        let telAvivCity = snapshot.mapPolygons(selectedTown: telAviv, selectedHood: nil)
+        XCTAssertFalse(telAvivCity.contains { $0.id == "town:5000" })
+        XCTAssertEqual(telAvivCity.filter { $0.id.hasPrefix("hood:") }.count, 60)
+    }
+}

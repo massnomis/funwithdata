@@ -137,12 +137,111 @@ struct National: Decodable, Sendable {
     let series: [Row]
 }
 
+/// One neighbourhood outline with its last-12-months median, from
+/// nadlan2's `hoods.geojson`. The raw `ppm` exists even for a single
+/// sale (the bundled file's wildest is ₪258,844/m² on 1 sale), so it is never
+/// shown directly: `headlinePpm` applies the same at-least-5-sales
+/// reliability rule as towns, and a hood below it is grey with no
+/// figure, exactly as the website's method page already promises.
+struct Hood: Sendable, Identifiable, Hashable {
+    let id: String
+    let townCode: Int
+    let townHe: String
+    let townEn: String?
+    let name: String
+    let ppm: Double?
+    let deals: Int
+    let parts: [MapPolygonPart]
+
+    static let minSales = 5
+    var reliable: Bool { deals >= Self.minSales && ppm != nil }
+    var headlinePpm: Double? { reliable ? ppm : nil }
+
+    static func == (a: Hood, b: Hood) -> Bool { a.id == b.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// Minimal GeoJSON FeatureCollection reader for the two bundled shape
+/// files. Geometry is Polygon or MultiPolygon; anything else is
+/// skipped rather than failing the whole snapshot.
+enum GeoJSON {
+    struct Feature<Props: Decodable>: Decodable {
+        let properties: Props
+        let geometry: Geometry?
+    }
+    struct Collection<Props: Decodable>: Decodable {
+        let features: [Feature<Props>]
+    }
+    struct Geometry: Decodable {
+        let type: String
+        let polygon: [[[Double]]]?
+        let multiPolygon: [[[[Double]]]]?
+
+        enum CodingKeys: String, CodingKey { case type, coordinates }
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            type = try box.decode(String.self, forKey: .type)
+            if type == "Polygon" {
+                polygon = try box.decode([[[Double]]].self, forKey: .coordinates)
+                multiPolygon = nil
+            } else if type == "MultiPolygon" {
+                polygon = nil
+                multiPolygon = try box.decode([[[[Double]]]].self, forKey: .coordinates)
+            } else {
+                polygon = nil
+                multiPolygon = nil
+            }
+        }
+        var parts: [MapPolygonPart] {
+            if let polygon, !polygon.isEmpty {
+                return [MapPolygonPart(outer: polygon[0], holes: Array(polygon.dropFirst()))]
+            }
+            return (multiPolygon ?? []).compactMap { rings in
+                rings.isEmpty ? nil
+                    : MapPolygonPart(outer: rings[0], holes: Array(rings.dropFirst()))
+            }
+        }
+    }
+    struct TownProps: Decodable { let code: Int }
+    struct HoodProps: Decodable {
+        let id: String
+        let code: Int
+        let town: String
+        let townEn: String?
+        let hood: String
+        let ppm: Double?
+        let deals: Int
+    }
+}
+
 /// The whole snapshot, decoded once from the bundle.
 struct Snapshot: Sendable {
     let meta: Meta
     let towns: [Town]
     let series: [String: [YearRow]]
     let national: [National.Row]
+    /// Town outlines by town code (876 of 982 towns), from nadlan2's
+    /// `town_shapes.geojson`. Empty if the file is missing: the map
+    /// then falls back to dots instead of failing to load.
+    var townShapes: [Int: [MapPolygonPart]] = [:]
+    /// Neighbourhood outlines (1,352 across 105 towns).
+    var hoods: [Hood] = []
+
+    func hoods(of town: Town) -> [Hood] {
+        hoods.filter { $0.townCode == town.code }
+            .sorted {
+                let a = $0.headlinePpm ?? -1, b = $1.headlinePpm ?? -1
+                return a != b ? a > b : $0.deals > $1.deals
+            }
+    }
+
+    /// The one colour scale behind the town polygons, the fallback
+    /// dots and the legend, so they can never disagree. Large-homes
+    /// towns are grey and excluded: their ₪/m² is not comparable and
+    /// must not stretch the scale for apartment towns.
+    var mapScale: (lo: Double, hi: Double)? {
+        Ramp.scale(of: current.filter { !$0.largeHomes })
+    }
 
     var byCode: [Int: Town] { Dictionary(towns.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a }) }
 
@@ -222,6 +321,66 @@ struct Snapshot: Sendable {
         return ppm
     }
 
+    /// Map polygons, back to front: grey towns with no reliable
+    /// current figure (drawn, not omitted, so the map is Israel-shaped
+    /// and a tap still answers honestly), grey large-homes towns whose
+    /// ₪/m² is not comparable, coloured reliable towns, then the
+    /// selected town's neighbourhoods on top. Hood colours scale
+    /// within the town over reliable hoods only, so one wild
+    /// few-sales median cannot stretch the scale. `showHoods` is the
+    /// city-zoom gate: at country zoom the selected town stays a
+    /// single shaded outline (or dot), not a speck of hoods.
+    func mapPolygons(selectedTown: Town?, selectedHood: Hood?,
+                     showHoods: Bool = true) -> [MapPolygon] {
+        let scale = mapScale
+        let currentCodes = Set(current.map(\.code))
+        var polygons: [MapPolygon] = []
+        for town in towns {
+            guard let parts = townShapes[town.code], !parts.isEmpty else { continue }
+            let style: MapShapeStyle
+            if !currentCodes.contains(town.code) {
+                style = MapShapeStyle(fill: 0x4A4F4A, fillAlpha: 0.85,
+                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
+                                      selectedStroke: 0xECE8DF)
+            } else if town.largeHomes {
+                style = MapShapeStyle(fill: 0x8A8A8A, fillAlpha: 0.75,
+                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
+                                      selectedStroke: 0xECE8DF)
+            } else {
+                let fill = scale.map { Ramp.color(ppm: town.ppm ?? $0.lo, scale: $0) } ?? 0x3F8D85
+                style = MapShapeStyle(fill: fill, fillAlpha: 0.88,
+                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
+                                      selectedStroke: 0xECE8DF)
+            }
+            polygons.append(MapPolygon(id: "town:\(town.code)", parts: parts, style: style,
+                                       selected: town.code == selectedTown?.code))
+        }
+        if showHoods, let selectedTown {
+            let townHoods = hoods(of: selectedTown)
+            let values = townHoods.compactMap(\.headlinePpm).sorted()
+            let hoodScale: (lo: Double, hi: Double)? = values.count > 1
+                ? (values[Int(0.05 * Double(values.count - 1))],
+                   values[Int(0.95 * Double(values.count - 1))])
+                : values.first.map { ($0, $0) }
+            for hood in townHoods where !hood.parts.isEmpty {
+                let style: MapShapeStyle
+                if let ppm = hood.headlinePpm, let hoodScale {
+                    style = MapShapeStyle(fill: Ramp.color(ppm: ppm, scale: hoodScale),
+                                          fillAlpha: 0.92, stroke: 0x1B1D1A,
+                                          strokeAlpha: 0.9, lineWidth: 0.6,
+                                          selectedStroke: 0xECE8DF)
+                } else {
+                    style = MapShapeStyle(fill: 0x4A4F4A, fillAlpha: 0.85,
+                                          stroke: 0x1B1D1A, strokeAlpha: 0.9,
+                                          lineWidth: 0.6, selectedStroke: 0xECE8DF)
+                }
+                polygons.append(MapPolygon(id: "hood:\(hood.id)", parts: hood.parts,
+                                           style: style, selected: hood.id == selectedHood?.id))
+            }
+        }
+        return polygons
+    }
+
     static func load(bundle: Bundle = .main) throws -> Snapshot {
         func decode<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
             guard let url = bundle.url(forResource: name, withExtension: "json") else {
@@ -230,10 +389,35 @@ struct Snapshot: Sendable {
             }
             return try APIClient.decoder().decode(T.self, from: Data(contentsOf: url))
         }
-        return Snapshot(meta: try decode(Meta.self, "meta"),
-                        towns: try decode([Town].self, "towns"),
-                        series: try decode([String: [YearRow]].self, "series"),
-                        national: try decode(National.self, "national").series)
+        var snapshot = Snapshot(meta: try decode(Meta.self, "meta"),
+                                towns: try decode([Town].self, "towns"),
+                                series: try decode([String: [YearRow]].self, "series"),
+                                national: try decode(National.self, "national").series)
+        // Shapes are an enhancement, not the figures: a missing or
+        // unreadable shape file leaves a dot map, never a dead app.
+        if let url = bundle.url(forResource: "town_shapes", withExtension: "geojson"),
+           let data = try? Data(contentsOf: url),
+           let shapes = try? APIClient.decoder().decode(
+               GeoJSON.Collection<GeoJSON.TownProps>.self, from: data) {
+            for feature in shapes.features {
+                let parts = feature.geometry?.parts ?? []
+                if !parts.isEmpty { snapshot.townShapes[feature.properties.code] = parts }
+            }
+        }
+        if let url = bundle.url(forResource: "hoods", withExtension: "geojson"),
+           let data = try? Data(contentsOf: url),
+           let collection = try? APIClient.decoder().decode(
+               GeoJSON.Collection<GeoJSON.HoodProps>.self, from: data) {
+            snapshot.hoods = collection.features.compactMap { feature in
+                let parts = feature.geometry?.parts ?? []
+                guard !parts.isEmpty else { return nil }
+                let p = feature.properties
+                return Hood(id: p.id, townCode: p.code, townHe: p.town,
+                            townEn: p.townEn, name: p.hood, ppm: p.ppm,
+                            deals: p.deals, parts: parts)
+            }
+        }
+        return snapshot
     }
 }
 
