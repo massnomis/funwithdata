@@ -26,3 +26,24 @@ Buildings only ≥z13, glow layer is one blurred circle layer, no per-vehicle
 DOM markers, camera animation ≤1.4s and skipped for reduced-motion.
 Verify each rollout at 360–390px, no sideways scroll, console clean,
 cached answer <3s; if a mid phone drops frames, default that app to 2D.
+
+## Polygons (shared choropleth component)
+
+`polygons.js` (`ZionPolygons.add`) is the one way web maps draw filled
+areas: fill + outline + optional selected ring + pointer cursor + tap/hover
+callbacks handing back the feature. Apps keep their colours and data; the
+component owns the layer plumbing. Adopted by Nadlan2 (town, neighbourhood
+and town-page hood maps, same layer ids/paint as the hand-rolled layers it
+replaced). Next adopters, in order: Basket Map area choropleth (React —
+import the same file), Bus Map traffic discs. Mapping Aliyah draws its
+1,708 locality polygons through pydeck/Streamlit, so it cannot use this
+file; it follows the same contract (fill, white outline, hover card,
+keyboard place-details route, outline-vs-approximate-circle honesty line).
+
+The iOS twin is ZiondataKit's MKPolygon overlay + tap hit-testing: same
+contract, native rendering. A polygon change is not done until both twins
+behave the same (selected ring, tap target, no-data colour, legend counts).
+
+Static apps ship a byte-identical copy; `shared/tests/test_polygons.py`
+asserts copies match and exercises the component against a fake MapLibre
+map in node. Edit `shared/map/polygons.js`, then re-copy.
