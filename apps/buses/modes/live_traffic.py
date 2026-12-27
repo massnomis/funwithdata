@@ -70,6 +70,7 @@ from data_processor import (
 )
 from ui_components import (
     FONT_STACK,
+    area_option_label,
     LIVE_NOTE,
     english_names,
     fetch_live_pings,
@@ -447,8 +448,11 @@ def _live_body(place: Place, lookback: int) -> None:
         "Area",
         areas,
         index=_area_index(areas) if place.name not in areas else areas.index(place.name),
+        format_func=area_option_label,
+        filter_mode="fuzzy",
         key="area",
         on_change=_sync_area_query_param,
+        help="Type to search, in English or Hebrew.",
     )
     if area_choice != place.name:
         if area_choice == NEAR_ME:

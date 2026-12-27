@@ -408,7 +408,9 @@ def _rank_by_previous(groups: pd.DataFrame, prev: dict) -> pd.DataFrame:
 
 
 def _stop_label(s: dict) -> str:
-    place = iso(s["name"]) + (f", {iso(s['city'])}" if s.get("city") else "")
+    place = bilingual_text(s["name"], s.get("name_he"))
+    if s.get("city"):
+        place += f", {bilingual_text(s['city'], s.get('city_he'))}"
     return f"{s['seq']}. {place}"
 
 
@@ -441,7 +443,9 @@ def _boarding_stop(leg: dict, here: dict | None) -> None:
         choices,
         format_func=lambda k: _stop_label(stops[k]),
         key=key,
-        help=f"The stop where you get on the first line. {hint}",
+        filter_mode="fuzzy",
+        help=f"Type to search this line's stops, in English or Hebrew. "
+        f"The stop where you get on the first line. {hint}",
     )
 
 

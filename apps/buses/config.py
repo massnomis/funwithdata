@@ -100,6 +100,23 @@ PLACES: Final[dict[str, Place]] = {
     )
 }
 
+# Hebrew names for the areas above, shown beside the English in the area
+# boxes so typing Hebrew filters them too. Values stay the English keys,
+# so shared links (?area=Jerusalem) keep working.
+PLACE_NAMES_HE: Final[dict[str, str]] = {
+    "All of Israel": "כל ישראל",
+    "Tel Aviv-Yafo": "תל אביב יפו",
+    "Jerusalem": "ירושלים",
+    "Haifa": "חיפה",
+    "Be'er Sheva": "באר שבע",
+    "Rishon LeZion": "ראשון לציון",
+    "Petah Tikva": "פתח תקווה",
+    "Bnei Brak": "בני ברק",
+    "Netanya": "נתניה",
+    "Ashdod": "אשדוד",
+    "Eilat": "אילת",
+}
+
 DEFAULT_PLACE: Final[str] = "Tel Aviv-Yafo"
 # The one spelling used everywhere (the feed says "Tel Aviv Yafo", "Tel Aviv-Jaffa", ...).
 CITY_TEL_AVIV: Final[str] = "Tel Aviv-Yafo"

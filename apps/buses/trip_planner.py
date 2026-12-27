@@ -19,12 +19,15 @@ import dataclasses
 import json
 import logging
 import math
+import re
 import threading
 import time
+import unicodedata
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -67,69 +70,355 @@ def clock(minute: float) -> str:
 
 @dataclass(frozen=True)
 class Place:
-    """A point on the map the trip starts or ends at."""
+    """A point on the map the trip starts or ends at.
+
+    `label` is the English name (what share links carry); `label_he` is the
+    Hebrew name when the timetable has one, shown beside it and searchable.
+    """
 
     label: str
     lat: float
     lon: float
+    label_he: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Matching typed place names (English, Hebrew, typos)
+# ---------------------------------------------------------------------------
+
+_FINAL_LETTERS = str.maketrans("ךםןףץ", "כמנפצ")  # final -> ordinary form
+_NON_WORD = re.compile(r"[^0-9a-z\u0590-\u05ff]+")
+
+
+@lru_cache(maxsize=65536)
+def _norm(text: str) -> str:
+    """A name as typed search sees it: case, accents and niqqud gone,
+    punctuation as spaces, Hebrew final letters folded to their ordinary
+    form (so ירושלימ typed with a plain מ still finds ירושלים). Cached:
+    town and street names repeat across thousands of stops."""
+    if text.isascii():
+        return _NON_WORD.sub(" ", text.casefold()).strip()
+    t = unicodedata.normalize("NFKD", text)
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return _NON_WORD.sub(" ", t.casefold().translate(_FINAL_LETTERS)).strip()
+
+
+# Spellings people type for a town that neither its English nor its Hebrew
+# timetable name contains. Keyed by the normalised English town name.
+_TOWN_ALIASES: dict[str, tuple[str, ...]] = {
+    "jerusalem": ("yerushalayim", "al quds"),
+    "tel aviv yafo": ("tel aviv jaffa", "tel aviv yaffa", "tel aviv"),
+    "be er sheva": ("beer sheva", "beersheba"),
+    "petah tikva": ("petach tikva", "petah tiqwa"),
+    "bnei brak": ("bene beraq", "bnei beraq"),
+    "rishon lezion": ("rishon le tzion", "rishon leziyon"),
+    "haifa": ("hefa",),
+    "akko": ("acco", "acre", "akka"),
+    "tzfat": ("safed", "zfat", "tsfat"),
+    "tiberias": ("tveria", "tverya"),
+    "nazareth": ("natzrat", "nazaret"),
+    "eilat": ("elat",),
+    "ashkelon": ("ashqelon",),
+    "herzliya": ("herzeliya", "herzlia"),
+    "ra anana": ("raanana", "ranana"),
+    "modi in": ("modiin",),
+    "kfar saba": ("kefar saba",),
+    "beit shemesh": ("bet shemesh",),
+    "ma ale adumim": ("maale adumim", "maaleh adumim"),
+    "kiryat shmona": ("qiryat shemona", "kiryat shemona"),
+    "netanya": ("netania",),
+    "ramla": ("ramle",),
+    "lod": ("lydda",),
+    "holon": ("hulon",),
+}
+
+
+def _edit(a: str, b: str, cap: int) -> int:
+    """Levenshtein distance, giving up above `cap` (returns cap + 1)."""
+    if abs(len(a) - len(b)) > cap:
+        return cap + 1
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        nxt = [i]
+        for j, cb in enumerate(b, 1):
+            nxt.append(min(row[j] + 1, nxt[j - 1] + 1, row[j - 1] + (ca != cb)))
+        if min(nxt) > cap:
+            return cap + 1
+        row = nxt
+    return row[-1]
+
+
+def _token_score(q_tokens: list[str], s_tokens: list[str]) -> float | None:
+    """How well every typed word matches a word of the name, or None.
+
+    A typed word may be a prefix of a name word (partial typing, any word
+    order) or a near miss of one (a typo: one edit from four letters, two
+    from eight). Lower is better."""
+    total = 0.0
+    for qt in q_tokens:
+        best: float | None = None
+        cap = 2 if len(qt) >= 8 else 1 if len(qt) >= 4 else 0
+        for st_ in s_tokens:
+            if st_.startswith(qt):
+                best = 0.0
+                break
+            if cap and abs(len(st_) - len(qt)) <= cap:
+                d = _edit(qt, st_, cap)
+                if d <= cap and (best is None or d < best):
+                    best = float(d)
+        if best is None:
+            return None
+        total += best
+    return total
+
+
+def _match_score(q: str, q_tokens: list[str],
+                 names: list[tuple[str, list[str]]]) -> float | None:
+    """Best score of the query against a place's normalised names (English,
+    Hebrew, aliases), or None for no match. Tiers: exact, starts-with,
+    contains, every-word-prefix, typo-tolerant; lower is better."""
+    best: float | None = None
+    q_flat = q.replace(" ", "")
+    for s, s_tokens in names:
+        if s == q:
+            score = 0.0
+        elif s.startswith(q):
+            score = 1.0
+        elif q in s or q_flat in s.replace(" ", ""):
+            score = 2.0
+        else:
+            token = _token_score(q_tokens, s_tokens)
+            if token is None:
+                continue
+            score = 3.0 + min(token, 2.0) / 10.0
+        if best is None or score < best:
+            best = score
+            if best == 0.0:
+                break
+    if best is None:
+        # Mixed-language typing ("center תל"): words may come from the
+        # English name and the Hebrew name of the same place.
+        union = sorted({t for _name, toks in names for t in toks})
+        token = _token_score(q_tokens, union)
+        if token is not None:
+            best = 3.5 + min(token, 2.0) / 10.0
+    return best
+
+
+def _towns(stops: pd.DataFrame) -> list[tuple[Place, int]]:
+    """Every town in the stop list as a place at the centre of its stops,
+    with its stop count, biggest first."""
+    named = stops[stops["city_en"].fillna("") != ""]
+    if named.empty:
+        return []
+    grouped = (
+        named.groupby("city_en")
+        .agg(lat=("lat", "median"), lon=("lon", "median"),
+             city_he=("city", "first"), n=("lat", "size"))
+        .reset_index()
+        .sort_values(["n", "city_en"], ascending=[False, True])
+    )
+    return [
+        (Place(f"{r.city_en} (town centre)", float(r.lat), float(r.lon),
+               str(r.city_he or "")), int(r.n))
+        for r in grouped.itertuples()
+    ]
+
+
+def _grouped_stops(stops: pd.DataFrame) -> pd.DataFrame:
+    """Stops sharing a name and town as one row (their centre, bay count)."""
+    return (
+        stops.groupby(["name_en", "city_en"], dropna=False)
+        .agg(lat=("lat", "mean"), lon=("lon", "mean"),
+             name_he=("name", "first"), city_he=("city", "first"), n=("lat", "size"))
+        .reset_index()
+    )
+
+
+def _stop_place(name_en: str, city_en: str, name_he: object,
+                lat: float, lon: float) -> Place:
+    city = f", {city_en}" if city_en else ""
+    return Place(f"{name_en}{city}", float(lat), float(lon), str(name_he or ""))
+
+
+def _norm_names(names: list[str]) -> list[tuple[str, list[str]]]:
+    out = []
+    for name in names:
+        t = _norm(name)
+        if t:
+            out.append((t, t.split()))
+    return out
+
+
+# One search index per stops frame: grouped towns/stops with normalised
+# names, so a typed query is a scan of plain tuples, not a re-grouping of
+# thirty thousand rows. Keyed by identity: the planner's stops come from a
+# shared cache_resource and are treated as immutable, as elsewhere.
+_INDEX_LOCK = threading.Lock()
+_INDEX_CACHE: list[tuple[pd.DataFrame, list]] = []
+
+
+def _candidates(stops: pd.DataFrame) -> list[tuple[Place, int, float, list]]:
+    """(place, town-before-stop, tiebreak, normalised names) for every town
+    and distinct stop."""
+    with _INDEX_LOCK:
+        for frame, cached in _INDEX_CACHE:
+            if frame is stops:
+                return cached[0]
+    out: list[tuple[Place, int, float, list]] = []
+    for place, n in _towns(stops):
+        town_en = place.label.removesuffix(" (town centre)")
+        names = [town_en, place.label_he, *_TOWN_ALIASES.get(_norm(town_en), ())]
+        out.append((place, 0, -float(n), _norm_names(names)))
+    for r in _grouped_stops(stops).itertuples():
+        place = _stop_place(str(r.name_en or ""), str(r.city_en or ""),
+                            r.name_he, r.lat, r.lon)
+        names = [str(r.name_en or ""), str(r.name_he or ""),
+                 f"{r.name_en} {r.city_en}", f"{r.name_he} {r.city_he}"]
+        out.append((place, 1, float(len(place.label)), _norm_names(names)))
+    tokens: dict[str, list[int]] = {}
+    for i, (_place, _kind, _tie, names) in enumerate(out):
+        for token in {t for _name, toks in names for t in toks}:
+            tokens.setdefault(token, []).append(i)
+    token_index = [(token, tuple(idxs)) for token, idxs in tokens.items()]
+    with _INDEX_LOCK:
+        _INDEX_CACHE[:] = [(stops, (out, token_index)), *_INDEX_CACHE][:2]
+    return out
+
+
+def _token_index(stops: pd.DataFrame) -> list[tuple[str, tuple[int, ...]]]:
+    _candidates(stops)
+    with _INDEX_LOCK:
+        for frame, cached in _INDEX_CACHE:
+            if frame is stops:
+                return cached[1]
+    return []
 
 
 def search_places(stops: pd.DataFrame, text: str, limit: int = 8) -> list[Place]:
-    """Stops and towns matching `text`, best first (starts-with before contains).
+    """Stops and towns matching `text`, best first.
 
-    `stops` has name_en, city_en, name, city, code, lat, lon (the planner's stop
-    list). Stops sharing a name and town are one place (at their centre); a town
-    name also gives the town itself (at the centre of its stops). A stop code
-    matches exactly. Hebrew and English both work. Empty text gives nothing."""
-    q = (text or "").strip().casefold()
-    if len(q) < 2 or stops.empty:
+    `stops` has name_en, city_en, name, city, code, lat, lon (the planner's
+    stop list). Stops sharing a name and town are one place (at their
+    centre); a town name also gives the town itself (at the centre of its
+    stops). A stop code matches exactly, then by prefix. English and Hebrew
+    both work, partial words and any word order work, Hebrew final letters
+    may be typed in either form, and a typo or two still finds the place.
+    Empty or one-letter text gives nothing."""
+    q = _norm(str(text or ""))
+    if len(q.replace(" ", "")) < 2 or stops.empty:
         return []
-    out: list[tuple[int, Place]] = []
+    q_tokens = q.split()
+    out: list[tuple[float, int, float, Place]] = []
 
     if q.isdigit():
-        hit = stops[stops["code"].astype(str) == q]
-        for r in hit.head(3).itertuples():
-            out.append((0, Place(f"Stop {r.code}: {r.name_en}, {r.city_en}", r.lat, r.lon)))
+        codes = stops["code"].astype(str)
+        for exact, mask in ((True, codes == q), (False, codes.str.startswith(q))):
+            for r in stops[mask].head(3).itertuples():
+                out.append((0.0 if exact else 0.5, 1, 0.0, Place(
+                    f"Stop {r.code}: {r.name_en}, {r.city_en}", float(r.lat), float(r.lon),
+                    str(r.name or ""))))
+            if exact and out:
+                break
 
-    def rank(series: pd.Series) -> pd.Series:
-        s = series.fillna("").astype(str).str.casefold()
-        return s.str.startswith(q).map({True: 1, False: 2}).where(s.str.contains(q, regex=False))
+    candidates = _candidates(stops)
+    # Every typed word must match some word of the place (prefix, inside the
+    # word, or a typo away). Scanning the unique words once per typed word
+    # keeps this fast however many stops share them.
+    per_token: list[dict[int, float]] = []
+    for qt in q_tokens:
+        cap = 2 if len(qt) >= 8 else 1 if len(qt) >= 4 else 0
+        best: dict[int, float] = {}
+        for token, idxs in _token_index(stops):
+            if token.startswith(qt):
+                quality = 0.0
+            elif len(qt) >= 3 and qt in token:
+                quality = 0.5
+            elif cap and abs(len(token) - len(qt)) <= cap and _edit(qt, token, cap) <= cap:
+                quality = float(_edit(qt, token, cap))
+            else:
+                continue
+            for i in idxs:
+                if i not in best or quality < best[i]:
+                    best[i] = quality
+        per_token.append(best)
+    common = set(per_token[0]).intersection(*per_token[1:]) if per_token else set()
+    for i in common:
+        place, kind, tiebreak, names = candidates[i]
+        score = _match_score(q, q_tokens, names)
+        if score is not None:
+            out.append((score, kind, tiebreak, place))
 
-    cities = stops.assign(
-        _r=pd.concat([rank(stops["city_en"]), rank(stops["city"])], axis=1).min(axis=1)
-    )
-    cities = cities[cities["_r"].notna() & (cities["city_en"].fillna("") != "")]
-    if not cities.empty:
-        grouped = (
-            cities.groupby("city_en")
-            .agg(lat=("lat", "median"), lon=("lon", "median"), r=("_r", "min"), n=("lat", "size"))
-            .reset_index()
-        )
-        for r in grouped.sort_values(["r", "n"], ascending=[True, False]).head(3).itertuples():
-            out.append((int(r.r) * 10, Place(f"{r.city_en} (town centre)", r.lat, r.lon)))
-
-    named = stops.assign(
-        _r=pd.concat([rank(stops["name_en"]), rank(stops["name"])], axis=1).min(axis=1)
-    )
-    named = named[named["_r"].notna()]
-    if not named.empty:
-        grouped = (
-            named.groupby(["name_en", "city_en"])
-            .agg(lat=("lat", "mean"), lon=("lon", "mean"), r=("_r", "min"))
-            .reset_index()
-        )
-        for r in grouped.sort_values(["r", "name_en"]).head(limit).itertuples():
-            city = f", {r.city_en}" if r.city_en else ""
-            out.append((int(r.r) * 10 + 5, Place(f"{r.name_en}{city}", r.lat, r.lon)))
-
-    out.sort(key=lambda t: t[0])
+    out.sort(key=lambda t: (t[0], t[1], t[2], t[3].label))
     seen: set[str] = set()
     places: list[Place] = []
-    for _, p in out:
-        if p.label not in seen:
-            seen.add(p.label)
-            places.append(p)
+    for _, _, _, place in out:
+        if place.label not in seen:
+            seen.add(place.label)
+            places.append(place)
     return places[:limit]
+
+
+# Stops worth offering before the visitor types anything specific: the big
+# interchanges people name as a start or destination.
+_LANDMARK_WORDS = ("central bus station", "central station", "railway station",
+                   "train station", "bus terminal", "terminal")
+LANDMARK_LIMIT = 250
+
+
+def nearby_places(stops: pd.DataFrame, lat: float, lon: float,
+                  max_km: float = 1.0, limit: int = 8) -> list[Place]:
+    """Distinct stops nearest a known location, nearest first."""
+    near = stops_near(stops, lat, lon, max_km=max_km, limit=60)
+    out: list[Place] = []
+    seen: set[str] = set()
+    for r in near.itertuples():
+        s = stops.loc[int(r.stop)]
+        place = _stop_place(str(s["name_en"] or ""), str(s["city_en"] or ""),
+                            s["name"], float(s["lat"]), float(s["lon"]))
+        if place.label not in seen:
+            seen.add(place.label)
+            out.append(place)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def place_options(stops: pd.DataFrame, recent: list[Place] | tuple[Place, ...] = (),
+                  here: tuple[float, float] | None = None) -> list[Place]:
+    """The suggestions a location box offers as the visitor types.
+
+    Recent places first, then stops near a known location, then every town
+    (biggest first) and the landmark stops (central stations, terminals).
+    That bounded list is what the browser filters on each keystroke; any
+    other stop is still reachable by typing its name and pressing Enter,
+    which `search_places` resolves. Every option carries its Hebrew name
+    so typing Hebrew filters the same list."""
+    out: list[Place] = []
+    seen: set[str] = set()
+
+    def add(place: Place) -> None:
+        if place.label and place.label not in seen \
+                and not place.label.startswith("My location"):
+            seen.add(place.label)
+            out.append(place)
+
+    for place in recent:
+        add(place)
+    if here is not None and not stops.empty:
+        for place in nearby_places(stops, here[0], here[1]):
+            add(place)
+    if stops.empty:
+        return out
+    candidates = _candidates(stops)
+    for place, kind, _tie, _names in candidates:
+        if kind == 0:
+            add(place)
+    landmarks = [place for place, kind, _tie, names in candidates if kind == 1
+                 and any(word in names[0][0] for word in _LANDMARK_WORDS)]
+    for place in landmarks[:LANDMARK_LIMIT]:
+        add(place)
+    return out
 
 
 def stops_near(
