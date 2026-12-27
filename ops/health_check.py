@@ -1,4 +1,4 @@
-"""Hourly health check for the ziondata.link sites, run by launchd on the Mac.
+"""Hourly health check for the ziondata.link sites, run hourly on the host.
 
 Each run checks every app twice over: its local port on 127.0.0.1 (is the process up?)
 and its public hostname through the Cloudflare tunnel (can visitors reach it?). A check
@@ -73,11 +73,10 @@ SITES = [
     ("Property prices", 8760, "/_stcore/health", "nadlan.ziondata.link"),
     ("Sky Radar", 8770, "/_stcore/health", "flights.ziondata.link"),
     ("Sky Radar API", 8765, "/api/health", "flights.ziondata.link"),
-    # Rebuilds listed on the front page. They run outside this repository, so only their
-    # public front page is checked; add the local port and health path once confirmed.
-    ("Property prices 2", None, "/", "nadlan2.ziondata.link"),
-    ("Supermarkets 2", None, "/", "supermarket2.ziondata.link"),
-    ("Bus map", None, "/", "bus2.ziondata.link"),
+    # Canonical secondary sites: local ports/health paths from ops/systemd units.
+    ("Nadlan", 8785, "/", "nadlan2.ziondata.link"),
+    ("Basket Map", 8800, "/api/health", "supermarket2.ziondata.link"),
+    ("Bus Map", 8795, "/healthz", "bus2.ziondata.link"),
 ]
 
 
@@ -85,8 +84,11 @@ def expected_body(path: str) -> bytes:
     if path.endswith("/_stcore/health"):
         return b"ok"
     if path.endswith("/api/health"):
+        # Basket Map answers {"status": "ok"}; hub/planes/flights {"ok": true}.
+        return b'"ok"'
+    if path.endswith("/healthz"):
         return b'"ok": true'
-    return b""  # a plain page: any 200 answer passes
+    return b"Nadlan"  # static Nadlan home page title/brand
 
 
 def default_checks() -> list[Check]:

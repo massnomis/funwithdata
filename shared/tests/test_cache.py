@@ -18,3 +18,20 @@ def test_redis_down_falls_back_to_memory_without_raising():
     assert cache.get("k") == [1, 2, 3]
     assert cache.redis_up is False
     assert cache.get("missing") is None
+
+
+def test_corrupt_redis_value_is_a_miss_not_a_crash():
+    class FakeRedis:
+        def __init__(self):
+            self.deleted = []
+
+        def get(self, key):
+            return b"not json{"
+
+        def delete(self, key):
+            self.deleted.append(key)
+
+    fake = FakeRedis()
+    cache = Cache(client=fake)
+    assert cache.get("k") is None
+    assert fake.deleted == ["fw:k"]
