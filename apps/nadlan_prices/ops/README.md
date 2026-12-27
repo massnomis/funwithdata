@@ -29,7 +29,14 @@ systemctl --user stop nadlan                   # stop it; the health check leave
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux at sign-in, and
 these units start with it. The other sites and the tunnel have their own units: see `ops/README.md`.
 
-# Daily deals refresh (macOS launchd)
+# Daily deals refresh (macOS launchd) — stale, kept as rollback
+
+> **Stale / superseded, kept as rollback — do not install from this section.**
+> The live refresh is `nadlan-refresh.timer` on the PC (daily 05:15, table
+> at the top of this file). `com.funwithdata.nadlan-refresh.plist` and the
+> Mac steps below are the old launchd setup; their paths
+> (`~/funwithdata-nadlan/nadlan_prices/…`) also predate the `apps/` move.
+> The plist stays in the repo as a rollback artefact.
 
 `refresh_deals.sh` runs `over_deals.py --recent 90` once a day. It re-fetches the last 90 days
 from over.org.il and replaces those dates in `data/nadlan.sqlite`, because the Tax Authority

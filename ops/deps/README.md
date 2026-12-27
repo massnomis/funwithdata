@@ -46,7 +46,7 @@ missing or registry blocked — reported as an error, never as clean).
 
 ## Known findings this will keep reporting until fixed
 
-- **MapLibre 4.7.1** (nadlan2, in-repo bus map, and the live
+- **MapLibre 4.7.1** (nadlan2 and the live bus map in the private
   `massnomis/bus-map-prototype` repo — verified 2026-12-26): CVE-2026-85061,
   no SRI. Fix is the upgrade to a patched 5.x/6.x + SRI, a separate PR with a
   rendered-map check. `npm audit` on `ops/deps/cdn` will flag it weekly

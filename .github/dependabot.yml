@@ -38,16 +38,6 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
   - package-ecosystem: pip
-    directory: /apps/bus_map_prototype
-    schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 3
-    commit-message: { prefix: deps }
-    labels: [dependencies]
-    groups:
-      pip-minor-patch:
-        patterns: ["*"]
-        update-types: [minor, patch]
-  - package-ecosystem: pip
     directory: /apps/supermarket2/api
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 3

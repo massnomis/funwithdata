@@ -391,8 +391,40 @@ def test_page_never_calls_unknown_age_or_redirect_live():
     assert "redirect:'Live'" not in page
     assert "sites are responding" in page
     assert "AbortController" in page
-    # Duplicate pairs get a "which one" line; neither sibling is demoted or removed.
+    # Duplicate pairs get a guide line; no sibling is removed.
     assert "Which one?" in page
     for site_id in ("buses", "busmap", "planes", "flights", "supermarkets",
                     "supermarket2", "nadlan", "nadlan2"):
         assert f"'{site_id}'" in page
+
+
+def test_secondary_sites_are_canonical_first_and_legacy_stays_linked():
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
+    by_id = {s["id"]: s for s in cfg["sites"]}
+    order = [s["id"] for s in cfg["sites"]]
+    pairs = [
+        # (canonical id, legacy id, canonical name, legacy name, canonical url, legacy url)
+        ("busmap", "buses", "Bus Map", "Zion Transport",
+         "https://bus2.ziondata.link/", "https://bus.ziondata.link/"),
+        ("supermarket2", "supermarkets", "Basket Map", "Supermarket Explorer",
+         "https://supermarket2.ziondata.link/", "https://supermarkets.ziondata.link/"),
+        ("nadlan2", "nadlan", "Nadlan 2", "Israel Property Prices",
+         "https://nadlan2.ziondata.link/", "https://nadlan.ziondata.link/"),
+    ]
+    for canonical, legacy, canonical_name, legacy_name, canonical_url, legacy_url in pairs:
+        # Canonical first in the page layout and in the catalogue.
+        assert page.index(f"'{canonical}'") < page.index(f"'{legacy}'")
+        assert order.index(canonical) < order.index(legacy)
+        # Guide and card copy say start here / canonical; legacy is labelled, not dropped.
+        assert f"Start here: {canonical_name} is the canonical" in page
+        assert f"{legacy_name} is the deeper legacy explorer" in page
+        assert "still linked here" in page
+        assert by_id[canonical]["name"] == canonical_name
+        assert by_id[canonical]["desc"].startswith("Start here: the canonical")
+        assert by_id[legacy]["name"] == legacy_name
+        assert by_id[legacy]["desc"].startswith("Deeper legacy explorer:")
+        assert by_id[canonical]["url"] == canonical_url
+        assert by_id[legacy]["url"] == legacy_url
+    assert "Bus Map (prototype)" not in page
+    assert "Bus Map (prototype)" not in json.dumps(cfg)

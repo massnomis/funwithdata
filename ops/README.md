@@ -200,7 +200,19 @@ options (ntfy, Telegram bot, Pushover, WhatsApp) are listed in
 `ops/alert-hook.sh.example`. Until one is chosen, alerts reach only the log
 and the hook on the PC itself.
 
-# Hourly health check (macOS launchd)
+# Hourly health check (macOS launchd) — stale, kept as rollback
+
+> **Stale / superseded, kept as rollback — do not install from this section.**
+> The live health check is the PC systemd timer at the top of this file
+> (`ziondata-health.timer`, every 3 minutes, with data-freshness alerts).
+> `ops/com.funwithdata.health.plist` and the Mac install/operate steps below
+> describe the old Mac launchd setup from before the move to the PC. The
+> plist is kept in the repo as a rollback artefact, not deleted; the same
+> goes for `docker-compose.yml` + `deploy/Caddyfile` (an unused
+> single-server alternative, see `README.md`) and the other launchd plists
+> (`server/launchd/`, `apps/nadlan_prices/ops/`). If the Mac setup is ever
+> revived, re-check every path and port first: they predate the `apps/`
+> move and the PC units.
 
 `health_check.py` checks every ziondata.link site once an hour, two ways:
 

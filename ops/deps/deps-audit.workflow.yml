@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pip-audit (pinned, same as apps/bus_map_prototype dev deps)
+      - name: Install pip-audit (pinned)
         run: pip install pip-audit==2.10.1
       - name: CDN drift check (offline, fails fast)
         run: python3 ops/deps/audit_deps.py --cdn-only

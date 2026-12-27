@@ -1,4 +1,4 @@
-# Pinned (Python 3.12). FastAPI/Uvicorn/redis match apps/bus_map_prototype.
+# Pinned (Python 3.12). Dormant service: see README.md in this folder.
 # Bump deliberately: run the tests.
 fastapi==0.168.3
 uvicorn==0.58.0

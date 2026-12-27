@@ -10,16 +10,20 @@ another. Two of them read map shapes through `shared/` when it is there, and the
 | `supermarkets` (Supermarket Explorer) | Streamlit | `cd apps/supermarkets && streamlit run app.py` | `cd apps/supermarkets && python3.11 -m pytest -q` |
 | `nadlan_prices` (Israel Property Prices) | Streamlit | `cd apps/nadlan_prices && streamlit run app.py` | `cd apps/nadlan_prices && python3.11 -m pytest -q` |
 | `nadlan2` | Static HTML/JS + JSON data | Serve `apps/nadlan2/` with any static file server | `cd apps/nadlan2 && python3.11 -m pytest -q` |
-| `nadlan2_service` (optional data API for `nadlan2`) | FastAPI | see [`nadlan2/README.md`](nadlan2/README.md#service-optional) | `cd apps/nadlan2_service && python3.11 -m pytest -q` |
+| `nadlan2_service` (**dormant, not deployed**; optional data API for `nadlan2`) | FastAPI | see [`nadlan2_service/README.md`](nadlan2_service/README.md) | `cd apps/nadlan2_service && python3.11 -m pytest -q` |
 | `flight_radar` (Sky Radar) | Streamlit | `cd apps/flight_radar && streamlit run app.py` | `cd apps/flight_radar && python3.11 -m pytest -q` |
 | `planes` (Sky over Israel) | Python server + static page | `cd apps/planes && python3 server.py` | `cd apps/planes && python3.11 -m pytest -q` |
 | `mapping_aliyah` (Mapping Aliyah) | Streamlit | `cd apps/mapping_aliyah && streamlit run app.py` | `cd apps/mapping_aliyah && python3.11 -m pytest -q` |
-| `bus_map_prototype` (Bus Map) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
 | `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
 
 Install each app's own requirements first (for example `pip install -r requirements.txt`, or
-`npm ci` in `apps/supermarket2/web`). Python apps target Python 3.11. `supermarket2` and the
-`bus_map_prototype` server need the cache/data described in their own READMEs.
+`npm ci` in `apps/supermarket2/web`). Python apps target Python 3.11. `supermarket2`
+needs the cache/data described in its own README.
+
+Bus Map (bus2.ziondata.link, the canonical bus site) is **not in this repo**: its live code is
+the private `massnomis/bus-map-prototype` repo, checked out at `~/bus-map-prototype` on the PC
+(`ziondata-busmap` unit, see `../ops/README.md`). The stale in-repo copy that used to sit at
+`apps/bus_map_prototype/` was retired; it remains in this repo's git history.
 
 From the repository root, the Python tests can be run together (Basket Map's run on their own, as in
 the table) with:
