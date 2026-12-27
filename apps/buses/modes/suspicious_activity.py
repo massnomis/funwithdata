@@ -26,6 +26,7 @@ from api_client import StrideAPIError
 from config import DEFAULT_PLACE, INK, PLACES, SURFACE, hex_to_rgb
 from data_processor import bilingual_text, iso
 from ui_components import (
+    area_option_label,
     day_timetable,
     fetch_live_window,
     get_routes,
@@ -131,7 +132,9 @@ def render() -> None:
                 place_names,
                 index=place_names.index(DEFAULT_PLACE) if DEFAULT_PLACE in place_names else 0,
                 key="susp_area",
-                format_func=lambda x: "All of Israel" if PLACES[x].is_country else x,
+                format_func=area_option_label,
+                filter_mode="fuzzy",
+                help="Type to search, in English or Hebrew.",
             )
             lookback_min = c_lookback.slider(
                 "How far back (minutes)",

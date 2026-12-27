@@ -22,6 +22,7 @@ from config import PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
 from data_processor import bilingual_text, iso, volume_colors
 from ui_components import (
     CORRIDOR_RADIUS_KM,
+    area_option_label,
     corridor_view,
     corridor_view_from_api,
     day_timetable,
@@ -58,7 +59,10 @@ def render() -> None:
 
     with st.form("corridors", border=False):
         c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")
-        place_name = c_area.selectbox("Area", AREAS, key="cor_area")
+        place_name = c_area.selectbox(
+            "Area", AREAS, key="cor_area", format_func=area_option_label,
+            filter_mode="fuzzy", help="Type to search, in English or Hebrew.",
+        )
         t0, t1 = c_time.select_slider(
             "Time of day", options=HOURS, value=("07:00", "09:00"), key="cor_hours"
         )

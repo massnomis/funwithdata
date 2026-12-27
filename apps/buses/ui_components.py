@@ -51,6 +51,7 @@ from config import (
     NIGHT_END_MIN,
     NIGHT_SHARE,
     NIGHT_START_MIN,
+    PLACE_NAMES_HE,
     PLACES,
     SERIES_1,
     SERVICE_TYPES,
@@ -66,6 +67,7 @@ from data_processor import (
     build_line_catalog,
     build_route_geometry,
     build_routes_table,
+    bilingual_text,
     busiest_stops,
     collect_pages,
     corridor_segments,
@@ -85,6 +87,14 @@ from freshness import publish
 from predict import Schedule, build_schedules
 
 log = logging.getLogger(__name__)
+
+
+def area_option_label(name: str) -> str:
+    """An area-box suggestion: English · Hebrew, so typing either language
+    filters the list. The value stays the English key."""
+    if name == "Near me":
+        return bilingual_text(name, "קרוב אליי")
+    return bilingual_text(name, PLACE_NAMES_HE.get(name, ""))
 
 FONT_STACK = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
@@ -1244,6 +1254,14 @@ button[kind="primary"] svg, button[kind="primaryFormSubmit"] svg,
 .top-station-figure {{ color: #b3b3b3; white-space: nowrap; }}
 @media (max-width: 640px) {{ .top-stations {{ columns: 1; }} }}
 .scroll-anchor {{ scroll-margin-top: 4.5rem; }}
+/* Location typeahead: the suggestion list never wider than the phone,
+   long bilingual names wrap instead of pushing the page sideways. */
+.react-aria-ComboBox {{ max-width: 100%; }}
+[role="listbox"] {{ max-width: calc(100vw - 2rem); }}
+[role="option"] {{ white-space: normal; overflow-wrap: anywhere; }}
+@media (max-width: 640px) {{
+  [data-testid="stSelectbox"] .react-aria-ComboBox > [role="group"] {{ min-height: 44px; }}
+}}
 .sr-only {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
 .inline-status {{ color: {SERIES_1}; font-size: .85rem; font-weight: 600; }}

@@ -48,6 +48,7 @@ from config import (
     hex_to_rgb,
 )
 from data_processor import (
+    bilingual,
     bilingual_text,
     distance_km,
     esc,
@@ -562,7 +563,7 @@ def _index(day: str, version: str) -> tp.StopIndex:
 @st.cache_data(ttl=3600, max_entries=64, show_spinner=False)
 def _places(day: str, text: str) -> list[tp.Place]:
     loaded = day_timetable(day)
-    return tp.search_places(loaded[1], text) if loaded else []
+    return tp.search_places(loaded[1], text, limit=10) if loaded else []
 
 
 @st.cache_data(ttl=60, max_entries=32, show_spinner=False)
@@ -923,40 +924,151 @@ def _end(side: str, label: str, stops: pd.DataFrame, day: str) -> tp.Place | Non
             icon=":material/my_location:",
         )
         return tp.Place(f"My location ({near})", lat, lon)
-    return _place_picker(label, "rp_from" if side == "a" else "rp_to", side, day)
+    return _place_picker(label, "rp_from" if side == "a" else "rp_to", side, day, stops, here)
 
 
-def _place_picker(label: str, key: str, side: str, day: str) -> tp.Place | None:
-    """A search box and, under it, what it found to pick from."""
-    end = "Start" if side == "a" else "Destination"
-    text = st.text_input(
-        f"{end}: type a place",
-        key=f"{key}_q",
-        placeholder="a stop or town, in English or Hebrew",
-        on_change=_clear_map_pick,
-        args=(side,),
+RECENT_KEY = "rp_recent_places"  # this visitor's session only, never the URL
+RECENT_LIMIT = 6
+
+
+def _recent_places() -> list[tp.Place]:
+    recent = st.session_state.get(RECENT_KEY) or []
+    return [p for p in recent if isinstance(p, tp.Place)]
+
+
+def _remember_place(place: tp.Place) -> None:
+    """Offer a chosen place first next time. The visitor's own location is
+    never remembered: recent places are public stops and towns only."""
+    if place.label.startswith("My location"):
+        return
+    recent = [p for p in _recent_places() if p.label != place.label]
+    st.session_state[RECENT_KEY] = [place, *recent][:RECENT_LIMIT]
+
+
+@st.cache_data(ttl=3600, max_entries=8, show_spinner=False)
+def _base_place_options(day: str) -> list[tp.Place]:
+    """Every town and landmark stop for the day: the list the browser
+    filters on each keystroke in a location box."""
+    loaded = day_timetable(day)
+    return tp.place_options(loaded[1]) if loaded else []
+
+
+def _picker_options(day: str, stops: pd.DataFrame, here: dict | None,
+                    current_key: str) -> list[tp.Place]:
+    """Recent places, stops near a known location, then towns and landmark
+    stops. A place already chosen stays in the list even if it is none of
+    those, so the box never loses its value."""
+    out: list[tp.Place] = []
+    seen: set[str] = set()
+
+    def add(place: tp.Place) -> None:
+        if place.label not in seen:
+            seen.add(place.label)
+            out.append(place)
+
+    current = st.session_state.get(current_key)
+    if isinstance(current, tp.Place):
+        add(current)
+    for place in _recent_places():
+        add(place)
+    if here:
+        for place in tp.nearby_places(stops, float(here["lat"]), float(here["lon"])):
+            add(place)
+    for place in _base_place_options(day):
+        add(place)
+    return out
+
+
+def _option_label(value: object, here: dict | None = None) -> str:
+    """One suggestion as plain text: English · Hebrew (isolated so it reads
+    right-to-left), plus how far it is when it is near the visitor."""
+    if not isinstance(value, tp.Place):
+        return iso(value)
+    text = bilingual_text(value.label, value.label_he)
+    if here:
+        km = float(distance_km(float(here["lat"]), float(here["lon"]), value.lat, value.lon))
+        if km <= 2.0:
+            text += f" · {format_distance(km)}"
+    return text
+
+
+def _chosen_caption(end: str, place: tp.Place) -> None:
+    st.markdown(
+        f"{end}: **{bilingual(place.label, place.label_he)}**",
+        unsafe_allow_html=True,
     )
-    if not text.strip():
-        return None
+
+
+def _typed_place(day: str, text: str, pick_key: str, end: str) -> tp.Place | None:
+    """Resolve typed text that was not a listed suggestion: fuzzy-search
+    every stop and town, then let the visitor confirm which one."""
     found = _places(day, text)
     if not found:
-        st.caption("No stop or town by that name today. Try a shorter word.")
+        st.caption(
+            f"No stop or town matches “{esc(text)}” today. Check the spelling, "
+            "try a shorter word, or pick a town from the suggestions."
+        )
         return None
+    if st.session_state.get(pick_key) not in found:
+        st.session_state.pop(pick_key, None)
     chosen = st.selectbox(
         f"Which {end.lower()} place?",
         found,
-        format_func=lambda p: iso(p.label),
-        key=f"{key}_pick",
+        format_func=lambda p: _option_label(p),
+        key=pick_key,
     )
     if chosen is not None:
-        if found and chosen == found[0]:
-            st.caption(
-                f"First match for {end.lower()}: **{iso(chosen.label)}** — "
-                "pick another above if that's not the place you meant."
+        _remember_place(chosen)
+        if chosen == found[0]:
+            st.markdown(
+                f"First match for {end.lower()}: "
+                f"**{bilingual(chosen.label, chosen.label_he)}** — "
+                "pick another above if that's not the place you meant.",
+                unsafe_allow_html=True,
             )
         else:
-            st.success(f"{end}: **{iso(chosen.label)}**", icon=":material/place:")
+            _chosen_caption(end, chosen)
     return chosen
+
+
+def _place_picker(label: str, key: str, side: str, day: str,
+                  stops: pd.DataFrame, here: dict | None) -> tp.Place | None:
+    """A typeahead location box: suggestions filter as the visitor types
+    (recent places, nearby stops, every town, big stations, in English or
+    Hebrew), and any other stop can be typed in full and confirmed."""
+    end = "Start" if side == "a" else "Destination"
+    options = _picker_options(day, stops, here, f"{key}_q")
+    raw = st.selectbox(
+        f"{end}: type a place",
+        options,
+        index=None,
+        placeholder="Start typing — a town or stop, English or Hebrew",
+        accept_new_options=True,
+        filter_mode="fuzzy",
+        format_func=lambda v: _option_label(v, here),
+        key=f"{key}_q",
+        on_change=_clear_map_pick,
+        args=(side,),
+        help="Suggestions appear as you type. For a stop that is not listed, "
+        "type its name and press Enter, then pick the match.",
+    )
+    if raw is None:
+        return None
+    if isinstance(raw, tp.Place):
+        _remember_place(raw)
+        _chosen_caption(end, raw)
+        return raw
+    text = str(raw).strip()
+    if len(text) < 2:
+        st.caption("Keep typing — two letters or more.")
+        return None
+    for place in options:  # typed in full instead of picked from the list
+        if text.casefold() in (place.label.casefold(),
+                               _option_label(place).casefold()):
+            _remember_place(place)
+            _chosen_caption(end, place)
+            return place
+    return _typed_place(day, text, f"{key}_pick", end)
 
 
 def _pick_on_map(
@@ -981,20 +1093,29 @@ def _pick_on_map(
             "Set start or destination", ["A · From", "B · To"], horizontal=True, key="rp_pick_side"
         )
         side = "a" if side_label.startswith("A") else "b"
-        q = c2.text_input(
-            "Show stops around",
-            key="rp_pick_q",
-            placeholder="a town or stop (blank: around A, B or you)",
-        )
+        here = my_location()
+        options = _picker_options(day, stops, here, "rp_pick_q")
+        with c2:
+            q = st.selectbox(
+                "Show stops around",
+                options,
+                index=None,
+                placeholder="Type a town or stop (blank: around A, B or you)",
+                accept_new_options=True,
+                filter_mode="fuzzy",
+                format_func=lambda v: _option_label(v, here),
+                key="rp_pick_q",
+                help="Suggestions appear as you type, in English or Hebrew. "
+                "For a stop that is not listed, type its name and press Enter.",
+            )
         radius = c3.slider("Radius (km)", 0.3, 3.0, 1.0, 0.1, key="rp_pick_radius")
         centre = None
-        if q.strip():
-            found = _places(day, q)
-            centre = found[0] if found else None
-            if not found:
-                st.caption("No stop or town by that name today.")
+        if isinstance(q, tp.Place):
+            centre = q
+            _remember_place(q)
+        elif isinstance(q, str) and q.strip():
+            centre = _typed_place(day, q.strip(), "rp_pick_centre", "Centre")
         if centre is None:
-            here = my_location()
             centre = (
                 (origin if side == "b" and origin else None)
                 or (destination if side == "a" and destination else None)

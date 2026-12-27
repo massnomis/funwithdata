@@ -21,6 +21,7 @@ from config import GRID, INK, INK_2, PLACES, SURFACE, VOLUME_RAMP, hex_to_rgb
 from data_processor import bilingual_text, esc
 from ui_components import (
     FONT_STACK,
+    area_option_label,
     day_timetable,
     fetch_route_shapes,
     hero,
@@ -425,7 +426,10 @@ def render() -> None:
     )
     with st.form("stations", border=False):
         c_area, c_time, c_go = st.columns([2, 2.6, 0.8], vertical_alignment="bottom")
-        place_name = c_area.selectbox("Area", AREAS, key="st_area")
+        place_name = c_area.selectbox(
+            "Area", AREAS, key="st_area", format_func=area_option_label,
+            filter_mode="fuzzy", help="Type to search, in English or Hebrew.",
+        )
         t0, t1 = c_time.select_slider(
             "Time of day", options=HOURS, value=("07:00", "09:00"), key="st_hours"
         )
