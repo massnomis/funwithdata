@@ -96,6 +96,17 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(discs.count, 1)
         XCTAssertEqual(discs.first?.vehicles, 3)
         XCTAssertEqual(discs.first?.kmh, 25)
+        // Centre is the mean position of the moving buses, as in OG,
+        // not the geometric centre of the grid cell.
+        XCTAssertEqual(discs.first?.lat ?? 0, 32.0801, accuracy: 0.000_001)
+        XCTAssertEqual(discs.first?.lon ?? 0, 34.7801, accuracy: 0.000_001)
+        // Even count: median is the mean of the middle pair (25),
+        // not the upper-middle value (30).
+        let even = TrafficSpeed.discs(from: [
+            bus("a", 32.080, 34.780, 10), bus("b", 32.080, 34.780, 20),
+            bus("c", 32.080, 34.780, 30), bus("d", 32.080, 34.780, 40),
+        ])
+        XCTAssertEqual(even.first?.kmh, 25)
         XCTAssertEqual(TrafficSpeed.discs(from: []).count, 0)
         XCTAssertEqual(TrafficSpeed.discs(from: [bus("a", 32.08, 34.78, 2),
                                                  bus("b", 32.08, 34.78, 2),
@@ -131,6 +142,13 @@ final class DecodingTests: XCTestCase {
         let street = try APIClient.decoder().decode(Stop.self, from: Data(streetOnly.utf8))
         XCTAssertEqual(street.addressLine, "Herzl")
         XCTAssertNil(street.cityName)
+        // Route halts: blank city reads as unknown, never empty or invented.
+        let halt = try APIClient.decoder().decode(
+            LineRoute.Shape.Halt.self,
+            from: Data(#"{"name": "Railway station", "city": "", "coordinates": [34.8, 32.0]}"#.utf8))
+        XCTAssertNil(halt.cityName)
+        XCTAssertFalse(halt.locationText.isEmpty)
+        XCTAssertTrue(["City unknown", "העיר לא ידועה"].contains(halt.locationText))
     }
 
     func testLiveMapRules() {
@@ -151,5 +169,18 @@ final class DecodingTests: XCTestCase {
                        Format.date("2026-12-26T20:18:11+00:00"))
         XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: nil, receivedAt: received), received)
         XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: "2026-12-26T20:25:00+00:00", receivedAt: received), received)
+        // Labels close in or for one filtered line only.
+        XCTAssertTrue(LiveMapRules.showsLabels(span: 0.05, filterEmpty: true))
+        XCTAssertFalse(LiveMapRules.showsLabels(span: 0.20, filterEmpty: true))
+        XCTAssertTrue(LiveMapRules.showsLabels(span: 0.20, filterEmpty: false))
+    }
+
+    func testOnRouteKeepsOnlyThisLineAndOperator() throws {
+        func bus(_ id: String, _ lineRef: Int, _ op: String) throws -> Bus {
+            let json = #"{"id": "\#(id)", "lat": 32, "lon": 34.8, "line_ref": \#(lineRef), "operator_ref": "\#(op)"}"#
+            return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
+        }
+        let buses = try [bus("b", 10, "5"), bus("a", 10, "5"), bus("c", 10, "3"), bus("d", 11, "5")]
+        XCTAssertEqual(LiveMapRules.onRoute(buses, lineRef: 10, operatorRef: "5").map(\.id), ["a", "b"])
     }
 }

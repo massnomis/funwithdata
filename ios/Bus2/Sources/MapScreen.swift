@@ -1,7 +1,8 @@
+import CoreLocation
 import SwiftUI
 import ZiondataKit
 
-func busItem(_ bus: Bus, clusters: Bool = false) -> MapItem {
+func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true) -> MapItem {
     // Same colours as the bus2 website: grey stopped, green moving,
     // orange fast, red ring when late by 5+ minutes.
     let late = (bus.delayMin ?? 0) >= 5
@@ -10,7 +11,7 @@ func busItem(_ bus: Bus, clusters: Bool = false) -> MapItem {
     // No public line number: a plain dot, not a long internal reference.
     return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon,
                    title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
-                   subtitle: bus.to ?? "", color: color, label: bus.lineName, clusters: clusters, ring: late)
+                   subtitle: bus.to ?? "", color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late)
 }
 
 struct LiveMapScreen: View {
@@ -26,6 +27,9 @@ struct LiveMapScreen: View {
     @State private var filter = Launch.value("line") ?? ""
     @State private var cool = CoolMapToggle.initial
     @State private var clustersOn = false
+    @State private var location = LocationProvider()
+    @State private var focus: MapArea?
+    @State private var wantNearMe = false
     /// Traffic-speed discs, off by default as on the OG buses site.
     @State private var traffic = Launch.value("traffic") == "1"
 
@@ -68,7 +72,7 @@ struct LiveMapScreen: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters) },
+            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty)) },
                         circles: discs.map { disc in
                             MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
                                       radiusMetres: TrafficSpeed.radiusMetres,
@@ -78,6 +82,7 @@ struct LiveMapScreen: View {
                                       selected: disc.id == selectedDisc?.id)
                         },
                         initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
+                        focus: focus, showsUser: location.isAllowed,
                         cool: cool, onSelect: { id in selected = found.first { $0.id == id } },
                         onSelectCircle: { id in selectedDisc = discs.first { $0.id == id } },
                         onRegion: { newArea in
@@ -116,8 +121,28 @@ struct LiveMapScreen: View {
                 }
             }
             .padding(.horizontal)
-            VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }
+            VStack { Spacer(); HStack {
+                Button {
+                    wantNearMe = true
+                    if let here = location.location { goNearMe(here) } else { location.request() }
+                } label: {
+                    Label(tr("Near me", "לידי"), systemImage: "location.fill")
+                        .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .accessibilityHint(tr("Centre the map on your location", "מרכוז המפה על המיקום שלכם"))
+                Spacer(); CoolMapToggle(cool: $cool)
+            } }
                 .padding()
+            if location.isDenied && wantNearMe {
+                VStack { Spacer()
+                    notice(tr("Location is off for Bus2. Turn it on in Settings, or pan the map.", "המיקום כבוי עבור Bus2. אפשר להפעיל אותו בהגדרות, או להזיז את המפה."))
+                        .padding(.bottom, 64)
+                }
+            }
+        }
+        .onChange(of: location.location?.timestamp) { _, _ in
+            if wantNearMe, let here = location.location { goNearMe(here) }
         }
         .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
         .sheet(item: $selectedDisc) { TrafficDiscDetail(disc: $0, asOf: asOf).presentationDetents([.medium]) }
@@ -188,6 +213,12 @@ struct LiveMapScreen: View {
     private func notice(_ text: String) -> some View {
         Text(text).font(.footnote).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
             .padding(8).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func goNearMe(_ here: CLLocation) {
+        wantNearMe = false
+        focus = MapArea(lat: here.coordinate.latitude, lon: here.coordinate.longitude,
+                        latSpan: 0.03, lonSpan: 0.03)
     }
 
     private func load() async {

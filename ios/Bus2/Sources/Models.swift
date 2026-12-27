@@ -126,9 +126,12 @@ struct LineRoute: Decodable, Sendable {
 
             var cityName: String? { Stop.cleaned(city) }
             var streetAddress: String? { Stop.cleaned(address) ?? Stop.cleaned(street) }
-            /// Source address if there is one, else the city, else blank:
-            /// a blank city in the feed is unknown, not a place to invent.
-            var locationText: String { streetAddress ?? cityName ?? "" }
+            /// Source address if there is one, else the city, else unknown:
+            /// a blank city in the feed is unknown, not a place to invent,
+            /// and an empty value in the route list reads as missing UI.
+            var locationText: String {
+                streetAddress ?? cityName ?? tr("City unknown", "העיר לא ידועה")
+            }
         }
         let path: [[Double]]
         let stops: [Halt]
@@ -309,6 +312,18 @@ enum LiveMapRules {
     static func tileAsOf(fetchedAt: String?, receivedAt: Date) -> Date {
         guard let fetchedAt, let parsed = Format.date(fetchedAt) else { return receivedAt }
         return min(parsed, receivedAt)
+    }
+
+    /// Line-number pills only close in (or for one filtered line): zoomed
+    /// out they are an unreadable pile, dots plus clustering are the answer.
+    static func showsLabels(span: Double, filterEmpty: Bool) -> Bool {
+        !filterEmpty || span <= 0.08
+    }
+
+    /// The buses running one route now: same line reference and operator.
+    static func onRoute(_ buses: [Bus], lineRef: Int, operatorRef: String) -> [Bus] {
+        buses.filter { $0.lineRef == lineRef && $0.operatorRef == operatorRef }
+            .sorted { $0.id < $1.id }
     }
 }
 
