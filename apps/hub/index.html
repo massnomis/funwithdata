@@ -144,17 +144,17 @@
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "More".
-  // Each pair overlaps on purpose; the guide says which job each sibling does best.
-  // Neither is demoted: both stay full cards until a canonical choice is made.
+  // In each overlapping pair the canonical site comes first and is the place to start;
+  // the older site stays linked second as the deeper legacy explorer.
   const TOPICS = [
-    {title: 'Buses', ids: ['buses', 'busmap'],
-     guide: 'Which one? Zion Transport for lines, stops and delays; Bus Map for the simple live map.'},
+    {title: 'Buses', ids: ['busmap', 'buses'],
+     guide: 'Start here: Bus Map is the canonical live map. Zion Transport is the deeper legacy explorer for lines, stops and delays, still linked here.'},
     {title: 'Flights', ids: ['planes', 'flights'],
      guide: 'Which one? Sky over Israel for the fleet, owners and arrivals; Sky Radar for Israeli airlines worldwide.'},
-    {title: 'Groceries', ids: ['supermarkets', 'supermarket2'],
-     guide: 'Which one? Supermarket Explorer to browse prices and promotions; Basket Map to price a whole basket.'},
-    {title: 'Property', ids: ['nadlan', 'nadlan2'],
-     guide: 'Which one? Israel Property Prices for history, rents and maps; Nadlan 2 for median price per square metre.'},
+    {title: 'Groceries', ids: ['supermarket2', 'supermarkets'],
+     guide: 'Start here: Basket Map is the canonical way to price a whole basket. Supermarket Explorer is the deeper legacy explorer for browsing prices and promotions, still linked here.'},
+    {title: 'Property', ids: ['nadlan2', 'nadlan'],
+     guide: 'Start here: Nadlan 2 is the canonical view of median price per square metre. Israel Property Prices is the deeper legacy explorer for history, rents and maps, still linked here.'},
     {title: 'Places', ids: ['mappingaliya']},
   ];
   let sites = [], groups = [], status = null, statusState = 'loading';
