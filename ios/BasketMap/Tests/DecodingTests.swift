@@ -170,3 +170,39 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(priceColour(0.5), 0x6E6E6E)
     }
 }
+
+final class StoreAddressTests: XCTestCase {
+    private func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        return try APIClient.decoder().decode(T.self, from: Data(contentsOf: url))
+    }
+
+    func testMapStoresCarryAddressAndPinKind() throws {
+        let points: StorePoints = try fixture("mapstores")
+        XCTAssertEqual(points.unplaced, 41)
+        XCTAssertEqual(points.points[0].address, "הרצל 5")
+        XCTAssertEqual(points.points[0].pin, "town")
+        XCTAssertEqual(points.points[0].place.pin, "town")
+        XCTAssertNil(points.points[1].address)
+        XCTAssertEqual(points.points[1].pin, "street")
+        // Older points without the new fields still decode, as town pins.
+        XCTAssertNil(points.points[2].address)
+        XCTAssertEqual(points.points[2].place.pin, "town")
+    }
+
+    func testStreetAddressIsNeverInvented() {
+        XCTAssertEqual(StoreAddress.street(address: "הרצל 5", city: "חיפה"), "הרצל 5")
+        XCTAssertNil(StoreAddress.street(address: "", city: "חיפה"))
+        XCTAssertNil(StoreAddress.street(address: nil, city: "חיפה"))
+        // An address that is only the town's name is not a street.
+        XCTAssertNil(StoreAddress.street(address: "חיפה", city: "חיפה"))
+        XCTAssertNil(StoreAddress.line(address: nil, city: nil, cityEn: nil))
+        XCTAssertNotNil(StoreAddress.line(address: nil, city: "חיפה", cityEn: "Haifa"))
+    }
+
+    func testDuplicateAreaIdsDoNotCrash() throws {
+        let json = #"{"max":9,"areas":[{"area_id":"r1","stores":9},{"area_id":"r1","stores":3}]}"#
+        let counts = try APIClient.decoder().decode(AreaCounts.self, from: Data(json.utf8))
+        XCTAssertEqual(counts.byId["r1"], 9)  // first wins, no crash
+    }
+}

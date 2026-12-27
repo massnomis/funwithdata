@@ -65,6 +65,11 @@ struct TownShapes: Decodable, Sendable {
     }
 }
 
+/// Legend swatches sampled from the same scales the polygons use, so
+/// the legend cannot drift from the shading it explains.
+let countLegendRamp: [UInt32] = [0, 0.25, 0.5, 0.75, 1].map(countColour)
+let priceLegendRamp: [UInt32] = [0, 0.25, 0.5, 0.75, 1].map(priceColour)
+
 /// The website's price scale: green cheapest, grey middle, red dearest.
 func priceColour(_ t: Double) -> UInt32 {
     let x = min(1, max(0, t))
@@ -93,4 +98,10 @@ struct AreaCounts: Decodable, Sendable {
     }
     let max: Int
     let areas: [Row]
+
+    /// First row wins on a duplicate area id; a repeated id from the
+    /// server must not crash the app.
+    var byId: [String: Int] {
+        Dictionary(areas.map { ($0.areaId, $0.stores) }, uniquingKeysWith: { first, _ in first })
+    }
 }

@@ -244,3 +244,42 @@ def test_wholesale_history_period_is_checked(client):
 
 def test_exotic_item_refuses_unknown_key(client):
     assert client.get("/api/exotic/banana").status_code == 404
+
+
+def test_map_stores_labels_pin_kind_and_unknown_address(client, fake, monkeypatch):
+    """A geocoded street point beats the town dot and is labelled "street";
+    a town-only store is labelled "town"; a store with no placeable town
+    is counted as unplaced, never pinned; blank address/town read as null."""
+    from app.routers import maps
+
+    setattr_, mod = fake
+    base = {
+        "is_live": True, "brand": "A", "banner": "A1", "store_name": "סניף",
+        "city": "חיפה", "city_en": "Haifa", "area_id": "r1",
+        "lat": 32.8, "lon": 35.0, "dot_lat": 32.81, "dot_lon": 35.01,
+    }
+    stores = pd.DataFrame(
+        [
+            {**base, "store_id": "street", "address": "הרצל 5"},
+            {**base, "store_id": "town", "address": ""},
+            {**base, "store_id": "lost", "address": "", "city": "", "city_en": "",
+             "area_id": np.nan, "lat": np.nan, "lon": np.nan,
+             "dot_lat": np.nan, "dot_lon": np.nan},
+        ]
+    )
+    setattr_(mod, "stores_df", lambda: stores)
+    monkeypatch.setattr(maps.config, "CACHE_DIR", "/cache", raising=False)
+    monkeypatch.setattr(
+        maps.hoods, "store_positions", lambda: {"street": [32.9, 35.1]}
+    )
+    body = client.get("/api/map/stores").json()
+    assert body["count"] == 2
+    assert body["unplaced"] == 1
+    by_id = {p["id"]: p for p in body["points"]}
+    assert by_id["street"]["pin"] == "street"
+    assert (by_id["street"]["lat"], by_id["street"]["lon"]) == (32.9, 35.1)
+    assert by_id["street"]["address"] == "הרצל 5"
+    assert by_id["street"]["area_id"] == "r1"
+    assert by_id["town"]["pin"] == "town"
+    assert (by_id["town"]["lat"], by_id["town"]["lon"]) == (32.81, 35.01)
+    assert by_id["town"]["address"] is None

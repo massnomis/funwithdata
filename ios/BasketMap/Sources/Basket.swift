@@ -154,6 +154,13 @@ struct BasketScreen: View {
                     }
                     Text([store.storeName, AppLanguage.isHebrew ? store.city : store.cityEn].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
+                    if let line = StoreAddress.line(address: store.address, city: store.city, cityEn: store.cityEn),
+                       StoreAddress.street(address: store.address, city: store.city, cityEn: store.cityEn) != nil {
+                        Text(line).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                    } else {
+                        Text(tr("Street address unknown", "כתובת הרחוב אינה ידועה"))
+                            .font(.caption).foregroundStyle(Theme.amber)
+                    }
                     if let missing = store.missing, !missing.isEmpty {
                         Text(tr("Missing: \(missing) (estimated)", "חסר: \(missing) (הערכה)")).font(.caption).foregroundStyle(Theme.amber)
                     }
@@ -183,9 +190,32 @@ struct BasketScreen: View {
                                     }
                                 })
                         .frame(height: 260)
-                    Text(tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there.",
-                            "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם."))
+                    TownLegend(lowLabel: tr("Cheaper", "זול יותר"), highLabel: tr("Dearer", "יקר יותר"),
+                               ramp: priceLegendRamp,
+                               unshadedLabel: tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות"))
+                        .padding(.horizontal)
+                    Text(tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there. Unshaded towns had no compared store.",
+                            "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם. ביישובים ללא הצללה לא הושוותה חנות."))
                         .font(.caption).foregroundStyle(Theme.ink2).padding(.horizontal)
+                    ForEach((value.areas ?? []).sorted { ($0.estTotal ?? .infinity) < ($1.estTotal ?? .infinity) }.prefix(5)) { area in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack {
+                                Text([AppLanguage.isHebrew ? area.city : area.cityEn, area.banner]
+                                    .compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
+                                Spacer()
+                                Text(Format.shekels(area.estTotal)).monospacedDigit()
+                            }
+                            .font(.subheadline)
+                            if let line = StoreAddress.line(address: area.address, city: area.city, cityEn: area.cityEn),
+                               StoreAddress.street(address: area.address, city: area.city, cityEn: area.cityEn) != nil {
+                                Text(line).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                            } else {
+                                Text(tr("Street address unknown", "כתובת הרחוב אינה ידועה"))
+                                    .font(.caption).foregroundStyle(Theme.amber)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
                 }
                 .listRowInsets(EdgeInsets())
             }

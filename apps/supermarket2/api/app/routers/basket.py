@@ -22,12 +22,14 @@ CACHE = TTLCache(maxsize=256, ttl=600.0)
 # which town or neighbourhood the visitor then picks, so it is cached by the list
 # alone: tapping a town on the map reuses it instead of repricing every store.
 CORE_CACHE = TTLCache(maxsize=64, ttl=600.0)
-DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en"]
+DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en", "address", "city"]
 AREA_COLUMNS = [
     "store_id",
     "banner",
     "store_name",
     "city_en",
+    "address",
+    "city",
     "est_total",
     "carried",
     "missing",
@@ -59,7 +61,8 @@ def _with_directory(stores):
     """The compared stores with their map position and area, from the store directory."""
     if stores.empty:
         return stores
-    directory = D.stores_df()[DIRECTORY_COLUMNS].drop_duplicates("store_id")
+    frame = D.stores_df()
+    directory = frame[[c for c in DIRECTORY_COLUMNS if c in frame.columns]].drop_duplicates("store_id")
     directory = directory.drop(
         columns=[c for c in directory.columns if c in stores.columns and c != "store_id"]
     )

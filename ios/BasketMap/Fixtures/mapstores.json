@@ -6,14 +6,26 @@
    "lat": 31.42094,
    "lon": 34.58151,
    "banner": "Chain 7290455000004",
-   "brand": "Chain 7290455000004"
+   "brand": "Chain 7290455000004",
+   "store_name": "סניף",
+   "address": "הרצל 5",
+   "city": "חיפה",
+   "city_en": "Haifa",
+   "area_id": "r1",
+   "pin": "town"
   },
   {
    "id": "cmxsifwye0005o4hh6g71xyzg",
    "lat": 31.52894,
    "lon": 34.59423,
    "banner": "Chain 7290455000004",
-   "brand": "Chain 7290455000004"
+   "brand": "Chain 7290455000004",
+   "store_name": "אחר",
+   "address": null,
+   "city": null,
+   "city_en": null,
+   "area_id": null,
+   "pin": "street"
   },
   {
    "id": "cmvlg8a0a000w11l7epixqc7b",
@@ -29,5 +41,6 @@
    "banner": "Salach Dabach",
    "brand": "Salach Dabach"
   }
- ]
+ ],
+ "unplaced": 41
 }
