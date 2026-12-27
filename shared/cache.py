@@ -98,7 +98,15 @@ class Cache:
             return None
         if raw is None:
             return None
-        value = json.loads(raw)
+        try:
+            value = json.loads(raw)
+        except (ValueError, TypeError):
+            # Corrupt/foreign value: fail open as a miss, never break the request.
+            try:
+                client.delete(PREFIX + key)
+            except Exception:
+                self._off()
+            return None
         self.memory.set(key, value, ttl=RETRY_S)
         return value
 

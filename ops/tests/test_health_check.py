@@ -37,15 +37,19 @@ def test_every_site_has_a_local_and_a_public_check():
     checks = hc.default_checks()
     with_port = sum(1 for _, port, _, _ in hc.SITES if port is not None)
     assert len(checks) == with_port + len(hc.SITES)
-    assert any(c.url == "https://bus2.ziondata.link/" and c.expect == b"" for c in checks)
+    assert any(c.url == "http://127.0.0.1:8795/healthz" and c.expect == b'"ok": true' for c in checks)
+    assert any(c.url == "https://bus2.ziondata.link/healthz" for c in checks)
+    assert any(c.url == "http://127.0.0.1:8800/api/health" for c in checks)
+    assert any(c.url == "http://127.0.0.1:8785/" and c.expect == b"Nadlan" for c in checks)
+    assert all(port is not None for _, port, _, _ in hc.SITES)
     assert {c.kind for c in checks} == {"local", "public"}
     assert any(c.url == "https://bus.ziondata.link/_stcore/health" for c in checks)
     assert any(c.url == "http://127.0.0.1:8790/api/health" for c in checks)
     assert any(
-        c.url == "http://127.0.0.1:8765/api/health" and c.expect == b'"ok": true' for c in checks
+        c.url == "http://127.0.0.1:8765/api/health" and c.expect == b'"ok"' for c in checks
     )
     assert any(
-        c.url == "https://flights.ziondata.link/api/health" and c.expect == b'"ok": true'
+        c.url == "https://flights.ziondata.link/api/health" and c.expect == b'"ok"'
         for c in checks
     )
 
