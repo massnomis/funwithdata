@@ -152,11 +152,44 @@ struct Fleet: Decodable, Sendable, Identifiable {
     let types: [String]
     let hexes: [String]
     var id: String { key }
+
+    // The live server sends aircraft: [{hex, reg, ...}]; older fixtures
+    // send hexes: [...]. Accept both, or the whole list fails to decode
+    // and the fleets section sits empty.
+    private struct AircraftRef: Decodable { let hex: String }
+    private enum CodingKeys: String, CodingKey { case key, label, kind, count, types, hexes, aircraft }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        label = try c.decode(String.self, forKey: .label)
+        kind = try c.decode(String.self, forKey: .kind)
+        count = try c.decode(Int.self, forKey: .count)
+        types = try c.decodeIfPresent([String].self, forKey: .types) ?? []
+        if let hexes = try c.decodeIfPresent([String].self, forKey: .hexes) {
+            self.hexes = hexes
+        } else {
+            hexes = (try c.decodeIfPresent([AircraftRef].self, forKey: .aircraft) ?? []).map(\.hex)
+        }
+    }
 }
 
 struct Fleets: Decodable, Sendable {
+    struct Registry: Decodable, Sendable {
+        let loaded: Bool
+        let entries: Int
+    }
     let updated: String?
+    let registry: Registry?
     let fleets: [Fleet]
+
+    /// Share of registrations with no owner loaded. Near 1 the section
+    /// is a tail-number register, not a fleet ranking, and must say so.
+    var unknownShare: Double {
+        let total = registry?.entries ?? fleets.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return 0 }
+        let unknown = fleets.filter { $0.kind == "unknown" }.reduce(0) { $0 + $1.count }
+        return Double(unknown) / Double(total)
+    }
 }
 
 // MARK: - flights.ziondata.link (airline progress, Ben Gurion board)

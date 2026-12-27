@@ -30,6 +30,11 @@ final class DecodingTests: XCTestCase {
         XCTAssertNotNil(empty.updated)
         let filled: Fleets = try fixture("fleets_filled")
         XCTAssertEqual(filled.fleets.first?.label, "El Al")
+        // The live server shape: aircraft objects, not hexes. This used
+        // to fail decoding and leave the fleets section empty.
+        let liveShape: Fleets = try fixture("fleets_live_shape")
+        XCTAssertEqual(liveShape.fleets.first?.hexes, ["738001", "738002"])
+        XCTAssertEqual(liveShape.unknownShare, 2.0 / 3.0, accuracy: 0.001)
     }
 
     // flights.ziondata.link side of the merged app.
