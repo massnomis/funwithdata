@@ -47,7 +47,7 @@ struct NadlanApp: App {
                                symbol: "doc.badge.exclamationmark", message: data.error)
                 }
             }
-            .ziondataStyle(accent: Color(hex: 0x5FB3AD))
+            .ziondataStyle(accent: Color(hex: Ramp.accent))
         }
     }
 }
@@ -134,6 +134,9 @@ struct TownRow: View {
         var parts: [String] = []
         if town.ppmYear != snapshot.meta.latestFullYear {
             parts.append(tr("latest figure \(town.ppmYear)", "נתון אחרון \(town.ppmYear)"))
+        } else if snapshot.isBelowGate(town) {
+            parts.append(tr("\(Fmt.count(town.cleanSales)) sales in \(town.ppmYear) · below the \(Gate.townSales)-sale gate, not ranked",
+                            "\(Fmt.count(town.cleanSales)) מכירות ב־\(town.ppmYear) · מתחת לסף \(Gate.townSales) המכירות, לא מדורג"))
         } else if !town.reliable {
             parts.append(tr("few sales", "מעט מכירות"))
         } else {
@@ -181,10 +184,15 @@ struct TownPicker: View {
     }
 
     private var filtered: [Town] {
+        // Gate-passing towns first, then below-gate, then the rest:
+        // every town stays findable, labelled by its row.
+        func tier(_ town: Town) -> Int {
+            if snapshot.passesGate(town) { return 0 }
+            if snapshot.isBelowGate(town) { return 1 }
+            return 2
+        }
         let sorted = snapshot.towns.sorted {
-            let a = $0.reliable && $0.ppmYear == snapshot.meta.latestFullYear
-            let b = $1.reliable && $1.ppmYear == snapshot.meta.latestFullYear
-            if a != b { return a }
+            if tier($0) != tier($1) { return tier($0) < tier($1) }
             return ($0.cleanSales ?? 0) > ($1.cleanSales ?? 0)
         }
         guard !query.isEmpty else { return sorted }
