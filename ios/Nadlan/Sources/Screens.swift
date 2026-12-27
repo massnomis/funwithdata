@@ -7,34 +7,26 @@ struct MapScreen: View {
     @State private var selected: Town?
     @State private var picking = false
     @State private var path: [Town] = []
+    @State private var focus: MapArea?
+    @State private var focusCount = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack(path: $path) {
             ZStack(alignment: .top) {
-                ZiondataMap(items: items, initial: MapArea(lat: 31.45, lon: 34.95, latSpan: 4.3, lonSpan: 2.5), cool: cool,
-                            onSelect: { id in selected = snapshot.byCode[Int(id) ?? -1] })
+                ZiondataMap(items: items, initial: MapArea(lat: 31.45, lon: 34.95, latSpan: 4.3, lonSpan: 2.5),
+                            focus: focus, cool: cool,
+                            onSelect: { id in
+                                if let town = snapshot.byCode[Int(id) ?? -1] { select(town, focusMap: false) }
+                            })
                     .ignoresSafeArea(edges: .top)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Button { picking = true } label: {
-                            Label(tr("Find a town", "חיפוש יישוב"), systemImage: "magnifyingglass")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        Toggle(tr("Cool 3D", "תלת־ממד"), isOn: $cool)
-                            .toggleStyle(.button)
-                            .buttonStyle(.borderedProminent)
-                            .tint(cool ? Color(hex: 0x5FB3AD) : Theme.surface2)
-                            .accessibilityHint(tr("Pitched dark 3D at city zoom, flat at country zoom",
-                                                  "מפה כהה מוטה בזום עירוני, שטוחה בזום ארצי"))
-                    }
-                    DealsThroughBar(snapshot: snapshot)
-                    Spacer()
-                    if let selected { selectedCard(selected) }
-                    header
-                    legend
+                // At accessibility text sizes the overlay is taller than
+                // the screen, so it scrolls instead of overflowing.
+                if dynamicTypeSize.isAccessibilitySize {
+                    ScrollView { overlay }
+                } else {
+                    overlay
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
             }
             .navigationTitle(tr("What homes sold for", "בכמה נמכרו בתים"))
             .navigationBarTitleDisplayMode(.inline)
@@ -42,11 +34,25 @@ struct MapScreen: View {
             .sheet(isPresented: $picking) {
                 TownPicker(snapshot: snapshot) { town in
                     picking = false
-                    path.append(town)
+                    // Centre the map on the town and show its card; a town
+                    // with no coordinates opens its screen directly.
+                    if town.lat != nil && town.lon != nil {
+                        select(town, focusMap: true)
+                    } else {
+                        path.append(town)
+                    }
                 }
             }
             .onAppear {
-                // Screenshot aid: -town 5000 opens that town (debug builds).
+                // Screenshot aids (debug builds): -town 5000 opens that
+                // town, -selected 5000 selects it on the map, -picker 1
+                // opens the town picker, -cool 0/1 sets Cool 3D.
+                if let coolArg = Launch.value("cool") { cool = coolArg != "0" }
+                if Launch.value("picker") != nil { picking = true }
+                if selected == nil, let code = Launch.value("selected").flatMap(Int.init),
+                   let town = snapshot.byCode[code] {
+                    select(town, focusMap: true)
+                }
                 if path.isEmpty, let code = Launch.value("town").flatMap(Int.init),
                    let town = snapshot.byCode[code] {
                     path.append(town)
@@ -55,12 +61,60 @@ struct MapScreen: View {
         }
     }
 
+    private var overlay: some View {
+        VStack(spacing: 8) {
+            let buttonLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            buttonLayout {
+                Button { picking = true } label: {
+                    Label(tr("Find a town", "חיפוש יישוב"), systemImage: "magnifyingglass")
+                }
+                .buttonStyle(.borderedProminent)
+                Toggle(tr("Cool 3D", "תלת־ממד"), isOn: $cool)
+                    .toggleStyle(.button)
+                    .buttonStyle(.borderedProminent)
+                    .tint(cool ? Color(hex: 0x5FB3AD) : Theme.surface2)
+                    .foregroundStyle(cool ? Color.black : Theme.ink)
+                    .accessibilityHint(tr("Pitched dark 3D at city zoom, flat at country zoom",
+                                          "מפה כהה מוטה בזום עירוני, שטוחה בזום ארצי"))
+            }
+            DealsThroughBar(snapshot: snapshot)
+            Spacer()
+            if let selected { selectedCard(selected) }
+            // At accessibility text sizes the stat tiles truncate
+            // and crowd out the map; the same figures are in
+            // Rankings and About.
+            if !dynamicTypeSize.isAccessibilitySize { header }
+            legend
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func select(_ town: Town, focusMap: Bool) {
+        selected = town
+        guard focusMap, let lat = town.lat, let lon = town.lon else { return }
+        focusCount += 1
+        // The kit ignores a focus equal to the last one, so nudge the span
+        // on alternate selections: picking the same town again after
+        // panning away still recentres.
+        let span = 0.35 + Double(focusCount % 2) * 0.001
+        focus = MapArea(lat: lat, lon: lon, latSpan: span, lonSpan: span)
+    }
+
     private var header: some View {
         let national = snapshot.nationalLatest
         return HStack(spacing: 8) {
-            StatTile(Fmt.ppm(national?.medianPpm),
-                     tr("National median, \(snapshot.meta.latestFullYear)",
-                        "חציון ארצי, \(snapshot.meta.latestFullYear)"))
+            if let median = national?.medianPpm {
+                StatTile(Fmt.ppm(median),
+                         tr("National median, \(snapshot.meta.latestFullYear)",
+                            "חציון ארצי, \(snapshot.meta.latestFullYear)"))
+            } else {
+                StatTile(tr("No figure", "אין נתון"),
+                         tr("National median missing from the bundled data",
+                            "החציון הארצי חסר בנתונים בחבילה"))
+            }
             StatTile(Fmt.count(Double(snapshot.current.count)),
                      tr("Towns with a reliable \(snapshot.meta.latestFullYear) figure",
                         "יישובים עם נתון אמין ל־\(snapshot.meta.latestFullYear)"))
@@ -68,7 +122,7 @@ struct MapScreen: View {
     }
 
     private var items: [MapItem] {
-        let scale = Ramp.scale(of: snapshot.current)
+        let scale = Ramp.scale(of: snapshot.current) ?? (lo: 1, hi: 1)
         return snapshot.current.compactMap { town in
             guard let lat = town.lat, let lon = town.lon, let ppm = town.ppm else { return nil }
             return MapItem(id: String(town.code), lat: lat, lon: lon,
@@ -77,39 +131,79 @@ struct MapScreen: View {
                                                                 "\(Fmt.count(town.cleanSales)) מכירות")
                                + (town.largeHomes ? " · " + tr("large homes", "בתים גדולים") : ""),
                            symbol: "circle.fill",
-                           color: town.largeHomes ? 0x8A8A8A : Ramp.color(ppm: ppm, scale: scale), size: 9)
+                           color: town.largeHomes ? 0x8A8A8A : Ramp.color(ppm: ppm, scale: scale),
+                           size: town.code == selected?.code ? 15 : 9)
         }
     }
 
     private func selectedCard(_ town: Town) -> some View {
-        Button { path.append(town) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
                 TownRow(snapshot: snapshot, town: town)
-                HStack(spacing: 20) {
+                Button { selected = nil } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3).foregroundStyle(Theme.ink2)
+                }
+                .accessibilityLabel(tr("Close town card", "סגירת כרטיס היישוב"))
+            }
+            Button { path.append(town) } label: {
+                let chipLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 20))
+                chipLayout {
                     ChangeChip(label: tr("1 year", "שנה"), value: snapshot.change1y(of: town))
                     ChangeChip(label: tr("5 years", "5 שנים"), value: snapshot.change5y(of: town))
                     Spacer()
                     Text(tr("Town details ›", "פרטי היישוב ›")).font(.subheadline)
                         .foregroundStyle(Color(hex: 0x5FB3AD))
                 }
+                .contentShape(Rectangle())
             }
-            .padding(12)
-            .background(Theme.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(Theme.ink)
+            .accessibilityHint(tr("Opens the town screen", "פותח את מסך היישוב"))
         }
-        .foregroundStyle(Theme.ink)
-        .accessibilityHint(tr("Opens the town screen", "פותח את מסך היישוב"))
+        .padding(12)
+        .background(Theme.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14))
     }
 
+    @ViewBuilder
     private var legend: some View {
-        let scale = Ramp.scale(of: snapshot.current)
-        return HStack(spacing: 6) {
-            Text(Fmt.ppm(scale.lo)).font(.caption2).monospacedDigit()
-            LinearGradient(colors: Ramp.stops.map { Color(hex: $0) },
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(height: 8)
-                .clipShape(Capsule())
-            Text(Fmt.ppm(scale.hi)).font(.caption2).monospacedDigit()
-            Text(tr("· grey = large homes", "· אפור = בתים גדולים")).font(.caption2)
+        if let scale = Ramp.scale(of: snapshot.current) {
+            legendBar(scale)
+        } else {
+            Text(tr("No towns with a reliable \(snapshot.meta.latestFullYear) figure in the bundled data",
+                    "אין יישובים עם נתון אמין ל־\(snapshot.meta.latestFullYear) בנתונים בחבילה"))
+                .font(.caption2).foregroundStyle(Theme.amber)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+
+    private func legendBar(_ scale: (lo: Double, hi: Double)) -> some View {
+        let gradient = LinearGradient(colors: Ramp.stops.map { Color(hex: $0) },
+                                      startPoint: .leading, endPoint: .trailing)
+            .frame(height: 8)
+            .clipShape(Capsule())
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 4) {
+                    gradient
+                    HStack(spacing: 6) {
+                        Text(Fmt.ppm(scale.lo)).monospacedDigit()
+                        Spacer()
+                        Text(Fmt.ppm(scale.hi)).monospacedDigit()
+                    }
+                    Text(tr("grey = large homes", "אפור = בתים גדולים"))
+                }
+                .font(.caption2)
+            } else {
+                HStack(spacing: 6) {
+                    Text(Fmt.ppm(scale.lo)).font(.caption2).monospacedDigit()
+                    gradient
+                    Text(Fmt.ppm(scale.hi)).font(.caption2).monospacedDigit()
+                    Text(tr("· grey = large homes", "· אפור = בתים גדולים")).font(.caption2)
+                }
+            }
         }
         .foregroundStyle(Theme.ink2)
         .padding(.horizontal, 10)
@@ -134,13 +228,25 @@ enum Ranking: String, CaseIterable {
         case .sales: return tr("Most sales", "הכי הרבה מכירות")
         }
     }
+
+    var isRise: Bool { self == .rise1y || self == .rise5y }
+
+    /// Rank number for a row, or nil when the row is unranked: on rise
+    /// rankings a town without a gated change sits below the ranked towns
+    /// and must not carry a rank number the note says it does not have.
+    func rank(at index: Int, change: Double?) -> Int? {
+        if isRise && change == nil { return nil }
+        return index + 1
+    }
 }
 
 struct RankingsScreen: View {
     let snapshot: Snapshot
-    @State private var ranking: Ranking = .ppmHigh
-    @State private var district: String?
-    @State private var query = ""
+    @State private var ranking: Ranking =
+        Ranking(rawValue: Launch.value("ranking") ?? "") ?? .ppmHigh
+    // Screenshot aids (debug builds): -district North -query zzz.
+    @State private var district: String? = Launch.value("district")
+    @State private var query = Launch.value("query") ?? ""
 
     var body: some View {
         NavigationStack {
@@ -155,16 +261,26 @@ struct RankingsScreen: View {
                     }
                     Text(note).font(.footnote).foregroundStyle(Theme.ink2)
                 }
-                Section(tr("\(rows.count) towns", "\(rows.count) יישובים")) {
+                Section(rows.count == 1
+                        ? tr("1 town", "יישוב אחד")
+                        : tr("\(rows.count) towns", "\(rows.count) יישובים")) {
+                    if rows.isEmpty {
+                        Text(tr("No ranked towns match. Rankings cover only towns with at least 5 clean sales in \(snapshot.meta.latestFullYear); try clearing the search or district.",
+                                "אין יישובים מדורגים שמתאימים. הדירוג מכסה רק יישובים עם 5 מכירות נקיות לפחות ב־\(snapshot.meta.latestFullYear); נסו לנקות את החיפוש או המחוז."))
+                            .foregroundStyle(Theme.ink2)
+                    }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, town in
+                        let change = ranking == .rise5y
+                            ? snapshot.change5y(of: town) : snapshot.change1y(of: town)
                         NavigationLink(value: town) {
                             HStack(spacing: 10) {
-                                TownRow(snapshot: snapshot, town: town, rank: index + 1)
-                                if ranking == .rise1y || ranking == .rise5y {
+                                TownRow(snapshot: snapshot, town: town,
+                                        rank: ranking.rank(at: index, change: change),
+                                        reserveRankSpace: ranking.isRise)
+                                if ranking.isRise {
                                     ChangeChip(label: ranking == .rise1y
                                                ? tr("1 year", "שנה") : tr("5 years", "5 שנים"),
-                                               value: ranking == .rise1y
-                                               ? snapshot.change1y(of: town) : snapshot.change5y(of: town))
+                                               value: change)
                                 }
                             }
                         }
@@ -188,8 +304,8 @@ struct RankingsScreen: View {
                       "מדורגים רק יישובים עם 5 מכירות נקיות לפחות ב־\(snapshot.meta.latestFullYear). ")
         switch ranking {
         case .rise1y:
-            text += tr("A one-year rise is ranked only when both years are reliable; towns without one sit below, unranked by change.",
-                       "עלייה של שנה מדורגת רק כששתי השנים אמינות; יישובים בלי נתון כזה מופיעים מתחת, בלי דירוג שינוי.")
+            text += tr("A one-year rise is ranked only when both years are reliable; towns without one sit below, unranked by change. Towns with few sales can swing by hundreds of percent, so check the sales count.",
+                       "עלייה של שנה מדורגת רק כששתי השנים אמינות; יישובים בלי נתון כזה מופיעים מתחת, בלי דירוג שינוי. יישובים עם מעט מכירות יכולים להתנדנד במאות אחוזים, אז בדקו את מספר המכירות.")
         case .rise5y:
             text += tr("A five-year rise is ranked only for comparable towns: 20+ sales in both years and a similar typical home size.",
                        "עלייה של חמש שנים מדורגת רק ליישובים בני־השוואה: 20+ מכירות בשתי השנים וגודל דירה טיפוסי דומה.")
@@ -203,7 +319,7 @@ struct RankingsScreen: View {
     private var rows: [Town] {
         var towns = snapshot.current.filter { district == nil || $0.districtName == district }
         if !query.isEmpty {
-            towns = towns.filter { $0.he.contains(query) || ($0.en ?? "").localizedCaseInsensitiveContains(query) }
+            towns = towns.filter { $0.matches(searchQuery: query) }
         }
         // Towns without a gated change sort below every town with one,
         // never as if their change were zero.

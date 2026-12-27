@@ -62,7 +62,6 @@ struct DealsThroughBar: View {
             Circle().fill(Theme.amber).frame(width: 7, height: 7)
             Text(tr("Deal records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · bundled snapshot, not live",
                     "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · נתונים בחבילה, לא בזמן אמת"))
-                .lineLimit(2)
         }
         .font(.caption)
         .foregroundStyle(Theme.ink2)
@@ -97,21 +96,35 @@ struct TownRow: View {
     let snapshot: Snapshot
     let town: Town
     var rank: Int?
+    /// Keep the rank column's width for unranked rows (rise rankings), so
+    /// town names stay aligned whether or not a row carries a number.
+    var reserveRankSpace = false
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             if let rank {
                 Text("\(rank)").font(.headline).monospacedDigit().foregroundStyle(Theme.ink2)
                     .frame(minWidth: 28, alignment: .trailing)
+            } else if reserveRankSpace {
+                Text("").frame(minWidth: 28)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(town.name).font(.headline).lineLimit(1)
+                Text(town.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text(subtitle).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            Spacer()
+            .layoutPriority(1)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Fmt.ppm(town.ppm)).font(.headline).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Text(Fmt.ils(town.price)).font(.caption).foregroundStyle(Theme.ink2).monospacedDigit()
+                    .lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)
@@ -139,18 +152,31 @@ struct TownRow: View {
 struct TownPicker: View {
     let snapshot: Snapshot
     let pick: (Town) -> Void
-    @State private var query = ""
+    @State private var query = Launch.value("query") ?? ""
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            List(filtered) { town in
-                Button { pick(town) } label: { TownRow(snapshot: snapshot, town: town) }
-                    .foregroundStyle(Theme.ink)
+            List {
+                if filtered.isEmpty {
+                    Text(tr("No towns match “\(query)”. Try the Hebrew or English name.",
+                            "אין יישובים שמתאימים ל״\(query)״. נסו את השם בעברית או באנגלית."))
+                        .foregroundStyle(Theme.ink2)
+                }
+                ForEach(filtered) { town in
+                    Button { pick(town) } label: { TownRow(snapshot: snapshot, town: town) }
+                        .foregroundStyle(Theme.ink)
+                }
             }
             .ziondataList()
             .searchable(text: $query, prompt: tr("Town, in English or Hebrew", "יישוב, בעברית או באנגלית"))
             .navigationTitle(tr("Towns", "יישובים"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Cancel", "ביטול")) { dismiss() }
+                }
+            }
         }
     }
 
@@ -162,8 +188,6 @@ struct TownPicker: View {
             return ($0.cleanSales ?? 0) > ($1.cleanSales ?? 0)
         }
         guard !query.isEmpty else { return sorted }
-        return sorted.filter {
-            $0.he.contains(query) || ($0.en ?? "").localizedCaseInsensitiveContains(query)
-        }
+        return sorted.filter { $0.matches(searchQuery: query) }
     }
 }

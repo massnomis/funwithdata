@@ -68,6 +68,29 @@ struct Town: Decodable, Sendable, Identifiable, Hashable {
         return other == name ? nil : other
     }
     var districtName: String? { AppLanguage.isHebrew ? district : (districtEn ?? district) }
+
+    /// Forgiving name search: Hebrew final letters, doubled letters
+    /// (הרצליה for הרצלייה), hyphens, spaces and apostrophes all match.
+    func matches(searchQuery query: String) -> Bool {
+        let needle = SearchText.normalized(query)
+        if needle.isEmpty { return true }
+        return SearchText.normalized(he).contains(needle)
+            || SearchText.normalized(en ?? "").contains(needle)
+    }
+}
+
+enum SearchText {
+    static func normalized(_ text: String) -> String {
+        let finals: [Character: Character] = ["ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ", "ך": "כ"]
+        var result = ""
+        for character in text.lowercased() {
+            let mapped = finals[character] ?? character
+            if mapped.isWhitespace || "-'׳״".contains(mapped) { continue }
+            if result.last == mapped { continue }
+            result.append(mapped)
+        }
+        return result
+    }
 }
 
 /// One year of a town's history: `[year, median ₪/m², median price,
@@ -157,6 +180,10 @@ struct Snapshot: Sendable {
     /// Why a change is hidden, in plain words, or nil when it is shown.
     func changeNote(of town: Town) -> String? {
         if change1y(of: town) != nil && change5y(of: town) != nil { return nil }
+        if town.ppmYear > meta.latestFullYear {
+            return tr("No change is shown: the latest figure here is the partial year \(town.ppmYear) with few sales, not a full year.",
+                      "לא מוצג שינוי: הנתון האחרון כאן הוא השנה החלקית \(town.ppmYear) עם מעט מכירות, לא שנה מלאה.")
+        }
         if town.ppmYear != meta.latestFullYear {
             return tr("No change is shown: the latest figure here is from \(town.ppmYear), not \(meta.latestFullYear).",
                       "לא מוצג שינוי: הנתון האחרון כאן הוא מ־\(town.ppmYear), לא מ־\(meta.latestFullYear).")
@@ -167,6 +194,24 @@ struct Snapshot: Sendable {
         }
         return tr("A change is shown only when both years have at least 5 clean sales (five years: 20+ in both, similar typical home size). This town does not meet that for every change.",
                   "שינוי מוצג רק כששתי השנים עם 5 מכירות נקיות לפחות (חמש שנים: 20+ בשתיהן וגודל דירה טיפוסי דומה). היישוב הזה לא עומד בכך בכל שינוי.")
+    }
+
+    /// How to describe the headline figure's age, or nil for a reliable
+    /// latest-full-year figure. A partial-year figure is the newest but
+    /// thinnest one; it must not be called old.
+    func figureAgeNote(of town: Town) -> String? {
+        if town.ppmYear > meta.latestFullYear {
+            return tr("partial year, few sales — for reference only, not ranked",
+                      "שנה חלקית, מעט מכירות — לעיון בלבד, לא מדורג")
+        }
+        if town.ppmYear != meta.latestFullYear {
+            return tr("not the latest full year — treat as old", "לא השנה המלאה האחרונה — נתון ישן")
+        }
+        if !town.reliable {
+            return tr("few sales — for reference only, not ranked",
+                      "מעט מכירות — לעיון בלבד, לא מדורג")
+        }
+        return nil
     }
 
     /// Year-to-date ₪/m², only when the partial year itself is reliable.
@@ -205,6 +250,10 @@ struct Estimate: Equatable, Sendable {
     let ageFactor: Double
     let newFactor: Double
     let usesTown: Bool
+    /// True only when low/high really are the town's 25th–75th percentile.
+    /// On the national fallback (or missing percentiles) the range is a
+    /// flat ×0.80/×1.25 around the estimate and must be labelled as such.
+    let rangeIsTownPercentiles: Bool
 
     static func make(snapshot: Snapshot, town: Town, area: Double, builtYear: Int?, isNew: Bool) -> Estimate? {
         guard let national = snapshot.nationalLatest, let nationalPpm = national.medianPpm else { return nil }
@@ -218,13 +267,51 @@ struct Estimate: Equatable, Sendable {
         let ageFactor = pow(1 + co.perDecadeOlderPct / 100, Double(ageYears) / 10)
         let newFactor = isNew ? 1 + co.newOrPlannedPct / 100 : 1
         let mid = base * typical * areaFactor * ageFactor * newFactor
-        let lowRatio = usesTown && town.p25Ppm != nil ? town.p25Ppm! / town.ppm! : 0.8
-        let highRatio = usesTown && town.p75Ppm != nil ? town.p75Ppm! / town.ppm! : 1.25
+        let rangeIsTownPercentiles = usesTown && town.p25Ppm != nil && town.p75Ppm != nil
+        let lowRatio = rangeIsTownPercentiles ? town.p25Ppm! / town.ppm! : 0.8
+        let highRatio = rangeIsTownPercentiles ? town.p75Ppm! / town.ppm! : 1.25
         func rounded(_ value: Double) -> Double { (value / 1000).rounded() * 1000 }
         return Estimate(mid: rounded(mid), low: rounded(mid * lowRatio), high: rounded(mid * highRatio),
                         basePpm: base, typicalArea: typical, areaFactor: areaFactor,
-                        ageFactor: ageFactor, newFactor: newFactor, usesTown: usesTown)
+                        ageFactor: ageFactor, newFactor: newFactor, usesTown: usesTown,
+                        rangeIsTownPercentiles: rangeIsTownPercentiles)
     }
+}
+
+/// The optional year-built field, parsed honestly: empty means none given,
+/// a year outside 1900...latestYear (or half-typed) is invalid and must be
+/// flagged, never silently treated as "no build year given".
+enum BuiltYearInput: Equatable, Sendable {
+    case none
+    case year(Int)
+    case invalid
+
+    static func parse(_ text: String, latestYear: Int) -> BuiltYearInput {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return .none }
+        guard trimmed.count == 4, let year = Int(trimmed),
+              (1900...latestYear).contains(year) else { return .invalid }
+        return .year(year)
+    }
+
+    var year: Int? {
+        if case let .year(year) = self { return year }
+        return nil
+    }
+}
+
+/// Split sorted years into contiguous runs, so a chart line breaks across
+/// missing or unreliable years instead of implying continuity.
+func contiguousYearSegments(_ years: [Int]) -> [[Int]] {
+    var segments: [[Int]] = []
+    for year in years.sorted() {
+        if let last = segments.last?.last, year == last + 1 {
+            segments[segments.count - 1].append(year)
+        } else if segments.last?.last != year {
+            segments.append([year])
+        }
+    }
+    return segments
 }
 
 enum Fmt {
@@ -274,14 +361,18 @@ enum Fmt {
 enum Ramp {
     static let stops: [UInt32] = [0x2B5955, 0x3F8D85, 0x5FB3AD, 0xCFEEE9]
 
-    static func scale(of towns: [Town]) -> (lo: Double, hi: Double) {
+    /// Nil when there is nothing to scale: an empty snapshot must show an
+    /// empty state, never an invented ₪1–₪2/m² legend.
+    static func scale(of towns: [Town]) -> (lo: Double, hi: Double)? {
         let values = towns.compactMap(\.ppm).sorted()
-        guard values.count > 2 else { return (values.first ?? 1, values.last ?? 2) }
+        guard let first = values.first, let last = values.last else { return nil }
+        guard values.count > 2 else { return (first, last) }
         func quantile(_ p: Double) -> Double { values[Int(p * Double(values.count - 1))] }
         return (max(quantile(0.03), 1), max(quantile(0.97), 2))
     }
 
     static func color(ppm: Double, scale: (lo: Double, hi: Double)) -> UInt32 {
+        guard scale.hi > scale.lo, ppm > 0 else { return stops[stops.count / 2] }
         let t = min(max((log(ppm) - log(scale.lo)) / (log(scale.hi) - log(scale.lo)), 0), 1)
             * Double(stops.count - 1)
         let i = min(stops.count - 2, Int(t))

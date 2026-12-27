@@ -49,7 +49,7 @@ struct TownScreen: View {
                     Chart(chartRows) { row in
                         LineMark(x: .value(tr("Year", "שנה"), Double(row.year)),
                                  y: .value("₪/m²", row.ppm),
-                                 series: .value(tr("Series", "סדרה"), row.series))
+                                 series: .value(tr("Segment", "מקטע"), row.segment))
                             .foregroundStyle(by: .value(tr("Series", "סדרה"), row.series))
                         PointMark(x: .value(tr("Year", "שנה"), Double(row.year)),
                                   y: .value("₪/m²", row.ppm))
@@ -78,8 +78,15 @@ struct TownScreen: View {
                         }
                     }
                     .frame(height: 220)
-                    Text(tr("Only reliable years are plotted (at least 5 clean sales). Plain medians, not adjusted for size, age or street.",
-                            "מוצגות רק שנים אמינות (5 מכירות נקיות לפחות). חציונים פשוטים, בלי התאמה לגודל, גיל או רחוב."))
+                    HStack(spacing: 16) {
+                        Label(town.name, systemImage: "circle.fill")
+                            .foregroundStyle(Color(hex: 0x5FB3AD))
+                        Label(tr("National", "ארצי"), systemImage: "circle.fill")
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    .font(.caption)
+                    Text(tr("Only reliable years are plotted (at least 5 clean sales), and the line breaks where a year is missing or unreliable. Plain medians, not adjusted for size, age or street.",
+                            "מוצגות רק שנים אמינות (5 מכירות נקיות לפחות), והקו נקטע כששנה חסרה או לא אמינה. חציונים פשוטים, בלי התאמה לגודל, גיל או רחוב."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
             }
@@ -126,7 +133,9 @@ struct TownScreen: View {
             }
             Text(Fmt.ppm(town.ppm)).font(.largeTitle.weight(.bold)).monospacedDigit()
             Text(headlineNote).font(.footnote).foregroundStyle(Theme.ink2)
-            if let p25 = town.p25Ppm, let p75 = town.p75Ppm {
+            // A middle half needs enough sales behind it; on one sale it
+            // would just repeat the headline twice.
+            if town.reliable, let p25 = town.p25Ppm, let p75 = town.p75Ppm {
                 Text(tr("Middle half of sales: \(Fmt.ppm(p25)) to \(Fmt.ppm(p75))",
                         "המחצית האמצעית של המכירות: \(Fmt.ppm(p25)) עד \(Fmt.ppm(p75))"))
                     .font(.footnote).foregroundStyle(Theme.ink2)
@@ -139,10 +148,8 @@ struct TownScreen: View {
         var parts = [tr("Median, \(town.ppmYear)", "חציון, \(town.ppmYear)")]
         if let district = town.districtName { parts.append(district) }
         parts.append(tr("\(Fmt.count(town.cleanSales)) clean sales", "\(Fmt.count(town.cleanSales)) מכירות נקיות"))
-        if town.ppmYear != snapshot.meta.latestFullYear {
-            parts.append(tr("not the latest full year — treat as old", "לא השנה המלאה האחרונה — נתון ישן"))
-        } else if !town.reliable {
-            parts.append(tr("few sales — for reference only, not ranked", "מעט מכירות — לעיון בלבד, לא מדורג"))
+        if let ageNote = snapshot.figureAgeNote(of: town) {
+            parts.append(ageNote)
         }
         if town.largeHomes {
             parts.append(tr("large or plot-like homes, so ₪/m² is not comparable with apartment towns",
@@ -153,19 +160,31 @@ struct TownScreen: View {
 
     private struct ChartRow: Identifiable {
         let series: String
+        /// Contiguous-run id: the line breaks across missing/unreliable
+        /// years instead of joining over the gap.
+        let segment: String
         let year: Int
         let ppm: Double
         var id: String { "\(series)-\(year)" }
     }
 
     private var chartRows: [ChartRow] {
-        let townRows = snapshot.years(of: town)
+        let reliable = snapshot.years(of: town)
             .filter { $0.reliable && $0.ppm != nil && $0.year <= snapshot.meta.latestFullYear }
-            .map { ChartRow(series: town.name, year: $0.year, ppm: $0.ppm!) }
+            .sorted { $0.year < $1.year }
+        let segmentOf = Dictionary(
+            contiguousYearSegments(reliable.map(\.year)).enumerated()
+                .flatMap { index, years in years.map { ($0, index) } },
+            uniquingKeysWith: { first, _ in first })
+        let townRows = reliable.map {
+            ChartRow(series: town.name, segment: "town-\(segmentOf[$0.year] ?? 0)",
+                     year: $0.year, ppm: $0.ppm!)
+        }
         guard townRows.count > 1 else { return townRows }
         let national = snapshot.national
             .filter { $0.reliable && $0.medianPpm != nil && $0.year <= snapshot.meta.latestFullYear }
-            .map { ChartRow(series: tr("National", "ארצי"), year: $0.year, ppm: $0.medianPpm!) }
+            .map { ChartRow(series: tr("National", "ארצי"), segment: "national",
+                            year: $0.year, ppm: $0.medianPpm!) }
         return townRows + national
     }
 }
