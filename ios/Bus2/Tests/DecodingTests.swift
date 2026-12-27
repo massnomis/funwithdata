@@ -78,6 +78,79 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(Tiles.covering(south: 29, north: 33, west: 34, east: 36).count, 9)
     }
 
+    private func bus(_ id: String, _ lat: Double, _ lon: Double, _ speed: Double?) -> Bus {
+        Bus(id: id, lat: lat, lon: lon, speed: speed, line: "5", lineRef: nil,
+            operatorRef: nil, operatorName: nil, from: nil, to: nil, at: nil, delayMin: nil)
+    }
+
+    func testTrafficDiscsNeedEnoughMovingBuses() {
+        // Same shape as OG test_speed_grid_needs_enough_moving_buses.
+        let discs = TrafficSpeed.discs(from: [
+            bus("a", 32.080, 34.780, 20),
+            bus("b", 32.0801, 34.7801, 25),
+            bus("c", 32.0802, 34.7802, 30),
+            bus("d", 32.090, 34.790, 40),   // other cell, too few
+            bus("e", 32.080, 34.780, 1),    // stopped: ignored
+            bus("f", 32.080, 34.780, nil),  // no speed: ignored
+        ])
+        XCTAssertEqual(discs.count, 1)
+        XCTAssertEqual(discs.first?.vehicles, 3)
+        XCTAssertEqual(discs.first?.kmh, 25)
+        // Centre is the mean position of the moving buses, as in OG,
+        // not the geometric centre of the grid cell.
+        XCTAssertEqual(discs.first?.lat ?? 0, 32.0801, accuracy: 0.000_001)
+        XCTAssertEqual(discs.first?.lon ?? 0, 34.7801, accuracy: 0.000_001)
+        // Even count: median is the mean of the middle pair (25),
+        // not the upper-middle value (30).
+        let even = TrafficSpeed.discs(from: [
+            bus("a", 32.080, 34.780, 10), bus("b", 32.080, 34.780, 20),
+            bus("c", 32.080, 34.780, 30), bus("d", 32.080, 34.780, 40),
+        ])
+        XCTAssertEqual(even.first?.kmh, 25)
+        XCTAssertEqual(TrafficSpeed.discs(from: []).count, 0)
+        XCTAssertEqual(TrafficSpeed.discs(from: [bus("a", 32.08, 34.78, 2),
+                                                 bus("b", 32.08, 34.78, 2),
+                                                 bus("c", 32.08, 34.78, 2)]).count, 0)
+    }
+
+    func testTrafficColoursGoGreenToRed() {
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 40), 0x4CCB7A)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 30), 0x4CCB7A)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 15), 0xEFAA3B)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 10), 0xEF4444)
+        // Even-count median is the mean of the middle pair, as in OG.
+        XCTAssertEqual(TrafficSpeed.median([10, 20, 30, 40]), 25)
+    }
+
+    func testStopAddressIsOnlyWhatTheSourceSends() throws {
+        // Today's server shape: name/city/code/lat/lon, no address field.
+        let today = #"{"id": 1, "code": "20700", "name": "Ibn Gabirol/Arlozorov", "city": "Tel Aviv-Yafo", "lat": 32.0849, "lon": 34.7818}"#
+        let stop = try APIClient.decoder().decode(Stop.self, from: Data(today.utf8))
+        XCTAssertNil(stop.streetAddress)
+        XCTAssertNil(stop.addressLine)
+        XCTAssertEqual(stop.cityName, "Tel Aviv-Yafo")
+        // Blank city (the feed's railway stations) is unknown, not "".
+        let blank = #"{"id": 2, "code": "3700", "name": "Railway station", "city": "", "lat": 32.0, "lon": 34.8}"#
+        let station = try APIClient.decoder().decode(Stop.self, from: Data(blank.utf8))
+        XCTAssertNil(station.cityName)
+        XCTAssertNil(station.addressLine)
+        // When a source does send a street address, it is shown with the city.
+        let addressed = #"{"id": 3, "code": "1", "name": "X", "city": "Haifa", "address": "Herzl 12", "lat": 32.8, "lon": 35.0}"#
+        let withAddress = try APIClient.decoder().decode(Stop.self, from: Data(addressed.utf8))
+        XCTAssertEqual(withAddress.addressLine, "Herzl 12, Haifa")
+        let streetOnly = #"{"id": 4, "name": "X", "city": " ", "street": "Herzl", "lat": 32.8, "lon": 35.0}"#
+        let street = try APIClient.decoder().decode(Stop.self, from: Data(streetOnly.utf8))
+        XCTAssertEqual(street.addressLine, "Herzl")
+        XCTAssertNil(street.cityName)
+        // Route halts: blank city reads as unknown, never empty or invented.
+        let halt = try APIClient.decoder().decode(
+            LineRoute.Shape.Halt.self,
+            from: Data(#"{"name": "Railway station", "city": "", "coordinates": [34.8, 32.0]}"#.utf8))
+        XCTAssertNil(halt.cityName)
+        XCTAssertFalse(halt.locationText.isEmpty)
+        XCTAssertTrue(["City unknown", "העיר לא ידועה"].contains(halt.locationText))
+    }
+
     func testLiveMapRules() {
         // Clustering hysteresis: on past 0.10, off only below 0.07, so
         // hovering at one zoom does not flip every pin back and forth.
@@ -104,23 +177,10 @@ final class DecodingTests: XCTestCase {
 
     func testOnRouteKeepsOnlyThisLineAndOperator() throws {
         func bus(_ id: String, _ lineRef: Int, _ op: String) throws -> Bus {
-            let json = #"{\"id\": \"\#(id)\", \"lat\": 32, \"lon\": 34.8, \"line_ref\": \#(lineRef), \"operator_ref\": \"\#(op)\"}"#
+            let json = #"{"id": "\#(id)", "lat": 32, "lon": 34.8, "line_ref": \#(lineRef), "operator_ref": "\#(op)"}"#
             return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
         }
         let buses = try [bus("b", 10, "5"), bus("a", 10, "5"), bus("c", 10, "3"), bus("d", 11, "5")]
         XCTAssertEqual(LiveMapRules.onRoute(buses, lineRef: 10, operatorRef: "5").map(\.id), ["a", "b"])
-    }
-
-    func testTrafficCellsNeedThreeMovingBusesAndUseTheMedian() throws {
-        func bus(_ id: String, _ speed: Double) throws -> Bus {
-            let json = #"{\"id\": \"\#(id)\", \"lat\": 32.075, \"lon\": 34.79, \"speed\": \#(speed)}"#
-            return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
-        }
-        // Two moving + one stopped: no disc. Three moving: median speed.
-        XCTAssertTrue(LiveMapRules.trafficCells(try [bus("a", 10), bus("b", 20), bus("c", 0)]).isEmpty)
-        let cells = LiveMapRules.trafficCells(try [bus("a", 10), bus("b", 20), bus("c", 40), bus("d", 1)])
-        XCTAssertEqual(cells.count, 1)
-        XCTAssertEqual(cells.first?.speed, 20)
-        XCTAssertEqual(cells.first?.buses, 3)
     }
 }
