@@ -19,7 +19,7 @@ struct RouteScreen: View {
                             ZiondataMap(items: shape.stops.enumerated().compactMap { index, stop in
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
-                                               title: stop.name ?? "", subtitle: stop.city ?? "", color: 0xEFEFEF)
+                                               title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
                             } + liveBuses.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
@@ -37,7 +37,7 @@ struct RouteScreen: View {
                                 Section("\(value.operatorName ?? "") · \(shape.stops.count) " + tr("stops", "תחנות")) {
                                     Text("\(value.from ?? "") ← \(value.to ?? "")").font(.footnote)
                                     ForEach(Array(shape.stops.enumerated()), id: \.offset) { index, stop in
-                                        LabeledContent("\(index + 1). \(stop.name ?? "")", value: stop.city ?? "")
+                                        LabeledContent("\(index + 1). \(stop.name ?? "")", value: stop.locationText)
                                     }
                                 }
                             }

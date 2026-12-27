@@ -23,14 +23,15 @@ struct LiveMapScreen: View {
     @State private var cached = false
     @State private var error: String?
     @State private var selected: Bus?
+    @State private var selectedDisc: TrafficDisc?
     @State private var filter = Launch.value("line") ?? ""
     @State private var cool = CoolMapToggle.initial
     @State private var clustersOn = false
     @State private var location = LocationProvider()
     @State private var focus: MapArea?
     @State private var wantNearMe = false
-    @State private var traffic = false
-    @State private var trafficNote: String?
+    /// Traffic-speed discs, off by default as on the OG buses site.
+    @State private var traffic = Launch.value("traffic") == "1"
 
     private var tooWide: Bool { area.latSpan > 0.35 }
 
@@ -52,6 +53,14 @@ struct LiveMapScreen: View {
         Array(inside.prefix(LiveMapRules.cap(span: area.latSpan, filterEmpty: filterEmpty)))
     }
 
+    /// Traffic discs rest on every bus in view, not the capped/filtered
+    /// pins: a line filter must not turn one line's speed into "traffic",
+    /// and the pin cap must not thin the sample.
+    private var discs: [TrafficDisc] {
+        guard traffic, !tooWide else { return [] }
+        return TrafficSpeed.discs(from: found.filter { area.contains(lat: $0.lat, lon: $0.lon) })
+    }
+
     /// Say when the cap hides buses: "350 buses shown" alone reads as all of them.
     private var shownNote: String {
         if shown.count < inside.count {
@@ -64,16 +73,18 @@ struct LiveMapScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty)) },
+                        circles: discs.map { disc in
+                            MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
+                                      radiusMetres: TrafficSpeed.radiusMetres,
+                                      // OG: colour alpha 210 under a 0.6 layer opacity.
+                                      style: MapShapeStyle(fill: disc.colour, fillAlpha: 0.5,
+                                                           stroke: disc.colour, strokeAlpha: 0.9, lineWidth: 1),
+                                      selected: disc.id == selectedDisc?.id)
+                        },
                         initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
-                        circles: traffic && !tooWide ? trafficCircles : [],
                         focus: focus, showsUser: location.isAllowed,
                         cool: cool, onSelect: { id in selected = found.first { $0.id == id } },
-                        onSelectCircle: { id in
-                            if let cell = LiveMapRules.trafficCells(found).first(where: { $0.id == id }) {
-                                trafficNote = tr("~\(cell.speed) km/h · median of \(cell.buses) moving buses",
-                                                 "כ־\(cell.speed) קמ״ש · חציון של \(cell.buses) אוטובוסים בתנועה")
-                            }
-                        },
+                        onSelectCircle: { id in selectedDisc = discs.first { $0.id == id } },
                         onRegion: { newArea in
                             area = newArea
                             clustersOn = LiveMapRules.clusters(span: newArea.latSpan, filterEmpty: filterEmpty, current: clustersOn)
@@ -96,8 +107,18 @@ struct LiveMapScreen: View {
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
                 AsOfBar(asOf: asOf, cached: cached, note: shownNote)
-                legend
-                if let trafficNote, traffic { notice(trafficNote) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { legend; trafficToggle }
+                    VStack(spacing: 8) { legend; trafficToggle }
+                }
+                if traffic && !tooWide {
+                    if discs.isEmpty && asOf != nil {
+                        notice(tr("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.",
+                                  "מהירות תנועה דורשת לפחות 3 אוטובוסים נוסעים בתא של 300 מטר — אין כאן מספיק עדיין."))
+                    } else if !discs.isEmpty {
+                        trafficLegend
+                    }
+                }
             }
             .padding(.horizontal)
             VStack { Spacer(); HStack {
@@ -110,16 +131,6 @@ struct LiveMapScreen: View {
                         .background(.ultraThinMaterial, in: Capsule())
                 }
                 .accessibilityHint(tr("Centre the map on your location", "מרכוז המפה על המיקום שלכם"))
-                Button {
-                    traffic.toggle()
-                    if !traffic { trafficNote = nil }
-                } label: {
-                    Label(tr("Traffic", "תנועה"), systemImage: "gauge.with.dots.needle.33percent")
-                        .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(traffic ? Theme.green.opacity(0.35) : Color.clear, in: Capsule())
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-                .accessibilityHint(tr("Show traffic-speed discs from moving buses", "הצגת דיסקיות מהירות תנועה מאוטובוסים בתנועה"))
                 Spacer(); CoolMapToggle(cool: $cool)
             } }
                 .padding()
@@ -134,6 +145,8 @@ struct LiveMapScreen: View {
             if wantNearMe, let here = location.location { goNearMe(here) }
         }
         .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
+        .sheet(item: $selectedDisc) { TrafficDiscDetail(disc: $0, asOf: asOf).presentationDetents([.medium]) }
+        .onChange(of: traffic) { _, on in if !on { selectedDisc = nil } }
         .task(id: "\(area)|\(phase == .active)") {
             guard phase == .active, !tooWide else { return }
             try? await Task.sleep(for: .milliseconds(400))  // wait for the map to settle
@@ -141,16 +154,6 @@ struct LiveMapScreen: View {
                 await load()
                 try? await Task.sleep(for: .seconds(45))
             }
-        }
-    }
-
-    /// Traffic discs under the buses, OG colours: green 30+, amber
-    /// 15-30, red under 15 km/h, radius 220 m.
-    private var trafficCircles: [MapCircle] {
-        LiveMapRules.trafficCells(found).map { cell in
-            let fill: UInt32 = cell.speed >= 30 ? 0x4CCB7A : cell.speed >= 15 ? 0xEFAA3B : 0xEF4444
-            return MapCircle(id: cell.id, lat: cell.lat, lon: cell.lon, radiusMetres: 220,
-                             style: MapShapeStyle(fill: fill, fillAlpha: 0.55, stroke: fill, strokeAlpha: 0.9, lineWidth: 1))
         }
     }
 
@@ -166,6 +169,38 @@ struct LiveMapScreen: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    private var trafficToggle: some View {
+        Button { traffic.toggle() } label: {
+            HStack(spacing: 6) {
+                Circle().fill(traffic ? Theme.green : Theme.grey).frame(width: 10, height: 10)
+                Text(tr("Traffic speed", "מהירות תנועה")).font(.caption2)
+                    .foregroundStyle(traffic ? Theme.green : Theme.ink2)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(traffic ? Theme.green : Color.clear, lineWidth: 1))
+        }
+        .accessibilityLabel(tr("Traffic speed from buses", "מהירות תנועה מאוטובוסים"))
+        .accessibilityValue(traffic ? tr("On", "פעיל") : tr("Off", "כבוי"))
+        .accessibilityHint(tr("Colour the map by how fast buses are moving, from their own GPS reports",
+                              "צביעת המפה לפי מהירות האוטובוסים, מדיווחי ה־GPS שלהם"))
+    }
+
+    private var trafficLegend: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 10) {
+                dot(Color(hex: 0x4CCB7A), tr("30+ km/h", "30+ קמ״ש"))
+                dot(Color(hex: 0xEFAA3B), tr("15–30", "15–30"))
+                dot(Color(hex: 0xEF4444), tr("under 15", "מתחת ל־15"))
+            }
+            Text(tr("Median of at least 3 moving buses in each 300 m cell. Tap a disc for its sample.",
+                    "חציון של לפחות 3 אוטובוסים נוסעים בכל תא של 300 מטר. הקישו על עיגול לפרטי המדגם."))
+                .font(.caption2).foregroundStyle(Theme.ink2).multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func dot(_ color: Color, _ text: String) -> some View {
@@ -270,6 +305,45 @@ struct BusDetail: View {
             }
             .ziondataList()
             .navigationTitle(bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+/// Tap a traffic disc: the speed, and exactly what it rests on.
+struct TrafficDiscDetail: View {
+    let disc: TrafficDisc
+    let asOf: Date?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent(tr("Median speed", "מהירות חציונית"),
+                                   value: tr("~\(disc.kmh) km/h", "כ־\(disc.kmh) קמ״ש"))
+                    LabeledContent(tr("Moving buses in this cell", "אוטובוסים נוסעים בתא זה"),
+                                   value: "\(disc.vehicles)")
+                    LabeledContent(tr("Cell", "תא"),
+                                   value: tr("300 m across", "300 מטר"))
+                    if let asOf {
+                        LabeledContent(tr("Positions as of", "מיקומים נכון ל־"),
+                                       value: asOf.formatted(date: .omitted, time: .shortened))
+                    }
+                }
+                Section {
+                    Text(tr("A rough signal from the buses' own GPS reports, not a road-traffic feed. "
+                            + "Only moving buses (3 km/h or more) count, so buses stopped at stops or lights "
+                            + "are left out, and a cell needs at least 3 moving buses before it is drawn. "
+                            + "With a small sample the median can jump between refreshes.",
+                            "אות גס מדיווחי ה־GPS של האוטובוסים עצמם, לא נתוני תנועה מהכביש. "
+                            + "נספרים רק אוטובוסים נוסעים (3 קמ״ש ומעלה), כך שאוטובוסים שעומדים בתחנות או ברמזורים "
+                            + "לא נכללים, ותא מצויר רק אם יש בו לפחות 3 אוטובוסים נוסעים. "
+                            + "במדגם קטן החציון עלול לקפוץ בין רענונים."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+            .ziondataList()
+            .navigationTitle(tr("Traffic speed from buses", "מהירות תנועה מאוטובוסים"))
             .navigationBarTitleDisplayMode(.inline)
         }
     }
