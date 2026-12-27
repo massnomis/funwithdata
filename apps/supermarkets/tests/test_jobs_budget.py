@@ -223,3 +223,36 @@ def test_gate_skipped_units_cannot_be_diluted_into_a_write():
         gate.note(False)  # in-flight successes land late
     with pytest.raises(produce.IncompleteRun, match="stopping early"):
         gate.check(2000)
+
+
+def test_only_one_process_owns_the_jobs_loop(cache, monkeypatch):
+    # The dedicated jobs unit and the app both call start(); exactly one
+    # may run the loop, and the loser must stay unstarted so its next
+    # call (the app's next session) can take over if the owner dies.
+    import fcntl
+
+    monkeypatch.setattr(jobs, "_started", False)
+    monkeypatch.setattr(jobs, "_owner_file", None)
+    started_threads = []
+    monkeypatch.setattr(
+        jobs.threading, "Thread",
+        lambda **kw: started_threads.append(kw) or _NoopThread(),
+    )
+    # Another process holds the owner flock.
+    holder = open(cache / ".jobs-owner.lock", "a")
+    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        assert jobs.start() is False
+        assert jobs._started is False
+        assert started_threads == []
+    finally:
+        holder.close()  # owner died: the kernel drops the flock
+    assert jobs.start() is True
+    assert len(started_threads) == 2
+    assert jobs.start() is True  # already started: no second pair
+    assert len(started_threads) == 2
+
+
+class _NoopThread:
+    def start(self):
+        pass

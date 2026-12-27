@@ -8,6 +8,7 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-hub` | ziondata.link | 8790 | `hub.log` |
 | `ziondata-buses` | bus | 8720 | `buses.log` |
 | `ziondata-supermarkets` | supermarkets | 8730 | `supermarkets.log` |
+| `ziondata-supermarkets-jobs` | supermarkets background collection (meat & cheese, catalog, produce, …); runs from boot so collection never waits for a visitor — the app takes the loop over only if this unit is down | n/a | `supermarkets-jobs.log` |
 | `ziondata-mapping-aliyah` | mappingaliya | 8740 | `mapping.log` |
 | `ziondata-planes` | planes | 8750 | `planes.log` |
 | `nadlan` | nadlan | 8760 | `nadlan.log` |
@@ -33,7 +34,7 @@ Install, or update after editing a unit:
 ```bash
 cp ~/funwithdata/ops/systemd/ziondata-* ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
 loginctl enable-linger "$USER"
 ```
 
@@ -49,7 +50,7 @@ before its config is installed with the real home directory substituted for
 placeholder config). Stage those two deliberately, in their own steps below;
 for a routine site-unit update, copy the named unit files instead of the glob.
 
-The two supermarket units read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git).
+The supermarket units (site, jobs companion, supermarket2) read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git). Deploying supermarkets with `ops/deploy.sh supermarkets` restarts the jobs companion too, so the collection loop never keeps running the previous commit.
 
 `ziondata-flights-api` is the Sky Radar JSON API beside the unchanged Streamlit site. The tunnel sends
 `flights.ziondata.link/api/` to 8765 and every other path on that hostname to the Streamlit site on 8770.

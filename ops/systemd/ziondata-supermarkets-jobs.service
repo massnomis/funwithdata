@@ -1,0 +1,33 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Background collection for supermarkets.ziondata.link (meat & cheese,
+# catalog, produce, wholesale, store locations, alerts, aisle sales).
+# Runs from boot so collection never waits for a visitor session: the
+# Streamlit app only runs app.py when a session arrives, so a loop owned
+# by the app sat idle after every restart until someone opened the site.
+# Exactly one process owns the loop (lifetime flock in jobs.py); if this
+# unit is down the app takes over on its next session, and this unit
+# takes it back when it returns. ops/deploy.sh supermarkets restarts
+# this unit with the site so both load the same commit.
+[Unit]
+Description=supermarkets background jobs (collection loop)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/supermarkets
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+# OSM_API_TOKEN comes from a private file (mode 600) outside the repository. It is a shell file, so bash reads it.
+ExecStart=/bin/bash -c '. %h/.config/funwithdata/osm.env && exec %h/funwithdata/.venv/bin/python jobs.py'
+Restart=always
+# Same caps as the supermarkets site unit: this process now does the
+# heavy collection work that used to run inside the app process.
+MemoryHigh=1024M
+MemoryMax=1280M
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/supermarkets-jobs.log
+StandardError=append:%h/run-logs/supermarkets-jobs.log
+
+[Install]
+WantedBy=default.target

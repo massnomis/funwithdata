@@ -45,7 +45,11 @@
 #   - A restart must be real: MainPID / ActiveEnterTimestamp are read
 #     before and after `systemctl restart`, and the gate fails if
 #     neither changed (health of the old process proves nothing).
-#   - Only the one named unit is restarted. A lock file stops two deploys
+#   - Only the one named unit is restarted, plus — for supermarkets —
+#     its background-jobs companion (ziondata-supermarkets-jobs.service)
+#     when that unit is installed, so the collection loop loads the same
+#     code as the site instead of running the previous commit until its
+#     next restart. A lock file stops two deploys
 #     (of any site, since most share one checkout) running at once.
 #   - busmap runs from its own checkout (~/bus-map-prototype); every other
 #     site deploys the shared ~/funwithdata checkout but restarts only its
@@ -312,41 +316,61 @@ health_gate() { # local first, then public; retries cover slow starts
     return 1
 }
 
-unit_state() { # prints MainPID=… and ActiveEnterTimestamp=… lines
-    systemctl --user show "$unit" -p MainPID -p ActiveEnterTimestamp 2>/dev/null
+unit_state() { # $1 = unit; prints MainPID=… and ActiveEnterTimestamp=… lines
+    systemctl --user show "$1" -p MainPID -p ActiveEnterTimestamp 2>/dev/null
 }
 
 state_value() { # $1 = unit_state output, $2 = property name
     printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1
 }
 
-restart_unit() {
-    local before after before_pid before_enter after_pid after_enter i poll_sleep
-    before="$(unit_state)" || { err "cannot read state of $unit before restart"; return 1; }
+restart_unit() { # $1 = unit to restart and verify
+    local target="$1" before after before_pid before_enter after_pid after_enter i poll_sleep
+    before="$(unit_state "$target")" || { err "cannot read state of $target before restart"; return 1; }
     before_pid="$(state_value "$before" MainPID)"
     before_enter="$(state_value "$before" ActiveEnterTimestamp)"
-    [ -n "$before_pid" ] || { err "cannot read MainPID of $unit before restart"; return 1; }
-    log "restarting $unit (only this unit; MainPID $before_pid)"
-    systemctl --user restart "$unit" || return 1
+    [ -n "$before_pid" ] || { err "cannot read MainPID of $target before restart"; return 1; }
+    log "restarting $target (MainPID $before_pid)"
+    systemctl --user restart "$target" || return 1
     # The restart must be real: a new MainPID (or, if the PID was reused,
     # a new ActiveEnterTimestamp). Otherwise the health gate would be
     # probing the old process and proving nothing about the new code.
     poll_sleep=1
     [ "$HEALTH_DELAY" = "0" ] && poll_sleep=0
     for i in 1 2 3 4 5; do
-        after="$(unit_state)" || after=""
+        after="$(unit_state "$target")" || after=""
         after_pid="$(state_value "$after" MainPID)"
         after_enter="$(state_value "$after" ActiveEnterTimestamp)"
         if [ -n "$after_pid" ] && [ "$after_pid" != "0" ] && \
            { [ "$after_pid" != "$before_pid" ] || \
              { [ -n "$after_enter" ] && [ "$after_enter" != "$before_enter" ]; }; }; then
-            log "restart verified: $unit MainPID $before_pid -> $after_pid, ActiveEnterTimestamp '${before_enter:-none}' -> '${after_enter:-none}'"
+            log "restart verified: $target MainPID $before_pid -> $after_pid, ActiveEnterTimestamp '${before_enter:-none}' -> '${after_enter:-none}'"
             return 0
         fi
         [ "$i" -lt 5 ] && sleep "$poll_sleep"
     done
-    err "restart of $unit did not change MainPID ($before_pid) or ActiveEnterTimestamp ('${before_enter:-none}'); refusing to trust the old process's health."
+    err "restart of $target did not change MainPID ($before_pid) or ActiveEnterTimestamp ('${before_enter:-none}'); refusing to trust the old process's health."
     return 1
+}
+
+# Companion units that run the same checkout beside a site and must load
+# the deployed code too. Only supermarkets has one (its background-jobs
+# loop); it is restarted after the site unit, with the same verified-
+# restart gate. Not installed yet = warn and continue (the app process
+# still runs the loop itself then); installed but failing = deploy fails.
+companion_unit=""
+[ "$site" = "supermarkets" ] && companion_unit="ziondata-supermarkets-jobs.service"
+
+restart_site_units() {
+    restart_unit "$unit" || return 1
+    [ -n "$companion_unit" ] || return 0
+    local load_state
+    load_state="$(systemctl --user show "$companion_unit" -p LoadState 2>/dev/null | sed -n 's/^LoadState=//p' | head -n 1)"
+    if [ "$load_state" != "loaded" ]; then
+        log "note: $companion_unit is not installed (LoadState '${load_state:-unknown}'); the app process runs the jobs loop itself."
+        return 0
+    fi
+    restart_unit "$companion_unit"
 }
 
 # Move the checkout to $1, record $2 as the rollback point (only after
@@ -358,14 +382,14 @@ checkout_restart_health() { # $1 = target sha, $2 = from sha, $3 = label
     log "$3: moving $repo from $2 to $1"
     git_repo reset --hard "$1" >/dev/null || { err "$3: git reset failed; rollback point left unchanged"; return 1; }
     record_previous "$2" || { err "$3: reset done but cannot write $state_file"; return 1; }
-    restart_unit || { err "$3: restart of $unit failed or was not verified"; return 1; }
+    restart_site_units || { err "$3: restart of $unit failed or was not verified"; return 1; }
     health_gate
 }
 
 if [ "$dry_run" -eq 1 ]; then
     log "dry run: $mode $site"
     log "  repo:        $repo"
-    log "  unit:        $unit (only this unit would restart; MainPID/ActiveEnterTimestamp must change)"
+    log "  unit:        $unit (only this unit would restart${companion_unit:+, plus companion $companion_unit if installed}; MainPID/ActiveEnterTimestamp must change)"
     log "  health:      $local_url then $public_url (exactly HTTP 200, no redirects, anchored body marker; up to $HEALTH_ATTEMPTS tries, ${HEALTH_DELAY}s apart)"
     log "  state file:  $state_file (written only after HEAD actually changes)"
     log "  pending:     $pending_file (written before HEAD moves, cleared only when healthy/settled)"
@@ -416,7 +440,7 @@ if [ "$mode" = "rollback" ]; then
         # No-op rollback: restart and check, but do not rewrite the
         # rollback point and do not reset anything.
         log "$site is already at the recorded commit $current; restarting and checking, rollback point preserved."
-        if restart_unit && health_gate; then
+        if restart_site_units && health_gate; then
             log "rollback ok (no-op): $site at $current"
             exit 0
         fi
@@ -460,7 +484,7 @@ if [ "$target" = "$current" ]; then
     # must survive. Restart + health only; on failure there is no new
     # code to roll back from, so say so instead of resetting.
     log "already at origin/main ($current); no-op deploy — restarting $unit, recorded rollback point preserved."
-    if restart_unit && health_gate; then
+    if restart_site_units && health_gate; then
         log "deploy ok (no-op): $site at $current, healthy locally and at https://$host/"
         exit 0
     fi
@@ -504,7 +528,7 @@ else
     err "$deploy_failed; treating the deploy as failed."
 fi
 
-if [ -z "$deploy_failed" ] && restart_unit && health_gate; then
+if [ -z "$deploy_failed" ] && restart_site_units && health_gate; then
     clear_pending
     log "deploy ok: $site at $new_head, healthy locally and at https://$host/"
     log "roll back with: ops/deploy.sh $site --rollback"
