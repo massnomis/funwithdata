@@ -40,6 +40,11 @@ struct Plane: Decodable, Sendable, Identifiable, Equatable {
     let phase: String?
     let etaMin: Int?
     let route: Route?
+    let group: String?
+    let whereText: String?
+    let seenS: Double?
+    let baro: Double?
+    let squawkNotable: Bool?
 
     var id: String { hex }
     var name: String {
@@ -47,11 +52,23 @@ struct Plane: Decodable, Sendable, Identifiable, Equatable {
         return reg ?? hex.uppercased()
     }
     var isInbound: Bool { phase == "Inbound TLV" || route?.to == "TLV" }
+    /// The web KPI definition: Israeli, within 40 nm, low and descending.
+    var isApproach: Bool { israeli && phase == "Inbound TLV" }
+    var isElAl: Bool { group == "el_al" || (flight ?? "").hasPrefix("ELY") }
+    func matches(_ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return true }
+        let hay = [flight, reg, hex, operatorName, type, model, owner,
+                   route?.from, route?.to, route?.flightIata, route?.airline]
+            .compactMap { $0 }.joined(separator: " ").lowercased()
+        return hay.contains(q)
+    }
 
     enum CodingKeys: String, CodingKey {
         case hex, reg, flight, type, model, israeli, israeliWhy, owner, military, lat, lon, alt, onGround, gs, track
-        case squawk, emergency, distTlv, phase, etaMin, route
+        case squawk, emergency, distTlv, phase, etaMin, route, group, seenS, baro, squawkNotable
         case operatorName = "operator"
+        case whereText = "where"
     }
 }
 
@@ -64,11 +81,24 @@ struct Count: Decodable, Sendable, Identifiable {
 struct Summary: Decodable, Sendable {
     let total: Int
     let israeli: Int
+    let elAl: Int?
+    let otherIsraeli: Int?
+    let foreign: Int?
     let inboundTlv: Int
     let emergencies: Int
     let onGround: Int
     let bands: [Count]?
     let operators: [Count]
+}
+
+/// The planes service's own feed state, so the app can say waiting /
+/// down / delayed / quiet exactly like the website instead of showing
+/// a confident zero.
+struct FeedState: Decodable, Sendable {
+    let state: String
+    let rateLimited: Bool?
+    let lastGood: String?
+    var isDown: Bool { state == "down" || state == "waiting" }
 }
 
 struct Leg: Decodable, Sendable, Identifiable {
@@ -116,6 +146,16 @@ struct Live: Decodable, Sendable {
     let stale: Bool?
     let schedule: Schedule?
     let landings: Landings?
+    let feed: FeedState?
+    let error: String?
+
+    /// When the server fetched these positions, not when we downloaded
+    /// them. Age labels must use this or stale data poses as fresh.
+    var asOfDate: Date? { Format.date(fetchedAt) ?? Format.date(feed?.lastGood) }
+    var approach: [Plane] {
+        planes.filter(\.isApproach).sorted { ($0.etaMin ?? .max) < ($1.etaMin ?? .max) }
+    }
+    var emergencies: [Plane] { planes.filter { $0.emergency == true } }
 
     var israeliPlanes: [Plane] { planes.filter(\.israeli) }
 
@@ -144,19 +184,29 @@ struct Live: Decodable, Sendable {
     }
 }
 
+struct FleetAircraft: Decodable, Sendable, Identifiable {
+    let hex: String
+    let reg: String?
+    let type: String?
+    let model: String?
+    let year: Int?
+    let military: Bool?
+    var id: String { hex }
+}
+
 struct Fleet: Decodable, Sendable, Identifiable {
     let key: String
     let label: String
     let kind: String
     let count: Int
     let types: [String]
-    let hexes: [String]
+    let aircraft: [FleetAircraft]
+    var hexes: [String] { aircraft.map(\.hex) }
     var id: String { key }
 
     // The live server sends aircraft: [{hex, reg, ...}]; older fixtures
     // send hexes: [...]. Accept both, or the whole list fails to decode
     // and the fleets section sits empty.
-    private struct AircraftRef: Decodable { let hex: String }
     private enum CodingKeys: String, CodingKey { case key, label, kind, count, types, hexes, aircraft }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -165,10 +215,11 @@ struct Fleet: Decodable, Sendable, Identifiable {
         kind = try c.decode(String.self, forKey: .kind)
         count = try c.decode(Int.self, forKey: .count)
         types = try c.decodeIfPresent([String].self, forKey: .types) ?? []
-        if let hexes = try c.decodeIfPresent([String].self, forKey: .hexes) {
-            self.hexes = hexes
+        if let list = try c.decodeIfPresent([FleetAircraft].self, forKey: .aircraft) {
+            aircraft = list
         } else {
-            hexes = (try c.decodeIfPresent([AircraftRef].self, forKey: .aircraft) ?? []).map(\.hex)
+            aircraft = (try c.decodeIfPresent([String].self, forKey: .hexes) ?? [])
+                .map { FleetAircraft(hex: $0, reg: nil, type: nil, model: nil, year: nil, military: nil) }
         }
     }
 }
@@ -184,6 +235,8 @@ struct Fleets: Decodable, Sendable {
 
     /// Share of registrations with no owner loaded. Near 1 the section
     /// is a tail-number register, not a fleet ranking, and must say so.
+    var unknownCount: Int { fleets.filter { $0.kind == "unknown" }.reduce(0) { $0 + $1.count } }
+    var totalRegistrations: Int { registry?.entries ?? fleets.reduce(0) { $0 + $1.count } }
     var unknownShare: Double {
         let total = registry?.entries ?? fleets.reduce(0) { $0 + $1.count }
         guard total > 0 else { return 0 }
@@ -234,6 +287,18 @@ struct LiveAnswer: Decodable, Sendable {
     var airlines: [Flight] {
         planes.filter(\.israeliAirline).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
+    /// Server fetch time, or the snapshot time when the live feed is
+    /// paused. Never the download time: a 15-minute snapshot must not
+    /// pose as fresh.
+    var asOfDate: Date? { Format.date(fetchedAt) ?? Format.date(worldAt) }
+    var airborneAirlines: [Flight] { airlines.filter { !$0.onGround } }
+    var toTlv: [Flight] { airborneAirlines.filter { $0.to == "TLV" } }
+    var fromTlv: [Flight] { airborneAirlines.filter { $0.from == "TLV" && $0.to != "TLV" } }
+    var otherRoutes: [Flight] {
+        airborneAirlines.filter { $0.from != nil && $0.from != "TLV" && $0.to != "TLV" }
+    }
+    var routeUnknown: [Flight] { airborneAirlines.filter { $0.from == nil } }
+    var onGroundAirlines: [Flight] { airlines.filter(\.onGround) }
 }
 
 struct BoardFlight: Decodable, Sendable, Identifiable {
@@ -260,4 +325,5 @@ struct BoardAnswer: Decodable, Sendable {
     let available: Bool
     let fetchedAt: String?
     let flights: [BoardFlight]
+    var asOfDate: Date? { Format.date(fetchedAt) }
 }

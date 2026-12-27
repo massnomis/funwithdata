@@ -72,3 +72,35 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(Screen(launchValue: nil))
     }
 }
+
+extension DecodingTests {
+    // Approach is the web KPI definition (Israeli + Inbound phase), not
+    // every plane whose route ends at TLV.
+    func testApproachAndSearch() throws {
+        let live: Live = try fixture("sky-live")
+        XCTAssertTrue(live.approach.allSatisfy(\.isApproach))
+        XCTAssertLessThanOrEqual(live.approach.count, live.inbound.count)
+        let plane = try XCTUnwrap(live.planes.first { $0.flight != nil })
+        XCTAssertTrue(plane.matches(String(plane.flight!.prefix(3))))
+        XCTAssertTrue(plane.matches(""))
+        XCTAssertFalse(plane.matches("zzzz-no-such-plane"))
+        XCTAssertNotNil(live.asOfDate)
+    }
+
+    func testAirlineGrouping() throws {
+        let live: LiveAnswer = try fixture("live")
+        let grouped = live.toTlv.count + live.fromTlv.count + live.otherRoutes.count
+            + live.routeUnknown.count + live.onGroundAirlines.count
+        XCTAssertEqual(grouped, live.airlines.count, "every airline flight lands in one group")
+        XCTAssertNotNil(live.asOfDate)
+    }
+
+    func testFleetDetailDecoding() throws {
+        let liveShape: Fleets = try fixture("fleets_live_shape")
+        XCTAssertEqual(liveShape.unknownCount, 2)
+        XCTAssertEqual(liveShape.totalRegistrations, 3)
+        XCTAssertEqual(liveShape.fleets.first?.aircraft.first?.reg, "4X-AAA")
+        let filled: Fleets = try fixture("fleets_filled")
+        XCTAssertEqual(filled.fleets.first?.hexes, ["738001", "738002"])
+    }
+}
