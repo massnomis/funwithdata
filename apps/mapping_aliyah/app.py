@@ -214,27 +214,62 @@ else:
             f"{len(shown):,} {'place matches' if len(shown) == 1 else 'places match'} “{wanted}”."
         )
     if colour_by == "socio":
+        socio_counts = shown["socio_cluster"].value_counts()
         legend(
-            [(f"Cluster {i}", hex_, None) for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)]
-            + [("No data", mapdata.NO_DATA, None)]
+            [
+                (f"Cluster {i}", hex_, int(socio_counts.get(i, 0)))
+                for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)
+            ]
+            + [("No data", mapdata.NO_DATA, int(shown["socio_cluster"].isna().sum()))]
         )
         st.caption("1 = least well off, 10 = most. Israeli localities only.")
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
     st.pydeck_chart(deck, height=620)
+    # Say how much of the map is a real outline and how much is a stand-in
+    # circle, so a filled shape is never read as a surveyed boundary.
+    circles = int(shown["outline"].fillna("").str.startswith("Approximate").sum())
+    if circles:
+        st.caption(
+            f"{len(shown) - circles:,} places use a real OpenStreetMap outline; "
+            f"{circles:,} are approximate circles sized by population where no outline matched."
+        )
     # Keyboard/screen-reader route to the same card the map shows on hover.
-    by_name = {str(r["name"]): r for _, r in shown.sort_values("name").iterrows()}
+    # Keyed by the unique locality key, not the name: 13 places share a name
+    # (three Rafats), and a name-keyed dict silently dropped all but one.
+    ordered = shown.sort_values(["name", "region", "key"])
+    by_key = {str(r["key"]): r for _, r in ordered.iterrows()}
+    name_counts = shown["name"].value_counts()
+    # Same-name places can share region and kind too (three West Bank
+    # villages called Rafat), so duplicates are told apart by position.
+    centroids = {}
+    for feature in collection["features"]:
+        geom = feature["geometry"]
+        ring = geom["coordinates"][0] if geom["type"] == "Polygon" else geom["coordinates"][0][0]
+        centroids[str(feature["properties"]["key"])] = (
+            sum(pt[1] for pt in ring) / len(ring),
+            sum(pt[0] for pt in ring) / len(ring),
+        )
+    labels = {}
+    for key, r in by_key.items():
+        if name_counts.get(r["name"], 0) > 1 and key in centroids:
+            lat, lon = centroids[key]
+            labels[key] = f"{r['name']} ({r['region']} · {lat:.2f}°N {lon:.2f}°E)"
+        else:
+            labels[key] = str(r["name"])
     chosen = st.selectbox(
         "Place details (same information as hovering the map)",
-        [""] + list(by_name),
-        format_func=lambda name: name or "Choose a place…",
+        [""] + list(by_key),
+        format_func=lambda key: labels.get(key, "Choose a place…"),
         key="place_details",
     )
+    if not chosen and wanted and len(shown) == 1:
+        chosen = str(shown.iloc[0]["key"])  # one match: show its card at once
     if chosen:
-        row = by_name[chosen]
+        row = by_key[chosen]
         lines = mapdata.tooltip_lines(row.to_dict())
-        st.markdown(f"**{html.escape(chosen)}** — {html.escape(lines['tt_names'])}")
+        st.markdown(f"**{html.escape(str(row['name']))}** — {html.escape(lines['tt_names'])}")
         detail = [
             f"- {lines[f'tt_{i}']}"
             for i in range(1, len(mapdata.TOOLTIP_ROWS) + 1)

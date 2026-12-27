@@ -247,32 +247,38 @@
       map.addSource("labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("hoods", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], 0.88, 0] } });
-      map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#1b1d1a", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
+      // Filled areas go through the shared polygon component
+      // (shared/map/polygons.js, copied to assets/polygons.js): fill +
+      // outline + pointer + tap/hover, same layer ids and paint as before.
+      const hoverTown = (f, e) => {
+        if (!f) { pop.remove(); return; }
+        const t = S.byCode.get(String(f.properties.code));
+        const v = valueOf(t.code, ex.year, ex.layer);
+        const r = S.idx[t.code] && S.idx[t.code][ex.year];
+        const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
+        pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
+      };
+      ZionPolygons.add(map, {
+        id: "town", source: "towns", color: ["get", "c"],
+        fillOpacity: ["case", ["get", "show"], 0.88, 0],
+        lineOpacity: ["case", ["get", "show"], 0.9, 0],
+        onHover: hoverTown,
+        onClick: (f) => select(Number(f.properties.code)),
+      });
       map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
-      map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.88 } });
-      map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.6 } });
+      ZionPolygons.add(map, {
+        id: "hood", source: "hoods", color: ["get", "c"], fillOpacity: 0.88, lineOpacity: 1,
+        onClick: (f) => showHood(f.properties),
+      });
       map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#ece8df", "line-width": 2.8 } });
       map.addLayer({ id: "town-label", type: "symbol", source: "labels", minzoom: 8.5,
         layout: { "text-field": ["case", ["==", ["get", "en"], ""], ["get", "he"], ["get", "en"]], "text-size": 12, "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
         paint: { "text-color": "#ece8df", "text-halo-color": "#1b1d1a", "text-halo-width": 1.4, "text-opacity": ["case", ["get", "show"], 1, 0.25] } });
-      // hover and click
-      ["town-fill", "town-pt"].forEach((layer) => {
-        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
-        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; pop.remove(); });
-        map.on("mousemove", layer, (e) => {
-          const p = e.features[0].properties;
-          const t = S.byCode.get(String(p.code));
-          const v = valueOf(t.code, ex.year, ex.layer);
-          const r = S.idx[t.code] && S.idx[t.code][ex.year];
-          const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
-          pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
-        });
-        map.on("click", layer, (e) => select(Number(e.features[0].properties.code)));
-      });
-      map.on("mouseenter", "hood-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "hood-fill", () => { map.getCanvas().style.cursor = ""; });
-      map.on("click", "hood-fill", (e) => showHood(e.features[0].properties));
+      // Town dots (places with no outline) keep the same hover/click.
+      map.on("mouseenter", "town-pt", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "town-pt", () => { map.getCanvas().style.cursor = ""; pop.remove(); });
+      map.on("mousemove", "town-pt", (e) => hoverTown(e.features[0], e));
+      map.on("click", "town-pt", (e) => select(Number(e.features[0].properties.code)));
     };
 
     const refresh = () => {
@@ -487,16 +493,11 @@
     });
     const map = newMap(el, { bounds: bounds || undefined, fitBoundsOptions: { padding: 24, maxZoom: 15 } });
     map.on("load", () => {
-      map.addSource("hoods", { type: "geojson", data: fc });
-      map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.86 } });
-      map.addLayer({ id: "hoods-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.8 } });
-      map.addLayer({ id: "hoods-sel", type: "line", source: "hoods", filter: ["==", ["get", "id"], "__none__"], paint: { "line-color": "#ece8df", "line-width": 2.6 } });
-      map.on("mouseenter", "hoods-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "hoods-fill", () => { map.getCanvas().style.cursor = ""; });
-      map.on("click", "hoods-fill", (e) => {
-        const p = e.features[0].properties;
-        map.setFilter("hoods-sel", ["==", ["get", "id"], String(p.id)]);
-        onSelect(p);
+      const hoodsLayer = ZionPolygons.add(map, {
+        id: "hoods", source: "hoods", data: fc, color: ["get", "color"],
+        fillOpacity: 0.86, lineWidth: 0.8, lineOpacity: 1,
+        selected: { property: "id" },
+        onClick: (f) => { hoodsLayer.setSelected(f.properties.id); onSelect(f.properties); },
       });
     });
     return map;

@@ -127,3 +127,23 @@ def test_app_has_keyboard_place_details_and_chart_table():
     labels = [s.label for s in at.selectbox]
     assert any("Place details" in label for label in labels), labels
     assert len(at.dataframe) >= 2  # places table + foundings-per-year table
+
+
+@pytest.mark.skipif(not mapdata.DATA.exists(), reason="data not built")
+def test_place_details_reaches_every_place_including_shared_names():
+    """13 places share a name (three Rafats). The keyboard place picker must
+    offer every shown place, disambiguated, not one per name."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert not at.exception
+    picker = next(s for s in at.selectbox if "Place details" in s.label)
+    df = mapdata.frame(mapdata.load())
+    assert len(picker.options) == len(df) + 1  # + the empty "choose" entry
+    rafat = [o for o in picker.options if o.startswith("Rafat")]
+    assert len(rafat) == 3 and len(set(rafat)) == 3, rafat
+    # Socioeconomic legend carries counts, and the outline honesty line shows.
+    at.segmented_control[0].set_value("socio").run()
+    assert not at.exception
+    captions = " ".join(c.value for c in at.caption)
+    assert "approximate circles" in captions
