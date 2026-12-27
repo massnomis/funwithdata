@@ -169,13 +169,31 @@
   .tools input[type=checkbox]{width:17px;height:17px}
   .tools label{display:inline-flex;align-items:center;gap:5px;min-height:32px}
   .leaflet-control-zoom a:focus-visible,.row:focus-visible,.data-table tbody tr:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .pause-btn{background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px;font:inherit;font-size:12.5px;cursor:pointer;min-height:36px}
+  .pause-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .map-wrap{position:relative}
+  .follow-chip{position:absolute;z-index:800;left:10px;bottom:10px;display:flex;gap:8px;align-items:center;
+    background:rgba(7,15,38,.92);border:1px solid rgba(230,195,106,.55);border-radius:999px;
+    padding:6px 8px 6px 14px;font-size:12.5px;max-width:calc(100% - 20px)}
+  .follow-chip button{background:var(--gold);color:#0a1330;border:0;border-radius:999px;padding:6px 12px;
+    font:inherit;font-weight:700;cursor:pointer;min-height:36px}
+  .tip .follow-btn{margin-top:8px;background:var(--gold);color:#0a1330;border:0;border-radius:8px;
+    padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;min-height:40px}
   footer{max-width:1500px;margin:0 auto;padding:4px 26px 30px;color:#a9b8d6;font-size:12.5px;line-height:1.65}
   footer a{color:var(--gold);text-decoration:none}
   @media (max-width:1180px){ .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .grid{grid-template-columns:repeat(2,minmax(0,1fr))} .span-2{grid-column:span 2} }
   @media (max-width:720px){
-    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .grid{grid-template-columns:1fr} .span-2{grid-column:auto}
-    .kpi{padding:11px 13px} .kpi .n{font-size:26px}
-    #map{height:340px} h1{font-size:20px} header,main{padding-inline:14px}
+    /* Five-second phone answer: three numbers, then the map. The other
+       numbers stay on wider screens and in "What the numbers mean". */
+    .sub{display:none} #clock{display:none}
+    header{padding:12px 14px 4px} .brand svg{width:32px;height:32px}
+    .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+    .kpi:nth-child(3),.kpi:nth-child(4),.kpi:nth-child(6),.kpi:nth-child(7){display:none}
+    .grid{grid-template-columns:1fr} .span-2{grid-column:auto}
+    .kpi{padding:9px 10px} .kpi .n{font-size:24px} .kpi .l{font-size:10.5px}
+    .find{margin-bottom:10px} .find label{display:none}
+    #map{height:380px} h1{font-size:20px} header,main{padding-inline:14px}
     .glossary dl{grid-template-columns:1fr}
     .table-hint{display:block}
     .card{padding:12px 13px}
@@ -199,6 +217,7 @@
     <span id="status">Connecting…</span>
     <span>·</span>
     <span id="clock"></span>
+    <button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button>
   </div>
 </header>
 
@@ -254,8 +273,9 @@
           <span><i style="background:#e6c36a"></i>Ben Gurion</span>
         </div>
       </div>
-      <div id="map" role="region" aria-label="Map of aircraft over Israel"></div>
-      <p class="muted small map-note">Dashed circle: the edge of the live radar area, 250 nm. Hover or tap a plane for details. Flights further away are on <a href="https://flights.ziondata.link" rel="noopener">Sky Radar</a>.</p>
+      <div class="map-wrap"><div id="map" role="region" aria-label="Map of aircraft over Israel"></div>
+      <div class="follow-chip" id="follow-chip" hidden><span id="follow-text"></span><button id="follow-stop" type="button">Stop following</button></div></div>
+      <p class="muted small map-note">Gold shading: the 40 nm Ben Gurion zone this site uses to count arrivals, with the 6 nm low-descent ring inside it. Dashed circle: the edge of the live radar area, 250 nm. These are this site's counting zones, not official airspace. Tap a plane, then <b>Follow</b>, and the map keeps it centred. Flights further away are on <a href="https://flights.ziondata.link" rel="noopener">Sky Radar</a>.</p>
     </div>
 
     <div class="card span-2-row">
@@ -311,6 +331,7 @@
     <div class="card" style="grid-column:1/-1">
       <div class="card-h"><h2>Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
       <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
+      <p class="feednote" id="fleets-note" hidden role="status" style="margin:0 0 10px"></p>
       <div class="tools">
         <label for="fleet-kind">Owner kind</label>
         <select id="fleet-kind">
@@ -367,7 +388,7 @@
 </main>
 
 <footer>
-  <div>Positions: <a href="https://adsb.lol" rel="noopener">adsb.lol</a> and OpenSky. Aircraft: ADS-B Exchange, airport-data.com. Routes: adsbdb. Times: Israel Airports Authority.
+  <div>Live positions: <a href="https://adsb.lol" rel="noopener">adsb.lol</a>. Worldwide snapshot (not live, refreshed every 15 minutes): <a href="https://opensky-network.org" rel="noopener">OpenSky Network</a>. Aircraft: ADS-B Exchange, airport-data.com. Routes: adsbdb. Times: Israel Airports Authority.
   Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. · <a href="https://ziondata.link/">All projects</a></div>
 </footer>
 
@@ -389,6 +410,7 @@
     prevIsraeli: null, prevEmergency: new Set(), events: [], charts: {},
     fleets: null, fleetSel: '',
     trails: new Map(), trailLines: new Map(),
+    followHex: '', paused: false, pollGen: 0, worldAt: '', worldCount: null,
   };
 
   const colorOf = p => p.emergency ? COL.red : p.group === 'el_al' ? COL.el_al : p.group === 'israeli' ? COL.israeli : COL.foreign;
@@ -433,7 +455,8 @@
       `<span class="t-k">Heading</span> ${headingText(p.track)}${vr ? ' · ' + vr : ''}<br>` +
       `<span class="t-k">${esc(p.where)}</span>` +
       (p.eta_min != null ? `<br>${esc(phaseText(p))} · about ${p.eta_min} min to land` : '') + sq +
-      `<br><span class="t-k">Last seen ${ageText((p.seen_s || 0) + sinceFetch())}${p.israeli_why ? ' · Israeli: ' + esc(p.israeli_why) : ''}</span></div>`;
+      `<br><span class="t-k">Last seen ${ageText((p.seen_s || 0) + sinceFetch())}${p.israeli_why ? ' · Israeli: ' + esc(p.israeli_why) : ''}</span>` +
+      `<br><button class="follow-btn" type="button" data-follow="${esc(p.hex)}">${S.followHex === p.hex ? 'Following this plane' : 'Follow this plane'}</button></div>`;
   };
   const timeOf = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'}) : '–';
 
@@ -444,6 +467,14 @@
       maxZoom: 12, className: 'dark-tiles', attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
     L.circle([31.6, 34.9], {radius: 250 * 1852, color: COL.gold, weight: 1, dashArray: '6 8', fill: false, opacity: .45}).addTo(map);
+    // Counting zones (not official airspace): 40 nm inbound zone and 6 nm
+    // low-descent ring around Ben Gurion, the same radii the numbers use.
+    L.circle([32.0114, 34.8867], {radius: 40 * 1852, color: COL.gold, weight: 1.5,
+      fillColor: COL.gold, fillOpacity: .07, opacity: .8, interactive: false}).addTo(map);
+    L.circle([32.0114, 34.8867], {radius: 6 * 1852, color: COL.gold, weight: 1,
+      fillColor: COL.gold, fillOpacity: .14, opacity: .9, interactive: false}).addTo(map);
+    S.approachLine = null;
+    map.on('dragstart', () => { if (S.followHex) stopFollow('You moved the map, so following stopped.'); });
     // Airports: name and codes on hover, and on tap for phones.
     const AIRPORTS = [
       {code: 'TLV', icao: 'LLBG', name: 'Ben Gurion Airport', ll: [32.0114, 34.8867], main: true},
@@ -532,19 +563,61 @@
         continue;
       }
       const color = colorOf(p);
-      if (line) { line.setLatLngs(pts); line.setStyle({color}); }
+      if (line) { line.setLatLngs(pts); line.setStyle({color,
+        weight: hex === S.followHex ? 3.5 : p.israeli ? 2 : 1.2, opacity: hex === S.followHex ? .95 : .5}); }
       else {
-        S.trailLines.set(hex, L.polyline(pts, {color, weight: p.israeli ? 2 : 1.2, opacity: .5}).addTo(S.trailLayer));
+        S.trailLines.set(hex, L.polyline(pts, {color, weight: hex === S.followHex ? 3.5 : p.israeli ? 2 : 1.2,
+          opacity: hex === S.followHex ? .95 : .5}).addTo(S.trailLayer));
       }
     }
   }
 
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function focusPlane(hex) {
     const p = S.byHex.get(hex);
     if (!p) return;
-    S.map.flyTo([p.lat, p.lon], 10, {duration: .8});
+    if (reducedMotion()) S.map.setView([p.lat, p.lon], 10);
+    else S.map.flyTo([p.lat, p.lon], 10, {duration: .8});
     const m = S.markers.get(hex);
     if (m) setTimeout(() => m.openPopup(), 900);
+  }
+  function followText(msg) {
+    const chip = $('follow-chip');
+    chip.hidden = !msg;
+    if (msg) $('follow-text').textContent = msg;
+  }
+  function stopFollow(msg) {
+    S.followHex = '';
+    if (S.approachLine) { S.map.removeLayer(S.approachLine); S.approachLine = null; }
+    followText(msg || '');
+    if (msg) setTimeout(() => { if (!S.followHex) followText(''); }, 6000);
+  }
+  function startFollow(hex) {
+    const p = S.byHex.get(hex);
+    if (!p) return;
+    S.followHex = hex;
+    S.map.closePopup();
+    followText(`Following ${label(p)}${p.eta_min != null ? ' · about ' + p.eta_min + ' min to land' : ''}`);
+    if (reducedMotion()) S.map.setView([p.lat, p.lon], Math.max(S.map.getZoom(), 9));
+    else S.map.flyTo([p.lat, p.lon], Math.max(S.map.getZoom(), 9), {duration: .8});
+    updateFollow();
+  }
+  // Keep the followed plane centred as new positions arrive; draw its
+  // straight line to Ben Gurion while it is coming in or climbing out.
+  function updateFollow() {
+    if (!S.followHex) return;
+    const p = S.byHex.get(S.followHex);
+    if (!p) { stopFollow('That plane has left the live area, so following stopped.'); return; }
+    followText(`Following ${label(p)}${p.eta_min != null ? ' · about ' + p.eta_min + ' min to land' : ''} · ${altText(p)}`);
+    S.map.panTo([p.lat, p.lon], {animate: !reducedMotion(), duration: .6});
+    const nearTlv = p.phase === 'Inbound TLV' || p.phase === 'Leaving TLV';
+    if (nearTlv) {
+      const pts = [[p.lat, p.lon], [32.0114, 34.8867]];
+      if (S.approachLine) S.approachLine.setLatLngs(pts);
+      else S.approachLine = L.polyline(pts, {color: COL.gold, weight: 2, dashArray: '4 6', opacity: .85}).addTo(S.map);
+    } else if (S.approachLine) {
+      S.map.removeLayer(S.approachLine); S.approachLine = null;
+    }
   }
 
   const RADAR = '<a href="https://flights.ziondata.link" rel="noopener">Sky Radar</a>';
@@ -681,9 +754,21 @@
     const body = $('fleets-body');
     const d = S.fleets;
     if (!body || !d) return;
+    const note = $('fleets-note');
     if (!d.registry || !d.registry.loaded || !d.fleets || !d.fleets.length) {
-      body.innerHTML = '<tr><td colspan="5" class="muted">Registry not loaded yet.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" class="muted">Fleet register not loaded on the server yet. Checking again shortly; the live map above is unaffected.</td></tr>';
+      $('fleets-count').textContent = 'register not loaded yet';
+      if (note) note.hidden = true;
       return;
+    }
+    // Honest hollow-data guard: if owners are mostly missing, say so
+    // instead of presenting "Unknown owner" as the biggest fleet.
+    const unknown = d.fleets.filter(f => f.kind === 'unknown').reduce((n, f) => n + f.count, 0);
+    const totalReg = d.registry.entries || d.fleets.reduce((n, f) => n + f.count, 0);
+    if (note) {
+      const hollow = totalReg > 0 && unknown / totalReg >= 0.5;
+      note.hidden = !hollow;
+      if (hollow) note.innerHTML = `<b>Owners are mostly missing.</b> ${N.format(unknown)} of ${N.format(totalReg)} registrations have no owner loaded, so this is a register of tail numbers, not a ranking of fleets yet.`;
     }
     const kind = $('fleet-kind').value, sort = $('fleet-sort').value;
     let rows = d.fleets.filter(f => kind === 'all' || f.kind === kind);
@@ -736,7 +821,8 @@
       const r = await fetch('/api/fleets', {cache: 'no-store'});
       if (r.ok) { S.fleets = await r.json(); renderFleets(); }
     } catch (err) { /* keep the last fleets */ }
-    setTimeout(pollFleets, 10 * 60 * 1000);
+    const loaded = S.fleets && S.fleets.registry && S.fleets.registry.loaded && S.fleets.fleets.length;
+    setTimeout(pollFleets, loaded ? 10 * 60 * 1000 : 60 * 1000);
   }
 
   function renderKpis(d) {
@@ -852,6 +938,7 @@
     renderSchedule(d.schedule);
     renderFleets();
     renderAll(d);
+    updateFollow();
     $('status').dataset.updated = d.fetched_at || '';
   }
 
@@ -903,15 +990,31 @@
       marker.options.info = () => info(a, gold);
       if (!L.Browser.mobile) marker.bindTooltip(() => info(a, gold), {direction: 'top'});
     }
-    $('world-note').textContent = doc.fetched_at
-      ? `Worldwide: ${N.format(rows.length)} planes, ${il} Israeli (gold) · taken ${timeOf(doc.fetched_at)} Israel time`
-      : 'Worldwide: waiting for the first snapshot';
+    S.worldAt = doc.fetched_at || '';
+    S.worldCount = [rows.length, il];
+    worldNote();
   }
 
+  function worldNote() {
+    const el = $('world-note');
+    if (!el) return;
+    if (!S.worldAt || !S.worldCount) { el.textContent = 'Worldwide snapshot: waiting for the first copy'; return; }
+    const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(S.worldAt)) / 60000));
+    el.textContent = `Worldwide snapshot, not live: ${N.format(S.worldCount[0])} planes, ${S.worldCount[1]} Israeli (gold) · taken ${timeOf(S.worldAt)}, ${ageMin} min old` +
+      (ageMin > 20 ? ' · older than usual, planes have moved' : '');
+    el.style.color = ageMin > 20 ? '#ffb84d' : '#93a4c9';
+  }
   async function pollWorld() {
     try {
-      const r = await fetch('/api/world', {cache: 'no-store'});
-      if (r.ok) drawWorld(await r.json());
+      if (!S.paused && !document.hidden) {
+        const r = await fetch('/api/world', {cache: 'no-store'});
+        if (r.ok) {
+          const doc = await r.json();
+          // Same snapshot as last time: keep the dots, just refresh the age.
+          if (doc.fetched_at && doc.fetched_at === S.worldAt) worldNote();
+          else drawWorld(doc);
+        }
+      } else worldNote();
     } catch (err) {
       // keep the last worldwide layer
     } finally {
@@ -919,7 +1022,9 @@
     }
   }
 
-  async function poll() {
+  async function poll(gen) {
+    if (gen !== undefined && gen !== S.pollGen) return;  // a resume superseded this loop
+    if (S.paused || document.hidden) { setTimeout(() => poll(gen), 10000); return; }
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 9000);
     try {
@@ -932,7 +1037,7 @@
       setStatus('offline', String(err));
     } finally {
       clearTimeout(timer);
-      setTimeout(poll, 10000);
+      setTimeout(() => poll(gen), 10000);
     }
   }
 
@@ -955,8 +1060,21 @@
 
   // Delegated clicks on fleet / inbound rows.
   document.addEventListener('click', e => {
+    const fb = e.target.closest('[data-follow]');
+    if (fb) { startFollow(fb.dataset.follow); return; }
     const row = e.target.closest('[data-hex]');
     if (row) focusPlane(row.dataset.hex);
+  });
+  $('follow-stop').addEventListener('click', () => stopFollow(''));
+  $('pause-btn').addEventListener('click', () => {
+    S.paused = !S.paused;
+    const btn = $('pause-btn');
+    btn.textContent = S.paused ? 'Resume updates' : 'Pause updates';
+    btn.setAttribute('aria-pressed', String(S.paused));
+    if (S.paused) {
+      $('dot').className = 'dot delayed';
+      $('status').textContent = 'Paused' + (S.fetchedAt ? ' · showing ' + timeOf(S.fetchedAt) + ' Israel time' : '');
+    } else poll(++S.pollGen);
   });
   document.addEventListener('click', e => {
     const fr = e.target.closest('[data-fkey]');
@@ -978,7 +1096,7 @@
   initMap();
   tickClock();
   setInterval(tickClock, 1000);
-  poll();
+  poll(0);
   setTimeout(pollFleets, 1500);
   setTimeout(pollWorld, 2000);  // after the first live poll, so live aircraft aren't drawn twice
 })();
