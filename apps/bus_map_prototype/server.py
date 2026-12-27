@@ -44,8 +44,24 @@ from fastapi.staticfiles import StaticFiles
 
 BASE_URL = "https://open-bus-stride-api.hasadna.org.il"
 PUBLIC_DIR = Path(__file__).resolve().parent / "public"
-WINDOW = timedelta(minutes=2)  # a bus reports about once a minute
-WIDE_WINDOW = timedelta(minutes=10)
+# Stride ingestion lags the vehicles' own timestamps by about two minutes
+# (measured 2026-12-27: 14 rows recorded in the last 2 minutes were
+# available, 11,399 from 5-2 minutes ago), so a 2-minute recorded-at window
+# is nearly empty and every fetch fell through to the wide window. Six
+# minutes covers the ingestion frontier plus a few reports per bus; the
+# newest-first row cap then keeps the freshest reports. Wider windows are
+# only for a feed that has gone quiet (night, Shabbat, an outage), and the
+# payload says which window it used.
+WINDOW = timedelta(minutes=6)
+WIDE_WINDOWS = (timedelta(minutes=15), timedelta(minutes=30))
+MIN_HEALTHY_ROWS = 200
+# A bus whose latest report is older than this has stopped reporting (or
+# finished its ride): drawing it where it was minutes ago is the "positions
+# are too late" complaint. Same 5 minutes the OG site calls active. When
+# the newest report of all is itself old the feed is behind, and dropping
+# everything would show an empty map instead of honestly old positions.
+ACTIVE_MAX_AGE = timedelta(minutes=5)
+FEED_BEHIND_NEWEST = timedelta(minutes=4)
 POSITIONS_TTL = 10  # seconds; past this the last answer is served stale while a refresh runs
 POSITIONS_DEADLINE_S = 8  # one positions fetch, no retry: a late answer is a wrong answer
 POSITIONS_STALE_GRACE = 3600  # how long the last good answer may be served when upstream is down
@@ -88,7 +104,6 @@ OFF_ROUTE_RECENT_MIN = 10  # "recent" window for the off-route check
 # Feed-stopped alert. The destination is not chosen yet: set ALERT_WEBHOOK_URL to any endpoint that
 # accepts JSON POSTs (email, chat or pager bridge). Without it the alert is only logged.
 FEED_ALERT_AFTER = timedelta(minutes=10)  # unhealthy this long before the alert fires
-FEED_CHECK_EVERY = 60  # seconds between background checks (one or two upstream calls each)
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
 # Admin page password (HTTP Basic, any user name). Empty means the admin page does not exist.
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
@@ -539,7 +554,10 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
     """One entry per vehicle: its newest report inside the box, whatever order
     the rows arrive in (upstream ordering is not a contract)."""
     lat0, lat1, lon0, lon1 = ISRAEL_BOX
-    buses: list[dict] = []
+    # One dict entry per vehicle, replaced only by a newer report. The old
+    # list-rebuild per row was O(rows x buses): 0.67 s for a full window,
+    # paid by whoever refreshed the positions.
+    by_id: dict[str, dict] = {}
     seen: dict[str, datetime | None] = {}
     for r in rows:
         lat, lon = _num(r.get("lat")), _num(r.get("lon"))
@@ -550,7 +568,6 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
         if key in seen and (seen[key] is not None and (at is None or at <= seen[key])):
             continue
         seen[key] = at
-        buses = [b for b in buses if b["id"] != key]
         line_ref, op_ref = r.get("siri_route__line_ref"), r.get("siri_route__operator_ref")
         route = index.get((line_ref, op_ref), {})
         delay = late_at_start(
@@ -558,24 +575,36 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
             _ts(r.get("siri_ride__scheduled_start_time")),
             _ts(r.get("recorded_at_time")),
         )
-        buses.append(
-            {
-                "id": key,
-                "lon": round(lon, 6),
-                "lat": round(lat, 6),
-                "speed": _num(r.get("velocity")) or 0,
-                "line": route.get("line") or ("" if line_ref is None else str(line_ref)),
-                "line_ref": line_ref,
-                "operator_ref": "" if op_ref is None else str(op_ref),
-                "operator": route.get("operator_name")
-                or ("" if op_ref is None else f"Operator {op_ref}"),
-                "from": route.get("from", ""),
-                "to": route.get("to", ""),
-                "at": r.get("recorded_at_time"),
-                "delay_min": delay,
-            }
-        )
-    return buses
+        by_id[key] = {
+            "id": key,
+            "lon": round(lon, 6),
+            "lat": round(lat, 6),
+            "speed": _num(r.get("velocity")) or 0,
+            "line": route.get("line") or ("" if line_ref is None else str(line_ref)),
+            "line_ref": line_ref,
+            "operator_ref": "" if op_ref is None else str(op_ref),
+            "operator": route.get("operator_name")
+            or ("" if op_ref is None else f"Operator {op_ref}"),
+            "from": route.get("from", ""),
+            "to": route.get("to", ""),
+            "at": r.get("recorded_at_time"),
+            "delay_min": delay,
+        }
+    return list(by_id.values())
+
+
+def active_buses(buses: list[dict], now: datetime) -> tuple[list[dict], int]:
+    """Drop buses that stopped reporting over ACTIVE_MAX_AGE ago.
+
+    Returns (kept, dropped). When the newest report of all is old the feed
+    itself is behind: keep everything, so the map shows honestly old
+    positions (labelled by ping_stats) instead of going empty."""
+    dated = [(bus, _ts(bus.get("at"))) for bus in buses]
+    newest = max((at for _bus, at in dated if at is not None), default=None)
+    if newest is None or now - newest > FEED_BEHIND_NEWEST:
+        return buses, 0
+    kept = [bus for bus, at in dated if at is not None and now - at <= ACTIVE_MAX_AGE]
+    return kept, len(buses) - len(kept)
 
 
 def build_stop_index(rows: list[dict]) -> list[dict]:
@@ -1095,6 +1124,33 @@ def reference_routes() -> dict[tuple, dict]:
     return _route_index(_routes_cache.get(day, load))
 
 
+_background_lock = threading.Lock()
+_background_running: set[str] = set()
+
+
+def run_background(name: str, work) -> bool:
+    """Run work() in a daemon thread, at most one at a time per name.
+
+    Returns False when that job is already running. Errors are logged, not
+    raised: background warming must never take a request down with it."""
+    with _background_lock:
+        if name in _background_running:
+            return False
+        _background_running.add(name)
+
+    def run() -> None:
+        try:
+            work()
+        except Exception as exc:  # noqa: BLE001 - logged; the next cycle retries
+            print(f"background {name}: {exc}", file=sys.stderr)
+        finally:
+            with _background_lock:
+                _background_running.discard(name)
+
+    threading.Thread(target=run, daemon=True, name=f"busmap-{name}").start()
+    return True
+
+
 _routes_refresh_lock = threading.Lock()
 _routes_refreshing = False
 
@@ -1125,6 +1181,12 @@ def peek_routes() -> tuple[dict[tuple, dict], bool]:
 
             threading.Thread(target=refresh, daemon=True).start()
     if entry is None:
+        # Midnight rollover or cold start: yesterday's names (they barely
+        # change) beat unnamed buses while today's index loads behind us.
+        yesterday = (datetime.now(UTC).astimezone(LOCAL_TZ).date() - timedelta(days=1)).isoformat()
+        old = _routes_cache.peek_stale(yesterday)
+        if old is not None:
+            return _route_index(old[0]), True
         return {}, False
     return _route_index(entry[0]), True
 
@@ -1351,6 +1413,8 @@ def annotate_positions(payload: dict, cache_age_s: float) -> dict:
         "stale": cache_age_s >= POSITIONS_TTL,
         "cache_age_s": round(cache_age_s, 1),
         "newest_ping_at": payload.get("newest_ping_at"),
+        # Alias: clients built against the shorter name keep working.
+        "newest_ping": payload.get("newest_ping_at"),
         "median_ping_age_s": None if median is None else round(median + cache_age_s, 1),
     }
 
@@ -1408,18 +1472,23 @@ def positions_or_last_good() -> dict:
     return annotate_positions(payload, _positions_cache.age("all") or 0)
 
 
-def fetch_position_rows(now: datetime) -> list[dict]:
-    """Position rows from the last two minutes, widened to ten only when that window
-    holds no usable report at all (the feed has stopped delivering recent pings).
+def fetch_position_rows(now: datetime) -> tuple[list[dict], int, bool]:
+    """Position rows, the window used in minutes, and whether the row cap cut it.
 
-    Widening on a low row count instead filled a lagging feed's answer with
-    minutes-old ghosts and dragged the median age up; a sparse but fresh window is
-    the honest answer, and each bus still shows its own report time. The whole
-    fetch shares one deadline and never retries: past it, the stale answer the
-    caller already has is worth more than a fresher one arriving late."""
+    One newest-first page of the last WINDOW minutes, sized for the feed's
+    ingestion lag (see WINDOW), not the reporting interval. The window
+    widens step by step only when the answer is both sparse and stale --
+    a quiet night or a stopped feed -- so last-known positions show
+    instead of an empty map, labelled with the window actually used. A
+    sparse but fresh window is not widened: that filled a lagging feed's
+    answer with minutes-old ghosts and dragged the median age up, and
+    active_buses drops the quiet ones anyway. The whole fetch shares one
+    deadline and never retries: past it, the stale answer the caller
+    already has is worth more than a fresher one arriving late."""
     deadline = time.monotonic() + POSITIONS_DEADLINE_S
     rows: list[dict] = []
-    for window in (WINDOW, WIDE_WINDOW):
+    window = WINDOW
+    for window in (WINDOW, *WIDE_WINDOWS):
         remaining = deadline - time.monotonic()
         if rows and remaining <= 0:
             break
@@ -1438,9 +1507,11 @@ def fetch_position_rows(now: datetime) -> list[dict]:
             (ts for ts in (_ts(r.get("recorded_at_time")) for r in rows) if ts is not None),
             default=None,
         )
-        if newest is not None and now - newest <= WINDOW:
+        if len(rows) >= MIN_HEALTHY_ROWS:
             break
-    return rows
+        if newest is not None and now - newest <= FEED_BEHIND_NEWEST:
+            break  # sparse but fresh: the honest answer, not ghosts
+    return rows, int(window.total_seconds() // 60), len(rows) >= ROW_CAP
 
 
 FEED_STATE_LOCK = threading.Lock()
@@ -1507,25 +1578,48 @@ def note_feed(healthy: bool) -> None:
         threading.Thread(target=post_alert, args=(event, since), daemon=True).start()
 
 
-def feed_watch_loop() -> None:
-    """Background check, so the alert fires even when nobody has the page open."""
+def positions_age_s() -> float | None:
+    """Age of the served positions answer, or None before the first load."""
+    entry = _positions_cache.peek_stale("all")
+    if entry is not None:
+        return entry[1]
+    payload = _last_good.get("payload") or {}
+    fetched = _ts(payload.get("fetched_at"))
+    return (datetime.now(UTC) - fetched).total_seconds() if fetched else None
+
+
+def background_loop() -> None:
+    """Keep positions, delays and reference data warm off the request path.
+
+    Positions refresh proactively past POSITIONS_TTL, so a request serves
+    the last good answer and never queues behind the upstream fetch; the
+    delays scan refreshes before its cache expires; route names and stops
+    warm at startup so the first search or map load does not pay for the
+    full download. This replaces the old feed-watch fetch, which called
+    the upstream every minute without warming anything: feed health is
+    noted by each positions load itself (see cached_positions), and a
+    failed refresh backs off instead of hammering a down upstream."""
+    run_background("routes", reference_routes)
+    run_background("stops", reference_stops)
+    _refresh_delays_background()
+    last_failure = 0.0
+    last_delays_warm = 0.0
     while True:
         try:
-            # Healthy means recent reports are arriving, not a row count: at night
-            # a fresh window is legitimately sparse, and a wide window full of
-            # old rows is a stopped feed, not a healthy one.
-            now = datetime.now(UTC)
-            rows = fetch_position_rows(now)
-            newest = max(
-                (ts for ts in (_ts(r.get("recorded_at_time")) for r in rows) if ts is not None),
-                default=None,
-            )
-            healthy = newest is not None and now - newest <= WINDOW + timedelta(minutes=1)
-        except UpstreamError as exc:
-            print(f"feed check failed: {exc}", file=sys.stderr)
-            healthy = False
-        note_feed(healthy)
-        time.sleep(FEED_CHECK_EVERY)
+            age = positions_age_s()
+            if (age is None or age > POSITIONS_TTL) and time.monotonic() - last_failure > 30:
+                cached_positions()
+        except Exception as exc:  # the loop must outlive any one failure
+            last_failure = time.monotonic()
+            print(f"positions refresh failed: {exc}", file=sys.stderr)
+            note_feed(False)
+        delays_age = _delays_cache.age("state")
+        if (delays_age is None or delays_age > DELAYS_TTL - 30) and (
+            time.monotonic() - last_delays_warm > 60
+        ):
+            last_delays_warm = time.monotonic()
+            _refresh_delays_background()  # self-guards: one at a time, pause after failure
+        time.sleep(5)
 
 
 def cached_positions() -> dict:
@@ -1537,11 +1631,17 @@ def cached_positions() -> dict:
     `delays_age_s` says how old the late list behind delay_min is."""
 
     def load() -> dict:
-        rows = fetch_position_rows(datetime.now(UTC))
+        rows, window_min, truncated = fetch_position_rows(datetime.now(UTC))
         fetched = datetime.now(UTC)  # when the rows actually arrived, not load start
         index, names_ok = peek_routes()
-        buses = build_buses(rows, index)
+        buses, quiet_dropped = active_buses(build_buses(rows, index), fetched)
         delays, delays_age = peek_delays()
+        if delays_age is not None and delays_age > 2 * DELAYS_TTL:
+            # Frozen late flags are worse than the single-ping check: a
+            # list this old no longer describes these buses. Its age is
+            # still reported below, and peek_delays already started the
+            # background refresh that replaces it.
+            delays = {}
         # A fresh late list is authoritative: no hit means not late, clearing the
         # single-ping check. A stale or missing list cannot clear anything, so the
         # single-ping check from build_buses stands until the refresh lands.
@@ -1557,12 +1657,18 @@ def cached_positions() -> dict:
             else:
                 bus.setdefault("delay_note", "")
         newest_ping_at, median_ping_age_s = ping_stats(buses, fetched)
+        newest = _ts(newest_ping_at)
+        note_feed(newest is not None and fetched - newest <= FEED_BEHIND_NEWEST)
         return {
             "fetched_at": fetched.isoformat(timespec="seconds"),
             "count": len(buses),
             "late": sum(1 for b in buses if b["delay_min"] >= DELAY_WARNING_MIN),
             "names_available": names_ok,
+            "window_min": window_min,
+            "truncated": truncated,
+            "quiet_dropped": quiet_dropped,
             "newest_ping_at": newest_ping_at,
+            "newest_ping": newest_ping_at,
             "median_ping_age_s": median_ping_age_s,
             "delays_age_s": None if delays_age is None else round(delays_age, 1),
             "buses": buses,
@@ -2061,15 +2167,137 @@ def area_payload(payload: dict, y: int, x: int) -> dict:
     return {
         **{
             k: payload[k]
-            for k in ("fetched_at", "names_available", "stale", "cache_age_s", "delays_age_s")
+            for k in (
+                "fetched_at", "names_available", "stale", "cache_age_s", "delays_age_s",
+                # No quiet_dropped here: that count is country-wide, and
+                # this square's share of it is not known.
+                "window_min", "truncated",
+            )
             if k in payload
         },
         "newest_ping_at": newest_ping_at,
+        "newest_ping": newest_ping_at,
         "median_ping_age_s": median_ping_age_s,
         "count": len(buses),
         "late": sum(1 for b in buses if b.get("delay_min", 0) >= DELAY_WARNING_MIN),
         "buses": buses,
     }
+
+
+def line_buses_payload(payload: dict, line_ref: int, operator_ref: int) -> dict:
+    """Just one route's live buses, for the iOS route screen.
+
+    The route screen used to download the whole country every poll to
+    keep a handful of buses. Same shape as /api/buses, filtered; ping
+    ages describe this route, aged to serving time like /api/area."""
+    buses = [
+        b
+        for b in payload.get("buses", [])
+        if b.get("line_ref") == line_ref and str(b.get("operator_ref")) == str(operator_ref)
+    ]
+    fetched = _ts(payload.get("fetched_at"))
+    cache_age = payload.get("cache_age_s") or 0
+    newest_ping_at, median_ping_age_s = (
+        ping_stats(buses, fetched + timedelta(seconds=cache_age)) if fetched else (None, None)
+    )
+    return {
+        **{
+            k: payload[k]
+            for k in (
+                "fetched_at", "names_available", "stale", "cache_age_s", "delays_age_s",
+                "window_min", "truncated",
+            )
+            if k in payload
+        },
+        "newest_ping_at": newest_ping_at,
+        "newest_ping": newest_ping_at,
+        "median_ping_age_s": median_ping_age_s,
+        "count": len(buses),
+        "late": sum(1 for b in buses if b.get("delay_min", 0) >= DELAY_WARNING_MIN),
+        "buses": buses,
+    }
+
+
+TRACES_MAX_ROUTES = 60  # most routes drawn under one zoomed-in view
+TRACES_MAX_POINTS = 120  # per path, after simplification
+
+
+def simplify_path(path: list, max_points: int = TRACES_MAX_POINTS) -> list:
+    """Thin a [lon, lat] path to at most max_points, keeping the ends.
+
+    Even stride, not Douglas-Peucker: these paths join stops, so every
+    point is a stop and dropping intermediate stops evenly keeps the
+    route's shape recognisable at map zoom."""
+    if len(path) <= max_points:
+        return path
+    step = (len(path) - 1) / (max_points - 1)
+    return [path[round(i * step)] for i in range(max_points)]
+
+
+def traces_payload(payload: dict, y: int, x: int, shape_of=None) -> dict:
+    """Route paths for the lines running in one square, drawn under the buses.
+
+    Honest geometry: this server holds stop-to-stop paths, not street
+    shapes, so `geometry` says so and the app labels it that way. Only
+    shapes already cached are served (the background warmer fills the
+    cache for active routes); a request never fans out upstream. Routes
+    are capped, busiest first, and `missing` counts routes in the square
+    whose shape is not cached yet."""
+    serving = shape_of is None
+    shape_of = shape_of or (lambda gtfs_route_id: _shapes_cache.peek(int(gtfs_route_id)))
+    lat0, lon0 = y / 10, x / 10
+    counts: dict[tuple, int] = {}
+    names: dict[tuple, str] = {}
+    for bus in payload.get("buses", []):
+        if not (lat0 <= bus["lat"] < lat0 + 0.1 and lon0 <= bus["lon"] < lon0 + 0.1):
+            continue
+        key = (bus.get("line_ref"), bus.get("operator_ref"))
+        if key[0] is None:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+        names.setdefault(key, bus.get("line") or "")
+    index, _names_ok = peek_routes()
+    traces, missing, to_warm = [], 0, []
+    for (line_ref, operator_ref), _count in sorted(counts.items(), key=lambda kv: -kv[1]):
+        if len(traces) >= TRACES_MAX_ROUTES:
+            break
+        route = index.get((line_ref, _int_or_none(operator_ref)), {})
+        gtfs_route_id = route.get("gtfs_route_id")
+        shape = shape_of(gtfs_route_id) if gtfs_route_id is not None else None
+        if not shape or not shape.get("path"):
+            missing += 1
+            if gtfs_route_id is not None:
+                to_warm.append(int(gtfs_route_id))
+            continue
+        traces.append(
+            {
+                "line": names.get((line_ref, operator_ref)) or route.get("line", ""),
+                "line_ref": line_ref,
+                "operator_ref": operator_ref,
+                "path": simplify_path(shape["path"]),
+            }
+        )
+    if serving and to_warm:
+        # Fill the shape cache for this square in the background, busiest
+        # first, so the next traces poll can draw them. The shape warmer
+        # alone walks every active route in the country in id order.
+        wanted = to_warm[:20]
+        run_background("trace-shapes", lambda: [cached_shape(i) for i in wanted])
+    return {
+        "fetched_at": payload.get("fetched_at"),
+        "geometry": "stop-to-stop",
+        "traces": traces,
+        "routes_in_square": len(counts),
+        "missing": missing,
+        "truncated": len(counts) > TRACES_MAX_ROUTES,
+    }
+
+
+def _int_or_none(value) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def operators_payload() -> dict:
@@ -2156,11 +2384,13 @@ def allow_request(client: str, now: float | None = None) -> bool:
 
 def status_payload() -> dict:
     now = datetime.now(UTC)
-    newest = None
-    if _last_good.get("payload"):
-        ats = [_ts(b.get("at")) for b in _last_good["payload"]["buses"]]
-        ats = [a for a in ats if a]
+    payload = _last_good.get("payload") or {}
+    newest = _ts(payload.get("newest_ping_at"))
+    if newest is None and payload.get("buses"):
+        ats = [a for a in (_ts(b.get("at")) for b in payload["buses"]) if a]
         newest = max(ats) if ats else None
+    age_s = positions_age_s()
+    median = payload.get("median_ping_age_s")
     with _stats_lock:
         counters = dict(_stats)
     return {
@@ -2173,6 +2403,10 @@ def status_payload() -> dict:
         "rate_limited": counters["rate_limited"],
         "last_upstream_success": counters["last_success"],
         "positions_stale": positions_stale(),
+        "positions_age_s": round(age_s, 1) if age_s is not None else None,
+        # Aged to now, like the served answer: the stored median alone
+        # understates how old the typical position is.
+        "median_ping_age_s": (round(median + (age_s or 0), 1) if median is not None else None),
         "feed_stopped": _feed.stopped,
         "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds")
         if _feed.bad_since
@@ -2308,7 +2542,7 @@ def _admin_signed_in(request: Request) -> bool:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    threading.Thread(target=feed_watch_loop, daemon=True).start()
+    threading.Thread(target=background_loop, daemon=True).start()
     threading.Thread(target=shape_warm_loop, daemon=True).start()
     yield
 
@@ -2346,13 +2580,34 @@ def healthz() -> JSONResponse:
 
 
 @app.get("/api/buses")
-def api_buses() -> JSONResponse:
+def api_buses(request: Request) -> JSONResponse:
+    """All live buses, or one route's with ?line_ref=&operator_ref=."""
+
     def call() -> dict:
         payload = positions_or_last_good()
         with _stats_lock:
             if not payload.get("stale"):
                 _stats["last_success"] = datetime.now(UTC).isoformat(timespec="seconds")
+        query = _query(request)
+        if "line_ref" in query or "operator_ref" in query:
+            return line_buses_payload(
+                payload, _int_param(query, "line_ref"), _int_param(query, "operator_ref")
+            )
         return payload
+
+    return _run(call)
+
+
+@app.get("/api/traces")
+def api_traces(request: Request) -> JSONResponse:
+    """Route paths under the buses in one square (see traces_payload)."""
+
+    def call() -> dict:
+        query = _query(request)
+        y, x = _int_param(query, "y"), _int_param(query, "x")
+        if not (290 <= y <= 334 and 340 <= x <= 360):
+            raise BadRequest("square outside Israel")
+        return traces_payload(positions_or_last_good(), y, x)
 
     return _run(call)
 

@@ -50,6 +50,10 @@ final class Buses {
     var feedWarning: String? {
         guard let status = status.value, status.feedStopped == true || status.positionsStale == true else { return nil }
         let newest = Format.clock(status.feedNewestPing)
+        if let age = status.feedAgeS, age >= 120 {
+            return tr("The bus position feed is behind. Newest report: \(newest), \(age / 60) min ago.",
+                      "נתוני המיקום של האוטובוסים מתעכבים. הדיווח האחרון: \(newest), לפני \(age / 60) דק׳.")
+        }
         return tr("The bus position feed is behind. Newest report: \(newest).",
                   "נתוני המיקום של האוטובוסים מתעכבים. הדיווח האחרון: \(newest).")
     }

@@ -969,20 +969,26 @@ class BusLatency(unittest.TestCase):
             return [siri(recorded_at_time="2026-12-27T19:10:30+00:00")] * 3
 
         server.stride_get = fake_get
-        rows = server.fetch_position_rows(now)
+        rows, window_min, _truncated = server.fetch_position_rows(now)
         self.assertEqual(len(rows), 3)
+        self.assertEqual(window_min, 6)  # the ingestion-lag window, not widened
         self.assertEqual(len(calls), 1)  # no wide fetch full of old ghosts
         self.assertEqual(calls[0][0], 1)  # no retry
         self.assertLessEqual(calls[0][1], server.POSITIONS_DEADLINE_S)
 
-    def test_empty_window_widens_once_under_the_same_deadline(self):
+    def test_empty_window_widens_step_by_step_under_the_same_deadline(self):
+        # Sparse *and* stale (newest report past the feed-behind mark):
+        # widen 6 -> 15 -> 30 so a quiet feed shows last-known positions,
+        # labelled with the window used, all under the one deadline.
         now = datetime(2026, 12, 27, 19, 11, tzinfo=UTC)
-        answers = [[], [siri(recorded_at_time="2026-12-27T19:05:00+00:00")]]
+        old = siri(recorded_at_time="2026-12-27T19:05:00+00:00")
+        answers = [[], [old], [old, old]]
         calls = []
         server.stride_get = lambda *a, **k: (calls.append(k), answers.pop(0))[1]
-        rows = server.fetch_position_rows(now)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(len(calls), 2)
+        rows, window_min, _truncated = server.fetch_position_rows(now)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(window_min, 30)
+        self.assertEqual(len(calls), 3)
         self.assertTrue(all(c["attempts"] == 1 for c in calls))
 
     def test_peek_delays_returns_last_known_and_refreshes_behind(self):
@@ -1004,7 +1010,7 @@ class BusLatency(unittest.TestCase):
             siri(id=2, siri_ride__vehicle_ref="200", lat=32.08,
                  recorded_at_time=(now - timedelta(seconds=180)).isoformat()),
         ]
-        server.fetch_position_rows = lambda _now: rows
+        server.fetch_position_rows = lambda _now: (rows, 6, False)
         server.peek_routes = lambda: ({}, False)
         # Fresh late list with no hit for either bus: authoritative, delay cleared.
         server.peek_delays = lambda: ({"vehicle-100": {"late_min": 12, "description": "left late"}}, 5)
@@ -1014,7 +1020,10 @@ class BusLatency(unittest.TestCase):
         by_id = {b["id"]: b for b in payload["buses"]}
         self.assertEqual(by_id["vehicle-100"]["delay_min"], 12)
         self.assertEqual(by_id["vehicle-200"]["delay_min"], 0)
+        self.assertEqual(payload["window_min"], 6)
+        self.assertEqual(payload["quiet_dropped"], 0)
         self.assertIsNotNone(payload["newest_ping_at"])
+        self.assertEqual(payload["newest_ping"], payload["newest_ping_at"])
         self.assertGreaterEqual(payload["median_ping_age_s"], 110)
         self.assertLessEqual(payload["median_ping_age_s"], 130)
 
