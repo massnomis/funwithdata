@@ -5,19 +5,40 @@ struct MapScreen: View {
     let snapshot: Snapshot
     @AppStorage("coolMap") private var cool = true
     @State private var selected: Town?
+    @State private var selectedHood: Hood?
     @State private var picking = false
     @State private var path: [Town] = []
     @State private var focus: MapArea?
     @State private var focusCount = 0
+    /// Neighbourhoods shade only at city zoom (latitude span under
+    /// under a degree); tapping a town at country zoom focuses there.
+    @State private var cityZoom = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack(path: $path) {
             ZStack(alignment: .top) {
-                ZiondataMap(items: items, initial: MapArea(lat: 31.45, lon: 34.95, latSpan: 4.3, lonSpan: 2.5),
+                ZiondataMap(items: items, polygons: snapshot.mapPolygons(selectedTown: selected,
+                                                                         selectedHood: selectedHood,
+                                                                         showHoods: cityZoom),
+                            initial: MapArea(lat: 31.45, lon: 34.95, latSpan: 4.3, lonSpan: 2.5),
                             focus: focus, cool: cool,
                             onSelect: { id in
-                                if let town = snapshot.byCode[Int(id) ?? -1] { select(town, focusMap: false) }
+                                if let town = snapshot.byCode[Int(id) ?? -1] {
+                                    select(town, focusMap: !cityZoom)
+                                }
+                            },
+                            onSelectPolygon: { id in
+                                if id.hasPrefix("hood:") {
+                                    selectedHood = snapshot.hoods.first { $0.id == String(id.dropFirst(5)) }
+                                } else if id.hasPrefix("town:"),
+                                          let town = snapshot.byCode[Int(id.dropFirst(5)) ?? -1] {
+                                    select(town, focusMap: !cityZoom)
+                                }
+                            },
+                            onRegion: { area in
+                                let city = area.latSpan < 0.9
+                                if city != cityZoom { cityZoom = city }
                             })
                     .ignoresSafeArea(edges: .top)
                 // At accessibility text sizes the overlay is taller than
@@ -81,7 +102,8 @@ struct MapScreen: View {
             }
             DealsThroughBar(snapshot: snapshot)
             Spacer()
-            if let selected { selectedCard(selected) }
+            if let selectedHood, let selected { hoodCard(selectedHood, town: selected) }
+            else if let selected { selectedCard(selected) }
             // At accessibility text sizes the stat tiles truncate
             // and crowd out the map; the same figures are in
             // Rankings and About.
@@ -94,12 +116,13 @@ struct MapScreen: View {
 
     private func select(_ town: Town, focusMap: Bool) {
         selected = town
+        selectedHood = nil
         guard focusMap, let lat = town.lat, let lon = town.lon else { return }
         focusCount += 1
         // The kit ignores a focus equal to the last one, so nudge the span
         // on alternate selections: picking the same town again after
         // panning away still recentres.
-        let span = 0.35 + Double(focusCount % 2) * 0.001
+        let span = 0.22 + Double(focusCount % 2) * 0.001
         focus = MapArea(lat: lat, lon: lon, latSpan: span, lonSpan: span)
     }
 
@@ -122,9 +145,12 @@ struct MapScreen: View {
     }
 
     private var items: [MapItem] {
-        let scale = Ramp.scale(of: snapshot.current) ?? (lo: 1, hi: 1)
+        let scale = snapshot.mapScale ?? (lo: 1, hi: 1)
         return snapshot.current.compactMap { town in
-            guard let lat = town.lat, let lon = town.lon, let ppm = town.ppm else { return nil }
+            // Towns with an outline are polygons now; dots are the
+            // fallback for reliable towns with no shape.
+            guard snapshot.townShapes[town.code] == nil,
+                  let lat = town.lat, let lon = town.lon, let ppm = town.ppm else { return nil }
             return MapItem(id: String(town.code), lat: lat, lon: lon,
                            title: town.name,
                            subtitle: Fmt.ppm(ppm) + " · " + tr("\(Fmt.count(town.cleanSales)) sales",
@@ -136,11 +162,54 @@ struct MapScreen: View {
         }
     }
 
+    /// Neighbourhood answer in five seconds: gated ₪/m², sales behind
+    /// it, and the records date. Under 5 sales there is no figure at
+    /// all — a one-sale median is never headlined.
+    private func hoodCard(_ hood: Hood, town: Town) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hood.name).font(.headline)
+                    Text(tr("\(town.name) · neighbourhood, last 12 months",
+                            "\(town.name) · שכונה, 12 החודשים האחרונים"))
+                        .font(.caption).foregroundStyle(Theme.ink2)
+                }
+                Spacer()
+                Button { selectedHood = nil } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3).foregroundStyle(Theme.ink2)
+                }
+                .accessibilityLabel(tr("Close neighbourhood card", "סגירת כרטיס השכונה"))
+            }
+            if let ppm = hood.headlinePpm {
+                HStack(spacing: 16) {
+                    Text(Fmt.ppm(ppm)).font(.title3.bold()).monospacedDigit()
+                    Text(tr("\(hood.deals) sales", "\(hood.deals) מכירות"))
+                        .font(.subheadline).foregroundStyle(Theme.ink2)
+                    if town.reliable, !town.largeHomes, let townPpm = town.ppm, townPpm > 0 {
+                        Text(tr("\(Fmt.pct((ppm / townPpm - 1) * 100)) vs town \(snapshot.meta.latestFullYear)",
+                                "\(Fmt.pct((ppm / townPpm - 1) * 100)) מול היישוב \(snapshot.meta.latestFullYear)"))
+                            .font(.subheadline).foregroundStyle(Theme.ink2)
+                    }
+                }
+            } else {
+                Text(tr("Too few sales (\(hood.deals)) for a figure — at least \(Hood.minSales) are needed, so none is shown.",
+                        "מעט מדי מכירות (\(hood.deals)) לנתון — צריך \(Hood.minSales) לפחות, ולכן לא מוצג נתון."))
+                    .font(.subheadline).foregroundStyle(Theme.amber)
+            }
+            Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough))",
+                    "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough))"))
+                .font(.caption).foregroundStyle(Theme.ink2)
+        }
+        .padding(12)
+        .background(Theme.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private func selectedCard(_ town: Town) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 TownRow(snapshot: snapshot, town: town)
-                Button { selected = nil } label: {
+                Button { selected = nil; selectedHood = nil } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3).foregroundStyle(Theme.ink2)
                 }
@@ -168,7 +237,7 @@ struct MapScreen: View {
 
     @ViewBuilder
     private var legend: some View {
-        if let scale = Ramp.scale(of: snapshot.current) {
+        if let scale = snapshot.mapScale {
             legendBar(scale)
         } else {
             Text(tr("No towns with a reliable \(snapshot.meta.latestFullYear) figure in the bundled data",
@@ -184,6 +253,10 @@ struct MapScreen: View {
                                       startPoint: .leading, endPoint: .trailing)
             .frame(height: 8)
             .clipShape(Capsule())
+        // The grey explanation sits under the gradient: on the same
+        // row it wrapped to three lines and ballooned the capsule.
+        let explanation = Text(tr("\(snapshot.meta.latestFullYear) median · grey = too few sales / large homes",
+                                  "חציון \(snapshot.meta.latestFullYear) · אפור = מעט מכירות / בתים גדולים"))
         return Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 4) {
@@ -193,25 +266,27 @@ struct MapScreen: View {
                         Spacer()
                         Text(Fmt.ppm(scale.hi)).monospacedDigit()
                     }
-                    Text(tr("grey = large homes", "אפור = בתים גדולים"))
+                    explanation
                 }
-                .font(.caption2)
             } else {
-                HStack(spacing: 6) {
-                    Text(Fmt.ppm(scale.lo)).font(.caption2).monospacedDigit()
-                    gradient
-                    Text(Fmt.ppm(scale.hi)).font(.caption2).monospacedDigit()
-                    Text(tr("· grey = large homes", "· אפור = בתים גדולים")).font(.caption2)
+                VStack(spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(Fmt.ppm(scale.lo)).monospacedDigit()
+                        gradient
+                        Text(Fmt.ppm(scale.hi)).monospacedDigit()
+                    }
+                    explanation.lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
         }
+        .font(.caption2)
         .foregroundStyle(Theme.ink2)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(tr("Colour scale: median price per square metre from \(Fmt.ppm(scale.lo)) to \(Fmt.ppm(scale.hi)). Grey marks large homes.",
-                               "סולם צבעים: מחיר חציוני למ\"ר מ־\(Fmt.ppm(scale.lo)) עד \(Fmt.ppm(scale.hi)). אפור מסמן בתים גדולים."))
+        .accessibilityLabel(tr("Colour scale: \(snapshot.meta.latestFullYear) median price per square metre from \(Fmt.ppm(scale.lo)) to \(Fmt.ppm(scale.hi)). Grey marks towns with too few sales for a figure, and large-homes towns.",
+                               "סולם צבעים: מחיר חציוני למ\"ר ל־\(snapshot.meta.latestFullYear) מ־\(Fmt.ppm(scale.lo)) עד \(Fmt.ppm(scale.hi)). אפור מסמן יישובים עם מעט מדי מכירות לנתון, ויישובי בתים גדולים."))
     }
 }
 

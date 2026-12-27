@@ -5,7 +5,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 src="$here/../../../apps/nadlan2/data"
-for f in meta.json towns.json series.json national.json; do
+for f in meta.json towns.json series.json national.json town_shapes.geojson hoods.geojson; do
     cp "$src/$f" "$here/../Data/$f"
 done
 grep -o '"deals_through": "[^"]*"' "$here/../Data/meta.json"
