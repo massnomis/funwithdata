@@ -259,6 +259,23 @@ ENGLISH_TERMS: Final[dict[str, str]] = {
     "toilet paper": "נייר טואלט", "chicken": "עוף", "beef": "בקר", "tomato": "עגבניות",
     "cucumber": "מלפפון", "cornflakes": "קורנפלקס", "chips": "צ'יפס", "cola": "קולה",
     "juice": "מיץ", "beer": "בירה", "wine": "יין", "detergent": "אבקת כביסה", "shampoo": "שמפו",
+    # The rest of the catalogue job's everyday words (catalog.TERMS), so an
+    # English search lands on a word that is actually collected.
+    "cream": "שמנת", "labneh": "לבנה", "yellow cheese": "גבינה צהובה", "pita": "פיתות",
+    "challah": "חלה", "rolls": "לחמניות", "tortillas": "טורטיה", "chicken breast": "חזה עוף",
+    "schnitzel": "שניצל", "sausages": "נקניקיות", "salmon": "סלמון", "ground beef": "בשר טחון",
+    "pastrami": "פסטרמה", "chicken legs": "כרעיים", "sauce": "רוטב", "tahini": "טחינה",
+    "ketchup": "קטשופ", "spread": "ממרח", "ptitim": "פתיתים", "honey": "דבש",
+    "spices": "תבלין", "soup": "מרק", "bissli": "ביסלי", "cookies": "עוגיות",
+    "snack": "חטיף", "wafers": "וופל", "pretzels": "בייגלה", "potato chips": "תפוצ'יפס",
+    "crackers": "קרקר", "mineral water": "מים מינרליים", "soda": "סודה", "drink": "משקה",
+    "instant coffee": "נס קפה", "coffee capsules": "קפסולות", "vodka": "וודקה", "arak": "ערק",
+    "ice cream": "גלידה", "pizza": "פיצה", "frozen vegetables": "ירקות קפואים", "dough": "בצק",
+    "ice pop": "שלגון", "formula": "מטרנה", "wipes": "מגבונים", "dish soap": "נוזל כלים",
+    "paper towels": "מגבות נייר", "trash bags": "שקיות אשפה", "bleach": "אקונומיקה",
+    "dishwasher tablets": "טבליות למדיח", "fabric softener": "מרכך כביסה",
+    "toothpaste": "משחת שיניים", "deodorant": "דאודורנט", "soap": "סבון", "pads": "תחבושות",
+    "conditioner": "מרכך שיער", "dairy dessert": "מעדן", "canned food": "שימורי",
 }
 
 # Suggestions shown under the search box (Hebrew queries work best).

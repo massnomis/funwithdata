@@ -69,7 +69,7 @@ TERMS: dict[str, tuple[str, ...]] = {
         "לבנה",
     ),
     "bakery": ("לחם", "פיתות", "חלה", "לחמניות", "טורטיה"),
-    "meat": ("חזה עוף", "שניצל", "נקניקיות", "סלמון", "בשר טחון", "פסטרמה", "כרעיים"),
+    "meat": ("חזה עוף", "שניצל", "נקניקיות", "סלמון", "בשר טחון", "פסטרמה", "כרעיים", "עוף", "בקר"),
     "pantry": (
         "אורז",
         "פסטה",
@@ -88,9 +88,11 @@ TERMS: dict[str, tuple[str, ...]] = {
         "דבש",
         "תבלין",
         "מרק",
+        "ספגטי",
+        "שמן זית",
     ),
-    "snacks": ("שוקולד", "במבה", "ביסלי", "עוגיות", "חטיף", "וופל", "בייגלה", "תפוצ'יפס", "קרקר"),
-    "drinks": ("מים מינרליים", "קולה", "מיץ", "סודה", "משקה", "נביעות"),
+    "snacks": ("שוקולד", "במבה", "ביסלי", "עוגיות", "חטיף", "וופל", "בייגלה", "תפוצ'יפס", "קרקר", "נוטלה", "צ'יפס"),
+    "drinks": ("מים מינרליים", "קולה", "מיץ", "סודה", "משקה", "נביעות", "מים"),
     "coffee": ("קפה", "תה", "נס קפה", "קפסולות"),
     "alcohol": ("יין", "בירה", "וודקה", "ערק"),
     "frozen": ("גלידה", "פיצה", "ירקות קפואים", "בצק", "שלגון"),
@@ -197,6 +199,13 @@ TERM_EN: dict[str, str] = {
     "סבון": "Soap",
     "תחבושות": "Pads",
     "מרכך שיער": "Conditioner",
+    "עוף": "Chicken",
+    "בקר": "Beef",
+    "ספגטי": "Spaghetti",
+    "שמן זית": "Olive oil",
+    "נוטלה": "Nutella",
+    "צ'יפס": "Chips",
+    "מים": "Water",
 }
 
 
@@ -267,6 +276,7 @@ def _candidates(client: OSMClient, deadline: float | None = None) -> pd.DataFram
             return pd.DataFrame()
         items = []
         failed = False
+        complete = False
         for off in (0, 100, 200):
             try:
                 res = _retry(
@@ -275,13 +285,30 @@ def _candidates(client: OSMClient, deadline: float | None = None) -> pd.DataFram
             except OSMError:
                 failed = True
                 break
-            if not res:
+            if not res or not (res.get("items") or []):
+                # Empty/missing page mid-search: partial, never saved
+                # over an older complete copy. A genuinely empty first
+                # page is complete-but-empty and saves nothing anyway.
+                complete = off == 0 and bool(res) and not res.get("has_more")
                 break
             items += res.get("items") or []
             if not res.get("has_more"):
+                complete = True
                 break
+            if off == 200:
+                complete = True  # same 3-page cap data.search_products uses
         gate.note(failed)
         STATUS.done += 1
+        if not failed and complete and items:
+            # Save the search itself, not just the shortlist. Basket Map
+            # (apps/supermarket2) is read-only and can only answer a word
+            # whose search answer sits in the shared cache; this job
+            # already searches every everyday word (חלב, במבה, לחם, ...)
+            # but used to throw the answers away, so those words 404'd
+            # there as "not collected yet". Three pages is the same cap
+            # data.search_products uses, so this is the same completeness.
+            # A failed/partial search is never saved over an older copy.
+            D._save_search(term, None, items)
         rows = [it for it in items if int(it.get("productBarcode") or 0) >= 10_000_000]
         if not rows:
             return pd.DataFrame()
@@ -338,6 +365,12 @@ def build(deadline: float | None = None) -> None:
             gate.note(True)
             raw = None
         pp = D.prices_from_raw(int(bc), raw) if raw else None
+        if pp is not None and not pp.empty and len(pp.stores) >= 30 and isinstance(raw, dict):
+            # Same reason as the search save above: keep the cross-chain
+            # answer this job already fetched, so Basket Map can open the
+            # product page instead of "not collected yet". _disk_write
+            # refuses in read-only mode, so this cannot rejuvenate a copy.
+            D._disk_write(f"xchain_{int(bc)}.json", raw)
         with lock:
             if pp is not None and not pp.empty and len(pp.stores) >= 30:
                 priced[int(bc)] = pp
@@ -533,6 +566,17 @@ def products() -> pd.DataFrame:
     df = df.copy()
     df["order"] = df["category"].map(CATEGORY_ORDER)
     return df.sort_values(["order", "stores"], ascending=[True, False], ignore_index=True)
+
+
+def store_price_rows(barcode: int) -> pd.DataFrame:
+    """Every store's collected price for one catalogue product
+    (store_id, chain_id, price); empty when the product is not in the
+    catalogue. Lets the read-only API answer "price at this store" for
+    catalogue products whose full cross-chain answer is not saved."""
+    df = _read(STORE_PRICES_FILE)
+    if df.empty or "barcode" not in df.columns:
+        return pd.DataFrame()
+    return df[df["barcode"].astype("int64") == int(barcode)].reset_index(drop=True)
 
 
 def _agreeing_stores(df: pd.DataFrame) -> pd.Series:

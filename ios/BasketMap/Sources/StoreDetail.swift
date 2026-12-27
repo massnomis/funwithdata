@@ -58,10 +58,16 @@ struct StorePlace: Identifiable {
     }
 }
 
-/// Store detail: full address and town when the feed gives them, an
-/// honest unknown when it does not, and what the map pin really means.
+/// Store detail: chain, full address and town when the feed gives them,
+/// an honest unknown when it does not, what the map pin really means, and
+/// a shelf search — what a product costs at this store vs typical.
 struct StoreDetailView: View {
+    @Environment(Shop.self) private var shop
     let place: StorePlace
+    @State private var query = ""
+    @State private var results = Resource<SearchResult>()
+    @State private var checked = Resource<StorePrice>()
+    @State private var checkedName = ""
 
     var body: some View {
         NavigationStack {
@@ -100,6 +106,10 @@ struct StoreDetailView: View {
                         Text(tr("Only the town is known, so the pin sits near the town centre. It is not the shop's exact spot.",
                                 "ידוע רק היישוב, ולכן הסיכה ליד מרכז היישוב. זה אינו המיקום המדויק של החנות."))
                             .foregroundStyle(Theme.amber)
+                    case "unknown":
+                        Text(tr("Pin meaning unknown on this screen; open the stores map to see how this store is placed.",
+                                "משמעות הסיכה אינה ידועה במסך זה; פתחו את מפת החנויות כדי לראות איך החנות ממוקמת."))
+                            .foregroundStyle(Theme.amber)
                     default:
                         Text(tr("No pin: this store's town could not be placed, so it is not shown on the map.",
                                 "אין סיכה: לא ניתן למקם את יישוב החנות, ולכן היא אינה מופיעה במפה."))
@@ -109,10 +119,83 @@ struct StoreDetailView: View {
                         Text(how).font(.caption).foregroundStyle(Theme.ink2)
                     }
                 }
+                Section(tr("Prices at this store", "מחירים בחנות זו")) {
+                    TextField(tr("Search this store's shelf, e.g. milk or חלב", "חיפוש במדף החנות, למשל חלב"), text: $query)
+                    if let error = results.error {
+                        Text(SearchScreen.friendly(error)).font(.caption).foregroundStyle(Theme.amber)
+                    }
+                    if results.isLoading { ProgressView() }
+                    ForEach(results.value?.results ?? []) { item in
+                        Button { Task { await check(item) } } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name).foregroundStyle(Theme.ink)
+                                if let typical = item.typical {
+                                    Text(tr("typical \(Format.shekels(typical))", "טיפוסי \(Format.shekels(typical))"))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                            }
+                        }
+                    }
+                    if checked.isLoading { ProgressView() }
+                    if let error = checked.error {
+                        Text(SearchScreen.friendly(error)).font(.caption).foregroundStyle(Theme.amber)
+                    }
+                    if let price = checked.value {
+                        if price.found, let here = price.price {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(checkedName).font(.headline)
+                                HStack {
+                                    Text(Format.shekels(here)).font(.title3.weight(.bold)).foregroundStyle(Theme.green)
+                                    if let typical = price.typical {
+                                        Text(tr("typical \(Format.shekels(typical))", "טיפוסי \(Format.shekels(typical))"))
+                                            .foregroundStyle(Theme.ink2)
+                                    }
+                                }
+                                if let rank = price.rank, let of = price.of {
+                                    Text(tr("Cheapest-store rank \(rank) of \(of) stores listing it.",
+                                            "דירוג \(rank) מתוך \(of) חנויות שמוכרות אותו."))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                                if let town = price.townCheapest {
+                                    Text(tr("Cheapest in this town: \(Format.shekels(town))",
+                                            "הזול ביותר ביישוב: \(Format.shekels(town))"))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                                Text(PriceAge.text(iso: price.pricesAsOf))
+                                    .font(.caption).foregroundStyle(Theme.amber)
+                                if price.source == "catalogue" {
+                                    Text(tr("From the collected catalogue; full store-by-store prices not collected yet.",
+                                            "מהקטלוג שנאסף; מחירים מלאים לפי חנות טרם נאספו."))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                            }
+                        } else {
+                            Text(tr("\(checkedName) is not listed at this store in the collected prices.",
+                                    "\(checkedName) אינו מופיע בחנות זו במחירים שנאספו."))
+                                .foregroundStyle(Theme.amber)
+                        }
+                    }
+                }
+            }
+            .task(id: query) {
+                let term = query.trimmingCharacters(in: .whitespaces)
+                guard term.count >= 2 else { results.clear(); return }
+                try? await Task.sleep(for: .milliseconds(450))
+                if Task.isCancelled { return }
+                results.clear()
+                await results.load { try await shop.api.get("api/search", query: ["q": term, "limit": "20"]) }
             }
             .ziondataList()
             .navigationTitle(tr("Store", "חנות"))
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func check(_ item: SearchItem) async {
+        checkedName = item.name
+        checked.clear()
+        await checked.load {
+            try await shop.api.get("api/stores/\(place.id)/price", query: ["barcode": item.barcode])
         }
     }
 }

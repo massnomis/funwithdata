@@ -14,12 +14,22 @@ struct SearchItem: Decodable, Sendable, Identifiable {
     let name: String
     let manufacturer: String?
     let feeds: Int?
+    /// Present on catalogue-fallback answers: how many stores list it and
+    /// its typical / cheapest collected price.
+    let stores: Int?
+    let typical: Double?
+    let min: Double?
     var id: String { barcode }
 }
 
 struct SearchResult: Decodable, Sendable {
     let count: Int
     let results: [SearchItem]
+    /// "search" for a collected full search, "catalogue" for the most-sold
+    /// subset shown until that word's full search is collected.
+    let source: String?
+    let note: String?
+    let searchedAs: String?
     /// When the saved source answer was fetched, not when this response was
     /// assembled. Showing only the fetch time makes old prices look fresh.
     let pricesAsOf: String?
@@ -28,8 +38,8 @@ struct SearchResult: Decodable, Sendable {
 struct Product: Decodable, Sendable {
     struct Stats: Decodable, Sendable {
         let typical: Double
-        let min: Double
-        let max: Double
+        let min: Double?
+        let max: Double?
         let stores: Int
         let banners: Int
     }
@@ -37,7 +47,7 @@ struct Product: Decodable, Sendable {
         let banner: String
         let store: String
         let city: String
-        let price: Double
+        let price: Double?
     }
     struct Banner: Decodable, Sendable, Identifiable {
         let banner: String
@@ -66,6 +76,23 @@ struct Product: Decodable, Sendable {
     /// Every store's price, cheapest first. Optional so older saved answers
     /// without the field still decode.
     let stores: [Store]?
+    /// "catalogue" when only the collected summary is available yet.
+    let source: String?
+    let note: String?
+}
+
+/// `/api/stores/{id}/price`: one product's price at one store.
+struct StorePrice: Decodable, Sendable {
+    let found: Bool
+    let barcode: String
+    let price: Double?
+    let typical: Double?
+    let rank: Int?
+    let of: Int?
+    let townCheapest: Double?
+    let source: String?
+    let note: String?
+    let pricesAsOf: String?
 }
 
 /// A line of the basket, kept on the phone and sent to `/api/basket`.
@@ -81,6 +108,8 @@ struct BasketRequest: Encodable, Sendable {
     let items: [BasketLine]
     /// Town area id from `/api/places`; nil prices anywhere in the country.
     var area: String? = nil
+    /// Neighbourhood id inside that town, when one is picked on the map.
+    var hood: Int? = nil
 }
 
 struct BasketAnswer: Decodable, Sendable {
@@ -160,6 +189,21 @@ struct BasketAnswer: Decodable, Sendable {
     /// Oldest collection time behind the totals (ISO), when the server knows it.
     let pricesAsOf: String?
     let undatedBarcodes: Int?
+    /// Cheapest eligible store per neighbourhood of the picked town.
+    let hoods: [Hood]?
+    /// Stores inside the picked neighbourhood, cheapest first.
+    let hoodStores: [Store]?
+
+    struct Hood: Decodable, Sendable, Identifiable {
+        let hood: Int
+        let hoodName: String?
+        let banner: String?
+        let storeName: String?
+        let estTotal: Double?
+        let carried: Int?
+        let stores: Int?
+        var id: Int { hood }
+    }
 }
 
 /// A barcode the server may send as a number or as text.

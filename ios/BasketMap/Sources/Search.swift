@@ -16,20 +16,19 @@ struct SearchScreen: View {
         return (8...14).contains(digits.count) && digits.allSatisfy { ("0"..."9").contains($0) } ? digits : nil
     }
 
-    /// The live site only answers words somebody already searched there.
+    /// A word nobody has collected yet gets a plain reason, not the
+    /// server's internal wording. (The server says "Not collected yet";
+    /// this used to check for "Not saved yet" and never matched.)
     static func friendly(_ error: String) -> String {
-        guard error.hasPrefix("Not saved yet") else { return error }
-        return tr("The server has no saved results for this word yet. Scan or type the barcode instead.",
-                  "אין עדיין בשרת תוצאות שמורות למילה הזו. אפשר לסרוק או להקליד את הברקוד.")
+        guard error.hasPrefix("Not collected yet") || error.hasPrefix("Not saved yet") else { return error }
+        return tr("Prices for this word have not been collected yet, so there is nothing honest to show. Try a common word like milk or חלב, or scan the barcode.",
+                  "המחירים למילה הזו טרם נאספו, ולכן אין מה להציג ביושר. נסו מילה נפוצה כמו חלב, או סרקו את הברקוד.")
     }
 
-    /// Search only answers words the server has saved results for, so
-    /// these are the common terms verified live on 2026-12-26. Most
-    /// everyday words (חלב, במבה, לחם) return "not saved yet" today.
-    static let suggestions: [(term: String, label: String)] = [
-        ("קוטג'", "Cottage cheese"), ("ביצים", "Eggs"),
-        ("גבינה צהובה", "Yellow cheese"),
-    ]
+    /// The OG site's common-product pills. Everyday Hebrew and English
+    /// words answer from the collected catalogue until their full search
+    /// is collected; the answer says which it is.
+    static let suggestions: [(term: String, label: String)] = OverviewScreen.pills
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -57,13 +56,21 @@ struct SearchScreen: View {
                 if let value = results.value {
                     Section {
                         Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                        if value.source == "catalogue" {
+                            Text(tr("Most-sold products already collected for this word. A full search for it has not been collected yet.",
+                                    "המוצרים הנמכרים ביותר שכבר נאספו למילה הזו. חיפוש מלא טרם נאסף."))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                        }
                     }
                     Section(tr("\(value.count) products", "\(value.count) מוצרים")) {
                         ForEach(value.results) { item in
                             NavigationLink(value: item.barcode) {
                                 VStack(alignment: .leading) {
                                     Text(item.name)
-                                    Text([item.manufacturer, item.barcode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                    Text([item.manufacturer, item.barcode,
+                                          item.typical.map { tr("typical \(Format.shekels($0))", "טיפוסי \(Format.shekels($0))") },
+                                          item.stores.map { tr("\($0) stores", "\($0) חנויות") }]
+                                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(Theme.ink2)
                                 }
                             }
@@ -83,6 +90,12 @@ struct SearchScreen: View {
                 if Task.isCancelled { return }
                 results.clear()
                 await results.load { try await shop.api.get("api/search", query: ["q": term, "limit": "60"]) }
+            }
+            .onChange(of: shop.searchTerm) { _, term in
+                if let term { query = term }
+            }
+            .task {
+                if let term = shop.searchTerm { query = term }
             }
             .sheet(isPresented: $scanning) {
                 ScannerSheet { code in
@@ -112,6 +125,11 @@ struct ProductScreen: View {
                     }
                     .listRowInsets(EdgeInsets())
                     Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                    if value.source == "catalogue" {
+                        Text(tr("Collected summary only: the full store-by-store prices for this product have not been collected yet.",
+                                "תקציר שנאסף בלבד: המחירים המלאים לפי חנות טרם נאספו למוצר זה."))
+                            .font(.caption).foregroundStyle(Theme.ink2)
+                    }
                     Button {
                         shop.add(value)
                         added = true

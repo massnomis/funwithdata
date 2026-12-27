@@ -2,15 +2,32 @@ import SwiftUI
 import ZiondataKit
 
 enum Screen: String {
-    case basket, search, deals, stores, more
+    case overview, basket, search, deals, stores, more
 }
 
 @MainActor @Observable
 final class Shop {
     let api = APIClient(baseURL: URL(string: "https://supermarket2.ziondata.link")!)
     let basket = SavedList<BasketLine>(key: "basket")
+    /// The selected tab. Overview is home, as on the OG site; the stores
+    /// map lives one tap from Overview (and in More), because five tabs
+    /// is what fits a phone without an overflow tab hiding one of them.
+    var screen: Screen = .overview
+    /// A search handed over from Overview's pills / search box.
+    var searchTerm: String?
+    /// Overview navigation (screenshot aid: -tab stores opens the map).
+    var overviewPath: [String] = []
 
     init() {
+        switch Screen(rawValue: Launch.value("tab") ?? "") {
+        case .stores:
+            screen = .overview
+            overviewPath = ["stores"]
+        case let tab?:
+            screen = tab
+        case nil:
+            screen = .overview
+        }
         // Screenshot aid: -demo 1 puts real products in an empty basket.
         if Launch.value("demo") == "1", basket.items.isEmpty {
             basket.replaceAll([
@@ -30,16 +47,23 @@ final class Shop {
             basket.upsert(BasketLine(label: String(product.name.prefix(120)), qty: 1, barcodes: [barcode]))
         }
     }
+
+    /// Open Search with a term already typed (Overview pills).
+    func search(_ term: String) {
+        searchTerm = term
+        screen = .search
+    }
 }
 
 @main
 struct BasketMapApp: App {
     @State private var shop = Shop()
-    @State private var screen = Screen(rawValue: Launch.value("tab") ?? "") ?? .basket
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $screen) {
+            TabView(selection: $shop.screen) {
+                OverviewScreen()
+                    .tabItem { Label(tr("Overview", "סקירה"), systemImage: "house") }.tag(Screen.overview)
                 BasketScreen()
                     .tabItem { Label(tr("Basket", "סל"), systemImage: "basket") }
                     .badge(shop.basket.items.count).tag(Screen.basket)
@@ -47,8 +71,6 @@ struct BasketMapApp: App {
                     .tabItem { Label(tr("Search", "חיפוש"), systemImage: "magnifyingglass") }.tag(Screen.search)
                 DealsScreen()
                     .tabItem { Label(tr("Deals", "מבצעים"), systemImage: "tag") }.tag(Screen.deals)
-                StoresScreen()
-                    .tabItem { Label(tr("Stores", "חנויות"), systemImage: "map") }.tag(Screen.stores)
                 MoreScreen()
                     .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
             }
