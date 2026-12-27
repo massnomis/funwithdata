@@ -12,6 +12,11 @@ struct BasketScreen: View {
     @State private var picking = false
     @State private var placesLoaded = false
 
+    /// Quantity as the OG editor shows it: 0.25 steps, no trailing zeros.
+    static func qtyText(_ qty: Double) -> String {
+        qty == qty.rounded() ? String(Int(qty)) : String(format: "%g", qty)
+    }
+
     /// Tel Aviv-Yafo, as the server spells it ("Tel-Aviv", area r1382494).
     static func defaultTown(in places: [Place]) -> Place? {
         places.first { $0.kind == "town" && $0.areaId == "r1382494" }
@@ -85,14 +90,17 @@ struct BasketScreen: View {
                         var changed = line
                         changed.qty = qty
                         shop.basket.upsert(changed)
-                    }), in: 1...50) {
+                    }), in: 0.25...50, step: 0.25) {
                         VStack(alignment: .leading) {
                             Text(line.label).lineLimit(2)
-                            Text("× \(Int(line.qty))").font(.caption).foregroundStyle(Theme.ink2)
+                            Text("× \(Self.qtyText(line.qty))").font(.caption).foregroundStyle(Theme.ink2)
                         }
                     }
                 }
                 .onDelete { offsets in offsets.map { shop.basket.items[$0].id }.forEach(shop.basket.remove) }
+                Button(tr("Clear basket", "ניקוי הסל"), role: .destructive) {
+                    shop.basket.replaceAll([])
+                }
             }
             if let value = answer.value {
                 results(value)
@@ -136,6 +144,10 @@ struct BasketScreen: View {
                     if let missing = store.missing, !missing.isEmpty {
                         Text(tr("Missing: \(missing) (estimated)", "חסר: \(missing) (הערכה)")).font(.caption).foregroundStyle(Theme.amber)
                     }
+                    if let carried = store.carried {
+                        Text(tr("Lists \(carried) of \(value.items.count) items", "מופיעים \(carried) מתוך \(value.items.count) פריטים"))
+                            .font(.caption).foregroundStyle(Theme.ink2)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -150,6 +162,48 @@ struct BasketScreen: View {
                 ZiondataMap(items: points, initial: MapArea.fitting(points.map(\.coordinate)) ?? .israel)
                     .frame(height: 220)
                     .listRowInsets(EdgeInsets())
+            }
+        }
+        if let missing = value.missingBarcodes, !missing.isEmpty {
+            Section {
+                Text(tr("No current prices for \(missing.count) item(s) in your list. They are left out of the totals.",
+                        "אין מחירים עדכניים ל־\(missing.count) פריטים ברשימה. הם לא נכללים בסכומים."))
+                    .font(.caption).foregroundStyle(Theme.amber)
+            }
+        }
+        if !value.items.isEmpty {
+            Section(tr("Item by item", "פריט אחרי פריט")) {
+                ForEach(value.items) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(item.label).lineLimit(2)
+                            Spacer()
+                            Text(Format.shekels(item.lineTypical ?? item.typical)).monospacedDigit()
+                        }
+                        Text([tr("typical \(Format.shekels(item.typical)) × \(Self.qtyText(item.qty))",
+                                 "טיפוסי \(Format.shekels(item.typical)) × \(Self.qtyText(item.qty))"),
+                              item.cheapestBanner.map { tr("cheapest at \($0) \(Format.shekels(item.cheapestPrice))",
+                                                           "הכי זול ב־\($0) \(Format.shekels(item.cheapestPrice))") },
+                              item.stores.map { tr("\($0) stores", "\($0) חנויות") }]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(Theme.ink2)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        if let banners = value.banners, !banners.isEmpty {
+            Section(tr("Basket total by chain", "סך הסל לפי רשת")) {
+                ForEach(banners.prefix(15)) { banner in
+                    LabeledContent {
+                        Text(Format.shekels(banner.median)).monospacedDigit()
+                    } label: {
+                        Text(banner.banner)
+                        Text([banner.vsTypical.map { pctText($0) + tr(" vs typical", " מול טיפוסי") },
+                              banner.stores.map { tr("\($0) stores", "\($0) חנויות") }]
+                            .compactMap { $0 }.joined(separator: " · ")).font(.caption)
+                    }
+                }
             }
         }
         if !value.pairs.isEmpty {  // pairs are computed nationwide, as on the website

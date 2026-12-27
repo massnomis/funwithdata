@@ -43,6 +43,7 @@ struct StaplesScreen: View {
             }
         }
         .ziondataList()
+        .safeAreaInset(edge: .bottom) { AsOfBar(asOf: index.asOf, cached: index.isCached) }
         .navigationTitle(tr("Staples index", "מדד מצרכי יסוד"))
         .task(id: minStores) {
             await index.load {
@@ -76,6 +77,7 @@ struct ChainsScreen: View {
                 }
             }
             .ziondataList()
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: brands.asOf, cached: brands.isCached) }
         }
         .navigationTitle(tr("Chains", "רשתות"))
         .task { await load() }
@@ -120,6 +122,7 @@ struct ChainScreen: View {
                 }
             }
             .ziondataList()
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: detail.asOf, cached: detail.isCached) }
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
@@ -164,6 +167,7 @@ struct PipelineScreen: View {
             }
             .ziondataList()
             .refreshable { await load() }
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: pipeline.asOf, cached: pipeline.isCached) }
         }
         .navigationTitle(tr("Pipeline", "צנרת"))
         .task { await load() }

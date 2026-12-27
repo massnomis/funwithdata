@@ -190,8 +190,8 @@ struct MeatScreen: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                Text(tr("Priced per kilo at every banner. 100 is the national typical price per kilo; 95 means 5% cheaper on average.",
-                        "מחיר לקילו בכל מותג. 100 הוא המחיר הטיפוסי הארצי לקילו; 95 פירושו 5% זול יותר בממוצע."))
+                Text(tr("Priced per kilo at every banner. 100 is the national typical price per kilo; 95 means 5% cheaper on average. Includes Eilat, which is VAT-free (about 15% lower).",
+                        "מחיר לקילו בכל מותג. 100 הוא המחיר הטיפוסי הארצי לקילו; 95 פירושו 5% זול יותר בממוצע. כולל אילת, שבה אין מע״מ (כ־15% פחות)."))
                     .font(.caption).foregroundStyle(Theme.ink2)
                 if meat.isLoading, meat.value == nil {
                     HStack {

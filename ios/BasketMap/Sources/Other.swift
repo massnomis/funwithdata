@@ -4,14 +4,14 @@ import ZiondataKit
 struct DealsScreen: View {
     @Environment(Shop.self) private var shop
     @State private var deals = Resource<Deals>()
-    @State private var minOff = 10
+    @State private var minOff = 30  // the OG site's default
 
     var body: some View {
         NavigationStack {
             ResourceView(deals, retry: { Task { await load() } }) { value in
                 List {
                     Picker(tr("At least", "לפחות"), selection: $minOff) {
-                        ForEach([10, 20, 30, 50], id: \.self) { Text("\($0)%").tag($0) }
+                        ForEach([15, 30, 50, 70], id: \.self) { Text("\($0)%").tag($0) }
                     }
                     .pickerStyle(.segmented)
                     if value.deals.isEmpty {
@@ -194,6 +194,7 @@ struct DirectoryScreen: View {
                 }
             }
             .ziondataList()
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: list.asOf, cached: list.isCached) }
         }
         .searchable(text: $query, prompt: tr("Chain, store or town", "רשת, חנות או יישוב"))
         .navigationTitle(tr("Stores", "חנויות"))

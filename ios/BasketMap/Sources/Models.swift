@@ -20,6 +20,9 @@ struct SearchItem: Decodable, Sendable, Identifiable {
 struct SearchResult: Decodable, Sendable {
     let count: Int
     let results: [SearchItem]
+    /// When the saved source answer was fetched, not when this response was
+    /// assembled. Showing only the fetch time makes old prices look fresh.
+    let pricesAsOf: String?
 }
 
 struct Product: Decodable, Sendable {
@@ -44,12 +47,25 @@ struct Product: Decodable, Sendable {
         let max: Double?
         var id: String { banner }
     }
+    struct Store: Decodable, Sendable, Identifiable {
+        let storeId: String
+        let banner: String
+        let storeName: String?
+        let cityEn: String?
+        let cityKey: String?
+        let price: Double?
+        var id: String { storeId }
+    }
     let barcode: String
     let name: String
     let manufacturer: String?
+    let pricesAsOf: String?
     let stats: Stats
     let cheapest: Cheapest
     let banners: [Banner]
+    /// Every store's price, cheapest first. Optional so older saved answers
+    /// without the field still decode.
+    let stores: [Store]?
 }
 
 /// A line of the basket, kept on the phone and sent to `/api/basket`.
@@ -72,9 +88,21 @@ struct BasketAnswer: Decodable, Sendable {
         let id: Int
         let label: String
         let qty: Double
+        let unit: String?
         let typical: Double?
+        let lineTypical: Double?
         let cheapestBanner: String?
         let cheapestPrice: Double?
+        let stores: Int?
+    }
+    struct Banner: Decodable, Sendable, Identifiable {
+        let banner: String
+        let stores: Int?
+        let min: Double?
+        let median: Double?
+        let max: Double?
+        let vsTypical: Double?
+        var id: String { banner }
     }
     struct Store: Decodable, Sendable, Identifiable {
         let storeId: String
@@ -104,7 +132,9 @@ struct BasketAnswer: Decodable, Sendable {
     }
     let items: [Item]
     let typicalTotal: Double
+    let missingBarcodes: [Int]?
     let stores: [Store]
+    let banners: [Banner]?
     let pairs: [Pair]
     /// Cheapest stores inside the requested town, when one was requested.
     let areaStores: [Store]?
