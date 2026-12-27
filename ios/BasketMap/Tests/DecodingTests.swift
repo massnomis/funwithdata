@@ -66,7 +66,48 @@ final class DecodingTests: XCTestCase {
 
     func testUnsavedSearchGetsAPlainMessage() {
         XCTAssertFalse(SearchScreen.friendly("Not saved yet: 'x' has not been searched").contains("Not saved"))
+        // The server's actual wording; the old check never matched it.
+        XCTAssertFalse(SearchScreen.friendly("Not collected yet: nobody has collected prices for 'חלב' yet").contains("Not collected"))
         XCTAssertEqual(SearchScreen.friendly("HTTP 502"), "HTTP 502")
+    }
+
+    func testHoodJoinNeverGuessesATown() {
+        let places = [
+            Place(kind: "town", areaId: "r1", hood: nil, name: "Tel-Aviv", nameHe: "תל אביב", townEn: nil, stores: 40, bbox: []),
+            Place(kind: "hood", areaId: "r1", hood: 7, name: "לב תל אביב", nameHe: "לב תל אביב", townEn: "Tel-Aviv", stores: 37, bbox: []),
+            Place(kind: "hood", areaId: "r1", hood: 8, name: "ריקה", nameHe: "ריקה", townEn: "Tel-Aviv", stores: 0, bbox: []),
+            Place(kind: "hood", areaId: nil, hood: 9, name: "לא ממוקמת", nameHe: "לא ממוקמת", townEn: nil, stores: 3, bbox: []),
+            Place(kind: "hood", areaId: "r2", hood: 10, name: "אחרת", nameHe: "אחרת", townEn: nil, stores: 5, bbox: []),
+        ]
+        XCTAssertEqual(Hoods.inTown(places, areaId: "r1").map(\.hood), [7, 8])
+        // Hoods with no store stay unshaded; unplaced hoods are not assigned.
+        XCTAssertEqual(Hoods.countValues(places, areaId: "r1"), ["h:7": 37])
+        XCTAssertEqual(Hoods.hoodId(fromPolygonId: "h:7"), 7)
+        XCTAssertNil(Hoods.hoodId(fromPolygonId: "r1382494"))
+    }
+
+    func testOverviewCheapestChainPick() {
+        let rows = [
+            StaplesIndex.Row(banner: "Dear", brand: nil, items: 16, stores: 20, index: 108, vsTypical: 8),
+            StaplesIndex.Row(banner: "Cheap", brand: nil, items: 16, stores: 24, index: 84.5, vsTypical: -15.5),
+            StaplesIndex.Row(banner: "Unknown", brand: nil, items: nil, stores: nil, index: nil, vsTypical: nil),
+        ]
+        XCTAssertEqual(OverviewScreen.cheapestChains(rows).map(\.banner), ["Cheap", "Dear"])
+        XCTAssertEqual(OverviewScreen.pills.count, 8)
+    }
+
+    func testCatalogueSearchAnswerDecodes() throws {
+        let json = """
+        {"query":"milk","searched_as":"חלב","count":1,"offset":0,"source":"catalogue",
+         "note":"Showing the most-sold products already collected for this word.",
+         "results":[{"barcode":"7290004131074","name":"חלב טרי 3%","manufacturer":null,
+                      "feeds":null,"stores":1803,"typical":7.35,"min":5.9}],
+         "prices_as_of":"2026-12-27T10:00:00+00:00"}
+        """
+        let search = try APIClient.decoder().decode(SearchResult.self, from: Data(json.utf8))
+        XCTAssertEqual(search.source, "catalogue")
+        XCTAssertEqual(search.results.first?.typical, 7.35)
+        XCTAssertEqual(search.results.first?.stores, 1803)
     }
 
     func testBarcodeDetection() {

@@ -58,17 +58,34 @@ struct StoresScreen: View {
     @State private var picking = false
     @State private var cool = CoolMapToggle.initial
     @State private var shapes: TownShapes?
+    @State private var hoodShapes: TownShapes?
     @State private var counts: AreaCounts?
-    @State private var pickedTown: String?
+    // Screenshot aid: -town r1382494 opens on that town (hoods shaded).
+    @State private var pickedTown: String? = Launch.value("town")
+    @State private var pickedHood: Place?
+    @State private var hoodStoreIds: Set<String>?
     @State private var selectedStore: StorePlace?
 
-    /// Pins for the tapped town only; all pins when none is picked.
+    /// Pins for the picked neighbourhood, else the tapped town, else all.
     /// Older servers send no area_id on points; filtering then would
     /// hide every pin, so only filter when the data can answer.
     private var visiblePoints: [StorePoint] {
         let all = points.value?.points ?? []
+        if let hoodStoreIds { return all.filter { hoodStoreIds.contains($0.id) } }
         guard let pickedTown, all.contains(where: { $0.areaId != nil }) else { return all }
         return all.filter { $0.areaId == pickedTown }
+    }
+
+    /// Neighbourhood outlines for the picked town, when the server serves
+    /// them (`available: true`) and the town has hoods with stores.
+    private var hoodPolygons: [MapPolygon] {
+        guard let pickedTown, let hoodShapes, hoodShapes.available == true,
+              let places = places.value?.places else { return [] }
+        let values = Hoods.countValues(places, areaId: pickedTown)
+        guard !values.isEmpty else { return [] }
+        return hoodShapes.polygons(values: values,
+                                   selected: pickedHood?.hood.map { "h:\($0)" },
+                                   colour: countColour)
     }
 
     var body: some View {
@@ -78,12 +95,19 @@ struct StoresScreen: View {
                         subtitle: StoreAddress.line(address: $0.address, city: $0.city, cityEn: $0.cityEn)
                             ?? tr("Address unknown", "הכתובת אינה ידועה"),
                         symbol: "cart.circle.fill", color: 0xE0AB48, clusters: true)
-            }, polygons: townPolygons(), initial: .israel, focus: focus, cool: cool,
+            }, polygons: hoodPolygons.isEmpty ? townPolygons() : hoodPolygons,
+            initial: .israel, focus: focus, cool: cool,
             onSelect: { id in
                 selectedStore = points.value?.points.first { $0.id == id }?.place
             },
             onSelectPolygon: { areaId in
+                if let hoodId = Hoods.hoodId(fromPolygonId: areaId) {
+                    pickHood(hoodId)
+                    return
+                }
                 pickedTown = areaId
+                pickedHood = nil
+                hoodStoreIds = nil
                 if let place = places.value?.places.first(where: { $0.kind == "town" && $0.areaId == areaId }),
                    place.bbox.count == 4 {
                     focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
@@ -108,6 +132,8 @@ struct StoresScreen: View {
                         Text(pickedLabel(pickedTown, shapes: shapes)).font(.footnote)
                         Button(tr("All towns", "כל היישובים")) {
                             self.pickedTown = nil
+                            self.pickedHood = nil
+                            self.hoodStoreIds = nil
                             focus = .israel
                         }
                         .font(.footnote)
@@ -115,8 +141,24 @@ struct StoresScreen: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.ultraThinMaterial, in: Capsule())
                 }
-                Text(tr("Towns shaded by store count. Tap a town to go there.",
-                        "היישובים צבועים לפי מספר החנויות. הקישו על יישוב למעבר אליו."))
+                if let pickedHood {
+                    HStack(spacing: 8) {
+                        Text(tr("\(pickedHood.nameHe ?? pickedHood.name) · \(pickedHood.stores) stores",
+                                "\(pickedHood.nameHe ?? pickedHood.name) · \(pickedHood.stores) חנויות")).font(.footnote)
+                        Button(tr("All neighbourhoods", "כל השכונות")) {
+                            self.pickedHood = nil
+                            self.hoodStoreIds = nil
+                        }
+                        .font(.footnote)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                Text(hoodPolygons.isEmpty
+                        ? tr("Towns shaded by store count. Tap a town to go there.",
+                             "היישובים צבועים לפי מספר החנויות. הקישו על יישוב למעבר אליו.")
+                        : tr("Neighbourhoods shaded by store count. Tap one to see its stores; unshaded hoods have none.",
+                             "השכונות צבועות לפי מספר החנויות. הקישו על שכונה לראות את חנויותיה; לשכונות ללא הצללה אין חנויות."))
                     .font(.caption).foregroundStyle(Theme.ink2)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.ultraThinMaterial, in: Capsule())
@@ -128,7 +170,9 @@ struct StoresScreen: View {
                     TownLegend(lowLabel: tr("Fewer stores", "פחות חנויות"),
                                highLabel: tr("More", "יותר"),
                                ramp: countLegendRamp,
-                               unshadedLabel: tr("unshaded: no stores", "ללא הצללה: אין חנויות"))
+                               unshadedLabel: hoodPolygons.isEmpty
+                                   ? tr("unshaded: no stores", "ללא הצללה: אין חנויות")
+                                   : tr("unshaded hood: no stores", "שכונה ללא הצללה: אין חנויות"))
                     Spacer()
                     CoolMapToggle(cool: $cool)
                 }
@@ -136,9 +180,11 @@ struct StoresScreen: View {
             .padding()
         }
         .sheet(isPresented: $picking) {
-            PlacePicker(places: places.value?.places ?? []) { place in
+            PlacePicker(places: (places.value?.places ?? []).filter { $0.kind == "town" && $0.stores > 0 }) { place in
                 picking = false
                 pickedTown = place.areaId
+                pickedHood = nil
+                hoodStoreIds = nil
                 if place.bbox.count == 4 {
                     focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
                                     latSpan: place.bbox[3] - place.bbox[1], lonSpan: place.bbox[2] - place.bbox[0])
@@ -152,11 +198,41 @@ struct StoresScreen: View {
         .task {
             await points.load { try await shop.api.get("api/map/stores") }
             await places.load { try await shop.api.get("api/places") }
+            if focus == nil, let pickedTown,
+               let place = places.value?.places.first(where: { $0.kind == "town" && $0.areaId == pickedTown }),
+               place.bbox.count == 4 {
+                focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
+                                latSpan: place.bbox[3] - place.bbox[1], lonSpan: place.bbox[2] - place.bbox[0])
+            }
             if shapes == nil, let loaded = try? await shop.api.get("api/geo/areas") as Loaded<TownShapes> {
                 shapes = loaded.value
             }
             if counts == nil, let loaded = try? await shop.api.get("api/map/areas") as Loaded<AreaCounts> {
                 counts = loaded.value
+            }
+        }
+        .task(id: pickedTown) {
+            // Hood outlines are ~2.5 MB: fetch once, only when a town is
+            // picked, and keep them for the next town.
+            guard pickedTown != nil, hoodShapes == nil else { return }
+            if let loaded = try? await shop.api.get("api/geo/hoods") as Loaded<TownShapes> {
+                hoodShapes = loaded.value
+            }
+        }
+    }
+
+    private func pickHood(_ hoodId: Int) {
+        guard let place = places.value?.places.first(where: { $0.kind == "hood" && $0.hood == hoodId })
+        else { return }
+        pickedHood = place
+        if place.bbox.count == 4 {
+            focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
+                            latSpan: max(place.bbox[3] - place.bbox[1], 0.01),
+                            lonSpan: max(place.bbox[2] - place.bbox[0], 0.01))
+        }
+        Task {
+            if let loaded = try? await shop.api.get("api/map/stores", query: ["hood": "\(hoodId)"]) as Loaded<StorePoints> {
+                hoodStoreIds = Set(loaded.value.points.map(\.id))
             }
         }
     }
@@ -232,6 +308,7 @@ struct MoreScreen: View {
                     NavigationLink(tr("Chains", "רשתות"), value: "chains")
                 }
                 Section(tr("Shops", "חנויות")) {
+                    NavigationLink(tr("Stores map", "מפת חנויות"), value: "storesmap")
                     NavigationLink(tr("Store directory", "רשימת החנויות"), value: "directory")
                 }
                 Section(tr("Data", "נתונים")) {
@@ -252,6 +329,7 @@ struct MoreScreen: View {
                 case "assortment": AssortmentScreen()
                 case "index": StaplesScreen()
                 case "chains": ChainsScreen()
+                case "storesmap": StoresScreen()
                 case "directory": DirectoryScreen()
                 default: PipelineScreen()
                 }

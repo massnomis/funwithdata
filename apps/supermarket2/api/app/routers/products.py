@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query
@@ -43,6 +44,114 @@ def searched_as(term: str) -> str:
     return term
 
 
+# ---------------------------------------------------------------------------
+# Catalogue fallback.
+#
+# This API is read-only: a name search only answers when the Streamlit app
+# has already collected that exact word into the shared cache. Nobody had
+# collected חלב / במבה / לחם, so "milk" 404'd even though the catalogue job
+# searches those very words every 12 h for the deals scan and prices the
+# most-sold products it finds. Until a word's full search is collected
+# (catalog.py now saves the searches it runs), answer from that catalogue:
+# real collected products with real typical prices, labelled as the
+# most-sold subset they are — never dressed up as a full search.
+# ---------------------------------------------------------------------------
+
+CATALOGUE_NOTE = (
+    "Showing the most-sold products already collected for this word. "
+    "A full search for it has not been collected yet."
+)
+
+
+def _norm(text: object) -> str:
+    """Search words as the feeds spell them: quote variants unified."""
+    return " ".join(str(text or "").replace("׳", "'").replace("״", '"').lower().split())
+
+
+def catalogue_results(rows: list[dict], term: str) -> list[dict]:
+    """Catalogue products matching a search word, most widely sold first.
+
+    A row matches when it was collected under exactly this word (the
+    catalogue job's own search term) or when every word of the search
+    appears in the product name. Pure, so the ranking is unit-testable
+    without a catalogue file."""
+    wanted = _norm(term)
+    words = wanted.split()
+    if not words:
+        return []
+    matched = []
+    for row in rows:
+        name = _norm(row.get("name"))
+        collected_under = _norm(row.get("term"))
+        exact_term = collected_under == wanted
+        if not exact_term and not all(word in name for word in words):
+            continue
+        matched.append(
+            (
+                exact_term,
+                name.startswith(wanted),
+                row.get("stores") or 0,
+                {
+                    "barcode": str(row.get("barcode")),
+                    "name": row.get("name") or "",
+                    "manufacturer": None,
+                    "feeds": None,
+                    "stores": row.get("stores"),
+                    "typical": row.get("typical"),
+                    "min": row.get("min"),
+                    "term": row.get("term"),
+                },
+            )
+        )
+    matched.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return [item[3] for item in matched]
+
+
+def _catalogue_rows() -> list[dict]:
+    """The collected catalogue as plain rows; [] when it is not built yet."""
+    try:
+        products = bridge.catalog.products()
+    except Exception:  # no catalogue file / older data checkout
+        return []
+    if products is None or getattr(products, "empty", True):
+        return []
+    return records(
+        products,
+        [
+            "barcode",
+            "name",
+            "term",
+            "category",
+            "stores",
+            "banners",
+            "typical",
+            "min",
+            "max",
+            "cheapest_banner",
+            "cheapest_store",
+            "cheapest_city",
+        ],
+    )
+
+
+def _catalogue_as_of() -> str | None:
+    """When the catalogue was built, so its prices carry their real age."""
+    try:
+        age_h = bridge.catalog.built_age()
+    except Exception:
+        return None
+    if age_h is None:
+        return None
+    return datetime.fromtimestamp(time.time() - age_h * 3600, UTC).isoformat()
+
+
+def _catalogue_product(bc: int) -> dict | None:
+    for row in _catalogue_rows():
+        if str(row.get("barcode")) == str(bc):
+            return row
+    return None
+
+
 def _barcode(raw: str) -> int:
     if not BARCODE.match(raw):
         raise HTTPException(status_code=400, detail="A barcode is 8 to 14 digits.")
@@ -59,8 +168,29 @@ def search(
     if BARCODE.match(term):
         raise HTTPException(status_code=400, detail="Search by name; barcodes open directly.")
     looked_up = searched_as(term)
-    with upstream():
-        found = D.search_products(looked_up)
+    not_collected: HTTPException | None = None
+    try:
+        with upstream():
+            found = D.search_products(looked_up)
+    except HTTPException as err:
+        if err.status_code != 404:
+            raise
+        found, not_collected = None, err
+    if found is None or found.empty:
+        fallback = catalogue_results(_catalogue_rows(), looked_up)
+        if fallback:
+            return {
+                "query": term,
+                "searched_as": looked_up,
+                "count": len(fallback),
+                "offset": offset,
+                "results": fallback[offset : offset + limit],
+                "prices_as_of": _catalogue_as_of(),
+                "source": "catalogue",
+                "note": CATALOGUE_NOTE,
+            }
+        if not_collected is not None:
+            raise not_collected
     results = records(
         found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"]
     )
@@ -74,15 +204,60 @@ def search(
         "offset": offset,
         "results": results,
         "prices_as_of": _prices_as_of(D.search_cache_name(normalised)),
+        "source": "search",
+    }
+
+
+def _catalogue_product_answer(bc: int) -> dict | None:
+    """A product page from the catalogue alone, when its full cross-chain
+    prices have not been collected yet. Summary numbers only: no store
+    list is invented, and the note says what this is."""
+    row = _catalogue_product(bc)
+    if row is None or row.get("typical") is None:
+        return None
+    return {
+        "barcode": str(bc),
+        "prices_as_of": _catalogue_as_of(),
+        "name": row.get("name") or "",
+        "manufacturer": None,
+        "stats": {
+            "typical": round(float(row["typical"]), 2),
+            "min": round(float(row["min"]), 2) if row.get("min") is not None else None,
+            "max": round(float(row["max"]), 2) if row.get("max") is not None else None,
+            "stores": int(row.get("stores") or 0),
+            "banners": int(row.get("banners") or 0),
+        },
+        "cheapest": {
+            "banner": row.get("cheapest_banner") or "",
+            "store": row.get("cheapest_store") or "",
+            "city": row.get("cheapest_city") or "",
+            "price": round(float(row["min"]), 2) if row.get("min") is not None else None,
+        },
+        "banners": [],
+        "stores": [],
+        "source": "catalogue",
+        "note": CATALOGUE_NOTE,
+        "prices_as_of": _catalogue_as_of(),
     }
 
 
 @router.get("/products/{barcode}")
 def product(barcode: str) -> dict:
     bc = _barcode(barcode)
-    with upstream():
-        pp = D.product_prices(bc)
+    try:
+        with upstream():
+            pp = D.product_prices(bc)
+    except HTTPException as err:
+        if err.status_code != 404:
+            raise
+        fallback = _catalogue_product_answer(bc)
+        if fallback is not None:
+            return fallback
+        raise
     if pp.empty:
+        fallback = _catalogue_product_answer(bc)
+        if fallback is not None:
+            return fallback
         raise HTTPException(
             status_code=404, detail="No chain has a current price for this barcode."
         )
@@ -127,6 +302,7 @@ def product(barcode: str) -> dict:
                 "dot_lon",
             ],
         ),
+        "source": "search",
     }
 
 
@@ -139,12 +315,53 @@ def deals(barcode: str) -> dict:
     return {"barcode": str(bc), "deals": records(promos)}
 
 
+def _catalogue_store_price(store_id: str, bc: int) -> dict | None:
+    """One store's price from the catalogue's store-price matrix, when the
+    product's full cross-chain answer has not been collected yet."""
+    try:
+        rows = bridge.catalog.store_price_rows(bc)
+    except Exception:  # older data checkout without the reader
+        return None
+    if rows is None or getattr(rows, "empty", True):
+        return None
+    here = rows[rows["store_id"].astype(str) == str(store_id)]
+    if here.empty:
+        return {"found": False, "barcode": str(bc), "source": "catalogue"}
+    price = float(here["price"].iloc[0])
+    product_row = _catalogue_product(bc) or {}
+    return {
+        "found": True,
+        "barcode": str(bc),
+        "price": round(price, 2),
+        "typical": round(float(product_row["typical"]), 2)
+        if product_row.get("typical") is not None
+        else None,
+        "rank": int((rows["price"] < price).sum()) + 1,
+        "of": int(len(rows)),
+        "town_cheapest": None,
+        "town_cheapest_store": None,
+        "source": "catalogue",
+        "note": CATALOGUE_NOTE,
+    }
+
+
 @router.get("/stores/{store_id}/price")
 def store_price(store_id: str, barcode: str) -> dict:
     bc = _barcode(barcode)
-    with upstream():
-        pp = D.product_prices(bc)
+    try:
+        with upstream():
+            pp = D.product_prices(bc)
+    except HTTPException as err:
+        if err.status_code != 404:
+            raise
+        fallback = _catalogue_store_price(store_id, bc)
+        if fallback is not None:
+            return fallback
+        raise
     if pp.empty:
+        fallback = _catalogue_store_price(store_id, bc)
+        if fallback is not None:
+            return fallback
         raise HTTPException(status_code=404, detail="No current price for this barcode.")
     rows = pp.stores
     here = rows[rows["store_id"] == store_id]
@@ -166,4 +383,5 @@ def store_price(store_id: str, barcode: str) -> dict:
             if not town.empty
             else None
         ),
+        "prices_as_of": _prices_as_of(f"xchain_{bc}.json"),
     }

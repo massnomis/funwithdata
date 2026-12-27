@@ -47,3 +47,56 @@ def test_cross_chain_answer_is_saved_for_any_barcode(monkeypatch, tmp_path):
     assert D._disk_read(f"xchain_{barcode}.json", None) == {
         "chainComparison": [{"barcode": barcode}]
     }
+
+
+def test_catalog_job_saves_the_searches_it_runs(monkeypatch, tmp_path):
+    """The catalogue job searches every everyday word; Basket Map can only
+    answer words whose search answer was saved. חלב must be saved."""
+    import catalog
+    from osm_client import OSMError
+
+    monkeypatch.setattr(D, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(catalog, "TERMS", {"dairy": ("חלב",)})
+    items = [
+        {"productBarcode": 7290004131074, "productName": "חלב טרי 3% תנובה"}
+        for _ in range(6)
+    ]
+
+    class Stub:
+        def search(self, term, limit=100, offset=0):
+            return {"items": items if offset == 0 else [], "has_more": False}
+
+    found = catalog._candidates(Stub())
+    assert list(found["barcode"]) == [7290004131074]
+    assert D._disk_read(D.search_cache_name("חלב"), None) == items
+
+    class Down:
+        def search(self, term, limit=100, offset=0):
+            raise OSMError("504")
+
+    (tmp_path / D.search_cache_name("חלב")).unlink()
+    with pytest.raises(Exception):
+        catalog._candidates(Down())
+    # A failed search never overwrites / creates the saved answer.
+    assert D._disk_read(D.search_cache_name("חלב"), None) is None
+
+
+def test_catalog_partial_page_is_not_saved(monkeypatch, tmp_path):
+    """Page 1 with has_more, then an empty page 2: partial, not saved."""
+    import catalog
+
+    monkeypatch.setattr(D, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(catalog, "TERMS", {"dairy": ("חלב",)})
+    items = [
+        {"productBarcode": 7290004131074, "productName": "חלב טרי 3% תנובה"}
+        for _ in range(6)
+    ]
+
+    class Partial:
+        def search(self, term, limit=100, offset=0):
+            if offset == 0:
+                return {"items": items, "has_more": True}
+            return {"items": [], "has_more": True}
+
+    catalog._candidates(Partial())
+    assert D._disk_read(D.search_cache_name("חלב"), None) is None

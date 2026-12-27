@@ -12,6 +12,8 @@ struct BasketScreen: View {
     @State private var picking = false
     @State private var placesLoaded = false
     @State private var shapes: TownShapes?
+    @State private var hoodShapes: TownShapes?
+    @State private var pickedHood: Int?
 
     /// Quantity as the OG editor shows it: 0.25 steps, no trailing zeros.
     static func qtyText(_ qty: Double) -> String {
@@ -46,6 +48,7 @@ struct BasketScreen: View {
                 picking = false
                 town = place
                 anywhere = false
+                pickedHood = nil
             }
         }
         .task {
@@ -58,7 +61,7 @@ struct BasketScreen: View {
                 shapes = loaded.value
             }
         }
-        .task(id: "\(shop.basket.items)|\(town?.areaId ?? "")|\(anywhere)|\(placesLoaded)") {
+        .task(id: "\(shop.basket.items)|\(town?.areaId ?? "")|\(anywhere)|\(placesLoaded)|\(pickedHood ?? -1)") {
             guard placesLoaded else { return }
             await price()
         }
@@ -78,7 +81,7 @@ struct BasketScreen: View {
                     }
                     Spacer()
                     if !anywhere {
-                        Button(tr("Anywhere", "בכל הארץ")) { anywhere = true; town = nil }
+                        Button(tr("Anywhere", "בכל הארץ")) { anywhere = true; town = nil; pickedHood = nil }
                             .font(.footnote)
                     }
                 }
@@ -181,22 +184,38 @@ struct BasketScreen: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     ZiondataMap(items: points,
-                                polygons: townPolygons(value),
+                                polygons: hoodPolygons(value).isEmpty ? townPolygons(value) : hoodPolygons(value),
                                 initial: MapArea.fitting(points.map(\.coordinate)) ?? .israel,
                                 onSelectPolygon: { areaId in
-                                    if let place = places.first(where: { $0.kind == "town" && $0.areaId == areaId }) {
+                                    if let hoodId = Hoods.hoodId(fromPolygonId: areaId) {
+                                        pickedHood = hoodId
+                                    } else if let place = places.first(where: { $0.kind == "town" && $0.areaId == areaId }) {
                                         town = place
                                         anywhere = false
+                                        pickedHood = nil
                                     }
                                 })
                         .frame(height: 260)
                     TownLegend(lowLabel: tr("Cheaper", "זול יותר"), highLabel: tr("Dearer", "יקר יותר"),
                                ramp: priceLegendRamp,
-                               unshadedLabel: tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות"))
+                               unshadedLabel: hoodPolygons(value).isEmpty
+                                   ? tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות")
+                                   : tr("unshaded hood: no compared store", "שכונה ללא הצללה: לא הושוותה חנות"))
                         .padding(.horizontal)
-                    Text(tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there. Unshaded towns had no compared store.",
-                            "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם. ביישובים ללא הצללה לא הושוותה חנות."))
+                    Text(hoodPolygons(value).isEmpty
+                            ? tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there. Unshaded towns had no compared store.",
+                                 "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם. ביישובים ללא הצללה לא הושוותה חנות.")
+                            : tr("Neighbourhoods of this town shaded by their cheapest basket: green cheapest, red dearest. Tap a neighbourhood to compare there.",
+                                 "שכונות היישוב צבועות לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על שכונה להשוואה שם."))
                         .font(.caption).foregroundStyle(Theme.ink2).padding(.horizontal)
+                    if let pickedHood {
+                        HStack(spacing: 8) {
+                            Text(hoodLabel(value, hood: pickedHood)).font(.footnote)
+                            Button(tr("All neighbourhoods", "כל השכונות")) { self.pickedHood = nil }
+                                .font(.footnote)
+                        }
+                        .padding(.horizontal)
+                    }
                     ForEach((value.areas ?? []).sorted { ($0.estTotal ?? .infinity) < ($1.estTotal ?? .infinity) }.prefix(5)) { area in
                         VStack(alignment: .leading, spacing: 1) {
                             HStack {
@@ -218,6 +237,29 @@ struct BasketScreen: View {
                     }
                 }
                 .listRowInsets(EdgeInsets())
+            }
+        }
+        if let hoodStores = value.hoodStores, !hoodStores.isEmpty, let pickedHood {
+            Section(tr("Cheapest in \(hoodLabel(value, hood: pickedHood))", "הזול ביותר ב\(hoodLabel(value, hood: pickedHood))")) {
+                ForEach(hoodStores.prefix(10)) { store in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(store.banner).font(.headline)
+                            Spacer()
+                            Text(Format.shekels(store.estTotal ?? store.total)).font(.headline).monospacedDigit().foregroundStyle(Theme.green)
+                        }
+                        Text([store.storeName, AppLanguage.isHebrew ? store.city : store.cityEn].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
+                        if let line = StoreAddress.line(address: store.address, city: store.city, cityEn: store.cityEn),
+                           StoreAddress.street(address: store.address, city: store.city, cityEn: store.cityEn) != nil {
+                            Text(line).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                        } else {
+                            Text(tr("Street address unknown", "כתובת הרחוב אינה ידועה"))
+                                .font(.caption).foregroundStyle(Theme.amber)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         if let missing = value.missingBarcodes, !missing.isEmpty {
@@ -278,6 +320,26 @@ struct BasketScreen: View {
         }
     }
 
+    /// Neighbourhood polygons for the picked town, shaded by each hood's
+    /// cheapest eligible basket. Empty until outlines + answer both land.
+    private func hoodPolygons(_ value: BasketAnswer) -> [MapPolygon] {
+        guard !anywhere, town != nil, let hoodShapes, hoodShapes.available == true,
+              let hoods = value.hoods, !hoods.isEmpty else { return [] }
+        let values = Dictionary(hoods.compactMap { hood in
+            hood.estTotal.map { ("h:\(hood.hood)", $0) }
+        }, uniquingKeysWith: { first, _ in first })
+        guard !values.isEmpty else { return [] }
+        return hoodShapes.polygons(values: values,
+                                   selected: pickedHood.map { "h:\($0)" },
+                                   colour: priceColour)
+    }
+
+    private func hoodLabel(_ value: BasketAnswer, hood: Int) -> String {
+        value.hoods?.first { $0.hood == hood }?.hoodName
+            ?? places.first { $0.kind == "hood" && $0.hood == hood }?.nameHe
+            ?? tr("neighbourhood", "שכונה")
+    }
+
     private func townPolygons(_ value: BasketAnswer) -> [MapPolygon] {
         guard let shapes, let areas = value.areas else { return [] }
         let values = Dictionary(areas.compactMap { area in
@@ -292,6 +354,10 @@ struct BasketScreen: View {
         guard !items.isEmpty else { answer.clear(); return }
         try? await Task.sleep(for: .milliseconds(500))  // let the stepper settle
         if Task.isCancelled { return }
-        await answer.load { try await shop.api.post("api/basket", body: BasketRequest(items: items, area: anywhere ? nil : town?.areaId)) }
+        if !anywhere, town != nil, hoodShapes == nil,
+           let loaded = try? await shop.api.get("api/geo/hoods") as Loaded<TownShapes> {
+            hoodShapes = loaded.value
+        }
+        await answer.load { try await shop.api.post("api/basket", body: BasketRequest(items: items, area: anywhere ? nil : town?.areaId, hood: anywhere ? nil : pickedHood)) }
     }
 }
