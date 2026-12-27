@@ -17,6 +17,10 @@ export type BasketResult = {
   all_hoods: Row[]
   hood: number | null
   hood_stores: Row[]
+  compared_stores: number | null
+  eligible_stores: number | null
+  prices_as_of: string | null
+  undated_barcodes: number
   // False when the server is an older version that does not send places at all.
   hasPlaces: boolean
 }
@@ -39,6 +43,10 @@ export function normalizeBasket(raw: unknown): BasketResult {
     all_hoods: list(r.all_hoods),
     hood: typeof r.hood === 'number' ? r.hood : null,
     hood_stores: list(r.hood_stores),
+    compared_stores: typeof r.compared_stores === 'number' ? r.compared_stores : null,
+    eligible_stores: typeof r.eligible_stores === 'number' ? r.eligible_stores : null,
+    prices_as_of: typeof r.prices_as_of === 'string' ? r.prices_as_of : null,
+    undated_barcodes: typeof r.undated_barcodes === 'number' ? r.undated_barcodes : 0,
     hasPlaces: Array.isArray(r.areas),
   }
 }

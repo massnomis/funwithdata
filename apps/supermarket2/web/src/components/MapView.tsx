@@ -285,6 +285,9 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
       </div>
       <figcaption className="map-foot">
         {error && <span className="bad-text">Area outlines are unavailable ({error}). Points are still shown.</span>}
+        {!error && geo?.available === false && (
+          <span className="muted">Neighbourhood outlines are not on this server yet, so this map shades towns only. The tables hold the same figures.</span>
+        )}
         {!error && outlines && !geo && <span className="muted">Loading outlines…</span>}
         {legend}
         {tiles && (

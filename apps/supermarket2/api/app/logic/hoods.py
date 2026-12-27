@@ -19,9 +19,9 @@ HOODS_FILE = "neighbourhoods.geojson"
 
 def _read(name: str):
     try:
-        with open(os.path.join(config.CACHE_DIR, name), encoding="utf-8") as f:
+        with open(os.path.join(getattr(config, "CACHE_DIR", ""), name), encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         return None
 
 

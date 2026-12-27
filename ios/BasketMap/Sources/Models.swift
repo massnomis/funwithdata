@@ -130,6 +130,17 @@ struct BasketAnswer: Decodable, Sendable {
         let listB: String?
         var id: String { city + storeA + storeB }
     }
+    /// One town's cheapest eligible store, for shading the town polygons.
+    struct Area: Decodable, Sendable, Identifiable {
+        let areaId: String
+        let cityEn: String?
+        let city: String?
+        let banner: String?
+        let estTotal: Double?
+        let carried: Int?
+        let stores: Int?
+        var id: String { areaId }
+    }
     let items: [Item]
     let typicalTotal: Double
     let missingBarcodes: [Int]?
@@ -138,6 +149,14 @@ struct BasketAnswer: Decodable, Sendable {
     let pairs: [Pair]
     /// Cheapest stores inside the requested town, when one was requested.
     let areaStores: [Store]?
+    /// Cheapest eligible store per town (older servers may not send it).
+    let areas: [Area]?
+    /// How many stores were compared, and how many carry most of the list.
+    let comparedStores: Int?
+    let eligibleStores: Int?
+    /// Oldest collection time behind the totals (ISO), when the server knows it.
+    let pricesAsOf: String?
+    let undatedBarcodes: Int?
 }
 
 /// A barcode the server may send as a number or as text.

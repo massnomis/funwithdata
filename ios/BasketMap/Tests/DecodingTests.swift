@@ -15,6 +15,8 @@ final class DecodingTests: XCTestCase {
         let basket: BasketAnswer = try fixture("basket")
         XCTAssertEqual(basket.items.count, 2)
         XCTAssertNotNil(basket.stores.first?.estTotal)
+        XCTAssertFalse(basket.areas?.isEmpty ?? true)
+        XCTAssertNotNil(basket.areas?.first?.estTotal)
     }
 
     func testBasketRequestMatchesTheServerModel() throws {
@@ -145,5 +147,26 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(PriceAge.text(iso: "2026-12-24", now: now).contains("days ago"))
         XCTAssertTrue(PriceAge.text(iso: "2026-12-20", now: now).contains("over three days old"))
         XCTAssertFalse(PriceAge.text(iso: "2026-12-26T10:00:00+02:00", now: now).contains("over a day"))
+    }
+
+    func testTownShapesDecodeAndShade() throws {
+        let json = """
+        {"type":"FeatureCollection","features":[
+          {"type":"Feature","properties":{"area_id":"r1","name_he":"א","name_en":"A"},
+           "geometry":{"type":"Polygon","coordinates":[[[34.7,32.0],[34.9,32.0],[34.9,32.2],[34.7,32.0]]]}},
+          {"type":"Feature","properties":{"area_id":"r2","name_he":"ב","name_en":"B"},
+           "geometry":{"type":"MultiPolygon","coordinates":[[[[35.0,31.0],[35.2,31.0],[35.2,31.2],[35.0,31.0]]]]}}
+        ]}
+        """
+        let shapes = try APIClient.decoder().decode(TownShapes.self, from: Data(json.utf8))
+        XCTAssertEqual(shapes.features.count, 2)
+        let polygons = shapes.polygons(values: ["r1": 10, "r2": 20], selected: "r2", colour: priceColour)
+        XCTAssertEqual(polygons.count, 2)
+        XCTAssertEqual(polygons.first?.style.fill, 0x4CCB7A)  // cheapest is green
+        XCTAssertEqual(polygons.last?.style.fill, 0xE5484D)  // dearest is red
+        XCTAssertEqual(polygons.last?.selected, true)
+        // A town with no value is left unshaded, not coloured as average.
+        XCTAssertEqual(shapes.polygons(values: ["r1": 10], selected: nil, colour: priceColour).count, 1)
+        XCTAssertEqual(priceColour(0.5), 0x6E6E6E)
     }
 }

@@ -11,6 +11,7 @@ struct BasketScreen: View {
     @State private var anywhere = false
     @State private var picking = false
     @State private var placesLoaded = false
+    @State private var shapes: TownShapes?
 
     /// Quantity as the OG editor shows it: 0.25 steps, no trailing zeros.
     static func qtyText(_ qty: Double) -> String {
@@ -53,6 +54,9 @@ struct BasketScreen: View {
                 if town == nil && !anywhere { town = Self.defaultTown(in: places) }
             }
             placesLoaded = true
+            if shapes == nil, let loaded = try? await shop.api.get("api/geo/areas") as Loaded<TownShapes> {
+                shapes = loaded.value
+            }
         }
         .task(id: "\(shop.basket.items)|\(town?.areaId ?? "")|\(anywhere)|\(placesLoaded)") {
             guard placesLoaded else { return }
@@ -132,6 +136,15 @@ struct BasketScreen: View {
                 Text(Format.shekels(value.typicalTotal)).monospacedDigit()
             }
             .foregroundStyle(Theme.ink2)
+            if let compared = value.comparedStores {
+                Text(tr("\(compared) stores compared\(value.eligibleStores.map { ", \($0) carry most of the list" } ?? "")",
+                        "הושוו \(compared) חנויות"))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+            }
+            if let asOf = value.pricesAsOf {
+                Text(tr("Oldest price collected \(asOf.prefix(10))", "המחיר הישן ביותר נאסף ב־\(asOf.prefix(10))"))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+            }
             ForEach(stores.prefix(10)) { store in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -159,9 +172,22 @@ struct BasketScreen: View {
                     return MapItem(id: store.storeId, lat: lat, lon: lon, title: "\(store.banner) \(Format.shekels(store.estTotal))",
                                    symbol: "cart.circle.fill", color: 0xE0AB48)
                 }
-                ZiondataMap(items: points, initial: MapArea.fitting(points.map(\.coordinate)) ?? .israel)
-                    .frame(height: 220)
-                    .listRowInsets(EdgeInsets())
+                VStack(alignment: .leading, spacing: 4) {
+                    ZiondataMap(items: points,
+                                polygons: townPolygons(value),
+                                initial: MapArea.fitting(points.map(\.coordinate)) ?? .israel,
+                                onSelectPolygon: { areaId in
+                                    if let place = places.first(where: { $0.kind == "town" && $0.areaId == areaId }) {
+                                        town = place
+                                        anywhere = false
+                                    }
+                                })
+                        .frame(height: 260)
+                    Text(tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there.",
+                            "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם."))
+                        .font(.caption).foregroundStyle(Theme.ink2).padding(.horizontal)
+                }
+                .listRowInsets(EdgeInsets())
             }
         }
         if let missing = value.missingBarcodes, !missing.isEmpty {
@@ -220,6 +246,15 @@ struct BasketScreen: View {
                 }
             }
         }
+    }
+
+    private func townPolygons(_ value: BasketAnswer) -> [MapPolygon] {
+        guard let shapes, let areas = value.areas else { return [] }
+        let values = Dictionary(areas.compactMap { area in
+            area.estTotal.map { (area.areaId, $0) }
+        }, uniquingKeysWith: { first, _ in first })
+        return shapes.polygons(values: values, selected: anywhere ? nil : town?.areaId,
+                               colour: priceColour)
     }
 
     private func price() async {

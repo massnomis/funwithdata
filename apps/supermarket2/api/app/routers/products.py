@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .. import bridge
 from ..bridge import data as D
 from ..errors import upstream
 from ..frames import records
@@ -24,6 +25,24 @@ def _prices_as_of(cache_name: str) -> str | None:
     return datetime.fromtimestamp(fetched_at, UTC).isoformat()
 
 
+def searched_as(term: str) -> str:
+    """The catalogue words for a visitor's search. Chains name products in
+    Hebrew only, so common English words are searched under their Hebrew
+    name, as Supermarket Explorer does (config.ENGLISH_TERMS is the one
+    shared list). Anything else is searched exactly as typed."""
+    try:
+        terms = getattr(bridge.config, "ENGLISH_TERMS", {}) or {}
+    except Exception:  # a data checkout without the list: search as typed
+        terms = {}
+    words = " ".join(term.lower().split())
+    if words in terms:
+        return terms[words]
+    parts = words.split()
+    if len(parts) > 1 and all(part in terms for part in parts):
+        return " ".join(terms[part] for part in parts)
+    return term
+
+
 def _barcode(raw: str) -> int:
     if not BARCODE.match(raw):
         raise HTTPException(status_code=400, detail="A barcode is 8 to 14 digits.")
@@ -39,16 +58,18 @@ def search(
     term = q.strip()
     if BARCODE.match(term):
         raise HTTPException(status_code=400, detail="Search by name; barcodes open directly.")
+    looked_up = searched_as(term)
     with upstream():
-        found = D.search_products(term)
+        found = D.search_products(looked_up)
     results = records(
         found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"]
     )
     for row in results:
         row["barcode"] = str(row["barcode"])
-    normalised = " ".join(term.split())[:60]  # the name search_products saves under
+    normalised = " ".join(looked_up.split())[:60]  # the name search_products saves under
     return {
         "query": term,
+        "searched_as": looked_up,
         "count": len(found),
         "offset": offset,
         "results": results,

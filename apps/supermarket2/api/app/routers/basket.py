@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -16,6 +18,10 @@ router = APIRouter(prefix="/api", tags=["basket"])
 MAX_ITEMS = 60
 # Basket answers are priced from the data layer; the same list is served from here for ten minutes.
 CACHE = TTLCache(maxsize=256, ttl=600.0)
+# The priced core of a list (every store, town summaries, pairs) does not depend on
+# which town or neighbourhood the visitor then picks, so it is cached by the list
+# alone: tapping a town on the map reuses it instead of repricing every store.
+CORE_CACHE = TTLCache(maxsize=64, ttl=600.0)
 DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en"]
 AREA_COLUMNS = [
     "store_id",
@@ -60,6 +66,26 @@ def _with_directory(stores):
     return stores.merge(directory, on="store_id", how="left")
 
 
+def _prices_as_of(barcodes: list[int]) -> tuple[str | None, int]:
+    """Oldest collection time among the priced barcodes, and how many have no
+    known collection time. Dating the basket by its oldest price is the honest
+    bound: no total here is fresher than that. None when nothing is dated."""
+    stamps = []
+    unknown = 0
+    for bc in barcodes:
+        try:
+            fetched = D.source_fetched_at(f"xchain_{bc}.json")
+        except Exception:
+            fetched = None
+        if fetched is None:
+            unknown += 1
+        else:
+            stamps.append(float(fetched))
+    if not stamps:
+        return None, unknown
+    return datetime.fromtimestamp(min(stamps), UTC).isoformat(), unknown
+
+
 @router.post("/basket")
 def basket(req: BasketRequest) -> dict:
     key = key_for(req.model_dump())
@@ -71,7 +97,12 @@ def basket(req: BasketRequest) -> dict:
     return result
 
 
-def _price_basket(req: BasketRequest) -> dict:
+def _core(req: BasketRequest) -> dict:
+    """Price the list once, place-independent. Cached by the items alone."""
+    key = key_for([item.model_dump() for item in req.items])
+    cached = CORE_CACHE.get(key)
+    if cached is not MISS:
+        return cached
     products = [i for i in req.items if i.kind == "product"]
     for item in products:
         if not item.barcodes:
@@ -105,14 +136,36 @@ def _price_basket(req: BasketRequest) -> dict:
         hood_of = hoods.store_hoods()
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
     ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
-    # Every compared store with a mapped area, so the map can show each town's cheapest store.
-    areas = towns.area_summary(stores, res.n_items)
-    picked = towns.area_stores(stores, req.area, n_items=res.n_items) if req.area else stores.iloc[0:0]
     names = hoods.hood_names()
+    prices_as_of, undated = _prices_as_of([bc for bc in barcodes if bc in prices])
+    core = {
+        "res": res,
+        "barcodes": barcodes,
+        "priced": set(prices),
+        "stores": stores,
+        "ranked": ranked,
+        "banners": banners,
+        "pairs": pairs,
+        # Every compared store with a mapped area, so the map can show each town's cheapest store.
+        "areas": towns.area_summary(stores, res.n_items),
+        "country_hoods": towns.hood_summary(stores, None, names, res.n_items),
+        "names": names,
+        "prices_as_of": prices_as_of,
+        "undated_barcodes": undated,
+    }
+    CORE_CACHE.set(key, core)
+    return core
+
+
+def _price_basket(req: BasketRequest) -> dict:
+    core = _core(req)
+    res, stores = core["res"], core["stores"]
+    picked = towns.area_stores(stores, req.area, n_items=res.n_items) if req.area else stores.iloc[0:0]
     hood_rows = (
-        towns.hood_summary(stores, req.area, names, res.n_items) if req.area else stores.iloc[0:0]
+        towns.hood_summary(stores, req.area, core["names"], res.n_items)
+        if req.area
+        else stores.iloc[0:0]
     )
-    country_hoods = towns.hood_summary(stores, None, names, res.n_items)
     in_hood = (
         towns.hood_stores(stores, req.area, req.hood, n_items=res.n_items)
         if req.area and req.hood is not None
@@ -121,15 +174,21 @@ def _price_basket(req: BasketRequest) -> dict:
     return {
         "items": records(res.items),
         "typical_total": round(float(res.typical_total), 2),
-        "missing_barcodes": [bc for bc in barcodes if bc not in prices],
-        "stores": records(ranked.head(20)),
-        "banners": records(banners),
-        "pairs": records(pairs.head(10)),
-        "areas": records(areas),
+        "missing_barcodes": [bc for bc in core["barcodes"] if bc not in core["priced"]],
+        # Honest scale and age for the headline: how many stores were actually
+        # compared, and when the oldest price behind the totals was collected.
+        "compared_stores": int(len(stores)),
+        "eligible_stores": int(len(core["ranked"])),
+        "prices_as_of": core["prices_as_of"],
+        "undated_barcodes": core["undated_barcodes"],
+        "stores": records(core["ranked"].head(20)),
+        "banners": records(core["banners"]),
+        "pairs": records(core["pairs"].head(10)),
+        "areas": records(core["areas"]),
         "area": req.area,
         "area_stores": records(picked, AREA_COLUMNS),
         "hoods": records(hood_rows),
-        "all_hoods": records(country_hoods),
+        "all_hoods": records(core["country_hoods"]),
         "hood": req.hood,
         "hood_stores": records(in_hood, AREA_COLUMNS),
     }
