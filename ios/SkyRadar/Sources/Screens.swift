@@ -173,6 +173,11 @@ struct AirlinesScreen: View {
                 }
                 Section(tr("Fleets", "ציים")) {
                     let fleets = radar.fleets.value?.fleets ?? []
+                    if let value = radar.fleets.value, value.unknownShare >= 0.5, !fleets.isEmpty {
+                        Text(tr("Owners are mostly missing on the server, so this is a register of tail numbers, not a ranking of fleets yet.",
+                                "רוב הבעלים חסרים בשרת, אז זה מרשם מספרי זנב, לא דירוג ציים עדיין."))
+                            .font(.footnote).foregroundStyle(Theme.amber)
+                    }
                     if fleets.isEmpty {
                         Text(radar.fleets.error ?? tr("The fleet register is not loaded on the server right now.",
                                                       "מרשם הציים לא טעון כרגע בשרת."))
