@@ -45,10 +45,35 @@ struct BusFeed: Decodable, Sendable {
     let stale: Bool?
     /// Age of the cached answer when served.
     let cacheAgeS: Double?
-    /// Newest bus report in the answer.
+    /// Newest bus report in the answer (both spellings are served).
     let newestPingAt: String?
+    let newestPing: String?
     /// Median bus report age when served: the age a rider actually sees.
     let medianPingAgeS: Double?
+    /// Recorded-at window the server fetched, and whether its row cap cut it.
+    let windowMin: Int?
+    let truncated: Bool?
+    /// Buses the server hid for not reporting (country answer only).
+    let quietDropped: Int?
+}
+
+/// `/api/traces`: route paths for the lines in one square. The server
+/// holds stop-to-stop paths, not street geometry, and says so in
+/// `geometry`; the app labels them the same way.
+struct Traces: Decodable, Sendable {
+    struct Trace: Decodable, Sendable, Identifiable {
+        let line: String?
+        let lineRef: Int?
+        let operatorRef: String?
+        let path: [[Double]]
+        var id: String { "\(lineRef ?? 0)-\(operatorRef ?? "")" }
+    }
+    let fetchedAt: String?
+    let geometry: String?
+    let traces: [Trace]
+    let routesInSquare: Int?
+    let missing: Int?
+    let truncated: Bool?
 }
 
 struct Stop: Codable, Sendable, Identifiable, Equatable, Hashable {
@@ -217,6 +242,9 @@ struct FeedStatus: Decodable, Sendable {
     let feedNewestPing: String?
     let feedStopped: Bool?
     let positionsStale: Bool?
+    let feedAgeS: Int?
+    let medianPingAgeS: Double?
+    let positionsAgeS: Double?
 }
 
 struct Operators: Decodable, Sendable {
@@ -329,6 +357,43 @@ enum LiveMapRules {
         !filterEmpty || span <= 0.08
     }
 
+    /// Live-map refresh cadence, as on the OG site (15 s). The server
+    /// refreshes positions in the background at the same cadence, so a
+    /// poll normally gets a newer answer, not the same one again.
+    static let pollSeconds = 15.0
+    /// Country view polls slower: the whole-country answer is the big one.
+    static let countryPollSeconds = 30.0
+    /// Past this span the map shows country clusters, not individual buses.
+    static let countrySpan = 0.30
+    /// Route-path traces only zoomed in, where they read as streets.
+    static let tracesSpan = 0.08
+    /// A report older than this is a bus that stopped reporting, not a
+    /// live position (the OG site's active window is 5 minutes).
+    static let maxReportAgeSeconds = 360.0
+
+    /// Hide buses that stopped reporting, unless the feed itself is
+    /// behind (newest report old too): then show everything and let the
+    /// age label tell the truth instead of an empty map. This protects
+    /// the app even against a server still serving a wide window.
+    static func freshEnough(_ buses: [Bus], now: Date) -> (kept: [Bus], dropped: Int) {
+        let ages = buses.map { pingAge($0, now: now) }
+        guard let newest = ages.compactMap({ $0 }).min(), newest <= 240 else {
+            return (buses, 0)
+        }
+        let kept = zip(buses, ages).filter { _, age in
+            age.map { $0 <= maxReportAgeSeconds } ?? false
+        }.map(\.0)
+        return (kept, buses.count - kept.count)
+    }
+
+    /// Typical (median) report age of these buses right now, seconds.
+    static func medianReportAgeSeconds(_ buses: [Bus], now: Date) -> Double? {
+        let ages = buses.compactMap { pingAge($0, now: now) }.sorted()
+        guard !ages.isEmpty else { return nil }
+        let mid = ages.count / 2
+        return ages.count.isMultiple(of: 2) ? (ages[mid - 1] + ages[mid]) / 2 : ages[mid]
+    }
+
     /// The buses running one route now: same line reference and operator.
     static func onRoute(_ buses: [Bus], lineRef: Int, operatorRef: String) -> [Bus] {
         buses.filter { $0.lineRef == lineRef && $0.operatorRef == operatorRef }
@@ -434,5 +499,46 @@ enum TrafficSpeed {
         guard !sorted.isEmpty else { return 0 }
         let mid = sorted.count / 2
         return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
+    }
+}
+
+
+/// Country view: buses grouped into 0.15-degree cells with counts, as the
+/// OG site draws All of Israel (grey discs, count labels, sample lines).
+/// Zooming out used to show an empty map and "Zoom in to see buses".
+struct CountryCell: Identifiable, Equatable, Sendable {
+    let id: String
+    let lat: Double
+    let lon: Double
+    let count: Int
+    /// Up to three line numbers running in the cell, for the callout.
+    let sampleLines: [String]
+}
+
+enum CountryClusters {
+    static let cellDegrees = 0.15
+
+    static func cells(from buses: [Bus]) -> [CountryCell] {
+        var grouped: [String: [Bus]] = [:]
+        for bus in buses where bus.lat.isFinite && bus.lon.isFinite {
+            let y = Int((bus.lat / cellDegrees).rounded(.down))
+            let x = Int((bus.lon / cellDegrees).rounded(.down))
+            grouped["\(y)-\(x)", default: []].append(bus)
+        }
+        return grouped.map { key, cell in
+            let parts = key.split(separator: "-").compactMap { Int($0) }
+            var lines: [String] = []
+            for bus in cell {
+                if let line = bus.lineName, !lines.contains(line) { lines.append(line) }
+                if lines.count == 3 { break }
+            }
+            return CountryCell(
+                id: "cell-\(key)",
+                lat: (Double(parts[0]) + 0.5) * cellDegrees,
+                lon: (Double(parts[1]) + 0.5) * cellDegrees,
+                count: cell.count,
+                sampleLines: lines)
+        }
+        .sorted { $0.count > $1.count }
     }
 }

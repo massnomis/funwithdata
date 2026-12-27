@@ -18,7 +18,16 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date =
 struct LiveMapScreen: View {
     @Environment(Buses.self) private var buses
     @Environment(\.scenePhase) private var phase
-    @State private var area = MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05)
+    @State private var area = LiveMapScreen.initialArea
+
+    /// Tel Aviv by default; DEBUG launch args (-lat/-lon/-span) let
+    /// screenshots and tests open on the country view or a zoomed street.
+    static var initialArea: MapArea {
+        let lat = Launch.value("lat").flatMap(Double.init) ?? 32.075
+        let lon = Launch.value("lon").flatMap(Double.init) ?? 34.79
+        let span = Launch.value("span").flatMap(Double.init) ?? 0.05
+        return MapArea(lat: lat, lon: lon, latSpan: span, lonSpan: span)
+    }
     @State private var found: [Bus] = []
     @State private var asOf: Date?
     @State private var cached = false
@@ -31,12 +40,19 @@ struct LiveMapScreen: View {
     @State private var location = LocationProvider()
     @State private var focus: MapArea?
     @State private var wantNearMe = false
+    /// Load generation: a slow answer for an old view must never overwrite
+    /// a newer one (pan, zoom, foreground all start fresh loads).
+    @State private var generation = 0
+    @State private var quietDropped = 0
+    @State private var traces: [Traces.Trace] = []
+    @State private var tracesKey = ""
+    @State private var tracesLoadedAt: Date?
     /// Traffic-speed discs, off by default as on the OG buses site.
     @State private var traffic = Launch.value("traffic") == "1"
     /// Ticks so pins fade and drop as their reports age, between polls too.
     @State private var now = Date()
 
-    private var tooWide: Bool { area.latSpan > 0.35 }
+    private var tooWide: Bool { area.latSpan > LiveMapRules.countrySpan }
 
     private var filterEmpty: Bool { filter.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -80,8 +96,69 @@ struct LiveMapScreen: View {
         })
     }
 
+    /// The tiles covering the view; the poll restarts when this changes.
+    private var squares: [Tiles.Square] {
+        Tiles.covering(south: area.lat - area.latSpan / 2, north: area.lat + area.latSpan / 2,
+                       west: area.lon - area.lonSpan / 2, east: area.lon + area.lonSpan / 2)
+    }
+
+    private var tileKey: String {
+        squares.map { "\($0.y)-\($0.x)" }.sorted().joined(separator: ",")
+    }
+
+    private var countryCells: [CountryCell] {
+        tooWide ? CountryClusters.cells(from: found) : []
+    }
+
+    private var countryItems: [MapItem] {
+        countryCells.map { cell in
+            MapItem(id: cell.id, lat: cell.lat, lon: cell.lon,
+                    title: tr("\(cell.count) buses", "\(cell.count) אוטובוסים"),
+                    subtitle: cell.sampleLines.map { tr("Line \($0)", "קו \($0)") }.joined(separator: " · "),
+                    color: 0x9C9C9C, label: "\(cell.count)")
+        }
+    }
+
+    /// Route paths under the buses, zoomed in only. Stop-to-stop geometry,
+    /// labelled as such; a filtered line shows only its own path.
+    private var traceLines: [MapLine] {
+        guard !tooWide, area.latSpan <= LiveMapRules.tracesSpan else { return [] }
+        let wanted = filter.trimmingCharacters(in: .whitespaces)
+        return traces
+            .filter { wanted.isEmpty || $0.line == wanted }
+            .map { MapLine(id: "trace-\($0.id)", path: $0.path, color: 0x6E6E6E) }
+    }
+
+    /// Honest position age: the typical report behind these pins is
+    /// minutes old (vehicle reporting plus feed ingestion), however fresh
+    /// the fetch was. Ticks so it cannot quietly go stale on screen.
+    private var ageLabel: some View {
+        TimelineView(.periodic(from: .now, by: 10)) { context in
+            let pool = tooWide ? found : inside
+            if let median = LiveMapRules.medianReportAgeSeconds(pool, now: context.date) {
+                let minutes = max(1, Int((median / 60).rounded()))
+                Text(tr("Positions typically ~\(minutes) min old · updates every \(Int(tooWide ? LiveMapRules.countryPollSeconds : LiveMapRules.pollSeconds)) s",
+                        "המיקומים בני כ־\(minutes) דק׳ בדרך כלל · מתעדכן כל \(Int(tooWide ? LiveMapRules.countryPollSeconds : LiveMapRules.pollSeconds)) שנ׳")
+                     + (quietDropped > 0
+                        ? tr(" · \(quietDropped) not reporting hidden", " · \(quietDropped) שלא מדווחים מוסתרים")
+                        : "")
+                     + (traceLines.isEmpty
+                        ? ""
+                        : tr(" · grey lines: route paths (stop to stop)", " · קווים אפורים: מסלולים (תחנה לתחנה)")))
+                    .font(.caption2).foregroundStyle(Theme.ink2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+        }
+    }
+
     /// Say when the cap hides buses: "350 buses shown" alone reads as all of them.
     private var shownNote: String {
+        if tooWide {
+            return tr("All of Israel: \(found.count) buses — tap a cluster to zoom in",
+                      "כל ישראל: \(found.count) אוטובוסים — הקישו על קבוצה כדי להתקרב")
+        }
         if shown.count < inside.count {
             return tr("\(shown.count) of \(inside.count) buses shown — zoom in or filter a line",
                       "\(shown.count) מתוך \(inside.count) אוטובוסים מוצגים — התקרבו או סננו קו")
@@ -91,7 +168,8 @@ struct LiveMapScreen: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty), now: now) },
+            ZiondataMap(items: tooWide ? countryItems : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty), now: now) },
+                        lines: traceLines,
                         circles: discs.map { disc in
                             MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
                                       radiusMetres: TrafficSpeed.radiusMetres,
@@ -100,9 +178,15 @@ struct LiveMapScreen: View {
                                                            stroke: disc.colour, strokeAlpha: 0.9, lineWidth: 1),
                                       selected: disc.id == selectedDisc?.id)
                         },
-                        initial: MapArea(lat: 32.075, lon: 34.79, latSpan: 0.05, lonSpan: 0.05),
+                        initial: LiveMapScreen.initialArea,
                         focus: focus, showsUser: location.isAllowed,
-                        cool: cool, onSelect: { id in selected = found.first { $0.id == id } },
+                        cool: cool, onSelect: { id in
+                            if let cell = countryCells.first(where: { $0.id == id }) {
+                                focus = MapArea(lat: cell.lat, lon: cell.lon, latSpan: 0.12, lonSpan: 0.12)
+                            } else {
+                                selected = found.first { $0.id == id }
+                            }
+                        },
                         onSelectCircle: { id in selectedDisc = discs.first { $0.id == id } },
                         onRegion: { newArea in
                             area = newArea
@@ -148,18 +232,17 @@ struct LiveMapScreen: View {
                         }
                     }
                 }
-                if tooWide {
-                    notice(tr("Zoom in to see buses.", "התקרבו כדי לראות אוטובוסים."))
-                } else if let error {
+                if let error {
                     notice(error)
                 } else if let warning = buses.feedWarning {
                     notice(warning)
                 }
-                if asOf == nil && error == nil && !tooWide {
+                if asOf == nil && error == nil {
                     HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
                 AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
+                if asOf != nil { ageLabel }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { legend; trafficToggle }
                     VStack(spacing: 8) { legend; trafficToggle }
@@ -200,15 +283,23 @@ struct LiveMapScreen: View {
         .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
         .sheet(item: $selectedDisc) { TrafficDiscDetail(disc: $0, asOf: asOf).presentationDetents([.medium]) }
         .onChange(of: traffic) { _, on in if !on { selectedDisc = nil } }
-        .task(id: "\(area)|\(phase == .active)") {
-            guard phase == .active, !tooWide else { return }
-            try? await Task.sleep(for: .milliseconds(400))  // wait for the map to settle
+        .task(id: "\(tileKey)|\(tooWide)|\(phase == .active)") {
+            guard phase == .active else { return }
+            // A pan across a tile boundary, a zoom into/out of the country
+            // view, or returning to the foreground restarts this task:
+            // settle briefly, load at once, then poll. Small pans inside
+            // the same tiles do not restart it, so the poll is not starved.
+            try? await Task.sleep(for: .milliseconds(300))
+            var cycle = 0
             while !Task.isCancelled {
                 let started = ContinuousClock.now
                 await load()
-                // 15s period, not 15s after the load: a slow answer must not
-                // push every later refresh further behind the buses.
-                let rest = Duration.seconds(15) - started.duration(to: .now)
+                if cycle % 4 == 0 { await buses.loadStatus() }
+                cycle += 1
+                // A period, not a gap after the load: a slow answer must
+                // not push every later refresh further behind the buses.
+                let wait = tooWide ? LiveMapRules.countryPollSeconds : LiveMapRules.pollSeconds
+                let rest = Duration.seconds(wait) - started.duration(to: .now)
                 if rest > .zero { try? await Task.sleep(for: rest) }
             }
         }
@@ -286,17 +377,36 @@ struct LiveMapScreen: View {
     }
 
     private func load() async {
-        let squares = Tiles.covering(south: area.lat - area.latSpan / 2, north: area.lat + area.latSpan / 2,
-                                     west: area.lon - area.lonSpan / 2, east: area.lon + area.lonSpan / 2)
-        // Keep what is already drawn while the new squares arrive, three at a time.
+        generation += 1
+        let mine = generation
+        let snapshot = area
+        let wide = tooWide
+        let viewSquares = squares
+        let api = buses.api
+        // One country answer beats many tiles when zoomed out, and the
+        // tile cap would silently drop the view's edges past 9 squares.
+        if wide || viewSquares.count >= 9 {
+            do {
+                let loaded: Loaded<BusFeed> = try await api.get("api/buses", timeout: 25)
+                guard mine == generation, !Task.isCancelled else { return }
+                apply(loaded, replacing: true)
+            } catch {
+                guard mine == generation, !Task.isCancelled else { return }
+                if !(error is CancellationError) { self.error = error.localizedDescription }
+            }
+            return
+        }
+        // Keep what is already drawn while the new squares arrive, two at
+        // a time: the server serialises cache-miss fetches, and firing
+        // every square at once queues them past the request timeout.
         var byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var fresh: Set<String> = []
-        var oldest: Date?
-        var anyCached = false
+        var freshOldest: Date?
+        var cachedOldest: Date?
+        var freshTiles = 0
         var failure: String?
-        let api = buses.api
         await withTaskGroup(of: Result<Loaded<BusFeed>, Error>.self) { group in
-            var waiting = squares[...]
+            var waiting = viewSquares[...]
             func next() {
                 guard let square = waiting.popFirst() else { return }
                 group.addTask {
@@ -304,38 +414,94 @@ struct LiveMapScreen: View {
                     catch { return .failure(error) }
                 }
             }
-            for _ in 0..<3 { next() }
+            for _ in 0..<2 { next() }
             for await result in group {
-                if Task.isCancelled { return }
+                if Task.isCancelled || mine != generation { return }
                 switch result {
                 case .success(let loaded):
                     for bus in loaded.value.buses where !fresh.contains(bus.id) || (byID[bus.id]?.at ?? "") <= (bus.at ?? "") {
                         byID[bus.id] = bus
                         fresh.insert(bus.id)
                     }
-                    // As-of is the median bus report, not the fetch: a fast fetch
-                    // of a lagging feed must not read as fresh positions. The
-                    // server ages the median to serving time, so it converts
-                    // back to a moment without trusting the phone clock against
-                    // the server's. Older answers fall back to fetched_at.
+                    // As-of is the median bus report, not the fetch: a fast
+                    // fetch of a lagging feed must not read as fresh
+                    // positions. The server ages the median to serving
+                    // time, so it converts back to a moment without
+                    // trusting the phone clock against the server's.
+                    // Older answers fall back to fetched_at.
                     let tileTime = loaded.value.medianPingAgeS.map {
                         loaded.asOf.addingTimeInterval(-$0)
                     } ?? LiveMapRules.tileAsOf(fetchedAt: loaded.value.fetchedAt, receivedAt: loaded.asOf)
-                    oldest = min(oldest ?? tileTime, tileTime)
-                    anyCached = anyCached || loaded.fromCache
-                    found = Array(byID.values)
-                    asOf = oldest
-                    cached = anyCached
+                    // One failing square falls back to its saved copy; it
+                    // must not pin the whole map's as-of to that old copy
+                    // while the other squares refresh around it.
+                    if loaded.fromCache {
+                        cachedOldest = min(cachedOldest ?? tileTime, tileTime)
+                    } else {
+                        freshTiles += 1
+                        freshOldest = min(freshOldest ?? tileTime, tileTime)
+                    }
+                    found = LiveMapRules.freshEnough(Array(byID.values), now: Date()).kept
+                    asOf = freshOldest ?? cachedOldest
+                    cached = freshTiles == 0
                 case .failure(let problem):
                     if !(problem is CancellationError) { failure = problem.localizedDescription }
                 }
                 next()
             }
         }
-        if Task.isCancelled { return }
+        if Task.isCancelled || mine != generation { return }
         // Drop buses no square reported this time.
-        if failure == nil { found = byID.values.filter { fresh.contains($0.id) } }
+        if failure == nil {
+            let kept = byID.values.filter { fresh.contains($0.id) }
+            let freshEnough = LiveMapRules.freshEnough(Array(kept), now: Date())
+            found = freshEnough.kept
+            quietDropped = freshEnough.dropped
+        }
         error = failure
+        await loadTraces(snapshot: snapshot, squares: viewSquares, generation: mine)
+    }
+
+    private func apply(_ loaded: Loaded<BusFeed>, replacing: Bool) {
+        let freshEnough = LiveMapRules.freshEnough(loaded.value.buses, now: Date())
+        found = freshEnough.kept
+        // Plus the buses the server already hid: the label counts all of them.
+        quietDropped = freshEnough.dropped + (loaded.value.quietDropped ?? 0)
+        asOf = loaded.value.medianPingAgeS.map {
+            loaded.asOf.addingTimeInterval(-$0)
+        } ?? LiveMapRules.tileAsOf(fetchedAt: loaded.value.fetchedAt, receivedAt: loaded.asOf)
+        cached = loaded.fromCache
+        error = loaded.error
+    }
+
+    /// Route paths for the visible squares, at most once a minute per
+    /// square set. An older server without /api/traces just draws none.
+    private func loadTraces(snapshot: MapArea, squares: [Tiles.Square], generation mine: Int) async {
+        guard snapshot.latSpan <= LiveMapRules.tracesSpan else {
+            traces = []
+            return
+        }
+        let key = squares.map { "\($0.y)-\($0.x)" }.sorted().joined(separator: ",")
+        if key == tracesKey, let at = tracesLoadedAt, Date().timeIntervalSince(at) < 60 {
+            return
+        }
+        tracesKey = key
+        tracesLoadedAt = Date()
+        let api = buses.api
+        var collected: [Traces.Trace] = []
+        await withTaskGroup(of: [Traces.Trace].self) { group in
+            for square in squares.prefix(4) {
+                group.addTask {
+                    let loaded: Loaded<Traces>? = try? await api.get(
+                        "api/traces", query: ["y": "\(square.y)", "x": "\(square.x)"], timeout: 20)
+                    return loaded?.value.traces ?? []
+                }
+            }
+            for await part in group { collected += part }
+        }
+        guard mine == generation, !Task.isCancelled else { return }
+        var seen = Set<String>()
+        traces = collected.filter { seen.insert($0.id).inserted }
     }
 }
 
