@@ -409,7 +409,7 @@ def test_secondary_sites_are_canonical_first_and_legacy_stays_linked():
          "https://bus2.ziondata.link/", "https://bus.ziondata.link/"),
         ("supermarket2", "supermarkets", "Basket Map", "Supermarket Explorer",
          "https://supermarket2.ziondata.link/", "https://supermarkets.ziondata.link/"),
-        ("nadlan2", "nadlan", "Nadlan 2", "Israel Property Prices",
+        ("nadlan2", "nadlan", "Nadlan", "Israel Property Prices",
          "https://nadlan2.ziondata.link/", "https://nadlan.ziondata.link/"),
     ]
     for canonical, legacy, canonical_name, legacy_name, canonical_url, legacy_url in pairs:

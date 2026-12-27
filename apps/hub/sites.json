@@ -21,7 +21,7 @@
     {"id": "flights", "group": "ziondata", "emoji": "📡", "name": "Sky Radar",
      "desc": "Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, live over Israel and worldwide.",
      "url": "https://flights.ziondata.link/", "data_url": "https://flights.ziondata.link/app/static/freshness.json", "embed": true},
-    {"id": "nadlan2", "group": "ziondata", "emoji": "🏠", "name": "Nadlan 2",
+    {"id": "nadlan2", "group": "ziondata", "emoji": "🏠", "name": "Nadlan",
      "desc": "Start here: the canonical view of median sale prices per square metre for towns and neighbourhoods across Israel, from Tax Authority deal records.",
      "url": "https://nadlan2.ziondata.link/", "data_url": "https://nadlan2.ziondata.link/data/meta.json", "health_required": true, "embed": true},
     {"id": "nadlan", "group": "ziondata", "emoji": "🏘️", "name": "Israel Property Prices",
