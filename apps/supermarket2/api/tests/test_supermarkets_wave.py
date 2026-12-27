@@ -56,7 +56,7 @@ def test_town_pick_reuses_the_priced_basket(client, fake, monkeypatch):
         [
             {
                 "store_id": "1", "store_name": "S1", "banner": "A", "brand": "A",
-                "city": "x", "area_id": "r1", "address": "", "total": 5.0,
+                "city": "x", "area_id": "r1", "address": "הרצל 5", "total": 5.0,
                 "carried": 1, "missing": "", "filled": 0.0, "est_total": 5.0,
             },
             {
@@ -103,5 +103,8 @@ def test_town_pick_reuses_the_priced_basket(client, fake, monkeypatch):
     assert first["compared_stores"] == 2 and first["eligible_stores"] == 2
     assert first["prices_as_of"] is not None and first["undated_barcodes"] == 0
     assert [s["store_id"] for s in second["area_stores"]] == ["1"]
+    # Basket rows carry the feed address so clients can show it (or unknown).
+    assert second["area_stores"][0]["address"] == "הרצל 5"
+    assert {a["area_id"]: a.get("address") for a in first["areas"]}["r1"] == "הרצל 5"
     basket_router.CACHE.clear()
     basket_router.CORE_CACHE.clear()

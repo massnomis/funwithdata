@@ -110,6 +110,7 @@ struct BasketAnswer: Decodable, Sendable {
         let banner: String
         let cityEn: String?
         let city: String?
+        let address: String?
         let total: Double?
         let estTotal: Double?
         let carried: Int?
@@ -136,6 +137,8 @@ struct BasketAnswer: Decodable, Sendable {
         let cityEn: String?
         let city: String?
         let banner: String?
+        let storeName: String?
+        let address: String?
         let estTotal: Double?
         let carried: Int?
         let stores: Int?
@@ -194,10 +197,28 @@ struct StorePoint: Decodable, Sendable, Identifiable {
     let lat: Double
     let lon: Double
     let banner: String
+    /// The chain feed's own store name, street address and town.
+    /// Optional so older saved answers still decode; nil or blank
+    /// means the feed does not give it — shown as unknown, not guessed.
+    let storeName: String?
+    let address: String?
+    let city: String?
+    let cityEn: String?
+    let areaId: String?
+    /// "street": pin geocoded from the street address. "town": only
+    /// the town is known and the pin is fanned around its centre.
+    let pin: String?
+
+    var place: StorePlace {
+        StorePlace(id: id, banner: banner, storeName: storeName, address: address,
+                   city: city, cityEn: cityEn, pin: pin ?? "town", locationHow: nil)  // older servers: every pin is a town dot
+    }
 }
 
 struct StorePoints: Decodable, Sendable {
     let count: Int
+    /// Live stores with no placeable town: counted, never pinned.
+    let unplaced: Int?
     let points: [StorePoint]
 }
 
@@ -208,7 +229,19 @@ struct StoreRow: Decodable, Sendable, Identifiable {
     let address: String?
     let city: String?
     let cityEn: String?
+    let areaId: String?
+    let locationHow: String?
+    let lat: Double?
+    let lon: Double?
     var id: String { storeId }
+
+    var place: StorePlace {
+        // Directory lat/lon are the town centre, not the shop, so a
+        // placed store is a "town" pin here; no coords means no pin.
+        StorePlace(id: storeId, banner: banner, storeName: storeName, address: address,
+                   city: city, cityEn: cityEn, pin: lat == nil ? nil : "town",
+                   locationHow: locationHow)
+    }
 }
 
 struct StoreList: Decodable, Sendable {
