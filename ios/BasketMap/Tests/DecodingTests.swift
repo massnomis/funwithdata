@@ -119,6 +119,26 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(assortment.grid?.first?.cells["Baby"] ?? nil)
     }
 
+    func testPricesAsOfAndBasketSectionsDecode() throws {
+        // The server dates prices by when the source answer was fetched;
+        // the app must keep that date instead of showing fetch time only.
+        let product: Product = try fixture("product")
+        XCTAssertEqual(product.pricesAsOf, "2026-12-26T16:15:55+00:00")
+        XCTAssertEqual(product.stores?.first?.price, 5.9)
+        let search: SearchResult = try fixture("search")
+        XCTAssertNotNil(search.pricesAsOf)
+        let basket: BasketAnswer = try fixture("basket")
+        XCTAssertEqual(basket.banners?.count, 3)
+        XCTAssertEqual(basket.items.first?.lineTypical, 14.7)
+        XCTAssertEqual(basket.missingBarcodes, [])
+    }
+
+    func testQtyText() {
+        XCTAssertEqual(BasketScreen.qtyText(2), "2")
+        XCTAssertEqual(BasketScreen.qtyText(0.25), "0.25")
+        XCTAssertEqual(BasketScreen.qtyText(1.5), "1.5")
+    }
+
     func testPriceAgeWording() {
         let now = PriceAge.day("2026-12-26")!.addingTimeInterval(12 * 3600)
         XCTAssertTrue(PriceAge.text(iso: nil, now: now).contains("don't know"))

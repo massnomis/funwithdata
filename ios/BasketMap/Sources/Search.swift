@@ -23,6 +23,14 @@ struct SearchScreen: View {
                   "אין עדיין בשרת תוצאות שמורות למילה הזו. אפשר לסרוק או להקליד את הברקוד.")
     }
 
+    /// Search only answers words the server has saved results for, so
+    /// these are the common terms verified live on 2026-12-26. Most
+    /// everyday words (חלב, במבה, לחם) return "not saved yet" today.
+    static let suggestions: [(term: String, label: String)] = [
+        ("קוטג'", "Cottage cheese"), ("ביצים", "Eggs"),
+        ("גבינה צהובה", "Yellow cheese"),
+    ]
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
@@ -38,8 +46,18 @@ struct SearchScreen: View {
                     Section { Text(Self.friendly(error)).foregroundStyle(Theme.amber) }
                 } else if results.value == nil && query.isEmpty {
                     Text(tr("Search by product name or type a barcode.", "חפשו לפי שם מוצר או הקלידו ברקוד.")).foregroundStyle(Theme.ink2)
+                    // The OG site's common-product pills. Hebrew terms, because
+                    // the server only answers saved Hebrew searches.
+                    ForEach(Self.suggestions, id: \.term) { suggestion in
+                        Button { query = suggestion.term } label: {
+                            Text(AppLanguage.isHebrew ? suggestion.term : "\(suggestion.label) · \(suggestion.term)")
+                        }
+                    }
                 }
                 if let value = results.value {
+                    Section {
+                        Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                    }
                     Section(tr("\(value.count) products", "\(value.count) מוצרים")) {
                         ForEach(value.results) { item in
                             NavigationLink(value: item.barcode) {
@@ -93,6 +111,7 @@ struct ProductScreen: View {
                         StatTile(Format.shekels(value.stats.max), tr("priciest", "היקר ביותר"), tint: Theme.red)
                     }
                     .listRowInsets(EdgeInsets())
+                    Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
                     Button {
                         shop.add(value)
                         added = true
@@ -102,8 +121,23 @@ struct ProductScreen: View {
                     }
                 }
                 Section(tr("Cheapest now", "הכי זול עכשיו")) {
-                    LabeledContent("\(value.cheapest.banner) · \(value.cheapest.city)", value: Format.shekels(value.cheapest.price))
+                    LabeledContent([value.cheapest.banner, value.cheapest.city].filter { !$0.isEmpty }.joined(separator: " · "),
+                                   value: Format.shekels(value.cheapest.price))
                     Text(value.cheapest.store).font(.caption).foregroundStyle(Theme.ink2)
+                }
+                if let stores = value.stores, !stores.isEmpty {
+                    Section(tr("Cheapest stores", "החנויות הזולות")) {
+                        ForEach(stores.prefix(20)) { store in
+                            LabeledContent {
+                                Text(Format.shekels(store.price)).monospacedDigit().foregroundStyle(Theme.green)
+                            } label: {
+                                Text(store.banner)
+                                Text([store.storeName, AppLanguage.isHebrew ? store.cityKey : store.cityEn]
+                                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).lineLimit(2)
+                            }
+                        }
+                    }
                 }
                 Section(tr("By chain (\(value.stats.stores) stores)", "לפי רשת (\(value.stats.stores) חנויות)")) {
                     ForEach(value.banners.sorted { ($0.median ?? .infinity) < ($1.median ?? .infinity) }) { banner in
