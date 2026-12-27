@@ -57,6 +57,10 @@ site_polish.apply(
         url="https://bus.ziondata.link",
     )
 )
+# Canonical-site banner: bus2 is the main bus site now (see README.md "Canonical sites").
+# This site stays live and is not redirected; remove this line if that decision changes.
+st.info("✨ New main version: [Bus Map](https://bus2.ziondata.link) — try it. "
+        "This site stays available for now.")
 
 inject_css()
 start_reference_warmer()

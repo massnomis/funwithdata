@@ -1,6 +1,6 @@
 # HANDOFF: funwithdata / ziondata.link
 
-Last updated 23 December 2026. Read this before changing anything that is live.
+Last updated 27 December 2026. Read this before changing anything that is live.
 
 ## 0. Shared server, shared store and shared client
 
@@ -77,9 +77,12 @@ new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in 
 **Ports**
 
 - **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8745: free at the time of writing, and no LaunchAgent plist or cloudflared config uses it.
-- nadlan2's optional service (`nadlan2_service/`) uses 8780, clear of the hub on 8790.
-- Bus map (`bus_map_prototype/server.py`) and Basket Map (`supermarket2/api`)
-  are read, not moved. Each becomes a router when it is ported.
+- nadlan2's optional service (`nadlan2_service/`) would use 8780, clear of the hub on 8790.
+  It is dormant and not deployed; see `apps/nadlan2_service/README.md`.
+- Bus map (private `massnomis/bus-map-prototype` repo, `~/bus-map-prototype/server.py`
+  on the PC) and Basket Map (`supermarket2/api`) are read, not moved. The stale in-repo
+  copy at `apps/bus_map_prototype/` is stale and not live; live bus2 code changes go in
+  the private repo. Delete the copy only after porting unported work such as /api/area.
 
 **Docker**
 
@@ -118,16 +121,16 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 
 | Project | Folder | Live at | State |
 |---|---|---|---|
-| Zion Transport (buses) | `buses/` | https://bus.ziondata.link | Live |
-| Supermarket Explorer | `supermarkets/` | https://supermarkets.ziondata.link | Live, includes the new Meat & cheese page (`/meat`) |
+| Zion Transport (buses) | `buses/` | https://bus.ziondata.link | Live (older primary; bus2 is canonical, see below) |
+| Supermarket Explorer | `supermarkets/` | https://supermarkets.ziondata.link | Live (older primary; supermarket2 is canonical, see below), includes the new Meat & cheese page (`/meat`) |
 | Live aircraft radar | `flight_radar/` | https://flights.ziondata.link | Live, runs from a separate checkout (see 2) |
 | Sky over Israel | `planes/` | https://planes.ziondata.link | Live (not Streamlit: `server.py` plus a static page) |
-| Israel property prices | `nadlan_prices/` | https://nadlan.ziondata.link | Live on port 8760, from a separate worktree. The only real-estate app; absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
+| Israel property prices | `nadlan_prices/` | https://nadlan.ziondata.link | Live on port 8760, from a separate worktree (older primary; nadlan2 is canonical, see below). Absorbed `israel_real_estate/`, `katzrin_real_estate/` and `tel_aviv_real_estate/` on 10 Dec (see 6) |
 | Mapping Aliyah | `mapping_aliyah/` | https://mappingaliya.ziondata.link | Founding years of every locality on a map |
 | Hub (front page) | `hub/` | https://ziondata.link | Live. `www` is the same server; `serve.py` redirects it to the apex |
-| Nadlan 2 | `nadlan2/`; runs from `~/nadlan2` | https://nadlan2.ziondata.link | Live, static files |
-| Basket Map | `supermarket2/`; runs from `~/supermarket2` | https://supermarket2.ziondata.link | Live, supervised by `com.funwithdata.supermarket2` |
-| Bus Map prototype | `bus_map_prototype/`; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live prototype; reports its feed health at `/api/status` |
+| Nadlan 2 | `nadlan2/`; runs from `~/nadlan2` | https://nadlan2.ziondata.link | Live, static files. **Canonical** property site and iOS Nadlan template |
+| Basket Map | `supermarket2/`; runs from `~/supermarket2` | https://supermarket2.ziondata.link | Live, supervised by `com.funwithdata.supermarket2`. **Canonical** supermarket site and iOS Basket Map template |
+| Bus Map | private `massnomis/bus-map-prototype` repo; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live; reports its feed health at `/api/status`. **Canonical** bus site and iOS Bus2 template. Stale in-repo copy at `apps/bus_map_prototype/` is not live; delete after porting unported work |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
 **The apps moved into `apps/` on 23 December 2026** (`buses/` is now `apps/buses/`, and so on). Folder
@@ -135,6 +138,75 @@ names below that start with an app's name are relative to `apps/`. The paths in 
 section 2 are where the Mac runs each app **today**, in checkouts from before the move. **Do not
 fast-forward a live checkout past the move without the steps in section 3, "Moving a live checkout to
 `apps/`": the agents would point at folders that no longer exist.**
+
+### Canonical sites, banner and redirect plan
+
+**Decision (December 2026):** the secondary sites are canonical — **bus2** (Bus Map,
+private `massnomis/bus-map-prototype` repo), **supermarket2** (Basket Map, `apps/supermarket2/`) and
+**nadlan2** (Nadlan 2, `apps/nadlan2/`). They are also the templates for the iOS apps
+(Bus2, Basket Map, Nadlan respectively; see `ios/README.md`): feature, design and data
+parity is judged against them, not against the Streamlit primaries. New work goes to the
+canonical site first; a fix to a primary is for keeping it correct and safe while it lives,
+not for growing it.
+
+**The primaries are not redirected or retired.** bus, supermarkets and nadlan stay live at
+their current hostnames, with their units, data pipelines and collectors running as today.
+Nothing in this decision authorises a DNS change, a Cloudflare redirect rule, stopping a
+unit, or deleting code or data. Each of those needs Samuel's separate, explicit approval
+for that site (see the checklist below) — approval for one site is not approval for the
+others, and approving a redirect is not approving retirement.
+
+**Banner (done in code, live on next restart/deploy of each primary):** each primary app
+shows one banner at the top linking to its canonical site ("New main version: … — try it.
+This site stays available for now."). It is a single `st.info(...)` line in
+`apps/buses/app.py`, `apps/supermarkets/app.py` and `apps/nadlan_prices/app.py`, right
+after `site_polish.apply(...)`; search for "Canonical-site banner". It was deliberately
+not put in `shared/site_polish.py`: that file exists as byte-identical copies in five
+Streamlit apps (buses, supermarkets, nadlan_prices, flight_radar, mapping_aliyah — guarded
+by `shared/tests/test_copies.py` and `apps/buses/tests/test_site_polish.py`), and flights
+and mapping aliyah have no canonical successor, so a shared banner would change five apps
+to serve three. The per-app line is the contained mechanism; if a fourth pair ever needs
+one, copy the line. To remove a banner, delete its line and restart that app. The banner
+wording must not promise a redirect date or say the primary is closing while neither has
+been approved.
+
+**Redirect criteria — all of these, evidenced, before asking Samuel:**
+
+1. **Parity:** the canonical site covers the primary's core visitor tasks, or Samuel has
+   explicitly accepted each named gap. Check against the primary as it is, not as
+   remembered: pages, search, maps/polygons, downloads, Hebrew/RTL, phone layout.
+2. **Data:** canonical data is at least as fresh and complete as the primary's, its
+   collectors run unattended, and freshness/health is visible (hub status, `/api/status`
+   or equivalent) and alerting. No silent stale-data failure mode.
+3. **Dependencies:** nothing else depends on the primary being up — or the dependency has
+   moved. In particular, check collectors and caches the canonical site reads from the
+   primary (e.g. Basket Map reads supermarket cache files), shared stores, and the iOS
+   apps' API endpoints. Retiring a primary must not starve its successor.
+4. **Links:** old URLs are mapped — deep links, page paths and query parameters either land
+   somewhere equivalent on the canonical site or are listed as accepted breakage. The hub
+   (`apps/hub/sites.json`), README and this file point at the canonical site as the main
+   link before any redirect.
+5. **Banner period:** the banner has been live long enough to observe real use (traffic to
+   both sites, complaints, broken-link reports) — a period Samuel agrees when approving,
+   not assumed here.
+6. **Rollback:** the primary unit and its data stay intact and restartable through the
+   redirect trial, so undoing is removing the redirect and restarting, not a rebuild.
+
+**Redirect/retirement checklist (per site, in order):**
+
+- [ ] Evidence for criteria 1–6 written down where Samuel can see it (PR or tracker).
+- [ ] Samuel's explicit approval naming the site, the hostname, and whether it is a
+      redirect, a retirement, or both — recorded, not inferred from this plan.
+- [ ] Redirect implemented as a reversible step first (e.g. temporary redirect / tunnel or
+      Cloudflare rule that can be removed in minutes); permanent (301) only after the trial
+      Samuel agreed to. No DNS record deleted during the trial.
+- [ ] Verify from outside: old hostname and representative deep links land correctly,
+      canonical site healthy, hub status green, iOS app still works.
+- [ ] Watch traffic/errors for the agreed period; report back before going further.
+- [ ] Retirement, only if separately approved: stop and disable the unit, archive or
+      delete code/data per Samuel's instruction, remove hub/monitoring entries, and update
+      README, this file and `apps/README.md` in the same change.
+- [ ] If anything fails: remove the redirect, restart the primary, and say so plainly.
 
 ## 2. How the live site is served
 
@@ -193,11 +265,18 @@ maps each hostname to a local port.
 - A separate tunnel and agent (`~/.cloudflared/config.yml`, `com.cloudflare.cloudflared`) serves
   `targetedrlf.space` from the unrelated `leahmass` project. **Don't mix the two.**
 
-**Not used today:** `docker-compose.yml`, `deploy/Caddyfile` and the Dockerfiles describe an
-alternative single-server deployment. Hostnames match the live ones (`bus.`, `supermarkets.`,
-`flights.`, `planes.`, `nadlan.`, `mappingaliya.`, hub on the apex). Katzrin and Tel Aviv routes
-are gone because those apps were folded into `nadlan_prices/`. The stack has not been started;
-the Mac tunnel is what is live.
+**Stale, kept as rollback — not used today:** `docker-compose.yml`, `deploy/Caddyfile`, the
+Dockerfiles and the launchd plists (`ops/com.funwithdata.health.plist`,
+`apps/nadlan_prices/ops/com.funwithdata.nadlan-refresh.plist`,
+`server/launchd/com.funwithdata.server.plist`, the last written and never loaded) describe
+superseded setups. Live is PC systemd (top of this section, `ops/README.md`): the health
+plist is replaced by `ziondata-health.timer`, the nadlan-refresh plist by
+`nadlan-refresh.timer`, and the Mac launchd table above by the `ziondata-*` units. The
+compose/Caddy stack has not been started, covers only the older hostnames (`bus.`,
+`supermarkets.`, `flights.`, `planes.`, `nadlan.`, `mappingaliya.`, hub on the apex — no
+bus2/supermarket2/nadlan2), and its paths predate the `apps/` move. None of these files is
+deleted, in case a rollback is ever wanted, but do not deploy or install from them without
+re-checking every hostname, port and path first.
 
 ## 3. Operating it
 

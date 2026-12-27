@@ -70,6 +70,10 @@ site_polish.apply(
         url="https://supermarkets.ziondata.link",
     )
 )
+# Canonical-site banner: supermarket2 is the main supermarket site now (see README.md
+# "Canonical sites"). This site stays live and is not redirected; remove if that changes.
+st.info("✨ New main version: [Basket Map](https://supermarket2.ziondata.link) — try it. "
+        "This site stays available for now.")
 
 ui.inject_css()
 data.start_warmer()

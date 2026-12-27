@@ -53,6 +53,10 @@ site_polish.apply(
         url="https://nadlan.ziondata.link",
     )
 )
+# Canonical-site banner: nadlan2 is the main property site now (see README.md "Canonical
+# sites"). This site stays live and is not redirected; remove this line if that changes.
+st.info("✨ New main version: [Nadlan 2](https://nadlan2.ziondata.link) — try it. "
+        "This site stays available for now.")
 
 ACCENT = ui.ACCENT
 ROOM_LABELS = {"3": "3 rooms", "4": "4 rooms", "5": "5 rooms", "all": "All apartments"}
