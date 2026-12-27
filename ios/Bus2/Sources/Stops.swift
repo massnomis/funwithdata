@@ -3,10 +3,12 @@ import ZiondataKit
 
 struct StopRow: View {
     let stop: Stop
+    /// What the rider typed, bolded where it appears in the name.
+    var query: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(stop.name).font(.headline)
+            highlightedName.font(.headline).foregroundStyle(Theme.ink)
             // Source fields only: a street address when the source sends
             // one, else the city; a blank city is unknown, not a separator.
             Text([stop.addressLine ?? stop.cityName,
@@ -17,6 +19,17 @@ struct StopRow: View {
                     .font(.caption).foregroundStyle(Theme.green)
             }
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var highlightedName: Text {
+        let term = query.trimmingCharacters(in: .whitespaces)
+        guard term.count >= 2,
+              let range = stop.name.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])
+        else { return Text(stop.name) }
+        return Text(stop.name[..<range.lowerBound])
+            + Text(stop.name[range]).bold().foregroundColor(Theme.green)
+            + Text(stop.name[range.upperBound...])
     }
 }
 
@@ -107,48 +120,16 @@ struct StopBoardScreen: View {
 
 struct StopsScreen: View {
     @Environment(Buses.self) private var buses
-    @State private var query = Launch.value("q") ?? ""
-    @State private var results = Resource<Stops>()
-    @State private var path: [Int] = []
+    @State private var path: [Stop] = []
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                    Section(tr("Saved stops", "תחנות שמורות")) {
-                        if buses.savedStops.items.isEmpty {
-                            Text(tr("Search for a stop by name, city or number, then tap the star.",
-                                    "חפשו תחנה לפי שם, עיר או מספר, ולחצו על הכוכב."))
-                                .foregroundStyle(Theme.ink2)
-                        }
-                        ForEach(buses.savedStops.items) { stop in NavigationLink(value: stop.id) { StopRow(stop: stop) } }
-                    }
-                } else {
-                    Section(tr("Results", "תוצאות")) {
-                        if let error = results.error { Text(error).foregroundStyle(Theme.amber) }
-                        if results.value?.stops.isEmpty == true {
-                            Text(tr("No stop matches.", "לא נמצאה תחנה.")).foregroundStyle(Theme.ink2)
-                        }
-                        ForEach(results.value?.stops ?? []) { stop in NavigationLink(value: stop.id) { StopRow(stop: stop) } }
-                        if results.isLoading { ProgressView() }
-                    }
-                }
+            StopSearchList(pickHint: tr("Open this stop's board", "פתיחת לוח התחנה")) { stop in
+                path.append(stop)
             }
-            .ziondataList()
             .navigationTitle(tr("Stops", "תחנות"))
-            .navigationDestination(for: Int.self) { id in
-                if let stop = (results.value?.stops ?? []).first(where: { $0.id == id }) ?? buses.savedStops.items.first(where: { $0.id == id }) {
-                    StopBoardScreen(stop: stop)
-                }
-            }
-            .searchable(text: $query, prompt: tr("Stop name, city or number", "שם תחנה, עיר או מספר"))
-            .task(id: query) {
-                let term = query.trimmingCharacters(in: .whitespaces)
-                guard term.count >= 2 else { results.clear(); return }
-                try? await Task.sleep(for: .milliseconds(350))
-                if Task.isCancelled { return }
-                await results.load { try await buses.api.get("api/stops", query: ["q": term]) }
-                if Launch.value("open") == "1", path.isEmpty, let first = results.value?.stops.first { path = [first.id] }
+            .navigationDestination(for: Stop.self) { stop in
+                StopBoardScreen(stop: stop)
             }
         }
     }

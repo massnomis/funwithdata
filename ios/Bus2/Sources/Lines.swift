@@ -124,8 +124,37 @@ struct LinesScreen: View {
             List {
                 Section {
                     HStack {
-                        TextField(tr("Line number", "מספר קו"), text: $entry).onSubmit(open)
+                        TextField(tr("Line number", "מספר קו"), text: $entry)
+                            // Line numbers are digits plus the odd Hebrew
+                            // suffix (5א): no autocorrect fighting them.
+                            .autocorrectionDisabled(true)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.numbersAndPunctuation)
+                            .submitLabel(.search)
+                            .onSubmit(open)
+                            .accessibilityLabel(tr("Line number", "מספר קו"))
+                            .accessibilityHint(tr("Saved and recent lines appear as you type",
+                                                  "קווים שמורים ואחרונים מופיעים תוך כדי הקלדה"))
+                        if !entry.isEmpty {
+                            Button { entry = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink2)
+                            }
+                            .accessibilityLabel(tr("Clear line number", "ניקוי מספר הקו"))
+                        }
                         Button(tr("Show", "הצגה"), action: open).disabled(entry.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+                if !lineSuggestions.isEmpty {
+                    Section(tr("Suggestions", "הצעות")) {
+                        ForEach(lineSuggestions) { saved in
+                            Button {
+                                entry = saved.line
+                                open()
+                            } label: {
+                                Label(tr("Line \(saved.line)", "קו \(saved.line)"), systemImage: "clock.arrow.circlepath")
+                            }
+                            .accessibilityHint(tr("Show this line", "הצגת הקו הזה"))
+                        }
                     }
                 }
                 Section(tr("Saved lines", "קווים שמורים")) {
@@ -147,9 +176,21 @@ struct LinesScreen: View {
         }
     }
 
+    /// Saved and recent lines matching what is typed, recent first.
+    private var lineSuggestions: [SavedLine] {
+        let wanted = entry.trimmingCharacters(in: .whitespaces)
+        var seen = Set<String>()
+        return (buses.recentLines.items + buses.savedLines.items).filter {
+            seen.insert($0.line).inserted && (wanted.isEmpty || $0.line.hasPrefix(wanted))
+        }.prefix(8).map { $0 }
+    }
+
     private func open() {
         let line = entry.trimmingCharacters(in: .whitespaces)
-        if !line.isEmpty { path.append(line) }
+        if !line.isEmpty {
+            buses.recordRecentLine(line)
+            path.append(line)
+        }
     }
 }
 

@@ -37,6 +37,16 @@ struct LiveMapScreen: View {
 
     private var filterEmpty: Bool { filter.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// Saved and recent lines matching the filter, as tappable chips.
+    private var lineSuggestions: [SavedLine] {
+        let wanted = filter.trimmingCharacters(in: .whitespaces)
+        guard !wanted.isEmpty else { return [] }
+        var seen = Set<String>()
+        return (buses.recentLines.items + buses.savedLines.items).filter {
+            seen.insert($0.line).inserted && $0.line.hasPrefix(wanted) && $0.line != wanted
+        }.prefix(8).map { $0 }
+    }
+
     /// Zoomed out, hundreds of labels are an unreadable pile: cluster and
     /// cap what is drawn. One filtered line always shows in full.
     private var clusters: Bool { clustersOn && filterEmpty }
@@ -91,10 +101,44 @@ struct LiveMapScreen: View {
                         })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
-                TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
-                    .padding(10)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    .submitLabel(.done)
+                HStack(spacing: 8) {
+                    TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
+                        .autocorrectionDisabled(true)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.numbersAndPunctuation)
+                        .submitLabel(.done)
+                        .onSubmit { buses.recordRecentLine(filter) }
+                        .accessibilityLabel(tr("Show one line", "הצגת קו אחד"))
+                        .accessibilityHint(tr("Type a line number; saved and recent lines appear below",
+                                              "הקלידו מספר קו; קווים שמורים ואחרונים יופיעו מתחת"))
+                    if !filter.isEmpty {
+                        Button { filter = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink2)
+                        }
+                        .accessibilityLabel(tr("Clear line filter", "ניקוי סינון הקו"))
+                    }
+                }
+                .padding(10)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                if !lineSuggestions.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(lineSuggestions) { saved in
+                                Button {
+                                    filter = saved.line
+                                    buses.recordRecentLine(saved.line)
+                                } label: {
+                                    Text(tr("Line \(saved.line)", "קו \(saved.line)"))
+                                        .font(.footnote.bold())
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                                .accessibilityHint(tr("Show only this line on the map",
+                                                      "הצגת הקו הזה בלבד במפה"))
+                            }
+                        }
+                    }
+                }
                 if tooWide {
                     notice(tr("Zoom in to see buses.", "התקרבו כדי לראות אוטובוסים."))
                 } else if let error {

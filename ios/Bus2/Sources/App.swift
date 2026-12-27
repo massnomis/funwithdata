@@ -10,7 +10,37 @@ final class Buses {
     let api = APIClient(baseURL: URL(string: "https://bus2.ziondata.link")!)
     let savedStops = SavedList<Stop>(key: "savedStops")
     let savedLines = SavedList<SavedLine>(key: "savedLines")
+    /// Stops/lines picked recently, most recent first, for typeahead.
+    let recentStops = SavedList<Stop>(key: "recentStops")
+    let recentLines = SavedList<SavedLine>(key: "recentLines")
+
+    func recordRecent(_ stop: Stop) {
+        recentStops.replaceAll(Recents.merged(recentStops.items, adding: stop))
+    }
+
+    func recordRecentLine(_ line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        recentLines.replaceAll(Recents.merged(recentLines.items, adding: SavedLine(line: trimmed)))
+    }
     let status = Resource<FeedStatus>()
+
+    init() {
+        #if DEBUG
+        // Screenshot seed: `-seedrecents 1` fills recent stops so the
+        // typeahead can be shown without waiting on the network.
+        if Launch.value("seedrecents") == "1", recentStops.items.isEmpty {
+            recentStops.replaceAll([
+                Stop(id: 1, code: "20700", name: "אבן גבירול/ארלוזורוב", city: "תל אביב יפו",
+                     address: nil, street: nil, lat: 32.0849, lon: 34.7818, distanceM: nil, walk: nil),
+                Stop(id: 2, code: "3206", name: "ארלוזורוב/בן יהודה", city: "הרצליה",
+                     address: nil, street: nil, lat: 32.1603, lon: 34.8448, distanceM: nil, walk: nil),
+                Stop(id: 3, code: "27997", name: "ת. רכבת תל אביב - סבידור", city: "תל אביב יפו",
+                     address: nil, street: nil, lat: 32.0828, lon: 34.7966, distanceM: nil, walk: nil),
+            ])
+        }
+        #endif
+    }
 
     func loadStatus() async {
         await status.load { try await api.get("api/status") }
