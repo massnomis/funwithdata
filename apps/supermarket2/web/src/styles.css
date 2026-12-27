@@ -250,3 +250,6 @@ ul.notes { padding-inline-start: 18px; display: grid; gap: 6px; }
   .cards .card-where { grid-area: where; }
   .cards .card-age { grid-area: age; color: var(--ink-2); }
 }
+
+/* iOS Safari zooms the page when a focused field is under 16px. */
+input, select, textarea { font-size: max(16px, var(--step-0)); }

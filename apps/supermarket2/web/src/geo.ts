@@ -21,10 +21,12 @@ const outlinePromises = new Map<string, Promise<Geo>>()
 export function loadOutlines(url: string): Promise<Geo> {
   let promise = outlinePromises.get(url)
   if (!promise) {
-    promise = fetch(url, { headers: { Accept: 'application/geo+json' } }).then((r) => {
+    const abort = new AbortController()
+    const deadline = setTimeout(() => abort.abort(), 20000)
+    promise = fetch(url, { headers: { Accept: 'application/geo+json' }, signal: abort.signal }).then((r) => {
       if (!r.ok) throw new Error(`outlines HTTP ${r.status}`)
       return r.json() as Promise<Geo>
-    })
+    }).finally(() => clearTimeout(deadline))
     promise.catch(() => outlinePromises.delete(url))
     outlinePromises.set(url, promise)
   }
