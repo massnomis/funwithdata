@@ -18,9 +18,12 @@ public struct MapItem: Equatable, Identifiable, Sendable {
     public var ring: Bool
     /// Symbol point size. Dense maps (193 towns) ask for smaller dots.
     public var size: Double
+    /// Marker opacity. Live buses fade as their last report ages, so an old
+    /// position never looks as certain as a fresh one.
+    public var opacity: Double
 
     public init(id: String, lat: Double, lon: Double, title: String, subtitle: String = "", symbol: String = "circle.fill",
-                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false, size: Double = 17) {
+                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false, size: Double = 17, opacity: Double = 1) {
         self.id = id
         self.lat = lat
         self.lon = lon
@@ -33,6 +36,7 @@ public struct MapItem: Equatable, Identifiable, Sendable {
         self.clusters = clusters
         self.ring = ring
         self.size = size
+        self.opacity = opacity
     }
 
     public var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
@@ -293,8 +297,22 @@ public struct ZiondataMap: UIViewRepresentable {
                         added.append(fresh)
                         continue
                     }
+                    let moved = pin.coordinate.latitude != item.lat
+                        || pin.coordinate.longitude != item.lon
                     pin.item = item
-                    pin.coordinate = item.coordinate
+                    // Glide to the new report instead of teleporting, when the
+                    // move is a plausible drive and motion is welcome. A jump
+                    // across the map (a reused id, a GPS glitch) snaps.
+                    let jump = abs(pin.coordinate.latitude - item.lat)
+                        + abs(pin.coordinate.longitude - item.lon)
+                    if moved && jump < 0.05 && !UIAccessibility.isReduceMotionEnabled {
+                        UIView.animate(withDuration: 1.0, delay: 0,
+                                       options: [.curveEaseInOut, .allowUserInteraction]) {
+                            pin.coordinate = item.coordinate
+                        }
+                    } else {
+                        pin.coordinate = item.coordinate
+                    }
                     if let view = map.view(for: pin) { style(view, item) }
                 } else {
                     let pin = Pin(item)
@@ -704,6 +722,7 @@ public struct ZiondataMap: UIViewRepresentable {
             view.image = image(for: item)
             view.displayPriority = item.clusters ? .defaultHigh : .required
             view.collisionMode = .circle
+            view.alpha = CGFloat(item.opacity.isNaN ? 1 : min(max(item.opacity, 0.05), 1))
         }
 
         private func image(for item: MapItem) -> UIImage {

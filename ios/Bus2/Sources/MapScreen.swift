@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 import ZiondataKit
 
-func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true) -> MapItem {
+func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date = Date()) -> MapItem {
     // Same colours as the bus2 website: grey stopped, green moving,
     // orange fast, red ring when late by 5+ minutes.
     let late = (bus.delayMin ?? 0) >= 5
@@ -11,7 +11,8 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true) -> MapItem 
     // No public line number: a plain dot, not a long internal reference.
     return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon,
                    title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
-                   subtitle: bus.to ?? "", color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late)
+                   subtitle: bus.to ?? "", color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late,
+                   opacity: LiveMapRules.opacity(ageSeconds: LiveMapRules.pingAge(bus, now: now)))
 }
 
 struct LiveMapScreen: View {
@@ -32,6 +33,8 @@ struct LiveMapScreen: View {
     @State private var wantNearMe = false
     /// Traffic-speed discs, off by default as on the OG buses site.
     @State private var traffic = Launch.value("traffic") == "1"
+    /// Ticks so pins fade and drop as their reports age, between polls too.
+    @State private var now = Date()
 
     private var tooWide: Bool { area.latSpan > 0.35 }
 
@@ -55,8 +58,11 @@ struct LiveMapScreen: View {
         let wanted = filter.trimmingCharacters(in: .whitespaces)
         // Sorted by id so the capped subset is stable between refreshes,
         // not whichever buses the dictionary happened to yield first.
-        return found.filter { area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted) }
-            .sorted { $0.id < $1.id }
+        return found.filter {
+            area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted)
+                && !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: now))
+        }
+        .sorted { $0.id < $1.id }
     }
 
     private var shown: [Bus] {
@@ -68,7 +74,10 @@ struct LiveMapScreen: View {
     /// and the pin cap must not thin the sample.
     private var discs: [TrafficDisc] {
         guard traffic, !tooWide else { return [] }
-        return TrafficSpeed.discs(from: found.filter { area.contains(lat: $0.lat, lon: $0.lon) })
+        return TrafficSpeed.discs(from: found.filter {
+            area.contains(lat: $0.lat, lon: $0.lon)
+                && !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: now))
+        })
     }
 
     /// Say when the cap hides buses: "350 buses shown" alone reads as all of them.
@@ -82,7 +91,7 @@ struct LiveMapScreen: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty)) },
+            ZiondataMap(items: tooWide ? [] : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty), now: now) },
                         circles: discs.map { disc in
                             MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
                                       radiusMetres: TrafficSpeed.radiusMetres,
@@ -150,7 +159,7 @@ struct LiveMapScreen: View {
                     HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
-                AsOfBar(asOf: asOf, cached: cached, note: shownNote)
+                AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { legend; trafficToggle }
                     VStack(spacing: 8) { legend; trafficToggle }
@@ -195,8 +204,19 @@ struct LiveMapScreen: View {
             guard phase == .active, !tooWide else { return }
             try? await Task.sleep(for: .milliseconds(400))  // wait for the map to settle
             while !Task.isCancelled {
+                let started = ContinuousClock.now
                 await load()
-                try? await Task.sleep(for: .seconds(45))
+                // 15s period, not 15s after the load: a slow answer must not
+                // push every later refresh further behind the buses.
+                let rest = Duration.seconds(15) - started.duration(to: .now)
+                if rest > .zero { try? await Task.sleep(for: rest) }
+            }
+        }
+        .task(id: phase == .active) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(for: .seconds(5))
             }
         }
     }
@@ -280,7 +300,7 @@ struct LiveMapScreen: View {
             func next() {
                 guard let square = waiting.popFirst() else { return }
                 group.addTask {
-                    do { return .success(try await api.get("api/area", query: ["y": "\(square.y)", "x": "\(square.x)"])) }
+                    do { return .success(try await api.get("api/area", query: ["y": "\(square.y)", "x": "\(square.x)"], timeout: 20)) }
                     catch { return .failure(error) }
                 }
             }
@@ -293,7 +313,14 @@ struct LiveMapScreen: View {
                         byID[bus.id] = bus
                         fresh.insert(bus.id)
                     }
-                    let tileTime = LiveMapRules.tileAsOf(fetchedAt: loaded.value.fetchedAt, receivedAt: loaded.asOf)
+                    // As-of is the median bus report, not the fetch: a fast fetch
+                    // of a lagging feed must not read as fresh positions. The
+                    // server ages the median to serving time, so it converts
+                    // back to a moment without trusting the phone clock against
+                    // the server's. Older answers fall back to fetched_at.
+                    let tileTime = loaded.value.medianPingAgeS.map {
+                        loaded.asOf.addingTimeInterval(-$0)
+                    } ?? LiveMapRules.tileAsOf(fetchedAt: loaded.value.fetchedAt, receivedAt: loaded.asOf)
                     oldest = min(oldest ?? tileTime, tileTime)
                     anyCached = anyCached || loaded.fromCache
                     found = Array(byID.values)
@@ -332,7 +359,11 @@ struct BusDetail: View {
                     LabeledContent(tr("From", "מ־"), value: bus.from ?? "–")
                     LabeledContent(tr("To", "אל"), value: bus.to ?? "–")
                     LabeledContent(tr("Speed", "מהירות"), value: tr("\(Int(bus.speed ?? 0)) km/h", "\(Int(bus.speed ?? 0)) קמ״ש"))
-                    LabeledContent(tr("Position reported", "דיווח מיקום"), value: Format.clock(bus.at))
+                    LabeledContent(tr("Position reported", "דיווח מיקום"),
+                                   value: Format.clock(bus.at)
+                                       + (LiveMapRules.pingAge(bus, now: Date()).map {
+                                           " · " + AsOfBar.ageText(ageSeconds: $0)
+                                       } ?? ""))
                     if let late = bus.delayMin, late >= 5 {
                         LabeledContent(tr("Running late", "מאחר"), value: tr("\(late) min", "\(late) דק׳"))
                             .foregroundStyle(Theme.red)

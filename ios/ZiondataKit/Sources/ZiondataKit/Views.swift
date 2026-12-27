@@ -1,32 +1,77 @@
 import SwiftUI
 
 /// "As of 16:13", amber when it is the saved answer rather than a fresh one.
+///
+/// With `live: true` the age itself is shown and ticks every second — "As of
+/// 21:13 · 42s ago" — turning amber past 90 seconds and red past 300, so a
+/// feed falling behind is visible without doing clock arithmetic. Screens
+/// whose data is not live (prices, timetables) leave it off: their age
+/// growing on screen is not a fault.
 public struct AsOfBar: View {
     let asOf: Date?
     let cached: Bool
     let note: String?
+    let live: Bool
 
-    public init(asOf: Date?, cached: Bool = false, note: String? = nil) {
+    public init(asOf: Date?, cached: Bool = false, note: String? = nil, live: Bool = false) {
         self.asOf = asOf
         self.cached = cached
         self.note = note
+        self.live = live
+    }
+
+    /// Freshness of a live age: green to 90s, amber to 300s, red beyond.
+    public enum AgeLevel: Equatable, Sendable {
+        case fresh, ageing, stale
+    }
+
+    public static func ageLevel(ageSeconds: Double) -> AgeLevel {
+        if ageSeconds > 300 { return .stale }
+        if ageSeconds > 90 { return .ageing }
+        return .fresh
+    }
+
+    public static func ageText(ageSeconds: Double) -> String {
+        let age = max(0, Int(ageSeconds.rounded()))
+        if age < 60 { return tr("\(age)s ago", "לפני \(age) שנ׳") }
+        return tr("\(age / 60)m \(age % 60)s ago", "לפני \(age / 60) דק׳ \(age % 60) שנ׳")
     }
 
     public var body: some View {
         if let asOf {
-            HStack(spacing: 6) {
-                Circle().fill(cached ? Theme.amber : Theme.green).frame(width: 7, height: 7)
-                Text(tr("As of ", "נכון ל־") + Format.clock(asOf))
-                if cached { Text(tr("· saved copy", "· עותק שמור")) }
-                if let note { Text("· " + note).lineLimit(1) }
+            if live {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    bar(asOf: asOf, now: context.date)
+                }
+            } else {
+                bar(asOf: asOf, now: nil)
             }
-            .font(.caption)
-            .foregroundStyle(Theme.ink2)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-            .accessibilityElement(children: .combine)
         }
+    }
+
+    private func bar(asOf: Date, now: Date?) -> some View {
+        let age = now.map { $0.timeIntervalSince(asOf) }
+        let level = age.map(Self.ageLevel(ageSeconds:))
+        let dot: Color = level == .stale ? Theme.red
+            : cached || level == .ageing ? Theme.amber : Theme.green
+        return HStack(spacing: 6) {
+            Circle().fill(dot).frame(width: 7, height: 7)
+            Text(tr("As of ", "נכון ל־") + Format.clock(asOf))
+            if let age {
+                Text("· " + Self.ageText(ageSeconds: age))
+                    .foregroundStyle(level == .stale ? Theme.red
+                                     : level == .ageing ? Theme.amber : Theme.ink2)
+                    .monospacedDigit()
+            }
+            if cached { Text(tr("· saved copy", "· עותק שמור")) }
+            if let note { Text("· " + note).lineLimit(1) }
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.ink2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -59,6 +59,9 @@ public actor APIClient {
     ) async throws -> Loaded<T> {
         var request = URLRequest(url: url(path, query))
         request.timeoutInterval = timeout
+        // Live answers must never come from URLSession's own cache: the disk
+        // copy below is the fallback, and it is labelled with its real age.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         return try await load(request)
     }
 
@@ -68,6 +71,7 @@ public actor APIClient {
         var request = URLRequest(url: url(path, [:]))
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

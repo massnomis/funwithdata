@@ -71,7 +71,7 @@ struct StopBoardScreen: View {
             }
             .ziondataList()
             .refreshable { await load() }
-            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: board.asOf, cached: board.isCached) }
+            .safeAreaInset(edge: .bottom) { AsOfBar(asOf: board.asOf, cached: board.isCached, live: true) }
         }
         .navigationTitle(stop.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -83,7 +83,7 @@ struct StopBoardScreen: View {
             }
             .accessibilityLabel(tr("Save stop", "שמירת תחנה"))
         }
-        .task { await board.poll(every: 45) { try await buses.api.get("api/stop-board", query: ["stop_id": "\(stop.id)"]) } }
+        .task { await board.poll(every: 15) { try await buses.api.get("api/stop-board", query: ["stop_id": "\(stop.id)"]) } }
     }
 
     private func load() async {
@@ -175,7 +175,10 @@ struct NearScreen: View {
 
     private func list(_ lat: Double, _ lon: Double) -> some View {
         let query = ["lat": String(format: "%.4f", lat), "lon": String(format: "%.4f", lon)]
-        let near = (around.value?.buses ?? []).filter { abs($0.lat - lat) < 0.008 && abs($0.lon - lon) < 0.009 }
+        let near = (around.value?.buses ?? []).filter {
+            abs($0.lat - lat) < 0.008 && abs($0.lon - lon) < 0.009
+                && !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: Date()))
+        }
         return List {
             Section {
                 ZiondataMap(items: near.map { busItem($0) } + (nearby.value?.stops ?? []).compactMap { stop in

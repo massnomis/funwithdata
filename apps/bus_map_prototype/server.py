@@ -46,8 +46,9 @@ BASE_URL = "https://open-bus-stride-api.hasadna.org.il"
 PUBLIC_DIR = Path(__file__).resolve().parent / "public"
 WINDOW = timedelta(minutes=2)  # a bus reports about once a minute
 WIDE_WINDOW = timedelta(minutes=10)
-MIN_HEALTHY_ROWS = 200
-POSITIONS_TTL = 30  # seconds
+POSITIONS_TTL = 10  # seconds; past this the last answer is served stale while a refresh runs
+POSITIONS_DEADLINE_S = 8  # one positions fetch, no retry: a late answer is a wrong answer
+POSITIONS_STALE_GRACE = 3600  # how long the last good answer may be served when upstream is down
 REFERENCE_TTL = 6 * 3600  # routes and stops change once a day
 SHAPE_TTL = 3600
 ROW_CAP = 15000  # the upstream's largest page
@@ -122,12 +123,13 @@ class UpstreamError(Exception):
 # ---------------------------------------------------------------------------
 
 
-def stride_get(endpoint: str, params: dict, attempts: int = 2) -> list[dict]:
-    """One GET to Stride. Retries once on a server-side error or a dropped connection."""
+def stride_get(endpoint: str, params: dict, attempts: int = 2, timeout: float = 30) -> list[dict]:
+    """One GET to Stride. Retries once on a server-side error or a dropped connection,
+    unless the caller asks for a single attempt under a deadline (live positions)."""
     url = f"{BASE_URL}/{endpoint}?{urllib.parse.urlencode(params)}"
     for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(url, timeout=30, context=_TLS) as resp:  # noqa: S310 fixed https host
+            with urllib.request.urlopen(url, timeout=timeout, context=_TLS) as resp:  # noqa: S310 fixed https host
                 data = json.load(resp)
             break
         except urllib.error.HTTPError as exc:
@@ -1065,10 +1067,19 @@ def shape_from_ride_stops(ride_id, rows: list[dict]) -> dict | None:
 # TTLCache is the memory class, kept under its old name for the tests.
 TTLCache = MemoryCache
 
-_positions_cache = make_cache("positions", POSITIONS_TTL)
-_routes_cache = make_cache("routes", REFERENCE_TTL)
+_positions_cache = make_cache("positions", POSITIONS_TTL, stale_grace=POSITIONS_STALE_GRACE)
+_routes_cache = make_cache("routes", REFERENCE_TTL, stale_grace=REFERENCE_TTL)
 _stops_cache = make_cache("stops", REFERENCE_TTL)
 _shapes_cache = make_cache("shapes", SHAPE_TTL)
+
+
+def _route_index(entries: list[dict]) -> dict[tuple, dict]:
+    return {
+        (e["_line_ref"], e["_op_ref"]): {
+            k: v for k, v in e.items() if k not in ("_line_ref", "_op_ref")
+        }
+        for e in entries
+    }
 
 
 def reference_routes() -> dict[tuple, dict]:
@@ -1081,13 +1092,41 @@ def reference_routes() -> dict[tuple, dict]:
         )
         return [{"_line_ref": k[0], "_op_ref": k[1], **route} for k, route in index.items()]
 
-    entries = _routes_cache.get(day, load)
-    return {
-        (e["_line_ref"], e["_op_ref"]): {
-            k: v for k, v in e.items() if k not in ("_line_ref", "_op_ref")
-        }
-        for e in entries
-    }
+    return _route_index(_routes_cache.get(day, load))
+
+
+_routes_refresh_lock = threading.Lock()
+_routes_refreshing = False
+
+
+def peek_routes() -> tuple[dict[tuple, dict], bool]:
+    """Route names for the positions answer, without ever waiting on the timetable fetch.
+
+    Fresh or stale names are used as they are (they change once a day); a miss or an
+    expired entry starts one background refresh and positions go out unnamed until it
+    lands, rather than every bus waiting on a reference fetch."""
+    global _routes_refreshing
+    entry = _routes_cache.peek_stale(local_today())
+    if entry is None or entry[1] >= REFERENCE_TTL:
+        with _routes_refresh_lock:
+            start = not _routes_refreshing
+            _routes_refreshing = True
+        if start:
+
+            def refresh() -> None:
+                global _routes_refreshing
+                try:
+                    reference_routes()
+                except Exception as exc:  # names only; the next positions load retries
+                    print(f"route names refresh failed: {exc}", file=sys.stderr)
+                finally:
+                    with _routes_refresh_lock:
+                        _routes_refreshing = False
+
+            threading.Thread(target=refresh, daemon=True).start()
+    if entry is None:
+        return {}, False
+    return _route_index(entry[0]), True
 
 
 def reference_stops() -> list[dict]:
@@ -1100,7 +1139,7 @@ def reference_stops() -> list[dict]:
     )
 
 
-_delays_cache = make_cache("delays", DELAYS_TTL)
+_delays_cache = make_cache("delays", DELAYS_TTL, stale_grace=1800)
 
 
 def _fetch_slice(start: datetime, end: datetime) -> list[dict]:
@@ -1138,11 +1177,74 @@ def delay_state() -> dict:
         late = list(left_late_delays(rows, now, start).values())
         return {"late": late, "unusual": unusual_list(rows, now)}
 
-    return _delays_cache.get("state", load)
+    state = _delays_cache.get("state", load)
+    _remember_delays(state, _delays_cache.age("state") or 0)
+    return state
 
 
 def cached_delays() -> dict[str, dict]:
     return {entry["bus_id"]: entry for entry in delay_state()["late"]}
+
+
+# The late list rests on a 30-minute fetch that can take far longer than the positions
+# fetch. Positions must never wait for it: they read the last known list and a stale or
+# missing one is refreshed in the background, at most one refresh at a time, with a
+# pause after a failure so a down upstream is not hammered by every positions load.
+_last_delays: dict[str, dict] = {}
+_last_delays_at: float | None = None  # time.monotonic() when the list was computed
+_delays_lock = threading.Lock()
+_delays_refreshing = False
+_delays_retry_after = 0.0
+
+
+def _remember_delays(state: dict, age_s: float = 0) -> None:
+    global _last_delays, _last_delays_at
+    with _delays_lock:
+        _last_delays = {entry["bus_id"]: entry for entry in state["late"]}
+        _last_delays_at = time.monotonic() - age_s
+
+
+def _refresh_delays_background() -> None:
+    global _delays_refreshing, _delays_retry_after
+    with _delays_lock:
+        if _delays_refreshing or time.monotonic() < _delays_retry_after:
+            return
+        _delays_refreshing = True
+
+    def refresh() -> None:
+        global _delays_refreshing, _delays_retry_after
+        try:
+            delay_state()
+        except Exception as exc:  # positions keep the last known list meanwhile
+            print(f"late-rule refresh failed: {exc}", file=sys.stderr)
+            with _delays_lock:
+                _delays_retry_after = time.monotonic() + 60
+        finally:
+            with _delays_lock:
+                _delays_refreshing = False
+
+    threading.Thread(target=refresh, daemon=True).start()
+
+
+def peek_delays() -> tuple[dict[str, dict], float | None]:
+    """(late list by bus id, its age in seconds) for positions, never blocking.
+
+    A fresh cached state wins; otherwise the last known list (possibly empty before
+    the first refresh lands) is returned and a background refresh is started."""
+    entry = _delays_cache.peek_stale("state")
+    if entry is not None and entry[1] < DELAYS_TTL:
+        _remember_delays(entry[0], entry[1])
+        with _delays_lock:
+            return dict(_last_delays), entry[1]
+    if entry is not None:
+        with _delays_lock:
+            known = _last_delays_at is not None
+        if not known:  # another process computed it; adopt it as last known
+            _remember_delays(entry[0], entry[1])
+    _refresh_delays_background()
+    with _delays_lock:
+        age = None if _last_delays_at is None else time.monotonic() - _last_delays_at
+        return dict(_last_delays), age
 
 
 _active_routes: set = set()  # (line_ref, operator_ref) pairs with a bus in the last window
@@ -1219,24 +1321,108 @@ def cached_unusual() -> list[dict]:
 _last_good: dict = {}
 
 
+def ping_stats(buses: list[dict], at: datetime) -> tuple[str | None, float | None]:
+    """(newest report time, median report age in seconds) as of `at`.
+
+    The median is the age a rider actually sees; fetched_at alone hides how far
+    behind the feed itself is."""
+    stamps = sorted(ts for ts in (_ts(b.get("at")) for b in buses) if ts is not None)
+    if not stamps:
+        return None, None
+    mid = len(stamps) // 2
+    median = (
+        stamps[mid] if len(stamps) % 2 else stamps[mid - 1] + (stamps[mid] - stamps[mid - 1]) / 2
+    )
+    return (
+        stamps[-1].isoformat(timespec="seconds"),
+        round(max(0.0, (at - median).total_seconds()), 1),
+    )
+
+
+def annotate_positions(payload: dict, cache_age_s: float) -> dict:
+    """The served answer: the cached payload plus honest freshness fields.
+
+    Additive only. `stale` means served past POSITIONS_TTL (while a refresh runs or
+    upstream is down), `cache_age_s` says by how much, and the ping ages are aged by
+    the same amount so they describe the moment of serving, not of fetching."""
+    median = payload.get("median_ping_age_s")
+    return {
+        **payload,
+        "stale": cache_age_s >= POSITIONS_TTL,
+        "cache_age_s": round(cache_age_s, 1),
+        "newest_ping_at": payload.get("newest_ping_at"),
+        "median_ping_age_s": None if median is None else round(median + cache_age_s, 1),
+    }
+
+
+_positions_lock = threading.Lock()
+_positions_refreshing = False
+_positions_retry_after = 0.0
+
+
+def _refresh_positions_background() -> None:
+    """One background refresh at a time; after a failure, a short pause before the
+    next request may start another, so a down upstream is not hammered."""
+    global _positions_refreshing, _positions_retry_after
+    with _positions_lock:
+        if _positions_refreshing or time.monotonic() < _positions_retry_after:
+            return
+        _positions_refreshing = True
+
+    def refresh() -> None:
+        global _positions_refreshing, _positions_retry_after
+        try:
+            cached_positions()
+        except Exception as exc:  # the stale answer keeps being served meanwhile
+            print(f"positions refresh failed: {exc}", file=sys.stderr)
+            with _positions_lock:
+                _positions_retry_after = time.monotonic() + POSITIONS_TTL
+        finally:
+            with _positions_lock:
+                _positions_refreshing = False
+
+    threading.Thread(target=refresh, daemon=True).start()
+
+
 def positions_or_last_good() -> dict:
-    """Live positions, or the last good answer marked stale when upstream is down."""
+    """Live positions, stale-while-revalidate.
+
+    A fresh cached answer is served as is. Past POSITIONS_TTL the last answer is
+    served at once, marked stale with its age, while one background refresh runs —
+    a request never queues behind a slow upstream fetch. Only a cold start (nothing
+    cached at all) waits, under the positions deadline."""
+    entry = _positions_cache.peek_stale("all")
+    if entry is not None:
+        payload, age = entry
+        if age >= POSITIONS_TTL:
+            _refresh_positions_background()
+        return annotate_positions(payload, age)
     try:
         payload = cached_positions()
     except UpstreamError:
         if not _last_good:
             raise
-        return {**_last_good["payload"], "stale": True}
-    _last_good["payload"] = payload
-    return {**payload, "stale": False}
+        fetched = _ts(_last_good["payload"].get("fetched_at"))
+        age = (datetime.now(UTC) - fetched).total_seconds() if fetched else POSITIONS_TTL
+        return annotate_positions(_last_good["payload"], max(age, POSITIONS_TTL))
+    return annotate_positions(payload, _positions_cache.age("all") or 0)
 
 
 def fetch_position_rows(now: datetime) -> list[dict]:
-    """Position rows from the last two minutes, or the last ten if that is almost empty (the feed lags).
+    """Position rows from the last two minutes, widened to ten only when that window
+    holds no usable report at all (the feed has stopped delivering recent pings).
 
-    Each bus still shows its own report time, so a stale position is visible as stale."""
+    Widening on a low row count instead filled a lagging feed's answer with
+    minutes-old ghosts and dragged the median age up; a sparse but fresh window is
+    the honest answer, and each bus still shows its own report time. The whole
+    fetch shares one deadline and never retries: past it, the stale answer the
+    caller already has is worth more than a fresher one arriving late."""
+    deadline = time.monotonic() + POSITIONS_DEADLINE_S
     rows: list[dict] = []
     for window in (WINDOW, WIDE_WINDOW):
+        remaining = deadline - time.monotonic()
+        if rows and remaining <= 0:
+            break
         rows = stride_get(
             "siri_vehicle_locations/list",
             {
@@ -1245,8 +1431,14 @@ def fetch_position_rows(now: datetime) -> list[dict]:
                 "order_by": "recorded_at_time desc",
                 "limit": ROW_CAP,
             },
+            attempts=1,
+            timeout=max(1.0, remaining),
         )
-        if len(rows) >= MIN_HEALTHY_ROWS:
+        newest = max(
+            (ts for ts in (_ts(r.get("recorded_at_time")) for r in rows) if ts is not None),
+            default=None,
+        )
+        if newest is not None and now - newest <= WINDOW:
             break
     return rows
 
@@ -1319,7 +1511,16 @@ def feed_watch_loop() -> None:
     """Background check, so the alert fires even when nobody has the page open."""
     while True:
         try:
-            healthy = len(fetch_position_rows(datetime.now(UTC))) >= MIN_HEALTHY_ROWS
+            # Healthy means recent reports are arriving, not a row count: at night
+            # a fresh window is legitimately sparse, and a wide window full of
+            # old rows is a stopped feed, not a healthy one.
+            now = datetime.now(UTC)
+            rows = fetch_position_rows(now)
+            newest = max(
+                (ts for ts in (_ts(r.get("recorded_at_time")) for r in rows) if ts is not None),
+                default=None,
+            )
+            healthy = newest is not None and now - newest <= WINDOW + timedelta(minutes=1)
         except UpstreamError as exc:
             print(f"feed check failed: {exc}", file=sys.stderr)
             healthy = False
@@ -1328,32 +1529,48 @@ def feed_watch_loop() -> None:
 
 
 def cached_positions() -> dict:
+    """The positions payload, from cache or one bounded upstream fetch.
+
+    The loader only waits on the positions fetch itself. Route names and the
+    "left late" list are peeked (last known, refreshed in the background), so a
+    slow timetable or 30-minute delay fetch can no longer hold every bus hostage;
+    `delays_age_s` says how old the late list behind delay_min is."""
+
     def load() -> dict:
-        now = datetime.now(UTC)
-        rows = fetch_position_rows(now)
-        try:
-            index, names_ok = reference_routes(), True
-        except UpstreamError as exc:
-            print(f"route names unavailable: {exc}", file=sys.stderr)
-            index, names_ok = {}, False
+        rows = fetch_position_rows(datetime.now(UTC))
+        fetched = datetime.now(UTC)  # when the rows actually arrived, not load start
+        index, names_ok = peek_routes()
         buses = build_buses(rows, index)
-        try:  # the "left late" rule; if its wider fetch fails, keep the live single-ping check
-            delays = cached_delays()
-            for bus in buses:
-                hit = delays.get(bus["id"])
-                bus["delay_min"] = hit["late_min"] if hit else 0
-                bus["delay_note"] = hit["description"] if hit else ""
-        except UpstreamError as exc:
-            print(f"late-rule fetch unavailable: {exc}", file=sys.stderr)
+        delays, delays_age = peek_delays()
+        # A fresh late list is authoritative: no hit means not late, clearing the
+        # single-ping check. A stale or missing list cannot clear anything, so the
+        # single-ping check from build_buses stands until the refresh lands.
+        delays_fresh = delays_age is not None and delays_age < DELAYS_TTL
+        for bus in buses:
+            hit = delays.get(bus["id"])
+            if hit:
+                bus["delay_min"] = hit["late_min"]
+                bus["delay_note"] = hit["description"]
+            elif delays_fresh:
+                bus["delay_min"] = 0
+                bus["delay_note"] = ""
+            else:
+                bus.setdefault("delay_note", "")
+        newest_ping_at, median_ping_age_s = ping_stats(buses, fetched)
         return {
-            "fetched_at": now.isoformat(timespec="seconds"),
+            "fetched_at": fetched.isoformat(timespec="seconds"),
             "count": len(buses),
             "late": sum(1 for b in buses if b["delay_min"] >= DELAY_WARNING_MIN),
             "names_available": names_ok,
+            "newest_ping_at": newest_ping_at,
+            "median_ping_age_s": median_ping_age_s,
+            "delays_age_s": None if delays_age is None else round(delays_age, 1),
             "buses": buses,
         }
 
-    return _positions_cache.get("all", load)
+    payload = _positions_cache.get("all", load)
+    _last_good["payload"] = payload
+    return payload
 
 
 def cached_shape(gtfs_route_id) -> dict | None:
@@ -1835,8 +2052,20 @@ def area_payload(payload: dict, y: int, x: int) -> dict:
         for b in payload.get("buses", [])
         if lat0 <= b["lat"] < lat0 + 0.1 and lon0 <= b["lon"] < lon0 + 0.1
     ]
+    # Ping ages describe this square, aged to serving time like /api/buses.
+    fetched = _ts(payload.get("fetched_at"))
+    cache_age = payload.get("cache_age_s") or 0
+    newest_ping_at, median_ping_age_s = (
+        ping_stats(buses, fetched + timedelta(seconds=cache_age)) if fetched else (None, None)
+    )
     return {
-        **{k: payload[k] for k in ("fetched_at", "names_available", "stale") if k in payload},
+        **{
+            k: payload[k]
+            for k in ("fetched_at", "names_available", "stale", "cache_age_s", "delays_age_s")
+            if k in payload
+        },
+        "newest_ping_at": newest_ping_at,
+        "median_ping_age_s": median_ping_age_s,
         "count": len(buses),
         "late": sum(1 for b in buses if b.get("delay_min", 0) >= DELAY_WARNING_MIN),
         "buses": buses,
@@ -1943,7 +2172,7 @@ def status_payload() -> dict:
         "upstream_errors": counters["upstream_errors"],
         "rate_limited": counters["rate_limited"],
         "last_upstream_success": counters["last_success"],
-        "positions_stale": bool(_last_good.get("payload")) and not cached_ok(),
+        "positions_stale": positions_stale(),
         "feed_stopped": _feed.stopped,
         "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds")
         if _feed.bad_since
@@ -1953,6 +2182,16 @@ def status_payload() -> dict:
 
 def cached_ok() -> bool:
     return _positions_cache.age("all") is not None
+
+
+def positions_stale() -> bool:
+    """True when the served answer is well past its TTL: upstream is down or stuck.
+    The brief stale-while-revalidate window past POSITIONS_TTL is normal and must
+    not raise the feed-behind warning in the apps."""
+    entry = _positions_cache.peek_stale("all")
+    if entry is not None:
+        return entry[1] >= POSITIONS_TTL + POSITIONS_DEADLINE_S + 30
+    return bool(_last_good.get("payload"))
 
 
 class BadRequest(Exception):

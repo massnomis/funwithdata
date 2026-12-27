@@ -934,5 +934,176 @@ class PageWiring(unittest.TestCase):
         assert "Direct rides only" not in html
 
 
+
+class BusLatency(unittest.TestCase):
+    """Positions must not queue behind delays, the timetable, or a slow upstream."""
+
+    def setUp(self):
+        self.saved = {}
+        for name in ("stride_get", "fetch_position_rows", "peek_routes", "peek_delays",
+                     "_refresh_positions_background", "_refresh_delays_background"):
+            self.saved[name] = getattr(server, name)
+        server._positions_cache.clear()
+        server._delays_cache.clear()
+        server._last_good.clear()
+
+    def tearDown(self):
+        for name, value in self.saved.items():
+            setattr(server, name, value)
+        server._positions_cache.clear()
+        server._delays_cache.clear()
+        server._last_good.clear()
+        with server._delays_lock:
+            server._last_delays = {}
+            server._last_delays_at = None
+
+    def test_positions_ttl_is_ten_seconds(self):
+        self.assertEqual(server.POSITIONS_TTL, 10)
+
+    def test_sparse_but_fresh_window_is_not_widened(self):
+        now = datetime(2026, 12, 27, 19, 11, tzinfo=UTC)
+        calls = []
+
+        def fake_get(endpoint, params, attempts=2, timeout=30):
+            calls.append((attempts, timeout))
+            return [siri(recorded_at_time="2026-12-27T19:10:30+00:00")] * 3
+
+        server.stride_get = fake_get
+        rows = server.fetch_position_rows(now)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(calls), 1)  # no wide fetch full of old ghosts
+        self.assertEqual(calls[0][0], 1)  # no retry
+        self.assertLessEqual(calls[0][1], server.POSITIONS_DEADLINE_S)
+
+    def test_empty_window_widens_once_under_the_same_deadline(self):
+        now = datetime(2026, 12, 27, 19, 11, tzinfo=UTC)
+        answers = [[], [siri(recorded_at_time="2026-12-27T19:05:00+00:00")]]
+        calls = []
+        server.stride_get = lambda *a, **k: (calls.append(k), answers.pop(0))[1]
+        rows = server.fetch_position_rows(now)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(c["attempts"] == 1 for c in calls))
+
+    def test_peek_delays_returns_last_known_and_refreshes_behind(self):
+        started = []
+        server._refresh_delays_background = lambda: started.append(True)
+        with server._delays_lock:
+            server._last_delays = {"vehicle-100": {"late_min": 9, "description": "late"}}
+            server._last_delays_at = server.time.monotonic() - 300
+        delays, age = server.peek_delays()
+        self.assertEqual(delays["vehicle-100"]["late_min"], 9)
+        self.assertGreaterEqual(age, 300)
+        self.assertEqual(started, [True])
+
+    def test_positions_loader_peeks_names_and_delays_and_reports_ping_ages(self):
+        now = datetime.now(UTC)
+        rows = [
+            siri(id=1, siri_ride__vehicle_ref="100",
+                 recorded_at_time=(now - timedelta(seconds=60)).isoformat()),
+            siri(id=2, siri_ride__vehicle_ref="200", lat=32.08,
+                 recorded_at_time=(now - timedelta(seconds=180)).isoformat()),
+        ]
+        server.fetch_position_rows = lambda _now: rows
+        server.peek_routes = lambda: ({}, False)
+        # Fresh late list with no hit for either bus: authoritative, delay cleared.
+        server.peek_delays = lambda: ({"vehicle-100": {"late_min": 12, "description": "left late"}}, 5)
+        payload = server.cached_positions()
+        self.assertFalse(payload["names_available"])
+        self.assertEqual(payload["delays_age_s"], 5)
+        by_id = {b["id"]: b for b in payload["buses"]}
+        self.assertEqual(by_id["vehicle-100"]["delay_min"], 12)
+        self.assertEqual(by_id["vehicle-200"]["delay_min"], 0)
+        self.assertIsNotNone(payload["newest_ping_at"])
+        self.assertGreaterEqual(payload["median_ping_age_s"], 110)
+        self.assertLessEqual(payload["median_ping_age_s"], 130)
+
+    def test_annotate_ages_the_median_and_marks_stale_past_the_ttl(self):
+        payload = {"fetched_at": "2026-12-27T19:11:00+00:00", "buses": [],
+                   "newest_ping_at": "2026-12-27T19:10:00+00:00", "median_ping_age_s": 145}
+        fresh = server.annotate_positions(payload, 3)
+        self.assertFalse(fresh["stale"])
+        self.assertEqual((fresh["cache_age_s"], fresh["median_ping_age_s"]), (3, 148))
+        stale = server.annotate_positions(payload, 87)
+        self.assertTrue(stale["stale"])
+        self.assertEqual(stale["median_ping_age_s"], 232)
+
+    def test_stale_answer_is_served_at_once_while_a_refresh_runs(self):
+        payload = {"fetched_at": "2026-12-27T19:11:00+00:00", "buses": [],
+                   "newest_ping_at": None, "median_ping_age_s": 145}
+        server._positions_cache._items["all"] = (server.time.time() - 30, payload)
+        started = []
+        server._refresh_positions_background = lambda: started.append(True)
+        served = server.positions_or_last_good()
+        self.assertTrue(served["stale"])
+        self.assertGreaterEqual(served["cache_age_s"], 30)
+        self.assertEqual(started, [True])
+
+    def test_fresh_answer_does_not_start_a_refresh(self):
+        payload = {"fetched_at": "2026-12-27T19:11:00+00:00", "buses": [],
+                   "newest_ping_at": None, "median_ping_age_s": 60}
+        server._positions_cache._items["all"] = (server.time.time() - 2, payload)
+        server._refresh_positions_background = lambda: self.fail("no refresh when fresh")
+        served = server.positions_or_last_good()
+        self.assertFalse(served["stale"])
+
+    def test_area_carries_honest_fields_for_its_square(self):
+        payload = {
+            "fetched_at": "2026-12-27T19:11:00+00:00", "names_available": True,
+            "stale": True, "cache_age_s": 30, "delays_age_s": 42,
+            "buses": [
+                {"id": "a", "lat": 32.075, "lon": 34.79, "delay_min": 0,
+                 "at": "2026-12-27T19:10:00+00:00"},
+                {"id": "b", "lat": 32.08, "lon": 34.79, "delay_min": 0,
+                 "at": "2026-12-27T19:08:00+00:00"},
+            ],
+        }
+        area = server.area_payload(payload, 320, 347)
+        self.assertTrue(area["stale"])
+        self.assertEqual(area["cache_age_s"], 30)
+        self.assertEqual(area["newest_ping_at"], "2026-12-27T19:10:00+00:00")
+        self.assertEqual(area["median_ping_age_s"], 150)  # 120 at fetch + 30 served later
+
+    def test_memory_cache_peek_never_waits_for_a_loader(self):
+        import threading
+
+        cache = server.MemoryCache(ttl=10, stale_grace=60)
+        release = threading.Event()
+        worker = threading.Thread(
+            target=lambda: cache.get("k", lambda: (release.wait(5), "v")[1]), daemon=True
+        )
+        worker.start()
+        try:
+            self.assertIsNone(cache.peek("k"))  # answers at once, mid-load
+            self.assertIsNone(cache.peek_stale("k"))
+        finally:
+            release.set()
+            worker.join(5)
+        self.assertEqual(cache.peek("k"), "v")
+        cache._items["k"] = (server.time.time() - 30, "v")  # expired, within grace
+        self.assertIsNone(cache.peek("k"))
+        value, age = cache.peek_stale("k")
+        self.assertEqual(value, "v")
+        self.assertGreaterEqual(age, 30)
+
+    def test_memory_cache_loads_once_for_concurrent_callers(self):
+        import threading
+
+        cache = server.MemoryCache(ttl=10)
+        calls = {"n": 0}
+
+        def loader():
+            calls["n"] += 1
+            server.time.sleep(0.05)
+            return "v"
+
+        threads = [threading.Thread(target=lambda: cache.get("k", loader)) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(calls["n"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

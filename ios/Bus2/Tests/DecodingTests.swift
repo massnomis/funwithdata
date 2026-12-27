@@ -175,6 +175,39 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(LiveMapRules.showsLabels(span: 0.20, filterEmpty: false))
     }
 
+    func testFeedFreshnessFieldsDecodeAndOldAnswersStillWork() throws {
+        let json = #"{"fetched_at": "2026-12-27T19:11:00+00:00", "count": 1, "late": 0, "stale": true, "cache_age_s": 87.5, "newest_ping_at": "2026-12-27T19:10:20+00:00", "median_ping_age_s": 232, "buses": []}"#
+        let feed = try APIClient.decoder().decode(BusFeed.self, from: Data(json.utf8))
+        XCTAssertEqual(feed.stale, true)
+        XCTAssertEqual(feed.cacheAgeS, 87.5)
+        XCTAssertEqual(feed.medianPingAgeS, 232)
+        XCTAssertNotNil(Format.date(feed.newestPingAt))
+        let old = try APIClient.decoder().decode(
+            BusFeed.self, from: Data(#"{"fetched_at": null, "buses": []}"#.utf8))
+        XCTAssertNil(old.stale)
+        XCTAssertNil(old.medianPingAgeS)
+    }
+
+    func testPingAgeFadeAndDrop() throws {
+        let now = Format.date("2026-12-27T19:16:00+00:00")!
+        func bus(at: String?) throws -> Bus {
+            let atJSON = at.map { #", "at": "\#($0)""# } ?? ""
+            return try APIClient.decoder().decode(
+                Bus.self, from: Data(#"{"id": "v", "lat": 32, "lon": 34.8\#(atJSON)}"#.utf8))
+        }
+        XCTAssertEqual(LiveMapRules.pingAge(try bus(at: "2026-12-27T19:13:00+00:00"), now: now), 180)
+        XCTAssertNil(LiveMapRules.pingAge(try bus(at: nil), now: now))
+        // Full opacity to 180s, fading after, dropped past 600s.
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 0), 1)
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 180), 1)
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 390), 0.625, accuracy: 0.001)
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 600), 0.25)
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: nil), 0.5)
+        XCTAssertFalse(LiveMapRules.isDropped(ageSeconds: 600))
+        XCTAssertTrue(LiveMapRules.isDropped(ageSeconds: 601))
+        XCTAssertFalse(LiveMapRules.isDropped(ageSeconds: nil))
+    }
+
     func testOnRouteKeepsOnlyThisLineAndOperator() throws {
         func bus(_ id: String, _ lineRef: Int, _ op: String) throws -> Bus {
             let json = #"{"id": "\#(id)", "lat": 32, "lon": 34.8, "line_ref": \#(lineRef), "operator_ref": "\#(op)"}"#
