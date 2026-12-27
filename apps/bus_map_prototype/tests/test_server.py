@@ -148,6 +148,84 @@ class Stops(unittest.TestCase):
         self.assertEqual(len(server.search_stops(many, "x", limit=5)), 5)
 
 
+class StopTypeahead(unittest.TestCase):
+    """Autocomplete matching: partial, mistyped, English and Arabic queries
+    must find Hebrew stops. These fail on the old substring-only search."""
+
+    def setUp(self):
+        self.stops = server.build_stop_index(
+            [
+                {"id": 1, "name": "תחנה מרכזית ירושלים", "city": "ירושלים",
+                 "code": "6129", "lat": 31.79, "lon": 35.20},
+                {"id": 2, "name": "דיזנגוף/המלך ג'ורג", "city": "תל אביב-יפו",
+                 "code": "2134", "lat": 32.07, "lon": 34.77},
+                {"id": 3, "name": "הרצל/החלוץ", "city": "חיפה",
+                 "code": "4315", "lat": 32.80, "lon": 35.00},
+                {"id": 4, "name": "דרכי חיים/דרכי שלום", "city": "רכסים",
+                 "code": "3762", "lat": 32.75, "lon": 35.09},
+                {"id": 5, "name": "Herzl", "city": "Haifa",
+                 "code": "9", "lat": 32.80, "lon": 35.00},
+            ]
+        )
+
+    def ids(self, query, limit=25):
+        return [s["id"] for s in server.search_stops(self.stops, query, limit=limit)]
+
+    def test_hebrew_partial_and_missing_final_letter(self):
+        self.assertEqual(self.ids("ירושלי"), [1])
+        self.assertEqual(self.ids("חיפ"), [3])
+        self.assertEqual(self.ids("דרכי שלומ"), [4])  # regular מ for final ם
+
+    def test_hebrew_typo(self):
+        self.assertEqual(self.ids("ירושלם"), [1])  # dropped י
+
+    def test_english_partial_typo_and_transliteration(self):
+        self.assertEqual(self.ids("jerus"), [1])       # still typing
+        self.assertEqual(self.ids("jerusalm"), [1])    # typo
+        self.assertEqual(self.ids("Jerusalem"), [1])
+        self.assertEqual(self.ids("tel a"), [2])       # partial place name
+        self.assertEqual(self.ids("dizengof"), [2])    # one f, not two
+        self.assertEqual(self.ids("haiffa"), [3, 5])   # doubled letter typo
+        self.assertEqual(self.ids("central station"), [1])
+
+    def test_english_still_finds_latin_named_stops(self):
+        self.assertEqual(self.ids("herzl"), [5, 3])
+
+    def test_arabic_city_names(self):
+        self.assertEqual(self.ids("القدس"), [1])
+        self.assertEqual(self.ids("تل أبيب"), [2])
+        self.assertEqual(self.ids("حيفا"), [3])
+
+    def test_code_prefix_and_no_match(self):
+        self.assertEqual(self.ids("431"), [3])
+        self.assertEqual(self.ids("xyzqq"), [])
+        self.assertEqual(self.ids(""), [])
+
+    def test_exact_beats_fuzzy_in_ranking(self):
+        self.assertEqual(self.ids("הרצל")[0], 3)
+
+    def test_suggest_offers_city_then_stops(self):
+        out = server.suggest_stops(self.stops, "jerus")
+        self.assertEqual(out["query"], "jerus")
+        self.assertEqual(out["suggestions"][0]["kind"], "city")
+        self.assertEqual(out["suggestions"][0]["name"], "ירושלים")
+        self.assertEqual(out["suggestions"][1]["kind"], "stop")
+        self.assertEqual(out["suggestions"][1]["id"], 1)
+
+    def test_suggest_full_city_offers_its_stops_not_itself(self):
+        out = server.suggest_stops(self.stops, "ירושלים")
+        self.assertTrue(all(s["kind"] == "stop" for s in out["suggestions"]))
+
+    def test_suggest_is_capped_and_empty_is_honest(self):
+        many = server.build_stop_index(
+            [{"id": i, "name": "הרצל", "city": "חיפה", "code": str(i),
+              "lat": 32.8, "lon": 35.0} for i in range(40)]
+        )
+        self.assertLessEqual(len(server.suggest_stops(many, "הרצל", limit=8)["suggestions"]), 8)
+        self.assertEqual(server.suggest_stops(self.stops, "xyzqq")["suggestions"], [])
+        self.assertEqual(server.suggest_stops(self.stops, "")["suggestions"], [])
+
+
 class Shape(unittest.TestCase):
     def test_orders_by_sequence_and_drops_points_without_coordinates(self):
         rows = [
