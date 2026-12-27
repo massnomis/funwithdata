@@ -4,6 +4,9 @@
 export type Ring = [number, number][]
 export type Geo = {
   type: 'FeatureCollection'
+  // False when the server has no outlines of this kind (neighbourhoods today):
+  // the map still draws towns and points, and says so instead of erroring.
+  available?: boolean
   features: {
     properties: { area_id: string; name_en?: string; name_he?: string; full_he?: string }
     geometry: { type: 'Polygon'; coordinates: Ring[] } | { type: 'MultiPolygon'; coordinates: Ring[][] }

@@ -24,7 +24,7 @@ def test_search_reports_when_its_prices_were_collected(client, fake):
     setattr_(mod, "source_fetched_at", lambda name: seen.append(name) or FETCHED)
     body = client.get("/api/search", params={"q": "milk"}).json()
     assert body["prices_as_of"] == "2026-12-20T08:30:00+00:00"
-    assert seen == [mod.search_cache_name("milk")]
+    assert seen == [mod.search_cache_name("חלב")]  # English is searched under its Hebrew name
 
 
 def test_product_reports_when_its_prices_were_collected(client, fake):

@@ -108,10 +108,15 @@ def places_list() -> dict:
 
 @router.get("/geo/hoods")
 def hoods_geojson() -> dict:
-    """Neighbourhood outlines of the stores that have one, for the map of a chosen town."""
+    """Neighbourhood outlines of the stores that have one, for the map of a chosen town.
+
+    When the outlines file is not on this server the answer is an empty
+    collection with ``available: false``, not an error: the town outlines
+    and store points still work, and the page can say plainly that
+    neighbourhood shapes are missing instead of showing a broken map.
+    Restoring the file is a data/ops step, not something this route hides.
+    """
     doc = hoods.hood_outlines()
     if doc is None:
-        raise HTTPException(
-            status_code=404, detail="Neighbourhood outlines are not in the data cache."
-        )
-    return doc
+        return {"type": "FeatureCollection", "features": [], "available": False}
+    return {**doc, "available": True}

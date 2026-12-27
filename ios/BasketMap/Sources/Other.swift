@@ -57,18 +57,39 @@ struct StoresScreen: View {
     @State private var focus: MapArea?
     @State private var picking = false
     @State private var cool = CoolMapToggle.initial
+    @State private var shapes: TownShapes?
+    @State private var counts: AreaCounts?
+    @State private var pickedTown: String?
 
     var body: some View {
         ZStack(alignment: .top) {
             ZiondataMap(items: (points.value?.points ?? []).map {
                 MapItem(id: $0.id, lat: $0.lat, lon: $0.lon, title: $0.banner, symbol: "cart.circle.fill", color: 0xE0AB48, clusters: true)
-            }, initial: .israel, focus: focus, cool: cool)
+            }, polygons: townPolygons(), initial: .israel, focus: focus, cool: cool,
+            onSelectPolygon: { areaId in
+                pickedTown = areaId
+                if let place = places.value?.places.first(where: { $0.kind == "town" && $0.areaId == areaId }),
+                   place.bbox.count == 4 {
+                    focus = MapArea(lat: (place.bbox[1] + place.bbox[3]) / 2, lon: (place.bbox[0] + place.bbox[2]) / 2,
+                                    latSpan: place.bbox[3] - place.bbox[1], lonSpan: place.bbox[2] - place.bbox[0])
+                }
+            })
             .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 Button { picking = true } label: { Label(tr("Go to a town", "מעבר ליישוב"), systemImage: "mappin.and.ellipse") }
                     .buttonStyle(.borderedProminent)
                 AsOfBar(asOf: points.asOf, cached: points.isCached, note: points.value.map { tr("\($0.count) stores", "\($0.count) חנויות") })
                 if let error = points.error { Text(error).font(.footnote).foregroundStyle(Theme.amber) }
+                if let pickedTown, let shapes {
+                    Text(pickedLabel(pickedTown, shapes: shapes))
+                        .font(.footnote).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                Text(tr("Towns shaded by store count. Tap a town to go there.",
+                        "היישובים צבועים לפי מספר החנויות. הקישו על יישוב למעבר אליו."))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
                 if points.isLoading { ProgressView() }
             }
             VStack { Spacer(); HStack { Spacer(); CoolMapToggle(cool: $cool) } }
@@ -86,7 +107,28 @@ struct StoresScreen: View {
         .task {
             await points.load { try await shop.api.get("api/map/stores") }
             await places.load { try await shop.api.get("api/places") }
+            if shapes == nil, let loaded = try? await shop.api.get("api/geo/areas") as Loaded<TownShapes> {
+                shapes = loaded.value
+            }
+            if counts == nil, let loaded = try? await shop.api.get("api/map/areas") as Loaded<AreaCounts> {
+                counts = loaded.value
+            }
         }
+    }
+}
+
+extension StoresScreen {
+    func townPolygons() -> [MapPolygon] {
+        guard let shapes, let counts else { return [] }
+        let values = Dictionary(counts.areas.map { ($0.areaId, Double($0.stores)) },
+                                uniquingKeysWith: { first, _ in first })
+        return shapes.polygons(values: values, selected: pickedTown, colour: countColour)
+    }
+
+    func pickedLabel(_ areaId: String, shapes: TownShapes) -> String {
+        let name = shapes.names[areaId] ?? areaId
+        let n = counts?.areas.first { $0.areaId == areaId }?.stores
+        return n.map { tr("\(name) · \($0) stores", "\(name) · \($0) חנויות") } ?? name
     }
 }
 

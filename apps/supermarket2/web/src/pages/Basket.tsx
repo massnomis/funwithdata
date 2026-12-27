@@ -10,6 +10,7 @@ import { api, count, money, notCollected, type Json } from '../api'
 import MapView from '../components/MapView'
 import { findHood, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
+import { priceAge } from '../lib/age'
 
 const STORAGE = 'supermarket2.basket'
 
@@ -226,7 +227,23 @@ function Results({
           />
         )}
         <Stat label="Items priced" value={count(result.items.length)} />
+        {result.compared_stores !== null && (
+          <Stat
+            label="Stores compared"
+            value={count(result.compared_stores)}
+            hint={
+              result.eligible_stores !== null && result.eligible_stores < result.compared_stores
+                ? `${count(result.eligible_stores)} carry most of the list and can headline as cheapest`
+                : undefined
+            }
+          />
+        )}
       </Stats>
+      <p className="muted small" role="status">
+        {priceAge(result.prices_as_of)}
+        {result.undated_barcodes > 0 && ` ${result.undated_barcodes} item(s) have no collection date.`}{' '}
+        Shelf prices for pickup; delivery fees are not in the price data.
+      </p>
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
       )}

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 STUB = Path(tempfile.mkdtemp(prefix="supermarkets-stub-"))
-(STUB / "config.py").write_text("LIVE_FEED_DAYS = 7\nSTAPLES = ((7290004131074, 'Milk', '🥛'),)\n")
+(STUB / "config.py").write_text("LIVE_FEED_DAYS = 7\nENGLISH_TERMS = {'milk': 'חלב', 'bread': 'לחם'}\nSTAPLES = ((7290004131074, 'Milk', '🥛'),)\n")
 (STUB / "categories.py").write_text("")
 (STUB / "catalog.py").write_text("")
 for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesale"):
