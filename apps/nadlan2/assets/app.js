@@ -64,7 +64,10 @@
     const get = async (p, tries = 3) => {
       for (let i = 1; ; i++) {
         try {
-          const r = await fetch(p);
+          const abort = new AbortController();
+          const deadline = setTimeout(() => abort.abort(), 15000);
+          let r;
+          try { r = await fetch(p, { signal: abort.signal }); } finally { clearTimeout(deadline); }
           if (!r.ok) throw new Error(p + " " + r.status);
           return await r.json();
         } catch (err) {
@@ -1447,7 +1450,7 @@
     try {
       await load();
     } catch (err) {
-      $("#main").innerHTML = `<section class="wrap"><h1>Data did not load</h1><p class="muted">${esc(err.message)}</p></section>`;
+      $("#main").innerHTML = `<section class="wrap"><h1>Data did not load</h1><p class="muted">${esc(err.message)}</p><p><button type="button" onclick="location.reload()">Try again</button></p></section>`;
       return;
     }
     const dl = $("#town-list");

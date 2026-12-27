@@ -11,12 +11,16 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit, timeoutMs = 25000): Promise<T> {
   let r: Response
+  const abort = new AbortController()
+  const deadline = setTimeout(() => abort.abort(), timeoutMs)
   try {
-    r = await fetch(path, init)
+    r = await fetch(path, { ...init, signal: abort.signal })
   } catch {
-    throw new ApiError(0, 'The server did not answer. Check your connection and try again.')
+    throw new ApiError(0, 'The server did not answer in time. Check your connection and try again.')
+  } finally {
+    clearTimeout(deadline)
   }
   if (!r.ok) {
     let detail = `HTTP ${r.status}`
@@ -327,7 +331,7 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ items, area: area ?? null, hood: hood ?? null }),
-    }).then(normalizeBasket),
+    }, 90000).then(normalizeBasket),
   shelfSearch: (q: string) =>
     getJson<{ query: string; items: Json[] }>(`/api/history/shelf/search?q=${encodeURIComponent(q)}`),
   shelfHistory: (code: string) =>
