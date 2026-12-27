@@ -8,7 +8,7 @@ struct TripScreen: View {
     @Environment(Buses.self) private var buses
     @State private var from: Stop?
     @State private var to: Stop?
-    @State private var picking: Picking?
+    @State private var picking: Picking? = Picking(rawValue: Launch.value("pick") ?? "")
     @State private var plan = Resource<TripPlan>()
 
     enum Picking: String, Identifiable {
@@ -88,6 +88,7 @@ struct TripScreen: View {
             .navigationTitle(tr("Trip planner", "תכנון נסיעה"))
             .sheet(item: $picking) { which in
                 StopPicker(title: which == .from ? tr("From", "מ־") : tr("To", "אל")) { stop in
+                    buses.recordRecent(stop)
                     if which == .from { from = stop } else { to = stop }
                     plan.clear()  // old results belong to the old stops
                     picking = nil
@@ -136,43 +137,15 @@ struct TripScreen: View {
 }
 
 struct StopPicker: View {
-    @Environment(Buses.self) private var buses
     let title: String
     let pick: (Stop) -> Void
-    @State private var query = ""
-    @State private var results = Resource<Stops>()
 
     var body: some View {
         NavigationStack {
-            List {
-                if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                    Section(tr("Saved stops", "תחנות שמורות")) {
-                        ForEach(buses.savedStops.items) { stop in
-                            Button { pick(stop) } label: { StopRow(stop: stop) }
-                        }
-                    }
-                    Section {
-                        NavigationLink(tr("Stops near me", "תחנות לידי")) { NearScreen(pick: pick) }
-                    }
-                } else {
-                    ForEach(results.value?.stops ?? []) { stop in
-                        Button { pick(stop) } label: { StopRow(stop: stop) }
-                    }
-                    if results.isLoading { ProgressView() }
-                    if let error = results.error { Text(error).foregroundStyle(Theme.amber) }
-                }
-            }
-            .ziondataList()
-            .searchable(text: $query, prompt: tr("Stop name, city or number", "שם תחנה, עיר או מספר"))
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .task(id: query) {
-                let term = query.trimmingCharacters(in: .whitespaces)
-                guard term.count >= 2 else { results.clear(); return }
-                try? await Task.sleep(for: .milliseconds(350))
-                if Task.isCancelled { return }
-                await results.load { try await buses.api.get("api/stops", query: ["q": term]) }
-            }
+            StopSearchList(pickHint: tr("Choose this stop", "בחירת התחנה הזו"),
+                           showNearLink: true, pick: pick)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

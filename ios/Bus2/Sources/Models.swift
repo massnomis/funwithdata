@@ -42,7 +42,7 @@ struct BusFeed: Decodable, Sendable {
     let buses: [Bus]
 }
 
-struct Stop: Codable, Sendable, Identifiable, Equatable {
+struct Stop: Codable, Sendable, Identifiable, Equatable, Hashable {
     let id: Int
     let code: String?
     let name: String
@@ -58,7 +58,7 @@ struct Stop: Codable, Sendable, Identifiable, Equatable {
     let distanceM: Int?
     let walk: Walk?
 
-    struct Walk: Codable, Sendable, Equatable {
+    struct Walk: Codable, Sendable, Equatable, Hashable {
         let metres: Int?
         let minutes: Int?
     }
