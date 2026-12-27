@@ -216,4 +216,22 @@ final class DecodingTests: XCTestCase {
         let buses = try [bus("b", 10, "5"), bus("a", 10, "5"), bus("c", 10, "3"), bus("d", 11, "5")]
         XCTAssertEqual(LiveMapRules.onRoute(buses, lineRef: 10, operatorRef: "5").map(\.id), ["a", "b"])
     }
+
+    func testLiveMapKPIsAndHebrewSuffixLine() throws {
+        func bus(_ id: String, _ line: String, _ op: String, _ speed: Double) throws -> Bus {
+            let json = #"{"id": "\#(id)", "lat": 32, "lon": 34.8, "line": "\#(line)", "operator_ref": "\#(op)", "speed": \#(speed)}"#
+            return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
+        }
+        // A Hebrew-suffix line is a public line number, not an internal ref.
+        XCTAssertEqual(try bus("x", "5א", "5", 10).lineName, "5א")
+        let buses = try [bus("a", "5", "5", 0), bus("b", "5", "5", 20),
+                         bus("c", "5א", "3", 40), bus("d", "480", "3", 2)]
+        let kpis = LiveMapRules.kpis(buses)
+        XCTAssertEqual(kpis.lines, 3)
+        XCTAssertEqual(kpis.operators, 2)
+        XCTAssertEqual(kpis.movingShare, 50)  // 20 and 40 km/h of four buses
+        XCTAssertEqual(kpis.medianMovingKmh, 30)
+        XCTAssertEqual(LiveMapRules.kpis([]).movingShare, 0)
+        XCTAssertNil(LiveMapRules.kpis([]).medianMovingKmh)
+    }
 }

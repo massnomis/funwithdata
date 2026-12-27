@@ -205,10 +205,21 @@ struct NearScreen: View {
             }
         }
         .ziondataList()
-        .safeAreaInset(edge: .bottom) { AsOfBar(asOf: nearby.asOf, cached: nearby.isCached) }
-        .task(id: query["lat"]! + query["lon"]!) {
+        .refreshable {
             await nearby.load { try await buses.api.get("api/nearby", query: query) }
             await around.load {
+                try await buses.api.get("api/area", query: ["y": "\(Int((lat * 10).rounded(.down)))", "x": "\(Int((lon * 10).rounded(.down)))"])
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            AsOfBar(asOf: around.asOf ?? nearby.asOf, cached: around.isCached,
+                    note: tr("\(near.count) buses around", "\(near.count) אוטובוסים בסביבה"), live: true)
+        }
+        .task(id: query["lat"]! + query["lon"]!) {
+            await nearby.load { try await buses.api.get("api/nearby", query: query) }
+            // The buses around move: refresh them like the live map,
+            // instead of leaving the first answer on screen for good.
+            await around.poll(every: 15) {
                 try await buses.api.get("api/area", query: ["y": "\(Int((lat * 10).rounded(.down)))", "x": "\(Int((lon * 10).rounded(.down)))"])
             }
         }
