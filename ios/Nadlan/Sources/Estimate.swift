@@ -17,8 +17,11 @@ struct EstimateScreen: View {
     }
 
     /// Jerusalem, as on the website; any town can be picked instead.
+    /// Screenshot aid (debug builds): -estimateTown 652.
     private var defaultTown: Town? {
-        snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns.first
+        if let code = Launch.value("estimateTown").flatMap(Int.init),
+           let town = snapshot.byCode[code] { return town }
+        return snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns.first
     }
 }
 
@@ -33,13 +36,21 @@ struct EstimateForm: View {
     init(snapshot: Snapshot, town: Town) {
         self.snapshot = snapshot
         _town = State(initialValue: town)
+        // Screenshot aids (debug builds): -area 400 -builtYear 1800 -isNew 1.
+        if let area = Launch.value("area").flatMap(Double.init) {
+            _area = State(initialValue: min(max(area, 20), 400))
+        }
+        if let builtYear = Launch.value("builtYear") {
+            _builtYearText = State(initialValue: builtYear)
+        }
+        if Launch.value("isNew") != nil { _isNew = State(initialValue: true) }
     }
 
     var body: some View {
         List {
             Section {
-                Text(tr("A rough figure from the town's median ₪/m² for \(snapshot.meta.latestFullYear), scaled for size, age and new builds with the price-model coefficients. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
-                        "נתון גס מה־₪/מ\"ר החציוני של היישוב ל־\(snapshot.meta.latestFullYear), מותאם לגודל, גיל ובנייה חדשה לפי מקדמי מודל המחירים. הוא לא מכיר את הרחוב, הקומה, המצב, החניה או המרפסת — נקודת פתיחה, לא הערכת שווי."))
+                Text(tr("A rough figure from the \(usesTown ? "town's" : "national") median ₪/m² for \(snapshot.meta.latestFullYear), scaled for size, age and new builds with the price-model coefficients. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
+                        "נתון גס מה־₪/מ\"ר החציוני ה\(usesTown ? "יישובי" : "ארצי") ל־\(snapshot.meta.latestFullYear), מותאם לגודל, גיל ובנייה חדשה לפי מקדמי מודל המחירים. הוא לא מכיר את הרחוב, הקומה, המצב, החניה או המרפסת — נקודת פתיחה, לא הערכת שווי."))
                     .font(.footnote).foregroundStyle(Theme.ink2)
                 Button { picking = true } label: {
                     LabeledContent(tr("Town", "יישוב")) {
@@ -58,6 +69,12 @@ struct EstimateForm: View {
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
                 }
+                if builtYearInput == .invalid {
+                    Text(tr("Enter a year between 1900 and \(snapshot.meta.ytdYear), or leave it empty. No age adjustment is applied until then.",
+                            "הזינו שנה בין 1900 ל־\(snapshot.meta.ytdYear), או השאירו ריק. עד אז לא מופעלת התאמת גיל."))
+                        .font(.footnote).foregroundStyle(Theme.amber)
+                        .accessibilityLabel(tr("Year built is not valid", "שנת הבנייה אינה תקינה"))
+                }
                 Toggle(tr("New or still under construction", "חדש או עדיין בבנייה"), isOn: $isNew)
             }
             if let estimate {
@@ -65,8 +82,11 @@ struct EstimateForm: View {
                     Text(Fmt.ils(estimate.mid))
                         .font(.largeTitle.weight(.bold)).monospacedDigit()
                         .foregroundStyle(Color(hex: 0x5FB3AD))
-                    Text(tr("Middle half of sales for this town: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
-                            "המחצית האמצעית של המכירות ביישוב: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))"))
+                    Text(estimate.rangeIsTownPercentiles
+                         ? tr("Middle half of sales for this town: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
+                              "המחצית האמצעית של המכירות ביישוב: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))")
+                         : tr("Rough range around the estimate: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
+                              "טווח גס סביב ההערכה: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))"))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                     if !estimate.usesTown {
                         Text(tr("This town has too few sales in \(snapshot.meta.latestFullYear) to give its own price, so the national median is used instead. Treat this as very rough.",
@@ -80,17 +100,16 @@ struct EstimateForm: View {
                             "מתחילים מהחציון ה\(estimate.usesTown ? "יישובי" : "ארצי") של \(Fmt.ppm(estimate.basePpm)) (\(snapshot.meta.latestFullYear)), בגודל טיפוסי של \(Fmt.area(estimate.typicalArea))."))
                     Text(tr("Size: price rises with area, roughly with elasticity \(co.areaElasticity). \(Fmt.area(area)) vs \(Fmt.area(estimate.typicalArea)) gives ×\(factor(estimate.areaFactor)).",
                             "גודל: המחיר עולה עם השטח, בערך בגמישות \(co.areaElasticity). \(Fmt.area(area)) מול \(Fmt.area(estimate.typicalArea)) נותן ×\(factor(estimate.areaFactor))."))
-                    Text(builtYear == nil
-                         ? tr("Age: no build year given, so no age adjustment.",
-                              "גיל: לא ניתנה שנת בנייה, ולכן אין התאמת גיל.")
-                         : tr("Age: \(co.perDecadeOlderPct)% per decade gives ×\(factor(estimate.ageFactor)).",
-                              "גיל: \(co.perDecadeOlderPct)% לעשור נותן ×\(factor(estimate.ageFactor))."))
+                    Text(ageText(coefficient: co.perDecadeOlderPct, factor: estimate.ageFactor))
                     Text(isNew
                          ? tr("New or under construction: \(co.newOrPlannedPct)% gives ×\(factor(estimate.newFactor)).",
                               "חדש או בבנייה: \(co.newOrPlannedPct)% נותן ×\(factor(estimate.newFactor)).")
                          : tr("New or under construction: not applied.", "חדש או בבנייה: לא הופעל."))
-                    Text(tr("Range: the town's 25th to 75th percentile of ₪/m² for \(snapshot.meta.latestFullYear).",
-                            "טווח: האחוזון ה־25 עד ה־75 של ה־₪/מ\"ר ביישוב ל־\(snapshot.meta.latestFullYear)."))
+                    Text(estimate.rangeIsTownPercentiles
+                         ? tr("Range: the town's 25th to 75th percentile of ₪/m² for \(snapshot.meta.latestFullYear).",
+                              "טווח: האחוזון ה־25 עד ה־75 של ה־₪/מ\"ר ביישוב ל־\(snapshot.meta.latestFullYear).")
+                         : tr("Range: a rough ×0.80 to ×1.25 around the estimate. This town has no reliable percentile range of its own in \(snapshot.meta.latestFullYear).",
+                              "טווח: ×0.80 עד ×1.25 גס סביב ההערכה. ליישוב הזה אין טווח אחוזונים אמין משלו ב־\(snapshot.meta.latestFullYear)."))
                     Text(tr("Price model R² \(snapshot.meta.hedonic.r2) on \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) sales (R² \(snapshot.meta.hedonic.r2From2022) using 2022 on). Associations from declared prices, not causes.",
                             "מודל המחירים R² \(snapshot.meta.hedonic.r2) על \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) מכירות (R² \(snapshot.meta.hedonic.r2From2022) מ־2022 והלאה). קשרים ממחירים מוצהרים, לא סיבות."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
@@ -112,9 +131,24 @@ struct EstimateForm: View {
         town.reliable && town.ppmYear == snapshot.meta.latestFullYear && town.ppm != nil
     }
 
-    private var builtYear: Int? {
-        guard let year = Int(builtYearText), (1900...snapshot.meta.ytdYear).contains(year) else { return nil }
-        return year
+    private var builtYearInput: BuiltYearInput {
+        BuiltYearInput.parse(builtYearText, latestYear: snapshot.meta.ytdYear)
+    }
+
+    private var builtYear: Int? { builtYearInput.year }
+
+    private func ageText(coefficient: Double, factor ageFactor: Double) -> String {
+        switch builtYearInput {
+        case .none:
+            return tr("Age: no build year given, so no age adjustment.",
+                      "גיל: לא ניתנה שנת בנייה, ולכן אין התאמת גיל.")
+        case .invalid:
+            return tr("Age: the year entered is not between 1900 and \(snapshot.meta.ytdYear), so no age adjustment was applied. Fix the year above.",
+                      "גיל: השנה שהוזנה אינה בין 1900 ל־\(snapshot.meta.ytdYear), ולכן לא הופעלה התאמת גיל. תקנו את השנה למעלה.")
+        case .year:
+            return tr("Age: \(coefficient)% per decade gives ×\(factor(ageFactor)).",
+                      "גיל: \(coefficient)% לעשור נותן ×\(factor(ageFactor)).")
+        }
     }
 
     private var estimate: Estimate? {
@@ -162,9 +196,19 @@ struct AboutScreen: View {
                     }
                     Text(snapshot.meta.hedonic.note).font(.footnote).foregroundStyle(Theme.ink2)
                 }
-                Section {
-                    Link(tr("Open nadlan2.ziondata.link", "פתיחת nadlan2.ziondata.link"),
+                Section(tr("Sources and the websites", "מקורות והאתרים")) {
+                    Text(tr("This app shows median ₪/m² by town. nadlan.ziondata.link shows average prices and rents by room count, neighbourhoods, recent sales and more, so its figures differ from these because the measures differ.",
+                            "האפליקציה מראה ₪/מ\"ר חציוני לפי יישוב. nadlan.ziondata.link מראה מחירים ושכירויות ממוצעים לפי מספר חדרים, שכונות, מכירות אחרונות ועוד, ולכן הנתונים שם שונים — כי המדדים שונים."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                    Link(tr("Open nadlan.ziondata.link (full site)", "פתיחת nadlan.ziondata.link (האתר המלא)"),
+                         destination: URL(string: "https://nadlan.ziondata.link")!)
+                    Link(tr("Open nadlan2.ziondata.link (this app's data)", "פתיחת nadlan2.ziondata.link (נתוני האפליקציה)"),
                          destination: URL(string: "https://nadlan2.ziondata.link")!)
+                    Link(tr("Israel Tax Authority deal records (nadlan.gov.il)",
+                            "רשומות עסקאות של רשות המסים (nadlan.gov.il)"),
+                         destination: URL(string: "https://nadlan.gov.il")!)
+                    Link(tr("over.org.il (public copy of the records)", "over.org.il (עותק ציבורי של הרשומות)"),
+                         destination: URL(string: "https://over.org.il")!)
                     Text(tr("Not an appraisal. Check comparable sales before deciding anything.",
                             "לא שמאות. בדקו מכירות דומות לפני כל החלטה."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
