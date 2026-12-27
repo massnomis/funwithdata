@@ -45,15 +45,94 @@ struct TownScreen: View {
                 }
             }
 
+            if let rent = snapshot.rent(of: town),
+               rent.rent != nil || rent.yield != nil || !rent.rooms.isEmpty {
+                Section(tr("Rent and yield", "שכירות ותשואה")) {
+                    if let value = rent.rent {
+                        LabeledContent(tr("Average rent a month", "שכירות ממוצעת לחודש"),
+                                       value: Fmt.ils(value))
+                    }
+                    if let change = rent.rentChg {
+                        LabeledContent(tr("Rent, change on the year before", "שכירות, שינוי מהשנה הקודמת"),
+                                       value: Fmt.pct(change))
+                    }
+                    if let yield = rent.yield {
+                        LabeledContent(tr("Rental yield", "תשואת שכירות"),
+                                       value: MapMetric.yield.format(yield))
+                    }
+                    ForEach(["3", "4", "5"], id: \.self) { rooms in
+                        if let value = rent.rooms[rooms] {
+                            LabeledContent(tr("\(rooms) rooms, average rent", "\(rooms) חדרים, שכירות ממוצעת"),
+                                           value: Fmt.ils(value))
+                        }
+                    }
+                    Text(tr("Rent: Tax Authority averages of rented homes over the last 12 months in this snapshot (records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), all sizes unless a room count is shown. Not adjusted for size, age or street, no rental count is published with them, and the yield period is not stated.\(snapshot.passesGate(town) ? "" : " This town is below the \(Gate.townSales)-sale gate, so its rent is not ranked or coloured on the map.")",
+                            "ממוצעים של רשות המסים לדירות שהושכרו ב־12 החודשים האחרונים בנתונים אלה (עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), כל הגדלים אלא אם צוין מספר חדרים. בלי התאמה לגודל, גיל או רחוב, ולא פורסם מספר השכירויות שמאחוריהם.\(snapshot.passesGate(town) ? "" : " היישוב הזה מתחת לסף \(Gate.townSales) המכירות, ולכן השכירות שלו לא מדורגת ולא צבועה במפה.")"))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+
+            let bands = snapshot.roomBands(of: town)
+            if !bands.isEmpty {
+                Section(tr("Prices by rooms, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)",
+                           "מחירים לפי חדרים, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)")) {
+                    ForEach(bands) { band in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(bandLabel(band.band))
+                                Spacer()
+                                Text(Fmt.ils(band.medianPrice)).monospacedDigit()
+                            }
+                            Text(tr("median price · \(Fmt.ppm(band.medianPpm)) · typical \(Fmt.area(band.medianArea)) · \(band.sales) sales",
+                                    "מחיר חציוני · \(Fmt.ppm(band.medianPpm)) · טיפוסי \(Fmt.area(band.medianArea)) · \(band.sales) מכירות"))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    Text(tr("Plain medians of whole-unit sales, shown only for a room size with at least \(Gate.roomSales) sales, as on the full site. A size with fewer sales is left out rather than guessed.",
+                            "חציונים פשוטים של מכירות יחידה שלמה, מוצגים רק לגודל חדרים עם \(Gate.roomSales) מכירות לפחות, כמו באתר המלא. גודל עם פחות מכירות מושמט ולא מנוחש."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+
+            let quarters = snapshot.quarters(of: town)
+            if quarters.count > 1 {
+                Section(tr("Recent quarters", "רבעונים אחרונים")) {
+                    ForEach(quarters.reversed()) { row in
+                        HStack {
+                            Text(snapshot.quarterLabel(row)
+                                 + (snapshot.quartersPartialLast && row.index == snapshot.quarterLabels.count - 1
+                                    ? tr(" (partial)", " (חלקי)") : ""))
+                                .monospacedDigit()
+                            Spacer()
+                            Text(Fmt.ppm(row.medianPpm)).monospacedDigit()
+                            Text(tr("\(row.sales) sales", "\(row.sales) מכירות"))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                                .frame(minWidth: 92, alignment: .trailing)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    Text(tr("Median ₪/m² per quarter, shown only for a quarter with at least \(Gate.roomSales) sales. The snapshot's newest quarter runs only to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) and can still move. Individual recent sales by street are on nadlan.ziondata.link; this snapshot holds no address-level sales.",
+                            "₪/מ\"ר חציוני לרבעון, מוצג רק לרבעון עם \(Gate.roomSales) מכירות לפחות. הרבעון החדש ביותר מגיע רק עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) ועוד יכול להשתנות. מכירות אחרונות בודדות לפי רחוב נמצאות ב־nadlan.ziondata.link; בנתונים אלה אין מכירות ברמת כתובת."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+
             let townHoods = snapshot.hoods(of: town)
             if !townHoods.isEmpty {
                 Section(tr("Neighbourhoods, last 12 months", "שכונות, 12 החודשים האחרונים")) {
-                    Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). Tap the town on the map to see these shaded. A neighbourhood needs at least \(Hood.minSales) sales for a figure; below that none is shown.\(townHoods.count > 20 ? " Showing the 20 dearest of \(townHoods.count)." : "")",
-                            "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). הקישו על היישוב במפה כדי לראות אותן מוצללות. שכונה צריכה \(Hood.minSales) מכירות לפחות לנתון; מתחת לזה לא מוצג נתון.\(townHoods.count > 20 ? " מוצגות 20 היקרות מתוך \(townHoods.count)." : "")"))
+                    Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). Tap the town on the map to see these shaded. Most sales first, as on the full site: a neighbourhood needs at least \(Hood.minSales) sales for a figure, and under \(Gate.townSales) the figure rests on a handful.\(townHoods.count > 20 ? " Showing the 20 with most sales of \(townHoods.count)." : "")",
+                            "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). הקישו על היישוב במפה כדי לראות אותן מוצללות. הכי הרבה מכירות תחילה, כמו באתר המלא: שכונה צריכה \(Hood.minSales) מכירות לפחות לנתון, ומתחת ל־\(Gate.townSales) הנתון נשען על קומץ.\(townHoods.count > 20 ? " מוצגות 20 עם הכי הרבה מכירות מתוך \(townHoods.count)." : "")"))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                     ForEach(townHoods.prefix(20)) { hood in
                         HStack {
-                            Text(hood.name)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hood.name)
+                                if let rent = hood.rent {
+                                    Text(tr("rent \(Fmt.ils(rent))/mo", "שכירות \(Fmt.ils(rent))/חודש"))
+                                        .font(.caption).foregroundStyle(Theme.ink2)
+                                }
+                            }
                             Spacer()
                             if let ppm = hood.headlinePpm {
                                 Text(Fmt.ppm(ppm)).monospacedDigit()
@@ -81,7 +160,7 @@ struct TownScreen: View {
                             .symbolSize(18)
                     }
                     .chartForegroundStyleScale([
-                        town.name: Color(hex: 0x5FB3AD),
+                        town.name: Color(hex: Ramp.accent),
                         tr("National", "ארצי"): Theme.ink2,
                     ])
                     .chartXScale(domain: Double(chartRows.map(\.year).min() ?? 1998)...Double(snapshot.meta.latestFullYear))
@@ -104,13 +183,13 @@ struct TownScreen: View {
                     .frame(height: 220)
                     HStack(spacing: 16) {
                         Label(town.name, systemImage: "circle.fill")
-                            .foregroundStyle(Color(hex: 0x5FB3AD))
+                            .foregroundStyle(Color(hex: Ramp.accent))
                         Label(tr("National", "ארצי"), systemImage: "circle.fill")
                             .foregroundStyle(Theme.ink2)
                     }
                     .font(.caption)
-                    Text(tr("Only reliable years are plotted (at least 5 clean sales), and the line breaks where a year is missing or unreliable. Plain medians, not adjusted for size, age or street.",
-                            "מוצגות רק שנים אמינות (5 מכירות נקיות לפחות), והקו נקטע כששנה חסרה או לא אמינה. חציונים פשוטים, בלי התאמה לגודל, גיל או רחוב."))
+                    Text(tr("History lines plot years with at least \(Gate.historySales) clean sales, as on the full site, and break where a year is missing or thinner; the headline, rankings and map colour need \(Gate.townSales). Plain medians, not adjusted for size, age or street.",
+                            "קווי ההיסטוריה מציגים שנים עם \(Gate.historySales) מכירות נקיות לפחות, כמו באתר המלא, ונקטעים כששנה חסרה או דקה יותר; הכותרת, הדירוג וצבע המפה דורשים \(Gate.townSales). חציונים פשוטים, בלי התאמה לגודל, גיל או רחוב."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
             }
@@ -150,6 +229,15 @@ struct TownScreen: View {
         }
     }
 
+    private func bandLabel(_ band: Int) -> String {
+        switch band {
+        case 0: return tr("Up to 2.5 rooms", "עד 2.5 חדרים")
+        case 1: return tr("3 to 3.5 rooms", "3 עד 3.5 חדרים")
+        case 2: return tr("4 to 4.5 rooms", "4 עד 4.5 חדרים")
+        default: return tr("5 or more rooms", "5 חדרים ומעלה")
+        }
+    }
+
     private var headline: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let other = town.otherName {
@@ -157,9 +245,9 @@ struct TownScreen: View {
             }
             Text(Fmt.ppm(town.ppm)).font(.largeTitle.weight(.bold)).monospacedDigit()
             Text(headlineNote).font(.footnote).foregroundStyle(Theme.ink2)
-            // A middle half needs enough sales behind it; on one sale it
-            // would just repeat the headline twice.
-            if town.reliable, let p25 = town.p25Ppm, let p75 = town.p75Ppm {
+            // A middle half needs the gate behind it; on a handful of
+            // sales it would just repeat the headline twice.
+            if snapshot.passesGate(town), let p25 = town.p25Ppm, let p75 = town.p75Ppm {
                 Text(tr("Middle half of sales: \(Fmt.ppm(p25)) to \(Fmt.ppm(p75))",
                         "המחצית האמצעית של המכירות: \(Fmt.ppm(p25)) עד \(Fmt.ppm(p75))"))
                     .font(.footnote).foregroundStyle(Theme.ink2)

@@ -11,6 +11,16 @@ final class NadlanTests: XCTestCase {
         XCTAssertEqual(snapshot.meta.latestFullYear, 2025)
         XCTAssertEqual(snapshot.towns.count, snapshot.meta.townsWithPrices)
         XCTAssertEqual(snapshot.current.count, snapshot.meta.townsReliableFullYear)
+        // The OG 30-sale gate: 105 of the 193 current towns are
+        // ranked/coloured, 88 sit below it, labelled not hidden.
+        XCTAssertEqual(snapshot.ranked.count, 105)
+        XCTAssertEqual(snapshot.belowGate.count, 88)
+        XCTAssertTrue(snapshot.ranked.allSatisfy {
+            ($0.cleanSales ?? 0) >= Double(Gate.townSales) && snapshot.passesGate($0)
+        })
+        XCTAssertTrue(snapshot.belowGate.allSatisfy {
+            snapshot.isBelowGate($0) && ($0.cleanSales ?? 0) < Double(Gate.townSales)
+        })
         XCTAssertEqual(snapshot.nationalLatest?.medianPpm, 19578)
         let telAviv = try XCTUnwrap(snapshot.byCode[5000])
         XCTAssertEqual(telAviv.ppm, 55843)
@@ -19,7 +29,7 @@ final class NadlanTests: XCTestCase {
     }
 
     /// The gating rule, checked over every town in the snapshot: a shown
-    /// change always rests on reliable years on both sides.
+    /// change always rests on 30+ sales on both sides.
     func testChangesAreOnlyShownWhenReliable() throws {
         let snapshot = try snapshot()
         var shown1y = 0
@@ -28,20 +38,19 @@ final class NadlanTests: XCTestCase {
             if let change = snapshot.change1y(of: town) {
                 shown1y += 1
                 XCTAssertEqual(change, town.chg1Y)
-                XCTAssertTrue(town.reliable, town.he)
-                XCTAssertEqual(town.ppmYear, snapshot.meta.latestFullYear, town.he)
-                XCTAssertEqual(snapshot.yearRow(of: town, year: snapshot.meta.latestFullYear - 1)?.reliable,
-                               true, town.he)
+                XCTAssertTrue(snapshot.passesGate(town), town.he)
+                XCTAssertGreaterThanOrEqual(
+                    snapshot.yearRow(of: town, year: snapshot.meta.latestFullYear - 1)?.cleanSales ?? 0,
+                    Double(Gate.townSales), town.he)
             } else if town.chg1Y != nil {
                 hiddenWithRawChange += 1
             }
             if snapshot.change5y(of: town) != nil {
                 XCTAssertTrue(town.chg5YComparable, town.he)
-                XCTAssertTrue(town.baseReliable, town.he)
-                XCTAssertGreaterThanOrEqual(town.cleanSales ?? 0, 20, town.he)
-                XCTAssertGreaterThanOrEqual(town.baseCleanSales ?? 0, 20, town.he)
+                XCTAssertGreaterThanOrEqual(town.cleanSales ?? 0, Double(Gate.townSales), town.he)
+                XCTAssertGreaterThanOrEqual(town.baseCleanSales ?? 0, Double(Gate.townSales), town.he)
             }
-            if !town.reliable || town.ppmYear != snapshot.meta.latestFullYear {
+            if !snapshot.passesGate(town) {
                 XCTAssertNil(snapshot.change1y(of: town), town.he)
                 XCTAssertNil(snapshot.change5y(of: town), town.he)
             }
@@ -49,18 +58,23 @@ final class NadlanTests: XCTestCase {
         // The snapshot really contains both cases, so the rule is exercised:
         // reliable towns with a wild raw change off an unreliable base year
         // (e.g. +108.5% on a handful of sales) must stay hidden.
-        XCTAssertGreaterThan(shown1y, 100)
+        XCTAssertEqual(shown1y, 95)
         XCTAssertGreaterThan(hiddenWithRawChange, 100)
         let afiqim = try XCTUnwrap(snapshot.towns.first { $0.en == "Afiqim" })
         XCTAssertEqual(afiqim.chg1Y, 108.5)
         XCTAssertNil(snapshot.change1y(of: afiqim))
     }
 
-    func testYtdOnlyWhenPartialYearReliable() throws {
+    func testYtdOnlyWhenPartialYearPassesGate() throws {
         let snapshot = try snapshot()
+        var shown = 0
         for town in snapshot.towns where snapshot.ytdPpm(of: town) != nil {
-            XCTAssertEqual(snapshot.yearRow(of: town, year: snapshot.meta.ytdYear)?.reliable, true, town.he)
+            shown += 1
+            XCTAssertGreaterThanOrEqual(
+                snapshot.yearRow(of: town, year: snapshot.meta.ytdYear)?.cleanSales ?? 0,
+                Double(Gate.townSales), town.he)
         }
+        XCTAssertEqual(shown, 85)
     }
 
     /// Same arithmetic as the nadlan2 estimator page.
@@ -103,7 +117,21 @@ final class NadlanTests: XCTestCase {
         XCTAssertEqual(estimate.high, (estimate.mid * 1.25 / 1000).rounded() * 1000, accuracy: 1000)
     }
 
-    func testEstimateRangeIsTownPercentilesOnlyForReliableTown() throws {
+    /// A town with 5–29 sales is below the gate: the estimate must
+    /// fall back to the national median, not its own thin median.
+    func testEstimateFallsBackBelowGate() throws {
+        let snapshot = try snapshot()
+        let below = try XCTUnwrap(snapshot.belowGate.first)
+        XCTAssertGreaterThanOrEqual(below.cleanSales ?? 0, 5)
+        let estimate = try XCTUnwrap(Estimate.make(snapshot: snapshot, town: below,
+                                                   area: 80, builtYear: nil, isNew: false))
+        XCTAssertFalse(estimate.usesTown)
+        XCTAssertEqual(estimate.basePpm, snapshot.nationalLatest?.medianPpm)
+        XCTAssertFalse(estimate.rangeIsTownPercentiles)
+        XCTAssertNotNil(snapshot.figureAgeNote(of: below))
+    }
+
+    func testEstimateRangeIsTownPercentilesOnlyForGatePassingTown() throws {
         let snapshot = try snapshot()
         let jerusalem = try XCTUnwrap(snapshot.byCode[3000])
         XCTAssertNotNil(jerusalem.p25Ppm)
@@ -120,6 +148,8 @@ final class NadlanTests: XCTestCase {
         XCTAssertEqual(Ranking.rise5y.rank(at: 9, change: -1.0), 10)
         XCTAssertNil(Ranking.rise1y.rank(at: 120, change: nil))
         XCTAssertNil(Ranking.rise5y.rank(at: 120, change: nil))
+        XCTAssertNil(Ranking.rent.rank(at: 96, change: nil))
+        XCTAssertEqual(Ranking.yield.rank(at: 0, change: 2.7), 1)
         XCTAssertEqual(Ranking.ppmHigh.rank(at: 120, change: nil), 121)
         XCTAssertEqual(Ranking.sales.rank(at: 0, change: nil), 1)
     }
@@ -180,19 +210,41 @@ final class NadlanTests: XCTestCase {
     func testRampScaleIsNilWhenEmpty() {
         XCTAssertNil(Ramp.scale(of: []))
         // Degenerate scale must not divide by zero.
-        XCTAssertEqual(Ramp.color(ppm: 100, scale: (lo: 100, hi: 100)),
+        XCTAssertEqual(Ramp.color(value: 100, scale: (lo: 100, hi: 100)),
                        Ramp.stops[Ramp.stops.count / 2])
     }
 
-    func testRampIsMonotonicAndBounded() throws {
+    /// OG colours: sand (low) to navy (high), blue to rust for
+    /// change, 5th–95th percentile domain over gate-passing towns.
+    func testRampIsOGSandToNavy() throws {
+        XCTAssertEqual(Ramp.stops.first, 0xF4D579)
+        XCTAssertEqual(Ramp.stops.last, 0x1C2763)
+        XCTAssertEqual(Ramp.divergingStops.first, 0x1F5FA8)
+        XCTAssertEqual(Ramp.divergingStops.last, 0xA83E18)
+        XCTAssertEqual(Ramp.grey, 0xC4C9CC)
         let snapshot = try snapshot()
-        let scale = try XCTUnwrap(Ramp.scale(of: snapshot.current))
-        XCTAssertLessThan(scale.lo, scale.hi)
-        XCTAssertEqual(Ramp.color(ppm: scale.lo / 10, scale: scale), Ramp.stops.first)
-        XCTAssertEqual(Ramp.color(ppm: scale.hi * 10, scale: scale), Ramp.stops.last)
-        // Tel Aviv, the dearest reliable town, sits at the pale end.
+        let scale = try XCTUnwrap(snapshot.mapScale)
+        XCTAssertEqual(scale.lo, 8573, accuracy: 1)
+        XCTAssertEqual(scale.hi, 35371, accuracy: 1)
+        XCTAssertEqual(Ramp.color(value: scale.lo / 10, scale: scale), Ramp.stops.first)
+        XCTAssertEqual(Ramp.color(value: scale.hi * 10, scale: scale), Ramp.stops.last)
+        // Tel Aviv, the dearest gate-passing town, sits at the navy end.
         let telAviv = try XCTUnwrap(snapshot.byCode[5000])
-        XCTAssertEqual(Ramp.color(ppm: telAviv.ppm!, scale: scale), Ramp.stops.last)
+        XCTAssertEqual(Ramp.color(value: telAviv.ppm!, scale: scale), Ramp.stops.last)
+        // Change domain is symmetric; zero is the pale middle.
+        let changeScale = try XCTUnwrap(MapMetric.change1y.scale(in: snapshot))
+        XCTAssertEqual(changeScale.lo, -changeScale.hi, accuracy: 0.001)
+        XCTAssertEqual(Ramp.color(value: 0, scale: changeScale, diverging: true),
+                       Ramp.divergingStops[2])
+        XCTAssertEqual(MapMetric.ppm.colouredCount(in: snapshot), 98)
+        XCTAssertEqual(MapMetric.change1y.colouredCount(in: snapshot), 92)
+        XCTAssertEqual(MapMetric.rent.colouredCount(in: snapshot), 95)
+        XCTAssertEqual(MapMetric.yield.colouredCount(in: snapshot), 93)
+        // A below-gate town is never coloured, whatever the metric.
+        let below = try XCTUnwrap(snapshot.belowGate.first)
+        for metric in MapMetric.allCases {
+            XCTAssertNil(metric.value(of: below, in: snapshot), metric.rawValue)
+        }
     }
 
     func testFormatting() {
@@ -234,15 +286,30 @@ extension NadlanTests {
         let country = snapshot.mapPolygons(selectedTown: nil, selectedHood: nil)
         XCTAssertEqual(country.count, 876)
         XCTAssertFalse(country.contains { $0.id.hasPrefix("hood:") })
-        // Grey no-figure towns are drawn, not omitted: 707 of the 876
-        // shaped towns have no reliable current figure, 29 more are
-        // grey large-homes towns, and 140 are coloured.
-        XCTAssertEqual(country.filter { $0.style.fill == 0x4A4F4A }.count, 707)
-        XCTAssertEqual(country.filter { $0.style.fill == 0x8A8A8A }.count, 29)
-        // The legend/polygon/dot scale excludes large-homes towns.
-        let scale = try XCTUnwrap(snapshot.mapScale)
-        XCTAssertEqual(scale.lo, 2667, accuracy: 1)
-        XCTAssertEqual(scale.hi, 36207, accuracy: 1)
+        // Grey towns are drawn, not omitted: of the 876 shaped
+        // towns, 85 gate-passing apartment towns are coloured, 6
+        // gate-passing large-homes towns are mid-grey, and the
+        // other 785 are OG grey (below the 30-sale gate or no
+        // figure). Below-gate shaped towns number 78 of those.
+        XCTAssertEqual(country.filter { $0.style.fill == Ramp.grey }.count, 785)
+        XCTAssertEqual(country.filter { $0.style.fill == 0x8A8A8A }.count, 6)
+        XCTAssertEqual(country.filter {
+            $0.style.fill != Ramp.grey && $0.style.fill != 0x8A8A8A
+        }.count, 85)
+        // OG stroke: white at alpha 200/255 on every town outline.
+        XCTAssertTrue(country.allSatisfy {
+            $0.style.stroke == 0xFFFFFF && abs($0.style.strokeAlpha - 200.0 / 255) < 0.001
+        })
+        // Rent view colours only gate-passing towns with a rent
+        // figure, and hides the hood layer.
+        let rentMap = snapshot.mapPolygons(selectedTown: snapshot.byCode[3000],
+                                           selectedHood: nil, metric: .rent)
+        XCTAssertFalse(rentMap.contains { $0.id.hasPrefix("hood:") })
+        XCTAssertEqual(rentMap.filter { $0.style.fill != Ramp.grey }.count,
+                       snapshot.ranked.filter {
+                           snapshot.townShapes[$0.code] != nil
+                               && MapMetric.rent.value(of: $0, in: snapshot) != nil
+                       }.count)
 
         // Jerusalem has both an outline and neighbourhoods.
         let jerusalem = try XCTUnwrap(snapshot.byCode[3000])
@@ -270,5 +337,45 @@ extension NadlanTests {
         let telAvivCity = snapshot.mapPolygons(selectedTown: telAviv, selectedHood: nil)
         XCTAssertFalse(telAvivCity.contains { $0.id == "town:5000" })
         XCTAssertEqual(telAvivCity.filter { $0.id.hasPrefix("hood:") }.count, 60)
+    }
+}
+
+extension NadlanTests {
+    /// Rent, rooms, quarters and hood extras decode from the
+    /// bundled nadlan2 files, with their gates intact and no
+    /// figure shown below them.
+    func testRentRoomsQuartersAndHoodExtras() throws {
+        let snapshot = try snapshot()
+        XCTAssertEqual(snapshot.rent.count, 180)
+        let jerusalem = try XCTUnwrap(snapshot.byCode[3000])
+        let rent = try XCTUnwrap(snapshot.rent(of: jerusalem))
+        XCTAssertEqual(rent.rent, 5700)
+        XCTAssertEqual(rent.yield, 2.42)
+        XCTAssertEqual(rent.rooms["4"], 7200)
+
+        XCTAssertEqual(snapshot.roomBands.count, 112)
+        XCTAssertEqual(snapshot.roomBandYear, 2025)
+        let bands = snapshot.roomBands(of: jerusalem)
+        XCTAssertEqual(bands.count, 4)
+        XCTAssertTrue(bands.allSatisfy { $0.sales >= Gate.roomSales })
+        for town in snapshot.towns {
+            XCTAssertTrue(snapshot.roomBands(of: town)
+                .allSatisfy { $0.sales >= Gate.roomSales }, town.he)
+        }
+
+        XCTAssertEqual(snapshot.quarters.count, 189)
+        XCTAssertEqual(snapshot.quarterLabels.count, 12)
+        XCTAssertTrue(snapshot.quartersPartialLast)
+        let quarters = snapshot.quarters(of: jerusalem)
+        XCTAssertEqual(quarters.count, 12)
+        XCTAssertEqual(snapshot.quarterLabel(quarters[quarters.count - 1]), "2026Q3")
+        XCTAssertTrue(quarters.allSatisfy { $0.sales >= Gate.roomSales })
+
+        // Hood extras cover every polygon; 592 hoods carry a rent.
+        XCTAssertEqual(snapshot.hoods.filter { $0.rent != nil }.count, 592)
+        XCTAssertTrue(snapshot.hoods.allSatisfy { !$0.amenities.isEmpty })
+        // Hood list is most-sales first, not dearest first.
+        let hoods = snapshot.hoods(of: jerusalem)
+        XCTAssertEqual(hoods.map(\.deals), hoods.map(\.deals).sorted(by: >))
     }
 }

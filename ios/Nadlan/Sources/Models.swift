@@ -137,12 +137,92 @@ struct National: Decodable, Sendable {
     let series: [Row]
 }
 
+/// Reliability gates, matching the OG site (nadlan_prices/deals.py
+/// MIN_DEALS): a town figure is ranked, coloured or estimated from
+/// only with at least 30 clean sales in the year; a per-room-size
+/// figure needs at least 10. Below-gate towns are not hidden: they
+/// stay findable, grey on the map, labelled with their sales count.
+/// Two OG exceptions are kept as OG has them: history lines plot
+/// years with at least 5 sales (longrun.py), and a neighbourhood
+/// median is shown from 5 sales with its count always beside it
+/// (OG ranks neighbourhoods by their town's gate, and its own hood
+/// table sorts by sales, not price).
+enum Gate {
+    static let townSales = 30
+    static let roomSales = 10
+    static let hoodSales = 5
+    static let historySales = 5
+}
+
+/// Average rent for a town, from nadlan2's `rent.json` (Tax Authority
+/// figures as processed by the pipeline): average monthly rent over
+/// the last 12 months in the snapshot, its change on the year
+/// before, averages by room count where published, and rental yield.
+/// No sales count is published with it, so none is invented; the
+/// town's own 30-sale gate decides whether it is ranked/coloured.
+struct RentInfo: Decodable, Sendable {
+    let rent: Double?
+    let rentChg: Double?
+    let rooms: [String: Double]
+    let yield: Double?
+}
+
+/// One room-size band for a town in the latest full year, from
+/// nadlan2's `rooms.json`: `[band, sales, median price, median
+/// ₪/m², median area]`. A band is only written with at least
+/// `Gate.roomSales` sales, as OG requires per apartment size.
+struct RoomBand: Decodable, Sendable, Identifiable {
+    let band: Int
+    let sales: Int
+    let medianPrice: Double
+    let medianPpm: Double
+    let medianArea: Double
+    var id: Int { band }
+
+    init(from decoder: Decoder) throws {
+        var row = try decoder.unkeyedContainer()
+        band = try row.decode(Int.self)
+        sales = try row.decode(Int.self)
+        medianPrice = try row.decode(Double.self)
+        medianPpm = try row.decode(Double.self)
+        medianArea = try row.decode(Double.self)
+    }
+}
+
+/// One quarter of a town's recent sales, from nadlan2's
+/// `quarters.json`: `[quarter index, sales, median ₪/m²]`, written
+/// only with at least 10 sales. The newest quarter is partial: it
+/// runs only to `dealsThrough`.
+struct QuarterRow: Decodable, Sendable, Identifiable {
+    let index: Int
+    let sales: Int
+    let medianPpm: Double
+    var id: Int { index }
+
+    init(from decoder: Decoder) throws {
+        var row = try decoder.unkeyedContainer()
+        index = try row.decode(Int.self)
+        sales = try row.decode(Int.self)
+        medianPpm = try row.decode(Double.self)
+    }
+}
+
+/// Neighbourhood extras from nadlan2's `hood_extra.json`: average
+/// monthly rent where the pipeline matched one, and OpenStreetMap
+/// amenity counts within 1 km / 3 km of the outline's centre
+/// (straight-line, incomplete — labelled as such wherever shown).
+struct HoodExtra: Decodable, Sendable {
+    let rent: Double?
+    let amen: [String: [Int]]
+}
+
 /// One neighbourhood outline with its last-12-months median, from
 /// nadlan2's `hoods.geojson`. The raw `ppm` exists even for a single
 /// sale (the bundled file's wildest is ₪258,844/m² on 1 sale), so it is never
-/// shown directly: `headlinePpm` applies the same at-least-5-sales
-/// reliability rule as towns, and a hood below it is grey with no
-/// figure, exactly as the website's method page already promises.
+/// shown directly: `headlinePpm` applies the at-least-5-sales rule,
+/// and a hood below it is grey with no figure, exactly as the
+/// website's method page already promises. The sales count is
+/// always shown beside the figure, with a caution under 30.
 struct Hood: Sendable, Identifiable, Hashable {
     let id: String
     let townCode: Int
@@ -152,8 +232,10 @@ struct Hood: Sendable, Identifiable, Hashable {
     let ppm: Double?
     let deals: Int
     let parts: [MapPolygonPart]
+    var rent: Double?
+    var amenities: [String: [Int]] = [:]
 
-    static let minSales = 5
+    static let minSales = Gate.hoodSales
     var reliable: Bool { deals >= Self.minSales && ppm != nil }
     var headlinePpm: Double? { reliable ? ppm : nil }
 
@@ -214,6 +296,56 @@ enum GeoJSON {
     }
 }
 
+/// What the map is coloured by, as OG's colour metric picker.
+/// Level metrics (price, rent, yield) use OG's sand→navy ramp;
+/// change uses OG's diverging blue→rust ramp. A town is coloured
+/// only when it passes the 30-sale gate and has a figure for the
+/// metric; otherwise it is OG grey, labelled in the legend.
+enum MapMetric: String, CaseIterable, Sendable {
+    case ppm, change1y, rent, yield
+
+    var label: String {
+        switch self {
+        case .ppm: return tr("₪/m²", "₪/מ\"ר")
+        case .change1y: return tr("1y change", "שינוי שנתי")
+        case .rent: return tr("Rent", "שכירות")
+        case .yield: return tr("Yield", "תשואה")
+        }
+    }
+
+    var diverging: Bool { self == .change1y }
+
+    func value(of town: Town, in snapshot: Snapshot) -> Double? {
+        guard snapshot.passesGate(town) else { return nil }
+        switch self {
+        case .ppm: return town.largeHomes ? nil : town.ppm
+        case .change1y: return town.largeHomes ? nil : snapshot.change1y(of: town)
+        case .rent: return snapshot.rent(of: town)?.rent
+        case .yield: return snapshot.rent(of: town)?.yield
+        }
+    }
+
+    func format(_ value: Double) -> String {
+        switch self {
+        case .ppm: return Fmt.ppm(value)
+        case .change1y: return Fmt.pct(value)
+        case .rent: return Fmt.ils(value) + tr("/mo", "/חודש")
+        case .yield:
+            return value.formatted(.number.precision(.fractionLength(0...1))
+                .locale(AppLanguage.locale)) + "%"
+        }
+    }
+
+    func scale(in snapshot: Snapshot) -> (lo: Double, hi: Double)? {
+        Ramp.scale(of: snapshot.ranked.compactMap { value(of: $0, in: snapshot) },
+                   diverging: diverging)
+    }
+
+    func colouredCount(in snapshot: Snapshot) -> Int {
+        snapshot.ranked.filter { value(of: $0, in: snapshot) != nil }.count
+    }
+}
+
 /// The whole snapshot, decoded once from the bundle.
 struct Snapshot: Sendable {
     let meta: Meta
@@ -226,29 +358,75 @@ struct Snapshot: Sendable {
     var townShapes: [Int: [MapPolygonPart]] = [:]
     /// Neighbourhood outlines (1,352 across 105 towns).
     var hoods: [Hood] = []
+    /// Average rent/yield by town code (180 towns), from rent.json.
+    var rent: [Int: RentInfo] = [:]
+    /// Room-size bands by town code (112 towns), from rooms.json.
+    var roomBands: [Int: [RoomBand]] = [:]
+    var roomBandYear: Int?
+    /// Recent quarters by town code (189 towns), from quarters.json.
+    var quarters: [Int: [QuarterRow]] = [:]
+    var quarterLabels: [String] = []
+    var quartersPartialLast = false
 
+    func rent(of town: Town) -> RentInfo? { rent[town.code] }
+    func roomBands(of town: Town) -> [RoomBand] {
+        (roomBands[town.code] ?? []).filter { $0.sales >= Gate.roomSales }
+            .sorted { $0.band < $1.band }
+    }
+    func quarters(of town: Town) -> [QuarterRow] {
+        (quarters[town.code] ?? []).filter { $0.sales >= Gate.roomSales }
+            .sorted { $0.index < $1.index }
+    }
+    func quarterLabel(_ row: QuarterRow) -> String {
+        quarterLabels.indices.contains(row.index) ? quarterLabels[row.index] : ""
+    }
+
+    /// Neighbourhoods most-sales first, as OG's hood table sorts:
+    /// a dearest-first list would rank medians resting on a handful
+    /// of sales. The figure and its count still show per hood.
     func hoods(of town: Town) -> [Hood] {
         hoods.filter { $0.townCode == town.code }
             .sorted {
-                let a = $0.headlinePpm ?? -1, b = $1.headlinePpm ?? -1
-                return a != b ? a > b : $0.deals > $1.deals
+                $0.deals != $1.deals ? $0.deals > $1.deals
+                    : ($0.headlinePpm ?? -1) > ($1.headlinePpm ?? -1)
             }
     }
 
     /// The one colour scale behind the town polygons, the fallback
-    /// dots and the legend, so they can never disagree. Large-homes
-    /// towns are grey and excluded: their ₪/m² is not comparable and
-    /// must not stretch the scale for apartment towns.
+    /// dots and the legend, so they can never disagree. Only
+    /// gate-passing towns are coloured; large-homes towns are grey
+    /// and excluded, as their ₪/m² is not comparable and must not
+    /// stretch the scale for apartment towns.
     var mapScale: (lo: Double, hi: Double)? {
-        Ramp.scale(of: current.filter { !$0.largeHomes })
+        Ramp.scale(of: ranked.filter { !$0.largeHomes }.compactMap(\.ppm))
     }
 
     var byCode: [Int: Town] { Dictionary(towns.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a }) }
 
-    /// Towns with a reliable figure for the latest full year. These are the
-    /// only towns ranked, mapped or estimated from their own median.
+    /// Towns with at least 5 clean sales in the latest full year
+    /// (the snapshot's `reliable` flag). Their figure is shown for
+    /// reference, labelled; ranking/colouring needs the 30 gate.
     var current: [Town] {
         towns.filter { $0.reliable && $0.ppmYear == meta.latestFullYear && $0.ppm != nil }
+    }
+
+    /// Towns passing the OG 30-sale gate in the latest full year:
+    /// the only towns ranked, coloured on the map, or estimated
+    /// from their own median.
+    var ranked: [Town] { current.filter { passesGate($0) } }
+
+    /// Current towns below the gate (5–29 sales): labelled, grey,
+    /// unranked — never silently dropped.
+    var belowGate: [Town] { current.filter { !passesGate($0) } }
+
+    func passesGate(_ town: Town) -> Bool {
+        town.ppmYear == meta.latestFullYear && town.ppm != nil
+            && (town.cleanSales ?? 0) >= Double(Gate.townSales)
+    }
+
+    func isBelowGate(_ town: Town) -> Bool {
+        town.reliable && town.ppmYear == meta.latestFullYear && town.ppm != nil
+            && !passesGate(town)
     }
 
     var nationalLatest: National.Row? { national.first { $0.year == meta.latestFullYear } }
@@ -259,19 +437,22 @@ struct Snapshot: Sendable {
         years(of: town).first { $0.year == year }
     }
 
-    /// A change is shown only when both years behind it are reliable.
-    /// `chg1Y` alone is not enough: it is computed whenever both medians
-    /// exist, so a reliable town can carry a wild percentage off a
-    /// two-sale base year. The five-year figure must also be comparable.
+    /// A change is shown only when both years behind it pass the
+    /// 30-sale gate. `chg1Y` alone is not enough: it is computed
+    /// whenever both medians exist, so a town can carry a wild
+    /// percentage off a handful of sales. The five-year figure must
+    /// also be comparable (similar typical home size).
     func change1y(of town: Town) -> Double? {
-        guard town.reliable, town.ppmYear == meta.latestFullYear, let change = town.chg1Y,
-              yearRow(of: town, year: meta.latestFullYear - 1)?.reliable == true
+        guard passesGate(town), let change = town.chg1Y,
+              (yearRow(of: town, year: meta.latestFullYear - 1)?.cleanSales ?? 0)
+                >= Double(Gate.townSales)
         else { return nil }
         return change
     }
 
     func change5y(of town: Town) -> Double? {
-        guard town.reliable, town.ppmYear == meta.latestFullYear, town.chg5YComparable
+        guard passesGate(town), town.chg5YComparable,
+              (town.baseCleanSales ?? 0) >= Double(Gate.townSales)
         else { return nil }
         return town.chg5Y
     }
@@ -287,12 +468,12 @@ struct Snapshot: Sendable {
             return tr("No change is shown: the latest figure here is from \(town.ppmYear), not \(meta.latestFullYear).",
                       "לא מוצג שינוי: הנתון האחרון כאן הוא מ־\(town.ppmYear), לא מ־\(meta.latestFullYear).")
         }
-        if !town.reliable {
-            return tr("No change is shown: fewer than 5 clean sales in \(meta.latestFullYear), so a percentage would swing on one or two sales.",
-                      "לא מוצג שינוי: פחות מ־5 מכירות נקיות ב־\(meta.latestFullYear), ואחוז היה מתנדנד על מכירה אחת או שתיים.")
+        if !passesGate(town) {
+            return tr("No change is shown: fewer than \(Gate.townSales) clean sales in \(meta.latestFullYear) (\(Fmt.count(town.cleanSales))), so a percentage would swing on a handful of sales.",
+                      "לא מוצג שינוי: פחות מ־\(Gate.townSales) מכירות נקיות ב־\(meta.latestFullYear) (\(Fmt.count(town.cleanSales))), ואחוז היה מתנדנד על קומץ מכירות.")
         }
-        return tr("A change is shown only when both years have at least 5 clean sales (five years: 20+ in both, similar typical home size). This town does not meet that for every change.",
-                  "שינוי מוצג רק כששתי השנים עם 5 מכירות נקיות לפחות (חמש שנים: 20+ בשתיהן וגודל דירה טיפוסי דומה). היישוב הזה לא עומד בכך בכל שינוי.")
+        return tr("A change is shown only when both years have at least \(Gate.townSales) clean sales (five years: also a similar typical home size). This town does not meet that for every change.",
+                  "שינוי מוצג רק כששתי השנים עם \(Gate.townSales) מכירות נקיות לפחות (חמש שנים: גם גודל דירה טיפוסי דומה). היישוב הזה לא עומד בכך בכל שינוי.")
     }
 
     /// How to describe the headline figure's age, or nil for a reliable
@@ -306,6 +487,10 @@ struct Snapshot: Sendable {
         if town.ppmYear != meta.latestFullYear {
             return tr("not the latest full year — treat as old", "לא השנה המלאה האחרונה — נתון ישן")
         }
+        if isBelowGate(town) {
+            return tr("fewer than \(Gate.townSales) sales — below the ranking gate, for reference only, not ranked or coloured",
+                      "פחות מ־\(Gate.townSales) מכירות — מתחת לסף הדירוג, לעיון בלבד, לא מדורג ולא צבוע")
+        }
         if !town.reliable {
             return tr("few sales — for reference only, not ranked",
                       "מעט מכירות — לעיון בלבד, לא מדורג")
@@ -313,66 +498,69 @@ struct Snapshot: Sendable {
         return nil
     }
 
-    /// Year-to-date ₪/m², only when the partial year itself is reliable.
+    /// Year-to-date ₪/m², only when the partial year itself passes
+    /// the 30-sale gate.
     func ytdPpm(of town: Town) -> Double? {
         guard let ppm = town.ytdPpm,
-              yearRow(of: town, year: meta.ytdYear)?.reliable == true
+              (yearRow(of: town, year: meta.ytdYear)?.cleanSales ?? 0)
+                >= Double(Gate.townSales)
         else { return nil }
         return ppm
     }
 
-    /// Map polygons, back to front: grey towns with no reliable
-    /// current figure (drawn, not omitted, so the map is Israel-shaped
-    /// and a tap still answers honestly), grey large-homes towns whose
-    /// ₪/m² is not comparable, coloured reliable towns, then the
-    /// selected town's neighbourhoods on top. Hood colours scale
-    /// within the town over reliable hoods only, so one wild
-    /// few-sales median cannot stretch the scale. `showHoods` is the
-    /// city-zoom gate: at country zoom the selected town stays a
-    /// single shaded outline (or dot), not a speck of hoods.
+    /// Map polygons, back to front: grey towns with no gate-passing
+    /// figure for the metric (drawn, not omitted, so the map is
+    /// Israel-shaped and a tap still answers honestly), grey
+    /// large-homes towns in the ₪/m² views, coloured gate-passing
+    /// towns, then the selected town's neighbourhoods on top in the
+    /// ₪/m² view. Colours, alphas and strokes are OG's: sand→navy
+    /// (blue→rust for change) at alpha 215/255, grey (196,201,204)
+    /// at 120/255, white stroke alpha 200/255. The selected ring
+    /// stays pale instead of OG's dark navy: this app's basemap is
+    /// dark (the nadlan2 template look), where OG's ring would
+    /// vanish. Hood colours scale within the town over hoods with a
+    /// figure only. `showHoods` is the city-zoom gate.
     func mapPolygons(selectedTown: Town?, selectedHood: Hood?,
-                     showHoods: Bool = true) -> [MapPolygon] {
-        let scale = mapScale
-        let currentCodes = Set(current.map(\.code))
+                     showHoods: Bool = true, metric: MapMetric = .ppm) -> [MapPolygon] {
+        let scale = metric.scale(in: self)
         var polygons: [MapPolygon] = []
         for town in towns {
             guard let parts = townShapes[town.code], !parts.isEmpty else { continue }
             let style: MapShapeStyle
-            if !currentCodes.contains(town.code) {
-                style = MapShapeStyle(fill: 0x4A4F4A, fillAlpha: 0.85,
-                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
-                                      selectedStroke: 0xECE8DF)
-            } else if town.largeHomes {
+            if let value = metric.value(of: town, in: self), let scale {
+                style = MapShapeStyle(
+                    fill: Ramp.color(value: value, scale: scale, diverging: metric.diverging),
+                    fillAlpha: 215.0 / 255, stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
+                    lineWidth: 0.6, selectedStroke: 0xECE8DF)
+            } else if town.largeHomes && passesGate(town)
+                        && (metric == .ppm || metric == .change1y) {
+                // Distinct from no-figure grey: a figure exists, it
+                // is just not comparable with apartment towns.
                 style = MapShapeStyle(fill: 0x8A8A8A, fillAlpha: 0.75,
-                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
-                                      selectedStroke: 0xECE8DF)
+                                      stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
+                                      lineWidth: 0.6, selectedStroke: 0xECE8DF)
             } else {
-                let fill = scale.map { Ramp.color(ppm: town.ppm ?? $0.lo, scale: $0) } ?? 0x3F8D85
-                style = MapShapeStyle(fill: fill, fillAlpha: 0.88,
-                                      stroke: 0x1B1D1A, strokeAlpha: 0.9, lineWidth: 0.6,
-                                      selectedStroke: 0xECE8DF)
+                style = MapShapeStyle(fill: Ramp.grey, fillAlpha: 120.0 / 255,
+                                      stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
+                                      lineWidth: 0.6, selectedStroke: 0xECE8DF)
             }
             polygons.append(MapPolygon(id: "town:\(town.code)", parts: parts, style: style,
                                        selected: town.code == selectedTown?.code))
         }
-        if showHoods, let selectedTown {
+        if showHoods, metric == .ppm, let selectedTown {
             let townHoods = hoods(of: selectedTown)
-            let values = townHoods.compactMap(\.headlinePpm).sorted()
-            let hoodScale: (lo: Double, hi: Double)? = values.count > 1
-                ? (values[Int(0.05 * Double(values.count - 1))],
-                   values[Int(0.95 * Double(values.count - 1))])
-                : values.first.map { ($0, $0) }
+            let hoodScale = Ramp.scale(of: townHoods.compactMap(\.headlinePpm))
             for hood in townHoods where !hood.parts.isEmpty {
                 let style: MapShapeStyle
                 if let ppm = hood.headlinePpm, let hoodScale {
-                    style = MapShapeStyle(fill: Ramp.color(ppm: ppm, scale: hoodScale),
-                                          fillAlpha: 0.92, stroke: 0x1B1D1A,
-                                          strokeAlpha: 0.9, lineWidth: 0.6,
+                    style = MapShapeStyle(fill: Ramp.color(value: ppm, scale: hoodScale),
+                                          fillAlpha: 215.0 / 255, stroke: 0xFFFFFF,
+                                          strokeAlpha: 200.0 / 255, lineWidth: 0.4,
                                           selectedStroke: 0xECE8DF)
                 } else {
-                    style = MapShapeStyle(fill: 0x4A4F4A, fillAlpha: 0.85,
-                                          stroke: 0x1B1D1A, strokeAlpha: 0.9,
-                                          lineWidth: 0.6, selectedStroke: 0xECE8DF)
+                    style = MapShapeStyle(fill: Ramp.grey, fillAlpha: 120.0 / 255,
+                                          stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
+                                          lineWidth: 0.4, selectedStroke: 0xECE8DF)
                 }
                 polygons.append(MapPolygon(id: "hood:\(hood.id)", parts: hood.parts,
                                            style: style, selected: hood.id == selectedHood?.id))
@@ -417,6 +605,45 @@ struct Snapshot: Sendable {
                             deals: p.deals, parts: parts)
             }
         }
+        // Rent, rooms, quarters and hood extras are enhancements in
+        // the same way: missing or unreadable leaves those sections
+        // out, never a dead app and never an invented figure.
+        func optional<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+            guard let url = bundle.url(forResource: name, withExtension: "json"),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return try? APIClient.decoder().decode(T.self, from: data)
+        }
+        struct RentFile: Decodable { let towns: [String: RentInfo] }
+        if let file = optional(RentFile.self, "rent") {
+            snapshot.rent = Dictionary(file.towns.compactMap { key, value in Int(key).map { ($0, value) } },
+                           uniquingKeysWith: { first, _ in first })
+        }
+        struct RoomsFile: Decodable { let year: Int; let towns: [String: [RoomBand]] }
+        if let file = optional(RoomsFile.self, "rooms") {
+            snapshot.roomBandYear = file.year
+            snapshot.roomBands = Dictionary(file.towns.compactMap { key, value in Int(key).map { ($0, value) } },
+                           uniquingKeysWith: { first, _ in first })
+        }
+        struct QuartersFile: Decodable {
+            let quarters: [String]
+            let partialLastQuarter: Bool
+            let towns: [String: [QuarterRow]]
+        }
+        if let file = optional(QuartersFile.self, "quarters") {
+            snapshot.quarterLabels = file.quarters
+            snapshot.quartersPartialLast = file.partialLastQuarter
+            snapshot.quarters = Dictionary(file.towns.compactMap { key, value in Int(key).map { ($0, value) } },
+                           uniquingKeysWith: { first, _ in first })
+        }
+        struct HoodExtraFile: Decodable { let hoods: [String: HoodExtra] }
+        if let file = optional(HoodExtraFile.self, "hood_extra") {
+            for index in snapshot.hoods.indices {
+                if let extra = file.hoods[snapshot.hoods[index].id] {
+                    snapshot.hoods[index].rent = extra.rent
+                    snapshot.hoods[index].amenities = extra.amen
+                }
+            }
+        }
         return snapshot
     }
 }
@@ -442,7 +669,9 @@ struct Estimate: Equatable, Sendable {
     static func make(snapshot: Snapshot, town: Town, area: Double, builtYear: Int?, isNew: Bool) -> Estimate? {
         guard let national = snapshot.nationalLatest, let nationalPpm = national.medianPpm else { return nil }
         let co = snapshot.meta.hedonic.coefficients
-        let usesTown = town.reliable && town.ppmYear == snapshot.meta.latestFullYear && town.ppm != nil
+        // Only a gate-passing town is estimated from its own median;
+        // below 30 sales the national median is used and labelled.
+        let usesTown = snapshot.passesGate(town)
         let base = usesTown ? town.ppm! : nationalPpm
         let typical = town.area ?? national.medianArea ?? 100
         let size = min(max(area, 20), 400)
@@ -540,31 +769,57 @@ enum Fmt {
     }
 }
 
-/// Teal ramp of the nadlan2 map, log-scaled between the 3rd and 97th
-/// percentile of reliable towns, as on the website.
+/// OG colour ramps (nadlan_prices/colors.py), replacing the
+/// nadlan2 teal ramp: level metrics run pale sand (low) to deep
+/// navy (high); change runs blue (falling) through pale to rust
+/// (rising). The domain is the 5th–95th percentile of the values
+/// shown, one domain shared by polygons, dots and legend, exactly
+/// as OG computes it; the diverging domain is symmetric. Grey is
+/// OG's no-figure grey.
 enum Ramp {
-    static let stops: [UInt32] = [0x2B5955, 0x3F8D85, 0x5FB3AD, 0xCFEEE9]
+    static let stops: [UInt32] = [0xF4D579, 0x8CC189, 0x2F9CA1, 0x1F649A, 0x1C2763]
+    static let divergingStops: [UInt32] = [0x1F5FA8, 0x86B2D6, 0xDEDBD0, 0xE49862, 0xA83E18]
+    static let grey: UInt32 = 0xC4C9CC
+    /// OG's sequential teal, used as the app accent on the dark
+    /// template theme instead of the old nadlan2 teal.
+    static let accent: UInt32 = 0x2F9CA1
 
-    /// Nil when there is nothing to scale: an empty snapshot must show an
-    /// empty state, never an invented ₪1–₪2/m² legend.
-    static func scale(of towns: [Town]) -> (lo: Double, hi: Double)? {
-        let values = towns.compactMap(\.ppm).sorted()
-        guard let first = values.first, let last = values.last else { return nil }
-        guard values.count > 2 else { return (first, last) }
-        func quantile(_ p: Double) -> Double { values[Int(p * Double(values.count - 1))] }
-        return (max(quantile(0.03), 1), max(quantile(0.97), 2))
+    /// Nil when there is nothing to scale: an empty snapshot must
+    /// show an empty state, never an invented legend.
+    static func scale(of values: [Double], diverging: Bool = false) -> (lo: Double, hi: Double)? {
+        let sorted = values.filter { $0.isFinite }.sorted()
+        guard let first = sorted.first, let last = sorted.last else { return nil }
+        guard sorted.count > 2 else {
+            return diverging ? (-max(abs(first), abs(last)), max(abs(first), abs(last)))
+                             : (first, last)
+        }
+        func quantile(_ p: Double) -> Double {
+            // Linear interpolation, as pandas' quantile does in OG.
+            let position = p * Double(sorted.count - 1)
+            let lower = Int(position)
+            let fraction = position - Double(lower)
+            guard lower + 1 < sorted.count else { return sorted[lower] }
+            return sorted[lower] + (sorted[lower + 1] - sorted[lower]) * fraction
+        }
+        if diverging {
+            let bound = max(abs(quantile(0.05)), abs(quantile(0.95)))
+            return bound > 0 ? (-bound, bound) : (-1, 1)
+        }
+        return (quantile(0.05), quantile(0.95))
     }
 
-    static func color(ppm: Double, scale: (lo: Double, hi: Double)) -> UInt32 {
-        guard scale.hi > scale.lo, ppm > 0 else { return stops[stops.count / 2] }
-        let t = min(max((log(ppm) - log(scale.lo)) / (log(scale.hi) - log(scale.lo)), 0), 1)
-            * Double(stops.count - 1)
-        let i = min(stops.count - 2, Int(t))
+    static func color(value: Double, scale: (lo: Double, hi: Double),
+                      diverging: Bool = false) -> UInt32 {
+        let ramp = diverging ? divergingStops : stops
+        guard scale.hi > scale.lo, value.isFinite else { return ramp[ramp.count / 2] }
+        let t = min(max((value - scale.lo) / (scale.hi - scale.lo), 0), 1)
+            * Double(ramp.count - 1)
+        let i = min(ramp.count - 2, Int(t))
         let f = t - Double(i)
         func channel(_ hex: UInt32, _ shift: UInt32) -> Double { Double((hex >> shift) & 0xFF) }
         var result: UInt32 = 0
         for shift in [UInt32(16), 8, 0] {
-            let mixed = channel(stops[i], shift) + (channel(stops[i + 1], shift) - channel(stops[i], shift)) * f
+            let mixed = channel(ramp[i], shift) + (channel(ramp[i + 1], shift) - channel(ramp[i], shift)) * f
             result |= UInt32(mixed.rounded()) << shift
         }
         return result

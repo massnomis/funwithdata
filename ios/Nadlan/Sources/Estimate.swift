@@ -21,7 +21,7 @@ struct EstimateScreen: View {
     private var defaultTown: Town? {
         if let code = Launch.value("estimateTown").flatMap(Int.init),
            let town = snapshot.byCode[code] { return town }
-        return snapshot.byCode[3000] ?? snapshot.current.first ?? snapshot.towns.first
+        return snapshot.byCode[3000] ?? snapshot.ranked.first ?? snapshot.towns.first
     }
 }
 
@@ -54,7 +54,7 @@ struct EstimateForm: View {
                     .font(.footnote).foregroundStyle(Theme.ink2)
                 Button { picking = true } label: {
                     LabeledContent(tr("Town", "יישוב")) {
-                        Text(town.name + (usesTown ? "" : tr(" (few sales)", " (מעט מכירות)")))
+                        Text(town.name + (usesTown ? "" : tr(" (under \(Gate.townSales) sales)", " (מתחת ל־\(Gate.townSales) מכירות)")))
                     }
                 }
                 .foregroundStyle(Theme.ink)
@@ -81,7 +81,7 @@ struct EstimateForm: View {
                 Section(tr("Estimated sale price", "מחיר מכירה משוער")) {
                     Text(Fmt.ils(estimate.mid))
                         .font(.largeTitle.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(Color(hex: 0x5FB3AD))
+                        .foregroundStyle(Color(hex: Ramp.accent))
                     Text(estimate.rangeIsTownPercentiles
                          ? tr("Middle half of sales for this town: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
                               "המחצית האמצעית של המכירות ביישוב: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))")
@@ -89,8 +89,8 @@ struct EstimateForm: View {
                               "טווח גס סביב ההערכה: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))"))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                     if !estimate.usesTown {
-                        Text(tr("This town has too few sales in \(snapshot.meta.latestFullYear) to give its own price, so the national median is used instead. Treat this as very rough.",
-                                "ביישוב הזה מעט מדי מכירות ב־\(snapshot.meta.latestFullYear) למחיר משלו, ולכן נעשה שימוש בחציון הארצי. זה גס מאוד."))
+                        Text(tr("This town has fewer than \(Gate.townSales) clean sales in \(snapshot.meta.latestFullYear) (\(Fmt.count(town.cleanSales))), below the gate for its own price, so the national median is used instead. Treat this as very rough.",
+                                "ביישוב הזה פחות מ־\(Gate.townSales) מכירות נקיות ב־\(snapshot.meta.latestFullYear) (\(Fmt.count(town.cleanSales))), מתחת לסף למחיר משלו, ולכן נעשה שימוש בחציון הארצי. זה גס מאוד."))
                             .font(.footnote).foregroundStyle(Theme.amber)
                     }
                 }
@@ -108,8 +108,8 @@ struct EstimateForm: View {
                     Text(estimate.rangeIsTownPercentiles
                          ? tr("Range: the town's 25th to 75th percentile of ₪/m² for \(snapshot.meta.latestFullYear).",
                               "טווח: האחוזון ה־25 עד ה־75 של ה־₪/מ\"ר ביישוב ל־\(snapshot.meta.latestFullYear).")
-                         : tr("Range: a rough ×0.80 to ×1.25 around the estimate. This town has no reliable percentile range of its own in \(snapshot.meta.latestFullYear).",
-                              "טווח: ×0.80 עד ×1.25 גס סביב ההערכה. ליישוב הזה אין טווח אחוזונים אמין משלו ב־\(snapshot.meta.latestFullYear)."))
+                         : tr("Range: a rough ×0.80 to ×1.25 around the estimate. This town has no gate-passing percentile range of its own in \(snapshot.meta.latestFullYear).",
+                              "טווח: ×0.80 עד ×1.25 גס סביב ההערכה. ליישוב הזה אין טווח אחוזונים משלו שעובר את הסף ב־\(snapshot.meta.latestFullYear)."))
                     Text(tr("Price model R² \(snapshot.meta.hedonic.r2) on \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) sales (R² \(snapshot.meta.hedonic.r2From2022) using 2022 on). Associations from declared prices, not causes.",
                             "מודל המחירים R² \(snapshot.meta.hedonic.r2) על \(Fmt.count(Double(snapshot.meta.hedonic.nDeals))) מכירות (R² \(snapshot.meta.hedonic.r2From2022) מ־2022 והלאה). קשרים ממחירים מוצהרים, לא סיבות."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
@@ -127,9 +127,7 @@ struct EstimateForm: View {
         }
     }
 
-    private var usesTown: Bool {
-        town.reliable && town.ppmYear == snapshot.meta.latestFullYear && town.ppm != nil
-    }
+    private var usesTown: Bool { snapshot.passesGate(town) }
 
     private var builtYearInput: BuiltYearInput {
         BuiltYearInput.parse(builtYearText, latestYear: snapshot.meta.ytdYear)
@@ -173,22 +171,30 @@ struct AboutScreen: View {
                                    value: String(snapshot.meta.latestFullYear))
                     LabeledContent(tr("Towns with prices", "יישובים עם מחירים"),
                                    value: Fmt.count(Double(snapshot.meta.townsWithPrices)))
-                    LabeledContent(tr("Reliable in \(snapshot.meta.latestFullYear)",
-                                      "אמינים ב־\(snapshot.meta.latestFullYear)"),
+                    LabeledContent(tr("At least 5 sales in \(snapshot.meta.latestFullYear)",
+                                      "5 מכירות לפחות ב־\(snapshot.meta.latestFullYear)"),
                                    value: Fmt.count(Double(snapshot.meta.townsReliableFullYear)))
+                    LabeledContent(tr("At least \(Gate.townSales) sales (ranked and coloured)",
+                                      "\(Gate.townSales) מכירות לפחות (מדורגים וצבועים)"),
+                                   value: Fmt.count(Double(snapshot.ranked.count)))
+                    LabeledContent(tr("Below the gate, shown unranked",
+                                      "מתחת לסף, מוצגים בלי דירוג"),
+                                   value: Fmt.count(Double(snapshot.belowGate.count)))
                     Text(tr("Every sale is a deal record published by the Israel Tax Authority (gov.il), copied for public use by over.org.il, processed as on nadlan2.ziondata.link. This app bundles a snapshot of that site's static data; it does not fetch anything, so figures age until the app is updated.",
                             "כל מכירה היא רשומת עסקה שפרסמה רשות המסים (gov.il), הועתקה לשימוש ציבורי על ידי over.org.il, ועובדה כמו ב־nadlan2.ziondata.link. האפליקציה כוללת תמונת־מצב של הנתונים הסטטיים של האתר; היא לא מושכת נתונים, ולכן הנתונים מתיישנים עד עדכון האפליקציה."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
                 Section(tr("Reliability rules", "כללי אמינות")) {
-                    Text(tr("A town is reliable when it has at least 5 clean sales in the year. Other towns are grey on the map with no ranked figure. Neighbourhoods follow the same rule over the last 12 months: under 5 sales, grey and no figure is shown.",
-                            "יישוב אמין כשיש לו 5 מכירות נקיות לפחות בשנה. יישובים אחרים אפורים במפה בלי נתון מדורג. שכונות לפי אותו כלל ב־12 החודשים האחרונים: מתחת ל־5 מכירות, אפור ולא מוצג נתון."))
-                    Text(tr("A change percentage is shown only when both years behind it are reliable. Five-year changes also need 20+ sales in both years and a similar typical home size, or the mix of homes sold — not prices — may be what changed.",
-                            "אחוז שינוי מוצג רק כששתי השנים שמאחוריו אמינות. שינוי חמש־שנתי דורש גם 20+ מכירות בשתי השנים וגודל דירה טיפוסי דומה, אחרת תמהיל הדירות שנמכרו — לא המחירים — הוא מה שהשתנה."))
+                    Text(tr("A town is ranked, coloured on the map and estimated from its own median only with at least \(Gate.townSales) clean sales in the year, as on nadlan.ziondata.link. Towns with 5–\(Gate.townSales - 1) sales stay visible, grey and unranked, with their figure and sales count labelled; under 5 sales there is no ranked figure at all. A room size needs at least \(Gate.roomSales) sales. Neighbourhood medians show from \(Hood.minSales) sales with the count always beside them, and the hood list sorts by sales, not price.",
+                            "יישוב מדורג, צבוע במפה ומוערך מהחציון שלו רק עם \(Gate.townSales) מכירות נקיות לפחות בשנה, כמו ב־nadlan.ziondata.link. יישובים עם 5–\(Gate.townSales - 1) מכירות נשארים גלויים, אפורים ובלי דירוג, עם הנתון ומספר המכירות מסומנים; מתחת ל־5 מכירות אין נתון מדורג בכלל. גודל חדרים דורש \(Gate.roomSales) מכירות לפחות. חציוני שכונות מוצגים מ־\(Hood.minSales) מכירות עם המספר תמיד לידם, ורשימת השכונות ממוינת לפי מכירות, לא מחיר."))
+                    Text(tr("A change percentage is shown only when both years behind it have at least \(Gate.townSales) clean sales. Five-year changes also need a similar typical home size, or the mix of homes sold — not prices — may be what changed. History lines are the one exception, as on the full site: they plot years with at least \(Gate.historySales) sales.",
+                            "אחוז שינוי מוצג רק כששתי השנים שמאחוריו עם \(Gate.townSales) מכירות נקיות לפחות. שינוי חמש־שנתי דורש גם גודל דירה טיפוסי דומה, אחרת תמהיל הדירות שנמכרו — לא המחירים — הוא מה שהשתנה. קווי היסטוריה הם החריג היחיד, כמו באתר המלא: הם מציגים שנים עם \(Gate.historySales) מכירות לפחות."))
+                    Text(tr("Rent is a Tax Authority average over the last 12 months in this snapshot, by room count where published; yield is published with it, period not stated; prices by rooms and recent quarters are plain medians from the same deal records. Map colours are the full site's: sand to navy for levels, blue to rust for change, grey where there is no gate-passing figure.",
+                            "שכירות ותשואה הם ממוצעים של רשות המסים ב־12 החודשים האחרונים בנתונים אלה, לפי מספר חדרים היכן שפורסם; מחירים לפי חדרים ורבעונים אחרונים הם חציונים פשוטים מאותן רשומות עסקאות. צבעי המפה הם של האתר המלא: חול עד כחול־כהה לרמות, כחול עד חלודה לשינוי, אפור היכן שאין נתון שעובר את הסף."))
                     Text(tr("“Large homes” towns have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns. They are grey on the map and labelled in rankings.",
                             "ביישובי \"בתים גדולים\" המכירה הטיפוסית מעל 250 מ\"ר, ולכן ה־₪/מ\"ר שלהם לא בר־השוואה ליישובי דירות. הם אפורים במפה ומסומנים בדירוג."))
-                    Text(tr("The \(snapshot.meta.ytdYear) figure covers the months so far and can move as more deals are recorded. It is shown only when the partial year itself has at least 5 clean sales.",
-                            "נתון \(snapshot.meta.ytdYear) מכסה את החודשים עד כה ויכול להשתנות כשיירשמו עוד עסקאות. הוא מוצג רק כשלשנה החלקית עצמה יש 5 מכירות נקיות לפחות."))
+                    Text(tr("The \(snapshot.meta.ytdYear) figure covers the months so far and can move as more deals are recorded. It is shown only when the partial year itself has at least \(Gate.townSales) clean sales.",
+                            "נתון \(snapshot.meta.ytdYear) מכסה את החודשים עד כה ויכול להשתנות כשיירשמו עוד עסקאות. הוא מוצג רק כשלשנה החלקית עצמה יש \(Gate.townSales) מכירות נקיות לפחות."))
                 }
                 Section(tr("The price model", "מודל המחירים")) {
                     ForEach(snapshot.meta.hedonic.plainLanguage, id: \.self) { line in
