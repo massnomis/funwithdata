@@ -114,7 +114,8 @@ except OSError:
 st.title("Mapping Aliyah")
 st.caption(
     f"When each of {len(df):,} localities in Israel, the Golan Heights, the West Bank and the Gaza "
-    f"Strip was founded, and by whom. Data as of {DATA_DATE}."
+    f"Strip was founded, and by whom. Localities file built {DATA_DATE}; founding years "
+    "and population are source vintages, not that date — see Sources and caveats below."
 )
 if "place_q" not in st.session_state:
     st.session_state["place_q"] = st.query_params.get("q", "")

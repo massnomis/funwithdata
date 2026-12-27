@@ -1220,11 +1220,23 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
+    # Shareable state: ?find=ELY&view=world&radius=500 survives refresh/share/Back.
+    _view_by_slug = {"israel": "🇮🇱 Israel", "europe": "🌍 Europe & ME", "world": "🌐 World"}
+    if "fr_find" not in st.session_state:
+        st.session_state["fr_find"] = st.query_params.get("find", "")
+    if "fr_view" not in st.session_state:
+        st.session_state["fr_view"] = _view_by_slug.get(st.query_params.get("view", ""), DEFAULT_VIEW)
+    if "fr_radius" not in st.session_state:
+        try:
+            st.session_state["fr_radius"] = min(MAX_RADIUS_NM, max(1, int(st.query_params.get("radius", DEFAULT_RADIUS_NM))))
+        except (TypeError, ValueError):
+            st.session_state["fr_radius"] = DEFAULT_RADIUS_NM
+
     controls = st.columns([2.4, 1, 1, 1, 1], vertical_alignment="center")
     with controls[0]:
         view_name = (
             st.segmented_control(
-                "Map view", list(VIEWS), default=DEFAULT_VIEW, label_visibility="collapsed"
+                "Map view", list(VIEWS), label_visibility="collapsed", key="fr_view"
             )
             or DEFAULT_VIEW
         )
@@ -1258,7 +1270,7 @@ def main() -> None:
             "Live radius (NM)",
             1,
             MAX_RADIUS_NM,
-            DEFAULT_RADIUS_NM,
+            key="fr_radius",
             help=f"Beyond {LIVE_FEED_MAX_NM} NM, live positions refresh in turns, nearest first.",
         )
         refresh_s = st.slider("Refresh every (sec)", 5, 60, 10)
@@ -1266,6 +1278,18 @@ def main() -> None:
         st.caption(
             "Live aircraft: adsb.lol. Worldwide: OpenSky snapshot, every 15 minutes. Routes: adsbdb."
         )
+
+    _slug_by_view = {v: k for k, v in _view_by_slug.items()}
+    for _key, _value, _default in (
+        ("find", find.strip(), ""),
+        ("view", _slug_by_view.get(view_name, ""), "europe"),
+        ("radius", str(radius_nm), str(DEFAULT_RADIUS_NM)),
+    ):
+        if _value and _value != _default:
+            if st.query_params.get(_key) != _value:
+                st.query_params[_key] = _value
+        elif _key in st.query_params:
+            del st.query_params[_key]
 
     refreshing = st.fragment(run_every=None if paused else refresh_s)(live_view)
     refreshing(
