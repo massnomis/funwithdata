@@ -33,10 +33,15 @@ public final class Resource<Value: Sendable> {
     }
 
     /// Load now and then every `seconds`, until the surrounding task is cancelled.
+    /// The interval is the period, not the gap after a load: a slow fetch must not
+    /// push every later refresh further behind the data.
     public func poll(every seconds: Double, _ fetch: () async throws -> Loaded<Value>) async {
         while !Task.isCancelled {
+            let started = ContinuousClock.now
             await load(fetch)
-            try? await Task.sleep(for: .seconds(seconds))
+            let elapsed = started.duration(to: .now)
+            let rest = Duration.seconds(seconds) - elapsed
+            if rest > .zero { try? await Task.sleep(for: rest) }
         }
     }
 

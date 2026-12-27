@@ -20,7 +20,9 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
-                            } + liveBuses.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
+                            } + liveBuses.filter {
+                                !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: Date()))
+                            }.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
                                 Section {
@@ -50,7 +52,7 @@ struct RouteScreen: View {
                 .task { await load(lineRef, operatorRef) }
                 .task(id: "live-\(lineRef)-\(operatorRef)") {
                     // The route's own buses, refreshed like the live map.
-                    await live.poll(every: 45) { try await buses.api.get("api/buses") }
+                    await live.poll(every: 15) { try await buses.api.get("api/buses", timeout: 20) }
                 }
             } else {
                 LineShapesScreen(line: line)

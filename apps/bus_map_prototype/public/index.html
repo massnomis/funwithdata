@@ -557,7 +557,7 @@ $("lang").addEventListener("change", (e) => {
   location.reload();  // the address bar keeps the filter, stops, trip and route
 });
 
-const REFRESH_MS = 30000;
+const REFRESH_MS = 15000;
 // A free vector style (OpenFreeMap, OpenStreetMap data). Swap for a paid or self-hosted style in production.
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
 const EMPTY = { type: "FeatureCollection", features: [] };
@@ -843,10 +843,17 @@ $("changes").addEventListener("click", (e) => {
 
 // ---- Live buses ----------------------------------------------------------
 
+let refreshSeq = 0;       // only the newest refresh may paint
+let refreshAbort = null;  // a slow answer is abandoned, never queued behind
+
 async function refresh() {
+  const seq = ++refreshSeq;
+  if (refreshAbort) refreshAbort.abort();
+  refreshAbort = new AbortController();
   try {
-    const res = await fetch("/api/buses", { cache: "no-store" });
+    const res = await fetch("/api/buses", { cache: "no-store", signal: refreshAbort.signal });
     const data = await res.json();
+    if (seq !== refreshSeq) return;  // a newer refresh already answered
     if (!res.ok) throw new Error(data.error || "unavailable");
     lastBuses = data.buses;
     map.getSource("buses").setData({
@@ -863,7 +870,9 @@ async function refresh() {
     drawTraffic();
     statusEl.classList.remove("error");
     const time = new Date(data.fetched_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" });
-    if (data.stale) {
+    // Stale-while-revalidate: briefly past the server TTL is normal, not an outage.
+    // Only an answer well past it (refresh failing) reads as unavailable.
+    if (data.stale && (data.cache_age_s == null || data.cache_age_s > 60)) {
       statusEl.classList.add("error");
       statusEl.textContent = t("status_stale", { time });
     } else {
@@ -878,6 +887,7 @@ async function refresh() {
       if (newest && Date.now() - newest.getTime() > 5 * 60000) statusEl.classList.add("error");
     }
   } catch (_) {
+    if (seq !== refreshSeq) return;  // aborted by a newer refresh, not a failure
     statusEl.classList.add("error");
     statusEl.textContent = t("status_down");
   }

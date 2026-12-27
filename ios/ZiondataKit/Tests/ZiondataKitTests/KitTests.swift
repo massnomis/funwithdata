@@ -7,8 +7,10 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
     var body = Data()
     var status = 200
     var fail = false
+    var lastCachePolicy: URLRequest.CachePolicy?
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        lastCachePolicy = request.cachePolicy
         if fail { throw URLError(.notConnectedToInternet) }
         return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
@@ -71,6 +73,22 @@ final class KitTests: XCTestCase {
         XCTAssertEqual(planes.map(\.flight), ["LY1"])
         XCTAssertEqual(WorldSnapshot.thin(planes, to: .israel).count, 1)
         XCTAssertEqual(WorldSnapshot.thin(planes, to: MapArea(lat: 0, lon: 0, latSpan: 1, lonSpan: 1)).count, 0)
+    }
+
+    func testRequestsIgnoreTheURLCache() async throws {
+        let stub = StubTransport()
+        stub.body = Data(#"{"late_min": 1}"#.utf8)
+        let _: Loaded<Answer> = try await client(stub).get("/api/x")
+        XCTAssertEqual(stub.lastCachePolicy, .reloadIgnoringLocalCacheData)
+    }
+
+    func testAsOfAgeLevels() {
+        XCTAssertEqual(AsOfBar.ageLevel(ageSeconds: 90), .fresh)
+        XCTAssertEqual(AsOfBar.ageLevel(ageSeconds: 91), .ageing)
+        XCTAssertEqual(AsOfBar.ageLevel(ageSeconds: 300), .ageing)
+        XCTAssertEqual(AsOfBar.ageLevel(ageSeconds: 301), .stale)
+        XCTAssertTrue(AsOfBar.ageText(ageSeconds: 42).contains("42"))
+        XCTAssertTrue(AsOfBar.ageText(ageSeconds: 145).contains("2"))
     }
 
     func testFittingArea() {

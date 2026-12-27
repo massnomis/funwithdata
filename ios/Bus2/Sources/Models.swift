@@ -34,12 +34,21 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
     }
 }
 
-/// `/api/buses` and `/api/area`.
+/// `/api/buses` and `/api/area`. The freshness fields are additive on the
+/// server, so they stay optional for older answers (and the disk cache).
 struct BusFeed: Decodable, Sendable {
     let fetchedAt: String?
     let count: Int?
     let late: Int?
     let buses: [Bus]
+    /// Served past the server TTL while a refresh runs or upstream is down.
+    let stale: Bool?
+    /// Age of the cached answer when served.
+    let cacheAgeS: Double?
+    /// Newest bus report in the answer.
+    let newestPingAt: String?
+    /// Median bus report age when served: the age a rider actually sees.
+    let medianPingAgeS: Double?
 }
 
 struct Stop: Codable, Sendable, Identifiable, Equatable, Hashable {
@@ -324,6 +333,32 @@ enum LiveMapRules {
     static func onRoute(_ buses: [Bus], lineRef: Int, operatorRef: String) -> [Bus] {
         buses.filter { $0.lineRef == lineRef && $0.operatorRef == operatorRef }
             .sorted { $0.id < $1.id }
+    }
+
+    /// Seconds since this bus last reported, or nil when it sent no time.
+    static func pingAge(_ bus: Bus, now: Date) -> Double? {
+        guard let at = Format.date(bus.at) else { return nil }
+        return max(0, now.timeIntervalSince(at))
+    }
+
+    /// A report older than this is not a position any more: the bus is dropped
+    /// rather than drawn where it was ten minutes ago.
+    static let dropAgeS = 600.0
+    /// Reports start fading here, reaching the floor at the drop age.
+    static let fadeAgeS = 180.0
+
+    static func isDropped(ageSeconds: Double?) -> Bool {
+        guard let ageSeconds else { return false }  // no time sent: keep, faded
+        return ageSeconds > dropAgeS
+    }
+
+    /// Pin opacity for a report age: full to 180s, then fading to 0.25 at
+    /// 600s. An unknown age is half-faded — shown, but not as certain.
+    static func opacity(ageSeconds: Double?) -> Double {
+        guard let ageSeconds else { return 0.5 }
+        if ageSeconds <= fadeAgeS { return 1 }
+        if ageSeconds >= dropAgeS { return 0.25 }
+        return 1 - 0.75 * (ageSeconds - fadeAgeS) / (dropAgeS - fadeAgeS)
     }
 }
 
