@@ -93,9 +93,26 @@ public struct MapArea: Equatable, Sendable {
 }
 
 /// MKMapView for hundreds or thousands of points: moves markers in place, clusters when asked.
+/// Filled areas (`MapPolygon`, `MapCircle`) draw under lines and pins,
+/// in array order within each kind: polygons first, then circles, then
+/// the selected polygons' rings, then lines. Passing a new array
+/// replaces shapes by id — unchanged geometry keeps its overlay, a
+/// style-only change recolours in place, and passing [] hides a layer.
+/// A tap that lands on a pin selects the pin only; otherwise it selects
+/// the smallest circle under it, else the smallest polygon (see
+/// `MapPolygon`); a tap on empty map calls neither shape callback.
+///
+/// Build the `[MapPolygon]` / `[MapCircle]` arrays once and store them
+/// (in `@State` or a model), rather than rebuilding them in `body`:
+/// every update diffs the new array against the drawn one with
+/// `Equatable`, so a fresh array of thousands of vertices is compared
+/// vertex by vertex on each render. Copying a stored polygon to change
+/// only its style or selection is cheap — the ring arrays are shared.
 public struct ZiondataMap: UIViewRepresentable {
     var items: [MapItem]
     var lines: [MapLine]
+    var polygons: [MapPolygon]
+    var circles: [MapCircle]
     var initial: MapArea
     var focus: MapArea?
     var showsUser: Bool
@@ -104,18 +121,27 @@ public struct ZiondataMap: UIViewRepresentable {
     /// and flat at country zoom even when on.
     var cool: Bool
     var onSelect: (String) -> Void
+    var onSelectPolygon: (String) -> Void
+    var onSelectCircle: (String) -> Void
     var onRegion: (MapArea) -> Void
 
-    public init(items: [MapItem], lines: [MapLine] = [], initial: MapArea = .israel, focus: MapArea? = nil,
+    public init(items: [MapItem], lines: [MapLine] = [], polygons: [MapPolygon] = [], circles: [MapCircle] = [],
+                initial: MapArea = .israel, focus: MapArea? = nil,
                 showsUser: Bool = false, cool: Bool = false, onSelect: @escaping (String) -> Void = { _ in },
+                onSelectPolygon: @escaping (String) -> Void = { _ in },
+                onSelectCircle: @escaping (String) -> Void = { _ in },
                 onRegion: @escaping (MapArea) -> Void = { _ in }) {
         self.items = items
         self.lines = lines
+        self.polygons = polygons
+        self.circles = circles
         self.initial = initial
         self.focus = focus
         self.showsUser = showsUser
         self.cool = cool
         self.onSelect = onSelect
+        self.onSelectPolygon = onSelectPolygon
+        self.onSelectCircle = onSelectCircle
         self.onRegion = onRegion
     }
 
@@ -128,6 +154,7 @@ public struct ZiondataMap: UIViewRepresentable {
         applyStyle(to: map)
         map.showsCompass = true
         map.setRegion(initial.region, animated: false)
+        context.coordinator.installShapeTap(on: map)
         return map
     }
 
@@ -141,6 +168,9 @@ public struct ZiondataMap: UIViewRepresentable {
     public func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        // MapKit may only install its double-tap recognizer once the
+        // map is in a window; retry the wiring until it is found.
+        coordinator.wireShapeTap(on: map)
         map.showsUserLocation = showsUser
         if cool != coordinator.lastCool {
             coordinator.lastCool = cool
@@ -153,6 +183,8 @@ public struct ZiondataMap: UIViewRepresentable {
             map.setRegion(focus.region, animated: true)
         }
         coordinator.apply(items, to: map)
+        coordinator.apply(polygons, to: map)
+        coordinator.apply(circles, to: map)
         coordinator.apply(lines, to: map)
     }
 
@@ -167,15 +199,81 @@ public struct ZiondataMap: UIViewRepresentable {
         }
     }
 
-    public final class Coordinator: NSObject, MKMapViewDelegate {
+    public final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: ZiondataMap
         var lastFocus: MapArea?
         var lastCool = false
         var pitchedOnce = false
         private var pins: [String: Pin] = [:]
-        private var drawn: [MapLine] = []
-        private var colors: [ObjectIdentifier: UInt32] = [:]
         private var images: [String: UIImage] = [:]
+
+        // Overlay stack invariant, bottom to top: polygon parts in
+        // `polygonOrder`, circles in `circleOrder`, selected polygons'
+        // rings, lines. Every insert below uses an index computed from
+        // these counts, so the stack survives partial updates.
+        private var drawnLines: [MapLine] = []
+        private var lineOverlays: [MKPolyline] = []
+        private var drawnPolygons: [String: MapPolygon] = [:]
+        private var polygonOrder: [String] = []
+        private var polygonOverlays: [String: [MKPolygon]] = [:]
+        private var preparedPolygons: [String: PreparedPolygon] = [:]
+        private var drawnRings: [MapPolygon] = []
+        private var ringOverlays: [MKPolygon] = []
+        private var drawnCircles: [String: MapCircle] = [:]
+        private var circleOrder: [String] = []
+        private var circleOverlays: [String: MKCircle] = [:]
+        private var overlayStyles: [ObjectIdentifier: RendererStyle] = [:]
+
+        private struct RendererStyle {
+            var fill: UInt32?
+            var fillAlpha: Double
+            var stroke: UInt32
+            var strokeAlpha: Double
+            var lineWidth: Double
+
+            init(_ style: MapShapeStyle, selected: Bool = false) {
+                fill = style.fill
+                fillAlpha = Self.sanitisedAlpha(style.fillAlpha)
+                stroke = style.stroke
+                strokeAlpha = selected ? 1 : Self.sanitisedAlpha(style.strokeAlpha)
+                let width = Self.sanitisedLineWidth(style.lineWidth)
+                lineWidth = selected ? max(width, 2.8) : width
+            }
+
+            /// The selected polygon's unfilled ring, drawn over neighbours.
+            init(ring style: MapShapeStyle) {
+                fill = nil
+                fillAlpha = 0
+                stroke = style.selectedStroke ?? style.stroke
+                strokeAlpha = 1
+                lineWidth = max(Self.sanitisedLineWidth(style.lineWidth), 2.8)
+            }
+
+            /// NaN draws as invisible; infinities clamp like any
+            /// out-of-range alpha. (Swift's min/max propagate NaN, so
+            /// clamping alone would hand CoreGraphics a NaN alpha.)
+            static func sanitisedAlpha(_ alpha: Double) -> Double {
+                alpha.isNaN ? 0 : min(max(alpha, 0), 1)
+            }
+
+            /// A non-finite or negative width draws as no stroke; a
+            /// selected shape still gets its 2.8pt minimum above.
+            static func sanitisedLineWidth(_ width: Double) -> Double {
+                width.isFinite ? max(width, 0) : 0
+            }
+
+            init(line color: UInt32) {
+                fill = nil
+                fillAlpha = 0
+                stroke = color
+                strokeAlpha = 1
+                lineWidth = 4
+            }
+        }
+
+        private var polygonPartCount: Int {
+            polygonOrder.reduce(0) { $0 + (polygonOverlays[$1]?.count ?? 0) }
+        }
 
         init(_ parent: ZiondataMap) { self.parent = parent }
 
@@ -213,24 +311,370 @@ public struct ZiondataMap: UIViewRepresentable {
         }
 
         func apply(_ lines: [MapLine], to map: MKMapView) {
-            guard lines != drawn else { return }
-            drawn = lines
-            map.removeOverlays(map.overlays)
-            colors = [:]
-            for line in lines {
+            guard lines != drawnLines else { return }
+            drawnLines = lines
+            // Only the line overlays: polygons and circles stay drawn.
+            remove(lineOverlays, from: map)
+            lineOverlays = lines.map { line in
                 let coordinates = line.coordinates
                 let polyline = MKPolyline(coordinates: coordinates, count: coordinates.count)
-                colors[ObjectIdentifier(polyline)] = line.color
-                map.addOverlay(polyline)
+                overlayStyles[ObjectIdentifier(polyline)] = RendererStyle(line: line.color)
+                return polyline
+            }
+            // Lines sit on top of the shape stack.
+            map.addOverlays(lineOverlays)
+        }
+
+        /// Diff by id: a polygon whose parts are unchanged keeps its
+        /// overlays (a style or selection change recolours in place, so
+        /// switching the choropleth metric never rebuilds geometry);
+        /// only new, removed, or re-shaped polygons touch the map.
+        func apply(_ polygons: [MapPolygon], to map: MKMapView) {
+            var seen = Set<String>()
+            let polygons = polygons.filter { seen.insert($0.id).inserted }
+            guard polygons != polygonOrder.compactMap({ drawnPolygons[$0] }) else { return }
+            let newOrder = polygons.map(\.id)
+            let newIDs = Set(newOrder)
+            for id in polygonOrder where !newIDs.contains(id) {
+                remove(polygonOverlays[id] ?? [], from: map)
+                polygonOverlays[id] = nil
+                preparedPolygons[id] = nil
+                drawnPolygons[id] = nil
+            }
+            // A reorder of surviving polygons cannot be expressed as
+            // in-place updates; reinsert their overlays in the new
+            // order. Geometry objects are reused, nothing is rebuilt.
+            let reordered = polygonOrder.filter { newIDs.contains($0) }
+                != newOrder.filter { drawnPolygons[$0] != nil }
+            if reordered {
+                for id in polygonOrder where newIDs.contains(id) {
+                    map.removeOverlays(polygonOverlays[id] ?? [])
+                }
+                remove(ringOverlays, from: map)
+                ringOverlays = []
+                drawnRings = []
+            }
+            var index = 0
+            for polygon in polygons {
+                if let old = drawnPolygons[polygon.id], old.parts == polygon.parts,
+                   let overlays = polygonOverlays[polygon.id] {
+                    if reordered {
+                        for overlay in overlays { map.insertOverlay(overlay, at: index); index += 1 }
+                    } else {
+                        index += overlays.count
+                    }
+                    if old.style != polygon.style {
+                        restyle(overlays, to: RendererStyle(polygon.style), in: map)
+                    }
+                } else {
+                    remove(polygonOverlays[polygon.id] ?? [], from: map)
+                    let prepared = PreparedPolygon(polygon)
+                    preparedPolygons[polygon.id] = prepared
+                    let overlays = Self.overlays(for: prepared)
+                    polygonOverlays[polygon.id] = overlays
+                    for overlay in overlays {
+                        overlayStyles[ObjectIdentifier(overlay)] = RendererStyle(polygon.style)
+                        map.insertOverlay(overlay, at: index)
+                        index += 1
+                    }
+                }
+                drawnPolygons[polygon.id] = polygon
+            }
+            polygonOrder = newOrder
+            applyRings(to: map)
+        }
+
+        /// Selected polygons' rings, above circles and below lines.
+        /// Rebuilt only when the selected set, its geometry, or its
+        /// style changes; normally that is one polygon.
+        private func applyRings(to map: MKMapView) {
+            let selected = polygonOrder.compactMap { drawnPolygons[$0] }.filter(\.selected)
+            guard selected != drawnRings else { return }
+            drawnRings = selected
+            remove(ringOverlays, from: map)
+            ringOverlays = []
+            var index = polygonPartCount + circleOverlays.count
+            for polygon in selected {
+                guard let prepared = preparedPolygons[polygon.id] else { continue }
+                for overlay in Self.overlays(for: prepared) {
+                    overlayStyles[ObjectIdentifier(overlay)] = RendererStyle(ring: polygon.style)
+                    map.insertOverlay(overlay, at: index)
+                    index += 1
+                    ringOverlays.append(overlay)
+                }
             }
         }
 
+        /// Same diff-by-id rule as polygons. A circle whose centre or
+        /// radius moved is replaced (MKCircle geometry is fixed); a
+        /// style or selection change recolours in place.
+        func apply(_ circles: [MapCircle], to map: MKMapView) {
+            var seen = Set<String>()
+            let circles = circles.filter { seen.insert($0.id).inserted }
+            guard circles != circleOrder.compactMap({ drawnCircles[$0] }) else { return }
+            let newOrder = circles.map(\.id)
+            let newIDs = Set(newOrder)
+            for id in circleOrder where !newIDs.contains(id) {
+                if let overlay = circleOverlays[id] { remove([overlay], from: map) }
+                circleOverlays[id] = nil
+                drawnCircles[id] = nil
+            }
+            let reordered = circleOrder.filter { newIDs.contains($0) }
+                != newOrder.filter { drawnCircles[$0] != nil }
+            if reordered {
+                map.removeOverlays(circleOrder.compactMap { circleOverlays[$0] })
+            }
+            var index = polygonPartCount
+            for circle in circles {
+                // An invalid circle (non-finite or out-of-range centre,
+                // non-finite or non-positive radius) is never drawn:
+                // no overlay, and no stack slot. It stays in
+                // drawnCircles so a later valid value with the same id
+                // is a plain geometry change.
+                guard circle.isValid else {
+                    if let old = circleOverlays[circle.id] { remove([old], from: map) }
+                    circleOverlays[circle.id] = nil
+                    drawnCircles[circle.id] = circle
+                    continue
+                }
+                if let old = drawnCircles[circle.id], let overlay = circleOverlays[circle.id],
+                   old.lat == circle.lat, old.lon == circle.lon, old.radiusMetres == circle.radiusMetres {
+                    if reordered { map.insertOverlay(overlay, at: index) }
+                    index += 1
+                    if old.style != circle.style || old.selected != circle.selected {
+                        restyle([overlay], to: RendererStyle(circle.style, selected: circle.selected), in: map)
+                    }
+                } else {
+                    if let old = circleOverlays[circle.id] { remove([old], from: map) }
+                    let overlay = MKCircle(center: CLLocationCoordinate2D(latitude: circle.lat,
+                                                                          longitude: circle.lon),
+                                           radius: circle.radiusMetres)
+                    circleOverlays[circle.id] = overlay
+                    overlayStyles[ObjectIdentifier(overlay)] = RendererStyle(circle.style, selected: circle.selected)
+                    map.insertOverlay(overlay, at: index)
+                    index += 1
+                }
+                drawnCircles[circle.id] = circle
+            }
+            circleOrder = newOrder
+        }
+
+        private func remove(_ overlays: [MKOverlay], from map: MKMapView) {
+            guard !overlays.isEmpty else { return }
+            map.removeOverlays(overlays)
+            for overlay in overlays { overlayStyles[ObjectIdentifier(overlay)] = nil }
+        }
+
+        private func restyle(_ overlays: [MKOverlay], to style: RendererStyle, in map: MKMapView) {
+            for overlay in overlays {
+                overlayStyles[ObjectIdentifier(overlay)] = style
+                // Nil until MapKit first draws it; rendererFor then
+                // picks the new style up from overlayStyles.
+                if let renderer = map.renderer(for: overlay) as? MKOverlayPathRenderer {
+                    Self.apply(style, to: renderer)
+                    renderer.setNeedsDisplay()
+                }
+            }
+        }
+
+        private static func overlays(for prepared: PreparedPolygon) -> [MKPolygon] {
+            prepared.parts.map { part in
+                let outer = part.outer.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+                let holes = part.holes.map { hole in
+                    let coordinates = hole.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+                    return MKPolygon(coordinates: coordinates, count: coordinates.count)
+                }
+                return MKPolygon(coordinates: outer, count: outer.count,
+                                 interiorPolygons: holes.isEmpty ? nil : holes)
+            }
+        }
+
+        private static func apply(_ style: RendererStyle, to renderer: MKOverlayPathRenderer) {
+            renderer.fillColor = style.fill.map { uiColor($0, alpha: style.fillAlpha) }
+            renderer.strokeColor = uiColor(style.stroke, alpha: style.strokeAlpha)
+            renderer.lineWidth = CGFloat(RendererStyle.sanitisedLineWidth(style.lineWidth))
+            renderer.lineJoin = .round
+        }
+
+        private static func uiColor(_ hex: UInt32, alpha: Double) -> UIColor {
+            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                    green: CGFloat((hex >> 8) & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255,
+                    alpha: CGFloat(RendererStyle.sanitisedAlpha(alpha)))
+        }
+
         public func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            guard let polyline = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
-            let renderer = MKPolylineRenderer(polyline: polyline)
-            renderer.strokeColor = UIColor(Color(hex: colors[ObjectIdentifier(polyline)] ?? 0x6EA8FF))
-            renderer.lineWidth = 4
+            let style = overlayStyles[ObjectIdentifier(overlay)]
+            let renderer: MKOverlayPathRenderer
+            switch overlay {
+            case let polygon as MKPolygon:
+                renderer = MKPolygonRenderer(polygon: polygon)
+            case let circle as MKCircle:
+                renderer = MKCircleRenderer(circle: circle)
+            case let polyline as MKPolyline:
+                renderer = MKPolylineRenderer(polyline: polyline)
+            default:
+                return MKOverlayRenderer(overlay: overlay)
+            }
+            Self.apply(style ?? RendererStyle(line: 0x6EA8FF), to: renderer)
             return renderer
+        }
+
+        // MARK: - Shape taps and double-tap zoom
+        //
+        // A double-tap zoom must not also select the shape under it.
+        // There is no way to know a tap is single until the double-tap
+        // window closes, so shape selection is delayed by that window
+        // (~0.3s) either way; pin selection through didSelect stays
+        // immediate. Two routes to the same delay:
+        //
+        // 1. Preferred: find MapKit's own double-tap recognizer in
+        //    map.gestureRecognizers and require the shape tap to fail
+        //    it. UIKit then holds the single tap until the double tap
+        //    fails, and a double tap zooms without selecting.
+        // 2. Fallback, when MapKit's recognizer is not findable there
+        //    (it is not guaranteed to be): dispatch the shape tap
+        //    after `shapeTapDelay`, cancelled if a second tap lands
+        //    nearby inside the window — that second tap is the zoom.
+        //
+        // `wireShapeTap` is retried on every update because MapKit may
+        // install its recognizers only once the map enters a window.
+
+        private weak var shapeTap: UITapGestureRecognizer?
+        private(set) var doubleTapWired = false
+        /// Fallback dispatch delay; also the second-tap window.
+        var shapeTapDelay: TimeInterval = 0.3
+        private var pendingShapeTap: DispatchWorkItem?
+        private var pendingTapPoint: CGPoint?
+        private var pendingTapDate: Date?
+
+        func installShapeTap(on map: MKMapView) {
+            // Shape taps only: touches still reach the map and its pins.
+            let tap = UITapGestureRecognizer(target: self,
+                                             action: #selector(handleTap(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            map.addGestureRecognizer(tap)
+            shapeTap = tap
+            wireShapeTap(on: map)
+        }
+
+        func wireShapeTap(on map: MKMapView) {
+            guard !doubleTapWired, let tap = shapeTap else { return }
+            guard let doubleTap = map.gestureRecognizers?.first(where: {
+                $0 !== tap && (($0 as? UITapGestureRecognizer)?.numberOfTapsRequired ?? 1) >= 2
+            }) else { return }
+            tap.require(toFail: doubleTap)
+            doubleTapWired = true
+            // A tap already waiting on the fallback timer was a true
+            // single tap under the old route; let it fire as planned.
+        }
+
+        public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                      shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            // Simultaneous recognition would undermine the
+            // require-to-fail wiring above: the shape tap and a
+            // double-tap recognizer must not both recognize.
+            let isShapeTap = gestureRecognizer === shapeTap || other === shapeTap
+            let otherIsDoubleTap = [gestureRecognizer, other].contains {
+                $0 !== shapeTap && (($0 as? UITapGestureRecognizer)?.numberOfTapsRequired ?? 1) >= 2
+            }
+            return !(isShapeTap && otherIsDoubleTap)
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, let map = gesture.view as? MKMapView else { return }
+            handleShapeTap(at: gesture.location(in: map), in: map)
+        }
+
+        func handleShapeTap(at point: CGPoint, in map: MKMapView) {
+            if doubleTapWired {
+                selectShape(at: point, in: map)
+                return
+            }
+            // Fallback route (see above): hold the tap briefly; a
+            // second tap nearby inside the window cancels it.
+            let now = Date()
+            if let pending = pendingShapeTap, let first = pendingTapPoint,
+               let date = pendingTapDate, now.timeIntervalSince(date) <= shapeTapDelay + 0.1,
+               hypot(point.x - first.x, point.y - first.y) <= 44 {
+                pending.cancel()
+                pendingShapeTap = nil
+                pendingTapPoint = nil
+                pendingTapDate = nil
+                return
+            }
+            // A quick second tap far from the first is a new single
+            // tap, not a zoom: the first tap selects at once rather
+            // than being dropped.
+            if let pending = pendingShapeTap, let first = pendingTapPoint {
+                pending.cancel()
+                selectShape(at: first, in: map)
+            }
+            pendingTapPoint = point
+            pendingTapDate = now
+            let work = DispatchWorkItem { [weak self, weak map] in
+                guard let self, let map else { return }
+                self.pendingShapeTap = nil
+                self.pendingTapPoint = nil
+                self.pendingTapDate = nil
+                self.selectShape(at: point, in: map)
+            }
+            pendingShapeTap = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + shapeTapDelay, execute: work)
+        }
+
+        private func selectShape(at point: CGPoint, in map: MKMapView) {
+            // A pin (or cluster) under the tap wins; its selection
+            // already fired through didSelect. Only annotations in the
+            // visible rect can have a view under the tap, so only
+            // those are asked for one — a map can hold thousands of
+            // off-screen pins.
+            for case let annotation as MKAnnotation in map.annotations(in: map.visibleMapRect) {
+                if let view = map.view(for: annotation), !view.isHidden, view.alpha > 0,
+                   Self.pinHitRect(for: view.convert(view.bounds, to: map)).contains(point) {
+                    return
+                }
+            }
+            let coordinate = map.convert(point, toCoordinateFrom: map)
+            switch hitShape(lat: coordinate.latitude, lon: coordinate.longitude) {
+            case .circle(let id): parent.onSelectCircle(id)
+            case .polygon(let id): parent.onSelectPolygon(id)
+            case nil: break
+            }
+        }
+
+        /// A pin's tap target: its view frame grown to at least the
+        /// 44pt minimum touch target, centred on the view. Small dots
+        /// (dense maps ask for them) otherwise lose taps that MapKit
+        /// itself counts as pin selections.
+        static func pinHitRect(for frame: CGRect) -> CGRect {
+            let width = max(frame.width, 44)
+            let height = max(frame.height, 44)
+            return CGRect(x: frame.midX - width / 2, y: frame.midY - height / 2,
+                          width: width, height: height)
+        }
+
+        enum ShapeHit: Equatable {
+            case polygon(String)
+            case circle(String)
+        }
+
+        /// Circles draw over polygons, so a circle wins the tap; within
+        /// each kind the smallest shape wins (see `MapPolygon`).
+        func hitShape(lat: Double, lon: Double) -> ShapeHit? {
+            if let circle = MapCircle.hitTest(lat: lat, lon: lon,
+                                              in: circleOrder.compactMap { drawnCircles[$0] }) {
+                return .circle(circle.id)
+            }
+            var best: (id: String, area: Double)?
+            for id in polygonOrder {
+                guard let prepared = preparedPolygons[id], prepared.contains(lat: lat, lon: lon) else { continue }
+                if best == nil || prepared.area <= best!.area {
+                    best = (id, prepared.area)
+                }
+            }
+            return best.map { .polygon($0.id) }
         }
 
         public func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
