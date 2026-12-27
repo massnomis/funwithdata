@@ -4,10 +4,18 @@ collection (meat_cheese.py, about every 6 h, so Basket Map's read-only copy
 never ages out), missing store locations (store_locations.py, once a day),
 the produce prices (In season), the aisle scan (Deals, basket aisles), the
 saved basket price alerts (hourly) and the aisle best-seller sales (every
-3 h), see alerts.py. One thread per process; each job checks its own
-schedule, so the loop can wake often. A lock file in cache/ keeps two
-processes (say, the app and a manual run) from building the same thing at
-once.
+3 h), see alerts.py. Each job checks its own schedule, so the loop can
+wake often. A lock file in cache/ keeps two processes (say, the app and a
+manual run) from building the same thing at once.
+
+The loop must not wait for a visitor: Streamlit only runs app.py when a
+session arrives, so after a restart the collection used to sit idle until
+someone opened the site. On the PC a dedicated unit
+(ziondata-supermarkets-jobs.service) runs `python jobs.py` and owns the
+loop from boot. Exactly one process owns it: start() takes a lifetime
+flock (cache/.jobs-owner.lock); the app still calls start() on every
+session, so if the jobs unit is down the app takes over as before, and
+the unit's run_forever() retries until it can take the loop back.
 
 No job may starve the ones behind it. Each gets a time budget, handed to
 its refresh() as a deadline: the job checks it between stages, terms and
@@ -54,6 +62,7 @@ JOB_BUDGET_SEC = {
 AISLES_BUDGET_SEC = 30 * 60
 _started = False
 _start_lock = threading.Lock()
+_owner_file = None  # open file holding the lifetime owner flock, once taken
 _alerts_ran = 0.0
 _prune_ran = 0.0
 
@@ -321,11 +330,39 @@ def _aisles_loop() -> None:
         time.sleep(alerts.AISLE_REFRESH_SEC)
 
 
-def start() -> None:
+def _take_owner_lock() -> bool:
+    """Take the lifetime flock that makes this process the one jobs owner.
+
+    Held until the process dies (the kernel drops it), so a crashed owner
+    never blocks its replacement. False means another process — normally
+    the ziondata-supermarkets-jobs unit — already runs the loop."""
+    global _owner_file
+    if _owner_file is not None:
+        return True
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    f = open(os.path.join(CACHE_DIR, ".jobs-owner.lock"), "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return False
+    _owner_file = f
+    return True
+
+
+def start() -> bool:
+    """Start the jobs threads if this process owns the loop.
+
+    Returns False (and stays unstarted, so the next call retries) when
+    another process owns it. The app calls this on every session, which
+    is the takeover path if the dedicated jobs unit is down."""
     global _started
     with _start_lock:
         if _started:
-            return
+            return True
+        if not _take_owner_lock():
+            log.info("background jobs already owned by another process; not starting")
+            return False
         _started = True
     threading.Thread(target=_aisles_loop, name="aisle-sales", daemon=True).start()
 
@@ -338,3 +375,25 @@ def start() -> None:
             time.sleep(900)
 
     threading.Thread(target=loop, name="osm-jobs", daemon=True).start()
+    return True
+
+
+def run_forever() -> None:
+    """Own the loop from a dedicated process (the systemd jobs unit).
+
+    If the app process took the loop first (say the unit was down and a
+    visitor arrived), wait and take over once it lets go, so the loop
+    ends up back in the unit that starts at boot with no visitor."""
+    while not start():
+        log.info("waiting to take over the background jobs loop")
+        time.sleep(60)
+    log.info("background jobs loop owned by this process")
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    run_forever()

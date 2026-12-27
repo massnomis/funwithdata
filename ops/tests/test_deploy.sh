@@ -96,6 +96,7 @@ case " $* " in
     *" show "*)
         echo "MainPID=$(cat "$pid_file")"
         echo "ActiveEnterTimestamp=$(cat "$enter_file")"
+        echo "LoadState=${STUB_LOAD_STATE:-loaded}"
         exit 0 ;;
     *" restart "*)
         [ -n "${STUB_SYSTEMCTL_RC:-}" ] && exit "$STUB_SYSTEMCTL_RC"
@@ -164,7 +165,7 @@ reset_world() {
           STUB_CURL_ALWAYS_FAIL STUB_CURL_FAIL_WHEN_DEPLOYED \
           STUB_HTTP_CODE STUB_HTTP_CODE_WHEN_DEPLOYED \
           STUB_BODY_PREFIX_WHEN_DEPLOYED STUB_WRONG_MARKER_WHEN_DEPLOYED \
-          STUB_ASSUME_UNCHANGED STUB_SKIP_WORKTREE STUB_PID_UNCHANGED \
+          STUB_ASSUME_UNCHANGED STUB_SKIP_WORKTREE STUB_PID_UNCHANGED STUB_LOAD_STATE \
           STUB_ORIGIN_HEAD
 }
 run_deploy() { bash "$DEPLOY" "$@" > "$TMP/out" 2>&1; echo $?; }
@@ -480,6 +481,19 @@ check "reset failure preserves recorded rollback point" $?
 [ -e "$TMP/state/buses.pending" ]; check "reset failure leaves pending marker" $?
 log_lacks "systemctl --user restart"; check "reset failure: no restart" $?
 unset STUB_RESET_RC
+
+# 28. Supermarkets deploy also restarts its background-jobs companion
+#     unit (same checkout), verified like the site unit; other sites
+#     restart exactly one unit (covered by test 5).
+reset_world
+rc="$(run_deploy supermarkets)"
+[ "$rc" -eq 0 ]; check "supermarkets deploy exits 0" $?
+log_has "systemctl --user restart ziondata-supermarkets.service"
+check "supermarkets deploy restarts the site unit" $?
+log_has "systemctl --user restart ziondata-supermarkets-jobs.service"
+check "supermarkets deploy restarts the jobs companion unit" $?
+[ "$(grep -c 'systemctl --user restart' "$STUB_LOG")" -eq 2 ]
+check "supermarkets deploy restarts exactly two units" $?
 
 echo
 echo "passed $PASS, failed $FAIL"
