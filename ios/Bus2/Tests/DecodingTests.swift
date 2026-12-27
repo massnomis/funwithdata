@@ -96,5 +96,31 @@ final class DecodingTests: XCTestCase {
                        Format.date("2026-12-26T20:18:11+00:00"))
         XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: nil, receivedAt: received), received)
         XCTAssertEqual(LiveMapRules.tileAsOf(fetchedAt: "2026-12-26T20:25:00+00:00", receivedAt: received), received)
+        // Labels close in or for one filtered line only.
+        XCTAssertTrue(LiveMapRules.showsLabels(span: 0.05, filterEmpty: true))
+        XCTAssertFalse(LiveMapRules.showsLabels(span: 0.20, filterEmpty: true))
+        XCTAssertTrue(LiveMapRules.showsLabels(span: 0.20, filterEmpty: false))
+    }
+
+    func testOnRouteKeepsOnlyThisLineAndOperator() throws {
+        func bus(_ id: String, _ lineRef: Int, _ op: String) throws -> Bus {
+            let json = #"{\"id\": \"\#(id)\", \"lat\": 32, \"lon\": 34.8, \"line_ref\": \#(lineRef), \"operator_ref\": \"\#(op)\"}"#
+            return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
+        }
+        let buses = try [bus("b", 10, "5"), bus("a", 10, "5"), bus("c", 10, "3"), bus("d", 11, "5")]
+        XCTAssertEqual(LiveMapRules.onRoute(buses, lineRef: 10, operatorRef: "5").map(\.id), ["a", "b"])
+    }
+
+    func testTrafficCellsNeedThreeMovingBusesAndUseTheMedian() throws {
+        func bus(_ id: String, _ speed: Double) throws -> Bus {
+            let json = #"{\"id\": \"\#(id)\", \"lat\": 32.075, \"lon\": 34.79, \"speed\": \#(speed)}"#
+            return try APIClient.decoder().decode(Bus.self, from: Data(json.utf8))
+        }
+        // Two moving + one stopped: no disc. Three moving: median speed.
+        XCTAssertTrue(LiveMapRules.trafficCells(try [bus("a", 10), bus("b", 20), bus("c", 0)]).isEmpty)
+        let cells = LiveMapRules.trafficCells(try [bus("a", 10), bus("b", 20), bus("c", 40), bus("d", 1)])
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertEqual(cells.first?.speed, 20)
+        XCTAssertEqual(cells.first?.buses, 3)
     }
 }

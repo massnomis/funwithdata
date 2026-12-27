@@ -22,6 +22,13 @@ struct TripScreen: View {
                 Section {
                     stopButton(tr("From", "מ־"), stop: from) { picking = .from }
                     stopButton(tr("To", "אל"), stop: to) { picking = .to }
+                    Button {
+                        let old = from; from = to; to = old
+                        plan.clear()
+                    } label: {
+                        Label(tr("Swap start and destination", "החלפת התחלה ויעד"), systemImage: "arrow.up.arrow.down")
+                    }
+                    .disabled(from == nil && to == nil)
                     if from != nil && to != nil && from?.id == to?.id {
                         Text(tr("Start and destination are the same stop.", "התחנה ההתחלתית והיעד זהים."))
                             .foregroundStyle(Theme.amber)

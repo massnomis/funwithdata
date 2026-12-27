@@ -8,6 +8,7 @@ struct RouteScreen: View {
     let lineRef: Int?
     let operatorRef: String?
     @State private var route = Resource<LineRoute>()
+    @State private var live = Resource<BusFeed>()
 
     var body: some View {
         Group {
@@ -19,9 +20,20 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.city ?? "", color: 0xEFEFEF)
-                            }, lines: [MapLine(id: "route", path: shape.path)],
+                            } + liveBuses.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
+                                Section {
+                                    if live.value != nil {
+                                        Text(tr("\(liveBuses.count) buses on this line now", "\(liveBuses.count) אוטובוסים בקו עכשיו"))
+                                            .font(.footnote.bold())
+                                    } else if let error = live.error {
+                                        Text(tr("Live buses unavailable: \(error)", "האוטובוסים החיים לא זמינים: \(error)"))
+                                            .font(.footnote).foregroundStyle(Theme.amber)
+                                    } else {
+                                        HStack { ProgressView(); Text(tr("Finding buses on this line…", "מחפש אוטובוסים בקו…")).font(.footnote) }
+                                    }
+                                }
                                 Section("\(value.operatorName ?? "") · \(shape.stops.count) " + tr("stops", "תחנות")) {
                                     Text("\(value.from ?? "") ← \(value.to ?? "")").font(.footnote)
                                     ForEach(Array(shape.stops.enumerated()), id: \.offset) { index, stop in
@@ -36,6 +48,10 @@ struct RouteScreen: View {
                     }
                 }
                 .task { await load(lineRef, operatorRef) }
+                .task(id: "live-\(lineRef)-\(operatorRef)") {
+                    // The route's own buses, refreshed like the live map.
+                    await live.poll(every: 45) { try await buses.api.get("api/buses") }
+                }
             } else {
                 LineShapesScreen(line: line)
             }
@@ -48,6 +64,11 @@ struct RouteScreen: View {
     private var title: String {
         let number = line.isEmpty ? (route.value?.line ?? "") : line
         return number.isEmpty ? tr("Route", "מסלול") : tr("Line \(number)", "קו \(number)")
+    }
+
+    private var liveBuses: [Bus] {
+        guard let lineRef, let operatorRef else { return [] }
+        return LiveMapRules.onRoute(live.value?.buses ?? [], lineRef: lineRef, operatorRef: operatorRef)
     }
 
     private func load(_ lineRef: Int, _ operatorRef: String) async {

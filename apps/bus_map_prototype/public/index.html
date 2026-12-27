@@ -21,7 +21,7 @@
     --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }
+  html, body { height: 100%; margin: 0; overflow-x: hidden; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }
   .skip { position: absolute; left: 8px; top: -48px; background: var(--accent); color: #000; padding: 8px 12px; border-radius: 8px; z-index: 10; }
   .skip:focus { top: 8px; }
   .app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
@@ -38,6 +38,8 @@
   .end-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   .end-actions .btn { flex: 1; min-height: 40px; font-size: .9rem; }
   .btn[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); }
+  .check { display: flex; align-items: center; gap: 10px; font-weight: 600; margin: 14px 0 4px; cursor: pointer; }
+  .check input { width: 22px; height: 22px; min-height: 22px; flex: none; accent-color: var(--accent); }
   .trip-results small { display: block; color: var(--ink-2); }
   .trip-results li button { width: 100%; text-align: start; background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--ink); cursor: pointer; }
   .trip-results li button span { display: block; }
@@ -101,7 +103,7 @@
     .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .sheet-toggle { display: inline-flex; align-items: center; flex: none; white-space: nowrap; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--edge); background: var(--page); color: var(--ink); cursor: pointer; }
     .sheet-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-    h1 { font-size: 1.05rem; white-space: nowrap; }
+    h1 { font-size: 1.05rem; min-width: 0; }
     .sub { display: none; }
     .lang-row { margin: 0; gap: 0; }
     .lang-row label { display: none; }
@@ -142,7 +144,7 @@
         <div class="stat"><div class="n" id="operators">–</div><div class="l" data-i18n="lbl_operators">operators</div></div>
         <div class="stat late"><div class="n" id="late">–</div><div class="l" data-i18n="lbl_late">running late</div></div>
       </div>
-      <p id="status" role="status"></p>
+      <p id="status" role="status" data-i18n="loading_buses">Loading live buses…</p>
 
       <h2 data-i18n="h_trip">Plan a trip</h2>
       <p class="muted" data-i18n="trip_intro">Choose where you start and where you're going. Use your location, click the map, or search a stop below.</p>
@@ -163,7 +165,7 @@
         </div>
       </div>
       <p class="muted" id="walk-note" aria-live="polite"></p>
-      <p class="muted" id="trip-help" aria-live="polite" data-i18n="trip_default">Direct rides only: a line that reaches the destination without a change.</p>
+      <p class="muted" id="trip-help" aria-live="polite" data-i18n="trip_default">Direct rides first, then rides with one change, soonest first.</p>
       <ul class="results trip-results" id="trip-results" data-i18n-aria="trip_results_label" aria-label="Trip results"></ul>
       <button class="btn" type="button" id="clear-trip" style="margin-top:8px" data-i18n="clear_trip">Clear trip</button>
 
@@ -176,12 +178,14 @@
       <p class="muted" id="shapes-note" aria-live="polite"></p>
       <label for="operator" data-i18n="lbl_operator">Operator</label>
       <select id="operator"><option value="" data-i18n="all_operators">All operators</option></select>
+      <label class="check"><input type="checkbox" id="traffic"><span data-i18n="lbl_traffic">Traffic speed discs</span></label>
+      <p class="muted" data-i18n="traffic_help">Median speed of moving buses in each 300 m square (all buses, ignoring the filter). Green 30+ km/h, amber 15–30, red under 15. Tap a disc for its number.</p>
 
       <h2 data-i18n="h_stop">Find a stop</h2>
       <div class="row">
         <input id="stop" type="search" autocomplete="off" placeholder="Stop name, city or code" aria-describedby="stop-help" data-i18n-ph="ph_stop">
       </div>
-      <p id="stop-help" class="muted" data-i18n="stop_help">Type at least two letters. Use "From here" and "To here" to plan a trip.</p>
+      <p id="stop-help" class="muted" data-i18n="stop_help">Type at least two letters. Stop names are in Hebrew; try the stop code if English finds nothing. Use "From here" and "To here" to plan a trip.</p>
       <ul class="results" id="stop-results" data-i18n-aria="stop_results_label" aria-label="Stop results"></ul>
 
       <div id="route-card" class="card" hidden>
@@ -251,12 +255,17 @@ const STRINGS = {
     trip_intro: "Set A and B using your location, the map, or a stop search.",
     end_a: "A · Start", end_b: "B · Destination", not_set: "Not set",
     use_location: "Use my location", pick_map: "Pick on map",
-    trip_default: "Direct rides only: a line that reaches the destination without a change.",
+    trip_default: "Direct rides first, then rides with one change, soonest first.",
     clear_trip: "Clear trip", trip_results_label: "Trip results",
     h_filter: "Filter the map", lbl_line: "Line number", ph_line: "e.g. 480", clear: "Clear",
+    loading_buses: "Loading live buses…",
+    lbl_traffic: "Traffic speed discs",
+    traffic_help: "Median speed of moving buses in each 300 m square (all buses, ignoring the filter). Green 30+ km/h, amber 15–30, red under 15. Tap a disc for its number.",
+    traffic_popup: "~{speed} km/h · median of {n} moving buses",
+    status_newest: "Newest bus report {time} ({age} min ago).",
     lbl_operator: "Operator", all_operators: "All operators",
     h_stop: "Find a stop", ph_stop: "Stop name, city or code",
-    stop_help: 'Type at least two letters. Use "From here" and "To here" to plan a trip.',
+    stop_help: 'Type at least two letters. Stop names are in Hebrew; try the stop code if English finds nothing. Use "From here" and "To here" to plan a trip.',
     stop_results_label: "Stop results", route: "Route", clear_route: "Clear route",
     board_from: "Departures from", board_results_label: "Next departures",
     h_unusual: "Unusual right now", loading: "Loading…", unusual_label: "Unusual buses",
@@ -331,9 +340,14 @@ const STRINGS = {
     trip_intro: "קבעו את A ואת B באמצעות המיקום, המפה או חיפוש תחנה.",
     end_a: "א · התחלה", end_b: "ב · יעד", not_set: "לא נבחר",
     use_location: "השתמש במיקומי", pick_map: "בחר במפה",
-    trip_default: "רק נסיעות ישירות: קו שמגיע ליעד בלי החלפה.",
+    trip_default: "נסיעות ישירות תחילה, ואז נסיעות עם החלפה אחת, הקרובות ראשונות.",
     clear_trip: "נקה נסיעה", trip_results_label: "תוצאות נסיעה",
     h_filter: "סינון המפה", lbl_line: "מספר קו", ph_line: "למשל 480", clear: "נקה",
+    loading_buses: "טוען אוטובוסים בזמן אמת…",
+    lbl_traffic: "דיסקיות מהירות תנועה",
+    traffic_help: "מהירות חציונית של אוטובוסים בתנועה בכל ריבוע של 300 מ׳ (כל האוטובוסים, בלי הסינון). ירוק 30+ קמ״ש, צהוב 15–30, אדום מתחת ל-15. הקישו על דיסקית למספר.",
+    traffic_popup: "כ-{speed} קמ״ש · חציון של {n} אוטובוסים בתנועה",
+    status_newest: "הדיווח האחרון {time} (לפני {age} דק׳).",
     lbl_operator: "מפעיל", all_operators: "כל המפעילים",
     h_stop: "חיפוש תחנה", ph_stop: "שם תחנה, עיר או קוד",
     stop_help: 'הקלידו לפחות שתי אותיות. השתמשו ב"מכאן" וב"לכאן" כדי לתכנן נסיעה.',
@@ -411,9 +425,14 @@ const STRINGS = {
     trip_intro: "حدّد A وB باستخدام موقعك أو الخريطة أو البحث عن محطة.",
     end_a: "أ · البداية", end_b: "ب · الوجهة", not_set: "غير محدد",
     use_location: "استخدم موقعي", pick_map: "اختر على الخريطة",
-    trip_default: "الرحلات المباشرة فقط: خط يصل إلى الوجهة دون تغيير.",
+    trip_default: "الرحلات المباشرة أولاً، ثم الرحلات مع تغيير واحد، الأقرب أولاً.",
     clear_trip: "مسح الرحلة", trip_results_label: "نتائج الرحلة",
     h_filter: "تصفية الخريطة", lbl_line: "رقم الخط", ph_line: "مثلاً 480", clear: "مسح",
+    loading_buses: "جارٍ تحميل الحافلات المباشرة…",
+    lbl_traffic: "أقراص سرعة المرور",
+    traffic_help: "السرعة الوسيطة للحافلات المتحركة في كل مربع 300 م (كل الحافلات، دون التصفية). أخضر 30+ كم/س، كهرماني 15–30، أحمر أقل من 15. المس قرصًا لعرض رقمه.",
+    traffic_popup: "نحو {speed} كم/س · وسيط {n} حافلات متحركة",
+    status_newest: "أحدث تقرير {time} (قبل {age} دقيقة).",
     lbl_operator: "المشغّل", all_operators: "كل المشغّلين",
     h_stop: "البحث عن محطة", ph_stop: "اسم المحطة أو المدينة أو الرمز",
     stop_help: 'اكتب حرفين على الأقل. استخدم "من هنا" و"إلى هنا" لتخطيط رحلة.',
@@ -562,6 +581,15 @@ map.on("load", () => {
     paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 1.5 } });
   map.addLayer({ id: "found-stops", type: "circle", source: "found-stops",
     paint: { "circle-radius": 7, "circle-color": "#7ddba0", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 2 } });
+  map.addSource("traffic", { type: "geojson", data: EMPTY });
+  // Traffic discs under the buses: 300 m squares coloured by median speed.
+  map.addLayer({ id: "traffic", type: "circle", source: "traffic",
+    layout: { visibility: "none" },
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 12, 14, 14, 34, 16, 80],
+      "circle-color": ["step", ["get", "speed"], "#ef4444", 15, "#efaa3b", 30, "#4ccb7a"],
+      "circle-opacity": 0.55,
+    } });
   map.addLayer({ id: "buses-glow", type: "circle", source: "buses",
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 7, 10, 11, 13, 16],
@@ -576,8 +604,21 @@ map.on("load", () => {
       "circle-stroke-width": ["case", [">=", ["get", "delay"], 5], 2.5, 1],
     } });
 
+  // Line numbers only once zoomed in, collision-decluttered by MapLibre:
+  // at country zoom hundreds of labels are a pile, dots are the answer.
+  map.addLayer({ id: "bus-labels", type: "symbol", source: "buses", minzoom: 12,
+    layout: { "text-field": ["get", "line"], "text-size": 11, "text-offset": [0, 1.1],
+      "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
+    paint: { "text-color": "#efefef", "text-halo-color": "#0b0b0b", "text-halo-width": 1.6 } });
+
   map.on("click", (e) => {
     if (pickRole) pickAt(pickRole, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+  });
+  map.on("click", "traffic", (e) => {
+    if (pickRole || map.queryRenderedFeatures(e.point, { layers: ["buses"] }).length) return;
+    const p = e.features[0].properties;
+    new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(e.lngLat)
+      .setHTML(`<div>${esc(t("traffic_popup", { speed: p.speed, n: p.n }))}</div>`).addTo(map);
   });
   map.on("click", "buses", (e) => {
     if (pickRole) return;
@@ -675,7 +716,11 @@ function applyFilter() {
   const op = operatorSelect.value;
   if (line) conditions.push(["==", ["get", "line"], line]);
   if (op) conditions.push(["==", ["get", "operator_ref"], op]);
-  const f = conditions.length ? ["all", ...conditions] : null; map.setFilter("buses", f); if (map.getLayer("buses-glow")) map.setFilter("buses-glow", f);
+  const f = conditions.length ? ["all", ...conditions] : null;
+  for (const layer of ["buses", "buses-glow"]) if (map.getLayer(layer)) map.setFilter(layer, f);
+  // Labels only for public line numbers, never long internal references.
+  if (map.getLayer("bus-labels")) map.setFilter("bus-labels",
+    ["all", ["<=", ["length", ["get", "line"]], 4], ...conditions]);
   scheduleShapes(line);
   updateCounts(lastBuses);
   writeUrl();
@@ -794,21 +839,70 @@ async function refresh() {
       })),
     });
     updateCounts(lastBuses);
+    drawTraffic();
     statusEl.classList.remove("error");
     const time = new Date(data.fetched_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" });
     if (data.stale) {
       statusEl.classList.add("error");
       statusEl.textContent = t("status_stale", { time });
     } else {
-      statusEl.textContent = data.names_available
+      const newest = newestReport(lastBuses);
+      const fresh = newest ? " " + t("status_newest", {
+        time: newest.toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" }),
+        age: Math.max(0, Math.round((Date.now() - newest.getTime()) / 60000)),
+      }) : "";
+      statusEl.textContent = (data.names_available
         ? t("status_updated", { time })
-        : t("status_no_names", { time });
+        : t("status_no_names", { time })) + fresh;
+      if (newest && Date.now() - newest.getTime() > 5 * 60000) statusEl.classList.add("error");
     }
   } catch (_) {
     statusEl.classList.add("error");
     statusEl.textContent = t("status_down");
   }
 }
+
+function newestReport(buses) {
+  let newest = null;
+  for (const b of buses) {
+    const at = b.at ? new Date(b.at) : null;
+    if (at && !Number.isNaN(at) && (!newest || at > newest)) newest = at;
+  }
+  return newest;
+}
+
+// Traffic discs, after the Streamlit app: 300 m squares, median speed of the
+// moving buses (3+ km/h) in each, shown only with at least 3 of them.
+function trafficFeatures(buses) {
+  const cells = new Map();
+  const latStep = 300 / 111320, lonStep = 300 / (111320 * Math.cos(31.8 * Math.PI / 180));
+  for (const b of buses) {
+    if (!(b.speed >= 3)) continue;
+    const key = `${Math.floor(b.lat / latStep)},${Math.floor(b.lon / lonStep)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(b.speed);
+  }
+  const features = [];
+  for (const [key, speeds] of cells) {
+    if (speeds.length < 3) continue;
+    speeds.sort((a, b) => a - b);
+    const [cy, cx] = key.split(",").map(Number);
+    features.push({ type: "Feature",
+      geometry: { type: "Point", coordinates: [(cx + 0.5) * lonStep, (cy + 0.5) * latStep] },
+      properties: { speed: Math.round(speeds[Math.floor(speeds.length / 2)]), n: speeds.length } });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+function drawTraffic() {
+  const src = map.getSource("traffic");
+  if (src) src.setData($("traffic").checked ? trafficFeatures(lastBuses) : EMPTY);
+}
+
+$("traffic").addEventListener("change", () => {
+  if (map.getLayer("traffic")) map.setLayoutProperty("traffic", "visibility", $("traffic").checked ? "visible" : "none");
+  drawTraffic();
+});
 
 function updateCounts(buses) {
   const visible = buses.filter((b) => matchesFilter(b));
