@@ -189,6 +189,35 @@ python3 ops/compare_property.py --env-file ~/.config/funwithdata/core.env
 # 1 core unreadable
 ```
 
+## Bus Map positions from ziondata-core, and the retired 8745 server (B7)
+
+Bus Map (bus2) live positions can come from ziondata-core through the same
+`shared/buses.py` adapter as the buses app (B5): same
+`ZIONDATA_BUSES_SOURCE=stride|shadow|core` switch, same validation, Stride
+fallback on any core error/stale/partial/empty answer, ages from each ping's
+`recorded_at`. The seam is `fetch_position_rows` in the private
+bus-map-prototype `server.py`; the window widening (6, then 15, then 30
+minutes while sparse) and the positions deadline are unchanged, and core
+rows carry no scheduled-start/distance, so the single-ping late-at-start
+check stands down in core mode and the 30-minute delays scan (still Stride,
+like GTFS routes/stops/shapes and trips) provides the late flags. The staged
+drop-in `ops/systemd-dropins/ziondata-busmap.service.d/buses-core.conf`
+starts the busmap unit in shadow and puts `~/funwithdata` on `PYTHONPATH`
+so the private checkout can import the adapter; flip to `core` once the
+shadow compare is clean, roll back by removing the drop-in. Live bus2 code
+is uncommitted on the PC and diverged from both repos' main: record its
+hashes and back it up before patching it, and do not deploy bus2 from a
+repo main until that code is committed and reviewed.
+
+The in-repo shared geo server design (`server/` on 127.0.0.1:8745,
+`shared/geo_client.py`/`geostore.py`/`build_geo_store.py` and their helpers)
+was retired in B7 after verifying nothing listened on 8745, no unit or
+drop-in referenced it, and no `geo.sqlite` existed on the PC. Mapping Aliyah
+and Supermarkets read their own files again (Supermarkets areas still core
+when `ZIONDATA_TOWNS_SOURCE` says so). Nothing should be started on 8745;
+new shared data goes in ziondata-core with an adapter in `shared/`, old
+source kept as fallback. See HANDOFF.md section 0 for the fallback list.
+
 ## Memory limits (staged, one unit at a time)
 
 Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
