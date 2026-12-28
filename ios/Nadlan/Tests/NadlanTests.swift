@@ -261,13 +261,14 @@ extension NadlanTests {
     /// Polygons: outlines bundle, every shaped town is drawn (grey when
     /// it has no reliable figure), hoods appear only for the selected
     /// town at city zoom, and a hood under 5 sales never headlines a
-    /// figure. Counts pin the bundled join coverage: 876 of 982 towns
-    /// have an outline; 169 of the 193 reliable towns do, so 24 stay
-    /// dots (Tel Aviv among them — its outline is missing from the
-    /// source join, and no shape is invented for it).
+    /// figure. Counts pin the bundled join coverage: 917 of 982 towns
+    /// have an outline. The loose name join (maqaf/dash variants,
+    /// doubled letters) recovered Tel Aviv, Herzliya, Nahariya,
+    /// Shoham and nine Kiryat towns; only five reliable towns still
+    /// stay dots, and no shape is invented for them.
     func testPolygonsAndHoodGating() throws {
         let snapshot = try snapshot()
-        XCTAssertEqual(snapshot.townShapes.count, 876)
+        XCTAssertEqual(snapshot.townShapes.count, 917)
         XCTAssertEqual(snapshot.hoods.count, 1352)
         XCTAssertEqual(Set(snapshot.hoods.map(\.townCode)).count, 105)
         XCTAssertEqual(snapshot.hoods.filter(\.reliable).count, 1005)
@@ -284,18 +285,18 @@ extension NadlanTests {
         XCTAssertNil(wild.headlinePpm)
 
         let country = snapshot.mapPolygons(selectedTown: nil, selectedHood: nil)
-        XCTAssertEqual(country.count, 876)
+        XCTAssertEqual(country.count, 917)
         XCTAssertFalse(country.contains { $0.id.hasPrefix("hood:") })
-        // Grey towns are drawn, not omitted: of the 876 shaped
-        // towns, 85 gate-passing apartment towns are coloured, 6
+        // Grey towns are drawn, not omitted: of the 917 shaped
+        // towns, 98 gate-passing apartment towns are coloured, 6
         // gate-passing large-homes towns are mid-grey, and the
-        // other 785 are OG grey (below the 30-sale gate or no
-        // figure). Below-gate shaped towns number 78 of those.
-        XCTAssertEqual(country.filter { $0.style.fill == Ramp.grey }.count, 785)
+        // other 813 are OG grey (below the 30-sale gate or no
+        // figure).
+        XCTAssertEqual(country.filter { $0.style.fill == Ramp.grey }.count, 813)
         XCTAssertEqual(country.filter { $0.style.fill == 0x8A8A8A }.count, 6)
         XCTAssertEqual(country.filter {
             $0.style.fill != Ramp.grey && $0.style.fill != 0x8A8A8A
-        }.count, 85)
+        }.count, 98)
         // OG stroke: white at alpha 200/255 on every town outline.
         XCTAssertTrue(country.allSatisfy {
             $0.style.stroke == 0xFFFFFF && abs($0.style.strokeAlpha - 200.0 / 255) < 0.001
@@ -329,14 +330,20 @@ extension NadlanTests {
         XCTAssertTrue(hit?.id.hasPrefix("hood:") == true || hit?.id == "town:3000",
                       hit?.id ?? "nil")
 
-        // Tel Aviv has no town outline in the bundled join: no polygon
-        // is invented, it stays a dot, and its 60 hoods still shade
-        // when it is selected at city zoom.
+        // Tel Aviv, Herzliya, Nahariya, Shoham and the Kiryat towns
+        // used to lose their outlines to spelling variants in the
+        // name join (תל־אביב–יפו, הרצליה, קרית…); they shade now,
+        // and Tel Aviv's 60 hoods still shade on top at city zoom.
         let telAviv = try XCTUnwrap(snapshot.byCode[5000])
-        XCTAssertNil(snapshot.townShapes[telAviv.code])
+        XCTAssertNotNil(snapshot.townShapes[telAviv.code])
+        for code in [6400, 9100, 1304, 6800, 9500, 2630, 9600, 1137, 8200, 1034, 469, 2800] {
+            XCTAssertNotNil(snapshot.townShapes[code], "town \(code) outline")
+        }
         let telAvivCity = snapshot.mapPolygons(selectedTown: telAviv, selectedHood: nil)
-        XCTAssertFalse(telAvivCity.contains { $0.id == "town:5000" })
+        XCTAssertTrue(telAvivCity.contains { $0.id == "town:5000" && $0.selected })
         XCTAssertEqual(telAvivCity.filter { $0.id.hasPrefix("hood:") }.count, 60)
+        let dotTowns = snapshot.current.filter { snapshot.townShapes[$0.code] == nil }
+        XCTAssertEqual(Set(dotTowns.map(\.code)), [66, 340, 959, 1056, 1141])
     }
 }
 
@@ -377,5 +384,30 @@ extension NadlanTests {
         // Hood list is most-sales first, not dearest first.
         let hoods = snapshot.hoods(of: jerusalem)
         XCTAssertEqual(hoods.map(\.deals), hoods.map(\.deals).sorted(by: >))
+    }
+}
+
+extension NadlanTests {
+    func testPpmRankOnlyForComparableRankedTowns() throws {
+        let snapshot = try snapshot()
+        let telAviv = try XCTUnwrap(snapshot.byCode[5000])
+        XCTAssertEqual(snapshot.ppmRank(of: telAviv)?.rank, 1)
+        XCTAssertEqual(snapshot.ppmRank(of: telAviv)?.of, 98)
+        let jerusalem = try XCTUnwrap(snapshot.byCode[3000])
+        XCTAssertEqual(snapshot.ppmRank(of: jerusalem)?.rank, 5)
+        // Below-gate and large-homes towns are never given a rank.
+        for town in snapshot.towns where town.largeHomes || !snapshot.passesGate(town) {
+            XCTAssertNil(snapshot.ppmRank(of: town), town.he)
+        }
+    }
+
+    func testSnapshotAgeDays() {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        let now = parser.date(from: "2026-12-27")!
+        XCTAssertEqual(Fmt.snapshotAgeDays(dealsThrough: "2026-09-17", now: now), 101)
+        XCTAssertEqual(Fmt.snapshotAgeDays(dealsThrough: "2026-12-27", now: now), 0)
+        XCTAssertNil(Fmt.snapshotAgeDays(dealsThrough: "not a date", now: now))
     }
 }

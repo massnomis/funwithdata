@@ -431,6 +431,17 @@ struct Snapshot: Sendable {
 
     var nationalLatest: National.Row? { national.first { $0.year == meta.latestFullYear } }
 
+    /// Position by ₪/m² among comparable ranked towns (gate-passing,
+    /// large-homes towns excluded because their ₪/m² is not
+    /// comparable), dearest first. Nil when the town is not in that
+    /// set — a below-gate town never gets a rank number.
+    func ppmRank(of town: Town) -> (rank: Int, of: Int)? {
+        let ranked = ranked.filter { !$0.largeHomes }
+            .sorted { ($0.ppm ?? 0) > ($1.ppm ?? 0) }
+        guard let index = ranked.firstIndex(where: { $0.code == town.code }) else { return nil }
+        return (index + 1, ranked.count)
+    }
+
     func years(of town: Town) -> [YearRow] { series[String(town.code)] ?? [] }
 
     func yearRow(of town: Town, year: Int) -> YearRow? {
@@ -753,6 +764,17 @@ enum Fmt {
         guard let value else { return "–" }
         let sign = value > 0 ? "+" : ""
         return sign + value.formatted(.number.precision(.fractionLength(0...1)).locale(AppLanguage.locale)) + "%"
+    }
+
+    /// Whole days from the records-to date until `now`, or nil when
+    /// the date does not parse. The snapshot ages until an app update
+    /// ships, so its age is shown, not left to guesswork.
+    static func snapshotAgeDays(dealsThrough iso: String, now: Date = Date()) -> Int? {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: iso) else { return nil }
+        return max(0, Calendar.current.dateComponents([.day], from: date, to: now).day ?? 0)
     }
 
     /// "17 Sep 2026" from the snapshot's ISO date; the raw text if unparsable.

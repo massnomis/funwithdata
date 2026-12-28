@@ -63,6 +63,30 @@ def _norm(s: str) -> str:
     return "".join(ch for ch in s if ch not in " -\u00a0\"'׳״")
 
 
+# Shape-file spellings that no normalisation reconciles with the town
+# list (verified same place; e.g. the municipalities file writes שהם
+# where the deal records write שוהם).
+SHAPE_ALIASES = {"שהם": "שוהם"}
+
+
+def _strong_norm(s: str) -> str:
+    """Looser key for joining boundary shapes to towns: also drops the
+    maqaf/en-dash (תל־אביב–יפו), parentheses, final-letter forms and
+    doubled letters (הרצליה/הרצלייה, קרית/קריית). Only used when the
+    exact _norm key misses and the loose key names exactly one town,
+    so it can never merge two different towns."""
+    finals = {"ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ", "ך": "כ"}
+    out = []
+    for ch in s or "":
+        if ch in " -\u00a0\"'׳״־–—()":
+            continue
+        ch = finals.get(ch, ch)
+        if out and out[-1] == ch:
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
 class EnglishNames(dict):
     """Lookup of Hebrew locality name -> English, tolerant of spacing and dashes."""
 
@@ -260,14 +284,29 @@ def build_hoods(town_codes: dict[str, int]) -> dict:
     return {"type": "FeatureCollection", "features": feats}
 
 
-def build_town_shapes(town_codes: dict[str, int]) -> dict:
-    """Town boundary polygons (municipalities.geojson), joined to settlement codes by name."""
+def build_town_shapes(towns: list[dict]) -> dict:
+    """Town boundary polygons (municipalities.geojson), joined to settlement
+    codes by name. Exact normalised name first; on a miss, the looser
+    _strong_norm key (maqaf/dash variants, doubled letters) when it names
+    exactly one town, plus SHAPE_ALIASES. Without the loose pass, 24
+    reliable towns — Tel Aviv, Herzliya, Nahariya, nine Kiryat towns —
+    had no outline and fell back to dots."""
     from shapely.ops import unary_union
+
+    exact = {_norm(t["he"]): t["code"] for t in towns}
+    strong: dict[str, int | None] = {}
+    for t in towns:
+        key = _strong_norm(t["he"])
+        strong[key] = t["code"] if key not in strong else None  # ambiguous: never guess
+
+    def code_for(name: str) -> int | None:
+        name = SHAPE_ALIASES.get(name, name)
+        return exact.get(_norm(name)) or strong.get(_strong_norm(name))
 
     raw = json.loads((SRC / "municipalities.geojson").read_text(encoding="utf-8"))
     by_code: dict[int, list] = {}
     for f in raw["features"]:
-        code = town_codes.get(_norm(f["properties"].get("name") or ""))
+        code = code_for(f["properties"].get("name") or "")
         if code is None or f["geometry"] is None:
             continue
         by_code.setdefault(code, []).append(shape(f["geometry"]))
@@ -320,7 +359,7 @@ def main() -> None:
     towns, series = build_towns()
     town_codes = {_norm(t["he"]): t["code"] for t in towns}
     hoods = build_hoods(town_codes)
-    shapes = build_town_shapes(town_codes)
+    shapes = build_town_shapes(towns)
     meta = build_meta(national, towns)
 
     (OUT / "national.json").write_text(
