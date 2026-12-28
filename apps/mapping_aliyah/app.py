@@ -73,7 +73,8 @@ def map_features(years, colour_by, include_undated, families, regions, query: st
     keep = mapdata.mask(df, years, include_undated, list(families), list(regions))
     if query:
         keep = keep & mapdata.matches_name(df, query)
-    features = mapdata.subset(collection, keep, colour_by)
+    scale = mapdata.measure_scale(df, colour_by)
+    features = mapdata.subset(collection, keep, colour_by, scale)
     for f in features["features"]:
         f["properties"].update(mapdata.tooltip_lines(f["properties"]))
     return features
@@ -136,6 +137,7 @@ if wanted != st.query_params.get("q", ""):
 last_year = int(df["founded"].max())
 st.sidebar.header("Filters")
 with st.sidebar:
+    st.subheader("When it was founded")
     years = st.slider(
         "Founded between",
         min_value=mapdata.FIRST_YEAR,
@@ -146,12 +148,13 @@ with st.sidebar:
             f"Wikidata, are counted above the chart and grouped here at {mapdata.FIRST_YEAR}."
         ),
     )
-    colour_by = st.segmented_control(
+    st.subheader("Map colours")
+    colour_by = st.selectbox(
         "Colour by",
-        ["era", "socio"],
-        default="era",
-        required=True,
-        format_func={"era": "Founding era", "socio": "Socioeconomic cluster"}.get,
+        list(mapdata.MEASURES),
+        format_func=lambda key: mapdata.MEASURES[key][0],
+        help="Founding era, or a CBS town measure. Census figures are 2022 "
+        "estimates; grey means CBS does not publish that figure for the place.",
     )
     include_undated = st.toggle(
         "Show places with no recorded year",
@@ -162,6 +165,7 @@ with st.sidebar:
 families_all = list(dict.fromkeys(df["family"]))
 regions_all = list(dict.fromkeys(df["region"]))
 with st.sidebar:
+    st.subheader("Kind & area")
     families = st.multiselect("Kind of place", families_all, default=families_all)
     regions = st.multiselect("Area", regions_all, default=regions_all)
 
@@ -224,6 +228,22 @@ else:
             + [("No data", mapdata.NO_DATA, int(shown["socio_cluster"].isna().sum()))]
         )
         st.caption("1 = least well off, 10 = most. Israeli localities only.")
+    elif colour_by != "era":
+        label, col, kind = mapdata.MEASURES[colour_by]
+        scale = mapdata.measure_scale(shown, colour_by)
+        no_data = int(shown[col].isna().sum()) if col in shown.columns else len(shown)
+        if scale:
+            legend(
+                [
+                    (f"Low · {mapdata.format_measure(scale[0], kind)}", mapdata.SOCIO_RAMP[0], None),
+                    (f"High · {mapdata.format_measure(scale[1], kind)}", mapdata.SOCIO_RAMP[-1], None),
+                    ("No data", mapdata.NO_DATA, no_data),
+                ]
+            )
+            st.caption(
+                f"{label}. Colours run from the 5th to the 95th percentile of places shown, "
+                "so one huge city does not wash out every village. Israeli localities only."
+            )
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
@@ -277,6 +297,19 @@ else:
             if lines[f"tt_{i}"]
         ]
         st.markdown("\n".join(detail) if detail else "No further details recorded.")
+        national = (mapdata.load_town_info().get("meta") or {}).get("national_census_2022")
+        card = mapdata.town_card_rows(row.to_dict(), national)
+        if card:
+            st.markdown("**Who lives here — CBS Census 2022, beside Israel as a whole**")
+            st.dataframe(
+                pd.DataFrame(card, columns=["Measure", str(row["name"]), "Israel"]),
+                width="stretch",
+                hide_index=True,
+            )
+            st.caption(
+                "Census estimates for 2 April 2022. Small places are rounded by CBS; "
+                "a missing row means CBS does not publish that figure for this place."
+            )
 
 # ------------------------------------------------------------------ headline numbers
 stats = mapdata.year_stats(shown)
@@ -363,6 +396,13 @@ table = shown.sort_values("founded", na_position="last")[
         "founded_by",
         "population",
         "socio_cluster",
+        "district",
+        "elevation_m",
+        "age_median",
+        "household_size_avg",
+        "academic_degree_pcnt",
+        "employee_median_annual_wage",
+        "own_home_pcnt",
         "region",
     ]
 ].rename(
@@ -376,7 +416,14 @@ table = shown.sort_values("founded", na_position="last")[
         "movement": "Settlement movement",
         "founded_by": "Founded by",
         "population": "Population",
-        "socio_cluster": "Socioeconomic cluster",
+        "socio_cluster": "Socioeconomic cluster (2019)",
+        "district": "District",
+        "elevation_m": "Elevation (m)",
+        "age_median": "Median age (2022)",
+        "household_size_avg": "Household size (2022)",
+        "academic_degree_pcnt": "Academic degree % (2022)",
+        "employee_median_annual_wage": "Median wage ₪/yr (2022)",
+        "own_home_pcnt": "Own home % (2022)",
         "region": "Area",
     }
 )
@@ -395,6 +442,14 @@ with st.expander("Sources and caveats"):
 - **Socioeconomic cluster** (the "wealth" measure): CBS clusters for 2019, 1 to 10.
   Places in regional councils have their own; towns and cities take their local authority's.
   There is no equivalent here for Palestinian localities.
+- **Who lives here** (median age, household size, children, education, work,
+  wages, owning/renting, cars, density, change since 2008): CBS Population
+  and Housing Census 2022, selected data by locality, via data.gov.il.
+  Estimates for 2 April 2022; about 1,180 of the places on the map have a census row.
+  Palestinian localities and places CBS suppresses stay blank.
+- **District, subdistrict, municipal status, elevation and the 2023
+  population split** (Israelis, Jews and others, Arabs, foreigners): the same
+  CBS localities file as the founding years. Elevation was updated in 2025.
 - **Main industry** is not shown: no open dataset gives it per locality.
 - **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have no
   recorded founding year: many are centuries old.
