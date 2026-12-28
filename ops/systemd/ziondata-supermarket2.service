@@ -16,5 +16,23 @@ TimeoutStopSec=20
 StandardOutput=append:%h/run-logs/supermarket2-api.log
 StandardError=append:%h/run-logs/supermarket2-api.log
 
+# Town areas and chains/stores/prices from ziondata-core (B3+B4): core is validated first;
+# on any core failure the areas/cache files are served instead (shared/towns.py,
+# shared/stores.py). Roll back by setting the SOURCE values to file and restarting.
+# Token file ~/.config/funwithdata/core.env (mode 600, outside git; holds
+# ZIONDATA_CORE_URL and ZION_API_TOKEN). The leading "-" makes it optional:
+# without it core answers 401 and the app serves its fallback, site stays up.
+Environment=ZIONDATA_TOWNS_SOURCE=core
+Environment=ZIONDATA_STORES_SOURCE=core
+# Specifiers expand in Environment=, not inside an EnvironmentFile.
+Environment=ZIONDATA_CLIENT_CACHE_DIR=%h/.cache/ziondata-client
+EnvironmentFile=-%h/.config/funwithdata/core.env
+
+# Memory cap (sized from measurements 2026-12-26, see ops/README.md):
+# past MemoryHigh the kernel reclaims from this unit first; past
+# MemoryMax a process here is OOM-killed and Restart= brings it back.
+MemoryHigh=614M
+MemoryMax=768M
+
 [Install]
 WantedBy=default.target

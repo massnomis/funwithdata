@@ -9,15 +9,22 @@ ExecStartPre=-/usr/bin/docker rm -f ziondata-osrm
 # digest here. Pre-pull before restarting so the restart does not wait on
 # the network: docker pull osrm/osrm-backend@sha256:<digest>
 # --memory/--memory-swap cap the container at 1g with no swap headroom;
-# --log-opt bounds its Docker log. The unit's own memory drop-in
-# (ops/systemd-dropins/ziondata-osrm.service.d/) only caps the docker
-# client, not the container.
+# --log-opt bounds its Docker log. The MemoryHigh/MemoryMax below
+# cap only the docker client, not the container.
 # No Docker --restart policy: it conflicts with --rm, and systemd is the
 # supervisor here (Restart=on-failure below restarts the whole unit).
 ExecStart=/usr/bin/docker run --rm --name ziondata-osrm --memory=1g --memory-swap=1g --log-opt max-size=10m --log-opt max-file=3 -p 127.0.0.1:5000:5000 -v %h/osrm-build/live:/data osrm/osrm-backend@sha256:af5d4a83fb90086a43b1ae2ca22872e6768766ad5fcbb07a29ff90ec644ee409 osrm-routed --algorithm mld /data/israel.osrm
 ExecStop=/usr/bin/docker stop ziondata-osrm
 Restart=on-failure
 RestartSec=30
+
+# Memory cap (sized from measurements 2026-12-26, see ops/README.md):
+# past MemoryHigh the kernel reclaims from this unit first; past
+# MemoryMax a process here is OOM-killed and Restart= brings it back.
+# This caps only the `docker run` client; the container itself is
+# capped separately by --memory=1g above.
+MemoryHigh=102M
+MemoryMax=128M
 
 [Install]
 WantedBy=default.target

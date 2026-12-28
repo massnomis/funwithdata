@@ -15,5 +15,20 @@ TimeoutStopSec=20
 StandardOutput=append:%h/run-logs/buses.log
 StandardError=append:%h/run-logs/buses.log
 
+# Live bus positions from ziondata-core (B5): on any core error, stale/
+# partial meta or empty answer the app falls back to Stride (shared/buses.py).
+# Roll back by setting the SOURCE value to stride and restarting.
+# Token file ~/.config/funwithdata/core.env (mode 600, outside git; holds
+# ZIONDATA_CORE_URL and ZION_API_TOKEN). The leading "-" makes it optional:
+# without it core answers 401 and the app serves its fallback, site stays up.
+Environment=ZIONDATA_BUSES_SOURCE=core
+EnvironmentFile=-%h/.config/funwithdata/core.env
+
+# Memory cap (sized from measurements 2026-12-26, see ops/README.md):
+# past MemoryHigh the kernel reclaims from this unit first; past
+# MemoryMax a process here is OOM-killed and Restart= brings it back.
+MemoryHigh=614M
+MemoryMax=768M
+
 [Install]
 WantedBy=default.target

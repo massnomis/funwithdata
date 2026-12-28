@@ -18,6 +18,15 @@ systemctl --user status ziondata-buses --no-pager
 - Both work but the data is old → not a restart problem. Check
   `tail ~/run-logs/ziondata-freshness.log` and the upstream feed; restarting
   does not fix a stale feed.
+- Basket Map / buses / sky data old or falling back → check core before
+  restarting the site: `curl -fsS http://127.0.0.1:8805/health`, the
+  import timers (`systemctl --user list-timers
+  'ziondata-*-import.timer'`), and the site log for `shadow:`/fallback
+  lines. The apps serve their file/Stride/legacy fallback while core is
+  down, so this is degraded, not down; restarting the site does not fix
+  core. Never paste the core token into a unit file to "fix" a 401 —
+  it lives in `~/.config/funwithdata/core.env` (see
+  [rotate-secret.md](rotate-secret.md)).
 
 ## 2. Read the log before restarting
 

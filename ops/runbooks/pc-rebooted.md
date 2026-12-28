@@ -35,7 +35,9 @@ for u in \
   http://127.0.0.1:8785/ \
   http://127.0.0.1:8770/_stcore/health \
   http://127.0.0.1:8765/api/health \
-  http://127.0.0.1:8750/api/health
+  http://127.0.0.1:8750/api/health \
+  http://127.0.0.1:8810/_stcore/health \
+  http://127.0.0.1:8805/health
 do printf '%s  ' "$u"; curl -fsS -o /dev/null -w '%{http_code}\n' --max-time 10 "$u" || echo FAIL; done
 
 curl -fsS -o /dev/null -w '%{http_code}\n' https://ziondata.link/api/health
@@ -48,7 +50,8 @@ Do not restart the whole set to fix one site.
 ## 3. Check the helpers came back too
 
 ```bash
-systemctl --user status ziondata-tunnel ziondata-health.timer ziondata-backup.timer ziondata-osrm ziondata-osm-refresh.timer --no-pager
+systemctl --user status ziondata-tunnel ziondata-health.timer ziondata-backup.timer ziondata-osrm ziondata-osm-refresh.timer ziondata-supermarkets-import.timer ziondata-property-import.timer --no-pager
+bash ~/funwithdata/ops/drift-check.sh   # expect drift=0 secret_flag=0
 tail -n 20 ~/run-logs/alerts.log
 tail -n 5 ~/run-logs/ziondata-backup.log
 ```
@@ -61,6 +64,11 @@ tail -n 5 ~/run-logs/ziondata-backup.log
 - Data looks stale after a long off period → collectors catch up on their
   own schedules; check `tail ~/run-logs/ziondata-freshness.log` before
   restarting anything.
+- Core api (8805) down but sites up → the core-fed sites are on their
+  fallbacks. Check Docker Desktop is running, then
+  `cd /mnt/d/ziondata-core && docker compose ps`; start only what is
+  stopped (`docker compose up -d api collector bus-positions aircraft`)
+  and re-check `/health`. Do not restart the sites for this.
 
 ## 4. Prevent the next long outage
 

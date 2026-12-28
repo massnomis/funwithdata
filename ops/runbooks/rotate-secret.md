@@ -2,8 +2,14 @@
 
 Secrets never live in git, in unit files, in chat, or in this repo. On the
 PC they live in owner-only env files under `~/.config/funwithdata/`
-(for example `osm.env`, read by the two supermarket units) or in a
-service's own private config (for example the tunnel config). Rotation
+(`osm.env`, read by the two supermarket units; `core.env`, holding the
+ziondata-core URL and API token for Basket Map, buses and the sky units)
+or in a service's own private config (for example the tunnel config).
+Rotating the core token means changing it in core's own `.env` and in
+`core.env` together, then restarting core's api and only the units that
+read `core.env` — in that order, verifying `/health` on 8805 and one
+core-fed page after each side, so a mismatch shows as fallback data,
+not an outage. Rotation
 always follows the same order: **create new → deploy new → verify →
 revoke old**. Never revoke first; that turns rotation into an outage.
 
