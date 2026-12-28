@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Basket Map – Israel grocery prices</title>
     <meta name="description" content="Compare supermarket prices across Israel: search a product, price a basket, and see the cheapest stores near you." />
@@ -14,7 +15,7 @@
     <meta name="twitter:card" content="summary" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main style="max-width:44rem;margin:0 auto;padding:2.5rem 1rem;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#efefef;background:#0b0b0b"><h1 style="font-size:1.9rem;line-height:1.15;margin:0 0 .75rem">What things cost, and where it's cheapest.</h1><p role="status" style="color:#a6a6a6;margin:0">Loading Israel grocery prices…</p></main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

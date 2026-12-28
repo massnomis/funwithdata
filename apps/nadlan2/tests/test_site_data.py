@@ -414,14 +414,17 @@ def test_parcel_sales_carry_unit_by_sub_parcel():
 
 
 def test_script_version_matches_the_script():
-    """index.html asks for app.js?v=<hash>. A stale hash leaves visitors on an old cached copy."""
+    """index.html asks for each asset as ?v=<hash>. A stale hash, or no hash at
+    all, leaves visitors on an old cached copy after a deploy."""
     import hashlib
     import re
 
     site = Path(__file__).resolve().parents[1]
-    want = hashlib.sha256((site / "assets" / "app.js").read_bytes()).hexdigest()[:10]
-    got = re.search(r"assets/app\.js\?v=(\w+)", (site / "index.html").read_text(encoding="utf-8"))
-    assert got and got.group(1) == want
+    html = (site / "index.html").read_text(encoding="utf-8")
+    for name in ("app.js", "config.js", "site.css"):
+        want = hashlib.sha256((site / "assets" / name).read_bytes()).hexdigest()[:10]
+        got = re.search(r"assets/" + re.escape(name) + r"\?v=(\w+)", html)
+        assert got and got.group(1) == want, name
 
 
 def test_five_year_rise_comparability_gate(towns):
