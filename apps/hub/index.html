@@ -106,6 +106,18 @@
     footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13px}
     footer a{display:inline-flex;align-items:center;min-height:44px;color:#bcc8e4;font-size:14px;text-underline-offset:3px}
     .notice{max-width:1320px;margin:10px auto 0;padding:0 24px}
+    /* Plain-text trust strip and static first-screen answer: readable without JS. */
+    .trust,.answer{max-width:1320px;margin:0 auto;padding:6px 24px 0}
+    .trust p{margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:#c9d4ee;font-size:13.5px;line-height:1.5}
+    .trust strong{color:var(--ink)}
+    .trust a{color:#bcc8e4;text-underline-offset:3px}
+    .answer h2{margin:14px 0 4px;font-size:18px}
+    .answer p{margin:0 0 6px;color:#bcc8e4;max-width:60rem}
+    .answer a{color:#bcc8e4;text-underline-offset:3px}
+    .about-data{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:8px 0;max-width:60rem}
+    .about-data dt{color:var(--ink);font-weight:600}
+    .about-data dd{margin:0}
+    @media (max-width:760px){.trust,.answer{padding:6px 16px 0}.about-data{grid-template-columns:1fr;gap:0 0}.about-data dd{margin-bottom:6px}}
     .failed{max-width:34rem;padding:28px 0}
     .failed h2{margin:0 0 6px;font-size:20px}
     .failed p{margin:0 0 18px;color:var(--mute)}
@@ -145,6 +157,16 @@
 
 <div class="notice"><div class="warn" id="warn" role="status" hidden></div></div>
 
+<section class="trust" aria-label="Data provenance at a glance">
+  <p><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 11 listings in the hub catalog (10 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
+</section>
+
+<section class="answer" aria-label="What this site is">
+  <h2>What is ziondata.link?</h2>
+  <p>A directory of 10 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
+  <p><strong>Example:</strong> <a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live, built on the open-bus data feed. Or <a href="https://nadlan2.ziondata.link/">Nadlan</a> — median sale prices per square metre from Tax Authority deal records.</p>
+</section>
+
 <nav class="jump" id="jump" aria-label="Categories"></nav>
 
 <main id="main"></main>
@@ -156,14 +178,23 @@
     <li><a href="https://planes.ziondata.link/">Sky over Israel</a> — aircraft overhead</li>
     <li><a href="https://flights.ziondata.link/">Sky Radar</a> — Israeli flights worldwide</li>
     <li><a href="https://mappingaliya.ziondata.link/">Mapping Aliyah</a> — when each locality was founded</li>
+    <li><a href="https://govmap.ziondata.link/">GovMap Explorer</a> — parcels and local authorities</li>
     <li><a href="https://bus.ziondata.link/">Zion Transport</a> — deeper bus explorer</li>
     <li><a href="https://supermarkets.ziondata.link/">Supermarket Explorer</a> — deeper grocery explorer</li>
     <li><a href="https://nadlan.ziondata.link/">Israel Property Prices</a> — deeper property explorer</li>
   </ul></nav></noscript>
 
 <footer id="about">
-  <h2 style="font-size:15px;margin:0 0 4px;color:var(--ink)">About &amp; data</h2>
-  <p style="margin:0">Every project names its data sources on its own site. The code for all of them is open:</p>
+  <h2 style="font-size:15px;margin:0 0 4px;color:var(--ink)">About this data &amp; reuse</h2>
+  <dl class="about-data">
+    <dt>Source</dt><dd>This hub holds no measurements of its own. It lists projects from its catalog (<a href="/sites.json">/sites.json</a>) and shows each project's own status response (its <code>data_url</code> in the catalog).</dd>
+    <dt>Vintage</dt><dd>The catalog is the copy committed in this repository; statuses and ages are fetched live in your browser on each load, and each project reports its own data age. Nothing is kept between visits.</dd>
+    <dt>Unit</dt><dd>Projects, not measurements: one card per project. Numbers inside a project (prices, ages, counts) are defined and labelled with their unit on that project's own page.</dd>
+    <dt>Caveats</dt><dd>Status is best-effort. &quot;Age unknown&quot; or &quot;Status unknown&quot; means the check could not confirm an age, not that data is fresh; &quot;Live&quot; means the endpoint answered and published an age, not that the data is current.</dd>
+    <dt>Citation</dt><dd>Cite the project you used and the source its page names, e.g. &quot;Bus Map (ziondata.link), built on the open-bus data&quot;. Reuse of links and figures is welcome with attribution to ziondata.link; see <a href="/llms.txt">/llms.txt</a> for reuse and polite-use notes.</dd>
+    <dt>What this can't tell you</dt><dd>Whether a project's data is complete or accurate, whether a status is delayed, or how a figure was computed. Open the project and read its own caveats before relying on a number.</dd>
+  </dl>
+  <p style="margin:0">The code for all of them is open:</p>
   <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
 </footer>
 

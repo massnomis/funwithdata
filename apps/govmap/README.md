@@ -4,7 +4,11 @@ Israel's open cadastral map layers — parcels, blocks (gushim), local
 authorities, streams and more — on a fast phone map. Tap the map to see a
 parcel's block, number, registered area and status, or search by
 gush + parcel. English/Hebrew toggle; shareable URL state
-(`?lat=&lon=&z=&layers=&lang=`).
+(`?lat=&lon=&z=&layers=&lang=`, plus `?gush=&helka=` which reopens the parcel
+card on the open `parcel_all` layer). The single search box takes either an
+address (OSM Nominatim, submit-triggered) or a gush/parcel like `6904/106`
+or `גוש 6904 חלקה 106`; picking an address then looks up the parcel under
+that point on the open WFS and shows its card, or says none was found there.
 
 Not Streamlit: one stdlib Python server (`server.py`, port 8820,
 `GOVMAP_PORT` overrides) serving one static page (`index.html`, MapLibre GL

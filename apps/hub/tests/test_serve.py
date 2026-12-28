@@ -498,3 +498,50 @@ def test_bus_feed_shows_median_report_age():
     old = serve.interpret_data(
         {"feed_stopped": False, "median_ping_age_s": 1100}, _now())
     assert old["data_stale"] is True
+
+
+def test_llms_txt_lists_public_sites_with_attribution_and_polite_use(tmp_path, monkeypatch):
+    httpd, _ = _start(monkeypatch, tmp_path)
+    try:
+        status, headers, body = _get(httpd, "/llms.txt")
+        text = body.decode("utf-8")
+        assert status == 200
+        assert headers["content-type"].startswith("text/plain")
+        assert headers["cache-control"] == "public, max-age=3600"
+        assert "https://bus.example/" in text
+        assert "secret.example" not in text and "dash.example" not in text
+        assert "Reuse and attribution" in text
+        assert "Polite use" in text
+        assert "robots.txt" in text
+        assert text.startswith("# Zion Data")
+        # HEAD returns the headers without a body.
+        conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        conn.request("HEAD", "/llms.txt", headers={"Host": "ziondata.link"})
+        resp = conn.getresponse()
+        head_body = resp.read()
+        conn.close()
+        assert resp.status == 200 and head_body == b""
+    finally:
+        httpd.shutdown()
+
+
+def test_hub_has_trust_strip_about_data_and_nojs_answer():
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
+    public = [s for s in cfg["sites"] if not s.get("private") and s.get("url")]
+    # Trust strip: plain text, never colour alone.
+    for field in ("Source:", "Data as of:", "Coverage:", "Caveat:"):
+        assert field in page
+    assert f"the {len(public)} listings in the hub catalog" in page
+    # Static first screen: headline answer and an example before any script runs.
+    pre_script = page[:page.index("<script>")]
+    assert "What is ziondata.link?" in pre_script
+    assert "directory of 10 open-data projects" in pre_script
+    example = pre_script.index("<strong>Example:</strong>")
+    assert 'href="https://bus2.ziondata.link/"' in pre_script[example:]
+    for site in public:
+        assert site["url"] in pre_script
+    # About this data: source, vintage, unit, caveats, citation, limits.
+    about = page[page.index('<footer id="about">'):page.index("</footer>")]
+    for item in ("Source", "Vintage", "Unit", "Caveats", "Citation", "What this can't tell you"):
+        assert item in about

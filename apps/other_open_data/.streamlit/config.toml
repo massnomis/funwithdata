@@ -1,0 +1,10 @@
+# Serves apps/other_open_data/static/ at /app/static/<file> (llms.txt, nojs.html).
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false
+enableStaticServing = true
