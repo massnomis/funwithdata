@@ -123,7 +123,7 @@ that run.
 
 - `server.py` — the API, a FastAPI app served by Uvicorn with one worker (the rate limiter and
   status counters live in that process). `/api/buses`, `/api/operators`, `/api/stops?q=`,
-  `/api/line?line_ref=&operator_ref=`, `/api/trips?from=&to=` (direct and one-change), `/api/nearby?lat=&lon=&radius=&limit=`, `/api/delays`, `/api/stop-board?stop_id=`, `/api/status`, `/healthz`. Upstream answers
+  `/api/line?line_ref=&operator_ref=`, `/api/trips?from=&to=` (direct and one-change), `/api/race?from1=&to1=&from2=&to2=` (two trips, who arrives first by the timetable; live delays not included), `/api/nearby?lat=&lon=&radius=&limit=`, `/api/delays`, `/api/stop-board?stop_id=`, `/api/status`, `/healthz`. Upstream answers
   are cached: positions 30 s, routes and stops 6 h (per Israel date), route shapes 1 h,
   trips 60 s, delay windows 2 min. Upstream errors are logged on the server and shown to the browser as a short
   message.

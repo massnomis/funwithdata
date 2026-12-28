@@ -64,6 +64,9 @@
   ul.results button { width: 100%; text-align: start; background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--ink); cursor: pointer; }
   ul.results small { display: block; color: var(--ink-2); }
   .card { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+  .card.winner { border-color: var(--accent); }
+  .card { overflow-wrap: anywhere; }
+  .race-banner { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--accent); font-size: 1.2rem; font-weight: 650; }
   .card .big { font-size: 1.3rem; font-weight: 650; }
   .muted { color: var(--ink-2); font-size: .9rem; }
   .legend { list-style: none; padding: 0; margin: 6px 0 0; }
@@ -180,6 +183,26 @@
       <p class="muted" id="trip-help" aria-live="polite" data-i18n="trip_default">Direct rides first, then rides with one change, soonest first.</p>
       <ul class="results trip-results" id="trip-results" data-i18n-aria="trip_results_label" aria-label="Trip results"></ul>
       <button class="btn" type="button" id="clear-trip" style="margin-top:8px" data-i18n="clear_trip">Clear trip</button>
+
+      <h2 data-i18n="h_race">Race</h2>
+      <p class="muted" data-i18n="race_intro">Two trips, one winner: who gets there first by the timetable?</p>
+      <div class="trip-end">
+        <div class="end-label" data-i18n="race_r1">Racer 1</div>
+        <div class="combo"><input id="race-from1" type="search" dir="auto" autocomplete="off" data-i18n-ph="race_from" data-i18n-aria="race_r1_from" placeholder="From" aria-label="Racer 1 from"></div>
+        <div class="combo"><input id="race-to1" type="search" dir="auto" autocomplete="off" data-i18n-ph="race_to" data-i18n-aria="race_r1_to" placeholder="To" aria-label="Racer 1 to"></div>
+      </div>
+      <div class="trip-end">
+        <div class="end-label" data-i18n="race_r2">Racer 2</div>
+        <div class="combo"><input id="race-from2" type="search" dir="auto" autocomplete="off" data-i18n-ph="race_from" data-i18n-aria="race_r2_from" placeholder="From" aria-label="Racer 2 from"></div>
+        <div class="combo"><input id="race-to2" type="search" dir="auto" autocomplete="off" data-i18n-ph="race_to" data-i18n-aria="race_r2_to" placeholder="To" aria-label="Racer 2 to"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" type="button" id="race-go" data-i18n="race_go">Race</button>
+        <button class="btn" type="button" id="race-clear" data-i18n="clear">Clear</button>
+      </div>
+      <p class="muted" id="race-help" role="status"></p>
+      <div class="race-banner" id="race-banner" role="status" dir="auto" hidden></div>
+      <div id="race-cards"></div>
 
       <h2 data-i18n="h_filter">Filter the map</h2>
       <label for="line" data-i18n="lbl_line">Line number</label>
@@ -344,6 +367,21 @@ const STRINGS = {
     board_loading: "Loading departures…", board_next: "Next 90 minutes, Israel time.",
     board_none: "No departures in the next 90 minutes.", board_unavailable: "Departures are unavailable right now.",
     board_line: "Line {line} · {operator}", board_when: "{time} · in {min} min", to_dest: "to {to}",
+    h_race: "Race", race_intro: "Two trips, one winner: who gets there first by the timetable?",
+    race_r1: "Racer 1", race_r2: "Racer 2", race_from: "From: stop or city…", race_to: "To: stop or city…",
+    race_r1_from: "Racer 1 from", race_r1_to: "Racer 1 to", race_r2_from: "Racer 2 from", race_r2_to: "Racer 2 to",
+    race_go: "Race", race_pick: "Pick all four stops from the suggestions.",
+    race_same: "Each racer needs a different start and destination.",
+    race_running: "Checking both timetables…", race_unavailable: "The race is unavailable right now.",
+    race_scheduled: "Scheduled times, Israel time. Live delays are not included.",
+    race_wins: "{who} wins by {min} min", race_tie: "It's a tie",
+    race_only: "{who} wins: the other has no ride in the coming hours",
+    race_none: "No winner: neither has a ride in the coming hours",
+    race_no_ride: "No ride found in the coming hours.",
+    race_times: "Leave {depart} · arrive {arrive}",
+    race_total: "{min} min from now ({wait} waiting, {ride} travelling)",
+    race_lines: "Line {lines}", race_change: "change at {stop}", race_direct: "direct",
+    race_stop_id: "Stop {id}",
   },
   he: {
     title: "האוטובוסים בישראל, בזמן אמת · אב־טיפוס",
@@ -432,6 +470,21 @@ const STRINGS = {
     board_loading: "טוען יציאות…", board_next: "90 הדקות הבאות, שעון ישראל.",
     board_none: "אין יציאות ב-90 הדקות הבאות.", board_unavailable: "היציאות אינן זמינות כרגע.",
     board_line: "קו {line} · {operator}", board_when: "{time} · בעוד {min} דק׳", to_dest: "אל {to}",
+    h_race: "מרוץ", race_intro: "שתי נסיעות, מנצח אחד: מי מגיע ראשון לפי לוח הזמנים?",
+    race_r1: "מתחרה 1", race_r2: "מתחרה 2", race_from: "מ: תחנה או עיר…", race_to: "אל: תחנה או עיר…",
+    race_r1_from: "מוצא מתחרה 1", race_r1_to: "יעד מתחרה 1", race_r2_from: "מוצא מתחרה 2", race_r2_to: "יעד מתחרה 2",
+    race_go: "התחל מרוץ", race_pick: "בחרו את כל ארבע התחנות מההצעות.",
+    race_same: "לכל מתחרה צריכים להיות מוצא ויעד שונים.",
+    race_running: "בודק את שני לוחות הזמנים…", race_unavailable: "המרוץ אינו זמין כרגע.",
+    race_scheduled: "זמנים מתוכננים, שעון ישראל. עיכובים בזמן אמת אינם כלולים.",
+    race_wins: "{who} מנצח ב-{min} דק׳", race_tie: "תיקו",
+    race_only: "{who} מנצח: למתחרה השני אין נסיעה בשעות הקרובות",
+    race_none: "אין מנצח: לאף אחד אין נסיעה בשעות הקרובות",
+    race_no_ride: "לא נמצאה נסיעה בשעות הקרובות.",
+    race_times: "יציאה {depart} · הגעה {arrive}",
+    race_total: "{min} דק׳ מעכשיו ({wait} המתנה, {ride} נסיעה)",
+    race_lines: "קו {lines}", race_change: "החלפה ב{stop}", race_direct: "ישיר",
+    race_stop_id: "תחנה {id}",
   },
   ar: {
     title: "حافلات إسرائيل مباشرةً · نموذج أولي",
@@ -520,6 +573,21 @@ const STRINGS = {
     board_loading: "جارٍ تحميل المغادرات…", board_next: "خلال 90 دقيقة القادمة، بتوقيت إسرائيل.",
     board_none: "لا توجد مغادرات خلال 90 دقيقة القادمة.", board_unavailable: "المغادرات غير متاحة الآن.",
     board_line: "الخط {line} · {operator}", board_when: "{time} · بعد {min} دقيقة", to_dest: "إلى {to}",
+    h_race: "سباق", race_intro: "رحلتان وفائز واحد: من يصل أولاً حسب الجدول؟",
+    race_r1: "المتسابق 1", race_r2: "المتسابق 2", race_from: "من: محطة أو مدينة…", race_to: "إلى: محطة أو مدينة…",
+    race_r1_from: "انطلاق المتسابق 1", race_r1_to: "وجهة المتسابق 1", race_r2_from: "انطلاق المتسابق 2", race_r2_to: "وجهة المتسابق 2",
+    race_go: "ابدأ السباق", race_pick: "اختر المحطات الأربع من الاقتراحات.",
+    race_same: "يجب أن تختلف البداية عن الوجهة لكل متسابق.",
+    race_running: "جارٍ فحص الجدولين…", race_unavailable: "السباق غير متاح الآن.",
+    race_scheduled: "مواعيد مجدولة بتوقيت إسرائيل. التأخيرات المباشرة غير مشمولة.",
+    race_wins: "{who} يفوز بفارق {min} دقيقة", race_tie: "تعادل",
+    race_only: "{who} يفوز: لا توجد رحلة للآخر في الساعات القادمة",
+    race_none: "لا فائز: لا توجد رحلة لأي منهما في الساعات القادمة",
+    race_no_ride: "لم تُعثر على رحلة في الساعات القادمة.",
+    race_times: "الانطلاق {depart} · الوصول {arrive}",
+    race_total: "{min} دقيقة من الآن ({wait} انتظار، {ride} سفر)",
+    race_lines: "الخط {lines}", race_change: "تغيير في {stop}", race_direct: "مباشرة",
+    race_stop_id: "محطة {id}",
   },
 };
 
@@ -1547,6 +1615,7 @@ function writeUrl() {
   if (trip.to) q.set("to", JSON.stringify(compactStop(trip.to)));
   if (activeStop) q.set("stop", JSON.stringify(compactStop(activeStop)));
   if (activeRoute) q.set("route", activeRoute);
+  if (raceLink) q.set("race", raceLink);
   const qs = q.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
 }
@@ -1565,6 +1634,111 @@ function restoreFromUrl() {
     showRoute(lineRef, opRef);
   }
   applyFilter();
+}
+
+// ---- Race ----------------------------------------------------------------
+// Two trips side by side. The link carries only the four stop ids: ?race=from1,to1,from2,to2
+
+const RACE_KEYS = ["from1", "to1", "from2", "to2"];
+const raceStops = {};     // key -> {id, name, city}
+let raceLink = "";        // the ids of the race on screen, kept in the address bar
+let raceRunning = "";     // the ids being fetched, so a double tap asks once
+let raceSeq = 0;
+
+for (const key of RACE_KEYS) {
+  const input = $(`race-${key}`);
+  attachTypeahead(input, (stop) => { raceStops[key] = stop; });
+  // Editing the text drops the chosen stop: what you read is what races.
+  input.addEventListener("input", () => { delete raceStops[key]; });
+}
+
+function raceStopName(stop) {
+  return stop.name ? [stop.name, stop.city].filter(Boolean).join(", ") : t("race_stop_id", { id: stop.id });
+}
+
+// restoring: the address bar is left alone until restoreFromUrl has read the rest of it.
+async function runRace(ids, { restoring = false } = {}) {
+  const link = ids.join(",");
+  if (link === raceRunning) return;
+  if (ids[0] === ids[1] || ids[2] === ids[3]) { $("race-help").textContent = t("race_same"); return; }
+  const mine = ++raceSeq;
+  raceRunning = link;
+  raceLink = link;
+  if (!restoring) writeUrl();
+  $("race-banner").hidden = true;
+  $("race-cards").replaceChildren();
+  $("race-help").textContent = t("race_running");
+  try {
+    const [f1, t1, f2, t2] = ids.map(encodeURIComponent);
+    const res = await fetch(`/api/race?from1=${f1}&to1=${t1}&from2=${f2}&to2=${t2}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error();
+    if (mine !== raceSeq) return;
+    drawRace(data);
+  } catch (_) {
+    if (mine === raceSeq) $("race-help").textContent = t("race_unavailable");
+  } finally {
+    if (mine === raceSeq) raceRunning = "";
+  }
+}
+
+function drawRace(data) {
+  const who = (n) => t(`race_r${n}`);
+  const banner = $("race-banner");
+  banner.textContent =
+    data.reason === "arrives_first" ? t("race_wins", { who: who(data.winner), min: data.margin_minutes }) :
+    data.reason === "tie" ? t("race_tie") :
+    data.reason === "only_option" ? t("race_only", { who: who(data.winner) }) : t("race_none");
+  banner.hidden = false;
+  $("race-help").textContent = t("race_scheduled");
+  $("race-cards").replaceChildren(...data.racers.map((r) => {
+    const card = document.createElement("div");
+    card.className = data.winner === r.racer ? "card winner" : "card";
+    const line = (text, cls) => {
+      const el = document.createElement("div");
+      el.textContent = text;
+      el.dir = "auto";
+      if (cls) el.className = cls;
+      card.appendChild(el);
+    };
+    const [from, to] = [r.from_stop, r.to_stop];
+    line(who(r.racer), "big");
+    line(`${raceStopName(from)} → ${raceStopName(to)}`, "muted");
+    // A shared link arrives with ids only: fill the boxes from the answer.
+    for (const [key, stop] of [[`from${r.racer}`, from], [`to${r.racer}`, to]]) {
+      if (raceStops[key] && raceStops[key].name) continue;
+      raceStops[key] = stop;
+      $(`race-${key}`).value = raceStopName(stop);
+    }
+    const o = r.option;
+    if (!o) { line(t("race_no_ride")); return card; }
+    line(t("race_times", { depart: israelTime(o.depart), arrive: israelTime(o.arrive) }));
+    line(t("race_total", { min: o.journey_minutes, wait: o.wait_minutes, ride: o.minutes }));
+    line(`${t("race_lines", { lines: o.lines.join(" → ") })} · ` +
+      (o.changes ? t("race_change", { stop: o.change_stop || t("a_stop") }) : t("race_direct")), "muted");
+    return card;
+  }));
+}
+
+$("race-go").addEventListener("click", () => {
+  if (RACE_KEYS.some((key) => !raceStops[key])) { $("race-help").textContent = t("race_pick"); return; }
+  runRace(RACE_KEYS.map((key) => raceStops[key].id));
+});
+
+$("race-clear").addEventListener("click", () => {
+  raceSeq += 1;
+  raceRunning = raceLink = "";
+  for (const key of RACE_KEYS) { delete raceStops[key]; $(`race-${key}`).value = ""; }
+  $("race-banner").hidden = true;
+  $("race-cards").replaceChildren();
+  $("race-help").textContent = "";
+  writeUrl();
+});
+
+// A shared race link runs at once, without waiting for the map.
+{
+  const ids = (new URLSearchParams(location.search).get("race") || "").split(",");
+  if (ids.length === 4 && ids.every((id) => /^\d+$/.test(id))) runRace(ids.map(Number), { restoring: true });
 }
 
 // ---- Helpers -------------------------------------------------------------

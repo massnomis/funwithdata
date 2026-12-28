@@ -7,6 +7,8 @@ All notable changes to Zion Transport (`buses/`). Newest first.
 ### Added
 - Location typeahead everywhere a place is typed or picked. The planner's From/To boxes and "Show stops around" now suggest as you type — recent places, stops near you (with distance), every town and the big stations, in English or Hebrew — and any other stop can be typed in full: partial words, any word order, Hebrew final letters in either form and a typo or two still find it, with an honest no-match message. The Area boxes (Live map, Busiest corridors, Busiest stations, Unusual delays) and the Transfer boarding-stop box now show Hebrew beside English so typing Hebrew filters them; area values and shared links are unchanged.
 
+- Race page under "Plan a trip": two trips side by side from the timetable, with the earlier arrival named the winner. Shareable link; scheduled times only.
+
 ### Changed
 - Renamed from Stride Explorer to Zion Transport. Same address (bus.ziondata.link), pages and data sources; the upstream Open Bus Stride API credit is unchanged.
 

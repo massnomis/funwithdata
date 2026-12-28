@@ -1032,11 +1032,14 @@ def _typed_place(day: str, text: str, pick_key: str, end: str) -> tp.Place | Non
 
 
 def _place_picker(label: str, key: str, side: str, day: str,
-                  stops: pd.DataFrame, here: dict | None) -> tp.Place | None:
+                  stops: pd.DataFrame, here: dict | None,
+                  end: str | None = None) -> tp.Place | None:
     """A typeahead location box: suggestions filter as the visitor types
     (recent places, nearby stops, every town, big stations, in English or
-    Hebrew), and any other stop can be typed in full and confirmed."""
-    end = "Start" if side == "a" else "Destination"
+    Hebrew), and any other stop can be typed in full and confirmed.
+
+    `end` names the box for pages with other ends than A and B (the Race page)."""
+    end = end or ("Start" if side == "a" else "Destination")
     options = _picker_options(day, stops, here, f"{key}_q")
     raw = st.selectbox(
         f"{end}: type a place",
