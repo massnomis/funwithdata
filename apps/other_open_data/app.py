@@ -89,19 +89,53 @@ def safe(fn, *args, **kwargs):
         return None, f"{type(e).__name__}: {e}"
 
 
+def trust_strip():
+    """Site-level trust strip, plain text, same order on every screen."""
+    st.caption(
+        "**Source:** the official API named on each tab's own source line · "
+        "**Data as of:** the “Checked” time on that line (live fetch, cached ≤15 min — "
+        "never a fixed date) · "
+        "**Coverage:** 14 live-source tabs plus the full catalogue · "
+        "**Caveat:** a live fetch is not authoritative, and a source that cannot be "
+        "reached says so instead of showing a guess.")
+
+
 def source_line(source, licence, url):
     st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Checked {now_str()} (data cached ≤15 min)")
 
 
 _dl_counter = [0]
 
+# Licences that this app's own source line states clearly for reuse. Anything
+# else (per-dataset, "confirm …", "no named licence", unofficial mirror,
+# code-only MIT) gets no CSV: the tab shows an honest plain-text label instead.
+CLEAR_LICENCE_FRAGMENTS = (
+    "CC BY 4.0 data",
+    "official statistics; credit CBS",
+    "official; credit BOI",
+    "official; credit the Knesset",
+    "conspicuous IMS attribution",
+    "other-open (data.gov.il terms",
+    "your own session verdicts",
+)
 
-def download_csv(df, name):
-    if df is not None and len(df):
-        _dl_counter[0] += 1
-        st.download_button("⬇ Download CSV", df.to_csv(index=False).encode("utf-8-sig"),
-                           file_name=name, mime="text/csv", use_container_width=True,
-                           key=f"dl-{name}-{_dl_counter[0]}")
+
+def licence_clear(licence):
+    """True only when the licence text names terms that already allow reuse."""
+    return any(f in (licence or "") for f in CLEAR_LICENCE_FRAGMENTS)
+
+
+def download_csv(df, name, licence):
+    if df is None or not len(df):
+        return
+    if not licence_clear(licence):
+        st.caption(f"No CSV download — licence not clear: {licence}. "
+                   "Use the source link on this tab and check its terms before reuse.")
+        return
+    _dl_counter[0] += 1
+    st.download_button("⬇ Download CSV", df.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=name, mime="text/csv", use_container_width=True,
+                       key=f"dl-{name}-{_dl_counter[0]}")
 
 
 VERDICT_OPTIONS = ["—", "❤️ Love it", "🤔 Maybe", "⏭ Skip"]
@@ -168,6 +202,30 @@ def tab_overview():
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True, height=340)
     st.caption("Effort: S = small collector/feature · M = medium collector + UI · L = new vertical. "
                "Verdicts live in your browser session only — export them from the Verdicts tab.")
+    st.subheader("About this data")
+    st.markdown(
+        "- **Source:** each tab fetches its own named public source at view time — "
+        "data.gov.il CKAN, the Airports Authority flight board, Arnona Israel, CBS, the "
+        "Bank of Israel, IMS, the Knesset, Open Budget, Open Bus Stride, Pikud HaOref, "
+        "Tel Aviv GIS, municipal CKANs and the planning probes named on their tabs.\n"
+        "- **Vintage:** live when you open the tab, cached ≤15 minutes; the “Checked” time "
+        "on the source line is the real timestamp. No archive is kept here.\n"
+        "- **Unit:** whatever the source publishes — rows, NIS/m²/yr for arnona, index "
+        "points, NIS per currency unit, forecast °C, GTFS files. The unit is printed on "
+        "the tab.\n"
+        "- **Licences:** taken only from each tab's own source line, never assumed. The "
+        "catalogue file (catalogue.json) has no licence field, so catalogue entries are "
+        "link-outs — check the project's own repository before reuse.\n"
+        "- **Caveats:** a live fetch is not authoritative. Dead, gated or licence-unclear "
+        "sources say so on their tab; the alerts tab is an unofficial mirror and never "
+        "the source of truth; provisional indices are labelled as such.\n"
+        "- **Citation:** cite this playground and the source its tab names, e.g. "
+        "“Other (other.ziondata.link), data from data.gov.il”.\n"
+        "- **What this can't tell you:** whether a source is complete, current or "
+        "correct, whether a licence covers bulk redistribution, or what a number means "
+        "in the source's own methodology. Open the source.\n"
+        "- **For agents:** plain-text guide at `/app/static/llms.txt`, no-JavaScript "
+        "view at `/app/static/nojs.html`.")
 
 
 def tab_datagov():
@@ -203,7 +261,7 @@ def tab_datagov():
     df = pd.DataFrame(rows)
     st.dataframe(df, use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
-    download_csv(df, "datagov-search.csv")
+    download_csv(df, "datagov-search.csv", "per-dataset (check each row; `other-open` ≠ CC BY)")
     st.caption("Port idea: English search over this catalogue on the hub (the index repo ships an "
                "MIT Hebrew→English title mapping), and a core collector registry so every future "
                "dataset we adopt is licence-checked once.")
@@ -257,7 +315,7 @@ def tab_flydata():
                 df[col] = parsed.dt.strftime("%d %b %H:%M").where(parsed.notna(), df[col])
         st.metric("Flights shown", len(df))
         st.dataframe(df, use_container_width=True, hide_index=True, height=340)
-        download_csv(df, "flydata.csv")
+        download_csv(df, "flydata.csv", "other-open (data.gov.il terms; credit required)")
     else:
         st.warning("No flights returned for that filter.")
 
@@ -311,7 +369,7 @@ def tab_arnona():
                    .sort_values(ascending=False).head(20))
             st.subheader("Median rate by authority (top 20 in this slice)")
             st.bar_chart(med)
-        download_csv(df, "arnona-tariffs.csv")
+        download_csv(df, "arnona-tariffs.csv", "CC BY 4.0 data · MIT code")
 
 
 def tab_cbs_prices():
@@ -349,7 +407,7 @@ def tab_cbs_prices():
         c[2].metric("Yearly change", f"{last['yearly %']}%")
         st.line_chart(df.set_index("date")["value"])
         st.dataframe(df.tail(24), use_container_width=True, hide_index=True, height=340)
-        download_csv(df, f"cbs-index-{code}.csv")
+        download_csv(df, f"cbs-index-{code}.csv", "official statistics; credit CBS")
     st.caption("⚠️ Housing indices are provisional and revised — label them as such wherever they land.")
 
 
@@ -368,7 +426,7 @@ def tab_cbs_series():
                        for c in cats])
     st.metric("Top-level catalogues", len(df))
     st.dataframe(df, use_container_width=True, hide_index=True, height=340)
-    download_csv(df, "cbs-series-catalogue.csv")
+    download_csv(df, "cbs-series-catalogue.csv", "official statistics; credit CBS")
     st.caption("Mostly duplicates what over.org.il's CBS MCP already gives us — the increment is "
                "town-level series cached in core for hub/Mapping Aliyah pages.")
 
@@ -395,7 +453,7 @@ def tab_boi():
     for col, cur in zip(c, ["USD", "EUR", "GBP"]):
         if cur in rates:
             col.metric(cur, f"{amount / rates[cur]:,.0f}")
-    download_csv(df, "boi-fx.csv")
+    download_csv(df, "boi-fx.csv", "official; credit BOI")
     st.subheader("SDMX series (example: USD/ILS daily, December 2026)")
     csv_text, err = safe(fetch_text,
                          "https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/"
@@ -457,7 +515,7 @@ def tab_weather():
         "Minimum relative humidity": "Min humidity %",
         "Wind direction and speed": "Wind"})
     st.dataframe(display, use_container_width=True, hide_index=True, height=340)
-    download_csv(day_df, f"ims-forecast-{day}.csv")
+    download_csv(day_df, f"ims-forecast-{day}.csv", "reuse with conspicuous IMS attribution + disclaimer")
     st.caption("Station observations (10-minute Envista API) need an IMS token — that's a Samuel "
                "sign-up step; air-quality Envista likewise. Both are catalogue entries until then.")
 
@@ -483,7 +541,7 @@ def tab_knesset():
     st.metric("Rows", len(df))
     if len(df):
         st.dataframe(df, use_container_width=True, hide_index=True, height=340)
-        download_csv(df, f"knesset-{entity}.csv")
+        download_csv(df, f"knesset-{entity}.csv", "official; credit the Knesset")
     st.caption("51 tables exist in total (votes, lobbyists, documents…). Hasadna's Open Knesset "
                "pipelines and the Knesset MCP wrap the same source.")
 
@@ -524,7 +582,7 @@ def tab_budget():
         if "net_allocated" in df and "title" in df and df["title"].nunique() > 1 \
                 and ("year" not in df or df["year"].nunique() == 1):
             st.bar_chart(df.set_index("title")["net_allocated"].head(15))
-        download_csv(df, "open-budget.csv")
+        download_csv(df, "open-budget.csv", "confirm data licence with Hasadna before republication")
     else:
         st.warning("Query returned no rows.")
 
@@ -550,7 +608,7 @@ def tab_buses():
         st.metric("Rows", len(df))
         if len(df):
             st.dataframe(df, use_container_width=True, hide_index=True, height=340)
-            download_csv(df, "stride.csv")
+            download_csv(df, "stride.csv", "MIT code; NGO-run — data licence unstated")
     st.subheader("Ministry of Transport GTFS files (live listing)")
     html, err = safe(fetch_text, "https://gtfs.mot.gov.il/gtfsfiles/")
     if err:
@@ -617,7 +675,7 @@ def tab_tlv_gis():
         df = df[df["Layer (Hebrew)"].str.contains(q, na=False)]
     st.metric("Layers", len(df))
     st.dataframe(df, use_container_width=True, hide_index=True, height=340)
-    download_csv(df, "tlv-gis-layers.csv")
+    download_csv(df, "tlv-gis-layers.csv", "no named bulk licence found — showcase use only until checked")
     st.caption("The managed Tel Aviv open-data API needs a developer key; this ArcGIS service is "
                "the open door. Querying a layer returns GeoJSON features — try it in core, not the browser.")
 
@@ -637,7 +695,7 @@ def ckan_tab(base, title, licence, home_url):
     df = pd.DataFrame(rows)
     st.dataframe(df, use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
-    download_csv(df, "ckan.csv")
+    download_csv(df, "ckan.csv", licence)
 
 
 def tab_municipal():
@@ -716,7 +774,7 @@ def tab_catalogue():
                                     "description": "Description", "url": "Link"}),
                  use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
-    download_csv(df, "catalogue.csv")
+    download_csv(df, "catalogue.csv", "catalogue.json has no licence field — link-outs only")
     st.markdown(
         "**Avoid / gated, plainly:** Yad2/Madlan scrapers (bulk collection needs verified written "
         "permission) · bank/personal-finance scrapers (credentials + personal data) · doctor/health "
@@ -747,7 +805,7 @@ def tab_verdicts():
                        json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8"),
                        file_name="other-verdicts.json", mime="application/json",
                        key="dl-verdicts-json")
-    download_csv(df, "other-verdicts.csv")
+    download_csv(df, "other-verdicts.csv", "your own session verdicts")
     if len(loved):
         st.success("Loved so far: " + ", ".join(loved["Tab"]) +
                    " — say the word and these become core collectors + features in their home sites.")
@@ -767,15 +825,23 @@ RENDER = {
 # so we never fetch 15 APIs on page load.
 labels = [TABS[k][0] for k in TABS]
 ids = list(TABS)
+# Shareable view state: the open tab lives in the URL as ?tab=<id>, so a copied
+# link reopens the same view. Unknown ids fall back to the overview.
+qp = st.query_params
+want = qp.get("tab") if isinstance(qp.get("tab"), str) else ""
+start = labels[ids.index(want)] if want in ids else labels[0]
 try:
     # wrap=False: one swipeable row instead of 8 wrapped rows on a phone
-    picked = st.segmented_control("Resource tabs", labels, default=labels[0],
+    picked = st.segmented_control("Resource tabs", labels, default=start,
                                   key="nav", label_visibility="collapsed",
                                   wrap=False)
 except Exception:
-    picked = st.radio("Resource tabs", labels, horizontal=True,
+    picked = st.radio("Resource tabs", labels, horizontal=True, index=labels.index(start),
                       key="nav", label_visibility="collapsed")
 tab_id = ids[labels.index(picked)] if picked in labels else "overview"
+if qp.get("tab") != tab_id:
+    qp["tab"] = tab_id
+trust_strip()
 if tab_id not in ("overview", "verdicts"):
     verdict(tab_id, "top")
 RENDER[tab_id]()

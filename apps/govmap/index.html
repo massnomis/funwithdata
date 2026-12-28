@@ -68,6 +68,17 @@
     .card dt { color: #5a6a66; }
     .card dd { margin: 0; font-weight: 600; }
     .disclaimer { font-size: .76rem; color: #6b5a1e; background: #fdf6e0; border-radius: 9px; padding: .5rem .6rem; }
+    .trust-strip { font-size: .76rem; color: #3c4a47; background: #eef4f1; border: 1px solid #d6e2dc;
+      border-radius: 9px; padding: .45rem .6rem; margin: .5rem 0; line-height: 1.45; }
+    .layer-row { flex-wrap: wrap; }
+    .layer-more { font: inherit; font-size: .74rem; border: 1px solid #b9c4c0; background: #f2f5f2;
+      color: #0b4a4f; border-radius: 999px; padding: .1rem .55rem; cursor: pointer; }
+    .layer-card { flex-basis: 100%; margin: .35rem 0 .5rem; padding: .5rem .6rem; border: 1px solid #dde5df;
+      border-radius: 9px; background: #fbfcfb; font-size: .78rem; line-height: 1.45; }
+    .layer-card dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: .2rem 0 0; }
+    .layer-card dt { color: #5a6a66; }
+    .layer-card dd { margin: 0; }
+    .limits { font-size: .82rem; line-height: 1.45; padding-inline-start: 1.1rem; margin: .3rem 0 .5rem; }
     .status-row { display: flex; justify-content: space-between; gap: .6rem; font-size: .84rem;
       padding: .35rem 0; border-bottom: 1px solid #edf0ed; }
     .badge { flex: none; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .12rem .5rem; height: fit-content; }
@@ -114,30 +125,18 @@
       <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
       <h2 id="layers-h" data-i18n="layersH">Map layers</h2>
       <p class="muted" data-i18n="layersIntro">Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.</p>
+      <div class="trust-strip" id="trust-strip"></div>
       <div id="layer-list"><p class="muted" data-i18n="loading">Loading layers…</p></div>
     </section>
 
     <section class="panel" id="panel-find" aria-labelledby="find-h" hidden>
       <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
       <h2 id="find-h" data-i18n="findH">Find a parcel</h2>
-      <form id="parcel-form">
-        <div class="row">
-          <div class="field">
-            <label for="gush" data-i18n="gush">Block (gush)</label>
-            <input id="gush" type="number" inputmode="numeric" min="1" max="999999" required placeholder="6904">
-          </div>
-          <div class="field">
-            <label for="parcel" data-i18n="parcel">Parcel</label>
-            <input id="parcel" type="number" inputmode="numeric" min="1" max="999999" placeholder="106">
-          </div>
-        </div>
-        <button class="primary" type="submit" data-i18n="searchParcel">Show on map</button>
-      </form>
-      <form id="place-form" style="margin-top:1rem">
-        <label for="place" data-i18n="place">Or search a place</label>
-        <input id="place" type="search" autocomplete="off" data-i18n-ph="placePh" placeholder="Town, street, place…">
-        <button class="primary" type="submit" data-i18n="searchPlace">Search place</button>
-        <p class="muted" style="font-size:.76rem" data-i18n="placeCredit">Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type.</p>
+      <form id="hero-form">
+        <label for="hero-q" data-i18n="heroLbl">Search an address, or a block/parcel</label>
+        <input id="hero-q" type="search" autocomplete="off" data-i18n-ph="heroPh" placeholder="Street or place — or gush/parcel like 6904/106">
+        <button class="primary" type="submit" data-i18n="heroBtn">Search</button>
+        <p class="muted" style="font-size:.76rem" data-i18n="heroCredit">Place search by OpenStreetMap (Nominatim), one request when you press Search, never as you type. Block/parcel lookup by the GovMap open WFS (parcel_all layer).</p>
         <ul class="results" id="place-results"></ul>
       </form>
       <div id="find-result" aria-live="polite"></div>
@@ -147,6 +146,15 @@
       <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
       <h2 id="about-h" data-i18n="aboutH">About &amp; data</h2>
       <p data-i18n="aboutBody">This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.</p>
+      <div class="trust-strip" id="trust-strip-about"></div>
+      <h3 data-i18n="limitsH">Limitations — what this data can't tell you</h3>
+      <ul class="muted limits">
+        <li data-i18n="limit1">No update date or version is published per layer in the open feed, so freshness cannot be shown.</li>
+        <li data-i18n="limit2">Shapes and areas are for graphic reference — not proof of ownership, rights or registered area.</li>
+        <li data-i18n="limit3">Layers that need a domain token (official GovMap tiles, search, catalogue) are not used here.</li>
+        <li data-i18n="limit4">Unit: geometry only — parcels are drawn as shapes; a registered area (m²) appears in the parcel card only when the layer returns it.</li>
+        <li data-i18n="limit5">Citation: Survey of Israel (המרכז למיפוי ישראל) / GovMap, open cadastral layers, open.govmap.gov.il GeoServer, viewed through this site.</li>
+      </ul>
       <div id="status-list"><p class="muted" data-i18n="loading">Loading…</p></div>
       <p class="disclaimer" data-i18n="disclaimer">Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).</p>
       <p style="font-size:.86rem">
@@ -170,10 +178,33 @@
       navLayers:"Explore layers", navFind:"Find parcel", navAbout:"About & data",
       layersH:"Map layers", layersIntro:"Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.",
       loading:"Loading…", findH:"Find a parcel", gush:"Block (gush)", parcel:"Parcel",
+      heroLbl:"Search an address, or a block/parcel", heroPh:"Street or place — or gush/parcel like 6904/106",
+      heroBtn:"Search",
+      heroCredit:"Place search by OpenStreetMap (Nominatim), one request when you press Search, never as you type. Block/parcel lookup by the GovMap open WFS (parcel_all layer). Address results are OSM points, not GovMap's own search — that needs a token and is not used here.",
+      noPlaceParcel:"No parcel at that place on the open parcel layer — zoom in and tap inside a parcel.",
       searchParcel:"Show on map", place:"Or search a place", placePh:"Town, street, place…",
       searchPlace:"Search place", placeCredit:"Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type.", aboutH:"About & data",
       aboutBody:"This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.",
       disclaimer:"Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).",
+      trustSource: "Source: Survey of Israel (המרכז למיפוי ישראל) / GovMap open GeoServer (WMS/WFS)",
+      trustUpdated: "Updated / data as of: not published by the open layer service — no per-layer update date exists, so none is shown",
+      trustCoverage: "Coverage: 15 layers, national; zoom visibility differs per layer (see each layer's details)",
+      trustCaveat: "Caveat: graphic reference only — not a legal boundary or area record",
+      limitsH: "Limitations — what this data can't tell you",
+      limit1: "No update date or version is published per layer in the open feed, so freshness cannot be shown.",
+      limit2: "Shapes and areas are for graphic reference — not proof of ownership, rights or registered area.",
+      limit3: "Layers that need a domain token (official GovMap tiles, search, catalogue) are not used here.",
+      limit4: "Unit: geometry only — parcels are drawn as shapes; a registered area (m²) appears in the parcel card only when the layer returns it.",
+      limit5: "Citation: Survey of Israel (המרכז למיפוי ישראל) / GovMap, open cadastral layers, open.govmap.gov.il GeoServer, viewed through this site.",
+      layerDetailsBtn: "Source details",
+      layerSource: "Source",
+      layerSourceVal: "Survey of Israel (המרכז למיפוי ישראל) / GovMap open GeoServer — layer: {name}",
+      layerUpdated: "Updated / data as of",
+      layerUpdatedVal: "Not published by the open layer service",
+      layerCoverage: "Coverage",
+      layerCoverageVal: "National; visible from zoom {z}",
+      layerCaveat: "Caveat",
+      layerCaveatVal: "Graphic reference only — not a legal boundary record",
       apiDocs:"GovMap API documentation",
       attribution:"Data: המרכז למיפוי ישראל / GovMap (per-layer owner as published). Basemap: © OpenStreetMap contributors, OpenFreeMap.",
       zoomHint:"zoom in to see", parcelCard:"Parcel", legalArea:"Registered area", shapeArea:"Drawn area",
@@ -188,10 +219,33 @@
       navLayers:"שכבות", navFind:"איתור חלקה", navAbout:"אודות ונתונים",
       layersH:"שכבות מפה", layersIntro:"שכבות פתוחות מ-GovMap (המרכז למיפוי ישראל). חלקות מוצגות מקנה מידה עירוני — הקישו על המפה כדי לראות חלקה.",
       loading:"טוען…", findH:"איתור חלקה", gush:"גוש", parcel:"חלקה",
+      heroLbl:"חיפוש כתובת, או גוש/חלקה", heroPh:"רחוב או מקום — או גוש/חלקה כמו 6904/106",
+      heroBtn:"חיפוש",
+      heroCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה. איתור גוש/חלקה: WFS הפתוח של GovMap (שכבת parcel_all). תוצאות הכתובת הן נקודות מ-OSM, לא החיפוש הרשמי של GovMap — זה דורש טוקן ואינו בשימוש כאן.",
+      noPlaceParcel:"לא נמצאה חלקה במקום הזה בשכבת החלקות הפתוחה — הגדילו והקישו בתוך חלקה.",
       searchParcel:"הצגה במפה", place:"או חיפוש מקום", placePh:"יישוב, רחוב, מקום…",
       searchPlace:"חיפוש מקום", placeCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה.", aboutH:"אודות ונתונים",
       aboutBody:"אתר זה מציג את שכבות הקדסטר הפתוחות של המרכז למיפוי ישראל דרך שרת ה-GeoServer הפתוח של GovMap. מפת הבסיס, החיפוש והקטלוג הרשמיים של GovMap דורשים טוקן דומיין רשום, שטרם הונפק — הסטטוס למטה מפרט בדיוק מה פעיל.",
       disclaimer:"קווי הקדסטר הם להמחשה גרפית בלבד. השטח הרשום המוצג אינו אסמכתה חוקית לשטח החלקה, ואין להשתמש במפה זו לשחזור גבולות. לרישום החוקי יש לפנות ללשכות המרשם במשרד המשפטים.",
+      trustSource: "מקור: המרכז למיפוי ישראל / GovMap — שירות GeoServer הפתוח (WMS/WFS)",
+      trustUpdated: "עדכון / תאריך הנתונים: אינו מפורסם בשירות הפתוח — אין תאריך עדכון לכל שכבה, ולכן אינו מוצג",
+      trustCoverage: "כיסוי: 15 שכבות, ארצי; זמינות הזום משתנה לפי שכבה (ראו פרטים בכל שכבה)",
+      trustCaveat: "הסתייגות: לעיון גרפי בלבד — אינו תיעוד גבולות או שטחים מחייב",
+      limitsH: "מגבלות — מה הנתונים האלה לא יכולים לומר",
+      limit1: "אין תאריך עדכון או גרסה לכל שכבה בפיד הפתוח, ולכן לא ניתן להציג עדכניות.",
+      limit2: "צורות ושטחים הם לעיון גרפי בלבד — לא הוכחה לבעלות, לזכויות או לשטח רשום.",
+      limit3: "שכבות שדורשות טוקן (אריחי GovMap הרשמיים, חיפוש, קטלוג) אינן בשימוש כאן.",
+      limit4: "יחידה: גיאומטריה בלבד — חלקות משורטטות כצורות; שטח רשום (מ\"ר) מופיע בכרטיס החלקה בלבד, כשהשכבה מחזירה אותו.",
+      limit5: "ציטוט: המרכז למיפוי ישראל / GovMap, שכבות קדסטר פתוחות, GeoServer של open.govmap.gov.il, דרך אתר זה.",
+      layerDetailsBtn: "פרטי מקור",
+      layerSource: "מקור",
+      layerSourceVal: "המרכז למיפוי ישראל / GovMap GeoServer פתוח — שכבה: {name}",
+      layerUpdated: "עדכון / תאריך נתונים",
+      layerUpdatedVal: "לא מפורסם בשירות השכבות הפתוח",
+      layerCoverage: "כיסוי",
+      layerCoverageVal: "ארצי; זמינה מזום {z}",
+      layerCaveat: "הסתייגות",
+      layerCaveatVal: "לעיון גרפי בלבד — אינו תיעוד גבולות מחייב",
       apiDocs:"תיעוד ה-API של GovMap",
       attribution:"נתונים: המרכז למיפוי ישראל / GovMap. מפת בסיס: © תורמי OpenStreetMap, OpenFreeMap.",
       zoomHint:"יש להגדיל כדי לראות", parcelCard:"חלקה", legalArea:"שטח רשום", shapeArea:"שטח משורטט",
@@ -209,10 +263,14 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
   let layers = [];
+  const openCards = new Set();
   const active = new Set((params.get("layers") || "parcel_all").split(",").filter(Boolean));
   const startLat = parseFloat(params.get("lat")) || 32.075;
   const startLon = parseFloat(params.get("lon")) || 34.78;
   const startZoom = parseFloat(params.get("z")) || 13;
+  const startGush = params.get("gush") || "";
+  const startHelka = params.get("helka") || "";
+  let selectedParcel = null;
 
   function applyLang() {
     document.documentElement.lang = lang;
@@ -222,6 +280,7 @@
     document.getElementById("lang-toggle").textContent = lang === "he" ? "English" : "עברית";
     renderLayerList();
     renderStatus(lastStatus);
+    renderTrustStrip();
     renderPanelToggles();
   }
   document.getElementById("lang-toggle").addEventListener("click", () => {
@@ -296,7 +355,34 @@
         (lang === "he" ? "" : " <span class='he' dir='rtl'>" + esc(layer.he) + "</span>") +
         (map.getZoom() < layer.min_zoom
           ? " <span class='zoom-hint'>(" + esc(t("zoomHint")) + ")</span>" : "");
-      row.append(cb, label); box.append(row);
+      const more = document.createElement("button"); more.type = "button";
+      more.className = "layer-more"; more.textContent = t("layerDetailsBtn");
+      more.setAttribute("aria-expanded", String(openCards.has(layer.name)));
+      more.addEventListener("click", () => {
+        openCards.has(layer.name) ? openCards.delete(layer.name) : openCards.add(layer.name);
+        renderLayerList();
+      });
+      row.append(cb, label, more);
+      if (openCards.has(layer.name)) {
+        const card = document.createElement("div"); card.className = "layer-card";
+        const pairs = [
+          [t("layerSource"), t("layerSourceVal").replace("{name}", layer.name)],
+          [t("layerUpdated"), t("layerUpdatedVal")],
+          [t("layerCoverage"), t("layerCoverageVal").replace("{z}", String(layer.min_zoom))],
+          [t("layerCaveat"), t("layerCaveatVal")]
+        ];
+        card.innerHTML = "<dl>" + pairs.map(([k, v]) =>
+          "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>";
+        row.append(card);
+      }
+      box.append(row);
+    });
+  }
+  function renderTrustStrip() {
+    const html = ["trustSource", "trustUpdated", "trustCoverage", "trustCaveat"]
+      .map((k) => "<div>" + esc(t(k)) + "</div>").join("");
+    ["trust-strip", "trust-strip-about"].forEach((id) => {
+      const el = document.getElementById(id); if (el) el.innerHTML = html;
     });
   }
   async function loadLayers() {
@@ -316,6 +402,10 @@
       lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), z: map.getZoom().toFixed(1),
       layers: [...active].join(","), lang
     });
+    if (selectedParcel) {
+      q.set("gush", selectedParcel.gush);
+      if (selectedParcel.helka) q.set("helka", selectedParcel.helka);
+    }
     history.replaceState(null, "", "?" + q.toString());
   }
   map.on("moveend", () => { saveState(); renderLayerList(); });
@@ -331,6 +421,10 @@
         "text-font": ["Noto Sans Regular"], "text-anchor": "center" },
       paint: { "text-color": "#7a4a08", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
     loadLayers();
+    if (/^\d{1,6}$/.test(startGush)) {
+      document.getElementById("hero-q").value = startGush + (/^\d{1,6}$/.test(startHelka) ? "/" + startHelka : "");
+      lookupParcel(startGush, /^\d{1,6}$/.test(startHelka) ? startHelka : "");
+    }
   });
 
   function pointInRing(pt, ring) {
@@ -351,6 +445,9 @@
   }
   function showParcel(feature, lngLat) {
     const p = feature.properties || {};
+    selectedParcel = (p.gush_num != null && p.parcel != null)
+      ? { gush: String(p.gush_num), helka: String(p.parcel) } : null;
+    saveState();
     const hl = map.getSource("highlight");
     if (hl) hl.setData({ type: "FeatureCollection", features: [
       { ...feature, properties: { ...p, label: (p.gush_num ?? "?") + "/" + (p.parcel ?? "?") } },
@@ -381,30 +478,33 @@
     if (!resp.ok) throw new Error(doc.error || resp.status);
     return doc;
   }
+  async function parcelAt(lng, lat) {
+    const d = 0.0004;
+    const doc = await wfsFetch(new URLSearchParams({
+      layer: "parcel_all", limit: "20",
+      bbox: [lng - d, lat - d, lng + d, lat + d].map((v) => v.toFixed(7)).join(",")
+    }));
+    return (doc.features || []).find((f) => featureContains(f, [lng, lat])) || null;
+  }
   map.on("click", async (e) => {
     if (map.getZoom() < 12) { showMessage(t("tapHint")); return; }
-    const d = 0.0004, { lng, lat } = e.lngLat;
     try {
-      const doc = await wfsFetch(new URLSearchParams({
-        layer: "parcel_all", limit: "20",
-        bbox: [lng - d, lat - d, lng + d, lat + d].map((v) => v.toFixed(7)).join(",")
-      }));
-      const features = doc.features || [];
-      const hit = features.find((f) => featureContains(f, [lng, lat]));
-      if (hit) showParcel(hit, e.lngLat); else showMessage(t("noParcel"));
+      const hit = await parcelAt(e.lngLat.lng, e.lngLat.lat);
+      if (hit) showParcel(hit, e.lngLat);
+      else { selectedParcel = null; saveState(); showMessage(t("noParcel")); }
     } catch (err) { showMessage(t("error")); }
   });
 
-  document.getElementById("parcel-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const gush = document.getElementById("gush").value;
-    const parcel = document.getElementById("parcel").value;
-    const qs = new URLSearchParams({ layer: "parcel_all", gush, limit: parcel ? "20" : "200" });
+  async function lookupParcel(gush, helka) {
+    const g = String(gush || "").trim(), h = String(helka || "").trim();
+    if (!/^\d{1,6}$/.test(g)) { showMessage(t("notFound")); return; }
+    const parcel = /^\d{1,6}$/.test(h) ? h : "";
+    const qs = new URLSearchParams({ layer: "parcel_all", gush: g, limit: parcel ? "20" : "200" });
     if (parcel) qs.set("parcel", parcel);
     try {
       const doc = await wfsFetch(qs);
       const features = doc.features || [];
-      if (!features.length) { showMessage(t("notFound")); return; }
+      if (!features.length) { selectedParcel = null; saveState(); showMessage(t("notFound")); return; }
       const bounds = new maplibregl.LngLatBounds();
       const walk = (c) => { if (typeof c[0] === "number") bounds.extend([c[0], c[1]]);
                             else c.forEach(walk); };
@@ -416,10 +516,12 @@
       }
       // Gush-only with many parcels: list them; features[0] is not "the"
       // answer. Highlight the whole block meanwhile.
+      selectedParcel = { gush: g, helka: "" };
+      saveState();
       const hl = map.getSource("highlight");
       if (hl) hl.setData({ type: "FeatureCollection", features });
       const box = document.getElementById("find-result");
-      box.innerHTML = "<div class='card'><h3>" + esc(t("gush")) + " " + esc(gush) +
+      box.innerHTML = "<div class='card'><h3>" + esc(t("gush")) + " " + esc(g) +
         "</h3><p style='margin:0 0 .5rem'>" +
         esc(t(features.length >= 200 ? "blockTruncated" : "blockResults")
           .replace("{n}", features.length)) + "</p><ul class='results'></ul></div>";
@@ -439,13 +541,21 @@
       });
       showPanel("find");
     } catch (err) { showMessage(t("error")); }
-  });
+  }
+
+  // Accepts "gush/helka" (6904/106, 6904-106, 6904.106) or
+  // "גוש 6904 חלקה 106" / "block 6904 parcel 106" as a parcel query.
+  function parseGushParcel(q) {
+    let m = q.match(/^\s*(\d{1,6})\s*[\/\\\-.,]\s*(\d{1,6})\s*$/);
+    if (!m) m = q.match(/(?:גוש|block|gush)\s*(\d{1,6})\D{1,8}(?:חלקה|parcel|helka)\s*(\d{1,6})/i);
+    if (m) return { gush: m[1], helka: m[2] };
+    m = q.match(/^\s*(?:גוש|block|gush)?\s*(\d{1,6})\s*$/i);
+    return m ? { gush: m[1], helka: "" } : null;
+  }
 
   // Submit-triggered only: the OSMF Nominatim policy forbids
   // autocomplete-style use of the public service, so typing sends nothing.
-  document.getElementById("place-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const q = document.getElementById("place").value.trim();
+  async function searchPlace(q) {
     const list = document.getElementById("place-results");
     if (q.length < 2) { list.innerHTML = ""; return; }
     try {
@@ -464,9 +574,15 @@
         const li = document.createElement("li");
         const btn = document.createElement("button"); btn.type = "button";
         btn.textContent = r.name;
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           list.innerHTML = "";
           map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 14) });
+          showPanel("find");
+          try {
+            const hit = await parcelAt(r.lon, r.lat);
+            if (hit) showParcel(hit, { lng: r.lon, lat: r.lat });
+            else { selectedParcel = null; saveState(); showMessage(t("noPlaceParcel")); }
+          } catch (err) { showMessage(t("error")); }
         });
         li.append(btn); list.append(li);
       });
@@ -476,6 +592,14 @@
       li.className = "muted"; li.textContent = t("error");
       list.append(li);
     }
+  }
+
+  document.getElementById("hero-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("hero-q").value.trim();
+    const gp = parseGushParcel(q);
+    if (gp) { await lookupParcel(gp.gush, gp.helka); return; }
+    await searchPlace(q);
   });
 
   let lastStatus = null;

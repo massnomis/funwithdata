@@ -413,6 +413,58 @@ def robots_txt() -> bytes:
     return (f"User-agent: *\nAllow: /\n\nSitemap: {APEX}/sitemap.xml\n").encode()
 
 
+def llms_txt() -> bytes:
+    """Plain-text guide for LLMs and agents (https://llmstxt.org/ convention).
+
+    Built from the public catalog so it can never list an owner-only site.
+    """
+    cfg = load_config(False)
+    groups = {group["id"]: group.get("title", group["id"]) for group in cfg["groups"]}
+    lines = [
+        "# Zion Data",
+        "",
+        "> Small, independent data projects about Israel, served from ziondata.link.",
+        "",
+        "This file tells language models and agents what this site is, which public",
+        "pages exist, how the data may be reused, and what polite use means here.",
+        "",
+        "## Reuse and attribution",
+        "",
+        "- Reuse of links, facts and figures is welcome where the source licence allows, with attribution to ziondata.link,",
+        "  and to the data source each project's page names (for example an open transport",
+        "  API, the Central Bureau of Statistics, or GovMap).",
+        "- Do not present these projects as official statistics or as a live safety feed;",
+        "  each site's own page and README state its source, caveats and age limits.",
+        "- This directory is the front page only; the individual sites are separate projects.",
+        "",
+        "## Polite use",
+        "",
+        "- Read-only, moderate automated access; identify your client with a descriptive User-Agent.",
+        "- Respect robots.txt and this site's limits: do not bulk-scrape, parallel-hammer,",
+        "  or retry aggressively when a site is slow or returns an error.",
+        "- Data is best-effort and may be delayed, stale or briefly unavailable; check a site's",
+        "  own status before relying on it, and cache what you fetch.",
+        "- Where a topic has a canonical site, prefer it: the newer site listed below is canonical.",
+        "  Older primary sites stay live with a banner pointing to the canonical one.",
+        "",
+        "## Sites",
+        "",
+    ]
+    lines.append(f"- ziondata.link — the hub in this repository (this page, /robots.txt, /sitemap.xml)")
+    for site in cfg["sites"]:
+        if site.get("private"):
+            continue
+        url = site.get("url")
+        if not url:
+            continue
+        group = groups.get(site.get("group"), site.get("group", ""))
+        note = " — planned, not yet live" if site.get("planned") else ""
+        lines.append(f"- [{site.get('name', site['id'])}]({url}) — {group}{note}")
+    lines.append("")
+    lines.append("Canonical sites take precedence when two sites cover the same topic.")
+    return "\n".join(lines).encode("utf-8")
+
+
 def sitemap_xml() -> bytes:
     locs = [APEX + "/"]
     for site in load_config(False)["sites"]:
@@ -493,6 +545,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b'{"ok": true}', CONTENT_TYPES[".json"])
         if path == "/robots.txt":
             return self._send(200, robots_txt(), CONTENT_TYPES[".txt"], "public, max-age=3600")
+        if path == "/llms.txt":
+            return self._send(200, llms_txt(), CONTENT_TYPES[".txt"], "public, max-age=3600")
         if path == "/sitemap.xml":
             return self._send(200, sitemap_xml(), CONTENT_TYPES[".xml"], "public, max-age=3600")
         if path in ("/favicon.ico", "/favicon.png"):

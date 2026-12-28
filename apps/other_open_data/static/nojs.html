@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Other — Israel open data playground (no JavaScript)</title>
+<style>
+body{margin:0;padding:28px 18px;background:#0b0b0b;color:#efefef;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:44rem;margin-inline:auto}
+h1{font-size:1.4rem;line-height:1.25;margin:0 0 .6rem}
+a{color:#7ddba0}
+.trust{border:1px solid #303030;border-radius:10px;padding:10px 14px;margin:1rem 0;color:#c9c9c9;font-size:14px}
+</style>
+</head>
+<body>
+<h1>Other — Israel open data playground</h1>
+<p>What this is: one tab per Israeli open-data source, fetched live, so you can
+compare them and mark which are worth porting into the main Zion Data sites.
+Every tab names its source, licence and the time it was checked.</p>
+<div class="trust"><strong>Source:</strong> the official API named on each tab &middot;
+<strong>Data as of:</strong> the checked time on each tab, cached up to 15 minutes &middot;
+<strong>Coverage:</strong> live-source tabs plus the 144-entry catalogue &middot;
+<strong>Caveat:</strong> a live fetch is not authoritative, and a source that cannot be
+reached says so instead of showing a guess.</div>
+<p><strong>Example:</strong> the data.gov.il catalogue tab searches Israel's official
+open-data portal (for instance the query <em>flydata</em>, which points at the
+official Ben Gurion flight board). Results show title, updated date, licence and
+a link to the dataset page on data.gov.il.</p>
+<p>This page works without JavaScript. The interactive tabs need it:
+<a href="/">open the playground</a>. Plain-text guide for agents:
+<a href="/app/static/llms.txt">/app/static/llms.txt</a>. Crawlable dataset index (all 144 entries, no JavaScript): <a href="/app/static/dataset-index.html">/app/static/dataset-index.html</a>.</p>
+</body>
+</html>
