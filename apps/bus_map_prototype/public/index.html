@@ -67,6 +67,20 @@
   .card.winner { border-color: var(--accent); }
   .card { overflow-wrap: anywhere; }
   .race-banner { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--accent); font-size: 1.2rem; font-weight: 650; }
+  /* Planner first: Plan a trip, Race and Busy corridors are the top three
+     things on the page, one tap each from the top of the panel. */
+  .planner-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 2px; }
+  .planner-nav .btn { min-height: 52px; font-weight: 650; border-color: var(--edge); background: var(--page); }
+  .planner-nav .btn:hover, .planner-nav .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--focus); }
+  .corridor-scale { height: 10px; border-radius: 5px; margin: 8px 0 4px;
+    background: linear-gradient(to right, #1fb84f, #8cc63f, #f2c14e, #ef8a4c, #d63b3b); }
+  [dir="rtl"] .corridor-scale { background: linear-gradient(to left, #1fb84f, #8cc63f, #f2c14e, #ef8a4c, #d63b3b); }
+  .corridor-scale-labels { display: flex; justify-content: space-between; color: var(--ink-2); font-size: .8rem; }
+  .score-badge { display: inline-block; min-width: 2.2em; text-align: center; padding: 1px 7px; border-radius: 999px;
+    color: #0b0b0b; font-weight: 700; }
+  ul.results button[aria-pressed="true"] { border-color: var(--accent); }
+  .corridor-lines { list-style: none; padding: 0; margin: 8px 0 0; }
+  .corridor-lines li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
   .card .big { font-size: 1.3rem; font-weight: 650; }
   .muted { color: var(--ink-2); font-size: .9rem; }
   .legend { list-style: none; padding: 0; margin: 6px 0 0; }
@@ -159,7 +173,13 @@
       </div>
       <p id="status" role="status" data-i18n="loading_buses">Loading live buses…</p>
 
-      <h2 data-i18n="h_trip">Plan a trip</h2>
+      <nav class="planner-nav" aria-label="Plan, race, corridors" data-i18n-aria="planner_nav_label">
+        <button class="btn" type="button" id="nav-plan" data-i18n="nav_plan">Plan trip</button>
+        <button class="btn" type="button" id="nav-race" data-i18n="h_race">Race</button>
+        <button class="btn" type="button" id="nav-corridors" aria-pressed="false" data-i18n="nav_corridors">Corridors</button>
+      </nav>
+
+      <h2 id="plan-section" tabindex="-1" data-i18n="h_trip">Plan a trip</h2>
       <p class="muted" data-i18n="trip_intro">Choose where you start and where you're going. Use your location, click the map, or search a stop below.</p>
       <div class="trip-end">
         <div class="end-label" data-i18n="end_a">A · Start</div>
@@ -184,7 +204,7 @@
       <ul class="results trip-results" id="trip-results" data-i18n-aria="trip_results_label" aria-label="Trip results"></ul>
       <button class="btn" type="button" id="clear-trip" style="margin-top:8px" data-i18n="clear_trip">Clear trip</button>
 
-      <h2 data-i18n="h_race">Race</h2>
+      <h2 id="race-section" tabindex="-1" data-i18n="h_race">Race</h2>
       <p class="muted" data-i18n="race_intro">Two trips, one winner: who gets there first by the timetable?</p>
       <div class="trip-end">
         <div class="end-label" data-i18n="race_r1">Racer 1</div>
@@ -213,7 +233,19 @@
       <div class="race-banner" id="race-banner" role="status" dir="auto" hidden></div>
       <div id="race-cards"></div>
 
-      <h2 data-i18n="h_filter">Filter the map</h2>
+      <h2 id="corridors-section" tabindex="-1" data-i18n="h_corridors">Busy corridors</h2>
+      <p class="muted" data-i18n="corridors_intro">Streets where many lines run together, scored 0–10 by scheduled departures in the morning peak. Tap a corridor on the map or in the list for its lines.</p>
+      <div class="row">
+        <button class="btn" type="button" id="corridors-go" data-i18n="corridors_go">Show corridors here</button>
+        <button class="btn" type="button" id="corridors-hide" hidden data-i18n="corridors_hide">Hide corridors</button>
+      </div>
+      <div class="corridor-scale" aria-hidden="true"></div>
+      <div class="corridor-scale-labels"><span data-i18n="corridors_quiet">0 · quiet</span><span data-i18n="corridors_busy">10 · busiest</span></div>
+      <p class="muted" id="corridors-help" role="status" aria-live="polite"></p>
+      <ul class="results" id="corridors-list" data-i18n-aria="corridors_label" aria-label="Busy corridors near the map centre"></ul>
+      <div id="corridor-detail" class="card" hidden role="region" aria-labelledby="corridor-detail-title"></div>
+
+      <h2 id="filter-section" tabindex="-1" data-i18n="h_filter">Filter the map</h2>
       <label for="line" data-i18n="lbl_line">Line number</label>
       <div class="row">
         <input id="line" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 480" data-i18n-ph="ph_line">
@@ -377,6 +409,26 @@ const STRINGS = {
     board_none: "No departures in the next 90 minutes.", board_unavailable: "Departures are unavailable right now.",
     board_line: "Line {line} · {operator}", board_when: "{time} · in {min} min", to_dest: "to {to}",
     h_race: "Race", race_intro: "Two trips, one winner: who gets there first by the timetable?",
+    planner_nav_label: "Plan, race, corridors", nav_plan: "Plan trip", nav_corridors: "Corridors",
+    h_corridors: "Busy corridors",
+    corridors_intro: "Streets where many lines run together, scored 0–10 by scheduled departures in the morning peak (07:00–09:00). Tap a corridor on the map or in the list for its lines.",
+    corridors_go: "Show corridors here", corridors_hide: "Hide corridors",
+    corridors_quiet: "0 · quiet", corridors_busy: "10 · busiest",
+    corridors_label: "Busy corridors near the map centre",
+    corridors_loading: "Counting scheduled departures near the map centre…",
+    corridors_unavailable: "Corridors are unavailable right now.",
+    corridors_none: "No busy corridors found here yet. Zoom into a city centre, or try when more buses are running.",
+    corridors_warming: "Route paths near here are still loading — trying again…",
+    corridors_summary: "{n} corridors · morning peak 07:00–09:00 and this hour ({hour}).",
+    corridors_scheduled: "Scheduled timetable departures, counted at each corridor's first stop. Not live: delays and cancellations are not included. Lines join stops in order, not street geometry; arrows show direction.",
+    corridor_row: "{lines} lines · {peak}/hour in the morning peak · {hour} this hour",
+    corridor_row_lines_only: "{lines} lines · departures not counted",
+    corridor_score: "Score {score}/10",
+    corridor_peak: "Morning peak: {peak} departures/hour (about every {headway} min)",
+    corridor_hour: "This hour ({label}): {hour} departures",
+    corridor_direction: "Main direction {compass}",
+    corridor_lines_head: "Lines through here (peak/hour · this hour)",
+    corridors_moved: "The map moved — tap “Show corridors here” to recount for this area.",
     race_r1: "Racer 1", race_r2: "Racer 2", race_from: "From: stop or city…", race_to: "To: stop or city…",
     race_r1_from: "Racer 1 from", race_r1_to: "Racer 1 to", race_r2_from: "Racer 2 from", race_r2_to: "Racer 2 to",
     race_go: "Race", race_pick: "Pick all four stops from the suggestions.",
@@ -497,6 +549,26 @@ const STRINGS = {
     board_none: "אין יציאות ב-90 הדקות הבאות.", board_unavailable: "היציאות אינן זמינות כרגע.",
     board_line: "קו {line} · {operator}", board_when: "{time} · בעוד {min} דק׳", to_dest: "אל {to}",
     h_race: "מרוץ", race_intro: "שתי נסיעות, מנצח אחד: מי מגיע ראשון לפי לוח הזמנים?",
+    planner_nav_label: "תכנון, מרוץ, מסדרונות", nav_plan: "תכנון נסיעה", nav_corridors: "מסדרונות",
+    h_corridors: "מסדרונות עמוסים",
+    corridors_intro: "רחובות שבהם קווים רבים נוסעים יחד, בציון 0–10 לפי יציאות מתוכננות בשיא הבוקר (07:00–09:00). הקישו על מסדרון במפה או ברשימה כדי לראות את הקווים.",
+    corridors_go: "הצגת מסדרונות כאן", corridors_hide: "הסתרת מסדרונות",
+    corridors_quiet: "0 · שקט", corridors_busy: "10 · העמוס ביותר",
+    corridors_label: "מסדרונות עמוסים ליד מרכז המפה",
+    corridors_loading: "סופר יציאות מתוכננות ליד מרכז המפה…",
+    corridors_unavailable: "המסדרונות אינם זמינים כרגע.",
+    corridors_none: "לא נמצאו כאן מסדרונות עמוסים עדיין. התקרבו למרכז עיר, או נסו כשיותר אוטובוסים נוסעים.",
+    corridors_warming: "מסלולי הקווים כאן עדיין נטענים — מנסה שוב…",
+    corridors_summary: "{n} מסדרונות · שיא בוקר 07:00–09:00 והשעה הנוכחית ({hour}).",
+    corridors_scheduled: "יציאות לפי לוח הזמנים, נספרות בתחנה הראשונה של כל מסדרון. לא בזמן אמת: עיכובים וביטולים אינם כלולים. הקווים מחברים תחנות לפי הסדר, לא גאומטריית רחוב; החצים מראים כיוון.",
+    corridor_row: "{lines} קווים · {peak}/שעה בשיא הבוקר · {hour} בשעה זו",
+    corridor_row_lines_only: "{lines} קווים · היציאות לא נספרו",
+    corridor_score: "ציון {score}/10",
+    corridor_peak: "שיא בוקר: {peak} יציאות/שעה (בערך כל {headway} דק׳)",
+    corridor_hour: "השעה הנוכחית ({label}): {hour} יציאות",
+    corridor_direction: "כיוון עיקרי {compass}",
+    corridor_lines_head: "קווים שעוברים כאן (שיא/שעה · השעה זו)",
+    corridors_moved: "המפה זזה — הקישו על ״הצגת מסדרונות כאן״ לספירה מחדש באזור זה.",
     race_r1: "מתחרה 1", race_r2: "מתחרה 2", race_from: "מ: תחנה או עיר…", race_to: "אל: תחנה או עיר…",
     race_r1_from: "מוצא מתחרה 1", race_r1_to: "יעד מתחרה 1", race_r2_from: "מוצא מתחרה 2", race_r2_to: "יעד מתחרה 2",
     race_go: "התחל מרוץ", race_pick: "בחרו את כל ארבע התחנות מההצעות.",
@@ -617,6 +689,26 @@ const STRINGS = {
     board_none: "لا توجد مغادرات خلال 90 دقيقة القادمة.", board_unavailable: "المغادرات غير متاحة الآن.",
     board_line: "الخط {line} · {operator}", board_when: "{time} · بعد {min} دقيقة", to_dest: "إلى {to}",
     h_race: "سباق", race_intro: "رحلتان وفائز واحد: من يصل أولاً حسب الجدول؟",
+    planner_nav_label: "تخطيط، سباق، ممرات", nav_plan: "تخطيط رحلة", nav_corridors: "الممرات",
+    h_corridors: "الممرات المزدحمة",
+    corridors_intro: "شوارع تسير فيها خطوط كثيرة معاً، بدرجة 0–10 حسب الانطلاقات المجدولة في ذروة الصباح (07:00–09:00). انقر ممراً على الخريطة أو في القائمة لعرض خطوطه.",
+    corridors_go: "إظهار الممرات هنا", corridors_hide: "إخفاء الممرات",
+    corridors_quiet: "0 · هادئ", corridors_busy: "10 · الأكثر ازدحاماً",
+    corridors_label: "الممرات المزدحمة قرب مركز الخريطة",
+    corridors_loading: "جارٍ عدّ الانطلاقات المجدولة قرب مركز الخريطة…",
+    corridors_unavailable: "الممرات غير متاحة الآن.",
+    corridors_none: "لم تُعثر على ممرات مزدحمة هنا بعد. قرّب إلى مركز مدينة، أو جرّب عندما تسير حافلات أكثر.",
+    corridors_warming: "مسارات الخطوط هنا ما تزال تُحمّل — إعادة المحاولة…",
+    corridors_summary: "{n} ممرات · ذروة الصباح 07:00–09:00 وهذه الساعة ({hour}).",
+    corridors_scheduled: "انطلاقات مجدولة حسب الجدول، تُعدّ عند المحطة الأولى لكل ممر. ليست مباشرة: التأخيرات والإلغاءات غير مشمولة. الخطوط تصل المحطات بالترتيب، لا هندسة شوارع؛ الأسهم تُظهر الاتجاه.",
+    corridor_row: "{lines} خطوط · {peak}/ساعة في ذروة الصباح · {hour} هذه الساعة",
+    corridor_row_lines_only: "{lines} خطوط · لم تُعدّ الانطلاقات",
+    corridor_score: "الدرجة {score}/10",
+    corridor_peak: "ذروة الصباح: {peak} انطلاقة/ساعة (كل {headway} دقيقة تقريباً)",
+    corridor_hour: "هذه الساعة ({label}): {hour} انطلاقة",
+    corridor_direction: "الاتجاه الرئيسي {compass}",
+    corridor_lines_head: "الخطوط المارة هنا (ذروة/ساعة · هذه الساعة)",
+    corridors_moved: "تحركت الخريطة — انقر «إظهار الممرات هنا» لإعادة العدّ لهذه المنطقة.",
     race_r1: "المتسابق 1", race_r2: "المتسابق 2", race_from: "من: محطة أو مدينة…", race_to: "إلى: محطة أو مدينة…",
     race_r1_from: "انطلاق المتسابق 1", race_r1_to: "وجهة المتسابق 1", race_r2_from: "انطلاق المتسابق 2", race_r2_to: "وجهة المتسابق 2",
     race_go: "ابدأ السباق", race_pick: "اختر المحطات الأربع من الاقتراحات.",
@@ -740,6 +832,29 @@ map.on("load", () => {
       "circle-color": ["step", ["get", "speed"], "#d63b3b", 15, "#f2c14e", 30, "#0f7a45"],
       "circle-opacity": 1,
     } });
+  // Busy corridors under the buses: one solid line per corridor, green
+  // (quiet) to red (busiest) by its 0-10 scheduled score, thicker when
+  // busier, with direction arrows along it. A dark casing keeps the
+  // colour readable over the basemap; nothing here is dashed, because a
+  // corridor is a counted segment, not an estimate.
+  map.addSource("corridors", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "corridors-casing", type: "line", source: "corridors",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#0b0b0b",
+      "line-width": ["interpolate", ["linear"], ["get", "score"], 0, 7, 10, 15],
+      "line-opacity": 0.85 } });
+  map.addLayer({ id: "corridors", type: "line", source: "corridors",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["get", "color"],
+      "line-width": ["interpolate", ["linear"], ["get", "score"], 0, 4, 10, 11],
+      "line-opacity": 1 } });
+  map.addSource("corridor-arrows", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "corridor-arrows", type: "symbol", source: "corridor-arrows",
+    layout: { "text-field": "▲", "text-size": 13, "text-rotate": ["get", "bearing"],
+      "text-rotation-alignment": "map", "text-allow-overlap": true,
+      "text-font": ["Noto Sans Regular"] },
+    paint: { "text-color": "#ffffff", "text-halo-color": "#0b0b0b", "text-halo-width": 1.4 } });
+
   // Pins: stopped red -> slow orange -> amber -> moving light green ->
   // fast green. The one meaning-carrying translucency is report age:
   // fainter = older report (full to 2 min, ~half by 5, ~quarter by 10).
@@ -829,7 +944,11 @@ map.on("load", () => {
     ).addTo(map);
   });
   map.on("click", "found-stops", (e) => showStopPopup(e.features[0].properties));
-  for (const layer of ["buses", "found-stops"]) {
+  map.on("click", "corridors", (e) => {
+    if (pickRole || map.queryRenderedFeatures(e.point, { layers: ["buses"] }).length) return;
+    selectCorridor(e.features[0].properties.id, { scroll: true });
+  });
+  for (const layer of ["buses", "found-stops", "corridors"]) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
   }
@@ -2045,6 +2164,158 @@ $("race-clear").addEventListener("click", () => {
     runRace(ids.map(Number), { restoring: true });
   }
 }
+
+// ---- Planner nav + busy corridors ----------------------------------------
+// Plan trip, Race and Corridors are the top three sections; the nav jumps
+// to each. Corridors load on demand for the map centre (the count costs
+// timetable queries server-side, so it never runs on page load).
+
+function goToSection(id) {
+  const panel = $("panel");
+  if (panel.classList.contains("collapsed")) $("toggle").click();
+  const el = $(id);
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  el.focus({ preventScroll: true });
+}
+$("nav-plan").addEventListener("click", () => goToSection("plan-section"));
+$("nav-race").addEventListener("click", () => goToSection("race-section"));
+$("nav-corridors").addEventListener("click", () => {
+  goToSection("corridors-section");
+  if (!corridorsOn) loadCorridors();
+});
+
+let corridorsOn = false, corridorsSeq = 0, lastCorridors = [], corridorsCenter = null, corridorsHourLabel = "";
+
+function corridorRadius() {
+  const zoom = map.getZoom();
+  return zoom >= 14 ? 800 : zoom >= 13 ? 1200 : zoom >= 12 ? 1800 : zoom >= 11 ? 2500 : 4000;
+}
+
+async function loadCorridors(retried = false) {
+  const mine = ++corridorsSeq;
+  const help = $("corridors-help");
+  help.textContent = t(retried ? "corridors_warming" : "corridors_loading");
+  const center = map.getCenter();
+  const radius = corridorRadius();
+  try {
+    const res = await fetch(
+      `/api/corridors?lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&radius=${radius}&limit=12`,
+      { cache: "no-store" });
+    if (!res.ok) throw new Error("unavailable");
+    const data = await res.json();
+    if (mine !== corridorsSeq) return;
+    if (!data.available) throw new Error("unavailable");
+    lastCorridors = data.corridors || [];
+    corridorsHourLabel = data.windows?.current_hour?.label || "";
+    corridorsCenter = { lat: center.lat, lon: center.lng, radius };
+    corridorsOn = true;
+    $("nav-corridors").setAttribute("aria-pressed", "true");
+    $("corridors-hide").hidden = false;
+    drawCorridors();
+    renderCorridorList(data);
+    if (!lastCorridors.length && data.warming && !retried) {
+      // Shapes for this area are warming in the background; one retry.
+      setTimeout(() => { if (corridorsOn) loadCorridors(true); }, 6000);
+    }
+  } catch (_) {
+    if (mine === corridorsSeq) help.textContent = t("corridors_unavailable");
+  }
+}
+
+function drawCorridors() {
+  if (!map.getSource("corridors")) return;  // style still loading; next load draws
+  map.getSource("corridors").setData({
+    type: "FeatureCollection",
+    features: lastCorridors.map((c) => ({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: c.path },
+      properties: { id: c.id, score: c.score, color: c.color },
+    })),
+  });
+  map.getSource("corridor-arrows").setData({
+    type: "FeatureCollection",
+    features: lastCorridors.flatMap((c) => (c.arrows || []).map((a) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+      properties: { bearing: a.bearing_deg },
+    }))),
+  });
+}
+
+function renderCorridorList(data) {
+  const help = $("corridors-help");
+  help.textContent = lastCorridors.length
+    ? t("corridors_summary", { n: lastCorridors.length,
+        hour: data.windows?.current_hour?.label || "" }) + " " + t("corridors_scheduled")
+    : t("corridors_none");
+  $("corridors-list").innerHTML = lastCorridors.map((c, i) =>
+    `<li><button type="button" data-corridor="${i}" aria-pressed="false">` +
+    `<span class="score-badge" style="background:${esc(c.color)}">${esc(c.score)}</span> ` +
+    `<strong dir="auto">${esc(c.name)}</strong>` +
+    `<small>${esc(c.departures_morning_peak_per_hour == null
+      ? t("corridor_row_lines_only", { lines: c.lines_count })
+      : t("corridor_row", { lines: c.lines_count,
+          peak: c.departures_morning_peak_per_hour,
+          hour: c.departures_current_hour ?? "–" }))}</small></button></li>`
+  ).join("");
+  $("corridor-detail").hidden = true;
+}
+
+function selectCorridor(id, { scroll = false } = {}) {
+  const index = lastCorridors.findIndex((c) => c.id === id);
+  const c = lastCorridors[index];
+  if (!c) return;
+  for (const btn of $("corridors-list").querySelectorAll("[data-corridor]")) {
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.corridor) === index));
+  }
+  const detail = $("corridor-detail");
+  detail.innerHTML =
+    `<div class="muted">${esc(t("corridor_score", { score: c.score }))} · ` +
+    `${esc(t("corridor_direction", { compass: c.compass || "" }))}</div>` +
+    `<div class="big" id="corridor-detail-title" dir="auto">${esc(c.name)}</div>` +
+    (c.departures_morning_peak_per_hour == null ? "" :
+      `<div>${esc(t("corridor_peak", { peak: c.departures_morning_peak_per_hour,
+        headway: c.headway_min_morning_peak ?? "–" }))}</div>`) +
+    (c.departures_current_hour == null ? "" :
+      `<div>${esc(t("corridor_hour", { label: corridorsHourLabel, hour: c.departures_current_hour }))}</div>`) +
+    `<div class="muted" style="margin-top:8px">${esc(t("corridor_lines_head"))}</div>` +
+    `<ul class="corridor-lines">` + c.lines.map((line) =>
+      `<li><span dir="auto"><strong>${esc(t("line_n", { line: line.line }))}</strong>` +
+      (line.operator ? ` · ${esc(line.operator)}` : "") + `</span>` +
+      `<span>${esc(line.departures_morning_peak_per_hour ?? "–")} · ` +
+      `${esc(line.departures_current_hour ?? "–")}</span></li>`).join("") + `</ul>` +
+    `<p class="muted">${esc(t("corridors_scheduled"))}</p>`;
+  detail.hidden = false;
+  if (scroll) detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+$("corridors-list").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-corridor]");
+  const c = btn && lastCorridors[Number(btn.dataset.corridor)];
+  if (!c) return;
+  selectCorridor(c.id);
+  const mid = c.path[Math.floor(c.path.length / 2)];
+  map.flyTo({ center: mid, zoom: Math.max(map.getZoom(), 14) });
+});
+$("corridors-go").addEventListener("click", () => loadCorridors());
+$("corridors-hide").addEventListener("click", () => {
+  corridorsOn = false;
+  corridorsSeq += 1;
+  lastCorridors = [];
+  drawCorridors();
+  $("corridors-list").replaceChildren();
+  $("corridor-detail").hidden = true;
+  $("corridors-hide").hidden = true;
+  $("nav-corridors").setAttribute("aria-pressed", "false");
+  $("corridors-help").textContent = "";
+});
+map.on("moveend", () => {
+  if (!corridorsOn || !corridorsCenter) return;
+  const center = map.getCenter();
+  const moved = Math.hypot((center.lat - corridorsCenter.lat) * 111000,
+                           (center.lng - corridorsCenter.lon) * 85000);
+  if (moved > corridorsCenter.radius / 2) $("corridors-help").textContent = t("corridors_moved");
+});
 
 // ---- Helpers -------------------------------------------------------------
 

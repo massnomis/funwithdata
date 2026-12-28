@@ -31,6 +31,10 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date =
 
 struct LiveMapScreen: View {
     @Environment(Buses.self) private var buses
+    /// Tab switching for the first-screen Plan a trip / Busy
+    /// corridors entries: the planner and corridors must not hide
+    /// behind a tab a first-time rider has not found yet.
+    @Binding var screen: Screen
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var area = LiveMapScreen.initialArea
@@ -299,6 +303,10 @@ struct LiveMapScreen: View {
             }
             .padding(10)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { planTripChip; corridorsChip }
+                VStack(spacing: 8) { planTripChip; corridorsChip }
+            }
             if !lineSuggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -368,6 +376,29 @@ struct LiveMapScreen: View {
             }
         }
         .padding()
+    }
+
+    private var planTripChip: some View {
+        Button { screen = .trip } label: {
+            Label(tr("Plan a trip", "תכנון נסיעה"), systemImage: "arrow.triangle.swap")
+                .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                .background(Theme.green, in: Capsule())
+                .foregroundStyle(.black)
+        }
+        .accessibilityHint(tr("Opens the trip planner", "פותח את מתכנן הנסיעות"))
+    }
+
+    private var corridorsChip: some View {
+        Button {
+            buses.pendingCorridors = true
+            screen = .trip
+        } label: {
+            Label(tr("Busy corridors", "מסדרונות עמוסים"), systemImage: "chart.bar.fill")
+                .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityHint(tr("Opens the busy corridors map and ranking",
+                              "פותח את מפת המסדרונות העמוסים והדירוג"))
     }
 
     private var nearMeButton: some View {

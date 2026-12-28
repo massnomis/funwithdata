@@ -2965,6 +2965,397 @@ def line_payload(line_ref: int, operator_ref: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Busy corridors: where the timetable itself is busiest
+#
+# A corridor is a stop-to-stop segment (or a short chain of adjacent
+# segments carrying exactly the same lines) that several lines share.
+# Segments come from route shapes already in the shape cache, seeded by
+# the routes with a live bus near the requested centre — the same
+# peek-only, warm-in-background rule as traces_payload, so a request
+# never fans out upstream for shapes. Departures are scheduled timetable
+# departures of the corridor's known route variants, counted at the
+# corridor's first stop for today's morning peak (07:00-09:00 Israel
+# time) and for the current hour. That is a scheduled basis, never live:
+# delays and cancellations are not in it, and route variants this server
+# has not loaded are not counted, so a busy street can only be
+# understated, not overstated. Geometry joins stops in order; it is not
+# street-true shapes.txt geometry and is labelled stop_to_stop.
+# ---------------------------------------------------------------------------
+
+CORRIDOR_MAX_ROUTES = 60  # routes seeded from live buses near the centre
+CORRIDOR_CANDIDATES = 20  # corridors whose departures are counted per request
+CORRIDOR_MIN_SEGMENT_M = 50  # shorter hops are stop clusters, not a corridor
+CORRIDOR_MAX_SEGMENT_M = 2000  # longer hops are depot/express jumps
+CORRIDOR_MAX_LENGTH_M = 3000  # a merged chain stays a street, not a whole route
+CORRIDOR_MAX_STOPS = 12
+CORRIDOR_PEAK = (7, 9)  # morning peak hours, Israel time
+# Scheduled rows for one stop and window do not change during the day.
+_corridor_rows_cache = make_cache("corridor_rows", 3600)
+
+
+def corridor_score(departures_per_hour: float | None) -> float:
+    """0-10 busyness from scheduled departures/hour, log-scaled so the
+    difference between 2 and 6 an hour matters as much as 30 to 90.
+    2/h scores about 2.3, 12/h about 5.4, 60/h about 8.6, 120/h is 10."""
+    if not departures_per_hour or departures_per_hour <= 0:
+        return 0.0
+    return round(min(10.0, 10 * math.log1p(departures_per_hour) / math.log1p(120)), 1)
+
+
+def corridor_color(score: float) -> str:
+    """Solid green (quiet) through yellow to red (busiest) for a 0-10 score."""
+    import colorsys
+
+    hue = (130 * (1 - max(0.0, min(10.0, score)) / 10)) / 360
+    r, g, b = colorsys.hls_to_rgb(hue, 0.45, 0.75)
+    return f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
+
+
+def build_corridors(entries: list[dict], lat: float, lon: float,
+                    radius_m: float) -> list[dict]:
+    """Aggregate shared stop-to-stop segments near a centre into corridors.
+
+    entries: [{line, operator, line_ref, operator_ref, gtfs_route_id,
+    shape}] with shape as shape_from_ride_stops returns it. Pure: no
+    network. Adjacent segments carrying exactly the same route variants
+    merge into one chain, so a street reads as one corridor, not five
+    identical rows. Candidates come back busiest-lines first; departure
+    counts and the score are added by corridors_payload."""
+    segments: dict[tuple, dict] = {}
+    for entry in entries:
+        stops = (entry.get("shape") or {}).get("stops") or []
+        variant = entry.get("gtfs_route_id")
+        if variant is None:
+            continue
+        info = {
+            "line": str(entry.get("line") or "").strip(),
+            "operator": str(entry.get("operator") or "").strip(),
+            "line_ref": entry.get("line_ref"),
+            "operator_ref": entry.get("operator_ref"),
+            "gtfs_route_id": variant,
+        }
+        for a, b in zip(stops, stops[1:], strict=False):
+            if a.get("id") is None or b.get("id") is None or a["id"] == b["id"]:
+                continue
+            (alon, alat), (blon, blat) = a["coordinates"], b["coordinates"]
+            length = _metres(alat, alon, blat, blon)
+            if not CORRIDOR_MIN_SEGMENT_M <= length <= CORRIDOR_MAX_SEGMENT_M:
+                continue
+            if _metres(lat, lon, (alat + blat) / 2, (alon + blon) / 2) > radius_m:
+                continue
+            key = tuple(sorted((a["id"], b["id"])))
+            seg = segments.setdefault(key, {
+                "stops": [a, b] if key == (a["id"], b["id"]) else [b, a],
+                "variants": {}, "dir_variants": {}, "length_m": length,
+            })
+            seg["variants"][variant] = info
+            seg["dir_variants"].setdefault((a["id"], b["id"]), set()).add(variant)
+
+    def try_extend(corridor: dict, seg: dict) -> bool:
+        if set(corridor["variants"]) != set(seg["variants"]):
+            return False
+        if corridor["length_m"] + seg["length_m"] > CORRIDOR_MAX_LENGTH_M:
+            return False
+        if len(corridor["stops"]) >= CORRIDOR_MAX_STOPS:
+            return False
+        have = {s["id"] for s in corridor["stops"]}
+        a, b = seg["stops"]
+        # Attach at either end, in whichever orientation shares the stop;
+        # the far stop must be new, so a loop route cannot fold onto itself.
+        if corridor["stops"][-1]["id"] == a["id"] and b["id"] not in have:
+            corridor["stops"].append(b)
+        elif corridor["stops"][-1]["id"] == b["id"] and a["id"] not in have:
+            corridor["stops"].append(a)
+        elif corridor["stops"][0]["id"] == b["id"] and a["id"] not in have:
+            corridor["stops"].insert(0, a)
+        elif corridor["stops"][0]["id"] == a["id"] and b["id"] not in have:
+            corridor["stops"].insert(0, b)
+        else:
+            return False
+        corridor["length_m"] += seg["length_m"]
+        for direction, variants in seg["dir_variants"].items():
+            corridor["dir_variants"].setdefault(direction, set()).update(variants)
+        return True
+
+    ordered = sorted(segments.values(),
+                     key=lambda s: (-len(s["variants"]), s["stops"][0]["id"], s["stops"][1]["id"]))
+    corridors: list[dict] = []
+    remaining = ordered
+    while remaining:
+        seed, rest = remaining[0], remaining[1:]
+        corridor = {**seed, "stops": list(seed["stops"]),
+                    "variants": dict(seed["variants"]),
+                    "dir_variants": {k: set(v) for k, v in seed["dir_variants"].items()}}
+        changed = True
+        while changed:
+            changed = False
+            for seg in list(rest):
+                if try_extend(corridor, seg):
+                    rest.remove(seg)
+                    changed = True
+        corridors.append(corridor)
+        remaining = rest
+
+    out = []
+    for corridor in corridors:
+        stops = corridor["stops"]
+        pairs = [(a["id"], b["id"]) for a, b in zip(stops, stops[1:], strict=False)]
+        forward = set().union(*(corridor["dir_variants"].get(p, set()) for p in pairs))
+        backward = set().union(
+            *(corridor["dir_variants"].get((b, a), set()) for a, b in pairs))
+        if len(backward) > len(forward):  # orient along the dominant direction
+            stops = stops[::-1]
+            forward, backward = backward, forward
+        path = [s["coordinates"] for s in stops]
+        bearing = _bearing_between(path[0][1], path[0][0], path[-1][1], path[-1][0])
+        lines: dict[tuple, dict] = {}
+        for info in corridor["variants"].values():
+            key = (info["line"], str(info["operator_ref"]))
+            line = lines.setdefault(key, {**info, "_variant_ids": []})
+            line["_variant_ids"].append(info["gtfs_route_id"])
+        out.append({
+            "id": f"{stops[0]['id']}-{stops[-1]['id']}-{len(stops)}",
+            "name": f"{stops[0].get('name') or 'Stop'} → {stops[-1].get('name') or 'Stop'}",
+            "from": {"id": stops[0]["id"], "name": stops[0].get("name", ""),
+                     "city": stops[0].get("city", ""), "coordinates": path[0]},
+            "to": {"id": stops[-1]["id"], "name": stops[-1].get("name", ""),
+                   "city": stops[-1].get("city", ""), "coordinates": path[-1]},
+            "stops": [{"id": s["id"], "name": s.get("name", ""), "city": s.get("city", ""),
+                       "coordinates": s["coordinates"]} for s in stops],
+            "path": path,
+            "length_m": round(corridor["length_m"]),
+            "bearing_deg": bearing,
+            "compass": _compass(bearing),
+            "arrows": _arrows_for_path(path),
+            "directions": [
+                {"from_id": stops[0]["id"], "to_id": stops[-1]["id"],
+                 "lines_count": len({(corridor["variants"][v]["line"],
+                                      str(corridor["variants"][v]["operator_ref"]))
+                                     for v in forward}),
+                 "bearing_deg": bearing, "compass": _compass(bearing)},
+                {"from_id": stops[-1]["id"], "to_id": stops[0]["id"],
+                 "lines_count": len({(corridor["variants"][v]["line"],
+                                      str(corridor["variants"][v]["operator_ref"]))
+                                     for v in backward}),
+                 "bearing_deg": round((bearing + 180) % 360, 1),
+                 "compass": _compass((bearing + 180) % 360)},
+            ],
+            "lines": sorted(lines.values(), key=lambda l: (len(l["line"]), l["line"])),
+            "lines_count": len(lines),
+            "_variant_ids": set(corridor["variants"]),
+        })
+    out.sort(key=lambda c: (-c["lines_count"], -c["length_m"], c["id"]))
+    return out
+
+
+def count_departures(rows: list[dict], variant_ids: set,
+                     start: datetime, end: datetime) -> dict:
+    """Scheduled departures of the given route variants in [start, end).
+
+    One count per ride variant per minute, the stop board's dedupe rule,
+    so a duplicated timetable row cannot inflate a corridor."""
+    seen, per_variant = set(), {}
+    for r in rows:
+        variant = r.get("gtfs_ride__gtfs_route_id")
+        if variant not in variant_ids:
+            continue
+        depart = _ts(r.get("departure_time") or r.get("arrival_time"))
+        if depart is None or not start <= depart < end:
+            continue
+        key = (variant, depart.isoformat(timespec="minutes"))
+        if key in seen:
+            continue
+        seen.add(key)
+        per_variant[variant] = per_variant.get(variant, 0) + 1
+    return {"total": sum(per_variant.values()), "per_variant": per_variant}
+
+
+def _corridor_departure_rows(stop_id: int, start: datetime, end: datetime,
+                             day: str) -> list[dict]:
+    """Timetable rows at one stop in one window, cached for the day."""
+
+    def load() -> list[dict]:
+        return stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": stop_id,
+                "arrival_time_from": start.astimezone(UTC).isoformat(timespec="seconds"),
+                "arrival_time_to": end.astimezone(UTC).isoformat(timespec="seconds"),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
+
+    return _corridor_rows_cache.get((stop_id, start.isoformat(), end.isoformat()), load)
+
+
+def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
+                      limit: int = 12, now: datetime | None = None,
+                      positions: dict | None = None, shape_of=None,
+                      departures_of=None) -> dict:
+    """Busy corridors near a centre, scheduled basis (see the section note).
+
+    positions/shape_of/departures_of are injectable for tests, as in
+    traces_payload; serving defaults reuse the positions answer, peek the
+    shape cache (warming misses in the background), and count timetable
+    departures at each corridor's first stop."""
+    now = now or datetime.now(UTC)
+    local = now.astimezone(LOCAL_TZ)
+    day = local.date().isoformat()
+    peak_start = local.replace(hour=CORRIDOR_PEAK[0], minute=0, second=0, microsecond=0)
+    peak_end = local.replace(hour=CORRIDOR_PEAK[1], minute=0, second=0, microsecond=0)
+    hour_start = local.replace(minute=0, second=0, microsecond=0)
+    hour_end = hour_start + timedelta(hours=1)
+    base = {
+        "basis": "scheduled",
+        "basis_label": (
+            "Scheduled timetable departures, counted at each corridor's first stop "
+            "for the route variants this server has loaded. Not live: delays and "
+            "cancellations are not included."
+        ),
+        "geometry": "stop_to_stop",
+        "geometry_label": "Stop-to-stop segment (not street geometry); arrows show direction",
+        "as_of": now.isoformat(timespec="seconds"),
+        "date": day,
+        "timezone": "Asia/Jerusalem",
+        "center": {"lat": lat, "lon": lon},
+        "radius_m": radius_m,
+        "windows": {
+            "morning_peak": {"label": "07:00–09:00",
+                             "start": peak_start.isoformat(timespec="minutes"),
+                             "end": peak_end.isoformat(timespec="minutes")},
+            "current_hour": {"label": f"{hour_start:%H:%M}–{hour_end:%H:%M}",
+                             "start": hour_start.isoformat(timespec="minutes"),
+                             "end": hour_end.isoformat(timespec="minutes")},
+        },
+    }
+    serving = positions is None
+    if serving:
+        try:
+            positions = positions_or_last_good()
+        except UpstreamError:
+            return {**base, "available": False, "corridors": [], "routes_considered": 0,
+                    "shapes_missing": 0, "warming": False, "truncated": False,
+                    "note": "Live positions are unavailable, so corridors cannot be seeded right now."}
+    shape_of = shape_of or (lambda gtfs_route_id: _shapes_cache.peek(int(gtfs_route_id)))
+    departures_of = departures_of or _corridor_departure_rows
+
+    # Seed routes: lines with a live bus near the centre, busiest first.
+    counts: dict[tuple, int] = {}
+    for bus in positions.get("buses", []):
+        if bus.get("line_ref") is None:
+            continue
+        if _metres(lat, lon, bus["lat"], bus["lon"]) <= radius_m + 1000:
+            key = (bus.get("line_ref"), bus.get("operator_ref"))
+            counts[key] = counts.get(key, 0) + 1
+    index, _names_ok = peek_routes()
+    entries, missing, to_warm = [], 0, []
+    seeded = sorted(counts.items(), key=lambda kv: -kv[1])[:CORRIDOR_MAX_ROUTES]
+    for (line_ref, operator_ref), _count in seeded:
+        route = index.get((line_ref, _int_or_none(operator_ref)), {})
+        gtfs_route_id = route.get("gtfs_route_id")
+        shape = shape_of(gtfs_route_id) if gtfs_route_id is not None else None
+        if not shape or not shape.get("stops"):
+            missing += 1
+            if gtfs_route_id is not None:
+                to_warm.append(int(gtfs_route_id))
+            continue
+        entries.append({
+            "line": route.get("line", ""), "operator": route.get("operator_name", ""),
+            "line_ref": line_ref, "operator_ref": operator_ref,
+            "gtfs_route_id": gtfs_route_id, "shape": shape,
+        })
+    if serving and to_warm:
+        wanted = to_warm[:20]
+        run_background("corridor-shapes", lambda: [cached_shape(i) for i in wanted])
+
+    candidates = build_corridors(entries, lat, lon, radius_m)
+    pool = candidates[:CORRIDOR_CANDIDATES]
+
+    # Count departures at each candidate's first stop, both windows.
+    # Stops are deduplicated and fetched in parallel; one stop failing
+    # costs that corridor its counts, not the whole answer.
+    jobs = {(c["from"]["id"], label): (c["from"]["id"], start, end)
+            for c in pool
+            for label, start, end in (("peak", peak_start, peak_end),
+                                      ("hour", hour_start, hour_end))}
+
+    def fetch(job):
+        stop_id, start, end = job
+        try:
+            return departures_of(stop_id, start, end, day)
+        except UpstreamError:
+            return None
+
+    rows_by_job: dict[tuple, list[dict] | None] = {}
+    if jobs:
+        with ThreadPoolExecutor(max_workers=6) as pool_exec:
+            for key, rows in zip(jobs, pool_exec.map(fetch, jobs.values()), strict=True):
+                rows_by_job[key] = rows
+
+    corridors = []
+    for candidate in pool:
+        variant_ids = candidate.pop("_variant_ids")
+        peak_rows = rows_by_job.get((candidate["from"]["id"], "peak"))
+        hour_rows = rows_by_job.get((candidate["from"]["id"], "hour"))
+        peak = count_departures(peak_rows, variant_ids, peak_start, peak_end) \
+            if peak_rows is not None else None
+        hour = count_departures(hour_rows, variant_ids, hour_start, hour_end) \
+            if hour_rows is not None else None
+        peak_per_hour = round(peak["total"] / 2, 1) if peak else None
+        hour_per_hour = float(hour["total"]) if hour else None
+        for line in candidate["lines"]:
+            ids = line.pop("_variant_ids")
+            line["departures_morning_peak_per_hour"] = (
+                round(sum(peak["per_variant"].get(v, 0) for v in ids) / 2, 1)
+                if peak else None)
+            line["departures_current_hour"] = (
+                sum(hour["per_variant"].get(v, 0) for v in ids) if hour else None)
+        candidate["lines"].sort(
+            key=lambda l: (-(l["departures_morning_peak_per_hour"] or 0),
+                           len(l["line"]), l["line"]))
+        if peak_per_hour:
+            score, score_basis = corridor_score(peak_per_hour), "morning_peak_departures"
+        elif hour_per_hour:
+            score, score_basis = corridor_score(hour_per_hour), "current_hour_departures"
+        else:  # no counted departures (quiet day, or the count failed)
+            score = round(min(8.0, candidate["lines_count"] * 0.8), 1)
+            score_basis = "lines_only"
+        candidate.update({
+            "departures_morning_peak_per_hour": peak_per_hour,
+            "departures_morning_peak_total": peak["total"] if peak else None,
+            "departures_current_hour": hour["total"] if hour else None,
+            "departures_current_hour_per_hour": hour_per_hour,
+            "headway_min_morning_peak": (
+                round(60 / peak_per_hour, 1) if peak_per_hour else None),
+            "counted_at_stop_id": candidate["from"]["id"],
+            "score": score,
+            "score_basis": score_basis,
+            "color": corridor_color(score),
+        })
+        corridors.append(candidate)
+    corridors.sort(key=lambda c: (-c["score"],
+                                  -(c["departures_morning_peak_per_hour"] or 0),
+                                  -c["lines_count"], c["id"]))
+    note = None
+    if not corridors and not seeded:
+        note = ("No live buses near here right now to seed corridors from. "
+                "Try a busier area, or a time when buses are running.")
+    elif not corridors and missing:
+        note = "Route paths near here are still loading; try again in a few seconds."
+    return {
+        **base,
+        "available": True,
+        "corridors": corridors[:limit],
+        "routes_considered": len(seeded),
+        "shapes_missing": missing,
+        "warming": bool(missing),
+        "truncated": len(candidates) > limit,
+        "note": note,
+    }
+
+
+# ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
 
@@ -3404,6 +3795,25 @@ def api_line(request: Request) -> JSONResponse:
     def call() -> dict:
         query = _query(request)
         return line_payload(_int_param(query, "line_ref"), _int_param(query, "operator_ref"))
+
+    return _run(call)
+
+
+@app.get("/api/corridors")
+def api_corridors(request: Request) -> JSONResponse:
+    """Busy corridors near a centre (see corridors_payload). Defaults to
+    central Tel Aviv so a bare call still answers; the map sends its centre."""
+
+    def call() -> dict:
+        query = _query(request)
+        lat = _float_param(query, "lat", default=32.08)
+        lon = _float_param(query, "lon", default=34.78)
+        lat0, lat1, lon0, lon1 = ISRAEL_BOX
+        if not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
+            raise BadRequest("centre outside Israel")
+        radius = min(max(_float_param(query, "radius", default=1500), 300), 5000)
+        limit = min(max(int(_float_param(query, "limit", default=12)), 1), 20)
+        return corridors_payload(lat, lon, radius, limit)
 
     return _run(call)
 
