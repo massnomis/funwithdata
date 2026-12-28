@@ -269,6 +269,47 @@ def test_late_bus_feed_says_late_not_empty():
     assert early["data_label"] == "feed ok" and "data_degraded" not in early
 
 
+def test_frozen_late_flag_yields_to_fresh_pings():
+    # _now() is 2026-12-22 10:00 IST = 08:00 UTC.
+    fresh = serve.interpret_data(
+        {
+            "feed_stopped": True,
+            "feed_late": True,
+            "feed_unhealthy_since": "2026-12-22T05:00:00+00:00",
+            "feed_newest_ping": "2026-12-22T07:58:00+00:00",
+            "median_ping_age_s": 78,
+        },
+        _now(),
+    )
+    assert fresh["data_label"] == "feed ok" and "data_degraded" not in fresh
+    # A fresh newest ping over an old median fleet is still late.
+    ghost = serve.interpret_data(
+        {
+            "feed_stopped": True,
+            "feed_late": True,
+            "feed_newest_ping": "2026-12-22T07:58:00+00:00",
+            "median_ping_age_s": 1145,
+        },
+        _now(),
+    )
+    assert ghost["data_degraded"] and ghost["data_label"] == "feed running late"
+
+
+def test_ok_false_is_degraded_before_age_limit():
+    got = serve.interpret_data(
+        {
+            "ok": False,
+            "at": "2026-12-22T07:55:00+00:00",
+            "stale_after_s": 900,
+            "note": "open services not answering; see services",
+        },
+        _now(),
+    )
+    assert got["data_degraded"] is True
+    assert got["data_label"] == "upstream not answering"
+    assert got["data_stale"] is False  # age alone had not crossed the limit
+
+
 def test_failed_health_check_is_not_reported_as_live(monkeypatch):
     monkeypatch.setattr(serve, "_fetch_json", lambda url: None)
     site = {"id": "x", "url": "https://x.example/", "data_url": "https://x.example/h"}
