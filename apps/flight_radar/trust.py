@@ -1,0 +1,188 @@
+"""Trust strip, About text and shareable/saved views for Sky Radar.
+
+Plain-text honesty: every statement names its source, age, coverage and limit.
+Nothing here invents a number or a timestamp: with no data loaded yet it says so.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import urllib.parse
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo("Asia/Jerusalem")
+BASE_URL = "https://flights.ziondata.link/"
+IAA_BOARD_URL = "https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3"
+LIVE_STALE_S = 60
+SNAPSHOT_STALE_MIN = 20
+DEFAULT_RADIUS_NM = 250
+DEFAULT_VIEW_SLUG = "europe"
+
+
+def _world_dt(world_at: str | None) -> datetime | None:
+    """The snapshot's ISO timestamp as an aware datetime, or None."""
+    if not world_at:
+        return None
+    try:
+        dt = datetime.fromisoformat(world_at)
+    except (TypeError, ValueError):
+        return None
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
+
+
+def trust_strip_html(
+    now: datetime,
+    live_at: float | None,
+    world_at: str | None,
+    show_world: bool,
+    radius_nm: int,
+) -> str:
+    """The trust strip: Source / Updated (data as of) / Coverage / Caveat, or an honest
+    'not loaded yet' / 'stale' sentence instead of a made-up freshness."""
+    e = html.escape
+    stale: list[str] = []
+
+    if live_at:
+        age = max(0, int(now.timestamp() - float(live_at)))
+        word = "just now" if age < 3 else f"{age} s old" if age < 120 else f"{age // 60} min old"
+        when = datetime.fromtimestamp(float(live_at), TZ).strftime("%H:%M:%S")
+        as_of = [f"live positions updated {when} Israel time ({word})"]
+        if age > LIVE_STALE_S:
+            stale.append(f"live positions are {word}, older than {LIVE_STALE_S} s")
+    else:
+        as_of = ["live positions not loaded yet"]
+
+    if show_world:
+        dt = _world_dt(world_at)
+        if dt is None:
+            as_of.append("worldwide snapshot not loaded yet")
+        else:
+            minutes = max(0, int((now - dt).total_seconds() // 60))
+            as_of.append(
+                f"worldwide snapshot taken {dt.astimezone(TZ).strftime('%H:%M')} Israel time "
+                f"({minutes} min old, refreshed at most every 15 min)"
+            )
+            if minutes > SNAPSHOT_STALE_MIN:
+                stale.append(f"the worldwide snapshot is {minutes} min old")
+
+    parts = [
+        "<b>Source:</b> adsb.lol live positions; OpenSky Network worldwide snapshot; "
+        "Israel Airports Authority via data.gov.il (schedule).",
+        "<b>Updated / data as of:</b> " + "; ".join(as_of) + ".",
+        f"<b>Coverage:</b> live positions {int(radius_nm)} NM (about {int(radius_nm) * 2} km) around "
+        "the chosen centre, filled in from the nearest live tiles first; the worldwide layer is every "
+        "aircraft in the snapshot, whatever the distance.",
+        "<b>Caveat:</b> volunteer ADS-B receivers, so gaps are normal; snapshot positions are up to "
+        "15 minutes old and the plane has moved since; counts are aircraft in view, not official "
+        "movements; nothing here is for navigation or emergencies.",
+    ]
+    if stale:
+        parts.append(
+            "<b>Stale:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
+            "not as current."
+        )
+    return "<div class='fr-trust'>" + " ".join(parts) + "</div>"
+
+
+def preset_url(
+    find: str,
+    view_slug: str,
+    radius_nm: int,
+    default_radius_nm: int = DEFAULT_RADIUS_NM,
+    default_view_slug: str = DEFAULT_VIEW_SLUG,
+) -> str:
+    """The page address that reopens this exact view: the same query params the page
+    already keeps in sync (find, view, radius). Defaults are left out of the URL."""
+    params: dict[str, str] = {}
+    query = (find or "").strip()
+    if query:
+        params["find"] = query
+    if view_slug and view_slug != default_view_slug:
+        params["view"] = view_slug
+    if int(radius_nm) != int(default_radius_nm):
+        params["radius"] = str(int(radius_nm))
+    return BASE_URL + ("?" + urllib.parse.urlencode(params) if params else "")
+
+
+def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
+    """About this data: source, vintage, unit, caveats, citation, and what it can't tell you."""
+    return (
+        "**Source** — Live positions: adsb.lol (volunteer ADS-B receivers). Worldwide snapshot: "
+        "OpenSky Network, refreshed at most every 15 minutes. Routes: adsbdb. Schedule: Israel "
+        f"Airports Authority flight table via [data.gov.il]({board_url}).\n\n"
+        "**Vintage** — Live positions: updated every few seconds while the page is open, and the "
+        "trust strip shows the age of the last update. Worldwide snapshot: taken at the time shown, "
+        "up to 15 minutes old. Schedule: the published table, refreshed every five minutes.\n\n"
+        "**Unit** — Altitude in feet (ft), speed in knots (kt) with km/h, distance in nautical miles "
+        "(NM; 1 NM ≈ 1.85 km). Numbers count aircraft in view now, not flights, passengers or official "
+        "movements.\n\n"
+        "**Caveats** — Coverage depends on volunteer receivers, so gaps are normal and aircraft "
+        "without ADS-B are missing. A plane counts as Israeli by tail number (4X-), Israeli ICAO "
+        "address or Israeli airline flight code (see 'What the numbers mean' in the list tabs). "
+        "An ETA is estimated from distance and speed, not a timetable. A flight number can be reused, "
+        "so a schedule match can be wrong.\n\n"
+        "**Citation** — adsb.lol; OpenSky Network; adsbdb; Israel Airports Authority (data.gov.il). "
+        "Credit the sources, not this page.\n\n"
+        "**What this can't tell you** — weather, terminal crowding or delay causes; official landing "
+        "or passenger totals; any aircraft the receivers do not hear; and it is not for "
+        "navigation, dispatch or emergency use; it is not for navigation."
+    )
+
+
+def presets_html(url: str) -> str:
+    """A small browser-side widget: copy the shareable link to this view, or save it in this
+    browser's localStorage (up to 8 views, nothing sent anywhere)."""
+    return """<div style="font:13px system-ui;color:#aaa">
+  <div style="color:#efefef;margin-bottom:6px">Shareable link to this view</div>
+  <div id="fr-link" style="color:#9c9c9c;word-break:break-all;margin-bottom:8px"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+    <button id="fr-copy" type="button">Copy link</button>
+    <button id="fr-save" type="button">Save this view in this browser</button>
+  </div>
+  <div style="color:#efefef;margin:6px 0 4px">Saved views <span style="color:#8a8a8a">(this browser only)</span></div>
+  <div id="fr-row" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  <div id="fr-msg" style="color:#9c9c9c;margin-top:6px"></div>
+</div>
+<style>
+#fr-copy,#fr-save{background:#191919;color:#efefef;border:1px solid #303030;border-radius:999px;
+  padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+</style>
+<script>
+(() => {
+  const URL0 = __URL__;
+  const KEY = 'fr-presets-v1';
+  const $ = (id) => document.getElementById(id);
+  const list = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]').slice(0, 8); } catch (e) { return []; } };
+  const msg = (t) => { $('fr-msg').textContent = t; };
+  function draw() {
+    const row = $('fr-row');
+    row.textContent = '';
+    const saved = list();
+    if (!saved.length) { row.textContent = 'No saved views yet.'; return; }
+    for (const p of saved) {
+      const a = document.createElement('a');
+      a.href = p.url; a.target = '_top'; a.textContent = p.name;
+      a.style.cssText = 'color:#e6c36a;border:1px solid #303030;border-radius:999px;padding:4px 10px;text-decoration:none';
+      row.appendChild(a);
+    }
+  }
+  $('fr-link').textContent = URL0;
+  $('fr-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(URL0); msg('Link copied.'); }
+    catch (e) { msg('Copy the link shown above.'); }
+  };
+  $('fr-save').onclick = () => {
+    if (list().some((p) => p.url === URL0)) { msg('This view is already saved.'); return; }
+    const name = prompt('Name this view');
+    if (!name) return;
+    try {
+      localStorage.setItem(KEY, JSON.stringify([{name: name.slice(0, 40), url: URL0}, ...list()].slice(0, 8)));
+      msg('Saved in this browser.'); draw();
+    } catch (e) { msg('This browser did not allow saving.'); }
+  };
+  draw();
+})();
+</script>
+""".replace("__URL__", json.dumps(url))

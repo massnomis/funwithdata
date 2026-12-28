@@ -34,6 +34,24 @@ def test_hollow_fleets_and_world_snapshot_are_honest():
     assert "Pause updates" in html
 
 
+def test_hebrew_tlv_board_uses_existing_timetable_fields():
+    html = _html()
+    start = html.index('id="sec-tlv-he"')
+    card = html[start : html.index("Watch", start)]
+    assert 'dir="rtl"' in card and 'lang="he"' in card
+    assert "Ben Gurion board (Hebrew)" in card  # English kept beside the Hebrew
+    assert "data.gov.il" in card and "Source: Israel Airports Authority" in card
+    assert "Coverage: all airlines in the table" in card
+    assert "not radar" in card
+    assert "מזג אוויר" in card  # weather is named as absent, not invented
+    fn = html[html.index("const HE_STATUS") : html.index("function setStatus")]
+    assert "sch.board" in fn  # the same all-airline rows the API already sends
+    assert "r.direction" in fn and "r.status" in fn and "r.delay_min" in fn
+    assert "HE_STATUS" in fn and "המראה" in fn and "נחיתות" in fn
+    assert "renderHebrewBoard(d.schedule);" in html
+    assert "/api/" not in fn  # no new endpoint or API field
+
+
 def test_category_menu_covers_the_dashboard():
     html = _html()
     for label, anchor in [
