@@ -155,23 +155,13 @@ struct YieldScreen: View {
 
     var body: some View {
         let towns = yieldTowns
-        let scale = Ramp.scale(of: towns.compactMap { snapshot.workedOutYieldPct(of: $0) })
+        let legend = YieldLegendScale.of(towns.compactMap { snapshot.workedOutYieldPct(of: $0) })
         List {
             Section(tr("Town gross yield, worked out", "תשואה גולמית יישובית, מחושבת")) {
-                SourceLine(text: tr("Average rent (Tax Authority, last 12 months in this snapshot, records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)), no rental count published) × 12, over the \(snapshot.meta.latestFullYear) median sale price. Only towns with \(Gate.townSales)+ clean sales are ranked. Solid green is high, solid red low; the colour scale runs from the 5th to the 95th percentile of these towns, so the extremes clamp to solid green/red, and the figure is printed in every chip.",
-                                    "שכירות ממוצעת (רשות המסים, 12 החודשים האחרונים בנתונים אלה, עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)), בלי מספר שכירויות שפורסם) × 12, חלקי מחיר המכירה החציוני של \(snapshot.meta.latestFullYear). רק יישובים עם \(Gate.townSales)+ מכירות נקיות מדורגים. ירוק מלא גבוה, אדום מלא נמוך; סולם הצבעים רץ מהאחוזון ה־5 עד ה־95 של היישובים האלה, ולכן הקצוות נחתכים לירוק/אדום מלא, והנתון מודפס בכל תג."))
-                if let scale {
-                    HStack(spacing: 6) {
-                        Text(yieldText(scale.lo)).monospacedDigit()
-                        LinearGradient(colors: HeatRamp.legendStops(inverted: true).map { Color(hex: $0) },
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(height: 10).clipShape(Capsule())
-                        Text(yieldText(scale.hi)).monospacedDigit()
-                    }
-                    .font(.caption).foregroundStyle(Theme.ink2)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(tr("Yield colour scale, red \(yieldText(scale.lo)) to green \(yieldText(scale.hi))",
-                                           "סולם צבעי תשואה, אדום \(yieldText(scale.lo)) עד ירוק \(yieldText(scale.hi))"))
+                SourceLine(text: tr("Worked out here, from the two figures printed in each row: average rent (Tax Authority, last 12 months in this snapshot, records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)), no rental count published) × 12, over the \(snapshot.meta.latestFullYear) median sale price — you can recompute every chip. Only towns with \(Gate.townSales)+ clean sales are ranked, and ranking and colour use this worked-out figure only. The pipeline yield in each row is the figure published alongside the rent in the bundle; its period and method are not stated, so it is shown only as a cross-check, never ranked, coloured or averaged with the worked-out figure. The two differ because their periods or denominators may differ.",
+                                    "מחושב כאן, משני הנתונים המודפסים בכל שורה: שכירות ממוצעת (רשות המסים, 12 החודשים האחרונים בנתונים אלה, עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)), בלי מספר שכירויות שפורסם) × 12, חלקי מחיר המכירה החציוני של \(snapshot.meta.latestFullYear) — אפשר לחשב מחדש כל תג. רק יישובים עם \(Gate.townSales)+ מכירות נקיות מדורגים, והדירוג והצבע משתמשים רק בנתון המחושב הזה. תשואת הצינור בכל שורה היא הנתון שפורסם לצד השכירות בחבילה; התקופה והשיטה שלה לא צוינו, ולכן היא מוצגת רק כבדיקת־צלבה, בלי דירוג, צבע או ממוצע עם הנתון המחושב. הן שונות כי התקופות או המכנים שלהן עשויים להיות שונים."))
+                if let legend {
+                    yieldLegend(legend)
                 }
                 ForEach(Array(towns.enumerated()), id: \.element.id) { index, town in
                     if let yield = snapshot.workedOutYieldPct(of: town) {
@@ -181,15 +171,15 @@ struct YieldScreen: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(town.name)
                                 Text(tr("rent \(Fmt.ils(snapshot.rent(of: town)?.rent))/mo · median \(Fmt.ils(town.price)) · n=\(Fmt.count(town.cleanSales)) sales, \(snapshot.meta.latestFullYear)"
-                                        + (snapshot.rent(of: town)?.yield.map { " · pipeline yield \(yieldText($0)) (period not stated)" } ?? ""),
+                                        + (snapshot.rent(of: town)?.yield.map { " · pipeline yield \(yieldText($0)) (published, period/method not stated, cross-check only)" } ?? ""),
                                         "שכירות \(Fmt.ils(snapshot.rent(of: town)?.rent))/חודש · חציון \(Fmt.ils(town.price)) · n=\(Fmt.count(town.cleanSales)) מכירות, \(snapshot.meta.latestFullYear)"
-                                        + (snapshot.rent(of: town)?.yield.map { " · תשואת הצינור \(yieldText($0)) (תקופה לא צוינה)" } ?? "")))
+                                        + (snapshot.rent(of: town)?.yield.map { " · תשואת הצינור \(yieldText($0)) (פורסמה, תקופה/שיטה לא צוינו, לבדיקת־צלבה בלבד)" } ?? "")))
                                     .font(.caption).foregroundStyle(Theme.ink2)
                             }
                             Spacer()
                             AnalystChip(text: yieldText(yield),
-                                        hex: scale.map {
-                                            AnalystColour.highIsGreen(value: yield, lo: $0.lo, hi: $0.hi)
+                                        hex: legend.map {
+                                            AnalystColour.highIsGreen(value: yield, lo: $0.clipLo, hi: $0.clipHi)
                                         } ?? AnalystColour.yellow)
                         }
                         .accessibilityElement(children: .combine)
@@ -223,7 +213,7 @@ struct YieldScreen: View {
                       && snapshot.hoodYieldPct($0, assumedArea: assumedArea) != nil }
             .sorted { (snapshot.hoodYieldPct($0, assumedArea: assumedArea) ?? 0)
                     > (snapshot.hoodYieldPct($1, assumedArea: assumedArea) ?? 0) }
-        let scale = Ramp.scale(of: hoods.compactMap {
+        let legend = YieldLegendScale.of(hoods.compactMap {
             snapshot.hoodYieldPct($0, assumedArea: assumedArea)
         })
         return Section(tr("Neighbourhood yield in one town", "תשואת שכונות ביישוב אחד")) {
@@ -235,6 +225,9 @@ struct YieldScreen: View {
             }
             SourceLine(text: tr("Hood rent × 12 over (hood median ₪/m² × your assumed size), last 12 months, records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). The bundle holds no hood median price, so the size is your stated assumption. Only hoods with \(Gate.townSales)+ sales are ranked; thinner hoods are not hidden — they are on the town screen, unranked.",
                                 "שכירות שכונתית × 12 חלקי (חציון שכונתי ₪/מ\"ר × הגודל שהנחתם), 12 החודשים האחרונים, עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). בחבילה אין מחיר חציוני שכונתי, ולכן הגודל הוא הנחה מוצהרת שלכם. רק שכונות עם \(Gate.townSales)+ מכירות מדורגות; שכונות דקות יותר לא מוסתרות — הן במסך היישוב, בלי דירוג."))
+            if let legend {
+                yieldLegend(legend)
+            }
             if hoods.isEmpty {
                 Text(tr("No neighbourhood in \(town.name) has \(Gate.townSales)+ sales, a median and a rent in this snapshot.",
                         "לאף שכונה ב\(town.name) אין \(Gate.townSales)+ מכירות, חציון ושכירות בנתונים אלה."))
@@ -251,14 +244,43 @@ struct YieldScreen: View {
                         }
                         Spacer()
                         AnalystChip(text: yieldText(yield),
-                                    hex: scale.map {
-                                        AnalystColour.highIsGreen(value: yield, lo: $0.lo, hi: $0.hi)
+                                    hex: legend.map {
+                                        AnalystColour.highIsGreen(value: yield, lo: $0.clipLo, hi: $0.clipHi)
                                     } ?? AnalystColour.yellow)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
+    }
+
+    /// Legend covering the full range in the list: the gradient
+    /// ends are the 5th/95th-percentile clip points, labelled
+    /// ≤ / ≥ when values beyond them take the solid end colour,
+    /// and the real extremes are printed underneath.
+    private func yieldLegend(_ legend: YieldLegendScale) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text((legend.clipsLow ? "≤" : "") + yieldText(legend.clipLo))
+                    .monospacedDigit()
+                LinearGradient(colors: HeatRamp.legendStops(inverted: true).map { Color(hex: $0) },
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 10).clipShape(Capsule())
+                Text((legend.clipsHigh ? "≥" : "") + yieldText(legend.clipHi))
+                    .monospacedDigit()
+            }
+            // The gradient row stays left-to-right in Hebrew too:
+            // red/low on the left, green/high on the right, so the
+            // ≤ / ≥ labels always sit beside their own colour.
+            .environment(\.layoutDirection, .leftToRight)
+            Text(tr("Solid red is low, solid green high. Full range in this list: \(yieldText(legend.fullLo)) to \(yieldText(legend.fullHi)). Colours clip at the 5th–95th percentile (\(yieldText(legend.clipLo))–\(yieldText(legend.clipHi))), so anything beyond takes the solid end colour; the figure is printed in every chip.",
+                    "אדום מלא נמוך, ירוק מלא גבוה. הטווח המלא ברשימה זו: \(yieldText(legend.fullLo)) עד \(yieldText(legend.fullHi)). הצבעים נחתכים באחוזון ה־5–95 (\(yieldText(legend.clipLo))–\(yieldText(legend.clipHi))), ולכן כל מה שמעבר מקבל את צבע הקצה המלא; הנתון מודפס בכל תג."))
+                .font(.caption)
+        }
+        .font(.caption).foregroundStyle(Theme.ink2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(tr("Yield colour scale, red \(yieldText(legend.clipLo))\(legend.clipsLow ? " or below" : "") to green \(yieldText(legend.clipHi))\(legend.clipsHigh ? " or above" : ""). Full range \(yieldText(legend.fullLo)) to \(yieldText(legend.fullHi)).",
+                               "סולם צבעי תשואה, אדום \(yieldText(legend.clipLo))\(legend.clipsLow ? " ומטה" : "") עד ירוק \(yieldText(legend.clipHi))\(legend.clipsHigh ? " ומעלה" : ""). טווח מלא \(yieldText(legend.fullLo)) עד \(yieldText(legend.fullHi))."))
     }
 
     private func yieldText(_ value: Double) -> String {
@@ -498,8 +520,7 @@ struct ScenarioScreen: View {
                     Slider(value: $equityPct, in: 10...100, step: 5)
                         .accessibilityLabel(tr("Equity share", "חלק הון עצמי"))
                 }
-                SourceLine(text: tr("Shared starting assumptions dated \(AnalystDefaults.dated). Each town's cashflow uses its own median price and average rent; a town without either shows a dash, never a guess.",
-                                    "הנחות פתיחה משותפות מתאריך \(AnalystDefaults.dated). התזרים של כל יישוב משתמש במחיר החציוני ובשכירות הממוצעת שלו; יישוב בלי אחד מהם מציג מקף, לא ניחוש."))
+                SourceLine(text: assumptionsText)
             }
             Section(tr("Side by side, \(snapshot.meta.latestFullYear) unless labelled",
                        "זה לצד זה, \(snapshot.meta.latestFullYear) אלא אם מסומן אחרת")) {
@@ -538,16 +559,25 @@ struct ScenarioScreen: View {
             row(tr("Change 1y / 5y", "שינוי שנה / 5 שנים"),
                 "\(Fmt.pct(snapshot.change1y(of: town))) / \(Fmt.pct(snapshot.change5y(of: town)))")
             row(tr("Estimate, 90 m²", "הערכה, 90 מ\"ר"), estimateText(town))
-            if let cashflow = cashflow(of: town) {
+            if let derivation = estimateDerivation(town) {
+                Text(derivation).font(.caption).foregroundStyle(Theme.ink2)
+            }
+            if let deal = deal(of: town) {
                 HStack {
                     Text(tr("Monthly cashflow at median", "תזרים חודשי בחציון"))
                         .foregroundStyle(Theme.ink2)
                     Spacer()
-                    AnalystChip(text: Fmt.ils(cashflow),
-                                hex: cashflow >= 0 ? AnalystColour.green : AnalystColour.red)
+                    AnalystChip(text: Fmt.ils(deal.result.monthlyCashflow),
+                                hex: deal.result.monthlyCashflow >= 0
+                                    ? AnalystColour.green : AnalystColour.red)
                 }
+                Text(cashflowDerivation(town, deal: deal))
+                    .font(.caption).foregroundStyle(Theme.ink2)
             } else {
                 row(tr("Monthly cashflow at median", "תזרים חודשי בחציון"), "–")
+                Text(tr("No cashflow: this town is under the \(Gate.townSales)-sale gate or has no median price / average rent in the snapshot, so none is guessed.",
+                        "אין תזרים: היישוב מתחת לסף \(Gate.townSales) המכירות או שאין לו מחיר חציוני / שכירות ממוצעת בנתונים, ולכן לא מנוחש."))
+                    .font(.caption).foregroundStyle(Theme.ink2)
             }
             if !snapshot.passesGate(town) {
                 Text(tr("Under the \(Gate.townSales)-sale gate: figures are reference only, unranked.",
@@ -558,22 +588,54 @@ struct ScenarioScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func cashflow(of town: Town) -> Double? {
+    /// Every assumption behind the cashflow chips, printed: the two
+    /// sliders above plus the fixed dated defaults from
+    /// `ScenarioMaths`. Nothing else is in the maths.
+    private var assumptionsText: String {
+        tr("Cashflow maths, same for every town (starting assumptions dated \(AnalystDefaults.dated), change the rest in the deal calculator): price = the town's \(snapshot.meta.latestFullYear) median sale price, rent = its last-12-months average rent, equity \(pctText(equityPct)) of price, the rest borrowed at \(pctText(ratePct)) a year over \(Int(ScenarioMaths.mortgageYears)) years, vacancy \(pctText(ScenarioMaths.vacancyPct)), maintenance \(Fmt.ils(ScenarioMaths.monthlyMaintenance))/mo, insurance \(Fmt.ils(ScenarioMaths.monthlyInsurance))/mo, management \(pctText(ScenarioMaths.managementPct)). Monthly cashflow = rent × (1 − vacancy) − maintenance − insurance − mortgage payment. Purchase tax (\(pctText(ScenarioMaths.purchaseTaxPct)) of price) and fees (\(Fmt.ils(ScenarioMaths.fees))) are cash in at purchase, not in the monthly figure. A town without a gate-passing median and rent shows a dash, never a guess.",
+           "חישוב התזרים, זהה לכל יישוב (הנחות פתיחה מתאריך \(AnalystDefaults.dated), את השאר אפשר לשנות במחשבון העסקה): מחיר = מחיר המכירה החציוני של היישוב ב־\(snapshot.meta.latestFullYear), שכירות = השכירות הממוצעת שלו ב־12 החודשים האחרונים, הון עצמי \(pctText(equityPct)) מהמחיר, השאר בהלוואה ב־\(pctText(ratePct)) בשנה על פני \(Int(ScenarioMaths.mortgageYears)) שנים, ריקות \(pctText(ScenarioMaths.vacancyPct)), תחזוקה \(Fmt.ils(ScenarioMaths.monthlyMaintenance))/חודש, ביטוח \(Fmt.ils(ScenarioMaths.monthlyInsurance))/חודש, ניהול \(pctText(ScenarioMaths.managementPct)). תזרים חודשי = שכירות × (1 − ריקות) − תחזוקה − ביטוח − תשלום משכנתה. מס רכישה (\(pctText(ScenarioMaths.purchaseTaxPct)) מהמחיר) והוצאות (\(Fmt.ils(ScenarioMaths.fees))) הם מזומן ברכישה, לא בנתון החודשי. יישוב בלי חציון שעובר את הסף ושכירות מציג מקף, לא ניחוש.")
+    }
+
+    private func deal(of town: Town) -> (inputs: DealInputs, result: DealResult)? {
         guard snapshot.passesGate(town), let price = town.price, price > 0,
               let rent = snapshot.rent(of: town)?.rent, rent > 0 else { return nil }
-        var inputs = DealInputs()
-        inputs.price = price
-        inputs.equity = price * equityPct / 100
-        inputs.mortgageRatePct = ratePct
-        inputs.monthlyRent = rent
-        return DealCalculator.result(inputs).monthlyCashflow
+        let inputs = ScenarioMaths.inputs(price: price, rent: rent,
+                                          ratePct: ratePct, equityPct: equityPct)
+        return (inputs, DealCalculator.result(inputs))
+    }
+
+    private func cashflowDerivation(_ town: Town,
+                                    deal: (inputs: DealInputs, result: DealResult)) -> String {
+        let collected = deal.inputs.monthlyRent * (1 - ScenarioMaths.vacancyPct / 100)
+        return tr("Cashflow: rent \(Fmt.ils(deal.inputs.monthlyRent)) × \(pctText(100 - ScenarioMaths.vacancyPct)) collected = \(Fmt.ils(collected)), minus maintenance+insurance \(Fmt.ils(ScenarioMaths.monthlyMaintenance + ScenarioMaths.monthlyInsurance)), minus mortgage \(Fmt.ils(deal.result.monthlyPayment))/mo on a \(Fmt.ils(deal.result.loan)) loan (\(pctText(100 - equityPct)) of median, \(pctText(ratePct)), \(Int(ScenarioMaths.mortgageYears))y) = \(Fmt.ils(deal.result.monthlyCashflow))/mo. Gross yield above is rent × 12 / median price, before vacancy and costs.",
+                  "תזרים: שכירות \(Fmt.ils(deal.inputs.monthlyRent)) × \(pctText(100 - ScenarioMaths.vacancyPct)) שנגבה = \(Fmt.ils(collected)), פחות תחזוקה+ביטוח \(Fmt.ils(ScenarioMaths.monthlyMaintenance + ScenarioMaths.monthlyInsurance)), פחות משכנתה \(Fmt.ils(deal.result.monthlyPayment))/חודש על הלוואה של \(Fmt.ils(deal.result.loan)) (\(pctText(100 - equityPct)) מהחציון, \(pctText(ratePct)), \(Int(ScenarioMaths.mortgageYears)) שנים) = \(Fmt.ils(deal.result.monthlyCashflow))/חודש. התשואה הגולמית למעלה היא שכירות × 12 / מחיר חציוני, לפני ריקות ועלויות.")
     }
 
     private func estimateText(_ town: Town) -> String {
         guard let estimate = Estimate.make(snapshot: snapshot, town: town,
-                                           area: 90, builtYear: nil, isNew: false)
+                                           area: ScenarioMaths.estimateArea,
+                                           builtYear: nil, isNew: false)
         else { return "–" }
         return Fmt.ils(estimate.mid) + (estimate.usesTown ? "" : tr(" (national)", " (ארצי)"))
+    }
+
+    /// How the 90 m² estimate is derived, with this town's own
+    /// numbers: base median ₪/m² × typical size × size factor.
+    private func estimateDerivation(_ town: Town) -> String? {
+        guard let estimate = Estimate.make(snapshot: snapshot, town: town,
+                                           area: ScenarioMaths.estimateArea,
+                                           builtYear: nil, isNew: false)
+        else { return nil }
+        let elasticity = snapshot.meta.hedonic.coefficients.areaElasticity
+        let factor = estimate.areaFactor.formatted(
+            .number.precision(.fractionLength(2)).locale(AppLanguage.locale))
+        let base = estimate.usesTown
+            ? tr("\(town.name)'s \(snapshot.meta.latestFullYear) median \(Fmt.ppm(estimate.basePpm)) (n=\(Fmt.count(town.cleanSales)))",
+                 "החציון של \(town.name) ב־\(snapshot.meta.latestFullYear) \(Fmt.ppm(estimate.basePpm)) (n=\(Fmt.count(town.cleanSales)))")
+            : tr("the national \(snapshot.meta.latestFullYear) median \(Fmt.ppm(estimate.basePpm)) (this town is under the \(Gate.townSales)-sale gate)",
+                 "החציון הארצי ב־\(snapshot.meta.latestFullYear) \(Fmt.ppm(estimate.basePpm)) (היישוב מתחת לסף \(Gate.townSales) המכירות)")
+        return tr("90 m² derivation: \(base) × typical size \(Fmt.area(estimate.typicalArea)) × size factor ×\(factor) (90 vs \(Fmt.area(estimate.typicalArea)), elasticity \(elasticity)) = \(Fmt.ils(estimate.mid)), rounded to \(Fmt.ils(1000)). No age or new-build adjustment. Not a valuation — it does not know street, floor or condition.",
+                  "גזירת 90 מ\"ר: \(base) × גודל טיפוסי \(Fmt.area(estimate.typicalArea)) × מקדם גודל ×\(factor) (90 מול \(Fmt.area(estimate.typicalArea)), גמישות \(elasticity)) = \(Fmt.ils(estimate.mid)), מעוגל ל־\(Fmt.ils(1000)). בלי התאמת גיל או בנייה חדשה. לא הערכת שווי — לא מכיר רחוב, קומה או מצב.")
     }
 
     private func row(_ label: String, _ value: String) -> some View {

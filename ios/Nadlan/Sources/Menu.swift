@@ -2,37 +2,18 @@ import SwiftUI
 import ZiondataKit
 
 /// Nadlan's menu, in the family pattern (see ZiondataKit/Menu.swift):
-/// tabs are Price map, Rankings, Estimate, Hot streets and More;
-/// the pro-analyst tools slot into Analyse / Compare / Watch
-/// categories in More. About used to be a tab; it is now under
+/// tabs are Price map, Rankings, Estimate, Hot streets and More.
+/// More leads with the pro-analyst tools (Analyse / Compare /
+/// Watch) so they are discoverable without scrolling; the
+/// Explore rows duplicate the tab bar, so they sit collapsed
+/// below them instead of pushing the analyst tools off screen.
+/// About used to be a tab; it is now under
 /// "Data & method" in More, beside the map option and the
 /// websites, so the tab bar is only the things a visitor came to
 /// do plus the same More every app ends with.
 enum NadlanMenu {
     static var categories: [MenuCategory] {
         [
-            MenuCategory(
-                id: "explore", title: tr("Explore prices", "גילוי מחירים"),
-                detail: tr("The main screens, also on the tab bar.",
-                           "המסכים הראשיים, גם בשורת הלשוניות."),
-                items: [
-                    MenuItem(id: "map", title: tr("Price map", "מפת מחירים"),
-                             detail: tr("Towns and neighbourhoods shaded by median price per square metre.",
-                                        "יישובים ושכונות צבועים לפי מחיר חציוני למ\"ר."),
-                             symbol: "map"),
-                    MenuItem(id: "rankings", title: tr("Rankings", "דירוג"),
-                             detail: tr("Towns ranked by price, rise, rent or yield. Only towns with enough sales are ranked.",
-                                        "יישובים מדורגים לפי מחיר, עלייה, שכירות או תשואה. רק יישובים עם מספיק מכירות מדורגים."),
-                             symbol: "list.number"),
-                    MenuItem(id: "estimate", title: tr("Estimate a flat", "הערכת מחיר דירה"),
-                             detail: tr("A rough price from the town median, size, age and new-build adjustment. Not a valuation.",
-                                        "מחיר גס מהחציון היישובי, גודל, גיל והתאמת בנייה חדשה. לא הערכת שווי."),
-                             symbol: "house"),
-                    MenuItem(id: "hot", title: tr("Hot streets", "רחובות חמים"),
-                             detail: tr("The dearest streets and sexy neighbourhoods of a town, solid green to red, every colour with its figure and sales count.",
-                                        "הרחובות והשכונות היקרים ביותר ביישוב, ירוק מלא עד אדום, כל צבע עם הנתון ומספר המכירות שלו."),
-                             symbol: "flame"),
-                ]),
             MenuCategory(
                 id: "analyse", title: tr("Analyse", "ניתוח"),
                 detail: tr("Pro-analyst tools over the same closed-deal snapshot. Every figure shows its source, period and sales count.",
@@ -76,6 +57,28 @@ enum NadlanMenu {
                              symbol: "eye"),
                 ]),
             MenuCategory(
+                id: "explore", title: tr("Explore prices", "גילוי מחירים"),
+                detail: tr("The main screens, also on the tab bar below — collapsed here so the analyst tools come first.",
+                           "המסכים הראשיים, גם בשורת הלשוניות למטה — מכווצים כאן כדי שכלי הניתוח יבואו קודם."),
+                items: [
+                    MenuItem(id: "map", title: tr("Price map", "מפת מחירים"),
+                             detail: tr("Towns and neighbourhoods shaded by median price per square metre.",
+                                        "יישובים ושכונות צבועים לפי מחיר חציוני למ\"ר."),
+                             symbol: "map"),
+                    MenuItem(id: "rankings", title: tr("Rankings", "דירוג"),
+                             detail: tr("Towns ranked by price, rise, rent or yield. Only towns with enough sales are ranked.",
+                                        "יישובים מדורגים לפי מחיר, עלייה, שכירות או תשואה. רק יישובים עם מספיק מכירות מדורגים."),
+                             symbol: "list.number"),
+                    MenuItem(id: "estimate", title: tr("Estimate a flat", "הערכת מחיר דירה"),
+                             detail: tr("A rough price from the town median, size, age and new-build adjustment. Not a valuation.",
+                                        "מחיר גס מהחציון היישובי, גודל, גיל והתאמת בנייה חדשה. לא הערכת שווי."),
+                             symbol: "house"),
+                    MenuItem(id: "hot", title: tr("Hot streets", "רחובות חמים"),
+                             detail: tr("The dearest streets and sexy neighbourhoods of a town, solid green to red, every colour with its figure and sales count.",
+                                        "הרחובות והשכונות היקרים ביותר ביישוב, ירוק מלא עד אדום, כל צבע עם הנתון ומספר המכירות שלו."),
+                             symbol: "flame"),
+                ]),
+            MenuCategory(
                 id: "map", title: tr("Map options", "אפשרויות מפה"),
                 items: [
                     MenuItem(id: "cool", title: tr("Cool 3D map", "מפה תלת־ממדית"),
@@ -110,13 +113,40 @@ struct MoreScreen: View {
         Launch.value("screen").map { [$0] }
         ?? (Launch.value("tab") == "about" ? ["about"] : [])
 
+    /// Explore duplicates the tab bar, so it starts collapsed:
+    /// Analyse / Compare / Watch are what More is for, and they
+    /// must be visible without scrolling past tab duplicates.
+    @State private var exploreExpanded = false
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
                 ForEach(NadlanMenu.categories) { category in
-                    MenuSection(category) {
-                        ForEach(category.items) { item in
-                            row(item)
+                    if category.id == "explore" {
+                        Section {
+                            DisclosureGroup(isExpanded: $exploreExpanded) {
+                                ForEach(category.items) { item in
+                                    row(item)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(category.title)
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(Theme.ink)
+                                    if let detail = category.detail {
+                                        Text(detail).font(.caption)
+                                            .foregroundStyle(Theme.ink2)
+                                    }
+                                }
+                            }
+                            .accessibilityHint(tr("Shows the main screens, which are also on the tab bar",
+                                                  "מציג את המסכים הראשיים, שנמצאים גם בשורת הלשוניות"))
+                        }
+                    } else {
+                        MenuSection(category) {
+                            ForEach(category.items) { item in
+                                row(item)
+                            }
                         }
                     }
                 }

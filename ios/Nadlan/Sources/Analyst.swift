@@ -276,6 +276,64 @@ enum AnalystColour {
     }
 }
 
+/// Yield legend domain: colours clip at the 5th–95th percentile
+/// (so a few extreme towns do not wash out the rest), but the
+/// legend must say so and must cover the full range actually in
+/// the list. `clipLo`/`clipHi` are the colour ends, labelled
+/// "≤" / "≥" when anything is clipped; `fullLo`/`fullHi` are the
+/// real extremes printed beside the legend.
+struct YieldLegendScale: Equatable, Sendable {
+    let clipLo: Double
+    let clipHi: Double
+    let fullLo: Double
+    let fullHi: Double
+    var clipsLow: Bool { fullLo < clipLo }
+    var clipsHigh: Bool { fullHi > clipHi }
+
+    static func of(_ values: [Double]) -> YieldLegendScale? {
+        let finite = values.filter { $0.isFinite }
+        guard let fullLo = finite.min(), let fullHi = finite.max(),
+              let scale = HeatRamp.scale(of: finite) else { return nil }
+        return YieldLegendScale(clipLo: scale.lo, clipHi: scale.hi,
+                                fullLo: fullLo, fullHi: fullHi)
+    }
+}
+
+/// The scenario-compare cashflow maths, in one place so the
+/// screen can print every assumption it uses. Only the mortgage
+/// rate and equity share are sliders there; the rest are the
+/// calculator's dated starting defaults, named on screen —
+/// never silently different from what is shown.
+enum ScenarioMaths {
+    static let mortgageYears = 25.0
+    static let vacancyPct = 5.0
+    static let monthlyMaintenance = 400.0
+    static let monthlyInsurance = 150.0
+    static let managementPct = 0.0
+    /// Shown for cash-invested context; not part of monthly cashflow.
+    static let purchaseTaxPct = 8.0
+    static let fees = 30_000.0
+    /// The flat size the scenario estimate is derived for.
+    static let estimateArea = 90.0
+
+    static func inputs(price: Double, rent: Double,
+                       ratePct: Double, equityPct: Double) -> DealInputs {
+        var inputs = DealInputs()
+        inputs.price = price
+        inputs.equity = price * equityPct / 100
+        inputs.mortgageRatePct = ratePct
+        inputs.mortgageYears = mortgageYears
+        inputs.purchaseTaxPct = purchaseTaxPct
+        inputs.fees = fees
+        inputs.monthlyRent = rent
+        inputs.vacancyPct = vacancyPct
+        inputs.monthlyMaintenance = monthlyMaintenance
+        inputs.monthlyInsurance = monthlyInsurance
+        inputs.managementPct = managementPct
+        return inputs
+    }
+}
+
 /// A saved town or neighbourhood, on this phone only. The figure at
 /// save time is kept so opening the list can say whether the bundled
 /// snapshot has moved since — a local check on open, no account, no

@@ -75,23 +75,38 @@ struct NadlanApp: App {
 }
 
 /// "Records to 17 Sep 2026 · bundled snapshot" — on every screen, so the
-/// age of the figures is never a guess.
+/// age of the figures is never a guess. It sits in the bottom safe-area
+/// inset (list content scrolls clear of it) and is dismissible for the
+/// rest of this launch, so it never permanently covers a row; the next
+/// launch shows it again, because a stale snapshot must not look fresh.
 struct DealsThroughBar: View {
     let snapshot: Snapshot
+    @State private var dismissed = DealsThroughBar.dismissedThisLaunch
+    private static var dismissedThisLaunch = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(Theme.amber).frame(width: 7, height: 7)
-            Text(tr("Deal records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · bundled snapshot, not live",
-                    "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · נתונים בחבילה, לא בזמן אמת")
-                 + ageSuffix)
+        if !dismissed {
+            HStack(spacing: 6) {
+                Circle().fill(Theme.amber).frame(width: 7, height: 7)
+                Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · snapshot, not live",
+                        "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · תמונת־מצב, לא חי")
+                     + ageSuffix)
+                Button {
+                    DealsThroughBar.dismissedThisLaunch = true
+                    dismissed = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .accessibilityLabel(tr("Hide the snapshot-date pill for this session",
+                                       "הסתרת תג תאריך הנתונים להפעלה זו"))
+            }
+            .font(.caption)
+            .foregroundStyle(Theme.ink2)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.horizontal, 12)
         }
-        .font(.caption)
-        .foregroundStyle(Theme.ink2)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .accessibilityElement(children: .combine)
     }
 
     /// Once the records are over two months old, say so in days: a
@@ -99,7 +114,7 @@ struct DealsThroughBar: View {
     private var ageSuffix: String {
         guard let days = Fmt.snapshotAgeDays(dealsThrough: snapshot.meta.dealsThrough),
               days > 60 else { return "" }
-        return tr(" · \(days) days old", " · לפני \(days) ימים")
+        return tr(" · \(days)d old", " · לפני \(days) ימים")
     }
 }
 

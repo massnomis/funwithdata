@@ -161,6 +161,50 @@ final class AnalystTests: XCTestCase {
         XCTAssertEqual(AnalystColour.red, HeatRamp.stops.last)
     }
 
+    func testYieldLegendCoversFullRangeAndLabelsClipping() throws {
+        // Extremes beyond the 5th-95th percentile clip for colour,
+        // but the legend domain must still carry the full range.
+        let values = [1.0] + Array(repeating: 2.5, count: 18) + [4.8]
+        let legend = try XCTUnwrap(YieldLegendScale.of(values))
+        XCTAssertEqual(legend.fullLo, 1.0)
+        XCTAssertEqual(legend.fullHi, 4.8)
+        XCTAssertLessThan(legend.clipHi, legend.fullHi)
+        XCTAssertTrue(legend.clipsHigh)
+        XCTAssertGreaterThan(legend.clipLo, legend.fullLo)
+        XCTAssertTrue(legend.clipsLow)
+        XCTAssertNil(YieldLegendScale.of([]))
+        XCTAssertNil(YieldLegendScale.of([.nan, .infinity]))
+        // On the real snapshot the top town is beyond the clip end:
+        // the legend must not pretend 3.83% is the maximum.
+        let snapshot = try snapshot()
+        let yields = snapshot.ranked.compactMap { snapshot.workedOutYieldPct(of: $0) }
+        let real = try XCTUnwrap(YieldLegendScale.of(yields))
+        XCTAssertEqual(real.fullHi, yields.max())
+        XCTAssertEqual(real.fullLo, yields.min())
+    }
+
+    func testScenarioMathsUsesOnlyShownAssumptions() {
+        let inputs = ScenarioMaths.inputs(price: 3_000_000, rent: 5_700,
+                                          ratePct: 4.8, equityPct: 30)
+        XCTAssertEqual(inputs.equity, 900_000)
+        XCTAssertEqual(inputs.loan, 2_100_000)
+        XCTAssertEqual(inputs.mortgageYears, ScenarioMaths.mortgageYears)
+        XCTAssertEqual(inputs.vacancyPct, ScenarioMaths.vacancyPct)
+        XCTAssertEqual(inputs.monthlyMaintenance, ScenarioMaths.monthlyMaintenance)
+        XCTAssertEqual(inputs.monthlyInsurance, ScenarioMaths.monthlyInsurance)
+        XCTAssertEqual(inputs.managementPct, ScenarioMaths.managementPct)
+        XCTAssertEqual(inputs.purchaseTaxPct, ScenarioMaths.purchaseTaxPct)
+        XCTAssertEqual(inputs.fees, ScenarioMaths.fees)
+        XCTAssertEqual(ScenarioMaths.estimateArea, 90)
+        // Cashflow derivation printed on screen recomputes exactly.
+        let result = DealCalculator.result(inputs)
+        let collected = 5_700 * (1 - ScenarioMaths.vacancyPct / 100)
+        XCTAssertEqual(result.monthlyCashflow,
+                       collected - ScenarioMaths.monthlyMaintenance
+                           - ScenarioMaths.monthlyInsurance - result.monthlyPayment,
+                       accuracy: 0.001)
+    }
+
     func testWatchlistRoundTripAndToggle() throws {
         let suite = try XCTUnwrap(UserDefaults(suiteName: "nadlan-analyst-tests"))
         suite.removePersistentDomain(forName: "nadlan-analyst-tests")

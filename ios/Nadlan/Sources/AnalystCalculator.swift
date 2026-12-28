@@ -49,6 +49,7 @@ struct AnalystChip: View {
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.semibold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(Color.black)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Color(hex: hex), in: Capsule())
