@@ -200,6 +200,42 @@ struct Delay: Decodable, Sendable, Identifiable {
     let line: String?
     let at: String?
     var id: String { "\(busId)|\(kind)|\(at ?? "")" }
+
+    /// The server writes `description` in English only. In Hebrew,
+    /// rebuild the known sentence shapes from their numbers; a shape
+    /// this build does not recognise is shown as the server wrote it,
+    /// never guessed at. English keeps the server text verbatim.
+    func localizedDescription(hebrew: Bool = AppLanguage.isHebrew) -> String {
+        guard hebrew else { return description }
+        let numbers = description.split { !$0.isNumber }.compactMap { Int($0) }
+        guard let first = numbers.first else { return description }
+        let second = numbers.dropFirst().first
+        if description.hasPrefix("Left its first stop") {
+            return "יצא מהתחנה הראשונה באיחור של \(first) דק׳"
+        }
+        if description.hasPrefix("Still at its first stop") {
+            return "עדיין בתחנה הראשונה, \(first) דק׳ אחרי שעת היציאה המתוכננת"
+        }
+        if description.hasPrefix("First seen") {
+            return "נראה לראשונה \(first) דק׳ אחרי שעת היציאה המתוכננת"
+        }
+        if description.hasPrefix("Running about") {
+            return "מקדים את לוח הזמנים בכ־\(first) דק׳"
+        }
+        if description.contains(" m apart") {
+            return second.map { "במרחק \(first) מטר זה מזה, \($0) דק׳ בין הדיווחים" }
+                ?? "במרחק \(first) מטר זה מזה"
+        }
+        if description.hasPrefix("Stood") {
+            return "עמד \(first) דק׳ במקום אחד באמצע המסלול"
+                + (description.hasSuffix(", still there") ? ", עדיין שם" : "")
+        }
+        if description.contains(" m from its route") {
+            return second.map { "במרחק \(first) מטר מהמסלול, מחוץ לו כבר \($0) דק׳" }
+                ?? "במרחק \(first) מטר מהמסלול"
+        }
+        return description
+    }
 }
 
 struct Delays: Decodable, Sendable {

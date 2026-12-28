@@ -64,6 +64,35 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(some.changes?.first?.stopsAdded?.count, 1)
     }
 
+    func testDelayDescriptionsInHebrew() {
+        func delay(_ description: String) -> Delay {
+            Delay(busId: "v", lateMin: nil, kind: "delayed", description: description,
+                  lat: nil, lon: nil, lineRef: nil, operatorRef: nil, line: nil, at: nil)
+        }
+        let cases: [(String, String)] = [
+            ("Left its first stop 63 min late", "יצא מהתחנה הראשונה באיחור של 63 דק׳"),
+            ("Still at its first stop 20 min after its scheduled start",
+             "עדיין בתחנה הראשונה, 20 דק׳ אחרי שעת היציאה המתוכננת"),
+            ("First seen 60 min after its scheduled start",
+             "נראה לראשונה 60 דק׳ אחרי שעת היציאה המתוכננת"),
+            ("Running about 9 min ahead of its timetable", "מקדים את לוח הזמנים בכ־9 דק׳"),
+            ("654 m apart", "במרחק 654 מטר זה מזה"),
+            ("284 m apart, 3 min between reports", "במרחק 284 מטר זה מזה, 3 דק׳ בין הדיווחים"),
+            ("Stood 14 min in one place mid-route", "עמד 14 דק׳ במקום אחד באמצע המסלול"),
+            ("Stood 14 min in one place mid-route, still there",
+             "עמד 14 דק׳ במקום אחד באמצע המסלול, עדיין שם"),
+            ("900 m from its route, off it for 11 min", "במרחק 900 מטר מהמסלול, מחוץ לו כבר 11 דק׳"),
+        ]
+        for (english, hebrew) in cases {
+            XCTAssertEqual(delay(english).localizedDescription(hebrew: true), hebrew, english)
+            XCTAssertEqual(delay(english).localizedDescription(hebrew: false), english)
+        }
+        // A shape this build does not know is shown as the server wrote
+        // it, in either language, rather than guessed at.
+        let unknown = "Something new 42"
+        XCTAssertEqual(delay(unknown).localizedDescription(hebrew: true), unknown)
+    }
+
     func testTripPlanDecodes() throws {
         let plan: TripPlan = try fixture("trips")
         XCTAssertEqual(plan.trips.first?.minutes, 25)

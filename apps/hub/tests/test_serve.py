@@ -428,3 +428,18 @@ def test_secondary_sites_are_canonical_first_and_legacy_stays_linked():
         assert by_id[legacy]["url"] == legacy_url
     assert "Bus Map (prototype)" not in page
     assert "Bus Map (prototype)" not in json.dumps(cfg)
+
+
+def test_site_list_load_has_a_deadline_so_it_cannot_stick_on_checking():
+    # The first fetch builds the whole page; without a deadline a hung
+    # connection leaves "Checking the sites…" over an empty main forever,
+    # with no error and no retry. It must abort into the Try again state,
+    # like the status check already does.
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    init = page[page.index("async function init()"):page.index("function start()")]
+    assert "fetch('/sites.json'" in init
+    assert "AbortController" in init
+    assert "signal: abort.signal" in init
+    assert "setTimeout(() => abort.abort(), 10000)" in init
+    assert "clearTimeout(deadline)" in init
+    assert "Try again" in page

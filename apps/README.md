@@ -14,7 +14,7 @@ another. Two of them read map shapes through `shared/` when it is there, and the
 | `flight_radar` (Sky Radar) | Streamlit | `cd apps/flight_radar && streamlit run app.py` | `cd apps/flight_radar && python3.11 -m pytest -q` |
 | `planes` (Sky over Israel) | Python server + static page | `cd apps/planes && python3 server.py` | `cd apps/planes && python3.11 -m pytest -q` |
 | `mapping_aliyah` (Mapping Aliyah) | Streamlit | `cd apps/mapping_aliyah && streamlit run app.py` | `cd apps/mapping_aliyah && python3.11 -m pytest -q` |
-| `bus_map_prototype` (Bus Map) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
+| `bus_map_prototype` (Bus Map) — **stale copy, not live**; live bus2 is the private `massnomis/bus-map-prototype` repo, do not edit this copy for bus2 (see its README) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
 | `govmap` (GovMap Explorer) | Stdlib Python server + static page | `cd apps/govmap && python3 server.py` | `cd apps/govmap && python3 -m unittest discover -s tests` |
 | `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
 

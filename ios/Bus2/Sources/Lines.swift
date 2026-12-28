@@ -176,7 +176,7 @@ struct LinesScreen: View {
                     }
                 }
                 if !lineSuggestions.isEmpty {
-                    Section(tr("Suggestions", "הצעות")) {
+                    Section {
                         ForEach(lineSuggestions) { saved in
                             Button {
                                 entry = saved.line
@@ -185,6 +185,19 @@ struct LinesScreen: View {
                                 Label(tr("Line \(saved.line)", "קו \(saved.line)"), systemImage: "clock.arrow.circlepath")
                             }
                             .accessibilityHint(tr("Show this line", "הצגת הקו הזה"))
+                        }
+                    } header: {
+                        HStack {
+                            Text(tr("Suggestions", "הצעות"))
+                            Spacer()
+                            // Recent lines had no way out, unlike recent
+                            // stops. Clearing drops only the recents;
+                            // saved lines stay, here and below.
+                            if !buses.recentLines.items.isEmpty {
+                                Button(tr("Clear recent", "ניקוי אחרונים")) { buses.recentLines.replaceAll([]) }
+                                    .font(.caption)
+                                    .accessibilityLabel(tr("Clear recent lines", "ניקוי הקווים האחרונים"))
+                            }
                         }
                     }
                 }
@@ -282,7 +295,7 @@ struct AlertsScreen: View {
                                 Spacer()
                                 Text(Format.clock(delay.at)).font(.caption).foregroundStyle(Theme.ink2)
                             }
-                            Text(delay.description).font(.subheadline)
+                            Text(delay.localizedDescription()).font(.subheadline)
                                 .foregroundStyle((delay.lateMin ?? 0) >= 20 ? Theme.red : Theme.amber)
                             if let name = operatorName(delay) { Text(name).font(.caption).foregroundStyle(Theme.ink2) }
                         }

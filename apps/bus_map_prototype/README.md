@@ -1,4 +1,11 @@
-# Bus map prototype
+# Bus map prototype — stale copy, not live
+
+> **Do not edit this copy to change bus2.ziondata.link.** The live Bus Map is the
+> private `massnomis/bus-map-prototype` repo, checked out at `~/bus-map-prototype`
+> on the PC (see the root `README.md`, "Canonical sites"). This in-repo copy is
+> stale and kept only until any unported work in it (for example `/api/area`) is
+> ported to the private repo, after which it should be deleted. Fixes made here
+> do not reach visitors and will drift from the live code.
 
 A live map of Israel's buses in the stack proposed for a public showcase instead of
 Streamlit: a small API in front of the open-bus data, and a MapLibre GL front end.

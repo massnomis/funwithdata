@@ -18,6 +18,7 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date =
 struct LiveMapScreen: View {
     @Environment(Buses.self) private var buses
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var area = LiveMapScreen.initialArea
 
     /// Tel Aviv by default; DEBUG launch args (-lat/-lon/-span) let
@@ -152,7 +153,7 @@ struct LiveMapScreen: View {
                     .font(.caption2).foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }
     }
@@ -197,99 +198,8 @@ struct LiveMapScreen: View {
                             clustersOn = LiveMapRules.clusters(span: newArea.latSpan, filterEmpty: filterEmpty, current: clustersOn)
                         })
                 .ignoresSafeArea(edges: .top)
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
-                        .autocorrectionDisabled(true)
-                        .textInputAutocapitalization(.never)
-                        // Not the numbers keyboard: lines like 5א carry a
-                        // Hebrew suffix that keyboard cannot type.
-                        .keyboardType(.default)
-                        .submitLabel(.done)
-                        .onSubmit { buses.recordRecentLine(filter) }
-                        .accessibilityLabel(tr("Show one line", "הצגת קו אחד"))
-                        .accessibilityHint(tr("Type a line number; saved and recent lines appear below",
-                                              "הקלידו מספר קו; קווים שמורים ואחרונים יופיעו מתחת"))
-                    if !filter.isEmpty {
-                        Button { filter = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink2)
-                        }
-                        .accessibilityLabel(tr("Clear line filter", "ניקוי סינון הקו"))
-                    }
-                }
-                .padding(10)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                if !lineSuggestions.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(lineSuggestions) { saved in
-                                Button {
-                                    filter = saved.line
-                                    buses.recordRecentLine(saved.line)
-                                } label: {
-                                    Text(tr("Line \(saved.line)", "קו \(saved.line)"))
-                                        .font(.footnote.bold())
-                                        .padding(.horizontal, 12).padding(.vertical, 8)
-                                        .background(.ultraThinMaterial, in: Capsule())
-                                }
-                                .accessibilityHint(tr("Show only this line on the map",
-                                                      "הצגת הקו הזה בלבד במפה"))
-                            }
-                        }
-                    }
-                }
-                if let error {
-                    notice(error)
-                } else if let warning = buses.feedWarning {
-                    notice(warning)
-                }
-                if asOf == nil && error == nil {
-                    HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
-                        .padding(8).background(.ultraThinMaterial, in: Capsule())
-                }
-                // Zoomed out the map draws country clusters, so the note
-                // counts all of Israel; the KPI strip stays zoomed-in,
-                // where it describes the buses in view.
-                AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
-                if asOf != nil { ageLabel }
-                if !tooWide, asOf != nil, !inside.isEmpty { kpiStrip }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { legend; trafficToggle }
-                    VStack(spacing: 8) { legend; trafficToggle }
-                }
-                if traffic && !tooWide {
-                    if discs.isEmpty && asOf != nil {
-                        notice(tr("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.",
-                                  "מהירות תנועה דורשת לפחות 3 אוטובוסים נוסעים בתא של 300 מטר — אין כאן מספיק עדיין."))
-                    } else if !discs.isEmpty {
-                        trafficLegend
-                    }
-                }
-            }
-            .padding(.horizontal)
-            VStack { Spacer(); HStack {
-                Button {
-                    wantNearMe = true
-                    if let here = location.location { goNearMe(here) } else { location.request() }
-                } label: {
-                    Label(tr("Near me", "לידי"), systemImage: "location.fill")
-                        .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-                .accessibilityHint(tr("Centre the map on your location", "מרכוז המפה על המיקום שלכם"))
-                Button {
-                    focusFlip.toggle()
-                    let span = focusFlip ? 0.050001 : 0.05
-                    focus = MapArea(lat: 32.075, lon: 34.79, latSpan: span, lonSpan: span)
-                } label: {
-                    Label(tr("Reset view", "איפוס תצוגה"), systemImage: "arrow.counterclockwise")
-                        .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-                .accessibilityHint(tr("Back to central Tel Aviv, as the map opens", "חזרה למרכז תל אביב, כפי שהמפה נפתחת"))
-                Spacer(); CoolMapToggle(cool: $cool)
-            } }
-                .padding()
+            topOverlay
+            bottomControls
             if location.isDenied && wantNearMe {
                 VStack { Spacer()
                     HStack(spacing: 8) {
@@ -338,8 +248,144 @@ struct LiveMapScreen: View {
         }
     }
 
+    /// At accessibility text sizes the overlay pieces stack (legend,
+    /// KPIs) and together outgrow the screen; let that stack scroll in
+    /// the top part instead of fragmenting or covering the whole map.
+    @ViewBuilder private var topOverlay: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView { overlayStack }
+                .frame(maxHeight: 500)
+        } else {
+            overlayStack
+        }
+    }
+
+    private var overlayStack: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
+                    .autocorrectionDisabled(true)
+                    .textInputAutocapitalization(.never)
+                    // Not the numbers keyboard: lines like 5א carry a
+                    // Hebrew suffix that keyboard cannot type.
+                    .keyboardType(.default)
+                    .submitLabel(.done)
+                    .onSubmit { buses.recordRecentLine(filter) }
+                    .accessibilityLabel(tr("Show one line", "הצגת קו אחד"))
+                    .accessibilityHint(tr("Type a line number; saved and recent lines appear below",
+                                          "הקלידו מספר קו; קווים שמורים ואחרונים יופיעו מתחת"))
+                if !filter.isEmpty {
+                    Button { filter = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink2)
+                    }
+                    .accessibilityLabel(tr("Clear line filter", "ניקוי סינון הקו"))
+                }
+            }
+            .padding(10)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            if !lineSuggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(lineSuggestions) { saved in
+                            Button {
+                                filter = saved.line
+                                buses.recordRecentLine(saved.line)
+                            } label: {
+                                Text(tr("Line \(saved.line)", "קו \(saved.line)"))
+                                    .font(.footnote.bold())
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                            }
+                            .accessibilityHint(tr("Show only this line on the map",
+                                                  "הצגת הקו הזה בלבד במפה"))
+                        }
+                    }
+                }
+            }
+            if let error {
+                notice(error)
+            } else if let warning = buses.feedWarning {
+                notice(warning)
+            }
+            if asOf == nil && error == nil {
+                HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
+                    .padding(8).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+            // Zoomed out the map draws country clusters, so the note
+            // counts all of Israel; the KPI strip stays zoomed-in,
+            // where it describes the buses in view.
+            AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
+            if asOf != nil { ageLabel }
+            if !tooWide, asOf != nil, !inside.isEmpty { kpiStrip }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { legend; trafficToggle }
+                VStack(spacing: 8) { legend; trafficToggle }
+            }
+            if traffic && !tooWide {
+                if discs.isEmpty && asOf != nil {
+                    notice(tr("Traffic speed needs at least 3 moving buses in a 300 m cell — not enough here yet.",
+                              "מהירות תנועה דורשת לפחות 3 אוטובוסים נוסעים בתא של 300 מטר — אין כאן מספיק עדיין."))
+                } else if !discs.isEmpty {
+                    trafficLegend
+                }
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    /// Side by side, Near me / Reset view squeeze each other into
+    /// letter-by-letter fragments at accessibility sizes; stack them.
+    @ViewBuilder private var bottomControls: some View {
+        VStack { Spacer()
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    nearMeButton
+                    resetButton
+                    HStack { Spacer(); CoolMapToggle(cool: $cool) }
+                }
+            } else {
+                HStack {
+                    nearMeButton
+                    resetButton
+                    Spacer(); CoolMapToggle(cool: $cool)
+                }
+            }
+        }
+        .padding()
+    }
+
+    private var nearMeButton: some View {
+        Button {
+            wantNearMe = true
+            if let here = location.location { goNearMe(here) } else { location.request() }
+        } label: {
+            Label(tr("Near me", "לידי"), systemImage: "location.fill")
+                .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityHint(tr("Centre the map on your location", "מרכוז המפה על המיקום שלכם"))
+    }
+
+    private var resetButton: some View {
+        Button {
+            focusFlip.toggle()
+            let span = focusFlip ? 0.050001 : 0.05
+            focus = MapArea(lat: 32.075, lon: 34.79, latSpan: span, lonSpan: span)
+        } label: {
+            Label(tr("Reset view", "איפוס תצוגה"), systemImage: "arrow.counterclockwise")
+                .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityHint(tr("Back to central Tel Aviv, as the map opens", "חזרה למרכז תל אביב, כפי שהמפה נפתחת"))
+    }
+
     private var legend: some View {
-        HStack(spacing: 10) {
+        // One row of four labels fragments letter by letter at
+        // accessibility sizes; stack the same labels instead.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             dot(Theme.grey, tr("stopped", "עומד"))
             dot(Theme.green, tr("moving", "נוסע"))
             dot(Theme.orange, tr("fast", "מהיר"))
@@ -349,7 +395,7 @@ struct LiveMapScreen: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var trafficToggle: some View {
@@ -370,8 +416,11 @@ struct LiveMapScreen: View {
     }
 
     private var trafficLegend: some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(spacing: 2) {
+            layout {
                 dot(Color(hex: 0x4CCB7A), tr("30+ km/h", "30+ קמ״ש"))
                 dot(Color(hex: 0xEFAA3B), tr("15–30", "15–30"))
                 dot(Color(hex: 0xEF4444), tr("under 15", "מתחת ל־15"))
@@ -410,7 +459,11 @@ struct LiveMapScreen: View {
     /// capped pins, and follows the line filter when one is set.
     private var kpiStrip: some View {
         let kpis = LiveMapRules.kpis(inside)
-        return HStack(spacing: 12) {
+        // Four numbers side by side fragment at accessibility sizes.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             kpi("\(kpis.lines)", tr("lines", "קווים"))
             kpi("\(kpis.movingShare)%", tr("moving", "נוסעים"))
             if let speed = kpis.medianMovingKmh {
@@ -419,7 +472,7 @@ struct LiveMapScreen: View {
             kpi("\(kpis.operators)", tr("operators", "מפעילים"))
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 
