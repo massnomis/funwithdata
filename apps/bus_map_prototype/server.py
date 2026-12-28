@@ -1870,29 +1870,36 @@ def _group_by_ride(rows: list[dict]) -> dict:
     return rides
 
 
+_stop_visits_cache = make_cache("stop_visits", TRIPS_TTL)
+
+
+def stop_visits(stop_id: int, window: timedelta, now: datetime) -> list[dict]:
+    """Rides calling at one stop in the next `window`, fetched once per TRIPS_TTL.
+
+    Trips that share an end (two racers to one destination, say) reuse this answer
+    instead of each asking upstream for the same stop."""
+    day = local_today(now)
+
+    def load() -> list[dict]:
+        return stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": stop_id,
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + window).isoformat(timespec="seconds"),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
+
+    return _stop_visits_cache.get((stop_id, int(window.total_seconds()), day), load)
+
+
 def trips_payload(from_id: int, to_id: int) -> dict:
     def load() -> dict:
         now = datetime.now(UTC)
-        day = local_today(now)
-        stop_filter = {"gtfs_stop__date_from": day, "gtfs_stop__date_to": day}
-        origin = stride_list_all(
-            "gtfs_ride_stops/list",
-            {
-                "gtfs_stop_ids": from_id,
-                "arrival_time_from": now.isoformat(timespec="seconds"),
-                "arrival_time_to": (now + TRIP_WINDOW).isoformat(timespec="seconds"),
-                **stop_filter,
-            },
-        )
-        arriving = stride_list_all(
-            "gtfs_ride_stops/list",
-            {
-                "gtfs_stop_ids": to_id,
-                "arrival_time_from": now.isoformat(timespec="seconds"),
-                "arrival_time_to": (now + B_WINDOW).isoformat(timespec="seconds"),
-                **stop_filter,
-            },
-        )
+        origin = stop_visits(from_id, TRIP_WINDOW, now)
+        arriving = stop_visits(to_id, B_WINDOW, now)
         a_ids = sorted(
             {r.get("gtfs_ride_id") for r in origin if r.get("gtfs_ride_id") is not None}
         )[:TRIP_RIDE_CAP]
@@ -1939,6 +1946,106 @@ def trips_payload(from_id: int, to_id: int) -> dict:
         }
 
     return _trips_cache.get((from_id, to_id, local_today()), load)
+
+
+# ---------------------------------------------------------------------------
+# Race: two trips side by side, who arrives first by the timetable
+# ---------------------------------------------------------------------------
+
+RACE_NOTE = (
+    "Scheduled timetable times. Live delays are not included, "
+    "so the real race may end differently."
+)
+
+
+def best_option(result: dict, now: datetime) -> dict | None:
+    """A racer's best way to go from a trips_payload() answer, or None.
+
+    Earliest arrival first, then the shorter trip, then the one with fewer changes.
+    Departures already gone (the answer may come from the cache) are skipped."""
+    base = now.replace(second=0, microsecond=0)
+    candidates = [("direct", t, [t]) for t in result.get("trips", [])]
+    candidates += [("transfer", c, c.get("legs", [])) for c in result.get("connections", [])]
+    best = None
+    for kind, trip, legs in candidates:
+        depart, arrive = _ts(trip.get("depart")), _ts(trip.get("arrive"))
+        if depart is None or arrive is None or depart < base:
+            continue
+        rank = (arrive, arrive - depart, len(legs))
+        if best is None or rank < best[0]:
+            best = (rank, kind, trip, legs, depart, arrive)
+    if best is None:
+        return None
+    _rank, kind, trip, legs, depart, arrive = best
+    minutes = round((arrive - depart).total_seconds() / 60)
+    journey = round((arrive - base).total_seconds() / 60)
+    change = trip.get("change_stop") or {}
+    return {
+        "kind": kind,
+        "depart": trip["depart"],
+        "arrive": trip["arrive"],
+        "minutes": minutes,
+        "wait_minutes": journey - minutes,
+        "journey_minutes": journey,
+        "changes": len(legs) - 1,
+        "change_stop": change.get("name") or None,
+        "lines": [str(leg.get("line") or "") for leg in legs],
+        "legs": [
+            {k: leg.get(k) for k in ("line", "operator", "depart", "arrive", "board", "alight")}
+            for leg in legs
+        ],
+    }
+
+
+def race_payload(entries: list[tuple], now: datetime) -> dict:
+    """The race answer for two racers, each (from_id, to_id, trips_payload() answer).
+
+    Pure. A racer with no ride loses to one that has a ride; winner is None when
+    neither has one."""
+    racers = [
+        {"racer": number, "from": from_id, "to": to_id, "option": best_option(result, now)}
+        for number, (from_id, to_id, result) in enumerate(entries, start=1)
+    ]
+    first, second = (r["option"] for r in racers)
+    margin = None
+    if first and second:
+        a, b = _ts(first["arrive"]), _ts(second["arrive"])
+        margin = round(abs((a - b).total_seconds()) / 60)
+        winner = "tie" if a == b else (1 if a < b else 2)
+        reason = "tie" if winner == "tie" else "arrives_first"
+    elif first or second:
+        winner, reason = (1 if first else 2), "only_option"
+    else:
+        winner, reason = None, "no_trips"
+    return {
+        "generated_at": now.isoformat(timespec="seconds"),
+        "basis": "scheduled",
+        "note": RACE_NOTE + (" Too close to call: a small delay could flip it." if margin is not None and 0 < margin <= 3 else ""),
+        "close_call": bool(margin is not None and 0 < margin <= 3),
+        "winner": winner,
+        "reason": reason,
+        "margin_minutes": margin,
+        "racers": racers,
+    }
+
+
+def _known_stop(stops_by_id: dict, stop_id: int) -> dict:
+    stop = stops_by_id.get(stop_id) or {}
+    return {"id": stop_id, "name": stop.get("name", ""), "city": stop.get("city", "")}
+
+
+def race_response(pairs: list[tuple[int, int]]) -> dict:
+    """Load both legs (one after the other, so a shared leg or stop is fetched once
+    and upstream never sees two searches at once) and judge them."""
+    entries = [(a, b, trips_payload(a, b)) for a, b in pairs]
+    payload = race_payload(entries, datetime.now(UTC))
+    # Names for a shared link, from the stop list only if it is already loaded.
+    loaded = _stops_cache.peek_stale(local_today())
+    by_id = {s["id"]: s for s in loaded[0]} if loaded else {}
+    for racer in payload["racers"]:
+        racer["from_stop"] = _known_stop(by_id, racer["from"])
+        racer["to_stop"] = _known_stop(by_id, racer["to"])
+    return payload
 
 
 def delays_payload() -> dict:
@@ -2692,6 +2799,21 @@ def api_trips(request: Request) -> JSONResponse:
         if from_id == to_id:
             raise BadRequest("from == to")
         return trips_payload(from_id, to_id)
+
+    return _run(call)
+
+
+@app.get("/api/race")
+def api_race(request: Request) -> JSONResponse:
+    def call() -> dict:
+        query = _query(request)
+        pairs = [
+            (_int_param(query, "from1"), _int_param(query, "to1")),
+            (_int_param(query, "from2"), _int_param(query, "to2")),
+        ]
+        if any(a == b for a, b in pairs):
+            raise BadRequest("from == to")
+        return race_response(pairs)
 
     return _run(call)
 

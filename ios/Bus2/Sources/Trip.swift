@@ -56,6 +56,13 @@ struct TripScreen: View {
                     Text(tr("Direct rides and rides with one change. Timetable times, Israel time.",
                             "נסיעות ישירות ונסיעות עם החלפה אחת. זמני לוח זמנים, שעון ישראל."))
                 }
+                Section {
+                    NavigationLink {
+                        RaceScreen()
+                    } label: {
+                        Label(tr("Race two trips", "מרוץ בין שתי נסיעות"), systemImage: "flag.checkered")
+                    }
+                }
                 if let value = plan.value {
                     if value.trips.isEmpty && value.connections.isEmpty {
                         Section {

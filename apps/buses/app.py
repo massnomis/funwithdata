@@ -6,6 +6,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Lines              – look up a line: route, stops, timetable, live vehicles
     * Transfer           – two or three lines on one map, live, with where to change
     * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
+    * Race               – two trips side by side: who arrives first by the timetable
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – vehicles running late, waiting long or off their route
 
@@ -25,6 +26,7 @@ from modes import (
     data_manager,
     live_traffic,
     network_graph,
+    race,
     route_explorer,
     route_planner,
     suspicious_activity,
@@ -80,7 +82,7 @@ def _delays_alias() -> None:
 # pages are links in the bar, the rest sit under two menus. Titles and URLs unchanged.
 SECTIONS = {
     "": ["home", "lines"],
-    "Plan a trip": ["transfer", "planner"],
+    "Plan a trip": ["transfer", "planner", "race"],
     "Explore the network": ["corridors", "stations", "delays"],
     "Data tools": ["data", "api"],  # only listed when STRIDE_ADMIN=1 (below)
 }
@@ -105,6 +107,7 @@ pages = [
         icon=":material/alt_route:",
         url_path="planner",
     ),
+    st.Page(race.render, title="Race", icon=":material/sports_score:", url_path="race"),
     st.Page(
         network_graph.render,
         title="Busiest corridors",

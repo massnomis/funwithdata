@@ -19,7 +19,8 @@ def test_buses_pages_are_grouped_and_complete():
     assert list(sections) == ["", "Plan a trip", "Explore the network", "Data tools"]
     grouped = [path for paths in sections.values() for path in paths]
     assert sorted(grouped) == sorted(
-        ["home", "lines", "transfer", "planner", "corridors", "stations", "delays", "data", "api"]
+        ["home", "lines", "transfer", "planner", "race", "corridors", "stations", "delays",
+         "data", "api"]
     )
     assert len(grouped) == len(set(grouped))
 
