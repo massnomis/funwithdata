@@ -653,6 +653,17 @@ def investment_scenario(
         rent_cost = monthly_rent * 12 * (1 + rent_growth_pct / 100) ** (year - 1)
         saving = ownership_outflow - rent_cost
         rent_wealth += saving * (1 + alt) ** (hold - year)
+    # Break-evens for year 1, mirroring nadlan2's analyst core: the rent
+    # (or, at the same down-payment share, the price) where levered cash
+    # flow is exactly zero. None when no such figure exists.
+    debt_service_y1 = float(year1["debt_service"])
+    keep = 1 - vacancy_pct / 100 - (maintenance_pct + management_pct) / 100
+    break_even_rent = (
+        (debt_service_y1 + float(fixed_costs)) / (12 * keep) if keep > 0 else None
+    )
+    pay_factor = float(mortgage["payment"]) / loan if loan > 0 else 0.0
+    per_shekel = (1 - down_pct / 100) * pay_factor * 12
+    break_even_price = float(year1["noi"]) / per_shekel if per_shekel > 0 and year1["noi"] > 0 else None
     distributions = float(sum(cf[1:]))  # operating cash flows plus net sale proceeds
     total_profit = float(sum(cf))  # net of the initial cash outlay
     buy_wealth = distributions  # terminal wealth when the initial cash bought the home
@@ -677,6 +688,10 @@ def investment_scenario(
         "buy_wealth": float(buy_wealth),
         "rent_wealth": float(rent_wealth),
         "rent_vs_buy_difference": float(buy_wealth - rent_wealth),
+        "cap_rate_pct": float(net_yield),
+        "monthly_cash_flow_year1": float(year1["cash_flow"] / 12),
+        "break_even_rent_monthly": break_even_rent,
+        "break_even_price": break_even_price,
     }
 
 
@@ -1847,6 +1862,24 @@ def _investment_tab() -> None:
         pr.MISSING if not np.isfinite(res["equity_multiple"]) else f"{res['equity_multiple']:.2f}×",
     )
     n4.metric("Total profit", pr.full_money(res["total_profit"]))
+    b1, b2, b3 = st.columns(3)
+    b1.metric(
+        "Break-even rent",
+        pr.full_money(res["break_even_rent_monthly"]) + "/mo"
+        if res["break_even_rent_monthly"] is not None
+        else pr.MISSING,
+    )
+    b2.metric(
+        "Break-even price",
+        pr.full_money(res["break_even_price"])
+        if res["break_even_price"] is not None
+        else pr.MISSING,
+    )
+    b3.metric("Monthly cash flow, year 1", pr.full_money(res["monthly_cash_flow_year1"]))
+    st.caption(
+        "Break-evens are where year-1 levered cash flow is zero: rent at this price, "
+        "or price at this rent and the same down-payment share."
+    )
     flows = res["cashflows"].copy()
     chart = (
         alt.Chart(flows)
@@ -1915,6 +1948,42 @@ def _investment_tab() -> None:
             "Total profit ₪": st.column_config.NumberColumn(format="%,.0f"),
         },
     )
+    st.markdown("#### Rent × rate sensitivity (cash-on-cash, year 1)")
+    grid = []
+    for rent_shift in (-20, -10, 0, 10, 20):
+        row = {"Rent": f"{rent_shift:+d}%"}
+        for rate_shift in (-2, -1, 0, 1, 2):
+            s2 = investment_scenario(
+                price,
+                rent * (1 + rent_shift / 100),
+                down,
+                max(rate + rate_shift, 0),
+                term,
+                hold,
+                rent_g,
+                price_g,
+                vac,
+                maint,
+                mgmt,
+                fixed,
+                tax,
+                buy_cost,
+                sell_cost,
+                alt_ret,
+            )
+            row[f"Rate {rate_shift:+d}pp"] = s2["cash_on_cash_pct"]
+        grid.append(row)
+    st.dataframe(
+        pd.DataFrame(grid),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            c: st.column_config.NumberColumn(format="%.1f%%")
+            for c in grid[0]
+            if c != "Rent"
+        },
+    )
+    st.caption("Same scenario, only rent (rows) and mortgage rate (columns) moved.")
     r1, r2, r3 = st.columns(3)
     r1.metric("Buy wealth after hold", pr.full_money(res["buy_wealth"]))
     r2.metric("Rent + invest wealth", pr.full_money(res["rent_wealth"]))

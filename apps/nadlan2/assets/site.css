@@ -252,3 +252,17 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
 
 /* card titles that sit under the page h1 without skipping a heading level */
 .card-title { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.2; }
+
+/* pro analyst */
+.chips a.chip { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; min-height: 44px; }
+.chips a.chip[aria-current="page"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.yield-ramp { width: 180px; height: 10px; border-radius: 6px; background: linear-gradient(90deg, rgb(192,57,43), rgb(230,159,34), rgb(39,174,96)); }
+.yield-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.yield-row { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr auto; gap: 10px; align-items: center; }
+.yield-bar { display: block; height: 16px; border-radius: 4px; min-width: 8px; }
+.risk-kv dd { margin: 0; }
+@media (max-width: 640px) {
+  .yield-row { grid-template-columns: 1fr auto; }
+  .yield-bar { grid-column: 1 / -1; order: 3; }
+}
+.yield-row .num { font-size: .92rem; }
