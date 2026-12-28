@@ -232,6 +232,10 @@ def _stride_record(row: dict) -> dict | None:
         "siri_ride__vehicle_ref": None if vehicle is None else str(vehicle),
         "siri_route__line_ref": row.get("line_ref"),
         "siri_route__operator_ref": row.get("operator_ref"),
+        # Inferred-ETA inputs (core PR #18): without these the board
+        # cannot match a live bus to its scheduled ride. Additive.
+        "distance_from_journey_start": _finite(row.get("distance_from_journey_start_m")),
+        "siri_ride__scheduled_start_time": row.get("scheduled_start_time"),
     }
 
 
