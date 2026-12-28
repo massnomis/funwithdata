@@ -39,6 +39,10 @@ struct LiveMapScreen: View {
     @State private var clustersOn = false
     @State private var location = LocationProvider()
     @State private var focus: MapArea?
+    /// Alternates a hair of span so asking for the same focus twice
+    /// (reset, then reset again after a pan) still moves the map: the
+    /// kit only applies a focus that differs from the last one.
+    @State private var focusFlip = false
     @State private var wantNearMe = false
     /// Load generation: a slow answer for an old view must never overwrite
     /// a newer one (pan, zoom, foreground all start fresh loads).
@@ -198,7 +202,9 @@ struct LiveMapScreen: View {
                     TextField(tr("Show one line, e.g. 5", "להציג קו אחד, למשל 5"), text: $filter)
                         .autocorrectionDisabled(true)
                         .textInputAutocapitalization(.never)
-                        .keyboardType(.numbersAndPunctuation)
+                        // Not the numbers keyboard: lines like 5א carry a
+                        // Hebrew suffix that keyboard cannot type.
+                        .keyboardType(.default)
                         .submitLabel(.done)
                         .onSubmit { buses.recordRecentLine(filter) }
                         .accessibilityLabel(tr("Show one line", "הצגת קו אחד"))
@@ -241,8 +247,12 @@ struct LiveMapScreen: View {
                     HStack { ProgressView(); Text(tr("Loading buses…", "טוען אוטובוסים…")).font(.footnote) }
                         .padding(8).background(.ultraThinMaterial, in: Capsule())
                 }
+                // Zoomed out the map draws country clusters, so the note
+                // counts all of Israel; the KPI strip stays zoomed-in,
+                // where it describes the buses in view.
                 AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
                 if asOf != nil { ageLabel }
+                if !tooWide, asOf != nil, !inside.isEmpty { kpiStrip }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { legend; trafficToggle }
                     VStack(spacing: 8) { legend; trafficToggle }
@@ -267,13 +277,29 @@ struct LiveMapScreen: View {
                         .background(.ultraThinMaterial, in: Capsule())
                 }
                 .accessibilityHint(tr("Centre the map on your location", "מרכוז המפה על המיקום שלכם"))
+                Button {
+                    focusFlip.toggle()
+                    let span = focusFlip ? 0.050001 : 0.05
+                    focus = MapArea(lat: 32.075, lon: 34.79, latSpan: span, lonSpan: span)
+                } label: {
+                    Label(tr("Reset view", "איפוס תצוגה"), systemImage: "arrow.counterclockwise")
+                        .font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .accessibilityHint(tr("Back to central Tel Aviv, as the map opens", "חזרה למרכז תל אביב, כפי שהמפה נפתחת"))
                 Spacer(); CoolMapToggle(cool: $cool)
             } }
                 .padding()
             if location.isDenied && wantNearMe {
                 VStack { Spacer()
-                    notice(tr("Location is off for Bus2. Turn it on in Settings, or pan the map.", "המיקום כבוי עבור Bus2. אפשר להפעיל אותו בהגדרות, או להזיז את המפה."))
-                        .padding(.bottom, 64)
+                    HStack(spacing: 8) {
+                        notice(tr("Location is off for Bus2. Turn it on in Settings, or pan the map.", "המיקום כבוי עבור Bus2. אפשר להפעיל אותו בהגדרות, או להזיז את המפה."))
+                        Button { wantNearMe = false } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink2)
+                        }
+                        .accessibilityLabel(tr("Dismiss", "סגירה"))
+                    }
+                    .padding(.horizontal).padding(.bottom, 64)
                 }
             }
         }
@@ -372,8 +398,36 @@ struct LiveMapScreen: View {
 
     private func goNearMe(_ here: CLLocation) {
         wantNearMe = false
+        focusFlip.toggle()
+        let span = focusFlip ? 0.030001 : 0.03
         focus = MapArea(lat: here.coordinate.latitude, lon: here.coordinate.longitude,
-                        latSpan: 0.03, lonSpan: 0.03)
+                        latSpan: span, lonSpan: span)
+    }
+
+    /// The OG live page's headline numbers, from the buses already on
+    /// the phone: lines running here, share moving, typical (median
+    /// moving) speed, operators. Rests on every bus in view, not the
+    /// capped pins, and follows the line filter when one is set.
+    private var kpiStrip: some View {
+        let kpis = LiveMapRules.kpis(inside)
+        return HStack(spacing: 12) {
+            kpi("\(kpis.lines)", tr("lines", "קווים"))
+            kpi("\(kpis.movingShare)%", tr("moving", "נוסעים"))
+            if let speed = kpis.medianMovingKmh {
+                kpi(tr("\(speed) km/h", "\(speed) קמ״ש"), tr("typical", "טיפוסי"))
+            }
+            kpi("\(kpis.operators)", tr("operators", "מפעילים"))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func kpi(_ value: String, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(value).font(.caption.bold()).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(Theme.ink2)
+        }
     }
 
     private func load() async {
