@@ -25,7 +25,8 @@ struct RouteScreen: View {
                             List {
                                 Section {
                                     if live.value != nil {
-                                        Text(tr("\(liveBuses.count) buses on this line now", "\(liveBuses.count) אוטובוסים בקו עכשיו"))
+                                        Text(tr("\(liveBuses.count) buses on this line now", "\(liveBuses.count) אוטובוסים בקו עכשיו")
+                                             + liveAgeText)
                                             .font(.footnote.bold())
                                         if let newest = liveBuses.compactMap({ LiveMapRules.pingAge($0, now: Date()) }).min() {
                                             Text(tr("Newest position \(AsOfBar.ageText(ageSeconds: newest)). Refreshes every 15 seconds.",
@@ -41,6 +42,9 @@ struct RouteScreen: View {
                                 }
                                 Section("\(value.operatorName ?? "") · \(shape.stops.count) " + tr("stops", "תחנות")) {
                                     Text("\(value.from ?? "") ← \(value.to ?? "")").font(.footnote)
+                                    Text(tr("The line on the map joins the stops; it is not street geometry.",
+                                            "הקו במפה מחבר את התחנות; זו לא גאומטריית רחובות."))
+                                        .font(.caption2).foregroundStyle(Theme.ink2)
                                     ForEach(Array(shape.stops.enumerated()), id: \.offset) { index, stop in
                                         LabeledContent("\(index + 1). \(stop.name ?? "")", value: stop.locationText)
                                     }
@@ -54,8 +58,15 @@ struct RouteScreen: View {
                 }
                 .task { await load(lineRef, operatorRef) }
                 .task(id: "live-\(lineRef)-\(operatorRef)") {
-                    // The route's own buses, refreshed like the live map.
-                    await live.poll(every: 15) { try await buses.api.get("api/buses", timeout: 20) }
+                    // The route's own buses only, refreshed like the live
+                    // map. An older server ignores the filter and sends
+                    // the country; onRoute below still keeps just this
+                    // route, so either answer is correct.
+                    await live.poll(every: LiveMapRules.pollSeconds) {
+                        try await buses.api.get("api/buses", query: [
+                            "line_ref": "\(lineRef)", "operator_ref": operatorRef,
+                        ], timeout: 20)
+                    }
                 }
             } else {
                 LineShapesScreen(line: line)
@@ -69,6 +80,13 @@ struct RouteScreen: View {
     private var title: String {
         let number = line.isEmpty ? (route.value?.line ?? "") : line
         return number.isEmpty ? tr("Route", "מסלול") : tr("Line \(number)", "קו \(number)")
+    }
+
+    /// Typical report age of this route's buses, so "now" stays honest.
+    private var liveAgeText: String {
+        guard let median = LiveMapRules.medianReportAgeSeconds(liveBuses, now: Date()) else { return "" }
+        let minutes = max(1, Int((median / 60).rounded()))
+        return tr(" · positions typically ~\(minutes) min old", " · המיקומים בני כ־\(minutes) דק׳ בדרך כלל")
     }
 
     /// Buses whose last report is still a position. The count and the

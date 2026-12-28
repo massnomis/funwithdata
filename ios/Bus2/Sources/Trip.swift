@@ -6,6 +6,7 @@ import ZiondataKit
 /// Times are the timetable's, Israel time.
 struct TripScreen: View {
     @Environment(Buses.self) private var buses
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var from: Stop?
     @State private var to: Stop?
     @State private var picking: Picking? = Picking(rawValue: Launch.value("pick") ?? "")
@@ -111,12 +112,26 @@ struct TripScreen: View {
 
     private func stopButton(_ title: String, stop: Stop?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Text(title).foregroundStyle(Theme.ink2).frame(minWidth: 44, alignment: .leading).lineLimit(1)
-                Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
-                    .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
-                Spacer()
-                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+            // At accessibility text sizes the side-by-side label breaks
+            // the stop name into fragments; stack it instead.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.ink2)
+                    HStack {
+                        Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
+                            .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+                    }
+                }
+            } else {
+                HStack {
+                    Text(title).foregroundStyle(Theme.ink2).frame(minWidth: 44, alignment: .leading).lineLimit(1)
+                    Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
+                        .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+                }
             }
         }
     }

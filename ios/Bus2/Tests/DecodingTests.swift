@@ -234,4 +234,70 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(LiveMapRules.kpis([]).movingShare, 0)
         XCTAssertNil(LiveMapRules.kpis([]).medianMovingKmh)
     }
+
+    // MARK: - Latency honesty
+
+    private func agedBus(_ id: String, ageSeconds: Double, now: Date,
+                         lat: Double = 32.08, lon: Double = 34.78, line: String = "5") -> Bus {
+        let at = ISO8601DateFormatter().string(from: now.addingTimeInterval(-ageSeconds))
+        return Bus(id: id, lat: lat, lon: lon, speed: 20, line: line, lineRef: nil,
+                   operatorRef: nil, operatorName: nil, from: nil, to: nil, at: at, delayMin: nil)
+    }
+
+    func testQuietBusesHiddenUnlessFeedBehind() {
+        let now = Date()
+        // One fresh bus, one quiet for 20 minutes: the quiet one is a
+        // finished ride posing as a live position.
+        let mixed = [agedBus("a", ageSeconds: 120, now: now),
+                     agedBus("b", ageSeconds: 1200, now: now)]
+        let result = LiveMapRules.freshEnough(mixed, now: now)
+        XCTAssertEqual(result.kept.map(\.id), ["a"])
+        XCTAssertEqual(result.dropped, 1)
+        // Feed itself behind (newest report 10 min old): show everything,
+        // the age label tells the truth instead of an empty map.
+        let behind = [agedBus("a", ageSeconds: 600, now: now),
+                      agedBus("b", ageSeconds: 1800, now: now)]
+        XCTAssertEqual(LiveMapRules.freshEnough(behind, now: now).kept.count, 2)
+        XCTAssertEqual(LiveMapRules.freshEnough([], now: now).kept.count, 0)
+    }
+
+    func testMedianReportAge() {
+        let now = Date()
+        let buses = [agedBus("a", ageSeconds: 60, now: now),
+                     agedBus("b", ageSeconds: 180, now: now),
+                     agedBus("c", ageSeconds: 300, now: now)]
+        XCTAssertEqual(LiveMapRules.medianReportAgeSeconds(buses, now: now) ?? 0, 180, accuracy: 2)
+        XCTAssertNil(LiveMapRules.medianReportAgeSeconds([], now: now))
+    }
+
+    func testCountryCellsGroupAndCount() {
+        let now = Date()
+        let buses = [
+            agedBus("a", ageSeconds: 60, now: now, lat: 32.08, lon: 34.78, line: "5"),
+            agedBus("b", ageSeconds: 60, now: now, lat: 32.09, lon: 34.79, line: "161"),
+            agedBus("c", ageSeconds: 60, now: now, lat: 31.78, lon: 35.21, line: "480"),
+        ]
+        let cells = CountryClusters.cells(from: buses)
+        XCTAssertEqual(cells.count, 2)
+        XCTAssertEqual(cells.first?.count, 2)  // busiest first
+        XCTAssertEqual(cells.first?.sampleLines, ["5", "161"])
+        XCTAssertEqual(CountryClusters.cells(from: []).count, 0)
+    }
+
+    func testFeedAgeFieldsDecodeAndOldShapeStillWorks() throws {
+        let fresh = #"{"fetched_at":"2026-12-27T19:17:00+00:00","count":1,"stale":false,"window_min":6,"truncated":false,"newest_ping":"2026-12-27T19:16:30+00:00","median_ping_age_s":158,"quiet_dropped":12,"buses":[]}"#
+        let feed = try APIClient.decoder().decode(BusFeed.self, from: Data(fresh.utf8))
+        XCTAssertEqual(feed.medianPingAgeS, 158)
+        XCTAssertEqual(feed.windowMin, 6)
+        XCTAssertEqual(feed.quietDropped, 12)
+        // The currently deployed server sends none of these.
+        let old = #"{"fetched_at":"2026-12-27T19:17:00+00:00","count":0,"buses":[]}"#
+        let oldFeed = try APIClient.decoder().decode(BusFeed.self, from: Data(old.utf8))
+        XCTAssertNil(oldFeed.medianPingAgeS)
+        let traces = #"{"fetched_at":"2026-12-27T19:17:00+00:00","geometry":"stop-to-stop","traces":[{"line":"5","line_ref":10,"operator_ref":"5","path":[[34.78,32.08],[34.79,32.09]]}],"routes_in_square":3,"missing":2,"truncated":false}"#
+        let decoded = try APIClient.decoder().decode(Traces.self, from: Data(traces.utf8))
+        XCTAssertEqual(decoded.geometry, "stop-to-stop")
+        XCTAssertEqual(decoded.traces.first?.path.count, 2)
+        XCTAssertEqual(decoded.missing, 2)
+    }
 }
