@@ -25,15 +25,18 @@ recorded_at_time, never from when core answered.
 
 Core route (B5 contract):
 
-    GET /v1/buses/positions?lookback_min=<int>[&bbox=<min_lon,min_lat,
-        max_lon,max_lat>][&line_ref=<int>]
+    GET /v1/buses/positions?lookback_min=<int>
+        [&min_lat=<float>&max_lat=<float>&min_lon=<float>&max_lon=<float>]
+        [&line_ref=<int>]
         {data: [{vehicle_id, lat, lon, recorded_at, line_ref,
                  operator_ref, speed}, ...],
          meta: {status, source_time, fetched_at,
                 coverage: {median_age_s, newest_age_s, active_5m,
                            truncated}}}
 
-One line_ref per request (the contract is singular), so a multi-line
+The box is four separate params, all four or none -- there is no
+``bbox=`` string param. One line_ref per request (the contract is
+singular), so a multi-line
 query is one request per line, merged and de-duplicated here. Rows are
 also filtered client-side to the requested box, lines and look-back
 window: if core ever interprets a parameter differently, the worst
@@ -55,9 +58,14 @@ Freshness rules, before a core answer may replace Stride:
 * at least one usable row must survive validation (finite lat/lon,
   parseable recorded_at not in the future, inside the window/box).
 
-coverage.truncated is propagated, not rejected: a capped page still
-holds the newest reports, which is what the Stride path serves too,
-and the caller already says the oldest reports were cut off.
+Core marks a capped answer meta status ``partial`` with
+coverage.truncated set. Rejecting partial (above) is deliberate: the
+caller falls back to Stride rather than serving a cut-off page as the
+whole picture. Shadow mode still logs it as ``status=partial
+truncated=True``, so a capped core is visible in the compare log and
+never reads as a plain outage. If a serving status ever arrives with
+coverage.truncated set, the flag is propagated to the caller's
+existing "oldest reports cut off" note.
 
 Core is reached only through the vendored client
 (shared/ziondata_client.py). Env: ZIONDATA_CORE_URL, ZION_API_TOKEN,
@@ -102,7 +110,23 @@ STALE_AFTER_S = 300.0
 
 
 class BusesValidationError(ValueError):
-    """A core answer that must not replace the Stride answer."""
+    """A core answer that must not replace the Stride answer.
+
+    Carries the meta status / coverage.truncated that caused the
+    rejection when known, so the shadow log can show e.g.
+    ``status=partial truncated=True`` instead of a bare failure.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: Any = None,
+        truncated: bool | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.truncated = truncated
 
 
 @dataclass
@@ -233,6 +257,16 @@ def median_latest_age_s(records: list[dict], now: datetime) -> float | None:
 # -- fetching -----------------------------------------------------------------
 
 
+def _coverage(meta: dict, payload: dict) -> tuple[dict, bool]:
+    """(coverage dict, truncated) from meta.coverage / payload.coverage."""
+    coverage: dict = {}
+    for source in (payload.get("coverage"), meta.get("coverage")):
+        if isinstance(source, dict):
+            coverage.update(source)
+    truncated = bool(coverage.get("truncated") or payload.get("truncated"))
+    return coverage, truncated
+
+
 def _check_meta(result: Any, payload: dict, lookback_min: int, now: datetime) -> dict:
     if getattr(result, "from_cache", False):
         raise BusesValidationError("core answer came from the last-good cache")
@@ -241,7 +275,14 @@ def _check_meta(result: Any, payload: dict, lookback_min: int, now: datetime) ->
         raise BusesValidationError("core meta is not an object")
     status = meta.get("status")
     if status in ("failed", "partial", "stale"):
-        raise BusesValidationError(f"core meta status is {status}")
+        # partial is how core reports a truncated (capped) answer;
+        # keep both on the error so shadow logs show the real cause.
+        _cov, truncated = _coverage(meta, payload)
+        raise BusesValidationError(
+            f"core meta status is {status} (coverage.truncated={truncated})",
+            status=status,
+            truncated=truncated,
+        )
     source_time = _parse_time(meta.get("source_time"))
     if source_time is not None:
         age_s = (now - source_time).total_seconds()
@@ -265,8 +306,15 @@ def _fetch_one(
 ) -> tuple[list[dict], bool, dict, dict]:
     params: dict[str, Any] = {"lookback_min": int(lookback_min)}
     if bbox is not None:
+        # Core takes the box as four params, all four together;
+        # there is no bbox= string param.
         min_lat, max_lat, min_lon, max_lon = bbox
-        params["bbox"] = f"{min_lon},{min_lat},{max_lon},{max_lat}"
+        params.update(
+            min_lat=min_lat,
+            max_lat=max_lat,
+            min_lon=min_lon,
+            max_lon=max_lon,
+        )
     if line_ref is not None:
         params["line_ref"] = int(line_ref)
     result = client.get(
@@ -283,8 +331,7 @@ def _fetch_one(
     rows = payload.get("data")
     if not isinstance(rows, list):
         raise BusesValidationError("core answer has no data list")
-    coverage = meta.get("coverage") if isinstance(meta.get("coverage"), dict) else {}
-    truncated = bool(coverage.get("truncated") or payload.get("truncated"))
+    coverage, truncated = _coverage(meta, payload)
 
     window_start = now - timedelta(minutes=lookback_min, seconds=WINDOW_GRACE_S)
     records = []
@@ -325,7 +372,8 @@ def fetch_positions(
 ) -> CorePositions:
     """Core positions for a window, validated, in Stride record shape.
 
-    ``bbox`` is (min_lat, max_lat, min_lon, max_lon). Raises on any
+    ``bbox`` is (min_lat, max_lat, min_lon, max_lon), sent to core as
+    the four min_lat/max_lat/min_lon/max_lon params. Raises on any
     failure, stale/failed/partial meta, cached answer or empty result;
     the caller serves Stride instead. ``force`` skips the failure
     backoff (shadow compare probes on its own slower cadence).
@@ -426,10 +474,18 @@ def shadow_compare(
             force=True,
         )
     except Exception as exc:  # shadow must never break the page
+        # status/truncated ride along so a capped core answer
+        # (status=partial truncated=True, rejected like any partial)
+        # is visible as such, not mistaken for core being down.
+        status = getattr(exc, "status", None)
+        truncated = getattr(exc, "truncated", None)
         log.info(
-            "buses shadow: core unavailable (%s); stride served "
-            "(lookback=%smin rows=%s vehicles=%s median_age_s=%s)",
+            "buses shadow: core unavailable (%s) status=%s truncated=%s; "
+            "stride served (lookback=%smin rows=%s vehicles=%s "
+            "median_age_s=%s)",
             exc,
+            status if status is not None else "n/a",
+            truncated if truncated is not None else "n/a",
             lookback_min,
             stride_count,
             stride_vehicles,

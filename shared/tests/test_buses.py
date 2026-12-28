@@ -81,7 +81,15 @@ def test_core_rows_are_shaped_for_sanitize_siri():
     out = buses.fetch_positions(10, (32.0, 32.2, 34.7, 34.9), client=client, now=NOW, environ={})
     path, params, kwargs = client.calls[0]
     assert path == "/v1/buses/positions"
-    assert params == {"lookback_min": 10, "bbox": "34.7,32.0,34.9,32.2"}
+    # Core contract: four separate box params, all four, no bbox= string.
+    assert params == {
+        "lookback_min": 10,
+        "min_lat": 32.0,
+        "max_lat": 32.2,
+        "min_lon": 34.7,
+        "max_lon": 34.9,
+    }
+    assert "bbox" not in params
     assert kwargs["use_cache"] is False  # cached positions never serve
     assert out.truncated is True
     assert out.vehicle_count == 2
@@ -101,7 +109,12 @@ def test_line_refs_are_one_request_each_and_merged():
 
     client = FakeClient(payload)
     out = buses.fetch_positions(10, None, (123, 456), client=client, now=NOW, environ={})
-    assert [c[1]["line_ref"] for c in client.calls] == [123, 456]
+    # line_ref is singular per request; no box -> none of the four
+    # min_lat/max_lat/min_lon/max_lon params (and never a bbox= string).
+    assert [c[1] for c in client.calls] == [
+        {"lookback_min": 10, "line_ref": 123},
+        {"lookback_min": 10, "line_ref": 456},
+    ]
     assert {r["siri_route__line_ref"] for r in out.records} == {123, 456}
 
 
@@ -110,6 +123,25 @@ def test_stale_failed_partial_meta_is_rejected(status):
     client = FakeClient(_payload([_row()], status=status))
     with pytest.raises(buses.BusesValidationError):
         buses.fetch_positions(10, client=client, now=NOW, environ={})
+
+
+def test_partial_truncated_is_rejected_with_status_and_truncated():
+    # Core marks a capped answer partial + coverage.truncated; the app
+    # rejects it (Stride fallback) but the error must carry both facts
+    # so the shadow log can show them.
+    client = FakeClient(_payload([_row()], status="partial", truncated=True))
+    with pytest.raises(buses.BusesValidationError, match="partial") as caught:
+        buses.fetch_positions(10, client=client, now=NOW, environ={})
+    assert caught.value.status == "partial"
+    assert caught.value.truncated is True
+
+
+def test_truncated_read_from_top_level_coverage():
+    payload = _payload([_row()])
+    payload["coverage"] = payload["meta"].pop("coverage")
+    payload["coverage"]["truncated"] = True
+    out = buses.fetch_positions(10, client=FakeClient(payload), now=NOW, environ={})
+    assert out.truncated is True
 
 
 def test_late_meta_serves_with_honest_recorded_ages():
@@ -174,6 +206,35 @@ def test_shadow_compare_logs_counts_and_median_age_diff(caplog):
     assert "stride rows=3 vehicles=3 median_age_s=90" in caplog.text
     assert "core rows=2 vehicles=2 median_age_s=120" in caplog.text
     assert "diff rows=-1 vehicles=-1 median_age_s=+30" in caplog.text
+
+
+def test_shadow_compare_shows_partial_truncated(caplog):
+    # A capped core answer is rejected for serving, but shadow must
+    # log status=partial truncated=True, not a bare "unavailable".
+    client = FakeClient(_payload([_row()], status="partial", truncated=True))
+    with caplog.at_level("INFO", logger="shared.buses"):
+        buses.shadow_compare(
+            10,
+            (32.0, 32.2, 34.7, 34.9),
+            stride_count=5,
+            stride_vehicles=5,
+            stride_median_age_s=90,
+            client=client,
+            now=NOW,
+            environ={"ZIONDATA_BUSES_SHADOW_INTERVAL_S": "0"},
+        )
+    assert "status=partial" in caplog.text
+    assert "truncated=True" in caplog.text
+    assert "stride served" in caplog.text
+    # The shadow probe itself used the four-param box, no bbox= string.
+    _path, params, _kwargs = client.calls[0]
+    assert params == {
+        "lookback_min": 10,
+        "min_lat": 32.0,
+        "max_lat": 32.2,
+        "min_lon": 34.7,
+        "max_lon": 34.9,
+    }
 
 
 def test_shadow_compare_is_throttled_and_never_raises(caplog):
