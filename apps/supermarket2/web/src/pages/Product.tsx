@@ -5,7 +5,8 @@ import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import MapView from '../components/MapView'
 import { pointOf, priceColor } from '../geo'
-import { api, ApiError, count, money, notCollected, pct, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
+import { api, ApiError, count, money, notCollected, pct, when, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
+import { gapPct } from '../lib/gap'
 
 export default function Product() {
   const { barcode = '' } = useParams()
@@ -51,12 +52,28 @@ function ProductPage({ barcode }: { barcode: string }) {
         <p className="muted small">Barcode {data.barcode}</p>
         {data.manufacturer && <p className="muted" dir="auto">{data.manufacturer}</p>}
         <PriceAge iso={data.prices_as_of} />
+        <p className="muted small trust-strip">
+          Source: chain price feeds collected by the Supermarket Explorer app · Updated:{' '}
+          {data.prices_as_of ? when(data.prices_as_of) : 'unknown'} · Coverage: {count(data.stats.stores)} stores,{' '}
+          {count(data.stats.banners)} banners · Caveat:{' '}
+          {data.source === 'catalogue'
+            ? 'most-sold subset already collected; no store list yet'
+            : 'prices as the chains published them, promotions as listed'}
+        </p>
+        <p className="muted small">
+          Shareable link: <a href={`/products/${data.barcode}`}>/products/{data.barcode}</a>
+        </p>
       </header>
 
       <Stats>
         <Stat label="Lowest price" value={money(data.stats.min)} tone="good" />
         <Stat label="Typical price" value={money(data.stats.typical)} hint="median across stores" />
         <Stat label="Highest price" value={money(data.stats.max)} tone="bad" />
+        <Stat
+          label="Lowest to highest gap"
+          value={gapPct(data.stats.min, data.stats.max) === null ? '—' : `${gapPct(data.stats.min, data.stats.max)!.toFixed(1)}%`}
+          hint="spread between cheapest and dearest store"
+        />
         <Stat label="Stores" value={count(data.stats.stores)} hint={`${data.stats.banners} banners`} />
       </Stats>
 
@@ -126,8 +143,20 @@ function ProductPage({ barcode }: { barcode: string }) {
             { header: 'Store', dir: 'auto', search: true, value: (s) => s.store_name, render: (s) => <Link to={`/stores/${encodeURIComponent(s.store_id)}?barcode=${data.barcode}`}>{s.store_name}</Link> },
             { header: 'Banner', dir: 'auto', search: true, value: (s) => s.banner, render: (s) => s.banner },
             { header: 'Town', dir: 'auto', search: true, value: (s) => s.city_en || s.city_key, render: (s) => s.city_en || s.city_key },
+            { header: 'Address', dir: 'auto', search: true, value: (s) => s.address ?? '', render: (s) => (s.address ? s.address : '—') },
           ]}
         />
+      </Section>
+
+      <Section title="About this data">
+        <ul className="small muted">
+          <li>Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app from its cache.</li>
+          <li>Vintage: {data.prices_as_of ? `collected ${when(data.prices_as_of)}` : 'collection time not published'}.</li>
+          <li>Unit: shekels per item as the chain publishes it; no per-kilo normalisation.</li>
+          <li>Caveats: only chains that publish this barcode appear; a chain without a price may still sell it. Store names, towns and addresses are as the chain published them.</li>
+          <li>Citation: ZionData Basket Map, product {data.barcode}, based on Open Israeli Supermarkets data.</li>
+          <li>What this can&apos;t tell you: whether the item is in stock, whether a promotion applies at the till, or prices at chains that do not publish this feed.</li>
+        </ul>
       </Section>
     </article>
   )

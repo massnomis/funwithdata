@@ -283,3 +283,22 @@ def test_map_stores_labels_pin_kind_and_unknown_address(client, fake, monkeypatc
     assert by_id["town"]["pin"] == "town"
     assert (by_id["town"]["lat"], by_id["town"]["lon"]) == (32.81, 35.01)
     assert by_id["town"]["address"] is None
+
+
+def test_product_stores_carry_address_from_directory(client, fake):
+    setattr_, mod = fake
+    stores = pd.DataFrame(
+        [
+            {"store_id": 1, "banner": "A", "brand": "A", "store_name": "S1", "city_en": "X", "city_key": "x", "price": 4.0},
+            {"store_id": 2, "banner": "B", "brand": "B", "store_name": "S2", "city_en": "Y", "city_key": "y", "price": 2.5},
+        ]
+    )
+    banners = pd.DataFrame([{"banner": "B", "brand": "B", "stores": 1, "min": 2.5, "median": 2.5, "max": 2.5, "vs_typical": -20.0}])
+    pp = SimpleNamespace(barcode=1, name="x", manufacturer="", stores=stores, typical=3.0, empty=False)
+    setattr_(mod, "product_prices", lambda bc: pp)
+    setattr_(mod, "banner_summary", lambda df, typical: banners)
+    setattr_(mod, "stores_df", lambda: pd.DataFrame([{"store_id": "2", "address": "Herzl 1, Y"}, {"store_id": "1", "address": ""}]))
+    body = client.get("/api/products/7290000066318").json()
+    by_id = {str(s["store_id"]): s for s in body["stores"]}
+    assert by_id["2"]["address"] == "Herzl 1, Y"
+    assert by_id["1"]["address"] == ""

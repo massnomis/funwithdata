@@ -257,3 +257,6 @@ ul.notes { padding-inline-start: 18px; display: grid; gap: 6px; }
 
 /* iOS Safari zooms the page when a focused field is under 16px. */
 input, select, textarea { font-size: max(16px, var(--step-0)); }
+
+/* The basket's one-line answer: plain text, first on a phone. */
+.answer { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: var(--step-0); }

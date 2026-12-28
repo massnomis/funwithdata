@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { normalizeBasket, readBasket } from '../src/lib/basket.ts'
+import {
+  branchPriceDate,
+  cheapestBasket,
+  decodeBasket,
+  encodeBasket,
+  missingCount,
+  normalizeBasket,
+  rankCompleteFirst,
+  readBasket,
+} from '../src/lib/basket.ts'
 import { compareValues, filterRows, pageOf, sortRows } from '../src/lib/table.ts'
 import { ageDays, ageLabel, priceAge } from '../src/lib/age.ts'
+import { gapPct } from '../src/lib/gap.ts'
 
 // What the API running before areas and neighbourhoods returns for POST /api/basket.
 const oldApi = { items: [{}], typical_total: 10, missing_barcodes: [], stores: [{ store_id: 'a' }], banners: [], pairs: [] }
@@ -22,6 +32,20 @@ test('a damaged saved basket is dropped line by line', () => {
   assert.deepEqual(readBasket('{"a":1}'), [])
   const good = { kind: 'product', label: 'Milk', qty: 2, barcodes: [1] }
   assert.deepEqual(readBasket(JSON.stringify([good, null, { label: 'x' }])), [good])
+})
+
+test('a list shared in the address bar comes back the same, and junk is dropped', () => {
+  const lines = [
+    { kind: 'product' as const, label: 'Milk 3%', qty: 2, barcodes: [7290004131074] },
+    { kind: 'produce' as const, label: 'עגבניה', qty: 0.5, barcodes: [], key: 'tomato' },
+  ]
+  const code = encodeBasket(lines)
+  assert.match(code, /^[A-Za-z0-9_-]+$/)
+  assert.deepEqual(decodeBasket(code), lines)
+  assert.deepEqual(decodeBasket(null), [])
+  assert.deepEqual(decodeBasket(''), [])
+  assert.deepEqual(decodeBasket('not-a-basket!!'), [])
+  assert.deepEqual(decodeBasket(encodeBasket([])), [])
 })
 
 test('rows sort numbers as numbers, keep blanks last both ways', () => {
@@ -62,4 +86,60 @@ test('unknown price age is said out loud, not silence', () => {
   const now = Date.parse('2026-12-26T14:30:00Z')
   assert.match(priceAge('2026-12-26T09:30:00Z', now), /^Prices as of .* \(5 hours ago\)\.$/)
   assert.match(priceAge('2026-12-20T14:30:00Z', now), /over three days old/)
+})
+
+
+test('gap is a plain percentage between cheapest and dearest, or nothing', () => {
+  assert.equal(gapPct(2.5, 4.0), 60)
+  assert.equal(gapPct(4, 4), 0)
+  assert.equal(gapPct(null, 4), null)
+  assert.equal(gapPct(4, 2), null)
+  assert.equal(gapPct(0, 4), null)
+})
+
+
+test('basket stores rank complete first, then cheapest, and keep the missing count', () => {
+  const stores = [
+    { store_id: 'partial-cheap', carried: 2, est_total: 50 },
+    { store_id: 'complete-dear', carried: 3, est_total: 70 },
+    { store_id: 'complete-cheap', carried: 3, est_total: 60 },
+  ]
+  const ranked = rankCompleteFirst(stores, 3)
+  assert.deepEqual(
+    ranked.map((s) => s.store_id),
+    ['complete-cheap', 'complete-dear', 'partial-cheap'],
+  )
+  assert.equal(missingCount(stores[0], 3), 1)
+  assert.equal(missingCount(stores[2], 3), 0)
+  // Missing counts never go negative on odd server data, and empty input is not a crash.
+  assert.equal(missingCount({ carried: 5 }, 3), 0)
+  assert.equal(missingCount({}, 3), 3) // unknown carried is not complete
+})
+
+test('the cheapest basket answer prefers a store that lists every item', () => {
+  const stores = [
+    { store_id: 'partial-cheap', carried: 2, est_total: 50 },
+    { store_id: 'complete-dear', carried: 3, est_total: 70 },
+    { store_id: 'complete-cheap', carried: 3, est_total: 60 },
+  ]
+  const answer = cheapestBasket(stores, 3)
+  assert.ok(answer)
+  assert.equal(answer.complete, true)
+  assert.equal(answer.missing, 0)
+  assert.equal(answer.store.store_id, 'complete-cheap')
+  // Nobody lists everything: cheapest overall, with its missing count shown.
+  const none = cheapestBasket([{ store_id: 'a', carried: 1, est_total: 20 }], 3)
+  assert.ok(none)
+  assert.equal(none.complete, false)
+  assert.equal(none.missing, 2)
+  assert.equal(cheapestBasket([], 3), null)
+  assert.equal(cheapestBasket([{ store_id: 'x', carried: 1, est_total: null }], 3), null)
+})
+
+test('a branch price date uses the row when the server sends one, else the basket date', () => {
+  assert.equal(branchPriceDate({ prices_as_of: '2026-12-01T10:00:00Z' }, '2026-11-01T00:00:00Z'), '2026-12-01T10:00:00Z')
+  assert.equal(branchPriceDate({ updated: '2026-12-02T00:00:00Z' }, null), null) // not a price date
+  assert.equal(branchPriceDate({}, '2026-11-01T00:00:00Z'), '2026-11-01T00:00:00Z')
+  assert.equal(branchPriceDate({}, null), null)
+  assert.equal(branchPriceDate({ price_date: '' }, null), null)
 })
