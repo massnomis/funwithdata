@@ -9,6 +9,33 @@ import ZiondataKit
 /// How old a dated price is, in the website's words. An unknown date is
 /// said out loud: silence would read as fresh.
 enum PriceAge {
+    /// When a search's product list was collected, in words that never
+    /// claim the list time is a price time.
+    static func listText(iso: String?, now: Date = Date()) -> String {
+        guard let at = Format.date(iso) ?? day(iso) else {
+            return tr("We don't know when this product list was collected. Open a product to see its prices and when they were collected.",
+                      "לא ידוע מתי רשימת המוצרים הזו נאספה. פתחו מוצר כדי לראות את המחירים שלו ומתי הם נאספו.")
+        }
+        let hours = max(0, now.timeIntervalSince(at) / 3600)
+        let ago: String
+        if hours < 1 {
+            ago = tr("under an hour ago", "לפני פחות משעה")
+        } else if hours < 48 {
+            let rounded = Int(hours.rounded())
+            ago = tr("\(rounded) hour\(rounded == 1 ? "" : "s") ago", "לפני \(rounded) שעות")
+        } else {
+            ago = tr("\(Int((hours / 24).rounded())) days ago",
+                     "לפני \(Int((hours / 24).rounded())) ימים")
+        }
+        let formatter = DateFormatter()
+        formatter.locale = AppLanguage.locale
+        formatter.timeZone = Format.israel
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return tr("Product list collected \(formatter.string(from: at)) (\(ago)). Open a product to see its prices and when they were collected.",
+                  "רשימת המוצרים נאספה \(formatter.string(from: at)) (\(ago)). פתחו מוצר כדי לראות את המחירים שלו ומתי הם נאספו.")
+    }
+
     static func text(iso: String?, now: Date = Date()) -> String {
         guard let at = Format.date(iso) ?? day(iso) else {
             return tr("We don't know when these prices were collected.",

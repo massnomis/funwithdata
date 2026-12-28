@@ -253,6 +253,7 @@ def search(
         fallback = catalogue_results(_catalogue_rows(), looked_up)
         if fallback:
             bridge.enqueue_collection("term", looked_up)
+            catalogue_as_of = _catalogue_as_of()
             return {
                 "state": "collecting",
                 "query": term,
@@ -260,7 +261,10 @@ def search(
                 "count": len(fallback),
                 "offset": offset,
                 "results": fallback[offset : offset + limit],
-                "prices_as_of": _catalogue_as_of(),
+                # List and its typical prices both come from the catalogue
+                # build, so one time honestly dates both.
+                "results_as_of": catalogue_as_of,
+                "prices_as_of": catalogue_as_of,
                 "source": "catalogue",
                 "note": CATALOGUE_NOTE,
             }
@@ -273,15 +277,27 @@ def search(
         row["barcode"] = str(row["barcode"])
     # Most-stores first within relevance: catalogue rows carry the real
     # store count; the raw search only counts chain feeds in a capped slice.
-    results = rank_search(results, _catalogue_rows(), looked_up)[offset : offset + limit]
+    ranked = rank_search(results, _catalogue_rows(), looked_up)
     normalised = " ".join(looked_up.split())[:60]  # the name search_products saves under
     return {
         "query": term,
         "searched_as": looked_up,
         "count": len(found),
         "offset": offset,
-        "results": results,
-        "prices_as_of": _prices_as_of(D.search_cache_name(normalised)),
+        "results": ranked[offset : offset + limit],
+        # Two different clocks, named for what each one dates. The search
+        # answer is a product list (barcode/name/feeds); when it was
+        # collected is results_as_of, not a price time. The only prices in
+        # this payload are the typical/min rank_search copied from the
+        # catalogue, so prices_as_of is the catalogue build time when any
+        # row carries one, and None when no price is shown at all. A
+        # product's own prices are dated on its product page.
+        "results_as_of": _prices_as_of(D.search_cache_name(normalised)),
+        "prices_as_of": (
+            _catalogue_as_of()
+            if any(row.get("typical") is not None or row.get("min") is not None for row in ranked)
+            else None
+        ),
         "source": "search",
     }
 
