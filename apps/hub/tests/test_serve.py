@@ -281,7 +281,7 @@ def test_frozen_late_flag_yields_to_fresh_pings():
         },
         _now(),
     )
-    assert fresh["data_label"] == "feed ok" and "data_degraded" not in fresh
+    assert fresh["data_label"] == "reports ~1 min old" and "data_degraded" not in fresh
     # A fresh newest ping over an old median fleet is still late.
     ghost = serve.interpret_data(
         {
@@ -484,3 +484,17 @@ def test_site_list_load_has_a_deadline_so_it_cannot_stick_on_checking():
     assert "setTimeout(() => abort.abort(), 10000)" in init
     assert "clearTimeout(deadline)" in init
     assert "Try again" in page
+
+
+def test_bus_feed_shows_median_report_age():
+    got = serve.interpret_data(
+        {"feed_stopped": False, "feed_newest_ping": "2026-12-22T07:59:30+00:00",
+         "median_ping_age_s": 126},
+        _now(),
+    )
+    assert got["data_age_s"] == 126
+    assert got["data_label"] == "reports ~2 min old"
+    assert got["data_stale"] is False
+    old = serve.interpret_data(
+        {"feed_stopped": False, "median_ping_age_s": 1100}, _now())
+    assert old["data_stale"] is True
