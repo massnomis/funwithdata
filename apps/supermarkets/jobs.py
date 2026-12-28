@@ -2,7 +2,8 @@
 Background jobs: the wholesale market survey (Wholesale), the meat & cheese
 collection (meat_cheese.py, about every 6 h, so Basket Map's read-only copy
 never ages out), missing store locations (store_locations.py, once a day),
-the produce prices (In season), the aisle scan (Deals, basket aisles), the
+the produce prices (In season), the saved pipeline copy (chain-file
+freshness, half-hourly), the aisle scan (Deals, basket aisles), the
 saved basket price alerts (hourly) and the aisle best-seller sales (every
 3 h), see alerts.py. Each job checks its own schedule, so the loop can
 wake often. A lock file in cache/ keeps two processes (say, the app and a
@@ -48,6 +49,7 @@ from config import CACHE_DIR
 log = logging.getLogger(__name__)
 
 ALERTS_EVERY_SEC = 3600  # saved basket price alerts: hourly
+PIPELINE_WARM_EVERY_SEC = 1800  # saved pipeline copy (chain-file freshness): half-hourly
 PRUNE_EVERY_SEC = 86400  # bound the search/cross-chain disk cache: daily
 # Per-job time budgets. Generous against a healthy run (each job only does
 # real work when its own schedule says so); they exist so a job grinding
@@ -65,6 +67,7 @@ _start_lock = threading.Lock()
 _owner_file = None  # open file holding the lifetime owner flock, once taken
 _alerts_ran = 0.0
 _prune_ran = 0.0
+_pipeline_warmed_at = 0.0
 
 
 @contextlib.contextmanager
@@ -219,6 +222,33 @@ def _note_outcome(name: str, failed: bool) -> None:
         )
 
 
+
+def warm_pipeline_if_due(now: float | None = None) -> bool:
+    """Refresh the saved pipeline copy from this always-on loop.
+
+    The copy (cache/pipeline.json) carries each chain feed's newest
+    price-file time; Basket Map and the freshness republish below read
+    it. It used to be refreshed only by the Streamlit app's warmer
+    thread, which starts on a visitor session: after a restart with no
+    visitor the copy aged for 37 hours (2026-12-26 to 28) while the
+    upstream pipeline was healthy and chain files were fresh, so every
+    feed read Late/Stale. Returns True when a warm was attempted."""
+    global _pipeline_warmed_at
+    now = time.time() if now is None else now
+    if now - _pipeline_warmed_at < PIPELINE_WARM_EVERY_SEC:
+        return False
+    _pipeline_warmed_at = now  # pace retries even when the upstream is down
+    try:
+        raw = data._pipeline_raw()
+        if raw.get("_saved_at"):
+            log.warning("pipeline warm: upstream slow, copy still saved at %s", raw["_saved_at"])
+        else:
+            log.info("pipeline copy refreshed: %s chain feeds", len(raw.get("chainStatuses") or []))
+    except Exception:
+        log.exception("pipeline warm failed; saved copy keeps serving")
+    return True
+
+
 def run_once() -> None:
     with _backoff_lock:
         _load_backoff_locked()
@@ -271,6 +301,7 @@ def run_once() -> None:
         except Exception:  # keep the loop alive
             log.exception("%s job failed", name)
             _note_outcome(name, True)
+    warm_pipeline_if_due()
     # Republish freshness.json each loop, even if no page view happened.
     try:
         chains, _stores = data._chains_and_stores()  # also calls _publish_chain_freshness

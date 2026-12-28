@@ -170,3 +170,25 @@ def test_http_routes():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_publish_freshness_uses_the_snapshot_time_not_now():
+    published = []
+    ok = api.publish_freshness_once(
+        load=lambda: ([], "2026-12-28T08:05:19+00:00"),
+        publish=lambda at, note, stale: published.append((at, note, stale)),
+    )
+    assert ok
+    at, note, stale = published[0]
+    assert at.isoformat() == "2026-12-28T08:05:19+00:00"
+    assert (note, stale) == ("OpenSky snapshot", 20 * 60)
+
+
+def test_publish_freshness_without_a_snapshot_publishes_nothing():
+    published = []
+    ok = api.publish_freshness_once(
+        load=lambda: ([], None),
+        publish=lambda *a: published.append(a),
+    )
+    assert not ok
+    assert published == []
