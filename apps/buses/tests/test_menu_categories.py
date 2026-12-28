@@ -32,7 +32,7 @@ def test_supermarkets_has_no_more_bucket_and_keeps_every_page():
     assert sorted(grouped) == sorted(
         [
             "overview", "prices", "basket", "deals", "stores", "season", "exotic",
-            "meat", "wholesale", "index", "chains", "who", "history", "pipeline",
+            "meat", "wholesale", "popular", "index", "chains", "who", "history", "pipeline",
         ]
     )
 
