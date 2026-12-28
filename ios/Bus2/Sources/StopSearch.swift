@@ -544,6 +544,37 @@ struct StopSearchList: View {
     }
 
     @ViewBuilder private var idleSections: some View {
+        // Nearby first: what is around the rider is the likeliest tap,
+        // and it needs no account or saved state.
+        if let stops = nearby.value?.stops, !stops.isEmpty {
+            Section {
+                ForEach(stops) { stop in
+                    Button { choose(stop) } label: { StopRow(stop: stop) }
+                        .accessibilityHint(pickHint)
+                }
+            } header: {
+                Text(tr("Near you", "לידכם"))
+            } footer: {
+                Text(tr("Closest stops first, from the device's location. Your position is used only for this list and is not saved.",
+                        "התחנות הקרובות ביותר קודם, לפי מיקום המכשיר. המיקום משמש רק לרשימה הזאת ולא נשמר."))
+            }
+        }
+        Section {
+            if buses.savedStops.items.isEmpty {
+                Text(tr("Search for a stop by name, city or number, then tap the star on its board.",
+                        "חפשו תחנה לפי שם, עיר או מספר, ולחצו על הכוכב בלוח התחנה."))
+                    .foregroundStyle(Theme.ink2)
+            }
+            ForEach(buses.savedStops.items) { stop in
+                Button { choose(stop) } label: { StopRow(stop: stop) }
+                    .accessibilityHint(pickHint)
+            }
+        } header: {
+            Text(tr("Saved stops", "תחנות שמורות"))
+        } footer: {
+            Text(tr("Saved on this device only — no account needed.",
+                    "נשמרות במכשיר הזה בלבד — בלי חשבון."))
+        }
         if !buses.recentStops.items.isEmpty {
             Section {
                 ForEach(buses.recentStops.items) { stop in
@@ -558,25 +589,6 @@ struct StopSearchList: View {
                         .font(.caption)
                         .accessibilityLabel(tr("Clear recent stops", "ניקוי התחנות האחרונות"))
                 }
-            }
-        }
-        if let stops = nearby.value?.stops, !stops.isEmpty {
-            Section(tr("Near you", "לידכם")) {
-                ForEach(stops) { stop in
-                    Button { choose(stop) } label: { StopRow(stop: stop) }
-                        .accessibilityHint(pickHint)
-                }
-            }
-        }
-        Section(tr("Saved stops", "תחנות שמורות")) {
-            if buses.savedStops.items.isEmpty {
-                Text(tr("Search for a stop by name, city or number, then tap the star on its board.",
-                        "חפשו תחנה לפי שם, עיר או מספר, ולחצו על הכוכב בלוח התחנה."))
-                    .foregroundStyle(Theme.ink2)
-            }
-            ForEach(buses.savedStops.items) { stop in
-                Button { choose(stop) } label: { StopRow(stop: stop) }
-                    .accessibilityHint(pickHint)
             }
         }
         if showNearLink {

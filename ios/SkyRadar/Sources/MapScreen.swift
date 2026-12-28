@@ -131,8 +131,8 @@ struct MapScreen: View {
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule())
                 }
-                Text(tr("Blue: El Al · White: Israeli · Grey: foreign · Gold: Israeli airline in world snapshot / Ben Gurion rings (40 + 6 nm) · Red: emergency",
-                        "כחול: אל על · לבן: ישראלי · אפור: זר · זהב: חברה ישראלית בתמונה העולמית / טבעות נתב״ג (40 + 6 מייל ימי) · אדום: חירום"))
+                Text(tr("Blue: El Al (אל על) · White: Israeli (ישראלי) · Grey: foreign (זר) · Gold: Israeli airline in world snapshot / Ben Gurion rings (40 + 6 nm) · Red: emergency (חירום)",
+                        "כחול: אל על (El Al) · לבן: ישראלי (Israeli) · אפור: זר (foreign) · זהב: חברה ישראלית בתמונה העולמית / טבעות נתב״ג (40 + 6 מייל ימי) · אדום: חירום (emergency)"))
                     .font(.caption2).foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -245,13 +245,19 @@ struct MapScreen: View {
         if let live = radar.live.value {
             let down = live.feed?.isDown == true
             VStack(spacing: 8) {
+                // Israel first: El Al, then Israeli aircraft, then TLV
+                // approaches, and only then the total in view.
                 HStack(spacing: 8) {
-                    StatTile(down ? "–" : Format.number(live.summary.total),
-                             tr("aircraft in view", "מטוסים בטווח"))
+                    if let elAl = live.summary.elAl {
+                        StatTile(down ? "–" : Format.number(elAl),
+                                 tr("El Al", "אל על"), tint: Theme.sky)
+                    }
                     StatTile(down ? "–" : Format.number(live.summary.israeli),
                              tr("Israeli", "ישראלים"), tint: Theme.sky)
                     StatTile(down ? "–" : Format.number(live.summary.inboundTlv),
                              tr("on approach to TLV", "בגישה לנתב״ג"), tint: Theme.gold)
+                    StatTile(down ? "–" : Format.number(live.summary.total),
+                             tr("in view", "בטווח"))
                 }
                 if let note = feedNote(live) {
                     Text(note)
@@ -270,6 +276,7 @@ struct MapScreen: View {
                 }
                 AsOfBar(asOf: live.asOfDate ?? radar.live.asOf,
                         cached: radar.live.isCached || live.stale == true,
+                        status: liveStatus,
                         note: showWorld && !onlyIsraeli
                             ? (radar.world.error.map { _ in tr("World snapshot unavailable", "התמונה העולמית לא זמינה") }
                                ?? tr("\(radar.worldPlanes.count) aircraft worldwide · snapshot, not live\(worldAge)",
@@ -286,6 +293,18 @@ struct MapScreen: View {
         } else {
             ProgressView().padding().background(.ultraThinMaterial, in: Circle())
         }
+    }
+
+    /// Plain-text freshness word for the home chip beside the time.
+    /// "Live" only when the last answer is the current one; paused, a
+    /// saved copy and an unavailable feed each say so in words, never
+    /// by colour alone.
+    private var liveStatus: String? {
+        guard let live = radar.live.value else { return nil }
+        if radar.paused { return tr("Paused", "מושהה") }
+        if radar.live.isCached || live.stale == true { return tr("Saved copy", "עותק שמור") }
+        if live.feed?.isDown == true { return tr("Feed unavailable — last good", "השידור לא זמין — אחרון תקין") }
+        return tr("Live", "חי")
     }
 
     /// The websites' feed-state sentences, shortened for a phone.
@@ -328,7 +347,8 @@ struct PlaneSearch: View {
     private var results: [Plane] {
         (radar.live.value?.planes ?? [])
             .filter { (!onlyIsraeli || $0.israeli) && (!onlyMilitary || $0.military == true) && $0.matches(query) }
-            .sorted { ($0.israeli ? 0 : 1, $0.name) < ($1.israeli ? 0 : 1, $1.name) }
+            .sorted { ($0.isElAl ? 0 : $0.israeli ? 1 : 2, $0.name)
+                    < ($1.isElAl ? 0 : $1.israeli ? 1 : 2, $1.name) }
     }
 
     var body: some View {

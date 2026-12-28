@@ -442,6 +442,18 @@ struct Snapshot: Sendable {
     /// large-homes towns excluded because their ₪/m² is not
     /// comparable), dearest first. Nil when the town is not in that
     /// set — a below-gate town never gets a rank number.
+    /// Gap of a town's median ₪/m² from the national median for the
+    /// latest full year, as a percentage. Only for a gate-passing town
+    /// whose figure is the latest full year and whose ₪/m² is comparable
+    /// (large-homes towns excluded). Nil otherwise: a benchmark is never
+    /// computed from a below-gate, partial-year or missing figure.
+    func nationalGap(of town: Town) -> Double? {
+        guard town.ppmYear == meta.latestFullYear, passesGate(town), !town.largeHomes,
+              let ppm = town.ppm, ppm > 0,
+              let national = nationalLatest?.medianPpm, national > 0 else { return nil }
+        return (ppm / national - 1) * 100
+    }
+
     func ppmRank(of town: Town) -> (rank: Int, of: Int)? {
         let ranked = ranked.filter { !$0.largeHomes }
             .sorted { ($0.ppm ?? 0) > ($1.ppm ?? 0) }

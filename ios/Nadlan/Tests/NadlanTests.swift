@@ -418,6 +418,23 @@ extension NadlanTests {
         }
     }
 
+    /// The place-card benchmark: only a gate-passing, comparable town
+    /// in the latest full year is compared with the national median.
+    func testNationalGapOnlyForComparableGatedTowns() throws {
+        let snapshot = try snapshot()
+        let telAviv = try XCTUnwrap(snapshot.byCode[5000])
+        let gap = try XCTUnwrap(snapshot.nationalGap(of: telAviv))
+        let national = try XCTUnwrap(snapshot.nationalLatest?.medianPpm)
+        XCTAssertEqual(gap, (55843.0 / national - 1) * 100, accuracy: 0.0001)
+        for town in snapshot.towns where snapshot.nationalGap(of: town) != nil {
+            XCTAssertTrue(snapshot.passesGate(town))
+            XCTAssertEqual(town.ppmYear, snapshot.meta.latestFullYear)
+            XCTAssertFalse(town.largeHomes)
+        }
+        let below = try XCTUnwrap(snapshot.belowGate.first)
+        XCTAssertNil(snapshot.nationalGap(of: below))
+    }
+
     func testSnapshotAgeDays() {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")

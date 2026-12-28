@@ -42,7 +42,7 @@ struct StopBoardScreen: View {
         ResourceView(board, retry: { Task { await load() } }) { value in
             List {
                 locationSection
-                Section(tr("Next 90 minutes, Israel time", "90 הדקות הקרובות, שעון ישראל")) {
+                Section {
                     if value.departures.isEmpty {
                         Text(tr("No departures in the next 90 minutes.", "אין יציאות ב־90 הדקות הקרובות.")).foregroundStyle(Theme.ink2)
                     }
@@ -62,11 +62,21 @@ struct StopBoardScreen: View {
                                 VStack(alignment: .trailing) {
                                     if let minutes = departure.inMin { Text(tr("\(minutes) min", "\(minutes) דק׳")).font(.headline) }
                                     Text(Format.clock(departure.depart)).font(.caption).foregroundStyle(Theme.ink2)
+                                    Text(BoardRules.basis(for: departure).label)
+                                        .font(.caption2).foregroundStyle(Theme.ink2)
                                 }
                             }
                             .accessibilityElement(children: .combine)
+                            .accessibilityHint(BoardRules.basis(for: departure).explanation)
                         }
                     }
+                } header: {
+                    Text(tr("Next 90 minutes, Israel time", "90 הדקות הקרובות, שעון ישראל"))
+                } footer: {
+                    Text(BoardRules.trustStrip(asOf: value.asOf,
+                                               feedAgeSeconds: buses.status.value?.feedAgeS))
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink2)
                 }
             }
             .ziondataList()

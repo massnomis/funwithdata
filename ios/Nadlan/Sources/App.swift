@@ -50,15 +50,15 @@ struct NadlanApp: App {
                 if let snapshot = data.snapshot {
                     TabView(selection: $screen) {
                         MapScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("Price map", "מפת מחירים"), systemImage: "map") }.tag(Screen.map)
+                            .tabItem { Label(NadlanMenuNames.map, systemImage: "map") }.tag(Screen.map)
                         RankingsScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("Rankings", "דירוג"), systemImage: "list.number") }.tag(Screen.rankings)
+                            .tabItem { Label(NadlanMenuNames.rankings, systemImage: "list.number") }.tag(Screen.rankings)
                         EstimateScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("Estimate", "הערכת מחיר"), systemImage: "house") }.tag(Screen.estimate)
+                            .tabItem { Label(NadlanMenuNames.estimate, systemImage: "house") }.tag(Screen.estimate)
                         HotScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("Hot streets", "רחובות חמים"), systemImage: "flame") }.tag(Screen.hot)
+                            .tabItem { Label(NadlanMenuNames.hot, systemImage: "flame") }.tag(Screen.hot)
                         MoreScreen(snapshot: snapshot, screen: $screen)
-                            .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
+                            .tabItem { Label(NadlanMenuNames.more, systemImage: "ellipsis.circle") }.tag(Screen.more)
                     }
                 } else if let error = data.error {
                     EmptyState(tr("Could not read the bundled data", "לא ניתן לקרוא את הנתונים בחבילה"),

@@ -38,4 +38,19 @@ final class MenuTests: XCTestCase {
     func testHotTabLaunchName() {
         XCTAssertEqual(Screen(launchValue: "hot"), .hot)
     }
+
+    func testPlainNamesMatchTheWebsiteNavigation() {
+        // Same plain names as nadlan2: Map & towns, Rankings,
+        // Estimate a home price, Hot streets, About the data (English kept).
+        XCTAssertEqual(NadlanMenuNames.map, "Map & towns")
+        XCTAssertEqual(NadlanMenuNames.rankings, "Rankings")
+        XCTAssertEqual(NadlanMenuNames.estimate, "Estimate a home price")
+        XCTAssertEqual(NadlanMenuNames.hot, "Hot streets")
+        XCTAssertEqual(NadlanMenuNames.about, "About the data")
+        let titles = NadlanMenu.categories.flatMap { $0.items }.map(\.title)
+        XCTAssertTrue(titles.contains("Map & towns"))
+        XCTAssertTrue(titles.contains("Estimate a home price"))
+        XCTAssertTrue(titles.contains("Hot streets"))
+        XCTAssertFalse(titles.contains("Price map"))
+    }
 }
