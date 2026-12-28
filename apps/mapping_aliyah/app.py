@@ -193,6 +193,8 @@ with st.sidebar:
     _extra = mapdata.load_extra()
     _layer_labels = {
         "rail_stations": "Rail stations",
+        "lightrail_stations": "Light-rail stations (existing + planned, MOT)",
+        "air_quality_stations": "Air-quality stations (list only)",
         "airports": "Airports",
         "ports": "Ports",
         "hospitals": "Hospitals (mapped in OpenStreetMap)",
@@ -246,6 +248,8 @@ layer = pdk.Layer(
 )
 _point_colours = {
     "rail_stations": [120, 200, 255],
+    "lightrail_stations": [255, 160, 90],
+    "air_quality_stations": [160, 255, 220],
     "airports": [255, 210, 120],
     "ports": [120, 255, 210],
     "hospitals": [255, 140, 140],
@@ -309,14 +313,15 @@ else:
         st.caption(
             f"{len(shown):,} {'place matches' if len(shown) == 1 else 'places match'} “{wanted}”."
         )
-    if colour_by == "socio":
-        socio_counts = shown["socio_cluster"].value_counts()
+    if colour_by in ("socio", "socio2023"):
+        _socio_col = mapdata.MEASURES[colour_by][1]
+        socio_counts = shown[_socio_col].value_counts()
         legend(
             [
                 (f"Cluster {i}", hex_, int(socio_counts.get(i, 0)))
                 for i, hex_ in enumerate(mapdata.SOCIO_RAMP, start=1)
             ]
-            + [("No data", mapdata.NO_DATA, int(shown["socio_cluster"].isna().sum()))]
+            + [("No data", mapdata.NO_DATA, int(shown[_socio_col].isna().sum()))]
         )
         st.caption("1 = least well off, 10 = most. Grey means no CBS cluster for the place.")
     elif colour_by != "era":
@@ -715,11 +720,17 @@ with st.expander("Sources and caveats"):
   or origin. Aliyah and origin shares cover the Jewish population and are blank where
   CBS does not publish them; CBS field definitions for the aliyah, employed/self-employed
   and density denominators are still being verified, so those labels stay plain.
-- **Population 2017–2023:** CBS localities files, end-of-year estimates; 2023 is
-  provisional. The 2024 file is not on data.gov.il yet, so 2023 is not called current.
-- **Socioeconomic cluster:** CBS 2019, 1 to 10. A 2023 index exists at CBS but is not
-  in open datastore form yet — see the data catalogue.
-- **Voting:** Central Elections Committee final results by locality, Knessets 2013–2022,
+- **Population:** CBS localities files, end-of-year estimates. 2017–2023 via
+  data.gov.il (2023 provisional there); final end-2023, end-2024 and end-2025 from
+  CBS website tables under the CBS Open Licence. From 2023 the total includes
+  foreigners, so growth across 2022–2023 is not like-for-like.
+- **Socioeconomic cluster:** CBS 2023 (new formula: 10 variables, so moves since
+  2019 are not pure change) and CBS 2019, both 1 to 10, plus CBS peripherality
+  index 2020. CBS website tables, CBS Open Licence, source acknowledged in the
+  data catalogue.
+- **Voting:** Central Elections Committee final results by locality, Knessets
+  2003, 2009 and 2013–2022 (2006 has no locality code in the official file, so it
+  cannot be joined by code and is not shown),
   via data.gov.il. Turnout and party shares count **local polling stations only**;
   double-envelope votes (soldiers, hospitals, diplomats — 9.7% of voters in 2022)
   cannot be assigned to a town, so turnout here reads lower than national turnout.
@@ -731,6 +742,18 @@ with st.expander("Sources and caveats"):
 - **Dwelling starts:** CBS Table A towns only (38 towns with over 500 starts in 2025).
   No row means "not in that table", not zero. **Main industry** is not shown: no open
   dataset gives it per locality.
+- **Education, housing lotteries, air stations:** Education Ministry institutions
+  table (Oct 2026, includes kindergartens/daycare — not just schools), Dira
+  BeHanacha lottery history (no open lotteries in the current file), and the
+  Environmental Protection Ministry air-quality station list (stations only, no
+  readings), all via data.gov.il under its default terms with attribution in the
+  data catalogue.
+- **Planning:** Planning Administration XPLAN online plans (CC BY), filed online
+  from 2011 past the entry threshold. A plan is not a building approval; housing
+  units are the change written in plans and can double-count amendments. Plans
+  with no locality name (~15%) are excluded from town totals.
+- **Light rail:** Ministry of Transport station list (CC BY), existing and planned
+  together; MOT status labels lag real openings, so "planned" can already be open.
 - **Transport & distances:** bus stops/routes from the Ministry of Transport GTFS feed
   (Dec 2026), derived counts only; rail stations, airports, ports, parks, beaches and
   junctions from OpenStreetMap (© OpenStreetMap contributors, ODbL). Distances are

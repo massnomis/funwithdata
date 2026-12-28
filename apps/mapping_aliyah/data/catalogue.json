@@ -122,13 +122,13 @@
   },
   {
    "name": "CBS socio-economic index 2023 + peripherality index 2020",
-   "status": "catalogue-only",
-   "source": "CBS website tables (not data.gov.il)",
-   "licence": "CBS website terms — check before republication",
-   "vintage": "2023 index published 21 Dec 2026; peripherality 2020",
-   "coverage": "257 authorities + 992 regional-council localities; 1,213 localities",
+   "status": "live",
+   "source": "CBS website tables: media release 418/2026 Tables A1+B (socio 2023), publication 1917 Table 2 (peripherality 2020), localities files bycode2023Sofi/2024/2025 (population)",
+   "licence": "CBS Open Licence v2.1 — copy/distribute/derivatives, commercial allowed; no distortion, no implied endorsement, source acknowledgement required. Not CC BY, not data.gov.il other-open",
+   "vintage": "Socio 2023 published 21 Dec 2026; peripherality 2020; population end-2023 final, end-2024, end-2025",
+   "coverage": "Socio 1,195 towns (203 authorities + 992 regional-council localities); peripherality 1,213; population 1,221 (2024) / 1,224 (2025)",
    "join_key": "Authority / locality code",
-   "notes": "Biggest remaining win. Table parse + licence check needed; 2023 formula changed vs 2019 cluster shown."
+   "notes": "Socio 2023 formula changed vs 2019 (10 variables, capital income and yeshiva study years in) — cluster moves are not pure change; ranks use different bases (257 authorities vs 992 localities) and are not comparable across bases. Population from 2023 includes foreigners (series break). Attribution: The Central Bureau of Statistics (CBS), Socio-Economic Index 2023 / Peripherality Index 2020 / localities files, accessed 2026-12-28, copied and distributed as is according to the CBS licence at cbs.gov.il/en/Pages/Enduser-license.aspx."
   },
   {
    "name": "Ministry of Aliyah new-olim microdata 2020–2025",
@@ -138,17 +138,17 @@
    "vintage": "2020–2025, person-level rows",
    "coverage": "National",
    "join_key": "Absorption locality name only — no CBS code",
-   "notes": "Needs explicit match table + small-cell suppression; absorption is not residence. No guessed joins."
+   "notes": "Microdata match table not yet built: needs a clean locality match against Ministry of Aliyah tables; catalogue-only until join quality is proven. Aggregate aliyah shares already live from Census 2022 (card-only)."
   },
   {
-   "name": "Knesset election results by locality 2013–2022 (7 elections)",
+   "name": "Knesset election results by locality 2003, 2009, 2013–2022 (9 elections)",
    "status": "live",
    "source": "Central Elections Committee via data.gov.il votes-knesset",
    "licence": "data.gov.il terms (other-open), credit CEC",
-   "vintage": "Certified final results, Knessets 19–25",
-   "coverage": "1,214 localities in 2022; 99.88% of population",
+   "vintage": "Knessets 16, 18, 19–25 (2003–2022)",
+   "coverage": "2022: 1,214 localities, 99.88% of population; 2009: 1,152; 2003: 1,137",
    "join_key": "CEC locality code = CBS code",
-   "notes": "Turnout/shares are local polling stations only; double-envelope votes (9.7% in 2022) cannot be assigned to towns."
+   "notes": "Local polling stations only; double-envelope votes cannot be assigned to a town. 2003/2009 aggregated from polling-station files by locality code, reconciled to official totals. Knesset 17 (2006) not shown: its official file has no locality code and no eligible-voter column, so no code join or turnout is possible; a name-match would cover 99.3% of local voters but is not used without a labelled-exception decision."
   },
   {
    "name": "Municipal election results 2018 / 2024",
@@ -158,7 +158,7 @@
    "vintage": "2018, 2024",
    "coverage": "~257 authorities",
    "join_key": "Authority, not locality",
-   "notes": "Portal retired; Reshumot extraction project if wanted later."
+   "notes": "2018/2024 municipal results exist only in Reshumot PDFs / non-machine-readable form; extraction not yet done. Precise blocker: no official locality-coded machine-readable file found; PDF extraction + code join still needed."
   },
   {
    "name": "Arnona residential tariffs by authority",
@@ -204,11 +204,11 @@
    "name": "Bank of Israel representative FX rates",
    "status": "catalogue-only",
    "source": "Bank of Israel",
-   "licence": "BOI terms: no copying/publishing without prior written consent",
+   "licence": "Bank of Israel website terms: copying/publishing/disseminating requires prior written consent of the BOI (clause verified 2026-12-28)",
    "vintage": "Daily",
    "coverage": "National",
    "join_key": "—",
-   "notes": "Values held back pending licence confirmation; link out instead."
+   "notes": "Values stay out of shipped files until BOI written consent. Draft consent request prepared (EN+HE, to statistics@boi.org.il) for Samuel to send."
   },
   {
    "name": "BudgetKey national budget/contracts",
@@ -218,7 +218,7 @@
    "vintage": "1997–2025",
    "coverage": "National",
    "join_key": "—",
-   "notes": "Revisit with Hasadna licence confirmation. Municipal budgets already live from official source."
+   "notes": "Code MIT, but no data licence stated on site/repos; MCP dual licence covers the tool, not clearly the data. Draft licence question prepared (EN+HE, to info@hasadna.org.il) for Samuel to send. Link out only until answered."
   },
   {
    "name": "Businesses/employers by locality",
@@ -301,14 +301,14 @@
    "notes": "Samuel to request ApiToken from IMS; then temp/rainfall with attribution + disclaimer."
   },
   {
-   "name": "Air-quality stations + latest index",
-   "status": "catalogue-only",
-   "source": "Ministry of Environmental Protection via data.gov.il",
-   "licence": "Licence field blank — unverified",
-   "vintage": "Station list Apr 2024",
-   "coverage": "147 fixed stations",
+   "name": "Air-quality monitoring stations (list only; index values held)",
+   "status": "live",
+   "source": "Ministry of Environmental Protection air-stations via data.gov.il (station list); index values via Envista/air.sviva.gov.il held",
+   "licence": "Station list: data.gov.il default terms (no different licence attached), attribution required. Index values: no licence/terms found — held",
+   "vintage": "Station list Apr 2024; pulled 2026-12-28",
+   "coverage": "148 fixed stations; nearest-station distance for all 1,708 places",
    "join_key": "Nearest station",
-   "notes": "Held back until licence/terms verified."
+   "notes": "Stations only, no readings shown. Latest index values stay out until MoEP confirms terms; draft confirmation prepared (EN+HE) for Samuel to send. Attribution: Ministry of Environmental Protection, air-quality stations dataset via data.gov.il, accessed 2026-12-28."
   },
   {
    "name": "Pikud HaOref alert history by town",
@@ -332,13 +332,13 @@
   },
   {
    "name": "Light-rail stations",
-   "status": "catalogue-only",
-   "source": "MOT lrt_stat via data.gov.il",
-   "licence": "CC BY",
-   "vintage": "Current",
-   "coverage": "Jerusalem + Tel Aviv lines",
+   "status": "live",
+   "source": "Ministry of Transport lrt_stat via data.gov.il",
+   "licence": "CC BY (CKAN license_id cc-by, verified 2026-12-28) — credit Ministry of Transport / data.gov.il",
+   "vintage": "Dataset as pulled 2026-12-28; status labels lag openings",
+   "coverage": "314 stations: Jerusalem, Tel Aviv, Haifa-Nofit; nearest-station (existing or planned) for all 1,708 places",
    "join_key": "Point layer",
-   "notes": "Clean future layer; rail layer is Israel Railways only for now."
+   "notes": "Only 33 rows labelled existing; operating stations (Tel Aviv Red surface, Jerusalem extensions) are still labelled planned in the source. Layer and distance therefore say existing-or-planned and warn that status may lag; no existing-only distance is published."
   },
   {
    "name": "Public housing stock + vacant units",
@@ -371,34 +371,34 @@
    "notes": "Not general hospitals; no coordinates in source."
   },
   {
-   "name": "Schools/kindergartens/institutions by town",
-   "status": "catalogue-only",
-   "source": "Ministry of Education institutions table via data.gov.il",
-   "licence": "Licence not specified — confirm before publishing",
-   "vintage": "Oct 2026, 34,898 institutions",
-   "coverage": "1,177 towns",
+   "name": "Education institutions by town (schools, kindergartens, daycare and more)",
+   "status": "live",
+   "source": "Ministry of Education mosdot_edu via data.gov.il",
+   "licence": "data.gov.il default terms (license_id notspecified = no different licence attached; default licence allows reuse/derivatives incl. commercial with attribution). Attribution: Ministry of Education, institutions dataset via data.gov.il, accessed 2026-12-28",
+   "vintage": "Resource modified 2026-10-05; pulled 2026-12-28",
+   "coverage": "34,841 institutions joined to 1,177 towns by SEMEL_ISHUV_PNIM = CBS code; 57 institutions in 19 codes not on the map, not guessed",
    "join_key": "CBS locality code",
-   "notes": "Built and verified, held only on licence. One confirmation unlocks schools/kindergartens per town."
+   "notes": "Counts include daycares, kindergartens and boarding frameworks — never labelled 'schools'. No enrolment field in source, so no student counts. Multi-stage institutions count in each level they serve."
   },
   {
-   "name": "Dira BeHanacha lotteries by town",
-   "status": "catalogue-only",
-   "source": "Ministry of Housing periodic data via data.gov.il",
-   "licence": "Licence blank in CKAN — confirm before publishing",
-   "vintage": "Dec 2026, 2,352 lotteries",
-   "coverage": "111 towns",
+   "name": "Dira BeHanacha lotteries by town (historical; none open in file)",
+   "status": "live",
+   "source": "Ministry of Construction and Housing mechir-lamishtaken via data.gov.il",
+   "licence": "data.gov.il default terms (blank licence = no different licence attached), attribution required: Ministry of Construction and Housing, Dira BeHanacha lotteries via data.gov.il, accessed 2026-12-28",
+   "vintage": "Resource modified 2026-12-27, weekly refresh; latest signup end in file 2025-01-21",
+   "coverage": "2,351 lotteries, 161,563 units, 111 towns by LamasCode",
    "join_key": "CBS locality code",
-   "notes": "Built and verified, held only on licence. Live registration is personal — link out only."
+   "notes": "Historical only: zero open/upcoming lotteries in the current file despite weekly refresh. Framed as history with pull date; needs weekly re-pull to stay current. Units summed over all lotteries can double-count continuation lotteries re-offering parent units."
   },
   {
-   "name": "iplan XPLAN plans near towns",
-   "status": "blocked",
-   "source": "Planning Administration ArcGIS REST; data.gov.il xplan CC BY",
-   "licence": "CC BY (dataset)",
-   "vintage": "Daily updates claimed; plans filed online from 2011",
-   "coverage": "National",
-   "join_key": "Radius from town centroid",
-   "notes": "ArcGIS endpoint unreachable from cloud VM (proxy disconnect). Re-probe from PC; plan is not building approval."
+   "name": "iplan XPLAN online planning applications by town",
+   "status": "live",
+   "source": "Planning Administration XPLAN ArcGIS REST (ags.iplan.gov.il), verified live from an Israeli IP 2026-12-28; cloud IPs refused, so refresh runs from Samuel's PC",
+   "licence": "CC BY (CKAN xplan_services license_id cc-by) — credit Planning Administration / data.gov.il",
+   "vintage": "Plans updated daily in source (max last_update 2026-12-27); pulled 2026-12-28",
+   "coverage": "38,671 plans; 31,832 matched to 924 towns by Hebrew locality name (exact/normalised/31 reviewed aliases); ~15% with no locality name excluded from town totals",
+   "join_key": "Hebrew locality name exact/normalised + 31 reviewed aliases (no locality code in source)",
+   "notes": "Detailed plans filed online from 2011 past the entry-threshold stage; absence is not proof nothing is planned. A plan is not a building approval. Housing units are the net change written in plans; summing can double-count amendments."
   },
   {
    "name": "ILA Michrazim land tenders",
@@ -408,7 +408,7 @@
    "vintage": "Live portal",
    "coverage": "National",
    "join_key": "Locality in tender",
-   "notes": "API timed out from cloud VM; verify from PC, link out, never republish booklets."
+   "notes": "Verified live from Samuel's PC 2026-12-28 (KodYeshuv = CBS code), but no licence/terms found anywhere, so no counts are shipped. Link out to apps.land.gov.il/MichrazimSite/ only. Unlock: ILA written permission, then a daily collector is trivial. Booklets never republished."
   },
   {
    "name": "Matriculation eligibility by locality",

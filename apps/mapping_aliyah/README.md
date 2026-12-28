@@ -2,9 +2,11 @@
 
 A map of every town, kibbutz, moshav and village in Israel and the Palestinian territories,
 coloured by **when it was founded** — or by who lives there now. Measure groups cover
-people (CBS Census 2022 depth, population growth 2017–2023), aliyah & origin, voting
-(Knesset results by locality 2013–2022), money & work (wages, arnona, municipal budgets),
-housing, transport (rail/bus distances and counts) and environment. Hover a place to see
+people (CBS Census 2022 depth, population to end-2025), aliyah & origin, voting
+(Knesset results by locality 2003, 2009, 2013–2022), money & work (socioeconomic
+cluster 2023, wages, arnona, municipal budgets), housing (Dira BeHanacha history,
+XPLAN planning applications), education institutions, transport (rail/light-rail/bus
+distances and counts), peripherality and environment (air-quality station list). Hover a place to see
 who founded it, its population, socioeconomic cluster, district and elevation. Pick a
 place for its grouped card beside Israel as a whole, compare up to four places, see
 rankings for the current measure, and toggle point layers (rail stations, airports,
@@ -43,7 +45,11 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Who lives here: age, households, children, education, work, wages, tenure, cars, change since 2008 | CBS Population and Housing Census 2022, selected data by locality, via data.gov.il (`9a9e085f-…`); estimates for 2 April 2022, locality totals only |
 | District, subdistrict, average elevation | Same CBS localities file as above, fetched as one bulk CSV from over.org.il's mirror of the data.gov.il dataset (elevation updated 2025) |
 | Demographics depth, aliyah/origin, population 2017–2023 | CBS Census 2022 selected data + households resources and localities files 2017–2023, via data.gov.il (`data/extra/demographics.json`). Religion/religiosity/origin are official aggregates, town-card/compare only; the map is never coloured or ranked by group |
-| Voting | Central Elections Committee final Knesset results by locality 2013–2022, via data.gov.il (`data/extra/voting.json`). Local polling stations only; double-envelope votes cannot be assigned to towns |
+| Voting | Central Elections Committee final Knesset results by locality 2013–2022 (`data/extra/voting.json`) plus 2003/2009 aggregated from polling-station files by locality code (`data/extra/voting_early.json`), via data.gov.il. Local polling stations only; double-envelope votes cannot be assigned to towns. 2006 has no locality code in the official file and is not shown |
+| Socioeconomic 2023, peripherality 2020, population 2023 final–2025 | CBS website tables (media release 418/2026, publication 1917, localities files) under the CBS Open Licence v2.1 (`data/extra/cbs_indices.json`). 2023 formula changed vs 2019 |
+| Light-rail stations | Ministry of Transport `lrt_stat` via data.gov.il, CC BY (`data/extra/lightrail.json`). Existing + planned together; MOT status labels lag openings |
+| Education institutions, Dira BeHanacha history, air-quality stations | Education / Housing / Environmental Protection ministries via data.gov.il default terms with attribution (`data/extra/education_dira_air.json`). Institutions include kindergartens/daycare; lotteries are historical (none open in file); air stations are a list only, no readings |
+| Planning applications | Planning Administration XPLAN ArcGIS REST, CC BY (`data/extra/planning.json`; refresh must run from an Israeli IP). Plans filed online 2011+; a plan is not a building approval |
 | Arnona + municipal money | Audited local-authority reports 2025 (Ministry of Interior via data.gov.il, CC BY) and Arnona Israel tariffs (CC BY 4.0) (`data/extra/economy.json`). Regional-council towns show council figures, labelled |
 | Transport, environment, safety, named military areas | MOT GTFS bus counts, OpenStreetMap point layers (ODbL), MOT/CBS road accidents and Police investigation-file aggregates via data.gov.il (`data/extra/infra_env.json`). Distances are straight lines. Military layer is coarse named camps/bases only, heavily filtered, off by default |
 | Outlines | OpenStreetMap: place areas, municipal boundaries, residential areas (© OpenStreetMap contributors, ODbL) |
@@ -71,7 +77,8 @@ streamlit run app.py
 ```
 
 The app reads `data/localities.geojson.gz`, `data/cbs_town_info.json`, the theme files in
-`data/extra/` (demographics, voting, economy, infra_env, place_services — keyed by CBS locality code,
+`data/extra/` (demographics, voting, voting_early, economy, infra_env, place_services,
+cbs_indices, lightrail, education_dira_air, planning — keyed by CBS locality code,
 joined at load) and `data/catalogue.json`, all committed. It needs only Streamlit,
 pandas, pydeck and Altair. No visitor page load calls an outside API.
 
@@ -89,6 +96,14 @@ regional council) from over.org.il's open settlements list:
 ```bash
 python tools/over_settlements.py
 ```
+
+Theme files in `data/extra/` rebuild with their own builders (each caches downloads
+in `tools/.cache/`, refuses collapsed output, and stamps source/licence/vintage into
+the JSON meta): `build_demographics.py`, `build_voting.py`, `build_voting_early.py`,
+`build_economy.py`, `build_infra_env.py`, `build_place_services.py`,
+`build_cbs_indices.py`, `build_lightrail.py`, `build_education_dira_air.py`, and
+`build_planning.py` (XPLAN refresh must run from an Israeli IP — the service refuses
+cloud IPs — so run it on the PC).
 
 To refresh just the rich CBS town facts (census + localities-file extras):
 

@@ -179,6 +179,29 @@ EXTRA_FIELDS: tuple[str, ...] = (
     "road_severely_injured_5y_count", "road_injured_5y_count",
     "road_pedestrians_injured_5y_count", "crime_files_2025_count", "crime_files_per_1000",
     # place services (tools/build_place_services.py, derived flat fields)
+    # wave 2: CBS indices/population (tools/build_cbs_indices.py)
+    "socio2023_value", "socio2023_cluster", "socio2023_decile",
+    "socio2023_rank", "socio2023_rank_of",
+    "periph2020_value", "periph2020_cluster", "periph2020_rank",
+    "periph2020_rank_of", "periph2020_distance_tlv_km",
+    "pop_2023_final", "pop_2024", "pop_2025",
+    "pop_growth_2023_2024_pcnt", "pop_growth_2024_2025_pcnt",
+    # wave 2: early voting derived (tools/build_voting_early.py)
+    "turnout_2003_pcnt", "turnout_2009_pcnt",
+    "largest_party_2003_share_pcnt",
+    # wave 2: light rail (tools/build_lightrail.py)
+    "nearest_lightrail_km",
+    # wave 2: education / Dira / air stations derived
+    # (tools/build_education_dira_air.py)
+    "education_institutions_total", "education_kindergartens",
+    "education_elementary", "education_middle", "education_high",
+    "education_special", "education_per_1000",
+    "dira_lotteries_total", "dira_units_total", "dira_subscribers_per_unit",
+    "dira_median_price_m2_ils",
+    "nearest_air_station_km", "air_stations_within_10km",
+    # wave 2: XPLAN planning derived (tools/build_planning.py)
+    "plans_total", "plans_approved", "plans_in_process",
+    "plan_housing_units_delta", "plan_authorised_units",
     "public_housing_stock_units", "public_housing_vacant_units",
     "hospitals_mapped_count", "pharmacies_mapped_count", "clinics_mapped_count",
     "trauma_centres_count", "nearest_mapped_hospital_km",
@@ -191,6 +214,11 @@ EXTRA_TEXT_FIELDS: tuple[str, ...] = (
     "nearest_rail_name", "nearest_airport_name", "nearest_port_name",
     "nearest_junction_name", "nearest_park_name", "nearest_beach_name",
     "bus_routes_sample_text", "nearest_mapped_hospital_name",
+    # wave 2 text fields
+    "socio2023_basis", "top_parties_2003_text", "largest_party_2003_text",
+    "nearest_lightrail_name_he", "nearest_lightrail_line_en",
+    "nearest_lightrail_status", "nearest_air_station_name_he",
+    "plan_latest_update_text",
 )
 
 
@@ -229,7 +257,17 @@ def _load_extra(extra_dir: Path) -> dict:
         if isinstance(towns, dict):
             for code, fields in towns.items():
                 if isinstance(fields, dict):
-                    merged["towns"].setdefault(str(code), {}).update(fields)
+                    target = merged["towns"].setdefault(str(code), {})
+                    # voting.json (2013-2022) + voting_early.json (2003/2009)
+                    # both carry a nested knesset dict: merge by year, never
+                    # let one file wipe the other's elections.
+                    knesset = fields.get("knesset")
+                    if isinstance(knesset, dict) and isinstance(
+                        target.get("knesset"), dict
+                    ):
+                        fields = {**fields, "knesset": {
+                            **target["knesset"], **knesset}}
+                    target.update(fields)
         points = data.get("points")
         if isinstance(points, dict):
             for layer, rows in points.items():
@@ -273,6 +311,21 @@ def _derive_extra(town: dict, parties: dict) -> dict:
             out["top_parties_2022_text"] = " · ".join(labelled)
             out["largest_party_2022_text"] = labelled[0].rsplit(" ", 1)[0]
             out["largest_party_2022_share_pcnt"] = top[0].get("share_pcnt")
+        for year in ("2003", "2009"):
+            row = knesset.get(year) or {}
+            if row.get("turnout_pcnt") is not None:
+                out[f"turnout_{year}_pcnt"] = row["turnout_pcnt"]
+        early_top = (knesset.get("2003") or {}).get("top") or []
+        early_names = (parties or {}).get("2003") or {}
+        early_labelled = []
+        for entry in early_top[:4]:
+            name = (early_names.get(entry.get("letters")) or {}).get(
+                "party_en") or entry.get("letters")
+            early_labelled.append(f"{name} {entry.get('share_pcnt')}%")
+        if early_labelled:
+            out["top_parties_2003_text"] = " · ".join(early_labelled)
+            out["largest_party_2003_text"] = early_labelled[0].rsplit(" ", 1)[0]
+            out["largest_party_2003_share_pcnt"] = early_top[0].get("share_pcnt")
         trend = [
             f"{y} {knesset[y]['turnout_pcnt']}%"
             for y in years
@@ -385,6 +438,54 @@ def _derive_extra(town: dict, parties: dict) -> dict:
     for f in ("parking_pcnt", "computers_per_household_avg"):
         if town.get(f) is not None:
             out[f] = town[f]
+    education = town.get("education") or {}
+    if isinstance(education, dict) and education:
+        if education.get("institutions_total") is not None:
+            out["education_institutions_total"] = education["institutions_total"]
+        serving = education.get("serving_level") or {}
+        for src, dst in (("kindergarten", "education_kindergartens"),
+                         ("elementary", "education_elementary"),
+                         ("middle", "education_middle"),
+                         ("high", "education_high")):
+            if serving.get(src) is not None:
+                out[dst] = serving[src]
+        if education.get("special_education_institutions") is not None:
+            out["education_special"] = education[
+                "special_education_institutions"]
+        if education.get("institutions_per_1000_residents") is not None:
+            out["education_per_1000"] = education[
+                "institutions_per_1000_residents"]
+    dira = town.get("dira_behanacha") or {}
+    if isinstance(dira, dict) and dira:
+        for src, dst in (("lotteries_total", "dira_lotteries_total"),
+                         ("housing_units_total", "dira_units_total"),
+                         ("subscribers_per_unit", "dira_subscribers_per_unit"),
+                         ("median_price_per_m2_nis", "dira_median_price_m2_ils")):
+            if dira.get(src) is not None:
+                out[dst] = dira[src]
+    air = town.get("air_quality") or {}
+    if isinstance(air, dict) and air:
+        if air.get("nearest_station_distance_km") is not None:
+            out["nearest_air_station_km"] = air["nearest_station_distance_km"]
+        if air.get("stations_within_10km") is not None:
+            out["air_stations_within_10km"] = air["stations_within_10km"]
+        if air.get("nearest_station_name_he"):
+            out["nearest_air_station_name_he"] = air["nearest_station_name_he"]
+    # plans_total 0 means jurisdiction-fallback only (no locality-name
+    # match): omit, so it reads no-data, never "no plans".
+    if town.get("plans_total"):
+        out["plans_total"] = town["plans_total"]
+        groups = town.get("status_groups") or {}
+        if groups.get("approved") is not None:
+            out["plans_approved"] = groups["approved"]
+        if groups.get("in_process") is not None:
+            out["plans_in_process"] = groups["in_process"]
+        if town.get("housing_units_delta_total") is not None:
+            out["plan_housing_units_delta"] = town["housing_units_delta_total"]
+        if town.get("authorised_units_total") is not None:
+            out["plan_authorised_units"] = town["authorised_units_total"]
+        if town.get("latest_update"):
+            out["plan_latest_update_text"] = str(town["latest_update"])
     if town.get("authority_relation"):
         out["authority_relation_text"] = (
             "own local authority"
@@ -400,7 +501,11 @@ def _derive_extra(town: dict, parties: dict) -> dict:
 def _attach_extra(collection: dict, extra: dict) -> dict:
     """Merge extra theme fields into feature properties by cbs-<code> key."""
     towns = extra.get("towns") or {}
-    parties = ((extra.get("meta") or {}).get("voting") or {}).get("parties") or {}
+    meta = extra.get("meta") or {}
+    parties = {
+        **((meta.get("voting_early") or {}).get("parties") or {}),
+        **((meta.get("voting") or {}).get("parties") or {}),
+    }
     for feature in collection["features"]:
         props = feature["properties"]
         key = str(props.get("key") or "")
@@ -543,6 +648,15 @@ MEASURES = {
     "public_housing_vacant": ("Housing · Vacant public-housing units (2025)", "public_housing_vacant_units", "count"),
     "hospital_km": ("Health · Distance to nearest mapped hospital, straight line (OSM Dec 2026)", "nearest_mapped_hospital_km", "km"),
     "pharmacies": ("Health · Pharmacies mapped in OpenStreetMap (Dec 2026; absent = none mapped)", "pharmacies_mapped_count", "count"),
+    "socio2023": ("Money & work · Socioeconomic cluster (CBS 2023, new formula)", "socio2023_cluster", "cluster"),
+    "periph2020": ("Place · Peripherality index (CBS 2020; higher = more central)", "periph2020_value", "index"),
+    "pop_growth_2024": ("People · Population growth 2023–2024 (CBS end-of-year)", "pop_growth_2023_2024_pcnt", "pcnt"),
+    "education_per_1000": ("Education · Institutions per 1,000 residents (Education Ministry, Oct 2026)", "education_per_1000", "ratio"),
+    "dira_units": ("Housing · Dira BeHanacha lottery units, all years in file (historical; continuation lotteries can double-count)", "dira_units_total", "count"),
+    "lightrail_km": ("Transport · Distance to nearest light-rail station, existing or planned (MOT)", "nearest_lightrail_km", "km"),
+    "air_station_km": ("Environment · Distance to nearest air-quality station (station list, 2024)", "nearest_air_station_km", "km"),
+    "plans_total": ("Housing · Online planning applications here (XPLAN, 2011+; plan ≠ approval)", "plans_total", "count"),
+    "plan_units": ("Housing · Housing-unit change written in plans (XPLAN; can double-count)", "plan_housing_units_delta", "count"),
 }
 MEASURE_COLUMNS = tuple({col for _, col, _ in MEASURES.values() if col})
 
@@ -551,19 +665,22 @@ MEASURE_COLUMNS = tuple({col for _, col, _ in MEASURES.values() if col})
 MEASURE_GROUPS: dict[str, tuple[str, ...]] = {
     "Founding": ("era",),
     "People": ("age_median", "household_size", "children", "elderly", "working_age",
-               "dependency", "change", "pop_growth", "density", "married_young",
-               "difficulty65", "foreigners"),
+               "dependency", "change", "pop_growth", "pop_growth_2024", "density",
+               "married_young", "difficulty65", "foreigners"),
     "Voting": ("turnout2022", "turnout_change", "largest_party_share"),
-    "Money & work": ("socio", "degree", "wage", "worked", "top_decile",
+    "Money & work": ("socio2023", "socio", "degree", "wage", "worked", "top_decile",
                      "self_employed", "work_hours", "self_empl_wage",
                      "arnona_avg", "arnona_tariff", "spend_resident",
                      "own_revenue", "arnona_collection", "education_share"),
     "Housing": ("own", "rent", "cars2", "parking", "construction2025",
-                "public_housing_vacant"),
+                "public_housing_vacant", "dira_units", "plans_total",
+                "plan_units"),
     "Health": ("hospital_km", "pharmacies"),
-    "Transport": ("rail_km", "bus_stops", "bus_routes", "ben_gurion_km"),
-    "Environment & safety": ("parks_near", "beach_km"),
-    "Place": ("elevation",),
+    "Education": ("education_per_1000",),
+    "Transport": ("rail_km", "lightrail_km", "bus_stops", "bus_routes",
+                  "ben_gurion_km"),
+    "Environment & safety": ("parks_near", "beach_km", "air_station_km"),
+    "Place": ("elevation", "periph2020"),
 }
 
 
@@ -756,8 +873,8 @@ def subset(
         # town record stays server-side in the dataframe.
         src = feature["properties"]
         props = {"name": src.get("name"), "key": src.get("key")}
-        if colour_by == "socio":
-            props["fill"] = socio_colour(src.get("socio_cluster"))
+        if colour_by in ("socio", "socio2023"):
+            props["fill"] = socio_colour(src.get(measure_col))
         elif measure_col:
             props["fill"] = measure_colour(src.get(measure_col), scale)
         else:
@@ -873,6 +990,11 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Population 2017 (CBS estimate)", "pop_2017", "count"),
         ("Population 2023 (CBS, provisional)", "pop_2023", "count"),
         ("Population growth 2017–2023", "pop_change_2017_2023_pcnt", "pcnt"),
+        ("Population end-2023 (CBS, final)", "pop_2023_final", "count"),
+        ("Population end-2024 (CBS estimate)", "pop_2024", "count"),
+        ("Population end-2025 (CBS estimate)", "pop_2025", "count"),
+        ("Population growth 2023–2024", "pop_growth_2023_2024_pcnt", "pcnt"),
+        ("Population growth 2024–2025", "pop_growth_2024_2025_pcnt", "pcnt"),
         ("Men per 100 women", "sex_ratio_m_per_100f", "sexratio"),
         ("Median age, men", "age_median_male", "years"),
         ("Median age, women", "age_median_female", "years"),
@@ -917,7 +1039,11 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Largest party 2022", "largest_party_2022_text", "text"),
         ("Largest party share 2022", "largest_party_2022_share_pcnt", "pcnt"),
         ("Top parties 2022 (share of valid votes here)", "top_parties_2022_text", "text"),
-        ("Turnout by election", "turnout_trend_text", "text"),
+        ("Turnout 2009, local polling stations", "turnout_2009_pcnt", "pcnt"),
+        ("Turnout 2003, local polling stations", "turnout_2003_pcnt", "pcnt"),
+        ("Largest party 2003", "largest_party_2003_text", "text"),
+        ("Top parties 2003 (share of valid votes here)", "top_parties_2003_text", "text"),
+        ("Turnout by election (2003–2022; 2006 not joinable by code)", "turnout_trend_text", "text"),
     ),
     "Municipal money (audited reports 2025; council-level where labelled)": (
         ("Figures are for", "authority_relation_text", "text"),
@@ -948,6 +1074,10 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Distance to nearest airport", "nearest_airport_km", "km"),
         ("Nearest port", "nearest_port_name", "text"),
         ("Distance to nearest port", "nearest_port_km", "km"),
+        ("Nearest light-rail station, existing or planned (MOT)", "nearest_lightrail_name_he", "text"),
+        ("Distance to nearest light-rail station (existing or planned)", "nearest_lightrail_km", "km"),
+        ("That station's line", "nearest_lightrail_line_en", "text"),
+        ("That station's MOT status (may lag openings)", "nearest_lightrail_status", "text"),
         ("Nearest motorway junction", "nearest_junction_name", "text"),
         ("Distance to nearest motorway junction", "nearest_junction_km", "km"),
     ),
@@ -957,6 +1087,42 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Distance to nearest park/reserve", "nearest_park_km", "km"),
         ("Nearest beach", "nearest_beach_name", "text"),
         ("Distance to nearest beach", "nearest_beach_km", "km"),
+        ("Nearest air-quality monitoring station (list only, no readings)", "nearest_air_station_name_he", "text"),
+        ("Distance to nearest air-quality station", "nearest_air_station_km", "km"),
+        ("Air-quality stations within 10 km", "air_stations_within_10km", "count"),
+    ),
+    "Place indices (CBS; socio 2023 formula changed vs 2019 — moves are not pure change)": (
+        ("Socioeconomic cluster 2023 (1 = lowest, 10 = highest)", "socio2023_cluster", "cluster"),
+        ("Socioeconomic decile 2023", "socio2023_decile", "cluster"),
+        ("Socioeconomic index value 2023", "socio2023_value", "ratio"),
+        ("Socioeconomic rank 2023 (see basis; ranks not comparable across bases)", "socio2023_rank", "count"),
+        ("Rank is among", "socio2023_rank_of", "count"),
+        ("Rank basis (authority or regional-council locality)", "socio2023_basis", "text"),
+        ("Peripherality index 2020 (higher = more central)", "periph2020_value", "ratio"),
+        ("Peripherality cluster 2020 (1 = most peripheral)", "periph2020_cluster", "cluster"),
+        ("Peripherality rank 2020 of 1,213", "periph2020_rank", "count"),
+        ("Distance to Tel Aviv district boundary (CBS peripherality input)", "periph2020_distance_tlv_km", "km"),
+    ),
+    "Education institutions (Education Ministry table, Oct 2026; includes kindergartens/daycare)": (
+        ("Institutions here, all kinds", "education_institutions_total", "count"),
+        ("Serving kindergarten age", "education_kindergartens", "count"),
+        ("Serving elementary", "education_elementary", "count"),
+        ("Serving middle school", "education_middle", "count"),
+        ("Serving high school", "education_high", "count"),
+        ("Special-education institutions", "education_special", "count"),
+        ("Institutions per 1,000 residents", "education_per_1000", "ratio"),
+    ),
+    "Housing lotteries & planning (historical lotteries; a plan is not a building approval)": (
+        ("Dira BeHanacha lotteries here, all years in file (none open in file)", "dira_lotteries_total", "count"),
+        ("Lottery housing units here, all years in file (continuation lotteries can double-count)", "dira_units_total", "count"),
+        ("Subscribers per lottery unit", "dira_subscribers_per_unit", "ratio"),
+        ("Median lottery price per m²", "dira_median_price_m2_ils", "ils_m2"),
+        ("Online planning applications here (XPLAN, filed 2011+)", "plans_total", "count"),
+        ("…of which approved", "plans_approved", "count"),
+        ("…of which in process", "plans_in_process", "count"),
+        ("Housing-unit change written in those plans (can double-count amendments)", "plan_housing_units_delta", "count"),
+        ("Authorised units in those plans", "plan_authorised_units", "count"),
+        ("Latest plan update in source", "plan_latest_update_text", "text"),
     ),
     "Safety — aggregate counts, read the notes (not a league table)": (
         ("Police-investigated road accidents here, 5 years to Oct 2026", "road_accidents_5y_count", "count"),
