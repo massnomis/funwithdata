@@ -105,6 +105,6 @@ Shared backend (B1–B7 state table in `ops/README.md`): Basket Map
 127.0.0.1:8805 with their old sources as fallback. The core import
 timers (`ziondata-supermarkets-import.timer` hourly,
 `ziondata-property-import.timer` daily) are units from the core repo;
-`ziondata-other` runs from `~/other-open-data` and is not deployed by
-`ops/deploy.sh`. Every setting lives in the base unit files — if you
+`ziondata-other` runs `apps/other_open_data` and is not deployed by
+`ops/deploy.sh` yet. Every setting lives in the base unit files — if you
 find a `<unit>.d/*.conf` drop-in, that is drift, not configuration.

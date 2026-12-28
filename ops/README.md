@@ -17,7 +17,7 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-nadlan2` | nadlan2 | 8785 | `nadlan2.log` |
 | `ziondata-busmap` | bus2 (runs from `~/bus-map-prototype`) | 8795 | `bus-map.log` |
 | `ziondata-supermarket2` | supermarket2 | 8800 | `supermarket2-api.log` |
-| `ziondata-other` | other.ziondata.link (runs from `~/other-open-data`, not in this repo) | 8810 | `other.log` |
+| `ziondata-other` | other.ziondata.link (`apps/other_open_data`) | 8810 | `other.log` |
 | `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
 | `ziondata-supermarkets-import.timer` | hourly: publish supermarket chains/stores/prices into ziondata-core (unit in the core repo) | n/a | journal |
 | `ziondata-property-import.timer` | daily: publish property aggregates into ziondata-core (unit in the core repo) | n/a | journal |

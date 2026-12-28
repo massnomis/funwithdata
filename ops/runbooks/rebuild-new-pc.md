@@ -44,8 +44,7 @@ OSRM both need it. Clone the core repo too, restore its `.env` from the
 password manager (never git), restore the database
 ([restore-db.md](restore-db.md)), then `docker compose up -d` there and
 check `http://127.0.0.1:8805/health` before starting the core-fed
-sites. `~/other-open-data` (other.ziondata.link) is a separate checkout
-with no repo of its own — copy it from the old PC.
+sites. other.ziondata.link runs `apps/other_open_data` from this repo.
 
 ## 3. Secrets and private config (from password manager / old PC only)
 
