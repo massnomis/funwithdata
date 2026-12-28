@@ -22,7 +22,14 @@ enum Screen: String {
 
 @MainActor @Observable
 final class Radar {
-    let planesAPI = APIClient(baseURL: URL(string: "https://planes.ziondata.link")!)
+    /// `-planesapi http://127.0.0.1:9` points a debug build at a dead
+    /// server, to prove the cached/offline states honestly.
+    let planesAPI: APIClient = {
+        #if DEBUG
+        if let local = Launch.value("planesapi").flatMap(URL.init(string:)) { return APIClient(baseURL: local) }
+        #endif
+        return APIClient(baseURL: URL(string: "https://planes.ziondata.link")!)
+    }()
     /// `-api http://127.0.0.1:8765` points a debug build at apps/flight_radar/api.py on this Mac.
     let flightsAPI: APIClient = {
         #if DEBUG
@@ -41,6 +48,19 @@ final class Radar {
     let world = Resource<WorldSnapshot>()
     private(set) var worldPlanes: [WorldPlane] = []
 
+    var screen = Screen(launchValue: Launch.value("tab")) ?? .map
+    /// The followed plane, shared so a row in any tab can start following
+    /// and land the user on the map, like tapping a row on the websites.
+    var followHex: String?
+    var followMessage: String?
+    var paused = false
+
+    func follow(_ plane: Plane) {
+        followHex = plane.hex
+        followMessage = nil
+        screen = .map
+    }
+
     func loadLive() async { await live.load { try await planesAPI.get("api/live") } }
     func loadAirlines() async { await airlines.load { try await flightsAPI.get("api/live", timeout: 90) } }
     func loadBoard() async { await board.load { try await flightsAPI.get("api/board", timeout: 60) } }
@@ -54,12 +74,11 @@ final class Radar {
 @main
 struct SkyRadarApp: App {
     @State private var radar = Radar()
-    @State private var screen = Screen(launchValue: Launch.value("tab")) ?? .map
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $screen) {
+            TabView(selection: Binding(get: { radar.screen }, set: { radar.screen = $0 })) {
                 MapScreen()
                     .tabItem { Label(tr("Sky", "שמיים"), systemImage: "airplane") }.tag(Screen.map)
                 AirportScreen()
@@ -71,23 +90,24 @@ struct SkyRadarApp: App {
             }
             .environment(radar)
             .ziondataStyle(accent: Theme.sky)
+            // Two independent loops: the slow flights service (up to 90 s
+            // timeout) must never stall the 20 s live map refresh.
             .task(id: phase) {
-                // Refresh only while the app is on screen.
                 guard phase == .active else { return }
-                var tick = 0
                 while !Task.isCancelled {
-                    // Planes every 20s; the slower flights service every ~60s,
-                    // so board and airline progress never pose as fresh for hours.
-                    if tick % 3 == 0 {
-                        async let live: Void = radar.loadLive()
+                    if !radar.paused { await radar.loadLive() }
+                    try? await Task.sleep(for: .seconds(20))
+                }
+            }
+            .task(id: phase) {
+                guard phase == .active else { return }
+                while !Task.isCancelled {
+                    if !radar.paused {
                         async let airlines: Void = radar.loadAirlines()
                         async let board: Void = radar.loadBoard()
-                        _ = await (live, airlines, board)
-                    } else {
-                        await radar.loadLive()
+                        _ = await (airlines, board)
                     }
-                    tick += 1
-                    try? await Task.sleep(for: .seconds(20))
+                    try? await Task.sleep(for: .seconds(60))
                 }
             }
         }

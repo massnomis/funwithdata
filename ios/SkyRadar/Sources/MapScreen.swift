@@ -2,17 +2,19 @@ import SwiftUI
 import ZiondataKit
 
 /// The one sky map: live planes over Israel and the east Mediterranean.
-/// Israeli aircraft are blue, everyone else grey, emergencies red.
+/// Colours match the websites: El Al blue, other Israeli white, foreign
+/// grey, emergency red, Israeli airlines in the world snapshot gold.
 /// World adds the worldwide snapshot, thinned to stay readable.
 struct MapScreen: View {
     @Environment(Radar.self) private var radar
     @State private var selected: Plane?
+    @State private var selectedWorld: WorldPlane?
+    @State private var showSearch = false
     @State private var showWorld = Launch.value("world") == "1"
     @State private var onlyIsraeli = Launch.value("israeli") == "1"
     @State private var area = MapArea.eastMed
     @State private var cool = CoolMapToggle.initial
     @State private var trails: [String: [[Double]]] = [:]
-    @State private var followHex: String?
     @State private var focus: MapArea?
 
     private var items: [MapItem] {
@@ -20,9 +22,20 @@ struct MapScreen: View {
         var items = live.filter { !onlyIsraeli || $0.israeli }.map { plane in
             MapItem(id: plane.hex, lat: plane.lat, lon: plane.lon, title: plane.name,
                     subtitle: plane.route?.short ?? (plane.type ?? ""), symbol: "airplane",
-                    color: plane.emergency == true ? 0xFF6469 : plane.israeli ? 0x6EA8FF : 0xB8B8B8,
+                    color: plane.emergency == true ? 0xFF6469
+                        : plane.isElAl ? 0x3D7DFF : plane.israeli ? 0xF4F6FB : 0x8A94A6,
                     heading: plane.track ?? 0)
         }
+        // The airports the websites pin, so the rings have a centre you
+        // can see and tap.
+        items += [
+            MapItem(id: "airport:TLV", lat: 32.0114, lon: 34.8867, title: "Ben Gurion Airport",
+                    subtitle: "TLV / LLBG", symbol: "airplane.arrival", color: 0xE6C36A, label: "TLV"),
+            MapItem(id: "airport:ETM", lat: 29.7237, lon: 35.0114, title: "Ramon Airport",
+                    subtitle: "ETM / LLER", symbol: "airplane.arrival", color: 0xE6C36A, label: "ETM"),
+            MapItem(id: "airport:HFA", lat: 32.8094, lon: 35.0431, title: "Haifa Airport",
+                    subtitle: "HFA / LLHA", symbol: "airplane.arrival", color: 0xE6C36A, label: "HFA"),
+        ]
         if showWorld && !onlyIsraeli {
             let known = Set(live.map(\.hex))
             let ours = Set((radar.airlines.value?.airlines ?? []).map(\.hex))
@@ -36,38 +49,41 @@ struct MapScreen: View {
     }
 
     /// Short trails for Israeli planes (and the followed one), the 40 nm
-    /// Ben Gurion counting zone as a gold ring, and a dashed line to
-    /// Ben Gurion for a followed plane coming in or climbing out.
-    /// Zones are this site's counting radii, not official airspace.
+    /// and 6 nm Ben Gurion counting zones as gold rings, the 250 nm edge
+    /// of the live area, and a line to Ben Gurion for a followed plane
+    /// coming in or climbing out. Zones are this site's counting radii,
+    /// not official airspace.
     private var lines: [MapLine] {
-        var out: [MapLine] = [MapLine(id: "tlv-zone-40", path: Self.ring(nm: 40), color: 0xE6C36A),
-                              MapLine(id: "tlv-zone-6", path: Self.ring(nm: 6), color: 0xE6C36A)]
+        var out: [MapLine] = [
+            MapLine(id: "tlv-zone-40", path: Self.ring(nm: 40, lat: 32.0114, lon: 34.8867), color: 0xE6C36A),
+            MapLine(id: "tlv-zone-6", path: Self.ring(nm: 6, lat: 32.0114, lon: 34.8867), color: 0xE6C36A),
+            MapLine(id: "live-edge-250", path: Self.ring(nm: 250, lat: 31.6, lon: 34.9), color: 0x8A94A6),
+        ]
         let live = radar.live.value?.planes ?? []
-        for plane in live where (plane.israeli || plane.hex == followHex) && plane.onGround != true {
+        for plane in live where (plane.israeli || plane.hex == radar.followHex) && plane.onGround != true {
             if let trail = trails[plane.hex], trail.count > 1 {
                 out.append(MapLine(id: "trail-" + plane.hex, path: trail,
-                                   color: plane.hex == followHex ? 0xE6C36A : 0x6EA8FF))
+                                   color: plane.hex == radar.followHex ? 0xE6C36A : 0x6EA8FF))
             }
         }
-        if let hex = followHex, let plane = live.first(where: { $0.hex == hex }),
+        if let hex = radar.followHex, let plane = live.first(where: { $0.hex == hex }),
            plane.phase == "Inbound TLV" || plane.phase == "Leaving TLV" {
             out.append(MapLine(id: "approach", path: [[plane.lon, plane.lat], [34.8867, 32.0114]], color: 0xE6C36A))
         }
         return out
     }
 
-    private static func ring(nm: Double) -> [[Double]] {
-        let lat0 = 32.0114, lon0 = 34.8867
+    private static func ring(nm: Double, lat lat0: Double, lon lon0: Double) -> [[Double]] {
         let dLat = nm / 60, dLon = nm / (60 * cos(lat0 * .pi / 180))
-        return (0...48).map { i in
-            let a = Double(i) / 48 * 2 * .pi
+        return (0...64).map { i in
+            let a = Double(i) / 64 * 2 * .pi
             return [lon0 + dLon * sin(a), lat0 + dLat * cos(a)]
         }
     }
 
     private var followed: Plane? {
-        guard let followHex else { return nil }
-        return radar.live.value?.planes.first { $0.hex == followHex }
+        guard let hex = radar.followHex else { return nil }
+        return radar.live.value?.planes.first { $0.hex == hex }
     }
 
     var body: some View {
@@ -75,21 +91,50 @@ struct MapScreen: View {
             ZiondataMap(items: items, lines: lines,
                         initial: showWorld ? MapArea(lat: 38, lon: 25, latSpan: 40, lonSpan: 40) : .eastMed,
                         focus: focus,
-                        cool: cool, onSelect: { id in selected = radar.live.value?.planes.first { $0.hex == id } },
+                        cool: cool, onSelect: { id in
+                            if id.hasPrefix("w") {
+                                selectedWorld = radar.worldPlanes.first { $0.id == String(id.dropFirst()) }
+                            } else if !id.hasPrefix("airport:") {
+                                selected = radar.live.value?.planes.first { $0.hex == id }
+                            }
+                        },
                         onRegion: { area = $0 })
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
                 header
-                HStack {
+                HStack(spacing: 8) {
                     Toggle(tr("Israeli only", "ישראלים בלבד"), isOn: $onlyIsraeli)
                     Toggle(tr("World", "עולם"), isOn: $showWorld)
+                    Button {
+                        showSearch = true
+                    } label: {
+                        Label(tr("Find", "חיפוש"), systemImage: "magnifyingglass")
+                    }
+                    .accessibilityLabel(tr("Find a plane", "מצא מטוס"))
+                    Button {
+                        radar.paused.toggle()
+                        if !radar.paused { Task { await radar.loadLive() } }
+                    } label: {
+                        Label(radar.paused ? tr("Resume", "המשך") : tr("Pause", "השהה"),
+                              systemImage: radar.paused ? "play.fill" : "pause.fill")
+                    }
+                    .accessibilityLabel(radar.paused ? tr("Resume updates", "חדש עדכונים")
+                                                     : tr("Pause updates", "השהה עדכונים"))
                 }
                 .toggleStyle(.button)
+                .buttonStyle(.bordered)
                 .font(.footnote.weight(.semibold))
                 .background(.ultraThinMaterial, in: Capsule())
-                Text(tr("Blue: Israeli · Gold ring: 40 nm Ben Gurion zone · Grey: everyone else · Red: emergency",
-                        "כחול: ישראלי · טבעת זהב: אזור 40 מייל ימי מנתב״ג · אפור: כל השאר · אדום: חירום"))
+                if radar.paused {
+                    Text(tr("Paused — showing the last update", "מושהה — מוצג העדכון האחרון"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.amber)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                Text(tr("Blue: El Al · White: Israeli · Grey: foreign · Gold: Israeli airline in world snapshot / Ben Gurion rings (40 + 6 nm) · Red: emergency",
+                        "כחול: אל על · לבן: ישראלי · אפור: זר · זהב: חברה ישראלית בתמונה העולמית / טבעות נתב״ג (40 + 6 מייל ימי) · אדום: חירום"))
                     .font(.caption2).foregroundStyle(Theme.ink2)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.ultraThinMaterial, in: Capsule())
             }
@@ -99,24 +144,43 @@ struct MapScreen: View {
                 if let plane = followed {
                     HStack(spacing: 10) {
                         Text(tr("Following \(plane.name)", "עוקב אחרי \(plane.name)")
-                             + (plane.etaMin.map { tr(" · about \($0) min to land", " · כ־\($0) דק׳ לנחיתה") } ?? ""))
+                             + (plane.etaMin.map { tr(" · about \($0) min to land", " · כ־\($0) דק׳ לנחיתה") } ?? "")
+                             + " · " + altitudeText(plane))
                             .font(.footnote.weight(.semibold))
-                        Button(tr("Stop", "עצור")) { followHex = nil }
+                        Button(tr("Stop", "עצור")) { radar.followHex = nil }
                             .font(.footnote.weight(.bold))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(.ultraThinMaterial, in: Capsule())
+                } else if let message = radar.followMessage {
+                    Text(message)
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
                 }
                 HStack { Spacer(); CoolMapToggle(cool: $cool) }
             }.padding()
         }
         .sheet(item: $selected) { plane in
             PlaneDetail(plane: plane, onFollow: {
-                followHex = plane.hex
+                radar.followHex = plane.hex
+                radar.followMessage = nil
                 selected = nil
                 focus = MapArea(lat: plane.lat, lon: plane.lon,
                                 latSpan: min(area.latSpan, 1.2), lonSpan: min(area.lonSpan, 1.2))
             }).presentationDetents([.medium, .large])
+        }
+        .sheet(item: $selectedWorld) { plane in
+            WorldPlaneDetail(plane: plane,
+                             snapshotAt: radar.world.value?.fetchedAt,
+                             israeliAirline: (radar.airlines.value?.airlines ?? []).contains { $0.hex == plane.id })
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showSearch) {
+            PlaneSearch { plane in
+                showSearch = false
+                selected = plane
+            }
         }
         .task(id: showWorld) {
             if showWorld {
@@ -131,11 +195,17 @@ struct MapScreen: View {
             }
             updateTrailsAndFollow()
         }
+        .onChange(of: radar.followHex) {
+            if let plane = followed {
+                focus = MapArea(lat: plane.lat, lon: plane.lon,
+                                latSpan: min(area.latSpan, 1.2), lonSpan: min(area.lonSpan, 1.2))
+            }
+        }
     }
 
     private var worldAge: String {
         guard let at = radar.world.value?.fetchedAt,
-              let date = ISO8601DateFormatter().date(from: at) else { return "" }
+              let date = Format.date(at) else { return "" }
         let minutes = max(0, Int(Date().timeIntervalSince(date) / 60))
         return tr(" · \(minutes) min old", " · לפני \(minutes) דק׳")
     }
@@ -154,30 +224,58 @@ struct MapScreen: View {
             }
         }
         trails = next
-        if let hex = followHex {
+        if let hex = radar.followHex {
             if let plane = live.first(where: { $0.hex == hex }) {
                 focus = MapArea(lat: plane.lat, lon: plane.lon,
                                 latSpan: min(area.latSpan, 1.2), lonSpan: min(area.lonSpan, 1.2))
-            } else {
-                followHex = nil  // left the live area; stop rather than chase a stale point
+            } else if radar.live.value != nil {
+                // Left the live area; say so instead of silently stopping.
+                radar.followHex = nil
+                radar.followMessage = tr("That plane has left the live area, so following stopped.",
+                                         "המטוס יצא מהאזור החי, אז המעקב הופסק.")
+                Task {
+                    try? await Task.sleep(for: .seconds(6))
+                    if radar.followHex == nil { radar.followMessage = nil }
+                }
             }
         }
     }
 
     @ViewBuilder private var header: some View {
         if let live = radar.live.value {
+            let down = live.feed?.isDown == true
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    StatTile(Format.number(live.summary.total), tr("in the air", "באוויר"))
-                    StatTile(Format.number(live.summary.israeli), tr("Israeli", "ישראלים"), tint: Theme.sky)
-                    StatTile(Format.number(live.inbound.count), tr("heading to TLV", "בדרך לנתב״ג"), tint: Theme.gold)
+                    StatTile(down ? "–" : Format.number(live.summary.total),
+                             tr("aircraft in view", "מטוסים בטווח"))
+                    StatTile(down ? "–" : Format.number(live.summary.israeli),
+                             tr("Israeli", "ישראלים"), tint: Theme.sky)
+                    StatTile(down ? "–" : Format.number(live.summary.inboundTlv),
+                             tr("on approach to TLV", "בגישה לנתב״ג"), tint: Theme.gold)
                 }
-                AsOfBar(asOf: radar.live.asOf, cached: radar.live.isCached || live.stale == true,
+                if let note = feedNote(live) {
+                    Text(note)
+                        .font(.footnote).foregroundStyle(Theme.amber)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
+                if !live.emergencies.isEmpty {
+                    Text(tr("Emergency: ", "חירום: ")
+                         + live.emergencies.map { "\($0.name)\($0.squawk.map { " (\($0))" } ?? "")" }
+                            .joined(separator: ", "))
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.red)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
+                AsOfBar(asOf: live.asOfDate ?? radar.live.asOf,
+                        cached: radar.live.isCached || live.stale == true,
                         note: showWorld && !onlyIsraeli
                             ? (radar.world.error.map { _ in tr("World snapshot unavailable", "התמונה העולמית לא זמינה") }
                                ?? tr("\(radar.worldPlanes.count) aircraft worldwide · snapshot, not live\(worldAge)",
                                      "\(radar.worldPlanes.count) מטוסים בעולם · תמונה, לא חי\(worldAge)"))
-                            : nil)
+                            : nil,
+                        live: !radar.paused)
             }
         } else if let error = radar.live.error {
             EmptyState(tr("No live picture", "אין תמונה חיה"), symbol: "airplane.circle", message: error) {
@@ -187,6 +285,78 @@ struct MapScreen: View {
             .frame(maxHeight: 280)
         } else {
             ProgressView().padding().background(.ultraThinMaterial, in: Circle())
+        }
+    }
+
+    /// The websites' feed-state sentences, shortened for a phone.
+    private func feedNote(_ live: Live) -> String? {
+        guard let feed = live.feed else { return nil }
+        let at = live.asOfDate.map { tr(" Last good update \(Format.clock($0)).",
+                                        " עדכון תקין אחרון \(Format.clock($0)).") } ?? ""
+        switch feed.state {
+        case "waiting":
+            return tr("Waiting for the shared aircraft feed. The first update will appear shortly.",
+                      "ממתין לשידור המטוסים המשותף. העדכון הראשון יופיע בקרוב.")
+        case "down":
+            return (feed.rateLimited == true
+                    ? tr("Feed temporarily unavailable — the tracking service asked us to slow down. Numbers show a dash, not zero.",
+                         "השידור לא זמין זמנית — שירות המעקב ביקש להאט. המספרים מראים מקף, לא אפס.")
+                    : tr("Feed temporarily unavailable, retrying. Numbers show a dash, not zero.",
+                         "השידור לא זמין זמנית, מנסה שוב. המספרים מראים מקף, לא אפס.")) + at
+        case "delayed":
+            return tr("Feed temporarily unavailable, retrying. Showing the last good data.",
+                      "השידור לא זמין זמנית, מנסה שוב. מוצגים הנתונים התקינים האחרונים.") + at
+        case "no_israeli":
+            return tr("No Israeli aircraft on the feed right now (quiet hours, or a coverage gap).",
+                      "אין כרגע מטוסים ישראליים בשידור (שעות שקטות, או פער כיסוי).") + at
+        default:
+            return nil
+        }
+    }
+}
+
+/// Find a plane in the live area, like the websites' search box. Also
+/// the all-aircraft list: every plane in view, Israeli first, with
+/// Israeli-only and military-only filters.
+struct PlaneSearch: View {
+    @Environment(Radar.self) private var radar
+    @State private var query = ""
+    @State private var onlyIsraeli = false
+    @State private var onlyMilitary = false
+    let onPick: (Plane) -> Void
+
+    private var results: [Plane] {
+        (radar.live.value?.planes ?? [])
+            .filter { (!onlyIsraeli || $0.israeli) && (!onlyMilitary || $0.military == true) && $0.matches(query) }
+            .sorted { ($0.israeli ? 0 : 1, $0.name) < ($1.israeli ? 0 : 1, $1.name) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(tr("Israeli only", "ישראלים בלבד"), isOn: $onlyIsraeli)
+                    Toggle(tr("Military only", "צבאי בלבד"), isOn: $onlyMilitary)
+                }
+                Section(tr("\(results.count) aircraft in view", "\(results.count) מטוסים בטווח")) {
+                    if results.isEmpty {
+                        Text(query.isEmpty
+                             ? tr("No aircraft match those filters.", "אין מטוסים שמתאימים למסננים.")
+                             : tr("No plane in the Israel area matches. Flights further away are in Airlines.",
+                                  "אין מטוס באזור ישראל שמתאים. טיסות רחוקות יותר נמצאות בחברות."))
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    ForEach(results) { plane in
+                        Button { onPick(plane) } label: { PlaneRow(plane: plane) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            .ziondataList()
+            .searchable(text: $query,
+                        prompt: tr("Flight or tail, e.g. ELY or 4X", "טיסה או זנב, למשל ELY או 4X"))
+            .navigationTitle(tr("Find a plane", "מצא מטוס"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -199,11 +369,13 @@ struct PlaneRow: View {
             Image(systemName: "airplane")
                 .rotationEffect(.degrees((plane.track ?? 90) - 90))
                 .environment(\.layoutDirection, .leftToRight)
-                .foregroundStyle(plane.israeli ? Theme.sky : Theme.ink2)
+                .foregroundStyle(plane.emergency == true ? Theme.red
+                                 : plane.isElAl ? Theme.sky : plane.israeli ? Theme.ink : Theme.ink2)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(plane.name).font(.headline).monospaced()
-                Text([plane.route?.short, plane.operatorName ?? plane.route?.airline].compactMap { $0 }.joined(separator: " · "))
+                Text([plane.route?.short, plane.operatorName ?? plane.route?.airline, plane.whereText]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
             }
             Spacer()
@@ -247,18 +419,36 @@ struct PlaneDetail: View {
                             Spacer()
                             airport(route.to, route.toCity)
                         }
+                        if let fromName = route.fromName, let toName = route.toName {
+                            Text("\(fromName) → \(toName)").font(.caption).foregroundStyle(Theme.ink2)
+                        }
+                    }
+                } else {
+                    Section {
+                        Text(tr("Route not known", "המסלול לא ידוע")).foregroundStyle(Theme.ink2)
                     }
                 }
                 Section {
                     row(tr("Airline", "חברה"), plane.operatorName ?? plane.route?.airline)
                     row(tr("Owner", "בעלים"), plane.owner)
-                    row(tr("Aircraft", "מטוס"), plane.model ?? plane.type)
+                    row(tr("Aircraft", "מטוס"),
+                        [plane.model, plane.type.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
                     row(tr("Registration", "רישום"), plane.reg)
+                    row(tr("Phase", "שלב"), phaseText(plane.phase))
+                    row(tr("Where", "איפה"), plane.whereText)
                     row(tr("Altitude", "גובה"), altitudeText(plane))
                     row(tr("Ground speed", "מהירות"), plane.gs.map { tr("\(Int($0)) kt", "\(Int($0)) קשר") })
+                    row(tr("Heading", "כיוון"), plane.track.map { "\(Int($0))°" })
+                    row(tr("Climb / descent", "טיפוס / הנמכה"),
+                        plane.baro.flatMap { $0 == 0 ? nil : tr("\(Int($0)) ft/min", "\(Int($0)) רגל/דק׳") })
                     row(tr("From Ben Gurion", "מנתב״ג"), plane.distTlv.map { tr("\(Int($0 * 1.852)) km", "\(Int($0 * 1.852)) ק״מ") })
+                    row(tr("ETA to land", "זמן משוער לנחיתה"),
+                        plane.etaMin.map { tr("about \($0) min", "כ־\($0) דק׳") })
                     row(tr("Squawk", "קוד משדר"), plane.squawk)
+                    row(tr("Military", "צבאי"), plane.military == true ? tr("Yes", "כן") : nil)
                     row(tr("Why Israeli", "למה ישראלי"), plane.israeliWhy)
+                    row(tr("Last seen", "נראה לאחרונה"),
+                        plane.seenS.map { tr("\(Int($0.rounded()))s ago", "לפני \(Int($0.rounded())) שנ׳") })
                 }
             }
             .ziondataList()
@@ -276,5 +466,61 @@ struct PlaneDetail: View {
 
     @ViewBuilder private func row(_ name: String, _ value: String?) -> some View {
         if let value, !value.isEmpty { LabeledContent(name, value: value) }
+    }
+}
+
+func phaseText(_ phase: String?) -> String? {
+    switch phase {
+    case "Inbound TLV": return tr("Inbound to Ben Gurion", "בדרך לנתב״ג")
+    case "Leaving TLV": return tr("Leaving Ben Gurion", "יוצא מנתב״ג")
+    case "On ground": return tr("On ground", "על הקרקע")
+    case "Enroute": return tr("En route", "בדרך")
+    default: return phase
+    }
+}
+
+/// A worldwide-snapshot plane. It is not in the live area, so there is
+/// no follow — just what the snapshot knows, labelled with its age.
+struct WorldPlaneDetail: View {
+    let plane: WorldPlane
+    let snapshotAt: String?
+    let israeliAirline: Bool
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(israeliAirline
+                         ? tr("Israeli airline flight, from the worldwide snapshot — not live.",
+                              "טיסת חברה ישראלית, מהתמונה העולמית — לא חי.")
+                         : tr("From the worldwide snapshot — not live.",
+                              "מהתמונה העולמית — לא חי."))
+                        .font(.footnote).foregroundStyle(Theme.amber)
+                }
+                Section {
+                    if !plane.country.isEmpty { LabeledContent(tr("Country", "מדינה"), value: plane.country) }
+                    if let alt = plane.altitude {
+                        LabeledContent(tr("Altitude", "גובה"),
+                                       value: tr("\(Int(alt).formatted()) ft", "\(Int(alt).formatted()) רגל"))
+                    }
+                    if let speed = plane.speed {
+                        LabeledContent(tr("Ground speed", "מהירות"),
+                                       value: tr("\(Int(speed)) kt", "\(Int(speed)) קשר"))
+                    }
+                    if let track = plane.track {
+                        LabeledContent(tr("Heading", "כיוון"), value: "\(Int(track))°")
+                    }
+                    if let date = Format.date(snapshotAt) {
+                        LabeledContent(tr("Snapshot taken", "התמונה צולמה"),
+                                       value: Format.clock(date)
+                                           + tr(" · \(max(0, Int(Date().timeIntervalSince(date) / 60))) min ago",
+                                                " · לפני \(max(0, Int(Date().timeIntervalSince(date) / 60))) דק׳"))
+                    }
+                }
+            }
+            .ziondataList()
+            .navigationTitle(plane.flight.isEmpty ? plane.id.uppercased() : plane.flight)
+            .navigationBarTitleDisplayMode(.inline)
+        }
     }
 }
