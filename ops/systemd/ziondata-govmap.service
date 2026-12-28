@@ -1,0 +1,27 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Stdlib only: system python3, no venv. Needs the govmap.ziondata.link
+# tunnel hostname + DNS before it is reachable publicly.
+[Unit]
+Description=govmap.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/govmap
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 GOVMAP_PORT=8820
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/govmap.log
+StandardError=append:%h/run-logs/govmap.log
+
+# Memory cap (same sizing as ziondata-planes; stdlib server + small caches):
+# past MemoryHigh the kernel reclaims from this unit first; past
+# MemoryMax a process here is OOM-killed and Restart= brings it back.
+MemoryHigh=205M
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

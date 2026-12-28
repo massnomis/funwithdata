@@ -18,7 +18,7 @@
 # Sites (allowlist — anything else is refused, including clinic/leahmass
 # units and the tunnel, which this script must never restart):
 #   hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2
-#   flights flights-api planes
+#   flights flights-api planes govmap
 #
 # Safety properties:
 #   - Refuses to run with uncommitted changes to tracked files, with
@@ -110,7 +110,7 @@ for var in HEALTH_DELAY CURL_TIMEOUT; do
     esac
 done
 
-SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes"
+SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes govmap"
 
 usage() {
     echo "usage: $0 <site> [--rollback] [--dry-run]" >&2
@@ -151,6 +151,7 @@ case "$site" in
     flights)      unit="ziondata-flights.service";      port=8770; health_path="/_stcore/health"; host="flights.ziondata.link";    expect='^ok[[:space:]]*$' ;;
     flights-api)  unit="ziondata-flights-api.service";  port=8765; health_path="/api/health";    host="flights.ziondata.link";    expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
     planes)       unit="ziondata-planes.service";       port=8750; health_path="/api/health";    host="planes.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    govmap)       unit="ziondata-govmap.service";       port=8820; health_path="/api/health";    host="govmap.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
     *)
         echo "refusing unknown site: $site" >&2
         echo "allowed sites: $SITES" >&2
