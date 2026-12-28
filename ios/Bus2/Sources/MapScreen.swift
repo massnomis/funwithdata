@@ -142,14 +142,24 @@ struct LiveMapScreen: View {
         }
     }
 
-    /// Route paths under the buses, zoomed in only. Stop-to-stop geometry,
-    /// labelled as such; a filtered line shows only its own path.
-    private var traceLines: [MapLine] {
+    /// Traces in view (a filtered line shows only its own).
+    private var visibleTraces: [Traces.Trace] {
         guard !tooWide, area.latSpan <= LiveMapRules.tracesSpan else { return [] }
         let wanted = filter.trimmingCharacters(in: .whitespaces)
-        return traces
-            .filter { wanted.isEmpty || $0.line == wanted }
-            .map { MapLine(id: "trace-\($0.id)", path: $0.path, color: 0x6E6E6E) }
+        return traces.filter { wanted.isEmpty || $0.line == wanted }
+    }
+
+    /// Route paths under the buses, zoomed in only. GTFS street shapes
+    /// only: a trace not declared gtfs_shape is geometry missing and is
+    /// not drawn as a straight stop-to-stop line.
+    private var traceLines: [MapLine] {
+        visibleTraces
+            .filter { !$0.mapPath.isEmpty }
+            .map { MapLine(id: "trace-\($0.id)", path: $0.mapPath, color: 0x6E6E6E) }
+    }
+
+    private var missingTraceCount: Int {
+        visibleTraces.filter { $0.mapPath.isEmpty }.count
     }
 
     /// Honest position age: the typical report behind these pins is
@@ -165,9 +175,12 @@ struct LiveMapScreen: View {
                      + (quietDropped > 0
                         ? tr(" · \(quietDropped) not reporting hidden", " · \(quietDropped) שלא מדווחים מוסתרים")
                         : "")
-                     + (traceLines.isEmpty
-                        ? ""
-                        : tr(" · grey lines: route paths (stop to stop)", " · קווים אפורים: מסלולים (תחנה לתחנה)")))
+                     + (!traceLines.isEmpty
+                        ? tr(" · grey lines: GTFS street shapes", " · קווים אפורים: צורות רחובות של GTFS")
+                        : missingTraceCount > 0
+                            ? tr(" · route geometry missing — straight schematic lines not drawn",
+                                 " · גאומטריית המסלול חסרה — קווים סכמטיים ישרים לא מצוירים")
+                            : ""))
                     .font(.caption2).foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -653,7 +666,7 @@ struct LiveMapScreen: View {
                 group.addTask {
                     let loaded: Loaded<Traces>? = try? await api.get(
                         "api/traces", query: ["y": "\(square.y)", "x": "\(square.x)"], timeout: 20)
-                    return loaded?.value.traces ?? []
+                    return loaded?.value.effectiveTraces ?? []
                 }
             }
             for await part in group { collected += part }

@@ -1079,7 +1079,10 @@ def corridor_view(
 ) -> dict | None:
     """Trips, busiest stops, cities and stop-to-stop stretches for an area and
     time window (None until the day's timetable is built). Stretches come
-    busiest first; the first `max_paths` carry their street path for the map."""
+    busiest first; the first `max_paths` carry their GTFS street-shape path
+    for the map where the store has one. `geometry` is 'gtfs_shape' or
+    'missing' for every stretch; a missing stretch has path=None, never a
+    straight stop-to-stop line dressed as a street."""
     built_at = gtfs_timetable.read_day_meta(day, _DAYS_ROOT).get("built_at")
     if not built_at:
         return None
@@ -1198,9 +1201,12 @@ def _corridor_view(
         .agg(lambda x: join_lines(list(x)))
     )
     segments["lines"] = [seg_lines.get(int(p), "") for p in pairs["pair"].to_numpy()]
-    segments["path"] = [table.pair_path(int(p)) for p in pairs["pair"].to_numpy()[:max_paths]] + [
-        None
-    ] * max(0, len(pairs) - max_paths)
+    pair_ids = pairs["pair"].to_numpy()
+    segments["geometry"] = [table.pair_geometry(int(p)) for p in pair_ids]
+    segments["path"] = [
+        table.pair_path(int(p)) if table.pair_geometry(int(p)) == "gtfs_shape" else None
+        for p in pair_ids[:max_paths]
+    ] + [None] * max(0, len(pairs) - max_paths)
     return {
         "trips": w.trips,
         "lines": w.lines,

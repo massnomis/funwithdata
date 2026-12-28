@@ -30,8 +30,12 @@ final class CorridorsTests: XCTestCase {
         XCTAssertNotNil(busiest.directionText)
         XCTAssertEqual(busiest.fromStopID, 101)
         XCTAssertEqual(busiest.toStop?.name, "Ibn Gvirol/Nordau")
-        XCTAssertTrue(busiest.hasServerPath)
-        XCTAssertEqual(busiest.mapPath.count, 3)
+        // The fixture declares geometry stop_to_stop: listed, but
+        // geometry missing — its path is not drawn as a street.
+        XCTAssertEqual(answer.geometry, "stop_to_stop")
+        XCTAssertEqual(busiest.routeGeometry, .missing)
+        XCTAssertFalse(busiest.hasStreetPath)
+        XCTAssertTrue(busiest.mapPath.isEmpty)
     }
 
     func testDecodesAlternateSpellings() throws {
@@ -72,6 +76,35 @@ final class CorridorsTests: XCTestCase {
                                            busiestPerHour: 10), 54)
         XCTAssertTrue(CorridorRules.scoreText(answer.corridors[0], windowHours: 2,
                                               busiestPerHour: 10)?.contains("5.4/10") == true)
+    }
+
+    func testGTFSGeometryAcceptedStraightRefused() throws {
+        let path = "[[34.78,32.08],[34.785,32.085],[34.79,32.09]]"
+        // Top-level gtfs_shape: drawn.
+        var json = "{\"geometry\":\"gtfs_shape\",\"corridors\":[{\"name\":\"A\",\"departures\":10,\"path\":\(path)}]}"
+        var answer = try APIClient.decoder().decode(CorridorsResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.corridors[0].routeGeometry, .gtfsShape)
+        XCTAssertEqual(answer.corridors[0].mapPath.count, 3)
+        // Per-corridor gtfs_shape beats a stop_to_stop payload.
+        json = "{\"geometry\":\"stop_to_stop\",\"corridors\":[{\"name\":\"A\",\"departures\":10,\"geometry\":\"gtfs_shape\",\"path\":\(path)}]}"
+        answer = try APIClient.decoder().decode(CorridorsResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.corridors[0].mapPath.count, 3)
+        // Geometry box with coordinates.
+        json = "{\"corridors\":[{\"name\":\"A\",\"departures\":10,\"geometry\":{\"kind\":\"gtfs_shape\",\"coordinates\":\(path)}}]}"
+        answer = try APIClient.decoder().decode(CorridorsResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.corridors[0].mapPath.count, 3)
+        // Undeclared / schematic / ends only: geometry missing, no line.
+        for payload in [
+            "{\"corridors\":[{\"name\":\"A\",\"departures\":10,\"path\":\(path)}]}",
+            "{\"geometry\":\"schematic\",\"corridors\":[{\"name\":\"A\",\"departures\":10,\"path\":\(path)}]}",
+            "{\"geometry\":\"gtfs_shape\",\"corridors\":[{\"name\":\"A\",\"departures\":10,\"from\":{\"coordinates\":[34.78,32.08]},\"to\":{\"coordinates\":[34.79,32.09]}}]}",
+        ] {
+            answer = try APIClient.decoder().decode(CorridorsResponse.self, from: Data(payload.utf8))
+            XCTAssertTrue(answer.corridors[0].mapPath.isEmpty, payload)
+        }
+        XCTAssertEqual(RouteGeometry(serverValue: "GTFS street shape"), .gtfsShape)
+        XCTAssertEqual(RouteGeometry(serverValue: "stop-to-stop"), .missing)
+        XCTAssertEqual(RouteGeometry(serverValue: nil), .missing)
     }
 
     func testFrequencyFromDeparturesAndWindow() {

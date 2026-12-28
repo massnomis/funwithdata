@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import trip_planner as tp
 from api_client import StrideAPIError
 from config import (
     INK,
@@ -330,7 +331,9 @@ def _pick_leg_fields(
         st.caption("No stop list for this route today.")
         return None
     shapes = street_shapes()
-    path = (shapes.path(variant["line_ref"]) if shapes is not None else None) or shape.path
+    street = shapes.path(variant["line_ref"]) if shapes is not None else None
+    geometry = "gtfs_shape" if street else "missing"
+    path = street or shape.path  # missing: stop-order schematic only
     operator = iso(variant.get("operator") or "")
     destination = iso(variant.get("to_label") or "")
     summary = f"Line {query} · {operator} · to {destination}"
@@ -351,6 +354,7 @@ def _pick_leg_fields(
         "all_refs": tuple(int(x) for x in ordered["line_ref"].dropna().unique())[:40],
         "stops": shape.stops,
         "path": path,
+        "geometry": geometry,
         "board": 0,  # index into stops; set below
         "alight": None,
         "change": None,  # the meeting point with the next leg
@@ -687,7 +691,13 @@ def _boards(
 
 def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
     now_utc = pd.Timestamp.now(tz="UTC")
-    items = [(f"Line {leg['num']} to {iso(leg['to'])}", leg["color"], "line") for leg in legs]
+    items = [
+        (f"Line {leg['num']} to {iso(leg['to'])}"
+         + (" (GTFS street shape)" if leg.get("geometry") == "gtfs_shape"
+            else " (geometry missing: dashed schematic)"),
+         leg["color"], "line")
+        for leg in legs
+    ]
     items.append(("Vehicles going your way, with their line", INK, "dot"))
     if any(leg["change"] for leg in legs):
         items.append(("Where you get on and change", INK, "ring"))
@@ -699,16 +709,33 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
     stops_data, key_stops, buses, fit = [], [], [], []
     for leg in legs:
         rgb = hex_to_rgb(leg["color"])
+        gtfs = leg.get("geometry") == "gtfs_shape"
         layers.append(
             pdk.Layer(
                 "PathLayer",
                 id=f"route_{leg['i']}",
-                data=[{"path": leg["path"]}],
+                data=[{"path": leg["path"]}] if gtfs else [],
                 get_path="path",
                 get_color=rgb + [230],
                 width_min_pixels=4,
                 cap_rounded=True,
                 joint_rounded=True,
+            )
+        )
+        layers.append(
+            pdk.Layer(
+                "PathLayer",
+                id=f"route_{leg['i']}_schematic",
+                data=(
+                    []
+                    if gtfs
+                    else [{"path": d}
+                          for d in tp.dashed(leg["path"], dash_m=70.0, gap_m=50.0)]
+                ),
+                get_path="path",
+                get_color=rgb + [170],
+                width_min_pixels=3,
+                cap_rounded=True,
             )
         )
         total = len(leg["stops"])
@@ -855,5 +882,13 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
         key=view_key,
         tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
     )
+    missing = [leg for leg in legs if leg.get("geometry") != "gtfs_shape"]
+    if missing:
+        st.caption(
+            "Geometry missing for "
+            + ", ".join(f"line {leg['num']}" for leg in missing)
+            + ": dashed schematic through the stops in order, not the street. "
+            "Solid lines follow GTFS street shapes."
+        )
     if not buses:
         st.caption("None of these lines has a vehicle reporting on the way you picked right now.")

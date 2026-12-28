@@ -23,7 +23,7 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
-                            } + RouteDirection.arrows(path: shape.path).enumerated().map { index, arrow in
+                            } + RouteDirection.arrows(path: value.mapPath).enumerated().map { index, arrow in
                                 // chevron.right points east; the kit rotates
                                 // it to the route's heading at that point.
                                 MapItem(id: "dir\(index)", lat: arrow.lat, lon: arrow.lon,
@@ -31,8 +31,12 @@ struct RouteScreen: View {
                                         subtitle: tr("towards \(value.to ?? "")", "אל \(value.to ?? "")"),
                                         symbol: "chevron.right", color: 0x6EA8FF,
                                         heading: arrow.heading, size: 13)
-                            } + liveBuses.map { busItem($0, now: now) }, lines: [MapLine(id: "route", path: shape.path)],
-                            initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
+                            } + liveBuses.map { busItem($0, now: now) },
+                            lines: value.mapPath.isEmpty ? [] : [MapLine(id: "route", path: value.mapPath)],
+                            initial: MapArea.fitting(
+                                (value.mapPath.isEmpty ? shape.path : value.mapPath)
+                                    .compactMap { $0.count >= 2 ? MapLine(id: "fit", path: [$0]).coordinates.first : nil }
+                            ) ?? .israel)
                             List {
                                 Section {
                                     if live.value != nil {
@@ -66,8 +70,11 @@ struct RouteScreen: View {
                                              "כיוון: \(value.from ?? "") ← \(value.to ?? "")"),
                                           systemImage: "arrow.right")
                                         .font(.footnote.bold())
-                                    Text(tr("Arrows show the way buses travel. The line joins the stops with straight segments: no street shape (GTFS shapes) is available from the server yet, so it is not the road path.",
-                                            "החצים מראים לאן האוטובוסים נוסעים. הקו מחבר את התחנות בקטעים ישרים: עדיין אין צורת רחובות (GTFS shapes) מהשרת, אז זה לא מסלול הכביש."))
+                                    Text(value.mapPath.isEmpty
+                                         ? tr("Geometry missing: no GTFS street shape (geometry: gtfs_shape) from the server, so no route line is drawn — a straight schematic through the stops would not be the road path. Stops are marked in order.",
+                                              "הגאומטריה חסרה: אין צורת רחובות של GTFS (geometry: gtfs_shape) מהשרת, אז לא מצויר קו מסלול — קו סכמטי ישר דרך התחנות לא יהיה מסלול הכביש. התחנות מסומנות לפי הסדר.")
+                                         : tr("Arrows show the way buses travel. The line follows the GTFS street shape (geometry: gtfs_shape).",
+                                              "החצים מראים לאן האוטובוסים נוסעים. הקו עוקב אחר צורת הרחובות של GTFS (geometry: gtfs_shape)."))
                                         .font(.caption2).foregroundStyle(Theme.ink2)
                                     ForEach(Array(shape.stops.enumerated()), id: \.offset) { index, stop in
                                         LabeledContent("\(index + 1). \(stop.name ?? "")", value: stop.locationText)
@@ -175,11 +182,17 @@ struct LineShapesScreen: View {
             if value.shapes.isEmpty {
                 EmptyState(tr("No routes for line \(line) today", "אין היום מסלולים לקו \(line)"), symbol: "bus")
             } else {
-                let lines = value.shapes.enumerated().map { MapLine(id: "s\($0.offset)", path: $0.element.path,
-                    color: [0x4CCB7A, 0x6EA8FF, 0xE6C36A, 0xE76624, 0xD48BFF][$0.offset % 5]) }
+                // GTFS street shapes only; geometry missing draws no line.
+                let lines = value.shapes.enumerated().compactMap { entry -> MapLine? in
+                    let path = value.mapPath(entry.element)
+                    guard !path.isEmpty else { return nil }
+                    return MapLine(id: "s\(entry.offset)", path: path,
+                        color: [0x4CCB7A, 0x6EA8FF, 0xE6C36A, 0xE76624, 0xD48BFF][entry.offset % 5])
+                }
+                let missingShapes = value.shapes.count - lines.count
                 VStack(spacing: 0) {
                     ZiondataMap(items: value.shapes.enumerated().flatMap { shapeIndex, shape in
-                        RouteDirection.arrows(path: shape.path, spacingMetres: 1500, maxCount: 12)
+                        RouteDirection.arrows(path: value.mapPath(shape), spacingMetres: 1500, maxCount: 12)
                             .enumerated().map { index, arrow in
                                 MapItem(id: "dir\(shapeIndex)-\(index)", lat: arrow.lat, lon: arrow.lon,
                                         title: tr("Direction of travel", "כיוון הנסיעה"),
@@ -194,8 +207,11 @@ struct LineShapesScreen: View {
                               "\(value.shapes.count) המסלולים הראשונים בארץ (יש עוד): \(names)")
                          : tr("\(value.shapes.count) routes across the country: \(names)", "\(value.shapes.count) מסלולים בארץ: \(names)"))
                         .font(.footnote).foregroundStyle(Theme.ink2).padding(.horizontal).padding(.top)
-                    Text(tr("Arrows show each route's direction. Lines join stops with straight segments: no street shape (GTFS shapes) is available from the server yet.",
-                            "החצים מראים את כיוון כל מסלול. הקווים מחברים תחנות בקטעים ישרים: עדיין אין צורת רחובות (GTFS shapes) מהשרת."))
+                    Text(missingShapes > 0
+                         ? tr("Geometry missing for \(missingShapes) of \(value.shapes.count) routes: no GTFS street shape (geometry: gtfs_shape) from the server, so those routes are not drawn as straight schematic lines. Solid lines follow GTFS street shapes; arrows show direction.",
+                              "הגאומטריה חסרה עבור \(missingShapes) מתוך \(value.shapes.count) מסלולים: אין צורת רחובות של GTFS (geometry: gtfs_shape) מהשרת, אז המסלולים האלה לא מצוירים כקווים סכמטיים ישרים. קווים מלאים עוקבים אחר צורות רחובות של GTFS; החצים מראים כיוון.")
+                         : tr("Arrows show each route's direction. Lines follow GTFS street shapes (geometry: gtfs_shape).",
+                              "החצים מראים את כיוון כל מסלול. הקווים עוקבים אחר צורות רחובות של GTFS (geometry: gtfs_shape)."))
                         .font(.caption2).foregroundStyle(Theme.ink2).padding(.horizontal).padding(.bottom, 4)
                     AsOfBar(asOf: shapes.asOf, cached: shapes.isCached).padding(.bottom, 8)
                 }

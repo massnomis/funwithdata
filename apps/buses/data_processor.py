@@ -30,7 +30,7 @@ from config import (
     VOLUME_RAMP,
     hex_to_rgb,
 )
-from predict import Schedule, eta_range_min, predict
+from predict import Schedule, predict
 
 # ---------------------------------------------------------------------------
 # Geometry
@@ -443,6 +443,7 @@ def summarize_line_groups(
                 "route_id": int(first["id"]),
                 "line_ref": first["line_ref"],
                 "path": path,
+                "geometry": "gtfs_shape" if path else "missing",
                 "line": first["route_short_name"],
                 "operator": first["operator"],
                 "kind": line_type(
@@ -1088,8 +1089,11 @@ def build_route_geometry(
 def corridor_segments(ride_stops: pd.DataFrame, hours: float, shapes=None) -> pd.DataFrame:
     """Undirected stop-to-stop segments with scheduled buses per hour.
 
-    With `shapes`, each segment's `path` follows the street (cut out of one of
-    the lines that drives it); otherwise it is a straight stop-to-stop line."""
+    With `shapes`, a segment whose street path can be cut from a GTFS shape
+    (one of the lines that drives it) carries that `path` and
+    geometry='gtfs_shape'. Every other segment is geometry='missing' with
+    path=None: no straight stop-to-stop line is ever handed out as if it
+    were the street."""
     if "gtfs_route__line_ref" not in ride_stops.columns:
         ride_stops = ride_stops.assign(gtfs_route__line_ref=pd.NA)
     cols = [
@@ -1102,7 +1106,9 @@ def corridor_segments(ride_stops: pd.DataFrame, hours: float, shapes=None) -> pd
         "gtfs_route__line_ref",
     ]
     if ride_stops.empty or not set(cols).issubset(ride_stops.columns):
-        return pd.DataFrame(columns=["a", "b", "path", "trips", "per_hour", "from_name", "to_name"])
+        return pd.DataFrame(
+            columns=["a", "b", "path", "geometry", "trips", "per_hour", "from_name", "to_name"]
+        )
     df = ride_stops[cols].sort_values(["gtfs_ride_id", "stop_sequence"])
     nxt = df.groupby("gtfs_ride_id").shift(-1)
     seg = df.assign(
@@ -1114,7 +1120,9 @@ def corridor_segments(ride_stops: pd.DataFrame, hours: float, shapes=None) -> pd
     ).dropna(subset=["n_stop"])
     seg = seg[(seg["n_seq"] - seg["stop_sequence"]) == 1]
     if seg.empty:
-        return pd.DataFrame(columns=["a", "b", "path", "trips", "per_hour", "from_name", "to_name"])
+        return pd.DataFrame(
+            columns=["a", "b", "path", "geometry", "trips", "per_hour", "from_name", "to_name"]
+        )
 
     seg = seg.assign(
         a=np.minimum(seg["gtfs_stop_id"], seg["n_stop"]).astype(int),
@@ -1135,13 +1143,18 @@ def corridor_segments(ride_stops: pd.DataFrame, hours: float, shapes=None) -> pd
         .reset_index()
     )
     grouped["per_hour"] = (grouped["trips"] / max(hours, 1e-9)).round(1)
-    paths = []
+    paths, geometry = [], []
     for a, b, c, d, ref in zip(
         grouped.lon1, grouped.lat1, grouped.lon2, grouped.lat2, grouped.line_ref, strict=False
     ):
+        # gtfs_feed.StreetShapes.between cuts the stretch from the official
+        # GTFS shapes.txt polyline; None means geometry missing, not a
+        # licence to draw the straight stop-to-stop line.
         street = shapes.between(ref, (b, a), (d, c)) if shapes is not None else None
-        paths.append(street or [[round(a, 6), round(b, 6)], [round(c, 6), round(d, 6)]])
+        paths.append(street)
+        geometry.append("gtfs_shape" if street else "missing")
     grouped["path"] = paths
+    grouped["geometry"] = geometry
     return grouped.sort_values("trips", ascending=False).reset_index(drop=True)
 
 
@@ -1329,13 +1342,10 @@ def nearby_departures_board(
                     now_utc,
                 )
         expected_min = None
-        expected_range = ""
         if expected is not None:
             expected_min = max((expected.arrival - now_utc).total_seconds() / 60, 0.0)
             togo_km = max(stop_at - expected.position_m, 0.0) / 1000
             live = "At the stop" if togo_km < 0.15 else f"{format_distance(togo_km)} away"
-            lo, hi = eta_range_min(expected_min)
-            expected_range = f"{lo:.0f}-{hi:.0f} min"
         rows.append(
             {
                 "line": first["line"],
@@ -1349,7 +1359,6 @@ def nearby_departures_board(
                 "live": live,
                 "expected_min": expected_min,
                 "expected": "" if expected_min is None else _minutes_text(expected_min),
-                "expected_range": expected_range,
                 "later": ", ".join(_minutes_text(m) for m in g["mins"].iloc[1:4]),
                 "route_id": first.get("gtfs_ride__gtfs_route_id"),
             }

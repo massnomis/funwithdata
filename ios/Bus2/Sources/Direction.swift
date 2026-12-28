@@ -3,11 +3,12 @@ import ZiondataKit
 
 /// Which way each bus / route is going.
 ///
-/// Honest geometry: the server's route "shape" is the stop list joined
-/// by straight lines (`shape_from_ride_stops`); no GTFS street shape
-/// (shapes.txt) is served yet. Arrows therefore show direction of
-/// travel along the stop-to-stop line, and the UI labels it straight.
-/// Distances ahead are along those straight segments, not road metres.
+/// Honest geometry: a route line is drawn only from a declared GTFS
+/// street shape (`geometry: gtfs_shape`, shapes.txt). A stop list joined
+/// by straight lines is geometry missing — labelled, never drawn as a
+/// normal route. Next-stop distances below are still worked out along
+/// the straight stop-to-stop segments and labelled as such, not road
+/// metres.
 enum RouteDirection {
     struct Arrow: Equatable, Sendable {
         let lat: Double

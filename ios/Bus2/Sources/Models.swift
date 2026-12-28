@@ -1,6 +1,56 @@
 import Foundation
 import ZiondataKit
 
+/// Declared route geometry. Only an explicit GTFS street-shape
+/// declaration (`gtfs_shape`) may be drawn as a normal route line.
+/// Stop-to-stop, schematic, straight, absent and unknown values are
+/// geometry missing: labelled as such, never drawn as the street.
+enum RouteGeometry: Equatable, Sendable {
+    case gtfsShape
+    case missing
+
+    init(serverValue: String?) {
+        let text = (serverValue ?? "").lowercased()
+            .map { $0.isLetter || $0.isNumber ? $0 : "_" }
+        let normalized = String(text).split(separator: "_").joined(separator: "_")
+        switch normalized {
+        case "gtfs_shape", "gtfs_shapes", "gtfs_street_shape", "street_shape",
+             "shapes_txt", "gtfs_shapes_txt":
+            self = .gtfsShape
+        default:
+            self = .missing
+        }
+    }
+
+    /// A row's own declaration beats the payload's.
+    static func effective(item: String?, payload: String?) -> RouteGeometry {
+        if let item, !item.trimmingCharacters(in: .whitespaces).isEmpty {
+            return RouteGeometry(serverValue: item)
+        }
+        return RouteGeometry(serverValue: payload)
+    }
+
+    var isGTFS: Bool { self == .gtfsShape }
+
+    var label: String {
+        isGTFS
+            ? tr("Geometry: gtfs_shape — line follows the GTFS street shape.",
+                 "גאומטריה: gtfs_shape — הקו עוקב אחר צורת הרחובות של GTFS.")
+            : tr("Geometry missing — no GTFS street shape; straight schematic lines are not drawn.",
+                 "הגאומטריה חסרה — אין צורת רחובות של GTFS; קווים סכמטיים ישרים לא מצוירים.")
+    }
+
+    /// The [lon, lat] path to draw, or empty unless declared gtfs_shape.
+    func drawablePath(_ path: [[Double]]?) -> [[Double]] {
+        guard isGTFS, let path else { return [] }
+        let valid = path.filter {
+            $0.count >= 2 && $0[0].isFinite && $0[1].isFinite
+                && (-180...180).contains($0[0]) && (-90...90).contains($0[1])
+        }
+        return valid.count >= 2 ? valid : []
+    }
+}
+
 struct Bus: Decodable, Sendable, Identifiable, Equatable {
     let id: String
     let lat: Double
@@ -70,16 +120,20 @@ struct BusFeed: Decodable, Sendable {
     let quietDropped: Int?
 }
 
-/// `/api/traces`: route paths for the lines in one square. The server
-/// holds stop-to-stop paths, not street geometry, and says so in
-/// `geometry`; the app labels them the same way.
+/// `/api/traces`: route paths for the lines in one square. Only traces
+/// declared `gtfs_shape` (per trace, else the payload's `geometry`) are
+/// drawn; stop-to-stop traces are geometry missing and stay off the map,
+/// labelled in the map caption instead of drawn as streets.
 struct Traces: Decodable, Sendable {
     struct Trace: Decodable, Sendable, Identifiable {
         let line: String?
         let lineRef: Int?
         let operatorRef: String?
         let path: [[Double]]
+        var geometry: String? = nil
         var id: String { "\(lineRef ?? 0)-\(operatorRef ?? "")" }
+        var routeGeometry: RouteGeometry { RouteGeometry(serverValue: geometry) }
+        var mapPath: [[Double]] { routeGeometry.drawablePath(path) }
     }
     let fetchedAt: String?
     let geometry: String?
@@ -87,6 +141,15 @@ struct Traces: Decodable, Sendable {
     let routesInSquare: Int?
     let missing: Int?
     let truncated: Bool?
+
+    /// Traces with the payload geometry applied where a trace has none.
+    var effectiveTraces: [Trace] {
+        traces.map { trace in
+            var trace = trace
+            if trace.geometry == nil { trace.geometry = geometry }
+            return trace
+        }
+    }
 }
 
 struct Stop: Codable, Sendable, Identifiable, Equatable, Hashable {
@@ -182,6 +245,7 @@ struct LineRoute: Decodable, Sendable {
         }
         let path: [[Double]]
         let stops: [Halt]
+        var geometry: String? = nil
     }
     let found: Bool
     let line: String?
@@ -189,16 +253,32 @@ struct LineRoute: Decodable, Sendable {
     let from: String?
     let to: String?
     let shape: Shape?
+    var geometry: String? = nil
+
+    var routeGeometry: RouteGeometry {
+        RouteGeometry.effective(item: shape?.geometry, payload: geometry)
+    }
+    /// GTFS street-shape polyline to draw; empty when geometry missing.
+    var mapPath: [[Double]] { routeGeometry.drawablePath(shape?.path) }
 }
 
 struct Shapes: Decodable, Sendable {
     struct Shape: Decodable, Sendable {
         let operatorName: String?
         let path: [[Double]]
+        var geometry: String? = nil
     }
     let line: String
     let shapes: [Shape]
     let truncated: Bool?
+    var geometry: String? = nil
+
+    func routeGeometry(_ shape: Shape) -> RouteGeometry {
+        RouteGeometry.effective(item: shape.geometry, payload: geometry)
+    }
+    func mapPath(_ shape: Shape) -> [[Double]] {
+        routeGeometry(shape).drawablePath(shape.path)
+    }
 }
 
 struct Delay: Decodable, Sendable, Identifiable {
@@ -341,9 +421,20 @@ struct TripPlan: Decodable, Sendable {
         let alight: Place?
         let depart: String?
         let arrive: String?
+        /// Route polyline and its declared geometry, when the server
+        /// sends them. Drawn only when geometry is gtfs_shape.
+        var path: [[Double]]? = nil
+        var geometry: String? = nil
         var id: String { "\(line ?? "")|\(depart ?? "")|\(board?.id ?? 0)" }
+        func routeGeometry(payload: String?) -> RouteGeometry {
+            RouteGeometry.effective(item: geometry, payload: payload)
+        }
+        func mapPath(payload: String?) -> [[Double]] {
+            routeGeometry(payload: payload).drawablePath(path)
+        }
         enum CodingKeys: String, CodingKey {
             case line, lineRef, operatorRef, board, alight, depart, arrive
+            case path, geometry
             case operatorName = "operator"
         }
     }

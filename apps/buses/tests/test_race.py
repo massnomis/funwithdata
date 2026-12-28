@@ -396,7 +396,7 @@ def test_page_shows_direction_next_stops_and_shape_fallback(plans):
     assert any("Direction: towards Stop 1, Town" in c for c in captions)
     assert any("next stops:" in c for c in captions)
     assert any(
-        "drawn straight stop-to-stop" in c and "0 of 3" in c for c in captions
+        "geometry missing" in c and "dashed schematic" in c and "0 of 3" in c for c in captions
     ), captions
     assert any("Stops on this ride, in order" in e.label for e in at.expander)
     assert any("1. 10:00 Stop 0, Town — get on here" in m.value for m in at.markdown)

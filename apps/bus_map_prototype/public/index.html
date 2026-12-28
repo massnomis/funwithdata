@@ -399,7 +399,7 @@ const STRINGS = {
     trip_detail: "Arrive {arrive} · ride {min} min", door_to_door: " · about {total} min door to door",
     trip_aria: "Line {line}, leave {depart}, arrive {arrive}. Show route.",
     conn_title: "Line {a} → Line {b} · change at {stop}",
-    conn_detail: "Leave {depart} · arrive {arrive} · {min} min", first_leg: " · shows the first leg's route",
+    conn_detail: "Leave {depart} · arrive {arrive} · {min} min", first_leg: " · shows the route on the map",
     conn_aria: "Line {a} then line {b}, change at {stop}, leave {depart}, arrive {arrive}.",
     trip_unavailable: "Trip search is unavailable right now.",
     no_shape_today: "No route shape is available for this line today.",
@@ -420,7 +420,7 @@ const STRINGS = {
     corridors_none: "No busy corridors found here yet. Zoom into a city centre, or try when more buses are running.",
     corridors_warming: "Route paths near here are still loading — trying again…",
     corridors_summary: "{n} corridors · morning peak 07:00–09:00 and this hour ({hour}).",
-    corridors_scheduled: "Scheduled timetable departures, counted at each corridor's first stop. Not live: delays and cancellations are not included. Lines join stops in order, not street geometry; arrows show direction.",
+    corridors_scheduled: "Scheduled timetable departures, counted at each corridor's first stop. Not live: delays and cancellations are not included. Lines follow the streets (GTFS shape); arrows show direction. A corridor with no street shape draws no line.",
     corridor_row: "{lines} lines · {peak}/hour in the morning peak · {hour} this hour",
     corridor_row_lines_only: "{lines} lines · departures not counted",
     corridor_score: "Score {score}/10",
@@ -457,9 +457,10 @@ const STRINGS = {
     race_leave_now: "{who}: leave now", race_approaching: "{who}: bus approaching",
     race_finish: "{who} has arrived (estimated)", race_conf_high: "high", race_conf_medium: "medium", race_conf_low: "low",
     race_direction: "Heading {compass} ({deg}°)", race_next_stops: "Next stops: {stops}",
-    race_geometry_stop: "Route path joins stops in order (not street geometry); arrows show direction.",
-    race_geometry_straight: "Straight segment estimate: no route path available for this leg.",
-    route_geometry: "stop-to-stop path, arrows show direction (not street geometry)",
+    race_geometry_street: "Route follows the streets (GTFS shape); arrows show direction.",
+    race_geometry_missing: "Street route unavailable for this leg; no line drawn.",
+    route_geometry: "street route path (GTFS shape), arrows show direction",
+    route_geometry_missing: "street route unavailable; stops only, no line drawn",
   },
   he: {
     title: "האוטובוסים בישראל, בזמן אמת · אב־טיפוס",
@@ -539,7 +540,7 @@ const STRINGS = {
     trip_detail: "הגעה {arrive} · נסיעה {min} דק׳", door_to_door: " · כ-{total} דק׳ מדלת לדלת",
     trip_aria: "קו {line}, יציאה {depart}, הגעה {arrive}. הצג מסלול.",
     conn_title: "קו {a} → קו {b} · החלפה ב{stop}",
-    conn_detail: "יציאה {depart} · הגעה {arrive} · {min} דק׳", first_leg: " · מציג את מסלול הקטע הראשון",
+    conn_detail: "יציאה {depart} · הגעה {arrive} · {min} דק׳", first_leg: " · מציג את המסלול על המפה",
     conn_aria: "קו {a} ואז קו {b}, החלפה ב{stop}, יציאה {depart}, הגעה {arrive}.",
     trip_unavailable: "חיפוש הנסיעות אינו זמין כרגע.",
     no_shape_today: "אין מסלול זמין לקו הזה היום.",
@@ -560,7 +561,7 @@ const STRINGS = {
     corridors_none: "לא נמצאו כאן מסדרונות עמוסים עדיין. התקרבו למרכז עיר, או נסו כשיותר אוטובוסים נוסעים.",
     corridors_warming: "מסלולי הקווים כאן עדיין נטענים — מנסה שוב…",
     corridors_summary: "{n} מסדרונות · שיא בוקר 07:00–09:00 והשעה הנוכחית ({hour}).",
-    corridors_scheduled: "יציאות לפי לוח הזמנים, נספרות בתחנה הראשונה של כל מסדרון. לא בזמן אמת: עיכובים וביטולים אינם כלולים. הקווים מחברים תחנות לפי הסדר, לא גאומטריית רחוב; החצים מראים כיוון.",
+    corridors_scheduled: "יציאות לפי לוח הזמנים, נספרות בתחנה הראשונה של כל מסדרון. לא בזמן אמת: עיכובים וביטולים אינם כלולים. הקווים עוקבים אחר הרחובות (צורת GTFS); החצים מראים כיוון. מסדרון בלי צורת רחוב לא מצויר.",
     corridor_row: "{lines} קווים · {peak}/שעה בשיא הבוקר · {hour} בשעה זו",
     corridor_row_lines_only: "{lines} קווים · היציאות לא נספרו",
     corridor_score: "ציון {score}/10",
@@ -597,9 +598,10 @@ const STRINGS = {
     race_leave_now: "{who}: לצאת עכשיו", race_approaching: "{who}: האוטובוס מתקרב",
     race_finish: "{who} הגיע (הערכה)", race_conf_high: "גבוה", race_conf_medium: "בינוני", race_conf_low: "נמוך",
     race_direction: "כיוון {compass} ({deg}°)", race_next_stops: "התחנות הבאות: {stops}",
-    race_geometry_stop: "המסלול מחבר תחנות לפי הסדר (לא גאומטריית רחוב); החצים מראים כיוון.",
-    race_geometry_straight: "הערכת קטע ישר: אין מסלול זמין למקטע הזה.",
-    route_geometry: "מסלול תחנה־תחנה, החצים מראים כיוון (לא גאומטריית רחוב)",
+    race_geometry_street: "המסלול עוקב אחר הרחובות (צורת GTFS); החצים מראים כיוון.",
+    race_geometry_missing: "מסלול הרחובות אינו זמין למקטע הזה; לא מצויר קו.",
+    route_geometry: "מסלול רחובות (צורת GTFS), החצים מראים כיוון",
+    route_geometry_missing: "מסלול הרחובות אינו זמין; תחנות בלבד, לא מצויר קו",
   },
   ar: {
     title: "حافلات إسرائيل مباشرةً · نموذج أولي",
@@ -679,7 +681,7 @@ const STRINGS = {
     trip_detail: "الوصول {arrive} · الرحلة {min} دقيقة", door_to_door: " · نحو {total} دقيقة من الباب إلى الباب",
     trip_aria: "الخط {line}، الانطلاق {depart}، الوصول {arrive}. اعرض المسار.",
     conn_title: "الخط {a} → الخط {b} · تغيير في {stop}",
-    conn_detail: "الانطلاق {depart} · الوصول {arrive} · {min} دقيقة", first_leg: " · يعرض مسار المقطع الأول",
+    conn_detail: "الانطلاق {depart} · الوصول {arrive} · {min} دقيقة", first_leg: " · يعرض المسار على الخريطة",
     conn_aria: "الخط {a} ثم الخط {b}، تغيير في {stop}، انطلاق {depart}، وصول {arrive}.",
     trip_unavailable: "البحث عن الرحلات غير متاح الآن.",
     no_shape_today: "لا يتوفر مسار لهذا الخط اليوم.",
@@ -700,7 +702,7 @@ const STRINGS = {
     corridors_none: "لم تُعثر على ممرات مزدحمة هنا بعد. قرّب إلى مركز مدينة، أو جرّب عندما تسير حافلات أكثر.",
     corridors_warming: "مسارات الخطوط هنا ما تزال تُحمّل — إعادة المحاولة…",
     corridors_summary: "{n} ممرات · ذروة الصباح 07:00–09:00 وهذه الساعة ({hour}).",
-    corridors_scheduled: "انطلاقات مجدولة حسب الجدول، تُعدّ عند المحطة الأولى لكل ممر. ليست مباشرة: التأخيرات والإلغاءات غير مشمولة. الخطوط تصل المحطات بالترتيب، لا هندسة شوارع؛ الأسهم تُظهر الاتجاه.",
+    corridors_scheduled: "انطلاقات مجدولة حسب الجدول، تُعدّ عند المحطة الأولى لكل ممر. ليست مباشرة: التأخيرات والإلغاءات غير مشمولة. الخطوط تتبع الشوارع (شكل GTFS)؛ الأسهم تُظهر الاتجاه. الممر بلا شكل شوارع لا يُرسم.",
     corridor_row: "{lines} خطوط · {peak}/ساعة في ذروة الصباح · {hour} هذه الساعة",
     corridor_row_lines_only: "{lines} خطوط · لم تُعدّ الانطلاقات",
     corridor_score: "الدرجة {score}/10",
@@ -737,9 +739,10 @@ const STRINGS = {
     race_leave_now: "{who}: غادر الآن", race_approaching: "{who}: الحافلة تقترب",
     race_finish: "وصل {who} (تقدير)", race_conf_high: "عالية", race_conf_medium: "متوسطة", race_conf_low: "منخفضة",
     race_direction: "الاتجاه {compass} ({deg}°)", race_next_stops: "المحطات التالية: {stops}",
-    race_geometry_stop: "المسار يصل المحطات بالترتيب (ليس هندسة شوارع)؛ الأسهم تُظهر الاتجاه.",
-    race_geometry_straight: "تقدير قطعة مستقيمة: لا مسار متاحاً لهذا المقطع.",
-    route_geometry: "مسار محطة-محطة، الأسهم تُظهر الاتجاه (ليس هندسة شوارع)",
+    race_geometry_street: "المسار يتبع الشوارع (شكل GTFS)؛ الأسهم تُظهر الاتجاه.",
+    race_geometry_missing: "مسار الشوارع غير متاح لهذا المقطع؛ لا يُرسم خط.",
+    route_geometry: "مسار شوارع (شكل GTFS)، الأسهم تُظهر الاتجاه",
+    route_geometry_missing: "مسار الشوارع غير متاح؛ المحطات فقط، لا يُرسم خط",
   },
 };
 
@@ -889,17 +892,13 @@ map.on("load", () => {
   // Race route polylines (one colour per racer), their direction arrows,
   // and the next stops ahead of each racer.
   map.addSource("race-routes", { type: "geojson", data: EMPTY });
+  // Only street-true geometry is drawn; a leg labelled "missing"
+  // arrives with an empty polyline and draws nothing.
   map.addLayer({ id: "race-routes", type: "line", source: "race-routes",
-    filter: ["!=", ["get", "geometry"], "straight_segment_estimate"],
+    filter: ["==", ["get", "geometry"], "gtfs_shape"],
     layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
       "line-width": 4, "line-opacity": 0.9 } });
-  // A straight-segment fallback is dashed, so it never looks like a route.
-  map.addLayer({ id: "race-routes-straight", type: "line", source: "race-routes",
-    filter: ["==", ["get", "geometry"], "straight_segment_estimate"],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
-      "line-width": 3, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] } });
   map.addSource("race-arrows", { type: "geojson", data: EMPTY });
   map.addLayer({ id: "race-arrows", type: "symbol", source: "race-arrows",
     layout: { "text-field": "▲", "text-size": 15, "text-rotate": ["get", "bearing"],
@@ -1014,21 +1013,23 @@ async function loadLineShapes(line) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "unavailable");
     if (mine !== shapesRequest) return;  // a newer filter has replaced this one
+    const drawn = data.shapes.filter((s) => s.path && s.path.length >= 2);
     const fc = {
       type: "FeatureCollection",
-      features: data.shapes.map((s) => ({
+      features: drawn.map((s) => ({
         type: "Feature", geometry: { type: "LineString", coordinates: s.path },
-        properties: { operator: s.operator_name },
+        properties: { operator: s.operator_name, geometry: s.geometry },
       })),
     };
     if (!setShapes(fc)) {  // the map is not ready yet: try again shortly
       setTimeout(() => loadLineShapes(line), 500);
       return;
     }
-    setRouteArrows(data.shapes.flatMap((s) => s.arrows || []));
+    setRouteArrows(drawn.flatMap((s) => s.arrows || []));
     const n = data.shapes.length;
     note.textContent = n
       ? tn("shapes_found", n, { line }) + (data.truncated ? t("shapes_truncated") : "")
+        + " · " + t(drawn.length ? "route_geometry" : "route_geometry_missing")
       : t("shapes_none", { line });
   } catch (_) {
     if (mine === shapesRequest) note.textContent = t("shapes_unavailable");
@@ -1736,7 +1737,7 @@ async function findTrips() {
       item(
         t("trip_title", { line: tr.line, operator: tr.operator, depart: israelTime(tr.depart) }),
         t("trip_detail", { arrive: israelTime(tr.arrive), min: tr.minutes }) + (walks ? t("door_to_door", { total }) : ""),
-        () => showRoute(tr.line_ref, tr.operator_ref),
+        () => showTripRoute([tr], tr.line, tr.operator),
         t("trip_aria", { line: tr.line, depart: israelTime(tr.depart), arrive: israelTime(tr.arrive) })
       );
     }
@@ -1748,7 +1749,8 @@ async function findTrips() {
         t("conn_title", { a: first.line, b: second.line, stop: c.change_stop.name || t("a_stop") }),
         t("conn_detail", { depart: israelTime(c.depart), arrive: israelTime(c.arrive), min: c.minutes }) +
           (walks ? t("door_to_door", { total }) : "") + t("first_leg"),
-        () => showRoute(first.line_ref, first.operator_ref),
+        () => showTripRoute(c.legs, `${first.line} → ${second.line}`,
+                            `${first.operator} · ${second.operator}`),
         t("conn_aria", { a: first.line, b: second.line, stop: c.change_stop.name || t("a_stop"),
           depart: israelTime(c.depart), arrive: israelTime(c.arrive) })
       );
@@ -1764,6 +1766,46 @@ function israelTime(iso) {
 
 // ---- Route ---------------------------------------------------------------
 
+// Draw a planned trip's street slices (one per leg) between its stops.
+// A leg with missing geometry contributes no line and is labelled; if
+// no leg has street geometry, fall back to the full-route view, which
+// labels the same honestly.
+function showTripRoute(legs, lineLabel, operatorLabel) {
+  const slices = legs.map((leg) => leg.direction).filter(
+    (d) => d && d.geometry === "gtfs_shape" && d.polyline && d.polyline.length >= 2);
+  if (!slices.length) {
+    const first = legs[0];
+    if (first) showRoute(first.line_ref, first.operator_ref);
+    return;
+  }
+  map.getSource("route").setData({
+    type: "Feature",
+    geometry: slices.length === 1
+      ? { type: "LineString", coordinates: slices[0].polyline }
+      : { type: "MultiLineString", coordinates: slices.map((d) => d.polyline) },
+  });
+  const stops = legs.flatMap((leg) => [leg.board, leg.alight])
+    .filter((s) => s && s.coordinates);
+  map.getSource("route-stops").setData({
+    type: "FeatureCollection",
+    features: stops.map((s) => ({ type: "Feature",
+      geometry: { type: "Point", coordinates: s.coordinates },
+      properties: { name: s.name || "", city: "" } })),
+  });
+  setRouteArrows(slices.flatMap((d) => d.arrows || []));
+  activeRoute = null;
+  writeUrl();
+  $("route-line").textContent = t("route_line", { line: lineLabel });
+  $("route-meta").textContent = `${operatorLabel} · ${t(
+    slices.length === legs.length ? "route_geometry" : "route_geometry_missing")}`;
+  $("route-count").textContent = "";
+  routeCard.hidden = false;
+  const bounds = new maplibregl.LngLatBounds();
+  slices.forEach((d) => d.polyline.forEach((c) => bounds.extend(c)));
+  if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+}
+
+
 async function showRoute(lineRef, opRef) {
   try {
     const res = await fetch(`/api/line?line_ref=${encodeURIComponent(lineRef)}&operator_ref=${encodeURIComponent(opRef)}`, { cache: "no-store" });
@@ -1771,9 +1813,10 @@ async function showRoute(lineRef, opRef) {
     if (!res.ok) throw new Error();
     if (!data.found) { alert(t("no_shape_today")); return; }
     const shape = data.shape;
-    map.getSource("route").setData({
+    const street = shape.geometry === "gtfs_shape" && shape.path && shape.path.length >= 2;
+    map.getSource("route").setData(street ? {
       type: "Feature", geometry: { type: "LineString", coordinates: shape.path },
-    });
+    } : EMPTY);
     map.getSource("route-stops").setData({
       type: "FeatureCollection",
       features: shape.stops.map((s) => ({ type: "Feature", geometry: { type: "Point", coordinates: s.coordinates },
@@ -1783,12 +1826,13 @@ async function showRoute(lineRef, opRef) {
     activeRoute = `${lineRef}|${opRef}`;
     writeUrl();
     $("route-line").textContent = t("route_line", { line: data.line });
-    $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to} · ${t("route_geometry")}`;
+    $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to} · ${t(street ? "route_geometry" : "route_geometry_missing")}`;
     $("route-count").textContent = t("route_stops", { n: shape.stops.length });
     routeCard.hidden = false;
     const bounds = new maplibregl.LngLatBounds();
-    shape.path.forEach((c) => bounds.extend(c));
-    map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+    (street ? shape.path : shape.stops.map((s) => s.coordinates))
+      .forEach((c) => bounds.extend(c));
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
   } catch (_) {
     statusEl.classList.add("error");
     statusEl.textContent = t("route_unavailable");
@@ -2069,8 +2113,8 @@ function drawRace(data, { liveUpdate = false } = {}) {
       if (d.compass) line(t("race_direction", { compass: d.compass, deg: Math.round(d.bearing_deg) }));
       if (d.next_stops && d.next_stops.length)
         line(t("race_next_stops", { stops: d.next_stops.map((s) => s.name).filter(Boolean).join(" → ") }), "muted");
-      if (d.geometry === "stop_to_stop") line(t("race_geometry_stop"), "muted");
-      else if (d.geometry === "straight_segment_estimate") line(t("race_geometry_straight"), "muted");
+      if (d.geometry === "gtfs_shape") line(t("race_geometry_street"), "muted");
+      else line(t("race_geometry_missing"), "muted");
     }
     return card;
   }));
@@ -2079,8 +2123,8 @@ function drawRace(data, { liveUpdate = false } = {}) {
   else racePrev = data;
 }
 
-// Each racer's route polyline, direction arrows and next stops on the map.
-// A straight-segment fallback arrives dashed (see the race-routes layers).
+// Each racer's street polyline, direction arrows and next stops on the
+// map. A leg with missing geometry arrives with no polyline.
 function drawRaceDirections(data) {
   const routes = [], arrows = [], stops = [];
   for (const r of data.racers) {
@@ -2226,11 +2270,13 @@ function drawCorridors() {
   if (!map.getSource("corridors")) return;  // style still loading; next load draws
   map.getSource("corridors").setData({
     type: "FeatureCollection",
-    features: lastCorridors.map((c) => ({
-      type: "Feature",
-      geometry: { type: "LineString", coordinates: c.path },
-      properties: { id: c.id, score: c.score, color: c.color },
-    })),
+    features: lastCorridors
+      .filter((c) => c.geometry === "gtfs_shape" && c.path && c.path.length >= 2)
+      .map((c) => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: c.path },
+        properties: { id: c.id, score: c.score, color: c.color, geometry: c.geometry },
+      })),
   });
   map.getSource("corridor-arrows").setData({
     type: "FeatureCollection",
@@ -2284,6 +2330,8 @@ function selectCorridor(id, { scroll = false } = {}) {
       (line.operator ? ` · ${esc(line.operator)}` : "") + `</span>` +
       `<span>${esc(line.departures_morning_peak_per_hour ?? "–")} · ` +
       `${esc(line.departures_current_hour ?? "–")}</span></li>`).join("") + `</ul>` +
+    `<p class="muted">${esc(t(c.geometry === "gtfs_shape"
+      ? "race_geometry_street" : "race_geometry_missing"))}</p>` +
     `<p class="muted">${esc(t("corridors_scheduled"))}</p>`;
   detail.hidden = false;
   if (scroll) detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2294,7 +2342,8 @@ $("corridors-list").addEventListener("click", (e) => {
   const c = btn && lastCorridors[Number(btn.dataset.corridor)];
   if (!c) return;
   selectCorridor(c.id);
-  const mid = c.path[Math.floor(c.path.length / 2)];
+  const mid = c.path && c.path.length
+    ? c.path[Math.floor(c.path.length / 2)] : c.from.coordinates;
   map.flyTo({ center: mid, zoom: Math.max(map.getZoom(), 14) });
 });
 $("corridors-go").addEventListener("click", () => loadCorridors());

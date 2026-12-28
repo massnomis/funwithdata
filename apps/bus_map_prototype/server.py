@@ -3,8 +3,12 @@
 The browser never calls Stride directly. Each endpoint caches its answer, so a
 busy page costs a few upstream requests per interval, not one per visitor.
 
-Standard library only. certifi (TLS certificates) and tzdata (Israel time) are
-listed in requirements.txt and used when present.
+Route lines follow the streets: geometry comes from the GTFS shapes
+store the buses app builds (see street_shapes.py), keyed by line_ref.
+When that store (or a route in it) is missing, geometry is labelled
+"missing" and no line is drawn — straight stop-to-stop lines are never
+presented as a route. certifi (TLS certificates) and tzdata (Israel
+time) are listed in requirements.txt and used when present.
 
 Run:  python3 server.py   then open http://127.0.0.1:8080
 """
@@ -37,6 +41,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import street_shapes as _street_shapes
 import uvicorn
 from cache import MemoryCache, make_cache
 from fastapi import FastAPI, Request
@@ -532,6 +537,9 @@ def build_route_index(rows: list[dict]) -> dict[tuple, dict]:
         origin, dest = split_route_name(r.get("route_long_name"))
         index[key] = {
             "gtfs_route_id": r.get("id"),
+            # line_ref is the GTFS route_id: the key into the street
+            # shapes store. gtfs_route_id above is Stride's internal id.
+            "line_ref": r.get("line_ref"),
             "line": str(r.get("route_short_name") or r.get("line_ref") or "").strip(),
             "operator_ref": str(r.get("operator_ref")),
             "operator_name": str(r.get("agency_name") or "").strip(),
@@ -1095,6 +1103,173 @@ def shape_from_ride_stops(ride_id, rows: list[dict]) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
+# Street geometry (GTFS shapes.txt, via the buses app's store)
+#
+# Normal geometry is "gtfs_shape": the polyline follows the streets the
+# bus drives. When the store or the route's shape is unavailable the
+# geometry is "missing" and the polyline is empty — a straight line
+# joining stops is never drawn as if it were the route.
+# ---------------------------------------------------------------------------
+
+GEOMETRY_STREET = "gtfs_shape"
+GEOMETRY_MISSING = "missing"
+GEOMETRY_LABELS = {
+    GEOMETRY_STREET: "Street route path (GTFS shape); arrows show direction",
+    GEOMETRY_MISSING: "Street route path unavailable (no GTFS shape); no line drawn",
+}
+# A stop this far from the representative shape still slices onto it
+# (termini and variant stops sit a little off the common shape).
+STREET_SLICE_MAX_OFF_M = 150.0
+
+
+def street_store():
+    """The GTFS shapes store, or None when it is not on this machine."""
+    try:
+        return _street_shapes.street_shapes()
+    except Exception:  # a broken store is missing geometry, not a 500
+        return None
+
+
+def street_path(line_ref, store=None) -> list | None:
+    """The full street polyline for a line_ref, or None."""
+    store = store if store is not None else street_store()
+    if store is None or line_ref is None:
+        return None
+    try:
+        return store.path(line_ref)
+    except Exception:
+        return None
+
+
+def street_slice(line_ref, a, b, store=None, max_off_m=STREET_SLICE_MAX_OFF_M):
+    """Street polyline between two [lon, lat] points along a route.
+
+    Sliced on the store's own distances when the store is available;
+    None when either point is not on the route."""
+    store = store if store is not None else street_store()
+    if store is None or line_ref is None or not a or not b:
+        return None
+    try:
+        return store.between(line_ref, (a[1], a[0]), (b[1], b[0]), max_off_m=max_off_m)
+    except Exception:
+        return None
+
+
+def _project_on_path(path, lat, lon):
+    """(metres off, metres along, [lon, lat] projected) for a point."""
+    kx = 111_320.0 * math.cos(math.radians(lat))
+    ky = 110_574.0
+    best = (math.inf, 0.0, None)
+    along = 0.0
+    for a, b in zip(path, path[1:], strict=False):
+        seg_m = _metres(a[1], a[0], b[1], b[0])
+        ax, ay = (a[0] - lon) * kx, (a[1] - lat) * ky
+        dx, dy = (b[0] - a[0]) * kx, (b[1] - a[1]) * ky
+        seg2 = dx * dx + dy * dy
+        t = 0.0 if seg2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / seg2))
+        off = math.hypot(ax + t * dx, ay + t * dy)
+        if off < best[0]:
+            best = (off, along + t * seg_m,
+                    [round(a[0] + t * (b[0] - a[0]), 6),
+                     round(a[1] + t * (b[1] - a[1]), 6)])
+        along += seg_m
+    return best
+
+
+def slice_path(path, a, b, max_off_m=STREET_SLICE_MAX_OFF_M):
+    """The part of a [lon, lat] street polyline from a to b, or None.
+
+    Pure counterpart of street_slice for a polyline already in hand
+    (an enriched shape). b must lie after a along the path, and the
+    cut must not be absurdly longer than the straight distance."""
+    if not path or len(path) < 2 or not a or not b:
+        return None
+    off_a, m_a, start = _project_on_path(path, a[1], a[0])
+    if off_a > max_off_m:
+        return None
+    # Project b onto the part of the path at/after a (loops pass twice).
+    off_b, m_b, end = math.inf, None, None
+    along = 0.0
+    kx = 111_320.0 * math.cos(math.radians(b[1]))
+    ky = 110_574.0
+    for p, q in zip(path, path[1:], strict=False):
+        seg_m = _metres(p[1], p[0], q[1], q[0])
+        ax, ay = (p[0] - b[0]) * kx, (p[1] - b[1]) * ky
+        dx, dy = (q[0] - p[0]) * kx, (q[1] - p[1]) * ky
+        seg2 = dx * dx + dy * dy
+        t = 0.0 if seg2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / seg2))
+        here = along + t * seg_m
+        if here >= m_a - 5:
+            off = math.hypot(ax + t * dx, ay + t * dy)
+            if off < off_b:
+                off_b, m_b = off, here
+                end = [round(p[0] + t * (q[0] - p[0]), 6),
+                       round(p[1] + t * (q[1] - p[1]), 6)]
+        along += seg_m
+    if m_b is None or off_b > max_off_m:
+        return None
+    if m_b - m_a > 3 * _metres(a[1], a[0], b[1], b[0]) + 400:
+        return None
+    out, walked = [start], 0.0
+    for p, q in zip(path, path[1:], strict=False):
+        walked += _metres(p[1], p[0], q[1], q[0])
+        if m_a < walked < m_b:
+            out.append(q)
+    out.append(end)
+    return out if len(out) >= 2 else None
+
+
+def enrich_shape(shape, line_ref, store=None) -> dict | None:
+    """A ride-stop shape with street geometry, or labelled missing.
+
+    The stop list stays; `path` becomes the street polyline sliced
+    between the first and last stops (the whole representative shape
+    when the termini sit just off it), and `stop_path` keeps the stop
+    coordinates for next-stop logic. Without a street shape, `path`
+    is empty: no straight stop-to-stop line is drawn."""
+    if not shape:
+        return None
+    if shape.get("geometry") == GEOMETRY_STREET and len(shape.get("path") or []) >= 2:
+        return shape  # already street-true (enriched upstream or injected)
+    stops = shape.get("stops") or []
+    stop_path = shape.get("stop_path") or [s["coordinates"] for s in stops] \
+        or shape.get("path") or []
+    path = None
+    if len(stop_path) >= 2:
+        path = street_slice(line_ref, stop_path[0], stop_path[-1], store=store)
+        if path is None:
+            whole = street_path(line_ref, store=store)
+            if whole and len(whole) >= 2 and \
+                    _metres(whole[0][1], whole[0][0],
+                            stop_path[0][1], stop_path[0][0]) <= 500 and \
+                    _metres(whole[-1][1], whole[-1][0],
+                            stop_path[-1][1], stop_path[-1][0]) <= 500:
+                path = whole
+    geometry = GEOMETRY_STREET if path else GEOMETRY_MISSING
+    return {**shape, "path": path or [], "stop_path": stop_path,
+            "geometry": geometry, "geometry_label": GEOMETRY_LABELS[geometry]}
+
+
+def geometry_summary(geometries) -> str:
+    """Top-level geometry for a list: gtfs_shape, missing, or mixed."""
+    seen = {g for g in geometries if g}
+    if seen == {GEOMETRY_STREET}:
+        return GEOMETRY_STREET
+    if not seen or seen == {GEOMETRY_MISSING}:
+        return GEOMETRY_MISSING
+    return "mixed"
+
+
+def leg_geometry(line_ref, a, b, store=None) -> dict:
+    """Planner/race direction for one leg between two [lon, lat] stops."""
+    path = street_slice(line_ref, a, b, store=store) if a and b else None
+    geometry = GEOMETRY_STREET if path else GEOMETRY_MISSING
+    return {"geometry": geometry, "geometry_label": GEOMETRY_LABELS[geometry],
+            "polyline": simplify_path(path) if path else [],
+            "arrows": _arrows_for_path(path) if path else []}
+
+
+# ---------------------------------------------------------------------------
 # Caches
 # ---------------------------------------------------------------------------
 
@@ -1324,8 +1499,16 @@ def active_route_keys(rows: list[dict]) -> set:
 
 
 def path_of_route(row: dict, index: dict) -> list | None:
-    """Shape path of the row's route, only if its shape is already cached. Never fetches, so delays stay cheap."""
-    route = index.get((row.get("siri_route__line_ref"), row.get("siri_route__operator_ref")), {})
+    """Street path of the row's route for off-route/length checks.
+
+    The GTFS street shape when the store has it; otherwise the cached
+    stop-to-stop path (internal judgement only, never drawn). Never
+    fetches upstream, so delays stay cheap."""
+    line_ref = row.get("siri_route__line_ref")
+    path = street_path(line_ref)
+    if path:
+        return path
+    route = index.get((line_ref, row.get("siri_route__operator_ref")), {})
     gtfs_route_id = route.get("gtfs_route_id")
     shape = _shapes_cache.peek(int(gtfs_route_id)) if gtfs_route_id is not None else None
     return shape["path"] if shape else None
@@ -1686,7 +1869,14 @@ def cached_positions() -> dict:
     return payload
 
 
-def cached_shape(gtfs_route_id) -> dict | None:
+def cached_shape(gtfs_route_id, line_ref=None) -> dict | None:
+    """One route variant's stops plus street geometry.
+
+    The cached value is the ride-stop shape (stops in order); street
+    geometry is sliced from the GTFS shapes store by line_ref on every
+    read, so a store that appears or is rebuilt is picked up without
+    waiting for the shape cache. Missing street geometry comes back
+    labelled "missing" with an empty path, never stop-to-stop."""
     def load() -> dict | None:
         rides = stride_get(
             "gtfs_rides/list",
@@ -1701,11 +1891,17 @@ def cached_shape(gtfs_route_id) -> dict | None:
         )
         return shape_from_ride_stops(ride_id, ride_stops)
 
-    return _shapes_cache.get(int(gtfs_route_id), load)
+    return enrich_shape(_shapes_cache.get(int(gtfs_route_id), load), line_ref)
+
+
+def _stop_point(row: dict) -> list | None:
+    lat, lon = _num(row.get("gtfs_stop__lat")), _num(row.get("gtfs_stop__lon"))
+    return None if lat is None or lon is None else [round(lon, 6), round(lat, 6)]
 
 
 def plan_direct_trips(
-    origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20
+    origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20,
+    store=None,
 ) -> list[dict]:
     """Rides that call at the origin and later at the destination, soonest first.
 
@@ -1743,6 +1939,17 @@ def plan_direct_trips(
                     "depart": depart.isoformat(timespec="minutes"),
                     "arrive": arrive.isoformat(timespec="minutes"),
                     "minutes": round((arrive - depart).total_seconds() / 60),
+                    "board": {"id": o.get("gtfs_stop_id"),
+                              "name": str(o.get("gtfs_stop__name") or "").strip(),
+                              "coordinates": _stop_point(o)},
+                    "alight": {"id": d.get("gtfs_stop_id"),
+                               "name": str(d.get("gtfs_stop__name") or "").strip(),
+                               "coordinates": _stop_point(d)},
+                    # Street slice between the two stops, or labelled
+                    # missing with an empty polyline (never straight).
+                    "direction": leg_geometry(
+                        o.get("gtfs_route__line_ref"),
+                        _stop_point(o), _stop_point(d), store=store),
                 }
             )
             break
@@ -1762,7 +1969,8 @@ VISIT_LOOKAHEAD = timedelta(hours=12)
 
 
 def plan_connections(
-    a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime, limit: int = CONNECTION_LIMIT
+    a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime,
+    limit: int = CONNECTION_LIMIT, store=None,
 ) -> list[dict]:
     """Trips with one change: ride 1 from A to a stop X, then ride 2 from X to B.
 
@@ -1821,13 +2029,15 @@ def plan_connections(
                             "city": str(v.get("gtfs_stop__city") or "").strip(),
                         },
                         "legs": [
-                            _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0, a_visit, v),
+                            _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0,
+                                 a_visit, v, store=store),
                             _leg(
                                 b_rides[ride2],
                                 _num(boarding.get("stop_sequence")) or 0,
                                 _num(b_visit.get("stop_sequence")) or 0,
                                 boarding,
                                 b_visit,
+                                store=store,
                             ),
                         ],
                         "depart": depart.isoformat(timespec="minutes"),
@@ -1841,7 +2051,7 @@ def plan_connections(
     return found[:limit]
 
 
-def _leg(visits, from_seq, to_seq, board, alight) -> dict:
+def _leg(visits, from_seq, to_seq, board, alight, store=None) -> dict:
     head = board
     return {
         "line": str(head.get("gtfs_route__route_short_name") or "").strip(),
@@ -1854,11 +2064,16 @@ def _leg(visits, from_seq, to_seq, board, alight) -> dict:
         "board": {
             "id": board.get("gtfs_stop_id"),
             "name": str(board.get("gtfs_stop__name") or "").strip(),
+            "coordinates": _stop_point(board),
         },
         "alight": {
             "id": alight.get("gtfs_stop_id"),
             "name": str(alight.get("gtfs_stop__name") or "").strip(),
+            "coordinates": _stop_point(alight),
         },
+        "direction": leg_geometry(
+            head.get("gtfs_route__line_ref"),
+            _stop_point(board), _stop_point(alight), store=store),
         "depart": (
             _ts(board.get("departure_time") or board.get("arrival_time")) or datetime.now(UTC)
         ).isoformat(timespec="minutes"),
@@ -2010,6 +2225,7 @@ def best_option(result: dict, now: datetime) -> dict | None:
                     "arrive",
                     "board",
                     "alight",
+                    "direction",
                 )
             }
             for leg in legs
@@ -2162,13 +2378,12 @@ def _match_leg_bus(leg: dict, buses: list[dict], board_stop: dict | None, now: d
 
 # ---- Direction: which way each bus/leg is going on its route ----
 #
-# Geometry honesty: the shape this server can get is the trip's stop list
-# (shape_from_ride_stops), so its polyline joins stops in order and is
-# labelled "stop_to_stop" — it is not street-true GTFS shapes.txt geometry,
-# and never claimed as such. With no shape, the fallback is one straight
-# segment (bus or boarding stop -> target stop), labelled
-# "straight_segment_estimate". Arrows sit on the polyline segments and
-# point along travel; next stops come from the shape's stop order.
+# Geometry honesty: the polyline is the GTFS shapes.txt street path
+# (geometry "gtfs_shape"), sliced between the relevant stops. When no
+# street shape is available the geometry is "missing" and the polyline
+# is empty — no straight stop-to-stop line is drawn. Arrows sit on the
+# street polyline and point along travel; next stops come from the
+# trip's stop order.
 
 _COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
@@ -2207,114 +2422,115 @@ def _arrows_for_path(path: list, max_arrows: int = 12) -> list[dict]:
     return arrows
 
 
-def _nearest_segment_index(path: list, lat, lon) -> int:
-    """Index i of the polyline segment (path[i] -> path[i+1]) nearest a point."""
-    best, best_d = 0, None
-    for i, (a, b) in enumerate(zip(path, path[1:], strict=False)):
-        # Flat-earth projection onto the segment, fine at city scale.
-        ax, ay = a[0] * 85000, a[1] * 111000
-        bx, by = b[0] * 85000, b[1] * 111000
-        px, py = lon * 85000, lat * 111000
-        dx, dy = bx - ax, by - ay
-        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-        d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-        if best_d is None or d < best_d:
-            best, best_d = i, d
-    return best
-
-
-def _thin_path(path: list, max_points: int = 80) -> list:
-    if len(path) <= max_points:
-        return path
-    step = (len(path) - 1) / (max_points - 1)
-    return [path[round(i * step)] for i in range(max_points)]
-
-
 def leg_direction(leg: dict, board_stop: dict | None, alight_stop: dict | None,
                   shape: dict | None, projected: dict | None,
                   bus_bearing=None) -> dict:
-    """Direction of travel for one leg: polyline, arrows, next stops.
+    """Direction of travel for one leg: street polyline, arrows, next stops.
 
-    With a shape: the remaining stop-to-stop path (from the bus's nearest
-    segment, or from the boarding stop when no bus is matched) up to the
-    alighting stop when it is in the shape. Without: a labelled straight
-    segment to the boarding (bus matched) or alighting stop."""
+    With street geometry: the GTFS shape sliced from the bus (or the
+    boarding stop when no bus is matched) to the alighting stop. The
+    planner direction already sliced for this leg is the fallback when
+    the shape itself was not loaded. Without street geometry:
+    geometry "missing", an empty polyline, and the next stops still
+    named — never a straight line pretending to be the route."""
+    shape = enrich_shape(shape, leg.get("line_ref")) if shape else None
     stops = (shape or {}).get("stops") or []
-    path = (shape or {}).get("path") or []
-    if len(path) >= 2 and len(stops) == len(path):
-        board_id = (leg.get("board") or {}).get("id") or (board_stop or {}).get("id")
-        alight_id = (leg.get("alight") or {}).get("id") or (alight_stop or {}).get("id")
-        ids = [s.get("id") for s in stops]
-        end = ids.index(alight_id) if alight_id in ids else len(path) - 1
-        if projected and projected.get("predicted_lat") is not None:
-            start = _nearest_segment_index(path, projected["predicted_lat"], projected["predicted_lon"])
-            start = min(start, max(0, end - 1))
-            origin = [projected["predicted_lon"], projected["predicted_lat"]]
-            remaining = [origin, *path[start + 1:end + 1]]
-            next_from = start + 1
-        elif board_id in ids:
-            start = ids.index(board_id)
-            remaining = path[start:end + 1]
-            next_from = start + 1
-        else:
-            start, remaining, next_from = 0, path[:end + 1], 1
-        if len(remaining) >= 2:
-            bearing = bus_bearing if bus_bearing is not None else _bearing_between(
-                remaining[0][1], remaining[0][0], remaining[1][1], remaining[1][0])
-            here_lat = remaining[0][1]
-            here_lon = remaining[0][0]
-            return {
-                "geometry": "stop_to_stop",
-                "geometry_label": "Stop-to-stop route path (not street geometry)",
-                "bearing_deg": bearing,
-                "compass": _compass(bearing),
-                "polyline": _thin_path(remaining),
-                "arrows": _arrows_for_path(remaining),
-                "next_stops": [
-                    {"id": s.get("id"), "name": s.get("name", ""), "city": s.get("city", ""),
-                     "seq": s.get("seq"), "coordinates": s["coordinates"],
-                     "distance_m": round(_metres(here_lat, here_lon,
-                                                  s["coordinates"][1], s["coordinates"][0]))}
-                    for s in stops[next_from:end + 1][:5]
-                ],
-                "stops_total": len(stops),
-            }
-    # Fallback: one straight segment, labelled as the estimate it is.
-    target = board_stop if projected else alight_stop
-    origin = None
+    street = (shape or {}).get("path") or []
+    board_id = (leg.get("board") or {}).get("id") or (board_stop or {}).get("id")
+    alight_id = (leg.get("alight") or {}).get("id") or (alight_stop or {}).get("id")
+    ids = [s.get("id") for s in stops]
+    end = ids.index(alight_id) if alight_id in ids else len(stops) - 1
     if projected and projected.get("predicted_lat") is not None:
-        origin = [projected["predicted_lon"], projected["predicted_lat"]]
+        here = [projected["predicted_lon"], projected["predicted_lat"]]
+        if stops and street:
+            # Next stops are those still ahead of the bus along the street.
+            bus_along = _project_on_path(street, here[1], here[0])[1]
+            ahead = [i for i in range(max(end, 0) + 1)
+                     if _project_on_path(street, stops[i]["coordinates"][1],
+                                         stops[i]["coordinates"][0])[1]
+                     > bus_along + 25]
+            next_from = ahead[0] if ahead else max(end, 0)
+        elif stops:
+            nearest = min(range(len(stops)), key=lambda i: _metres(
+                here[1], here[0],
+                stops[i]["coordinates"][1], stops[i]["coordinates"][0]))
+            next_from = min(nearest + 1, max(end, 0))
+        else:
+            next_from = 0
+    elif board_id in ids:
+        here = stops[ids.index(board_id)]["coordinates"]
+        next_from = ids.index(board_id) + 1
     elif board_stop and _num(board_stop.get("lat")) is not None:
-        origin = [board_stop["lon"], board_stop["lat"]]
-    if origin and target and _num(target.get("lat")) is not None:
-        dest = [target["lon"], target["lat"]]
-        if _metres(origin[1], origin[0], dest[1], dest[0]) >= 30:
-            bearing = _bearing_between(origin[1], origin[0], dest[1], dest[0])
-            return {
-                "geometry": "straight_segment_estimate",
-                "geometry_label": "Straight segment estimate (no route path available)",
-                "bearing_deg": bearing,
-                "compass": _compass(bearing),
-                "polyline": [origin, dest],
-                "arrows": _arrows_for_path([origin, dest]),
-                "next_stops": [{"id": target.get("id"), "name": target.get("name", ""),
-                                "city": target.get("city", ""), "seq": None,
-                                "coordinates": dest,
-                                "distance_m": round(_metres(origin[1], origin[0], dest[1], dest[0]))}],
-                "stops_total": None,
-            }
-    bearing = bus_bearing
+        here = [board_stop["lon"], board_stop["lat"]]
+        next_from = 0
+    elif (leg.get("board") or {}).get("coordinates"):
+        here = leg["board"]["coordinates"]
+        next_from = 0
+    elif stops:
+        here, next_from = stops[0]["coordinates"], 1
+    else:
+        here, next_from = None, 0
+    alight_point = None
+    if 0 <= end < len(stops):
+        alight_point = stops[end]["coordinates"]
+    elif alight_stop and _num(alight_stop.get("lat")) is not None:
+        alight_point = [alight_stop["lon"], alight_stop["lat"]]
+    elif (leg.get("alight") or {}).get("coordinates"):
+        alight_point = leg["alight"]["coordinates"]
+
+    polyline = None
+    if street and here and alight_point:
+        # The bus may sit a little off the shape; allow more slack for
+        # it than for a stop, and start at its projection on the street.
+        polyline = slice_path(street, here, alight_point,
+                              max_off_m=250.0 if projected else STREET_SLICE_MAX_OFF_M)
+    if polyline is None:
+        # The planner already sliced this leg board->alight; that street
+        # path is honest even when the shape load failed or the bus
+        # sits too far off the shape to slice from.
+        planned = leg.get("direction") or {}
+        if planned.get("geometry") == GEOMETRY_STREET and \
+                len(planned.get("polyline") or []) >= 2:
+            polyline = planned["polyline"]
+    if polyline is None and street and not projected and here:
+        # Boarding stop off the representative shape: the whole street
+        # path still shows the route honestly.
+        polyline = street
+    geometry = GEOMETRY_STREET if polyline else GEOMETRY_MISSING
+    if bus_bearing is not None:
+        bearing = bus_bearing
+    elif polyline and len(polyline) >= 2:
+        bearing = _bearing_between(polyline[0][1], polyline[0][0],
+                                   polyline[1][1], polyline[1][0])
+    elif here and alight_point:
+        bearing = _bearing_between(here[1], here[0], alight_point[1], alight_point[0])
+    else:
+        bearing = None
+    next_stops = []
+    if stops and here:
+        next_stops = [
+            {"id": s.get("id"), "name": s.get("name", ""), "city": s.get("city", ""),
+             "seq": s.get("seq"), "coordinates": s["coordinates"],
+             "distance_m": round(_metres(here[1], here[0],
+                                         s["coordinates"][1], s["coordinates"][0]))}
+            for s in stops[next_from:end + 1][:5]
+        ]
+    elif alight_stop and here:
+        next_stops = [{"id": alight_stop.get("id"), "name": alight_stop.get("name", ""),
+                       "city": alight_stop.get("city", ""), "seq": None,
+                       "coordinates": alight_point,
+                       "distance_m": round(_metres(here[1], here[0],
+                                                   alight_point[1], alight_point[0]))}]
     return {
-        "geometry": "none",
-        "geometry_label": "No route path available",
+        "geometry": geometry,
+        "geometry_label": GEOMETRY_LABELS[geometry],
         "bearing_deg": bearing,
         "compass": _compass(bearing),
-        "polyline": [],
-        "arrows": [],
-        "next_stops": [],
-        "stops_total": None,
+        "polyline": simplify_path(polyline) if polyline else [],
+        "arrows": _arrows_for_path(polyline) if polyline else [],
+        "next_stops": next_stops,
+        "stops_total": len(stops) or None,
     }
-
 
 def _live_racer(racer: dict, positions: dict, stops_by_id: dict, now: datetime,
                 shape_of=None) -> dict:
@@ -2345,7 +2561,7 @@ def _live_racer(racer: dict, positions: dict, stops_by_id: dict, now: datetime,
         shape = None
         if shape_of is not None and leg.get("route_id") is not None:
             try:
-                shape = shape_of(leg["route_id"])
+                shape = shape_of(leg["route_id"], leg.get("line_ref"))
             except Exception:  # direction is an extra; never fail the race for it
                 shape = None
         directions.append({
@@ -2529,9 +2745,10 @@ def race_response(pairs: list[tuple[int, int]], live: bool = False,
             positions = positions_or_last_good()
         except UpstreamError:
             positions = None
-        # Route paths for direction arrows/next stops: cached shapes (1 h
-        # TTL, shared with the map); a shape failure falls back to a
-        # labelled straight segment inside leg_direction.
+        # Route paths for direction arrows/next stops: cached stop
+        # shapes (1 h TTL, shared with the map) plus GTFS street
+        # geometry by line_ref; missing street geometry is labelled
+        # "missing" with no line drawn, inside leg_direction.
         payload = enrich_race_live(payload, positions, by_id, now, head_starts, rematch_of,
                                    shape_of=cached_shape)
     return payload
@@ -2819,28 +3036,53 @@ TRACES_MAX_POINTS = 120  # per path, after simplification
 
 
 def simplify_path(path: list, max_points: int = TRACES_MAX_POINTS) -> list:
-    """Thin a [lon, lat] path to at most max_points, keeping the ends.
+    """Thin a [lon, lat] street path to at most max_points, keeping the ends.
 
-    Even stride, not Douglas-Peucker: these paths join stops, so every
-    point is a stop and dropping intermediate stops evenly keeps the
-    route's shape recognisable at map zoom."""
-    if len(path) <= max_points:
-        return path
-    step = (len(path) - 1) / (max_points - 1)
-    return [path[round(i * step)] for i in range(max_points)]
+    Douglas-Peucker, tolerance doubling until the cap fits: street
+    corners survive, unlike an even stride which cuts across blocks."""
+    if not path or len(path) <= 2:
+        return list(path or [])
+    tolerance = 8.0  # metres; the store itself is simplified to ~4 m
+    while True:
+        keep = [False] * len(path)
+        keep[0] = keep[-1] = True
+        stack = [(0, len(path) - 1)]
+        while stack:
+            a, b = stack.pop()
+            if b <= a + 1:
+                continue
+            lat0, lon0 = path[a][1], path[a][0]
+            kx = 111_320.0 * math.cos(math.radians(lat0))
+            dx = (path[b][0] - lon0) * kx
+            dy = (path[b][1] - lat0) * 110_574.0
+            length = math.hypot(dx, dy)
+            worst_i, worst_d = None, tolerance
+            for i in range(a + 1, b):
+                px = (path[i][0] - lon0) * kx
+                py = (path[i][1] - lat0) * 110_574.0
+                d = math.hypot(px, py) if length == 0 else abs(dx * py - dy * px) / length
+                if d > worst_d:
+                    worst_i, worst_d = i, d
+            if worst_i is not None:
+                keep[worst_i] = True
+                stack.append((a, worst_i))
+                stack.append((worst_i, b))
+        out = [pt for pt, k in zip(path, keep, strict=True) if k]
+        if len(out) <= max_points or tolerance > 640:
+            return out[:max_points] if len(out) > max_points else out
+        tolerance *= 2
 
+def traces_payload(payload: dict, y: int, x: int, shape_of=None, store=None) -> dict:
+    """Street route paths for the lines running in one square.
 
-def traces_payload(payload: dict, y: int, x: int, shape_of=None) -> dict:
-    """Route paths for the lines running in one square, drawn under the buses.
-
-    Honest geometry: this server holds stop-to-stop paths, not street
-    shapes, so `geometry` says so and the app labels it that way. Only
-    shapes already cached are served (the background warmer fills the
-    cache for active routes); a request never fans out upstream. Routes
-    are capped, busiest first, and `missing` counts routes in the square
-    whose shape is not cached yet."""
+    Geometry is the GTFS street shape by line_ref ("gtfs_shape"); a
+    route with no street shape is counted in `missing` and not drawn —
+    no straight stop-to-stop line stands in for it. The store is local
+    disk, so a request never fans out upstream; the background warmer
+    still fills the stop-shape cache other endpoints need."""
     serving = shape_of is None
-    shape_of = shape_of or (lambda gtfs_route_id: _shapes_cache.peek(int(gtfs_route_id)))
+    shape_of = shape_of or (
+        lambda gtfs_route_id, line_ref=None: _shapes_cache.peek(int(gtfs_route_id)))
     lat0, lon0 = y / 10, x / 10
     counts: dict[tuple, int] = {}
     names: dict[tuple, str] = {}
@@ -2859,8 +3101,16 @@ def traces_payload(payload: dict, y: int, x: int, shape_of=None) -> dict:
             break
         route = index.get((line_ref, _int_or_none(operator_ref)), {})
         gtfs_route_id = route.get("gtfs_route_id")
-        shape = shape_of(gtfs_route_id) if gtfs_route_id is not None else None
-        if not shape or not shape.get("path"):
+        path = street_path(line_ref, store=store)
+        if not path:
+            # An injected/already-enriched shape may carry the street
+            # path; a plain stop shape does not count as geometry.
+            shape = shape_of(gtfs_route_id, line_ref) \
+                if gtfs_route_id is not None else None
+            enriched = enrich_shape(shape, line_ref, store=store) if shape else None
+            path = enriched["path"] if enriched and \
+                enriched["geometry"] == GEOMETRY_STREET else None
+        if not path:
             missing += 1
             if gtfs_route_id is not None:
                 to_warm.append(int(gtfs_route_id))
@@ -2870,26 +3120,29 @@ def traces_payload(payload: dict, y: int, x: int, shape_of=None) -> dict:
                 "line": names.get((line_ref, operator_ref)) or route.get("line", ""),
                 "line_ref": line_ref,
                 "operator_ref": operator_ref,
-                "path": simplify_path(shape["path"]),
-                "geometry": "stop_to_stop",
-                "arrows": _arrows_for_path(shape["path"]),
+                "path": simplify_path(path),
+                "geometry": GEOMETRY_STREET,
+                "geometry_label": GEOMETRY_LABELS[GEOMETRY_STREET],
+                "arrows": _arrows_for_path(path),
             }
         )
     if serving and to_warm:
-        # Fill the shape cache for this square in the background, busiest
-        # first, so the next traces poll can draw them. The shape warmer
-        # alone walks every active route in the country in id order.
+        # Fill the stop-shape cache for this square in the background,
+        # busiest first. The shape warmer alone walks every active
+        # route in the country in id order.
         wanted = to_warm[:20]
         run_background("trace-shapes", lambda: [cached_shape(i) for i in wanted])
     return {
         "fetched_at": payload.get("fetched_at"),
-        "geometry": "stop-to-stop",
+        "geometry": geometry_summary(
+            [t["geometry"] for t in traces] + [GEOMETRY_MISSING] * bool(missing)),
+        "geometry_label": GEOMETRY_LABELS[GEOMETRY_STREET] if traces
+        else GEOMETRY_LABELS[GEOMETRY_MISSING],
         "traces": traces,
         "routes_in_square": len(counts),
         "missing": missing,
         "truncated": len(counts) > TRACES_MAX_ROUTES,
     }
-
 
 def _int_or_none(value) -> int | None:
     try:
@@ -2925,26 +3178,35 @@ def routes_named(index: dict, line: str, limit: int = SHAPES_PER_LINE) -> tuple[
 
 
 def shapes_payload(line: str) -> dict:
-    """Stop-to-stop paths of every route variant with this line number, for the map's line filter.
+    """Street paths of every route variant with this line number.
 
-    The path joins the trip's stops; it is not street-true geometry.
-    """
+    For the map's line filter. A variant with no GTFS street shape
+    comes back with geometry "missing" and an empty path, so the
+    client labels it instead of drawing stop-to-stop lines."""
     line = line.strip()
     if not line or len(line) > 12:
-        return {"line": line, "shapes": [], "truncated": False}
+        return {"line": line, "shapes": [], "truncated": False,
+                "geometry": GEOMETRY_MISSING,
+                "geometry_label": GEOMETRY_LABELS[GEOMETRY_MISSING]}
     routes, truncated = routes_named(reference_routes(), line)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        found = list(pool.map(lambda r: (r, cached_shape(r["gtfs_route_id"])), routes))
+        found = list(pool.map(
+            lambda r: (r, cached_shape(r["gtfs_route_id"], r.get("line_ref"))), routes))
+    shapes = [
+        {"operator_name": r["operator_name"], "line_ref": r.get("line_ref"),
+         "path": simplify_path(s["path"], max_points=400),
+         "geometry": s["geometry"], "geometry_label": s["geometry_label"],
+         "arrows": _arrows_for_path(s["path"])}
+        for r, s in found if s
+    ]
     return {
         "line": line,
         "truncated": truncated,
-        "geometry": "stop_to_stop",
-        "geometry_label": "Stop-to-stop route path (not street geometry)",
-        "shapes": [
-            {"operator_name": r["operator_name"], "path": s["path"],
-             "arrows": _arrows_for_path(s["path"])}
-            for r, s in found if s
-        ],
+        "geometry": geometry_summary([s["geometry"] for s in shapes]),
+        "geometry_label": GEOMETRY_LABELS[GEOMETRY_STREET]
+        if any(s["geometry"] == GEOMETRY_STREET for s in shapes)
+        else GEOMETRY_LABELS[GEOMETRY_MISSING],
+        "shapes": shapes,
     }
 
 
@@ -2952,10 +3214,9 @@ def line_payload(line_ref: int, operator_ref: int) -> dict:
     route = reference_routes().get((line_ref, operator_ref))
     if not route or route["gtfs_route_id"] is None:
         return {"found": False}
-    shape = cached_shape(route["gtfs_route_id"])
+    shape = cached_shape(route["gtfs_route_id"], line_ref)
     if shape:
-        shape = {**shape, "geometry": "stop_to_stop",
-                 "geometry_label": "Stop-to-stop route path (not street geometry)",
+        shape = {**shape, "path": simplify_path(shape["path"], max_points=600),
                  "arrows": _arrows_for_path(shape["path"])}
     return {
         "found": shape is not None,
@@ -2978,8 +3239,9 @@ def line_payload(line_ref: int, operator_ref: int) -> dict:
 # time) and for the current hour. That is a scheduled basis, never live:
 # delays and cancellations are not in it, and route variants this server
 # has not loaded are not counted, so a busy street can only be
-# understated, not overstated. Geometry joins stops in order; it is not
-# street-true shapes.txt geometry and is labelled stop_to_stop.
+# understated, not overstated. The drawn path is the GTFS street shape
+# sliced between the corridor's end stops ("gtfs_shape"); a corridor
+# with no street shape is labelled "missing" and draws no line.
 # ---------------------------------------------------------------------------
 
 CORRIDOR_MAX_ROUTES = 60  # routes seeded from live buses near the centre
@@ -3012,21 +3274,25 @@ def corridor_color(score: float) -> str:
 
 
 def build_corridors(entries: list[dict], lat: float, lon: float,
-                    radius_m: float) -> list[dict]:
+                    radius_m: float, store=None) -> list[dict]:
     """Aggregate shared stop-to-stop segments near a centre into corridors.
 
     entries: [{line, operator, line_ref, operator_ref, gtfs_route_id,
-    shape}] with shape as shape_from_ride_stops returns it. Pure: no
-    network. Adjacent segments carrying exactly the same route variants
+    shape}] with shape as enrich_shape returns it (stops plus street
+    geometry). Pure: no network. Adjacent segments carrying exactly the same route variants
     merge into one chain, so a street reads as one corridor, not five
     identical rows. Candidates come back busiest-lines first; departure
     counts and the score are added by corridors_payload."""
     segments: dict[tuple, dict] = {}
+    street_paths: dict = {}  # variant -> street polyline, when known
     for entry in entries:
-        stops = (entry.get("shape") or {}).get("stops") or []
+        shape = entry.get("shape") or {}
+        stops = shape.get("stops") or []
         variant = entry.get("gtfs_route_id")
         if variant is None:
             continue
+        if shape.get("geometry") == GEOMETRY_STREET and shape.get("path"):
+            street_paths[variant] = shape["path"]
         info = {
             "line": str(entry.get("line") or "").strip(),
             "operator": str(entry.get("operator") or "").strip(),
@@ -3106,8 +3372,29 @@ def build_corridors(entries: list[dict], lat: float, lon: float,
         if len(backward) > len(forward):  # orient along the dominant direction
             stops = stops[::-1]
             forward, backward = backward, forward
-        path = [s["coordinates"] for s in stops]
-        bearing = _bearing_between(path[0][1], path[0][0], path[-1][1], path[-1][0])
+        # Drawn geometry: the street shape of a variant running the
+        # corridor's dominant direction, sliced between its end stops.
+        # No street shape -> "missing" and an empty path, never the
+        # straight stop-to-stop chain.
+        path = None
+        for variant in forward:
+            candidate = street_paths.get(variant)
+            if candidate:
+                path = slice_path(candidate, stops[0]["coordinates"],
+                                  stops[-1]["coordinates"])
+            if path is None:
+                info = corridor["variants"].get(variant) or {}
+                path = street_slice(info.get("line_ref"),
+                                    stops[0]["coordinates"],
+                                    stops[-1]["coordinates"], store=store)
+            if path:
+                break
+        geometry = GEOMETRY_STREET if path else GEOMETRY_MISSING
+        path = path or []
+        bearing = _bearing_between(stops[0]["coordinates"][1],
+                                   stops[0]["coordinates"][0],
+                                   stops[-1]["coordinates"][1],
+                                   stops[-1]["coordinates"][0])
         lines: dict[tuple, dict] = {}
         for info in corridor["variants"].values():
             key = (info["line"], str(info["operator_ref"]))
@@ -3117,13 +3404,16 @@ def build_corridors(entries: list[dict], lat: float, lon: float,
             "id": f"{stops[0]['id']}-{stops[-1]['id']}-{len(stops)}",
             "name": f"{stops[0].get('name') or 'Stop'} → {stops[-1].get('name') or 'Stop'}",
             "from": {"id": stops[0]["id"], "name": stops[0].get("name", ""),
-                     "city": stops[0].get("city", ""), "coordinates": path[0]},
+                     "city": stops[0].get("city", ""), "coordinates": stops[0]["coordinates"]},
             "to": {"id": stops[-1]["id"], "name": stops[-1].get("name", ""),
-                   "city": stops[-1].get("city", ""), "coordinates": path[-1]},
+                   "city": stops[-1].get("city", ""), "coordinates": stops[-1]["coordinates"]},
             "stops": [{"id": s["id"], "name": s.get("name", ""), "city": s.get("city", ""),
                        "coordinates": s["coordinates"]} for s in stops],
-            "path": path,
-            "length_m": round(corridor["length_m"]),
+            "path": simplify_path(path),
+            "geometry": geometry,
+            "geometry_label": GEOMETRY_LABELS[geometry],
+            "length_m": round(path_length_m(path)) if path
+            else round(corridor["length_m"]),
             "bearing_deg": bearing,
             "compass": _compass(bearing),
             "arrows": _arrows_for_path(path),
@@ -3192,7 +3482,7 @@ def _corridor_departure_rows(stop_id: int, start: datetime, end: datetime,
 def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
                       limit: int = 12, now: datetime | None = None,
                       positions: dict | None = None, shape_of=None,
-                      departures_of=None) -> dict:
+                      departures_of=None, store=None) -> dict:
     """Busy corridors near a centre, scheduled basis (see the section note).
 
     positions/shape_of/departures_of are injectable for tests, as in
@@ -3213,8 +3503,8 @@ def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
             "for the route variants this server has loaded. Not live: delays and "
             "cancellations are not included."
         ),
-        "geometry": "stop_to_stop",
-        "geometry_label": "Stop-to-stop segment (not street geometry); arrows show direction",
+        "geometry": GEOMETRY_MISSING,
+        "geometry_label": GEOMETRY_LABELS[GEOMETRY_MISSING],
         "as_of": now.isoformat(timespec="seconds"),
         "date": day,
         "timezone": "Asia/Jerusalem",
@@ -3237,7 +3527,8 @@ def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
             return {**base, "available": False, "corridors": [], "routes_considered": 0,
                     "shapes_missing": 0, "warming": False, "truncated": False,
                     "note": "Live positions are unavailable, so corridors cannot be seeded right now."}
-    shape_of = shape_of or (lambda gtfs_route_id: _shapes_cache.peek(int(gtfs_route_id)))
+    shape_of = shape_of or (
+        lambda gtfs_route_id, line_ref=None: _shapes_cache.peek(int(gtfs_route_id)))
     departures_of = departures_of or _corridor_departure_rows
 
     # Seed routes: lines with a live bus near the centre, busiest first.
@@ -3254,7 +3545,8 @@ def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
     for (line_ref, operator_ref), _count in seeded:
         route = index.get((line_ref, _int_or_none(operator_ref)), {})
         gtfs_route_id = route.get("gtfs_route_id")
-        shape = shape_of(gtfs_route_id) if gtfs_route_id is not None else None
+        shape = shape_of(gtfs_route_id, line_ref) if gtfs_route_id is not None else None
+        shape = enrich_shape(shape, line_ref, store=store) if shape else None
         if not shape or not shape.get("stops"):
             missing += 1
             if gtfs_route_id is not None:
@@ -3269,7 +3561,7 @@ def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
         wanted = to_warm[:20]
         run_background("corridor-shapes", lambda: [cached_shape(i) for i in wanted])
 
-    candidates = build_corridors(entries, lat, lon, radius_m)
+    candidates = build_corridors(entries, lat, lon, radius_m, store=store)
     pool = candidates[:CORRIDOR_CANDIDATES]
 
     # Count departures at each candidate's first stop, both windows.
@@ -3343,10 +3635,15 @@ def corridors_payload(lat: float, lon: float, radius_m: float = 1500,
                 "Try a busier area, or a time when buses are running.")
     elif not corridors and missing:
         note = "Route paths near here are still loading; try again in a few seconds."
+    served = corridors[:limit]
     return {
         **base,
+        "geometry": geometry_summary([c["geometry"] for c in served]),
+        "geometry_label": GEOMETRY_LABELS[GEOMETRY_STREET]
+        if any(c["geometry"] == GEOMETRY_STREET for c in served)
+        else GEOMETRY_LABELS[GEOMETRY_MISSING],
         "available": True,
-        "corridors": corridors[:limit],
+        "corridors": served,
         "routes_considered": len(seeded),
         "shapes_missing": missing,
         "warming": bool(missing),
@@ -3381,6 +3678,18 @@ def allow_request(client: str, now: float | None = None) -> bool:
         return allowed
 
 
+def _street_store_status() -> dict:
+    """Coverage of the GTFS street-shapes store, for /api/status.
+
+    Routes/version only: the directory itself is not published."""
+    store = street_store()
+    if store is None:
+        return {"available": False, "routes": 0, "version": None,
+                "geometry": GEOMETRY_MISSING}
+    return {"available": True, "routes": store.routes,
+            "version": store.version or None, "geometry": GEOMETRY_STREET}
+
+
 def status_payload() -> dict:
     now = datetime.now(UTC)
     payload = _last_good.get("payload") or {}
@@ -3406,6 +3715,7 @@ def status_payload() -> dict:
         # Aged to now, like the served answer: the stored median alone
         # understates how old the typical position is.
         "median_ping_age_s": (round(median + (age_s or 0), 1) if median is not None else None),
+        "gtfs_shapes": _street_store_status(),
         "feed_stopped": _feed.stopped,
         "feed_unhealthy_since": _feed.bad_since.isoformat(timespec="seconds")
         if _feed.bad_since

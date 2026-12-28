@@ -44,6 +44,11 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(line.shape?.stops.first?.coordinates.count, 2)
         let shapes: Shapes = try fixture("shapes")
         XCTAssertEqual(shapes.shapes.count, 2)
+        // Fixtures declare no geometry: geometry missing, nothing drawn
+        // as a street until the server declares gtfs_shape.
+        XCTAssertEqual(line.routeGeometry, .missing)
+        XCTAssertTrue(line.mapPath.isEmpty)
+        XCTAssertTrue(shapes.shapes.allSatisfy { shapes.mapPath($0).isEmpty })
     }
 
     func testDelaysStatusAndChanges() throws {
@@ -330,5 +335,12 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(decoded.geometry, "stop-to-stop")
         XCTAssertEqual(decoded.traces.first?.path.count, 2)
         XCTAssertEqual(decoded.missing, 2)
+        // Stop-to-stop traces are geometry missing: not drawn.
+        XCTAssertTrue(decoded.effectiveTraces[0].mapPath.isEmpty)
+        // Declared gtfs_shape traces are drawn (payload or per trace).
+        let gtfs = #"{"geometry":"gtfs_shape","traces":[{"line":"5","path":[[34.78,32.08],[34.79,32.09]]},{"line":"6","geometry":"stop_to_stop","path":[[34.78,32.08],[34.79,32.09]]}]}"#
+        let drawn = try APIClient.decoder().decode(Traces.self, from: Data(gtfs.utf8))
+        XCTAssertEqual(drawn.effectiveTraces[0].mapPath.count, 2)
+        XCTAssertTrue(drawn.effectiveTraces[1].mapPath.isEmpty)
     }
 }
