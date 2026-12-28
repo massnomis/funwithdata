@@ -75,8 +75,13 @@ def map_features(years, colour_by, include_undated, families, regions, query: st
         keep = keep & mapdata.matches_name(df, query)
     scale = mapdata.measure_scale(df, colour_by)
     features = mapdata.subset(collection, keep, colour_by, scale)
-    for f in features["features"]:
-        f["properties"].update(mapdata.tooltip_lines(f["properties"]))
+    originals = [
+        f["properties"]
+        for f, ok in zip(collection["features"], keep.tolist(), strict=True)
+        if ok
+    ]
+    for f, original in zip(features["features"], originals, strict=True):
+        f["properties"].update(mapdata.tooltip_lines(original))
     return features
 
 
@@ -115,8 +120,10 @@ except OSError:
 st.title("Mapping Aliyah")
 st.caption(
     f"When each of {len(df):,} localities in Israel, the Golan Heights, the West Bank and the Gaza "
-    f"Strip was founded, and by whom. Localities file built {DATA_DATE}; founding years "
-    "and population are source vintages, not that date — see Sources and caveats below."
+    "Strip was founded, and who lives there now: people, voting, money and work, "
+    "housing, health, transport and place. Pick a measure group in "
+    f"Filters to recolour the map. Localities file built {DATA_DATE}; every "
+    "figure carries its own source vintage — see the data catalogue below."
 )
 if "place_q" not in st.session_state:
     st.session_state["place_q"] = st.query_params.get("q", "")
@@ -149,13 +156,60 @@ with st.sidebar:
         ),
     )
     st.subheader("Map colours")
+    # ?measure=<key> shareable state, alongside ?q= for the place search.
+    _wanted_measure = st.query_params.get("measure", "")
+    if "colour_group" not in st.session_state:
+        st.session_state["colour_group"] = next(
+            (g for g, keys in mapdata.MEASURE_GROUPS.items() if _wanted_measure in keys),
+            "Founding",
+        )
+    colour_group = st.selectbox(
+        "Measure group",
+        list(mapdata.MEASURE_GROUPS),
+        key="colour_group",
+        help="People, voting, money, housing, place… then pick the measure. "
+        "Grey on the map always means no published figure for that place.",
+    )
+    _group_keys = [
+        k for k in mapdata.MEASURE_GROUPS[colour_group] if k in mapdata.MEASURES
+    ]
+    if st.session_state.get("colour_by") not in _group_keys:
+        st.session_state["colour_by"] = (
+            _wanted_measure if _wanted_measure in _group_keys else _group_keys[0]
+        )
     colour_by = st.selectbox(
         "Colour by",
-        list(mapdata.MEASURES),
+        _group_keys,
+        key="colour_by",
         format_func=lambda key: mapdata.MEASURES[key][0],
-        help="Founding era, or a CBS town measure. Census figures are 2022 "
-        "estimates; grey means CBS does not publish that figure for the place.",
+        help="Founding era, or a town measure. Every label carries its source "
+        "vintage; grey means that figure is not published for the place.",
     )
+    if colour_by != "era":
+        st.query_params["measure"] = colour_by
+    elif "measure" in st.query_params:
+        st.query_params.pop("measure", None)
+    st.subheader("Map layers")
+    _extra = mapdata.load_extra()
+    _layer_labels = {
+        "rail_stations": "Rail stations",
+        "airports": "Airports",
+        "ports": "Ports",
+        "hospitals": "Hospitals (mapped in OpenStreetMap)",
+        "universities": "Universities & colleges (mapped in OpenStreetMap)",
+        "parks": "Parks, reserves & beaches (OpenStreetMap)",
+        "military_named": "Named military areas (public map data)",
+    }
+    shown_layers = []
+    for _layer, _label in _layer_labels.items():
+        _rows = (_extra.get("points") or {}).get(_layer) or []
+        if _rows and st.toggle(f"{_label} ({len(_rows):,})", value=False, key=f"layer_{_layer}"):
+            shown_layers.append(_layer)
+    if "military_named" in shown_layers:
+        st.caption(
+            "Coarse, publicly named areas from OpenStreetMap only — no units, "
+            "strength or operational detail. © OpenStreetMap contributors, ODbL."
+        )
     include_undated = st.toggle(
         "Show places with no recorded year",
         value=True,
@@ -190,8 +244,43 @@ layer = pdk.Layer(
     auto_highlight=True,
     highlight_color=[242, 166, 0, 200],
 )
+_point_colours = {
+    "rail_stations": [120, 200, 255],
+    "airports": [255, 210, 120],
+    "ports": [120, 255, 210],
+    "hospitals": [255, 140, 140],
+    "universities": [255, 180, 255],
+    "parks": [140, 230, 140],
+    "military_named": [200, 170, 255],
+}
+_point_layers = []
+for _layer_name in shown_layers:
+    _rows = []
+    for r in (_extra.get("points") or {}).get(_layer_name, []):
+        if not (isinstance(r.get("lat"), (int, float)) and isinstance(r.get("lon"), (int, float))):
+            continue
+        row = {"name": r.get("name") or _layer_name, "lat": r["lat"], "lon": r["lon"]}
+        row["tt_names"] = r.get("name_he") or ""
+        row["tt_1"] = r.get("detail") or _layer_labels.get(_layer_name, "")
+        for i in range(2, len(mapdata.TOOLTIP_ROWS) + 1):
+            row[f"tt_{i}"] = ""
+        _rows.append(row)
+    if _rows:
+        _point_layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                _rows,
+                get_position="[lon, lat]",
+                get_fill_color=_point_colours.get(_layer_name, [255, 255, 255]),
+                get_radius=900,
+                radius_min_pixels=3,
+                radius_max_pixels=9,
+                pickable=True,
+                opacity=0.9,
+            )
+        )
 deck = pdk.Deck(
-    layers=[layer],
+    layers=[layer, *_point_layers],
     initial_view_state=pdk.ViewState(latitude=31.75, longitude=35.05, zoom=7.4),
     map_style="dark",
     tooltip={
@@ -247,12 +336,12 @@ else:
             st.caption(
                 f"{label}. Brighter means a higher figure, not a better one. Colours run "
                 "from the 5th to the 95th percentile of all places on the map, so one huge "
-                "city does not wash out every village. Grey means CBS does not publish "
-                "this figure for the place."
+                "city does not wash out every village. Grey means this figure is "
+                "not published for the place."
             )
         else:
             legend([("No data", mapdata.NO_DATA, no_data)])
-            st.caption(f"{label}. CBS does not publish this figure for the places shown.")
+            st.caption(f"{label}. This figure is not published for the places shown.")
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
@@ -318,6 +407,16 @@ else:
             st.caption(
                 "Census estimates for 2 April 2022. Small places are rounded by CBS; "
                 "a missing row means CBS does not publish that figure for this place."
+            )
+        _national_extra = dict(_extra.get("national") or {})
+        for _group, _rows in mapdata.grouped_card_rows(
+            row.to_dict(), _national_extra
+        ).items():
+            st.markdown(f"**{_group}**")
+            st.dataframe(
+                pd.DataFrame(_rows, columns=["Measure", str(row["name"]), "Israel"]),
+                width="stretch",
+                hide_index=True,
             )
 
 # ------------------------------------------------------------------ headline numbers
@@ -445,36 +544,210 @@ table["Median wage ₪/yr (2022)"] = pd.to_numeric(
 ).round(0)
 st.dataframe(table, width="stretch", hide_index=True, height=420)
 
+# ------------------------------------------------------------------ compare
+st.subheader("Compare places")
+@st.cache_data(show_spinner=False)
+def _compare_index() -> dict:
+    ordered = df.sort_values(["name", "region", "key"])
+    return {str(r["key"]): r for _, r in ordered.iterrows()}
+
+
+_all_by_key = _compare_index()
+_compare_keys = st.multiselect(
+    "Pick up to four places to compare",
+    list(_all_by_key),
+    max_selections=4,
+    format_func=lambda k: f"{_all_by_key[k]['name']} ({_all_by_key[k]['region']})",
+    key="compare_places",
+)
+if len(_compare_keys) >= 2:
+    _compare_rows = []
+    for _group, _card_rows in mapdata.CARD_GROUPS.items():
+        for _label, _col, _kind in _card_rows:
+            _vals = []
+            for _k in _compare_keys:
+                _v = _all_by_key[_k].get(_col)
+                _vals.append(
+                    str(_v)
+                    if _kind == "text" and not mapdata._blank(_v)
+                    else mapdata.format_measure(_v, _kind)
+                )
+            if any(v != "—" for v in _vals):
+                _compare_rows.append([f"{_group} · {_label}", *_vals])
+    for _label, _col, _kind in mapdata.TOWN_CARD:
+        _vals = [
+            mapdata.format_measure(_all_by_key[_k].get(_col), _kind)
+            for _k in _compare_keys
+        ]
+        if any(v != "—" for v in _vals):
+            _compare_rows.append([f"Census 2022 · {_label}", *_vals])
+    if _compare_rows:
+        st.dataframe(
+            pd.DataFrame(
+                _compare_rows,
+                columns=["Measure"]
+                + [
+                    f"{_all_by_key[k]['name']} ({_all_by_key[k]['region']})"
+                    for k in _compare_keys
+                ],
+            ),
+            width="stretch",
+            hide_index=True,
+        )
+        st.caption("A dash means that figure is not published for that place.")
+
+# ------------------------------------------------------------------ rankings
+if colour_by != "era":
+    _label, _col, _kind = mapdata.MEASURES[colour_by]
+    _top, _bottom, _eligible = mapdata.rankings(df, colour_by)
+    if _eligible:
+        st.subheader(f"Rankings — {_label}")
+        _rank_note = ""
+        if colour_by in ("arnona_avg", "arnona_tariff", "spend_resident",
+                         "own_revenue", "arnona_collection", "education_share"):
+            _rank_note = (
+                " Figures are authority/council level: regional-council towns "
+                "share their council's figure, so neighbours can tie."
+            )
+        elif colour_by == "construction2025":
+            _rank_note = " Only the 38 CBS Table A towns have this figure."
+        elif colour_by == "public_housing_vacant":
+            _rank_note = " Only towns with published vacant units are listed."
+        elif colour_by in ("bus_stops", "bus_routes"):
+            _rank_note = " Places with none found in the MOT feed are left out, not zero."
+        st.caption(
+            f"{_eligible:,} places with at least 2,000 residents have this figure. "
+            "Smaller places are left out so a tiny village does not top the list "
+            f"on a freak percentage. Rankings cover all places, not the current filters.{_rank_note}"
+        )
+        _rank_cols = st.columns(2)
+        for _slot, _frame, _title in (
+            (_rank_cols[0], _top, "Highest"),
+            (_rank_cols[1], _bottom, "Lowest"),
+        ):
+            with _slot:
+                st.markdown(f"**{_title}**")
+                st.dataframe(
+                    pd.DataFrame(
+                        {
+                            "Place": _frame["name"].tolist(),
+                            "Figure": [
+                                mapdata.format_measure(v, _kind)
+                                for v in _frame["_value"].tolist()
+                            ],
+                            "Population": [
+                                f"{int(p):,}" if not mapdata._blank(p) else "—"
+                                for p in _frame["population"].tolist()
+                            ],
+                        }
+                    ),
+                    width="stretch",
+                    hide_index=True,
+                )
+
+# ------------------------------------------------------------------ catalogue
+@st.cache_data(show_spinner=False)
+def _load_catalogue_cached() -> list:
+    return mapdata.load_catalogue()
+
+
+_catalogue = _load_catalogue_cached()
+if _catalogue:
+    with st.expander(f"Data catalogue — every dataset considered ({len(_catalogue)})"):
+        st.caption(
+            "Live means it is on this map. Catalogue-only and blocked say why "
+            "it is not: licence, no usable API, personal data, or terms. "
+            "Nothing here is guessed or filled in."
+        )
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Dataset": r.get("name", ""),
+                        "Status": r.get("status", ""),
+                        "Source": r.get("source", ""),
+                        "Licence": r.get("licence", ""),
+                        "Vintage / freshness": r.get("vintage", ""),
+                        "Coverage": r.get("coverage", ""),
+                        "Join key": r.get("join_key", ""),
+                        "Why not / notes": r.get("notes", ""),
+                    }
+                    for r in _catalogue
+                ]
+            ),
+            width="stretch",
+            hide_index=True,
+            height=480,
+        )
+
 with st.expander("Sources and caveats"):
+    _nat = (_extra.get("national") or {})
+    _cpi = _nat.get("cpi") or {}
+    _dwell = _nat.get("dwelling_prices") or {}
+    _wage = _nat.get("average_wage") or {}
+    _national_lines = ""
+    if _cpi:
+        _national_lines += (
+            f"- **National context (CBS):** consumer prices {_cpi.get('change_1y_pct')}% "
+            f"year-on-year to {_cpi.get('latest_period')}; "
+        )
+    if _dwell:
+        _national_lines += (
+            f"dwelling prices {_dwell.get('change_1y_pct')}% year-on-year to "
+            f"{_dwell.get('latest_period')} (latest months provisional); "
+        )
+    if _wage:
+        _national_lines += (
+            f"average gross wage ₪{_wage.get('avg_gross_monthly_ils_israeli_workers'):,} "
+            f"a month in {_wage.get('period')}."
+        )
     st.markdown(
         f"""
-- **Founding year, kind of place, settlement movement, religion, population:** Israel's
-  Central Bureau of Statistics localities file (2023), via data.gov.il. It covers Israel,
-  the Golan Heights and Israeli localities in the West Bank. CBS gives a year, not a date.
-- **Settlement movement** is the movement CBS lists the locality under today. It is usually,
-  not always, the one that founded it.
-- **Founded by** and any year marked *Wikidata* come from Wikidata's "founded by" and
-  "inception" fields, where an editor has filled them in.
-- **Socioeconomic cluster** (the "wealth" measure): CBS clusters for 2019, 1 to 10.
-  Places in regional councils have their own; towns and cities take their local authority's.
-  There is no equivalent here for Palestinian localities.
-- **Who lives here** (median age, household size, children, education, work,
-  wages, owning/renting, cars, change since 2008): CBS Population
-  and Housing Census 2022, selected data by locality, via data.gov.il
-  (over.org.il's CBS section is a publications index and does not carry
-  these town tables). Estimates for 2 April 2022; 1,182 of the 1,708 places
-  on the map have a census row. Palestinian localities and places CBS
-  suppresses stay blank.
-- **District, subdistrict and average elevation**: the same CBS localities
-  file as the founding years, fetched as one bulk file from over.org.il's
-  mirror of the data.gov.il dataset. Elevation was updated in 2025;
-  1,228 places have one.
-- **Main industry** is not shown: no open dataset gives it per locality.
-- **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have no
-  recorded founding year: many are centuries old.
-- **Outlines** are OpenStreetMap place areas, municipal boundaries or residential areas
-  (© OpenStreetMap contributors, ODbL). Where none matched, the place is a circle sized by
-  population; the hover card says which.
+- **Founding year, kind of place, settlement movement, religion, population:** CBS
+  localities file (2023), via data.gov.il (bulk mirror: over.org.il). CBS gives a year,
+  not a date. **Settlement movement** is the movement CBS lists the place under today.
+- **Founded by** / years marked *Wikidata*: Wikidata "founded by" and "inception" (CC0).
+- **Who lives here, aliyah & origin, work depth:** CBS Census 2022 selected data by
+  locality via data.gov.il, estimates for 2 April 2022. About 1,185 towns have a census
+  row; Palestinian localities and suppressed small places stay blank — never filled in.
+  Religion, religiosity and origin figures are official CBS aggregates shown on the
+  town card and compare only; the map is never coloured or ranked by religion, group
+  or origin. Aliyah and origin shares cover the Jewish population and are blank where
+  CBS does not publish them; CBS field definitions for the aliyah, employed/self-employed
+  and density denominators are still being verified, so those labels stay plain.
+- **Population 2017–2023:** CBS localities files, end-of-year estimates; 2023 is
+  provisional. The 2024 file is not on data.gov.il yet, so 2023 is not called current.
+- **Socioeconomic cluster:** CBS 2019, 1 to 10. A 2023 index exists at CBS but is not
+  in open datastore form yet — see the data catalogue.
+- **Voting:** Central Elections Committee final results by locality, Knessets 2013–2022,
+  via data.gov.il. Turnout and party shares count **local polling stations only**;
+  double-envelope votes (soldiers, hospitals, diplomats — 9.7% of voters in 2022)
+  cannot be assigned to a town, so turnout here reads lower than national turnout.
+- **Arnona and municipal money:** audited local-authority reports 2025 (Ministry of
+  Interior via data.gov.il, CC BY) for average arnona actually charged, spend per
+  resident and budget shares; residential tariffs from Arnona Israel (CC BY 4.0,
+  official tariff orders, discounts excluded, tariff year shown). Regional-council
+  towns show their council's figures, labelled as such.
+- **Dwelling starts:** CBS Table A towns only (38 towns with over 500 starts in 2025).
+  No row means "not in that table", not zero. **Main industry** is not shown: no open
+  dataset gives it per locality.
+- **Transport & distances:** bus stops/routes from the Ministry of Transport GTFS feed
+  (Dec 2026), derived counts only; rail stations, airports, ports, parks, beaches and
+  junctions from OpenStreetMap (© OpenStreetMap contributors, ODbL). Distances are
+  straight lines from the town centre, not road distance or travel time.
+- **Safety counts:** police-investigated road accidents (MOT/CBS, five years to
+  Oct 2026) and police investigation files by place of offence (2025) are aggregate
+  counts with the framing on the card — not convictions, not a danger ranking.
+  Missing means not published for that place, never zero.
+- **Named military areas** (optional layer, off by default): coarse, publicly named
+  camps/bases from OpenStreetMap only, heavily filtered — no units, strength or
+  operational detail; sensitive site types are excluded.
+- **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have
+  no recorded founding year: many are centuries old. **Outlines** are OpenStreetMap
+  areas (ODbL); where none matched, the place is a population-sized circle, labelled.
+{_national_lines}
+- Every dataset considered, including the ones not shown and why, is in the
+  **data catalogue** above. Grey always means "not published for this place".
 - Eras: {", ".join(e.label for e in ERAS)}; grey is {UNDATED.label.lower()}.
 """
     )
