@@ -7,12 +7,37 @@ text is put into SQL. The database is opened with ``mode=ro``.
 
 from __future__ import annotations
 
+import logging
+import os
 import sqlite3
 import sys
+from pathlib import Path
 
 import pandas as pd
 
 from .config import Settings
+
+log = logging.getLogger(__name__)
+
+# Place search from ziondata-core (shared/property.py, B6), guarded like
+# the other apps' shared imports. Only search_places can switch: core
+# serves property summaries/series aggregates, not the raw deals that
+# parcel_sales/comps/search_addresses/deals_through answer from, so
+# those stay on SQLite in every mode. The static nadlan2 site is not
+# touched by this switch at all (its data/*.json are a different
+# metric; see shared/property.py).
+try:
+    _ROOT = Path(__file__).resolve().parents[3]
+    if str(_ROOT) not in sys.path:
+        sys.path.append(str(_ROOT))
+    from shared import property as property_core
+except ImportError:  # no shared package: search stays on SQLite
+    property_core = None  # type: ignore[assignment]
+    if os.environ.get("ZIONDATA_PROPERTY_SOURCE", "file").strip().lower() != "file":
+        log.warning(
+            "ZIONDATA_PROPERTY_SOURCE is set but shared/property.py is not "
+            "importable; serving place search from SQLite"
+        )
 
 COLS = "date, amount, nature, area_sqm, rooms, year_built, portion_fraction, price_per_sqm_normalized AS ppm"
 
@@ -59,6 +84,10 @@ class Store:
     @property
     def available(self) -> bool:
         return self.path.exists()
+
+    def source_mode(self) -> str:
+        """file|shadow|core for the property switch (shared/property.py)."""
+        return property_core.source_mode() if property_core is not None else "file"
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False)
@@ -126,6 +155,29 @@ class Store:
         }
 
     def search_places(self, text: str, limit: int = 20) -> list[dict]:
+        """Place search. Source switch (B6): file (default) is SQLite
+        exactly as before and core is never called; core serves
+        ziondata-core's validated summaries search and falls back to
+        SQLite on any rejection (partial/truncated/stale/empty --
+        core marks an empty search partial, and SQLite returns the
+        same empty answer); shadow serves SQLite and logs counts.
+        """
+        mode = self.source_mode()
+        if mode == "core" and property_core is not None:
+            try:
+                return property_core.search_places(text, limit)
+            except Exception as exc:
+                if "backoff" not in str(exc):
+                    log.warning("property core unavailable (%s); falling back to SQLite", exc)
+        results = self._search_places_sqlite(text, limit)
+        if mode == "shadow" and property_core is not None:
+            try:
+                property_core.shadow_compare_search(text, results)
+            except Exception:
+                log.exception("property shadow compare failed")
+        return results
+
+    def _search_places_sqlite(self, text: str, limit: int = 20) -> list[dict]:
         pat = _like(text)
         with self._connect() as conn:
             rows = conn.execute(

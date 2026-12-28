@@ -10,6 +10,8 @@ Airports Authority table (timetable.py)."""
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 import sys
 import threading
@@ -37,6 +39,21 @@ from sky.israel import (  # noqa: E402
     where_text,
 )
 
+log = logging.getLogger(__name__)
+
+# Live positions from ziondata-core (shared/aircraft.py, B6), guarded like
+# the other apps' shared imports: a container with only the app folder
+# stays on the direct adsb.lol path.
+try:
+    from shared import aircraft as aircraft_core
+except ImportError:  # no shared package: positions stay on adsb.lol
+    aircraft_core = None  # type: ignore[assignment]
+    if os.environ.get("ZIONDATA_AIRCRAFT_SOURCE", "file").strip().lower() != "file":
+        log.warning(
+            "ZIONDATA_AIRCRAFT_SOURCE is set but shared/aircraft.py is not "
+            "importable; serving the direct adsb.lol path"
+        )
+
 UA = "sky-over-israel/1.0 (personal dashboard)"
 CENTER = (31.6, 34.9)  # middle of Israel
 RADIUS_NM = 250  # the feed's maximum radius
@@ -44,12 +61,34 @@ ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 
 
 def fetch_live() -> tuple[list[dict] | None, int | None]:
-    """Aircraft near the centre from adsb.lol, through the paced shared client (sky/adsb.py).
+    """Aircraft near the centre, and the feed time in epoch ms.
 
-    Returns (None, None) when the quota pacing says wait or the request failed; the caller
-    keeps its last good snapshot. Rate limits and back-off are handled inside the client.
+    Source switch (shared/aircraft.py, B6): ``file`` (default) is the
+    direct adsb.lol call through the paced shared client (sky/adsb.py),
+    exactly as before, and core is never called. ``core`` serves
+    ziondata-core's validated snapshot with feed_time from core's own
+    source_time (no adsb.lol quota spent); on any rejection it falls
+    through to the legacy call, still quota-guarded, so the caller's
+    paced-vs-failed logic (adsb.last_call) only ever reflects real
+    adsb.lol requests. ``shadow`` serves legacy and logs how core
+    differs. Returns (None, None) when pacing says wait or the legacy
+    request failed; the caller keeps its last good snapshot.
     """
+    mode = aircraft_core.source_mode() if aircraft_core is not None else "file"
+    if mode == "core" and aircraft_core is not None:
+        try:
+            core = aircraft_core.fetch_live(CENTER[0], CENTER[1], RADIUS_NM)
+        except Exception as exc:
+            if "backoff" not in str(exc):
+                log.warning("aircraft core unavailable (%s); falling back to adsb.lol", exc)
+        else:
+            return core.records, int(core.source_time * 1000)
     records = adsb.nearby(CENTER[0], CENTER[1], RADIUS_NM)
+    if mode == "shadow" and aircraft_core is not None:
+        try:
+            aircraft_core.shadow_compare_live(CENTER[0], CENTER[1], RADIUS_NM, records)
+        except Exception:
+            log.exception("aircraft shadow compare failed")
     if records is None:
         return None, None
     return records, int(time.time() * 1000)

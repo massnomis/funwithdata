@@ -87,6 +87,12 @@ def create_app(settings: Settings | None = None, cache: Cache | None = None) -> 
             raise HTTPException(503, "The deal database is not available on this server.")
 
     def cached(request: Request, compute):
+        # B6: outside file mode the response cache is bypassed, so a
+        # fallback (SQLite) answer is never cached as a core answer and
+        # flipping ZIONDATA_PROPERTY_SOURCE cannot serve up to an hour
+        # of the other source. Search is cheap; correctness wins.
+        if store.source_mode() != "file":
+            return compute()
         key = "api:" + request.url.path + "?" + str(sorted(request.query_params.multi_items()))
         hit = cache.get_json(key)
         if hit is not None:

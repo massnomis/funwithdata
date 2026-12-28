@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -42,6 +44,26 @@ M_TO_FT = 3.28084
 MS_TO_KT = 1.943844
 
 _refreshing = threading.Lock()
+log = logging.getLogger(__name__)
+
+# World snapshot from ziondata-core (shared/aircraft.py, B6), guarded like
+# the other apps' shared imports. Core's world route is metadata-only
+# (meta partial, zero rows) until the OpenSky licence terms are verified,
+# so in shadow/core mode the adapter rejects it and this file keeps
+# serving exactly as today; the switch only takes effect if core ever
+# publishes validated rows newer than the file's snapshot.
+try:
+    _ROOT = Path(__file__).resolve().parents[1]
+    if str(_ROOT) not in sys.path:
+        sys.path.append(str(_ROOT))
+    from shared import aircraft as aircraft_core
+except ImportError:  # no shared package: the snapshot file serves
+    aircraft_core = None  # type: ignore[assignment]
+    if os.environ.get("ZIONDATA_AIRCRAFT_SOURCE", "file").strip().lower() != "file":
+        log.warning(
+            "ZIONDATA_AIRCRAFT_SOURCE is set but shared/aircraft.py is not "
+            "importable; serving the world snapshot file"
+        )
 
 
 def compact(payload: dict) -> list[list]:
@@ -100,11 +122,7 @@ def write(rows: list[list], feed_time: int | None, path: Path = PATH) -> None:
     os.replace(tmp, path)
 
 
-def load(path: Path = PATH) -> tuple[list[dict], str | None]:
-    """Aircraft with adsb.lol field names, and when the snapshot was taken (UTC ISO).
-
-    Empty if no snapshot has been written yet.
-    """
+def _load_file(path: Path = PATH) -> tuple[list[dict], str | None]:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
@@ -113,6 +131,84 @@ def load(path: Path = PATH) -> tuple[list[dict], str | None]:
     return [dict(zip(fields, row, strict=False)) for row in doc.get("aircraft", [])], doc.get(
         "fetched_at"
     )
+
+
+def _core_world(path: Path = PATH):
+    """Validated core world snapshot, or None to serve the file.
+
+    Core must not regress the snapshot clock: a core document older
+    than the file's fetched_at is rejected even when it validates.
+    The file is never overwritten with core data -- it stays the
+    legacy last-good, and another app may be in a different mode.
+    """
+    if aircraft_core is None or aircraft_core.source_mode() != "core":
+        return None
+    try:
+        world = aircraft_core.fetch_world()
+    except Exception as exc:
+        if "backoff" not in str(exc):
+            log.warning("world core unavailable (%s); serving the snapshot file", exc)
+        return None
+    _records, file_at = _load_file(path)
+    # Parse both clocks: string order is only safe for identical formats.
+    try:
+        file_dt = datetime.fromisoformat(file_at) if file_at else None
+        core_dt = datetime.fromisoformat(world.fetched_at)
+    except ValueError:
+        file_dt = core_dt = None
+    if file_dt is not None and core_dt is not None and core_dt < file_dt:
+        log.warning(
+            "world core snapshot %s is older than the file's %s; serving the file",
+            world.fetched_at,
+            file_at,
+        )
+        return None
+    return world
+
+
+def load(path: Path = PATH) -> tuple[list[dict], str | None]:
+    """Aircraft with adsb.lol field names, and when the snapshot was taken (UTC ISO).
+
+    Empty if no snapshot has been written yet. In core mode a validated
+    core snapshot newer than the file serves instead (today core's
+    world route is partial/metadata-only, so the file always serves);
+    in shadow mode the file serves and the diff is logged.
+    """
+    world = _core_world(path)
+    if world is not None:
+        return world.records, world.fetched_at
+    records, fetched_at = _load_file(path)
+    if aircraft_core is not None and aircraft_core.source_mode() == "shadow":
+        try:
+            aircraft_core.shadow_compare_world(records, fetched_at)
+        except Exception:
+            log.exception("world shadow compare failed")
+    return records, fetched_at
+
+
+def document_bytes(path: Path = PATH) -> bytes:
+    """The snapshot document as served at /api/world by both sky apps.
+
+    Same shape in every mode. In core mode a validated core document
+    serves without triggering an OpenSky refresh; on any rejection
+    (today: always, core is metadata-only) the legacy refresh is
+    kicked off and the file bytes serve, with the empty-document
+    fallback when no snapshot exists yet.
+    """
+    world = _core_world(path)
+    if world is not None:
+        return json.dumps(world.doc, separators=(",", ":")).encode()
+    refresh_in_background(log.info)
+    records, fetched_at = _load_file(path)
+    if aircraft_core is not None and aircraft_core.source_mode() == "shadow":
+        try:
+            aircraft_core.shadow_compare_world(records, fetched_at)
+        except Exception:
+            log.exception("world shadow compare failed")
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return b'{"fields": [], "aircraft": [], "fetched_at": null}'
 
 
 def fetch_and_write() -> str:
@@ -170,7 +266,19 @@ def ensure_fresh(max_age_s: float = MAX_AGE_S) -> str | None:
 
 
 def refresh_in_background(log=print) -> None:
-    """Start ``ensure_fresh`` on a thread, so a page never waits for OpenSky."""
+    """Start ``ensure_fresh`` on a thread, so a page never waits for OpenSky.
+
+    In core mode, once core is actually serving a validated world
+    snapshot, the OpenSky fetch is skipped (quota rule, B6); while
+    core's world route is partial there is no cached core document
+    and the legacy refresh runs exactly as today.
+    """
+    if (
+        aircraft_core is not None
+        and aircraft_core.source_mode() == "core"
+        and aircraft_core.world_cache_fresh()
+    ):
+        return
     if not _refreshing.acquire(blocking=False):
         return
 

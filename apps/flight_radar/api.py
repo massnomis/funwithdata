@@ -194,12 +194,13 @@ class Radar:
 
 
 def world_document() -> bytes:
-    """The snapshot file as it is, the same answer planes.ziondata.link gives."""
-    world_feed.refresh_in_background(log.info)
-    try:
-        return world_feed.PATH.read_bytes()
-    except FileNotFoundError:
-        return b'{"fields": [], "aircraft": [], "fetched_at": null}'
+    """The world snapshot document, the same answer planes.ziondata.link gives.
+
+    Served through sky/world_feed.document_bytes (B6): the snapshot file
+    today and in file/shadow mode; a validated core document only if
+    core ever publishes world rows newer than the file's.
+    """
+    return world_feed.document_bytes()
 
 
 

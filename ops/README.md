@@ -132,6 +132,63 @@ flip it to `core` only once the shadow compare is clean. It reads the
 token from `~/.config/funwithdata/core.env` (mode 600, outside git:
 `ZIONDATA_CORE_URL`, `ZION_API_TOKEN`).
 
+## Aircraft and property from ziondata-core (B6)
+
+Live aircraft for the sky apps (planes, Sky Radar page + API) can come
+from ziondata-core (`/v1/aircraft/live`, validated and reshaped to the
+adsb.lol record shape by `shared/aircraft.py`) instead of each app
+spending the shared adsb.lol quota. The switch is
+`ZIONDATA_AIRCRAFT_SOURCE`:
+
+- `file` (default everywhere): direct adsb.lol + the OpenSky snapshot
+  file, exactly as before; core is never called.
+- `shadow`: serve legacy, fetch core throttled, log `aircraft shadow:`
+  / `world shadow:` compares (counts, hex overlap, source age).
+- `core`: serve core's snapshot disc after validation (meta not
+  stale/failed/partial, not truncated, source_time within 300 s, disc
+  fits core's snapshot disc, non-empty, not a cached copy); on any
+  rejection fall back to the legacy tiles/direct call, still under the
+  shared quota guard, so a core outage adds one timeout (30 s backoff),
+  never a burst. A wider disc than core's snapshot (Sky Radar radius
+  past 250 NM) stays on legacy tiles. The military layer, adsbdb
+  routes, registry, schedules and landing log are not switched: the
+  military toggle still spends adsb.lol quota in core mode.
+
+The world snapshot stays on the shared OpenSky file in every mode
+today: core's `/v1/aircraft/world` is metadata-only (meta `partial`,
+zero rows) until the OpenSky licence terms are verified, and the
+adapter rejects it by design, falling back to the file. If core ever
+publishes validated rows newer than the file's, the same switch
+serves them in the identical document shape and the OpenSky refresh
+stops.
+
+Staged drop-ins `ops/systemd-dropins/ziondata-{planes,flights,
+flights-api}.service.d/aircraft-core.conf` start each unit in shadow
+(install/rollback in the files, token from
+`~/.config/funwithdata/core.env` as for buses); flip one unit at a
+time to `core` — planes first, then flights-api, then flights — once
+its shadow compare is clean.
+
+Property (`shared/property.py`, `ZIONDATA_PROPERTY_SOURCE=file|shadow|
+core`, default `file`): core serves nadlan crawl summaries/series
+aggregates (357 settlements, ~130 priced), not raw deals and not
+nadlan2's static documents (982 towns, median price per m²), so the
+static nadlan2 site keeps serving `data/*.json` in every mode — there
+is no nadlan2 drop-in, and materialising the files from core would
+change what visitors see. The switch acts at the one shape-matching
+seam, `apps/nadlan2_service` place search (core summaries search,
+validated, SQLite fallback on partial/truncated/stale/empty; parcel,
+comps and address routes stay on SQLite because core has no raw
+deals), plus shadow compares. The service has no systemd unit and
+`NADLAN_API` is empty, so this changes nothing for visitors today.
+Compare on demand, read-only, token never printed:
+
+```bash
+python3 ops/compare_property.py --env-file ~/.config/funwithdata/core.env
+# exit 0 core validated (diff printed; a coverage gap is expected),
+# 1 core unreadable
+```
+
 ## Memory limits (staged, one unit at a time)
 
 Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
