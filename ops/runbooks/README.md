@@ -15,6 +15,7 @@ and are never restarted from these pages.
 | Restore a database from backup | [restore-db.md](restore-db.md) |
 | Rotate a secret / API token | [rotate-secret.md](rotate-secret.md) |
 | Rebuild everything on a new PC | [rebuild-new-pc.md](rebuild-new-pc.md) |
+| Merge/deploy/port the bus race (web, Streamlit, iOS) | [bus-race-deploy.md](bus-race-deploy.md) |
 
 ## Deploy and roll back (the normal path)
 

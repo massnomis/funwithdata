@@ -6,7 +6,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Lines              – look up a line: route, stops, timetable, live vehicles
     * Transfer           – two or three lines on one map, live, with where to change
     * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
-    * Race               – two trips side by side: who arrives first by the timetable
+    * Race               – two trips side by side: who arrives first, live-adjusted or scheduled
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – vehicles running late, waiting long or off their route
 
