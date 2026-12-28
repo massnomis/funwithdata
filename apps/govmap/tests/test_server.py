@@ -208,6 +208,99 @@ class ProxyTest(unittest.TestCase):
             server.place_search("x", upstream)
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"tile-bytes"
+TILE_BBOX = "3870000,3780000,3880000,3790000"  # EPSG:3857 metres, Tel Aviv
+
+
+class ParseWmsQueryTest(unittest.TestCase):
+    def test_tile_ok_and_upstream_params_fixed(self):
+        params = server.parse_wms_query(
+            {"layers": ["parcel_all"], "bbox": [TILE_BBOX], "width": ["256"], "height": ["256"]}
+        )
+        self.assertEqual(params["request"], "GetMap")
+        self.assertEqual(params["layers"], "parcel_all")
+        self.assertEqual(params["srs"], "EPSG:3857")
+        self.assertEqual(params["format"], "image/png")
+        self.assertEqual(params["bbox"], "3870000.00,3780000.00,3880000.00,3790000.00")
+
+    def test_all_fifteen_layers_allowlisted(self):
+        for layer in server.LAYERS:
+            server.parse_wms_query({"layers": [layer["name"]], "bbox": [TILE_BBOX]})
+
+    def test_layer_must_be_one_allowlisted_name(self):
+        for bad in ["opendata:PARCEL_ALL", "parcel_all,sub_gush_all", "../../etc", "", "nope"]:
+            with self.assertRaises(server.BadRequest, msg=bad):
+                server.parse_wms_query({"layers": [bad], "bbox": [TILE_BBOX]})
+        with self.assertRaises(server.BadRequest):
+            server.parse_wms_query({"bbox": [TILE_BBOX]})
+
+    def test_bbox_validation(self):
+        for bad in [
+            "3870000,3780000,3880000",  # too few
+            "a,b,c,d",
+            "3880000,3780000,3870000,3790000",  # inverted
+            "0,0,100000,100000",  # outside the map area
+            "3600000,3250000,4100000,3750000",  # 500 km span, over the cap
+            "nan,3780000,3880000,3790000",
+            "3870000,3780000,inf,3790000",
+            "",
+        ]:
+            with self.assertRaises(server.BadRequest, msg=bad):
+                server.parse_wms_query({"layers": ["parcel_all"], "bbox": [bad]})
+
+    def test_size_bounds_and_no_extra_params(self):
+        for bad in [
+            {"width": ["0"]},
+            {"width": ["513"]},
+            {"height": ["-1"]},
+            {"width": ["big"]},
+            {"format": ["image/jpeg"]},  # format is fixed server-side
+            {"request": ["GetCapabilities"]},
+            {"styles": ["anything"]},
+        ]:
+            params = {"layers": ["parcel_all"], "bbox": [TILE_BBOX], **bad}
+            with self.assertRaises(server.BadRequest, msg=str(bad)):
+                server.parse_wms_query(params)
+
+
+class WmsProxyTest(unittest.TestCase):
+    def test_tile_proxy_url_cache_and_png(self):
+        upstream, opener = upstream_with(PNG)
+        body, cached = server.wms_tile(
+            {"layers": ["parcel_all"], "bbox": [TILE_BBOX], "width": ["256"], "height": ["256"]},
+            upstream,
+        )
+        self.assertEqual(body, PNG)
+        self.assertFalse(cached)
+        self.assertTrue(opener.urls[0].startswith(server.OPEN_WMS + "?"))
+        self.assertIn("request=GetMap", opener.urls[0])
+        self.assertIn("layers=parcel_all", opener.urls[0])
+        _body, cached = server.wms_tile(
+            {"layers": ["parcel_all"], "bbox": [TILE_BBOX], "width": ["256"], "height": ["256"]},
+            upstream,
+        )
+        self.assertTrue(cached)
+        self.assertEqual(len(opener.urls), 1)
+
+    def test_non_png_upstream_is_honest_error_not_a_tile(self):
+        upstream, _opener = upstream_with(b"<?xml version='1.0'?><ServiceException/>")
+        with self.assertRaises(server.UpstreamError) as ctx:
+            server.wms_tile({"layers": ["parcel_all"], "bbox": [TILE_BBOX]}, upstream)
+        self.assertEqual(ctx.exception.status, 502)
+
+    def test_upstream_failure_is_honest_error(self):
+        upstream, _opener = upstream_with(error=urllib.error.URLError("nope"))
+        with self.assertRaises(server.UpstreamError) as ctx:
+            server.wms_tile({"layers": ["parcel_all"], "bbox": [TILE_BBOX]}, upstream)
+        self.assertEqual(ctx.exception.status, 502)
+
+    def test_upstream_endpoints_are_canonical_not_redirecting(self):
+        # open.govmap.gov.il 301s to these and the opener refuses
+        # redirects, so the constants must name the final hosts.
+        self.assertEqual(server.OPEN_WMS, "https://www.govmap.gov.il/api/data/mapi/wms")
+        self.assertEqual(server.OPEN_WFS, "https://www.govmap.gov.il/api/data/mapi/wfs")
+
+
 class StatusTest(unittest.TestCase):
     def test_status_shape_when_open_services_live(self):
         def opener(req, timeout=None):
@@ -291,7 +384,9 @@ class HttpTest(unittest.TestCase):
         self.assertIn(b"GovMap Explorer", body)
         csp = headers["Content-Security-Policy"]
         self.assertIn("frame-ancestors https://ziondata.link", csp)
-        self.assertIn("https://open.govmap.gov.il", csp)
+        # Tiles and data are same-origin via /api/wms and /api/wfs; the
+        # browser must never need the upstream host (it sends no CORS).
+        self.assertNotIn("govmap.gov.il", csp)
         self.assertNotIn("cloudflareinsights", csp)  # no analytics script is loaded
 
     def test_layers_endpoint(self):
@@ -299,6 +394,20 @@ class HttpTest(unittest.TestCase):
         names = [layer["name"] for layer in json.loads(body)["layers"]]
         self.assertIn("parcel_all", names)
         self.assertEqual(len(names), 15)
+
+    def test_bad_wms_request_is_400_json(self):
+        try:
+            self.get("/api/wms?layers=nope&bbox=3870000,3780000,3880000,3790000")
+            self.fail("expected HTTP 400")
+        except urllib.error.HTTPError as err:
+            self.assertEqual(err.code, 400)
+            self.assertIn("error", json.loads(err.read()))
+
+    def test_index_tiles_go_through_proxy_and_panel_collapses_on_phone(self):
+        _status, _headers, body = self.get("/")
+        self.assertIn(b'const WMS = "/api/wms"', body)
+        self.assertNotIn(b"open.govmap.gov.il/geoserver", body)
+        self.assertIn(b'matchMedia("(max-width: 640px)")', body)
 
     def test_bad_wfs_request_is_400_json(self):
         try:

@@ -1,8 +1,8 @@
 """GovMap Explorer: Israel's open cadastral map layers on 127.0.0.1:8820.
 
 Standard library only, no Streamlit. What is live here is the *open* GovMap
-GeoServer (open.govmap.gov.il): its WMS renders in the browser directly and
-its WFS is proxied by this server (the WFS sends no CORS header). The
+GeoServer: both its WMS raster tiles and its WFS are proxied by this server
+(neither sends a CORS header the browser can use; see OPEN_WMS below). The
 official GovMap REST services, basemap tiles and JS SDK need a domain-bound
 apiToken that has not been registered yet; this server never spoofs an
 Origin/Referer to get around that. See README.md for the service table and
@@ -29,13 +29,19 @@ ROOT = Path(__file__).resolve().parent
 HOST = os.environ.get("GOVMAP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GOVMAP_PORT", "8820"))
 
-OPEN_WMS = "https://open.govmap.gov.il/geoserver/opendata/wms"
-OPEN_WFS = "https://open.govmap.gov.il/geoserver/opendata/wfs"
+# The old open.govmap.gov.il/geoserver/opendata/{wms,wfs} URLs now answer
+# 301 to these www.govmap.gov.il endpoints (checked 2026-12-28), and the
+# redirect target sends no Access-Control-Allow-Origin, so browser-direct
+# tiles fail with CORS errors. Point at the canonical endpoints directly
+# (the opener still refuses redirects) and proxy both services.
+OPEN_WMS = "https://www.govmap.gov.il/api/data/mapi/wms"
+OPEN_WFS = "https://www.govmap.gov.il/api/data/mapi/wfs"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "ziondata-govmap/1.0 (+https://govmap.ziondata.link)"
 UPSTREAM_TIMEOUT_S = 15.0
 MAX_UPSTREAM_BYTES = 4_000_000
 WFS_CACHE_TTL_S = 600.0
+WMS_CACHE_TTL_S = 1800.0
 SEARCH_CACHE_TTL_S = 3600.0
 STATUS_TTL_S = 300.0
 STATUS_PROBE_TIMEOUT_S = 5.0
@@ -49,6 +55,12 @@ DEFAULT_FEATURES = 50
 # Parcel lookups are local; a huge box is either a mistake or scraping.
 MAX_BBOX_SPAN_DEG = 0.5
 ISRAEL_BOUNDS = (33.0, 28.5, 37.0, 34.5)  # min_lon, min_lat, max_lon, max_lat, generous
+# Same generous box in EPSG:3857 metres, for WMS tile bboxes, plus a span
+# cap: the widest real tile (lowest layer min_zoom, zoom 7) spans
+# ~313 km, so 400 km leaves headroom while refusing whole-region renders.
+ISRAEL_BOUNDS_3857 = (3_600_000.0, 3_250_000.0, 4_200_000.0, 4_170_000.0)
+MAX_TILE_SPAN_M = 400_000.0
+MAX_TILE_PX = 512
 
 log = logging.getLogger("govmap")
 
@@ -111,8 +123,8 @@ CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://unpkg.com; "
     "style-src 'self' 'unsafe-inline' https://unpkg.com; "
-    "img-src 'self' data: blob: https://open.govmap.gov.il https://tiles.openfreemap.org; "
-    "connect-src 'self' https://open.govmap.gov.il https://tiles.openfreemap.org; "
+    "img-src 'self' data: blob: https://tiles.openfreemap.org; "
+    "connect-src 'self' https://tiles.openfreemap.org; "
     "font-src 'self' data: https://tiles.openfreemap.org; "
     "worker-src 'self' blob:; "
     "frame-ancestors https://ziondata.link https://www.ziondata.link; "
@@ -336,6 +348,72 @@ def wfs_query(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tu
     return clean_geojson(body), from_cache
 
 
+# ---------------------------------------------------------------- WMS proxy
+
+
+def parse_wms_query(params: dict[str, list[str]]) -> dict[str, str]:
+    """Validate /api/wms tile parameters; returns upstream WMS params.
+
+    The browser sends only layers=<one allowlisted layer>, bbox in
+    EPSG:3857 metres, and width/height. Everything else upstream is a
+    fixed constant here, so nothing user-supplied can widen the request
+    (no other WMS operation, format, style or layer stack).
+    """
+    unknown = set(params) - {"layers", "bbox", "width", "height"}
+    if unknown:
+        raise BadRequest(f"unsupported parameter: {sorted(unknown)[0]}")
+
+    def one(key: str) -> str | None:
+        values = params.get(key)
+        return values[0] if values else None
+
+    layer = one("layers") or ""
+    if layer not in LAYER_NAMES:
+        raise BadRequest(f"unknown layer: {layer!r} (see /api/layers)")
+    try:
+        bbox = [float(part) for part in (one("bbox") or "").split(",")]
+    except ValueError:
+        raise BadRequest("bbox must be min_x,min_y,max_x,max_y in EPSG:3857 metres") from None
+    if len(bbox) != 4 or not all(v == v and abs(v) != float("inf") for v in bbox):
+        raise BadRequest("bbox must be min_x,min_y,max_x,max_y in EPSG:3857 metres")
+    min_x, min_y, max_x, max_y = bbox
+    lo_x, lo_y, hi_x, hi_y = ISRAEL_BOUNDS_3857
+    if not (lo_x <= min_x < max_x <= hi_x and lo_y <= min_y < max_y <= hi_y):
+        raise BadRequest("bbox is outside the map area or inverted")
+    if max_x - min_x > MAX_TILE_SPAN_M or max_y - min_y > MAX_TILE_SPAN_M:
+        raise BadRequest("bbox is too large; zoom in and try a smaller area")
+    try:
+        width = int(one("width") or 256)
+        height = int(one("height") or 256)
+    except ValueError:
+        raise BadRequest("width and height must be whole numbers") from None
+    if not (1 <= width <= MAX_TILE_PX and 1 <= height <= MAX_TILE_PX):
+        raise BadRequest(f"width and height must be between 1 and {MAX_TILE_PX}")
+    return {
+        "service": "WMS",
+        "version": "1.1.1",
+        "request": "GetMap",
+        "layers": layer,
+        "styles": "",
+        "srs": "EPSG:3857",
+        "bbox": ",".join(f"{v:.2f}" for v in bbox),
+        "width": str(width),
+        "height": str(height),
+        "format": "image/png",
+        "transparent": "true",
+    }
+
+
+def wms_tile(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
+    url = OPEN_WMS + "?" + urllib.parse.urlencode(parse_wms_query(params))
+    body, from_cache = upstream.fetch(url, cache_ttl_s=WMS_CACHE_TTL_S)
+    if not body.startswith(b"\x89PNG"):
+        # GeoServer reports some failures as an XML exception with HTTP 200;
+        # never pass that to the browser labelled as a tile.
+        raise UpstreamError("The upstream map service did not return a map tile.")
+    return body, from_cache
+
+
 def place_search(query: str, upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
     q = " ".join((query or "").split())
     if not (2 <= len(q) <= 120):
@@ -471,7 +549,7 @@ class Status:
         )
         services = {
             "open_wms": {
-                "label": "Open WMS layers (browser-direct)",
+                "label": "Open WMS layers (via this server)",
                 **self._probe(wms_url, b"\x89PNG"),
             },
             "open_wfs": {
@@ -561,6 +639,9 @@ class RateLimiter:
 
 
 LIMITER = RateLimiter()
+# A single map view is dozens of tiles, so tiles get their own, larger
+# per-IP budget; the WFS/search cap above stays tight.
+TILE_LIMITER = RateLimiter(limit=600, window_s=60.0)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -621,9 +702,24 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 return self._send(200, b'{"ok": true}', "application/json")
             if path == "/api/layers":
-                return self._json(200, {"layers": LAYERS, "wms": OPEN_WMS}, "public, max-age=3600")
+                return self._json(200, {"layers": LAYERS, "wms": "/api/wms"}, "public, max-age=3600")
             if path == "/api/status":
                 return self._json(200, STATUS.document())
+            if path == "/api/wms":
+                if not TILE_LIMITER.allow(self._client_key()):
+                    return self._json(
+                        429,
+                        {"error": "too many requests; slow down a little"},
+                        extra=[("Retry-After", "60")],
+                    )
+                body, from_cache = wms_tile(params)
+                return self._send(
+                    200,
+                    body,
+                    "image/png",
+                    "public, max-age=3600",
+                    [("X-Cache", "hit" if from_cache else "miss")],
+                )
             if path in ("/api/wfs", "/api/search"):
                 if not LIMITER.allow(self._client_key()):
                     return self._json(
