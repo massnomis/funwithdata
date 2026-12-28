@@ -34,6 +34,25 @@ def clean(value: Any) -> Any:
         return str(value)
 
 
+def pipeline_status(raw: dict, feeds: pd.DataFrame) -> str:
+    """Honest pipeline status from feed ages, not the upstream's own word.
+
+    The upstream service calls itself healthy while every chain feed is
+    late (2026-12-28: 0 of 79 fresh, newest file 37 h old, status
+    "healthy"). A visitor reads "Data status: healthy" as "prices are
+    current", so derive it: healthy only when at least half the feeds
+    published within a day, degraded when some did, behind when none did.
+    """
+    if feeds is None or feeds.empty or "hours" not in feeds:
+        return (raw.get("status") or "unknown").lower()
+    fresh = int((pd.to_numeric(feeds["hours"], errors="coerce") <= 26).sum())
+    if fresh == 0:
+        return "behind"
+    if fresh * 2 < len(feeds):
+        return "degraded"
+    return (raw.get("status") or "healthy").lower()
+
+
 def records(df: pd.DataFrame | None, columns: list[str] | None = None) -> list[dict]:
     """Rows of a frame as dicts. Missing columns are skipped rather than failing."""
     if df is None or df.empty:

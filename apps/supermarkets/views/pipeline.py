@@ -103,7 +103,16 @@ def render() -> None:
             icon="⏳",
         )
 
-    status = (raw.get("status") or "unknown").lower()
+    # The upstream calls itself healthy even when no feed is fresh
+    # (2026-12-28: 0 of 79 fresh, status "healthy"); derive the word
+    # from feed ages so the chip never overstates freshness.
+    _fresh = int((feeds["hours"] <= 26).sum()) if len(feeds) else 0
+    if len(feeds) and _fresh == 0:
+        status = "behind"
+    elif len(feeds) and _fresh * 2 < len(feeds):
+        status = "degraded"
+    else:
+        status = (raw.get("status") or "unknown").lower()
     color = {"healthy": STATUS_GOOD, "degraded": STATUS_WARNING}.get(status, STATUS_CRITICAL)
     icon = {"healthy": "✓", "degraded": "!"}.get(status, "✕")
     last = pd.to_datetime(raw.get("lastOverallUpdate"), utc=True, errors="coerce")

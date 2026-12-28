@@ -9,6 +9,7 @@ from ..bridge import config
 from ..bridge import data as D
 from ..cache import MISS, TTLCache
 from ..errors import upstream
+from ..frames import pipeline_status
 
 router = APIRouter(prefix="/api", tags=["overview"])
 
@@ -37,7 +38,7 @@ def overview() -> dict:
         "live_chains": int(len(live_brands)),
         "stores": int(len(live_stores)),
         "towns": int(live_stores.loc[live_stores["city"] != "", "city"].nunique()),
-        "pipeline_status": (raw.get("status") or "unknown").lower(),
+        "pipeline_status": pipeline_status(raw, feeds),
         "stale_feeds": int(
             (feeds["hours"].isna() | (feeds["hours"] > config.LIVE_FEED_DAYS * 24)).sum()
         ),
