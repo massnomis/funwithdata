@@ -9,6 +9,9 @@ struct RouteScreen: View {
     let operatorRef: String?
     @State private var route = Resource<LineRoute>()
     @State private var live = Resource<BusFeed>()
+    /// Ticks so estimated bus markers creep forward between polls,
+    /// as on the live map.
+    @State private var now = Date()
 
     var body: some View {
         Group {
@@ -20,7 +23,7 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
-                            } + liveBuses.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
+                            } + liveBuses.map { busItem($0, now: now) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
                                 Section {
@@ -57,6 +60,12 @@ struct RouteScreen: View {
                     }
                 }
                 .task { await load(lineRef, operatorRef) }
+                .task {
+                    while !Task.isCancelled {
+                        now = Date()
+                        try? await Task.sleep(for: .seconds(5))
+                    }
+                }
                 .task(id: "live-\(lineRef)-\(operatorRef)") {
                     // The route's own buses only, refreshed like the live
                     // map. An older server ignores the filter and sends

@@ -16,6 +16,11 @@ public struct MapItem: Equatable, Identifiable, Sendable {
     public var clusters: Bool
     /// Red ring around the marker (a late bus, as on the bus2 website).
     public var ring: Bool
+    /// White ring around the marker: an estimated position projected
+    /// forward from the last real report, not a live report (the bus2
+    /// website's estimated treatment). The red late ring wins when both
+    /// are set, as on the web.
+    public var estimatedRing: Bool
     /// Symbol point size. Dense maps (193 towns) ask for smaller dots.
     public var size: Double
     /// Marker opacity. Live buses fade as their last report ages, so an old
@@ -23,7 +28,7 @@ public struct MapItem: Equatable, Identifiable, Sendable {
     public var opacity: Double
 
     public init(id: String, lat: Double, lon: Double, title: String, subtitle: String = "", symbol: String = "circle.fill",
-                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false, size: Double = 17, opacity: Double = 1) {
+                color: UInt32 = 0x4CCB7A, heading: Double? = nil, label: String? = nil, clusters: Bool = false, ring: Bool = false, estimatedRing: Bool = false, size: Double = 17, opacity: Double = 1) {
         self.id = id
         self.lat = lat
         self.lon = lon
@@ -35,6 +40,7 @@ public struct MapItem: Equatable, Identifiable, Sendable {
         self.label = label
         self.clusters = clusters
         self.ring = ring
+        self.estimatedRing = estimatedRing
         self.size = size
         self.opacity = opacity
     }
@@ -727,7 +733,7 @@ public struct ZiondataMap: UIViewRepresentable {
 
         private func image(for item: MapItem) -> UIImage {
             let turn = item.heading.map { Int(($0 / 10).rounded()) * 10 }
-            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")|\(item.ring)|\(item.size)"
+            let key = "\(item.symbol)|\(item.color)|\(turn ?? -1)|\(item.label ?? "")|\(item.ring)|\(item.estimatedRing)|\(item.size)"
             if let cached = images[key] { return cached }
             let image = Self.draw(item, turn: turn)
             images[key] = image
@@ -736,8 +742,9 @@ public struct ZiondataMap: UIViewRepresentable {
 
         static func draw(_ item: MapItem, turn: Int?) -> UIImage {
             let color = UIColor(Color(hex: item.color))
-            if item.ring {
-                // Late ring around the line pill, matching the web template.
+            if item.ring || item.estimatedRing {
+                // Late (red) or estimated (white) ring around the line
+                // pill, matching the web template.
                 let text = (item.label ?? "") as NSString
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: UIColor.black,
@@ -747,8 +754,18 @@ public struct ZiondataMap: UIViewRepresentable {
                 let bounds = CGRect(x: 0, y: 0, width: pill.width + 6, height: 28)
                 return UIGraphicsImageRenderer(bounds: bounds).image { context in
                     let c = context.cgContext
-                    let ringColor = UIColor(Color(hex: 0xFF6469))
-                    c.setShadow(offset: .zero, blur: 5, color: ringColor.cgColor)
+                    let ringColor = item.ring ? UIColor(Color(hex: 0xFF6469)) : UIColor.white
+                    // Red glow for late; estimated gets a plain shadow
+                    // so a map full of estimates does not bloom white.
+                    c.setShadow(offset: .zero, blur: item.ring ? 5 : 2,
+                                color: (item.ring ? ringColor : UIColor.black.withAlphaComponent(0.35)).cgColor)
+                    if !item.ring {
+                        // A white ring needs a dark edge to read on a
+                        // light basemap; the web ring sits on a dark map.
+                        UIColor.black.withAlphaComponent(0.55).setStroke()
+                        c.setLineWidth(4)
+                        UIBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerRadius: 12).stroke()
+                    }
                     ringColor.setStroke()
                     c.setLineWidth(2.5)
                     UIBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 13).stroke()
