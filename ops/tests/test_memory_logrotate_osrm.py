@@ -75,9 +75,9 @@ def test_core_switches_folded_into_base_units():
             "Environment=ZIONDATA_CLIENT_CACHE_DIR=%h/.cache/ziondata-client",
         ],
         "ziondata-buses.service": ["Environment=ZIONDATA_BUSES_SOURCE=core"],
-        # Bus Map staged in shadow at B7, not yet flipped to core.
+        # Bus Map flipped to core at B7 after a clean shadow compare.
         "ziondata-busmap.service": [
-            "Environment=ZIONDATA_BUSES_SOURCE=shadow",
+            "Environment=ZIONDATA_BUSES_SOURCE=core",
             "Environment=PYTHONPATH=%h/funwithdata",
         ],
         "ziondata-planes.service": [
