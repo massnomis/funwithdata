@@ -199,12 +199,12 @@ def render() -> None:
     # stall. It gets a labelled loading state and a retry path of its own.
     section(
         "Map of the busiest corridors",
-        "Colour and width show scheduled vehicles per hour, dim to bright.",
+        "Colour and width show scheduled vehicles per hour: red = few, green = many.",
     )
     ramp_legend(
         "Scheduled vehicles per hour",
-        f"{drawn['per_hour'].min():g}" if not drawn.empty else "0",
-        f"{drawn['per_hour'].max():,.0f}" if not drawn.empty else "0",
+        f"few \u00b7 {drawn['per_hour'].min():g}" if not drawn.empty else "few \u00b7 0",
+        f"many \u00b7 {drawn['per_hour'].max():,.0f}" if not drawn.empty else "many \u00b7 0",
         VOLUME_RAMP,
     )
     map_height = 680 if place.is_country else 580

@@ -268,27 +268,18 @@ class SpeedBand:
     color: str
 
 
-# Ordinal ramp (one hue, monotone lightness): brighter = faster. Passes the dataviz
-# ordinal check on the dark surface.
-# Not re-run through the dataviz palette validator since the switch to green:
-# re-validate before relying on the contrast of the dim end.
+# Canonical ramp, solid fills: green -> red. Speed: stopped = red,
+# fast = green. Counts/volume reversed: few = red, many = green.
+CANONICAL_RAMP: Final[tuple[str, ...]] = ("#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b")
 SPEED_BANDS: Final[tuple[SpeedBand, ...]] = (
-    SpeedBand("Stopped", 3, "#1f7a43"),
-    SpeedBand("Slow", 15, "#4ccb7a"),
-    SpeedBand("Moving", 40, "#a8e9bd"),
-    SpeedBand("Fast", math.inf, "#d4f5df"),
+    SpeedBand("Stopped", 3, "#d63b3b"),
+    SpeedBand("Slow", 15, "#ef8a4c"),
+    SpeedBand("Moving", 40, "#8cc63f"),
+    SpeedBand("Fast", math.inf, "#0f7a45"),
 )
 
-# Sequential ramp for "how many buses" (corridor map), dim → bright on dark.
-VOLUME_RAMP: Final[tuple[str, ...]] = (
-    "#1f7a43",
-    "#438e5c",
-    "#61a275",
-    "#7eb68e",
-    "#9acba9",
-    "#b7e0c4",
-    "#d4f5df",
-)
+# "How many buses" (corridor map): few = red -> many = green.
+VOLUME_RAMP: Final[tuple[str, ...]] = tuple(reversed(CANONICAL_RAMP))
 
 
 # Companies with their own colour, grouped by owner. This is the Okabe-Ito colour-blind-safe

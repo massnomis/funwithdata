@@ -115,8 +115,8 @@ def _country_map() -> pdk.Deck:
         id="towns",
         pickable=True,
         get_position="[lon, lat]",
-        get_fill_color=[15, 107, 143, 110],
-        get_line_color=[255, 255, 255, 200],
+        get_fill_color=[15, 107, 143, 255],
+        get_line_color=[255, 255, 255, 255],
         stroked=True,
         line_width_min_pixels=1,
         get_radius=1200,
@@ -141,13 +141,8 @@ def _hood_tender_map(town: str, counts: pd.Series, selected: str | None) -> pdk.
     for feat in feats["features"]:
         props = feat["properties"]
         n = int(counts.get(geo.hood_key(props["name"]), 0))
-        if props["name"] == selected:
-            fill = [255, 140, 0, 210]
-        elif n:
-            fill = [0, 104, 201, 130]
-        else:
-            fill = [120, 120, 120, 40]
-        props["fill"] = fill
+        # Solid fills only: green = has recent lots, grey = none.
+        props["fill"] = [15, 122, 69, 255] if n else [138, 138, 138, 255]
         props["lots"] = n
     layer = pdk.Layer(
         "GeoJsonLayer",
@@ -157,13 +152,27 @@ def _hood_tender_map(town: str, counts: pd.Series, selected: str | None) -> pdk.
         filled=True,
         stroked=True,
         get_fill_color="properties.fill",
-        get_line_color=[255, 255, 255, 200],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=1,
         auto_highlight=True,
-        highlight_color=[255, 255, 255, 90],
+        highlight_color=[16, 36, 47, 255],
     )
+    layers = [layer]
+    chosen = [f for f in feats["features"] if f["properties"]["name"] == selected]
+    if chosen:  # selected = thick dark ring, not a wash
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                {"type": "FeatureCollection", "features": chosen},
+                id="hoods-selected",
+                filled=False,
+                stroked=True,
+                get_line_color=[16, 36, 47, 255],
+                line_width_min_pixels=4,
+            )
+        )
     return pdk.Deck(
-        layers=[layer],
+        layers=layers,
         initial_view_state=pdk.ViewState(longitude=centre[0], latitude=centre[1], zoom=11.5),
         map_style=None,
         tooltip={"text": "{name}\n{lots} tender lots"},
@@ -230,7 +239,8 @@ def render() -> None:
                 st.session_state["td_hood"] = picked_hood
                 hood = picked_hood
             st.caption(
-                "Click a neighbourhood to show only its lots. Grey areas have no recent lots."
+                "Click a neighbourhood to show only its lots. Green = has recent lots; "
+                "grey = no recent lots. The thick dark ring is the selected neighbourhood."
             )
     if hood:
         recent = recent[recent["neighborhood"].astype(str).map(geo.hood_key).eq(geo.hood_key(hood))]

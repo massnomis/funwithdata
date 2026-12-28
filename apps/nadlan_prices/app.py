@@ -210,15 +210,23 @@ def price_by_id(level: str, market: str, rooms: str, stamp: str) -> pd.Series:
 fmt_money, fmt_pct, fmt_ratio = pr.money, pr.pct, pr.ratio
 
 
-def legend(values: pd.Series, diverging: bool, fmt, domain=None) -> None:
+def legend(values, diverging, fmt, domain=None, words=("cheaper", "dearer")) -> None:
+    """Gradient bar with direction words + numbers at both ends, and the
+    solid-grey no-data swatch named in words (never colour alone)."""
     stops = colors.legend_stops(values, diverging, domain=domain)
     if not stops:
         return
     bar = "".join(f"<div style='background:{c}'></div>" for _, c in stops)
     picks = (0, len(stops) // 2, len(stops) - 1)
-    labels = "".join(f"<span>{fmt(stops[i][0])}</span>" for i in picks)
+    labels = [fmt(stops[i][0]) for i in picks]
+    labels[0] = f"{words[0]} \u00b7 {labels[0]}"
+    labels[-1] = f"{labels[-1]} \u00b7 {words[1]}"
+    spans = "".join(f"<span>{t}</span>" for t in labels)
     st.markdown(
-        f"<div class='legend'>{bar}</div><div class='legend-labels'>{labels}</div>",
+        f"<div class='legend'>{bar}</div><div class='legend-labels'>{spans}</div>"
+        "<div class='legend-labels'><span><span style='display:inline-block;width:12px;"
+        "height:12px;border-radius:3px;vertical-align:middle;margin-right:4px;"
+        "background:#8a8a8a'></span>grey = no data</span></div>",
         unsafe_allow_html=True,
     )
 
@@ -235,12 +243,19 @@ def centre(*names: str) -> dict:
 
 # -- metrics: one place for what can be coloured, sorted and shown ---------------------------------
 
+# Direction: dear/rising/above = red, cheap/falling/below = green.
+# Yield and unit counts are reversed: higher = green, lower = red.
 METRICS = {
-    "price": {"label": "Price", "rent_label": "Monthly rent", "diverging": False},
-    "change_pct": {"label": "Change over the last year", "diverging": True},
-    "vs_country": {"label": "Against the Israel average", "diverging": True},
-    "yield": {"label": "Rental yield", "diverging": False},
-    "units_pipeline": {"label": "Homes in urban renewal (mitar)", "diverging": False},
+    "price": {"label": "Price", "rent_label": "Monthly rent", "diverging": False,
+              "words": ("cheaper", "dearer")},
+    "change_pct": {"label": "Change over the last year", "diverging": True,
+                   "words": ("falling", "rising")},
+    "vs_country": {"label": "Against the Israel average", "diverging": True,
+                   "words": ("below average", "above average")},
+    "yield": {"label": "Rental yield", "diverging": False, "reverse": True,
+              "words": ("lower yield", "higher yield")},
+    "units_pipeline": {"label": "Homes in urban renewal (mitar)", "diverging": False,
+                       "reverse": True, "words": ("fewer homes", "more homes")},
 }
 
 
@@ -670,7 +685,7 @@ if True:
             )
         else:
             diverging = METRICS[metric]["diverging"]
-            dom = colors.domain(values, diverging)  # one domain: polygons, dots, legend
+            dom = colors.domain(values, diverging, METRICS[metric].get("reverse", False))  # one domain: polygons, dots, legend
             fmt = lambda v: show_value(v, kind)  # noqa: E731
             tips = place_tips(shown_df, level, market, rooms, metric, values, kind)
             layers = []
@@ -694,10 +709,10 @@ if True:
                         stroked=True,
                         pickable=True,
                         get_fill_color="properties.fill",
-                        get_line_color=[255, 255, 255, 200],
+                        get_line_color=[255, 255, 255, 255],
                         line_width_min_pixels=0.6,
                         auto_highlight=True,
-                        highlight_color=[16, 36, 47, 60],
+                        highlight_color=[16, 36, 47, 255],
                     )
                 )
                 points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
@@ -727,10 +742,10 @@ if True:
                             stroked=True,
                             pickable=True,
                             get_fill_color="properties.fill",
-                            get_line_color=[255, 255, 255, 200],
+                            get_line_color=[255, 255, 255, 255],
                             line_width_min_pixels=0.4,
                             auto_highlight=True,
-                            highlight_color=[16, 36, 47, 60],
+                            highlight_color=[16, 36, 47, 255],
                         )
                     )
                 points = shown_df[~covered].dropna(subset=["lat", "lon"]).copy()
@@ -749,7 +764,7 @@ if True:
                         radius_max_pixels=14,
                         pickable=True,
                         stroked=True,
-                        get_line_color=[255, 255, 255, 200],
+                        get_line_color=[255, 255, 255, 255],
                         line_width_min_pixels=1,
                     )
                 )
@@ -796,6 +811,7 @@ if True:
                     diverging,
                     lambda v: fmt(v).replace(" a month", "").replace(" a year", ""),
                     domain=dom,
+                    words=METRICS[metric]["words"],
                 )
                 if level == "settlement":
                     n_poly = int(geo.coverage(shown_df, boundaries()).sum())
@@ -1345,7 +1361,7 @@ if True:
                             stroked=True,
                             pickable=True,
                             get_fill_color="properties.fill",
-                            get_line_color=[255, 255, 255, 200],
+                            get_line_color=[255, 255, 255, 255],
                             line_width_min_pixels=0.6,
                             auto_highlight=True,
                         ),
@@ -1358,7 +1374,7 @@ if True:
                             radius_min_pixels=3,
                             radius_max_pixels=14,
                             pickable=True,
-                            get_line_color=[255, 255, 255, 200],
+                            get_line_color=[255, 255, 255, 255],
                             line_width_min_pixels=1,
                         ),
                     ],
@@ -1524,7 +1540,7 @@ if True:
                                 stroked=True,
                                 pickable=True,
                                 get_fill_color="properties.fill",
-                                get_line_color=[255, 255, 255, 200],
+                                get_line_color=[255, 255, 255, 255],
                                 line_width_min_pixels=0.6,
                                 auto_highlight=True,
                             )

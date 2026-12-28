@@ -224,29 +224,37 @@ struct StoreDetailView: View {
     }
 }
 
-/// Ramp legend naming the scale ends and what unshaded means, as OG.
-/// What unshaded means differs per map (no stores on the stores map, no
-/// compared store on the basket map), so each caller states its own.
+/// Ramp legend naming the scale ends and what grey means.
+/// What grey means differs per map (no stores on the stores map,
+/// no compared store on the basket map), so each caller states
+/// its own. Swatches are solid, exactly as shaded on the map.
 struct TownLegend: View {
     let lowLabel: String
     let highLabel: String
     let ramp: [UInt32]
-    let unshadedLabel: String
+    let noDataLabel: String
 
     var body: some View {
         HStack(spacing: 6) {
             Text(lowLabel).font(.caption2)
             HStack(spacing: 0) {
                 ForEach(Array(ramp.enumerated()), id: \.offset) { _, colour in
-                    Rectangle().fill(Color(hex: colour).opacity(0.85)).frame(width: 18, height: 8)
+                    Rectangle().fill(Color(hex: colour)).frame(width: 18, height: 8)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 2))
             Text(highLabel).font(.caption2)
-            Text("· \(unshadedLabel)")
-                .font(.caption2).foregroundStyle(Theme.ink2)
+            HStack(spacing: 4) {
+                Rectangle().fill(Color(hex: HeatRamp.noData))
+                    .frame(width: 12, height: 8)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                Text(noDataLabel).font(.caption2).foregroundStyle(Theme.ink2)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Theme.surface.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(tr("Colour scale from \(lowLabel) to \(highLabel). Grey: \(noDataLabel).",
+                               "סולם צבעים מ־\(lowLabel) עד \(highLabel). אפור: \(noDataLabel)."))
     }
 }

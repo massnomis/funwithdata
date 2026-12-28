@@ -25,9 +25,10 @@ def test_speed_grid_needs_enough_moving_buses():
     assert grid["kmh"].iat[0] == pytest.approx(25, abs=1)
 
 
-def test_speed_colours_go_green_to_red():
-    assert ts.speed_colour(40)[1] == 203  # green
-    assert ts.speed_colour(10)[0] == 239  # red
+def test_speed_colours_slow_red_fast_green_solid():
+    assert ts.speed_colour(40) == [15, 122, 69, 255]  # fast = green, solid
+    assert ts.speed_colour(10) == [214, 59, 59, 255]  # slow = red, solid
+    assert ts.speed_colour(15)[3] == 255
 
 
 def test_route_congestion_when_buses_slower_than_timetable():

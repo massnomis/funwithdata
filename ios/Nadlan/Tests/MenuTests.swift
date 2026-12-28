@@ -9,7 +9,7 @@ final class MenuTests: XCTestCase {
     func testMenuKeepsEveryDestinationExactlyOnce() {
         let categories = NadlanMenu.categories
         XCTAssertTrue(categories.menuIsWellFormed)
-        XCTAssertEqual(categories.menuItemIDs, ["map", "rankings", "estimate", "cool", "about", "website"])
+        XCTAssertEqual(categories.menuItemIDs, ["map", "rankings", "estimate", "hot", "cool", "about", "website"])
     }
 
     func testEveryRowExplainsItself() {
@@ -26,5 +26,9 @@ final class MenuTests: XCTestCase {
     func testOldTabLaunchNamesStillOpen() {
         XCTAssertEqual(Screen(launchValue: "about"), .more)
         XCTAssertEqual(Screen(launchValue: "more"), .more)
+    }
+
+    func testHotTabLaunchName() {
+        XCTAssertEqual(Screen(launchValue: "hot"), .hot)
     }
 }

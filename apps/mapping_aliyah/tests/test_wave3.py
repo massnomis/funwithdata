@@ -160,7 +160,7 @@ def test_olim_attach_share_origin_and_absence_not_zero(tmp_path):
 def test_no_new_colour_measures_for_municipal_or_olim():
     cols = {col for _, col, _ in mapdata.MEASURES.values() if col}
     assert not any(c.startswith(("municipal_", "olim_")) for c in cols)
-    assert len(mapdata.MEASURES) == 54
+    assert len(mapdata.MEASURES) == 53  # 'foreigners' removed: card/compare only
 
 
 def _planning(plans=40000, towns=600, generated="2026-12-28"):

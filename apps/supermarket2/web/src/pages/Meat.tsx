@@ -97,7 +97,7 @@ export default function Meat() {
               <MapView
                 label="Towns by price per kilo"
                 dots={data.towns.map((t) => ({ lat: Number(t.lat), lon: Number(t.lon), radius: 4, color: priceColor(0.5 + Number(t.vs) / 40), title: `${String(t.city_en)}: ${pct(Number(t.vs))} vs typical` }))}
-                legend={<span className="small">Green cheaper than typical, grey typical, red dearer.</span>}
+                legend={<span className="small">Green cheaper than typical, amber typical, red dearer; grey = no data.</span>}
               />
               <DataTable<Json>
                 key={aisle}

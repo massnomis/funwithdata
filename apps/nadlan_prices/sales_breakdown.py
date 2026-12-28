@@ -281,8 +281,10 @@ PERIODS = {
     "Custom years": -1,
 }
 STATUS_CHOICES = {"All": "all", "New (built this year or later)": "new", "Resale": "resale"}
-GREY = "#d9d9d9"
-AGE_COLOR = "#2b8cbe"
+GREY = "#8a8a8a"  # solid grey: too few deals
+AGE_COLOR = "#0f6b8f"
+# Canonical green (cheaper) -> red (dearer), solid fills only.
+HEAT_RAMP = ["#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b"]
 
 
 @st.cache_data(ttl=3600, show_spinner="Loading deals…")
@@ -346,13 +348,22 @@ def _heatmap(m: pd.DataFrame, value: str, title: str):
         x=alt.X("size_b:N", sort=SIZE_LABELS, title="Size (m²)", axis=alt.Axis(labelAngle=0)),
         y=alt.Y("rooms_b:N", sort=ROOM_LABELS, title="Rooms"),
     )
-    rect = base.mark_rect(stroke="white").encode(
+    shown_vals = d.loc[d["enough"], value]
+    lo = float(shown_vals.min()) if len(shown_vals) else 0.0
+    hi = float(shown_vals.max()) if len(shown_vals) else 1.0
+    rect = base.mark_rect(opacity=1).encode(
         color=alt.condition(
             alt.datum.enough,
-            alt.Color(f"{value}:Q", title=title, scale=alt.Scale(scheme="blues")),
+            alt.Color(
+                f"{value}:Q",
+                title=f"{title} (green cheaper, red dearer)",
+                scale=alt.Scale(domain=[lo, hi], range=HEAT_RAMP, clamp=True),
+            ),
             alt.value(GREY),
         ),
-        opacity=alt.condition(sel, alt.value(1), alt.value(0.55)),
+        # Selection is a thick dark ring; unselected cells stay fully solid.
+        stroke=alt.condition(sel, alt.value("#10242f"), alt.value("white")),
+        strokeWidth=alt.condition(sel, alt.value(3), alt.value(1)),
         tooltip=[
             alt.Tooltip("rooms_b:N", title="Rooms"),
             alt.Tooltip("size_b:N", title="Size m²"),
@@ -361,10 +372,12 @@ def _heatmap(m: pd.DataFrame, value: str, title: str):
             alt.Tooltip("n:Q", title="Deals"),
         ],
     )
-    shown = d.loc[d["enough"], value]
-    dark = float((shown.min() + shown.max()) / 2) if len(shown) else 0.0
+    # White text on the dark green/red ends, dark text on amber/orange/grey.
+    mid_lo, mid_hi = lo + 0.32 * (hi - lo), lo + 0.82 * (hi - lo)
     ink = alt.condition(
-        (alt.datum.enough) & (alt.datum[value] > dark), alt.value("#fff"), alt.value("#10242f")
+        (alt.datum.enough) & (alt.datum[value] >= mid_lo) & (alt.datum[value] <= mid_hi),
+        alt.value("#10242f"),
+        alt.value("#fff"),
     )
     text = base.mark_text(dy=-6, fontSize=12).encode(text="label:N", color=ink)
     cnt = base.mark_text(dy=9, fontSize=10).encode(text="count_label:N", color=ink)
@@ -506,8 +519,10 @@ def render() -> None:
     )
     with t_matrix:
         st.caption(
-            f"{agg0['n_whole']:,} deals in view. Grey cells have fewer than {min_n} deals. "
-            "Click a cell to slice the other views to it (click empty space to clear)."
+            f"{agg0['n_whole']:,} deals in view. Green = cheaper, red = dearer "
+            f"(solid colours). Grey cells have fewer than {min_n} deals. "
+            "Click a cell to slice the other views to it (the thick ring is the "
+            "selected cell; click empty space to clear)."
         )
         if agg0["n_whole"] == 0:
             st.info("No deals match these filters.")
@@ -582,7 +597,7 @@ def render() -> None:
                 alt.Chart(
                     sl[["area_sqm", "ppm", "amount", "rooms_b"]].astype({"rooms_b": "object"})
                 )
-                .mark_circle(size=14, opacity=0.25)
+                .mark_circle(size=14, opacity=1)
                 .encode(
                     x=alt.X("area_sqm:Q", title="Area (m²)", scale=alt.Scale(domain=[20, 250])),
                     y=alt.Y("ppm:Q", title="₪ per m²"),

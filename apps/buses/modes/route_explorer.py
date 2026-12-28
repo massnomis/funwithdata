@@ -565,7 +565,7 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
             cap_rounded=True,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 120],
+            highlight_color=[255, 255, 255, 255],
         ),
         pdk.Layer(
             "ScatterplotLayer",

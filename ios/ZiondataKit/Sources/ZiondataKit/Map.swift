@@ -53,10 +53,78 @@ public struct MapLine: Equatable, Identifiable, Sendable {
     /// [longitude, latitude] pairs, as the servers send them.
     public var path: [[Double]]
     public var color: UInt32
-    public init(id: String, path: [[Double]], color: UInt32 = 0x6EA8FF) {
+    /// Stroke width in points. Street heat lines ask for more
+    /// than a route trace so the colour reads at city zoom.
+    public var width: Double
+    /// A selected line draws thicker (at least 8pt), so the tap
+    /// answer is visible without changing its heat colour.
+    public var selected: Bool
+    public init(id: String, path: [[Double]], color: UInt32 = 0x6EA8FF,
+                width: Double = 4, selected: Bool = false) {
         self.id = id
         self.path = path
         self.color = color
+        self.width = width
+        self.selected = selected
+    }
+
+    /// Valid [lon, lat] points only, in order.
+    var validPoints: [(lon: Double, lat: Double)] {
+        path.compactMap { pair in
+            guard pair.count >= 2, pair[0].isFinite, pair[1].isFinite,
+                  (-180...180).contains(pair[0]), (-90...90).contains(pair[1])
+            else { return nil }
+            return (pair[0], pair[1])
+        }
+    }
+
+    /// Shortest distance in metres from the point to any segment
+    /// of the line (to the single point of a one-point line).
+    /// Nil when the line has no valid points or the query point
+    /// is not finite. Local equirectangular projection around
+    /// the query latitude: exact enough at street scale, which
+    /// is the only scale a tap tolerance means anything at.
+    public func distanceMetres(lat: Double, lon: Double) -> Double? {
+        guard lat.isFinite, lon.isFinite else { return nil }
+        let points = validPoints
+        guard let first = points.first else { return nil }
+        let metresPerLat = 110_574.0
+        let metresPerLon = 111_320.0 * cos(lat * .pi / 180)
+        func xy(_ point: (lon: Double, lat: Double)) -> (x: Double, y: Double) {
+            ((point.lon - lon) * metresPerLon, (point.lat - lat) * metresPerLat)
+        }
+        guard points.count > 1 else {
+            let p = xy(first)
+            return hypot(p.x, p.y)
+        }
+        var best = Double.infinity
+        for index in 0..<(points.count - 1) {
+            let a = xy(points[index]), b = xy(points[index + 1])
+            let dx = b.x - a.x, dy = b.y - a.y
+            let lengthSquared = dx * dx + dy * dy
+            // Projection of the query point (the origin here) onto
+            // the segment, clamped to its ends.
+            let t = lengthSquared > 0
+                ? min(max(-(a.x * dx + a.y * dy) / lengthSquared, 0), 1) : 0
+            best = min(best, hypot(a.x + t * dx, a.y + t * dy))
+        }
+        return best
+    }
+
+    /// The line a tap selects: nearest within `toleranceMetres`,
+    /// ties to the later (topmost) line, as with shapes.
+    public static func hitTest(lat: Double, lon: Double, in lines: [MapLine],
+                               toleranceMetres: Double) -> MapLine? {
+        guard toleranceMetres.isFinite, toleranceMetres >= 0 else { return nil }
+        var best: (line: MapLine, distance: Double)?
+        for line in lines {
+            guard let distance = line.distanceMetres(lat: lat, lon: lon),
+                  distance <= toleranceMetres else { continue }
+            if best == nil || distance <= best!.distance {
+                best = (line, distance)
+            }
+        }
+        return best?.line
     }
 
     public var coordinates: [CLLocationCoordinate2D] {
@@ -108,9 +176,10 @@ public struct MapArea: Equatable, Sendable {
 /// the selected polygons' rings, then lines. Passing a new array
 /// replaces shapes by id — unchanged geometry keeps its overlay, a
 /// style-only change recolours in place, and passing [] hides a layer.
-/// A tap that lands on a pin selects the pin only; otherwise it selects
+/// A tap that lands on a pin selects the pin only; otherwise the
+/// nearest line within a finger's width (lines draw on top), else
 /// the smallest circle under it, else the smallest polygon (see
-/// `MapPolygon`); a tap on empty map calls neither shape callback.
+/// `MapPolygon`); a tap on empty map calls no shape callback.
 ///
 /// Build the `[MapPolygon]` / `[MapCircle]` arrays once and store them
 /// (in `@State` or a model), rather than rebuilding them in `body`:
@@ -133,6 +202,7 @@ public struct ZiondataMap: UIViewRepresentable {
     var onSelect: (String) -> Void
     var onSelectPolygon: (String) -> Void
     var onSelectCircle: (String) -> Void
+    var onSelectLine: (String) -> Void
     var onRegion: (MapArea) -> Void
 
     public init(items: [MapItem], lines: [MapLine] = [], polygons: [MapPolygon] = [], circles: [MapCircle] = [],
@@ -140,6 +210,7 @@ public struct ZiondataMap: UIViewRepresentable {
                 showsUser: Bool = false, cool: Bool = false, onSelect: @escaping (String) -> Void = { _ in },
                 onSelectPolygon: @escaping (String) -> Void = { _ in },
                 onSelectCircle: @escaping (String) -> Void = { _ in },
+                onSelectLine: @escaping (String) -> Void = { _ in },
                 onRegion: @escaping (MapArea) -> Void = { _ in }) {
         self.items = items
         self.lines = lines
@@ -152,6 +223,7 @@ public struct ZiondataMap: UIViewRepresentable {
         self.onSelect = onSelect
         self.onSelectPolygon = onSelectPolygon
         self.onSelectCircle = onSelectCircle
+        self.onSelectLine = onSelectLine
         self.onRegion = onRegion
     }
 
@@ -272,12 +344,13 @@ public struct ZiondataMap: UIViewRepresentable {
                 width.isFinite ? max(width, 0) : 0
             }
 
-            init(line color: UInt32) {
+            init(line color: UInt32, width: Double = 4, selected: Bool = false) {
                 fill = nil
                 fillAlpha = 0
                 stroke = color
                 strokeAlpha = 1
-                lineWidth = 4
+                let sanitised = Self.sanitisedLineWidth(width)
+                lineWidth = selected ? max(sanitised, 8) : sanitised
             }
         }
 
@@ -342,7 +415,7 @@ public struct ZiondataMap: UIViewRepresentable {
             lineOverlays = lines.map { line in
                 let coordinates = line.coordinates
                 let polyline = MKPolyline(coordinates: coordinates, count: coordinates.count)
-                overlayStyles[ObjectIdentifier(polyline)] = RendererStyle(line: line.color)
+                overlayStyles[ObjectIdentifier(polyline)] = RendererStyle(line: line.color, width: line.width, selected: line.selected)
                 return polyline
             }
             // Lines sit on top of the shape stack.
@@ -661,7 +734,16 @@ public struct ZiondataMap: UIViewRepresentable {
                 }
             }
             let coordinate = map.convert(point, toCoordinateFrom: map)
-            switch hitShape(lat: coordinate.latitude, lon: coordinate.longitude) {
+            // A finger is ~44pt wide; half of it either side of a
+            // line still counts as tapping that line, at any zoom.
+            let edge = map.convert(CGPoint(x: point.x + 22, y: point.y),
+                                   toCoordinateFrom: map)
+            let tolerance = MapCircle.distanceMetres(
+                lat1: coordinate.latitude, lon1: coordinate.longitude,
+                lat2: edge.latitude, lon2: edge.longitude)
+            switch hitShape(lat: coordinate.latitude, lon: coordinate.longitude,
+                            lineToleranceMetres: tolerance) {
+            case .line(let id): parent.onSelectLine(id)
             case .circle(let id): parent.onSelectCircle(id)
             case .polygon(let id): parent.onSelectPolygon(id)
             case nil: break
@@ -682,11 +764,18 @@ public struct ZiondataMap: UIViewRepresentable {
         enum ShapeHit: Equatable {
             case polygon(String)
             case circle(String)
+            case line(String)
         }
 
-        /// Circles draw over polygons, so a circle wins the tap; within
-        /// each kind the smallest shape wins (see `MapPolygon`).
-        func hitShape(lat: Double, lon: Double) -> ShapeHit? {
+        /// Lines draw over circles over polygons, so that is the
+        /// tap order; within each kind the nearest/smallest shape
+        /// wins (see `MapPolygon`, `MapLine`).
+        func hitShape(lat: Double, lon: Double,
+                      lineToleranceMetres: Double = 30) -> ShapeHit? {
+            if let line = MapLine.hitTest(lat: lat, lon: lon, in: drawnLines,
+                                          toleranceMetres: lineToleranceMetres) {
+                return .line(line.id)
+            }
             if let circle = MapCircle.hitTest(lat: lat, lon: lon,
                                               in: circleOrder.compactMap { drawnCircles[$0] }) {
                 return .circle(circle.id)

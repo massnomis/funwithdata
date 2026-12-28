@@ -682,11 +682,12 @@ def _live_body(place: Place, lookback: int) -> None:
                             radius_min_pixels=6,
                             radius_max_pixels=28,
                             pickable=True,
-                            opacity=0.6,
+                            opacity=1.0,
                         )
                     ] + layers
                     st.caption(
-                        "Traffic speed from vehicles: green ≥30 km/h, amber 15–30, red under 15 "
+                        "Traffic speed from vehicles (solid discs): green fast ≥30 km/h, "
+                        "amber 15–30, red slow under 15 "
                         "(median of moving vehicles in each 300 m cell, at least 3 vehicles)."
                     )
             layers += you_are_here_layers(here)
@@ -702,11 +703,12 @@ def _live_body(place: Place, lookback: int) -> None:
                     "<div class='inmap-legend' role='group' aria-label='Map key'>"
                     "<span><b>Colour</b> = operator</span>"
                     "<span class='speed-dots'><b>Speed</b>"
-                    "<i style='width:5px;height:5px' aria-hidden='true'></i>"
-                    "<i style='width:7px;height:7px' aria-hidden='true'></i>"
-                    "<i style='width:9px;height:9px' aria-hidden='true'></i>"
-                    "<i style='width:11px;height:11px' aria-hidden='true'></i>"
-                    " stopped → fast</span>"
+                    "<i style='width:5px;height:5px;background:#d63b3b' aria-hidden='true'></i>"
+                    "<i style='width:7px;height:7px;background:#ef8a4c' aria-hidden='true'></i>"
+                    "<i style='width:9px;height:9px;background:#8cc63f' aria-hidden='true'></i>"
+                    "<i style='width:11px;height:11px;background:#0f7a45' aria-hidden='true'></i>"
+                    " stopped (red, small) → fast (green, big)</span>"
+                    "<span>fainter = older report</span>"
                     "</div></div>",
                     unsafe_allow_html=True,
                 )
@@ -723,10 +725,8 @@ def _live_body(place: Place, lookback: int) -> None:
                     key=map_key,
                     on_select="rerun",
                 )
-            # The base map is near black, so with every bus on it, blending lets the place names show
-            # through the dots. A followed line has solid labels, so it is drawn normally.
-            blend = "normal" if highlight else "screen"
-            st.html(f"<style>.st-key-live_page #deckgl-overlay {{ mix-blend-mode: {blend}; }}</style>")
+            # Normal compositing always; pin alpha itself carries report age.
+            st.html("<style>.st-key-live_page #deckgl-overlay { mix-blend-mode: normal; }</style>")
             _map_key(buses, followed if highlight else None, here)
 
             if near_me:
@@ -930,16 +930,19 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
         + you,
     )
     sizes = "".join(
-        f"<span class='speed-key'><i style='width:{px}px;height:{px}px' aria-hidden='true'></i>"
-        f"{label}</span>"
-        for px, label in zip((5, 8, 11, 14), speed_band_labels(), strict=True)
+        f"<span class='speed-key'><i style='width:{px}px;height:{px}px;"
+        f"background:{band.color}' aria-hidden='true'></i>{label}</span>"
+        for px, label, band in zip(
+            (5, 8, 11, 14), speed_band_labels(), SPEED_BANDS, strict=True
+        )
     )
     st.markdown(
         f"<div class='legend'><span class='title'>Speed</span>{sizes}</div>",
         unsafe_allow_html=True,
     )
     st.caption(
-        "Tap a vehicle to follow its line. Faded vehicles reported longer ago. "
+        "Tap a vehicle to follow its line; its card says how long ago it reported. "
+        "Fainter pins are older reports (fainter = older report). "
         "Line numbers label vehicles at city zoom; across the country, numbered "
         "circles count vehicles in each area."
     )
@@ -1127,6 +1130,26 @@ def _trace_layers(buses: pd.DataFrame, shapes, followed: str | None) -> list[pdk
     ]
 
 
+def age_alpha(age_s: float) -> int:
+    """Pin alpha by report age: the one meaning-carrying translucency
+    on this map (legend: fainter = older report). Full strength to
+    2 min, about half by the active limit, about a quarter by the
+    tail limit, a faint floor beyond that for last known positions
+    when the newest report in scope is stale. Choropleth/heat fills
+    (traffic discs) stay solid; only bus pins fade, and only by age.
+    """
+    if age_s <= 120:
+        frac = 1.0
+    elif age_s <= LIVE_ACTIVE_MAX_AGE_MIN * 60:
+        frac = 1.0 - 0.45 * (age_s - 120) / (LIVE_ACTIVE_MAX_AGE_MIN * 60 - 120)
+    elif age_s <= LIVE_TAIL_MAX_AGE_MIN * 60:
+        span = (LIVE_TAIL_MAX_AGE_MIN - LIVE_ACTIVE_MAX_AGE_MIN) * 60
+        frac = 0.55 - 0.30 * (age_s - LIVE_ACTIVE_MAX_AGE_MIN * 60) / span
+    else:
+        frac = 0.15
+    return int(255 * frac)
+
+
 def _map_layers(
     pings: pd.DataFrame,
     buses: pd.DataFrame,
@@ -1141,39 +1164,20 @@ def _map_layers(
     if shapes is not None:
         buses = _on_lines(buses, shapes)
         pings = _on_lines(pings, shapes)
-    # Older reports fade hard: a vehicle last heard from minutes ago must not
-    # look as live as one heard from a minute ago. Full strength to 2 min,
-    # about half by 5 min (the active limit), about a quarter by 10 min (the
-    # tail limit), and a faint floor beyond that for last known positions
-    # when the newest report in scope is stale.
-    def age_alpha(age_s: float, base: int) -> int:
-        if age_s <= 120:
-            frac = 1.0
-        elif age_s <= LIVE_ACTIVE_MAX_AGE_MIN * 60:
-            frac = 1.0 - 0.45 * (age_s - 120) / (LIVE_ACTIVE_MAX_AGE_MIN * 60 - 120)
-        elif age_s <= LIVE_TAIL_MAX_AGE_MIN * 60:
-            span = (LIVE_TAIL_MAX_AGE_MIN - LIVE_ACTIVE_MAX_AGE_MIN) * 60
-            frac = 0.55 - 0.30 * (age_s - LIVE_ACTIVE_MAX_AGE_MIN * 60) / span
-        else:
-            frac = 0.15
-        return int(base * frac)
-
+    # Pin alpha carries report age and nothing else (fainter = older
+    # report, in the legend); colour is operator/highlight, size speed.
     ages_s = buses["age_s"] if "age_s" in buses.columns else pd.Series(0, index=buses.index)
     if followed:
         is_hl = buses["line_key"] == followed
         colors = [
-            [*(_HIGHLIGHT_RGB if h else _MUTED_RGB)[:3], age_alpha(a, 245 if h else 120)]
+            [*(_HIGHLIGHT_RGB if h else _MUTED_RGB)[:3], age_alpha(a)]
             for h, a in zip(is_hl, ages_s, strict=True)
         ]
     else:
         is_hl = pd.Series(False, index=buses.index)
-        # Standing buses fade back, so the moving ones read first.
         colors = [
-            [
-                *_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3],
-                age_alpha(a, 235 if band else 185),
-            ]
-            for op, band, a in zip(buses["operator"], buses["band"], ages_s, strict=True)
+            [*_OPERATOR_RGB.get(op, _OTHER_OPERATOR_RGB)[:3], age_alpha(a)]
+            for op, a in zip(buses["operator"], ages_s, strict=True)
         ]
 
     radii = [SPEED_RADIUS_M[b] for b in buses["band"]]
@@ -1239,7 +1243,7 @@ def _map_layers(
             line_width_max_pixels=2,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 90],
+            highlight_color=[255, 255, 255, 255],
         )
     )
 
@@ -1424,7 +1428,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             get_color=hex_to_rgb(INK),
             get_pixel_offset=[0, 18],
             background=True,
-            get_background_color=hex_to_rgb(SURFACE, 235),
+            get_background_color=hex_to_rgb(SURFACE, 255),
             background_padding=[6, 3, 6, 3],
             font_family=f'"{FONT_STACK}"',
             font_weight=600,
@@ -1435,7 +1439,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             id="route",
             data=paths,
             get_path="path",
-            get_color=hex_to_rgb(HIGHLIGHT, 210),
+            get_color=hex_to_rgb(HIGHLIGHT, 255),
             width_min_pixels=3,
             cap_rounded=True,
             joint_rounded=True,

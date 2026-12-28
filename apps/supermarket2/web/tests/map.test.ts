@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_ZOOM, fitView, lonLatBox, mapHeight, osmTiles, panView, ringPath, uppAt, zoomOf, zoomView } from '../src/geo.ts'
+import { MAX_ZOOM, areaFill, countColor, fitView, lonLatBox, mapHeight, osmTiles, panView, priceColor, ringPath, uppAt, zoomOf, zoomView } from '../src/geo.ts'
 import { matchPlaces } from '../src/placeSearch.ts'
 
 const country = fitView(lonLatBox([34.2, 29.45, 35.95, 33.35]), 700, 420)
@@ -48,4 +48,27 @@ test('places are found by Hebrew or English name and town', () => {
 test('a wide map is taller, so it is not mostly the neighbouring countries', () => {
   assert.equal(mapHeight(360), 420)
   assert.equal(mapHeight(680), 600)
+})
+
+test('colours: cheap green, dear red, amber middle, grey no-data; counts reversed', () => {
+  assert.equal(priceColor(0), 'rgb(15, 122, 69)')
+  assert.equal(priceColor(1), 'rgb(214, 59, 59)')
+  assert.equal(priceColor(0.5), 'rgb(242, 193, 78)')
+  assert.equal(priceColor(null), '#8a8a8a')
+  assert.equal(countColor(0), 'rgb(214, 59, 59)') // few stores = red
+  assert.equal(countColor(1), 'rgb(15, 122, 69)') // many stores = green
+})
+
+test('area fills: choropleth solid (grey = no data), dot-map areas translucent', () => {
+  const base = { quiet: false, tiles: true, close: false }
+  // Choropleth: filled solid, missing solid grey.
+  assert.deepEqual(areaFill('#0f7a45', { ...base, choropleth: true }), { fill: '#0f7a45', fillOpacity: 1 })
+  assert.deepEqual(areaFill(undefined, { ...base, choropleth: true }), { fill: '#8a8a8a', fillOpacity: 1 })
+  // Dot map: unfilled areas are a translucent wash, never opaque grey.
+  const dot = areaFill(undefined, { ...base, choropleth: false })
+  assert.notEqual(dot.fill, '#8a8a8a')
+  assert.ok(dot.fillOpacity < 1)
+  assert.ok(areaFill(undefined, { ...base, choropleth: false, close: true }).fillOpacity < dot.fillOpacity)
+  // Quiet outlines stay transparent.
+  assert.equal(areaFill(undefined, { ...base, choropleth: false, quiet: true }).fill, 'transparent')
 })

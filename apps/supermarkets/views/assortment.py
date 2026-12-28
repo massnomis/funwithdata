@@ -10,7 +10,7 @@ import streamlit as st
 from views import rows
 import ui
 from categories import CATEGORY_LABEL, CATEGORY_ORDER, category_name
-from config import DIV_HIGH, DIV_LOW, NEUTRAL, SEQ_GREEN, SURFACE
+from config import CANONICAL_RAMP, DIV_HIGH, DIV_LOW, NEUTRAL, SURFACE
 from osm_client import OSMError
 
 TIER_COLOR = {"Discount": DIV_LOW, "Mid-priced": NEUTRAL, "Premium": DIV_HIGH}
@@ -99,7 +99,7 @@ def _profiles(a: A.Assortment) -> None:
     lim = max(10.0, float(b["level"].abs().max()) + 2)
     dots = (
         alt.Chart(b)
-        .mark_circle(opacity=0.85, stroke=SURFACE, strokeWidth=1)
+        .mark_circle(opacity=1, stroke=SURFACE, strokeWidth=1)
         .encode(
             x=alt.X(
                 "breadth_pct:Q",
@@ -248,7 +248,7 @@ def _aisle_matrix(a: A.Assortment) -> None:
             y=alt.Y("banner:N", sort=y_order, title=None, axis=ui._axis_y(labelFontSize=11)),
             color=alt.Color(
                 "share_pct:Q",
-                scale=alt.Scale(domain=[0, 100], range=list(reversed(SEQ_GREEN))),
+                scale=alt.Scale(domain=[0, 100], range=list(reversed(CANONICAL_RAMP))),
                 legend=None,
             ),
             tooltip=[
@@ -263,7 +263,7 @@ def _aisle_matrix(a: A.Assortment) -> None:
         .properties(height=22 * len(y_order) + 140)
     )
     ui._show(chart)
-    ui.ramp_legend("Items it sells", "none", "all", tuple(reversed(SEQ_GREEN)))
+    ui.ramp_legend("Items it sells", "few \u00b7 none", "many \u00b7 all", tuple(reversed(CANONICAL_RAMP)))
 
 
 def _item_matrix(a: A.Assortment) -> None:

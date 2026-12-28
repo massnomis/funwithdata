@@ -53,8 +53,10 @@ def test_hood_table_is_town_then_neighbourhood_with_sample_size():
     assert set(out.columns) == {"Town", "Neighbourhood", "Median ₪/m²", "Sales", "Change %"}
 
 
-def test_change_scale_is_blue_when_falling_rust_when_rising():
+def test_change_scale_is_green_when_falling_red_when_rising():
     low, mid, high = colors.scale(pd.Series([-5.0, 0.0, 5.0]), diverging=True)
-    assert low[2] > low[0] and high[0] > high[2]
+    assert low[1] > low[0] and high[0] > high[1]  # falling green, rising red
+    assert mid[:3] == [242, 193, 78]  # amber midpoint, solid
     level_low, *_, level_high = colors.scale(pd.Series([1.0, 2.0, 3.0]))
-    assert sum(level_low[:3]) > sum(level_high[:3])  # level ramp runs light to dark
+    assert level_low[:3] == [15, 122, 69] and level_high[:3] == [214, 59, 59]
+    assert all(c[3] == 255 for c in (low, mid, high, level_low, level_high))

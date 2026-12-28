@@ -482,14 +482,14 @@ def civil_map(
             get_radius=radius_nm * 1852,
             filled=False,
             stroked=True,
-            get_line_color=[*GOLD_RGB, 70],
+            get_line_color=[*GOLD_RGB, 255],
             line_width_min_pixels=1,
         ),
         pdk.Layer(
             "PathLayer",
             [{"path": t} for t in trails.values() if len(t) > 1],
             get_path="path",
-            get_color=[120, 200, 255, 140],
+            get_color=[120, 200, 255, 255],
             width_min_pixels=2,
         ),
     ]
@@ -497,7 +497,10 @@ def civil_map(
         routes = [
             {
                 "path": adsb.great_circle(r.From_lat, r.From_lon, r.To_lat, r.To_lon),
-                "color": [*GOLD_RGB, 110] if r.is_il else [150, 160, 190, 45],
+                # Meaning-carrying translucency, labelled in the legend:
+                # Israeli routes solid gold, non-Israeli routes a fainter
+                # backdrop. Nothing else on the map is half-shaded.
+                "color": [*GOLD_RGB, 255] if r.is_il else [150, 160, 190, 45],
             }
             for r in df.itertuples()
             if pd.notna(r.From_lat) and pd.notna(r.To_lat)
@@ -511,7 +514,7 @@ def civil_map(
                 "ScatterplotLayer",
                 dots[MAP_COLUMNS],
                 get_position="[lon, lat]",
-                get_fill_color=[140, 155, 185, 150],
+                get_fill_color=[140, 155, 185, 255],
                 get_radius=3000,
                 radius_min_pixels=1.2,
                 radius_max_pixels=3.5,
@@ -523,8 +526,8 @@ def civil_map(
             "ScatterplotLayer",
             airport_pins(df),
             get_position="[lon, lat]",
-            get_fill_color=[*GOLD_RGB, 60],
-            get_line_color=[*GOLD_RGB, 230],
+            get_fill_color=[*GOLD_RGB, 255],
+            get_line_color=[*GOLD_RGB, 255],
             stroked=True,
             line_width_min_pixels=2,
             get_radius=6000,
@@ -1168,9 +1171,11 @@ def live_view(
             f"<span><i style='background:{SNAPSHOT_GOLD}'></i>Israeli carriers (snapshot, up to 15 min old)</span>"
             f"<span><i style='background:{INK}'></i>Live within {radius_nm} NM</span>"
             "<span><i style='background:#8c9bb9'></i>Worldwide snapshot</span>"
-            f"<span><i class='line' style='background:{GOLD}'></i>Israeli routes</span>"
+            f"<span><i class='line' style='background:{GOLD}'></i>Israeli routes (solid)</span>"
+            "<span><i class='line' style='background:#969cbe;opacity:.35'></i>"
+            "Non-Israeli routes (fainter backdrop)</span>"
             "<span><i class='line' style='background:#78c8ff'></i>Recent track</span>"
-            f"<span><i class='line' style='background:{GOLD};opacity:.4'></i>Live range edge</span>"
+            f"<span><i class='line' style='background:{GOLD}'></i>Live range edge (solid ring)</span>"
             "</div>",
             unsafe_allow_html=True,
         )

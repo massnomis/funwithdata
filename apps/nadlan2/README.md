@@ -6,6 +6,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 
 ## Pages
 
+- **Hot streets** (`#/streets`): dearest streets by median ₪/m² over 24 months (8+ sales), fitted lines + sale-parcel dots + top-10 rank badges on a zoomable map, top-50 nationwide toggle, and Sexy Neighbourhoods (ranked hoods, 5+ sales, solid green→red heat underlay, grey = too few sales). Street data is built on the PC by `tools/build_streets.py` into gitignored `data/streets/`; until then the page says so and still shows Sexy Neighbourhoods.
 - **Map** (home): national figures, a map of towns coloured by ₪/m², highest prices, biggest five-year rises.
 - **Town** (`#/town/<code>`): headline figures, price history against the national line, neighbourhood map with a detail panel, all years.
 - **Rankings** (`#/rankings`): towns with a reliable figure, filterable by district and sortable.
@@ -34,6 +35,7 @@ NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_quarters.py   
 NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_parcels.py   # parcel lookup files, ~36 MB, not in git
 NADLAN_DB=/path/to/nadlan.sqlite NADLAN_PRICES=/path/to/nadlan_prices python3 apps/nadlan2/tools/build_extras.py   # rent, yield, neighbourhood rent and amenities
 NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_comps.py   # comparable sales, ~7 MB, not in git
+NADLAN_DB=/path/to/nadlan.sqlite python3 apps/nadlan2/tools/build_streets.py # hot streets + sexy neighbourhoods, not in git; needs the nadlan_prices env (Streamlit/pydeck) and history_data parcels
 cd apps/nadlan2 && python3 -m pytest -q tests
 ```
 

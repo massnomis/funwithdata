@@ -3,7 +3,10 @@
 (() => {
   "use strict";
 
-  const RAMP = ["#2b5955", "#3f8d85", "#5fb3ad", "#cfeee9"];
+  // Canonical green -> red shading, solid fills (opacity 1, no half-shading).
+  // Cheaper / falling / below-national is green; dearer / rising / above is red.
+  const RAMP = ["#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b"];
+  const SOLID_OPACITY = 1;
   const SERIES_COLORS = ["#5fb3ad", "#e8895c", "#a98ae0", "#d4bd4a"];
   const BLANK_STYLE = {
     version: 8,
@@ -41,7 +44,7 @@
     const b = RAMP[i + 1].match(/\w\w/g).map((h) => parseInt(h, 16));
     return "#" + a.map((x, k) => Math.round(x + (b[k] - x) * f).toString(16).padStart(2, "0")).join("");
   }
-  const NO_DATA = "#3a3d37";
+  const NO_DATA = "#8a8a8a"; // solid grey: no figure / too few sales
   // A neighbourhood needs the same 5 sales as a town before any figure
   // is shown: the raw median exists for a single sale (the wildest
   // bundled hood is ₪258,844/m² on 1 sale) and must never headline,
@@ -128,14 +131,16 @@
 
   /* ---------- map explorer (home page) ---------- */
   const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
-  // Change maps: red = falling / cold, green = rising / hot (same hues as the .up / .down text).
-  const DIV_NEG = [214, 84, 84], DIV_MID = [36, 39, 35], DIV_POS = [63, 176, 106];
+  // Change / vs-national maps: falling or below-national is green, rising or
+  // above-national is red, through the canonical yellow midpoint.
+  const DIV_NEG = [15, 122, 69], DIV_MID = [242, 193, 78], DIV_POS = [214, 59, 59];
   const METRICS = {
-    ppm: { label: "Median price per m²", fmt: ils, seq: true },
-    chg1: { label: "Change, one year", fmt: pct, lim: 20 },
-    chg5: { label: "Change, five years", fmt: pct, lim: 100 },
-    vsnat: { label: "Against the national median", fmt: pct, lim: 60 },
-    sales: { label: "Clean sales", fmt: num, seq: true, log: true },
+    ppm: { label: "Median price per m²", fmt: ils, seq: true, direction: "Green = cheaper ₪/m² · Red = dearer ₪/m²" },
+    chg1: { label: "Change, one year", fmt: pct, lim: 20, direction: "Green = falling prices · Red = rising prices" },
+    chg5: { label: "Change, five years", fmt: pct, lim: 100, direction: "Green = falling prices · Red = rising prices" },
+    vsnat: { label: "Against the national median", fmt: pct, lim: 60, direction: "Green = below the national median · Red = above it" },
+    // Sales run the other way: few sales red, many sales green (more sales = greener).
+    sales: { label: "Clean sales", fmt: num, seq: true, log: true, invert: true, direction: "Red = fewer sales · Green = more sales (more sales = greener, more reliable)" },
   };
   const MIN_CHOICES = [5, 10, 25, 50, 100];
 
@@ -176,7 +181,7 @@
       const vals = S.towns.map((t) => S.idx[t.code] && S.idx[t.code][year]).filter((r) => r && r[4] && r[1] != null)
         .map((r) => (layer === "sales" ? r[3] : r[1])).filter((v) => v > 0).sort((a, b) => a - b);
       const q = (p) => vals[Math.floor(p * (vals.length - 1))] || 1;
-      sc = { kind: "seq", lo: layer === "sales" ? Math.max(1, q(0.02)) : q(0.03), hi: q(0.97), log: !!m.log };
+      sc = { kind: "seq", lo: layer === "sales" ? Math.max(1, q(0.02)) : q(0.03), hi: q(0.97), log: !!m.log, invert: !!m.invert };
     }
     return (scaleCache[key] = sc);
   }
@@ -186,7 +191,7 @@
       return t < 0 ? mix(DIV_MID, DIV_NEG, -t) : mix(DIV_MID, DIV_POS, t);
     }
     const f = sc.log ? (Math.log(v) - Math.log(sc.lo)) / (Math.log(sc.hi) - Math.log(sc.lo)) : (v - sc.lo) / (sc.hi - sc.lo);
-    return stopsColor(SEQ_STOPS, f);
+    return stopsColor(SEQ_STOPS, sc.invert ? 1 - f : f);
   }
 
   function explorerHTML() {
@@ -248,7 +253,7 @@
         const v = valueOf(t.code, year, ex.layer);
         const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district))
           && v != null;
-        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : "#5a5e55");
+        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : NO_DATA);
         return { t, v, show: !!pass, c };
       });
     };
@@ -276,10 +281,10 @@
       map.addSource("labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("hoods", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], 0.88, 0] } });
+      map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], SOLID_OPACITY, 0] } });
       map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#1b1d1a", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
-      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], 0.95, 0] } });
-      map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.88 } });
+      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], SOLID_OPACITY, 0] } });
+      map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": SOLID_OPACITY } });
       map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.6 } });
       map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#ece8df", "line-width": 2.8 } });
       map.addLayer({ id: "town-label", type: "symbol", source: "labels", minzoom: 8.5,
@@ -325,7 +330,7 @@
       const vals = hf.filter((f) => hoodReliable(f.properties)).map((f) => f.properties.ppm).sort((a, b) => a - b);
       const lo = vals[Math.floor(0.05 * (vals.length - 1))] || 1, hi = vals[Math.ceil(0.95 * (vals.length - 1))] || 2;
       const sc = { lo, hi: hi > lo ? hi : lo * 1.5 };
-      map.getSource("hoods").setData({ type: "FeatureCollection", features: hf.map((f) => ({ ...f, properties: { ...f.properties, c: hoodReliable(f.properties) ? colourOf(f.properties.ppm, { kind: "seq", lo: sc.lo, hi: sc.hi }) : "#4a4f4a" } })) });
+      map.getSource("hoods").setData({ type: "FeatureCollection", features: hf.map((f) => ({ ...f, properties: { ...f.properties, c: hoodReliable(f.properties) ? colourOf(f.properties.ppm, { kind: "seq", lo: sc.lo, hi: sc.hi }) : NO_DATA } })) });
       refresh();
     };
 
@@ -340,14 +345,15 @@
     const renderLegend = () => {
       const m = METRICS[ex.layer];
       const sc = scaleFor(ex.layer, ex.year);
-      const stops = sc.kind === "div" ? [DIV_NEG, DIV_MID, DIV_POS].map((c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("")) : RAMP;
+      const stops = sc.kind === "div" ? [DIV_NEG, DIV_MID, DIV_POS].map((c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("")) : (sc.invert ? [...RAMP].reverse() : RAMP);
       const edge = sc.kind === "div"
         ? [`−${sc.lim}%`, "0", `+${sc.lim}%`]
         : [m.fmt(sc.lo), m.fmt(sc.hi)];
       $m("#exp-legend").innerHTML = `<div class="exp-legend-title">${esc(m.label)}, ${ex.year}</div>
         <div class="exp-ramp" style="background:linear-gradient(90deg,${stops.join(",")})"></div>
         <div class="exp-ramp-labels"><span>${esc(edge[0])}</span><span>${esc(edge[edge.length - 1])}</span></div>
-        <div class="muted" style="font-size:.8rem">Grey: too few sales to rank</div>`;
+        <div style="font-size:.8rem">${esc(m.direction)}</div>
+        <div class="muted" style="font-size:.8rem"><span class="grey-swatch" aria-hidden="true"></span> Grey = no figure / too few sales to rank. Values are in the panel and list, not colour alone.</div>`;
     };
 
     const renderPanel = () => {
@@ -505,7 +511,7 @@
     const local = { lo: vals[Math.floor(0.05 * (vals.length - 1))], hi: vals[Math.ceil(0.95 * (vals.length - 1))] };
     const fc = {
       type: "FeatureCollection",
-      features: feats.map((f) => ({ ...f, properties: { ...f.properties, color: hoodReliable(f.properties) ? rampColor(f.properties.ppm, local.hi > local.lo ? local : S.scale) : "#4a4f4a" } })),
+      features: feats.map((f) => ({ ...f, properties: { ...f.properties, color: hoodReliable(f.properties) ? rampColor(f.properties.ppm, local.hi > local.lo ? local : S.scale) : NO_DATA } })),
     };
     let bounds = null;
     feats.forEach((f) => {
@@ -515,7 +521,7 @@
     const map = newMap(el, { bounds: bounds || undefined, fitBoundsOptions: { padding: 24, maxZoom: 15 } });
     map.on("load", () => {
       map.addSource("hoods", { type: "geojson", data: fc });
-      map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.86 } });
+      map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": SOLID_OPACITY } });
       map.addLayer({ id: "hoods-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.8 } });
       map.addLayer({ id: "hoods-sel", type: "line", source: "hoods", filter: ["==", ["get", "id"], "__none__"], paint: { "line-color": "#ece8df", "line-width": 2.6 } });
       map.on("mouseenter", "hoods-fill", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -650,6 +656,12 @@
           <input id="hero-input" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off">
           <button class="btn" type="submit">Go</button>
         </form>
+        <a class="hot-card" href="#/streets">
+          <span class="hot-card-text"><strong>Hot streets &amp; Sexy Neighbourhoods</strong>
+          <span>The dearest streets in Tel Aviv — or the top 50 nationwide — drawn on the map, green for cheaper, red for dearer, with the sales behind each figure.</span></span>
+          <span class="hot-card-ramp" aria-hidden="true"></span>
+          <span class="btn">See hot streets →</span>
+        </a>
       </section>
       <section class="wrap block" style="max-width:1320px" aria-labelledby="map-h">
         <h2 id="map-h" class="sr">Town and neighbourhood map</h2>
@@ -833,11 +845,11 @@
         ${tcs.length < 4 ? `<p class="muted">Few years have enough sales here to draw a long line.</p>` : ""}
       </section>
       <section class="wrap block">
-        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded by median ₪/m², last 12 months. Grey: fewer than ${HOOD_MIN_SALES} sales, no figure. Click one to see it.</span></div>
+        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded solid green to red by median ₪/m², last 12 months: green = cheaper, red = dearer. Grey = fewer than ${HOOD_MIN_SALES} sales, no figure. Click one to see it.</span></div>
         ${hoods.length ? `
         <div class="grid2">
           <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainName(t))}"></div>
-            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· colours run within ${esc(plainName(t))}, reliable hoods only</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
+            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· green = cheaper, red = dearer, within ${esc(plainName(t))}, reliable hoods only · <span class="grey-swatch" aria-hidden="true"></span> grey = too few sales, no figure</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
@@ -883,6 +895,363 @@
       }));
       S.hoodMap = hoodMap($("#hood-map"), t, show);
     }
+  }
+
+  /* ---------- hot streets & sexy neighbourhoods ---------- */
+  let streetsIndexP = null;
+  const streetsTownCache = new Map();
+  const loadStreetsIndex = () => {
+    if (!streetsIndexP) {
+      streetsIndexP = fetch("data/streets/index.json").then((r) => {
+        if (!r.ok) throw new Error(`streets index: ${r.status}`);
+        return r.json();
+      });
+      streetsIndexP.catch(() => { streetsIndexP = null; });
+    }
+    return streetsIndexP;
+  };
+  const loadStreetsTown = (code) => {
+    if (!streetsTownCache.has(code)) {
+      const p = fetch(`data/streets/${code}.json`).then((r) => {
+        if (!r.ok) throw new Error(`streets ${code}: ${r.status}`);
+        return r.json();
+      });
+      streetsTownCache.set(code, p);
+      // A failed load is evicted, never cached forever: the next
+      // visit to this town retries instead of replaying the error.
+      p.catch(() => { if (streetsTownCache.get(code) === p) streetsTownCache.delete(code); });
+    }
+    return streetsTownCache.get(code);
+  };
+  // Sequence guard for the streets page: every render bumps this,
+  // and an async load may only paint while its render is still the
+  // current one -- a slow town file must never land under the next
+  // town's (or scope's) heading.
+  let streetsSeq = 0;
+  const streetKey = (s) => `${s.code}|${s.street}`;
+  const coordsBounds = (pts) => {
+    if (!pts.length) return null;
+    let b = [[pts[0][0], pts[0][1]], [pts[0][0], pts[0][1]]];
+    pts.forEach(([x, y]) => {
+      b[0][0] = Math.min(b[0][0], x); b[0][1] = Math.min(b[0][1], y);
+      b[1][0] = Math.max(b[1][0], x); b[1][1] = Math.max(b[1][1], y);
+    });
+    return b;
+  };
+  const geomBounds = (geom) => {
+    const pts = [];
+    const walk = (c) => { if (typeof c[0] === "number") pts.push(c); else c.forEach(walk); };
+    walk(geom.coordinates);
+    return coordsBounds(pts);
+  };
+
+  function streetsPage(params) {
+    const seq = ++streetsSeq;
+    const current = () => seq === streetsSeq && location.hash.startsWith("#/streets");
+    setActive("streets");
+    setTitle("Hot streets");
+    const telAviv = S.towns.find((t) => (t.en || "").startsWith("Tel Aviv")) || S.byCode.get("5000");
+    const code = params.get("town") && S.byCode.has(params.get("town"))
+      ? params.get("town") : String(telAviv ? telAviv.code : S.towns[0].code);
+    const town = S.byCode.get(code);
+    const scope = params.get("scope") === "nation" ? "nation" : "town";
+    const pickerTowns = S.towns.filter((t) => t.ppm != null)
+      .sort((a, b) => plainName(a).localeCompare(plainName(b)));
+    const hoodFeats = S.hoods.features.filter((f) => f.properties.code === town.code);
+    const sexyHoods = hoodFeats.filter((f) => hoodReliable(f.properties))
+      .sort((a, b) => b.properties.ppm - a.properties.ppm);
+    const hoodsBelow = hoodFeats.length - sexyHoods.length;
+
+    render(`
+      <section class="wrap hero" style="padding-bottom:6px">
+        <h1>Hot streets</h1>
+        <p class="lede">The dearest streets by median ₪/m², drawn on the map. <strong>Green = cheaper, red = dearer</strong>, within the streets shown — and every figure is in the list and panel, not colour alone.</p>
+        <div class="streets-controls card">
+          <label class="field">Town
+            <select id="streets-town">${pickerTowns.map((t) => `<option value="${t.code}"${String(t.code) === code ? " selected" : ""}>${esc(plainName(t))} · ${esc(t.he)}</option>`).join("")}</select>
+          </label>
+          <div class="chips" role="group" aria-label="Which streets">
+            <button class="chip" id="scope-town" type="button" aria-pressed="${scope === "town"}">Streets in ${esc(plainName(town))}</button>
+            <button class="chip" id="scope-nation" type="button" aria-pressed="${scope === "nation"}">Top 50 nationwide</button>
+          </div>
+          <label class="exp-check" style="padding:0"><input type="checkbox" id="hood-heat" ${scope === "town" ? "checked" : ""} ${scope === "nation" ? "disabled" : ""}> Sexy Neighbourhoods heat underlay${scope === "nation" ? " (town view)" : ""}</label>
+        </div>
+      </section>
+      <section class="wrap block" style="margin-top:14px">
+        <div class="grid2 streets-grid">
+          <div>
+            <div class="map tall streets-map" id="streets-map" role="region" aria-label="Map of ranked streets"></div>
+            <div class="legend" id="streets-legend"><span class="muted">Loading street figures…</span></div>
+            <p class="muted" id="streets-caption" style="font-size:.88rem"></p>
+          </div>
+          <aside class="card hoodpanel" id="streets-panel" aria-live="polite">
+            <p class="muted">Tap a street line, a dot, a rank badge or a row below for its figures and recent sales.</p>
+          </aside>
+        </div>
+      </section>
+      <section class="wrap block">
+        <div class="row-head"><h2 id="streets-list-h">${scope === "nation" ? "Top 50 streets nationwide" : `Ranked streets in ${esc(plainName(town))}`}</h2>
+        <span class="muted">Dearest first. Tap a row to zoom to that street.</span></div>
+        <div id="streets-list"><p class="muted">Loading…</p></div>
+      </section>
+      <section class="wrap block card">
+        <div class="row-head"><h2>Sexy Neighbourhoods · ${esc(plainName(town))}</h2>
+        <span class="muted">Median ₪/m², last 12 months, dearest first. Green = cheaper, red = dearer on the heat underlay.</span></div>
+        ${sexyHoods.length ? `<ol class="top-list hood-heat-list">${sexyHoods.map((f, i) => `<li><button class="street-row" data-hood-id="${esc(f.properties.id)}" type="button"><span class="rank">${i + 1}</span><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}/m² <span class="muted">· ${num(f.properties.deals)} sales</span></span></li>`).join("")}</ol>` : `<p class="muted">No neighbourhood in ${esc(plainName(town))} has ${HOOD_MIN_SALES}+ sales in the last 12 months, so none gets a figure.</p>`}
+        ${hoodsBelow ? `<p class="muted" style="margin-top:10px"><span class="grey-swatch" aria-hidden="true"></span> Grey = too few sales, no figure: ${num(hoodsBelow)} neighbourhood${hoodsBelow === 1 ? "" : "s"} under ${HOOD_MIN_SALES} sales ${hoodsBelow === 1 ? "is" : "are"} shaded grey on the underlay and left out of this ranking.</p>` : ""}
+      </section>`);
+
+    const go = (nextScope, nextCode) => { location.hash = `#/streets?town=${nextCode}&scope=${nextScope}`; };
+    $("#streets-town").addEventListener("change", (e) => go(scope, e.target.value));
+    $("#scope-town").addEventListener("click", () => go("town", code));
+    $("#scope-nation").addEventListener("click", () => go("nation", code));
+
+    const map = newMap($("#streets-map"), {
+      style: BASEMAP, center: town.lon != null ? [town.lon, town.lat] : [35.0, 31.75],
+      zoom: scope === "nation" ? 7.2 : 12, attributionControl: { compact: true }, navPos: "bottom-right",
+    });
+    let fellBack = false;
+    map.on("error", (e) => {
+      if (!fellBack && e && e.error && /style|fetch|Failed|NetworkError/i.test(String(e.error.message))) {
+        fellBack = true;
+        map.setStyle(BLANK_STYLE);
+      }
+    });
+
+    // Hood heat underlay colours run within this town's reliable hoods.
+    const hoodVals = sexyHoods.map((f) => f.properties.ppm).sort((a, b) => a - b);
+    const hoodScale = hoodVals.length
+      ? { lo: hoodVals[Math.floor(0.05 * (hoodVals.length - 1))], hi: hoodVals[Math.ceil(0.95 * (hoodVals.length - 1))] }
+      : null;
+    const hoodFC = {
+      type: "FeatureCollection",
+      features: hoodFeats.map((f) => ({
+        ...f,
+        properties: {
+          ...f.properties,
+          c: hoodReliable(f.properties) && hoodScale && hoodScale.hi > hoodScale.lo
+            ? rampColor(f.properties.ppm, hoodScale) : (hoodReliable(f.properties) ? RAMP[2] : NO_DATA),
+        },
+      })),
+    };
+
+    let shown = [];
+    let byKey = new Map();
+    let selectedKey = null;
+    let mapReady = false;
+    let pendingApply = null;
+
+    const emptyFC = () => ({ type: "FeatureCollection", features: [] });
+    const ensureLayers = () => {
+      if (map.getSource("st-lines")) return;
+      map.addSource("st-hoods", { type: "geojson", data: hoodFC });
+      map.addSource("st-lines", { type: "geojson", data: emptyFC() });
+      map.addSource("st-dots", { type: "geojson", data: emptyFC() });
+      map.addSource("st-badges", { type: "geojson", data: emptyFC() });
+      map.addSource("st-sel", { type: "geojson", data: emptyFC() });
+      map.addSource("st-hood-sel", { type: "geojson", data: emptyFC() });
+      map.addLayer({ id: "st-hood-fill", type: "fill", source: "st-hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": SOLID_OPACITY } });
+      map.addLayer({ id: "st-hood-line", type: "line", source: "st-hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.7 } });
+      map.addLayer({ id: "st-sel-line", type: "line", source: "st-sel", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 9, 15, 16], "line-opacity": SOLID_OPACITY } });
+      map.addLayer({ id: "st-casing", type: "line", source: "st-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111310", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 6, 15, 12], "line-opacity": SOLID_OPACITY } });
+      map.addLayer({ id: "st-line", type: "line", source: "st-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 15, 8], "line-opacity": SOLID_OPACITY } });
+      map.addLayer({ id: "st-hit", type: "line", source: "st-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#000000", "line-width": 22, "line-opacity": 0 } });
+      map.addLayer({ id: "st-dot", type: "circle", source: "st-dots", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 5.5], "circle-color": ["get", "c"], "circle-opacity": SOLID_OPACITY, "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
+      map.addLayer({ id: "st-badge-bg", type: "circle", source: "st-badges", paint: { "circle-radius": 11, "circle-color": "#111310", "circle-opacity": SOLID_OPACITY, "circle-stroke-width": 1.6, "circle-stroke-color": "#ffffff" } });
+      map.addLayer({ id: "st-badge", type: "symbol", source: "st-badges", layout: { "text-field": ["get", "rank"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true }, paint: { "text-color": "#ffffff" } });
+      map.addLayer({ id: "st-hood-sel-line", type: "line", source: "st-hood-sel", paint: { "line-color": "#ffffff", "line-width": 2.6 } });
+      const pick = (e) => { if (e.features && e.features[0]) selectStreet(e.features[0].properties.k, false); };
+      ["st-hit", "st-dot", "st-badge-bg"].forEach((layer) => {
+        map.on("click", layer, pick);
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+      });
+      map.on("click", "st-hood-fill", (e) => {
+        if (!$("#hood-heat").checked) return;
+        const hits = map.queryRenderedFeatures(e.point, { layers: ["st-hit", "st-dot", "st-badge-bg"] });
+        if (hits.length) return; // the street on top wins
+        showHood(e.features[0].properties, false);
+      });
+      applyHoodToggle();
+    };
+    const applyHoodToggle = () => {
+      if (!map.getLayer("st-hood-fill")) return;
+      const on = scope === "town" && $("#hood-heat").checked;
+      map.setLayoutProperty("st-hood-fill", "visibility", on ? "visible" : "none");
+      map.setLayoutProperty("st-hood-line", "visibility", on ? "visible" : "none");
+    };
+    $("#hood-heat").addEventListener("change", applyHoodToggle);
+
+    const streetPanel = (s) => {
+      const st = S.byCode.get(String(s.code));
+      const where = [s.hood ? `<bdi dir="rtl">${esc(s.hood)}</bdi>` : "", st ? esc(plainName(st)) : esc(s.settlement || "")]
+        .filter(Boolean).join(" · ");
+      const recent = (s.recent || []).length ? `
+        <h4 style="margin-top:14px">Recent sales on this street</h4>
+        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col">Address</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">m²</th><th scope="col" class="num">Price</th><th scope="col" class="num">₪/m²</th></tr></thead>
+        <tbody>${s.recent.map((r) => `<tr><td>${esc(r.date)}</td><td><bdi dir="rtl">${esc(r.address || "—")}</bdi></td><td class="num">${r.rooms == null ? "—" : num(r.rooms)}</td><td class="num">${r.area_m2 == null ? "—" : num(r.area_m2)}</td><td class="num">${ils(r.amount)}</td><td class="num">${ils(r.ppm)}</td></tr>`).join("")}</tbody></table></div>` : "";
+      return `<p class="muted" style="margin:0">#${num(s.rank)} ${scope === "nation" ? "nationwide" : `in ${esc(plainName(town))}`}</p>
+        <h3><bdi dir="rtl">${esc(s.street)}</bdi></h3>
+        <p class="muted">${where}</p>
+        <div class="exp-big num">${ils(s.median_ppm)}/m²</div>
+        <dl class="kv">
+          <dt>Sales in window</dt><dd class="num">${num(s.sales)}</dd>
+          <dt>Middle half ₪/m²</dt><dd class="num">${ils(s.q25_ppm)} – ${ils(s.q75_ppm)}</dd>
+          <dt>Median sale price</dt><dd class="num">${ils(s.median_amount)}</dd>
+          <dt>vs town median</dt><dd class="num ${pctClass(s.premium_town_pct)}">${pct(s.premium_town_pct)}</dd>
+          <dt>vs neighbourhood</dt><dd class="num ${pctClass(s.premium_hood_pct)}">${pct(s.premium_hood_pct)}</dd>
+        </dl>
+        ${s.placed ? "" : `<p class="note" style="margin-top:12px">This street's sale parcels have no outline on file, so it is ranked in the list but not drawn on the map.</p>`}
+        ${recent}`;
+    };
+
+    function selectStreet(key, zoom) {
+      const s = byKey.get(key);
+      if (!s) return;
+      selectedKey = key;
+      $("#streets-panel").innerHTML = streetPanel(s);
+      document.querySelectorAll("[data-street-key]").forEach((b) => {
+        const on = b.dataset.streetKey === key;
+        b.setAttribute("aria-pressed", String(on));
+        b.closest("li")?.classList.toggle("selected", on);
+        if (on && !zoom) b.scrollIntoView({ block: "nearest" });
+      });
+      if (map.getSource("st-sel")) {
+        map.getSource("st-sel").setData({
+          type: "FeatureCollection",
+          features: (s.segments || []).map((seg) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: seg } })),
+        });
+      }
+      if (zoom) {
+        const pts = [...(s.dots || []).map((d) => [d[0], d[1]]), ...(s.segments || []).flat()];
+        const b = coordsBounds(pts);
+        if (b && (b[0][0] !== b[1][0] || b[0][1] !== b[1][1])) map.fitBounds(b, { padding: 70, maxZoom: 16, duration: 700 });
+        else if (b) map.flyTo({ center: b[0], zoom: 15.5, duration: 700 });
+      }
+    }
+
+    function showHood(p, zoom) {
+      const f = hoodFeats.find((h) => String(h.properties.id) === String(p.id));
+      $("#streets-panel").innerHTML = hoodPanelHTML(f ? f.properties : p, town,
+        `<p class="muted" style="margin-top:10px">Sexy Neighbourhoods heat: green = cheaper, red = dearer within ${esc(plainName(town))}; grey = fewer than ${HOOD_MIN_SALES} sales, no figure.</p>`);
+      if (f && map.getSource("st-hood-sel")) {
+        map.getSource("st-hood-sel").setData({ type: "FeatureCollection", features: [f] });
+        if (zoom) {
+          const b = geomBounds(f.geometry);
+          if (b) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: 700 });
+        }
+      }
+    }
+    document.querySelectorAll("[data-hood-id]").forEach((b) => b.addEventListener("click", () => {
+      const f = hoodFeats.find((h) => String(h.properties.id) === b.dataset.hoodId);
+      if (f) showHood(f.properties, true);
+    }));
+
+    const applyData = (streets, meta) => {
+      shown = streets;
+      byKey = new Map(shown.map((s) => [streetKey(s), s]));
+      const vals = shown.map((s) => s.median_ppm).filter((v) => v > 0).sort((a, b) => a - b);
+      const scale = vals.length
+        ? { lo: vals[Math.floor(0.05 * (vals.length - 1))], hi: vals[Math.ceil(0.95 * (vals.length - 1))] }
+        : null;
+      const colour = (s) => (scale && scale.hi > scale.lo ? rampColor(s.median_ppm, scale) : RAMP[2]);
+      $("#streets-legend").innerHTML = shown.length ? `
+        <span>${ils(scale.lo)}/m²</span><span class="ramp" aria-hidden="true"></span><span>${ils(scale.hi)}/m²</span>
+        <span>Green = cheaper ₪/m² · Red = dearer ₪/m², within the streets shown. Scale runs from the 5th to the 95th percentile of the streets shown; streets beyond either end clamp to the end colour. Numbers mark the top 10.</span>
+        ${scope === "town" ? `<span><span class="grey-swatch" aria-hidden="true"></span> Grey neighbourhoods = too few sales, no figure.</span>` : ""}`
+        : `<span class="muted">No ranked streets to colour.</span>`;
+      $("#streets-caption").textContent = meta.captionText;
+      $("#streets-list").innerHTML = shown.length ? `
+        <ol class="top-list streets-list">${shown.map((s) => `<li>
+          <button class="street-row" data-street-key="${esc(streetKey(s))}" type="button" aria-pressed="false">
+            <span class="rank">${num(s.rank)}</span>
+            <span class="street-name"><bdi dir="rtl">${esc(s.street)}</bdi>
+            <span class="muted">${scope === "nation" ? esc((S.byCode.get(String(s.code)) || {}).en || s.settlement || "") : (s.hood ? `<bdi dir="rtl">${esc(s.hood)}</bdi>` : "")}${s.placed ? "" : " · not on map"}</span></span>
+          </button>
+          <span class="num">${ils(s.median_ppm)}/m² <span class="muted">· ${num(s.sales)} sales</span></span>
+        </li>`).join("")}</ol>`
+        : `<p class="note">${esc(meta.emptyText)}</p>`;
+      document.querySelectorAll("[data-street-key]").forEach((b) =>
+        b.addEventListener("click", () => selectStreet(b.dataset.streetKey, true)));
+
+      const draw = () => {
+        ensureLayers();
+        const lines = [], dots = [], badges = [];
+        shown.forEach((s) => {
+          const c = colour(s), k = streetKey(s);
+          (s.segments || []).forEach((seg) => lines.push({ type: "Feature", properties: { k, c }, geometry: { type: "LineString", coordinates: seg } }));
+          (s.dots || []).forEach((d) => dots.push({ type: "Feature", properties: { k, c }, geometry: { type: "Point", coordinates: [d[0], d[1]] } }));
+          if (s.rank <= 10 && s.badge) badges.push({ type: "Feature", properties: { k, rank: String(s.rank) }, geometry: { type: "Point", coordinates: s.badge } });
+        });
+        map.getSource("st-lines").setData({ type: "FeatureCollection", features: lines });
+        map.getSource("st-dots").setData({ type: "FeatureCollection", features: dots });
+        map.getSource("st-badges").setData({ type: "FeatureCollection", features: badges });
+        const pts = shown.flatMap((s) => (s.dots || []).map((d) => [d[0], d[1]]));
+        const b = coordsBounds(pts);
+        if (b) map.fitBounds(b, { padding: 45, maxZoom: scope === "nation" ? 11 : 14.5, duration: 0 });
+        else if (scope === "town" && hoodFeats.length) {
+          const hb = coordsBounds(hoodFeats.flatMap((f) => { const bb = geomBounds(f.geometry); return bb ? [bb[0], bb[1]] : []; }));
+          if (hb) map.fitBounds(hb, { padding: 35, maxZoom: 14.5, duration: 0 });
+        }
+        if (selectedKey && byKey.has(selectedKey)) selectStreet(selectedKey, false);
+      };
+      if (mapReady) draw(); else pendingApply = draw;
+    };
+
+    map.on("load", () => { mapReady = true; ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } });
+    map.on("style.load", () => { if (mapReady) { ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } } });
+
+    const captionFor = (meta, placed, total) => [
+      `Last ${meta.window_months || 24} months of sales to ${meta.deals_through || S.meta.deals_through}`,
+      `only streets with at least ${meta.min_sales || 8} sales are ranked`,
+      "each line is fitted through the centres of the sale parcels (the dots), not a surveyed street centreline, and breaks across long gaps with no sales",
+      `${num(placed)} of ${num(total)} ranked streets are placed on the map`,
+    ].join(" · ") + ".";
+
+    (async () => {
+      let index;
+      try {
+        index = await loadStreetsIndex();
+      } catch (_) {
+        if (!current()) return;
+        applyData([], {
+          captionText: `Street figures are being built from the deal records and are not published yet. Sexy Neighbourhoods below already works: median ₪/m², last 12 months, at least ${HOOD_MIN_SALES} sales, records to ${S.meta.deals_through}.`,
+          emptyText: "Hot streets data is being built — no street ranking is published yet, so none is shown. The Sexy Neighbourhoods ranking below is live.",
+        });
+        $("#streets-panel").innerHTML = `<h3>Being built</h3><p class="muted">The street ranking is being built from the Tax Authority deal records. Until it is published, this page shows the Sexy Neighbourhoods heat for ${esc(plainName(town))} — turn the underlay on above, or tap a neighbourhood below.</p>`;
+        return;
+      }
+      if (!current()) return;
+      if (scope === "nation") {
+        const nat = index.nationwide || { streets: [], placed: 0, total: 0 };
+        applyData(nat.streets || [], {
+          captionText: captionFor(index, nat.placed, nat.total),
+          emptyText: "No street nationwide meets the minimum yet.",
+        });
+        return;
+      }
+      if (!index.towns || !index.towns[code]) {
+        applyData([], {
+          captionText: captionFor(index, 0, 0),
+          emptyText: `No street in ${plainName(town)} has at least ${index.min_sales || 8} sales with an address in the last ${index.window_months || 24} months, so no street is ranked here. Sexy Neighbourhoods below still applies.`,
+        });
+        return;
+      }
+      try {
+        const body = await loadStreetsTown(code);
+        if (!current()) return;
+        applyData(body.streets || [], {
+          captionText: captionFor(body, body.placed, body.total),
+          emptyText: `No ranked streets in ${plainName(town)} in this window.`,
+        });
+      } catch (_) {
+        if (!current()) return;
+        applyData([], {
+          captionText: "Street figures for this town could not be loaded. Sexy Neighbourhoods below still works.",
+          emptyText: "This town's street file did not load, so no ranking is shown rather than a guessed one.",
+        });
+      }
+    })();
   }
 
   function rankingsPage(params) {
@@ -1872,6 +2241,9 @@
         <h2>Reliable figures</h2>
         <p>A town or neighbourhood is marked reliable when it has at least 5 clean sales in the year. Other places show a figure only for reference, and they are not ranked. The ${esc(String(m.latest_full_year))} figure is the latest full year. The ${m.ytd_year} figure covers the months so far and can move as more deals are recorded.</p>
 
+        <h2>Hot streets</h2>
+        <p>The <a href="#/streets">Hot streets</a> page ranks streets by median ₪/m² over the last 24 months, keeping only streets with at least 8 sales. Each street line is fitted through the centres of its sale parcels — it is not a surveyed street centreline, and it breaks across long gaps with no sales. The dots are the sale parcels themselves. Green is cheaper per m² and red is dearer, within the streets shown; the figures are always in the list and panel too. Sexy Neighbourhoods ranks neighbourhoods the same way over the last 12 months, with at least 5 sales; grey neighbourhoods have too few sales and show no figure.</p>
+
         <h2>Neighbourhoods</h2>
         <p>Deal records give a parcel number, not a street address. Each parcel is placed inside a neighbourhood outline by its centre point, and neighbourhood figures use the last 12 months of sales. Neighbourhoods with too few sales have no figure.</p>
 
@@ -1932,6 +2304,7 @@
     const parts = path.split("/").filter(Boolean);
     const head = parts[0] || "";
     if (head === "town" && parts[1]) return townPage(parts[1]);
+    if (head === "streets") return streetsPage(params);
     if (head === "rankings") return rankingsPage(params);
     if (head === "compare") return comparePage(params);
     if (head === "estimate") return estimatePage(params);

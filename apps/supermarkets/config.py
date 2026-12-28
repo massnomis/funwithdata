@@ -97,8 +97,10 @@ SEQ_GREEN: Final[tuple[str, ...]] = (
     "#aedbc2",
     "#d7eee2",
 )
-# Counts (how many stores) are not good or bad, so their maps use one blue hue.
-SEQ_COUNT: Final[tuple[str, ...]] = ("#dbe7f6", "#a9c4e8", "#6f97d3", "#3f6cb5", "#1f437f")
+# Canonical green -> red ramp, solid fills everywhere.
+CANONICAL_RAMP: Final[tuple[str, ...]] = ("#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b")
+# Counts (how many stores): few = red, many = green (reversed canonical).
+SEQ_COUNT: Final[tuple[str, ...]] = tuple(reversed(CANONICAL_RAMP))
 # Diverging: cheaper (green) <-> pricier (red), amber midpoint for "typical".
 DIV_LOW: Final[str] = GREEN
 DIV_MID: Final[str] = "#f2c14e"
@@ -115,14 +117,14 @@ MUTED_SERIES: Final[str] = "#8f9a94"
 FAINT_SERIES: Final[str] = "#c3cac6"
 # RED as text is 4.49:1 on the surface (below AA), so red text uses BAD_TEXT.
 BAD_TEXT: Final[str] = "#b32424"
-GREEN_TINT: Final[str] = "rgba(15,122,69,.12)"
-RED_TINT: Final[str] = "rgba(214,59,59,.12)"
+GREEN_TINT: Final[str] = "#d7eee2"  # solid pale green
+RED_TINT: Final[str] = "#f6d9d9"  # solid pale red
 # Chart and card neutrals that used to be literals in ui.py and the views.
 RAISED_SURFACE: Final[str] = "#e7ebe8"
 RULE_GREY: Final[str] = "#aab2ad"
 TICK_GREY: Final[str] = "#8f9a94"
-EMPTY_CELL: Final[str] = "#eef1ee"
-NO_DATA_RGB: Final[tuple[int, int, int]] = (214, 219, 216)
+EMPTY_CELL: Final[str] = "#8a8a8a"  # solid grey: nothing/no data
+NO_DATA_RGB: Final[tuple[int, int, int]] = (138, 138, 138)  # #8a8a8a solid grey
 
 # ---------------------------------------------------------------------------
 # Chain names. The feeds name chains in Hebrew (and sometimes not at all), so

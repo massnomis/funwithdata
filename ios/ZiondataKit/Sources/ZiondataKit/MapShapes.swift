@@ -5,9 +5,9 @@ import Foundation
 /// when drawn. Non-finite values are sanitised when drawn: a NaN alpha
 /// or line width draws as 0, an infinite alpha clamps to 1. Note that
 /// `fillAlpha: 0` (outline-only) still hit-tests the shape's whole
-/// interior — taps select it exactly as a filled shape. The defaults
-/// match the OG choropleths: a near-opaque fill (alpha 225/255 ≈ 0.88
-/// on the websites) with a thin pale edge.
+/// interior — taps select it exactly as a filled shape. The default
+/// fill is solid (alpha 1): heat shading is never half-transparent
+/// (see `HeatRamp`), with a thin pale edge between neighbours.
 public struct MapShapeStyle: Equatable, Sendable {
     public var fill: UInt32
     public var fillAlpha: Double
@@ -18,7 +18,7 @@ public struct MapShapeStyle: Equatable, Sendable {
     /// Ring colour when the shape is selected. Nil reuses `stroke`.
     public var selectedStroke: UInt32?
 
-    public init(fill: UInt32, fillAlpha: Double = 0.88, stroke: UInt32 = 0xFFFFFF,
+    public init(fill: UInt32, fillAlpha: Double = 1.0, stroke: UInt32 = 0xFFFFFF,
                 strokeAlpha: Double = 0.8, lineWidth: Double = 0.8,
                 selectedStroke: UInt32? = nil) {
         self.fill = fill

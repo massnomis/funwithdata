@@ -8,7 +8,7 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 | Bus2 | `link.ziondata.bus2` | bus2.ziondata.link |
 | Basket Map | `link.ziondata.basketmap` | supermarket2.ziondata.link |
 | Sky Radar | `link.ziondata.skyradar` | planes.ziondata.link + flights.ziondata.link/api/ |
-| Nadlan | `link.ziondata.nadlan` | bundled snapshot of `apps/nadlan2/data/*.json` (no fetching) |
+| Nadlan | `link.ziondata.nadlan` | bundled snapshot of `apps/nadlan2/data/*.json`; Hot tab fetches `nadlan2.ziondata.link/data/streets/<code>.json` lazily, disk-cached |
 
 Four apps; a free personal team installs three at once, so pick three
 (Bus2, Basket Map and Nadlan first, Sky Radar rotates in).
@@ -18,7 +18,7 @@ Four apps; a free personal team installs three at once, so pick three
 Tabs are each app's main jobs in plain words, and the last tab is
 always **More** (עוד): Bus2 Live map / Plan trip / Stops / Lines /
 More, Basket Map Home / Basket / Search / Deals / More, Nadlan Price
-map / Rankings / Estimate / More, Sky Radar Live map / Ben Gurion /
+map / Rankings / Estimate / Hot streets / More, Sky Radar Live map / Ben Gurion /
 Airlines / More. More is a list of named categories ("Food prices",
 "Saved", "Data & method", …); every row carries a one-line plain
 explanation, so nobody taps a row to learn what it does. Delays
@@ -95,11 +95,26 @@ live data. Refresh it after rebuilding the site data:
 sh ios/Nadlan/tools/copy-data.sh
 ```
 
-The map shades town outlines by median ₪/m² (876 of 982 towns have an
-outline in the bundled join; towns with no reliable figure are grey, and
-reliable towns without an outline — Tel Aviv among them — stay dots).
-Selecting a town at city zoom shades its neighbourhoods by last-12-months
-median ₪/m²; a neighbourhood under 5 sales is grey with no figure.
+Shading in every app is the canonical solid green→red ramp
+(`HeatRamp` in ZiondataKit, fill alpha 1, no half-shading): cheaper /
+falling / high-yield / more-stores / faster is green, dearer / rising /
+low-yield / fewer-stores / slower is red, and solid grey `#8a8a8a`
+means no data, said in words in every legend. Sky Radar has no
+choropleth and is unchanged. The Nadlan map shades town outlines by
+median ₪/m² (917 of 982 towns have an outline in the bundled join;
+towns with no gate-passing figure are solid grey, and gate-passing
+towns without an outline stay dots). Selecting a town at city zoom
+shades its neighbourhoods by last-12-months median ₪/m²; a
+neighbourhood under 5 sales is grey with no figure. The **Hot
+streets** tab (flame, before More; `-tab hot`) ranks a town's dearest
+streets — fetched lazily per town from
+`nadlan2.ziondata.link/data/streets/<code>.json` via the kit
+`APIClient` with its disk-cache fallback, honest empty state when the
+file is not published yet — and its Sexy Neighbourhoods from the
+bundled hoods (≥5 sales, dearest first), both zoomable heat maps with
+the figure and sales count beside every colour. Street lines are the
+file's fitted segments (through sale-parcel centres, not a surveyed
+centreline), tappable via the kit's line hit test.
 Only towns with at least 5 clean sales in the latest full year are ranked
 or estimated from their own median. A change percentage is shown
 only when both years behind it are reliable (five-year changes also need
