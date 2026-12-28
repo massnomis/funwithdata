@@ -133,7 +133,7 @@ TABS = {
     "overview": ("🏠 Overview", "—", "—", "What this playground is"),
     "datagov": ("🗂 data.gov.il", "Hub + core", "S", "Search 1,200+ official datasets"),
     "flydata": ("✈️ Flight board", "Sky Radar", "S–M", "Official Ben Gurion arrivals/departures"),
-    "arnona": ("🏠 Arnona rates", "Nadlan2 / Mapping Aliyah", "S", "Municipal tax ₪/m² for 259 authorities"),
+    "arnona": ("🏠 Arnona rates", "Nadlan2 / Mapping Aliyah", "S", "Municipal tax NIS/m² for 259 authorities"),
     "cbs_prices": ("📈 CBS price indices", "Nadlan2 / BasketMap", "S", "CPI, housing index, building inputs"),
     "cbs_series": ("📊 CBS series", "Mapping Aliyah / Hub", "M", "CBS time-series catalogue"),
     "boi": ("💱 Bank of Israel", "Mapping Aliyah / Nadlan2", "S", "Representative FX rates + SDMX series"),
@@ -157,7 +157,7 @@ def tab_overview():
         "Every tab is a **live** Israeli open-data resource from the "
         "[Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources) "
         "index (scored **6.8/10** as a discovery index — great pointers, weak licence clarity). "
-        "Browse them, mark **❤️ Love it / 🤔 Maybe / ⏭ Skip** at the bottom of each tab, "
+        "Browse them, mark **❤️ Love it / 🤔 Maybe / ⏭ Skip** at the top or bottom of each tab, "
         "then check the **Verdicts** tab: that's our porting list for Bus2, BasketMap, Nadlan2, "
         "Sky Radar, Mapping Aliyah and the hub.")
     st.info("Honest-data rules: nothing here is faked. Dead, token-gated or licence-unclear "
@@ -224,7 +224,12 @@ def tab_flydata():
     direction = st.radio("Direction", ["Arrivals", "Departures", "Both"],
                          horizontal=True, key="fly-dir")
     q = st.text_input("Filter by city / airline / flight no.", key="fly-q")
-    url = f"https://data.gov.il/api/3/action/datastore_search?resource_id={rid}&limit=500"
+    # Whole board (~2.4k rows): a 500-row slice showed yesterday/far-future
+    # flights first. Direction filters server-side; nearest-first below.
+    url = f"https://data.gov.il/api/3/action/datastore_search?resource_id={rid}&limit=3000"
+    if direction != "Both":
+        code = "A" if direction == "Arrivals" else "D"
+        url += "&filters=" + urllib.parse.quote(json.dumps({"CHAORD": code}))
     if q:
         url += "&q=" + urllib.parse.quote(q)
     data, err = safe(fetch_json, url)
@@ -240,7 +245,16 @@ def tab_flydata():
             df = df[df["CHAORD"] == ("A" if direction == "Arrivals" else "D")]
         df = df.rename(columns=FLY_FIELDS)
         keep = [c for c in FLY_FIELDS.values() if c in df.columns]
-        df = df[keep].sort_values("Time")
+        df = df[keep]
+        # Nearest flights first: raw CKAN order starts with yesterday.
+        parsed_time = pd.to_datetime(df["Time"], errors="coerce")
+        now = pd.Timestamp.now(tz="Asia/Jerusalem").tz_localize(None)
+        df = df.assign(_near=(parsed_time - now).abs()).sort_values("_near").drop(columns="_near")
+        # Raw ISO timestamps eat the whole phone width; show day + time.
+        for col in ("Time", "Updated"):
+            if col in df.columns:
+                parsed = pd.to_datetime(df[col], errors="coerce")
+                df[col] = parsed.dt.strftime("%d %b %H:%M").where(parsed.notna(), df[col])
         st.metric("Flights shown", len(df))
         st.dataframe(df, use_container_width=True, hide_index=True, height=340)
         download_csv(df, "flydata.csv")
@@ -250,8 +264,8 @@ def tab_flydata():
 
 def tab_arnona():
     st.header("🏠 Arnona — property tax rates")
-    st.markdown("Every authority's arnona tariff in ₪ per m² per year, by use and zone. "
-                "“Arnona is about ₪X/m² here” belongs on every Nadlan2 / Mapping Aliyah town page "
+    st.markdown("Every authority's arnona tariff in NIS per m² per year, by use and zone. "
+                "“Arnona is about X NIS/m² here” belongs on every Nadlan2 / Mapping Aliyah town page "
                 "— and in Golan research.")
     meta, err = safe(fetch_json, "https://arnona-israel.vercel.app/api/v1/meta")
     source_line("Arnona Israel (community dataset from official municipal orders)",
@@ -285,7 +299,7 @@ def tab_arnona():
                             "code", "size_from", "size_to", "city_key", "confidence",
                             "needs_review", "source_url"] if x in df.columns]
         display = df[show].rename(columns={
-            "city_name": "Authority", "rate_per_sqm": "₪/m²/yr",
+            "city_name": "Authority", "rate_per_sqm": "NIS/m²/yr",
             "category_label": "Category", "zone": "Zone", "code": "Code",
             "size_from": "Size from", "size_to": "Size to", "city_key": "City key",
             "confidence": "Confidence", "needs_review": "Needs review"})
@@ -370,13 +384,13 @@ def tab_boi():
         return
     df = pd.DataFrame(data["exchangeRates"])
     df["change %"] = (df["currentChange"] * 100).round(3)
-    df = df.rename(columns={"key": "Currency", "currentExchangeRate": "₪ per unit",
+    df = df.rename(columns={"key": "Currency", "currentExchangeRate": "NIS per unit",
                             "lastUpdate": "Updated"})
-    st.dataframe(df[["Currency", "₪ per unit", "change %", "unit", "Updated"]],
+    st.dataframe(df[["Currency", "NIS per unit", "change %", "unit", "Updated"]],
                  use_container_width=True, hide_index=True, height=340)
-    amount = st.number_input("Convert ₪ amount to USD / EUR / GBP", value=1000000, step=10000,
+    amount = st.number_input("Convert NIS amount to USD / EUR / GBP", value=1000000, step=10000,
                              key="boi-amt")
-    rates = {r["Currency"]: r["₪ per unit"] for _, r in df.iterrows()}
+    rates = {r["Currency"]: r["NIS per unit"] for _, r in df.iterrows()}
     c = st.columns(3)
     for col, cur in zip(c, ["USD", "EUR", "GBP"]):
         if cur in rates:
