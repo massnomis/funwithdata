@@ -19,3 +19,20 @@ def test_nadlan2_renders(page, vp, base):
     page.wait_for_load_state("networkidle", timeout=60_000)
     assert_clean(page, vp)
     assert_links_answer(page, base)
+
+
+def test_category_menu(page, vp, base):
+    """Explore / Tools / About & data, current page marked; phone menu names it."""
+    page.goto(base + "/#/rankings", wait_until="domcontentloaded")
+    page.wait_for_load_state("networkidle", timeout=60_000)
+    for group in ["Explore", "Tools", "About & data"]:
+        assert page.locator("#main-nav .nav-title", has_text=group).count() == 1, group
+    current = page.locator('#main-nav a[aria-current="page"]')
+    assert current.count() == 1 and current.inner_text() == "Rankings"
+    if vp == "mobile":
+        assert "Rankings" in page.locator("#menu-button").inner_text()
+        page.locator("#menu-button").click()
+        assert page.locator("#main-nav").is_visible()
+        page.keyboard.press("Escape")
+        assert not page.locator("#main-nav").is_visible()
+    assert_clean(page, vp)

@@ -7,14 +7,16 @@ import ZiondataKit
 /// flight progress and the richer Ben Gurion board. Either service can be
 /// down without taking the whole app with it.
 enum Screen: String {
-    case map, airport, airlines, numbers
+    case map, airport, airlines, more
 
+    /// Launch tab names, including the old Numbers tab, which now
+    /// opens More with Numbers pushed.
     init?(launchValue: String?) {
         switch launchValue {
-        case "map", "world": self = .map
+        case "map", "world", "sky": self = .map
         case "airport", "board": self = .airport
         case "airlines", "flights", "fleet": self = .airlines
-        case "numbers", "charts": self = .numbers
+        case "more", "numbers", "charts": self = .more
         default: return nil
         }
     }
@@ -80,13 +82,13 @@ struct SkyRadarApp: App {
         WindowGroup {
             TabView(selection: Binding(get: { radar.screen }, set: { radar.screen = $0 })) {
                 MapScreen()
-                    .tabItem { Label(tr("Sky", "שמיים"), systemImage: "airplane") }.tag(Screen.map)
+                    .tabItem { Label(tr("Live map", "מפה חיה"), systemImage: "airplane") }.tag(Screen.map)
                 AirportScreen()
                     .tabItem { Label(tr("Ben Gurion", "נתב״ג"), systemImage: "airplane.arrival") }.tag(Screen.airport)
                 AirlinesScreen()
                     .tabItem { Label(tr("Airlines", "חברות"), systemImage: "flag") }.tag(Screen.airlines)
-                ChartsScreen()
-                    .tabItem { Label(tr("Numbers", "נתונים"), systemImage: "chart.bar") }.tag(Screen.numbers)
+                MoreScreen()
+                    .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
             }
             .environment(radar)
             .ziondataStyle(accent: Theme.sky)

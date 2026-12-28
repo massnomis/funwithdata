@@ -2,7 +2,20 @@ import SwiftUI
 import ZiondataKit
 
 enum Screen: String {
-    case map, trip, stops, lines, alerts
+    case map, trip, stops, lines, more
+
+    /// Launch tab names, including the old Delays tab (`alerts`),
+    /// which now opens More with Delays pushed.
+    init?(launchValue: String?) {
+        switch launchValue {
+        case "map": self = .map
+        case "trip": self = .trip
+        case "stops": self = .stops
+        case "lines": self = .lines
+        case "more", "alerts", "delays": self = .more
+        default: return nil
+        }
+    }
 }
 
 @MainActor @Observable
@@ -62,7 +75,7 @@ final class Buses {
 @main
 struct Bus2App: App {
     @State private var buses = Buses()
-    @State private var screen = Screen(rawValue: Launch.value("tab") ?? "") ?? .map
+    @State private var screen = Screen(launchValue: Launch.value("tab")) ?? .map
 
     var body: some Scene {
         WindowGroup {
@@ -70,13 +83,13 @@ struct Bus2App: App {
                 LiveMapScreen()
                     .tabItem { Label(tr("Live map", "מפה חיה"), systemImage: "bus.fill") }.tag(Screen.map)
                 TripScreen()
-                    .tabItem { Label(tr("Trip", "מסלול"), systemImage: "arrow.triangle.swap") }.tag(Screen.trip)
+                    .tabItem { Label(tr("Plan trip", "תכנון נסיעה"), systemImage: "arrow.triangle.swap") }.tag(Screen.trip)
                 StopsScreen()
                     .tabItem { Label(tr("Stops", "תחנות"), systemImage: "signpost.right") }.tag(Screen.stops)
                 LinesScreen()
                     .tabItem { Label(tr("Lines", "קווים"), systemImage: "point.topleft.down.to.point.bottomright.curvepath") }.tag(Screen.lines)
-                AlertsScreen()
-                    .tabItem { Label(tr("Delays", "עיכובים"), systemImage: "exclamationmark.triangle") }.tag(Screen.alerts)
+                MoreScreen(screen: $screen)
+                    .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
             }
             .environment(buses)
             .ziondataStyle()

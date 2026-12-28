@@ -76,6 +76,14 @@ def _delays_alias() -> None:
     suspicious_activity.render()
 
 
+# Plain-language categories, same family pattern as the other sites: the everyday
+# pages are links in the bar, the rest sit under two menus. Titles and URLs unchanged.
+SECTIONS = {
+    "": ["home", "lines"],
+    "Plan a trip": ["transfer", "planner"],
+    "Explore the network": ["corridors", "stations", "delays"],
+    "Data tools": ["data", "api"],  # only listed when STRIDE_ADMIN=1 (below)
+}
 pages = [
     st.Page(
         live_traffic.render,
@@ -144,10 +152,25 @@ st.logo(
     size="large",
 )
 
-nav = st.navigation(pages, position="top")
+by_path = {page.url_path: page for page in pages}
+grouped = {
+    title: [by_path[path] for path in paths if path in by_path]
+    for title, paths in SECTIONS.items()
+}
+# Hidden aliases (/live, /suspicious) ride along unlisted so old links keep working.
+grouped[""] += [page for page in pages if page.visibility == "hidden"]
+grouped = {title: group for title, group in grouped.items() if group}
+assert sorted(page.url_path for group in grouped.values() for page in group) == sorted(
+    page.url_path for page in pages
+), "every page belongs to exactly one section"
+nav = st.navigation(grouped, position="top")
 brand_bar()
 page_fixes()
-# Every public page (the first seven); the two hidden aliases are not listed.
-mobile_menu(pages[:7], nav)
+# Every public page, grouped the same way; the hidden aliases are not listed.
+mobile_menu(
+    {title: [page for page in group if page.visibility != "hidden"]
+     for title, group in grouped.items()},
+    nav,
+)
 nav.run()
 footer()

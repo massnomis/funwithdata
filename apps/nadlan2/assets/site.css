@@ -53,9 +53,16 @@ small, .muted { color: var(--muted); }
 .brand small { display: block; color: var(--muted); font-size: .78rem; margin-top: 2px; }
 .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); position: relative; flex: none; }
 .mark::after { content: ""; position: absolute; inset: 8px; border-radius: 3px 3px 1px 1px; background: var(--paper); clip-path: polygon(50% 0, 100% 40%, 100% 100%, 0 100%, 0 40%); }
-nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: flex-end; }
+.nav-group { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.nav-title { color: var(--muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; margin-inline-end: 2px; }
 nav a { color: var(--ink); text-decoration: none; padding: 8px 10px; border-radius: 999px; font-size: .95rem; }
-nav a:hover, nav a[aria-current="page"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+nav a:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+nav a[aria-current="page"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.menu-button { display: none; }
+/* Map-option category headings (Map layers / Filters / Find & tools) */
+.exp-head2 { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 14px 0 2px; }
+.exp-controls > .exp-head2:first-of-type { margin-top: 10px; }
 .find { margin-left: auto; }
 .find input {
   width: 240px; max-width: 100%; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
@@ -171,9 +178,22 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
 @media (max-width: 880px) {
   .hero { padding: 24px 0 10px; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
-  .find { margin-left: 0; width: 100%; }
+  .find { margin-left: 0; width: 100%; order: 3; }
   .find input { width: 100%; }
   .map { height: 360px; }
+  /* Phone menu: one button naming the current page; categories stack, no sideways scroll. */
+  .bar { gap: 8px 12px; }
+  .menu-button { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; min-height: 44px;
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .menu-current { color: var(--accent); font-weight: 700; }
+  .menu-current:not(:empty)::before { content: "· "; color: var(--muted); }
+  nav#main-nav { display: none; width: 100%; order: 4; }
+  nav#main-nav.open { display: grid; gap: 4px; padding: 6px 0 10px; }
+  .nav-group { display: grid; gap: 2px; }
+  .nav-title { margin: 10px 0 2px; }
+  .nav-group:first-child .nav-title { margin-top: 2px; }
+  nav#main-nav a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

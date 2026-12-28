@@ -50,6 +50,8 @@ struct TripScreen: View {
                     }
                     if plan.isLoading { ProgressView() }
                     if let error = plan.error { Text(error).foregroundStyle(Theme.amber) }
+                } header: {
+                    Text(tr("Your trip", "הנסיעה שלכם"))
                 } footer: {
                     Text(tr("Direct rides and rides with one change. Timetable times, Israel time.",
                             "נסיעות ישירות ונסיעות עם החלפה אחת. זמני לוח זמנים, שעון ישראל."))

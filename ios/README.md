@@ -13,6 +13,22 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 Four apps; a free personal team installs three at once, so pick three
 (Bus2, Basket Map and Nadlan first, Sky Radar rotates in).
 
+## Menus (one family pattern)
+
+Tabs are each app's main jobs in plain words, and the last tab is
+always **More** (עוד): Bus2 Live map / Plan trip / Stops / Lines /
+More, Basket Map Home / Basket / Search / Deals / More, Nadlan Price
+map / Rankings / Estimate / More, Sky Radar Live map / Ben Gurion /
+Airlines / More. More is a list of named categories ("Food prices",
+"Saved", "Data & method", …); every row carries a one-line plain
+explanation, so nobody taps a row to learn what it does. Delays
+(Bus2), Numbers (Sky Radar) and About the data (Nadlan) moved into
+More as named rows; the old `-tab alerts|numbers|about` launch names
+still open them. The shared pieces are `MenuCategory` / `MenuItem` /
+`MenuSection` / `MenuRow` in ZiondataKit; each app declares its menu
+as data (`Sources/Menu.swift`) and a `MenuTests` case pins the full
+destination list, so a reshuffle cannot silently drop a screen.
+
 ## Templates (decision, 26 Dec 2026)
 
 The secondary websites are the templates for the iPhone apps: **bus2** for

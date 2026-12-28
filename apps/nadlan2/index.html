@@ -25,12 +25,25 @@
         <span class="mark" aria-hidden="true"></span>
         <span><strong>Nadlan</strong><small>Israel sale prices</small></span>
       </a>
-      <nav aria-label="Main">
-        <a href="#/rankings" data-nav="rankings">Rankings</a>
-        <a href="#/compare" data-nav="compare">Compare</a>
-        <a href="#/estimate" data-nav="estimate">Estimate a flat</a>
-        <a href="#/parcel" data-nav="parcel">Parcel lookup</a>
-        <a href="#/about" data-nav="about">About the data</a>
+      <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="main-nav">
+        Menu<span class="menu-current" id="menu-current"></span>
+      </button>
+      <nav aria-label="Main" id="main-nav">
+        <span class="nav-group" role="group" aria-label="Explore">
+          <span class="nav-title" aria-hidden="true">Explore</span>
+          <a href="#/" data-nav="home">Map &amp; towns</a>
+          <a href="#/rankings" data-nav="rankings">Rankings</a>
+        </span>
+        <span class="nav-group" role="group" aria-label="Tools">
+          <span class="nav-title" aria-hidden="true">Tools</span>
+          <a href="#/compare" data-nav="compare">Compare towns</a>
+          <a href="#/estimate" data-nav="estimate">Estimate a flat</a>
+          <a href="#/parcel" data-nav="parcel">Parcel lookup</a>
+        </span>
+        <span class="nav-group" role="group" aria-label="About and data">
+          <span class="nav-title" aria-hidden="true">About &amp; data</span>
+          <a href="#/about" data-nav="about">About the data</a>
+        </span>
       </nav>
       <form class="find" role="search" id="find-form" aria-label="Find a town">
         <label class="sr" for="find-input">Find a town</label>
@@ -53,6 +66,6 @@
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
   <script src="assets/config.js"></script>
-  <script src="assets/app.js?v=cc78db548c" defer></script>
+  <script src="assets/app.js?v=5b338e2353" defer></script>
 </body>
 </html>

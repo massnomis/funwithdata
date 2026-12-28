@@ -151,7 +151,7 @@ struct LinesScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section {
+                Section(tr("Find a line", "חיפוש קו")) {
                     HStack {
                         TextField(tr("Line number", "מספר קו"), text: $entry)
                             // Line numbers are digits plus the odd Hebrew
@@ -226,6 +226,8 @@ struct LinesScreen: View {
 }
 
 struct AlertsScreen: View {
+    /// Pushed from More: the More stack owns navigation then.
+    var embedded = false
     @Environment(Buses.self) private var buses
     @State private var delays = Resource<Delays>()
     @State private var changes = Resource<RouteChanges>()
@@ -233,14 +235,21 @@ struct AlertsScreen: View {
     @State private var kind = Launch.value("kind") ?? "late"
 
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
             List {
-                Picker("", selection: $kind) {
-                    Text(tr("Late", "איחורים")).tag("late")
-                    Text(tr("Unusual", "חריגים")).tag("odd")
-                    Text(tr("Route changes", "שינויי מסלול")).tag("routes")
+                Section(tr("Show", "להציג")) {
+                    Picker(tr("Show", "להציג"), selection: $kind) {
+                        Text(tr("Late", "איחורים")).tag("late")
+                        Text(tr("Unusual", "חריגים")).tag("odd")
+                        Text(tr("Route changes", "שינויי מסלול")).tag("routes")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(tr("Show late, unusual, or route changes",
+                                           "הצגת איחורים, חריגים או שינויי מסלול"))
                 }
-                .pickerStyle(.segmented)
                 if let warning = buses.feedWarning { Text(warning).font(.footnote).foregroundStyle(Theme.amber) }
                 if kind == "routes" { routeSection } else { delaySection }
             }
@@ -251,7 +260,6 @@ struct AlertsScreen: View {
                 AsOfBar(asOf: kind == "routes" ? changes.asOf : delays.asOf, cached: kind == "routes" ? changes.isCached : delays.isCached)
             }
             .task { await load() }
-        }
     }
 
     @ViewBuilder private var delaySection: some View {

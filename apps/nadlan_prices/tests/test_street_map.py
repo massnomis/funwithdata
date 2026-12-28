@@ -63,10 +63,74 @@ def test_badge_sits_on_a_real_parcel_in_the_middle(ranked):
 
 def test_dearest_street_is_deep_blue_and_cheapest_pale_sand(ranked):
     streets, sales = ranked
-    feats = sm.features(sm.place(streets, sales, _shapes).parcels, streets["median_ppm"])
-    fill = {f["properties"]["street"]: f["properties"]["fill"] for f in feats}
+    parcels = sm.place(streets, sales, _shapes).parcels
+    lines = sm.line_records(parcels, streets["median_ppm"])
+    fill = {r["street"]: r["fill"] for r in lines}
+    # "cheap" has one placed parcel, so it is a dot with no line.
+    assert set(fill) == {"dear"}
+    # Dots carry the same colour as their street's line.
+    dots = sm.dot_records(parcels, streets["median_ppm"])
+    dot_fill = {r["street"]: r["fill"] for r in dots}
+    assert dot_fill["dear"] == fill["dear"]
     # Redesign palette: deep navy for the dearest street, pale sand for the cheapest.
-    assert fill["dear"][2] > fill["dear"][0] and fill["cheap"][0] > fill["cheap"][2]
+    assert fill["dear"][2] > fill["dear"][0] and dot_fill["cheap"][0] > dot_fill["cheap"][2]
+
+
+def _pts(*xy_m):
+    """(lon, lat) points from metres east/north of a Tel Aviv-ish origin."""
+    return [(34.77 + x / 94_000, 32.08 + y / 111_320) for x, y in xy_m]
+
+
+def test_street_line_joins_plots_on_both_sides_along_the_middle():
+    # Plots alternating 25 m either side of an east-west street, every 40 m.
+    points = _pts(*[(40 * i, 25 if i % 2 else -25) for i in range(11)])
+    (seg,) = sm.street_segments(points)
+    xs = [(lon - 34.77) * 94_000 for lon, _ in seg]
+    ys = [(lat - 32.08) * 111_320 for _, lat in seg]
+    assert xs == sorted(xs) or xs == sorted(xs, reverse=True)  # in street order, end to end
+    # Ends reach the end plots, give or take the fit pulling in a little.
+    assert min(xs) == pytest.approx(0, abs=45) and max(xs) == pytest.approx(400, abs=45)
+    # Averaged toward the middle: interior points sit well inside the plots' ±25 m.
+    assert max(abs(y) for y in ys[2:-2]) < 13
+
+
+def test_street_line_breaks_across_a_long_gap_with_no_sales():
+    points = _pts((0, 0), (50, 10), (100, -10), (1200, 0), (1250, 10), (1300, -10))
+    segs = sm.street_segments(points)
+    assert len(segs) == 2
+    for seg in segs:  # no segment spans the 1.1 km gap
+        xs = [(lon - 34.77) * 94_000 for lon, _ in seg]
+        assert max(xs) - min(xs) < 200
+
+
+def test_one_plot_makes_no_line_and_duplicates_collapse():
+    assert sm.street_segments(_pts((0, 0))) == []
+    assert sm.street_segments(_pts((0, 0), (0, 0))) == []
+    (seg,) = sm.street_segments(_pts((0, 0), (0, 0), (80, 0)))
+    assert len(seg) == 2
+
+
+def test_curved_street_line_follows_the_curve_without_jumps():
+    import math
+
+    points = _pts(*[(300 * math.cos(a), 300 * math.sin(a)) for a in
+                    [i * 0.12 for i in range(14)]])
+    (seg,) = sm.street_segments(points)
+    steps = [
+        math.hypot((b[0] - a[0]) * 94_000, (b[1] - a[1]) * 111_320)
+        for a, b in zip(seg, seg[1:], strict=False)
+    ]
+    assert max(steps) < 80  # chained neighbour to neighbour, never across the curve
+
+
+def test_deck_draws_lines_not_filled_parcels(ranked):
+    streets, sales = ranked
+    parcels = sm.place(streets, sales, _shapes).parcels
+    layers = sm.deck(parcels, streets["median_ppm"], ("A", "dear")).layers
+    kinds = [(layer.type, layer.id) for layer in layers]
+    assert ("PathLayer", sm.LINE_LAYER) in kinds
+    assert ("ScatterplotLayer", sm.DOT_LAYER) in kinds
+    assert not any(kind == "GeoJsonLayer" for kind, _ in kinds)  # no filled plots
 
 
 def test_view_fits_and_handles_one_parcel():
@@ -76,11 +140,11 @@ def test_view_fits_and_handles_one_parcel():
     assert 6.5 <= sm.view(wide)[2] < 9
 
 
-def test_picked_reads_parcel_and_dot_clicks():
+def test_picked_reads_line_and_dot_clicks():
     hit = {"settlement": "A", "street": "dear"}
-    parcel = {"selection": {"objects": {sm.PARCEL_LAYER: [{"properties": hit}]}}}
+    line = {"selection": {"objects": {sm.LINE_LAYER: [hit]}}}
     dot = {"selection": {"objects": {sm.DOT_LAYER: [hit]}}}
-    assert sm.picked(parcel) == sm.picked(dot) == ("A", "dear")
+    assert sm.picked(line) == sm.picked(dot) == ("A", "dear")
     assert sm.picked(None) is None and sm.picked({"selection": {"objects": {}}}) is None
 
 

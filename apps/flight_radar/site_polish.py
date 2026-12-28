@@ -1,4 +1,4 @@
-"""Two fixes every Streamlit app on ziondata.link shares: link previews and phone map hover boxes.
+"""Fixes every Streamlit app on ziondata.link shares: link previews and phone map hover boxes.
 
 Link previews. Streamlit serves one static index.html for every app, titled "Streamlit" and with
 no description; the app's own title is only set later, by JavaScript. WhatsApp, Slack, Facebook,
@@ -8,7 +8,8 @@ wrapping Starlette's FileResponse for Streamlit's index.html only; every other f
 The page script calls it, so after a restart it takes effect once the first visitor has opened
 the app; until then a shared link still shows "Streamlit".
 
-Phone hover boxes. deck.gl draws a map's hover box at the finger, up to ~360px wide, so on a
+Phone menus. Tabs, pills and segmented choices wrap instead of scrolling sideways, so every
+category stays visible at 360px. Phone hover boxes. deck.gl draws a map's hover box at the finger, up to ~360px wide, so on a
 narrow phone it ran off the right of the screen. On screens up to 640px wide the box is pinned to
 the bottom of the map instead, full width, and scrolls if it is long.
 
@@ -43,6 +44,18 @@ _FILE_HEADERS = {
 
 PHONE_CSS = """
 <style>
+/* Menus and options: tabs, pills and segmented choices wrap onto the next line on a
+   narrow phone instead of scrolling sideways, so every category stays visible and
+   the current one can be seen without swiping. */
+@media (max-width: 640px) {
+  [data-testid='stTabs'] [role='tablist'] { flex-wrap: wrap !important; height: auto !important;
+    row-gap: 2px; overflow-x: visible !important; }
+  [data-testid='stTabs'] [role='tab'] { min-height: 40px; }
+  [data-testid='stButtonGroup'] > div, [data-testid='stButtonGroup'] [role='radiogroup'] {
+    flex-wrap: wrap !important; overflow-x: visible !important; row-gap: 6px; }
+  [data-testid='stTopNav'] nav, [data-testid='stHeader'] nav { flex-wrap: wrap !important; }
+}
+
 /* Phones: deck.gl draws the map's hover box at the finger and it ran off the right of the screen.
    Pin it to the bottom of the map instead, full width, scrolling if long. */
 @media (max-width: 640px) {

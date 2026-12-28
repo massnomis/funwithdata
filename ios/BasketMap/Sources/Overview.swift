@@ -110,7 +110,7 @@ struct OverviewScreen: View {
                         Button(tr("All deals", "כל המבצעים")) { shop.screen = .deals }
                     }
                 }
-                Section(tr("Where the stores are", "איפה החנויות")) {
+                Section(tr("Stores & your basket", "חנויות והסל שלכם")) {
                     NavigationLink(value: "stores") {
                         Label(tr("Stores map: towns and neighbourhoods shaded by store count",
                                  "מפת חנויות: יישובים ושכונות צבועים לפי מספר החנויות"),
@@ -127,7 +127,7 @@ struct OverviewScreen: View {
             .ziondataList()
             .refreshable { await load() }
             .safeAreaInset(edge: .bottom) { AsOfBar(asOf: overview.asOf, cached: overview.isCached) }
-            .navigationTitle(tr("Overview", "סקירה"))
+            .navigationTitle(tr("Home", "בית"))
             .navigationDestination(for: String.self) { screen in
                 if screen == "stores" { StoresScreen() }
             }

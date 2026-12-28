@@ -1556,21 +1556,28 @@ def brand_bar() -> None:
     )
 
 
-def mobile_menu(pages: list, current) -> None:
+def mobile_menu(sections: dict, current) -> None:
     """A compact page menu that shows only on phones (CSS above hides it on wider
-    screens). It does not repeat the current page's name above the page title."""
+    screens), grouped under the same plain-language categories as the top bar.
+    The current page is named in the button and marked "you are here"."""
     with st.container(key="mobile_nav"):
-        with st.popover("Menu", icon=":material/menu:", width="stretch"):
-            for page in pages:
-                st.button(
-                    page.title,
-                    key=f"mobile_go_{page.url_path or page.title}",
-                    icon=page.icon,
-                    disabled=page.title == current.title,
-                    on_click=st.switch_page,
-                    args=(page,),
-                    width="stretch",
-                )
+        with st.popover(f"Menu · {current.title}", icon=":material/menu:", width="stretch"):
+            for title, pages in sections.items():
+                if not pages:
+                    continue
+                if title:
+                    st.markdown(f"**{title}**")
+                for page in pages:
+                    here = page.url_path == current.url_path
+                    st.button(
+                        f"{page.title} — you are here" if here else page.title,
+                        key=f"mobile_go_{page.url_path or page.title}",
+                        icon=page.icon,
+                        disabled=here,
+                        on_click=st.switch_page,
+                        args=(page,),
+                        width="stretch",
+                    )
 
 
 LIVE_NOTE = (

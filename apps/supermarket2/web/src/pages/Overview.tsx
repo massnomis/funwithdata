@@ -57,7 +57,7 @@ export default function Overview() {
           <Stat label="Stores publishing" value={count(data.stores)} />
           <Stat label="Towns" value={count(data.towns)} />
           <Stat
-            label="Data pipeline"
+            label="Data status"
             value={data.pipeline_status}
             tone={data.pipeline_status === 'healthy' ? 'good' : 'bad'}
             hint={`${data.stale_feeds} feeds with no recent file`}

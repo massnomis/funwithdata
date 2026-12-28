@@ -19,7 +19,9 @@ final class Shop {
     var overviewPath: [String] = []
 
     init() {
-        switch Screen(rawValue: Launch.value("tab") ?? "") {
+        // "home" is the tab's name now; "overview" still opens it.
+        let tab = Launch.value("tab") == "home" ? "overview" : Launch.value("tab")
+        switch Screen(rawValue: tab ?? "") {
         case .stores:
             screen = .overview
             overviewPath = ["stores"]
@@ -63,7 +65,7 @@ struct BasketMapApp: App {
         WindowGroup {
             TabView(selection: $shop.screen) {
                 OverviewScreen()
-                    .tabItem { Label(tr("Overview", "סקירה"), systemImage: "house") }.tag(Screen.overview)
+                    .tabItem { Label(tr("Home", "בית"), systemImage: "house") }.tag(Screen.overview)
                 BasketScreen()
                     .tabItem { Label(tr("Basket", "סל"), systemImage: "basket") }
                     .badge(shop.basket.items.count).tag(Screen.basket)

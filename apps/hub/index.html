@@ -60,6 +60,20 @@
     .skip{position:absolute;left:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
     .skip:focus{left:16px}
     main{max-width:1320px;margin:0 auto;padding:18px 24px 40px}
+    /* Category menu: jump straight to a topic instead of scrolling the whole page.
+       Chips wrap, so a phone never scrolls sideways. */
+    .jump{max-width:1320px;margin:0 auto;padding:10px 24px 2px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    .jump-label{color:var(--mute);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+    .jump a{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:999px;
+      border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+    .jump a:hover{border-color:var(--gold)}
+    .jump a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    .jump a[aria-current="location"]{background:var(--gold);border-color:var(--gold);color:#0a1330}
+    .topic,footer{scroll-margin-top:16px}
+    .role{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700}
+    .role.start{background:rgba(230,195,106,.18);color:var(--gold);border:1px solid rgba(230,195,106,.55)}
+    .role.deeper{background:rgba(147,164,201,.14);color:#c9d4ee;border:1px solid var(--line)}
+    .site-h .titles{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
     .topic{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 16px;padding:18px 0;border-top:1px solid var(--line)}
     .topic:first-child{border-top:0;padding-top:6px}
     .topic h2{margin:14px 0 0;font-size:18px;font-weight:600}
@@ -109,6 +123,7 @@
       .names{flex-basis:100%}
       .chip a{min-height:44px}
       main{padding:8px 16px 32px}
+      .jump{padding:8px 16px 2px}
       .notice{padding:0 16px}
     }
   </style>
@@ -130,6 +145,8 @@
 
 <div class="notice"><div class="warn" id="warn" role="status" hidden></div></div>
 
+<nav class="jump" id="jump" aria-label="Categories"></nav>
+
 <main id="main"></main>
   <noscript><nav aria-label="Projects"><ul>
     <li><a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live</li>
@@ -143,7 +160,9 @@
     <li><a href="https://nadlan.ziondata.link/">Israel Property Prices</a> — deeper property explorer</li>
   </ul></nav></noscript>
 
-<footer>
+<footer id="about">
+  <h2 style="font-size:15px;margin:0 0 4px;color:var(--ink)">About &amp; data</h2>
+  <p style="margin:0">Every project names its data sources on its own site. The code for all of them is open:</p>
   <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
 </footer>
 
@@ -168,6 +187,11 @@
      guide: 'Start here: Nadlan is the canonical view of median price per square metre. Israel Property Prices is the deeper legacy explorer for history, rents and maps, still linked here.'},
     {title: 'Places', ids: ['mappingaliya']},
   ];
+  // In each overlapping pair the first site is where a visitor should start;
+  // the second is the deeper legacy explorer. Flights/Places have no pair, no badge.
+  const ROLE = {busmap: ['start', 'Start here'], buses: ['deeper', 'Deeper explorer'],
+    supermarket2: ['start', 'Start here'], supermarkets: ['deeper', 'Deeper explorer'],
+    nadlan2: ['start', 'Start here'], nadlan: ['deeper', 'Deeper explorer']};
   let sites = [], groups = [], status = null, statusState = 'loading';
 
   function ageText(seconds) {
@@ -218,7 +242,7 @@
     const cls = st + (ageUnknown(site) ? ' age-unknown' : '');
     return `<article class="site ${cls}" id="site-${esc(site.id)}">
       <div class="site-h">
-        <h3>${esc(site.name)}</h3>
+        <span class="titles"><h3>${esc(site.name)}</h3>${ROLE[site.id] ? `<span class="role ${ROLE[site.id][0]}">${ROLE[site.id][1]}</span>` : ''}</span>
         <span class="status ${cls}" title="${esc(tip)}"><span class="dot ${cls}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
@@ -229,15 +253,39 @@
 
   // Built once: the embedded sites are not reloaded when the status refreshes.
   function build() {
-    const section = (title, items, guide) => items.length ? `<section class="topic" aria-label="${esc(title)}">
-        <div><h2>${esc(title)}</h2>${guide ? `<p class="topic-guide">${esc(guide)}</p>` : ''}</div>
+    const slug = title => 'topic-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const section = (title, items, guide) => items.length ? `<section class="topic" id="${slug(title)}" aria-labelledby="${slug(title)}-h">
+        <div><h2 id="${slug(title)}-h">${esc(title)}</h2>${guide ? `<p class="topic-guide">${esc(guide)}</p>` : ''}</div>
         <div class="grid">${items.map(card).join('')}</div>
       </section>` : '';
     const placed = new Set(TOPICS.flatMap(t => t.ids));
+    const extra = groups.map(g => [groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More',
+      sites.filter(s => s.group === g.id && !placed.has(s.id))]).filter(([, items]) => items.length);
     $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean), t.guide)).join('') +
-      groups.map(g => section(groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More', sites.filter(s => s.group === g.id && !placed.has(s.id)))).join('');
+      extra.map(([title, items]) => section(title, items)).join('');
+    // Category menu, same order as the sections, About & data last.
+    const cats = TOPICS.filter(t => t.ids.some(id => sites.some(s => s.id === id))).map(t => t.title)
+      .concat(extra.map(([title]) => title));
+    $('jump').innerHTML = '<span class="jump-label">Explore</span>' +
+      cats.map(title => `<a href="#${slug(title)}">${esc(title)}</a>`).join('') +
+      '<a href="#about">About &amp; data</a>';
     armPreviews();
     updateStatus();
+    watchSections();
+  }
+
+  // Highlight the category on screen in the menu (aria-current for screen readers).
+  function watchSections() {
+    const links = [...document.querySelectorAll('#jump a')];
+    const byId = new Map(links.map(a => [a.hash.slice(1), a]));
+    if (!('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) {
+        links.forEach(a => a.removeAttribute('aria-current'));
+        byId.get(e.target.id)?.setAttribute('aria-current', 'location');
+      }
+    }, {rootMargin: '-15% 0px -70% 0px'});
+    byId.forEach((_, id) => { const el = document.getElementById(id); if (el) seen.observe(el); });
   }
 
   // The apps are heavy, so a preview loads only on request.

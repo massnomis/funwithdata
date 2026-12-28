@@ -418,7 +418,7 @@ struct RankingsScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                Section(tr("Ranking options", "אפשרויות דירוג")) {
                     Picker(tr("Sort by", "מיון לפי"), selection: $ranking) {
                         ForEach(Ranking.allCases, id: \.self) { Text($0.label).tag($0) }
                     }

@@ -11,7 +11,7 @@ export default function Pipeline() {
 
   return (
     <>
-      <h1 className="page-title">Data pipeline</h1>
+      <h1 className="page-title">How fresh is the data</h1>
       <p className="lede">
         The project downloads every chain's price, store and promotion files around the clock, then parses and publishes
         them. Here is how fresh each feed is.
