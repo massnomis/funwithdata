@@ -1,9 +1,12 @@
 # Mapping Aliyah
 
 A map of every town, kibbutz, moshav and village in Israel and the Palestinian territories,
-coloured by **when it was founded**. Hover a place to see who founded it (its settlement
-movement, and the founder where Wikidata has one), its population and its socioeconomic
-cluster (CBS "wealth" ranking, 1 to 10). Filter by founding years, kind of place and area.
+coloured by **when it was founded** — or by who lives there now: median age, household
+size, education, wages, owning/renting and more from the CBS Census 2022. Hover a place
+to see who founded it (its settlement movement, and the founder where Wikidata has one),
+its population, socioeconomic cluster (CBS "wealth" ranking, 1 to 10), district, elevation
+and census facts. Pick a place for its full census card beside Israel as a whole.
+Filter by founding years, kind of place and area.
 
 Live at **mappingaliya.ziondata.link** (port 8740 on the Mac; see `HANDOFF.md`).
 
@@ -34,6 +37,8 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Code labels (kind, movement, religion) | CBS dictionary API, `api.cbs.gov.il/Dictionary/geo/…` |
 | Socioeconomic cluster, places in regional councils | CBS 2019 clusters by locality, data.gov.il (`7c860e04-…`) |
 | Socioeconomic cluster, towns and cities | CBS clusters by local authority, as published by the welfare ministry on data.gov.il (`b6dcbb4c-…`), latest year (2019) |
+| Who lives here: age, households, children, education, work, wages, tenure, cars, change since 2008 | CBS Population and Housing Census 2022, selected data by locality, via data.gov.il (`9a9e085f-…`); estimates for 2 April 2022, locality totals only |
+| District, subdistrict, average elevation | Same CBS localities file as above, fetched as one bulk CSV from over.org.il's mirror of the data.gov.il dataset (elevation updated 2025). Only fields the site shows are kept; group/religiosity breakdowns are not collected |
 | Outlines | OpenStreetMap: place areas, municipal boundaries, residential areas (© OpenStreetMap contributors, ODbL) |
 | Palestinian towns, villages and refugee camps | OpenStreetMap place nodes inside the West Bank and Gaza Strip boundaries |
 | Founding year where CBS has none, "founded by" | Wikidata `inception` (P571) and `founded by` (P112) |
@@ -58,8 +63,9 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app reads `data/localities.geojson.gz`, which is committed. It needs only Streamlit,
-pandas, pydeck and Altair.
+The app reads `data/localities.geojson.gz` and `data/cbs_town_info.json` (rich CBS facts
+keyed by locality code, joined at load; other apps can reuse the same file), both
+committed. It needs only Streamlit, pandas, pydeck and Altair.
 
 ## Rebuild the data
 
@@ -75,6 +81,16 @@ regional council) from over.org.il's open settlements list:
 ```bash
 python tools/over_settlements.py
 ```
+
+To refresh just the rich CBS town facts (census + localities-file extras):
+
+```bash
+python tools/build_town_info.py            # downloads into .cache/, then builds
+python tools/build_town_info.py --offline  # rebuilds from .cache/ only
+```
+
+It refuses to write if a source collapses (shape guard), so a broken download
+never replaces good data with blanks.
 
 Public Overpass (OpenStreetMap) mirrors are often busy; the script retries across three of them.
 Wikidata is asked politely and backs off when it says so. Delete a file in `.cache/` to fetch it

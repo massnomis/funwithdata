@@ -105,7 +105,11 @@ def test_app_renders():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     assert not at.exception
     assert at.title[0].value == "Mapping Aliyah"
-    at.segmented_control[0].set_value("socio").run()
+    colour = next(s for s in at.selectbox if s.label == "Colour by")
+    colour.set_value("socio").run()
+    assert not at.exception
+    colour = next(s for s in at.selectbox if s.label == "Colour by")
+    colour.set_value("age_median").run()  # a Census 2022 measure
     assert not at.exception
 
 
@@ -143,7 +147,7 @@ def test_place_details_reaches_every_place_including_shared_names():
     rafat = [o for o in picker.options if o.startswith("Rafat")]
     assert len(rafat) == 3 and len(set(rafat)) == 3, rafat
     # Socioeconomic legend carries counts, and the outline honesty line shows.
-    at.segmented_control[0].set_value("socio").run()
+    next(s for s in at.selectbox if s.label == "Colour by").set_value("socio").run()
     assert not at.exception
     captions = " ".join(c.value for c in at.caption)
     assert "approximate circles" in captions
