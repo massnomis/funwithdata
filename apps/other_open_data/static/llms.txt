@@ -1,7 +1,7 @@
 # Other — Israel open data playground (other.ziondata.link)
 
-> A live showroom of Israeli open-data resources, one tab per source, built to
-> compare them and decide which to port into the main ziondata.link sites.
+> A live showroom of Israeli open-data resources, one tab per source, so a
+> visitor can browse each source, its licence and its caveats side by side.
 
 This file tells language models and agents what this site is, which tabs exist,
 how the data may be reused, and what polite use means here.
@@ -24,10 +24,10 @@ in bulk.
 - Knesset — Knesset OData v4 API
 - Open Budget — Hasadna BudgetKey SQL endpoint
 - Buses — Hasadna Open Bus Stride API + Ministry of Transport GTFS listing
-- Alerts — Pikud HaOref alerts.json, shown for evaluation only, never authoritative
+- Alerts — Pikud HaOref alerts.json, unofficial mirror, never authoritative
 - Tel Aviv GIS — Tel Aviv-Yafo ArcGIS MapServer
 - Municipal CKANs — Jerusalem DataCity and odata.org.il
-- Planning and land — iplan ArcGIS probe, GovMap and ILA notes
+- Planning and land — iplan ArcGIS, GovMap and ILA notes
 - Full catalogue — 144 entries from catalogue.json, link-outs with honest status
 
 ## Dataset index
@@ -54,9 +54,9 @@ field. No place or town breakdown exists in the catalogue.
 - Data is fetched live per view and cached for at most 15 minutes. Do not loop
   the app as an API, and do not retry aggressively when a source is slow or
   returns an error.
-- Some tabs (Pikud HaOref alerts, iplan, ILA tenders) are probes or evaluation
-  views. Do not treat them as authoritative and do not build on them without
-  checking the official source.
+- Some tabs (Pikud HaOref alerts, iplan, ILA tenders) are status views of
+  sources with unclear terms. Do not treat them as authoritative and do not
+  build on them without checking the official source.
 - Verdicts (Love it / Maybe / Skip) are the visitor's session only. They are
   not stored and not published.
 
