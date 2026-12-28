@@ -43,7 +43,7 @@
     const rel = num(m.towns_reliable_full_year), tot = num(m.towns_with_prices);
     return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a reliable figure (5+ clean sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
       <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
-      <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות סגורות · מעודכן לתאריך הרשומים · כיסוי: ערים עם 5 עסקאות מוצהרות ומעלה · הסתייגות: מחירים מוצהרים, לא הערכת שווי</p>`;
+      <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>`;
   }
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
@@ -52,6 +52,7 @@
   /* ---------- held search index (HE + EN), built once ---------- */
   // Folds Hebrew final letters and drops niqqud/geresh quotes so «תל־אביב» matches «תל אביב».
   const normSearch = (v) => String(v ?? "").normalize("NFKD")
+    .replace(/[\u05BE\-]/g, " ")
     .replace(/[\u0591-\u05C7]/g, "")
     .replace(/["'`\u05F3\u05F4]/g, "")
     .replace(/ך/g, "כ").replace(/ם/g, "מ").replace(/ן/g, "נ").replace(/ף/g, "פ").replace(/ץ/g, "צ")
@@ -115,9 +116,9 @@
         <p class="place-answer"><strong>Median ${ils(p.ppm)}/m²</strong> · ${num(p.deals)} sales · last 12 months</p>
         <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר בשכונה · 12 החודשים האחרונים</p>
         <div class="table-wrap"><table><thead><tr><th scope="col">Benchmark</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
-          <tr><td>This place · ${num(p.deals)} sales</td><td class="num">${ils(p.ppm)}</td><td class="num">${chgCell(p.chg)}</td><td class="num">—</td></tr>
-          <tr><td>City · ${esc(plainName(t))} (whole town)</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
-          <tr><td>Israel</td><td class="num">${ils(natH ? natH.median_ppm : null)}</td><td class="num">${chgCell(isrChg)}</td><td class="num ${pctClass(vsNat)}">${pct(vsNat)}</td></tr>
+          <tr><td>This place (last 12 months) · ${num(p.deals)} sales</td><td class="num">${ils(p.ppm)}</td><td class="num">${chgCell(p.chg)}</td><td class="num">—</td></tr>
+          <tr><td>City · ${esc(plainName(t))} (whole town, ${esc(String(t.ppm_year))})</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
+          <tr><td>Israel (latest full year ${yrH})</td><td class="num">${ils(natH ? natH.median_ppm : null)}</td><td class="num">${chgCell(isrChg)}</td><td class="num ${pctClass(vsNat)}">${pct(vsNat)}</td></tr>
         </tbody></table></div>${extra}`;
   }
 
@@ -885,13 +886,13 @@
     const cell = (v) => (v == null ? `<span class="muted">not shown: needs 5+ clean sales in both years</span>` : `<span class="${pctClass(v)}">${pct(v)}</span>`);
     const vsCell = (b) => { const v = place != null && b ? (place / b - 1) * 100 : null; return `<td class="num ${pctClass(v)}">${pct(v)}</td>`; };
     return `<section class="wrap block">
-        <div class="row-head"><h2>Benchmarks</h2><span class="muted">This place against its district and the country, latest full year ${yr}.</span></div>
+        <div class="row-head"><h2>Benchmarks</h2><span class="muted">This place against its district and the country. This place and Israel: ${yr}; district towns: each at its latest full year.</span></div>
         <div class="table-wrap"><table><thead><tr><th scope="col">Where</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
           <tr><td>This place · ${esc(plainName(t))}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales)` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
-          ${d ? `<tr><td>City · ${esc(d.name)} (median of ${num(d.n)} towns with a reliable figure)</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>City</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a reliable figure.</td></tr>`}
+          ${d ? `<tr><td>District · ${esc(d.name)} (median of ${num(d.n)} towns with a reliable figure)</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>District</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a reliable figure.</td></tr>`}
           <tr><td>Israel (${num(nat ? nat.clean_sales : null)} clean sales)</td><td class="num">${ils(nat ? nat.median_ppm : null)}</td><td class="num">${cell(isrChg)}</td>${vsCell(nat ? nat.median_ppm : null)}</tr>
         </tbody></table></div>
-        <p class="muted" style="margin-top:12px">The city row is the middle of town medians in that district, not a district-wide deal median. Each town counts once; towns with fewer than 5 clean sales are left out. <a href="#/about">Method</a></p>
+        <p class="muted" style="margin-top:12px">The district row is the middle of town medians in that district (each town at its latest full year), not a district-wide deal median. Each town counts once; towns with fewer than 5 clean sales are left out. <a href="#/about">Method</a></p>
       </section>`;
   }
 
@@ -1777,7 +1778,7 @@
             .map(([key, x]) => ({ key, a: x.a, n: x.n, m: x.m, norm: normSearch(x.a) }));
           const byAddr = new Map();
           for (const r of rows) {
-            if (!byAddr.has(r.norm)) byAddr.set(r.norm, { a: r.a, n: 0 });
+            if (!byAddr.has(r.norm)) byAddr.set(r.norm, { a: r.a, n: 0, norm: r.norm });
             byAddr.get(r.norm).n += r.n;
           }
           return { rows, streets: [...byAddr.values()] };
@@ -2450,7 +2451,13 @@
     const t = S.towns.find((x) => (x.en || "").toLowerCase() === v || x.he.trim().toLowerCase() === v)
       || S.towns.find((x) => (x.en || "").toLowerCase().startsWith(v) || x.he.trim().startsWith(value.trim()));
     if (t) { location.hash = `#/town/${t.code}`; return; }
-    const hood = ((S.hoods && S.hoods.features) || []).find((f) => normSearch(f.properties.hood) === normSearch(value));
+    const parts = String(value || "").split(" · ").map((x) => x.trim()).filter(Boolean);
+    const hood = ((S.hoods && S.hoods.features) || []).find((f) => {
+      if (normSearch(f.properties.hood) !== normSearch(parts[0])) return false;
+      if (parts.length < 2) return true;
+      const town = S.byCode.get(Number(f.properties.code));
+      return town && (normSearch(town.he) === normSearch(parts[1]) || normSearch(town.en) === normSearch(parts[1]));
+    });
     if (hood) { location.hash = `#/town/${hood.properties.code}`; return; }
     alert("No town or neighbourhood matches that name. Pick one from the list.");
   }
@@ -2485,7 +2492,7 @@
     dl.innerHTML = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)))
       .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("")
       + placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
-        .map((e) => `<option value="${esc(e.he)}">${esc(e.label)}</option>`).join("");
+        .map((e) => `<option value="${esc(e.label)}">${esc(e.he)}</option>`).join("");
     $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value); });
     const trustEl = $("#trust");
     if (trustEl) { trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false; }

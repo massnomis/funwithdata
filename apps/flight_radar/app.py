@@ -1124,6 +1124,7 @@ def live_view(
             world_at,
             show_world,
             radius_nm,
+            (live or {}).get("oldest_fetched_at"),
         ),
         unsafe_allow_html=True,
     )

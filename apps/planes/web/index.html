@@ -1044,7 +1044,8 @@
       if (r.status === 'Delayed' || (r.delay_min != null && r.delay_min > 15)) late++;
       if (r.status === 'Cancelled') cancelled++;
     }
-    nowLine.textContent = `בשעה הקרובה (60 דקות) לפי הלוח: ${dep} המראות ו-${arr} נחיתות · בכל החלון המוצג: ${late} טיסות מעוכבות${cancelled ? `, ${cancelled} מבוטלות` : ''} · לפי זמני הלוח שפורסמו, לא לפי מכ״ם.`;
+    const nh = sch.next_hour || { departures: dep, arrivals: arr };
+    nowLine.textContent = `בשעה הקרובה (60 דקות) לפי הלוח: ${nh.departures} המראות ו-${nh.arrivals} נחיתות · מוצגות ${rows.length} טיסות מחצי השעה האחרונה והלאה, ובהן ${late} מעוכבות${cancelled ? `, ${cancelled} מבוטלות` : ''} · לפי זמני הלוח שפורסמו, לא לפי מכ״ם.`;
     const pill = $('he-pill'); if (pill) pill.textContent = 'רשות שדות התעופה';
     if (!rows.length) {
       body.innerHTML = '<tr><td class="empty" colspan="7">אין טיסות בחלון הזמנים כרגע</td></tr>';

@@ -75,7 +75,7 @@ def test_peer_context_needs_five_peers():
 
 def test_trust_strip_has_required_parts():
     strip = place_template.trust_strip(1708, "1 January 2026")
-    for part in ("Source:", "Data as of:", "Coverage:", "Caveat:"):
+    for part in ("Source:", "Page data built:", "Coverage:", "Caveat:"):
         assert part in strip
     assert "never zero" in strip
 
