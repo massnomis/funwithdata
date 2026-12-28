@@ -2,9 +2,9 @@
 
 One tab per live open-data resource from the Israel-Open-Data-Resources index
 (github.com/danielrosehill/Israel-Open-Data-Resources), plus an honest
-catalogue of everything else in that index. Purpose: run them all side by
-side, mark Love it / Maybe / Skip, then port the winners into the main
-ziondata sites.
+catalogue of everything else in that index. Purpose: browse them side by
+side, see each source and its licence, and mark Love it / Maybe / Skip to
+keep a personal shortlist.
 
 Rules baked in: live data only (never fake), every tab shows source +
 licence + fetched-at, one dead source must not break the app, no scraping
@@ -48,7 +48,11 @@ st.markdown("""
   [data-testid="stButtonGroup"] [role="radiogroup"] {
     flex-wrap: nowrap !important; overflow-x: auto !important;
     -webkit-overflow-scrolling: touch; padding-bottom: 6px;
-    scrollbar-width: none;}
+    /* Scroll hint: thin scrollbar plus a fade at the right edge, so it is
+       clear the tab rail continues sideways on a phone. */
+    scrollbar-width: thin;
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);}
   [data-testid="stButtonGroup"] button {
     flex: 0 0 auto !important; white-space: nowrap !important;
     min-height: 44px;}
@@ -155,32 +159,32 @@ def verdict(tab_id, where="bottom"):
     if where == "bottom":
         st.divider()
     current = st.session_state.setdefault("verdicts", {}).get(tab_id, "—")
-    st.radio("Verdict — would you love this in a main site?" if where == "bottom"
-             else "Your verdict:",
+    st.radio("Your mark — is this one useful to you?" if where == "bottom"
+             else "Your mark:",
              VERDICT_OPTIONS, index=VERDICT_OPTIONS.index(current),
              horizontal=True, key=f"verdict-{tab_id}-{where}",
              on_change=_sync_verdict, args=(tab_id, where))
 
 
-# tab_id -> (label, suggested home, effort, one-liner)
+# tab_id -> (label, one-liner shown to visitors)
 TABS = {
-    "overview": ("🏠 Overview", "—", "—", "What this playground is"),
-    "datagov": ("🗂 data.gov.il", "Hub + core", "S", "Search 1,200+ official datasets"),
-    "flydata": ("✈️ Flight board", "Sky Radar", "S–M", "Official Ben Gurion arrivals/departures"),
-    "arnona": ("🏠 Arnona rates", "Nadlan2 / Mapping Aliyah", "S", "Municipal tax NIS/m² for 259 authorities"),
-    "cbs_prices": ("📈 CBS price indices", "Nadlan2 / BasketMap", "S", "CPI, housing index, building inputs"),
-    "cbs_series": ("📊 CBS series", "Mapping Aliyah / Hub", "M", "CBS time-series catalogue"),
-    "boi": ("💱 Bank of Israel", "Mapping Aliyah / Nadlan2", "S", "Representative FX rates + SDMX series"),
-    "weather": ("🌦 Weather (IMS)", "Bus2 / Sky Radar / Hub", "S", "City forecasts, map of Israel"),
-    "knesset": ("🏛 Knesset", "Hub (new vertical?)", "M", "Bills, MKs, committees, votes via OData"),
-    "budget": ("💰 Open Budget", "Hub (new vertical?)", "M", "Where the state money goes, SQL API"),
-    "buses": ("🚌 Buses (Stride/GTFS)", "Bus2", "M", "Historical reliability + national GTFS files"),
-    "alerts": ("🚨 Alerts (Oref)", "Hub / town pages", "M", "Home Front Command alerts — safety-framed"),
-    "tlv_gis": ("🗺 Tel Aviv GIS", "BasketMap / Bus2 (TLV)", "M", "262 municipal map layers"),
-    "municipal": ("🏙 Municipal CKANs", "Hub / core", "S–M", "Jerusalem + odata.org.il catalogues"),
-    "planning": ("🧭 Planning & land", "Nadlan2 / Golan", "M", "GovMap, iplan XPLAN, land tenders — status"),
-    "catalogue": ("📚 Full catalogue", "—", "—", "All ~144 indexed projects, honest status"),
-    "verdicts": ("❤️ Verdicts", "—", "—", "Your Love/Maybe/Skip list + export"),
+    "overview": ("🏠 Overview", "What this playground is"),
+    "datagov": ("🗂 data.gov.il", "Search 1,200+ official datasets"),
+    "flydata": ("✈️ Flight board", "Official Ben Gurion arrivals/departures"),
+    "arnona": ("🏠 Arnona rates", "Municipal tax NIS/m² for 259 authorities"),
+    "cbs_prices": ("📈 CBS price indices", "CPI, housing index, building inputs"),
+    "cbs_series": ("📊 CBS series", "CBS time-series catalogue"),
+    "boi": ("💱 Bank of Israel", "Representative FX rates + SDMX series"),
+    "weather": ("🌦 Weather (IMS)", "City forecasts, map of Israel"),
+    "knesset": ("🏛 Knesset", "Bills, MKs, committees, votes via OData"),
+    "budget": ("💰 Open Budget", "Where the state money goes, SQL API"),
+    "buses": ("🚌 Buses (Stride/GTFS)", "Historical reliability + national GTFS files"),
+    "alerts": ("🚨 Alerts (Oref)", "Home Front Command alerts — safety-framed"),
+    "tlv_gis": ("🗺 Tel Aviv GIS", "262 municipal map layers"),
+    "municipal": ("🏙 Municipal CKANs", "Jerusalem + odata.org.il catalogues"),
+    "planning": ("🧭 Planning & land", "GovMap, iplan XPLAN, land tenders — status"),
+    "catalogue": ("📚 Full catalogue", "All ~144 indexed projects, honest status"),
+    "verdicts": ("❤️ Verdicts", "Your Love/Maybe/Skip list + export"),
 }
 
 # ---------------------------------------------------------------- tabs
@@ -190,24 +194,24 @@ def tab_overview():
     st.markdown(
         "Every tab is a **live** Israeli open-data resource from the "
         "[Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources) "
-        "index (scored **6.8/10** as a discovery index — great pointers, weak licence clarity). "
-        "Browse them, mark **❤️ Love it / 🤔 Maybe / ⏭ Skip** at the top or bottom of each tab, "
-        "then check the **Verdicts** tab: that's our porting list for Bus2, BasketMap, Nadlan2, "
-        "Sky Radar, Mapping Aliyah and the hub.")
+        "index — a community list of pointers to public datasets. "
+        "Each tab names its source and licence, and says plainly when a licence "
+        "is unclear. Browse them, mark **❤️ Love it / 🤔 Maybe / ⏭ Skip** at the "
+        "top or bottom of each tab, then check the **Verdicts** tab for your "
+        "shortlist. On a phone, swipe the tab row sideways to see every tab.")
     st.info("Honest-data rules: nothing here is faked. Dead, token-gated or licence-unclear "
             "sources say so on their tab. No Yad2/Madlan scraping, no personal data, "
             "no bank scrapers — those entries are catalogue-only with reasons.")
-    rows = [{"Tab": v[0], "What": v[3], "Suggested home": v[1], "Effort": v[2]}
+    rows = [{"Tab": v[0], "What": v[1]}
             for k, v in TABS.items() if k not in ("overview", "verdicts")]
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True, height=340)
-    st.caption("Effort: S = small collector/feature · M = medium collector + UI · L = new vertical. "
-               "Verdicts live in your browser session only — export them from the Verdicts tab.")
+    st.caption("Your marks live in your browser session only — export them from the Verdicts tab.")
     st.subheader("About this data")
     st.markdown(
         "- **Source:** each tab fetches its own named public source at view time — "
         "data.gov.il CKAN, the Airports Authority flight board, Arnona Israel, CBS, the "
         "Bank of Israel, IMS, the Knesset, Open Budget, Open Bus Stride, Pikud HaOref, "
-        "Tel Aviv GIS, municipal CKANs and the planning probes named on their tabs.\n"
+        "Tel Aviv GIS, municipal CKANs and the planning sources named on their tabs.\n"
         "- **Vintage:** live when you open the tab, cached ≤15 minutes; the “Checked” time "
         "on the source line is the real timestamp. No archive is kept here.\n"
         "- **Unit:** whatever the source publishes — rows, NIS/m²/yr for arnona, index "
@@ -262,9 +266,8 @@ def tab_datagov():
     st.dataframe(df, use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
     download_csv(df, "datagov-search.csv", "per-dataset (check each row; `other-open` ≠ CC BY)")
-    st.caption("Port idea: English search over this catalogue on the hub (the index repo ships an "
-               "MIT Hebrew→English title mapping), and a core collector registry so every future "
-               "dataset we adopt is licence-checked once.")
+    st.caption("Titles here are as data.gov.il publishes them, mostly in Hebrew. "
+               "Each row links to the dataset page, where its licence is stated.")
 
 
 # Phone order: the time, flight and city first — airline/status used to
@@ -375,7 +378,7 @@ def tab_arnona():
 def tab_cbs_prices():
     st.header("📈 CBS price indices")
     st.markdown("Central Bureau of Statistics indices: CPI, housing prices, building-input costs. "
-                "Port idea: “this rent in today's money” (CPI linkage) on Nadlan2, food-CPI context on BasketMap.")
+                "An index compares prices with a base period — it is not itself a price in shekels.")
     catalog, err = safe(fetch_json, "https://api.cbs.gov.il/Index/Catalog/Catalog?lang=en")
     source_line("CBS Index API", "official statistics; credit CBS", "https://api.cbs.gov.il")
     if err:
@@ -427,14 +430,14 @@ def tab_cbs_series():
     st.metric("Top-level catalogues", len(df))
     st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     download_csv(df, "cbs-series-catalogue.csv", "official statistics; credit CBS")
-    st.caption("Mostly duplicates what over.org.il's CBS MCP already gives us — the increment is "
-               "town-level series cached in core for hub/Mapping Aliyah pages.")
+    st.caption("This is the catalogue of available series. Open a series on the CBS site "
+               "for its definition, base period and revision notes.")
 
 
 def tab_boi():
     st.header("💱 Bank of Israel FX")
     st.markdown("Representative FX rates (daily) plus the SDMX statistics database. "
-                "Port idea: USD/EUR/GBP toggle for olim comparing prices on Mapping Aliyah / Nadlan2.")
+                "Rates are the Bank of Israel's daily representative rates, not a bank's buy/sell price.")
     data, err = safe(fetch_json, "https://boi.org.il/PublicApi/GetExchangeRates")
     source_line("Bank of Israel Public API", "official; credit BOI", "https://boi.org.il")
     if err:
@@ -463,14 +466,14 @@ def tab_boi():
     else:
         sdf = pd.read_csv(io.StringIO(csv_text))
         st.line_chart(sdf.set_index("TIME_PERIOD")["OBS_VALUE"])
-        st.caption("The full BOI statistics database (interest, housing, credit…) is behind this "
-                   "same SDMX endpoint — a core collector could pull any series on a schedule.")
+        st.caption("The full Bank of Israel statistics database (interest, housing, credit…) "
+                   "sits behind this same SDMX endpoint.")
 
 
 def tab_weather():
     st.header("🌦 Weather — IMS forecasts")
-    st.markdown("Official city forecasts (no token needed for this XML feed). "
-                "Port idea: a weather strip on Bus2 / Sky Radar / hub — “conditions where you're going”.")
+    st.markdown("Official city forecasts from the Israel Meteorological Service "
+                "(no token needed for this XML feed).")
     xml_text, err = safe(fetch_text,
                          "https://ims.gov.il/sites/default/files/ims_data/xml_files/isr_cities.xml",
                          encoding="iso-8859-8")
@@ -641,19 +644,18 @@ def tab_alerts():
                 "https://www.oref.org.il")
     if err:
         st.error(f"Live alerts endpoint not reachable from this server right now — {err}. "
-                 "It is geo-blocked and intermittently 403s; a core collector on this PC "
-                 "with stale-labelling would be the only responsible way to use it.")
+                 "It is geo-blocked and intermittently refuses requests. "
+                 "Use the official Pikud HaOref app for alerts.")
     elif data:
         st.json(data)
     else:
         st.success("✅ Endpoint reachable — no active alert payload right now "
                    "(empty response is Oref's 'all quiet' signal).")
     st.markdown(
-        "**Port idea (history, not live):** “alerts near this town in the last 30 days” + "
-        "time-to-shelter on hub/Bus2/Nadlan2 town pages, timestamped and fail-closed. "
-        "Community history datasets and wrappers are in the Catalogue tab "
-        "(Public Safety & Civil Defence). Shelter pins need validation before any map — "
-        "a wrong shelter location is a safety harm.")
+        "**History, not live:** community datasets of past alerts are in the "
+        "Catalogue tab (Public Safety & Civil Defence). They describe what "
+        "happened, not what to do now — for current instructions, follow "
+        "Pikud HaOref.")
 
 
 def tab_tlv_gis():
@@ -701,30 +703,30 @@ def ckan_tab(base, title, licence, home_url):
 def tab_municipal():
     st.header("🏙 Municipal CKANs")
     st.markdown("Same CKAN shape as data.gov.il, smaller catalogues. "
-                "Haifa's CKAN returned HTTP 482 in probing — listed honestly below.")
+                "Haifa's catalogue did not answer when last checked — see below.")
     ckan_tab("https://jerusalem.datacity.org.il", "Jerusalem DataCity (Hasadna)",
              "per-dataset", "https://jerusalem.datacity.org.il")
     ckan_tab("https://www.odata.org.il", "Midaat LaAm / odata.org.il (FOI + NGO data)",
              "per-dataset", "https://www.odata.org.il")
     st.subheader("Haifa Open Data")
-    st.warning("opendata.haifa.muni.il returned HTTP 482 when probed 2026-12-28 — "
-               "catalogue-only until it answers. Tel Aviv's managed API needs a developer key "
-               "(see the Tel Aviv GIS tab for the open ArcGIS route).")
+    st.warning("opendata.haifa.muni.il did not answer when checked on 2026-12-28, "
+               "so Haifa is catalogue-only here for now. Tel Aviv's managed API needs a "
+               "developer key (see the Tel Aviv GIS tab for the open ArcGIS route).")
 
 
 def tab_planning():
     st.header("🧭 Planning & land")
-    st.markdown("The three official sources that could fill real gaps (addresses, parcels, "
-                "“what's planned near here”, land tenders near the Golan) — each with a caveat "
-                "that keeps it catalogue/status-only today.")
-    st.subheader("iplan ArcGIS (Planning Administration) — live probe")
+    st.markdown("Three official planning sources — addresses, parcels, "
+                "“what's planned near here”, and land tenders — each with a caveat "
+                "about what it can and cannot be used for today.")
+    st.subheader("iplan ArcGIS (Planning Administration)")
     data, err = safe(fetch_json,
                      "https://ags.iplan.gov.il/arcgisiplan/rest/services?f=json")
     source_line("iplan ArcGIS REST", "reported CC BY downstream; confirm licence field",
                 "https://ags.iplan.gov.il")
     if err:
-        st.error(f"iplan did not answer from this server — {err}. Treat liveness as unverified; "
-                 "retry from the PC before building. Plans filed online from 2011 only; plan ≠ approval.")
+        st.error(f"iplan did not answer from this server — {err}. Treat its status as "
+                 "unverified. Plans filed online from 2011 only; a filed plan is not an approval.")
     else:
         services = data.get("services", [])
         df = pd.DataFrame([{"Service": s.get("name"), "Type": s.get("type")} for s in services])
@@ -732,17 +734,16 @@ def tab_planning():
         st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     st.subheader("GovMap")
     st.markdown("National map portal: address search, parcel/gush-helka, boundaries. "
-                "Official JS/search needs a domain-bound token (registration step); "
-                "licence does not clearly allow bulk redistribution of derived polygons — "
-                "enrichment spike first, written permission before publishing derivatives. "
+                "Its official search needs a domain-bound token, and its licence does "
+                "not clearly allow bulk redistribution of derived polygons, so this "
+                "tab links out rather than republishing. "
                 "Docs: https://api.govmap.gov.il/docs/intro")
     st.subheader("ILA Michrazim (land tenders)")
-    st.markdown("Land Authority tender search has an undocumented API behind "
-                "apps.land.gov.il/MichrazimSite — a plain GET returned 404 in probing; "
-                "shape needs PC verification. Port idea: “land tenders open near Katzrin/Golan” "
-                "with deadlines, linking to the official tender. Never republish booklet PDFs.")
+    st.markdown("Land Authority tender search lives at apps.land.gov.il/MichrazimSite. "
+                "It has no documented public API, so this tab does not mirror it — "
+                "open the official site for open tenders, deadlines and booklets.")
     st.subheader("Also in this family")
-    st.markdown("- **Noga ISO** electricity consumption downloads — live page, disclaimer-heavy, low priority.\n"
+    st.markdown("- **Noga ISO** electricity consumption downloads — live page, disclaimer-heavy.\n"
                 "- **TASE Data Hub** — stock-exchange API, key required, some free endpoints.\n"
                 "- **Ministry of Health dashboard** — dashboard-only, corona-era; stale-data risk.\n"
                 "- **Reshumot** — official gazette, publications not data.")
@@ -779,20 +780,19 @@ def tab_catalogue():
         "**Avoid / gated, plainly:** Yad2/Madlan scrapers (bulk collection needs verified written "
         "permission) · bank/personal-finance scrapers (credentials + personal data) · doctor/health "
         "personal datasets · dead Dira BeHanaha tracker (404) · unlicensed municipality polygons as a "
-        "published source (2016 vintage) · AGPL Better Rail code copied into core without a licence decision.")
+        "published source (2016 vintage) · code whose licence does not allow reuse here.")
 
 
 def tab_verdicts():
-    st.header("❤️ Verdicts — the porting list")
-    st.markdown("Mark tabs as you browse; this is the retroactive “what do we love” list. "
-                "Session-only — export before closing the tab.")
+    st.header("❤️ Verdicts — your shortlist")
+    st.markdown("Mark tabs as you browse and they collect here. "
+                "Session-only — export before closing the tab if you want to keep them.")
     verdicts = st.session_state.get("verdicts", {})
     rows = []
-    for tab_id, (label, home, effort, what) in TABS.items():
+    for tab_id, (label, what) in TABS.items():
         if tab_id in ("overview", "verdicts"):
             continue
-        rows.append({"Tab": label, "What": what, "Verdict": verdicts.get(tab_id, "—"),
-                     "Suggested home": home, "Effort": effort})
+        rows.append({"Tab": label, "What": what, "Verdict": verdicts.get(tab_id, "—")})
     df = pd.DataFrame(rows)
     loved = df[df["Verdict"] == "❤️ Love it"]
     c = st.columns(3)
@@ -808,7 +808,7 @@ def tab_verdicts():
     download_csv(df, "other-verdicts.csv", "your own session verdicts")
     if len(loved):
         st.success("Loved so far: " + ", ".join(loved["Tab"]) +
-                   " — say the word and these become core collectors + features in their home sites.")
+                   ". Export above to keep this list after the session ends.")
 
 
 RENDER = {
