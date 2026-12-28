@@ -14,6 +14,18 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
     let to: String?
     let at: String?
     let delayMin: Int?
+    /// Additive movement fields from the server (2026-12-28): heading and
+    /// speed derived from the bus's previous report, for projecting the
+    /// marker forward between reports. Optional so older answers and the
+    /// disk cache still decode. `bearing` is the vehicle's own heading,
+    /// the web map's fallback when no derived heading exists.
+    var headingDeg: Double? = nil
+    var moveSpeedMps: Double? = nil
+    var bearing: Double? = nil
+    /// False means lateness was not measured for this bus: the delay is
+    /// unknown, never on time. Nil (older server) is not read as unknown,
+    /// matching the web map.
+    var delayKnown: Bool? = nil
 
     /// The public line number. The server falls back to the internal line
     /// reference (4-5 digits, e.g. 39163) when it cannot name the route;
@@ -30,6 +42,7 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, lat, lon, speed, line, lineRef, operatorRef, from, to, at, delayMin
+        case headingDeg, moveSpeedMps, bearing, delayKnown
         case operatorName = "operator"
     }
 }
@@ -484,6 +497,73 @@ enum LiveMapRules {
         // continuously changing opacity restyled every faded pin each
         // tick even though nobody can see a 0.009 change.
         return (faded * 20).rounded() / 20
+    }
+}
+
+/// Predicted movement between reports, the same projection the bus2
+/// website shipped 2026-12-28: forward along the heading the server
+/// derived from the bus's previous report, speed decaying with a 90 s
+/// time constant because buses stop, capped at 3 minutes of travel.
+/// Backtested there against held-out reports (median error 148 m vs
+/// 206 m for the frozen last report). No projection for fresh reports,
+/// stale ones, slow buses, or unknown heading; the marker is ringed
+/// white and labelled estimated, and the real report age stays shown.
+enum BusProjection {
+    struct Position: Equatable, Sendable {
+        let lat: Double
+        let lon: Double
+        /// Projected distance from the last real report, metres.
+        let distanceMetres: Double
+        /// Real age of the report projected from, seconds.
+        let reportAgeSeconds: Double
+    }
+
+    static let minAgeSeconds = 15.0
+    static let maxAgeSeconds = 240.0
+    static let tauSeconds = 90.0
+    static let horizonCapSeconds = 180.0
+    static let minSpeedMps = 1.0
+    static let maxSpeedMps = 25.0
+    static let minDistanceMetres = 30.0
+
+    static func estimatedPosition(_ bus: Bus, now: Date) -> Position? {
+        guard let age = LiveMapRules.pingAge(bus, now: now) else { return nil }
+        // The web map also skips buses faded as "old" (5+ minutes behind
+        // the rest); the 240 s cap here already excludes those.
+        guard age >= minAgeSeconds, age <= maxAgeSeconds else { return nil }
+        guard bus.lat.isFinite, bus.lon.isFinite else { return nil }
+        guard let heading = bus.headingDeg ?? bus.bearing, heading.isFinite else { return nil }
+        // Web fallback: the report's own speed (km/h) when the server sent
+        // no derived movement speed; a stopped report has no fallback.
+        let speed = bus.moveSpeedMps ?? bus.speed.flatMap { $0 != 0 ? $0 / 3.6 : nil }
+        guard let speed, speed.isFinite, speed >= minSpeedMps, speed <= maxSpeedMps else { return nil }
+        let horizon = min(age, horizonCapSeconds)
+        let distance = speed * tauSeconds * (1 - exp(-horizon / tauSeconds))
+        guard distance >= minDistanceMetres else { return nil }
+        // Headings wrap: 360 is north, -90 is west, as on the web.
+        let wrapped = heading.truncatingRemainder(dividingBy: 360)
+        let rad = wrapped * .pi / 180
+        let cosLat = cos(bus.lat * .pi / 180)
+        guard abs(cosLat) > 0.01 else { return nil }
+        let lat = bus.lat + distance * cos(rad) / 111_320
+        let lon = bus.lon + distance * sin(rad) / (111_320 * cosLat)
+        guard lat.isFinite, lon.isFinite else { return nil }
+        return Position(lat: lat, lon: lon, distanceMetres: distance, reportAgeSeconds: age)
+    }
+
+    /// Delay honesty, as the web popup: a measured 5+ minute delay is
+    /// shown; otherwise an explicitly unmeasured delay is unknown.
+    /// Anything else (small measured delay, older server) shows nothing.
+    enum DelayState: Equatable {
+        case late(minutes: Int)
+        case unknown
+        case unremarkable
+    }
+
+    static func delayState(_ bus: Bus) -> DelayState {
+        if let late = bus.delayMin, late >= 5 { return .late(minutes: late) }
+        if bus.delayKnown == false { return .unknown }
+        return .unremarkable
     }
 }
 

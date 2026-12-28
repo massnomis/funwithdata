@@ -4,15 +4,25 @@ import ZiondataKit
 
 func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date = Date()) -> MapItem {
     // Same colours as the bus2 website: grey stopped, green moving,
-    // orange fast, red ring when late by 5+ minutes.
+    // orange fast, red ring when late by 5+ minutes. Between reports a
+    // white-ringed marker is estimated: projected forward from the last
+    // real report (BusProjection, the web map's decayed projection),
+    // drawn at 0.8 opacity as on the web and labelled in the callout.
+    // The live map re-ages pins every 5 s, so estimated markers creep
+    // forward between polls and the kit glides each step.
     let late = (bus.delayMin ?? 0) >= 5
     let speed = bus.speed ?? 0
     let color: UInt32 = speed >= 40 ? 0xE76624 : speed >= 3 ? 0x4CCB7A : 0x8A8A8A
+    let estimated = BusProjection.estimatedPosition(bus, now: now)
+    let subtitle = [bus.to, estimated.map { _ in tr("estimated position", "מיקום משוער") }]
+        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     // No public line number: a plain dot, not a long internal reference.
-    return MapItem(id: bus.id, lat: bus.lat, lon: bus.lon,
+    return MapItem(id: bus.id, lat: estimated?.lat ?? bus.lat, lon: estimated?.lon ?? bus.lon,
                    title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
-                   subtitle: bus.to ?? "", color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late,
-                   opacity: LiveMapRules.opacity(ageSeconds: LiveMapRules.pingAge(bus, now: now)))
+                   subtitle: subtitle, color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late,
+                   estimatedRing: estimated != nil,
+                   opacity: LiveMapRules.opacity(ageSeconds: LiveMapRules.pingAge(bus, now: now))
+                       * (estimated == nil ? 1 : 0.8))
 }
 
 struct LiveMapScreen: View {
@@ -393,6 +403,11 @@ struct LiveMapScreen: View {
                 Circle().stroke(Theme.red, lineWidth: 2).frame(width: 10, height: 10)
                 Text(tr("late 5+", "איחור 5+")).font(.caption2)
             }
+            HStack(spacing: 4) {
+                Circle().stroke(Color.primary, lineWidth: 1).frame(width: 10, height: 10)
+                    .overlay(Circle().stroke(Color.white, lineWidth: 2).frame(width: 7, height: 7))
+                Text(tr("estimated", "משוער")).font(.caption2)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -623,6 +638,9 @@ func shareURL(line: String, operatorRef: String?) -> URL {
 
 struct BusDetail: View {
     let bus: Bus
+    /// Ticks so the real report age (and whether the pin is still an
+    /// estimate) stays true while the sheet is open.
+    @State private var now = Date()
 
     var body: some View {
         NavigationStack {
@@ -634,12 +652,25 @@ struct BusDetail: View {
                     LabeledContent(tr("Speed", "מהירות"), value: tr("\(Int(bus.speed ?? 0)) km/h", "\(Int(bus.speed ?? 0)) קמ״ש"))
                     LabeledContent(tr("Position reported", "דיווח מיקום"),
                                    value: Format.clock(bus.at)
-                                       + (LiveMapRules.pingAge(bus, now: Date()).map {
+                                       + (LiveMapRules.pingAge(bus, now: now).map {
                                            " · " + AsOfBar.ageText(ageSeconds: $0)
                                        } ?? ""))
-                    if let late = bus.delayMin, late >= 5 {
+                    if BusProjection.estimatedPosition(bus, now: now) != nil {
+                        Text(tr("Estimated position, projected forward from its last report. "
+                                + "The white ring means estimate, not a live report.",
+                                "מיקום משוער, מוקרן קדימה מהדיווח האחרון. "
+                                + "הטבעת הלבנה פירושה הערכה, לא דיווח חי."))
+                            .font(.footnote).foregroundStyle(Theme.amber)
+                    }
+                    if case .late(let late) = BusProjection.delayState(bus) {
                         LabeledContent(tr("Running late", "מאחר"), value: tr("\(late) min", "\(late) דק׳"))
                             .foregroundStyle(Theme.red)
+                    } else if BusProjection.delayState(bus) == .unknown {
+                        // Never present an unmeasured delay as on time.
+                        LabeledContent(tr("Delay", "איחור"),
+                                       value: tr("unknown — not measured for this bus",
+                                                 "לא ידוע — לא נמדד לאוטובוס הזה"))
+                            .foregroundStyle(Theme.ink2)
                     }
                 }
                 if let line = bus.lineName {
@@ -654,6 +685,12 @@ struct BusDetail: View {
             .ziondataList()
             .navigationTitle(bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"))
             .navigationBarTitleDisplayMode(.inline)
+        }
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(for: .seconds(5))
+            }
         }
     }
 }
