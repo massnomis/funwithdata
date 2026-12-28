@@ -97,7 +97,7 @@ COLUMNS = [
 def corridor_score(
     per_hour: float, lines_count: int, max_per_hour: float, max_lines: int
 ) -> int:
-    """0–100, relative to the best corridor in the same list.
+    """0–10, relative to the best corridor in the same list.
 
     70% morning frequency and 30% line choice, each square-root scaled so
     one trunk corridor does not flatten the rest. When the line count is
@@ -109,8 +109,8 @@ def corridor_score(
     frequency = math.sqrt(min(per_hour, max_per_hour) / max_per_hour)
     if lines_count > 0 and max_lines > 0:
         choice = math.sqrt(min(lines_count, max_lines) / max_lines)
-        return round(100 * (0.7 * frequency + 0.3 * choice))
-    return round(100 * frequency)
+        return round(10 * (0.7 * frequency + 0.3 * choice), 1)
+    return round(10 * frequency, 1)
 
 
 def rank_corridors(rows: list[dict], top: int = TOP_CORRIDORS) -> pd.DataFrame:
@@ -567,7 +567,7 @@ def _corridor_map(ranked: pd.DataFrame, highlight_rank: int) -> None:
                 else round(2.0 + 5.0 * math.sqrt(float(row["per_hour"]) / peak), 1),
                 "title_html": bilingual_text(row["name"]),
                 "detail": (
-                    f"#{int(row['rank'])} · score {int(row['score'])}/100 · "
+                    f"#{int(row['rank'])} · score {row['score']}/10 · "
                     f"{float(row['per_hour']):g} scheduled departures/hour · "
                     f"{int(row['departures']):,} in the window"
                 ),
@@ -670,7 +670,7 @@ def render() -> None:
     top = ranked.iloc[0]
     where = "across Israel" if PLACES[place_name].is_country else f"in {place_name}"
     hero(
-        f"{int(top['score'])}/100",
+        f"{top['score']}/10",
         f"corridor score for {top['name']}",
         f"The busiest morning corridor {where}, {window} today: "
         f"{float(top['per_hour']):g} scheduled departures an hour "
@@ -682,13 +682,13 @@ def render() -> None:
     if int(ranked["lines_count"].max()) > 0:
         score_words = (
             "Ranked by corridor score: 70% morning frequency and 30% line choice, "
-            "each scaled against the best in this list, so 100 is the strongest "
+            "each scaled against the best in this list, so 10 is the strongest "
             "here — not an absolute grade."
         )
     else:
         score_words = (
             "Ranked by corridor score: morning frequency scaled against the best "
-            "in this list (this source does not list lines), so 100 is the "
+            "in this list (this source does not list lines), so 10 is the "
             "strongest here — not an absolute grade."
         )
     section(f"Top {len(ranked)} morning corridors", score_words)
@@ -701,7 +701,7 @@ def render() -> None:
             "Morning departures": ranked["departures"].astype(int),
             "Per hour": ranked["per_hour"].astype(float),
             "About every (min)": ranked["headway_min"],
-            "Score": ranked["score"].astype(int),
+            "Score": ranked["score"].astype(float),
         }
     )
     st.dataframe(
@@ -721,12 +721,12 @@ def render() -> None:
             "About every (min)": st.column_config.NumberColumn(
                 "About every (min)", format="%.1f", width="small"
             ),
-            "Score": st.column_config.NumberColumn("Score /100", width="small"),
+            "Score": st.column_config.NumberColumn("Score /10", width="small"),
         },
     )
 
     labels = [
-        f"#{int(r['rank'])} {r['name']} — score {int(r['score'])}/100"
+        f"#{int(r['rank'])} {r['name']} — score {r['score']}/10"
         for _, r in ranked.iterrows()
     ]
     picked = st.selectbox(
@@ -741,7 +741,7 @@ def render() -> None:
         + f" — {int(chosen['departures']):,} scheduled departures {window} "
         f"({float(chosen['per_hour']):g}/hour, about every "
         f"{float(chosen['headway_min']):g} min in either direction), "
-        f"score {int(chosen['score'])}/100."
+        f"score {chosen['score']}/10."
         + (
             f" Lines: {esc(chosen['lines'])}."
             if chosen["lines"]

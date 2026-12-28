@@ -37,9 +37,9 @@ def row(name, departures, per_hour, lines="", lines_count=0, path=None, city="")
 
 
 def test_score_blends_frequency_and_line_choice():
-    assert bc.corridor_score(60, 10, 60, 10) == 100
+    assert bc.corridor_score(60, 10, 60, 10) == 10.0
     assert bc.corridor_score(15, 10, 60, 10) == 65  # 0.7*sqrt(1/4) + 0.3*1
-    assert bc.corridor_score(60, 0, 60, 10) == 100  # unknown lines: frequency alone
+    assert bc.corridor_score(60, 0, 60, 10) == 10.0  # unknown lines: frequency alone
     assert bc.corridor_score(0, 5, 60, 10) == 0
 
 
@@ -54,7 +54,7 @@ def test_ranking_orders_by_score_and_derives_headway():
     )
     assert list(ranked["name"]) == ["Main – Central", "Quiet – Side"]
     assert list(ranked["rank"]) == [1, 2]
-    assert ranked.iloc[0]["score"] == 100
+    assert ranked.iloc[0]["score"] == 10.0
     assert ranked.iloc[0]["headway_min"] == 0.5
     assert ranked.iloc[1]["headway_min"] == 6.0
 
@@ -303,7 +303,7 @@ def test_page_renders_list_score_and_scheduled_basis(page):
     assert "counted on this site" in text  # local source, named honestly
     frames = [d.value for d in at.dataframe]
     assert frames and "Morning departures" in frames[0].columns
-    assert frames[0].iloc[0]["Score"] == 100
+    assert frames[0].iloc[0]["Score"] == 10.0
 
 
 def test_page_degrades_honestly_without_any_source(page, monkeypatch):
