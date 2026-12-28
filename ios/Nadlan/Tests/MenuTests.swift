@@ -9,7 +9,7 @@ final class MenuTests: XCTestCase {
     func testMenuKeepsEveryDestinationExactlyOnce() {
         let categories = NadlanMenu.categories
         XCTAssertTrue(categories.menuIsWellFormed)
-        XCTAssertEqual(categories.menuItemIDs, ["map", "rankings", "estimate", "hot", "cool", "about", "website"])
+        XCTAssertEqual(categories.menuItemIDs, ["map", "rankings", "estimate", "hot", "calculator", "comps", "yield", "momentum", "risk", "scenario", "watchlist", "cool", "about", "website"])
     }
 
     func testEveryRowExplainsItself() {

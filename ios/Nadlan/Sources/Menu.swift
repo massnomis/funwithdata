@@ -2,11 +2,12 @@ import SwiftUI
 import ZiondataKit
 
 /// Nadlan's menu, in the family pattern (see ZiondataKit/Menu.swift):
-/// tabs are Price map, Rankings, Estimate, Hot streets and More.
-/// About used to be a tab; it is now under "Data & method" in
-/// More, beside the map option and the websites, so the tab bar
-/// is only the things a visitor came to do plus the same More
-/// every app ends with.
+/// tabs are Price map, Rankings, Estimate, Hot streets and More;
+/// the pro-analyst tools slot into Analyse / Compare / Watch
+/// categories in More. About used to be a tab; it is now under
+/// "Data & method" in More, beside the map option and the
+/// websites, so the tab bar is only the things a visitor came to
+/// do plus the same More every app ends with.
 enum NadlanMenu {
     static var categories: [MenuCategory] {
         [
@@ -31,6 +32,48 @@ enum NadlanMenu {
                              detail: tr("The dearest streets and sexy neighbourhoods of a town, solid green to red, every colour with its figure and sales count.",
                                         "הרחובות והשכונות היקרים ביותר ביישוב, ירוק מלא עד אדום, כל צבע עם הנתון ומספר המכירות שלו."),
                              symbol: "flame"),
+                ]),
+            MenuCategory(
+                id: "analyse", title: tr("Analyse", "ניתוח"),
+                detail: tr("Pro-analyst tools over the same closed-deal snapshot. Every figure shows its source, period and sales count.",
+                           "כלי ניתוח מקצועיים על אותם נתוני עסקאות סגורות. כל נתון מראה מקור, תקופה ומספר מכירות."),
+                items: [
+                    MenuItem(id: "calculator", title: tr("Deal calculator", "מחשבון עסקה"),
+                             detail: tr("Cap rate, cashflow, cash-on-cash, IRR, break-evens and a rent × rate sensitivity grid from your own assumptions.",
+                                        "שיעור היוון, תזרים, תשואה על מזומן, IRR, נקודות איזון ורשת רגישות שכירות × ריבית מההנחות שלכם."),
+                             symbol: "function"),
+                    MenuItem(id: "comps", title: tr("Comparables", "מכירות דומות"),
+                             detail: tr("Town, room-size and neighbourhood medians with sales counts, adjusted by percents you set in the open.",
+                                        "חציוני יישוב, גודל חדרים ושכונה עם מספרי מכירות, מותאמים באחוזים שאתם קובעים בגלוי."),
+                             symbol: "square.grid.2x2"),
+                    MenuItem(id: "yield", title: tr("Yield", "תשואה"),
+                             detail: tr("Gross yield by town and neighbourhood, solid green for high, solid red for low, ranked only with enough sales.",
+                                        "תשואה גולמית לפי יישוב ושכונה, ירוק מלא לגבוה, אדום מלא לנמוך, מדורג רק עם מספיק מכירות."),
+                             symbol: "percent"),
+                    MenuItem(id: "momentum", title: tr("Momentum", "מומנטום"),
+                             detail: tr("Median price and sales-volume change over 1, 3 and 5 years, plus recent quarters. History, not a forecast.",
+                                        "שינוי מחיר חציוני ונפח מכירות על פני שנה, 3 ו־5 שנים, ורבעונים אחרונים. היסטוריה, לא תחזית."),
+                             symbol: "chart.line.uptrend.xyaxis"),
+                    MenuItem(id: "risk", title: tr("Risk card", "כרטיס סיכון"),
+                             detail: tr("What the data shows about a town, and what is unknown or not shown yet, with why.",
+                                        "מה הנתונים מראים על יישוב, ומה לא ידוע או לא מוצג עדיין, עם הסיבה."),
+                             symbol: "exclamationmark.shield"),
+                ]),
+            MenuCategory(
+                id: "compare", title: tr("Compare", "השוואה"),
+                items: [
+                    MenuItem(id: "scenario", title: tr("Scenario compare", "השוואת תרחישים"),
+                             detail: tr("Two to four towns side by side under shared mortgage assumptions, plus buy vs rent in the calculator.",
+                                        "שניים עד ארבעה יישובים זה לצד זה תחת הנחות משכנתה משותפות, וקנייה מול שכירות במחשבון."),
+                             symbol: "arrow.left.arrow.right"),
+                ]),
+            MenuCategory(
+                id: "watch", title: tr("Watch", "מעקב"),
+                items: [
+                    MenuItem(id: "watchlist", title: tr("Watchlist", "רשימת מעקב"),
+                             detail: tr("Towns saved on this phone only, checked against the snapshot on open, with CSV export.",
+                                        "יישובים שנשמרים בטלפון הזה בלבד, נבדקים מול הנתונים בפתיחה, עם ייצוא CSV."),
+                             symbol: "eye"),
                 ]),
             MenuCategory(
                 id: "map", title: tr("Map options", "אפשרויות מפה"),
@@ -82,12 +125,18 @@ struct MoreScreen: View {
             .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
             .navigationTitle(tr("More", "עוד"))
             .navigationDestination(for: String.self) { id in
-                // Only About pushes from More; tab destinations
-                // (map/rankings/estimate/hot) switch tabs in
-                // `row` and never land here as About.
-                if id == "about" {
-                    AboutScreen(snapshot: snapshot, embedded: true)
-                } else {
+                // Tab destinations (map/rankings/estimate/hot)
+                // switch tabs in `row` and never land here.
+                switch id {
+                case "calculator": DealCalculatorScreen(snapshot: snapshot)
+                case "comps": CompsScreen(snapshot: snapshot)
+                case "yield": YieldScreen(snapshot: snapshot)
+                case "momentum": MomentumScreen(snapshot: snapshot)
+                case "risk": RiskScreen(snapshot: snapshot)
+                case "scenario": ScenarioScreen(snapshot: snapshot)
+                case "watchlist": WatchlistScreen(snapshot: snapshot)
+                case "about": AboutScreen(snapshot: snapshot, embedded: true)
+                default:
                     EmptyState(tr("Not here", "לא כאן"), symbol: "questionmark.circle",
                                message: tr("That screen lives on its own tab.",
                                            "המסך הזה חי בלשונית משלו."))
