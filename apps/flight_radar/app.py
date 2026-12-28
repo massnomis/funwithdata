@@ -30,6 +30,8 @@ import pydeck as pdk
 import schedule
 import site_polish
 import streamlit as st
+import streamlit.components.v1 as components
+import trust
 import world_feed
 
 # Periodic freshness refresher: ensures world_aircraft.json is fetched when due
@@ -215,6 +217,15 @@ CSS = """
 .fr-note {font-size: .78rem; color: #9c9c9c; margin: .4rem 0 .2rem; line-height: 1.5;}
 .fr-note b {color: #efefef; font-weight: 600;}
 .fr-hero a {color: #e6c36a;}
+.fr-trust {font-size: .8rem; color: #b9b9b9; margin: .1rem 0 .5rem; line-height: 1.55;
+          background: #191919; border: 1px solid #303030; border-radius: 10px; padding: 8px 12px;}
+.fr-trust b {color: #efefef;}
+.fr-coverage {font-size: .78rem; color: #9c9c9c; margin: .2rem 0 .8rem; line-height: 1.5;}
+.fr-findcard {border: 1px solid #303030; border-radius: 12px; padding: .7rem .9rem; margin: .2rem 0 .8rem; font-size: .85rem; color: #efefef; line-height: 1.5;}
+.fr-findrow {padding: .45rem 0; border-top: 1px solid #262626;}
+.fr-findcard .fr-k {color: #9c9c9c;}
+.fr-coverage b {color: #efefef;}
+.fr-he {font-size: .55em; font-weight: 600; color: #9c9c9c; margin-left: .5rem;}
 @media (max-width: 640px) {
   .fr-hero h1 {font-size: 1.7rem;}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {
@@ -407,7 +418,7 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
         lines.append(f"Squawk {squawk}: {NOTABLE_SQUAWKS[squawk]}")
     if row.get("world"):
         lines.append(
-            f"Snapshot taken {snapshot_clock} Israel time, not live; the plane has moved since. "
+            f"Source: OpenSky Network snapshot. Snapshot taken {snapshot_clock} Israel time, not live; the plane has moved since. "
             "Registration, type and vertical rate are not in it."
         )
     else:
@@ -417,6 +428,7 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
         if seen is not None:
             lines.append(
                 f"Last seen {'just now' if float(seen) < 3 else str(round(float(seen))) + ' s ago'}"
+                " · Source: adsb.lol live positions"
             )
     return head, "\n".join(lines)
 
@@ -685,6 +697,7 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
     st.caption(
         "Israel time, matched by flight number. Source: Israel Airports Authority, data.gov.il."
     )
+    st.markdown(f"[Open the Airports Authority flight table on data.gov.il ↗]({trust.IAA_BOARD_URL})")
 
 
 def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
@@ -723,6 +736,7 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
     st.caption(
         "From 2 hours ago to 6 hours ahead, Israel time. Source: Israel Airports Authority, data.gov.il."
     )
+    st.markdown(f"[Open the Airports Authority flight table on data.gov.il ↗]({trust.IAA_BOARD_URL})")
 
 
 def inbound_israeli(df: pd.DataFrame) -> pd.DataFrame:
@@ -838,6 +852,8 @@ def all_aircraft(df: pd.DataFrame, listed: pd.DataFrame) -> None:
                 "track",
                 "progress",
                 "Seen",
+                "Last seen",
+                "Source",
             ]
         ],
         column_config={
@@ -854,6 +870,8 @@ def all_aircraft(df: pd.DataFrame, listed: pd.DataFrame) -> None:
                 "Progress", min_value=0, max_value=100, format="%d%%"
             ),
             "Seen": st.column_config.TextColumn("Seen"),
+            "Last seen": st.column_config.TextColumn("Last seen"),
+            "Source": st.column_config.TextColumn("Source"),
         },
         hide_index=True,
         height=560,
@@ -976,6 +994,57 @@ def military(show_military: bool, lat: float, lon: float) -> None:
     )
 
 
+def find_card(listed: pd.DataFrame, query: str) -> None:
+    """Result card for the Find box: matches from the aircraft already held, with age and source.
+
+    Nothing is fetched to search: the box filters the rows on screen (live disc plus, when it is on,
+    the worldwide snapshot)."""
+    q = html.escape(query.strip())
+    if listed.empty:
+        st.markdown(
+            "<div class='fr-findcard'><b>No match for \u201c" + q + "\u201d</b> in the aircraft held right now. "
+            "The search reads only what is already loaded (the live disc and, when it is on, the worldwide "
+            "snapshot); it does not query any service.</div>",
+            unsafe_allow_html=True,
+        )
+        return
+    rows = []
+    for _, r in listed.head(5).iterrows():
+        flight = _val(r, "flight") or _val(r, "r") or "Unidentified aircraft"
+        airline = _val(r, "Airline")
+        head = f"<b>{html.escape(str(flight))}</b>" + (
+            " \u00b7 " + html.escape(str(airline)) if airline else ""
+        )
+        rows.append(
+            f"<div class='fr-findrow'>{head}"
+            f"<br><span class='fr-k'>Registration</span> {html.escape(str(_val(r, 'r') or 'not known'))}"
+            f" \u00b7 <span class='fr-k'>Type</span> {html.escape(str(_val(r, 't') or 'not known'))}"
+            f" \u00b7 <span class='fr-k'>Altitude</span> {html.escape(str(r.get('alt_text', '')))}"
+            f" \u00b7 <span class='fr-k'>Speed</span> {html.escape(str(r.get('gs_text', '')))}"
+            f"<br><span class='fr-k'>Last seen</span> {html.escape(str(r.get('Last seen', '')))}"
+            f" \u00b7 <span class='fr-k'>Source</span> {html.escape(str(r.get('Source', '')))}"
+            "</div>"
+        )
+    more = (
+        f"<div class='fr-k'>Showing the first 5 of {len(listed)} matches; the table below has them all.</div>"
+        if len(listed) > 5
+        else ""
+    )
+    n = len(listed)
+    st.markdown(
+        "<div class='fr-findcard'>"
+        f"<div class='fr-k'>Result card \u00b7 find \u201c{q}\u201d \u00b7 {n} match{'es' if n != 1 else ''} in the aircraft held now</div>"
+        + "".join(rows)
+        + more
+        + "<div class='fr-k'>Source: adsb.lol live positions (OpenSky Network snapshot for rows not yet live) "
+        "\u00b7 Updated/data as of: the fetch shown in the status line above "
+        "\u00b7 Coverage: the live disc around the centre plus, when on, the worldwide snapshot "
+        "\u00b7 Caveat: volunteer ADS-B receivers, one position per aircraft, not a track history; not for navigation.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
 def live_view(
     lat: float,
     lon: float,
@@ -1048,6 +1117,24 @@ def live_view(
         f"<div class='fr-status'>{dot}{live_state}{world_state}</div>",
         unsafe_allow_html=True,
     )
+    st.markdown(
+        trust.trust_strip_html(
+            datetime.now(TZ),
+            (live or {}).get("fetched_at"),
+            world_at,
+            show_world,
+            radius_nm,
+        ),
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<div class='fr-coverage'><b>Coverage</b> · כיסוי: live positions come from adsb.lol, "
+        f"which answers up to {LIVE_FEED_MAX_NM} NM (about {LIVE_FEED_MAX_NM * 2} km) per point query, "
+        f"so the live disc around the centre is filled in tile by tile out to {radius_nm} NM. "
+        "The worldwide layer is the whole OpenSky snapshot, every 15 minutes. Missing: aircraft "
+        "with no ADS-B, and anything the volunteer receivers do not hear.</div>",
+        unsafe_allow_html=True,
+    )
     if df.empty:
         st.info("No aircraft in range right now.")
         return
@@ -1073,6 +1160,22 @@ def live_view(
     # Hover text only for rows actually drawn/listed, not the whole world
     # snapshot on every refresh tick.
     snapshot_clock = clock(world_at)
+
+    def _last_seen(row: dict) -> str:
+        if row.get("world"):
+            return f"snapshot {snapshot_clock}" if snapshot_clock else "snapshot"
+        seen = row.get("seen_pos")
+        if seen is None or (not isinstance(seen, str) and pd.isna(seen)):
+            seen = row.get("seen")
+        if seen is None or (not isinstance(seen, str) and pd.isna(seen)):
+            return "not given"
+        return "just now" if float(seen) < 3 else f"{round(float(seen))} s ago"
+
+    df["Last seen"] = [_last_seen(r) for r in df.to_dict("records")]
+    df["Source"] = ["OpenSky Network snapshot" if w else "adsb.lol" for w in df["world"]]
+    listed = df.loc[listed.index]
+    if query:
+        find_card(listed, query)
     listed_records = listed.to_dict("records")
     text_by_hex = {r["hex"]: tip_text(r, snapshot_clock) for r in listed_records}
     df["head"] = [text_by_hex.get(h, ("", ""))[0] for h in df["hex"]]
@@ -1089,21 +1192,21 @@ def live_view(
     near = df[df["is_il"].to_numpy() & pd.Series(within, index=df.index).to_numpy()]
     row1 = st.columns(3)
     row1[0].metric(
-        "Israeli airlines airborne (worldwide)",
+        "Israeli airlines airborne (worldwide) · חברות ישראליות באוויר (בעולם)",
         len(il_air),
         border=True,
         help="Flights of El Al, Arkia, Israir, Sun d'Or and Air Haifa in the air anywhere in the world. "
         "Positions outside the live radius come from a snapshot up to 15 minutes old.",
     )
     row1[1].metric(
-        "Israeli flights to Ben Gurion (any distance)",
+        "Israeli flights to Ben Gurion (any distance) · טיסות ישראליות לנתב״ג (כל מרחק)",
         len(inbound_israeli(df)),
         border=True,
         help="Israeli airline flights in the air whose destination is Ben Gurion, wherever they are now. "
         "The same flights as the 'Inbound to Ben Gurion' list on the Israeli flights tab.",
     )
     row1[2].metric(
-        f"Israeli aircraft within {radius_nm} NM",
+        f"Israeli aircraft within {radius_nm} NM · מטוסים ישראליים עד {radius_nm} NM",
         len(near),
         border=True,
         help=f"Aircraft within {radius_nm} NM of the live centre with a 4X- tail, an Israeli ICAO address or an "
@@ -1112,20 +1215,20 @@ def live_view(
     )
     row2 = st.columns(3)
     row2[0].metric(
-        "Israeli flights from Ben Gurion",
+        "Israeli flights from Ben Gurion · טיסות ישראליות מנתב״ג",
         int((il_air["From"] == "TLV").sum()),
         border=True,
         help="Israeli airline flights in the air whose origin is Ben Gurion.",
     )
     row2[1].metric(
-        f"Live within {radius_nm} NM",
+        f"Live within {radius_nm} NM · שידור חי עד {radius_nm} NM",
         int((~df["world"]).sum()),
         border=True,
         help="Aircraft with a live position (adsb.lol). The rest come from the OpenSky snapshot, "
         "up to 15 minutes old.",
     )
     row2[2].metric(
-        "Worldwide",
+        "Worldwide · בעולם",
         f"{worldwide:,}" if show_world else "off",
         help="Every aircraft the OpenSky Network sees, refreshed every 15 minutes (its free limit).",
         border=True,
@@ -1218,12 +1321,17 @@ def main() -> None:
     )
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(
-        "<div class='fr-hero'><h1>Sky Radar</h1>"
+        "<div class='fr-hero'><h1>Sky Radar"
+    " <span class='fr-he' dir='rtl' lang='he'>רדאר השמיים</span></h1>"
         "<p>Every Israeli airline flight in the air, over Israel and worldwide. "
         "See also <a href='https://planes.ziondata.link'>Sky over Israel</a> and "
         "<a href='https://ziondata.link/'>all projects</a>.</p></div>",
         unsafe_allow_html=True,
     )
+
+    with st.expander("About this data · אודות הנתונים"):
+        st.markdown(trust.about_markdown(trust.IAA_BOARD_URL))
+        st.markdown(f"[Airports Authority flight table on data.gov.il ↗]({trust.IAA_BOARD_URL})")
 
     # Shareable state: ?find=ELY&view=world&radius=500 survives refresh/share/Back.
     _view_by_slug = {"israel": "🇮🇱 Israel", "europe": "🌍 Europe & ME", "world": "🌐 World"}
@@ -1297,6 +1405,14 @@ def main() -> None:
                 st.query_params[_key] = _value
         elif _key in st.query_params:
             del st.query_params[_key]
+
+    st.markdown("<div class='fr-section'>Share or save this view</div>", unsafe_allow_html=True)
+    components.html(
+        trust.presets_html(
+            trust.preset_url(find, _slug_by_view.get(view_name, ""), radius_nm)
+        ),
+        height=190,
+    )
 
     refreshing = st.fragment(run_every=None if paused else refresh_s)(live_view)
     refreshing(
