@@ -36,6 +36,15 @@ BANDS = [
     ("4 to 4.5 rooms", 4, 4.5),
     ("5 or more rooms", 5, 1000),
 ]
+# Floor-area bands. Half-open on the low side except the first, so every
+# whole-unit sale lands in exactly one band.
+SIZE_BANDS = [
+    ("Up to 60 m²", 0, 60),
+    ("Over 60 to 80 m²", 60, 80),
+    ("Over 80 to 100 m²", 80, 100),
+    ("Over 100 to 130 m²", 100, 130),
+    ("Over 130 m²", 130, 1000),
+]
 
 
 def main() -> None:
@@ -80,10 +89,39 @@ def main() -> None:
                 ]
             )
 
+    size_towns: dict[str, list] = {}
+    for band_i, (_, lo, hi) in enumerate(SIZE_BANDS):
+        sub = df[(df["area_sqm"] > lo) & (df["area_sqm"] <= hi)] if lo else df[df["area_sqm"] <= hi]
+        g = sub.groupby("code").agg(
+            n=("amount", "size"),
+            price=("amount", "median"),
+            ppm=("ppm", "median"),
+            area=("area_sqm", "median"),
+        )
+        for code, r in g.iterrows():
+            if r["n"] < MIN_SALES:
+                continue
+            size_towns.setdefault(str(code), []).append(
+                [
+                    band_i,
+                    int(r["n"]),
+                    int(round(r["price"])),
+                    int(round(r["ppm"])),
+                    round(float(r["area"]), 1),
+                ]
+            )
+
     body = {
         "year": year,
         "min_sales": MIN_SALES,
         "bands": [b[0] for b in BANDS],
+        "size_bands": {
+            "bands": [b[0] for b in SIZE_BANDS],
+            "min_sales": MIN_SALES,
+            "fields": ["band", "sales", "median_price", "median_price_per_m2", "median_area_m2"],
+            "note": "Whole-unit residential sales by floor area, plain medians. Bands with fewer than min_sales sales are left out for that town, never guessed.",
+            "towns": size_towns,
+        },
         "fields": ["band", "sales", "median_price", "median_price_per_m2", "median_area_m2"],
         "note": "Whole-unit residential sales, plain medians. Rooms as recorded by the Tax Authority.",
         "towns": towns,

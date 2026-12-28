@@ -247,14 +247,19 @@ def centre(*names: str) -> dict:
 # Yield and unit counts are reversed: higher = green, lower = red.
 METRICS = {
     "price": {"label": "Price", "rent_label": "Monthly rent", "diverging": False,
+              "he": "מחיר", "rent_he": "שכר דירה חודשי",
               "words": ("cheaper", "dearer")},
     "change_pct": {"label": "Change over the last year", "diverging": True,
+                   "he": "שינוי בשנה האחרונה",
                    "words": ("falling", "rising")},
     "vs_country": {"label": "Against the Israel average", "diverging": True,
+                   "he": "מול הממוצע הארצי",
                    "words": ("below average", "above average")},
     "yield": {"label": "Rental yield", "diverging": False, "reverse": True,
+              "he": "תשואת שכירות",
               "words": ("lower yield", "higher yield")},
     "units_pipeline": {"label": "Homes in urban renewal (mitar)", "diverging": False,
+                       "he": "דירות בהתחדשות עירונית",
                        "reverse": True, "words": ("fewer homes", "more homes")},
 }
 
@@ -276,6 +281,12 @@ def metric_label(key: str, rent: bool) -> str:
     if rent and key == "price":
         return METRICS[key]["rent_label"]
     return METRICS[key]["label"]
+
+
+def metric_label_he(key: str, rent: bool) -> str:
+    if rent and key == "price":
+        return METRICS[key]["rent_he"]
+    return METRICS[key]["he"]
 
 
 def show_value(v, kind: str) -> str:
@@ -328,10 +339,23 @@ RELEASE = pr.day(cover["data_version"])
 NEWEST = pr.day(newest_deal) if newest_deal else RELEASE
 COUNTS, _ = deal_counts(stamp)
 
+COV_TOWNS = int(places("settlement", "buy", "all", stamp)["price"].notna().sum())
+COV_HOODS = int(places("neighborhood", "buy", "all", stamp)["price"].notna().sum())
+
 st.title("Israel Property Prices")
 st.markdown(
     "<p class='promise'>What homes in Israel really sold for.</p>"
-    f"<p class='fresh'>Israel Tax Authority. Data as of {NEWEST}; averages from the {RELEASE} release.</p>",
+    "<p class='he-under' lang='he' dir='rtl'>מה נמכרו הבתים בישראל — מחירי עסקאות סגורות, ממוצעים לפי יישוב</p>"
+    f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · averages from the {RELEASE} release · "
+    "<span class='honesty-badge'>Closed deals only — asking prices are not closing prices</span></p>"
+    "<p class='trust-line'><strong>Source:</strong> Israel Tax Authority (nadlan.gov.il), resale deals via over.org.il "
+    f"<span aria-hidden='true'>·</span> <strong>Data as of:</strong> {NEWEST} (figures release {RELEASE}) "
+    f"<span aria-hidden='true'>·</span> <strong>Coverage:</strong> {COV_TOWNS:,} of {cover['settlements_known']:,} towns and "
+    f"{COV_HOODS:,} of {cover['neighborhoods_known']:,} neighbourhoods have a figure; the rest have too few sales and are not guessed. "
+    f"<span aria-hidden='true'>·</span> <strong>Caveat:</strong> declared closed sale prices and reported rents, not asking prices; an average is not an appraisal. "
+    "<a href='https://www.nadlan.gov.il/' target='_blank' rel='noopener noreferrer'>Official source: nadlan.gov.il</a></p>"
+    "<p class='he-under' lang='he' dir='rtl'>מקור: רשות המסים — עסקאות סגורות · "
+    f"מעודכן לתאריך {NEWEST} · כיסוי: ערים ושכונות עם מספיק עסקאות · הסתייגות: מחירים מוצהרים, לא מחיר מבוקש ולא הערכת שווי</p>",
     unsafe_allow_html=True,
 )
 page = ui.navigation()
@@ -805,7 +829,9 @@ if True:
                 top_on_side = st.container()
             with left:
                 st.pydeck_chart(deck, height=600)
-                st.markdown(f"**{metric_label(metric, rent)}**, {ROOM_LABELS[rooms].lower()}")
+                st.markdown(f"**{metric_label(metric, rent)}**, {ROOM_LABELS[rooms].lower()} "
+                        f"<span class='he-inline' lang='he' dir='rtl'>{metric_label_he(metric, rent)}</span>",
+                        unsafe_allow_html=True)
                 legend(
                     values,
                     diverging,
@@ -822,8 +848,8 @@ if True:
                 if len(points) == 1:
                     n_dot = n_dot.removesuffix("s")
                 st.caption(
-                    f"Grey means no figure. {int(values.notna().sum()):,} {n_unit} have one; "
-                    f"the middle one is {fmt(values.median())}."
+                    f"Grey means no figure. {int(values.notna().sum()):,} of {len(values):,} {n_unit} have one; "
+                    f"the middle one is {fmt(values.median())}. The rest have too few sales and are not guessed."
                 )
             with (left if ui.is_phone() else top_on_side):
                 ranked = shown_df.assign(v=values).dropna(subset=["v"])
@@ -1926,4 +1952,12 @@ if True:
     """
         )
 
+st.markdown(
+    "<p class='foot-note'>Figures are averages of declared sale prices and reported rents from the Israel Tax Authority "
+    "(nadlan.gov.il), processed by this site. Closed deals only — asking prices are not closing prices. "
+    "Not an appraisal and not advice. "
+    "<a href='https://www.nadlan.gov.il/' target='_blank' rel='noopener noreferrer'>Official source: nadlan.gov.il</a></p>",
+    unsafe_allow_html=True,
+)
+st.button("About the data · Method & limitations", on_click=ui.go_view, args=("more", "about"))
 st.caption("[All projects](https://ziondata.link/)")
