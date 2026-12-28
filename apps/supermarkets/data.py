@@ -694,7 +694,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
                     "store_name": _clean_name(s.get("storeName"))
                     or f"Store {s.get('storeNumber')}",
                     "address": _clean_name(addr.get("storeAddress")),
-                    "city": _clean_name(addr.get("city")),
+                    "city": norm_city(_clean_name(addr.get("city"))),
                     "postal": addr.get("postalCode") or None,
                     "precision": addr.get("locationPrecision") or "",
                     "last_seen": s.get("lastObservedAt"),
@@ -1245,7 +1245,7 @@ def prices_from_raw(barcode: int, raw: dict) -> ProductPrices:
     df["brand"] = df["brand"].fillna(df["chain_id"].map(ch["brand"]))
     df["banner"] = df["banner"].fillna(df["chain_id"].map(ch["banner"]))
     df["store_name"] = df["store_name"].fillna(df["store_name_feed"])
-    df["city"] = df["city"].fillna(df["city_feed"]).fillna("")
+    df["city"] = df["city"].fillna(df["city_feed"].map(norm_city)).fillna("")
     df["city_key"] = df["city_key"].fillna(df["city"].map(norm_city))
     df["city_en"] = df["city_en"].fillna(df["city"].map(town_en)).fillna("")
     df["store_en"] = df["store_en"].fillna("")
