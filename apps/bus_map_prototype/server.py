@@ -11,6 +11,7 @@ Run:  python3 server.py   then open http://127.0.0.1:8080
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
 import hashlib
@@ -39,7 +40,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import uvicorn
 from cache import MemoryCache, make_cache
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 BASE_URL = "https://open-bus-stride-api.hasadna.org.il"
@@ -589,6 +590,11 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
             "to": route.get("to", ""),
             "at": r.get("recorded_at_time"),
             "delay_min": delay,
+            # Additive, for live-race matching and forward projection. A
+            # missing bearing/start stays None: unknown, never invented.
+            "bearing": _num(r.get("bearing")),
+            "distance_from_journey_start_m": _num(r.get("distance_from_journey_start")),
+            "scheduled_start_time": r.get("siri_ride__scheduled_start_time"),
         }
     return list(by_id.values())
 
@@ -1076,6 +1082,7 @@ def shape_from_ride_stops(ride_id, rows: list[dict]) -> dict | None:
             continue
         stops.append(
             {
+                "id": r.get("gtfs_stop_id"),
                 "seq": r.get("stop_sequence"),
                 "name": str(r.get("gtfs_stop__name") or "").strip(),
                 "city": str(r.get("gtfs_stop__city") or "").strip(),
@@ -1991,7 +1998,20 @@ def best_option(result: dict, now: datetime) -> dict | None:
         "change_stop": change.get("name") or None,
         "lines": [str(leg.get("line") or "") for leg in legs],
         "legs": [
-            {k: leg.get(k) for k in ("line", "operator", "depart", "arrive", "board", "alight")}
+            {
+                k: leg.get(k)
+                for k in (
+                    "line",
+                    "operator",
+                    "line_ref",
+                    "operator_ref",
+                    "route_id",
+                    "depart",
+                    "arrive",
+                    "board",
+                    "alight",
+                )
+            }
             for leg in legs
         ],
     }
@@ -2029,22 +2049,491 @@ def race_payload(entries: list[tuple], now: datetime) -> dict:
     }
 
 
+# ---- Live race: estimated ETAs from matched buses, honestly labelled ----
+#
+# A scheduled option only moves when a live bus can be matched to its leg
+# (same line/operator, fresh ping, plausible journey start or near the
+# boarding stop) AND its delay is actually known: either the delay list is
+# fresh (then "not on the late list" really means delay 0), or this bus was
+# observed late (delay_min > 0 / a delay note), or it is still approaching
+# the boarding stop after its scheduled departure. Otherwise delay is None
+# (unknown), the scheduled time is kept, and uncertainty grows. A delay is
+# never faked as zero.
+
+RACE_LIVE_MAX_PING_AGE_S = 600  # older than this a ping cannot move an ETA
+RACE_PROJECT_TAU_S = 120.0  # decay for projecting a bus forward from its ping
+RACE_PROJECT_MAX_M = 1000.0
+RACE_HEAD_START_MAX_MIN = 120
+
+
+def _project_bus(bus: dict, now: datetime) -> dict:
+    """Reported position projected forward along its bearing, decayed.
+
+    Projection is labelled (projected=True) and capped; without a bearing
+    or speed the reported position stands, labelled as reported."""
+    lat, lon = _num(bus.get("lat")), _num(bus.get("lon"))
+    at = _ts(bus.get("at"))
+    age = None if at is None else max(0.0, (now - at).total_seconds())
+    out = {
+        "lat": lat,
+        "lon": lon,
+        "predicted_lat": lat,
+        "predicted_lon": lon,
+        "projected": False,
+        "ping_age_s": None if age is None else round(age),
+        "speed_kmh": _num(bus.get("speed")),
+    }
+    bearing, speed = _num(bus.get("bearing")), _num(bus.get("speed"))
+    if None in (lat, lon, age, bearing, speed) or speed <= 0 or age <= 0:
+        return out
+    effective_s = RACE_PROJECT_TAU_S * (1 - math.exp(-age / RACE_PROJECT_TAU_S))
+    metres = min(speed / 3.6 * effective_s, RACE_PROJECT_MAX_M)
+    if metres < 10:
+        return out
+    rad = math.radians(bearing)
+    out["predicted_lat"] = round(lat + math.degrees(metres * math.cos(rad) / 6371000), 6)
+    out["predicted_lon"] = round(
+        lon + math.degrees(metres * math.sin(rad) / (6371000 * max(0.2, math.cos(math.radians(lat))))),
+        6,
+    )
+    out["projected"] = True
+    out["projected_m"] = round(metres)
+    return out
+
+
+def _bus_delay_known(bus: dict, delays_age_s) -> float | None:
+    """This bus's delay in minutes, or None when it is genuinely unknown."""
+    delay = _num(bus.get("delay_min"))
+    if delay is not None and delay > 0:
+        return delay  # observed late (left-late list or still at its start)
+    if bus.get("delay_note"):
+        return delay or 0.0
+    if delays_age_s is not None and delays_age_s < DELAYS_TTL:
+        return delay or 0.0  # fresh late list: absence really means not late
+    return None
+
+
+def _match_leg_bus(leg: dict, buses: list[dict], board_stop: dict | None, now: datetime):
+    """Best live bus for one leg, or None. Pure; scoring prefers a plausible
+    journey start, proximity to the boarding stop, and a fresh ping."""
+    depart = _ts(leg.get("depart"))
+    best, best_score = None, None
+    for bus in buses:
+        if leg.get("line_ref") is not None and bus.get("line_ref") is not None:
+            if str(bus["line_ref"]) != str(leg["line_ref"]):
+                continue
+        elif str(bus.get("line") or "") != str(leg.get("line") or "") or not leg.get("line"):
+            continue
+        if leg.get("operator_ref") is not None and bus.get("operator_ref"):
+            if str(bus["operator_ref"]) != str(leg["operator_ref"]):
+                continue
+        elif leg.get("operator") and bus.get("operator") and bus["operator"] != leg["operator"]:
+            continue
+        at = _ts(bus.get("at"))
+        if at is None or not (-60 <= (now - at).total_seconds() <= RACE_LIVE_MAX_PING_AGE_S):
+            continue
+        start = _ts(bus.get("scheduled_start_time"))
+        start_gap_min = None
+        if start is not None and depart is not None:
+            start_gap_min = (depart - start).total_seconds() / 60
+            # The ride must have started at or before this boarding (a late
+            # start may slip a little past it), not hours before it.
+            if start_gap_min < -30 or start_gap_min > 4 * 60:
+                continue
+        projected = _project_bus(bus, now)
+        dist_m = None
+        if board_stop and _num(board_stop.get("lat")) is not None and projected["predicted_lat"] is not None:
+            dist_m = _metres(
+                projected["predicted_lat"], projected["predicted_lon"],
+                board_stop["lat"], board_stop["lon"],
+            )
+        if start is None and (dist_m is None or dist_m > 5000):
+            continue  # no journey start and not near the stop: too weak to claim
+        score = (
+            0 if start is not None else 1,
+            abs(start_gap_min) if start_gap_min is not None else 999,
+            dist_m if dist_m is not None else 99999,
+            projected["ping_age_s"] or 9999,
+        )
+        if best_score is None or score < best_score:
+            best, best_score = (bus, projected, dist_m), score
+    return best
+
+
+# ---- Direction: which way each bus/leg is going on its route ----
+#
+# Geometry honesty: the shape this server can get is the trip's stop list
+# (shape_from_ride_stops), so its polyline joins stops in order and is
+# labelled "stop_to_stop" — it is not street-true GTFS shapes.txt geometry,
+# and never claimed as such. With no shape, the fallback is one straight
+# segment (bus or boarding stop -> target stop), labelled
+# "straight_segment_estimate". Arrows sit on the polyline segments and
+# point along travel; next stops come from the shape's stop order.
+
+_COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+def _bearing_between(lat1, lon1, lat2, lon2) -> float:
+    """Initial bearing degrees clockwise from north, point 1 -> point 2."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return round((math.degrees(math.atan2(y, x)) + 360) % 360, 1)
+
+
+def _compass(bearing) -> str | None:
+    if bearing is None:
+        return None
+    return _COMPASS[round(bearing / 45) % 8]
+
+
+def _arrows_for_path(path: list, max_arrows: int = 12) -> list[dict]:
+    """Direction arrows sampled along a [lon, lat] polyline, in travel order."""
+    segments = [
+        (a, b) for a, b in zip(path, path[1:], strict=False)
+        if _metres(a[1], a[0], b[1], b[0]) >= 30
+    ]
+    if not segments:
+        return []
+    step = max(1, math.ceil(len(segments) / max_arrows))
+    arrows = []
+    for a, b in segments[::step][:max_arrows]:
+        arrows.append({
+            "lon": round((a[0] + b[0]) / 2, 6),
+            "lat": round((a[1] + b[1]) / 2, 6),
+            "bearing_deg": _bearing_between(a[1], a[0], b[1], b[0]),
+        })
+    return arrows
+
+
+def _nearest_segment_index(path: list, lat, lon) -> int:
+    """Index i of the polyline segment (path[i] -> path[i+1]) nearest a point."""
+    best, best_d = 0, None
+    for i, (a, b) in enumerate(zip(path, path[1:], strict=False)):
+        # Flat-earth projection onto the segment, fine at city scale.
+        ax, ay = a[0] * 85000, a[1] * 111000
+        bx, by = b[0] * 85000, b[1] * 111000
+        px, py = lon * 85000, lat * 111000
+        dx, dy = bx - ax, by - ay
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+        if best_d is None or d < best_d:
+            best, best_d = i, d
+    return best
+
+
+def _thin_path(path: list, max_points: int = 80) -> list:
+    if len(path) <= max_points:
+        return path
+    step = (len(path) - 1) / (max_points - 1)
+    return [path[round(i * step)] for i in range(max_points)]
+
+
+def leg_direction(leg: dict, board_stop: dict | None, alight_stop: dict | None,
+                  shape: dict | None, projected: dict | None,
+                  bus_bearing=None) -> dict:
+    """Direction of travel for one leg: polyline, arrows, next stops.
+
+    With a shape: the remaining stop-to-stop path (from the bus's nearest
+    segment, or from the boarding stop when no bus is matched) up to the
+    alighting stop when it is in the shape. Without: a labelled straight
+    segment to the boarding (bus matched) or alighting stop."""
+    stops = (shape or {}).get("stops") or []
+    path = (shape or {}).get("path") or []
+    if len(path) >= 2 and len(stops) == len(path):
+        board_id = (leg.get("board") or {}).get("id") or (board_stop or {}).get("id")
+        alight_id = (leg.get("alight") or {}).get("id") or (alight_stop or {}).get("id")
+        ids = [s.get("id") for s in stops]
+        end = ids.index(alight_id) if alight_id in ids else len(path) - 1
+        if projected and projected.get("predicted_lat") is not None:
+            start = _nearest_segment_index(path, projected["predicted_lat"], projected["predicted_lon"])
+            start = min(start, max(0, end - 1))
+            origin = [projected["predicted_lon"], projected["predicted_lat"]]
+            remaining = [origin, *path[start + 1:end + 1]]
+            next_from = start + 1
+        elif board_id in ids:
+            start = ids.index(board_id)
+            remaining = path[start:end + 1]
+            next_from = start + 1
+        else:
+            start, remaining, next_from = 0, path[:end + 1], 1
+        if len(remaining) >= 2:
+            bearing = bus_bearing if bus_bearing is not None else _bearing_between(
+                remaining[0][1], remaining[0][0], remaining[1][1], remaining[1][0])
+            here_lat = remaining[0][1]
+            here_lon = remaining[0][0]
+            return {
+                "geometry": "stop_to_stop",
+                "geometry_label": "Stop-to-stop route path (not street geometry)",
+                "bearing_deg": bearing,
+                "compass": _compass(bearing),
+                "polyline": _thin_path(remaining),
+                "arrows": _arrows_for_path(remaining),
+                "next_stops": [
+                    {"id": s.get("id"), "name": s.get("name", ""), "city": s.get("city", ""),
+                     "seq": s.get("seq"), "coordinates": s["coordinates"],
+                     "distance_m": round(_metres(here_lat, here_lon,
+                                                  s["coordinates"][1], s["coordinates"][0]))}
+                    for s in stops[next_from:end + 1][:5]
+                ],
+                "stops_total": len(stops),
+            }
+    # Fallback: one straight segment, labelled as the estimate it is.
+    target = board_stop if projected else alight_stop
+    origin = None
+    if projected and projected.get("predicted_lat") is not None:
+        origin = [projected["predicted_lon"], projected["predicted_lat"]]
+    elif board_stop and _num(board_stop.get("lat")) is not None:
+        origin = [board_stop["lon"], board_stop["lat"]]
+    if origin and target and _num(target.get("lat")) is not None:
+        dest = [target["lon"], target["lat"]]
+        if _metres(origin[1], origin[0], dest[1], dest[0]) >= 30:
+            bearing = _bearing_between(origin[1], origin[0], dest[1], dest[0])
+            return {
+                "geometry": "straight_segment_estimate",
+                "geometry_label": "Straight segment estimate (no route path available)",
+                "bearing_deg": bearing,
+                "compass": _compass(bearing),
+                "polyline": [origin, dest],
+                "arrows": _arrows_for_path([origin, dest]),
+                "next_stops": [{"id": target.get("id"), "name": target.get("name", ""),
+                                "city": target.get("city", ""), "seq": None,
+                                "coordinates": dest,
+                                "distance_m": round(_metres(origin[1], origin[0], dest[1], dest[0]))}],
+                "stops_total": None,
+            }
+    bearing = bus_bearing
+    return {
+        "geometry": "none",
+        "geometry_label": "No route path available",
+        "bearing_deg": bearing,
+        "compass": _compass(bearing),
+        "polyline": [],
+        "arrows": [],
+        "next_stops": [],
+        "stops_total": None,
+    }
+
+
+def _live_racer(racer: dict, positions: dict, stops_by_id: dict, now: datetime,
+                shape_of=None) -> dict:
+    option = racer.get("option")
+    if not option:
+        return {"status": "no_ride", "basis": "scheduled", "eta_arrive": None,
+                "delay_min": None, "delay_known": False, "confidence": "low",
+                "uncertainty_min": None, "matched_buses": [], "directions": []}
+    buses = positions.get("buses") or []
+    delays_age = positions.get("delays_age_s")
+    legs = option.get("legs") or [option]
+    matched, shifts, directions = [], [], []
+    any_live, any_unknown, ping_ages = False, False, []
+    est_depart = _ts(option["depart"])
+    est_arrive = _ts(option["arrive"])
+    connection_at_risk = False
+    prev_est_arrive = None
+    for i, leg in enumerate(legs):
+        leg_depart, leg_arrive = _ts(leg.get("depart")), _ts(leg.get("arrive"))
+        if leg_depart is None or leg_arrive is None:
+            continue
+        board_id = (leg.get("board") or {}).get("id") or (racer["from"] if i == 0 else None)
+        board_stop = stops_by_id.get(board_id) if board_id else None
+        alight_id = (leg.get("alight") or {}).get("id") or (
+            racer["to"] if i == len(legs) - 1 else None)
+        alight_stop = stops_by_id.get(alight_id) if alight_id else None
+        found = _match_leg_bus(leg, buses, board_stop, now)
+        shape = None
+        if shape_of is not None and leg.get("route_id") is not None:
+            try:
+                shape = shape_of(leg["route_id"])
+            except Exception:  # direction is an extra; never fail the race for it
+                shape = None
+        directions.append({
+            "leg": i + 1,
+            **leg_direction(
+                leg, board_stop, alight_stop, shape,
+                found[1] if found else None,
+                _num(found[0].get("bearing")) if found else None,
+            ),
+        })
+        shift = None  # minutes this leg moves, None = unknown
+        if found:
+            bus, projected, dist_m = found
+            ping_ages.append(projected["ping_age_s"] or 0)
+            delay = _bus_delay_known(bus, delays_age)
+            # Still approaching the boarding stop after scheduled departure
+            # is a lower bound on lateness, even when delay is unknown.
+            approach_shift = None
+            speed = projected["speed_kmh"] or 0
+            if dist_m is not None and dist_m > 150 and speed >= 5:
+                eta_board = now + timedelta(minutes=dist_m / (max(speed, 15) / 3.6) / 60)
+                if eta_board > leg_depart:
+                    approach_shift = (eta_board - leg_depart).total_seconds() / 60
+            known = [v for v in (delay, approach_shift) if v is not None]
+            if known:
+                shift = max(known)
+                any_live = True
+            matched.append({
+                "leg": i + 1, "bus_id": bus.get("id"), "line": bus.get("line"),
+                "ping_age_s": projected["ping_age_s"], "projected": projected["projected"],
+                "lat": projected["lat"], "lon": projected["lon"],
+                "predicted_lat": projected["predicted_lat"],
+                "predicted_lon": projected["predicted_lon"],
+                "speed_kmh": projected["speed_kmh"],
+                "distance_to_board_m": None if dist_m is None else round(dist_m),
+                "delay_min": delay, "delay_known": delay is not None,
+                "bearing_deg": _num(bus.get("bearing")),
+                "compass": _compass(_num(bus.get("bearing"))),
+                "direction_geometry": directions[-1]["geometry"],
+            })
+        if shift is None:
+            any_unknown = True
+            shift = 0.0  # scheduled time kept; uncertainty carries the unknown
+        shifts.append(shift)
+        leg_est_depart = leg_depart + timedelta(minutes=shift)
+        if prev_est_arrive is not None and prev_est_arrive + MIN_TRANSFER > leg_est_depart:
+            connection_at_risk = True
+            # Earliest it could still work, not a promise: ride the second
+            # leg's duration from the earliest possible boarding.
+            leg_est_depart = prev_est_arrive + MIN_TRANSFER
+        leg_est_arrive = leg_est_depart + (leg_arrive - leg_depart)
+        if i == 0:
+            est_depart = leg_est_depart
+        est_arrive = leg_est_arrive
+        prev_est_arrive = leg_est_arrive
+    delay_known = not any_unknown
+    uncertainty = 2.0 + (max(ping_ages) / 120 if ping_ages else 3.0)
+    if any_unknown:
+        uncertainty += 5.0
+    if len(legs) > 1:
+        uncertainty += 3.0
+    if connection_at_risk:
+        uncertainty += 10.0
+    if positions.get("stale"):
+        uncertainty += 3.0
+    uncertainty = round(min(uncertainty, 30.0), 1)
+    confidence = (
+        "high" if any_live and delay_known and uncertainty <= 4 and not connection_at_risk
+        else "medium" if any_live and uncertainty <= 10 and not connection_at_risk
+        else "low"
+    )
+    minutes_to_depart = (est_depart - now).total_seconds() / 60
+    status = (
+        "finished_estimated" if est_arrive <= now
+        else "en_route_estimated" if minutes_to_depart <= 0
+        else "leave_now" if minutes_to_depart <= 5
+        else "approaching" if minutes_to_depart <= 10 or any(
+            (m["distance_to_board_m"] or 10**9) <= 800 for m in matched)
+        else "waiting"
+    )
+    return {
+        "status": status,
+        "basis": "live_estimated" if any_live and delay_known else
+                 "mixed_live_scheduled" if any_live else "scheduled",
+        "eta_depart": est_depart.isoformat(timespec="minutes"),
+        "eta_arrive": est_arrive.isoformat(timespec="minutes"),
+        "eta_earliest": (est_arrive - timedelta(minutes=uncertainty)).isoformat(timespec="minutes"),
+        "eta_latest": (est_arrive + timedelta(minutes=uncertainty)).isoformat(timespec="minutes"),
+        "delay_min": round(sum(shifts), 1) if delay_known else None,
+        "delay_known": delay_known,
+        "connection_at_risk": connection_at_risk,
+        "confidence": confidence,
+        "uncertainty_min": uncertainty,
+        "matched_buses": matched,
+        "directions": directions,
+    }
+
+
+def enrich_race_live(payload: dict, positions: dict | None, stops_by_id: dict,
+                     now: datetime, head_starts=(0, 0), rematch_of=None,
+                     shape_of=None) -> dict:
+    """Add per-racer live ETAs and a live verdict. Scheduled fields stay as
+    they were; everything live lives under racer["live"] and payload["live"]."""
+    if positions is None:
+        payload["live"] = {"available": False, "basis": "scheduled",
+                           "note": "Live positions are unavailable; scheduled times only."}
+        for racer in payload["racers"]:
+            racer["live"] = {"status": "unavailable", "basis": "scheduled",
+                             "eta_arrive": None, "delay_min": None, "delay_known": False,
+                             "confidence": "low", "uncertainty_min": None, "matched_buses": [],
+                             "directions": []}
+        return payload
+    for racer in payload["racers"]:
+        racer["live"] = _live_racer(racer, positions, stops_by_id, now, shape_of)
+    etas = []
+    for racer, head in zip(payload["racers"], head_starts, strict=True):
+        eta = _ts(racer["live"].get("eta_arrive"))
+        etas.append(None if eta is None else eta - timedelta(minutes=head))
+    leader = margin = None
+    too_close = False
+    if etas[0] and etas[1]:
+        margin = round(abs((etas[0] - etas[1]).total_seconds()) / 60, 1)
+        leader = "tie" if etas[0] == etas[1] else (1 if etas[0] < etas[1] else 2)
+        combined = sum(r["live"]["uncertainty_min"] or 0 for r in payload["racers"]) / 2
+        too_close = leader != "tie" and margin <= max(3.0, combined)
+    elif etas[0] or etas[1]:
+        leader = 1 if etas[0] else 2
+    unknown = [r["racer"] for r in payload["racers"]
+               if r.get("option") and not r["live"]["delay_known"]]
+    payload["live"] = {
+        "available": True,
+        "basis": "live_estimated" if any(r["live"]["basis"] != "scheduled" for r in payload["racers"])
+                 else "scheduled",
+        "leader": leader,
+        "winner": "too_close_to_call" if too_close else leader,
+        "too_close_to_call": too_close,
+        "margin_minutes": margin,
+        "head_start_min": {"1": head_starts[0], "2": head_starts[1]},
+        "rematch_of": rematch_of,
+        "positions": {
+            "fetched_at": positions.get("fetched_at"),
+            "stale": bool(positions.get("stale")),
+            "cache_age_s": positions.get("cache_age_s"),
+            "median_ping_age_s": positions.get("median_ping_age_s"),
+            "delays_age_s": positions.get("delays_age_s"),
+        },
+        "note": (
+            "Live estimate from matched bus positions (projected positions are labelled). "
+            + (f"Delay unknown for racer {', '.join(map(str, unknown))}: scheduled time kept, "
+               "uncertainty widened. " if unknown else "Delays are known for both racers. ")
+            + ("Too close to call: the uncertainty ranges overlap." if too_close else "")
+        ).strip(),
+    }
+    return payload
+
+
 def _known_stop(stops_by_id: dict, stop_id: int) -> dict:
     stop = stops_by_id.get(stop_id) or {}
     return {"id": stop_id, "name": stop.get("name", ""), "city": stop.get("city", "")}
 
 
-def race_response(pairs: list[tuple[int, int]]) -> dict:
+def race_response(pairs: list[tuple[int, int]], live: bool = False,
+                  head_starts=(0, 0), rematch_of=None) -> dict:
     """Load both legs (one after the other, so a shared leg or stop is fetched once
-    and upstream never sees two searches at once) and judge them."""
+    and upstream never sees two searches at once) and judge them.
+
+    With live=True one shared positions load (the same cached snapshot the
+    map uses) estimates both racers' ETAs; if positions fail, the scheduled
+    answer stands and says so."""
     entries = [(a, b, trips_payload(a, b)) for a, b in pairs]
-    payload = race_payload(entries, datetime.now(UTC))
+    now = datetime.now(UTC)
+    payload = race_payload(entries, now)
     # Names for a shared link, from the stop list only if it is already loaded.
     loaded = _stops_cache.peek_stale(local_today())
     by_id = {s["id"]: s for s in loaded[0]} if loaded else {}
     for racer in payload["racers"]:
         racer["from_stop"] = _known_stop(by_id, racer["from"])
         racer["to_stop"] = _known_stop(by_id, racer["to"])
+    if live:
+        try:
+            positions = positions_or_last_good()
+        except UpstreamError:
+            positions = None
+        # Route paths for direction arrows/next stops: cached shapes (1 h
+        # TTL, shared with the map); a shape failure falls back to a
+        # labelled straight segment inside leg_direction.
+        payload = enrich_race_live(payload, positions, by_id, now, head_starts, rematch_of,
+                                   shape_of=cached_shape)
     return payload
 
 
@@ -2382,6 +2871,8 @@ def traces_payload(payload: dict, y: int, x: int, shape_of=None) -> dict:
                 "line_ref": line_ref,
                 "operator_ref": operator_ref,
                 "path": simplify_path(shape["path"]),
+                "geometry": "stop_to_stop",
+                "arrows": _arrows_for_path(shape["path"]),
             }
         )
     if serving and to_warm:
@@ -2447,7 +2938,13 @@ def shapes_payload(line: str) -> dict:
     return {
         "line": line,
         "truncated": truncated,
-        "shapes": [{"operator_name": r["operator_name"], "path": s["path"]} for r, s in found if s],
+        "geometry": "stop_to_stop",
+        "geometry_label": "Stop-to-stop route path (not street geometry)",
+        "shapes": [
+            {"operator_name": r["operator_name"], "path": s["path"],
+             "arrows": _arrows_for_path(s["path"])}
+            for r, s in found if s
+        ],
     }
 
 
@@ -2456,6 +2953,10 @@ def line_payload(line_ref: int, operator_ref: int) -> dict:
     if not route or route["gtfs_route_id"] is None:
         return {"found": False}
     shape = cached_shape(route["gtfs_route_id"])
+    if shape:
+        shape = {**shape, "geometry": "stop_to_stop",
+                 "geometry_label": "Stop-to-stop route path (not street geometry)",
+                 "arrows": _arrows_for_path(shape["path"])}
     return {
         "found": shape is not None,
         **{k: route[k] for k in ("line", "operator_name", "from", "to")},
@@ -2803,19 +3304,94 @@ def api_trips(request: Request) -> JSONResponse:
     return _run(call)
 
 
+def _race_params(query: dict):
+    """Shared /api/race and /api/race/events parameters.
+
+    head_start1_min/head_start2_min (alias handicap1_min/handicap2_min, and
+    handicap_min for racer 2) give a racer that many minutes of head start
+    in the live verdict. rematch_of is an opaque label echoed back so a
+    shared rematch link keeps its identity; it is never stored."""
+    pairs = [
+        (_int_param(query, "from1"), _int_param(query, "to1")),
+        (_int_param(query, "from2"), _int_param(query, "to2")),
+    ]
+    if any(a == b for a, b in pairs):
+        raise BadRequest("from == to")
+
+    def head_start(*names):
+        for name in names:
+            if name in query:
+                value = _float_param(query, name)
+                if not 0 <= value <= RACE_HEAD_START_MAX_MIN:
+                    raise BadRequest(name)
+                return value
+        return 0.0
+
+    head_starts = (
+        head_start("head_start1_min", "handicap1_min"),
+        head_start("head_start2_min", "handicap2_min", "handicap_min"),
+    )
+    rematch_of = query.get("rematch_of", [None])[0]
+    if rematch_of is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", rematch_of):
+        raise BadRequest("rematch_of")
+    live = query.get("live", ["0"])[0] in ("1", "true", "yes")
+    return pairs, live, head_starts, rematch_of
+
+
 @app.get("/api/race")
 def api_race(request: Request) -> JSONResponse:
     def call() -> dict:
-        query = _query(request)
-        pairs = [
-            (_int_param(query, "from1"), _int_param(query, "to1")),
-            (_int_param(query, "from2"), _int_param(query, "to2")),
-        ]
-        if any(a == b for a, b in pairs):
-            raise BadRequest("from == to")
-        return race_response(pairs)
+        pairs, live, head_starts, rematch_of = _race_params(_query(request))
+        return race_response(pairs, live=live, head_starts=head_starts, rematch_of=rematch_of)
 
     return _run(call)
+
+
+@app.get("/api/race/events")
+async def api_race_events(request: Request):
+    """Server-sent live race updates: one `race` event per interval.
+
+    Same parameters as /api/race (live is implied), plus interval_s
+    (5-60, default 15) and once=1 for a single event then close. Each
+    event is the full race answer, so a shared link and a live stream
+    describe the same race. Heartbeat comments keep proxies from
+    closing an idle stream; EventSource reconnects on its own."""
+    try:
+        pairs, _live, head_starts, rematch_of = _race_params(_query(request))
+        query = _query(request)
+        interval = _float_param(query, "interval_s", default=15)
+        if not 5 <= interval <= 60:
+            raise BadRequest("interval_s")
+        once = query.get("once", ["0"])[0] in ("1", "true", "yes")
+    except BadRequest:
+        return _json(400, {"error": "bad request"})
+
+    async def stream():
+        yield "retry: 15000\n\n"
+        while True:
+            try:
+                payload = await asyncio.to_thread(
+                    race_response, pairs, True, head_starts, rematch_of
+                )
+                yield f"event: race\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
+            except UpstreamError:
+                yield 'event: race-error\ndata: {"error":"live data is unavailable right now"}\n\n'
+            if once or await request.is_disconnected():
+                return
+            await asyncio.sleep(interval)
+            if await request.is_disconnected():
+                return
+            yield ": heartbeat\n\n"
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/api/shapes")
