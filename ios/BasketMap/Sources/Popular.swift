@@ -113,6 +113,12 @@ struct PopularScreen: View {
         if let lo = item.min, let hi = item.max {
             parts.append("\(Format.shekels(lo))–\(Format.shekels(hi))")
         }
+        if let spread = item.spreadPct {
+            parts.append(String(format: "%.0f%% spread", spread))
+        }
+        if let banner = item.cheapestBanner {
+            parts.append(tr("cheapest at \(banner)", "הזול ב\(banner)"))
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -167,7 +173,7 @@ struct NeighbourhoodsScreen: View {
 
     private var shown: [HoodCost] {
         let hoods = answer.value?.hoods ?? []
-        return Array(hoods.prefix(15)) + Array(hoods.suffix(5))
+        return hoods.count <= 20 ? hoods : Array(hoods.prefix(15)) + Array(hoods.suffix(5))
     }
 
     private func detail(_ hood: HoodCost) -> String {

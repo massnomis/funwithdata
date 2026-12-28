@@ -12,8 +12,9 @@ export default function Popular() {
     <>
       <h1 className="page-title">Popular items</h1>
       <p className="lede">
-        The products stocked by the most stores, with the price spread across
-        everyone. Popular means widely stocked — we have no sales figures.
+        The collected everyday products stocked by the most stores, with the
+        price spread across everyone. Popular means widely stocked — we
+        have no sales figures.
       </p>
       {data.error ? (
         <Failed what="popular items" error={data.error} retry={data.retry} />
@@ -56,7 +57,7 @@ function PopularRow({ r }: { r: PopularItem }) {
         </span>
         {r.cheapest_banner && (
           <span className="result-meta">
-            Cheapest at <span dir="auto">{r.cheapest_banner}</span>
+            Cheapest store: <span dir="auto">{r.cheapest_banner}</span>{r.cheapest_store ? <> · <span dir="auto">{r.cheapest_store}</span></> : null}
             {r.cheapest_city ? <> · <span dir="auto">{r.cheapest_city}</span></> : null}
           </span>
         )}

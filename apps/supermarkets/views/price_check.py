@@ -117,8 +117,14 @@ def _search_block() -> int | None:
     except Exception:
         results["stores"] = pd.NA
         results["typical"] = pd.NA
-    results["popularity"] = results["stores"].fillna(results["feeds"])
-    results = results.sort_values("popularity", ascending=False, ignore_index=True)
+    results["popularity"] = results["stores"].fillna(results["feeds"] * 50)
+    norm = results["name"].str.lower()
+    results["relevance"] = [
+        2 if n.startswith(term.lower()) else 1 if term.lower() in n else 0 for n in norm
+    ]
+    results = results.sort_values(
+        ["relevance", "popularity"], ascending=False, ignore_index=True
+    )
     shown = results.head(40).assign(aisle=lambda d: d["cat"].map(category_name))
     st.caption(
         f"{len(results)} products match; stocked by the most stores first. Pick one to compare prices."

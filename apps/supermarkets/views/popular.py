@@ -24,16 +24,18 @@ def _popular(limit: int = 100) -> pd.DataFrame:
 def render() -> None:
     ui.section(
         "Popular items",
-        "Stocked by the most stores first. We have no sales figures, so "
-        "popular means widely stocked, not best-selling.",
+        "Collected everyday products stocked by the most stores first. We "
+        "have no sales figures, so popular means widely stocked, not "
+        "best-selling.",
     )
     top = _popular(100)
     if top.empty:
         st.info("The catalogue has not been collected yet. Try again later.")
         return
-    cats = ["All aisles"] + sorted(top["category"].dropna().unique().tolist())
+    full = C.products().sort_values(["stores", "banners"], ascending=False)
+    cats = ["All aisles"] + sorted(full["category"].dropna().unique().tolist())
     picked = st.pills("Aisle", cats, default="All aisles", key="pop_cat")
-    shown = top if picked in (None, "All aisles") else top[top["category"] == picked]
+    shown = top if picked in (None, "All aisles") else full[full["category"] == picked].head(100).reset_index(drop=True)
     table = shown.assign(
         rank=range(1, len(shown) + 1),
         spread=lambda d: ((d["max"] / d["min"] - 1) * 100).round(1),
@@ -43,7 +45,7 @@ def render() -> None:
         table.rename(columns={
             "rank": "#", "name": "Product", "stores": "Stores", "banners": "Chains",
             "typical": "Typical ₪", "min": "Cheapest ₪", "max": "Dearest ₪",
-            "spread": "Spread %", "cheapest_banner": "Cheapest chain",
+            "spread": "Spread %", "cheapest_banner": "Cheapest store chain",
             "cheapest_city": "Town",
         }),
         hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
@@ -111,7 +113,7 @@ def _neighbourhoods(top: pd.DataFrame) -> None:
         height=520, key="pop_hood_map",
     )
     st.dataframe(
-        pd.concat([frame.head(15), frame.tail(5)])[
+        (frame if len(frame) <= 20 else pd.concat([frame.head(15), frame.tail(5)]))[
             ["name", "settlement", "stores", "median_total", "cheapest_total", "vs_typical"]
         ].rename(columns={
             "name": "Neighbourhood", "settlement": "Town", "stores": "Stores",

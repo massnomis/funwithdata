@@ -61,7 +61,9 @@ def rank_search(results: list[dict], catalogue: list[dict], term: str) -> list[d
                     row[k] = cat[k]
         name = _norm(row.get("name"))
         relevance = 2 if name.startswith(wanted) else 1 if words and all(w in name for w in words) else 0
-        popularity = int(_num(row.get("stores")) or 0) or int(_num(row.get("feeds")) or 0)
+        # Feeds are chain listings, stores are stores: scale feeds by a rough
+        # stores-per-chain so uncollected hits are not buried by unit mismatch.
+        popularity = int(_num(row.get("stores")) or 0) or int(_num(row.get("feeds")) or 0) * 50
         enriched.append((relevance, popularity, row))
     enriched.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [r for _, _, r in enriched]

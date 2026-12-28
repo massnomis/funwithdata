@@ -15,8 +15,9 @@ from .products import _catalogue_as_of, _catalogue_rows, banner_label, city_labe
 router = APIRouter(prefix="/api", tags=["popular"])
 
 NOTE = (
-    "Popular means stocked by the most stores. We have no sales figures, "
-    "so this is not a best-sellers list."
+    "Popular means stocked by the most stores among the collected "
+    "catalogue of everyday items. We have no sales figures, so this is "
+    "not a best-sellers list."
 )
 
 
@@ -88,7 +89,7 @@ def neighbourhoods(items: int = Query(20, ge=5, le=50)) -> dict:
         })
     rows.sort(key=lambda r: r["median_total"])
     return {
-        "ready": True, "items": top, "item_count": len(top),
+        "ready": bool(rows), "items": top, "item_count": len(typical),
         "typical_total": round(typical_total, 2),
         "hoods": rows, "hood_count": len(rows),
         "stores_unmapped": unmapped,

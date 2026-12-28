@@ -20,18 +20,18 @@ export default function Neighbourhoods() {
   for (const h of d.hoods) fills[`h:${h.hood}`] = priceColor((h.median_total - lo) / span)
   const cheapest = d.hoods[0]
   const dearest = d.hoods[d.hoods.length - 1]
-  const shown = [...d.hoods.slice(0, 15), ...d.hoods.slice(-5)]
+  const shown = d.hoods.length <= 20 ? d.hoods : [...d.hoods.slice(0, 15), ...d.hoods.slice(-5)]
   return (
     <>
       <h1 className="page-title">Neighbourhood shopping costs</h1>
       <p className="lede">
-        The same {d.item_count} most popular items, priced in every
+        The same {d.item_count} most popular collected items, priced in every
         neighbourhood. Green is cheaper, red is dearer.
       </p>
       <PriceAge iso={d.prices_as_of} />
       <Stats>
-        <Stat label="Cheapest neighbourhood" value={money(cheapest?.median_total)} hint={cheapest ? `${cheapest.hood_name} · ${cheapest.settlement}` : ''} />
-        <Stat label="Dearest neighbourhood" value={money(dearest?.median_total)} hint={dearest ? `${dearest.hood_name} · ${dearest.settlement}` : ''} />
+        <Stat label="Cheapest neighbourhood" value={money(cheapest?.median_total)} hint={cheapest ? `${cheapest.hood_name} · ${cheapest.settlement} · ${cheapest.stores} store${cheapest.stores === 1 ? '' : 's'}` : ''} />
+        <Stat label="Dearest neighbourhood" value={money(dearest?.median_total)} hint={dearest ? `${dearest.hood_name} · ${dearest.settlement} · ${dearest.stores} store${dearest.stores === 1 ? '' : 's'}` : ''} />
         <Stat label="National typical basket" value={money(d.typical_total)} hint={`${count(d.hood_count)} neighbourhoods compared`} />
       </Stats>
       <Section title="Map" note={d.note}>

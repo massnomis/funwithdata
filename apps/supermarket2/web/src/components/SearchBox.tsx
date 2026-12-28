@@ -5,12 +5,13 @@ import { api, count, money, type SearchItem } from '../api'
 export default function SearchBox({ initial = '', autoFocus = false }: { initial?: string; autoFocus?: boolean }) {
   const [q, setQ] = useState(initial)
   const [hits, setHits] = useState<SearchItem[]>([])
+  const [touched, setTouched] = useState(false)
   const navigate = useNavigate()
 
   // As you type: most widely stocked matches first, store count shown.
   useEffect(() => {
     const term = q.trim()
-    if (term.length < 2 || /^\d{8,14}$/.test(term)) {
+    if (!touched || term.length < 2 || /^\d{8,14}$/.test(term)) {
       setHits([])
       return
     }
@@ -47,7 +48,7 @@ export default function SearchBox({ initial = '', autoFocus = false }: { initial
           type="search"
           value={q}
           autoFocus={autoFocus}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => { setTouched(true); setQ(e.target.value) }}
           placeholder="Product name or barcode"
           required
           autoComplete="off"
