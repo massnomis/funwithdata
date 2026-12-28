@@ -5,7 +5,9 @@ import io
 import json
 import sys
 import threading
+import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -54,9 +56,11 @@ class FakeOpener:
         self.body = body
         self.error = error
         self.urls = []
+        self.timeouts = []
 
     def __call__(self, req, timeout=None):
         self.urls.append(req.full_url)
+        self.timeouts.append(timeout)
         if self.error:
             raise self.error
         return FakeResponse(self.body)
@@ -151,6 +155,44 @@ class ProxyTest(unittest.TestCase):
             server.wfs_query({"gush": ["6904"]}, upstream)
         self.assertEqual(ctx.exception.status, 502)
 
+    def test_nominatim_queue_is_bounded(self):
+        upstream, opener = upstream_with(b"[]")
+        upstream._last_nominatim_at = time.time() + 30  # long queue ahead
+        with self.assertRaises(server.UpstreamError) as ctx:
+            server.place_search("Haifa", upstream)
+        self.assertEqual(ctx.exception.status, 503)
+        self.assertTrue(ctx.exception.retry_after_s)
+        self.assertEqual(opener.urls, [])  # shed, never called upstream
+
+    def test_backoff_rechecked_after_nominatim_wait(self):
+        upstream, opener = upstream_with(b"[]")
+        upstream._last_nominatim_at = time.time()  # ~1.1s wait, within cap
+
+        def land_429(_seconds):
+            upstream._backoff_until = time.time() + 60
+
+        with mock.patch.object(server.time, "sleep", land_429):
+            with self.assertRaises(server.UpstreamError) as ctx:
+                server.place_search("Haifa", upstream)
+        self.assertEqual(ctx.exception.status, 503)
+        self.assertEqual(opener.urls, [])  # 429 during the wait stops the call
+
+    def test_no_redirect_opener(self):
+        handler = server._NoRedirect()
+        self.assertIsNone(
+            handler.redirect_request(None, None, 302, "found", {}, "https://elsewhere.example/")
+        )
+
+    def test_clean_geojson_rejects_non_list_features(self):
+        for body in (
+            b'{"type":"FeatureCollection","features":{"a":1}}',
+            b'{"type":"FeatureCollection","features":"nope"}',
+            b'{"type":"FeatureCollection","features":[42]}',
+            b'{"type":"FeatureCollection"}',
+        ):
+            with self.assertRaises(server.UpstreamError, msg=body):
+                server.clean_geojson(body)
+
     def test_place_search_shape_and_validation(self):
         rows = [
             {"display_name": "חיפה, ישראל", "lat": "32.79", "lon": "34.99"},
@@ -183,6 +225,37 @@ class StatusTest(unittest.TestCase):
         for key in ("govmap_tiles", "govmap_search", "govmap_catalogue"):
             self.assertEqual(doc["services"][key]["state"], "token_pending")
         self.assertEqual(len(doc["layers"]), 15)
+
+    def test_status_wfs_probe_validates_feature_collection(self):
+        def opener(req, timeout=None):
+            if "/wms" in req.full_url:
+                return FakeResponse(b"\x89PNG\r\n\x1a\nrest")
+            return FakeResponse(b"<html>maintenance</html>")  # 200, wrong body
+
+        doc = server.Status(server.Upstream(opener=opener)).document()
+        self.assertFalse(doc["ok"])
+        self.assertEqual(doc["services"]["open_wfs"]["state"], "down")
+
+    def test_status_probes_do_not_stampede_and_time_out_fast(self):
+        calls = []
+        lock = threading.Lock()
+
+        def opener(req, timeout=None):
+            with lock:
+                calls.append(timeout)
+            time.sleep(0.05)
+            if "/wms" in req.full_url:
+                return FakeResponse(b"\x89PNG\r\n\x1a\nrest")
+            return FakeResponse(b'{"type":"FeatureCollection","features":[]}')
+
+        status = server.Status(server.Upstream(opener=opener))
+        threads = [threading.Thread(target=status.document) for _ in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(len(calls), 2)  # one WMS + one WFS probe total
+        self.assertEqual(set(calls), {server.STATUS_PROBE_TIMEOUT_S})
 
     def test_status_marks_stale_when_open_services_down(self):
         upstream, _opener = upstream_with(error=urllib.error.URLError("down"))
@@ -219,6 +292,7 @@ class HttpTest(unittest.TestCase):
         csp = headers["Content-Security-Policy"]
         self.assertIn("frame-ancestors https://ziondata.link", csp)
         self.assertIn("https://open.govmap.gov.il", csp)
+        self.assertNotIn("cloudflareinsights", csp)  # no analytics script is loaded
 
     def test_layers_endpoint(self):
         _status, _headers, body = self.get("/api/layers")

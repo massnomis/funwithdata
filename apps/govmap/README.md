@@ -21,7 +21,7 @@ Tested live 2026-12-28:
 | Open GeoServer WFS `open.govmap.gov.il/geoserver/opendata/wfs` | No CORS header, so proxied by `server.py` at `/api/wfs` (allowlisted layers, bbox or gush/parcel only, capped, cached) | **Live** — tap-to-identify + gush/parcel search |
 | Official REST (autocomplete / entities / catalogue) | Rejects foreign `Origin`/`Referer` (403/401); supported route is a domain-bound `apiToken` + JS SDK | **Token pending** — not used, and the server never spoofs Origin/Referer |
 | GovMap basemap tiles (streets / ortho / English) | Same domain-bound token | **Token pending** — OpenFreeMap/OSM basemap meanwhile |
-| Place search | OpenStreetMap Nominatim via `/api/search` (labelled, cached, ≤1 req/s, identifying User-Agent) | **Live**, clearly credited to OSM, not GovMap |
+| Place search | OpenStreetMap Nominatim via `/api/search` (labelled, cached, ≤1 req/s with a short bounded queue, identifying User-Agent; submit-triggered only — Enter or the Search button, never as-you-type autocomplete, which the OSMF policy forbids on the public service) | **Live**, clearly credited to OSM, not GovMap |
 
 The open service charges no fees. The 15 open layers (bare lowercase names;
 `opendata:PARCEL_ALL` 404s): `parcel_all`, `sub_gush_all`,
@@ -72,9 +72,12 @@ no fees, but keep the attribution and disclaimer above. The official
 services' terms (what the token registration agrees to) govern basemap,
 search and catalogue use once registered — check redistribution/caching
 limits there before mirroring anything. Nominatim use follows the OSMF
-usage policy (identifying User-Agent, caching, ≤1 req/s); if traffic
-grows, move place search to the GovMap token service or a self-hosted
-geocoder.
+usage policy: identifying User-Agent, results cached, at most one request
+per second server-side (a queue longer than a few seconds is refused with
+a 503 rather than parked), and searches fire only on submit — the policy
+forbids autocomplete-style use of the public service, so typing sends
+nothing. If traffic grows, move place search to the GovMap token service
+or a self-hosted geocoder.
 
 ## Run and test
 

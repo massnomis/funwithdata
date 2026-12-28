@@ -38,6 +38,10 @@ MAX_UPSTREAM_BYTES = 4_000_000
 WFS_CACHE_TTL_S = 600.0
 SEARCH_CACHE_TTL_S = 3600.0
 STATUS_TTL_S = 300.0
+STATUS_PROBE_TIMEOUT_S = 5.0
+# Nominatim allows 1 req/s; queue only briefly, then shed load with a 503
+# instead of piling up sleeping threads behind a long queue.
+MAX_NOMINATIM_WAIT_S = 3.0
 STATUS_STALE_AFTER_S = 900
 RATE_LIMIT_BACKOFF_S = 300.0  # a 429 from upstream is a hard stop, not a retry cue
 MAX_FEATURES = 200
@@ -105,7 +109,7 @@ DROP_PROPERTIES = {"globalid", "blockuniqueid", "blockid", "owner", "objectid"}
 
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; "
+    "script-src 'self' 'unsafe-inline' https://unpkg.com; "
     "style-src 'self' 'unsafe-inline' https://unpkg.com; "
     "img-src 'self' data: blob: https://open.govmap.gov.il https://tiles.openfreemap.org; "
     "connect-src 'self' https://open.govmap.gov.il https://tiles.openfreemap.org; "
@@ -139,18 +143,39 @@ class BadRequest(Exception):
 # ---------------------------------------------------------------- upstream
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Upstream URLs are fixed constants; a redirect is never followed, so
+    a compromised or moved upstream cannot bounce us somewhere else."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _default_opener():
+    return urllib.request.build_opener(_NoRedirect).open
+
+
 class Upstream:
     """One gate for every outbound call: cache, 429 hard-stop backoff, and
     Nominatim's one-request-per-second rule."""
 
     def __init__(self, opener=None):
-        self._opener = opener or urllib.request.urlopen
+        self._opener = opener or _default_opener()
         self._lock = threading.Lock()
         self._cache: dict[str, tuple[float, bytes]] = {}
         self._backoff_until = 0.0
         self._last_nominatim_at = 0.0
 
-    def fetch(self, url: str, cache_ttl_s: float = 0.0) -> tuple[bytes, bool]:
+    def _backoff_error(self, now: float) -> UpstreamError:
+        return UpstreamError(
+            "The upstream map service asked us to slow down; try again shortly.",
+            status=503,
+            retry_after_s=max(1, round(self._backoff_until - now)),
+        )
+
+    def fetch(
+        self, url: str, cache_ttl_s: float = 0.0, timeout_s: float = UPSTREAM_TIMEOUT_S
+    ) -> tuple[bytes, bool]:
         """GET `url`; returns (body, from_cache). Raises UpstreamError."""
         now = time.time()
         with self._lock:
@@ -158,21 +183,34 @@ class Upstream:
             if hit and hit[0] > now:
                 return hit[1], True
             if now < self._backoff_until:
-                raise UpstreamError(
-                    "The upstream map service asked us to slow down; try again shortly.",
-                    status=503,
-                    retry_after_s=round(self._backoff_until - now),
-                )
+                raise self._backoff_error(now)
             if url.startswith(NOMINATIM):
                 wait = self._last_nominatim_at + 1.1 - now
+                if wait > MAX_NOMINATIM_WAIT_S:
+                    # Queue is full: shed load now rather than parking this
+                    # thread (and every later one) in an unbounded sleep.
+                    raise UpstreamError(
+                        "Place search is busy; try again in a few seconds.",
+                        status=503,
+                        retry_after_s=max(1, round(wait)),
+                    )
                 self._last_nominatim_at = now + max(wait, 0.0)
             else:
                 wait = 0.0
         if wait > 0:
             time.sleep(wait)
+            # A 429 may have landed while we slept (or another thread may
+            # have cached this exact answer): recheck before calling out.
+            now = time.time()
+            with self._lock:
+                hit = self._cache.get(url)
+                if hit and hit[0] > now:
+                    return hit[1], True
+                if now < self._backoff_until:
+                    raise self._backoff_error(now)
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
-            with self._opener(req, timeout=UPSTREAM_TIMEOUT_S) as resp:
+            with self._opener(req, timeout=timeout_s) as resp:
                 body = resp.read(MAX_UPSTREAM_BYTES + 1)
         except urllib.error.HTTPError as err:
             if err.code == 429:
@@ -280,7 +318,10 @@ def clean_geojson(body: bytes) -> bytes:
         raise UpstreamError("The upstream map service sent an unreadable answer.") from err
     if not isinstance(doc, dict) or doc.get("type") != "FeatureCollection":
         raise UpstreamError("The upstream map service sent an unexpected answer.")
-    for feature in doc.get("features") or []:
+    features = doc.get("features")
+    if not isinstance(features, list) or not all(isinstance(f, dict) for f in features):
+        raise UpstreamError("The upstream map service sent an unexpected answer.")
+    for feature in features:
         props = feature.get("properties")
         if isinstance(props, dict):
             for key in DROP_PROPERTIES:
@@ -342,26 +383,57 @@ class Status:
     def __init__(self, upstream: Upstream = UPSTREAM):
         self._upstream = upstream
         self._lock = threading.Lock()
+        self._probe_lock = threading.Lock()  # one prober at a time, no stampede
         self._doc: dict | None = None
         self._checked_at = 0.0
         self._last_ok_at: float | None = None
 
-    def _probe(self, url: str, expect_prefix: bytes | None = None) -> dict:
+    def _probe(
+        self,
+        url: str,
+        expect_prefix: bytes | None = None,
+        expect_feature_collection: bool = False,
+    ) -> dict:
         started = time.time()
         try:
-            body, _cached = self._upstream.fetch(url)
+            body, _cached = self._upstream.fetch(url, timeout_s=STATUS_PROBE_TIMEOUT_S)
         except UpstreamError as err:
             state = "rate_limited" if err.status == 503 else "down"
             return {"state": state, "detail": str(err)}
         if expect_prefix and not body.startswith(expect_prefix):
             return {"state": "down", "detail": "answered, but not as expected"}
+        if expect_feature_collection:
+            try:
+                doc = json.loads(body.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                doc = None
+            if (
+                not isinstance(doc, dict)
+                or doc.get("type") != "FeatureCollection"
+                or not isinstance(doc.get("features"), list)
+            ):
+                return {"state": "down", "detail": "answered, but not as expected"}
         return {"state": "live", "detail": f"answered in {time.time() - started:.1f}s"}
 
-    def document(self) -> dict:
-        now = time.time()
+    def _fresh_doc(self, now: float) -> dict | None:
         with self._lock:
             if self._doc is not None and now - self._checked_at < STATUS_TTL_S:
                 return self._doc
+        return None
+
+    def document(self) -> dict:
+        fresh = self._fresh_doc(time.time())
+        if fresh is not None:
+            return fresh
+        with self._probe_lock:
+            # Another thread may have probed while we waited for the lock.
+            fresh = self._fresh_doc(time.time())
+            if fresh is not None:
+                return fresh
+            return self._probe_all()
+
+    def _probe_all(self) -> dict:
+        now = time.time()
         wms_url = (
             OPEN_WMS
             + "?"
@@ -402,7 +474,10 @@ class Status:
                 "label": "Open WMS layers (browser-direct)",
                 **self._probe(wms_url, b"\x89PNG"),
             },
-            "open_wfs": {"label": "Open WFS parcel data (via this server)", **self._probe(wfs_url)},
+            "open_wfs": {
+                "label": "Open WFS parcel data (via this server)",
+                **self._probe(wfs_url, expect_feature_collection=True),
+            },
             "govmap_tiles": {
                 "label": "GovMap basemap tiles",
                 "state": "token_pending",
