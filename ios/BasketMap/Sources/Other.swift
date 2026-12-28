@@ -315,6 +315,8 @@ struct MoreScreen: View {
                 case "wholesale": WholesaleScreen()
                 case "history": HistoryScreen()
                 case "assortment": AssortmentScreen()
+                case "popular": PopularScreen()
+                case "neighbourhoods": NeighbourhoodsScreen()
                 case "index": StaplesScreen()
                 case "chains": ChainsScreen()
                 case "storesmap": StoresScreen()

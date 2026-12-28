@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import altair as alt
+import catalog as C
 import data as D
 import nav
 import numpy as np
@@ -108,12 +109,22 @@ def _search_block() -> int | None:
         )
         if only:
             results = results[results["cat"].isin(only)]
+    # Most stores first: merge the catalogue's real store counts where the
+    # product is collected; uncollected hits keep their feed count.
+    try:
+        cat = C.products()[["barcode", "stores", "typical"]]
+        results = results.merge(cat, on="barcode", how="left")
+    except Exception:
+        results["stores"] = pd.NA
+        results["typical"] = pd.NA
+    results["popularity"] = results["stores"].fillna(results["feeds"])
+    results = results.sort_values("popularity", ascending=False, ignore_index=True)
     shown = results.head(40).assign(aisle=lambda d: d["cat"].map(category_name))
     st.caption(
-        f"{len(results)} products match; the most widely listed first. Pick one to compare prices."
+        f"{len(results)} products match; stocked by the most stores first. Pick one to compare prices."
     )
     event = st.dataframe(
-        shown[["name", "aisle", "manufacturer", "feeds", "barcode"]],
+        shown[["name", "aisle", "manufacturer", "stores", "typical", "feeds", "barcode"]],
         hide_index=True,
         on_select="rerun",
         selection_mode="single-row",
@@ -123,6 +134,8 @@ def _search_block() -> int | None:
             "name": st.column_config.TextColumn("Product", width="large"),
             "aisle": st.column_config.TextColumn("Aisle", width="small"),
             "manufacturer": st.column_config.TextColumn("Maker", width="medium"),
+            "stores": st.column_config.NumberColumn("Stores", format="%d"),
+            "typical": st.column_config.NumberColumn("Typical ₪", format="%.2f"),
             "feeds": st.column_config.ProgressColumn(
                 "Listed by",
                 help="How many chain feeds list this barcode in the search results",

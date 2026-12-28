@@ -60,3 +60,25 @@ export function readBasket(saved: string | null): BasketLine[] {
     return []
   }
 }
+
+const BASKET_KEY = 'supermarket2.basket'
+
+/** Add one product to the saved basket (same storage the Basket page uses). */
+export function addToBasket(barcode: string, label: string): BasketLine[] {
+  let lines: BasketLine[] = []
+  try {
+    lines = readBasket(localStorage.getItem(BASKET_KEY))
+  } catch {
+    lines = []
+  }
+  const bc = Number(barcode)
+  const hit = lines.find((l) => l.kind === 'product' && l.barcodes.length === 1 && l.barcodes[0] === bc)
+  if (hit) hit.qty = Math.min(50, hit.qty + 1)
+  else lines.push({ kind: 'product', label: label.slice(0, 120), qty: 1, barcodes: [bc] })
+  try {
+    localStorage.setItem(BASKET_KEY, JSON.stringify(lines))
+  } catch {
+    /* basket not remembered */
+  }
+  return lines
+}

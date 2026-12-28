@@ -37,6 +37,12 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(BasketScreen.defaultTown(in: places)?.areaId, "r1382494")
     }
 
+    func testPopularDecodes() throws {
+        let popular: PopularAnswer = try fixture("popular")
+        XCTAssertEqual(popular.items.first?.stores, 1800)
+        XCTAssertEqual(popular.items.first?.spreadPct, 23.2)
+    }
+
     func testDealsStoresAndPlaces() throws {
         let none: Deals = try fixture("deals")
         XCTAssertEqual(none.deals.count, none.count)

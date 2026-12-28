@@ -38,6 +38,10 @@ BANNERS_FILE = os.path.join(CACHE_DIR, "catalog_banners.parquet")
 PROMOS_FILE = os.path.join(CACHE_DIR, "catalog_promos.parquet")
 # Every store's price for every catalogue product: the "who sells what" page's matrix.
 STORE_PRICES_FILE = os.path.join(CACHE_DIR, "catalog_store_prices.parquet")
+# Durable daily history: one row per product per day, appended at each build
+# (same day replaces itself). This is how a real multi-year series starts;
+# nothing before the first snapshot is invented.
+HISTORY_FILE = os.path.join(CACHE_DIR, "catalog_history.parquet")
 REFRESH_H = 12
 JOB_PARALLEL = 4
 PER_TERM = 6  # most widely sold products kept per search word
@@ -503,6 +507,10 @@ def build(deadline: float | None = None) -> None:
         log.warning("promotions: %d of %d lookups failed, keeping the old file",
                     promo_failed, promo_asked)
     _write(prod_df, PRODUCTS_FILE)
+    try:
+        append_history(prod_df)
+    except Exception:
+        log.exception("catalog history snapshot failed; catalogue itself is saved")
     _cache.clear()
     log.info(
         "catalog: %d products, %d store deals, %d promotions",
@@ -660,6 +668,40 @@ def promo_deals() -> pd.DataFrame:
     p = p[p["ends"].isna() | (p["ends"] >= pd.Timestamp.now(tz="UTC"))].copy()
     p["off_typical"] = (1 - p["per_unit"] / p["typical"]) * 100
     return p.sort_values("saving_pct", ascending=False, ignore_index=True)
+
+
+def append_history(prod_df: pd.DataFrame, day=None) -> int:
+    """Append today's catalogue snapshot to the durable history file.
+    One row per barcode per day; re-running the same day replaces it."""
+    if prod_df is None or prod_df.empty:
+        return 0
+    today = pd.Timestamp(day or pd.Timestamp.now(tz="Asia/Jerusalem").date())
+    cols = [c for c in ("barcode", "name", "category", "stores", "banners",
+                        "typical", "min", "max") if c in prod_df.columns]
+    snap = prod_df[cols].copy()
+    snap["date"] = today
+    old = _read(HISTORY_FILE)
+    if not old.empty and "date" in old.columns:
+        old = old[pd.to_datetime(old["date"]) != today]
+        snap = pd.concat([old, snap], ignore_index=True)
+    _write(snap.sort_values(["date", "barcode"], ignore_index=True), HISTORY_FILE)
+    return len(prod_df)
+
+
+def history(barcode: int | None = None) -> pd.DataFrame:
+    """Our own daily catalogue snapshots (empty until the first build after
+    this shipped). Optionally one product only."""
+    df = _read(HISTORY_FILE)
+    if df.empty:
+        return df
+    if barcode is not None and "barcode" in df.columns:
+        df = df[df["barcode"].astype("int64") == int(barcode)]
+    return df.sort_values("date", ignore_index=True) if "date" in df else df
+
+
+def store_prices() -> pd.DataFrame:
+    """Every store's collected price for every catalogue product."""
+    return _read(STORE_PRICES_FILE)
 
 
 __all__ = [

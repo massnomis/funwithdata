@@ -50,6 +50,16 @@ final class Shop {
         }
     }
 
+    func add(barcode: String, label: String) {
+        guard let bc = Int(barcode) else { return }
+        if var line = basket.items.first(where: { $0.barcodes == [bc] }) {
+            line.qty = min(50, line.qty + 1)
+            basket.upsert(line)
+        } else {
+            basket.upsert(BasketLine(label: String(label.prefix(120)), qty: 1, barcodes: [bc]))
+        }
+    }
+
     /// Open Search with a term already typed (Overview pills).
     func search(_ term: String) {
         searchTerm = term

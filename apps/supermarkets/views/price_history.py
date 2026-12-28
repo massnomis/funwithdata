@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 import altair as alt
+import catalog as C
 import data as D
 import over_prices as O
 import pandas as pd
@@ -303,9 +304,17 @@ def _staples_history() -> None:
         "Exact recent changes are on the Supermarket shelf tab."
     )
     labels = {bc: f"{emoji} {label}" for bc, label, emoji in STAPLES}
+    # Top-100 most widely stocked items join the picker; their series uses
+    # the same reconstructed monthly typical, labelled as such below.
+    try:
+        top = C.products().sort_values("stores", ascending=False).head(100)
+        for r in top.itertuples():
+            labels.setdefault(int(r.barcode), f"{r.name} · {int(r.stores):,} stores")
+    except Exception:
+        pass
     default_bc = 7290000041445 if 7290000041445 in labels else next(iter(labels))
     bc = st.selectbox(
-        "Staple",
+        "Staple or top-100 popular item",
         list(labels),
         index=list(labels).index(default_bc),
         format_func=labels.get,

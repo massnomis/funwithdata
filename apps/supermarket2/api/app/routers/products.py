@@ -12,6 +12,7 @@ from .. import bridge
 from ..bridge import data as D
 from ..errors import upstream
 from ..frames import records
+from ..logic.popular import rank_search
 
 router = APIRouter(prefix="/api", tags=["products"])
 BARCODE = re.compile(r"^\d{8,14}$")
@@ -236,11 +237,12 @@ def search(
             }
         if not_collected is not None:
             raise not_collected
-    results = records(
-        found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"]
-    )
+    results = records(found, ["barcode", "name", "manufacturer", "feeds"])
     for row in results:
         row["barcode"] = str(row["barcode"])
+    # Most-stores first within relevance: catalogue rows carry the real
+    # store count; the raw search only counts chain feeds in a capped slice.
+    results = rank_search(results, _catalogue_rows(), looked_up)[offset : offset + limit]
     normalised = " ".join(looked_up.split())[:60]  # the name search_products saves under
     return {
         "query": term,

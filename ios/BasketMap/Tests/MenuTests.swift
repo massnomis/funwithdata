@@ -9,7 +9,7 @@ final class MenuTests: XCTestCase {
     func testMenuKeepsEveryDestinationExactlyOnce() {
         let categories = BasketMenu.categories
         XCTAssertTrue(categories.menuIsWellFormed)
-        XCTAssertEqual(categories.menuItemIDs, ["season", "exotic", "meat", "wholesale", "index", "chains", "history", "assortment", "storesmap", "directory", "cool", "pipeline", "website"])
+        XCTAssertEqual(categories.menuItemIDs, ["season", "exotic", "meat", "wholesale", "popular", "index", "chains", "history", "assortment", "storesmap", "neighbourhoods", "directory", "cool", "pipeline", "website"])
     }
 
     func testEveryRowExplainsItself() {

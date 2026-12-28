@@ -134,17 +134,25 @@ function ShelfDetail({ data }: { data: Awaited<ReturnType<typeof api.shelfHistor
 function StaplesTab() {
   const [picked, setBc] = useParam('staple')
   const list = useAsync('staples', api.staples)
-  const items = list.data?.items ?? []
+  const popular = useAsync('popular-history', api.popularHistory)
+  const staples = list.data?.items ?? []
+  const seen = new Set(staples.map((i) => i.barcode))
+  const items = [
+    ...staples,
+    ...(popular.data?.items ?? [])
+      .filter((i) => !seen.has(i.barcode))
+      .map((i) => ({ barcode: i.barcode, label: `${i.name} · ${count(i.stores)} stores`, emoji: '★' })),
+  ]
   const bc = picked || items[0]?.barcode || ''
   const series = useAsync(bc || null, () => api.stapleHistory(bc))
   const data = series.data
 
   return (
     <>
-      <Section title="Staples" note="Older months use the stores' current prices and the day each last changed. Thin months are left out.">
+      <Section title="Staples & top-100 popular" note="Older months use the stores' current prices and the day each last changed. Thin months are left out.">
         <div className="controls">
           <label>
-            Staple
+            Item
             <select value={bc} onChange={(e) => setBc(e.target.value)}>
               {items.map((i) => (
                 <option key={i.barcode} value={i.barcode}>

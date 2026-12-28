@@ -5,7 +5,10 @@ from __future__ import annotations
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
+from .. import bridge
 from ..bridge import config
+from ..logic.popular import popular_rows
+from .products import _catalogue_rows
 from ..bridge import data as D
 from ..frames import records
 from ..logic import over as O
@@ -63,11 +66,20 @@ def staples() -> dict:
     }
 
 
+@router.get("/history/popular")
+def popular_history_items(limit: int = Query(100, ge=1, le=100)) -> dict:
+    """The top-100 most widely stocked items, for the history picker.
+    Per-item series: /history/shelf/{barcode} (over.org.il states) and
+    /history/staples/{barcode} (reconstructed monthly typical)."""
+    return {"items": popular_rows(_catalogue_rows(), limit=limit)}
+
+
 @router.get("/history/staples/{barcode}")
 def staple_history(barcode: str) -> dict:
     valid = {str(bc) for bc, _, _ in config.STAPLES}
-    if barcode not in valid:
-        raise HTTPException(status_code=404, detail="Not one of the staples.")
+    top = {r["barcode"] for r in popular_rows(_catalogue_rows(), limit=100)}
+    if barcode not in valid and barcode not in top:
+        raise HTTPException(status_code=404, detail="Not a staple or top-100 popular item.")
     with_error = None
     try:
         pp = D.product_prices(int(barcode))
@@ -76,9 +88,25 @@ def staple_history(barcode: str) -> dict:
         raise HTTPException(
             status_code=502, detail=f"Prices are unavailable right now ({err})."
         ) from err
+    own = []
+    try:
+        snap = bridge.catalog.history(int(barcode))
+        if snap is not None and not snap.empty:
+            own = records(snap, [c for c in ("date", "typical", "min", "max", "stores")
+                                 if c in snap.columns])
+    except Exception:
+        own = []
     return {
         "barcode": barcode,
         "points": records(long),
         "stores_now": int(len(pp.stores)),
         "error": with_error,
+        "own_snapshots": own,
+        "method": (
+            "Monthly points are reconstructed from current stores' last "
+            "price-change dates, not observed history; months need 100+ "
+            "stores. Own daily snapshots (own_snapshots) are observed and "
+            "build from Dec 2026. For the full per-chain record use the "
+            "shelf history (over.org.il)."
+        ),
     }
