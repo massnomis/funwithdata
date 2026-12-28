@@ -125,9 +125,10 @@ struct ProductScreen: View {
                     }
                     .listRowInsets(EdgeInsets())
                     Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
-                    if value.stats.typical > 0, value.stats.min < value.stats.typical {
-                        Text(tr("Cheapest is \(Int(((1 - value.stats.min / value.stats.typical) * 100).rounded()))% under the typical price.",
-                                "הזול ביותר נמוך ב־\(Int(((1 - value.stats.min / value.stats.typical) * 100).rounded()))% מהמחיר הטיפוסי."))
+                    if let cheapest = value.stats.min,
+                       value.stats.typical > 0, cheapest < value.stats.typical {
+                        Text(tr("Cheapest is \(Int(((1 - cheapest / value.stats.typical) * 100).rounded()))% under the typical price.",
+                                "הזול ביותר נמוך ב־\(Int(((1 - cheapest / value.stats.typical) * 100).rounded()))% מהמחיר הטיפוסי."))
                             .font(.caption).foregroundStyle(Theme.green)
                     }
                     if value.source == "catalogue" {

@@ -41,7 +41,10 @@ public final class Resource<Value: Sendable> {
             await load(fetch)
             let elapsed = started.duration(to: .now)
             let rest = Duration.seconds(seconds) - elapsed
-            if rest > .zero { try? await Task.sleep(for: rest) }
+            // A fetch slower than its interval still gets a breath:
+            // back-to-back polls would hammer a struggling server and
+            // spin the radio for no fresher answer.
+            try? await Task.sleep(for: max(rest, .seconds(1)))
         }
     }
 

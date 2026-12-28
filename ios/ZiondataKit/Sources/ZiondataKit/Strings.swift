@@ -3,10 +3,12 @@ import SwiftUI
 
 public enum AppLanguage {
     /// True when iOS picked Hebrew for this app (system or per-app language).
-    public static var isHebrew: Bool {
+    /// Read once: the language cannot change while the app runs, and
+    /// `tr` is called for every label on every render.
+    public static let isHebrew: Bool = {
         let preferred = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
         return preferred.hasPrefix("he") || preferred.hasPrefix("iw")
-    }
+    }()
 
     public static var layoutDirection: LayoutDirection { isHebrew ? .rightToLeft : .leftToRight }
     public static var locale: Locale { Locale(identifier: isHebrew ? "he_IL" : "en_IL") }

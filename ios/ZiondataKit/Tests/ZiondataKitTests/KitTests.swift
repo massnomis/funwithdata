@@ -65,6 +65,13 @@ final class KitTests: XCTestCase {
         XCTAssertEqual(a, b)
         XCTAssertNotNil(Format.date("2026-12-23T14:18:00.123456+00:00"))
         XCTAssertEqual(Format.clock(a), "16:18")
+        // Fast-path shapes the servers also send, and rejects.
+        XCTAssertEqual(Format.date("2026-12-23T14:18:00Z"), a)
+        XCTAssertEqual(Format.date("2026-12-23T11:18:00-03:00"), a)
+        XCTAssertEqual(Format.date("2026-12-23T16:18:00+0200"), a)
+        XCTAssertNil(Format.date("2026-13-23T14:18:00Z"))
+        XCTAssertNil(Format.date("not a date"))
+        XCTAssertNil(Format.date(nil))
     }
 
     func testWorldSnapshotRowsAndThinning() throws {
@@ -89,6 +96,9 @@ final class KitTests: XCTestCase {
         XCTAssertEqual(AsOfBar.ageLevel(ageSeconds: 301), .stale)
         XCTAssertTrue(AsOfBar.ageText(ageSeconds: 42).contains("42"))
         XCTAssertTrue(AsOfBar.ageText(ageSeconds: 145).contains("2"))
+        XCTAssertEqual(AsOfBar.tickInterval(ageSeconds: 10), 1)
+        XCTAssertEqual(AsOfBar.tickInterval(ageSeconds: 120), 5)
+        XCTAssertEqual(AsOfBar.tickInterval(ageSeconds: 900), 15)
     }
 
     func testFittingArea() {
