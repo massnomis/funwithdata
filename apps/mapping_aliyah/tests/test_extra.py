@@ -138,3 +138,59 @@ def test_subset_strips_properties_for_browser():
     out = mapdata.subset(collection, pd.Series([True]), "age_median", (20, 40))
     props = out["features"][0]["properties"]
     assert set(props) == {"name", "key", "fill"}
+
+
+def test_wave2_knesset_years_deep_merge(tmp_path):
+    (tmp_path / "voting.json").write_text(json.dumps(
+        {"towns": {"4100": {"knesset": {"2022": {"turnout_pcnt": 70.0}}}}}))
+    (tmp_path / "voting_early.json").write_text(json.dumps(
+        {"towns": {"4100": {"knesset": {"2003": {"turnout_pcnt": 60.0}}}}}))
+    extra = mapdata.load_extra(tmp_path)
+    years = extra["towns"]["4100"]["knesset"]
+    assert years["2022"]["turnout_pcnt"] == 70.0
+    assert years["2003"]["turnout_pcnt"] == 60.0
+
+
+def test_wave2_derive_flat_fields():
+    town = {
+        "knesset": {"2003": {"turnout_pcnt": 60.0,
+                             "top": [{"letters": "מחל", "share_pcnt": 33.7}]}},
+        "education": {"institutions_total": 36,
+                      "serving_level": {"kindergarten": 20, "high": 8},
+                      "special_education_institutions": 8,
+                      "institutions_per_1000_residents": 4.49},
+        "dira_behanacha": {"lotteries_total": 1, "housing_units_total": 702},
+        "air_quality": {"nearest_station_distance_km": 28.5,
+                        "stations_within_10km": 0,
+                        "nearest_station_name_he": "תחנה"},
+        "plans_total": 55,
+        "status_groups": {"approved": 31, "in_process": 11},
+        "housing_units_delta_total": 2940,
+        "latest_update": "2026-12-24",
+    }
+    parties = {"2003": {"מחל": {"party_en": "Likud"}}}
+    out = mapdata._derive_extra(town, parties)
+    assert out["turnout_2003_pcnt"] == 60.0
+    assert out["largest_party_2003_text"] == "Likud"
+    assert out["education_institutions_total"] == 36
+    assert out["education_kindergartens"] == 20
+    assert out["dira_units_total"] == 702
+    assert out["nearest_air_station_km"] == 28.5
+    assert out["plans_approved"] == 31
+    assert out["plan_housing_units_delta"] == 2940
+
+
+def test_wave2_shipped_data_spot_checks():
+    extra = mapdata.load_extra()
+    katzrin = extra["towns"]["4100"]
+    assert katzrin["socio2023_cluster"] == 4
+    assert katzrin["periph2020_cluster"] == 1
+    assert katzrin["pop_2024"] == 8012
+    assert katzrin["pop_2023_final"] == 7956
+    assert katzrin["knesset"]["2003"]["turnout_pcnt"] == 60.0
+    assert katzrin["knesset"]["2022"]["turnout_pcnt"] is not None
+    assert len(extra["points"]["lightrail_stations"]) == 314
+    assert len(extra["points"]["air_quality_stations"]) == 148
+    # Held data stays absent: no FX values, no air index readings.
+    blob = json.dumps(extra["towns"]["4100"])
+    assert "fx" not in blob.lower()
