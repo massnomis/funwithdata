@@ -62,6 +62,15 @@ struct TripScreen: View {
                     } label: {
                         Label(tr("Race two trips", "מרוץ בין שתי נסיעות"), systemImage: "flag.checkered")
                     }
+                    if let pending = buses.pendingRaceIDs {
+                        NavigationLink {
+                            RaceScreen(initialIDs: pending)
+                        } label: {
+                            Label(tr("Open shared race", "פתיחת המרוץ המשותף"),
+                                  systemImage: "flag.checkered")
+                        }
+                        .accessibilityLabel(tr("Open shared race", "פתיחת המרוץ המשותף"))
+                    }
                 }
                 if let value = plan.value {
                     if value.trips.isEmpty && value.connections.isEmpty {

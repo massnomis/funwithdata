@@ -829,6 +829,31 @@ public struct ZiondataMap: UIViewRepresentable {
             return image
         }
 
+        /// Direction arrowhead on the edge of a label pill, pointing the
+        /// way the vehicle travels. Headings count clockwise from north;
+        /// image y grows downward, hence the flipped cosine.
+        static func arrowhead(_ c: CGContext, center: CGPoint, radius: CGFloat,
+                              turn: Int, color: UIColor) {
+            let rad = CGFloat(turn) * .pi / 180
+            let dir = CGPoint(x: sin(rad), y: -cos(rad))
+            let side = CGPoint(x: dir.y, y: -dir.x)
+            let tip = CGPoint(x: center.x + dir.x * (radius + 7),
+                              y: center.y + dir.y * (radius + 7))
+            let base = CGPoint(x: center.x + dir.x * radius,
+                               y: center.y + dir.y * radius)
+            let path = UIBezierPath()
+            path.move(to: tip)
+            path.addLine(to: CGPoint(x: base.x + side.x * 5, y: base.y + side.y * 5))
+            path.addLine(to: CGPoint(x: base.x - side.x * 5, y: base.y - side.y * 5))
+            path.close()
+            color.setFill()
+            UIColor.black.withAlphaComponent(0.6).setStroke()
+            path.lineWidth = 1
+            path.fill()
+            path.stroke()
+            _ = c
+        }
+
         static func draw(_ item: MapItem, turn: Int?) -> UIImage {
             let color = UIColor(Color(hex: item.color))
             if item.ring || item.estimatedRing {
@@ -839,9 +864,11 @@ public struct ZiondataMap: UIViewRepresentable {
                     .font: UIFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: UIColor.black,
                 ]
                 let size = text.size(withAttributes: attributes)
-                let pill = CGRect(x: 3, y: 5, width: max(size.width + 8, 18), height: 18)
-                let bounds = CGRect(x: 0, y: 0, width: pill.width + 6, height: 28)
-                return UIGraphicsImageRenderer(bounds: bounds).image { context in
+                let pad: CGFloat = turn == nil ? 0 : 9
+                let pill = CGRect(x: 3 + pad, y: 5 + pad, width: max(size.width + 8, 18), height: 18)
+                let bounds = CGRect(x: pad, y: pad, width: pill.width + 6, height: 28)
+                let canvas = CGRect(x: 0, y: 0, width: bounds.width + pad * 2, height: bounds.height + pad * 2)
+                return UIGraphicsImageRenderer(bounds: canvas).image { context in
                     let c = context.cgContext
                     let ringColor = item.ring ? UIColor(Color(hex: 0xFF6469)) : UIColor.white
                     // Red glow for late; estimated gets a plain shadow
@@ -865,6 +892,11 @@ public struct ZiondataMap: UIViewRepresentable {
                                               y: pill.minY + (pill.height - size.height) / 2),
                                   withAttributes: attributes)
                     }
+                    if let turn {
+                        arrowhead(c, center: CGPoint(x: bounds.midX, y: bounds.midY),
+                                  radius: max(bounds.width, bounds.height) / 2 - 2,
+                                  turn: turn, color: color)
+                    }
                 }
             }
             if let label = item.label, !label.isEmpty {
@@ -873,11 +905,20 @@ public struct ZiondataMap: UIViewRepresentable {
                 ]
                 let text = label as NSString
                 let size = text.size(withAttributes: attributes)
-                let bounds = CGRect(x: 0, y: 0, width: max(size.width + 10, 22), height: 20)
-                return UIGraphicsImageRenderer(bounds: bounds).image { _ in
+                let pad: CGFloat = turn == nil ? 0 : 9
+                let pill = CGRect(x: pad, y: pad, width: max(size.width + 10, 22), height: 20)
+                let canvas = CGRect(x: 0, y: 0, width: pill.width + pad * 2, height: pill.height + pad * 2)
+                return UIGraphicsImageRenderer(bounds: canvas).image { context in
                     color.setFill()
-                    UIBezierPath(roundedRect: bounds, cornerRadius: 10).fill()
-                    text.draw(at: CGPoint(x: (bounds.width - size.width) / 2, y: (20 - size.height) / 2), withAttributes: attributes)
+                    UIBezierPath(roundedRect: pill, cornerRadius: 10).fill()
+                    text.draw(at: CGPoint(x: pill.minX + (pill.width - size.width) / 2,
+                                          y: pill.minY + (20 - size.height) / 2), withAttributes: attributes)
+                    if let turn {
+                        arrowhead(context.cgContext,
+                                  center: CGPoint(x: pill.midX, y: pill.midY),
+                                  radius: max(pill.width, pill.height) / 2 - 1,
+                                  turn: turn, color: color)
+                    }
                 }
             }
             let config = UIImage.SymbolConfiguration(pointSize: item.size, weight: .bold)

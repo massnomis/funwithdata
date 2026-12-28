@@ -37,6 +37,9 @@ final class Buses {
         recentLines.replaceAll(Recents.merged(recentLines.items, adding: SavedLine(line: trimmed)))
     }
     let status = Resource<FeedStatus>()
+    /// A race from a `bus2://race/...` link or a tapped race alert,
+    /// waiting to be opened from the trip tab.
+    var pendingRaceIDs: [Int]?
 
     init() {
         #if DEBUG
@@ -94,6 +97,21 @@ struct Bus2App: App {
             .environment(buses)
             .ziondataStyle()
             .task { await buses.loadStatus() }
+            .onOpenURL { url in
+                // bus2://race/from1,to1,from2,to2 (the shareable web
+                // link opens the website; universal links need signing
+                // plus a website file, out of scope here).
+                if let ids = RaceLink.parse(url) {
+                    buses.pendingRaceIDs = ids
+                    screen = .trip
+                }
+            }
+            .task {
+                RaceNotifier.shared.onOpenRace = { ids in
+                    buses.pendingRaceIDs = ids
+                    screen = .trip
+                }
+            }
         }
     }
 }
