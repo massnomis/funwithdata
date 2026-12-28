@@ -17,8 +17,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
@@ -30,10 +31,40 @@ st.set_page_config(page_title="Other — Israel open data playground",
                    page_icon="🧪", layout="wide",
                    initial_sidebar_state="collapsed")
 
+# Phone-first shell (checked in iOS Simulator 2026-12-28): the 17-tab
+# segmented control wrapped into 8 rows and pushed every tab's data below
+# the fold, headings were poster-sized, and metric/filter columns stacked
+# one per row. Keep the nav to one swipeable row, shrink headings, and
+# let columns sit two-up on narrow screens.
+st.markdown("""
+<style>
+.block-container {padding-top: 3.4rem; padding-left: 1rem; padding-right: 1rem;
+                  max-width: 1100px;}
+@media (max-width: 640px) {
+  h1 {font-size: 1.55rem !important; line-height: 1.2 !important;}
+  h2 {font-size: 1.3rem !important; line-height: 1.25 !important;}
+  h3 {font-size: 1.1rem !important;}
+  [data-testid="stSegmentedControl"] > div,
+  [data-testid="stSegmentedControl"] [role="radiogroup"] {
+    flex-wrap: nowrap !important; overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch; padding-bottom: 6px;
+    scrollbar-width: none;}
+  [data-testid="stSegmentedControl"] button {
+    flex: 0 0 auto !important; white-space: nowrap !important;
+    min-height: 44px;}
+  [data-testid="stHorizontalBlock"] {flex-wrap: wrap !important; gap: .5rem;}
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 1 1 42% !important; min-width: 42% !important;}
+  [data-testid="stMetricValue"] {font-size: 1.35rem !important;}
+  [data-testid="stRadio"] label {min-height: 40px;}
+}
+</style>
+""", unsafe_allow_html=True)
+
 # ---------------------------------------------------------------- helpers
 
 def now_str():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return datetime.now(ZoneInfo("Asia/Jerusalem")).strftime("%d %b %H:%M Israel time")
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -59,7 +90,7 @@ def safe(fn, *args, **kwargs):
 
 
 def source_line(source, licence, url):
-    st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Fetched {now_str()} (cached ≤15 min)")
+    st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Checked {now_str()} (data cached ≤15 min)")
 
 
 _dl_counter = [0]
@@ -69,18 +100,32 @@ def download_csv(df, name):
     if df is not None and len(df):
         _dl_counter[0] += 1
         st.download_button("⬇ Download CSV", df.to_csv(index=False).encode("utf-8-sig"),
-                           file_name=name, mime="text/csv",
+                           file_name=name, mime="text/csv", use_container_width=True,
                            key=f"dl-{name}-{_dl_counter[0]}")
 
 
-def verdict(tab_id):
-    st.divider()
+VERDICT_OPTIONS = ["—", "❤️ Love it", "🤔 Maybe", "⏭ Skip"]
+
+
+def _sync_verdict(tab_id, where):
+    choice = st.session_state[f"verdict-{tab_id}-{where}"]
+    st.session_state.setdefault("verdicts", {})[tab_id] = choice
+    for other in ("top", "bottom"):
+        if other != where:
+            st.session_state[f"verdict-{tab_id}-{other}"] = choice
+
+
+def verdict(tab_id, where="bottom"):
+    # Shown at the top and bottom of each tab: on a phone the bottom copy
+    # is many scrolls away, and marking verdicts is the point of the site.
+    if where == "bottom":
+        st.divider()
     current = st.session_state.setdefault("verdicts", {}).get(tab_id, "—")
-    choice = st.radio("Verdict — would you love this in a main site?",
-                      ["—", "❤️ Love it", "🤔 Maybe", "⏭ Skip"],
-                      index=["—", "❤️ Love it", "🤔 Maybe", "⏭ Skip"].index(current),
-                      horizontal=True, key=f"verdict-{tab_id}")
-    st.session_state["verdicts"][tab_id] = choice
+    st.radio("Verdict — would you love this in a main site?" if where == "bottom"
+             else "Your verdict:",
+             VERDICT_OPTIONS, index=VERDICT_OPTIONS.index(current),
+             horizontal=True, key=f"verdict-{tab_id}-{where}",
+             on_change=_sync_verdict, args=(tab_id, where))
 
 
 # tab_id -> (label, suggested home, effort, one-liner)
@@ -107,7 +152,7 @@ TABS = {
 # ---------------------------------------------------------------- tabs
 
 def tab_overview():
-    st.title("🧪 Other — Israel's open data, all running at once")
+    st.title("🧪 Other — Israel open data")
     st.markdown(
         "Every tab is a **live** Israeli open-data resource from the "
         "[Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources) "
@@ -120,13 +165,13 @@ def tab_overview():
             "no bank scrapers — those entries are catalogue-only with reasons.")
     rows = [{"Tab": v[0], "What": v[3], "Suggested home": v[1], "Effort": v[2]}
             for k, v in TABS.items() if k not in ("overview", "verdicts")]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True, height=340)
     st.caption("Effort: S = small collector/feature · M = medium collector + UI · L = new vertical. "
                "Verdicts live in your browser session only — export them from the Verdicts tab.")
 
 
 def tab_datagov():
-    st.header("🗂 data.gov.il — the national catalogue")
+    st.header("🗂 data.gov.il catalogue")
     st.markdown("Israel's official open-data portal, live via its CKAN API. "
                 "Search in Hebrew or English; every dataset shows its licence and last update.")
     presets = {"—": "", "Flights (flydata)": "flydata", "Fuel prices דלק": "דלק",
@@ -149,14 +194,14 @@ def tab_datagov():
     rows = []
     for r in res["results"]:
         rows.append({
-            "Title": r.get("title"), "Org": (r.get("organization") or {}).get("title"),
-            "Licence": r.get("license_id"), "Updated": (r.get("metadata_modified") or "")[:10],
+            "Title": r.get("title"), "Updated": (r.get("metadata_modified") or "")[:10],
+            "Licence": r.get("license_id"), "Org": (r.get("organization") or {}).get("title"),
             "Resources": len(r.get("resources", [])),
             "Formats": ", ".join(sorted({x.get("format", "?") for x in r.get("resources", [])})),
             "Link": f"https://data.gov.il/dataset/{r.get('name')}",
         })
     df = pd.DataFrame(rows)
-    st.dataframe(df, use_container_width=True, hide_index=True,
+    st.dataframe(df, use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
     download_csv(df, "datagov-search.csv")
     st.caption("Port idea: English search over this catalogue on the hub (the index repo ships an "
@@ -164,13 +209,15 @@ def tab_datagov():
                "dataset we adopt is licence-checked once.")
 
 
-FLY_FIELDS = {"CHOPERD": "Airline", "CHFLTN": "Flight", "CHAORD": "A/D",
-              "CHLOC1D": "City", "CHLOCCT": "Country", "CHSTOL": "Scheduled",
-              "CHPTOL": "Updated time", "CHTERM": "Terminal", "CHRMINE": "Status"}
+# Phone order: the time, flight and city first — airline/status used to
+# push the times off the right edge of a phone screen.
+FLY_FIELDS = {"CHSTOL": "Time", "CHPTOL": "Updated", "CHFLTN": "Flight",
+              "CHLOC1D": "City", "CHRMINE": "Status", "CHOPERD": "Airline",
+              "CHAORD": "A/D", "CHLOCCT": "Country", "CHTERM": "Terminal"}
 
 
 def tab_flydata():
-    st.header("✈️ Flight board — Airport Authority (flydata)")
+    st.header("✈️ Flight board — Ben Gurion")
     st.markdown("Official Ben Gurion arrivals/departures from data.gov.il, updated about every "
                 "15 minutes. This could give Sky Radar an official board and reduce OpenSky dependence.")
     rid = "e83f763b-b7d7-479e-b172-ae981ddc6de5"
@@ -193,16 +240,16 @@ def tab_flydata():
             df = df[df["CHAORD"] == ("A" if direction == "Arrivals" else "D")]
         df = df.rename(columns=FLY_FIELDS)
         keep = [c for c in FLY_FIELDS.values() if c in df.columns]
-        df = df[keep].sort_values("Scheduled")
+        df = df[keep].sort_values("Time")
         st.metric("Flights shown", len(df))
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True, height=340)
         download_csv(df, "flydata.csv")
     else:
         st.warning("No flights returned for that filter.")
 
 
 def tab_arnona():
-    st.header("🏠 Arnona — municipal property tax rates")
+    st.header("🏠 Arnona — property tax rates")
     st.markdown("Every authority's arnona tariff in ₪ per m² per year, by use and zone. "
                 "“Arnona is about ₪X/m² here” belongs on every Nadlan2 / Mapping Aliyah town page "
                 "— and in Golan research.")
@@ -234,10 +281,15 @@ def tab_arnona():
     st.caption(f"{data['total']:,} tariffs match · unit: {data['unit']} · "
                "rates are informational, personal discounts not included")
     if len(df):
-        show = [x for x in ["city_name", "city_key", "category_label", "zone", "code",
-                            "size_from", "size_to", "rate_per_sqm", "confidence",
+        show = [x for x in ["city_name", "rate_per_sqm", "category_label", "zone",
+                            "code", "size_from", "size_to", "city_key", "confidence",
                             "needs_review", "source_url"] if x in df.columns]
-        st.dataframe(df[show], use_container_width=True, hide_index=True,
+        display = df[show].rename(columns={
+            "city_name": "Authority", "rate_per_sqm": "₪/m²/yr",
+            "category_label": "Category", "zone": "Zone", "code": "Code",
+            "size_from": "Size from", "size_to": "Size to", "city_key": "City key",
+            "confidence": "Confidence", "needs_review": "Needs review"})
+        st.dataframe(display, use_container_width=True, hide_index=True, height=340,
                      column_config={"source_url": st.column_config.LinkColumn(
                          "Official order", display_text="PDF ↗")})
         if "rate_per_sqm" in df and df["city_key"].nunique() > 3:
@@ -282,7 +334,7 @@ def tab_cbs_prices():
         c[1].metric("Monthly change", f"{last['monthly %']}%")
         c[2].metric("Yearly change", f"{last['yearly %']}%")
         st.line_chart(df.set_index("date")["value"])
-        st.dataframe(df.tail(24), use_container_width=True, hide_index=True)
+        st.dataframe(df.tail(24), use_container_width=True, hide_index=True, height=340)
         download_csv(df, f"cbs-index-{code}.csv")
     st.caption("⚠️ Housing indices are provisional and revised — label them as such wherever they land.")
 
@@ -301,14 +353,14 @@ def tab_cbs_series():
     df = pd.DataFrame([{"Catalogue": c.get("name"), "Path": "/".join(map(str, c.get("path", [])))}
                        for c in cats])
     st.metric("Top-level catalogues", len(df))
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     download_csv(df, "cbs-series-catalogue.csv")
     st.caption("Mostly duplicates what over.org.il's CBS MCP already gives us — the increment is "
                "town-level series cached in core for hub/Mapping Aliyah pages.")
 
 
 def tab_boi():
-    st.header("💱 Bank of Israel — exchange rates & series")
+    st.header("💱 Bank of Israel FX")
     st.markdown("Representative FX rates (daily) plus the SDMX statistics database. "
                 "Port idea: USD/EUR/GBP toggle for olim comparing prices on Mapping Aliyah / Nadlan2.")
     data, err = safe(fetch_json, "https://boi.org.il/PublicApi/GetExchangeRates")
@@ -321,7 +373,7 @@ def tab_boi():
     df = df.rename(columns={"key": "Currency", "currentExchangeRate": "₪ per unit",
                             "lastUpdate": "Updated"})
     st.dataframe(df[["Currency", "₪ per unit", "change %", "unit", "Updated"]],
-                 use_container_width=True, hide_index=True)
+                 use_container_width=True, hide_index=True, height=340)
     amount = st.number_input("Convert ₪ amount to USD / EUR / GBP", value=1000000, step=10000,
                              key="boi-amt")
     rates = {r["Currency"]: r["₪ per unit"] for _, r in df.iterrows()}
@@ -344,7 +396,7 @@ def tab_boi():
 
 
 def tab_weather():
-    st.header("🌦 Weather — Israel Meteorological Service")
+    st.header("🌦 Weather — IMS forecasts")
     st.markdown("Official city forecasts (no token needed for this XML feed). "
                 "Port idea: a weather strip on Bus2 / Sky Radar / hub — “conditions where you're going”.")
     xml_text, err = safe(fetch_text,
@@ -380,11 +432,17 @@ def tab_weather():
     for col in ["Maximum temperature", "Minimum temperature"]:
         if col in day_df:
             day_df[col] = pd.to_numeric(day_df[col], errors="coerce")
-    st.map(day_df.dropna(subset=["lat", "lon"]), latitude="lat", longitude="lon", size=6000)
-    show = [c for c in ["City", "עיר", "Maximum temperature", "Minimum temperature",
+    st.map(day_df.dropna(subset=["lat", "lon"]), latitude="lat", longitude="lon",
+           size=6000, height=340)
+    show = [c for c in ["City", "Maximum temperature", "Minimum temperature", "עיר",
                         "Maximum relative humidity", "Minimum relative humidity",
                         "Wind direction and speed", "Weather code"] if c in day_df.columns]
-    st.dataframe(day_df[show].sort_values("City"), use_container_width=True, hide_index=True)
+    display = day_df[show].sort_values("City").rename(columns={
+        "Maximum temperature": "Max °C", "Minimum temperature": "Min °C",
+        "Maximum relative humidity": "Max humidity %",
+        "Minimum relative humidity": "Min humidity %",
+        "Wind direction and speed": "Wind"})
+    st.dataframe(display, use_container_width=True, hide_index=True, height=340)
     download_csv(day_df, f"ims-forecast-{day}.csv")
     st.caption("Station observations (10-minute Envista API) need an IMS token — that's a Samuel "
                "sign-up step; air-quality Envista likewise. Both are catalogue entries until then.")
@@ -410,7 +468,7 @@ def tab_knesset():
     df = pd.DataFrame(data.get("value", []))
     st.metric("Rows", len(df))
     if len(df):
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True, height=340)
         download_csv(df, f"knesset-{entity}.csv")
     st.caption("51 tables exist in total (votes, lobbyists, documents…). Hasadna's Open Knesset "
                "pipelines and the Knesset MCP wrap the same source.")
@@ -448,7 +506,7 @@ def tab_budget():
         return
     df = pd.DataFrame(data.get("rows", []))
     if len(df):
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True, height=340)
         if "net_allocated" in df and "title" in df and df["title"].nunique() > 1 \
                 and ("year" not in df or df["year"].nunique() == 1):
             st.bar_chart(df.set_index("title")["net_allocated"].head(15))
@@ -458,7 +516,7 @@ def tab_budget():
 
 
 def tab_buses():
-    st.header("🚌 Buses — Open Bus Stride + national GTFS")
+    st.header("🚌 Buses — Stride + GTFS")
     st.markdown("Hasadna's Stride archive: historical SIRI + GTFS with a REST API — "
                 "“this route is usually late at 08:00” reliability history for Bus2. "
                 "Plus the Ministry of Transport's official GTFS files.")
@@ -477,7 +535,7 @@ def tab_buses():
         df = pd.DataFrame(data if isinstance(data, list) else data.get("data", []))
         st.metric("Rows", len(df))
         if len(df):
-            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.dataframe(df, use_container_width=True, hide_index=True, height=340)
             download_csv(df, "stride.csv")
     st.subheader("Ministry of Transport GTFS files (live listing)")
     html, err = safe(fetch_text, "https://gtfs.mot.gov.il/gtfsfiles/")
@@ -487,14 +545,14 @@ def tab_buses():
         files = re.findall(r'HREF="(/gtfsfiles/[^"]+)"', html)
         fdf = pd.DataFrame([{"File": f.split("/")[-1],
                              "URL": "https://gtfs.mot.gov.il" + f} for f in files])
-        st.dataframe(fdf, use_container_width=True, hide_index=True,
+        st.dataframe(fdf, use_container_width=True, hide_index=True, height=340,
                      column_config={"URL": st.column_config.LinkColumn("URL", display_text="download ↗")})
     st.caption("Real-time SIRI arrivals need Ministry registration — Bus2 already has its live feed; "
                "Stride's value is history, not live positions.")
 
 
 def tab_alerts():
-    st.header("🚨 Alerts — Pikud HaOref (Home Front Command)")
+    st.header("🚨 Alerts — Pikud HaOref")
     st.warning("Safety framing: this is an unofficial mirror of the official alert JSON, "
                "shown for evaluation only. Never treat it as authoritative — the official "
                "Pikud HaOref app is the source of truth.")
@@ -544,7 +602,7 @@ def tab_tlv_gis():
     if q:
         df = df[df["Layer (Hebrew)"].str.contains(q, na=False)]
     st.metric("Layers", len(df))
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     download_csv(df, "tlv-gis-layers.csv")
     st.caption("The managed Tel Aviv open-data API needs a developer key; this ArcGIS service is "
                "the open door. Querying a layer returns GeoJSON features — try it in core, not the browser.")
@@ -563,13 +621,13 @@ def ckan_tab(base, title, licence, home_url):
              "Resources": len(r.get("resources", [])),
              "Link": f"{base}/dataset/{r.get('name')}"} for r in res["results"]]
     df = pd.DataFrame(rows)
-    st.dataframe(df, use_container_width=True, hide_index=True,
+    st.dataframe(df, use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
     download_csv(df, "ckan.csv")
 
 
 def tab_municipal():
-    st.header("🏙 Municipal & civil-society CKANs")
+    st.header("🏙 Municipal CKANs")
     st.markdown("Same CKAN shape as data.gov.il, smaller catalogues. "
                 "Haifa's CKAN returned HTTP 482 in probing — listed honestly below.")
     ckan_tab("https://jerusalem.datacity.org.il", "Jerusalem DataCity (Hasadna)",
@@ -583,7 +641,7 @@ def tab_municipal():
 
 
 def tab_planning():
-    st.header("🧭 Planning & land — GovMap, iplan, Michrazim")
+    st.header("🧭 Planning & land")
     st.markdown("The three official sources that could fill real gaps (addresses, parcels, "
                 "“what's planned near here”, land tenders near the Golan) — each with a caveat "
                 "that keeps it catalogue/status-only today.")
@@ -599,7 +657,7 @@ def tab_planning():
         services = data.get("services", [])
         df = pd.DataFrame([{"Service": s.get("name"), "Type": s.get("type")} for s in services])
         st.metric("Services", len(df))
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     st.subheader("GovMap")
     st.markdown("National map portal: address search, parcel/gush-helka, boundaries. "
                 "Official JS/search needs a domain-bound token (registration step); "
@@ -619,7 +677,7 @@ def tab_planning():
 
 
 def tab_catalogue():
-    st.header("📚 Full catalogue — everything in the index")
+    st.header("📚 Full catalogue")
     st.markdown("All ~144 projects from Israel-Open-Data-Resources, by category. "
                 "Live-tab resources are above; the rest are link-outs with honest reasons. "
                 "The list itself has **no licence** — it's a discovery index, not something to republish wholesale.")
@@ -642,7 +700,7 @@ def tab_catalogue():
     st.metric("Entries", len(df))
     st.dataframe(df.rename(columns={"category": "Category", "name": "Project",
                                     "description": "Description", "url": "Link"}),
-                 use_container_width=True, hide_index=True,
+                 use_container_width=True, hide_index=True, height=340,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="open ↗")})
     download_csv(df, "catalogue.csv")
     st.markdown(
@@ -669,7 +727,7 @@ def tab_verdicts():
     c[0].metric("❤️ Loved", len(loved))
     c[1].metric("🤔 Maybe", (df["Verdict"] == "🤔 Maybe").sum())
     c[2].metric("⏭ Skipped", (df["Verdict"] == "⏭ Skip").sum())
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     export = {"exported_at": now_str(), "verdicts": rows}
     st.download_button("⬇ Export verdicts JSON",
                        json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8"),
@@ -702,8 +760,10 @@ except Exception:
     picked = st.radio("Resource tabs", labels, horizontal=True,
                       key="nav", label_visibility="collapsed")
 tab_id = ids[labels.index(picked)] if picked in labels else "overview"
+if tab_id not in ("overview", "verdicts"):
+    verdict(tab_id, "top")
 RENDER[tab_id]()
 if tab_id not in ("overview", "verdicts"):
-    verdict(tab_id)
+    verdict(tab_id, "bottom")
 st.caption("other.ziondata.link · a ziondata playground · data belongs to its sources, "
            "credited on every tab · index: github.com/danielrosehill/Israel-Open-Data-Resources")
