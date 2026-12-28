@@ -74,7 +74,7 @@ struct StopBoardScreen: View {
                     Text(tr("Next 90 minutes, Israel time", "90 הדקות הקרובות, שעון ישראל"))
                 } footer: {
                     Text(BoardRules.trustStrip(asOf: value.asOf,
-                                               feedAgeSeconds: buses.status.value?.feedAgeS))
+                                               feedAgeSeconds: buses.status.value?.feedAgeS.map(Double.init)))
                         .font(.caption)
                         .foregroundStyle(Theme.ink2)
                 }

@@ -2292,26 +2292,35 @@ def stop_visits(stop_id: int, window: timedelta, now: datetime) -> list[dict]:
 
 def _candidate_visits(candidates: list[dict], window: timedelta,
                       now: datetime, exact_id: int) -> list[dict]:
-    """Visits for every candidate stop, fetched in parallel.
+    """Visits for every candidate stop in one upstream call.
 
-    Each stop reuses the per-stop cache, so a neighbour searched by one
-    trip is warm for the next. A neighbour whose fetch fails is skipped
-    rather than failing the whole trip; the exact stop still raises."""
-    def fetch(candidate):
-        try:
-            return stop_visits(candidate["id"], window, now)
-        except Exception:
-            if candidate["id"] == exact_id:
-                raise
-            return []
-
+    Stride accepts a comma list for gtfs_stop_ids (verified live: both
+    stops' rows come back), so expanding to ten stops costs one call
+    per end, not ten. The answer is cached per candidate set. If that
+    call fails, fall back to the exact stop alone: a degraded nearby
+    search beats no answer at all."""
     if len(candidates) == 1:
-        return fetch(candidates[0])
-    rows: list[dict] = []
-    with ThreadPoolExecutor(max_workers=min(8, len(candidates))) as pool:
-        for part in pool.map(fetch, candidates):
-            rows.extend(part)
-    return rows
+        return stop_visits(exact_id, window, now)
+    day = local_today(now)
+    ids = tuple(sorted(c["id"] for c in candidates))
+
+    def load() -> list[dict]:
+        return stride_list_all(
+            "gtfs_ride_stops/list",
+            {
+                "gtfs_stop_ids": ",".join(map(str, ids)),
+                "arrival_time_from": now.isoformat(timespec="seconds"),
+                "arrival_time_to": (now + window).isoformat(timespec="seconds"),
+                "gtfs_stop__date_from": day,
+                "gtfs_stop__date_to": day,
+            },
+        )
+
+    try:
+        return _stop_visits_cache.get(
+            ("candidates", ids, int(window.total_seconds()), day), load)
+    except Exception:
+        return stop_visits(exact_id, window, now)
 
 
 def _ride_ids_by_time(rows: list[dict], cap: int) -> list:
@@ -2348,8 +2357,11 @@ def trips_payload(from_id: int, to_id: int) -> dict:
 
         origin = _candidate_visits(origin_candidates, TRIP_WINDOW, now, from_id)
         arriving = _candidate_visits(dest_candidates, B_WINDOW, now, to_id)
-        a_ids = _ride_ids_by_time(origin, TRIP_RIDE_CAP)
-        b_ids = _ride_ids_by_time(arriving, TRIP_RIDE_CAP)
+        # Soonest rides only: with ten candidate stops per end the
+        # uncapped set makes the visits fetch time out upstream, and a
+        # rider leaving now cannot use the 401st soonest ride anyway.
+        a_ids = _ride_ids_by_time(origin, 400)
+        b_ids = _ride_ids_by_time(arriving, 400)
         all_ids = sorted(set(a_ids) | set(b_ids), key=str)
         chunks = [all_ids[i : i + TRIP_CHUNK] for i in range(0, len(all_ids), TRIP_CHUNK)]
         visits: list[dict] = []

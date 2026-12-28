@@ -230,5 +230,35 @@ class RideIdOrdering(unittest.TestCase):
         self.assertEqual(server._ride_ids_by_time(rows, 1), [8])
 
 
+class CandidateVisitsFetch(unittest.TestCase):
+    def setUp(self):
+        self.saved = (server.stride_list_all, server.stop_visits)
+        server._stop_visits_cache.clear()
+
+    def tearDown(self):
+        server.stride_list_all, server.stop_visits = self.saved
+        server._stop_visits_cache.clear()
+
+    def test_one_comma_call_for_all_candidates(self):
+        calls = []
+        server.stride_list_all = lambda ep, params: (
+            calls.append((ep, params)), [{"gtfs_stop_id": FROM}])[1]
+        rows = server._candidate_visits(
+            candidates(FROM, FROM_NEAR), server.TRIP_WINDOW, NOW, FROM)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0][1]["gtfs_stop_ids"], f"{FROM},{FROM_NEAR}")
+
+    def test_comma_failure_falls_back_to_exact_stop(self):
+        def boom(ep, params):
+            raise server.UpstreamError("timeout")
+        server.stride_list_all = boom
+        server.stop_visits = lambda sid, window, now: [{"gtfs_stop_id": sid}]
+        rows = server._candidate_visits(
+            candidates(FROM, FROM_NEAR), server.TRIP_WINDOW, NOW, FROM)
+        self.assertEqual(rows, [{"gtfs_stop_id": FROM}])
+
+
 if __name__ == "__main__":
     unittest.main()
