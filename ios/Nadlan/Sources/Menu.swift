@@ -2,7 +2,8 @@ import SwiftUI
 import ZiondataKit
 
 /// Nadlan's menu, in the family pattern (see ZiondataKit/Menu.swift):
-/// tabs are Price map, Rankings, Estimate, Hot streets and More.
+/// tabs are Map & towns, Rankings, Estimate a home price, Hot streets and More,
+/// using the same plain names as the nadlan2 website navigation.
 /// More leads with the pro-analyst tools (Analyse / Compare /
 /// Watch) so they are discoverable without scrolling; the
 /// Explore rows duplicate the tab bar, so they sit collapsed
@@ -11,6 +12,19 @@ import ZiondataKit
 /// "Data & method" in More, beside the map option and the
 /// websites, so the tab bar is only the things a visitor came to
 /// do plus the same More every app ends with.
+/// The plain screen names used by the nadlan2 website navigation
+/// (Map & towns, Rankings, Estimate a home price, Hot streets, About the data).
+/// Tabs and menu rows both read from here so the app and the web
+/// cannot drift apart.
+enum NadlanMenuNames {
+    static let map = tr("Map & towns", "מפה ויישובים")
+    static let rankings = tr("Town rankings", "דירוג")
+    static let estimate = tr("Estimate a home price", "הערכת מחיר דירה")
+    static let hot = tr("Hot streets", "רחובות חמים")
+    static let about = tr("About the data", "אודות הנתונים")
+    static let more = tr("More", "עוד")
+}
+
 enum NadlanMenu {
     static var categories: [MenuCategory] {
         [
@@ -61,19 +75,19 @@ enum NadlanMenu {
                 detail: tr("The main screens, also on the tab bar below — collapsed here so the analyst tools come first.",
                            "המסכים הראשיים, גם בשורת הלשוניות למטה — מכווצים כאן כדי שכלי הניתוח יבואו קודם."),
                 items: [
-                    MenuItem(id: "map", title: tr("Price map", "מפת מחירים"),
+                    MenuItem(id: "map", title: NadlanMenuNames.map,
                              detail: tr("Towns and neighbourhoods shaded by median price per square metre.",
                                         "יישובים ושכונות צבועים לפי מחיר חציוני למ\"ר."),
                              symbol: "map"),
-                    MenuItem(id: "rankings", title: tr("Rankings", "דירוג"),
+                    MenuItem(id: "rankings", title: NadlanMenuNames.rankings,
                              detail: tr("Towns ranked by price, rise, rent or yield. Only towns with enough sales are ranked.",
                                         "יישובים מדורגים לפי מחיר, עלייה, שכירות או תשואה. רק יישובים עם מספיק מכירות מדורגים."),
                              symbol: "list.number"),
-                    MenuItem(id: "estimate", title: tr("Estimate a flat", "הערכת מחיר דירה"),
+                    MenuItem(id: "estimate", title: NadlanMenuNames.estimate,
                              detail: tr("A rough price from the town median, size, age and new-build adjustment. Not a valuation.",
                                         "מחיר גס מהחציון היישובי, גודל, גיל והתאמת בנייה חדשה. לא הערכת שווי."),
                              symbol: "house"),
-                    MenuItem(id: "hot", title: tr("Hot streets", "רחובות חמים"),
+                    MenuItem(id: "hot", title: NadlanMenuNames.hot,
                              detail: tr("The dearest streets and sexy neighbourhoods of a town, solid green to red, every colour with its figure and sales count.",
                                         "הרחובות והשכונות היקרים ביותר ביישוב, ירוק מלא עד אדום, כל צבע עם הנתון ומספר המכירות שלו."),
                              symbol: "flame"),
@@ -91,7 +105,7 @@ enum NadlanMenu {
                 detail: tr("Where the figures come from, when they stop, and which towns are left unranked and why.",
                            "מאיפה הנתונים, עד מתי הם מגיעים, ואילו יישובים נשארים בלי דירוג ולמה."),
                 items: [
-                    MenuItem(id: "about", title: tr("About the data", "אודות הנתונים"),
+                    MenuItem(id: "about", title: NadlanMenuNames.about,
                              detail: tr("Snapshot date, reliability rules, the price model, and sources.",
                                         "תאריך תמונת־המצב, כללי אמינות, מודל המחירים ומקורות."),
                              symbol: "info.circle"),
@@ -153,7 +167,7 @@ struct MoreScreen: View {
             }
             .ziondataList()
             .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
-            .navigationTitle(tr("More", "עוד"))
+            .navigationTitle(NadlanMenuNames.more)
             .navigationDestination(for: String.self) { id in
                 // Tab destinations (map/rankings/estimate/hot)
                 // switch tabs in `row` and never land here.

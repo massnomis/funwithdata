@@ -12,12 +12,17 @@ public struct AsOfBar: View {
     let cached: Bool
     let note: String?
     let live: Bool
+    /// Optional plain-text status word shown before "As of" (for example
+    /// "Live", "Paused", "Saved copy"). Never a colour on its own.
+    let status: String?
 
-    public init(asOf: Date?, cached: Bool = false, note: String? = nil, live: Bool = false) {
+    public init(asOf: Date?, cached: Bool = false, note: String? = nil, live: Bool = false,
+                status: String? = nil) {
         self.asOf = asOf
         self.cached = cached
         self.note = note
         self.live = live
+        self.status = status
     }
 
     /// Freshness of a live age: green to 90s, amber to 300s, red beyond.
@@ -98,6 +103,7 @@ public struct AsOfBar: View {
     private func row(asOf: Date, age: Double?, level: AgeLevel?, dot: Color, stacked: Bool) -> some View {
         let head = HStack(spacing: 6) {
             Circle().fill(dot).frame(width: 7, height: 7)
+            if let status { Text(status) }
             Text(tr("As of ", "נכון ל־") + Format.clock(asOf))
             if let age {
                 Text("· " + Self.ageText(ageSeconds: age))

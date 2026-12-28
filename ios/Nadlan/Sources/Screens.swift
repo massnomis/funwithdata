@@ -267,6 +267,19 @@ struct MapScreen: View {
                 }
                 .accessibilityLabel(tr("Close town card", "סגירת כרטיס היישוב"))
             }
+            if let ppm = town.ppm {
+                Text(tr("Median ₪/m² \(Fmt.ppm(ppm)), \(town.ppmYear) · \(Fmt.count(town.cleanSales)) clean sales",
+                        "חציון ₪/מ\"ר \(Fmt.ppm(ppm)), \(town.ppmYear) · \(Fmt.count(town.cleanSales)) מכירות נקיות"))
+                    .font(.subheadline).monospacedDigit()
+            }
+            if let gap = snapshot.nationalGap(of: town), let national = snapshot.nationalLatest?.medianPpm {
+                Text(tr("\(Fmt.pct(gap)) vs the national median \(Fmt.ppm(national)), \(snapshot.meta.latestFullYear)",
+                        "\(Fmt.pct(gap)) מול החציון הארצי \(Fmt.ppm(national)), \(snapshot.meta.latestFullYear)"))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+            }
+            Text(tr("Source: Israel Tax Authority public deal records · Data as of: \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · Coverage: \(Fmt.count(town.cleanSales)) clean sales in \(town.ppmYear) · Caveat: declared sale prices from completed deals, not asking prices; not an appraisal.",
+                    "מקור: רשומות העסקאות הציבוריות של רשות המסים · הנתונים נכונים ל: \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · כיסוי: \(Fmt.count(town.cleanSales)) מכירות נקיות ב־\(town.ppmYear) · הסתייגות: מחירי מכירה מוצהרים של עסקאות שהושלמו, לא מחירי מבוקש; לא שמאות."))
+                .font(.caption).foregroundStyle(Theme.ink2)
             if let rent = snapshot.rent(of: town), rent.rent != nil || rent.yield != nil {
                 Text(rentLine(rent)).font(.subheadline).foregroundStyle(Theme.ink2)
             }
