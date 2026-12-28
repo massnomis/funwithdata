@@ -36,6 +36,16 @@ def test_supermarkets_has_no_more_bucket_and_keeps_every_page():
     )
 
 
+def test_default_page_empty_url_path_maps_to_home():
+    # Streamlit serves the default page at the root and reports its
+    # url_path as "", not "home". Grouping by raw url_path therefore lost
+    # the live map and tripped the completeness assert on every session
+    # (live 2026-12-28). The grouping must normalise "" back to "home".
+    source = (APP / "app.py").read_text(encoding="utf-8")
+    assert 'return page.url_path or "home"' in source
+    assert "by_path = {_path(page): page for page in pages}" in source
+
+
 def test_mobile_menu_marks_the_current_page():
     source = (APP / "ui_components.py").read_text(encoding="utf-8")
     assert "you are here" in source

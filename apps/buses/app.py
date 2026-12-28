@@ -152,7 +152,14 @@ st.logo(
     size="large",
 )
 
-by_path = {page.url_path: page for page in pages}
+# Streamlit reports the default page's url_path as "" (it is served at the
+# root), not the "home" it was created with, so map "" back to "home" or the
+# live map drops out of its section and the check below fails every session.
+def _path(page) -> str:
+    return page.url_path or "home"
+
+
+by_path = {_path(page): page for page in pages}
 grouped = {
     title: [by_path[path] for path in paths if path in by_path]
     for title, paths in SECTIONS.items()
@@ -160,8 +167,8 @@ grouped = {
 # Hidden aliases (/live, /suspicious) ride along unlisted so old links keep working.
 grouped[""] += [page for page in pages if page.visibility == "hidden"]
 grouped = {title: group for title, group in grouped.items() if group}
-assert sorted(page.url_path for group in grouped.values() for page in group) == sorted(
-    page.url_path for page in pages
+assert sorted(_path(page) for group in grouped.values() for page in group) == sorted(
+    _path(page) for page in pages
 ), "every page belongs to exactly one section"
 nav = st.navigation(grouped, position="top")
 brand_bar()
