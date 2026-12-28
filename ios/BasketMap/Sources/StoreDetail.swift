@@ -68,6 +68,7 @@ struct StoreDetailView: View {
     @State private var results = Resource<SearchResult>()
     @State private var checked = Resource<StorePrice>()
     @State private var checkedName = ""
+    @State private var typedBarcode = ""
 
     var body: some View {
         NavigationStack {
@@ -120,6 +121,25 @@ struct StoreDetailView: View {
                     }
                 }
                 Section(tr("Prices at this store", "מחירים בחנות זו")) {
+                    // One tap for anything already in the basket, and a
+                    // typed barcode for anything else on the shelf.
+                    ForEach(shop.basket.items) { line in
+                        if let code = line.barcodes.first {
+                            Button(line.label) {
+                                Task { await check(barcode: String(code), name: line.label) }
+                            }
+                            .lineLimit(1)
+                        }
+                    }
+                    HStack {
+                        TextField(tr("Barcode", "ברקוד"), text: $typedBarcode).keyboardType(.numberPad)
+                        Button(tr("Check", "בדיקה")) {
+                            if let code = SearchScreen.barcode(in: typedBarcode) {
+                                Task { await check(barcode: code, name: code) }
+                            }
+                        }
+                        .disabled(SearchScreen.barcode(in: typedBarcode) == nil || checked.isLoading)
+                    }
                     TextField(tr("Search this store's shelf, e.g. milk or חלב", "חיפוש במדף החנות, למשל חלב"), text: $query)
                     if let error = results.error {
                         Text(SearchScreen.friendly(error)).font(.caption).foregroundStyle(Theme.amber)
@@ -192,10 +212,14 @@ struct StoreDetailView: View {
     }
 
     private func check(_ item: SearchItem) async {
-        checkedName = item.name
+        await check(barcode: item.barcode, name: item.name)
+    }
+
+    private func check(barcode: String, name: String) async {
+        checkedName = name
         checked.clear()
         await checked.load {
-            try await shop.api.get("api/stores/\(place.id)/price", query: ["barcode": item.barcode])
+            try await shop.api.get("api/stores/\(place.id)/price", query: ["barcode": barcode])
         }
     }
 }

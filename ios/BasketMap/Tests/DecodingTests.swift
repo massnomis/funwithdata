@@ -176,6 +176,25 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(basket.missingBarcodes, [])
     }
 
+    func testBasketHoodsAndStorePriceDecode() throws {
+        let json = """
+        {"items":[],"typical_total":38.9,"stores":[],"pairs":[],
+         "hoods":[{"hood":1870,"area_id":"r1382494","banner":"Yohananof","store_name":"x","city_en":"Tel-Aviv","est_total":32.3,"carried":3,"stores":2,"hood_name":"Yad Eliyahu"}],
+         "all_hoods":[],"hood":1870,"hood_stores":[]}
+        """
+        let answer = try APIClient.decoder().decode(BasketAnswer.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.hoods?.first?.hoodName, "Yad Eliyahu")
+        XCTAssertEqual(answer.hood, 1870)
+        let body = try JSONEncoder().encode(BasketRequest(
+            items: [BasketLine(label: "milk", qty: 1, barcodes: [1])], area: "r1382494", hood: 1870))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(object["hood"] as? Int, 1870)
+        let price = try APIClient.decoder().decode(StorePrice.self, from: Data(
+            #"{"found":true,"barcode":"7290004131074","price":7.2,"typical":7.35,"rank":26,"of":1803}"#.utf8))
+        XCTAssertEqual(price.price, 7.2)
+        XCTAssertEqual(price.rank, 26)
+    }
+
     func testQtyText() {
         XCTAssertEqual(BasketScreen.qtyText(2), "2")
         XCTAssertEqual(BasketScreen.qtyText(0.25), "0.25")
