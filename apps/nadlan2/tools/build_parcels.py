@@ -30,7 +30,7 @@ from deals import apartments, full_share  # noqa: E402  (same rules as the pipel
 
 DB = Path(os.environ.get("NADLAN_DB", PRICES / "data" / "nadlan.sqlite"))
 OUT = SITE / "data" / "parcels"
-RECENT = 5  # sales kept per parcel, newest first
+RECENT = 10  # reported deals kept per parcel, newest first
 
 
 def clean_num(v, digits=0):

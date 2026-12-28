@@ -638,3 +638,70 @@ def test_explorer_legend_not_shifted_off_phone_screen():
     phone = css.split("@media (max-width: 880px)", 1)[1]
     assert ".exp-legend-card { transform: none; }" in phone
     assert "width: min(300px, calc(100% - 24px))" in css
+
+
+def test_trust_strip_and_honesty_labels(meta):
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    assert 'id="trust"' in page
+    assert "nadlan.gov.il" in page
+    for label in ("Source:", "Data as of:", "Coverage:", "Caveat:"):
+        assert label in js
+    assert "asking prices are not closing prices" in js
+    assert 'lang="he"' in js
+
+
+def test_noscript_headline_matches_data(meta, towns):
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    assert "<noscript>" in page
+    block = page.split("<noscript>", 1)[1].split("</noscript>", 1)[0]
+    nat = json.loads((DATA / "national.json").read_text(encoding="utf-8"))
+    row = next(r for r in nat["series"] if r["year"] == meta["latest_full_year"])
+    assert f"{row['median_ppm']:,}" in block
+    assert f"{row['clean_sales']:,}" in block
+    assert meta["deals_through"] in block
+    assert "nadlan.gov.il" in block
+    assert "asking prices" in block
+
+
+def test_size_bands_suppress_tiny_n(meta):
+    r = json.loads((DATA / "rooms.json").read_text(encoding="utf-8"))
+    sb = r["size_bands"]
+    assert sb["min_sales"] >= 10
+    assert len(sb["bands"]) == 5
+    assert sb["towns"]
+    for code, rows in sb["towns"].items():
+        for band, n, price, ppm, area in rows:
+            assert n >= sb["min_sales"], (code, band, n)
+            assert 0 <= band < len(sb["bands"])
+    for rows in r["towns"].values():
+        for band, n, price, ppm, area in rows:
+            assert n >= r["min_sales"], (band, n)
+
+
+def test_place_card_answer_first_benchmarks_and_trend():
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    assert "function answerHTML" in js and "function benchmarkSection" in js
+    assert "place-answer" in js
+    assert "vs the Israel median" in js
+    assert "towns with a reliable figure" in js
+    assert "fewer than 5 towns in this district" in js
+    assert "size_bands" in js and "By home size" in js
+    assert "Price per m² over time" in js
+    assert ".place-answer" in css
+
+
+def test_parcel_recent_cap_is_last_ten():
+    src = (SITE / "tools" / "build_parcels.py").read_text(encoding="utf-8")
+    assert "RECENT = 10" in src
+    idx = DATA / "parcels" / "index.json"
+    if idx.exists():
+        assert json.loads(idx.read_text(encoding="utf-8"))["recent_per_parcel"] == 10
+
+
+def test_search_index_is_held_and_offers_he_and_en():
+    app = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    for token in ("const normSearch =", "const placeIndex = () =>", "addrIndexCache", "id=\"pcl-sugg\"", "Street names in the register are in Hebrew"):
+        assert token in app, token
+    assert "placeIndex().filter((e) => e.kind === \"hood\")" in app

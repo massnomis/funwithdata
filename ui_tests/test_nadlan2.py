@@ -28,9 +28,9 @@ def test_category_menu(page, vp, base):
     for group in ["Explore", "Tools", "About & data"]:
         assert page.locator("#main-nav .nav-title", has_text=group).count() == 1, group
     current = page.locator('#main-nav a[aria-current="page"]')
-    assert current.count() == 1 and current.inner_text() == "Rankings"
+    assert current.count() == 1 and current.inner_text() == "Town rankings"
     if vp == "mobile":
-        assert "Rankings" in page.locator("#menu-button").inner_text()
+        assert "Town rankings" in page.locator("#menu-button").inner_text()
         page.locator("#menu-button").click()
         assert page.locator("#main-nav").is_visible()
         page.keyboard.press("Escape")

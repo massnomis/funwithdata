@@ -183,6 +183,17 @@ def test_first_screen_has_title_and_date(app):
     assert "20 Aug 2026" in text and "17 Sep 2026" in text
 
 
+def test_trust_strip_and_honesty_labels(app):
+    text = " ".join(m.value for m in app.markdown)
+    for token in ("<strong>Source:</strong>", "<strong>Data as of:</strong>", "<strong>Coverage:</strong>", "<strong>Caveat:</strong>"):
+        assert token in text, token
+    assert "asking prices are not closing prices" in text
+    assert "lang='he'" in text and "dir='rtl'" in text
+    assert "https://www.nadlan.gov.il/" in text
+    assert "have too few sales and are not guessed" in text
+    assert any("Method & limitations" in b.label for b in app.button)
+
+
 def test_renting_neighbourhoods_does_not_crash(app):
     app.session_state["f_market"] = "rent"
     app.session_state["f_level"] = "neighborhood"

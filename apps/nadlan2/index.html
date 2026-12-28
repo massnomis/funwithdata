@@ -16,7 +16,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a4f'/%3E%3Cpath d='M8 22V12l8-5 8 5v10z' fill='%23f6f2ea'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-  <link rel="stylesheet" href="assets/site.css?v=068ccf2dd7">
+  <link rel="stylesheet" href="assets/site.css?v=d570a26bb0">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -34,14 +34,14 @@
           <span class="nav-title" aria-hidden="true">Explore</span>
           <a href="#/streets" data-nav="streets">Hot streets</a>
           <a href="#/" data-nav="home">Map &amp; towns</a>
-          <a href="#/rankings" data-nav="rankings">Rankings</a>
+          <a href="#/rankings" data-nav="rankings">Town rankings</a>
         </span>
         <span class="nav-group" role="group" aria-label="Tools">
           <span class="nav-title" aria-hidden="true">Tools</span>
           <a href="#/compare" data-nav="compare">Compare towns</a>
-          <a href="#/estimate" data-nav="estimate">Estimate a flat</a>
-          <a href="#/analyst" data-nav="analyst">Pro analyst</a>
-          <a href="#/parcel" data-nav="parcel">Parcel lookup</a>
+          <a href="#/estimate" data-nav="estimate">Estimate a home price</a>
+          <a href="#/analyst" data-nav="analyst">Investment analysis</a>
+          <a href="#/parcel" data-nav="parcel">Plot lookup</a>
         </span>
         <span class="nav-group" role="group" aria-label="About and data">
           <span class="nav-title" aria-hidden="true">About &amp; data</span>
@@ -56,20 +56,29 @@
     </div>
   </header>
 
+  <noscript>
+    <section class="wrap">
+      <h1>What homes in Israel sold for</h1>
+      <p><strong>Israel: median ₪19,578 per m² in 2025</strong>, from 71,040 clean home sales. Tax Authority deal records to 2026-09-17. Declared closed sale prices only — asking prices are not closing prices. Not an appraisal.</p>
+      <p>This site draws its maps and tables with JavaScript. Without it, the official source is <a href="https://www.nadlan.gov.il/">nadlan.gov.il</a> (Israel Tax Authority). <a href="#/about">About the data</a></p>
+    </section>
+  </noscript>
+
   <main id="main" tabindex="-1">
     <section class="wrap" aria-live="polite"><h1>What homes in Israel sold for</h1><p class="muted">Loading sale prices…</p></section>
   </main>
+  <div class="wrap trust" id="trust" role="note" aria-label="Data trust summary" hidden></div>
 
   <footer class="foot">
     <div class="wrap">
-      <p>Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Not an appraisal and not advice.</p>
-      <p><a href="#/about">How the numbers are made</a></p>
+      <p>Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Closed deals only — asking prices are not closing prices. Not an appraisal and not advice.</p>
+      <p><a href="#/about">About the data</a> · <a href="#/about">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
     </div>
   </footer>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
   <script src="assets/config.js?v=a4b1d7dd09" defer></script>
   <script src="assets/analyst-core.js?v=e95cfa8392" defer></script>
-  <script src="assets/app.js?v=71c5fac507" defer></script>
+  <script src="assets/app.js?v=363e637ca3" defer></script>
 </body>
 </html>

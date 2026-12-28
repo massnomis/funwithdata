@@ -337,3 +337,24 @@ table.an-compact th, table.an-compact td { padding: 8px 6px; white-space: normal
 }
 #an-calc label.field, .an-prop label.field, #an-alt-form label.field { display: block; }
 #an-calc label.field input, .an-prop label.field input, #an-alt-form label.field input { margin-top: 6px; }
+
+/* trust strip, freshness chip, honesty labels */
+.trust { display: grid; gap: 3px; margin: 10px auto 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: .78rem; }
+.trust p { margin: 0; }
+.trust-line { line-height: 1.45; }
+.honesty-badge { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: .8rem; color: var(--ink); background: transparent; }
+.fresh-chip { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }
+.chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: none; }
+.he-under { color: var(--muted); font-size: 1rem; margin: 4px 0 0; }
+.he-inline { color: var(--muted); font-weight: 400; font-size: .85em; }
+
+/* place answer line (answer-first town and neighbourhood cards) */
+.place-answer { font-size: 1.12rem; line-height: 1.45; margin: 12px 0 0; }
+.place-answer strong { font-weight: 650; }
+
+/* autocomplete suggestions (parcel address search) */
+.suggest { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; max-height: 260px; overflow-y: auto; }
+.suggest li { margin: 0; }
+.suggest button { width: 100%; text-align: start; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer; }
+.suggest li:last-child button { border-bottom: 0; }
+.suggest button:hover, .suggest button:focus-visible { background: var(--card); }

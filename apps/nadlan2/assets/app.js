@@ -25,9 +25,54 @@
   const pct = (p) => (p == null ? "—" : `${p > 0 ? "+" : ""}${p.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`);
   const pctClass = (p) => (p == null ? "" : p > 0 ? "up" : p < 0 ? "down" : "");
   const isCurrent = (t) => t.reliable && t.ppm_year === S.meta.latest_full_year;
+
+  // Shared trust language: Source / Data as of / Coverage / Caveat. Plain text, never colour alone.
+  const TRUST_SOURCE = "Israel Tax Authority deal records (gov.il), via over.org.il";
+  const TRUST_CAVEAT = "declared closed sale prices, not asking prices; a median is not an appraisal";
+  function freshnessText() {
+    const m = S.meta || {};
+    const built = m.built_at ? new Date(m.built_at) : null;
+    const valid = built && Number.isFinite(built.getTime());
+    const days = valid ? Math.max(0, Math.floor((Date.now() - built.getTime()) / 86400000)) : null;
+    const parts = [`Deals recorded through ${m.deals_through || "unknown"}`];
+    if (valid) parts.push(`site rebuilt ${m.built_at.slice(0, 10)} (${days} day${days === 1 ? "" : "s"} ago)`);
+    return parts.join(" · ");
+  }
+  function trustStripHTML() {
+    const m = S.meta || {};
+    const rel = num(m.towns_reliable_full_year), tot = num(m.towns_with_prices);
+    return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a reliable figure (5+ clean sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
+      <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
+      <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות סגורות · מעודכן לתאריך הרשומים · כיסוי: ערים עם 5 עסקאות מוצהרות ומעלה · הסתייגות: מחירים מוצהרים, לא הערכת שווי</p>`;
+  }
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
   const plainName = (t) => t.en || t.he;
+
+  /* ---------- held search index (HE + EN), built once ---------- */
+  // Folds Hebrew final letters and drops niqqud/geresh quotes so «תל־אביב» matches «תל אביב».
+  const normSearch = (v) => String(v ?? "").normalize("NFKD")
+    .replace(/[\u0591-\u05C7]/g, "")
+    .replace(/["'`\u05F3\u05F4]/g, "")
+    .replace(/ך/g, "כ").replace(/ם/g, "מ").replace(/ן/g, "נ").replace(/ף/g, "פ").replace(/ץ/g, "צ")
+    .replace(/[\s\u00a0]+/g, " ").trim().toLowerCase();
+  let placeIdx = null;
+  const placeIndex = () => {
+    if (!placeIdx) {
+      const towns = S.towns.map((t) => ({
+        kind: "town", code: t.code, he: t.he, en: t.en || "",
+        label: t.en ? `${t.en} · ${t.he}` : t.he,
+        keys: [normSearch(t.he), normSearch(t.en)],
+      }));
+      const hoods = ((S.hoods && S.hoods.features) || []).map((f) => {
+        const p = f.properties || {};
+        const t = S.byCode.get(Number(p.code));
+        return { kind: "hood", code: Number(p.code), he: p.hood, en: "", label: `${p.hood} · ${t ? plainName(t) : (p.town_en || "")}`, keys: [normSearch(p.hood)] };
+      });
+      placeIdx = [...towns, ...hoods].filter((e) => e.he && e.keys.some(Boolean));
+    }
+    return placeIdx;
+  };
   /* Gross yield definition used everywhere on this site: average rent
      x 12 / median sale price. The pipeline's own yield index is a
      different basis; it is labelled separately and never ranked. */
@@ -59,9 +104,21 @@
       return `${head}
         <p class="note">Too few sales (${num(p.deals)}) for a figure — at least ${HOOD_MIN_SALES} are needed, so none is shown.</p>${extra}`;
     }
+    const yrH = S.meta.latest_full_year;
     const vs = t.ppm && isCurrent(t) && !t.large_homes ? (p.ppm / t.ppm - 1) * 100 : null;
+    const natH = natRow(yrH), prevNatH = natRow(yrH - 1);
+    const vsNat = natH && natH.median_ppm ? (p.ppm / natH.median_ppm - 1) * 100 : null;
+    const townChg = isCurrent(t) && t.chg_1y != null ? t.chg_1y : null;
+    const isrChg = natH && prevNatH && natH.reliable && prevNatH.reliable && prevNatH.median_ppm ? (natH.median_ppm / prevNatH.median_ppm - 1) * 100 : null;
+    const chgCell = (v) => (v == null ? `<span class="muted">not shown: too few sales</span>` : `<span class="${pctClass(v)}">${pct(v)}</span>`);
     return `${head}
-        <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(p.ppm)}</dd><dt>Sales</dt><dd class="num">${num(p.deals)}</dd><dt>vs town median, ${S.meta.latest_full_year}</dt><dd class="num ${pctClass(vs)}">${pct(vs)}</dd></dl>${extra}`;
+        <p class="place-answer"><strong>Median ${ils(p.ppm)}/m²</strong> · ${num(p.deals)} sales · last 12 months</p>
+        <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר בשכונה · 12 החודשים האחרונים</p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Benchmark</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
+          <tr><td>This place · ${num(p.deals)} sales</td><td class="num">${ils(p.ppm)}</td><td class="num">${chgCell(p.chg)}</td><td class="num">—</td></tr>
+          <tr><td>City · ${esc(plainName(t))} (whole town)</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
+          <tr><td>Israel</td><td class="num">${ils(natH ? natH.median_ppm : null)}</td><td class="num">${chgCell(isrChg)}</td><td class="num ${pctClass(vsNat)}">${pct(vsNat)}</td></tr>
+        </tbody></table></div>${extra}`;
   }
 
   function setTitle(text) { document.title = text ? `${text} · Nadlan` : "Nadlan · What homes in Israel sold for"; }
@@ -649,8 +706,10 @@
     render(`
       <section class="wrap hero" aria-labelledby="h1">
         <h1 id="h1">What homes in Israel sold for</h1>
+        <p class="he-under" lang="he" dir="rtl">מה נמכר בישראל — מחירי עסקאות סגורות</p>
         <p class="lede">Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Pick a layer, a year and filters, then click any town.</p>
         <p class="hero-answer"><strong>${ils(L.median_ppm)}/m²</strong> national median, ${S.meta.latest_full_year} · ${num(S.meta.towns_reliable_full_year)} towns with a reliable figure (5+ sales) · records to ${esc(S.meta.deals_through)}</p>
+        <p class="honesty-badge">Closed deals only: asking prices are not closing prices.</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
           <input id="hero-input" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off">
@@ -660,7 +719,7 @@
           <span class="hot-card-text"><strong>Hot streets &amp; Sexy Neighbourhoods</strong>
           <span>The dearest streets in Tel Aviv — or the top 50 nationwide — drawn on the map, green for cheaper, red for dearer, with the sales behind each figure.</span></span>
           <span class="hot-card-ramp" aria-hidden="true"></span>
-          <span class="btn">See hot streets →</span>
+          <span class="btn">See top streets →</span>
         </a>
       </section>
       <section class="wrap block" style="max-width:1320px" aria-labelledby="map-h">
@@ -686,7 +745,7 @@
           <h2>Highest price per m²</h2>
           <p class="muted">Towns with a reliable ${S.meta.latest_full_year} figure and typical homes (median size up to 250 m²). Towns where the typical sale is a large or plot-like home are labelled in the rankings instead of ranked here.</p>
           <ol class="top-list">${top.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num">${ils(t.ppm)}</span></li>`).join("")}</ol>
-          <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">All rankings →</a></p>
+          <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">All town rankings →</a></p>
         </div>
       </section>
       <section class="wrap block card" style="margin-bottom:0">
@@ -792,6 +851,63 @@
       </section>`;
   }
 
+  function answerHTML(t, yr, vsNat, chg1) {
+    const name = esc(plainName(t));
+    if (t.ppm == null) {
+      return `<p class="place-answer"><strong>${name}: no median price is published for ${yr}.</strong> Fewer than 5 clean sales, so nothing is shown.</p>`;
+    }
+    return `<p class="place-answer"><strong>${name}: homes sold for a median of ${ils(t.ppm)} per m² in ${yr}</strong>${chg1 == null ? "" : ` — ${pct(chg1)} on ${yr - 1}`}${vsNat == null ? "" : `, ${pct(vsNat)} vs the Israel median`} · ${num(t.clean_sales)} clean sales${!isCurrent(t) ? " · too few sales to rank, shown for reference only" : ""}</p>
+        <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר · ${esc(String(yr))}</p>`;
+  }
+
+  function districtBenchmark(t) {
+    const d = t.district_en || t.district;
+    if (!d) return null;
+    const peers = S.towns.filter((x) => (x.district_en || x.district) === d && isCurrent(x) && x.ppm != null && !x.large_homes);
+    if (peers.length < 5) return null;
+    const med = (arr) => {
+      const a = arr.slice().sort((p, q) => p - q);
+      const m = Math.floor(a.length / 2);
+      return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+    };
+    const chgs = peers.map((x) => {
+      const prev = (S.idx[String(x.code)] || {})[x.ppm_year - 1];
+      return prev && prev[4] && x.chg_1y != null ? x.chg_1y : null;
+    }).filter((v) => v != null);
+    return { name: d, n: peers.length, ppm: med(peers.map((x) => x.ppm)), chg: chgs.length >= 5 ? med(chgs) : null };
+  }
+
+  function benchmarkSection(t, yr, chg1) {
+    const nat = natRow(yr), prevNat = natRow(yr - 1);
+    const isrChg = nat && prevNat && nat.reliable && prevNat.reliable && prevNat.median_ppm ? (nat.median_ppm / prevNat.median_ppm - 1) * 100 : null;
+    const d = districtBenchmark(t);
+    const place = isCurrent(t) ? t.ppm : null;
+    const cell = (v) => (v == null ? `<span class="muted">not shown: needs 5+ clean sales in both years</span>` : `<span class="${pctClass(v)}">${pct(v)}</span>`);
+    const vsCell = (b) => { const v = place != null && b ? (place / b - 1) * 100 : null; return `<td class="num ${pctClass(v)}">${pct(v)}</td>`; };
+    return `<section class="wrap block">
+        <div class="row-head"><h2>Benchmarks</h2><span class="muted">This place against its district and the country, latest full year ${yr}.</span></div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Where</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
+          <tr><td>This place · ${esc(plainName(t))}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales)` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
+          ${d ? `<tr><td>City · ${esc(d.name)} (median of ${num(d.n)} towns with a reliable figure)</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>City</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a reliable figure.</td></tr>`}
+          <tr><td>Israel (${num(nat ? nat.clean_sales : null)} clean sales)</td><td class="num">${ils(nat ? nat.median_ppm : null)}</td><td class="num">${cell(isrChg)}</td>${vsCell(nat ? nat.median_ppm : null)}</tr>
+        </tbody></table></div>
+        <p class="muted" style="margin-top:12px">The city row is the middle of town medians in that district, not a district-wide deal median. Each town counts once; towns with fewer than 5 clean sales are left out. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
+  function sizeBandBlock(code) {
+    const sb = S.rooms && S.rooms.size_bands;
+    if (!sb) return "";
+    const r = sb.towns[String(code)];
+    return `<section class="wrap block">
+        <div class="row-head"><h2>By home size</h2><span class="muted">${S.rooms.year}, whole-unit sales by floor area. Bands with fewer than ${sb.min_sales} sales in this town are left out.</span></div>
+        ${r && r.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Size band</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median size</th></tr></thead><tbody>
+          ${r.map(([b, n, price, ppm, area]) => `<tr><td>${esc(sb.bands[b])}</td><td class="num">${num(n)}</td><td class="num">${ils(price)}</td><td class="num">${ils(ppm)}</td><td class="num">${num(area)} m²</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="muted">No size band here has ${sb.min_sales} or more sales in ${S.rooms.year}, so none is shown.</p>`}
+        <p class="muted" style="margin-top:12px">Plain medians, not adjusted for size, age or location. <a href="#/about">Method</a></p>
+      </section>`;
+  }
+
   function townPage(code) {
     const t = S.byCode.get(code);
     if (!t) return notFound();
@@ -819,20 +935,23 @@
         <div class="title">
           <div>
             <h1>${nameBoth(t)}</h1>
+            <p class="he-under" lang="he" dir="rtl">מחירי עסקאות סגורות</p>
             <p class="sub">${t.district ? esc(t.district_en || t.district) : ""}${t.subdistrict && t.subdistrict !== t.district ? " · " + esc(t.subdistrict) : ""}</p>
           </div>
           <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="#/compare?c=${t.code}">Compare with another town</a><button class="btn ghost" type="button" id="print-town">Print report</button></div>
         </div>
+        ${answerHTML(t, yr, vsNat, chg1)}
         ${flagged ? `<p class="note" style="margin-top:14px">${t.ppm == null ? "No median price is published for this town." : `Too few sales in ${yr} to rank this town (fewer than 5 clean sales). The figure below is shown for reference only.`}</p>` : ""}
         <div class="stats">
-          <div class="stat"><div class="label">Median price per m², ${yr}</div><div class="value num">${ils(t.ppm)}</div><div class="sub">middle half ${ils(t.p25_ppm)} to ${ils(t.p75_ppm)}</div></div>
-          <div class="stat"><div class="label">Median sale price, ${yr}</div><div class="value num">${ils(t.price)}</div><div class="sub">typical size ${num(t.area)} m²${t.large_homes ? " — large or plot-like homes, so ₪/m² is not comparable with apartment towns" : ""}</div></div>
-          <div class="stat"><div class="label">Change, ${yr - 1} to ${yr}</div><div class="value ${pctClass(chg1)}">${pct(chg1)}</div><div class="sub">${chg1 == null ? "not shown: both years need at least 5 clean sales" : "median ₪/m², year on year"}</div></div>
+          <div class="stat"><div class="label">Median price per m², ${yr} <span class="he-inline" lang="he" dir="rtl">חציון מחיר למ״ר</span></div><div class="value num">${ils(t.ppm)}</div><div class="sub">middle half ${ils(t.p25_ppm)} to ${ils(t.p75_ppm)}</div></div>
+          <div class="stat"><div class="label">Median sale price, ${yr} <span class="he-inline" lang="he" dir="rtl">חציון מחיר</span></div><div class="value num">${ils(t.price)}</div><div class="sub">typical size ${num(t.area)} m²${t.large_homes ? " — large or plot-like homes, so ₪/m² is not comparable with apartment towns" : ""}</div></div>
+          <div class="stat"><div class="label">Change, ${yr - 1} to ${yr} <span class="he-inline" lang="he" dir="rtl">שינוי</span></div><div class="value ${pctClass(chg1)}">${pct(chg1)}</div><div class="sub">${chg1 == null ? "not shown: both years need at least 5 clean sales" : "median ₪/m², year on year"}</div></div>
           <div class="stat"><div class="label">Change over five years</div><div class="value ${chg5 == null ? "muted" : pctClass(chg5)}">${pct(chg5)}</div><div class="sub">${yr - 5} to ${yr}, median ₪/m²${t.chg_5y != null && !t.chg_5y_comparable ? ` — not ranked: ${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² then, ${num(t.clean_sales)} at ${num(t.area)} m² now, so the mix changed too much to read as a price change` : ""}</div></div>
           <div class="stat"><div class="label">Against the national median</div><div class="value ${pctClass(vsNat)}">${pct(vsNat)}</div><div class="sub">${yr} · all of Israel ${ils(nat ? nat.median_ppm : null)}/m²</div></div>
-          <div class="stat"><div class="label">Clean sales, ${yr}</div><div class="value num">${num(t.clean_sales)}</div><div class="sub">${t.ytd_ppm != null ? `${S.meta.ytd_year} so far: ${ils(t.ytd_ppm)}/m²` : "homes only, full sales"}</div></div>
+          <div class="stat"><div class="label">Clean sales, ${yr} <span class="he-inline" lang="he" dir="rtl">עסקאות</span></div><div class="value num">${num(t.clean_sales)}</div><div class="sub">${t.ytd_ppm != null ? `${S.meta.ytd_year} so far: ${ils(t.ytd_ppm)}/m²` : "homes only, full sales"}</div></div>
         </div>
       </section>
+      ${benchmarkSection(t, yr, chg1)}
       <section class="wrap block card">
         <div class="row-head"><h2>Price per m² over time</h2><div class="legend-line"><span style="--c:#5fb3ad">${esc(t.en || t.he)}</span><span style="--c:#e8895c">Israel</span></div></div>
         ${lineChart({
@@ -845,7 +964,7 @@
         ${tcs.length < 4 ? `<p class="muted">Few years have enough sales here to draw a long line.</p>` : ""}
       </section>
       <section class="wrap block">
-        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded solid green to red by median ₪/m², last 12 months: green = cheaper, red = dearer. Grey = fewer than ${HOOD_MIN_SALES} sales, no figure. Click one to see it.</span></div>
+        <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded solid green to red by median ₪/m², last 12 months: green = cheaper, red = dearer. Grey = fewer than ${HOOD_MIN_SALES} sales, no figure. Coverage: ${reliableHoods.length} of ${hoods.length} neighbourhoods here have a figure; the rest are shown without one, never guessed. Click one to see it.</span></div>
         ${hoods.length ? `
         <div class="grid2">
           <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainName(t))}"></div>
@@ -862,6 +981,7 @@
       ${clusterBlock(code)}
       ${floorBlock(code)}
       ${roomsBlock(code)}
+      ${sizeBandBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
         <details><summary>All years for ${esc(plainName(t))}</summary>
@@ -869,7 +989,7 @@
             ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[4] ? "yes" : "few sales"}</td></tr>`).join("") || `<tr><td colspan="5">No published years.</td></tr>`}
           </tbody></table></div>
         </details>
-        <p class="muted" style="margin-top:12px">Based on declared sale prices for homes. Partial shares, parking, storage and business premises are left out. <a href="#/about">Method</a></p>
+        <p class="muted" style="margin-top:12px">Based on declared sale prices for homes. Closed deals only — asking prices are not closing prices. Partial shares, parking, storage and business premises are left out. <a href="#/about">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
         <p class="print-only">${esc(plainName(t))}. Median declared sale prices from the Israel Tax Authority's public deal records, processed by this site. Records to ${esc(S.meta.deals_through)}. Not an appraisal.</p>
       </section>`);
     $("#print-town")?.addEventListener("click", () => window.print());
@@ -897,7 +1017,7 @@
     }
   }
 
-  /* ---------- hot streets & sexy neighbourhoods ---------- */
+  /* ---------- top streets & top neighbourhoods ---------- */
   let streetsIndexP = null;
   const streetsTownCache = new Map();
   const loadStreetsIndex = () => {
@@ -1256,7 +1376,7 @@
 
   function rankingsPage(params) {
     setActive("rankings");
-    setTitle("Rankings");
+    setTitle("Town rankings");
     const districts = [...new Set(S.towns.filter(isCurrent).map((t) => t.district).filter(Boolean))].sort();
     const district = params.get("district") || "";
     const districtLabel = Object.fromEntries(S.towns.filter((t) => t.district).map((t) => [t.district, t.district_en || t.district]));
@@ -1271,7 +1391,7 @@
     const rows = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
     render(`
       <section class="wrap">
-        <h1>Rankings</h1>
+        <h1>Town rankings</h1>
         <p class="lede muted" style="max-width:70ch">Towns with at least 5 clean sales in ${S.meta.latest_full_year}. Five-year rises and falls rank only comparable towns (20+ sales in both years, similar typical home size); other towns sit below them, greyed. Towns marked “large homes” have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns.</p>
         <div class="form" style="margin:18px 0">
           <label class="field">Sort by
@@ -1362,7 +1482,7 @@
 
   function estimatePage(params) {
     setActive("estimate");
-    setTitle("Estimate a flat");
+    setTitle("Estimate a home price");
     const priced = S.towns.filter((t) => t.ppm != null && t.ppm_year === S.meta.latest_full_year).sort((a, b) => plainName(a).localeCompare(plainName(b)));
     const town = params.get("t") && S.byCode.has(params.get("t")) ? params.get("t") : "3000";
     const area = Number(params.get("a")) || 80;
@@ -1372,7 +1492,7 @@
     const co = S.meta.hedonic.coefficients;
     render(`
       <section class="wrap">
-        <h1>Estimate a flat</h1>
+        <h1>Estimate a home price</h1>
         <p class="lede muted" style="max-width:72ch">A rough figure from the town's median price per m² for ${S.meta.latest_full_year}, scaled for size, age and new builds using the coefficients from our price model. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.</p>
         <form class="form card" id="est" style="margin:18px 0">
           <label class="field">Town<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
@@ -1552,7 +1672,7 @@
     return r.json();
   };
 
-  /* ---------- parcel lookup ---------- */
+  /* ---------- plot lookup ---------- */
   let parcelIndex = null;
   let parcelSeq = 0;
   const parcelCache = new Map();
@@ -1566,7 +1686,7 @@
 
   async function parcelPage(params) {
     setActive("parcel");
-    setTitle("Parcel lookup");
+    setTitle("Plot lookup");
     if (!parcelIndex) {
       render(`<section class="wrap"><p class="muted">Loading the parcel index…</p></section>`);
       try {
@@ -1583,7 +1703,7 @@
     const h = params.get("h") || "";
     render(`
       <section class="wrap">
-        <h1>Parcel lookup</h1>
+        <h1>Plot lookup</h1>
         <p class="lede muted" style="max-width:72ch">See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.</p>
         <form class="form card" id="pcl" style="margin:18px 0">
           <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}</option>`).join("")}</select></label>
@@ -1593,6 +1713,7 @@
         </form>
         <div class="card" style="margin:0 0 18px">
           <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" placeholder="street, or street and number, in the town chosen above"></label>
+          <ul id="pcl-sugg" class="suggest" role="listbox" aria-label="Street suggestions" hidden></ul>
           <div id="pcl-found" aria-live="polite" style="margin-top:12px"></div>
         </div>
         <div id="pcl-out" aria-live="polite"></div>
@@ -1644,17 +1765,52 @@
     };
     // Address search: matches the register address of each parcel in the chosen town (client side).
     const found = $("#pcl-found");
+    const sugg = $("#pcl-sugg");
     let addrSeq = 0;
+    // Address search: a held index of the town's register addresses, built once per town and kept.
+    // Street names come from the official register in Hebrew; the town name matches in Hebrew and English.
+    const addrIndexCache = new Map();
+    const addrIndex = (code) => {
+      if (!addrIndexCache.has(code)) {
+        const p = parcelFile(code).then((file) => {
+          const rows = Object.entries(file.parcels).filter(([, x]) => x.a)
+            .map(([key, x]) => ({ key, a: x.a, n: x.n, m: x.m, norm: normSearch(x.a) }));
+          const byAddr = new Map();
+          for (const r of rows) {
+            if (!byAddr.has(r.norm)) byAddr.set(r.norm, { a: r.a, n: 0 });
+            byAddr.get(r.norm).n += r.n;
+          }
+          return { rows, streets: [...byAddr.values()] };
+        });
+        p.catch(() => { if (addrIndexCache.get(code) === p) addrIndexCache.delete(code); });
+        addrIndexCache.set(code, p);
+      }
+      return addrIndexCache.get(code);
+    };
+    const hideSugg = () => { if (sugg) { sugg.hidden = true; sugg.innerHTML = ""; } };
     const searchAddr = async () => {
-      const q = $("#pcl-addr").value.trim().replace(/\s+/g, " ").toLowerCase();
+      const raw = $("#pcl-addr").value.trim();
+      const q = normSearch(raw);
       const seq = ++addrSeq;
-      if (!q) { found.innerHTML = `<p class="muted" style="margin:0">Type part of an address to list the parcels that match.</p>`; return; }
-      let file;
-      try { file = await parcelFile($("#pcl").t.value); } catch (err) { found.innerHTML = `<p class="muted" style="margin:0">Address data did not load. ${esc(err.message)}</p>`; return; }
+      hideSugg();
+      if (!q) { found.innerHTML = `<p class="muted" style="margin:0">Type part of an address or street to list the parcels that match.</p>`; return; }
+      const code = $("#pcl").t.value;
+      const town = S.byCode.get(Number(code));
+      let idx;
+      try { idx = await addrIndex(code); } catch (err) { found.innerHTML = `<p class="muted" style="margin:0">Address data did not load. ${esc(err.message)}</p>`; return; }
       if (seq !== addrSeq) return;
-      const hits = Object.entries(file.parcels).filter(([, p]) => p.a && p.a.replace(/\s+/g, " ").toLowerCase().includes(q)).sort((a, b) => b[1].n - a[1].n);
-      if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">No parcel in this town has an address containing “${esc(q)}”. Only parcels whose register entry has an address can be found this way.</p>`; return; }
-      const rows = hits.slice(0, 25).map(([k, p]) => `<tr><td>${esc(p.a)}</td><td class="num"><a href="#/parcel?t=${esc($("#pcl").t.value)}&g=${esc(k.split("-")[0])}&h=${esc(k.split("-")[1])}">${esc(k)}</a></td><td class="num">${num(p.n)}</td><td class="num">${ils(p.m)}</td></tr>`).join("");
+      const latin = /[a-z]/i.test(raw);
+      const townHit = latin && town && town.en && normSearch(town.en).startsWith(q);
+      const streetHits = idx.streets.filter((x) => x.norm.includes(q)).sort((a, b) => b.n - a.n);
+      const opts = (townHit ? idx.streets : streetHits).slice().sort((a, b) => b.n - a.n).slice(0, 8);
+      if (sugg && opts.length) {
+        sugg.innerHTML = opts.map((x, i) => `<li role="option" id="pcl-sugg-${i}"><button type="button" data-addr="${esc(x.a)}">${esc(x.a)}</button></li>`).join("");
+        sugg.hidden = false;
+        sugg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("#pcl-addr").value = b.dataset.addr; searchAddr(); }));
+      }
+      const hits = (townHit ? idx.rows : idx.rows.filter((r) => r.norm.includes(q))).slice().sort((a, b) => b.n - a.n);
+      if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">No parcel in this town has a register address containing “${esc(raw)}”. ${latin ? "Street names in the register are in Hebrew — type the street in Hebrew, or the town name in English to list its streets." : "Only parcels whose register entry has an address can be found this way."}</p>`; return; }
+      const rows = hits.slice(0, 25).map((h) => `<tr><td>${esc(h.a)}</td><td class="num"><a href="#/parcel?t=${esc(code)}&g=${esc(h.key.split("-")[0])}&h=${esc(h.key.split("-")[1])}">${esc(h.key)}</a></td><td class="num">${num(h.n)}</td><td class="num">${ils(h.m)}</td></tr>`).join("");
       found.innerHTML = `<p class="muted" style="margin:0 0 8px">${num(hits.length)} parcel${hits.length === 1 ? "" : "s"} match${hits.length > 25 ? ", the 25 with most sales shown" : ""}. Choose one to see its sales.</p>
         <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Address in the register</th><th scope="col" class="num">Block-parcel</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
@@ -1731,7 +1887,7 @@
     const conditions = [`${num(q.area)} m² ±15%`, `last ${q.window} months`, q.rooms ? `about ${q.rooms} rooms` : null, q.built ? `built ${q.built} ±10 years` : null].filter(Boolean).join(", ");
     render(`
       <section class="wrap">
-        <p class="crumbs"><a href="#/estimate?${est}">Estimate a flat</a> / Saved search</p>
+        <p class="crumbs"><a href="#/estimate?${est}">Estimate a home price</a> / Saved search</p>
         <h1>Saved search: ${esc(who)}</h1>
         <div class="card stack">
           <p class="muted" style="margin:0">${esc(conditions)}</p>
@@ -1758,7 +1914,7 @@
     });
   }
 
-  /* ---------- pro analyst (Analyse / Compare / Watch) ---------- */
+  /* ---------- investment analysis (Analyse / Compare / Watch) ---------- */
   const A = window.NadlanAnalyst;
   const WATCH_KEY = "nadlan-watchlist-v1";
   const pct2 = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)}%`);
@@ -2021,7 +2177,7 @@
 
   function analystPage(params) {
     setActive("analyst");
-    setTitle("Pro analyst");
+    setTitle("Investment analysis");
     const tab = ["analyse", "compare", "watch"].includes(params.get("tab")) ? params.get("tab") : "analyse";
     const { code, town, rentRow, inp } = analystDefaults(params);
     const priced = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)));
@@ -2030,7 +2186,7 @@
       ? `Prefilled from ${nameBoth(town)}: median sale price ${ils(town.price)} (${town.ppm_year}, n=${num(town.clean_sales)} clean sales, Tax Authority closed deals)${rentRow && rentRow.rent ? ` and average rent ${ils(rentRow.rent)}/month (last 12 months, reported contracts, sample size not published in the bundled file)` : " — no bundled rent figure for this town, so the rent box is a round placeholder"}. Edit anything; the outputs follow your numbers.`
       : "";
     render(`<section class="wrap">
-      <h1>Pro analyst</h1>
+      <h1>Investment analysis</h1>
       <p class="lede muted" style="max-width:72ch">Deal maths, comparable closed sales, yield, momentum and honest unknowns — from Tax Authority closed deals and CBS figures only. Every number carries its source, period and sample; where we do not know, it says unknown. Not an appraisal and not investment advice.</p>
       <nav class="chips" aria-label="Analyst sections" style="margin:14px 0">
         ${tabs.map(([id, label, heLabel]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${label} · <bdi dir="rtl">${heLabel}</bdi></a>`; }).join("")}
@@ -2247,7 +2403,7 @@
         <h2>Neighbourhoods</h2>
         <p>Deal records give a parcel number, not a street address. Each parcel is placed inside a neighbourhood outline by its centre point, and neighbourhood figures use the last 12 months of sales. Neighbourhoods with too few sales have no figure.</p>
 
-        <h2>Estimate a flat</h2>
+        <h2>Estimate a home price</h2>
         <p>The estimator uses a price model fitted to ${num(m.hedonic.n_deals)} sales (R² ${m.hedonic.r2}). The model finds associations: a bigger flat, a newer building or a town premium move the price in predictable ways, but it cannot see the street, floor, condition, parking or view. Use it as a starting point and check comparable sales before deciding anything.</p>
         <ul>${(m.hedonic.plain_language || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
 
@@ -2277,7 +2433,7 @@
         <p>The base map is OpenFreeMap's vector map, built from OpenStreetMap data (© OpenStreetMap contributors). It loads from OpenFreeMap when you open the site. Town outlines come from the Central Bureau of Statistics municipality boundaries, and neighbourhood outlines are drawn from parcel positions, as described above.</p>
 
         <h2>Licence and attribution</h2>
-        <p>Underlying data: Israel Tax Authority deal records, published on gov.il. Please credit the Tax Authority and link back when you reuse these figures.</p>
+        <p>Underlying data: Israel Tax Authority deal records, published on gov.il. The official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>. Please credit the Tax Authority and link back when you reuse these figures.</p>
       </section>`);
   }
 
@@ -2293,8 +2449,10 @@
     if (!v) return;
     const t = S.towns.find((x) => (x.en || "").toLowerCase() === v || x.he.trim().toLowerCase() === v)
       || S.towns.find((x) => (x.en || "").toLowerCase().startsWith(v) || x.he.trim().startsWith(value.trim()));
-    if (t) location.hash = `#/town/${t.code}`;
-    else alert("No town matches that name. Pick one from the list.");
+    if (t) { location.hash = `#/town/${t.code}`; return; }
+    const hood = ((S.hoods && S.hoods.features) || []).find((f) => normSearch(f.properties.hood) === normSearch(value));
+    if (hood) { location.hash = `#/town/${hood.properties.code}`; return; }
+    alert("No town or neighbourhood matches that name. Pick one from the list.");
   }
 
   function route() {
@@ -2325,8 +2483,12 @@
     }
     const dl = $("#town-list");
     dl.innerHTML = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)))
-      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option>`).join("");
+      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("")
+      + placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
+        .map((e) => `<option value="${esc(e.he)}">${esc(e.label)}</option>`).join("");
     $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value); });
+    const trustEl = $("#trust");
+    if (trustEl) { trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false; }
     window.addEventListener("hashchange", route);
     route();
   }

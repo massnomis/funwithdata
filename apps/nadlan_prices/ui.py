@@ -19,11 +19,11 @@ SERIES = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
 
 # Section -> (label, {view: label}). A section with one view shows no second row.
 SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
-    "map": ("Explore prices", {"map": "Map", "rankings": "Rankings"}),
-    "town": ("One town", {"place": "Town"}),
+    "map": ("Map", {"map": "Map", "rankings": "Rankings"}),
+    "town": ("Town", {"place": "Town"}),
     "compare": ("Compare", {"compare": "Side by side", "rooms": "Extra room cost"}),
     "sales": (
-        "Hot streets & recent sales",
+        "Sales & streets",
         {
             "streets": "Hot streets",
             "deals": "Recent sales",
@@ -33,17 +33,17 @@ SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
     ),
     "value": (
         "Value a home",
-        {"estimate": "Estimate", "lookup": "Find a property", "pro": "Professional tools"},
+        {"estimate": "Estimate a home price", "lookup": "Plot lookup", "pro": "Investment analysis"},
     ),
     "more": (
-        "Trends, building & about",
+        "Trends & building",
         {
             "history": "Since 1998",
             "cbs": "Price index",
             "urban": "Urban renewal",
             "lotteries": "Lotteries",
             "tenders": "Land tenders",
-            "about": "About",
+            "about": "About the data",
         },
     ),
 }
@@ -73,6 +73,12 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
   .st-key-filters [data-testid="stColumn"]:nth-child(n+3){{flex:0 1 250px !important}}
 }}
 .fresh{{color:{MUTED};font-size:.85rem;margin:.15rem 0 0}}
+.trust-line{{font-size:.82rem;color:{MUTED};margin:.3rem 0 0;max-width:92ch}}
+.he-under{{font-size:.9rem;color:{MUTED};margin:.15rem 0 0}}
+.he-inline{{font-size:.85rem;color:{MUTED};margin-inline-start:.35rem}}
+.honesty-badge{{border:1px solid {LINE};border-radius:999px;padding:.05rem .55rem;font-size:.8rem}}
+.chip-dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:{ACCENT};margin-right:.35rem;vertical-align:middle}}
+.foot-note{{font-size:.82rem;color:{MUTED};max-width:92ch}}
 .st-key-nav{{border-bottom:1px solid {LINE};margin-top:.7rem}}
 .st-key-nav [data-testid="stButtonGroup"] > div{{gap:.4rem 1.6rem !important;flex-wrap:wrap;overflow-x:visible}}
 .st-key-nav button{{min-height:44px;background:transparent !important;border:0 !important;border-radius:0 !important;
@@ -194,6 +200,12 @@ def navigation() -> str:
 def go(section: str) -> None:
     """Button callback: open another section."""
     st.session_state["section"] = section
+
+
+def go_view(section: str, view: str) -> None:
+    """Button callback: open one specific view inside a section."""
+    st.session_state["section"] = section
+    st.session_state[f"view_{section}"] = view
 
 
 def esc(value) -> str:

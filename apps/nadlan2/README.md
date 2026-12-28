@@ -11,8 +11,8 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Town** (`#/town/<code>`): headline figures, price history against the national line, neighbourhood map with a detail panel, all years.
 - **Rankings** (`#/rankings`): towns with a reliable figure, filterable by district and sortable.
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
-- **Estimate a flat** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
-- **Parcel lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka).
+- **Estimate a home price** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
+- **Plot lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka). The address search holds one index per town in memory and suggests street names from the register (Hebrew only; the register gives no English street names) and matches the town name in Hebrew and English; each parcel shows its 10 most recent reported deals. The place search offers towns in Hebrew and English and neighbourhoods in Hebrew.
 - **Town, Last 12 quarters**: quarterly median ₪/m² with a chart and a table. Quarters with fewer than 10 sales are left out.
 - **Town, By number of rooms**: median price and ₪/m² by room band for the latest full year.
 - **Town, Rent and yield**: average monthly rent for the last 12 months, its change on the year before, 3/4/5-room averages and rental yield.
@@ -20,7 +20,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Neighbourhood panel**: average rent where the name matches the map, and nearby points within 1 km and 3 km of the neighbourhood centre.
 - **Estimate, comparable sales**: filters for rooms, build year and a 3, 6 or 12-month window, the median ₪/m² of the matches, and a confidence count.
 - **Saved search and live parcel history** (`#/saved?k=`): only when `assets/config.js` points at the service below.
-- **Pro analyst** (`#/analyst?tab=analyse|compare|watch`): deal calculator (cap rate, cash-on-cash, IRR, break-even rent/price, rent × rate sensitivity), comparable closed sales with explicit user-set adjustments, a green→red yield view gated at n ≥ 30, momentum with sample sizes, a risk card that labels unknowns, buy-vs-rent and 2–4 property compare, and a local-only watchlist with CSV export. Maths lives in `assets/analyst-core.js` (pure, node-tested); every figure shows source, period and sample, and asking-price data is never invented.
+- **Investment analysis** (`#/analyst?tab=analyse|compare|watch`): deal calculator (cap rate, cash-on-cash, IRR, break-even rent/price, rent × rate sensitivity), comparable closed sales with explicit user-set adjustments, a green→red yield view gated at n ≥ 30, momentum with sample sizes, a risk card that labels unknowns, buy-vs-rent and 2–4 property compare, and a local-only watchlist with CSV export. Maths lives in `assets/analyst-core.js` (pure, node-tested); every figure shows source, period and sample, and asking-price data is never invented.
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
 
 ## Rebuild the data

@@ -436,7 +436,7 @@ def _sexy_hoods_html(hoods: pd.DataFrame, town: str) -> str:
         )
     return (
         "<h3>Sexy Neighbourhoods</h3>"
-        "<p style='margin:.2rem 0 .4rem'>Where it's hot in this town, dearest first. "
+        "<p style='margin:.2rem 0 .4rem'>Ranked neighbourhoods in this town, dearest first. "
         "Chip colour runs green (cheaper) to red (dearer/hotter); the number is the "
         "neighbourhood median.</p>"
         f"<ul style='list-style:none;margin:0;padding:0'>{''.join(items)}</ul>"
@@ -551,7 +551,7 @@ def _zoom_label(option: tuple[str, str] | None, nationwide: bool) -> str:
 
 @st.fragment  # a map click or a changed control redraws this tab only, not the whole app
 def render() -> None:
-    st.subheader("Hot streets \u2014 where it's hot")
+    st.subheader("Hot streets \u2014 dearest per m\u00b2")
     st.caption(
         "The dearest streets and neighbourhoods, green (cheaper) to red "
         "(dearer/hotter), solid colours. Pick a street and the map zooms to it."
