@@ -1,0 +1,6317 @@
+{
+ "meta": {
+  "built_at": "2026-12-28T12:05:32.500704+00:00",
+  "tiers": {
+   "T1_cbs_raw_exact": "raw Hebrew name exact in CBS localities 2023, unique code",
+   "T2_cbs_normalized_exact": "exact after orthographic normalization (whitespace/dash/geresh/quote/parenthesis variants), unique code",
+   "T3_ministry_alias_code": "name in Ministry new-olim-by-cities with yeshuv_code, unique; Ministry's own coding",
+   "T4_official_alias_code": "name+code pair in CEC votes-knesset locality rows or Population Authority locality list, unique",
+   "T5_defective_spelling_variant": "CBS name = source name with only י/ו matres inserted (כתיב חסר), unique code, multi-token or >=6 chars; listed for eyeball audit",
+   "ambiguous": "excluded and counted, never guessed",
+   "unmatched": "excluded and counted, never guessed"
+  },
+  "join_quality": {
+   "national_olim_2015_2025": 384688,
+   "matched_olim": 383699,
+   "matched_pct": 99.743,
+   "blank_absorption_locality": 92,
+   "by_tier_olim": {
+    "T1_cbs_raw_exact": 289690,
+    "T2_cbs_normalized_exact": 92062,
+    "T5_defective_spelling_variant": 857,
+    "unmatched": 897,
+    "T3_ministry_alias_code": 71,
+    "T4_official_alias_code": 1019
+   },
+   "by_tier_names": {
+    "T1_cbs_raw_exact": 729,
+    "T2_cbs_normalized_exact": 96,
+    "T5_defective_spelling_variant": 23,
+    "unmatched": 47,
+    "T3_ministry_alias_code": 6,
+    "T4_official_alias_code": 2
+   },
+   "distinct_source_names": 903,
+   "matched_codes": 856,
+   "alias_vs_cbs_conflicts": 0,
+   "codes_not_in_cbs_2023": [],
+   "codes_not_on_site_geojson": []
+  },
+  "alias_vs_cbs_conflicts": [],
+  "note": "olim counts <5 shown as '<5' (suppression). Blank absorption locality counted in join_quality, not listed."
+ },
+ "entries": [
+  {
+   "source_name_he": "תל אביב - יפו",
+   "olim_2015_2025": 47227,
+   "code": "5000",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "תל אביב -יפו"
+  },
+  {
+   "source_name_he": "נתניה",
+   "olim_2015_2025": 41498,
+   "code": "7400",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נתניה"
+  },
+  {
+   "source_name_he": "חיפה",
+   "olim_2015_2025": 38350,
+   "code": "4000",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חיפה"
+  },
+  {
+   "source_name_he": "ירושלים",
+   "olim_2015_2025": 31542,
+   "code": "3000",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ירושלים"
+  },
+  {
+   "source_name_he": "בת ים",
+   "olim_2015_2025": 19287,
+   "code": "6200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת ים"
+  },
+  {
+   "source_name_he": "אשדוד",
+   "olim_2015_2025": 16274,
+   "code": "70",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשדוד"
+  },
+  {
+   "source_name_he": "ראשון לציון",
+   "olim_2015_2025": 13102,
+   "code": "8300",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ראשון לציון"
+  },
+  {
+   "source_name_he": "באר שבע",
+   "olim_2015_2025": 11187,
+   "code": "9000",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "באר שבע"
+  },
+  {
+   "source_name_he": "אשקלון",
+   "olim_2015_2025": 9918,
+   "code": "7100",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשקלון"
+  },
+  {
+   "source_name_he": "רעננה",
+   "olim_2015_2025": 9508,
+   "code": "8700",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רעננה"
+  },
+  {
+   "source_name_he": "נהריה",
+   "olim_2015_2025": 9213,
+   "code": "9100",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נהרייה"
+  },
+  {
+   "source_name_he": "פתח תקוה",
+   "olim_2015_2025": 7886,
+   "code": "7900",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פתח תקווה"
+  },
+  {
+   "source_name_he": "בית שמש",
+   "olim_2015_2025": 7095,
+   "code": "2610",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית שמש"
+  },
+  {
+   "source_name_he": "רמת גן",
+   "olim_2015_2025": 6776,
+   "code": "8600",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת גן"
+  },
+  {
+   "source_name_he": "הרצליה",
+   "olim_2015_2025": 6465,
+   "code": "6400",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "הרצלייה"
+  },
+  {
+   "source_name_he": "קרית ים",
+   "olim_2015_2025": 5939,
+   "code": "9600",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית ים"
+  },
+  {
+   "source_name_he": "חולון",
+   "olim_2015_2025": 5653,
+   "code": "6600",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חולון"
+  },
+  {
+   "source_name_he": "אילת",
+   "olim_2015_2025": 5252,
+   "code": "2600",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אילת"
+  },
+  {
+   "source_name_he": "עכו",
+   "olim_2015_2025": 5000,
+   "code": "7600",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עכו"
+  },
+  {
+   "source_name_he": "רחובות",
+   "olim_2015_2025": 4959,
+   "code": "8400",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רחובות"
+  },
+  {
+   "source_name_he": "כרמיאל",
+   "olim_2015_2025": 4862,
+   "code": "1139",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כרמיאל"
+  },
+  {
+   "source_name_he": "חדרה",
+   "olim_2015_2025": 4767,
+   "code": "6500",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חדרה"
+  },
+  {
+   "source_name_he": "נוף הגליל",
+   "olim_2015_2025": 4218,
+   "code": "1061",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נוף הגליל"
+  },
+  {
+   "source_name_he": "קרית מוצקין",
+   "olim_2015_2025": 3540,
+   "code": "8200",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית מוצקין"
+  },
+  {
+   "source_name_he": "מודיעין-מכבים-רעות",
+   "olim_2015_2025": 3115,
+   "code": "1200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מודיעין-מכבים-רעות"
+  },
+  {
+   "source_name_he": "עפולה",
+   "olim_2015_2025": 2518,
+   "code": "7700",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עפולה"
+  },
+  {
+   "source_name_he": "כפר סבא",
+   "olim_2015_2025": 2359,
+   "code": "6900",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר סבא"
+  },
+  {
+   "source_name_he": "צפת",
+   "olim_2015_2025": 2284,
+   "code": "8000",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צפת"
+  },
+  {
+   "source_name_he": "טבריה",
+   "olim_2015_2025": 2092,
+   "code": "6700",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טבריה"
+  },
+  {
+   "source_name_he": "מגדל העמק",
+   "olim_2015_2025": 1984,
+   "code": "874",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגדל העמק"
+  },
+  {
+   "source_name_he": "קרית ביאליק",
+   "olim_2015_2025": 1957,
+   "code": "9500",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית ביאליק"
+  },
+  {
+   "source_name_he": "רמלה",
+   "olim_2015_2025": 1918,
+   "code": "8500",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמלה"
+  },
+  {
+   "source_name_he": "חריש",
+   "olim_2015_2025": 1693,
+   "code": "1247",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חריש"
+  },
+  {
+   "source_name_he": "קרית גת",
+   "olim_2015_2025": 1425,
+   "code": "2630",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית גת"
+  },
+  {
+   "source_name_he": "בני ברק",
+   "olim_2015_2025": 1418,
+   "code": "6100",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני ברק"
+  },
+  {
+   "source_name_he": "לוד",
+   "olim_2015_2025": 1396,
+   "code": "7000",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לוד"
+  },
+  {
+   "source_name_he": "גבעת שמואל",
+   "olim_2015_2025": 1384,
+   "code": "681",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת שמואל"
+  },
+  {
+   "source_name_he": "גבעתים",
+   "olim_2015_2025": 1211,
+   "code": "6300",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "גבעתיים"
+  },
+  {
+   "source_name_he": "אריאל",
+   "olim_2015_2025": 1207,
+   "code": "3570",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אריאל"
+  },
+  {
+   "source_name_he": "נשר",
+   "olim_2015_2025": 1200,
+   "code": "2500",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נשר"
+  },
+  {
+   "source_name_he": "קרית אתא",
+   "olim_2015_2025": 1163,
+   "code": "6800",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית אתא"
+  },
+  {
+   "source_name_he": "ערד",
+   "olim_2015_2025": 1159,
+   "code": "2560",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ערד"
+  },
+  {
+   "source_name_he": "אור עקיבא",
+   "olim_2015_2025": 1134,
+   "code": "1020",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אור עקיבא"
+  },
+  {
+   "source_name_he": "מעלה אדומים",
+   "olim_2015_2025": 1027,
+   "code": "3616",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה אדומים"
+  },
+  {
+   "source_name_he": "אפרתה",
+   "olim_2015_2025": 1018,
+   "code": "3650",
+   "tier": "T4_official_alias_code",
+   "cbs_name_he": "אפרת"
+  },
+  {
+   "source_name_he": "יקנעם עלית",
+   "olim_2015_2025": 1014,
+   "code": "240",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "יקנעם עילית"
+  },
+  {
+   "source_name_he": "טירת כרמל",
+   "olim_2015_2025": 841,
+   "code": "2100",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טירת כרמל"
+  },
+  {
+   "source_name_he": "איבים",
+   "olim_2015_2025": 798,
+   "code": "338",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "איבים"
+  },
+  {
+   "source_name_he": "מעלות תרשיחא",
+   "olim_2015_2025": 735,
+   "code": "1063",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מעלות-תרשיחא"
+  },
+  {
+   "source_name_he": "זכרון יעקב",
+   "olim_2015_2025": 731,
+   "code": "9300",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "זכרון יעקב"
+  },
+  {
+   "source_name_he": "הוד השרון",
+   "olim_2015_2025": 731,
+   "code": "9700",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הוד השרון"
+  },
+  {
+   "source_name_he": "שדרות",
+   "olim_2015_2025": 720,
+   "code": "1031",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדרות"
+  },
+  {
+   "source_name_he": "קצרין",
+   "olim_2015_2025": 538,
+   "code": "4100",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קצרין"
+  },
+  {
+   "source_name_he": "בית אלפא",
+   "olim_2015_2025": 531,
+   "code": "95",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית אלפא"
+  },
+  {
+   "source_name_he": "ביתר עלית",
+   "olim_2015_2025": 513,
+   "code": "3780",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ביתר עילית"
+  },
+  {
+   "source_name_he": "פרדס חנה כרכור",
+   "olim_2015_2025": 511,
+   "code": "7800",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פרדס חנה-כרכור"
+  },
+  {
+   "source_name_he": "רמת השרון",
+   "olim_2015_2025": 506,
+   "code": "2650",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת השרון"
+  },
+  {
+   "source_name_he": "קרית אונו",
+   "olim_2015_2025": 478,
+   "code": "2620",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית אונו"
+  },
+  {
+   "source_name_he": "נתיבות",
+   "olim_2015_2025": 471,
+   "code": "246",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נתיבות"
+  },
+  {
+   "source_name_he": "ראש העין",
+   "olim_2015_2025": 455,
+   "code": "2640",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ראש העין"
+  },
+  {
+   "source_name_he": "אופקים",
+   "olim_2015_2025": 425,
+   "code": "31",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אופקים"
+  },
+  {
+   "source_name_he": "גבעת זאב",
+   "olim_2015_2025": 415,
+   "code": "3730",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת זאב"
+  },
+  {
+   "source_name_he": "קיסריה",
+   "olim_2015_2025": 377,
+   "code": "1167",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קיסריה"
+  },
+  {
+   "source_name_he": "דימונה",
+   "olim_2015_2025": 376,
+   "code": "2200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דימונה"
+  },
+  {
+   "source_name_he": "כפר יונה",
+   "olim_2015_2025": 373,
+   "code": "168",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר יונה"
+  },
+  {
+   "source_name_he": "מודיעין עלית",
+   "olim_2015_2025": 365,
+   "code": "3797",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מודיעין עילית"
+  },
+  {
+   "source_name_he": "תל מונד",
+   "olim_2015_2025": 339,
+   "code": "154",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תל מונד"
+  },
+  {
+   "source_name_he": "יבנה",
+   "olim_2015_2025": 336,
+   "code": "2660",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יבנה"
+  },
+  {
+   "source_name_he": "קרית שמונה",
+   "olim_2015_2025": 322,
+   "code": "2800",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית שמונה"
+  },
+  {
+   "source_name_he": "מבשרת ציון",
+   "olim_2015_2025": 316,
+   "code": "1015",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבשרת ציון"
+  },
+  {
+   "source_name_he": "אור יהודה",
+   "olim_2015_2025": 308,
+   "code": "2400",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אור יהודה"
+  },
+  {
+   "source_name_he": "מעגן מיכאל",
+   "olim_2015_2025": 305,
+   "code": "694",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעגן מיכאל"
+  },
+  {
+   "source_name_he": "ניצנה(קהילת חנוך)",
+   "olim_2015_2025": 294,
+   "code": "1195",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "ניצנה (קהילת חינוך)"
+  },
+  {
+   "source_name_he": "באר יעקב",
+   "olim_2015_2025": 289,
+   "code": "2530",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "באר יעקב"
+  },
+  {
+   "source_name_he": "קרית מלאכי",
+   "olim_2015_2025": 288,
+   "code": "1034",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית מלאכי"
+  },
+  {
+   "source_name_he": "כוכב יעקב",
+   "olim_2015_2025": 272,
+   "code": "3779",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כוכב יעקב"
+  },
+  {
+   "source_name_he": "נס ציונה",
+   "olim_2015_2025": 257,
+   "code": "7200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נס ציונה"
+  },
+  {
+   "source_name_he": "מרחביה קבוץ",
+   "olim_2015_2025": 256,
+   "code": "66",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "מרחביה (קיבוץ)"
+  },
+  {
+   "source_name_he": "חיננית",
+   "olim_2015_2025": 251,
+   "code": "3643",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חיננית"
+  },
+  {
+   "source_name_he": "אבן יהודה",
+   "olim_2015_2025": 249,
+   "code": "182",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבן יהודה"
+  },
+  {
+   "source_name_he": "חשמונאים",
+   "olim_2015_2025": 239,
+   "code": "3770",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חשמונאים"
+  },
+  {
+   "source_name_he": "שדה אליהו",
+   "olim_2015_2025": 237,
+   "code": "304",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה אליהו"
+  },
+  {
+   "source_name_he": "אלון שבות",
+   "olim_2015_2025": 233,
+   "code": "3604",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלון שבות"
+  },
+  {
+   "source_name_he": "קרית טבעון",
+   "olim_2015_2025": 230,
+   "code": "2300",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית טבעון"
+  },
+  {
+   "source_name_he": "קרני שומרון",
+   "olim_2015_2025": 217,
+   "code": "3640",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קרני שומרון"
+  },
+  {
+   "source_name_he": "יגור",
+   "olim_2015_2025": 209,
+   "code": "96",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יגור"
+  },
+  {
+   "source_name_he": "גן יבנה",
+   "olim_2015_2025": 209,
+   "code": "166",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן יבנה"
+  },
+  {
+   "source_name_he": "בית שאן",
+   "olim_2015_2025": 196,
+   "code": "9200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית שאן"
+  },
+  {
+   "source_name_he": "יהוד",
+   "olim_2015_2025": 193,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "גני תקוה",
+   "olim_2015_2025": 183,
+   "code": "229",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "גני תקווה"
+  },
+  {
+   "source_name_he": "עינות",
+   "olim_2015_2025": 176,
+   "code": "156",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "עיינות"
+  },
+  {
+   "source_name_he": "בני עיש",
+   "olim_2015_2025": 174,
+   "code": "1066",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "בני עי\"ש"
+  },
+  {
+   "source_name_he": "ירוחם",
+   "olim_2015_2025": 169,
+   "code": "831",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ירוחם"
+  },
+  {
+   "source_name_he": "צור הדסה",
+   "olim_2015_2025": 165,
+   "code": "1113",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צור הדסה"
+  },
+  {
+   "source_name_he": "עין השופט",
+   "olim_2015_2025": 153,
+   "code": "270",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין השופט"
+  },
+  {
+   "source_name_he": "נוה דניאל",
+   "olim_2015_2025": 148,
+   "code": "3725",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה דניאל"
+  },
+  {
+   "source_name_he": "רביבים",
+   "olim_2015_2025": 146,
+   "code": "354",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רביבים"
+  },
+  {
+   "source_name_he": "משאבי שדה",
+   "olim_2015_2025": 142,
+   "code": "421",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משאבי שדה"
+  },
+  {
+   "source_name_he": "אלעד",
+   "olim_2015_2025": 141,
+   "code": "1309",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלעד"
+  },
+  {
+   "source_name_he": "גדרה",
+   "olim_2015_2025": 138,
+   "code": "2550",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גדרה"
+  },
+  {
+   "source_name_he": "ברוכין",
+   "olim_2015_2025": 135,
+   "code": "3744",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברוכין"
+  },
+  {
+   "source_name_he": "נוקדים",
+   "olim_2015_2025": 132,
+   "code": "3726",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נוקדים"
+  },
+  {
+   "source_name_he": "תקוע",
+   "olim_2015_2025": 127,
+   "code": "3563",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תקוע"
+  },
+  {
+   "source_name_he": "קדימה",
+   "olim_2015_2025": 125,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "קרית ארבע",
+   "olim_2015_2025": 124,
+   "code": "3611",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית ארבע"
+  },
+  {
+   "source_name_he": "יד בנימין",
+   "olim_2015_2025": 123,
+   "code": "577",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יד בנימין"
+  },
+  {
+   "source_name_he": "אזור",
+   "olim_2015_2025": 120,
+   "code": "565",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אזור"
+  },
+  {
+   "source_name_he": "יקיר",
+   "olim_2015_2025": 119,
+   "code": "3647",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יקיר"
+  },
+  {
+   "source_name_he": "שוהם",
+   "olim_2015_2025": 118,
+   "code": "1304",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שוהם"
+  },
+  {
+   "source_name_he": "לביא",
+   "olim_2015_2025": 113,
+   "code": "585",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לביא"
+  },
+  {
+   "source_name_he": "עתלית",
+   "olim_2015_2025": 112,
+   "code": "53",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עתלית"
+  },
+  {
+   "source_name_he": "אשדות יעקב מאוחד",
+   "olim_2015_2025": 111,
+   "code": "188",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "אשדות יעקב (מאוחד)"
+  },
+  {
+   "source_name_he": "מזכרת בתיה",
+   "olim_2015_2025": 109,
+   "code": "28",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מזכרת בתיה"
+  },
+  {
+   "source_name_he": "עלי",
+   "olim_2015_2025": 109,
+   "code": "3765",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עלי"
+  },
+  {
+   "source_name_he": "בנימינה",
+   "olim_2015_2025": 104,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "נען",
+   "olim_2015_2025": 98,
+   "code": "158",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נען"
+  },
+  {
+   "source_name_he": "בית זרע",
+   "olim_2015_2025": 97,
+   "code": "143",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית זרע"
+  },
+  {
+   "source_name_he": "מצפה רמון",
+   "olim_2015_2025": 93,
+   "code": "99",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצפה רמון"
+  },
+  {
+   "source_name_he": "כפר חבד",
+   "olim_2015_2025": 93,
+   "code": "696",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר חב\"ד"
+  },
+  {
+   "source_name_he": "אפיקים",
+   "olim_2015_2025": 93,
+   "code": "176",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אפיקים"
+  },
+  {
+   "source_name_he": "ניר יצחק",
+   "olim_2015_2025": 91,
+   "code": "402",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר יצחק"
+  },
+  {
+   "source_name_he": "נהלל",
+   "olim_2015_2025": 89,
+   "code": "80",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נהלל"
+  },
+  {
+   "source_name_he": "עין החורש",
+   "olim_2015_2025": 88,
+   "code": "167",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין החורש"
+  },
+  {
+   "source_name_he": "אורים",
+   "olim_2015_2025": 87,
+   "code": "403",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אורים"
+  },
+  {
+   "source_name_he": "צובה",
+   "olim_2015_2025": 87,
+   "code": "465",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צובה"
+  },
+  {
+   "source_name_he": "קרית יערים טלסטון",
+   "olim_2015_2025": 86,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "בית אל",
+   "olim_2015_2025": 85,
+   "code": "3574",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית אל"
+  },
+  {
+   "source_name_he": "כפר מסריק",
+   "olim_2015_2025": 84,
+   "code": "297",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר מסריק"
+  },
+  {
+   "source_name_he": "עמר",
+   "olim_2015_2025": 84,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "נעורים",
+   "olim_2015_2025": 82,
+   "code": "186",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נעורים"
+  },
+  {
+   "source_name_he": "שלומי",
+   "olim_2015_2025": 79,
+   "code": "812",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שלומי"
+  },
+  {
+   "source_name_he": "מצפה יריחו",
+   "olim_2015_2025": 78,
+   "code": "3576",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצפה יריחו"
+  },
+  {
+   "source_name_he": "ניר עציון",
+   "olim_2015_2025": 77,
+   "code": "769",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר עציון"
+  },
+  {
+   "source_name_he": "מעוז חיים",
+   "olim_2015_2025": 75,
+   "code": "272",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעוז חיים"
+  },
+  {
+   "source_name_he": "כפר ורדים",
+   "olim_2015_2025": 73,
+   "code": "1263",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר ורדים"
+  },
+  {
+   "source_name_he": "פדואל",
+   "olim_2015_2025": 73,
+   "code": "3768",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פדואל"
+  },
+  {
+   "source_name_he": "עין השלשה",
+   "olim_2015_2025": 71,
+   "code": "676",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "עין השלושה"
+  },
+  {
+   "source_name_he": "כוכב יאיר",
+   "olim_2015_2025": 70,
+   "code": "1224",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כוכב יאיר"
+  },
+  {
+   "source_name_he": "גבע בנימין",
+   "olim_2015_2025": 70,
+   "code": "3763",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבע בנימין"
+  },
+  {
+   "source_name_he": "גשר הזיו",
+   "olim_2015_2025": 69,
+   "code": "574",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גשר הזיו"
+  },
+  {
+   "source_name_he": "כפר שמריהו",
+   "olim_2015_2025": 67,
+   "code": "267",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר שמריהו"
+  },
+  {
+   "source_name_he": "כדורי - ביס חקלאי",
+   "olim_2015_2025": 67,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "חצור אשדוד",
+   "olim_2015_2025": 67,
+   "code": "406",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "חצור-אשדוד"
+  },
+  {
+   "source_name_he": "שער שומרון",
+   "olim_2015_2025": 66,
+   "code": "3826",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שער שומרון"
+  },
+  {
+   "source_name_he": "גזית",
+   "olim_2015_2025": 66,
+   "code": "457",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גזית"
+  },
+  {
+   "source_name_he": "מצפה נטופה",
+   "olim_2015_2025": 64,
+   "code": "1190",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצפה נטופה"
+  },
+  {
+   "source_name_he": "כפר גלים",
+   "olim_2015_2025": 64,
+   "code": "427",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר גלים"
+  },
+  {
+   "source_name_he": "יבנאל",
+   "olim_2015_2025": 63,
+   "code": "46",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יבנאל"
+  },
+  {
+   "source_name_he": "קרית עקרון",
+   "olim_2015_2025": 63,
+   "code": "469",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית עקרון"
+  },
+  {
+   "source_name_he": "חצור הגלילית",
+   "olim_2015_2025": 63,
+   "code": "2034",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חצור הגלילית"
+  },
+  {
+   "source_name_he": "סביון",
+   "olim_2015_2025": 62,
+   "code": "587",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סביון"
+  },
+  {
+   "source_name_he": "יחיעם",
+   "olim_2015_2025": 61,
+   "code": "409",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יחיעם"
+  },
+  {
+   "source_name_he": "אלפי מנשה",
+   "olim_2015_2025": 61,
+   "code": "3750",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלפי מנשה"
+  },
+  {
+   "source_name_he": "רמת יוחנן",
+   "olim_2015_2025": 60,
+   "code": "178",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת יוחנן"
+  },
+  {
+   "source_name_he": "עין צורים",
+   "olim_2015_2025": 60,
+   "code": "622",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין צורים"
+  },
+  {
+   "source_name_he": "אורנית",
+   "olim_2015_2025": 60,
+   "code": "3760",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אורנית"
+  },
+  {
+   "source_name_he": "מולדת",
+   "olim_2015_2025": 59,
+   "code": "269",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מולדת"
+  },
+  {
+   "source_name_he": "להב",
+   "olim_2015_2025": 59,
+   "code": "2023",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "להב"
+  },
+  {
+   "source_name_he": "מיתר",
+   "olim_2015_2025": 58,
+   "code": "1268",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מיתר"
+  },
+  {
+   "source_name_he": "בית צבי",
+   "olim_2015_2025": 54,
+   "code": "212",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית צבי"
+  },
+  {
+   "source_name_he": "טללים",
+   "olim_2015_2025": 54,
+   "code": "1177",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טללים"
+  },
+  {
+   "source_name_he": "שורש",
+   "olim_2015_2025": 52,
+   "code": "456",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שורש"
+  },
+  {
+   "source_name_he": "רבבה",
+   "olim_2015_2025": 52,
+   "code": "3795",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רבבה"
+  },
+  {
+   "source_name_he": "טירת צבי",
+   "olim_2015_2025": 51,
+   "code": "268",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טירת צבי"
+  },
+  {
+   "source_name_he": "מגדל עז",
+   "olim_2015_2025": 50,
+   "code": "3561",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "מגדל עוז"
+  },
+  {
+   "source_name_he": "אלעזר",
+   "olim_2015_2025": 50,
+   "code": "3618",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלעזר"
+  },
+  {
+   "source_name_he": "בת עין",
+   "olim_2015_2025": 48,
+   "code": "3794",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת עין"
+  },
+  {
+   "source_name_he": "לוד נמל תעופה",
+   "olim_2015_2025": 44,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "סעד",
+   "olim_2015_2025": 43,
+   "code": "419",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סעד"
+  },
+  {
+   "source_name_he": "חנתון",
+   "olim_2015_2025": 43,
+   "code": "1257",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חנתון"
+  },
+  {
+   "source_name_he": "אלוני יצחק",
+   "olim_2015_2025": 43,
+   "code": "868",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלוני יצחק"
+  },
+  {
+   "source_name_he": "רכסים",
+   "olim_2015_2025": 42,
+   "code": "922",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רכסים"
+  },
+  {
+   "source_name_he": "עין שמר",
+   "olim_2015_2025": 40,
+   "code": "139",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין שמר"
+  },
+  {
+   "source_name_he": "קטורה",
+   "olim_2015_2025": 40,
+   "code": "1052",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קטורה"
+  },
+  {
+   "source_name_he": "הר אדר",
+   "olim_2015_2025": 40,
+   "code": "3769",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הר אדר"
+  },
+  {
+   "source_name_he": "מאיר שפיה",
+   "olim_2015_2025": 39,
+   "code": "102",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מאיר שפיה"
+  },
+  {
+   "source_name_he": "משמר העמק",
+   "olim_2015_2025": 39,
+   "code": "130",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמר העמק"
+  },
+  {
+   "source_name_he": "חוקוק",
+   "olim_2015_2025": 39,
+   "code": "374",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חוקוק"
+  },
+  {
+   "source_name_he": "אבן שמואל",
+   "olim_2015_2025": 38,
+   "code": "400",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבן שמואל"
+  },
+  {
+   "source_name_he": "גבעות עדן",
+   "olim_2015_2025": 38,
+   "code": "1362",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעות עדן"
+  },
+  {
+   "source_name_he": "כסופים",
+   "olim_2015_2025": 37,
+   "code": "840",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "כיסופים"
+  },
+  {
+   "source_name_he": "נוף איילון",
+   "olim_2015_2025": 37,
+   "code": "1333",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נוף איילון"
+  },
+  {
+   "source_name_he": "רגבה",
+   "olim_2015_2025": 37,
+   "code": "390",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רגבה"
+  },
+  {
+   "source_name_he": "צרעה",
+   "olim_2015_2025": 36,
+   "code": "567",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צרעה"
+  },
+  {
+   "source_name_he": "ארז",
+   "olim_2015_2025": 35,
+   "code": "714",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ארז"
+  },
+  {
+   "source_name_he": "קרית יערים",
+   "olim_2015_2025": 35,
+   "code": "1137",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית יערים"
+  },
+  {
+   "source_name_he": "לוחמי הגיטאות",
+   "olim_2015_2025": 35,
+   "code": "595",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לוחמי הגיטאות"
+  },
+  {
+   "source_name_he": "אילות",
+   "olim_2015_2025": 34,
+   "code": "1126",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אילות"
+  },
+  {
+   "source_name_he": "קדומים",
+   "olim_2015_2025": 34,
+   "code": "3557",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קדומים"
+  },
+  {
+   "source_name_he": "להבים",
+   "olim_2015_2025": 33,
+   "code": "1271",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "להבים"
+  },
+  {
+   "source_name_he": "גני מודיעין",
+   "olim_2015_2025": 33,
+   "code": "3823",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גני מודיעין"
+  },
+  {
+   "source_name_he": "אור הנר",
+   "olim_2015_2025": 33,
+   "code": "67",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אור הנר"
+  },
+  {
+   "source_name_he": "קרית ענבים",
+   "olim_2015_2025": 32,
+   "code": "78",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית ענבים"
+  },
+  {
+   "source_name_he": "אשדות יעקב אחוד",
+   "olim_2015_2025": 31,
+   "code": "199",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "אשדות יעקב (איחוד)"
+  },
+  {
+   "source_name_he": "עין המפרץ",
+   "olim_2015_2025": 31,
+   "code": "289",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין המפרץ"
+  },
+  {
+   "source_name_he": "קבוצת יבנה",
+   "olim_2015_2025": 31,
+   "code": "334",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קבוצת יבנה"
+  },
+  {
+   "source_name_he": "מדרשת בן גוריון",
+   "olim_2015_2025": 31,
+   "code": "1140",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מדרשת בן גוריון"
+  },
+  {
+   "source_name_he": "עפרה",
+   "olim_2015_2025": 31,
+   "code": "3617",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עפרה"
+  },
+  {
+   "source_name_he": "לוטן",
+   "olim_2015_2025": 31,
+   "code": "1255",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לוטן"
+  },
+  {
+   "source_name_he": "בית דגן",
+   "olim_2015_2025": 30,
+   "code": "466",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית דגן"
+  },
+  {
+   "source_name_he": "קציר",
+   "olim_2015_2025": 30,
+   "code": "1243",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קציר"
+  },
+  {
+   "source_name_he": "כפר אדמים",
+   "olim_2015_2025": 30,
+   "code": "3638",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "כפר אדומים"
+  },
+  {
+   "source_name_he": "צור יצחק",
+   "olim_2015_2025": 29,
+   "code": "1345",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צור יצחק"
+  },
+  {
+   "source_name_he": "בית אריה",
+   "olim_2015_2025": 29,
+   "code": "3652",
+   "tier": "T3_ministry_alias_code",
+   "cbs_name_he": "בית אריה-עופרים"
+  },
+  {
+   "source_name_he": "מעגן",
+   "olim_2015_2025": 28,
+   "code": "678",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעגן"
+  },
+  {
+   "source_name_he": "גן נר",
+   "olim_2015_2025": 28,
+   "code": "1274",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן נר"
+  },
+  {
+   "source_name_he": "מתתיהו",
+   "olim_2015_2025": 28,
+   "code": "3648",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מתתיהו"
+  },
+  {
+   "source_name_he": "נצרת",
+   "olim_2015_2025": 28,
+   "code": "7300",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נצרת"
+  },
+  {
+   "source_name_he": "טלמון",
+   "olim_2015_2025": 27,
+   "code": "3788",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טלמון"
+  },
+  {
+   "source_name_he": "הגושרים",
+   "olim_2015_2025": 27,
+   "code": "356",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הגושרים"
+  },
+  {
+   "source_name_he": "עספיא",
+   "olim_2015_2025": 26,
+   "code": "534",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עספיא"
+  },
+  {
+   "source_name_he": "יראון",
+   "olim_2015_2025": 26,
+   "code": "623",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יראון"
+  },
+  {
+   "source_name_he": "ארסוף",
+   "olim_2015_2025": 26,
+   "code": "1324",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ארסוף"
+  },
+  {
+   "source_name_he": "שלוחות",
+   "olim_2015_2025": 26,
+   "code": "439",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שלוחות"
+  },
+  {
+   "source_name_he": "כפר תבור",
+   "olim_2015_2025": 25,
+   "code": "47",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר תבור"
+  },
+  {
+   "source_name_he": "פרדסיה",
+   "olim_2015_2025": 24,
+   "code": "171",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פרדסייה"
+  },
+  {
+   "source_name_he": "מגדל",
+   "olim_2015_2025": 24,
+   "code": "65",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגדל"
+  },
+  {
+   "source_name_he": "נחושה",
+   "olim_2015_2025": 23,
+   "code": "59",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחושה"
+  },
+  {
+   "source_name_he": "רמת ישי",
+   "olim_2015_2025": 23,
+   "code": "122",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת ישי"
+  },
+  {
+   "source_name_he": "יפתח",
+   "olim_2015_2025": 23,
+   "code": "453",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יפתח"
+  },
+  {
+   "source_name_he": "מורשת",
+   "olim_2015_2025": 23,
+   "code": "1178",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מורשת"
+  },
+  {
+   "source_name_he": "נעלה",
+   "olim_2015_2025": 23,
+   "code": "3787",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נעלה"
+  },
+  {
+   "source_name_he": "נופים",
+   "olim_2015_2025": 23,
+   "code": "3790",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נופים"
+  },
+  {
+   "source_name_he": "גבע",
+   "olim_2015_2025": 23,
+   "code": "86",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבע"
+  },
+  {
+   "source_name_he": "ניצן ב'",
+   "olim_2015_2025": 22,
+   "code": "1419",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניצן ב'"
+  },
+  {
+   "source_name_he": "כפר סילבר",
+   "olim_2015_2025": 21,
+   "code": "107",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר סילבר"
+  },
+  {
+   "source_name_he": "בני דרור",
+   "olim_2015_2025": 21,
+   "code": "386",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני דרור"
+  },
+  {
+   "source_name_he": "נאות מרדכי",
+   "olim_2015_2025": 21,
+   "code": "408",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נאות מרדכי"
+  },
+  {
+   "source_name_he": "משגב עם",
+   "olim_2015_2025": 21,
+   "code": "378",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משגב עם"
+  },
+  {
+   "source_name_he": "להבות הבשן",
+   "olim_2015_2025": 20,
+   "code": "380",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "להבות הבשן"
+  },
+  {
+   "source_name_he": "מעלה גלבע",
+   "olim_2015_2025": 20,
+   "code": "1127",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "מעלה גלבוע"
+  },
+  {
+   "source_name_he": "אלקנה",
+   "olim_2015_2025": 20,
+   "code": "3560",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלקנה"
+  },
+  {
+   "source_name_he": "עתניאל",
+   "olim_2015_2025": 20,
+   "code": "3748",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עתניאל"
+  },
+  {
+   "source_name_he": "מלכיה",
+   "olim_2015_2025": 19,
+   "code": "596",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מלכייה"
+  },
+  {
+   "source_name_he": "אשחר",
+   "olim_2015_2025": 19,
+   "code": "1188",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשחר"
+  },
+  {
+   "source_name_he": "שילה",
+   "olim_2015_2025": 19,
+   "code": "3641",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שילה"
+  },
+  {
+   "source_name_he": "ברקן",
+   "olim_2015_2025": 19,
+   "code": "3654",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברקן"
+  },
+  {
+   "source_name_he": "אליפז",
+   "olim_2015_2025": 19,
+   "code": "1248",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אליפז"
+  },
+  {
+   "source_name_he": "מעלה עמוס",
+   "olim_2015_2025": 19,
+   "code": "3653",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה עמוס"
+  },
+  {
+   "source_name_he": "דלב",
+   "olim_2015_2025": 19,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "צופין",
+   "olim_2015_2025": 19,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "רשפון",
+   "olim_2015_2025": 18,
+   "code": "247",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רשפון"
+  },
+  {
+   "source_name_he": "גבולות",
+   "olim_2015_2025": 18,
+   "code": "352",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבולות"
+  },
+  {
+   "source_name_he": "שעלבים",
+   "olim_2015_2025": 18,
+   "code": "856",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שעלבים"
+  },
+  {
+   "source_name_he": "אמירים",
+   "olim_2015_2025": 18,
+   "code": "1064",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אמירים"
+  },
+  {
+   "source_name_he": "גורן",
+   "olim_2015_2025": 18,
+   "code": "755",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גורן"
+  },
+  {
+   "source_name_he": "מטולה",
+   "olim_2015_2025": 17,
+   "code": "43",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מטולה"
+  },
+  {
+   "source_name_he": "צאלים",
+   "olim_2015_2025": 17,
+   "code": "413",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צאלים"
+  },
+  {
+   "source_name_he": "בית זית",
+   "olim_2015_2025": 17,
+   "code": "710",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית זית"
+  },
+  {
+   "source_name_he": "כרם יבנה ישיבה",
+   "olim_2015_2025": 17,
+   "code": "1094",
+   "tier": "T3_ministry_alias_code",
+   "cbs_name_he": "כרם ביבנה (ישיבה)"
+  },
+  {
+   "source_name_he": "נירית",
+   "olim_2015_2025": 17,
+   "code": "1236",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נירית"
+  },
+  {
+   "source_name_he": "ברכה",
+   "olim_2015_2025": 17,
+   "code": "3710",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברכה"
+  },
+  {
+   "source_name_he": "מנרה",
+   "olim_2015_2025": 17,
+   "code": "347",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מנרה"
+  },
+  {
+   "source_name_he": "משמר השרון",
+   "olim_2015_2025": 16,
+   "code": "194",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמר השרון"
+  },
+  {
+   "source_name_he": "גבעת חן",
+   "olim_2015_2025": 16,
+   "code": "207",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "גבעת ח\"ן"
+  },
+  {
+   "source_name_he": "יזרעאל",
+   "olim_2015_2025": 16,
+   "code": "452",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יזרעאל"
+  },
+  {
+   "source_name_he": "אורה",
+   "olim_2015_2025": 16,
+   "code": "780",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אורה"
+  },
+  {
+   "source_name_he": "בת חפר",
+   "olim_2015_2025": 16,
+   "code": "1319",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת חפר"
+  },
+  {
+   "source_name_he": "רתמים",
+   "olim_2015_2025": 16,
+   "code": "1260",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רתמים"
+  },
+  {
+   "source_name_he": "ביריה",
+   "olim_2015_2025": 15,
+   "code": "368",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "בירייה"
+  },
+  {
+   "source_name_he": "דבירה",
+   "olim_2015_2025": 15,
+   "code": "849",
+   "tier": "T3_ministry_alias_code",
+   "cbs_name_he": "דביר"
+  },
+  {
+   "source_name_he": "טל אל",
+   "olim_2015_2025": 15,
+   "code": "1181",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "טל-אל"
+  },
+  {
+   "source_name_he": "סוסיה",
+   "olim_2015_2025": 15,
+   "code": "3756",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סוסיה"
+  },
+  {
+   "source_name_he": "נורדיה",
+   "olim_2015_2025": 15,
+   "code": "447",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נורדייה"
+  },
+  {
+   "source_name_he": "פורת",
+   "olim_2015_2025": 15,
+   "code": "767",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פורת"
+  },
+  {
+   "source_name_he": "עלומים",
+   "olim_2015_2025": 15,
+   "code": "1146",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עלומים"
+  },
+  {
+   "source_name_he": "מרחב עם",
+   "olim_2015_2025": 15,
+   "code": "1340",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מרחב עם"
+  },
+  {
+   "source_name_he": "מעון",
+   "olim_2015_2025": 15,
+   "code": "3657",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעון"
+  },
+  {
+   "source_name_he": "חספין",
+   "olim_2015_2025": 15,
+   "code": "4005",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חספין"
+  },
+  {
+   "source_name_he": "יהל",
+   "olim_2015_2025": 15,
+   "code": "1158",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יהל"
+  },
+  {
+   "source_name_he": "גניגר",
+   "olim_2015_2025": 14,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "מעלה מכמש",
+   "olim_2015_2025": 14,
+   "code": "3651",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה מכמש"
+  },
+  {
+   "source_name_he": "כפר רופין",
+   "olim_2015_2025": 14,
+   "code": "295",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר רופין"
+  },
+  {
+   "source_name_he": "עלמון",
+   "olim_2015_2025": 14,
+   "code": "3715",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עלמון"
+  },
+  {
+   "source_name_he": "עלי זהב",
+   "olim_2015_2025": 14,
+   "code": "3727",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עלי זהב"
+  },
+  {
+   "source_name_he": "כברי",
+   "olim_2015_2025": 14,
+   "code": "576",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כברי"
+  },
+  {
+   "source_name_he": "מעברות",
+   "olim_2015_2025": 13,
+   "code": "197",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעברות"
+  },
+  {
+   "source_name_he": "בית יהושע",
+   "olim_2015_2025": 13,
+   "code": "288",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית יהושע"
+  },
+  {
+   "source_name_he": "גבעת יערים",
+   "olim_2015_2025": 13,
+   "code": "787",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת יערים"
+  },
+  {
+   "source_name_he": "כרמי יוסף",
+   "olim_2015_2025": 13,
+   "code": "1264",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כרמי יוסף"
+  },
+  {
+   "source_name_he": "כפר עציון",
+   "olim_2015_2025": 13,
+   "code": "3488",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר עציון"
+  },
+  {
+   "source_name_he": "מעלה אפרים",
+   "olim_2015_2025": 13,
+   "code": "3608",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה אפרים"
+  },
+  {
+   "source_name_he": "שושנת העמקים רסקו",
+   "olim_2015_2025": 13,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כפר ויתקין",
+   "olim_2015_2025": 13,
+   "code": "190",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר ויתקין"
+  },
+  {
+   "source_name_he": "צורית",
+   "olim_2015_2025": 13,
+   "code": "1221",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צורית"
+  },
+  {
+   "source_name_he": "אילת השחר",
+   "olim_2015_2025": 12,
+   "code": "77",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "איילת השחר"
+  },
+  {
+   "source_name_he": "אודים",
+   "olim_2015_2025": 12,
+   "code": "446",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אודים"
+  },
+  {
+   "source_name_he": "בארות יצחק",
+   "olim_2015_2025": 12,
+   "code": "450",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בארות יצחק"
+  },
+  {
+   "source_name_he": "מבוא ביתר",
+   "olim_2015_2025": 12,
+   "code": "771",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבוא ביתר"
+  },
+  {
+   "source_name_he": "גבעון חדשה",
+   "olim_2015_2025": 12,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אדרת",
+   "olim_2015_2025": 12,
+   "code": "1123",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אדרת"
+  },
+  {
+   "source_name_he": "גבעת אבני",
+   "olim_2015_2025": 12,
+   "code": "1293",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת אבני"
+  },
+  {
+   "source_name_he": "לפיד",
+   "olim_2015_2025": 12,
+   "code": "1310",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לפיד"
+  },
+  {
+   "source_name_he": "חבת ציון",
+   "olim_2015_2025": 12,
+   "code": "219",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "חיבת ציון"
+  },
+  {
+   "source_name_he": "פוריה נוה עובד",
+   "olim_2015_2025": 12,
+   "code": "1105",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פורייה - נווה עובד"
+  },
+  {
+   "source_name_he": "אחוזת ברק",
+   "olim_2015_2025": 12,
+   "code": "1330",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אחוזת ברק"
+  },
+  {
+   "source_name_he": "לימן",
+   "olim_2015_2025": 12,
+   "code": "674",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לימן"
+  },
+  {
+   "source_name_he": "פוריה כפר עבודה",
+   "olim_2015_2025": 12,
+   "code": "1104",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פורייה - כפר עבודה"
+  },
+  {
+   "source_name_he": "גבעת ברנר",
+   "olim_2015_2025": 11,
+   "code": "147",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת ברנר"
+  },
+  {
+   "source_name_he": "עין ורד",
+   "olim_2015_2025": 11,
+   "code": "157",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין ורד"
+  },
+  {
+   "source_name_he": "רמות השבים",
+   "olim_2015_2025": 11,
+   "code": "206",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמות השבים"
+  },
+  {
+   "source_name_he": "חניתה",
+   "olim_2015_2025": 11,
+   "code": "280",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חניתה"
+  },
+  {
+   "source_name_he": "רמת רזיאל",
+   "olim_2015_2025": 11,
+   "code": "460",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת רזיאל"
+  },
+  {
+   "source_name_he": "ברעם",
+   "olim_2015_2025": 11,
+   "code": "667",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברעם"
+  },
+  {
+   "source_name_he": "מגן",
+   "olim_2015_2025": 11,
+   "code": "695",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגן"
+  },
+  {
+   "source_name_he": "איתמר",
+   "olim_2015_2025": 11,
+   "code": "3762",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "איתמר"
+  },
+  {
+   "source_name_he": "מנחמיה",
+   "olim_2015_2025": 11,
+   "code": "48",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מנחמיה"
+  },
+  {
+   "source_name_he": "כנרת קבוצה",
+   "olim_2015_2025": 11,
+   "code": "57",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כנרת (קבוצה)"
+  },
+  {
+   "source_name_he": "כנרת מושבה",
+   "olim_2015_2025": 11,
+   "code": "63",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כנרת (מושבה)"
+  },
+  {
+   "source_name_he": "מעין צבי",
+   "olim_2015_2025": 11,
+   "code": "290",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מעיין צבי"
+  },
+  {
+   "source_name_he": "אלון מורה",
+   "olim_2015_2025": 11,
+   "code": "3579",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלון מורה"
+  },
+  {
+   "source_name_he": "כרמי צור",
+   "olim_2015_2025": 11,
+   "code": "3766",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כרמי צור"
+  },
+  {
+   "source_name_he": "רמות מנשה",
+   "olim_2015_2025": 11,
+   "code": "445",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמות מנשה"
+  },
+  {
+   "source_name_he": "בית רבן",
+   "olim_2015_2025": 11,
+   "code": "848",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית רבן"
+  },
+  {
+   "source_name_he": "סער",
+   "olim_2015_2025": 11,
+   "code": "454",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סער"
+  },
+  {
+   "source_name_he": "כפר החורש",
+   "olim_2015_2025": 11,
+   "code": "192",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר החורש"
+  },
+  {
+   "source_name_he": "ניר עם",
+   "olim_2015_2025": 11,
+   "code": "348",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר עם"
+  },
+  {
+   "source_name_he": "בן עמי",
+   "olim_2015_2025": 11,
+   "code": "712",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בן עמי"
+  },
+  {
+   "source_name_he": "אביחיל",
+   "olim_2015_2025": 10,
+   "code": "175",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אביחיל"
+  },
+  {
+   "source_name_he": "כפר נטר",
+   "olim_2015_2025": 10,
+   "code": "316",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר נטר"
+  },
+  {
+   "source_name_he": "רמת השופט",
+   "olim_2015_2025": 10,
+   "code": "335",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת השופט"
+  },
+  {
+   "source_name_he": "בוסתן הגליל",
+   "olim_2015_2025": 10,
+   "code": "559",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בוסתן הגליל"
+  },
+  {
+   "source_name_he": "תל קציר",
+   "olim_2015_2025": 10,
+   "code": "719",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תל קציר"
+  },
+  {
+   "source_name_he": "שדה בוקר",
+   "olim_2015_2025": 10,
+   "code": "885",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה בוקר"
+  },
+  {
+   "source_name_he": "יודפת",
+   "olim_2015_2025": 10,
+   "code": "1112",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יודפת"
+  },
+  {
+   "source_name_he": "פוריה עלית",
+   "olim_2015_2025": 10,
+   "code": "1313",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "פורייה עילית"
+  },
+  {
+   "source_name_he": "עין גדי",
+   "olim_2015_2025": 10,
+   "code": "2042",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין גדי"
+  },
+  {
+   "source_name_he": "קשת",
+   "olim_2015_2025": 10,
+   "code": "4006",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קשת"
+  },
+  {
+   "source_name_he": "בית רמון",
+   "olim_2015_2025": 10,
+   "code": "1162",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "בית רימון"
+  },
+  {
+   "source_name_he": "אליכין",
+   "olim_2015_2025": 10,
+   "code": "41",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אליכין"
+  },
+  {
+   "source_name_he": "נופית",
+   "olim_2015_2025": 10,
+   "code": "1284",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נופית"
+  },
+  {
+   "source_name_he": "נילי",
+   "olim_2015_2025": 10,
+   "code": "3655",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ניל\"י"
+  },
+  {
+   "source_name_he": "גרופית",
+   "olim_2015_2025": 10,
+   "code": "1129",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גרופית"
+  },
+  {
+   "source_name_he": "בית יצחק שער חפר",
+   "olim_2015_2025": 10,
+   "code": "326",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "בית יצחק-שער חפר"
+  },
+  {
+   "source_name_he": "אביעזר",
+   "olim_2015_2025": 10,
+   "code": "1070",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אביעזר"
+  },
+  {
+   "source_name_he": "ניר עוז",
+   "olim_2015_2025": 9,
+   "code": "69",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר עוז"
+  },
+  {
+   "source_name_he": "הזורע",
+   "olim_2015_2025": 9,
+   "code": "250",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הזורע"
+  },
+  {
+   "source_name_he": "שדה ורבורג",
+   "olim_2015_2025": 9,
+   "code": "284",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה ורבורג"
+  },
+  {
+   "source_name_he": "נוה אילן",
+   "olim_2015_2025": 9,
+   "code": "405",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה אילן"
+  },
+  {
+   "source_name_he": "עין דור",
+   "olim_2015_2025": 9,
+   "code": "436",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין דור"
+  },
+  {
+   "source_name_he": "פלמחים",
+   "olim_2015_2025": 9,
+   "code": "597",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פלמחים"
+  },
+  {
+   "source_name_he": "פרוד",
+   "olim_2015_2025": 9,
+   "code": "599",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פרוד"
+  },
+  {
+   "source_name_he": "גיאה",
+   "olim_2015_2025": 9,
+   "code": "706",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גיאה"
+  },
+  {
+   "source_name_he": "שתולים",
+   "olim_2015_2025": 9,
+   "code": "763",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שתולים"
+  },
+  {
+   "source_name_he": "עמינדב",
+   "olim_2015_2025": 9,
+   "code": "779",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עמינדב"
+  },
+  {
+   "source_name_he": "חמד",
+   "olim_2015_2025": 9,
+   "code": "801",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "חמ\"ד"
+  },
+  {
+   "source_name_he": "רמת אפעל",
+   "olim_2015_2025": 9,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "צורן",
+   "olim_2015_2025": 9,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כוכב השחר",
+   "olim_2015_2025": 9,
+   "code": "3564",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כוכב השחר"
+  },
+  {
+   "source_name_he": "פסגות",
+   "olim_2015_2025": 9,
+   "code": "3659",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פסגות"
+  },
+  {
+   "source_name_he": "תל עדשים",
+   "olim_2015_2025": 9,
+   "code": "103",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תל עדשים"
+  },
+  {
+   "source_name_he": "אבו גוש",
+   "olim_2015_2025": 9,
+   "code": "472",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבו גוש"
+  },
+  {
+   "source_name_he": "שדי חמד",
+   "olim_2015_2025": 9,
+   "code": "2015",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדי חמד"
+  },
+  {
+   "source_name_he": "עמנואל",
+   "olim_2015_2025": 9,
+   "code": "3660",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עמנואל"
+  },
+  {
+   "source_name_he": "בית העמק",
+   "olim_2015_2025": 9,
+   "code": "572",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית העמק"
+  },
+  {
+   "source_name_he": "שדה צבי",
+   "olim_2015_2025": 9,
+   "code": "2049",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה צבי"
+  },
+  {
+   "source_name_he": "בצת",
+   "olim_2015_2025": 9,
+   "code": "589",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בצת"
+  },
+  {
+   "source_name_he": "בקוע",
+   "olim_2015_2025": 9,
+   "code": "864",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בקוע"
+  },
+  {
+   "source_name_he": "תל ציון",
+   "olim_2015_2025": 9,
+   "code": "3815",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תל ציון"
+  },
+  {
+   "source_name_he": "עין הוד",
+   "olim_2015_2025": 8,
+   "code": "74",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין הוד"
+  },
+  {
+   "source_name_he": "מוצא עלית",
+   "olim_2015_2025": 8,
+   "code": "208",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מוצא עילית"
+  },
+  {
+   "source_name_he": "כפר הראה",
+   "olim_2015_2025": 8,
+   "code": "217",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר הרא\"ה"
+  },
+  {
+   "source_name_he": "כפר סירקין",
+   "olim_2015_2025": 8,
+   "code": "249",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר סירקין"
+  },
+  {
+   "source_name_he": "ביתן אהרן",
+   "olim_2015_2025": 8,
+   "code": "252",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ביתן אהרן"
+  },
+  {
+   "source_name_he": "מעלה החמשה",
+   "olim_2015_2025": 8,
+   "code": "286",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "מעלה החמישה"
+  },
+  {
+   "source_name_he": "מכמרת",
+   "olim_2015_2025": 8,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "עין הנציב",
+   "olim_2015_2025": 8,
+   "code": "383",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "עין הנצי\"ב"
+  },
+  {
+   "source_name_he": "כפר ראש הנקרה",
+   "olim_2015_2025": 8,
+   "code": "579",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר ראש הנקרה"
+  },
+  {
+   "source_name_he": "ברקאי",
+   "olim_2015_2025": 8,
+   "code": "617",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברקאי"
+  },
+  {
+   "source_name_he": "הרדוף",
+   "olim_2015_2025": 8,
+   "code": "1249",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הרדוף"
+  },
+  {
+   "source_name_he": "מצובה",
+   "olim_2015_2025": 8,
+   "code": "325",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצובה"
+  },
+  {
+   "source_name_he": "קדרון",
+   "olim_2015_2025": 8,
+   "code": "615",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קדרון"
+  },
+  {
+   "source_name_he": "רמות מאיר",
+   "olim_2015_2025": 8,
+   "code": "735",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמות מאיר"
+  },
+  {
+   "source_name_he": "נחל עוז",
+   "olim_2015_2025": 8,
+   "code": "844",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחל עוז"
+  },
+  {
+   "source_name_he": "קורנית",
+   "olim_2015_2025": 8,
+   "code": "1179",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קורנית"
+  },
+  {
+   "source_name_he": "שני",
+   "olim_2015_2025": 8,
+   "code": "1287",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שני"
+  },
+  {
+   "source_name_he": "מתן",
+   "olim_2015_2025": 8,
+   "code": "1315",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מתן"
+  },
+  {
+   "source_name_he": "מבוא חורון",
+   "olim_2015_2025": 8,
+   "code": "3709",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבוא חורון"
+  },
+  {
+   "source_name_he": "נווה זיו",
+   "olim_2015_2025": 8,
+   "code": "1314",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נווה זיו"
+  },
+  {
+   "source_name_he": "נס הרים",
+   "olim_2015_2025": 8,
+   "code": "825",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נס הרים"
+  },
+  {
+   "source_name_he": "בית חנן",
+   "olim_2015_2025": 8,
+   "code": "159",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית חנן"
+  },
+  {
+   "source_name_he": "בת שלמה",
+   "olim_2015_2025": 7,
+   "code": "33",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת שלמה"
+  },
+  {
+   "source_name_he": "גזר",
+   "olim_2015_2025": 7,
+   "code": "370",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גזר"
+  },
+  {
+   "source_name_he": "בני ציון",
+   "olim_2015_2025": 7,
+   "code": "418",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני ציון"
+  },
+  {
+   "source_name_he": "עזריאל",
+   "olim_2015_2025": 7,
+   "code": "837",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עזריאל"
+  },
+  {
+   "source_name_he": "מרכז שפירא",
+   "olim_2015_2025": 7,
+   "code": "1098",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מרכז שפירא"
+  },
+  {
+   "source_name_he": "לי און",
+   "olim_2015_2025": 7,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "סופה",
+   "olim_2015_2025": 7,
+   "code": "1238",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סופה"
+  },
+  {
+   "source_name_he": "עין הבשור",
+   "olim_2015_2025": 7,
+   "code": "1240",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין הבשור"
+  },
+  {
+   "source_name_he": "בית ניר",
+   "olim_2015_2025": 7,
+   "code": "16",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית ניר"
+  },
+  {
+   "source_name_he": "רמת הכובש",
+   "olim_2015_2025": 7,
+   "code": "184",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת הכובש"
+  },
+  {
+   "source_name_he": "צור משה",
+   "olim_2015_2025": 7,
+   "code": "276",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צור משה"
+  },
+  {
+   "source_name_he": "טל שחר",
+   "olim_2015_2025": 7,
+   "code": "462",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טל שחר"
+  },
+  {
+   "source_name_he": "גינתון",
+   "olim_2015_2025": 7,
+   "code": "863",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גינתון"
+  },
+  {
+   "source_name_he": "לבנים",
+   "olim_2015_2025": 7,
+   "code": "1230",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לבנים"
+  },
+  {
+   "source_name_he": "אמנון",
+   "olim_2015_2025": 7,
+   "code": "1253",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אמנון"
+  },
+  {
+   "source_name_he": "בלפוריה",
+   "olim_2015_2025": 7,
+   "code": "94",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בלפוריה"
+  },
+  {
+   "source_name_he": "כפר מנחם",
+   "olim_2015_2025": 7,
+   "code": "274",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר מנחם"
+  },
+  {
+   "source_name_he": "אבשלום",
+   "olim_2015_2025": 7,
+   "code": "1311",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבשלום"
+  },
+  {
+   "source_name_he": "אירוס",
+   "olim_2015_2025": 7,
+   "code": "1336",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אירוס"
+  },
+  {
+   "source_name_he": "יטבתה",
+   "olim_2015_2025": 7,
+   "code": "866",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יטבתה"
+  },
+  {
+   "source_name_he": "געש",
+   "olim_2015_2025": 7,
+   "code": "842",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "געש"
+  },
+  {
+   "source_name_he": "כפר בן נון",
+   "olim_2015_2025": 7,
+   "code": "2010",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר בן נון"
+  },
+  {
+   "source_name_he": "אומץ",
+   "olim_2015_2025": 7,
+   "code": "680",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אומץ"
+  },
+  {
+   "source_name_he": "יסוד המעלה",
+   "olim_2015_2025": 6,
+   "code": "29",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יסוד המעלה"
+  },
+  {
+   "source_name_he": "דפנה",
+   "olim_2015_2025": 6,
+   "code": "302",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דפנה"
+  },
+  {
+   "source_name_he": "רמות נפתלי",
+   "olim_2015_2025": 6,
+   "code": "372",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמות נפתלי"
+  },
+  {
+   "source_name_he": "כפר הנשיא",
+   "olim_2015_2025": 6,
+   "code": "443",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר הנשיא"
+  },
+  {
+   "source_name_he": "נחלים",
+   "olim_2015_2025": 6,
+   "code": "449",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחלים"
+  },
+  {
+   "source_name_he": "דאלית אל-כרמל",
+   "olim_2015_2025": 6,
+   "code": "494",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דאלית אל-כרמל"
+  },
+  {
+   "source_name_he": "זיקים",
+   "olim_2015_2025": 6,
+   "code": "584",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "זיקים"
+  },
+  {
+   "source_name_he": "ערוגות",
+   "olim_2015_2025": 6,
+   "code": "593",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ערוגות"
+  },
+  {
+   "source_name_he": "עין יעקב",
+   "olim_2015_2025": 6,
+   "code": "813",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין יעקב"
+  },
+  {
+   "source_name_he": "כפר אביב",
+   "olim_2015_2025": 6,
+   "code": "857",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר אביב"
+  },
+  {
+   "source_name_he": "מבועים",
+   "olim_2015_2025": 6,
+   "code": "1080",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבועים"
+  },
+  {
+   "source_name_he": "בן שמן כפר הנוער",
+   "olim_2015_2025": 6,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אבני חפץ",
+   "olim_2015_2025": 6,
+   "code": "3793",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבני חפץ"
+  },
+  {
+   "source_name_he": "ראש פינה",
+   "olim_2015_2025": 6,
+   "code": "26",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ראש פינה"
+  },
+  {
+   "source_name_he": "גנוסר",
+   "olim_2015_2025": 6,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כרם מהרל",
+   "olim_2015_2025": 6,
+   "code": "580",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כרם מהר\"ל"
+  },
+  {
+   "source_name_he": "מזור",
+   "olim_2015_2025": 6,
+   "code": "606",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מזור"
+  },
+  {
+   "source_name_he": "אחוזם",
+   "olim_2015_2025": 6,
+   "code": "821",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אחוזם"
+  },
+  {
+   "source_name_he": "הר גילה",
+   "olim_2015_2025": 6,
+   "code": "3603",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הר גילה"
+  },
+  {
+   "source_name_he": "כפר יחזקאל",
+   "olim_2015_2025": 6,
+   "code": "85",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר יחזקאל"
+  },
+  {
+   "source_name_he": "שדה נחמיה",
+   "olim_2015_2025": 6,
+   "code": "329",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה נחמיה"
+  },
+  {
+   "source_name_he": "שמיר",
+   "olim_2015_2025": 6,
+   "code": "366",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שמיר"
+  },
+  {
+   "source_name_he": "חצרים",
+   "olim_2015_2025": 6,
+   "code": "397",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חצרים"
+  },
+  {
+   "source_name_he": "נוה ימין",
+   "olim_2015_2025": 6,
+   "code": "686",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה ימין"
+  },
+  {
+   "source_name_he": "מגדים",
+   "olim_2015_2025": 6,
+   "code": "689",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגדים"
+  },
+  {
+   "source_name_he": "יערה",
+   "olim_2015_2025": 6,
+   "code": "795",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יערה"
+  },
+  {
+   "source_name_he": "דקל",
+   "olim_2015_2025": 6,
+   "code": "1241",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דקל"
+  },
+  {
+   "source_name_he": "קלע",
+   "olim_2015_2025": 6,
+   "code": "4024",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קלע"
+  },
+  {
+   "source_name_he": "חולדה",
+   "olim_2015_2025": 6,
+   "code": "160",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חולדה"
+  },
+  {
+   "source_name_he": "מעש",
+   "olim_2015_2025": 6,
+   "code": "230",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעש"
+  },
+  {
+   "source_name_he": "שואבה",
+   "olim_2015_2025": 6,
+   "code": "741",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שואבה"
+  },
+  {
+   "source_name_he": "רנן",
+   "olim_2015_2025": 6,
+   "code": "789",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רנן"
+  },
+  {
+   "source_name_he": "ניר עקיבא",
+   "olim_2015_2025": 6,
+   "code": "2048",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר עקיבא"
+  },
+  {
+   "source_name_he": "משמרות",
+   "olim_2015_2025": 6,
+   "code": "213",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמרות"
+  },
+  {
+   "source_name_he": "שבי ציון",
+   "olim_2015_2025": 6,
+   "code": "282",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שבי ציון"
+  },
+  {
+   "source_name_he": "חפץ חיים",
+   "olim_2015_2025": 6,
+   "code": "363",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חפץ חיים"
+  },
+  {
+   "source_name_he": "תרום",
+   "olim_2015_2025": 6,
+   "code": "778",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תרום"
+  },
+  {
+   "source_name_he": "נחל אספר",
+   "olim_2015_2025": 6,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "חצבה",
+   "olim_2015_2025": 5,
+   "code": "13",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חצבה"
+  },
+  {
+   "source_name_he": "יד רמבם",
+   "olim_2015_2025": 5,
+   "code": "64",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "יד רמב\"ם"
+  },
+  {
+   "source_name_he": "כפר גלעדי",
+   "olim_2015_2025": 5,
+   "code": "76",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר גלעדי"
+  },
+  {
+   "source_name_he": "באר טוביה",
+   "olim_2015_2025": 5,
+   "code": "155",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "באר טוביה"
+  },
+  {
+   "source_name_he": "תמורים",
+   "olim_2015_2025": 5,
+   "code": "163",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "תימורים"
+  },
+  {
+   "source_name_he": "עין עירון",
+   "olim_2015_2025": 5,
+   "code": "223",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין עירון"
+  },
+  {
+   "source_name_he": "גשר",
+   "olim_2015_2025": 5,
+   "code": "305",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גשר"
+  },
+  {
+   "source_name_he": "ניר צבי",
+   "olim_2015_2025": 5,
+   "code": "331",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר צבי"
+  },
+  {
+   "source_name_he": "רוחמה",
+   "olim_2015_2025": 5,
+   "code": "362",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רוחמה"
+  },
+  {
+   "source_name_he": "בורגתה",
+   "olim_2015_2025": 5,
+   "code": "698",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בורגתה"
+  },
+  {
+   "source_name_he": "בית הגדי",
+   "olim_2015_2025": 5,
+   "code": "723",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית הגדי"
+  },
+  {
+   "source_name_he": "הררית",
+   "olim_2015_2025": 5,
+   "code": "1203",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הררית"
+  },
+  {
+   "source_name_he": "תמרת",
+   "olim_2015_2025": 5,
+   "code": "1244",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תמרת"
+  },
+  {
+   "source_name_he": "רימונים",
+   "olim_2015_2025": 5,
+   "code": "3565",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רימונים"
+  },
+  {
+   "source_name_he": "מגן שאול",
+   "olim_2015_2025": 5,
+   "code": "1155",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגן שאול"
+  },
+  {
+   "source_name_he": "חצב",
+   "olim_2015_2025": 5,
+   "code": "700",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חצב"
+  },
+  {
+   "source_name_he": "גן יאשיה",
+   "olim_2015_2025": 5,
+   "code": "734",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן יאשיה"
+  },
+  {
+   "source_name_he": "ישע",
+   "olim_2015_2025": 5,
+   "code": "916",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ישע"
+  },
+  {
+   "source_name_he": "צביה",
+   "olim_2015_2025": 5,
+   "code": "1180",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צביה"
+  },
+  {
+   "source_name_he": "ינון",
+   "olim_2015_2025": 5,
+   "code": "2011",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ינון"
+  },
+  {
+   "source_name_he": "חלמיש",
+   "olim_2015_2025": 5,
+   "code": "3573",
+   "tier": "T3_ministry_alias_code",
+   "cbs_name_he": "נווה צוף"
+  },
+  {
+   "source_name_he": "כפר חסידים א",
+   "olim_2015_2025": 5,
+   "code": "112",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר חסידים א'"
+  },
+  {
+   "source_name_he": "דליה",
+   "olim_2015_2025": 5,
+   "code": "300",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "דלייה"
+  },
+  {
+   "source_name_he": "כפר בלום",
+   "olim_2015_2025": 5,
+   "code": "357",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר בלום"
+  },
+  {
+   "source_name_he": "רגבים",
+   "olim_2015_2025": 5,
+   "code": "444",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רגבים"
+  },
+  {
+   "source_name_he": "נוה מיכאל",
+   "olim_2015_2025": 5,
+   "code": "1071",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה מיכאל"
+  },
+  {
+   "source_name_he": "גבעת עדה",
+   "olim_2015_2025": 5,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "החותרים",
+   "olim_2015_2025": 5,
+   "code": "434",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "החותרים"
+  },
+  {
+   "source_name_he": "מסלת ציון",
+   "olim_2015_2025": 5,
+   "code": "742",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "מסילת ציון"
+  },
+  {
+   "source_name_he": "יושיביה",
+   "olim_2015_2025": 5,
+   "code": "803",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יושיביה"
+  },
+  {
+   "source_name_he": "נחם",
+   "olim_2015_2025": 5,
+   "code": "809",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחם"
+  },
+  {
+   "source_name_he": "ספיר",
+   "olim_2015_2025": 5,
+   "code": "1176",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ספיר"
+  },
+  {
+   "source_name_he": "קדר",
+   "olim_2015_2025": 5,
+   "code": "3781",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קדר"
+  },
+  {
+   "source_name_he": "ניר חן",
+   "olim_2015_2025": 5,
+   "code": "11",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ניר ח\"ן"
+  },
+  {
+   "source_name_he": "כפר בילו",
+   "olim_2015_2025": 5,
+   "code": "177",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר ביל\"ו"
+  },
+  {
+   "source_name_he": "כפר המכבי",
+   "olim_2015_2025": 5,
+   "code": "254",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר המכבי"
+  },
+  {
+   "source_name_he": "נצני עוז",
+   "olim_2015_2025": 5,
+   "code": "851",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "ניצני עוז"
+  },
+  {
+   "source_name_he": "בחן",
+   "olim_2015_2025": 5,
+   "code": "2043",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בחן"
+  },
+  {
+   "source_name_he": "לכיש",
+   "olim_2015_2025": 5,
+   "code": "24",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לכיש"
+  },
+  {
+   "source_name_he": "ברכיה",
+   "olim_2015_2025": 5,
+   "code": "746",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברכיה"
+  },
+  {
+   "source_name_he": "ינוב",
+   "olim_2015_2025": 5,
+   "code": "753",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ינוב"
+  },
+  {
+   "source_name_he": "תלמי אליהו",
+   "olim_2015_2025": 5,
+   "code": "1051",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תלמי אליהו"
+  },
+  {
+   "source_name_he": "חד נס",
+   "olim_2015_2025": 5,
+   "code": "4026",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "חד-נס"
+  },
+  {
+   "source_name_he": "גבעת חיים מאוחד",
+   "olim_2015_2025": 5,
+   "code": "173",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "גבעת חיים (מאוחד)"
+  },
+  {
+   "source_name_he": "עולש",
+   "olim_2015_2025": 5,
+   "code": "737",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עולש"
+  },
+  {
+   "source_name_he": "פלך",
+   "olim_2015_2025": 5,
+   "code": "1185",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פלך"
+  },
+  {
+   "source_name_he": "נאות הגולן",
+   "olim_2015_2025": 5,
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "גת רמון",
+   "olim_2015_2025": 5,
+   "code": "128",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "גת רימון"
+  },
+  {
+   "source_name_he": "גבת",
+   "olim_2015_2025": "<5",
+   "code": "133",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבת"
+  },
+  {
+   "source_name_he": "צופית",
+   "olim_2015_2025": "<5",
+   "code": "198",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צופית"
+  },
+  {
+   "source_name_he": "חגלה",
+   "olim_2015_2025": "<5",
+   "code": "205",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חגלה"
+  },
+  {
+   "source_name_he": "יקנעם מושבה",
+   "olim_2015_2025": "<5",
+   "code": "241",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "יקנעם (מושבה)"
+  },
+  {
+   "source_name_he": "בית השטה",
+   "olim_2015_2025": "<5",
+   "code": "242",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "בית השיטה"
+  },
+  {
+   "source_name_he": "נוה איתן",
+   "olim_2015_2025": "<5",
+   "code": "296",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה איתן"
+  },
+  {
+   "source_name_he": "אלומות",
+   "olim_2015_2025": "<5",
+   "code": "330",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלומות"
+  },
+  {
+   "source_name_he": "חרב לאת",
+   "olim_2015_2025": "<5",
+   "code": "422",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חרב לאת"
+  },
+  {
+   "source_name_he": "צפריה",
+   "olim_2015_2025": "<5",
+   "code": "594",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "צפרייה"
+  },
+  {
+   "source_name_he": "מפלסים",
+   "olim_2015_2025": "<5",
+   "code": "668",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מפלסים"
+  },
+  {
+   "source_name_he": "אחיהוד",
+   "olim_2015_2025": "<5",
+   "code": "785",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אחיהוד"
+  },
+  {
+   "source_name_he": "אחיעזר",
+   "olim_2015_2025": "<5",
+   "code": "797",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אחיעזר"
+  },
+  {
+   "source_name_he": "זכריה",
+   "olim_2015_2025": "<5",
+   "code": "799",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "זכריה"
+  },
+  {
+   "source_name_he": "עזריקם",
+   "olim_2015_2025": "<5",
+   "code": "817",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עזריקם"
+  },
+  {
+   "source_name_he": "מטע",
+   "olim_2015_2025": "<5",
+   "code": "822",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מטע"
+  },
+  {
+   "source_name_he": "אדמית",
+   "olim_2015_2025": "<5",
+   "code": "1068",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אדמית"
+  },
+  {
+   "source_name_he": "בר יוחאי",
+   "olim_2015_2025": "<5",
+   "code": "1191",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בר יוחאי"
+  },
+  {
+   "source_name_he": "עדי",
+   "olim_2015_2025": "<5",
+   "code": "1199",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עדי"
+  },
+  {
+   "source_name_he": "נוב",
+   "olim_2015_2025": "<5",
+   "code": "4304",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נוב"
+  },
+  {
+   "source_name_he": "חפצי בה",
+   "olim_2015_2025": "<5",
+   "code": "90",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "חפצי-בה"
+  },
+  {
+   "source_name_he": "רמת רחל",
+   "olim_2015_2025": "<5",
+   "code": "127",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת רחל"
+  },
+  {
+   "source_name_he": "עין גב",
+   "olim_2015_2025": "<5",
+   "code": "273",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין גב"
+  },
+  {
+   "source_name_he": "שובל",
+   "olim_2015_2025": "<5",
+   "code": "394",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שובל"
+  },
+  {
+   "source_name_he": "משמר הנגב",
+   "olim_2015_2025": "<5",
+   "code": "395",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמר הנגב"
+  },
+  {
+   "source_name_he": "ברור חיל",
+   "olim_2015_2025": "<5",
+   "code": "428",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברור חיל"
+  },
+  {
+   "source_name_he": "בני ראם",
+   "olim_2015_2025": "<5",
+   "code": "588",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני ראם"
+  },
+  {
+   "source_name_he": "דור",
+   "olim_2015_2025": "<5",
+   "code": "738",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דור"
+  },
+  {
+   "source_name_he": "אשלים",
+   "olim_2015_2025": "<5",
+   "code": "1152",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשלים"
+  },
+  {
+   "source_name_he": "גבעת חיים אחוד",
+   "olim_2015_2025": "<5",
+   "code": "2018",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "גבעת חיים (איחוד)"
+  },
+  {
+   "source_name_he": "לוזית",
+   "olim_2015_2025": "<5",
+   "code": "52",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לוזית"
+  },
+  {
+   "source_name_he": "כפר מלל",
+   "olim_2015_2025": "<5",
+   "code": "98",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר מל\"ל"
+  },
+  {
+   "source_name_he": "העוגן",
+   "olim_2015_2025": "<5",
+   "code": "423",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "העוגן"
+  },
+  {
+   "source_name_he": "מגידו",
+   "olim_2015_2025": "<5",
+   "code": "586",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגידו"
+  },
+  {
+   "source_name_he": "גבע כרמל",
+   "olim_2015_2025": "<5",
+   "code": "683",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבע כרמל"
+  },
+  {
+   "source_name_he": "משמר השבעה",
+   "olim_2015_2025": "<5",
+   "code": "729",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמר השבעה"
+  },
+  {
+   "source_name_he": "בר גיורא",
+   "olim_2015_2025": "<5",
+   "code": "823",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בר גיורא"
+  },
+  {
+   "source_name_he": "כישור",
+   "olim_2015_2025": "<5",
+   "code": "1153",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כישור"
+  },
+  {
+   "source_name_he": "מדרך עוז",
+   "olim_2015_2025": "<5",
+   "code": "2029",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מדרך עוז"
+  },
+  {
+   "source_name_he": "יד מרדכי",
+   "olim_2015_2025": "<5",
+   "code": "358",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יד מרדכי"
+  },
+  {
+   "source_name_he": "בצרה",
+   "olim_2015_2025": "<5",
+   "code": "389",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בצרה"
+  },
+  {
+   "source_name_he": "בני עטרות",
+   "olim_2015_2025": "<5",
+   "code": "448",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני עטרות"
+  },
+  {
+   "source_name_he": "בני דרום",
+   "olim_2015_2025": "<5",
+   "code": "592",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני דרום"
+  },
+  {
+   "source_name_he": "שפיר",
+   "olim_2015_2025": "<5",
+   "code": "692",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שפיר"
+  },
+  {
+   "source_name_he": "כוכב מיכאל",
+   "olim_2015_2025": "<5",
+   "code": "824",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כוכב מיכאל"
+  },
+  {
+   "source_name_he": "הושעיה",
+   "olim_2015_2025": "<5",
+   "code": "1186",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הושעיה"
+  },
+  {
+   "source_name_he": "חלוץ",
+   "olim_2015_2025": "<5",
+   "code": "1272",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חלוץ"
+  },
+  {
+   "source_name_he": "נירים",
+   "olim_2015_2025": "<5",
+   "code": "602",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נירים"
+  },
+  {
+   "source_name_he": "בית עריף",
+   "olim_2015_2025": "<5",
+   "code": "604",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית עריף"
+  },
+  {
+   "source_name_he": "תושיה",
+   "olim_2015_2025": "<5",
+   "code": "1083",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "תושייה"
+  },
+  {
+   "source_name_he": "מעלה לבונה",
+   "olim_2015_2025": "<5",
+   "code": "3752",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה לבונה"
+  },
+  {
+   "source_name_he": "חופית",
+   "olim_2015_2025": "<5",
+   "code": "115",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חופית"
+  },
+  {
+   "source_name_he": "אושה",
+   "olim_2015_2025": "<5",
+   "code": "278",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אושה"
+  },
+  {
+   "source_name_he": "שמעה",
+   "olim_2015_2025": "<5",
+   "code": "3784",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שמעה"
+  },
+  {
+   "source_name_he": "נוה אטיב",
+   "olim_2015_2025": "<5",
+   "code": "4303",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה אטי\"ב"
+  },
+  {
+   "source_name_he": "דגניה ב",
+   "olim_2015_2025": "<5",
+   "code": "79",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "דגניה ב'"
+  },
+  {
+   "source_name_he": "חגור",
+   "olim_2015_2025": "<5",
+   "code": "717",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חגור"
+  },
+  {
+   "source_name_he": "נטועה",
+   "olim_2015_2025": "<5",
+   "code": "1147",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נטועה"
+  },
+  {
+   "source_name_he": "שפרעם",
+   "olim_2015_2025": "<5",
+   "code": "8800",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שפרעם"
+  },
+  {
+   "source_name_he": "חרות",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "דן",
+   "olim_2015_2025": "<5",
+   "code": "303",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דן"
+  },
+  {
+   "source_name_he": "כפר קיש",
+   "olim_2015_2025": "<5",
+   "code": "388",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר קיש"
+  },
+  {
+   "source_name_he": "טירה",
+   "olim_2015_2025": "<5",
+   "code": "2720",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "טירה"
+  },
+  {
+   "source_name_he": "גן חיים",
+   "olim_2015_2025": "<5",
+   "code": "239",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן חיים"
+  },
+  {
+   "source_name_he": "ידידיה",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אשרת",
+   "olim_2015_2025": "<5",
+   "code": "1256",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשרת"
+  },
+  {
+   "source_name_he": "כפר יהושע",
+   "olim_2015_2025": "<5",
+   "code": "140",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר יהושע"
+  },
+  {
+   "source_name_he": "שאר ישוב",
+   "olim_2015_2025": "<5",
+   "code": "324",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שאר ישוב"
+  },
+  {
+   "source_name_he": "בארי",
+   "olim_2015_2025": "<5",
+   "code": "399",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בארי"
+  },
+  {
+   "source_name_he": "בית גמליאל",
+   "olim_2015_2025": "<5",
+   "code": "571",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית גמליאל"
+  },
+  {
+   "source_name_he": "ספסופה",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "רנתיה",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "מבוא מודיעים",
+   "olim_2015_2025": "<5",
+   "code": "1141",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבוא מודיעים"
+  },
+  {
+   "source_name_he": "עזר",
+   "olim_2015_2025": "<5",
+   "code": "1149",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עזר"
+  },
+  {
+   "source_name_he": "גבעת אלה",
+   "olim_2015_2025": "<5",
+   "code": "1288",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת אלה"
+  },
+  {
+   "source_name_he": "כפר חנניה",
+   "olim_2015_2025": "<5",
+   "code": "1297",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר חנניה"
+  },
+  {
+   "source_name_he": "בן שמן מושב",
+   "olim_2015_2025": "<5",
+   "code": "2013",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "בן שמן (מושב)"
+  },
+  {
+   "source_name_he": "חברון",
+   "olim_2015_2025": "<5",
+   "code": "3400",
+   "tier": "T3_ministry_alias_code"
+  },
+  {
+   "source_name_he": "שדמות מחולה",
+   "olim_2015_2025": "<5",
+   "code": "3578",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדמות מחולה"
+  },
+  {
+   "source_name_he": "משואה",
+   "olim_2015_2025": "<5",
+   "code": "3605",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משואה"
+  },
+  {
+   "source_name_he": "גלגל",
+   "olim_2015_2025": "<5",
+   "code": "3606",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גלגל"
+  },
+  {
+   "source_name_he": "דגניה א",
+   "olim_2015_2025": "<5",
+   "code": "62",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "דגניה א'"
+  },
+  {
+   "source_name_he": "שפיים",
+   "olim_2015_2025": "<5",
+   "code": "232",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שפיים"
+  },
+  {
+   "source_name_he": "בצרון",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "חבצלת השרון",
+   "olim_2015_2025": "<5",
+   "code": "235",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חבצלת השרון"
+  },
+  {
+   "source_name_he": "המעפיל",
+   "olim_2015_2025": "<5",
+   "code": "377",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "המעפיל"
+  },
+  {
+   "source_name_he": "משמרת",
+   "olim_2015_2025": "<5",
+   "code": "425",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משמרת"
+  },
+  {
+   "source_name_he": "נצר סירני",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "בית אלעזרי",
+   "olim_2015_2025": "<5",
+   "code": "562",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית אלעזרי"
+  },
+  {
+   "source_name_he": "רבדים",
+   "olim_2015_2025": "<5",
+   "code": "564",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רבדים"
+  },
+  {
+   "source_name_he": "נוה אור",
+   "olim_2015_2025": "<5",
+   "code": "590",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה אור"
+  },
+  {
+   "source_name_he": "צרופה",
+   "olim_2015_2025": "<5",
+   "code": "612",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צרופה"
+  },
+  {
+   "source_name_he": "בית מאיר",
+   "olim_2015_2025": "<5",
+   "code": "751",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית מאיר"
+  },
+  {
+   "source_name_he": "יכיני",
+   "olim_2015_2025": "<5",
+   "code": "811",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יכיני"
+  },
+  {
+   "source_name_he": "מאור",
+   "olim_2015_2025": "<5",
+   "code": "2055",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מאור"
+  },
+  {
+   "source_name_he": "אניעם",
+   "olim_2015_2025": "<5",
+   "code": "4012",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אניעם"
+  },
+  {
+   "source_name_he": "נטעים",
+   "olim_2015_2025": "<5",
+   "code": "174",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נטעים"
+  },
+  {
+   "source_name_he": "כפר הס",
+   "olim_2015_2025": "<5",
+   "code": "187",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר הס"
+  },
+  {
+   "source_name_he": "כפר פינס",
+   "olim_2015_2025": "<5",
+   "code": "189",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר פינס"
+  },
+  {
+   "source_name_he": "הדר עם",
+   "olim_2015_2025": "<5",
+   "code": "191",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הדר עם"
+  },
+  {
+   "source_name_he": "גלאון",
+   "olim_2015_2025": "<5",
+   "code": "393",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גלאון"
+  },
+  {
+   "source_name_he": "געתון",
+   "olim_2015_2025": "<5",
+   "code": "463",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "געתון"
+  },
+  {
+   "source_name_he": "טבעון",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "חרוצים",
+   "olim_2015_2025": "<5",
+   "code": "1024",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חרוצים"
+  },
+  {
+   "source_name_he": "רם און",
+   "olim_2015_2025": "<5",
+   "code": "1069",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "רם-און"
+  },
+  {
+   "source_name_he": "יד השמונה",
+   "olim_2015_2025": "<5",
+   "code": "1134",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יד השמונה"
+  },
+  {
+   "source_name_he": "צוחר",
+   "olim_2015_2025": "<5",
+   "code": "1136",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צוחר"
+  },
+  {
+   "source_name_he": "גילון",
+   "olim_2015_2025": "<5",
+   "code": "1204",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גילון"
+  },
+  {
+   "source_name_he": "יתד",
+   "olim_2015_2025": "<5",
+   "code": "1227",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יתד"
+  },
+  {
+   "source_name_he": "עין זיוון",
+   "olim_2015_2025": "<5",
+   "code": "4503",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין זיוון"
+  },
+  {
+   "source_name_he": "שרונה",
+   "olim_2015_2025": "<5",
+   "code": "292",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שרונה"
+  },
+  {
+   "source_name_he": "מגל",
+   "olim_2015_2025": "<5",
+   "code": "375",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגל"
+  },
+  {
+   "source_name_he": "רשפים",
+   "olim_2015_2025": "<5",
+   "code": "437",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רשפים"
+  },
+  {
+   "source_name_he": "ירחיב",
+   "olim_2015_2025": "<5",
+   "code": "718",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ירחיב"
+  },
+  {
+   "source_name_he": "מצליח",
+   "olim_2015_2025": "<5",
+   "code": "757",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצליח"
+  },
+  {
+   "source_name_he": "בית חשמונאי",
+   "olim_2015_2025": "<5",
+   "code": "1050",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית חשמונאי"
+  },
+  {
+   "source_name_he": "צוקי ים",
+   "olim_2015_2025": "<5",
+   "code": "1102",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צוקי ים"
+  },
+  {
+   "source_name_he": "אומן",
+   "olim_2015_2025": "<5",
+   "code": "1108",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אומן"
+  },
+  {
+   "source_name_he": "אלון הגליל",
+   "olim_2015_2025": "<5",
+   "code": "1182",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלון הגליל"
+  },
+  {
+   "source_name_he": "גן השומרון",
+   "olim_2015_2025": "<5",
+   "code": "225",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן השומרון"
+  },
+  {
+   "source_name_he": "אלונים",
+   "olim_2015_2025": "<5",
+   "code": "285",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלונים"
+  },
+  {
+   "source_name_he": "רמת צבי",
+   "olim_2015_2025": "<5",
+   "code": "339",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת צבי"
+  },
+  {
+   "source_name_he": "יסודות",
+   "olim_2015_2025": "<5",
+   "code": "440",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יסודות"
+  },
+  {
+   "source_name_he": "אשתאול",
+   "olim_2015_2025": "<5",
+   "code": "740",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אשתאול"
+  },
+  {
+   "source_name_he": "תובל",
+   "olim_2015_2025": "<5",
+   "code": "1172",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תובל"
+  },
+  {
+   "source_name_he": "עדן",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אלי על",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כורזים",
+   "olim_2015_2025": "<5",
+   "code": "1252",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כורזים"
+  },
+  {
+   "source_name_he": "שוקדה",
+   "olim_2015_2025": "<5",
+   "code": "415",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שוקדה"
+  },
+  {
+   "source_name_he": "גנות",
+   "olim_2015_2025": "<5",
+   "code": "836",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גנות"
+  },
+  {
+   "source_name_he": "יעד",
+   "olim_2015_2025": "<5",
+   "code": "1138",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יעד"
+  },
+  {
+   "source_name_he": "בית חורון",
+   "olim_2015_2025": "<5",
+   "code": "3575",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית חורון"
+  },
+  {
+   "source_name_he": "צפורי",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "ישרש",
+   "olim_2015_2025": "<5",
+   "code": "828",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ישרש"
+  },
+  {
+   "source_name_he": "גאליה",
+   "olim_2015_2025": "<5",
+   "code": "853",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גאליה"
+  },
+  {
+   "source_name_he": "חרשים",
+   "olim_2015_2025": "<5",
+   "code": "1209",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חרשים"
+  },
+  {
+   "source_name_he": "בני דקלים",
+   "olim_2015_2025": "<5",
+   "code": "1368",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני דקלים"
+  },
+  {
+   "source_name_he": "עין העמק",
+   "olim_2015_2025": "<5",
+   "code": "367",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין העמק"
+  },
+  {
+   "source_name_he": "יד חנה",
+   "olim_2015_2025": "<5",
+   "code": "758",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יד חנה"
+  },
+  {
+   "source_name_he": "בית נחמיה",
+   "olim_2015_2025": "<5",
+   "code": "784",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית נחמיה"
+  },
+  {
+   "source_name_he": "ייטב",
+   "olim_2015_2025": "<5",
+   "code": "3607",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ייט\"ב"
+  },
+  {
+   "source_name_he": "אפיק",
+   "olim_2015_2025": "<5",
+   "code": "4301",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אפיק"
+  },
+  {
+   "source_name_he": "עין כרמל",
+   "olim_2015_2025": "<5",
+   "code": "426",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין כרמל"
+  },
+  {
+   "source_name_he": "נווה",
+   "olim_2015_2025": "<5",
+   "code": "1366",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נווה"
+  },
+  {
+   "source_name_he": "שכניה",
+   "olim_2015_2025": "<5",
+   "code": "1160",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שכניה"
+  },
+  {
+   "source_name_he": "שחר",
+   "olim_2015_2025": "<5",
+   "code": "7",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שחר"
+  },
+  {
+   "source_name_he": "שריד",
+   "olim_2015_2025": "<5",
+   "code": "126",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שריד"
+  },
+  {
+   "source_name_he": "שדה יעקב",
+   "olim_2015_2025": "<5",
+   "code": "142",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה יעקב"
+  },
+  {
+   "source_name_he": "שער העמקים",
+   "olim_2015_2025": "<5",
+   "code": "237",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שער העמקים"
+  },
+  {
+   "source_name_he": "ניר דוד",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "נצנים",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "בית קשת",
+   "olim_2015_2025": "<5",
+   "code": "365",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית קשת"
+  },
+  {
+   "source_name_he": "כפר מונש",
+   "olim_2015_2025": "<5",
+   "code": "387",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר מונש"
+  },
+  {
+   "source_name_he": "הראל",
+   "olim_2015_2025": "<5",
+   "code": "464",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הראל"
+  },
+  {
+   "source_name_he": "עראבה",
+   "olim_2015_2025": "<5",
+   "code": "531",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עראבה"
+  },
+  {
+   "source_name_he": "גבעת שמש",
+   "olim_2015_2025": "<5",
+   "code": "566",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת שמש"
+  },
+  {
+   "source_name_he": "סתריה",
+   "olim_2015_2025": "<5",
+   "code": "610",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "סתרייה"
+  },
+  {
+   "source_name_he": "חדיד",
+   "olim_2015_2025": "<5",
+   "code": "618",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חדיד"
+  },
+  {
+   "source_name_he": "משמר אילון",
+   "olim_2015_2025": "<5",
+   "code": "670",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "משמר איילון"
+  },
+  {
+   "source_name_he": "היוגב",
+   "olim_2015_2025": "<5",
+   "code": "684",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "היוגב"
+  },
+  {
+   "source_name_he": "בית שקמה",
+   "olim_2015_2025": "<5",
+   "code": "747",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית שקמה"
+  },
+  {
+   "source_name_he": "יד נתן",
+   "olim_2015_2025": "<5",
+   "code": "775",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יד נתן"
+  },
+  {
+   "source_name_he": "זיתן",
+   "olim_2015_2025": "<5",
+   "code": "788",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "זיתן"
+  },
+  {
+   "source_name_he": "צלפון",
+   "olim_2015_2025": "<5",
+   "code": "796",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צלפון"
+  },
+  {
+   "source_name_he": "גבעת ישעיהו",
+   "olim_2015_2025": "<5",
+   "code": "919",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת ישעיהו"
+  },
+  {
+   "source_name_he": "בית ברל",
+   "olim_2015_2025": "<5",
+   "code": "1076",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית ברל"
+  },
+  {
+   "source_name_he": "מי עמי",
+   "olim_2015_2025": "<5",
+   "code": "1128",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מי עמי"
+  },
+  {
+   "source_name_he": "צור נתן",
+   "olim_2015_2025": "<5",
+   "code": "1148",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צור נתן"
+  },
+  {
+   "source_name_he": "בת הדר",
+   "olim_2015_2025": "<5",
+   "code": "1323",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת הדר"
+  },
+  {
+   "source_name_he": "תנובות",
+   "olim_2015_2025": "<5",
+   "code": "2002",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תנובות"
+  },
+  {
+   "source_name_he": "ברקת",
+   "olim_2015_2025": "<5",
+   "code": "2038",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברקת"
+  },
+  {
+   "source_name_he": "תדהר",
+   "olim_2015_2025": "<5",
+   "code": "2061",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תדהר"
+  },
+  {
+   "source_name_he": "ענב",
+   "olim_2015_2025": "<5",
+   "code": "3712",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ענב"
+  },
+  {
+   "source_name_he": "נחל חרמש",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "יצהר",
+   "olim_2015_2025": "<5",
+   "code": "3749",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יצהר"
+  },
+  {
+   "source_name_he": "מזרע",
+   "olim_2015_2025": "<5",
+   "code": "104",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מזרע"
+  },
+  {
+   "source_name_he": "דבורה",
+   "olim_2015_2025": "<5",
+   "code": "146",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דבורה"
+  },
+  {
+   "source_name_he": "נבטים",
+   "olim_2015_2025": "<5",
+   "code": "396",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נבטים"
+  },
+  {
+   "source_name_he": "אלומה",
+   "olim_2015_2025": "<5",
+   "code": "1145",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלומה"
+  },
+  {
+   "source_name_he": "לוטם",
+   "olim_2015_2025": "<5",
+   "code": "1171",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לוטם"
+  },
+  {
+   "source_name_he": "כליל",
+   "olim_2015_2025": "<5",
+   "code": "1183",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כליל"
+  },
+  {
+   "source_name_he": "כרמים",
+   "olim_2015_2025": "<5",
+   "code": "1198",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כרמים"
+  },
+  {
+   "source_name_he": "נתיב העשרה",
+   "olim_2015_2025": "<5",
+   "code": "1242",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נתיב העשרה"
+  },
+  {
+   "source_name_he": "אורות",
+   "olim_2015_2025": "<5",
+   "code": "2012",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אורות"
+  },
+  {
+   "source_name_he": "מעלה שומרון",
+   "olim_2015_2025": "<5",
+   "code": "3637",
+   "tier": "T3_ministry_alias_code"
+  },
+  {
+   "source_name_he": "שקד",
+   "olim_2015_2025": "<5",
+   "code": "3649",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שקד"
+  },
+  {
+   "source_name_he": "נחל נגוהות",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "מורן",
+   "olim_2015_2025": "<5",
+   "code": "1163",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מורן"
+  },
+  {
+   "source_name_he": "בניה",
+   "olim_2015_2025": "<5",
+   "code": "685",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בניה"
+  },
+  {
+   "source_name_he": "כפר דניאל",
+   "olim_2015_2025": "<5",
+   "code": "707",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר דניאל"
+  },
+  {
+   "source_name_he": "שדה אילן",
+   "olim_2015_2025": "<5",
+   "code": "721",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה אילן"
+  },
+  {
+   "source_name_he": "אליפלט",
+   "olim_2015_2025": "<5",
+   "code": "730",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אליפלט"
+  },
+  {
+   "source_name_he": "אלישמע",
+   "olim_2015_2025": "<5",
+   "code": "841",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלישמע"
+  },
+  {
+   "source_name_he": "כפר הנער הדתי",
+   "olim_2015_2025": "<5",
+   "code": "890",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "כפר הנוער הדתי"
+  },
+  {
+   "source_name_he": "כפר מימון",
+   "olim_2015_2025": "<5",
+   "code": "1095",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר מימון"
+  },
+  {
+   "source_name_he": "יעל",
+   "olim_2015_2025": "<5",
+   "code": "1117",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יעל"
+  },
+  {
+   "source_name_he": "מנוף",
+   "olim_2015_2025": "<5",
+   "code": "1174",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מנוף"
+  },
+  {
+   "source_name_he": "לבון",
+   "olim_2015_2025": "<5",
+   "code": "1207",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לבון"
+  },
+  {
+   "source_name_he": "הילה",
+   "olim_2015_2025": "<5",
+   "code": "1208",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הילה"
+  },
+  {
+   "source_name_he": "כחל",
+   "olim_2015_2025": "<5",
+   "code": "1210",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כחל"
+  },
+  {
+   "source_name_he": "רקפת",
+   "olim_2015_2025": "<5",
+   "code": "1228",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רקפת"
+  },
+  {
+   "source_name_he": "נוה שלום",
+   "olim_2015_2025": "<5",
+   "code": "1259",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה שלום"
+  },
+  {
+   "source_name_he": "נחל שיטים",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "נצני סיני",
+   "olim_2015_2025": "<5",
+   "code": "1280",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "ניצני סיני"
+  },
+  {
+   "source_name_he": "סגולה",
+   "olim_2015_2025": "<5",
+   "code": "2046",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סגולה"
+  },
+  {
+   "source_name_he": "מכורה",
+   "olim_2015_2025": "<5",
+   "code": "3614",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מכורה"
+  },
+  {
+   "source_name_he": "רמות",
+   "olim_2015_2025": "<5",
+   "code": "4702",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמות"
+  },
+  {
+   "source_name_he": "בית יוסף",
+   "olim_2015_2025": "<5",
+   "code": "265",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית יוסף"
+  },
+  {
+   "source_name_he": "שדה יואב",
+   "olim_2015_2025": "<5",
+   "code": "293",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה יואב"
+  },
+  {
+   "source_name_he": "עזוז",
+   "olim_2015_2025": "<5",
+   "code": "328",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עזוז"
+  },
+  {
+   "source_name_he": "בית לחם הגלילית",
+   "olim_2015_2025": "<5",
+   "code": "430",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית לחם הגלילית"
+  },
+  {
+   "source_name_he": "מעגלים",
+   "olim_2015_2025": "<5",
+   "code": "1082",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעגלים"
+  },
+  {
+   "source_name_he": "שזפון",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "גבעת חביבה",
+   "olim_2015_2025": "<5",
+   "code": "1740",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת חביבה"
+  },
+  {
+   "source_name_he": "יפית",
+   "olim_2015_2025": "<5",
+   "code": "3566",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יפית"
+  },
+  {
+   "source_name_he": "סמר",
+   "olim_2015_2025": "<5",
+   "code": "1156",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סמר"
+  },
+  {
+   "source_name_he": "שילת",
+   "olim_2015_2025": "<5",
+   "code": "1165",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שילת"
+  },
+  {
+   "source_name_he": "רמת דוד",
+   "olim_2015_2025": "<5",
+   "code": "135",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת דוד"
+  },
+  {
+   "source_name_he": "יקום",
+   "olim_2015_2025": "<5",
+   "code": "417",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יקום"
+  },
+  {
+   "source_name_he": "בית קמה",
+   "olim_2015_2025": "<5",
+   "code": "598",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית קמה"
+  },
+  {
+   "source_name_he": "יציץ",
+   "olim_2015_2025": "<5",
+   "code": "759",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יציץ"
+  },
+  {
+   "source_name_he": "בטחה",
+   "olim_2015_2025": "<5",
+   "code": "762",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בטחה"
+  },
+  {
+   "source_name_he": "בית חנניה",
+   "olim_2015_2025": "<5",
+   "code": "800",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית חנניה"
+  },
+  {
+   "source_name_he": "רחוב",
+   "olim_2015_2025": "<5",
+   "code": "854",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רחוב"
+  },
+  {
+   "source_name_he": "שדה אליעזר",
+   "olim_2015_2025": "<5",
+   "code": "861",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה אליעזר"
+  },
+  {
+   "source_name_he": "ראש צורים",
+   "olim_2015_2025": "<5",
+   "code": "3602",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ראש צורים"
+  },
+  {
+   "source_name_he": "כפר האורנים",
+   "olim_2015_2025": "<5",
+   "code": "3796",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר האורנים"
+  },
+  {
+   "source_name_he": "שרשרת",
+   "olim_2015_2025": "<5",
+   "code": "398",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שרשרת"
+  },
+  {
+   "source_name_he": "עין אילה",
+   "olim_2015_2025": "<5",
+   "code": "687",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "עין איילה"
+  },
+  {
+   "source_name_he": "בארותים",
+   "olim_2015_2025": "<5",
+   "code": "697",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "בארותיים"
+  },
+  {
+   "source_name_he": "מגשימים",
+   "olim_2015_2025": "<5",
+   "code": "722",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מגשימים"
+  },
+  {
+   "source_name_he": "נחשון",
+   "olim_2015_2025": "<5",
+   "code": "777",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחשון"
+  },
+  {
+   "source_name_he": "פתחיה",
+   "olim_2015_2025": "<5",
+   "code": "839",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פתחיה"
+  },
+  {
+   "source_name_he": "גאולי תימן מושב",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "בית חרות",
+   "olim_2015_2025": "<5",
+   "code": "877",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "בית חירות"
+  },
+  {
+   "source_name_he": "עין שריד",
+   "olim_2015_2025": "<5",
+   "code": "880",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין שריד"
+  },
+  {
+   "source_name_he": "יפעת",
+   "olim_2015_2025": "<5",
+   "code": "134",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יפעת"
+  },
+  {
+   "source_name_he": "הזורעים",
+   "olim_2015_2025": "<5",
+   "code": "307",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הזורעים"
+  },
+  {
+   "source_name_he": "סאסא",
+   "olim_2015_2025": "<5",
+   "code": "578",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סאסא"
+  },
+  {
+   "source_name_he": "מירון",
+   "olim_2015_2025": "<5",
+   "code": "607",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מירון"
+  },
+  {
+   "source_name_he": "נוה מבטח",
+   "olim_2015_2025": "<5",
+   "code": "827",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה מבטח"
+  },
+  {
+   "source_name_he": "שגב",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "שדה נצן",
+   "olim_2015_2025": "<5",
+   "code": "1058",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "שדה ניצן"
+  },
+  {
+   "source_name_he": "לפידות",
+   "olim_2015_2025": "<5",
+   "code": "1173",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "לפידות"
+  },
+  {
+   "source_name_he": "יובלים",
+   "olim_2015_2025": "<5",
+   "code": "1226",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יובלים"
+  },
+  {
+   "source_name_he": "כפר תפוח",
+   "olim_2015_2025": "<5",
+   "code": "3572",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר תפוח"
+  },
+  {
+   "source_name_he": "עין תמר",
+   "olim_2015_2025": "<5",
+   "code": "1251",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין תמר"
+  },
+  {
+   "source_name_he": "שדה משה",
+   "olim_2015_2025": "<5",
+   "code": "18",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה משה"
+  },
+  {
+   "source_name_he": "עמיר",
+   "olim_2015_2025": "<5",
+   "code": "319",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עמיר"
+  },
+  {
+   "source_name_he": "גלעד (אבן יצחק)",
+   "olim_2015_2025": "<5",
+   "code": "369",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גלעד (אבן יצחק)"
+  },
+  {
+   "source_name_he": "מעונה",
+   "olim_2015_2025": "<5",
+   "code": "570",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעונה"
+  },
+  {
+   "source_name_he": "הסוללים",
+   "olim_2015_2025": "<5",
+   "code": "677",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הסוללים"
+  },
+  {
+   "source_name_he": "מחנה יתיר",
+   "olim_2015_2025": "<5",
+   "code": "1196",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מחנה יתיר"
+  },
+  {
+   "source_name_he": "שבי שומרון",
+   "olim_2015_2025": "<5",
+   "code": "3571",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שבי שומרון"
+  },
+  {
+   "source_name_he": "כפר חרוב",
+   "olim_2015_2025": "<5",
+   "code": "4004",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר חרוב"
+  },
+  {
+   "source_name_he": "יונתן",
+   "olim_2015_2025": "<5",
+   "code": "4007",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "יונתן"
+  },
+  {
+   "source_name_he": "בני יהודה",
+   "olim_2015_2025": "<5",
+   "code": "4015",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בני יהודה"
+  },
+  {
+   "source_name_he": "גן שמואל",
+   "olim_2015_2025": "<5",
+   "code": "72",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן שמואל"
+  },
+  {
+   "source_name_he": "עבדון",
+   "olim_2015_2025": "<5",
+   "code": "892",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עבדון"
+  },
+  {
+   "source_name_he": "מכמנים",
+   "olim_2015_2025": "<5",
+   "code": "1202",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מכמנים"
+  },
+  {
+   "source_name_he": "ג'דידה-מכר",
+   "olim_2015_2025": "<5",
+   "code": "1292",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ג'דיידה-מכר"
+  },
+  {
+   "source_name_he": "מבוא דותן",
+   "olim_2015_2025": "<5",
+   "code": "3569",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבוא דותן"
+  },
+  {
+   "source_name_he": "נס עמים",
+   "olim_2015_2025": "<5",
+   "code": "1143",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נס עמים"
+  },
+  {
+   "source_name_he": "נועם",
+   "olim_2015_2025": "<5",
+   "code": "15",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נועם"
+  },
+  {
+   "source_name_he": "בית שערים",
+   "olim_2015_2025": "<5",
+   "code": "248",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית שערים"
+  },
+  {
+   "source_name_he": "גליל ים",
+   "olim_2015_2025": "<5",
+   "code": "346",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גליל ים"
+  },
+  {
+   "source_name_he": "עזריה",
+   "olim_2015_2025": "<5",
+   "code": "711",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עזריה"
+  },
+  {
+   "source_name_he": "להבות חביבה",
+   "olim_2015_2025": "<5",
+   "code": "715",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "להבות חביבה"
+  },
+  {
+   "source_name_he": "איל",
+   "olim_2015_2025": "<5",
+   "code": "716",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "אייל"
+  },
+  {
+   "source_name_he": "הודיה",
+   "olim_2015_2025": "<5",
+   "code": "726",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "הודייה"
+  },
+  {
+   "source_name_he": "תעוז",
+   "olim_2015_2025": "<5",
+   "code": "752",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תעוז"
+  },
+  {
+   "source_name_he": "כפר מרדכי",
+   "olim_2015_2025": "<5",
+   "code": "764",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר מרדכי"
+  },
+  {
+   "source_name_he": "אמונים",
+   "olim_2015_2025": "<5",
+   "code": "772",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אמונים"
+  },
+  {
+   "source_name_he": "חניאל",
+   "olim_2015_2025": "<5",
+   "code": "807",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חניאל"
+  },
+  {
+   "source_name_he": "נוה ירק",
+   "olim_2015_2025": "<5",
+   "code": "858",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה ירק"
+  },
+  {
+   "source_name_he": "דובב",
+   "olim_2015_2025": "<5",
+   "code": "1067",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "דוב\"ב"
+  },
+  {
+   "source_name_he": "גני הדר",
+   "olim_2015_2025": "<5",
+   "code": "1103",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גני הדר"
+  },
+  {
+   "source_name_he": "אבטליון",
+   "olim_2015_2025": "<5",
+   "code": "1275",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבטליון"
+  },
+  {
+   "source_name_he": "מירב",
+   "olim_2015_2025": "<5",
+   "code": "1282",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מירב"
+  },
+  {
+   "source_name_he": "אלמוג",
+   "olim_2015_2025": "<5",
+   "code": "3556",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלמוג"
+  },
+  {
+   "source_name_he": "מצפה שלם",
+   "olim_2015_2025": "<5",
+   "code": "3610",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצפה שלם"
+  },
+  {
+   "source_name_he": "קרית נטפים",
+   "olim_2015_2025": "<5",
+   "code": "3746",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "קריית נטפים"
+  },
+  {
+   "source_name_he": "גבעת יואב",
+   "olim_2015_2025": "<5",
+   "code": "4021",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת יואב"
+  },
+  {
+   "source_name_he": "עוצם",
+   "olim_2015_2025": "<5",
+   "code": "32",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עוצם"
+  },
+  {
+   "source_name_he": "כפר חיים",
+   "olim_2015_2025": "<5",
+   "code": "193",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר חיים"
+  },
+  {
+   "source_name_he": "מסלות",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כפר כמא",
+   "olim_2015_2025": "<5",
+   "code": "508",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר כמא"
+  },
+  {
+   "source_name_he": "עשרת",
+   "olim_2015_2025": "<5",
+   "code": "591",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עשרת"
+  },
+  {
+   "source_name_he": "כרמיה",
+   "olim_2015_2025": "<5",
+   "code": "768",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כרמייה"
+  },
+  {
+   "source_name_he": "כפר עזה",
+   "olim_2015_2025": "<5",
+   "code": "845",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר עזה"
+  },
+  {
+   "source_name_he": "תלמי יוסף",
+   "olim_2015_2025": "<5",
+   "code": "1237",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תלמי יוסף"
+  },
+  {
+   "source_name_he": "מנוחה",
+   "olim_2015_2025": "<5",
+   "code": "2030",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מנוחה"
+  },
+  {
+   "source_name_he": "פצאל",
+   "olim_2015_2025": "<5",
+   "code": "3615",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פצאל"
+  },
+  {
+   "source_name_he": "תלם",
+   "olim_2015_2025": "<5",
+   "code": "3719",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תלם"
+  },
+  {
+   "source_name_he": "מיצר",
+   "olim_2015_2025": "<5",
+   "code": "4019",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מיצר"
+  },
+  {
+   "source_name_he": "איתן",
+   "olim_2015_2025": "<5",
+   "code": "37",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "איתן"
+  },
+  {
+   "source_name_he": "כפר סאלד",
+   "olim_2015_2025": "<5",
+   "code": "345",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר סאלד"
+  },
+  {
+   "source_name_he": "קלחים",
+   "olim_2015_2025": "<5",
+   "code": "414",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קלחים"
+  },
+  {
+   "source_name_he": "גבים",
+   "olim_2015_2025": "<5",
+   "code": "424",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבים"
+  },
+  {
+   "source_name_he": "ג'לג'וליה",
+   "olim_2015_2025": "<5",
+   "code": "627",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ג'לג'וליה"
+  },
+  {
+   "source_name_he": "גבעת עוז",
+   "olim_2015_2025": "<5",
+   "code": "703",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת עוז"
+  },
+  {
+   "source_name_he": "תפרח",
+   "olim_2015_2025": "<5",
+   "code": "709",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תפרח"
+  },
+  {
+   "source_name_he": "מחסיה",
+   "olim_2015_2025": "<5",
+   "code": "776",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מחסיה"
+  },
+  {
+   "source_name_he": "גבעת כח",
+   "olim_2015_2025": "<5",
+   "code": "802",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "גבעת כ\"ח"
+  },
+  {
+   "source_name_he": "ישעי",
+   "olim_2015_2025": "<5",
+   "code": "805",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ישעי"
+  },
+  {
+   "source_name_he": "תלמים",
+   "olim_2015_2025": "<5",
+   "code": "814",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תלמים"
+  },
+  {
+   "source_name_he": "כפר הריף",
+   "olim_2015_2025": "<5",
+   "code": "888",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר הרי\"ף"
+  },
+  {
+   "source_name_he": "תאשור",
+   "olim_2015_2025": "<5",
+   "code": "2062",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תאשור"
+  },
+  {
+   "source_name_he": "גבעון",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אדורה",
+   "olim_2015_2025": "<5",
+   "code": "3759",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אדורה"
+  },
+  {
+   "source_name_he": "אודם",
+   "olim_2015_2025": "<5",
+   "code": "4010",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אודם"
+  },
+  {
+   "source_name_he": "אחוה",
+   "olim_2015_2025": "<5",
+   "code": "1157",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "אחווה"
+  },
+  {
+   "source_name_he": "נטף",
+   "olim_2015_2025": "<5",
+   "code": "1254",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נטף"
+  },
+  {
+   "source_name_he": "אילניה",
+   "olim_2015_2025": "<5",
+   "code": "49",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "אילנייה"
+  },
+  {
+   "source_name_he": "חולתה",
+   "olim_2015_2025": "<5",
+   "code": "253",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חולתה"
+  },
+  {
+   "source_name_he": "כפר גליקסון",
+   "olim_2015_2025": "<5",
+   "code": "310",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר גליקסון"
+  },
+  {
+   "source_name_he": "בית אורן",
+   "olim_2015_2025": "<5",
+   "code": "317",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית אורן"
+  },
+  {
+   "source_name_he": "פדויים",
+   "olim_2015_2025": "<5",
+   "code": "750",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פדויים"
+  },
+  {
+   "source_name_he": "עמיקם",
+   "olim_2015_2025": "<5",
+   "code": "773",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עמיקם"
+  },
+  {
+   "source_name_he": "כמהין",
+   "olim_2015_2025": "<5",
+   "code": "1291",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כמהין"
+  },
+  {
+   "source_name_he": "שמשית",
+   "olim_2015_2025": "<5",
+   "code": "1337",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שמשית"
+  },
+  {
+   "source_name_he": "דישון",
+   "olim_2015_2025": "<5",
+   "code": "2063",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דישון"
+  },
+  {
+   "source_name_he": "תמר",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אלרום",
+   "olim_2015_2025": "<5",
+   "code": "4003",
+   "tier": "T4_official_alias_code",
+   "cbs_name_he": "אל -רום"
+  },
+  {
+   "source_name_he": "קדמת צבי",
+   "olim_2015_2025": "<5",
+   "code": "4025",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קדמת צבי"
+  },
+  {
+   "source_name_he": "שער הגולן",
+   "olim_2015_2025": "<5",
+   "code": "264",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שער הגולן"
+  },
+  {
+   "source_name_he": "בית הלל",
+   "olim_2015_2025": "<5",
+   "code": "322",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית הלל"
+  },
+  {
+   "source_name_he": "גברעם",
+   "olim_2015_2025": "<5",
+   "code": "342",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גברעם"
+  },
+  {
+   "source_name_he": "צפרירים",
+   "olim_2015_2025": "<5",
+   "code": "1079",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צפרירים"
+  },
+  {
+   "source_name_he": "כמון",
+   "olim_2015_2025": "<5",
+   "code": "1201",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כמון"
+  },
+  {
+   "source_name_he": "שדי אברהם",
+   "olim_2015_2025": "<5",
+   "code": "1223",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדי אברהם"
+  },
+  {
+   "source_name_he": "בת חן",
+   "olim_2015_2025": "<5",
+   "code": "1361",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בת חן"
+  },
+  {
+   "source_name_he": "נעמי",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כפר רות",
+   "olim_2015_2025": "<5",
+   "code": "1166",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר רות"
+  },
+  {
+   "source_name_he": "באר אורה",
+   "olim_2015_2025": "<5",
+   "code": "21",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "באר אורה"
+  },
+  {
+   "source_name_he": "ברק",
+   "olim_2015_2025": "<5",
+   "code": "141",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ברק"
+  },
+  {
+   "source_name_he": "אלישיב",
+   "olim_2015_2025": "<5",
+   "code": "204",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אלישיב"
+  },
+  {
+   "source_name_he": "דורות",
+   "olim_2015_2025": "<5",
+   "code": "336",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "דורות"
+  },
+  {
+   "source_name_he": "ריחאניה",
+   "olim_2015_2025": "<5",
+   "code": "540",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "ריחאנייה"
+  },
+  {
+   "source_name_he": "מבקיעים",
+   "olim_2015_2025": "<5",
+   "code": "573",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מבקיעים"
+  },
+  {
+   "source_name_he": "שער אפרים",
+   "olim_2015_2025": "<5",
+   "code": "661",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שער אפרים"
+  },
+  {
+   "source_name_he": "אליקים",
+   "olim_2015_2025": "<5",
+   "code": "682",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אליקים"
+  },
+  {
+   "source_name_he": "בית עזרא",
+   "olim_2015_2025": "<5",
+   "code": "756",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית עזרא"
+  },
+  {
+   "source_name_he": "גבעת השלשה",
+   "olim_2015_2025": "<5",
+   "code": "870",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "גבעת השלושה"
+  },
+  {
+   "source_name_he": "אביבים",
+   "olim_2015_2025": "<5",
+   "code": "1115",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אביבים"
+  },
+  {
+   "source_name_he": "עמוקה",
+   "olim_2015_2025": "<5",
+   "code": "1212",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עמוקה"
+  },
+  {
+   "source_name_he": "נוה חריף",
+   "olim_2015_2025": "<5",
+   "code": "1279",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נווה חריף"
+  },
+  {
+   "source_name_he": "שדה יצחק",
+   "olim_2015_2025": "<5",
+   "code": "2008",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שדה יצחק"
+  },
+  {
+   "source_name_he": "ורד יריחו",
+   "olim_2015_2025": "<5",
+   "code": "3639",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ורד יריחו"
+  },
+  {
+   "source_name_he": "גן שלמה",
+   "olim_2015_2025": "<5",
+   "code": "144",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גן שלמה"
+  },
+  {
+   "source_name_he": "בית ינאי",
+   "olim_2015_2025": "<5",
+   "code": "200",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית ינאי"
+  },
+  {
+   "source_name_he": "חורשים",
+   "olim_2015_2025": "<5",
+   "code": "355",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "חורשים"
+  },
+  {
+   "source_name_he": "כפר אוריה",
+   "olim_2015_2025": "<5",
+   "code": "364",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר אוריה"
+  },
+  {
+   "source_name_he": "עיילבון",
+   "olim_2015_2025": "<5",
+   "code": "530",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עיילבון"
+  },
+  {
+   "source_name_he": "תקומה",
+   "olim_2015_2025": "<5",
+   "code": "665",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תקומה"
+  },
+  {
+   "source_name_he": "נחשונים",
+   "olim_2015_2025": "<5",
+   "code": "705",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחשונים"
+  },
+  {
+   "source_name_he": "קוממיות",
+   "olim_2015_2025": "<5",
+   "code": "766",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "קוממיות"
+  },
+  {
+   "source_name_he": "צוריאל",
+   "olim_2015_2025": "<5",
+   "code": "774",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צוריאל"
+  },
+  {
+   "source_name_he": "אבן מנחם",
+   "olim_2015_2025": "<5",
+   "code": "1081",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבן מנחם"
+  },
+  {
+   "source_name_he": "נחליאל",
+   "olim_2015_2025": "<5",
+   "code": "3767",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחליאל"
+  },
+  {
+   "source_name_he": "נוגה",
+   "olim_2015_2025": "<5",
+   "code": "55",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נוגה"
+  },
+  {
+   "source_name_he": "מרחביה מושב",
+   "olim_2015_2025": "<5",
+   "code": "97",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מרחביה (מושב)"
+  },
+  {
+   "source_name_he": "כפר ורבורג",
+   "olim_2015_2025": "<5",
+   "code": "320",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר ורבורג"
+  },
+  {
+   "source_name_he": "נחשולים",
+   "olim_2015_2025": "<5",
+   "code": "433",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נחשולים"
+  },
+  {
+   "source_name_he": "משגב דב",
+   "olim_2015_2025": "<5",
+   "code": "765",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משגב דב"
+  },
+  {
+   "source_name_he": "משען",
+   "olim_2015_2025": "<5",
+   "code": "791",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "משען"
+  },
+  {
+   "source_name_he": "שורשים",
+   "olim_2015_2025": "<5",
+   "code": "1235",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שורשים"
+  },
+  {
+   "source_name_he": "מצדות יהודה",
+   "olim_2015_2025": "<5",
+   "code": "3745",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מצדות יהודה"
+  },
+  {
+   "source_name_he": "ירקונה",
+   "olim_2015_2025": "<5",
+   "code": "183",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ירקונה"
+  },
+  {
+   "source_name_he": "כפר חטים",
+   "olim_2015_2025": "<5",
+   "code": "255",
+   "tier": "T5_defective_spelling_variant",
+   "cbs_name_he": "כפר חיטים"
+  },
+  {
+   "source_name_he": "בית הלוי",
+   "olim_2015_2025": "<5",
+   "code": "373",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית הלוי"
+  },
+  {
+   "source_name_he": "ג'ש (גוש חלב)",
+   "olim_2015_2025": "<5",
+   "code": "487",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ג'ש (גוש חלב)"
+  },
+  {
+   "source_name_he": "הבונים",
+   "olim_2015_2025": "<5",
+   "code": "675",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "הבונים"
+  },
+  {
+   "source_name_he": "אביאל",
+   "olim_2015_2025": "<5",
+   "code": "679",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אביאל"
+  },
+  {
+   "source_name_he": "נתיב הלה",
+   "olim_2015_2025": "<5",
+   "code": "693",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "נתיב הל\"ה"
+  },
+  {
+   "source_name_he": "מישר",
+   "olim_2015_2025": "<5",
+   "code": "731",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מישר"
+  },
+  {
+   "source_name_he": "עין יהב",
+   "olim_2015_2025": "<5",
+   "code": "806",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עין יהב"
+  },
+  {
+   "source_name_he": "גבעת שפירא",
+   "olim_2015_2025": "<5",
+   "code": "1077",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גבעת שפירא"
+  },
+  {
+   "source_name_he": "גיתה",
+   "olim_2015_2025": "<5",
+   "code": "1206",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גיתה"
+  },
+  {
+   "source_name_he": "צבעון",
+   "olim_2015_2025": "<5",
+   "code": "1213",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "צבעון"
+  },
+  {
+   "source_name_he": "בית חלקיה",
+   "olim_2015_2025": "<5",
+   "code": "2033",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "בית חלקיה"
+  },
+  {
+   "source_name_he": "נחל מגדלים",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אבני איתן",
+   "olim_2015_2025": "<5",
+   "code": "4011",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבני איתן"
+  },
+  {
+   "source_name_he": "אדירים",
+   "olim_2015_2025": "<5",
+   "code": "113",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אדירים"
+  },
+  {
+   "source_name_he": "מעלה גמלא",
+   "olim_2015_2025": "<5",
+   "code": "4008",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מעלה גמלא"
+  },
+  {
+   "source_name_he": "נורית",
+   "olim_2015_2025": "<5",
+   "code": "833",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נורית"
+  },
+  {
+   "source_name_he": "ניר בנים",
+   "olim_2015_2025": "<5",
+   "code": "553",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "ניר בנים"
+  },
+  {
+   "source_name_he": "כפר טרומן",
+   "olim_2015_2025": "<5",
+   "code": "673",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר טרומן"
+  },
+  {
+   "source_name_he": "ארנים",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "אילון",
+   "olim_2015_2025": "<5",
+   "code": "294",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אילון"
+  },
+  {
+   "source_name_he": "מצפה אביב",
+   "olim_2015_2025": "<5",
+   "code": "1222",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "מצפה אבי\"ב"
+  },
+  {
+   "source_name_he": "כדיתה",
+   "olim_2015_2025": "<5",
+   "code": "1338",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כדיתה"
+  },
+  {
+   "source_name_he": "תירוש",
+   "olim_2015_2025": "<5",
+   "code": "10",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "תירוש"
+  },
+  {
+   "source_name_he": "גאולים",
+   "olim_2015_2025": "<5",
+   "code": "379",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גאולים"
+  },
+  {
+   "source_name_he": "שמרת",
+   "olim_2015_2025": "<5",
+   "code": "432",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שמרת"
+  },
+  {
+   "source_name_he": "גשור",
+   "olim_2015_2025": "<5",
+   "code": "4022",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "גשור"
+  },
+  {
+   "source_name_he": "נהורה",
+   "olim_2015_2025": "<5",
+   "code": "309",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נהורה"
+  },
+  {
+   "source_name_he": "מחנה צופר",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כרי דשא",
+   "olim_2015_2025": "<5",
+   "status": "unmatched",
+   "reason": "no exact/normalized CBS name, no official alias, no unique defective-spelling variant"
+  },
+  {
+   "source_name_he": "כפר גדעון",
+   "olim_2015_2025": "<5",
+   "code": "106",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר גדעון"
+  },
+  {
+   "source_name_he": "אפק",
+   "olim_2015_2025": "<5",
+   "code": "313",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אפק"
+  },
+  {
+   "source_name_he": "נגבה",
+   "olim_2015_2025": "<5",
+   "code": "315",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "נגבה"
+  },
+  {
+   "source_name_he": "מענית",
+   "olim_2015_2025": "<5",
+   "code": "344",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "מענית"
+  },
+  {
+   "source_name_he": "עברון",
+   "olim_2015_2025": "<5",
+   "code": "376",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עברון"
+  },
+  {
+   "source_name_he": "כפר שמואל",
+   "olim_2015_2025": "<5",
+   "code": "743",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר שמואל"
+  },
+  {
+   "source_name_he": "אבן ספיר",
+   "olim_2015_2025": "<5",
+   "code": "783",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "אבן ספיר"
+  },
+  {
+   "source_name_he": "כפר זיתים",
+   "olim_2015_2025": "<5",
+   "code": "786",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר זיתים"
+  },
+  {
+   "source_name_he": "עינת",
+   "olim_2015_2025": "<5",
+   "code": "871",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "עינת"
+  },
+  {
+   "source_name_he": "כפר חסידים ב",
+   "olim_2015_2025": "<5",
+   "code": "889",
+   "tier": "T2_cbs_normalized_exact",
+   "cbs_name_he": "כפר חסידים ב'"
+  },
+  {
+   "source_name_he": "שלומית",
+   "olim_2015_2025": "<5",
+   "code": "1364",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "שלומית"
+  },
+  {
+   "source_name_he": "פרזון",
+   "olim_2015_2025": "<5",
+   "code": "2053",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "פרזון"
+  },
+  {
+   "source_name_he": "סנסנה",
+   "olim_2015_2025": "<5",
+   "code": "3777",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "סנסנה"
+  },
+  {
+   "source_name_he": "רמת מגשימים",
+   "olim_2015_2025": "<5",
+   "code": "4701",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "רמת מגשימים"
+  },
+  {
+   "source_name_he": "כפר אחים",
+   "olim_2015_2025": "<5",
+   "code": "690",
+   "tier": "T1_cbs_raw_exact",
+   "cbs_name_he": "כפר אחים"
+  }
+ ]
+}

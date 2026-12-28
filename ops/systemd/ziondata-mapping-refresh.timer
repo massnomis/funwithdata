@@ -1,0 +1,16 @@
+# Monday 05:47 Israel time: after the 03:40 backup, 04:20 logrotate and
+# 05:15 nadlan refresh; Dira upstream refreshes weekly, XPLAN weekly is
+# plenty, education is yearly but rides in the same file as Dira.
+# Persistent=true: a run missed while WSL/Windows was off happens at
+# next start (nadlan/backup pattern). RandomizedDelaySec spreads load.
+[Unit]
+Description=Refresh Mapping Aliyah XPLAN/education/Dira data weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 05:47:00 Asia/Jerusalem
+RandomizedDelaySec=15min
+Persistent=true
+Unit=ziondata-mapping-refresh.service
+
+[Install]
+WantedBy=timers.target
