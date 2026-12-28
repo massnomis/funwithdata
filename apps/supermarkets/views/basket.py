@@ -741,7 +741,7 @@ def _results(res: D.BasketResult) -> None:
                 "Each item's national typical price × quantity.",
             ),
             (
-                "Most expensive store",
+                "Most expensive store" if len(pool) > 1 else "Only store compared",
                 ui.ils(priciest["est_total"]),
                 ui.plain_place(
                     priciest["banner"],
@@ -751,9 +751,11 @@ def _results(res: D.BasketResult) -> None:
                 ),
             ),
             (
-                "Cheapest vs dearest",
-                ui.ils(priciest["est_total"] - best["est_total"]),
-                "What you'd save at the cheapest store versus the most expensive one compared.",
+                "Cheapest vs dearest" if len(pool) > 1 else "Comparison",
+                ui.ils(priciest["est_total"] - best["est_total"]) if len(pool) > 1 else "—",
+                "What you'd save at the cheapest store versus the most expensive one compared."
+                if len(pool) > 1
+                else "Only one store qualified, so there is no rival to compare against.",
             ),
             ("Stores compared", f"{len(pool):,}", f"{full:,} {place} list every item."),
         ]
@@ -1369,33 +1371,23 @@ def render() -> None:
         "Each item's typical price, and the banner where it's cheapest (by that "
         "banner's typical price).",
     )
-    items_df = res.items.copy()
-    st.dataframe(
-        items_df[
+    # Two-column rows (same as best-pick breakdown) so a phone never
+    # scrolls sideways for this table.
+    ui.render_html(
+        ui.breakdown_table(
             [
-                "label",
-                "qty",
-                "unit",
-                "typical",
-                "line_typical",
-                "cheapest_banner",
-                "cheapest_price",
-                "stores",
-                "options",
+                {
+                    "item": r.label,
+                    "qty": r.qty,
+                    "unit": r.unit,
+                    "line": r.line_typical,
+                    "typical_line": None,
+                    "status": (
+                        f"typical {ui.ils(r.typical)} · cheapest at {r.cheapest_banner} "
+                        f"{ui.ils(r.cheapest_price)} · {int(r.stores):,} stores selling"
+                    ),
+                }
+                for r in res.items.itertuples()
             ]
-        ],
-        hide_index=True,
-        column_config={
-            "label": st.column_config.TextColumn("Item", width="large"),
-            "qty": st.column_config.NumberColumn("Qty", format="%g"),
-            "unit": "Per",
-            "typical": st.column_config.NumberColumn("Typical", format="₪%.2f"),
-            "line_typical": st.column_config.NumberColumn("× qty", format="₪%.2f"),
-            "cheapest_banner": "Cheapest at",
-            "cheapest_price": st.column_config.NumberColumn("There", format="₪%.2f"),
-            "stores": st.column_config.NumberColumn("Stores selling", format="localized"),
-            "options": st.column_config.NumberColumn(
-                "Options", format="%d", help="Products that count for this line"
-            ),
-        },
+        )
     )

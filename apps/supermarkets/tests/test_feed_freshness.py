@@ -175,3 +175,14 @@ def test_malformed_pipeline_copy_does_not_crash(cache_dir, monkeypatch):
     chains, _stores = data._chains_and_stores()
 
     assert bool(chains.iloc[0]["is_live"]) is True
+
+
+def test_missing_listings_count_does_not_kill_every_chain(cache_dir, monkeypatch):
+    # 2026-12-28 upstream dropped statistics.currentProductListings;
+    # every chain read listings=0, none was live, baskets priced empty.
+    raw = [_chain(1, 1)]
+    del raw[0]["statistics"]["currentProductListings"]
+    raw[0]["chain"]["pricesUpdatedAt"] = raw[0]["chain"]["observedAt"]
+    monkeypatch.setattr(data, "_chains_raw", lambda: raw)
+    chains, _ = data._chains_and_stores()
+    assert bool(chains.iloc[0]["is_live"]) is True

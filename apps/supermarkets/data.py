@@ -681,7 +681,7 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
                 "sub_he": _clean_name(ch.get("subChainName")),
                 "stores": int(stats.get("storeCount") or ch.get("storeCount") or 0),
                 "listings": int(stats.get("currentProductListings") or 0),
-                "observed_at": ch.get("observedAt"),
+                "observed_at": ch.get("pricesUpdatedAt") or ch.get("observedAt"),
             }
         )
         for s in entry.get("stores") or []:
@@ -717,7 +717,11 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
         0
     )
     # The code-0 feed and empty placeholder feeds aren't real retailers.
-    chains["is_real"] = (chains["chain_code"] > 0) & (chains["listings"] > 0)
+    # currentProductListings vanished from statistics (2026-12-28: every
+    # chain read 0, so no chain was "live" and baskets priced empty).
+    # A real retailer has a code and stores; a missing listings count
+    # is unknown, not proof the feed is empty.
+    chains["is_real"] = (chains["chain_code"] > 0) & (chains["stores"] > 0)
     # A feed that stopped publishing weeks ago still has "current" prices in
     # the API; they're left out of price comparisons.
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=LIVE_FEED_DAYS)
@@ -1167,6 +1171,7 @@ class ProductPrices:
         return self.stores.empty
 
 
+@cached(TTL_PRICES, maxsize=160)
 def product_prices(barcode: int) -> ProductPrices:
     """Every store's current shelf price for one barcode, cleaned and joined
     to the store directory."""
