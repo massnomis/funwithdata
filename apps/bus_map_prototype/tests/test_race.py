@@ -190,6 +190,6 @@ def test_one_positions_load_serves_many_area_requests(monkeypatch):
 
 def test_page_wires_the_race():
     page = (Path(server.__file__).parent / "public" / "index.html").read_text(encoding="utf-8")
-    for needle in ('id="race-go"', "/api/race?from1=", 'q.set("race"', "race_wins:"):
+    for needle in ('id="race-go"', "/api/race?", "from1=", 'q.set("race"', "race_wins:"):
         assert needle in page
     assert page.count("race_wins:") == 3  # English, Hebrew, Arabic

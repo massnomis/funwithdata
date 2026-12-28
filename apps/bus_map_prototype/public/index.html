@@ -197,10 +197,19 @@
         <div class="combo"><input id="race-to2" type="search" dir="auto" autocomplete="off" data-i18n-ph="race_to" data-i18n-aria="race_r2_to" placeholder="To" aria-label="Racer 2 to"></div>
       </div>
       <div class="row" style="margin-top:8px">
+        <label><span data-i18n="race_hs1">Racer 1 head start (min)</span>
+          <input id="race-hs1" type="number" min="0" max="120" step="1" value="0" inputmode="numeric"></label>
+        <label><span data-i18n="race_hs2">Racer 2 head start (min)</span>
+          <input id="race-hs2" type="number" min="0" max="120" step="1" value="0" inputmode="numeric"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
         <button class="btn" type="button" id="race-go" data-i18n="race_go">Race</button>
+        <button class="btn" type="button" id="race-rematch" data-i18n="race_rematch" hidden>Rematch</button>
+        <button class="btn" type="button" id="race-alerts" data-i18n="race_alerts">Turn on race alerts</button>
         <button class="btn" type="button" id="race-clear" data-i18n="clear">Clear</button>
       </div>
       <p class="muted" id="race-help" role="status"></p>
+      <p class="muted" id="race-alert" role="alert" aria-live="polite"></p>
       <div class="race-banner" id="race-banner" role="status" dir="auto" hidden></div>
       <div id="race-cards"></div>
 
@@ -382,6 +391,23 @@ const STRINGS = {
     race_total: "{min} min from now ({wait} waiting, {ride} travelling)",
     race_lines: "Line {lines}", race_change: "change at {stop}", race_direct: "direct",
     race_stop_id: "Stop {id}",
+    race_hs1: "Racer 1 head start (min)", race_hs2: "Racer 2 head start (min)",
+    race_rematch: "Rematch", race_alerts: "Turn on race alerts",
+    race_alerts_on: "Race alerts on", race_alerts_denied: "Alerts blocked by the browser; updates still show here.",
+    race_live: "Live estimate, Israel time. Scheduled times stay on each card.",
+    race_eta: "Estimated arrival {eta} (±{unc} min, {conf} confidence)",
+    race_delay_known: "Delay {min} min (known)", race_delay_unknown: "Delay unknown: scheduled time kept",
+    race_ping: "Bus ping {age}s old{proj}", race_projected: ", position projected (estimated)",
+    race_head_start: "Head start {min} min applied",
+    race_too_close: "Too close to call: {who} leads by {min} min, inside the uncertainty",
+    race_lead_change: "Lead change: {who} is ahead now",
+    race_flip: "The race flipped: {who} is ahead now",
+    race_leave_now: "{who}: leave now", race_approaching: "{who}: bus approaching",
+    race_finish: "{who} has arrived (estimated)", race_conf_high: "high", race_conf_medium: "medium", race_conf_low: "low",
+    race_direction: "Heading {compass} ({deg}°)", race_next_stops: "Next stops: {stops}",
+    race_geometry_stop: "Route path joins stops in order (not street geometry); arrows show direction.",
+    race_geometry_straight: "Straight segment estimate: no route path available for this leg.",
+    route_geometry: "stop-to-stop path, arrows show direction (not street geometry)",
   },
   he: {
     title: "האוטובוסים בישראל, בזמן אמת · אב־טיפוס",
@@ -485,6 +511,23 @@ const STRINGS = {
     race_total: "{min} דק׳ מעכשיו ({wait} המתנה, {ride} נסיעה)",
     race_lines: "קו {lines}", race_change: "החלפה ב{stop}", race_direct: "ישיר",
     race_stop_id: "תחנה {id}",
+    race_hs1: "יתרון פתיחה למתחרה 1 (דק׳)", race_hs2: "יתרון פתיחה למתחרה 2 (דק׳)",
+    race_rematch: "מרוץ חוזר", race_alerts: "הפעלת התראות מרוץ",
+    race_alerts_on: "התראות המרוץ פעילות", race_alerts_denied: "ההתראות חסומות בדפדפן; העדכונים עדיין יופיעו כאן.",
+    race_live: "הערכה בזמן אמת, שעון ישראל. הזמנים המתוכננים נשארים בכל כרטיס.",
+    race_eta: "הגעה משוערת {eta} (±{unc} דק׳, ביטחון {conf})",
+    race_delay_known: "עיכוב {min} דק׳ (ידוע)", race_delay_unknown: "העיכוב אינו ידוע: נשמר הזמן המתוכנן",
+    race_ping: "דיווח האוטובוס לפני {age} שנ׳{proj}", race_projected: ", המיקום מוקרן קדימה (הערכה)",
+    race_head_start: "יושם יתרון פתיחה של {min} דק׳",
+    race_too_close: "צמוד מדי להכרעה: {who} מוביל ב-{min} דק׳, בתוך אי־הוודאות",
+    race_lead_change: "חילופי הובלה: {who} מוביל עכשיו",
+    race_flip: "המרוץ התהפך: {who} מוביל עכשיו",
+    race_leave_now: "{who}: לצאת עכשיו", race_approaching: "{who}: האוטובוס מתקרב",
+    race_finish: "{who} הגיע (הערכה)", race_conf_high: "גבוה", race_conf_medium: "בינוני", race_conf_low: "נמוך",
+    race_direction: "כיוון {compass} ({deg}°)", race_next_stops: "התחנות הבאות: {stops}",
+    race_geometry_stop: "המסלול מחבר תחנות לפי הסדר (לא גאומטריית רחוב); החצים מראים כיוון.",
+    race_geometry_straight: "הערכת קטע ישר: אין מסלול זמין למקטע הזה.",
+    route_geometry: "מסלול תחנה־תחנה, החצים מראים כיוון (לא גאומטריית רחוב)",
   },
   ar: {
     title: "حافلات إسرائيل مباشرةً · نموذج أولي",
@@ -588,6 +631,23 @@ const STRINGS = {
     race_total: "{min} دقيقة من الآن ({wait} انتظار، {ride} سفر)",
     race_lines: "الخط {lines}", race_change: "تغيير في {stop}", race_direct: "مباشرة",
     race_stop_id: "محطة {id}",
+    race_hs1: "أفضلية انطلاق المتسابق 1 (دقيقة)", race_hs2: "أفضلية انطلاق المتسابق 2 (دقيقة)",
+    race_rematch: "إعادة السباق", race_alerts: "تفعيل تنبيهات السباق",
+    race_alerts_on: "تنبيهات السباق مفعّلة", race_alerts_denied: "التنبيهات محظورة في المتصفح؛ ستظهر التحديثات هنا.",
+    race_live: "تقدير مباشر بتوقيت إسرائيل. تبقى المواعيد المجدولة في كل بطاقة.",
+    race_eta: "الوصول المتوقع {eta} (±{unc} دقيقة، ثقة {conf})",
+    race_delay_known: "التأخير {min} دقيقة (معروف)", race_delay_unknown: "التأخير غير معروف: بقي الموعد المجدول",
+    race_ping: "آخر إشارة للحافلة قبل {age} ثانية{proj}", race_projected: "، الموضع مُسقَط للأمام (تقدير)",
+    race_head_start: "طُبّقت أفضلية انطلاق {min} دقيقة",
+    race_too_close: "متقارب جداً للحسم: {who} يتقدم بـ{min} دقيقة، ضمن عدم اليقين",
+    race_lead_change: "تغيّرت الصدارة: {who} في المقدمة الآن",
+    race_flip: "انقلب السباق: {who} في المقدمة الآن",
+    race_leave_now: "{who}: غادر الآن", race_approaching: "{who}: الحافلة تقترب",
+    race_finish: "وصل {who} (تقدير)", race_conf_high: "عالية", race_conf_medium: "متوسطة", race_conf_low: "منخفضة",
+    race_direction: "الاتجاه {compass} ({deg}°)", race_next_stops: "المحطات التالية: {stops}",
+    race_geometry_stop: "المسار يصل المحطات بالترتيب (ليس هندسة شوارع)؛ الأسهم تُظهر الاتجاه.",
+    race_geometry_straight: "تقدير قطعة مستقيمة: لا مسار متاحاً لهذا المقطع.",
+    route_geometry: "مسار محطة-محطة، الأسهم تُظهر الاتجاه (ليس هندسة شوارع)",
   },
 };
 
@@ -701,6 +761,50 @@ map.on("load", () => {
       "text-font": ["Noto Sans Regular"], "text-allow-overlap": false },
     paint: { "text-color": "#efefef", "text-halo-color": "#0b0b0b", "text-halo-width": 1.6 } });
 
+  // Direction arrows: each moving bus with a reported bearing gets an
+  // arrow rotated to its heading (map-aligned, so it points the way the
+  // bus is going, not the way the screen is turned).
+  map.addLayer({ id: "bus-arrows", type: "symbol", source: "buses", minzoom: 11,
+    filter: ["all", [">", ["get", "speed"], 0], ["has", "bearing"]],
+    layout: { "text-field": "▲", "text-size": 13, "text-rotate": ["get", "bearing"],
+      "text-rotation-alignment": "map", "text-allow-overlap": true,
+      "text-font": ["Noto Sans Regular"] },
+    paint: { "text-color": "#ffffff", "text-halo-color": "#0b0b0b", "text-halo-width": 1.4 } });
+
+  // Race route polylines (one colour per racer), their direction arrows,
+  // and the next stops ahead of each racer.
+  map.addSource("race-routes", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "race-routes", type: "line", source: "race-routes",
+    filter: ["!=", ["get", "geometry"], "straight_segment_estimate"],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
+      "line-width": 4, "line-opacity": 0.9 } });
+  // A straight-segment fallback is dashed, so it never looks like a route.
+  map.addLayer({ id: "race-routes-straight", type: "line", source: "race-routes",
+    filter: ["==", ["get", "geometry"], "straight_segment_estimate"],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
+      "line-width": 3, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] } });
+  map.addSource("race-arrows", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "race-arrows", type: "symbol", source: "race-arrows",
+    layout: { "text-field": "▲", "text-size": 15, "text-rotate": ["get", "bearing"],
+      "text-rotation-alignment": "map", "text-allow-overlap": true,
+      "text-font": ["Noto Sans Regular"] },
+    paint: { "text-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
+      "text-halo-color": "#0b0b0b", "text-halo-width": 1.4 } });
+  map.addSource("race-next-stops", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "race-next-stops", type: "circle", source: "race-next-stops",
+    paint: { "circle-radius": 4.5, "circle-color": "#ffffff",
+      "circle-stroke-color": ["match", ["get", "racer"], 1, "#4da3ff", "#ff9f43"],
+      "circle-stroke-width": 2.5 } });
+  // Arrows along a shown route / line-filter shapes.
+  map.addSource("route-arrows", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "route-arrows", type: "symbol", source: "route-arrows",
+    layout: { "text-field": "▲", "text-size": 14, "text-rotate": ["get", "bearing"],
+      "text-rotation-alignment": "map", "text-allow-overlap": true,
+      "text-font": ["Noto Sans Regular"] },
+    paint: { "text-color": "#7ddba0", "text-halo-color": "#0b0b0b", "text-halo-width": 1.4 } });
+
   map.on("click", (e) => {
     if (pickRole) pickAt(pickRole, { lat: e.lngLat.lat, lon: e.lngLat.lng });
   });
@@ -718,6 +822,7 @@ map.on("load", () => {
       `<div dir="auto">${esc(p.operator)}</div>` +
       (p.from || p.to ? `<div dir="auto" style="color:#a3a3a3">${esc(p.from)} → ${esc(p.to)}</div>` : "") +
       `<div>${esc(t("speed", { speed: p.speed }))}</div>` +
+      (p.bearing != null ? `<div>${esc(t("race_direction", { compass: ["N","NE","E","SE","S","SW","W","NW"][Math.round(p.bearing / 45) % 8], deg: Math.round(p.bearing) }))}</div>` : "") +
       (Number(p.delay) >= 5 ? `<div style="color:#ff6b6b">${esc(p.note || t("late_min", { delay: p.delay }))}</div>` : "") +
       (p.line_ref && p.operator_ref ? `<button class="popup-btn" type="button" data-route="${esc(p.line_ref)}|${esc(p.operator_ref)}">${esc(t("show_route"))}</button>` : "") +
       `<div style="color:#8a8a8a;font-size:.85rem">${esc(t("reported", { at: p.at }))}</div>`
@@ -767,11 +872,21 @@ function setShapes(fc) {
   return true;
 }
 
+// Direction arrows from the server ({lon, lat, bearing_deg}) onto the map.
+function setRouteArrows(arrows) {
+  const src = map.getSource("route-arrows");
+  if (!src) return;
+  src.setData({ type: "FeatureCollection", features: (arrows || []).map((a) => ({
+    type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+    properties: { bearing: a.bearing_deg } })) });
+}
+
 async function loadLineShapes(line) {
   const note = $("shapes-note");
   const mine = ++shapesRequest;
   if (!line) {
     if (setShapes(EMPTY)) note.textContent = "";
+    setRouteArrows([]);
     return;
   }
   note.textContent = t("shapes_loading", { line });
@@ -791,6 +906,7 @@ async function loadLineShapes(line) {
       setTimeout(() => loadLineShapes(line), 500);
       return;
     }
+    setRouteArrows(data.shapes.flatMap((s) => s.arrows || []));
     const n = data.shapes.length;
     note.textContent = n
       ? tn("shapes_found", n, { line }) + (data.truncated ? t("shapes_truncated") : "")
@@ -808,6 +924,8 @@ function applyFilter() {
   if (op) conditions.push(["==", ["get", "operator_ref"], op]);
   const f = conditions.length ? ["all", ...conditions] : null;
   for (const layer of ["buses", "buses-glow"]) if (map.getLayer(layer)) map.setFilter(layer, f);
+  if (map.getLayer("bus-arrows")) map.setFilter("bus-arrows",
+    ["all", [">", ["get", "speed"], 0], ["has", "bearing"], ...conditions]);
   // Labels only for public line numbers, never long internal references.
   if (map.getLayer("bus-labels")) map.setFilter("bus-labels",
     ["all", ["<=", ["length", ["get", "line"]], 4], ...conditions]);
@@ -934,7 +1052,8 @@ async function refresh() {
           operator: b.operator, operator_ref: b.operator_ref, from: b.from, to: b.to, at: b.at ?? "",
           age_s: b.at && !Number.isNaN(Date.parse(b.at))
             ? Math.max(0, (Date.now() - Date.parse(b.at)) / 1000) : 0,
-          delay: b.delay_min || 0, note: b.delay_note || "" },
+          delay: b.delay_min || 0, note: b.delay_note || "",
+          ...(b.bearing == null ? {} : { bearing: b.bearing }) },
       })),
     });
     updateCounts(lastBuses);
@@ -1541,10 +1660,11 @@ async function showRoute(lineRef, opRef) {
       features: shape.stops.map((s) => ({ type: "Feature", geometry: { type: "Point", coordinates: s.coordinates },
         properties: { name: s.name, city: s.city } })),
     });
+    setRouteArrows(shape.arrows || []);
     activeRoute = `${lineRef}|${opRef}`;
     writeUrl();
     $("route-line").textContent = t("route_line", { line: data.line });
-    $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to}`;
+    $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to} · ${t("route_geometry")}`;
     $("route-count").textContent = t("route_stops", { n: shape.stops.length });
     routeCard.hidden = false;
     const bounds = new maplibregl.LngLatBounds();
@@ -1559,6 +1679,7 @@ async function showRoute(lineRef, opRef) {
 $("clear-route").addEventListener("click", () => {
   map.getSource("route").setData(EMPTY);
   map.getSource("route-stops").setData(EMPTY);
+  setRouteArrows([]);
   routeCard.hidden = true;
   activeRoute = null;
   writeUrl();
@@ -1615,7 +1736,12 @@ function writeUrl() {
   if (trip.to) q.set("to", JSON.stringify(compactStop(trip.to)));
   if (activeStop) q.set("stop", JSON.stringify(compactStop(activeStop)));
   if (activeRoute) q.set("route", activeRoute);
-  if (raceLink) q.set("race", raceLink);
+  if (raceLink) {
+    q.set("race", raceLink);
+    if (raceParams.hs1) q.set("hs1", raceParams.hs1);
+    if (raceParams.hs2) q.set("hs2", raceParams.hs2);
+    if (raceParams.rematch) q.set("rematch", raceParams.rematch);
+  }
   const qs = q.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
 }
@@ -1642,8 +1768,13 @@ function restoreFromUrl() {
 const RACE_KEYS = ["from1", "to1", "from2", "to2"];
 const raceStops = {};     // key -> {id, name, city}
 let raceLink = "";        // the ids of the race on screen, kept in the address bar
+let raceParams = { hs1: 0, hs2: 0, rematch: "" };  // head starts + rematch label, in the link too
 let raceRunning = "";     // the ids being fetched, so a double tap asks once
 let raceSeq = 0;
+let raceSource = null;    // EventSource for live updates, or null
+let racePoll = null;      // fallback poll timer when SSE is unavailable
+let racePrev = null;      // previous live answer, for alert hooks
+const raceAlerted = new Set();  // alert keys already shown, so nothing repeats
 
 for (const key of RACE_KEYS) {
   const input = $(`race-${key}`);
@@ -1656,6 +1787,81 @@ function raceStopName(stop) {
   return stop.name ? [stop.name, stop.city].filter(Boolean).join(", ") : t("race_stop_id", { id: stop.id });
 }
 
+function raceQuery(ids) {
+  const [f1, t1, f2, t2] = ids.map(encodeURIComponent);
+  let q = `from1=${f1}&to1=${t1}&from2=${f2}&to2=${t2}&live=1` +
+    `&head_start1_min=${raceParams.hs1}&head_start2_min=${raceParams.hs2}`;
+  if (raceParams.rematch) q += `&rematch_of=${encodeURIComponent(raceParams.rematch)}`;
+  return q;
+}
+
+function stopRaceStream() {
+  if (raceSource) { raceSource.close(); raceSource = null; }
+  if (racePoll) { clearInterval(racePoll); racePoll = null; }
+}
+
+// Live updates over SSE; if the stream cannot open, fall back to polling
+// the same answer every 30 s. Either way the share link stays current.
+function startRaceStream(ids, mine) {
+  stopRaceStream();
+  const query = raceQuery(ids);
+  if (window.EventSource) {
+    raceSource = new EventSource(`/api/race/events?${query}`);
+    raceSource.addEventListener("race", (event) => {
+      if (mine !== raceSeq) return;
+      try { drawRace(JSON.parse(event.data), { liveUpdate: true }); } catch (_) {}
+    });
+    raceSource.onerror = () => {
+      if (mine !== raceSeq || racePoll) return;
+      racePoll = setInterval(async () => {
+        if (mine !== raceSeq) return;
+        try {
+          const res = await fetch(`/api/race?${query}`, { cache: "no-store" });
+          if (res.ok && mine === raceSeq) drawRace(await res.json(), { liveUpdate: true });
+        } catch (_) {}
+      }, 30000);
+    };
+  }
+}
+
+// Alert hooks: lead change / flip, leave now, approaching, finish. Shown
+// in the page always; a Notification too when permission was granted.
+function raceAlert(key, text) {
+  if (raceAlerted.has(key)) return;
+  raceAlerted.add(key);
+  $("race-alert").textContent = text;
+  if (window.Notification && Notification.permission === "granted") {
+    try { new Notification(text); } catch (_) {}
+  }
+}
+
+function raceAlertHooks(data) {
+  const who = (n) => t(`race_r${n}`);
+  const live = data.live;
+  if (!live || !live.available) return;
+  const prevLeader = racePrev && racePrev.live ? racePrev.live.leader : null;
+  if ((prevLeader === 1 || prevLeader === 2) && (live.leader === 1 || live.leader === 2)
+      && live.leader !== prevLeader) {
+    // A flip after the race is under way is the same event, named louder.
+    const started = data.racers.some((r) => r.live && r.live.status === "en_route_estimated");
+    raceAlert(`lead_change:${live.leader}:${data.generated_at}`,
+      t(started ? "race_flip" : "race_lead_change", { who: who(live.leader) }));
+  }
+  for (const r of data.racers) {
+    const before = racePrev ? racePrev.racers[r.racer - 1].live : null;
+    const now = r.live;
+    if (!now) continue;
+    const eta = now.eta_arrive || "";
+    if (now.status === "leave_now" && (!before || before.status !== "leave_now"))
+      raceAlert(`leave_now:${r.racer}:${eta}`, t("race_leave_now", { who: who(r.racer) }));
+    if (now.status === "approaching" && (!before || before.status === "waiting"))
+      raceAlert(`approaching:${r.racer}:${eta}`, t("race_approaching", { who: who(r.racer) }));
+    if (now.status === "finished_estimated" && (!before || before.status !== "finished_estimated"))
+      raceAlert(`race_finish:${r.racer}:${eta}`, t("race_finish", { who: who(r.racer) }));
+  }
+  racePrev = data;
+}
+
 // restoring: the address bar is left alone until restoreFromUrl has read the rest of it.
 async function runRace(ids, { restoring = false } = {}) {
   const link = ids.join(",");
@@ -1664,17 +1870,21 @@ async function runRace(ids, { restoring = false } = {}) {
   const mine = ++raceSeq;
   raceRunning = link;
   raceLink = link;
+  racePrev = null;
+  raceAlerted.clear();
+  $("race-alert").textContent = "";
   if (!restoring) writeUrl();
   $("race-banner").hidden = true;
   $("race-cards").replaceChildren();
   $("race-help").textContent = t("race_running");
   try {
-    const [f1, t1, f2, t2] = ids.map(encodeURIComponent);
-    const res = await fetch(`/api/race?from1=${f1}&to1=${t1}&from2=${f2}&to2=${t2}`, { cache: "no-store" });
+    const res = await fetch(`/api/race?${raceQuery(ids)}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error();
     if (mine !== raceSeq) return;
     drawRace(data);
+    $("race-rematch").hidden = false;
+    startRaceStream(ids, mine);
   } catch (_) {
     if (mine === raceSeq) $("race-help").textContent = t("race_unavailable");
   } finally {
@@ -1682,18 +1892,26 @@ async function runRace(ids, { restoring = false } = {}) {
   }
 }
 
-function drawRace(data) {
+function drawRace(data, { liveUpdate = false } = {}) {
   const who = (n) => t(`race_r${n}`);
   const banner = $("race-banner");
-  banner.textContent =
-    data.reason === "arrives_first" ? t("race_wins", { who: who(data.winner), min: data.margin_minutes }) :
-    data.reason === "tie" ? t("race_tie") :
-    data.reason === "only_option" ? t("race_only", { who: who(data.winner) }) : t("race_none");
+  const live = data.live;
+  if (live && live.available && live.too_close_to_call) {
+    banner.textContent = t("race_too_close", { who: who(live.leader), min: live.margin_minutes });
+  } else if (live && live.available && (live.leader === 1 || live.leader === 2)) {
+    banner.textContent = t("race_wins", { who: who(live.leader), min: live.margin_minutes ?? 0 });
+  } else {
+    banner.textContent =
+      data.reason === "arrives_first" ? t("race_wins", { who: who(data.winner), min: data.margin_minutes }) :
+      data.reason === "tie" ? t("race_tie") :
+      data.reason === "only_option" ? t("race_only", { who: who(data.winner) }) : t("race_none");
+  }
   banner.hidden = false;
-  $("race-help").textContent = t("race_scheduled");
+  $("race-help").textContent = live && live.available ? t("race_live") : t("race_scheduled");
+  const leader = live && live.available ? live.leader : data.winner;
   $("race-cards").replaceChildren(...data.racers.map((r) => {
     const card = document.createElement("div");
-    card.className = data.winner === r.racer ? "card winner" : "card";
+    card.className = leader === r.racer ? "card winner" : "card";
     const line = (text, cls) => {
       const el = document.createElement("div");
       el.textContent = text;
@@ -1716,29 +1934,116 @@ function drawRace(data) {
     line(t("race_total", { min: o.journey_minutes, wait: o.wait_minutes, ride: o.minutes }));
     line(`${t("race_lines", { lines: o.lines.join(" → ") })} · ` +
       (o.changes ? t("race_change", { stop: o.change_stop || t("a_stop") }) : t("race_direct")), "muted");
+    const lv = r.live;
+    if (lv && lv.eta_arrive) {
+      line(t("race_eta", { eta: israelTime(lv.eta_arrive), unc: lv.uncertainty_min,
+        conf: t(`race_conf_${lv.confidence}`) }));
+      line(lv.delay_known ? t("race_delay_known", { min: lv.delay_min }) : t("race_delay_unknown"), "muted");
+      const head = live && live.head_start_min ? live.head_start_min[String(r.racer)] : 0;
+      if (head) line(t("race_head_start", { min: head }), "muted");
+      for (const bus of lv.matched_buses || []) {
+        line(t("race_ping", { age: bus.ping_age_s ?? "?",
+          proj: bus.projected ? t("race_projected") : "" }), "muted");
+      }
+    }
+    for (const d of (r.live && r.live.directions) || []) {
+      if (d.compass) line(t("race_direction", { compass: d.compass, deg: Math.round(d.bearing_deg) }));
+      if (d.next_stops && d.next_stops.length)
+        line(t("race_next_stops", { stops: d.next_stops.map((s) => s.name).filter(Boolean).join(" → ") }), "muted");
+      if (d.geometry === "stop_to_stop") line(t("race_geometry_stop"), "muted");
+      else if (d.geometry === "straight_segment_estimate") line(t("race_geometry_straight"), "muted");
+    }
     return card;
   }));
+  drawRaceDirections(data);
+  if (liveUpdate) raceAlertHooks(data);
+  else racePrev = data;
+}
+
+// Each racer's route polyline, direction arrows and next stops on the map.
+// A straight-segment fallback arrives dashed (see the race-routes layers).
+function drawRaceDirections(data) {
+  const routes = [], arrows = [], stops = [];
+  for (const r of data.racers) {
+    for (const d of (r.live && r.live.directions) || []) {
+      if (d.polyline && d.polyline.length >= 2) routes.push({
+        type: "Feature", geometry: { type: "LineString", coordinates: d.polyline },
+        properties: { racer: r.racer, geometry: d.geometry } });
+      for (const a of d.arrows || []) arrows.push({
+        type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+        properties: { racer: r.racer, bearing: a.bearing_deg } });
+      for (const s of d.next_stops || []) stops.push({
+        type: "Feature", geometry: { type: "Point", coordinates: s.coordinates },
+        properties: { racer: r.racer, name: s.name } });
+    }
+  }
+  const set = (id, features) => {
+    const src = map.getSource(id);
+    if (src) src.setData({ type: "FeatureCollection", features });
+  };
+  set("race-routes", routes);
+  set("race-arrows", arrows);
+  set("race-next-stops", stops);
+}
+
+function readRaceParams() {
+  const clamp = (id) => Math.min(120, Math.max(0, Number($(id).value) || 0));
+  raceParams.hs1 = clamp("race-hs1");
+  raceParams.hs2 = clamp("race-hs2");
 }
 
 $("race-go").addEventListener("click", () => {
   if (RACE_KEYS.some((key) => !raceStops[key])) { $("race-help").textContent = t("race_pick"); return; }
+  readRaceParams();
+  raceParams.rematch = "";
   runRace(RACE_KEYS.map((key) => raceStops[key].id));
+});
+
+$("race-rematch").addEventListener("click", () => {
+  if (RACE_KEYS.some((key) => !raceStops[key])) { $("race-help").textContent = t("race_pick"); return; }
+  readRaceParams();
+  raceParams.rematch = `rematch-${Date.now().toString(36)}`;
+  runRace(RACE_KEYS.map((key) => raceStops[key].id));
+});
+
+$("race-alerts").addEventListener("click", async () => {
+  if (!window.Notification) { $("race-alert").textContent = t("race_alerts_denied"); return; }
+  const permission = Notification.permission === "granted"
+    ? "granted" : await Notification.requestPermission();
+  $("race-alert").textContent = t(permission === "granted" ? "race_alerts_on" : "race_alerts_denied");
 });
 
 $("race-clear").addEventListener("click", () => {
   raceSeq += 1;
+  stopRaceStream();
   raceRunning = raceLink = "";
+  raceParams = { hs1: 0, hs2: 0, rematch: "" };
+  racePrev = null;
+  $("race-hs1").value = "0";
+  $("race-hs2").value = "0";
+  $("race-rematch").hidden = true;
   for (const key of RACE_KEYS) { delete raceStops[key]; $(`race-${key}`).value = ""; }
   $("race-banner").hidden = true;
   $("race-cards").replaceChildren();
   $("race-help").textContent = "";
+  $("race-alert").textContent = "";
+  drawRaceDirections({ racers: [] });
   writeUrl();
 });
 
-// A shared race link runs at once, without waiting for the map.
+// A shared race link runs at once, without waiting for the map. Head starts
+// and a rematch label ride along in the same link.
 {
-  const ids = (new URLSearchParams(location.search).get("race") || "").split(",");
-  if (ids.length === 4 && ids.every((id) => /^\d+$/.test(id))) runRace(ids.map(Number), { restoring: true });
+  const q = new URLSearchParams(location.search);
+  const ids = (q.get("race") || "").split(",");
+  if (ids.length === 4 && ids.every((id) => /^\d+$/.test(id))) {
+    raceParams.hs1 = Math.min(120, Math.max(0, Number(q.get("hs1")) || 0));
+    raceParams.hs2 = Math.min(120, Math.max(0, Number(q.get("hs2")) || 0));
+    raceParams.rematch = /^[A-Za-z0-9_-]{1,64}$/.test(q.get("rematch") || "") ? q.get("rematch") : "";
+    $("race-hs1").value = String(raceParams.hs1);
+    $("race-hs2").value = String(raceParams.hs2);
+    runRace(ids.map(Number), { restoring: true });
+  }
 }
 
 // ---- Helpers -------------------------------------------------------------
