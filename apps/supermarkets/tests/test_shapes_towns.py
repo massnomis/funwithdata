@@ -29,3 +29,10 @@ def test_areas_doc_core_mode_falls_back_when_core_is_down(monkeypatch):
     doc, source = shapes.areas_doc_with_source()
     assert source == "file"
     assert len(doc["features"]) > 200
+
+
+def test_city_shapes_reads_the_file():
+    shapes_doc = shapes.city_shapes()
+    assert len(shapes_doc) > 100
+    sample = next(iter(shapes_doc.values()))
+    assert "polygons" in sample

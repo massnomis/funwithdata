@@ -18,10 +18,6 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
 try:
-    from shared import geo_client
-except ImportError:  # container image: only this folder is there, so the file is read
-    geo_client = None
-try:
     from shared import towns
 except ImportError:  # no shared package: no shadow compare, the file is read
     towns = None
@@ -141,7 +137,7 @@ def _attach_town_info(collection: dict, info: dict) -> dict:
 
 
 def load(path: Path = DATA) -> dict:
-    """The localities layer: the shared geo server, else geo.sqlite, else the file.
+    """The localities layer, from the built file.
 
     Core towns are shadow-compared only (ZIONDATA_TOWNS_SOURCE=shadow|core):
     the 1,708 localities carry founding years, population and outlines core
@@ -149,12 +145,7 @@ def load(path: Path = DATA) -> dict:
     served here. See shared/towns.py. Rich CBS town facts are then joined
     from cbs_town_info.json by locality code.
     """
-    if geo_client is not None and path == DATA:
-        collection = geo_client.layer(
-            "mapping_aliyah_localities", fallback=lambda: _read(path), source=path
-        )
-    else:
-        collection = _read(path)
+    collection = _read(path)
     if towns is not None and path == DATA:
         towns.mapping_shadow(collection)  # logs the diff; never raises, never serves
     return _attach_town_info(collection, load_town_info())

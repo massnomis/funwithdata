@@ -1,6 +1,7 @@
-"""Live bus positions from ziondata-core, Stride as safety net (B5).
+"""Live bus positions from ziondata-core, Stride as safety net (B5/B7).
 
-The buses app (apps/buses) reads SIRI vehicle locations from the Stride
+The buses app (apps/buses) and Bus Map (bus2, live code in the private
+bus-map-prototype repo, importing this package via PYTHONPATH) read SIRI vehicle locations from the Stride
 API in ui_components._fetch_live / fetch_line_pings and normalises them
 with data_processor.sanitize_siri + attach_route_info. This adapter sits
 on that seam: it can fetch the same window from ziondata-core instead

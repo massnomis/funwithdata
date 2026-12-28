@@ -70,8 +70,7 @@ apps/
   planes/               Sky over Israel (static page + server)   live at planes.ziondata.link
   mapping_aliyah/       founding years of every locality         live at mappingaliya.ziondata.link
   supermarket2/         Basket Map API + React front end         live at supermarket2.ziondata.link
-shared/                 place names, map shapes and cache used by the sites
-server/                 one internal server for the shared map shapes (not running yet, see HANDOFF.md)
+shared/                 place names and ziondata-core adapters used by the sites
 deploy/Caddyfile        stale alternative, kept as rollback: not the live setup
 docker-compose.yml      stale alternative, kept as rollback: live is PC systemd (ops/README.md)
 ruff.toml               shared lint and format settings
