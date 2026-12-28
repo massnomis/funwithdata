@@ -52,6 +52,12 @@ def _census(n=801):
             "employeesAnnual_medWage": 105100,
             "own_pcnt": 55.7,
             "rent_pcnt": 38,
+            "change_pcnt": 5,
+            "hh0_5_pcnt": 20,
+            "ChldBorn_avg": 2.2,
+            "WrkY_pcnt": 60,
+            "WrkOutLoc_pcnt": 30,
+            "Vehicle0_pcnt": 25,
         }
         for i in range(n)
     ]
@@ -65,7 +71,7 @@ def test_town_info_join_and_national():
     haifa = data["towns"]["4000"]
     assert haifa["district_he"] == "חיפה"
     assert haifa["elevation_m"] == 96
-    assert haifa["pop_2023"]["arabs"] == 100
+    assert "pop_2023" not in haifa  # group split is not collected
     assert haifa["census_2022"]["age_median"] == 37  # locality total, not stat area
     assert data["meta"]["national_census_2022"]["age_median"] == 30
 
@@ -99,7 +105,7 @@ def test_measure_colour_and_card():
         {"age_median": 30, "own_home_pcnt": 59.3},
     )
     assert ("Median age", "37", "30") in rows
-    assert ("Own their home", "55.7%", "59.3%") in rows
+    assert ("Households who own their home", "55.7%", "59.3%") in rows
 
 
 def test_built_town_info_covers_map():
@@ -107,3 +113,35 @@ def test_built_town_info_covers_map():
     assert info["meta"]["towns"] >= 1400
     assert info["meta"]["census_towns"] >= 1100
     assert info["towns"]["4000"]["census_2022"]["age_median"] == 37
+
+
+def test_shape_guard_refuses_field_loss():
+    census = _census()
+    for row in census:
+        row.pop("employeesAnnual_medWage", None)  # renamed source field
+    with pytest.raises(SystemExit):
+        build_town_info.town_info(_localities(), census)
+
+
+def test_osm_place_card_has_no_nan_district():
+    lines = mapdata.tooltip_lines(
+        {"name": "Rafat", "district": float("nan"), "subdistrict": float("nan")}
+    )
+    assert all("nan" not in v for v in lines.values())
+
+
+def test_wrong_shape_town_info_falls_back(tmp_path):
+    bad = tmp_path / "bad.json"
+    for payload in ("[]", '{"towns": {"4000": "x"}}', '{"meta": []}'):
+        bad.write_text(payload)
+        info = mapdata.load_town_info(bad)
+        assert isinstance(info["towns"], dict) and isinstance(info["meta"], dict)
+
+
+def test_frame_has_measure_columns_without_town_info():
+    collection = {"features": [{"properties": {
+        "key": "osm-1", "founded": None, "population": 10, "socio_cluster": None,
+    }}]}
+    df = mapdata.frame(collection)
+    for col in ("district", "elevation_m", "age_median", "own_home_pcnt"):
+        assert col in df.columns

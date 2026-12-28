@@ -79,11 +79,6 @@ SUBDISTRICT_EN = {
     "ראמאללה": "Ramallah", "ירדן-יריחו": "Jordan Valley–Jericho",
     "בית לחם": "Bethlehem", "חברון": "Hebron", "ג'נין": "Jenin",
 }
-MUNICIPAL_EN = {
-    "עירייה": "City council",
-    "מועצה מקומית": "Local council",
-    "חסר מעמד מוניציפלי": "No municipal status",
-}
 
 
 def load_town_info(path: Path = TOWN_INFO) -> dict:
@@ -91,9 +86,25 @@ def load_town_info(path: Path = TOWN_INFO) -> dict:
 
     Missing file means the map still works with founding-era facts only."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"meta": {}, "towns": {}}
+    if not isinstance(data, dict) or not isinstance(data.get("towns"), dict):
+        return {"meta": {}, "towns": {}}
+    if not isinstance(data.get("meta"), dict):
+        data["meta"] = {}
+    data["towns"] = {k: v for k, v in data["towns"].items() if isinstance(v, dict)}
+    return data
+
+
+# Census fields the hover card, place card, table or colour measures show.
+SHOWN_CENSUS_FIELDS = (
+    "change_since_2008_pcnt", "age_median", "age_0_19_pcnt", "age_65_plus_pcnt",
+    "household_size_avg", "households_children_0_5_pcnt", "children_born_avg",
+    "academic_degree_pcnt", "worked_past_year_pcnt", "work_outside_locality_pcnt",
+    "employee_median_annual_wage", "own_home_pcnt", "rent_home_pcnt",
+    "households_no_car_pcnt",
+)
 
 
 def _attach_town_info(collection: dict, info: dict) -> dict:
@@ -117,16 +128,15 @@ def _attach_town_info(collection: dict, info: dict) -> dict:
                 town["subdistrict_he"], town["subdistrict_he"]
             )
             props["subdistrict_he"] = town["subdistrict_he"]
-        if town.get("municipal_status_he"):
-            props["municipal_status"] = MUNICIPAL_EN.get(
-                town["municipal_status_he"], town["municipal_status_he"]
-            )
         if town.get("elevation_m") is not None:
             props["elevation_m"] = town["elevation_m"]
-        for name, value in (town.get("pop_2023") or {}).items():
-            props[f"pop2023_{name}"] = value
-        for name, value in (town.get("census_2022") or {}).items():
-            props[name] = value
+        # Only fields the UI shows are attached; anything else in the file
+        # stays out of the payload sent to visitors.
+        census = town.get("census_2022")
+        if isinstance(census, dict):
+            for name in SHOWN_CENSUS_FIELDS:
+                if census.get(name) is not None and name not in props:
+                    props[name] = census[name]
     return collection
 
 
@@ -157,8 +167,10 @@ def frame(collection: dict) -> pd.DataFrame:
     df["population"] = df["population"].astype("Int64")
     df["socio_cluster"] = df["socio_cluster"].astype("Int64")
     for col in MEASURE_COLUMNS:
-        if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+        df[col] = pd.to_numeric(df[col], errors="coerce") if col in df.columns else pd.NA
+    for col in ("district", "subdistrict", *SHOWN_CENSUS_FIELDS):
+        if col not in df.columns:
+            df[col] = None
     return df
 
 
@@ -206,13 +218,12 @@ MEASURES = {
     "children": ("People · Aged 0–19 (Census 2022)", "age_0_19_pcnt", "pcnt"),
     "elderly": ("People · Aged 65+ (Census 2022)", "age_65_plus_pcnt", "pcnt"),
     "change": ("People · Population change since 2008 (Census 2022)", "change_since_2008_pcnt", "pcnt"),
-    "degree": ("Money & work · Academic degree (Census 2022)", "academic_degree_pcnt", "pcnt"),
+    "degree": ("Money & work · Academic degree, age 15+ (Census 2022)", "academic_degree_pcnt", "pcnt"),
     "wage": ("Money & work · Median employee wage (Census 2022)", "employee_median_annual_wage", "wage"),
-    "worked": ("Money & work · Worked in past year (Census 2022)", "worked_past_year_pcnt", "pcnt"),
-    "own": ("Housing · Own their home (Census 2022)", "own_home_pcnt", "pcnt"),
-    "rent": ("Housing · Rent their home (Census 2022)", "rent_home_pcnt", "pcnt"),
-    "density": ("Place · Population density (Census 2022)", "density_per_km2", "density"),
-    "elevation": ("Place · Elevation (CBS localities file)", "elevation_m", "metres"),
+    "worked": ("Money & work · Worked in past year, age 15+ (Census 2022)", "worked_past_year_pcnt", "pcnt"),
+    "own": ("Housing · Households who own their home (Census 2022)", "own_home_pcnt", "pcnt"),
+    "rent": ("Housing · Households who rent their home (Census 2022)", "rent_home_pcnt", "pcnt"),
+    "elevation": ("Place · Average elevation (CBS localities file, updated 2025)", "elevation_m", "metres"),
 }
 MEASURE_COLUMNS = tuple({col for _, col, _ in MEASURES.values() if col})
 
@@ -240,14 +251,14 @@ def measure_colour(value, scale) -> list[int]:
 
 
 def format_measure(value, kind) -> str:
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+    if _blank(value):
         return "—"
     if kind == "pcnt":
         return f"{float(value):.1f}%"
     if kind == "wage":
         return f"₪{float(value):,.0f} a year"
-    if kind == "density":
-        return f"{float(value):,.0f} per km²"
+    if kind == "children":
+        return f"{float(value):.1f}"
     if kind == "metres":
         return f"{float(value):,.0f} m"
     if kind == "people":
@@ -286,12 +297,19 @@ TOOLTIP_ROWS = (
     "Academic degree (2022)",
     "Median wage (2022)",
     "Own / rent (2022)",
+    "Worked in past year (2022)",
+    "Population change since 2008 (2022)",
     "Outline",
 )
 
 
 def _blank(value) -> bool:
-    return value is None or value == "" or (isinstance(value, float) and pd.isna(value))
+    if value is None or value == "":
+        return True
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
 
 
 def tooltip_lines(p: dict) -> dict[str, str]:
@@ -309,19 +327,21 @@ def tooltip_lines(p: dict) -> dict[str, str]:
             population += f" ({p['population_source']})"
     socio = p.get("socio_cluster")
     if not _blank(socio):
-        socio = f"{int(socio)} of 10 ({p.get('socio_source', '')})"
+        socio = f"{int(socio)} of 10"
+        if not _blank(p.get("socio_source")):
+            socio += f" ({p['socio_source']})"
     kind = p.get("type") or ""
     if p.get("family") and p.get("family") not in kind:
         kind = f"{p['family']} ({kind})" if kind else p["family"]
-    district = p.get("district") or ""
-    if p.get("subdistrict") and p["subdistrict"] != district:
-        district = f"{district} · {p['subdistrict']} subdistrict" if district else p["subdistrict"]
-    ages = ""
-    if not _blank(p.get("age_0_19_pcnt")) and not _blank(p.get("age_65_plus_pcnt")):
-        ages = f"{float(p['age_0_19_pcnt']):.1f}% / {float(p['age_65_plus_pcnt']):.1f}%"
-    tenure = ""
-    if not _blank(p.get("own_home_pcnt")) and not _blank(p.get("rent_home_pcnt")):
-        tenure = f"{float(p['own_home_pcnt']):.1f}% / {float(p['rent_home_pcnt']):.1f}%"
+    district = "" if _blank(p.get("district")) else str(p["district"])
+    if not _blank(p.get("subdistrict")) and p["subdistrict"] != district:
+        district = f"{district} · {p['subdistrict']} subdistrict" if district else str(p["subdistrict"])
+    def _pair(a, b):
+        left = "—" if _blank(p.get(a)) else f"{float(p[a]):.1f}%"
+        right = "—" if _blank(p.get(b)) else f"{float(p[b]):.1f}%"
+        return "" if left == right == "—" else f"{left} / {right}"
+    ages = _pair("age_0_19_pcnt", "age_65_plus_pcnt")
+    tenure = _pair("own_home_pcnt", "rent_home_pcnt")
     values = (
         kind,
         p.get("region"),
@@ -348,6 +368,10 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         if not _blank(p.get("employee_median_annual_wage"))
         else "",
         tenure,
+        format_measure(p.get("worked_past_year_pcnt"), "pcnt")
+        if not _blank(p.get("worked_past_year_pcnt")) else "",
+        format_measure(p.get("change_since_2008_pcnt"), "pcnt")
+        if not _blank(p.get("change_since_2008_pcnt")) else "",
         p.get("outline"),
     )
     lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}
@@ -418,17 +442,27 @@ TOWN_CARD = (
     ("Aged 65+", "age_65_plus_pcnt", "pcnt"),
     ("Average household size", "household_size_avg", "people"),
     ("Households with children 0–5", "households_children_0_5_pcnt", "pcnt"),
-    ("Children born per woman (so far)", "children_born_avg", "people"),
+    ("Children born per woman (so far)", "children_born_avg", "children"),
     ("Academic degree (15+)", "academic_degree_pcnt", "pcnt"),
     ("Worked in past year (15+)", "worked_past_year_pcnt", "pcnt"),
-    ("Work outside the locality", "work_outside_locality_pcnt", "pcnt"),
+    ("Workers who work outside the locality", "work_outside_locality_pcnt", "pcnt"),
     ("Median employee wage", "employee_median_annual_wage", "wage"),
-    ("Own their home", "own_home_pcnt", "pcnt"),
-    ("Rent their home", "rent_home_pcnt", "pcnt"),
+    ("Households who own their home", "own_home_pcnt", "pcnt"),
+    ("Households who rent their home", "rent_home_pcnt", "pcnt"),
     ("Households without a car", "households_no_car_pcnt", "pcnt"),
     ("Population change since 2008 census", "change_since_2008_pcnt", "pcnt"),
-    ("Population density", "density_per_km2", "density"),
 )
+
+
+_national_cache: dict | None = None
+
+
+def national_census() -> dict | None:
+    """Israel-as-a-whole census row, read once."""
+    global _national_cache
+    if _national_cache is None:
+        _national_cache = (load_town_info().get("meta") or {}).get("national_census_2022") or {}
+    return _national_cache or None
 
 
 def town_card_rows(p: dict, national: dict | None) -> list[tuple[str, str, str]]:

@@ -204,6 +204,8 @@ deck = pdk.Deck(
             "border": "1px solid #303030",
             "fontSize": "12px",
             "maxWidth": "340px",
+            "maxHeight": "70vh",
+            "overflowY": "auto",
         },
     },
 )
@@ -227,10 +229,12 @@ else:
             ]
             + [("No data", mapdata.NO_DATA, int(shown["socio_cluster"].isna().sum()))]
         )
-        st.caption("1 = least well off, 10 = most. Israeli localities only.")
+        st.caption("1 = least well off, 10 = most. Grey means no CBS cluster for the place.")
     elif colour_by != "era":
         label, col, kind = mapdata.MEASURES[colour_by]
-        scale = mapdata.measure_scale(shown, colour_by)
+        # Same full-dataset scale the colours use, so filtering never
+        # relabels a colour.
+        scale = mapdata.measure_scale(df, colour_by)
         no_data = int(shown[col].isna().sum()) if col in shown.columns else len(shown)
         if scale:
             legend(
@@ -241,9 +245,14 @@ else:
                 ]
             )
             st.caption(
-                f"{label}. Colours run from the 5th to the 95th percentile of places shown, "
-                "so one huge city does not wash out every village. Israeli localities only."
+                f"{label}. Brighter means a higher figure, not a better one. Colours run "
+                "from the 5th to the 95th percentile of all places on the map, so one huge "
+                "city does not wash out every village. Grey means CBS does not publish "
+                "this figure for the place."
             )
+        else:
+            legend([("No data", mapdata.NO_DATA, no_data)])
+            st.caption(f"{label}. CBS does not publish this figure for the places shown.")
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
@@ -297,7 +306,7 @@ else:
             if lines[f"tt_{i}"]
         ]
         st.markdown("\n".join(detail) if detail else "No further details recorded.")
-        national = (mapdata.load_town_info().get("meta") or {}).get("national_census_2022")
+        national = mapdata.national_census()
         card = mapdata.town_card_rows(row.to_dict(), national)
         if card:
             st.markdown("**Who lives here — CBS Census 2022, beside Israel as a whole**")
@@ -427,6 +436,13 @@ table = shown.sort_values("founded", na_position="last")[
         "region": "Area",
     }
 )
+for _col in ("Elevation (m)", "Median age (2022)"):
+    table[_col] = pd.to_numeric(table[_col], errors="coerce").round(0)
+for _col in ("Household size (2022)", "Academic degree % (2022)", "Own home % (2022)"):
+    table[_col] = pd.to_numeric(table[_col], errors="coerce").round(1)
+table["Median wage ₪/yr (2022)"] = pd.to_numeric(
+    table["Median wage ₪/yr (2022)"], errors="coerce"
+).round(0)
 st.dataframe(table, width="stretch", hide_index=True, height=420)
 
 with st.expander("Sources and caveats"):
@@ -443,13 +459,16 @@ with st.expander("Sources and caveats"):
   Places in regional councils have their own; towns and cities take their local authority's.
   There is no equivalent here for Palestinian localities.
 - **Who lives here** (median age, household size, children, education, work,
-  wages, owning/renting, cars, density, change since 2008): CBS Population
-  and Housing Census 2022, selected data by locality, via data.gov.il.
-  Estimates for 2 April 2022; about 1,180 of the places on the map have a census row.
-  Palestinian localities and places CBS suppresses stay blank.
-- **District, subdistrict, municipal status, elevation and the 2023
-  population split** (Israelis, Jews and others, Arabs, foreigners): the same
-  CBS localities file as the founding years. Elevation was updated in 2025.
+  wages, owning/renting, cars, change since 2008): CBS Population
+  and Housing Census 2022, selected data by locality, via data.gov.il
+  (over.org.il's CBS section is a publications index and does not carry
+  these town tables). Estimates for 2 April 2022; 1,182 of the 1,708 places
+  on the map have a census row. Palestinian localities and places CBS
+  suppresses stay blank.
+- **District, subdistrict and average elevation**: the same CBS localities
+  file as the founding years, fetched as one bulk file from over.org.il's
+  mirror of the data.gov.il dataset. Elevation was updated in 2025;
+  1,228 places have one.
 - **Main industry** is not shown: no open dataset gives it per locality.
 - **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have no
   recorded founding year: many are centuries old.

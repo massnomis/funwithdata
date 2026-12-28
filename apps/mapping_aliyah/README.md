@@ -37,8 +37,8 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Code labels (kind, movement, religion) | CBS dictionary API, `api.cbs.gov.il/Dictionary/geo/…` |
 | Socioeconomic cluster, places in regional councils | CBS 2019 clusters by locality, data.gov.il (`7c860e04-…`) |
 | Socioeconomic cluster, towns and cities | CBS clusters by local authority, as published by the welfare ministry on data.gov.il (`b6dcbb4c-…`), latest year (2019) |
-| Who lives here: age, households, children, education, work, wages, tenure, cars, density, change since 2008 | CBS Population and Housing Census 2022, selected data by locality, via data.gov.il (`9a9e085f-…`); estimates for 2 April 2022, locality totals only |
-| District, subdistrict, municipal status, elevation, 2023 population split | Same CBS localities file as above (elevation updated 2025) |
+| Who lives here: age, households, children, education, work, wages, tenure, cars, change since 2008 | CBS Population and Housing Census 2022, selected data by locality, via data.gov.il (`9a9e085f-…`); estimates for 2 April 2022, locality totals only |
+| District, subdistrict, average elevation | Same CBS localities file as above, fetched as one bulk CSV from over.org.il's mirror of the data.gov.il dataset (elevation updated 2025). Only fields the site shows are kept; group/religiosity breakdowns are not collected |
 | Outlines | OpenStreetMap: place areas, municipal boundaries, residential areas (© OpenStreetMap contributors, ODbL) |
 | Palestinian towns, villages and refugee camps | OpenStreetMap place nodes inside the West Bank and Gaza Strip boundaries |
 | Founding year where CBS has none, "founded by" | Wikidata `inception` (P571) and `founded by` (P112) |
