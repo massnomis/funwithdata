@@ -8,7 +8,7 @@
      "url": "https://bus2.ziondata.link/", "data_url": "https://bus2.ziondata.link/api/status", "health_required": true, "embed": true},
     {"id": "buses", "group": "ziondata", "emoji": "🚌", "name": "Zion Transport",
      "desc": "Deeper legacy explorer: where Israel's buses are right now, every line's route and stops, the busiest corridors, and unusual delays.",
-     "url": "https://bus.ziondata.link/", "data_url": "https://bus.ziondata.link/app/static/freshness.json", "embed": true},
+     "url": "https://bus.ziondata.link/", "data_url": "https://bus2.ziondata.link/api/status", "embed": true},
     {"id": "supermarket2", "group": "ziondata", "emoji": "🧺", "name": "Basket Map",
      "desc": "Start here: the canonical way to price a shopping basket across Israeli chains, by town and neighbourhood, and see where it is cheapest.",
      "url": "https://supermarket2.ziondata.link/", "data_url": "https://supermarket2.ziondata.link/api/pipeline", "health_required": true, "embed": true},

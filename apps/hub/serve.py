@@ -112,6 +112,18 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         extra["data_age_unknown"] = False
         if stopped:
             extra["data_degraded"] = True
+        # Show the age a rider actually sees, not just "feed ok": the median
+        # report age (live 2026-12-28 it was ~2 min on core while squares
+        # served Stride at ~15 min, and the hub hid both numbers).
+        if isinstance(median, (int, float)):
+            extra["data_age_s"] = int(median)
+            extra["data_stale"] = bool(stopped or median > 600)
+            if not stopped:
+                mins = max(1, round(median / 60))
+                extra["data_label"] = f"reports ~{mins} min old"
+                note = f"live bus feed ok; median bus report {int(median)}s old"
+        if newest is not None:
+            extra["data_at"] = newest.isoformat(timespec="seconds")
     elif "newest_file" in doc:
         # Price pipeline: age of the newest chain file received.
         at_raw, forced, stale_after = doc.get("newest_file"), False, 36 * 3600
