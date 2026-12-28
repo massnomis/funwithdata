@@ -95,13 +95,19 @@ struct MapScreen: View {
                     Label(tr("Find a town", "חיפוש יישוב"), systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.borderedProminent)
-                Toggle(tr("Cool 3D", "תלת־ממד"), isOn: $cool)
-                    .toggleStyle(.button)
-                    .buttonStyle(.borderedProminent)
-                    .tint(cool ? Color(hex: Ramp.accent) : Theme.surface2)
-                    .foregroundStyle(cool ? Color.black : Theme.ink)
-                    .accessibilityHint(tr("Pitched dark 3D at city zoom, flat at country zoom",
-                                          "מפה כהה מוטה בזום עירוני, שטוחה בזום ארצי"))
+                // A plain button, not a button-style Toggle: the
+                // toggle rendered with no fill and white text over
+                // the map, unreadable in both states.
+                Button { cool.toggle() } label: {
+                    Label(tr("Cool 3D", "תלת־ממד"),
+                          systemImage: cool ? "checkmark.circle.fill" : "circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(cool ? Color(hex: Ramp.accent) : Theme.surface2)
+                .foregroundStyle(cool ? Color.black : Theme.ink)
+                .accessibilityHint(tr("Pitched dark 3D at city zoom, flat at country zoom",
+                                      "מפה כהה מוטה בזום עירוני, שטוחה בזום ארצי"))
+                .accessibilityValue(cool ? tr("On", "פעיל") : tr("Off", "כבוי"))
             }
             DealsThroughBar(snapshot: snapshot)
             Picker(tr("Colour by", "צביעה לפי"), selection: $metric) {
@@ -121,6 +127,10 @@ struct MapScreen: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+        // The overlay floats over the map; past AX2 its controls
+        // fill the screen and hide the polygons they describe.
+        // Lists and town screens still scale to AX5.
+        .dynamicTypeSize(.xSmall ... .accessibility2)
     }
 
     private func select(_ town: Town, focusMap: Bool) {

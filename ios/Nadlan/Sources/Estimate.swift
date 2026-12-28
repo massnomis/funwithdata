@@ -88,6 +88,11 @@ struct EstimateForm: View {
                          : tr("Rough range around the estimate: \(Fmt.ils(estimate.low)) to \(Fmt.ils(estimate.high))",
                               "טווח גס סביב ההערכה: \(Fmt.ils(estimate.low)) עד \(Fmt.ils(estimate.high))"))
                         .font(.footnote).foregroundStyle(Theme.ink2)
+                    if town.largeHomes {
+                        Text(tr("This is a “large homes” town: the typical sale is over 250 m², so its ₪/m² is not comparable with apartment towns and this estimate is especially rough for a flat.",
+                                "זה יישוב של \"בתים גדולים\": המכירה הטיפוסית מעל 250 מ\"ר, ולכן ה־₪/מ\"ר שלו לא בר־השוואה ליישובי דירות וההערכה הזו גסה במיוחד לדירה."))
+                            .font(.footnote).foregroundStyle(Theme.amber)
+                    }
                     if !estimate.usesTown {
                         Text(tr("This town has fewer than \(Gate.townSales) clean sales in \(snapshot.meta.latestFullYear) (\(Fmt.count(town.cleanSales))), below the gate for its own price, so the national median is used instead. Treat this as very rough.",
                                 "ביישוב הזה פחות מ־\(Gate.townSales) מכירות נקיות ב־\(snapshot.meta.latestFullYear) (\(Fmt.count(town.cleanSales))), מתחת לסף למחיר משלו, ולכן נעשה שימוש בחציון הארצי. זה גס מאוד."))
@@ -169,6 +174,10 @@ struct AboutScreen: View {
                                    value: Fmt.dealsThrough(snapshot.meta.dealsThrough))
                     LabeledContent(tr("Latest full year", "השנה המלאה האחרונה"),
                                    value: String(snapshot.meta.latestFullYear))
+                    if let days = Fmt.snapshotAgeDays(dealsThrough: snapshot.meta.dealsThrough) {
+                        LabeledContent(tr("Snapshot age", "גיל תמונת־המצב"),
+                                       value: tr("\(days) days", "\(days) ימים"))
+                    }
                     LabeledContent(tr("Towns with prices", "יישובים עם מחירים"),
                                    value: Fmt.count(Double(snapshot.meta.townsWithPrices)))
                     LabeledContent(tr("At least 5 sales in \(snapshot.meta.latestFullYear)",

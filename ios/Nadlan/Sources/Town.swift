@@ -6,6 +6,9 @@ struct TownScreen: View {
     let snapshot: Snapshot
     let town: Town
     @State private var estimating = false
+    @State private var comparing = false
+    @State private var compareTown: Town?
+    @State private var pendingCompare: Town?
 
     var body: some View {
         List {
@@ -38,71 +41,92 @@ struct TownScreen: View {
                             "העסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)); נתון \(snapshot.meta.ytdYear) עוד יכול להשתנות כשיירשמו עוד עסקאות."))
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
+                if let position = snapshot.ppmRank(of: town) {
+                    Text(tr("Rank \(position.rank) of \(position.of) ranked towns by ₪/m², \(snapshot.meta.latestFullYear) (large-homes towns excluded).",
+                            "מקום \(position.rank) מתוך \(position.of) יישובים מדורגים לפי ₪/מ\"ר, \(snapshot.meta.latestFullYear) (יישובי בתים גדולים לא נכללים)."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
                 Button {
                     estimating = true
                 } label: {
                     Label(tr("Estimate a flat here", "הערכת מחיר דירה כאן"), systemImage: "house")
                 }
-            }
-
-            if let rent = snapshot.rent(of: town),
-               rent.rent != nil || rent.yield != nil || !rent.rooms.isEmpty {
-                Section(tr("Rent and yield", "שכירות ותשואה")) {
-                    if let value = rent.rent {
-                        LabeledContent(tr("Average rent a month", "שכירות ממוצעת לחודש"),
-                                       value: Fmt.ils(value))
-                    }
-                    if let change = rent.rentChg {
-                        LabeledContent(tr("Rent, change on the year before", "שכירות, שינוי מהשנה הקודמת"),
-                                       value: Fmt.pct(change))
-                    }
-                    if let yield = rent.yield {
-                        LabeledContent(tr("Rental yield", "תשואת שכירות"),
-                                       value: MapMetric.yield.format(yield))
-                    }
-                    ForEach(["3", "4", "5"], id: \.self) { rooms in
-                        if let value = rent.rooms[rooms] {
-                            LabeledContent(tr("\(rooms) rooms, average rent", "\(rooms) חדרים, שכירות ממוצעת"),
-                                           value: Fmt.ils(value))
-                        }
-                    }
-                    Text(tr("Rent: Tax Authority averages of rented homes over the last 12 months in this snapshot (records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), all sizes unless a room count is shown. Not adjusted for size, age or street, no rental count is published with them, and the yield period is not stated.\(snapshot.passesGate(town) ? "" : " This town is below the \(Gate.townSales)-sale gate, so its rent is not ranked or coloured on the map.")",
-                            "ממוצעים של רשות המסים לדירות שהושכרו ב־12 החודשים האחרונים בנתונים אלה (עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), כל הגדלים אלא אם צוין מספר חדרים. בלי התאמה לגודל, גיל או רחוב, ולא פורסם מספר השכירויות שמאחוריהם.\(snapshot.passesGate(town) ? "" : " היישוב הזה מתחת לסף \(Gate.townSales) המכירות, ולכן השכירות שלו לא מדורגת ולא צבועה במפה.")"))
-                        .font(.footnote).foregroundStyle(Theme.ink2)
+                Button {
+                    comparing = true
+                } label: {
+                    Label(tr("Compare with another town", "השוואה ליישוב אחר"), systemImage: "arrow.left.arrow.right")
                 }
             }
 
-            let bands = snapshot.roomBands(of: town)
-            if !bands.isEmpty {
-                Section(tr("Prices by rooms, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)",
-                           "מחירים לפי חדרים, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)")) {
-                    ForEach(bands) { band in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(bandLabel(band.band))
-                                Spacer()
-                                Text(Fmt.ils(band.medianPrice)).monospacedDigit()
-                            }
-                            Text(tr("median price · \(Fmt.ppm(band.medianPpm)) · typical \(Fmt.area(band.medianArea)) · \(band.sales) sales",
-                                    "מחיר חציוני · \(Fmt.ppm(band.medianPpm)) · טיפוסי \(Fmt.area(band.medianArea)) · \(band.sales) מכירות"))
-                                .font(.caption).foregroundStyle(Theme.ink2)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    Text(tr("Plain medians of whole-unit sales, shown only for a room size with at least \(Gate.roomSales) sales, as on the full site. A size with fewer sales is left out rather than guessed.",
-                            "חציונים פשוטים של מכירות יחידה שלמה, מוצגים רק לגודל חדרים עם \(Gate.roomSales) מכירות לפחות, כמו באתר המלא. גודל עם פחות מכירות מושמט ולא מנוחש."))
-                        .font(.footnote).foregroundStyle(Theme.ink2)
-                }
-            }
+            rentAndRoomsSections
 
+            quartersSection
+
+            detailSections
+
+            Section {
+                Text(tr("Median declared sale prices from the Israel Tax Authority's public deal records, processed as on nadlan2.ziondata.link. Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). Not an appraisal.",
+                        "מחירי מכירה מוצהרים חציוניים מרשומות העסקאות הציבוריות של רשות המסים, בעיבוד כמו ב־nadlan2.ziondata.link. עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). לא שמאות."))
+                    .font(.footnote).foregroundStyle(Theme.ink2)
+            }
+        }
+        .ziondataList()
+        .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
+        .navigationTitle(town.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $estimating) {
+            NavigationStack {
+                EstimateForm(snapshot: snapshot, town: town)
+                    .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .sheet(isPresented: $comparing, onDismiss: {
+            // Present after the picker is gone; setting the item
+            // while it dismisses can drop the compare sheet.
+            if let picked = pendingCompare {
+                compareTown = picked
+                pendingCompare = nil
+            }
+        }) {
+            TownPicker(snapshot: snapshot) { picked in
+                if picked.code != town.code { pendingCompare = picked }
+                comparing = false
+            }
+        }
+        .sheet(item: $compareTown) { other in
+            CompareScreen(snapshot: snapshot, town: town, other: other)
+        }
+        .onAppear {
+            // Screenshot aid (debug builds): -compare 5000.
+            if compareTown == nil, let code = Launch.value("compare").flatMap(Int.init),
+               let other = snapshot.byCode[code], other.code != town.code {
+                compareTown = other
+            }
+        }
+    }
+
+    private func bandLabel(_ band: Int) -> String {
+        switch band {
+        case 0: return tr("Up to 2.5 rooms", "עד 2.5 חדרים")
+        case 1: return tr("3 to 3.5 rooms", "3 עד 3.5 חדרים")
+        case 2: return tr("4 to 4.5 rooms", "4 עד 4.5 חדרים")
+        default: return tr("5 or more rooms", "5 חדרים ומעלה")
+        }
+    }
+
+    /// Extracted from `body`: with rent/rooms/quarters/hoods/chart
+    /// sections inline, the type checker timed out on this List.
+    @ViewBuilder
+    private var quartersSection: some View {
             let quarters = snapshot.quarters(of: town)
             if quarters.count > 1 {
                 Section(tr("Recent quarters", "רבעונים אחרונים")) {
                     ForEach(quarters.reversed()) { row in
+                        let partial = snapshot.quartersPartialLast
+                            && row.index == snapshot.quarterLabels.count - 1
                         HStack {
-                            Text(snapshot.quarterLabel(row)
-                                 + (snapshot.quartersPartialLast && row.index == snapshot.quarterLabels.count - 1
-                                    ? tr(" (partial)", " (חלקי)") : ""))
+                            Text(snapshot.quarterLabel(row) + (partial ? tr(" (partial)", " (חלקי)") : ""))
                                 .monospacedDigit()
                             Spacer()
                             Text(Fmt.ppm(row.medianPpm)).monospacedDigit()
@@ -117,7 +141,12 @@ struct TownScreen: View {
                         .font(.footnote).foregroundStyle(Theme.ink2)
                 }
             }
+    }
 
+    /// Hoods, history chart and all-years table, extracted from
+    /// `body` for the type checker (see quartersSection).
+    @ViewBuilder
+    private var detailSections: some View {
             let townHoods = snapshot.hoods(of: town)
             if !townHoods.isEmpty {
                 Section(tr("Neighbourhoods, last 12 months", "שכונות, 12 החודשים האחרונים")) {
@@ -210,32 +239,61 @@ struct TownScreen: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            Section {
-                Text(tr("Median declared sale prices from the Israel Tax Authority's public deal records, processed as on nadlan2.ziondata.link. Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). Not an appraisal.",
-                        "מחירי מכירה מוצהרים חציוניים מרשומות העסקאות הציבוריות של רשות המסים, בעיבוד כמו ב־nadlan2.ziondata.link. עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)). לא שמאות."))
-                    .font(.footnote).foregroundStyle(Theme.ink2)
-            }
-        }
-        .ziondataList()
-        .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
-        .navigationTitle(town.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $estimating) {
-            NavigationStack {
-                EstimateForm(snapshot: snapshot, town: town)
-                    .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
-                    .navigationBarTitleDisplayMode(.inline)
-            }
-        }
     }
 
-    private func bandLabel(_ band: Int) -> String {
-        switch band {
-        case 0: return tr("Up to 2.5 rooms", "עד 2.5 חדרים")
-        case 1: return tr("3 to 3.5 rooms", "3 עד 3.5 חדרים")
-        case 2: return tr("4 to 4.5 rooms", "4 עד 4.5 חדרים")
-        default: return tr("5 or more rooms", "5 חדרים ומעלה")
-        }
+    /// Rent/yield and prices-by-rooms sections, extracted from
+    /// `body` for the type checker (see quartersSection).
+    @ViewBuilder
+    private var rentAndRoomsSections: some View {
+            if let rent = snapshot.rent(of: town),
+               rent.rent != nil || rent.yield != nil || !rent.rooms.isEmpty {
+                Section(tr("Rent and yield", "שכירות ותשואה")) {
+                    if let value = rent.rent {
+                        LabeledContent(tr("Average rent a month", "שכירות ממוצעת לחודש"),
+                                       value: Fmt.ils(value))
+                    }
+                    if let change = rent.rentChg {
+                        LabeledContent(tr("Rent, change on the year before", "שכירות, שינוי מהשנה הקודמת"),
+                                       value: Fmt.pct(change))
+                    }
+                    if let yield = rent.yield {
+                        LabeledContent(tr("Rental yield", "תשואת שכירות"),
+                                       value: MapMetric.yield.format(yield))
+                    }
+                    ForEach(["3", "4", "5"], id: \.self) { rooms in
+                        if let value = rent.rooms[rooms] {
+                            LabeledContent(tr("\(rooms) rooms, average rent", "\(rooms) חדרים, שכירות ממוצעת"),
+                                           value: Fmt.ils(value))
+                        }
+                    }
+                    Text(tr("Rent: Tax Authority averages of rented homes over the last 12 months in this snapshot (records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), all sizes unless a room count is shown. Not adjusted for size, age or street, no rental count is published with them, and the yield period is not stated.\(snapshot.passesGate(town) ? "" : " This town is below the \(Gate.townSales)-sale gate, so its rent is not ranked or coloured on the map.")",
+                            "ממוצעים של רשות המסים לדירות שהושכרו ב־12 החודשים האחרונים בנתונים אלה (עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough))), כל הגדלים אלא אם צוין מספר חדרים. בלי התאמה לגודל, גיל או רחוב, ולא פורסם מספר השכירויות שמאחוריהם.\(snapshot.passesGate(town) ? "" : " היישוב הזה מתחת לסף \(Gate.townSales) המכירות, ולכן השכירות שלו לא מדורגת ולא צבועה במפה.")"))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
+
+            let bands = snapshot.roomBands(of: town)
+            if !bands.isEmpty {
+                Section(tr("Prices by rooms, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)",
+                           "מחירים לפי חדרים, \(snapshot.roomBandYear ?? snapshot.meta.latestFullYear)")) {
+                    ForEach(bands) { band in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(bandLabel(band.band))
+                                Spacer()
+                                Text(Fmt.ils(band.medianPrice)).monospacedDigit()
+                            }
+                            Text(tr("median price · \(Fmt.ppm(band.medianPpm)) · typical \(Fmt.area(band.medianArea)) · \(band.sales) sales",
+                                    "מחיר חציוני · \(Fmt.ppm(band.medianPpm)) · טיפוסי \(Fmt.area(band.medianArea)) · \(band.sales) מכירות"))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    Text(tr("Plain medians of whole-unit sales, shown only for a room size with at least \(Gate.roomSales) sales, as on the full site. A size with fewer sales is left out rather than guessed.",
+                            "חציונים פשוטים של מכירות יחידה שלמה, מוצגים רק לגודל חדרים עם \(Gate.roomSales) מכירות לפחות, כמו באתר המלא. גודל עם פחות מכירות מושמט ולא מנוחש."))
+                        .font(.footnote).foregroundStyle(Theme.ink2)
+                }
+            }
     }
 
     private var headline: some View {

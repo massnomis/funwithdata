@@ -61,7 +61,8 @@ struct DealsThroughBar: View {
         HStack(spacing: 6) {
             Circle().fill(Theme.amber).frame(width: 7, height: 7)
             Text(tr("Deal records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · bundled snapshot, not live",
-                    "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · נתונים בחבילה, לא בזמן אמת"))
+                    "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · נתונים בחבילה, לא בזמן אמת")
+                 + ageSuffix)
         }
         .font(.caption)
         .foregroundStyle(Theme.ink2)
@@ -69,6 +70,14 @@ struct DealsThroughBar: View {
         .padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
         .accessibilityElement(children: .combine)
+    }
+
+    /// Once the records are over two months old, say so in days: a
+    /// stale snapshot must not look the same as a fresh one.
+    private var ageSuffix: String {
+        guard let days = Fmt.snapshotAgeDays(dealsThrough: snapshot.meta.dealsThrough),
+              days > 60 else { return "" }
+        return tr(" · \(days) days old", " · לפני \(days) ימים")
     }
 }
 
