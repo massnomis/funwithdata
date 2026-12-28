@@ -180,7 +180,7 @@ struct MapScreen: View {
                                + (town.largeHomes ? " · " + tr("large homes", "בתים גדולים") : ""),
                            symbol: "circle.fill",
                            color: scale.map {
-                               Ramp.color(value: value, scale: $0, diverging: metric.diverging)
+                               Ramp.color(value: value, scale: $0, diverging: metric.diverging, inverted: metric.inverted)
                            } ?? Ramp.accent,
                            size: town.code == selected?.code ? 15 : 9)
         }
@@ -320,22 +320,24 @@ struct MapScreen: View {
         let coloured = metric.colouredCount(in: snapshot)
         switch metric {
         case .ppm:
-            return tr("\(snapshot.meta.latestFullYear) median · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = fewer sales / no figure / large homes",
-                      "חציון \(snapshot.meta.latestFullYear) · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = פחות מכירות / אין נתון / בתים גדולים")
+            return tr("\(snapshot.meta.latestFullYear) median · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = no data (fewer sales / no figure / large homes)",
+                      "חציון \(snapshot.meta.latestFullYear) · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = אין נתונים (פחות מכירות / אין נתון / בתים גדולים)")
         case .change1y:
-            return tr("Change \(snapshot.meta.latestFullYear - 1) to \(snapshot.meta.latestFullYear), \(Gate.townSales)+ sales both years · \(coloured) towns coloured · grey = no gated change",
-                      "שינוי \(snapshot.meta.latestFullYear - 1) עד \(snapshot.meta.latestFullYear), \(Gate.townSales)+ מכירות בשתי השנים · \(coloured) יישובים צבועים · אפור = אין שינוי שעובר את הסף")
+            return tr("Change \(snapshot.meta.latestFullYear - 1) to \(snapshot.meta.latestFullYear), \(Gate.townSales)+ sales both years · \(coloured) towns coloured · grey = no data (no gated change)",
+                      "שינוי \(snapshot.meta.latestFullYear - 1) עד \(snapshot.meta.latestFullYear), \(Gate.townSales)+ מכירות בשתי השנים · \(coloured) יישובים צבועים · אפור = אין נתונים (אין שינוי שעובר את הסף)")
         case .rent:
-            return tr("Average rent, last 12 months in this snapshot · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = fewer sales / no rent figure",
-                      "שכירות ממוצעת, 12 החודשים האחרונים בנתונים אלה · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = פחות מכירות / אין נתון שכירות")
+            return tr("Average rent, last 12 months in this snapshot · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = no data (fewer sales / no rent figure)",
+                      "שכירות ממוצעת, 12 החודשים האחרונים בנתונים אלה · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = אין נתונים (פחות מכירות / אין נתון שכירות)")
         case .yield:
-            return tr("Rental yield in this snapshot · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = fewer sales / no yield figure",
-                      "תשואת שכירות, 12 החודשים האחרונים בנתונים אלה · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = פחות מכירות / אין נתון תשואה")
+            return tr("Rental yield in this snapshot, high yield green · \(coloured) towns coloured (\(Gate.townSales)+ sales) · grey = no data (fewer sales / no yield figure)",
+                      "תשואת שכירות, 12 החודשים האחרונים בנתונים אלה · \(coloured) יישובים צבועים (\(Gate.townSales)+ מכירות) · אפור = אין נתונים (פחות מכירות / אין נתון תשואה)")
         }
     }
 
     private func legendBar(_ scale: (lo: Double, hi: Double)) -> some View {
-        let stops = metric.diverging ? Ramp.divergingStops : Ramp.stops
+        // Yield is inverted (high = green), so its legend bar
+        // runs red→green left to right, low to high.
+        let stops = HeatRamp.legendStops(inverted: metric.inverted)
         let gradient = LinearGradient(colors: stops.map { Color(hex: $0) },
                                       startPoint: .leading, endPoint: .trailing)
             .frame(height: 8)

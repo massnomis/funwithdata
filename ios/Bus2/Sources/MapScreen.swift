@@ -188,9 +188,11 @@ struct LiveMapScreen: View {
                         circles: discs.map { disc in
                             MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
                                       radiusMetres: TrafficSpeed.radiusMetres,
-                                      // OG: colour alpha 210 under a 0.6 layer opacity.
-                                      style: MapShapeStyle(fill: disc.colour, fillAlpha: 0.5,
-                                                           stroke: disc.colour, strokeAlpha: 0.9, lineWidth: 1),
+                                      // Solid, like every heat shading: no
+                                      // half-transparent discs. (Pin fade by
+                                      // ping age is separate, on pins only.)
+                                      style: MapShapeStyle(fill: disc.colour, fillAlpha: HeatRamp.solidAlpha,
+                                                           stroke: disc.colour, strokeAlpha: 1, lineWidth: 1),
                                       selected: disc.id == selectedDisc?.id)
                         },
                         initial: LiveMapScreen.initialArea,
@@ -436,9 +438,9 @@ struct LiveMapScreen: View {
             : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 2) {
             layout {
-                dot(Color(hex: 0x4CCB7A), tr("30+ km/h", "30+ קמ״ש"))
-                dot(Color(hex: 0xEFAA3B), tr("15–30", "15–30"))
-                dot(Color(hex: 0xEF4444), tr("under 15", "מתחת ל־15"))
+                dot(Color(hex: TrafficSpeed.colour(kmh: 30)), tr("30+ km/h", "30+ קמ״ש"))
+                dot(Color(hex: TrafficSpeed.colour(kmh: 15)), tr("15–30", "15–30"))
+                dot(Color(hex: TrafficSpeed.colour(kmh: 0)), tr("under 15", "מתחת ל־15"))
             }
             Text(tr("Median of at least 3 moving buses in each 300 m cell. Tap a disc for its sample.",
                     "חציון של לפחות 3 אוטובוסים נוסעים בכל תא של 300 מטר. הקישו על עיגול לפרטי המדגם."))

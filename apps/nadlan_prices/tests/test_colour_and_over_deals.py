@@ -23,7 +23,7 @@ def test_same_value_same_colour_across_subsets():
     dot = colors.scale(dots, domain=dom)
     # 14k is the top of the covered subset but must not get the top colour.
     assert poly[2] != dot[1]
-    assert poly[2][0] > dot[1][0]  # paler than the genuinely high value
+    assert poly[2][0] < dot[1][0]  # greener/less red than the genuinely high value
     stops = colors.legend_stops(pd.concat([covered, dots]), domain=dom)
     assert stops[0][0] == pytest.approx(dom[0])
     assert stops[-1][0] == pytest.approx(dom[1])

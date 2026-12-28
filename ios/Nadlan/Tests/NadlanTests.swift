@@ -214,28 +214,47 @@ final class NadlanTests: XCTestCase {
                        Ramp.stops[Ramp.stops.count / 2])
     }
 
-    /// OG colours: sand (low) to navy (high), blue to rust for
-    /// change, 5th–95th percentile domain over gate-passing towns.
-    func testRampIsOGSandToNavy() throws {
-        XCTAssertEqual(Ramp.stops.first, 0xF4D579)
-        XCTAssertEqual(Ramp.stops.last, 0x1C2763)
-        XCTAssertEqual(Ramp.divergingStops.first, 0x1F5FA8)
-        XCTAssertEqual(Ramp.divergingStops.last, 0xA83E18)
-        XCTAssertEqual(Ramp.grey, 0xC4C9CC)
+    /// Canonical colours (2026-12-28): solid green (cheap /
+    /// falling / high yield) to red (dear / rising / low yield),
+    /// solid grey no-data, 5th–95th percentile domain over
+    /// gate-passing towns.
+    func testRampIsCanonicalGreenToRed() throws {
+        XCTAssertEqual(Ramp.stops, HeatRamp.stops)
+        XCTAssertEqual(Ramp.stops.first, 0x0F7A45)
+        XCTAssertEqual(Ramp.stops.last, 0xD63B3B)
+        XCTAssertEqual(Ramp.divergingStops, HeatRamp.stops)
+        XCTAssertEqual(Ramp.grey, 0x8A8A8A)
         let snapshot = try snapshot()
         let scale = try XCTUnwrap(snapshot.mapScale)
         XCTAssertEqual(scale.lo, 8573, accuracy: 1)
         XCTAssertEqual(scale.hi, 35371, accuracy: 1)
         XCTAssertEqual(Ramp.color(value: scale.lo / 10, scale: scale), Ramp.stops.first)
         XCTAssertEqual(Ramp.color(value: scale.hi * 10, scale: scale), Ramp.stops.last)
-        // Tel Aviv, the dearest gate-passing town, sits at the navy end.
+        // Tel Aviv, the dearest gate-passing town, sits at the red end.
         let telAviv = try XCTUnwrap(snapshot.byCode[5000])
         XCTAssertEqual(Ramp.color(value: telAviv.ppm!, scale: scale), Ramp.stops.last)
-        // Change domain is symmetric; zero is the pale middle.
+        // Change domain is symmetric; zero is the yellow middle,
+        // falling is green, rising is red.
         let changeScale = try XCTUnwrap(MapMetric.change1y.scale(in: snapshot))
         XCTAssertEqual(changeScale.lo, -changeScale.hi, accuracy: 0.001)
         XCTAssertEqual(Ramp.color(value: 0, scale: changeScale, diverging: true),
                        Ramp.divergingStops[2])
+        XCTAssertEqual(Ramp.color(value: changeScale.lo, scale: changeScale, diverging: true),
+                       Ramp.stops.first)
+        XCTAssertEqual(Ramp.color(value: changeScale.hi, scale: changeScale, diverging: true),
+                       Ramp.stops.last)
+        // Yield is inverted: high yield green, low yield red.
+        // Rent is not: dear rent is red.
+        XCTAssertTrue(MapMetric.yield.inverted)
+        XCTAssertFalse(MapMetric.rent.inverted)
+        XCTAssertFalse(MapMetric.ppm.inverted)
+        let yieldScale = try XCTUnwrap(MapMetric.yield.scale(in: snapshot))
+        XCTAssertEqual(Ramp.color(value: yieldScale.hi, scale: yieldScale,
+                                  inverted: MapMetric.yield.inverted),
+                       Ramp.stops.first)
+        XCTAssertEqual(Ramp.color(value: yieldScale.lo, scale: yieldScale,
+                                  inverted: MapMetric.yield.inverted),
+                       Ramp.stops.last)
         XCTAssertEqual(MapMetric.ppm.colouredCount(in: snapshot), 98)
         XCTAssertEqual(MapMetric.change1y.colouredCount(in: snapshot), 92)
         XCTAssertEqual(MapMetric.rent.colouredCount(in: snapshot), 95)
@@ -288,18 +307,16 @@ extension NadlanTests {
         XCTAssertEqual(country.count, 917)
         XCTAssertFalse(country.contains { $0.id.hasPrefix("hood:") })
         // Grey towns are drawn, not omitted: of the 917 shaped
-        // towns, 98 gate-passing apartment towns are coloured, 6
-        // gate-passing large-homes towns are mid-grey, and the
-        // other 813 are OG grey (below the 30-sale gate or no
-        // figure).
-        XCTAssertEqual(country.filter { $0.style.fill == Ramp.grey }.count, 813)
-        XCTAssertEqual(country.filter { $0.style.fill == 0x8A8A8A }.count, 6)
-        XCTAssertEqual(country.filter {
-            $0.style.fill != Ramp.grey && $0.style.fill != 0x8A8A8A
-        }.count, 98)
-        // OG stroke: white at alpha 200/255 on every town outline.
+        // towns, 98 gate-passing apartment towns are coloured and
+        // the other 819 are solid no-data grey (below the 30-sale
+        // gate, no figure, or large-homes not comparable).
+        XCTAssertEqual(country.filter { $0.style.fill == Ramp.grey }.count, 819)
+        XCTAssertEqual(country.filter { $0.style.fill != Ramp.grey }.count, 98)
+        // Solid shading everywhere: no half-transparent fills,
+        // grey included; white edge on every town outline.
+        XCTAssertTrue(country.allSatisfy { $0.style.fillAlpha == 1.0 })
         XCTAssertTrue(country.allSatisfy {
-            $0.style.stroke == 0xFFFFFF && abs($0.style.strokeAlpha - 200.0 / 255) < 0.001
+            $0.style.stroke == 0xFFFFFF && abs($0.style.strokeAlpha - 0.8) < 0.001
         })
         // Rent view colours only gate-passing towns with a rent
         // figure, and hides the hood layer.

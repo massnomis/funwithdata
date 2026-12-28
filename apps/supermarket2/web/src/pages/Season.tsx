@@ -157,7 +157,7 @@ export function ItemMap({ rows }: { rows: Json[] }) {
         color: priceColor((x.price - lo) / span),
         title: `${String(x.r.banner)} · ${String(x.r.store_name)}: ${money(x.price)}`,
       }))}
-      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+      legend={<span className="small">cheaper {money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #0f7a45, #8cc63f, #f2c14e, #ef8a4c, #d63b3b)' }} /> {money(hi)} dearer; grey = no data</span>}
     />
   )
 }

@@ -38,8 +38,8 @@ from config import (
     RAISED_SURFACE,
     RED_TINT,
     RULE_GREY,
+    CANONICAL_RAMP,
     SEQ_COUNT,
-    SEQ_GREEN,
     SURFACE,
     TAG,
     TICK_GREY,
@@ -758,7 +758,7 @@ def _clean(v: object) -> str:
 
 
 def count_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
-    """One-hue fill for a count (log scale by default): darker means more."""
+    """Count fill (log scale by default): few = red, many = green."""
     if value is None or not math.isfinite(value) or vmax <= 0:
         return list(NO_DATA_RGB)
     t = math.log1p(max(value, 0)) / math.log1p(vmax) if log else value / vmax
@@ -767,7 +767,7 @@ def count_rgb(value: float, vmax: float, log: bool = True) -> list[int]:
     return _mix(SEQ_COUNT[i], SEQ_COUNT[i + 1], pos - i)
 
 
-def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) -> list[pdk.Layer]:
+def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 255) -> list[pdk.Layer]:
     """Municipal areas shaded by `values["_fill"]` (an RGB list per area_id),
     over a faint outline of every other area so the country stays legible.
     Tooltip placeholders ({column}) are read from `values`."""
@@ -797,14 +797,16 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
     shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [fill_alpha])
     # area_id stays in, so a click can say which area it was on.
     shaded = shaded[["polygon", "_c", "area_id"] + list(tips[0])] if tips else shaded
+    # Solid grey under every area: where no value shades it, grey = no data
+    # (named in the legend), never a half-transparent wash.
     outline = pdk.Layer(
         "PolygonLayer",
         data=parts[["polygon"]],
         get_polygon="polygon",
         filled=True,
-        get_fill_color=[23, 32, 27, 8],
+        get_fill_color=[138, 138, 138, 255],
         stroked=True,
-        get_line_color=[140, 148, 143, 140],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=0.6,
         pickable=False,
     )
@@ -815,11 +817,11 @@ def choropleth(values: pd.DataFrame, *, tooltip: dict, fill_alpha: int = 225) ->
         get_polygon="polygon",
         get_fill_color="_c",
         stroked=True,
-        get_line_color=[255, 255, 255, 235],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=0.8,
         pickable=True,
         auto_highlight=True,
-        highlight_color=[23, 32, 27, 60],
+        highlight_color=[23, 32, 27, 255],
     )
     return [outline, layer]
 
@@ -850,14 +852,15 @@ def hood_choropleth(
             )
         )
     shaded = pd.concat([shaded.reset_index(drop=True), pd.DataFrame(tips)], axis=1)
-    shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [225])
+    shaded["_c"] = shaded["_fill"].map(lambda c: [int(x) for x in c][:3] + [255])
     outlines = pdk.Layer(
         "PolygonLayer",
         data=polygons[["polygon"]],
         get_polygon="polygon",
-        filled=False,
+        filled=True,
+        get_fill_color=[138, 138, 138, 255],  # solid grey = no data
         stroked=True,
-        get_line_color=[110, 110, 110, 90],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=0.4,
         pickable=False,
     )
@@ -871,11 +874,11 @@ def hood_choropleth(
             get_polygon="polygon",
             get_fill_color="_c",
             stroked=True,
-            get_line_color=[255, 255, 255, 235],
+            get_line_color=[255, 255, 255, 255],
             line_width_min_pixels=0.8,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[23, 32, 27, 60],
+            highlight_color=[23, 32, 27, 255],
         ),
     ]
 
@@ -943,9 +946,9 @@ def store_dots(
         tips = [store_tip(r) for r in d.to_dict("records")]
     else:
         tips = [t for t, keep in zip(tips, ok, strict=False) if keep]
-    col = fill if fill is not None else [23, 32, 27, 200]
+    col = fill if fill is not None else [23, 32, 27, 255]
     if isinstance(col, list) and col and isinstance(col[0], (list, tuple)):
-        cols = [list(c)[:3] + [235] for c, keep in zip(col, ok, strict=False) if keep]
+        cols = [list(c)[:3] + [255] for c, keep in zip(col, ok, strict=False) if keep]
     else:
         cols = [col] * len(d)
     data = pd.concat(
@@ -975,7 +978,7 @@ def store_dots(
             line_width_min_pixels=0.8,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[23, 32, 27, 110],
+            highlight_color=[23, 32, 27, 255],
         )
     ]
 
@@ -1119,7 +1122,7 @@ def gap_map(
         f"cheaper ({pct(-limit)})",
         f"pricier ({pct(limit)})",
         (DIV_LOW, DIV_MID, DIV_HIGH),
-        mid="unshaded = no store in a mapped town",
+        mid="grey = no store in a mapped town",
     )
     map_deck(layers, height=height, key=key, **fit_view(areas))
     return True
@@ -1408,7 +1411,7 @@ def histogram(
 def time_heatmap(
     df: pd.DataFrame, *, x: str, y: str, value: str, tooltip: list, value_title: str
 ) -> None:
-    """Sequential green on dark: near-zero recedes into the surface, more = brighter."""
+    """Counts heatmap, solid cells: few = red, many = green; grey = none."""
     if df.empty:
         st.caption("Nothing to chart.")
         return
@@ -1429,7 +1432,7 @@ def time_heatmap(
                 alt.Color(
                     f"{value}:Q",
                     scale=alt.Scale(
-                        domain=[0, vmax], range=list(reversed(SEQ_GREEN[2:])), type="sqrt"
+                        domain=[0, vmax], range=list(reversed(CANONICAL_RAMP)), type="sqrt"
                     ),
                     legend=None,
                     title=value_title,

@@ -2,7 +2,7 @@ import SwiftUI
 import ZiondataKit
 
 enum Screen: String {
-    case map, rankings, estimate, more
+    case map, rankings, estimate, hot, more
 
     /// Launch tab names, including the old About tab, which now
     /// opens More with About the data pushed.
@@ -11,6 +11,7 @@ enum Screen: String {
         case "map": self = .map
         case "rankings": self = .rankings
         case "estimate": self = .estimate
+        case "hot": self = .hot
         case "more", "about": self = .more
         default: return nil
         }
@@ -54,6 +55,8 @@ struct NadlanApp: App {
                             .tabItem { Label(tr("Rankings", "דירוג"), systemImage: "list.number") }.tag(Screen.rankings)
                         EstimateScreen(snapshot: snapshot)
                             .tabItem { Label(tr("Estimate", "הערכת מחיר"), systemImage: "house") }.tag(Screen.estimate)
+                        HotScreen(snapshot: snapshot)
+                            .tabItem { Label(tr("Hot streets", "רחובות חמים"), systemImage: "flame") }.tag(Screen.hot)
                         MoreScreen(snapshot: snapshot, screen: $screen)
                             .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
                     }
@@ -110,7 +113,8 @@ struct ChangeChip: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Fmt.pct(value))
                 .font(.headline).monospacedDigit()
-                .foregroundStyle(value == nil ? Theme.ink2 : (value! >= 0 ? Theme.green : Theme.red))
+                // Same direction as the map: falling green, rising red.
+                .foregroundStyle(value == nil ? Theme.ink2 : (value! > 0 ? Theme.red : Theme.green))
             Text(label).font(.caption).foregroundStyle(Theme.ink2)
         }
         .accessibilityElement(children: .combine)

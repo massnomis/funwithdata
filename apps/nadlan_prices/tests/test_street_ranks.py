@@ -145,7 +145,9 @@ def test_neighbourhood_is_where_most_of_the_street_sales_fall():
     t = sr.street_table(_deals(rows), 24, newest=NEWEST, hood_fn=_hood_by_helka(hoods))
     row = t[t["street"].eq("הרצל")].iloc[0]
     assert row["neighbourhood"] == "צפון"
-    assert row["hood_sales"] == 2
+    # hood_sales is the hood's true total (2 on this street + 1 on אחר),
+    # the population the hood median rests on -- not this street's count.
+    assert row["hood_sales"] == 3
 
 
 def test_hood_premium_uses_all_town_sales_in_that_neighbourhood():
@@ -289,13 +291,32 @@ def test_sales_on_empty_deals_is_empty():
     assert sr.sales_on(sr.window_sales(pd.DataFrame(), 24), "A", "הרצל").empty
 
 
-def test_dear_streets_are_rust_and_cheap_ones_blue():
+def test_dear_streets_are_red_and_cheap_ones_green_solid():
     frame = pd.DataFrame({"p": [-40.0, 0.0, 40.0]})
-    rgb = [
-        [int(v) for v in style.split("(")[1].split(",")[:3]]
-        for style in sr._style_premium(frame, "p")["p"]
-    ]
-    assert rgb[0][2] > rgb[0][0] and rgb[2][0] > rgb[2][2]
+    styles = sr._style_premium(frame, "p")["p"]
+    rgb = [[int(v) for v in style.split("(")[1].split(")")[0].split(",")] for style in styles]
+    assert rgb[0][1] > rgb[0][0] and rgb[2][0] > rgb[2][1]  # cheap green, dear red
+    assert all("rgba" not in style for style in styles)  # solid, no tint wash
+
+
+def test_sexy_neighbourhoods_ranked_hottest_first_with_min_sales():
+    # hood_sales is the hood total repeated on every street row in it:
+    # H1's 7 appears twice and must count once (not 14); H3's true total
+    # is 2, repeated three times, so summing (6) would wrongly pass the
+    # >=5 gate -- the gate is on the true total, so H3 stays out.
+    table = pd.DataFrame(
+        {
+            "settlement": ["T", "T", "T", "T", "T", "T", "X"],
+            "neighbourhood": ["H1", "H1", "H2", "H3", "H3", "H3", "H9"],
+            "hood_median_ppm": [30000.0, 30000.0, 50000.0, 20000.0, 20000.0, 20000.0, 90000.0],
+            "hood_sales": [7, 7, 6, 2, 2, 2, 99],
+        }
+    )
+    out = sr.sexy_neighbourhoods(table, "T")
+    assert out["neighbourhood"].tolist() == ["H2", "H1"]  # dearest first, H3 <5 true sales out
+    assert out["hood_sales"].tolist() == [6, 7]
+    html = sr._sexy_hoods_html(out, "T")
+    assert "Sexy Neighbourhoods" in html and "50,000" in html and "rgb(" in html
 
 
 # -- one name, several streets ---------------------------------------------------------------
@@ -346,3 +367,16 @@ def test_same_name_in_two_towns_is_not_a_split():
     rows = [_sale(town="A", helka="1"), _sale(town="B", helka="2")]
     d = _split(rows, {(10, 1): (35.0, 32.0), (10, 2): (35.5, 32.0)})
     assert d["street"].tolist() == ["הרצל", "הרצל"]
+
+
+def test_zoom_options_are_the_mapped_streets_with_their_towns():
+    # Nation scope: the picker must offer the top streets themselves
+    # (town, street), so a pick can zoom the nationwide map; town scope
+    # offers that town's streets the same way.
+    frame = pd.DataFrame(
+        {"settlement": ["A", "B", "A"], "street": ["הרצל", "הרצל", "אחר"]}
+    )
+    assert sr._zoom_options(frame) == [None, ("A", "הרצל"), ("B", "הרצל"), ("A", "אחר")]
+    assert sr._zoom_label(None, nationwide=True) == "(none)"
+    assert sr._zoom_label(("B", "הרצל"), nationwide=False) == "הרצל"
+    assert "הרצל" in sr._zoom_label(("B", "הרצל"), nationwide=True)

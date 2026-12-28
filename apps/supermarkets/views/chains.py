@@ -143,7 +143,7 @@ def render() -> None:
     towns = D.area_summary(bstores)
     vmax = float(towns["stores"].max()) if not towns.empty else 1.0
     towns["_fill"] = towns["stores"].map(lambda v: ui.count_rgb(v, vmax))
-    ui.ramp_legend("Stores", "1", f"{vmax:,.0f}", SEQ_COUNT)
+    ui.ramp_legend("Stores", "few \u00b7 1", f"many \u00b7 {vmax:,.0f}", SEQ_COUNT, mid="grey = no data")
     left, right = st.columns([3, 2], gap="large")
     with left:
         tip = ui.tooltip_html([("Stores", "{stores}"), ("Includes", "{places}")], title="{area}")

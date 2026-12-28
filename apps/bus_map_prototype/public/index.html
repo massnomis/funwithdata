@@ -228,6 +228,7 @@
         <li><span class="dot" style="background:var(--stopped)"></span><span data-i18n="key_stopped">Stopped (under 3 km/h)</span></li>
         <li><span class="dot" style="background:var(--moving)"></span><span data-i18n="key_moving">Moving (3–40 km/h)</span></li>
         <li><span class="dot" style="background:var(--fast)"></span><span data-i18n="key_fast">Fast (over 40 km/h)</span></li>
+        <li><span class="dot" style="background:var(--moving);opacity:.3"></span><span data-i18n="key_age_fade">Fainter = older report</span></li>
       </ul>
 
       <p class="note" data-i18n="note">Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. "Late" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched, standing-still and off-route buses are listed under Unusual. Off-route checks use only route shapes already loaded, so they cover the routes the map has seen recently.</p>
@@ -286,7 +287,7 @@ const STRINGS = {
     h_unusual: "Unusual right now", loading: "Loading…", unusual_label: "Unusual buses",
     h_changes: "Route changes", changes_label: "Lines whose route changed",
     h_key: "Key", key_label: "Colour key",
-    key_stopped: "Stopped (under 3 km/h)", key_moving: "Moving (3–40 km/h)", key_fast: "Fast (over 40 km/h)",
+    key_stopped: "Stopped (under 3 km/h)", key_moving: "Moving (3–40 km/h)", key_fast: "Fast (over 40 km/h)", key_age_fade: "Fainter = older report",
     key_short_stopped: "Stopped", key_short_moving: "Moving", key_short_fast: "Fast", key_short_late: "Red ring = late",
     map_hint: "Tap a dot for its line and route.",
     note: "Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. \"Late\" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched, standing-still and off-route buses are listed under Unusual. Off-route checks use only route shapes already loaded, so they cover the routes the map has seen recently.",
@@ -374,7 +375,7 @@ const STRINGS = {
     h_unusual: "חריגות כרגע", loading: "טוען…", unusual_label: "אוטובוסים חריגים",
     h_changes: "שינויים במסלולים", changes_label: "קווים ששונה מסלולם",
     h_key: "מקרא", key_label: "מקרא צבעים",
-    key_stopped: "עומד (פחות מ-3 קמ״ש)", key_moving: "בתנועה (3–40 קמ״ש)", key_fast: "מהיר (מעל 40 קמ״ש)",
+    key_stopped: "עומד (פחות מ-3 קמ״ש)", key_moving: "בתנועה (3–40 קמ״ש)", key_fast: "מהיר (מעל 40 קמ״ש)", key_age_fade: "בהיר יותר = דיווח ישן יותר",
     key_short_stopped: "עומד", key_short_moving: "בתנועה", key_short_fast: "מהיר", key_short_late: "טבעת אדומה = מאחר",
     map_hint: "הקישו על נקודה כדי לראות קו ומסלול.",
     note: 'הנתונים על המיקומים והמסלולים מגיעים מ-Open Bus Stride API של Hasadna ומלוח הזמנים של משרד התחבורה. אוטובוסים מדווחים בערך אחת לדקה, ולכן המפה מפגרת דקה או שתיים אחרי הרחוב. "איחור" סופר אוטובוסים שמאחרים ב-5 דקות או יותר מזמן היציאה המתוכנן, לפי 30 הדקות האחרונות של מיקומים (הכללים מאפליקציית Streamlit, בלי בדיקת סטייה מהמסלול). אוטובוסים מצטופפים, עומדים זמן רב או מחוץ למסלול מופיעים תחת "חריגות". בדיקת הסטייה מהמסלול משתמשת רק במסלולים שכבר נטענו, ולכן היא מכסה את המסלולים שהמפה ראתה לאחרונה.',
@@ -462,7 +463,7 @@ const STRINGS = {
     h_unusual: "حالات غير معتادة الآن", loading: "جارٍ التحميل…", unusual_label: "حافلات غير معتادة",
     h_changes: "تغييرات في المسارات", changes_label: "الخطوط التي تغيّر مسارها",
     h_key: "المفتاح", key_label: "مفتاح الألوان",
-    key_stopped: "متوقفة (أقل من 3 كم/س)", key_moving: "تتحرك (3–40 كم/س)", key_fast: "سريعة (أكثر من 40 كم/س)",
+    key_stopped: "متوقفة (أقل من 3 كم/س)", key_moving: "تتحرك (3–40 كم/س)", key_fast: "سريعة (أكثر من 40 كم/س)", key_age_fade: "الأفتح = تقرير أقدم",
     key_short_stopped: "متوقفة", key_short_moving: "تتحرك", key_short_fast: "سريعة", key_short_late: "حلقة حمراء = متأخرة",
     map_hint: "المس نقطة لعرض الخط والمسار.",
     note: 'تأتي المواقع والمسارات من Open Bus Stride API التابعة لـ Hasadna ومن جدول وزارة المواصلات. تُبلغ الحافلات كل دقيقة تقريبًا، لذلك تتأخر الخريطة دقيقة أو دقيقتين عن الشارع. تُحصي "المتأخرة" الحافلات التي تتأخر 5 دقائق أو أكثر عن موعد انطلاقها المقرر، استنادًا إلى آخر 30 دقيقة من المواقع (القواعد نفسها في تطبيق Streamlit، دون فحص الانحراف عن المسار). تظهر الحافلات المتكدسة والمتوقفة طويلًا والخارجة عن المسار ضمن "غير معتادة". يستخدم فحص الانحراف عن المسار المسارات المحمّلة فقط، لذلك يغطي المسارات التي عرضتها الخريطة مؤخرًا.',
@@ -586,7 +587,7 @@ map.on("load", () => {
   map.addSource("walk", { type: "geojson", data: EMPTY });
   map.addSource("me", { type: "geojson", data: EMPTY });
   map.addLayer({ id: "walk", type: "line", source: "walk", layout: { "line-cap": "round" },
-    paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [1.5, 1.5], "line-opacity": 0.9 } });
+    paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [1.5, 1.5], "line-opacity": 1 } });
   map.addLayer({ id: "me", type: "circle", source: "me",
     paint: { "circle-radius": 7, "circle-color": "#4da3ff", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
   map.addSource("buses", { type: "geojson", data: EMPTY });
@@ -594,10 +595,10 @@ map.on("load", () => {
   map.addSource("line-shapes", { type: "geojson", data: EMPTY });
   map.addLayer({ id: "line-shapes", type: "line", source: "line-shapes",
     layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#f5c451", "line-width": 3, "line-opacity": 0.8 } });
+    paint: { "line-color": "#f5c451", "line-width": 3, "line-opacity": 1 } });
   // Route and stop layers go first so the buses draw on top of them.
   map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#7ddba0", "line-width": 4, "line-opacity": 0.85 } });
+    paint: { "line-color": "#7ddba0", "line-width": 4, "line-opacity": 1 } });
   map.addLayer({ id: "route-stops", type: "circle", source: "route-stops",
     paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 1.5 } });
   map.addLayer({ id: "found-stops", type: "circle", source: "found-stops",
@@ -608,19 +609,19 @@ map.on("load", () => {
     layout: { visibility: "none" },
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 12, 14, 14, 34, 16, 80],
-      "circle-color": ["step", ["get", "speed"], "#ef4444", 15, "#efaa3b", 30, "#4ccb7a"],
-      "circle-opacity": 0.55,
+      "circle-color": ["step", ["get", "speed"], "#d63b3b", 15, "#f2c14e", 30, "#0f7a45"],
+      "circle-opacity": 1,
     } });
-  map.addLayer({ id: "buses-glow", type: "circle", source: "buses",
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 7, 10, 11, 13, 16],
-      "circle-color": ["step", ["get", "speed"], "#9aa4b2", 3, "#2ee66b", 40, "#ff7a1a"],
-      "circle-opacity": 0.28, "circle-blur": 0.9,
-    } });
+  // Pins: stopped red -> slow orange -> amber -> moving light green ->
+  // fast green. The one meaning-carrying translucency is report age:
+  // fainter = older report (full to 2 min, ~half by 5, ~quarter by 10).
+  // Traffic discs above stay solid.
   map.addLayer({ id: "buses", type: "circle", source: "buses",
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 10, 5, 13, 8],
-      "circle-color": ["step", ["get", "speed"], "#9aa4b2", 3, "#2ee66b", 40, "#ff7a1a"],
+      "circle-color": ["step", ["get", "speed"], "#d63b3b", 3, "#ef8a4c", 15, "#f2c14e", 30, "#8cc63f", 40, "#0f7a45"],
+      "circle-opacity": ["interpolate", ["linear"], ["coalesce", ["get", "age_s"], 0],
+        120, 1, 300, 0.55, 600, 0.25, 900, 0.15],
       "circle-stroke-color": ["case", [">=", ["get", "delay"], 5], "#ff6b6b", "#0b0b0b"],
       "circle-stroke-width": ["case", [">=", ["get", "delay"], 5], 2.5, 1],
     } });
@@ -863,6 +864,8 @@ async function refresh() {
         geometry: { type: "Point", coordinates: [b.lon, b.lat] },
         properties: { id: b.id, speed: b.speed, line: b.line, line_ref: String(b.line_ref ?? ""),
           operator: b.operator, operator_ref: b.operator_ref, from: b.from, to: b.to, at: b.at ?? "",
+          age_s: b.at && !Number.isNaN(Date.parse(b.at))
+            ? Math.max(0, (Date.now() - Date.parse(b.at)) / 1000) : 0,
           delay: b.delay_min || 0, note: b.delay_note || "" },
       })),
     });

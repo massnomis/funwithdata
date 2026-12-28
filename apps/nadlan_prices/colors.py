@@ -1,27 +1,29 @@
-"""Colour scales for the map. No Streamlit here."""
+"""Colour scales for the map. No Streamlit here.
+
+One canonical ramp everywhere, solid fills only (alpha 255): green -> red.
+Cheap / falling / below average is green; dear / rising / above is red.
+Measures where more is better (yield, units, sales, counts) pass
+``reverse=True`` so high is green and low is red. No data is solid grey.
+Legends always carry direction words plus numbers, never colour alone.
+"""
 
 from __future__ import annotations
 
 import pandas as pd
 
-# Level maps (price, rent, yield): one ramp, pale sand (low) to deep navy (high). It stays in
-# order for colour-blind readers and does not call cheap "good".
-SEQUENTIAL = [
-    (244, 213, 121),
-    (140, 193, 137),
-    (47, 156, 161),
-    (31, 100, 154),
-    (28, 39, 99),
+# Canonical green -> red: #0f7a45 -> #8cc63f -> #f2c14e -> #ef8a4c -> #d63b3b.
+CANONICAL = [
+    (15, 122, 69),
+    (140, 198, 63),
+    (242, 193, 78),
+    (239, 138, 76),
+    (214, 59, 59),
 ]
-# Change and "against the average" scales: blue = falling / below, rust = rising / above.
-DIVERGING = [
-    (31, 95, 168),
-    (134, 178, 214),
-    (222, 219, 208),
-    (228, 152, 98),
-    (168, 62, 24),
-]
-GREY = (196, 201, 204)
+# Level maps (price, rent): low/cheap green -> high/dear red.
+SEQUENTIAL = CANONICAL
+# Change and "against the average": falling/below green -> rising/above red.
+DIVERGING = CANONICAL
+GREY = (138, 138, 138)  # #8a8a8a, solid: no data
 
 
 def _blend(stops: list[tuple[int, int, int]], t: float) -> list[int]:
@@ -31,39 +33,46 @@ def _blend(stops: list[tuple[int, int, int]], t: float) -> list[int]:
     return [round(a + (b - a) * f) for a, b in zip(stops[i], stops[i + 1], strict=True)]
 
 
-def domain(values: pd.Series, diverging: bool = False):
+def domain(values: pd.Series, diverging: bool = False, reverse: bool = False):
     """The (lo, hi, stops) one map view colours by: 5th to 95th percentile of
     every value shown, so polygons, dots and legend agree on what a colour
     means. Compute it once per view from all shown values and pass it to every
     layer; scaling each layer's subset separately makes the same colour mean
-    different values on one map. None when there is nothing to colour."""
+    different values on one map. ``reverse`` flips the ramp (high = green)
+    for yield/units/counts. None when there is nothing to colour."""
     clean = values.dropna()
     if clean.empty:
         return None
+    stops = list(reversed(CANONICAL)) if reverse else CANONICAL
     if diverging:
         bound = max(abs(clean.quantile(0.05)), abs(clean.quantile(0.95)), 1e-9)
-        return -bound, bound, DIVERGING
-    return clean.quantile(0.05), clean.quantile(0.95), SEQUENTIAL
+        return -bound, bound, stops
+    return clean.quantile(0.05), clean.quantile(0.95), stops
 
 
-def scale(values: pd.Series, diverging: bool = False, domain=None) -> list[list[int]]:
+def scale(
+    values: pd.Series, diverging: bool = False, domain=None, reverse: bool = False
+) -> list[list[int]]:
     """RGBA per value on ``domain`` (default: this series' own domain, only
-    right for a single-layer map). Missing values are grey."""
-    dom = domain if domain is not None else domain_of(values, diverging)
+    right for a single-layer map). Solid fills: alpha is always 255.
+    Missing values are solid grey."""
+    dom = domain if domain is not None else domain_of(values, diverging, reverse)
     if dom is None:
-        return [[*GREY, 120] for _ in values]
+        return [[*GREY, 255] for _ in values]
     lo, hi, stops = dom
     span = (hi - lo) or 1.0
-    return [[*GREY, 120] if pd.isna(v) else [*_blend(stops, (v - lo) / span), 215] for v in values]
+    return [[*GREY, 255] if pd.isna(v) else [*_blend(stops, (v - lo) / span), 255] for v in values]
 
 
 # ``domain`` is also the parameter name above; keep the function reachable.
 domain_of = domain
 
 
-def legend_stops(values: pd.Series, diverging: bool = False, n: int = 5, domain=None) -> list[tuple[float, str]]:
+def legend_stops(
+    values: pd.Series, diverging: bool = False, n: int = 5, domain=None, reverse: bool = False
+) -> list[tuple[float, str]]:
     """(value, css colour) pairs for a legend bar, on the view's ``domain``."""
-    dom = domain if domain is not None else domain_of(values, diverging)
+    dom = domain if domain is not None else domain_of(values, diverging, reverse)
     if dom is None:
         return []
     lo, hi, stops = dom

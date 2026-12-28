@@ -18,8 +18,8 @@
  *     source: "towns",            // existing source, or omit + pass data
  *     data: featureCollection,    // creates source "<id>-src" if no source
  *     color: ["get", "c"],        // MapLibre paint expression or colour
- *     fillOpacity: 0.88,          // number or expression
- *     lineColor: "#1b1d1a", lineWidth: 0.6, lineOpacity: 0.9,
+ *     fillOpacity: 1.0,           // solid fills by default; number or expression
+ *     lineColor: "#1b1d1a", lineWidth: 0.6, lineOpacity: 1.0,
  *     selected: { property: "code", color: "#ece8df", width: 2.8 },
  *     beforeId: "labels",         // insert under an existing layer
  *     onClick: function (feature, event) {},
@@ -58,7 +58,7 @@
         id: fillId, type: "fill", source: sourceId,
         paint: {
           "fill-color": opts.color || "#888888",
-          "fill-opacity": opts.fillOpacity != null ? opts.fillOpacity : 0.85,
+          "fill-opacity": opts.fillOpacity != null ? opts.fillOpacity : 1.0,
         },
       }, before);
     }
@@ -68,7 +68,7 @@
         paint: {
           "line-color": opts.lineColor || "#1b1d1a",
           "line-width": opts.lineWidth != null ? opts.lineWidth : 0.6,
-          "line-opacity": opts.lineOpacity != null ? opts.lineOpacity : 0.9,
+          "line-opacity": opts.lineOpacity != null ? opts.lineOpacity : 1.0,
         },
       }, before);
     }

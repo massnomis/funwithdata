@@ -1,4 +1,4 @@
-"""Expensive streets: median ₪/m² for each street, and its premium to the town and to its neighbourhood.
+"""Hot streets: median ₪/m² for each street, and its premium to the town and to its neighbourhood.
 
 Only apartment sales at full ownership (the loader in sales_breakdown does that), with an address.
 The maths is plain pandas and has no Streamlit in it, so the tests can run it directly. ``render``
@@ -266,9 +266,12 @@ def summarise(d: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=STREET_COLUMNS)
 
     town_median = d.groupby("settlement")["ppm"].median()
-    hood_median = (
-        d.dropna(subset=["neighbourhood"]).groupby(["settlement", "neighbourhood"])["ppm"].median()
-    )
+    hood_groups = d.dropna(subset=["neighbourhood"]).groupby(["settlement", "neighbourhood"])
+    hood_median = hood_groups["ppm"].median()
+    # True neighbourhood total: every sale in the hood in the window, the same
+    # population hood_median rests on. Repeated on each street row whose main
+    # neighbourhood it is -- never summed over streets.
+    hood_total = hood_groups.size()
 
     s = d.dropna(subset=["street"])
     if s.empty:
@@ -286,16 +289,16 @@ def summarise(d: pd.DataFrame) -> pd.DataFrame:
         s.dropna(subset=["neighbourhood"])
         .groupby(keys + ["neighbourhood"])
         .size()
-        .rename("hood_sales")
+        .rename("street_hood_sales")
         .reset_index()
         .sort_values(
-            ["settlement", "street", "hood_sales", "neighbourhood"],
+            ["settlement", "street", "street_hood_sales", "neighbourhood"],
             ascending=[True, True, False, True],
         )
         .drop_duplicates(keys)
         .set_index(keys)
     )
-    g = g.join(placed)
+    g = g.join(placed.drop(columns="street_hood_sales"))
     g = g.reset_index()
     g["town_median_ppm"] = g["settlement"].map(town_median)
     g["premium_town_pct"] = [
@@ -304,6 +307,9 @@ def summarise(d: pd.DataFrame) -> pd.DataFrame:
     hood_key = list(zip(g["settlement"], g["neighbourhood"], strict=True))
     g["hood_median_ppm"] = [
         float(hood_median.get(k, np.nan)) if isinstance(k[1], str) else np.nan for k in hood_key
+    ]
+    g["hood_sales"] = [
+        float(hood_total.get(k, np.nan)) if isinstance(k[1], str) else np.nan for k in hood_key
     ]
     g["premium_hood_pct"] = [
         premium_pct(m, r) for m, r in zip(g["median_ppm"], g["hood_median_ppm"], strict=True)
@@ -366,12 +372,75 @@ _CAPTION = (
 )
 
 
+def _ink_on(r: int, g: int, b: int) -> str:
+    """Readable text colour on a solid ramp colour."""
+    return "#10242f" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
+
+
 def _style_premium(frame: pd.DataFrame, column: str) -> pd.DataFrame:
-    # Rust for streets dearer than their town, blue for cheaper: a pale tint under dark text.
+    # Solid canonical fill: green cheaper than town, red dearer. No tint wash.
     rgba = colors.scale(frame[column], diverging=True)
     styles = pd.DataFrame("", index=frame.index, columns=frame.columns)
-    styles[column] = [f"background-color: rgba({r},{g},{b},{a / 255 * 0.35:.2f})" for r, g, b, a in rgba]
+    styles[column] = [
+        f"background-color: rgb({r},{g},{b}); color: {_ink_on(r, g, b)}; font-weight: 600"
+        for r, g, b, _a in rgba
+    ]
     return styles
+
+
+def sexy_neighbourhoods(table: pd.DataFrame, town: str, min_sales: int = 5) -> pd.DataFrame:
+    """Ranked neighbourhoods of one town, hottest (dearest median \u20aa/m\u00b2) first.
+
+    From the street table's existing hood figures (``neighbourhood``,
+    ``hood_median_ppm``, ``hood_sales``): one row per neighbourhood.
+    ``hood_sales`` is the neighbourhood's true total sales in the window,
+    repeated on every street row whose main neighbourhood it is, so it is
+    taken once (max), never summed over streets. The ``min_sales`` gate is
+    on that true total. Columns: neighbourhood, hood_median_ppm, hood_sales.
+    """
+    cols = ["neighbourhood", "hood_median_ppm", "hood_sales"]
+    if table.empty or not set(cols + ["settlement"]).issubset(table.columns):
+        return pd.DataFrame(columns=cols)
+    rows = table[table["settlement"].eq(str(town))].dropna(
+        subset=["neighbourhood", "hood_median_ppm"]
+    )
+    if rows.empty:
+        return pd.DataFrame(columns=cols)
+    out = (
+        rows.groupby("neighbourhood", as_index=False)
+        .agg(hood_median_ppm=("hood_median_ppm", "first"), hood_sales=("hood_sales", "max"))
+        .query("hood_sales >= @min_sales")
+        .sort_values("hood_median_ppm", ascending=False)
+        .reset_index(drop=True)
+    )
+    return out[cols]
+
+
+def _sexy_hoods_html(hoods: pd.DataFrame, town: str) -> str:
+    """Sexy Neighbourhoods list: rank, name, solid heat chip (colour + value)."""
+    if hoods.empty:
+        return ""
+    rgba = colors.scale(hoods["hood_median_ppm"])
+    items = []
+    for i, ((_, r), (red, green, blue, _a)) in enumerate(
+        zip(hoods.iterrows(), rgba, strict=True), start=1
+    ):
+        name = pr.neighbourhood_name(str(r["neighbourhood"]), town)
+        items.append(
+            "<li style='display:flex;justify-content:space-between;gap:.8rem;"
+            "padding:.42rem 0;border-bottom:1px solid #d9e0e2;margin:0'>"
+            f"<span><b>#{i}</b> {ui.esc(name)}</span>"
+            f"<span style='background:rgb({red},{green},{blue});color:{_ink_on(red, green, blue)};"
+            "border-radius:999px;padding:.1rem .65rem;font-weight:700;white-space:nowrap'>"
+            f"{pr.full_money(r['hood_median_ppm'])} per m\u00b2 \u00b7 {int(r['hood_sales']):,} sales</span></li>"
+        )
+    return (
+        "<h3>Sexy Neighbourhoods</h3>"
+        "<p style='margin:.2rem 0 .4rem'>Where it's hot in this town, dearest first. "
+        "Chip colour runs green (cheaper) to red (dearer/hotter); the number is the "
+        "neighbourhood median.</p>"
+        f"<ul style='list-style:none;margin:0;padding:0'>{''.join(items)}</ul>"
+    )
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -466,8 +535,27 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
     )
 
 
+def _zoom_options(frame: pd.DataFrame) -> list[tuple[str, str] | None]:
+    """Zoom-picker choices for the streets on the map: (town, street) pairs,
+    None first for no zoom. In nation scope these are the top-50 streets, so
+    the picker always zooms to a street the map actually shows."""
+    return [None, *zip(frame["settlement"].astype(str), frame["street"].astype(str), strict=True)]
+
+
+def _zoom_label(option: tuple[str, str] | None, nationwide: bool) -> str:
+    if option is None:
+        return "(none)"
+    town, street = option
+    return f"{street} \u00b7 {pr.town(town)}" if nationwide else street
+
+
 @st.fragment  # a map click or a changed control redraws this tab only, not the whole app
 def render() -> None:
+    st.subheader("Hot streets \u2014 where it's hot")
+    st.caption(
+        "The dearest streets and neighbourhoods, green (cheaper) to red "
+        "(dearer/hotter), solid colours. Pick a street and the map zooms to it."
+    )
     stamp = sb._stamp()
     c1, c2 = st.columns([1, 1])
     months = c1.radio(
@@ -504,6 +592,15 @@ def render() -> None:
 
     ts = town_streets(table, town, min_sales)
     top = top_streets(table, min_sales, TOP_N)
+
+    hoods = sexy_neighbourhoods(table, town)
+    if not hoods.empty:
+        st.markdown(_sexy_hoods_html(hoods, town), unsafe_allow_html=True)
+        st.caption(
+            "Neighbourhoods with at least 5 sales in the window; the median and "
+            "the sales count are over all the neighbourhood's sales in the window."
+        )
+
     scope = st.radio(
         "Map",
         ["town", "nation"],
@@ -512,50 +609,64 @@ def render() -> None:
         key="streets_map_scope",
     )
     mapped = ts if scope == "town" else top
+
+    # The zoom picker offers exactly the streets on the chosen map: this
+    # town's streets in town scope, the top 50 (with their towns) in nation
+    # scope, so a pick always zooms to a street that is drawn. Recent sales
+    # below follow the pick too, in whichever town it sits.
+    pick = None
+    if not mapped.empty:
+        options = _zoom_options(mapped)
+        pick_key = "streets_pick" if scope == "town" else "streets_pick_nation"
+        if st.session_state.get(pick_key) not in options:
+            st.session_state[pick_key] = None
+        pick = st.selectbox(
+            "Zoom to a street (and show its recent sales)"
+            + (f" \u2014 top {TOP_N} nationwide" if scope == "nation" else ""),
+            options,
+            format_func=lambda o: _zoom_label(o, scope == "nation"),
+            key=pick_key, persist_state="session",
+        )
+    focus = pick
     if not mapped.empty:
         key = f"streets_map_{town}" if scope == "town" else "streets_map_nation"
-        street_map.render(mapped, _cached_sales(stamp, months), key)
+        street_map.render(mapped, _cached_sales(stamp, months), key, focus=focus)
 
     if ts.empty:
         st.info(empty_message(table, min_sales, town))
     else:
         m1, m2, m3 = st.columns(3)
-        m1.metric("Town median ₪/m²", pr.full_money(ts["town_median_ppm"].iloc[0]))
+        m1.metric("Town median \u20aa/m\u00b2", pr.full_money(ts["town_median_ppm"].iloc[0]))
         m2.metric("Streets shown", f"{len(ts):,}")
         m3.metric("Top street", pr.full_money(ts["median_ppm"].iloc[0]))
         _show(ts, nationwide=False)
 
-        choice = st.selectbox(
-            "Show recent sales on a street",
-            ["(none)", *ts["street"].tolist()],
-            key="streets_pick", persist_state="session",
-        )
-        if choice != "(none)":
-            sales_df = sales_on(_cached_sales(stamp, months), town, choice)
-            if sales_df.empty:
-                st.caption("No priced sales on this street in the window.")
-            else:
-                st.dataframe(
-                    sales_df.rename(
-                        columns={
-                            "date": "Date",
-                            "addresses": "Address",
-                            "rooms": "Rooms",
-                            "area_sqm": "m²",
-                            "amount": "Price ₪",
-                            "ppm": "₪/m²",
-                        }
-                    ),
-                    hide_index=True,
-                    width="stretch",
-                    column_config={
-                        "Date": st.column_config.DateColumn(format="D MMM YYYY"),
-                        "Price ₪": st.column_config.NumberColumn(format="%,.0f"),
-                        "₪/m²": st.column_config.NumberColumn(format="%,.0f"),
-                    },
-                )
+    if pick is not None:
+        sales_df = sales_on(_cached_sales(stamp, months), pick[0], pick[1])
+        if sales_df.empty:
+            st.caption("No priced sales on this street in the window.")
+        else:
+            st.dataframe(
+                sales_df.rename(
+                    columns={
+                        "date": "Date",
+                        "addresses": "Address",
+                        "rooms": "Rooms",
+                        "area_sqm": "m\u00b2",
+                        "amount": "Price \u20aa",
+                        "ppm": "\u20aa/m\u00b2",
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Date": st.column_config.DateColumn(format="D MMM YYYY"),
+                    "Price \u20aa": st.column_config.NumberColumn(format="%,.0f"),
+                    "\u20aa/m\u00b2": st.column_config.NumberColumn(format="%,.0f"),
+                },
+            )
 
-    st.subheader(f"Top {TOP_N} streets nationwide by median ₪/m²")
+    st.subheader(f"Top {TOP_N} streets nationwide by median \u20aa/m\u00b2")
     if top.empty:
         st.info(empty_message(table, min_sales))
         return

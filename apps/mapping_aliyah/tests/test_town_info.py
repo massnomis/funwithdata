@@ -98,8 +98,19 @@ def test_attach_leaves_osm_places_blank():
 def test_measure_colour_and_card():
     df = pd.DataFrame({"age_median": [20, 30, 40, None]})
     scale = mapdata.measure_scale(df, "age_median")
-    assert mapdata.measure_colour(None, scale) == mapdata.rgb(mapdata.NO_DATA)
+    assert mapdata.measure_colour(None, scale) == [138, 138, 138]  # solid grey
     assert mapdata.measure_colour(40, scale) != mapdata.measure_colour(20, scale)
+    # Valence: higher wage green, higher arnona red; neutral stays blue.
+    assert mapdata.measure_colour(40, scale, "wage") == [15, 122, 69]
+    assert mapdata.measure_colour(40, scale, "arnona_avg") == [214, 59, 59]
+    assert mapdata.measure_colour(40, scale, "age_median")[2] > 200  # blue
+    assert "foreigners" not in mapdata.MEASURES  # card/compare only, never coloured
+    # ...but still on the card (grouped_card_rows) and in compare
+    # (which iterates CARD_GROUPS), not deleted outright.
+    card_cols = {col for rows in mapdata.CARD_GROUPS.values() for _, col, _ in rows}
+    assert "foreigners_pcnt" in card_cols
+    grouped = mapdata.grouped_card_rows({"foreigners_pcnt": 4.2}, {})
+    assert any(label == "Foreign residents" for rows in grouped.values() for label, _, _ in rows)
     rows = mapdata.town_card_rows(
         {"age_median": 37, "own_home_pcnt": 55.7},
         {"age_median": 30, "own_home_pcnt": 59.3},

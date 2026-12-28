@@ -1107,13 +1107,8 @@ def _hood_map(town: str, counts: pd.Series, selected: str) -> pdk.Deck | None:
     for feat in feats["features"]:
         props = feat["properties"]
         n = int(counts.get(props["name"], 0))
-        if props["name"] == selected:
-            fill = [255, 140, 0, 210]
-        elif n >= MIN_COMP_SALES:
-            fill = [0, 104, 201, 120]
-        else:
-            fill = [120, 120, 120, 40]
-        props["fill"] = fill
+        # Solid fills only: green = enough sales to value there, grey = too few.
+        props["fill"] = [15, 122, 69, 255] if n >= MIN_COMP_SALES else [138, 138, 138, 255]
         props["sales"] = n
     layer = pdk.Layer(
         "GeoJsonLayer",
@@ -1123,13 +1118,27 @@ def _hood_map(town: str, counts: pd.Series, selected: str) -> pdk.Deck | None:
         filled=True,
         stroked=True,
         get_fill_color="properties.fill",
-        get_line_color=[255, 255, 255, 200],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=1,
         auto_highlight=True,
-        highlight_color=[255, 255, 255, 90],
+        highlight_color=[16, 36, 47, 255],
     )
+    layers = [layer]
+    chosen = [f for f in feats["features"] if f["properties"]["name"] == selected]
+    if chosen:  # selected = thick dark ring, not a wash
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                {"type": "FeatureCollection", "features": chosen},
+                id="hoods-selected",
+                filled=False,
+                stroked=True,
+                get_line_color=[16, 36, 47, 255],
+                line_width_min_pixels=4,
+            )
+        )
     return pdk.Deck(
-        layers=[layer],
+        layers=layers,
         initial_view_state=pdk.ViewState(longitude=centre[0], latitude=centre[1], zoom=11.5),
         map_style=None,
         tooltip={"text": "{name}\n{sales} home sales in the last 36 months"},
@@ -1169,8 +1178,9 @@ def _neighbourhood_picker(town: str, town_df: pd.DataFrame) -> str | None:
                 st.session_state[HOOD_MAP_LAST] = picked
                 st.session_state[HOOD_KEY] = picked
             st.caption(
-                "Click a neighbourhood on the map to value a home there. Grey areas have too few "
-                "home sales in the last 36 months."
+                "Click a neighbourhood on the map to value a home there. Green = enough home "
+                "sales in the last 36 months to value there; grey = too few sales. "
+                "The thick dark ring is the selected neighbourhood."
             )
     choice = st.selectbox(
         "Neighbourhood",
@@ -1471,7 +1481,7 @@ def _indices_tab(deals: pd.DataFrame, towns: list[str]) -> None:
                 qp[col] = qp[col] * fac
         y_title = "Real ₪ per m²" if show_real else "₪ per m²"
         base = alt.Chart(qp).encode(x=alt.X("quarter:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")))
-        band = base.mark_area(opacity=0.18, color="#0f6b8f").encode(
+        band = base.mark_area(opacity=1, color="#dcebf2").encode(  # solid pale band
             y=alt.Y("low:Q", title=y_title), y2="high:Q"
         )
         line = base.mark_line(point=True, color="#0f6b8f").encode(

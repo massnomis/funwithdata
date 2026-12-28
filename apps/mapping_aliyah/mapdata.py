@@ -28,8 +28,12 @@ except ImportError:  # no shared package: no shadow compare, the file is read
 # The slider's floor. Anything founded earlier counts as this year.
 FIRST_YEAR = 1800
 
-# Socioeconomic cluster 1 (lowest) .. 10 (highest), one blue ramp dim -> bright (brighter = better off, readable on a dark map).
-SOCIO_RAMP = (
+# Canonical green -> red ramp, solid fills. Valence measures use it with a
+# stated direction (see MEASURE_DIRECTION); neutral measures keep a solid
+# single-hue blue ramp labelled low -> high (stated exception: no invented
+# valence). Founding eras keep their blue ramp at opacity 1.
+CANONICAL_RAMP = ("#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b")
+NEUTRAL_RAMP = (
     "#1d4f94",
     "#2763b5",
     "#2f78d2",
@@ -41,7 +45,24 @@ SOCIO_RAMP = (
     "#cbe6ff",
     "#e6f3ff",
 )
-NO_DATA = UNDATED.hex
+
+
+def _ramp_hex(stops, n: int) -> tuple[str, ...]:
+    """``n`` evenly spaced solid colours along ``stops``."""
+    rgb_stops = [rgb(h) for h in stops]
+    out = []
+    for k in range(n):
+        t = k / (n - 1) * (len(rgb_stops) - 1)
+        i = min(int(t), len(rgb_stops) - 2)
+        f = t - i
+        c = [round(a + (b - a) * f) for a, b in zip(rgb_stops[i], rgb_stops[i + 1], strict=True)]
+        out.append("#%02x%02x%02x" % tuple(c))
+    return tuple(out)
+
+
+# Socioeconomic cluster 1 (lowest) .. 10 (highest): higher = green, lower = red.
+SOCIO_RAMP = _ramp_hex(tuple(reversed(CANONICAL_RAMP)), 10)
+NO_DATA = "#8a8a8a"  # solid grey: no data
 # The built data bakes in colours from an older palette; the era label picks the current one.
 ERA_FILL = {e.label: rgb(e.hex) for e in (*ERAS, UNDATED)}
 
@@ -1068,7 +1089,6 @@ MEASURES = {
     "density": ("People · Population density, people/km² (CBS Census 2022 measure)", "pop_density", "count"),
     "married_young": ("People · Married at 18–34 (Census 2022)", "married_18_34_pcnt", "pcnt"),
     "difficulty65": ("People · Difficulty in daily functioning, 65+ (Census 2022)", "difficulty_age65plus_pcnt", "pcnt"),
-    "foreigners": ("People · Foreign residents (Census 2022)", "foreigners_pcnt", "pcnt"),
     "top_decile": ("Money & work · Employees in top wage decile (Census 2022)", "employees_top_decile_pcnt", "pcnt"),
     "self_employed": ("Money & work · Self-employed (Census 2022)", "self_employed_pcnt", "pcnt"),
     "work_hours": ("Money & work · Average work week (Census 2022)", "work_hours_week_avg", "hours"),
@@ -1112,7 +1132,7 @@ MEASURE_GROUPS: dict[str, tuple[str, ...]] = {
     "Founding": ("era",),
     "People": ("age_median", "household_size", "children", "elderly", "working_age",
                "dependency", "change", "pop_growth", "pop_growth_2024", "density",
-               "married_young", "difficulty65", "foreigners"),
+               "married_young", "difficulty65"),
     "Voting": ("turnout2022", "turnout_change", "largest_party_share"),
     "Money & work": ("socio2023", "socio", "degree", "wage", "worked", "top_decile",
                      "self_employed", "work_hours", "self_empl_wage",
@@ -1143,13 +1163,45 @@ def measure_scale(df: pd.DataFrame, colour_by: str):
     return (lo, hi if hi > lo else lo + 1)
 
 
-def measure_colour(value, scale) -> list[int]:
-    """Dim blue (low) to bright (high), the socio ramp; grey for no data."""
+# Valence direction per measure. Higher = green for these; lower = green
+# for the second set. Every other measure is neutral (solid blue, low->high).
+# Sensitive aggregates (religion/origin/aliyah/safety, incl. foreign
+# residents) are card/compare only: never in MEASURES, never coloured/ranked.
+HIGHER_GREEN = frozenset({
+    "socio", "socio2023", "degree", "wage", "self_empl_wage", "worked",
+    "top_decile", "own_revenue", "arnona_collection", "periph2020",
+    "bus_stops", "bus_routes", "parks_near", "pharmacies", "education_per_1000",
+})
+LOWER_GREEN = frozenset({
+    "arnona_avg", "arnona_tariff", "dependency", "difficulty65",
+    "rail_km", "lightrail_km", "ben_gurion_km", "beach_km", "hospital_km",
+    "air_station_km",
+})
+
+
+def measure_direction(colour_by: str) -> str:
+    """'higher_green' | 'lower_green' | 'neutral' for a colour-by measure."""
+    if colour_by in HIGHER_GREEN:
+        return "higher_green"
+    if colour_by in LOWER_GREEN:
+        return "lower_green"
+    return "neutral"
+
+
+def measure_colour(value, scale, colour_by: str = "") -> list[int]:
+    """Solid fill for one value. Valence measures: canonical green<->red in
+    the stated direction. Neutral measures: solid blue, low -> high.
+    Grey (#8a8a8a) for no data."""
     if value is None or scale is None or pd.isna(value):
         return rgb(NO_DATA)
     lo, hi = scale
     frac = min(1.0, max(0.0, (float(value) - lo) / (hi - lo)))
-    return rgb(SOCIO_RAMP[min(len(SOCIO_RAMP) - 1, int(frac * len(SOCIO_RAMP)))])
+    direction = measure_direction(colour_by)
+    if direction == "neutral":
+        return rgb(NEUTRAL_RAMP[min(len(NEUTRAL_RAMP) - 1, int(frac * len(NEUTRAL_RAMP)))])
+    if direction == "higher_green":
+        frac = 1.0 - frac  # canonical ramp runs green(low) -> red(high)
+    return rgb(_ramp_hex(CANONICAL_RAMP, 101)[round(frac * 100)])
 
 
 def format_measure(value, kind) -> str:
@@ -1324,7 +1376,7 @@ def subset(
         if colour_by in ("socio", "socio2023"):
             props["fill"] = socio_colour(src.get(measure_col))
         elif measure_col:
-            props["fill"] = measure_colour(src.get(measure_col), scale)
+            props["fill"] = measure_colour(src.get(measure_col), scale, colour_by)
         else:
             props["fill"] = ERA_FILL.get(src.get("era"), src["colour"])
         features.append({**feature, "properties": props})

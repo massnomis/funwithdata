@@ -274,8 +274,8 @@
       map.addSource(id, { type: "raster", tiles: [wmsTiles(layer.name)], tileSize: 256,
         attribution: "המרכז למיפוי ישראל / GovMap" });
       map.addLayer({ id, type: "raster", source: id, minzoom: layer.min_zoom,
-        layout: { visibility: "none" }, paint: { "raster-opacity": 0.9 } },
-        map.getLayer("highlight-fill") ? "highlight-fill" : undefined);
+        layout: { visibility: "none" }, paint: { "raster-opacity": 1 } },
+        map.getLayer("highlight-line") ? "highlight-line" : undefined);
     }
     map.setLayoutProperty(id, "visibility", active.has(layer.name) ? "visible" : "none");
   }
@@ -321,10 +321,15 @@
   map.on("moveend", () => { saveState(); renderLayerList(); });
   map.on("load", () => {
     map.addSource("highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    map.addLayer({ id: "highlight-fill", type: "fill", source: "highlight",
-      paint: { "fill-color": "#e8a13a", "fill-opacity": 0.35 } });
+    // Selected parcel: thick outline + label, no fill wash.
+    map.addLayer({ id: "highlight-casing", type: "line", source: "highlight",
+      paint: { "line-color": "#ffffff", "line-width": 7 } });
     map.addLayer({ id: "highlight-line", type: "line", source: "highlight",
-      paint: { "line-color": "#b96f12", "line-width": 2.5 } });
+      paint: { "line-color": "#b96f12", "line-width": 4 } });
+    map.addLayer({ id: "highlight-label", type: "symbol", source: "highlight",
+      layout: { "text-field": ["get", "label"], "text-size": 13,
+        "text-font": ["Noto Sans Regular"], "text-anchor": "center" },
+      paint: { "text-color": "#7a4a08", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
     loadLayers();
   });
 
@@ -347,7 +352,9 @@
   function showParcel(feature, lngLat) {
     const p = feature.properties || {};
     const hl = map.getSource("highlight");
-    if (hl) hl.setData({ type: "FeatureCollection", features: [feature] });
+    if (hl) hl.setData({ type: "FeatureCollection", features: [
+      { ...feature, properties: { ...p, label: (p.gush_num ?? "?") + "/" + (p.parcel ?? "?") } },
+    ] });
     const govmapUrl = "https://www.govmap.gov.il/?c=" + lngLat.lng.toFixed(6) + "," +
       lngLat.lat.toFixed(6) + "&z=" + Math.max(10, Math.round(map.getZoom())) + "&b=0&lay=PARCEL_ALL";
     const area = (v) => v == null ? "—" : Number(v).toLocaleString(lang === "he" ? "he-IL" : "en-US",

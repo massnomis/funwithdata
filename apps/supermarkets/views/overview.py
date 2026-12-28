@@ -237,10 +237,10 @@ def _who_and_where(brands: pd.DataFrame, real_stores: pd.DataFrame) -> None:
     areas["_fill"] = areas[col].map(lambda v: ui.count_rgb(v, vmax, log=col == "stores"))
     ui.ramp_legend(
         "Stores in the area" if col == "stores" else "Retail groups with a store there",
-        "1",
-        f"{vmax:,.0f}",
+        "few \u00b7 1",
+        f"many \u00b7 {vmax:,.0f}",
         SEQ_COUNT,
-        mid="unshaded = no store publishes prices",
+        mid="grey = no store publishes prices",
     )
     left, right = st.columns([3, 2], gap="large")
     with left:

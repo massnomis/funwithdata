@@ -19,7 +19,7 @@ from views import rows
 import ui
 import wholesale as W
 from categories import PRODUCE_BY_KEY
-from config import FAINT_SERIES, INK, INK_2, MUTED_SERIES, SEQ_GREEN, SERIES_1, SURFACE
+from config import CANONICAL_RAMP, FAINT_SERIES, INK, INK_2, MUTED_SERIES, SERIES_1, SURFACE
 
 from views.season import _calendar, _date_axis, _months_text
 
@@ -327,7 +327,7 @@ def _who_carries(prices: pd.DataFrame, line: pd.DataFrame) -> None:
             y=alt.Y("item:N", sort=y_order, title=None, axis=ui._axis_y()),
             color=alt.Color(
                 "share:Q",
-                scale=alt.Scale(domain=[0, 100], range=[SEQ_GREEN[-1], SEQ_GREEN[1]]),
+                scale=alt.Scale(domain=[0, 100], range=list(reversed(CANONICAL_RAMP))),
                 legend=None,
             ),
             tooltip=[
@@ -341,7 +341,7 @@ def _who_carries(prices: pd.DataFrame, line: pd.DataFrame) -> None:
         .properties(height=max(220, 27 * len(y_order) + 150))
     )
     ui._show(chart)
-    ui.ramp_legend("Share of the chain's stores", "few", "all", (SEQ_GREEN[-1], SEQ_GREEN[1]))
+    ui.ramp_legend("Share of the chain's stores", "few", "many \u00b7 all", tuple(reversed(CANONICAL_RAMP)))
     top = prof.iloc[0]
     st.caption(
         f"Widest range: {top['brand']}, with {int(top['fruits'])} of the {int(top['of'])} "

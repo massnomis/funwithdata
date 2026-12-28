@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import {
-  HOOD_ZOOM, SCALE, boundsOf, boxOfPoints, featureBox, featurePath, fitView, loadOutlines, localX, localY, lonLatBox, mapHeight,
+  HOOD_ZOOM, SCALE, areaFill, boundsOf, boxOfPoints, featureBox, featurePath, fitView, loadOutlines, localX, localY, lonLatBox, mapHeight,
   osmTiles, overlaps, pad, panView, project, visibleBox, zoomOf, zoomView, type Geo, type View,
 } from '../geo'
 
@@ -230,8 +230,12 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
               <path
                 key={f.properties.area_id}
                 d={pathOf(f)}
-                fill={fills?.[f.properties.area_id] ?? (quiet ? 'transparent' : tiles ? 'rgb(20, 20, 20)' : '#1b1b1b')}
-                fillOpacity={close ? 0.18 : tiles ? 0.55 : 1}
+                {...areaFill(fills?.[f.properties.area_id], {
+                  choropleth: fills !== undefined,
+                  quiet,
+                  tiles,
+                  close,
+                })}
                 stroke={f.properties.area_id === selectedArea ? '#ffffff' : quiet ? '#6a6a6a' : '#3a3a3a'}
                 strokeWidth={(f.properties.area_id === selectedArea ? 2.4 : 0.8) * u}
                 fillRule="evenodd"

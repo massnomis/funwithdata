@@ -622,16 +622,11 @@ enum TrafficSpeed {
         .sorted { $0.id < $1.id }
     }
 
-    /// OG colours: green at 30+ km/h, amber through 15-30, red under 15.
+    /// Canonical green→red ramp, fast green to slow red: 30+ km/h
+    /// is the green end, 15 km/h the yellow middle, a standstill
+    /// the red end. (OG's three bands, on the shared ramp.)
     static func colour(kmh: Double) -> UInt32 {
-        if kmh >= 30 { return 0x4CCB7A }
-        if kmh >= 15 {
-            let f = (kmh - 15) / 15
-            let r = UInt32(239 + 3 * f)
-            let g = UInt32(170 - f)
-            return (r << 16) | (g << 8) | 59
-        }
-        return 0xEF4444
+        HeatRamp.color(t: (30 - kmh) / 30)
     }
 
     static func median(_ values: [Double]) -> Double {

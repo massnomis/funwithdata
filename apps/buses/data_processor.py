@@ -1172,7 +1172,7 @@ def busiest_stops(ride_stops: pd.DataFrame, hours: float) -> pd.DataFrame:
 
 
 def volume_colors(values: pd.Series) -> list[list[int]]:
-    """Map values onto the sequential ramp (dim = few buses, bright = many)."""
+    """Map values onto the volume ramp (red = few buses, green = many), solid."""
     if values.empty:
         return []
     v = values.astype(float)
@@ -1181,7 +1181,7 @@ def volume_colors(values: pd.Series) -> list[list[int]]:
     # Square-root scale: a few trunk corridors would otherwise wash everything else out.
     t = np.sqrt((v - lo) / span)
     idx = np.clip((t * (len(VOLUME_RAMP) - 1)).round().astype(int), 0, len(VOLUME_RAMP) - 1)
-    return [hex_to_rgb(VOLUME_RAMP[i], 235) for i in idx]
+    return [hex_to_rgb(VOLUME_RAMP[i], 255) for i in idx]
 
 
 # ---------------------------------------------------------------------------

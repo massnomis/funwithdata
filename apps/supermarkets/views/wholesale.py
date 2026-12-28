@@ -244,7 +244,7 @@ def _index() -> None:
             axis=ui._axis_x(format="%b %Y", labelAngle=0, grid=False, tickCount="month"),
         )
     )
-    raw = base.mark_line(color=NEUTRAL, strokeWidth=1, opacity=0.55).encode(
+    raw = base.mark_line(color=NEUTRAL, strokeWidth=1, opacity=1).encode(
         y=alt.Y(
             "index:Q",
             title="Index (100 = average)",

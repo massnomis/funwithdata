@@ -153,7 +153,7 @@ export default function Deals() {
                   const p = pointOf(d as unknown as Record<string, unknown>)
                   return p ? [{ lat: p.lat, lon: p.lon, radius: 3.8, color: priceColor(1 - Math.min(1, d.off / 60)), title: `${d.banner} · ${d.store_name}: ${money(d.price)} (${pct(-d.off)})` }] : []
                 })}
-                legend={<span className="small">Greener = deeper discount. Click a town; zoom in to pick a neighbourhood.</span>}
+                legend={<span className="small">Green = deeper discount, red = shallow discount; grey = no data. Click a town; zoom in to pick a neighbourhood.</span>}
               />
             </>
           )}

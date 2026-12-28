@@ -131,27 +131,49 @@ export function pad(box: Box, least: number): Box {
   return { minX: box.minX - x, maxX: box.maxX + x, minY: box.minY - y, maxY: box.maxY + y }
 }
 
-// Colour scales. Values are fractions in [0, 1]; null is a neutral grey.
-const GREEN = [76, 203, 122]
-const GREY = [110, 110, 110]
-const RED = [229, 72, 77]
-const DARK = [24, 52, 36]
+// Colour scales. Values are fractions in [0, 1]; null is solid grey (no data).
+// One canonical ramp, solid fills: green -> red. Cheap/falling green,
+// dear/rising red; counts reversed (few red, many green).
+export const CANONICAL_RAMP = ['#0f7a45', '#8cc63f', '#f2c14e', '#ef8a4c', '#d63b3b']
+export const NO_DATA = '#8a8a8a'
+const STOPS = CANONICAL_RAMP.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
 
-function mix(a: number[], b: number[], t: number): string {
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t))
+function ramp(t: number, reverse = false): string {
+  const x = Math.min(1, Math.max(0, reverse ? 1 - t : t)) * (STOPS.length - 1)
+  const i = Math.min(STOPS.length - 2, Math.floor(x))
+  const f = x - i
+  const c = STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * f))
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
 }
 
-// Cheap (green) to dear (red) through grey.
+// Cheap (green) to dear (red) through amber; null is solid grey = no data.
 export function priceColor(t: number | null): string {
-  if (t === null || !Number.isFinite(t)) return '#6b6b6b'
-  const x = Math.min(1, Math.max(0, t))
-  return x < 0.5 ? mix(GREEN, GREY, x * 2) : mix(GREY, RED, (x - 0.5) * 2)
+  if (t === null || !Number.isFinite(t)) return NO_DATA
+  return ramp(t)
 }
 
-// Dark to bright green, for "how many stores" shading.
+// "How many stores": few = red, many = green.
 export function countColor(t: number): string {
-  return mix(DARK, GREEN, Math.min(1, Math.max(0, t)))
+  return ramp(t, true)
+}
+
+// How one area outline is filled. Choropleth (the page passed fills):
+// a filled area is solid green-red, a missing one is solid grey =
+// no data (the legend says so). Dot map (no fills passed): unfilled
+// areas are a translucent dark wash over the tiles, never opaque
+// grey -- grey there would read as "no data" when the dots are the
+// data. Quiet outlines stay transparent either way.
+export function areaFill(
+  fill: string | undefined,
+  opts: { choropleth: boolean; quiet: boolean; tiles: boolean; close: boolean },
+): { fill: string; fillOpacity: number } {
+  if (fill !== undefined) return { fill, fillOpacity: 1 }
+  if (opts.quiet) return { fill: 'transparent', fillOpacity: 1 }
+  if (opts.choropleth) return { fill: NO_DATA, fillOpacity: 1 }
+  return {
+    fill: opts.tiles ? 'rgb(20, 20, 20)' : '#1b1b1b',
+    fillOpacity: opts.close ? 0.18 : opts.tiles ? 0.55 : 1,
+  }
 }
 
 // A point from a row: the placed dot when the feed gives one, else the store's own location.

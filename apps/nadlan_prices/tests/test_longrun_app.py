@@ -20,7 +20,10 @@ def test_colour_bins_are_monotonic():
     low = longrun.colour_for(1, cuts)
     high = longrun.colour_for(99, cuts)
     assert low != high
-    assert longrun.colour_for(float("nan"), cuts)[:3] == [180, 180, 180]
+    assert longrun.colour_for(float("nan"), cuts) == [138, 138, 138, 255]  # solid grey
+    assert low[3] == high[3] == 255 and low[:3] == [15, 122, 69] and high[:3] == [214, 59, 59]
+    legend = longrun.legend_html(cuts, "₪")
+    assert "cheaper" in legend and "dearer" in legend and "grey = no data" in legend
 
 
 def test_year_view_applies_threshold_and_district():
