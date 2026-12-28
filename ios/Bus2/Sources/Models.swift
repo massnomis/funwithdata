@@ -443,7 +443,11 @@ enum LiveMapRules {
         guard let ageSeconds else { return 0.5 }
         if ageSeconds <= fadeAgeS { return 1 }
         if ageSeconds >= dropAgeS { return 0.25 }
-        return 1 - 0.75 * (ageSeconds - fadeAgeS) / (dropAgeS - fadeAgeS)
+        let faded = 1 - 0.75 * (ageSeconds - fadeAgeS) / (dropAgeS - fadeAgeS)
+        // Stepped to twentieths: the map re-ages pins every 5 s, and a
+        // continuously changing opacity restyled every faded pin each
+        // tick even though nobody can see a 0.009 change.
+        return (faded * 20).rounded() / 20
     }
 }
 

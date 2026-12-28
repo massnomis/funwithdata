@@ -39,6 +39,9 @@ public actor APIClient {
     public let baseURL: URL
     private let transport: HTTPTransport
     private let cacheDirectory: URL
+    /// Hash of the last answer written per cache file, so a poll that
+    /// returns the same bytes does not rewrite the file every cycle.
+    private var writtenHashes: [String: String] = [:]
 
     public init(baseURL: URL, transport: HTTPTransport = URLSession.shared, cacheDirectory: URL? = nil) {
         self.baseURL = baseURL
@@ -103,7 +106,11 @@ public actor APIClient {
                 throw APIError(Self.serverMessage(data) ?? "HTTP \(status)", status: status)
             }
             let value = try Self.decoder().decode(T.self, from: data)
-            try? data.write(to: file, options: .atomic)
+            let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if writtenHashes[file.lastPathComponent] != hash {
+                writtenHashes[file.lastPathComponent] = hash
+                try? data.write(to: file, options: .atomic)
+            }
             return Loaded(value: value, asOf: Date())
         } catch is CancellationError {
             throw CancellationError()

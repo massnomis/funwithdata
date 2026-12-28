@@ -17,19 +17,22 @@ enum Screen: String {
     }
 }
 
-/// The bundled nadlan2 snapshot, decoded once. A decode failure is shown,
-/// never papered over with invented figures.
+/// The bundled nadlan2 snapshot, decoded once off the main thread: the
+/// bundle is ~2.5 MB of JSON and geojson, and decoding it synchronously
+/// in init held the first frame (and the launch screen) hostage. A
+/// decode failure is shown, never papered over with invented figures.
 @MainActor @Observable
 final class NadlanData {
-    let snapshot: Snapshot?
-    let error: String?
+    private(set) var snapshot: Snapshot?
+    private(set) var error: String?
 
-    init() {
+    func load() async {
+        guard snapshot == nil, error == nil else { return }
         do {
-            snapshot = try Snapshot.load()
-            error = nil
+            snapshot = try await Task.detached(priority: .userInitiated) {
+                try Snapshot.load()
+            }.value
         } catch {
-            snapshot = nil
             self.error = error.localizedDescription
         }
     }
@@ -54,11 +57,15 @@ struct NadlanApp: App {
                         MoreScreen(snapshot: snapshot, screen: $screen)
                             .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
                     }
-                } else {
+                } else if let error = data.error {
                     EmptyState(tr("Could not read the bundled data", "לא ניתן לקרוא את הנתונים בחבילה"),
-                               symbol: "doc.badge.exclamationmark", message: data.error)
+                               symbol: "doc.badge.exclamationmark", message: error)
+                } else {
+                    ProgressView(tr("Loading prices…", "טוען מחירים…"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .task { await data.load() }
             .ziondataStyle(accent: Color(hex: Ramp.accent))
         }
     }

@@ -97,19 +97,23 @@ struct SkyRadarApp: App {
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
+                    let started = ContinuousClock.now
                     if !radar.paused { await radar.loadLive() }
-                    try? await Task.sleep(for: .seconds(20))
+                    let rest = Duration.seconds(20) - started.duration(to: .now)
+                    try? await Task.sleep(for: max(rest, .seconds(1)))
                 }
             }
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
+                    let started = ContinuousClock.now
                     if !radar.paused {
                         async let airlines: Void = radar.loadAirlines()
                         async let board: Void = radar.loadBoard()
                         _ = await (airlines, board)
                     }
-                    try? await Task.sleep(for: .seconds(60))
+                    let rest = Duration.seconds(60) - started.duration(to: .now)
+                    try? await Task.sleep(for: max(rest, .seconds(1)))
                 }
             }
         }

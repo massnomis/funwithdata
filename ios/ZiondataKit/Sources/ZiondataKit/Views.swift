@@ -37,10 +37,37 @@ public struct AsOfBar: View {
         return tr("\(age / 60)m \(age % 60)s ago", "לפני \(age / 60) דק׳ \(age % 60) שנ׳")
     }
 
+    /// How often the age label needs to tick at a given age. Every second
+    /// while fresh (the seconds are the point), then slower: a label
+    /// reading "7m 12s ago" does not need sixty wake-ups a minute, and
+    /// each one re-renders whatever screen carries the bar.
+    public static func tickInterval(ageSeconds: Double) -> Double {
+        if ageSeconds <= 90 { return 1 }
+        if ageSeconds <= 300 { return 5 }
+        return 15
+    }
+
+    private struct AgeSchedule: TimelineSchedule {
+        let asOf: Date
+        func entries(from startDate: Date, mode: Mode) -> Entries {
+            Entries(asOf: asOf, upcoming: startDate)
+        }
+        struct Entries: Sequence, IteratorProtocol {
+            let asOf: Date
+            var upcoming: Date
+            mutating func next() -> Date? {
+                let current = upcoming
+                let age = current.timeIntervalSince(asOf)
+                upcoming = current.addingTimeInterval(AsOfBar.tickInterval(ageSeconds: age))
+                return current
+            }
+        }
+    }
+
     public var body: some View {
         if let asOf {
             if live {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(AgeSchedule(asOf: asOf)) { context in
                     bar(asOf: asOf, now: context.date)
                 }
             } else {
@@ -54,7 +81,22 @@ public struct AsOfBar: View {
         let level = age.map(Self.ageLevel(ageSeconds:))
         let dot: Color = level == .stale ? Theme.red
             : cached || level == .ageing ? Theme.amber : Theme.green
-        return HStack(spacing: 6) {
+        // At accessibility text sizes the one-line capsule no longer fits:
+        // stack the saved-copy/note under the time instead of clipping it.
+        return ViewThatFits(in: .horizontal) {
+            row(asOf: asOf, age: age, level: level, dot: dot, stacked: false)
+            row(asOf: asOf, age: age, level: level, dot: dot, stacked: true)
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.ink2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(asOf: Date, age: Double?, level: AgeLevel?, dot: Color, stacked: Bool) -> some View {
+        let head = HStack(spacing: 6) {
             Circle().fill(dot).frame(width: 7, height: 7)
             Text(tr("As of ", "נכון ל־") + Format.clock(asOf))
             if let age {
@@ -63,15 +105,22 @@ public struct AsOfBar: View {
                                      : level == .ageing ? Theme.amber : Theme.ink2)
                     .monospacedDigit()
             }
-            if cached { Text(tr("· saved copy", "· עותק שמור")) }
-            if let note { Text("· " + note).lineLimit(1) }
+            if !stacked {
+                if cached { Text(tr("· saved copy", "· עותק שמור")) }
+                if let note { Text("· " + note).lineLimit(1) }
+            }
         }
-        .font(.caption)
-        .foregroundStyle(Theme.ink2)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .accessibilityElement(children: .combine)
+        return Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 2) {
+                    head
+                    if cached { Text(tr("Saved copy", "עותק שמור")) }
+                    if let note { Text(note) }
+                }
+            } else {
+                head
+            }
+        }
     }
 }
 

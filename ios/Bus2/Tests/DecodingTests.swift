@@ -200,7 +200,7 @@ final class DecodingTests: XCTestCase {
         // Full opacity to 180s, fading after, dropped past 600s.
         XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 0), 1)
         XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 180), 1)
-        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 390), 0.625, accuracy: 0.001)
+        XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 390), 0.65, accuracy: 0.001)  // stepped fade
         XCTAssertEqual(LiveMapRules.opacity(ageSeconds: 600), 0.25)
         XCTAssertEqual(LiveMapRules.opacity(ageSeconds: nil), 0.5)
         XCTAssertFalse(LiveMapRules.isDropped(ageSeconds: 600))
