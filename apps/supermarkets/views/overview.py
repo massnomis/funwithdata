@@ -304,6 +304,7 @@ def render() -> None:
             staples = D.staples_prices(block=True)
     pi = D.price_index(staples)
     _cheapest_chain(pi)
+    st.caption(D.price_age_label())
 
     ui.section(
         "Everyday items",
@@ -315,8 +316,10 @@ def render() -> None:
 
     if st.toggle("Show who runs the stores, and a map", key="ov_more"):
         _who_and_where(brands, real_stores)
+    listings = int(real["listings"].sum())
+    shelf = f", {ui.compact(listings)} shelf prices" if listings > 0 else ""
     st.caption(
-        f"{len(real_stores):,} stores, {len(brands)} chains, {towns} towns, "
-        f"{ui.compact(real['listings'].sum())} shelf prices. Feeds with no file for "
+        f"{len(real_stores):,} stores, {len(brands)} chains, {towns} towns"
+        f"{shelf}. Feeds with no file for "
         f"{LIVE_FEED_DAYS} days are left out."
     )

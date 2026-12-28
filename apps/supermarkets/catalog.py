@@ -576,6 +576,27 @@ def products() -> pd.DataFrame:
     return df.sort_values(["order", "stores"], ascending=[True, False], ignore_index=True)
 
 
+def search_catalogue(term: str, limit: int = 20) -> pd.DataFrame:
+    """Instant matches from the collected catalogue: no upstream call.
+
+    The typed search asks every chain and can take a minute on a cold
+    cache; everyday words are already collected and priced here, so the
+    page can answer at once and offer the wide search as a choice.
+    Names starting with the term first, then most widely sold."""
+    term = " ".join(str(term or "").split())
+    df = products()
+    if not term or df.empty or "name" not in df.columns:
+        return pd.DataFrame()
+    names = df["name"].fillna("").astype(str)
+    hit = df[names.str.contains(term, case=False, regex=False)].copy()
+    if hit.empty:
+        return hit
+    hit["_starts"] = names.loc[hit.index].str.lower().str.startswith(term.lower())
+    sort_cols = ["_starts"] + (["stores"] if "stores" in hit.columns else [])
+    hit = hit.sort_values(sort_cols, ascending=False, ignore_index=True)
+    return hit.drop(columns=["_starts"]).head(limit)
+
+
 def store_price_rows(barcode: int) -> pd.DataFrame:
     """Every store's collected price for one catalogue product
     (store_id, chain_id, price); empty when the product is not in the
@@ -708,6 +729,7 @@ __all__ = [
     "STATUS",
     "refresh",
     "products",
+    "search_catalogue",
     "store_deals",
     "banner_deals",
     "promo_deals",

@@ -37,6 +37,74 @@ def _set_query_from_pill() -> None:
         st.session_state["pc_query"] = choice
 
 
+def _result_list(shown: pd.DataFrame) -> None:
+    """Tap-to-open result rows that fit a phone: full name, typical price.
+
+    Replaces the canvas data-grid, which clipped Hebrew names to
+    fragments at phone width, hid every price column off-screen and
+    left rows out of the accessibility tree."""
+    for r in shown.to_dict("records"):
+        bits = []
+        if r.get("manufacturer"):
+            bits.append(str(ui.bdi(r["manufacturer"])))
+        if r.get("aisle"):
+            bits.append(ui.esc(str(r["aisle"]).split(" ", 1)[-1]))
+        if pd.notna(r.get("stores")):
+            bits.append(f"{int(r['stores']):,} stores")
+        typical = r.get("typical")
+        price = (
+            f"<span class='tag'>{ui.ils(float(typical))}</span><small>typical</small>"
+            if pd.notna(typical)
+            else "<small>tap for prices</small>"
+        )
+        with st.container(key=f"pc_row_{int(r['barcode'])}"):
+            ui.render_html(
+                ui.markup(
+                    f"<div class='row'><span class='nm'>{ui.bdi(r['name'])}"
+                    f"<small>{' · '.join(bits)}</small></span>"
+                    f"<span class='p'>{price}</span><span class='go'>›</span></div>"
+                )
+            )
+            st.page_link(
+                nav.page("prices"),
+                label=f"Compare prices for {ui.iso(r['name'])}",
+                query_params={"barcode": str(int(r["barcode"]))},
+            )
+
+
+def _instant_matches(term: str, query: str) -> bool:
+    """Everyday matches already collected, shown before any wide search.
+
+    Returns True when matches were shown, so the caller can stop there:
+    the every-chain search (up to a minute on a cold cache) runs only
+    when the visitor asks for more."""
+    try:
+        instant = C.search_catalogue(term)
+    except Exception:
+        return False
+    if instant.empty:
+        return False
+    age = C.built_age()
+    when = (
+        f"collected {age:.0f} h ago"
+        if age is not None and age >= 1
+        else "collected just now"
+        if age is not None
+        else "already collected"
+    )
+    st.caption(
+        f"Everyday matches, {when} — tap one to compare prices. {D.price_age_label()}"
+    )
+    _result_list(instant.assign(aisle=instant["category"].map(category_name)))
+    if st.button(
+        "Search every chain for more (can take up to a minute)",
+        key=f"pc_wide_btn_{query}",
+    ):
+        st.session_state[f"pc_wide_{query}"] = True
+        st.rerun()
+    return True
+
+
 def _search_block() -> int | None:
     """Search box + results. Returns a barcode the visitor picked, if any."""
     if "pc_query" not in st.session_state:
@@ -69,8 +137,16 @@ def _search_block() -> int | None:
     term = ENGLISH_TERMS.get(query.lower(), query)
     if term != query:
         st.caption(f"Showing products named {ui.iso(term)} ({query}).")
+    if (
+        not D.is_barcode(query)
+        and not st.session_state.get(f"pc_wide_{query}")
+        and _instant_matches(term, query)
+    ):
+        return None
     try:
-        with st.spinner("Searching every chain's catalogue…"):
+        with st.spinner(
+            "Searching every chain's catalogue — this can take up to a minute…"
+        ):
             results = D.search_products(term)
     except OSMError as err:
         ui.report_error(err, "the product search")
@@ -128,33 +204,9 @@ def _search_block() -> int | None:
     shown = results.head(40).assign(aisle=lambda d: d["cat"].map(category_name))
     st.caption(
         f"{len(results)} products match; stocked by the most stores first. Pick one to compare prices."
+        f" {D.price_age_label()}"
     )
-    event = st.dataframe(
-        shown[["name", "aisle", "manufacturer", "stores", "typical", "feeds", "barcode"]],
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key=f"pc_results_{query}",
-        height=min(36 * len(shown) + 40, 330),
-        column_config={
-            "name": st.column_config.TextColumn("Product", width="large"),
-            "aisle": st.column_config.TextColumn("Aisle", width="small"),
-            "manufacturer": st.column_config.TextColumn("Maker", width="medium"),
-            "stores": st.column_config.NumberColumn("Stores", format="%d"),
-            "typical": st.column_config.NumberColumn("Typical ₪", format="%.2f"),
-            "feeds": st.column_config.ProgressColumn(
-                "Listed by",
-                help="How many chain feeds list this barcode in the search results",
-                format="%d feeds",
-                min_value=0,
-                max_value=int(shown["feeds"].max()),
-            ),
-            "barcode": st.column_config.NumberColumn("Barcode", format="%d"),
-        },
-    )
-    rows = event.selection.rows if event and event.selection else []
-    if rows:
-        return int(shown.iloc[rows[0]]["barcode"])
+    _result_list(shown)
     return None
 
 
@@ -288,6 +340,9 @@ def _render_product(barcode: int) -> None:
                     f"<b>{ui.ils(priciest['price'])}</b>. Sold at {n:,} store{'s' if n != 1 else ''}."
                 ),
             )
+        st.caption(
+            f"{D.price_age_label()} Shelf prices from the chains' own published files."
+        )
         with st.container(key="pc_buy"):
             _add_to_basket(pp)
 
