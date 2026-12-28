@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
+from .. import bridge
 from ..bridge import config
 from ..bridge import data as D
 from ..errors import upstream
@@ -16,15 +18,53 @@ from ..logic import hoods, places
 from ..logic.stores import filter_stores, in_place, live_stores
 
 router = APIRouter(prefix="/api", tags=["maps"])
+log = logging.getLogger(__name__)
+
+
+def _areas_doc() -> tuple[dict, str] | None:
+    """The areas document via the supermarkets seam, or None without it.
+
+    shapes.areas_doc_with_source() is where ZIONDATA_TOWNS_SOURCE lives:
+    file by default, shadow compares against ziondata-core, core serves
+    core validated with the file as fallback (shared/towns.py). Without
+    the supermarkets checkout's shapes module (tests, containers) the
+    caller keeps the old file-only behaviour.
+    """
+    try:
+        shapes = bridge.shapes
+    except Exception as err:
+        log.warning("supermarkets shapes unavailable (%s); areas stay on the file", err)
+        return None
+    return shapes.areas_doc_with_source()
 
 
 @router.get("/geo/areas")
-def areas_geojson() -> FileResponse:
-    path = config.AREAS_FILE
-    if not os.path.isfile(path):
+def areas_geojson() -> Response:
+    try:
+        served = _areas_doc()
+    except (OSError, ValueError):
+        served = None  # no source has the outlines; the file check below 404s
+    if served is not None:
+        doc, source = served
+        # A core document refreshes hourly; the file document is the one
+        # visitors have always cached for a day. The source header is how
+        # an operator (or a fallback drill) tells which one answered.
+        max_age = 86400 if source in ("file", "shadow-file") else 3600
+        return Response(
+            content=json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode(),
+            media_type="application/geo+json",
+            headers={
+                "Cache-Control": f"public, max-age={max_age}",
+                "X-Towns-Source": source,
+            },
+        )
+    path = getattr(config, "AREAS_FILE", "")
+    if not path or not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Area outlines are not in the data checkout.")
     return FileResponse(
-        path, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=86400"}
+        path,
+        media_type="application/geo+json",
+        headers={"Cache-Control": "public, max-age=86400", "X-Towns-Source": "file"},
     )
 
 
@@ -122,6 +162,13 @@ def map_areas(
 
 
 def _area_features() -> list[dict]:
+    try:
+        served = _areas_doc()
+    except Exception as err:  # core and file both failed: places still answer
+        log.warning("area outlines unavailable: %s", err)
+        served = None
+    if served is not None:
+        return served[0].get("features", [])
     path = getattr(config, "AREAS_FILE", "")
     if not path or not os.path.isfile(path):
         return []

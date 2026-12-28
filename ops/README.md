@@ -60,6 +60,50 @@ The real tunnel config is private on the PC; the tracked template and exact go-l
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
 
+## Town areas from ziondata-core (B3)
+
+The supermarket maps' municipal areas can come from ziondata-core
+(`/v1/towns` + `/v1/osm/geojson/cities`, joined and validated by
+`shared/towns.py` through the vendored `shared/ziondata_client.py`)
+instead of `apps/supermarkets/assets/areas.geojson`. The switch is
+`ZIONDATA_TOWNS_SOURCE`:
+
+- `file` (default everywhere): the file, exactly as before; core is
+  never called.
+- `shadow`: serve the file, compare with core at most hourly, log the
+  diff (`towns shadow: ...` in the unit log).
+- `core`: serve core after validation (non-empty, not truncated, every
+  `town_areas.json` reference covered); on any core failure serve the
+  last good core document, else the file. `/api/geo/areas` names the
+  answer in its `X-Towns-Source` header (`core`, `core+file-fill`,
+  `last-good`, `file`).
+
+Core misses one referenced area today (r3118471, Shomron Regional
+Council; 255 of 256 covered, 23 extra core areas filtered out), so that
+one outline is filled from the file and logged until the core import
+includes it. If core ever covers under 95% of the references the whole
+core document is rejected for the file. Core boundaries are
+unsimplified: the served document is about 3.9 MB raw / 1.1 MB gzip
+against the file's 0.63 / 0.17 MB, cached for an hour.
+
+Basket Map is the only unit switched to core, by the staged drop-in
+`ops/systemd-dropins/ziondata-supermarket2.service.d/towns-core.conf`
+(install and rollback steps are in that file). It reads the token from
+`~/.config/funwithdata/core.env` (mode 600, outside git:
+`ZIONDATA_CORE_URL`, `ZION_API_TOKEN`; the client's last-good cache dir
+is set in the drop-in itself).
+Supermarkets (Streamlit) and Mapping Aliyah stay on the file; Mapping
+Aliyah only shadow-compares names in shadow/core mode, because its
+1,708 localities carry data core does not have and no osm_id join key —
+that geometry decision is still Samuel's.
+
+Compare on demand, read-only, token never printed:
+
+```bash
+python3 ops/compare_towns.py --env-file /mnt/d/ziondata-core/.env
+# exit 0 clean, 2 missing/name diffs to look at, 1 core unreadable
+```
+
 ## Memory limits (staged, one unit at a time)
 
 Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`

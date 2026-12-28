@@ -112,6 +112,7 @@ LAZY = {
     "over_prices",
     "osm_client",
     "produce",
+    "shapes",
     "store_locations",
     "wholesale",
 }
