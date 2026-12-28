@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Bars, Failed, Loading, Notice, NotCollected, PriceAge, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
@@ -15,13 +15,21 @@ export default function Product() {
 
 function ProductPage({ barcode }: { barcode: string }) {
   const { data, error, retry } = useAsync(barcode, () => api.product(barcode))
+  const polls = useRef(0)
+  const collecting = data?.state === 'collecting'
+  useEffect(() => {
+    if (!collecting || polls.current >= 36) return
+    const t = setTimeout(() => { polls.current += 1; retry() }, 5000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collecting, data])
   const [wantDeals, setWantDeals] = useState(false)
   const deals = useAsync(wantDeals ? barcode : null, () => api.productDeals(barcode))
 
   const towns = useMemo(() => {
     if (!data) return []
     const map = new Map<string, { label: string; value: number; min: number }>()
-    for (const s of data.stores) {
+    for (const s of data.stores ?? []) {
       const key = s.city_en || s.city_key || '—'
       const cur = map.get(key)
       if (!cur) map.set(key, { label: key, value: 1, min: s.price })
@@ -43,6 +51,7 @@ function ProductPage({ barcode }: { barcode: string }) {
     )
   }
   if (!data) return <Loading what="prices" slow="Every store's price is being collected for the first time." />
+  if (collecting && !data.stats) return <NotCollected what="prices for this barcode" retry={retry} />
 
   return (
     <article>

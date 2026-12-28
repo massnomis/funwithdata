@@ -104,11 +104,11 @@ def test_search_falls_back_to_catalogue_when_not_collected(client, fake, catalog
     assert body["prices_as_of"] is not None
 
 
-def test_search_still_404s_honestly_when_nothing_is_collected(client, fake, catalogue):
+def test_search_collects_honestly_when_nothing_is_collected(client, fake, catalogue):
     _not_collected(fake)
     r = client.get("/api/search", params={"q": "איןמילהכזו"})
-    assert r.status_code == 404
-    assert "Not collected yet" in r.json()["detail"]
+    assert r.status_code == 202
+    assert r.json()["state"] == "collecting"
 
 
 def test_product_falls_back_to_catalogue_summary(client, fake, catalogue):
@@ -124,7 +124,8 @@ def test_product_falls_back_to_catalogue_summary(client, fake, catalogue):
     }
     assert body["cheapest"]["banner"] == "Osher Ad"
     assert body["stores"] == []  # no store list is invented
-    assert client.get("/api/products/7290999999999").status_code == 404
+    assert body["state"] == "collecting"  # full prices are being collected
+    assert client.get("/api/products/7290999999999").status_code == 202
 
 
 def test_store_price_falls_back_to_catalogue_matrix(client, fake, catalogue, monkeypatch):

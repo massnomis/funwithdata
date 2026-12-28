@@ -23,6 +23,9 @@ struct SearchItem: Decodable, Sendable, Identifiable {
 }
 
 struct SearchResult: Decodable, Sendable {
+    /// "collecting" while the server collects this word on demand; the
+    /// screen polls until real results replace the collecting answer.
+    let state: String?
     let count: Int
     let results: [SearchItem]
     /// "search" for a collected full search, "catalogue" for the most-sold
@@ -67,12 +70,15 @@ struct Product: Decodable, Sendable {
         var id: String { storeId }
     }
     let barcode: String
-    let name: String
+    /// "collecting" while prices are collected on demand; name/stats/
+    /// cheapest/banners are absent until they land.
+    let state: String?
+    let name: String?
     let manufacturer: String?
     let pricesAsOf: String?
-    let stats: Stats
-    let cheapest: Cheapest
-    let banners: [Banner]
+    let stats: Stats?
+    let cheapest: Cheapest?
+    let banners: [Banner]?
     /// Every store's price, cheapest first. Optional so older saved answers
     /// without the field still decode.
     let stores: [Store]?

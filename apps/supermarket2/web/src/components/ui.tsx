@@ -141,22 +141,19 @@ export function PriceAge({ iso }: { iso: string | null | undefined }) {
   )
 }
 
-// A search nobody has collected yet is not an error and not a dead end: say who collects
-// prices, that it will appear here once collected, and offer both ways forward.
+// A search nobody has collected yet is not a dead end: asking for it queued
+// its collection, and the page polls until prices land.
 export function NotCollected({ what, retry }: { what: string; retry: () => void }) {
   return (
     <Notice>
       <p>
-        <strong>Nobody has collected {what} yet</strong>, so Basket Map has nothing saved to show. Prices are gathered by
-        the Supermarket Explorer app; once it has collected this, it will appear here.
+        <strong>Collecting {what} now.</strong> Nobody had collected this yet, so we queued it — prices from every
+        chain will appear here by themselves, usually within a minute.
       </p>
       <p>
         <button type="button" className="secondary" onClick={retry}>
           Check again
-        </button>{' '}
-        <a href="https://supermarkets.ziondata.link" target="_blank" rel="noreferrer">
-          Search in Supermarket Explorer now
-        </a>
+        </button>
       </p>
     </Notice>
   )

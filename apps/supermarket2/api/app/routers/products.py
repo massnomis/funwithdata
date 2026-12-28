@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 from .. import bridge
 from ..bridge import data as D
@@ -60,8 +61,34 @@ def searched_as(term: str) -> str:
 
 CATALOGUE_NOTE = (
     "Showing the most-sold products already collected for this word. "
-    "A full search for it has not been collected yet."
+    "A full search for it is being collected now."
 )
+
+
+def _collecting(kind: str, value: str, extra: dict) -> JSONResponse:
+    """Enqueue on-demand collection and answer 202 collecting, so clients
+    poll this same endpoint until prices land. A proven not-found (the
+    upstream was actually asked) is the only 404; a full queue is 503."""
+    queued = bridge.enqueue_collection(kind, value)
+    state = queued.get("state")
+    if state == "not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="Collected and checked: no chain has a current price for this "
+            + ("barcode." if kind == "barcode" else "search."),
+        )
+    if state == "busy":
+        raise HTTPException(
+            status_code=503,
+            detail="The collection queue is full right now. Try again in a minute.",
+        )
+    body = {
+        "state": "collecting",
+        "retry_after": queued.get("retry_after") or 5,
+        "detail": "Collecting prices now — this page will update itself.",
+        **extra,
+    }
+    return JSONResponse(body, status_code=202)
 
 
 def _norm(text: object) -> str:
@@ -225,7 +252,9 @@ def search(
     if found is None or found.empty:
         fallback = catalogue_results(_catalogue_rows(), looked_up)
         if fallback:
+            bridge.enqueue_collection("term", looked_up)
             return {
+                "state": "collecting",
                 "query": term,
                 "searched_as": looked_up,
                 "count": len(fallback),
@@ -236,7 +265,9 @@ def search(
                 "note": CATALOGUE_NOTE,
             }
         if not_collected is not None:
-            raise not_collected
+            return _collecting(
+                "term", looked_up, {"query": term, "searched_as": looked_up, "count": 0, "results": []}
+            )
     results = records(found, ["barcode", "name", "manufacturer", "feeds"])
     for row in results:
         row["barcode"] = str(row["barcode"])
@@ -318,15 +349,17 @@ def product(barcode: str) -> dict:
             raise
         fallback = _catalogue_product_answer(bc)
         if fallback is not None:
+            bridge.enqueue_collection("barcode", str(bc))
+            fallback["state"] = "collecting"
             return fallback
-        raise
+        return _collecting("barcode", str(bc), {"barcode": str(bc)})
     if pp.empty:
         fallback = _catalogue_product_answer(bc)
         if fallback is not None:
+            bridge.enqueue_collection("barcode", str(bc))
+            fallback["state"] = "collecting"
             return fallback
-        raise HTTPException(
-            status_code=404, detail="No chain has a current price for this barcode."
-        )
+        return _collecting("barcode", str(bc), {"barcode": str(bc)})
     stores = pp.stores.sort_values("price", ignore_index=True)
     banners = D.banner_summary(stores, pp.typical)
     banner_rows = records(

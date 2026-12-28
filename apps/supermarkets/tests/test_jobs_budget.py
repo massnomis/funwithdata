@@ -250,9 +250,9 @@ def test_only_one_process_owns_the_jobs_loop(cache, monkeypatch):
     finally:
         holder.close()  # owner died: the kernel drops the flock
     assert jobs.start() is True
-    assert len(started_threads) == 2
-    assert jobs.start() is True  # already started: no second pair
-    assert len(started_threads) == 2
+    assert len(started_threads) == 3  # aisles, collection queue, jobs loop
+    assert jobs.start() is True  # already started: no second set
+    assert len(started_threads) == 3
 
 
 class _NoopThread:

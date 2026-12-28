@@ -46,7 +46,7 @@ final class Shop {
             line.qty = min(50, line.qty + 1)
             basket.upsert(line)
         } else {
-            basket.upsert(BasketLine(label: String(product.name.prefix(120)), qty: 1, barcodes: [barcode]))
+            basket.upsert(BasketLine(label: String((product.name ?? product.barcode).prefix(120)), qty: 1, barcodes: [barcode]))
         }
     }
 

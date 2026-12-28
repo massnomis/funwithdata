@@ -1063,6 +1063,32 @@ def refresh_prices(barcode: int) -> bool:
     return fetched is not None and 0 <= time.time() - fetched <= TTL_PRICES
 
 
+def collect_prices(barcode: int) -> str:
+    """Collect one barcode for the on-demand queue: 'ready' when prices are
+    saved, 'not_found' only when the upstream itself 404s the barcode.
+    Other upstream failures raise, so the queue retries instead of
+    recording a false not-found. A stale saved copy counts as ready —
+    it is real prices with a real date, and the TTL refresh paths keep
+    it current; a 404 with a stale copy still serves the copy."""
+    name = f"xchain_{int(barcode)}.json"
+    fetched = disk_fetched_at(name)
+    if fetched is not None and 0 <= time.time() - fetched <= TTL_PRICES:
+        return "ready"
+    try:
+        _with_disk(name, TTL_PRICES, lambda: client().cross_chain(int(barcode)))
+    except OSMNotFound:
+        return "ready" if _disk_read(name, None) is not None else "not_found"
+    return "ready"
+
+
+def collect_search(query: str) -> str:
+    """Collect one search term for the on-demand queue: 'ready' when the
+    search answered (even with products), 'not_found' when it answered
+    with nothing. Upstream failure raises for queue retry."""
+    items = refresh_search(query)
+    return "ready" if items else "not_found"
+
+
 def raw_search_items(query: str) -> list[dict]:
     """Every search hit for `query` across all chains, one row per chain feed,
     with the pack fields the per-kilo maths needs. Raises OSMError if any page failed."""

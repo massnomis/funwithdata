@@ -14,6 +14,10 @@ STUB = Path(tempfile.mkdtemp(prefix="supermarkets-stub-"))
 for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesale"):
     (STUB / f"{name}.py").write_text("")
 (STUB / "exotic.py").write_text("EXOTIC_KEYS = ()\n")
+(STUB / "collection_queue.py").write_text(
+    "def enqueue(kind, value): return {'state': 'collecting', 'retry_after': 5}\n"
+    "def stats(): return {'depth': 0}\n"
+)
 (STUB / "osm_client.py").write_text(
     "class OSMError(RuntimeError):\n"
     "    def __init__(self, msg='', status=None, path=None):\n"
