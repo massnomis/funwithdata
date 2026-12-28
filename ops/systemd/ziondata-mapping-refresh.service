@@ -1,0 +1,18 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Weekly Mapping Aliyah data refresh; script in
+# apps/mapping_aliyah/ops/refresh_mapping.sh (nadlan-refresh pattern).
+[Unit]
+Description=Weekly refresh of Mapping Aliyah XPLAN/education/Dira data
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/bin/bash %h/funwithdata/apps/mapping_aliyah/ops/refresh_mapping.sh
+TimeoutStartSec=1h
+Nice=10
+IOSchedulingClass=idle
+# The script logs to ~/run-logs/mapping-refresh.log, writes
+# ~/run-logs/mapping-refresh-FAILED and appends ~/run-logs/alerts.log on
+# failure, and exits non-zero, so `systemctl --user status
+# ziondata-mapping-refresh` and the journal also show failures.

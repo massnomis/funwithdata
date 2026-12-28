@@ -653,7 +653,9 @@ if colour_by != "era":
 # ------------------------------------------------------------------ catalogue
 @st.cache_data(show_spinner=False)
 def _load_catalogue_cached() -> list:
-    return mapdata.load_catalogue()
+    # Vintage for weekly-refreshed datasets comes from the loaded meta
+    # (runtime overlay if present), with a >14-day overdue flag.
+    return mapdata.load_catalogue(extra=_extra)
 
 
 _catalogue = _load_catalogue_cached()
@@ -734,6 +736,21 @@ with st.expander("Sources and caveats"):
   via data.gov.il. Turnout and party shares count **local polling stations only**;
   double-envelope votes (soldiers, hospitals, diplomats — 9.7% of voters in 2022)
   cannot be assigned to a town, so turnout here reads lower than national turnout.
+- **Local elections 2024 cycle:** statutory final-result notices in Reshumot
+  (*Yalkut ha-Pirsumim*), extracted per authority (219 authorities, 1,074 towns).
+  Figures are authority-wide — regional-council villages show their council's
+  result, labelled. The gazette publishes voters/valid/invalid but no eligible
+  voters, so there is no turnout figure; regional councils publish the head's
+  name only, no vote counts. 38 authorities are missing (incl. Judea/Samaria,
+  published separately); blank is not zero. Where the official notice's own
+  totals disagree, figures stay as printed and the card says so.
+- **New olim arrivals 2015–2025:** Ministry of Aliyah & Integration via
+  data.gov.il, aggregated at build from person-level rows (never stored or
+  shown) by absorption locality on arrival — flow, not resident stock, and
+  people move after arrival. Card/compare only; the map is never coloured or
+  ranked by aliyah or origin. Cells under 5 are suppressed; blank means fewer
+  than 5 matched arrivals or an unmatched name, never zero. Ministry totals
+  differ from CBS immigration totals (different universe).
 - **Arnona and municipal money:** audited local-authority reports 2025 (Ministry of
   Interior via data.gov.il, CC BY) for average arnona actually charged, spend per
   resident and budget shares; residential tariffs from Arnona Israel (CC BY 4.0,
@@ -743,11 +760,12 @@ with st.expander("Sources and caveats"):
   No row means "not in that table", not zero. **Main industry** is not shown: no open
   dataset gives it per locality.
 - **Education, housing lotteries, air stations:** Education Ministry institutions
-  table (Oct 2026, includes kindergartens/daycare — not just schools), Dira
+  table (includes kindergartens/daycare — not just schools), Dira
   BeHanacha lottery history (no open lotteries in the current file), and the
   Environmental Protection Ministry air-quality station list (stations only, no
   readings), all via data.gov.il under its default terms with attribution in the
-  data catalogue.
+  data catalogue, which shows the current pull date for each (checked weekly
+  on the PC; flagged overdue there if no successful check in over 14 days).
 - **Planning:** Planning Administration XPLAN online plans (CC BY), filed online
   from 2011 past the entry threshold. A plan is not a building approval; housing
   units are the change written in plans and can double-count amendments. Plans

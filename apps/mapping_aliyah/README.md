@@ -46,6 +46,8 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | District, subdistrict, average elevation | Same CBS localities file as above, fetched as one bulk CSV from over.org.il's mirror of the data.gov.il dataset (elevation updated 2025) |
 | Demographics depth, aliyah/origin, population 2017–2023 | CBS Census 2022 selected data + households resources and localities files 2017–2023, via data.gov.il (`data/extra/demographics.json`). Religion/religiosity/origin are official aggregates, town-card/compare only; the map is never coloured or ranked by group |
 | Voting | Central Elections Committee final Knesset results by locality 2013–2022 (`data/extra/voting.json`) plus 2003/2009 aggregated from polling-station files by locality code (`data/extra/voting_early.json`), via data.gov.il. Local polling stations only; double-envelope votes cannot be assigned to towns. 2006 has no locality code in the official file and is not shown |
+| Local elections 2024 cycle | Reshumot (*Yalkut ha-Pirsumim*) statutory final-result notices, extracted per authority (`data/extra/municipal.json`, `tools/build_municipal.py`; needs `pdftotext`). 219 authorities / 1,074 towns, authority-wide on town cards; no eligible voters in the gazette so no turnout; regional heads name-only; 38 authorities missing, blank is not zero. Card/compare only |
+| New olim arrivals 2015–2025 | Ministry of Aliyah & Integration via data.gov.il (`data/extra/olim.json` + shipped match table `data/extra/olim_match_table.json`, `tools/build_olim.py`). Flow by absorption locality on arrival, aggregated at build, cells <5 suppressed, absence is not zero. Card/compare only; never coloured/ranked |
 | Socioeconomic 2023, peripherality 2020, population 2023 final–2025 | CBS website tables (media release 418/2026, publication 1917, localities files) under the CBS Open Licence v2.1 (`data/extra/cbs_indices.json`). 2023 formula changed vs 2019 |
 | Light-rail stations | Ministry of Transport `lrt_stat` via data.gov.il, CC BY (`data/extra/lightrail.json`). Existing + planned together; MOT status labels lag openings |
 | Education institutions, Dira BeHanacha history, air-quality stations | Education / Housing / Environmental Protection ministries via data.gov.il default terms with attribution (`data/extra/education_dira_air.json`). Institutions include kindergartens/daycare; lotteries are historical (none open in file); air stations are a list only, no readings |
@@ -78,8 +80,14 @@ streamlit run app.py
 
 The app reads `data/localities.geojson.gz`, `data/cbs_town_info.json`, the theme files in
 `data/extra/` (demographics, voting, voting_early, economy, infra_env, place_services,
-cbs_indices, lightrail, education_dira_air, planning — keyed by CBS locality code,
-joined at load) and `data/catalogue.json`, all committed. It needs only Streamlit,
+cbs_indices, lightrail, education_dira_air, planning, municipal, olim — keyed by CBS
+locality code, municipal by authority expanded via town_codes, joined at load) and
+`data/catalogue.json`, all committed. Weekly-refreshed planning/education files may
+be served from a runtime overlay at `~/run-data/mapping-aliyah/extra/` (env
+`MAPPING_ALIYAH_RUNTIME_EXTRA_DIR`) when present, shape-valid and not older than
+the shipped file; the shipped file is the fallback, and catalogue vintage/overdue
+flags render from the loaded meta plus the refresh status file (an unchanged
+week publishes nothing but still counts as a successful check). It needs only Streamlit,
 pandas, pydeck and Altair. No visitor page load calls an outside API.
 
 ## Rebuild the data
@@ -101,9 +109,18 @@ Theme files in `data/extra/` rebuild with their own builders (each caches downlo
 in `tools/.cache/`, refuses collapsed output, and stamps source/licence/vintage into
 the JSON meta): `build_demographics.py`, `build_voting.py`, `build_voting_early.py`,
 `build_economy.py`, `build_infra_env.py`, `build_place_services.py`,
-`build_cbs_indices.py`, `build_lightrail.py`, `build_education_dira_air.py`, and
+`build_cbs_indices.py`, `build_lightrail.py`, `build_education_dira_air.py`,
 `build_planning.py` (XPLAN refresh must run from an Israeli IP — the service refuses
-cloud IPs — so run it on the PC).
+cloud IPs — so run it on the PC), `build_municipal.py` (Reshumot PDFs, `pdftotext`)
+and `build_olim.py` (annual, after the new year resource lands).
+
+Weekly refresh of planning + education/Dira/air runs on the PC via
+`ops/refresh_mapping.sh` under `ops/systemd/ziondata-mapping-refresh.{service,timer}`
+(Mon 05:47 Asia/Jerusalem): staging builds with fresh caches, delta/licence guards,
+atomic publish to the runtime overlay, restart only if changed, health-gated
+rollback, FAILED marker + `alerts.log` on failure. Install: copy the two unit
+files to `~/.config/systemd/user/`, `systemctl --user daemon-reload`,
+`systemctl --user enable --now ziondata-mapping-refresh.timer`.
 
 To refresh just the rich CBS town facts (census + localities-file extras):
 

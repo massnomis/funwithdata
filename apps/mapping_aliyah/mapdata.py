@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -206,6 +207,23 @@ EXTRA_FIELDS: tuple[str, ...] = (
     "hospitals_mapped_count", "pharmacies_mapped_count", "clinics_mapped_count",
     "trauma_centres_count", "nearest_mapped_hospital_km",
     "parking_pcnt", "computers_per_household_avg",
+    # wave 3: municipal elections (card/compare only, no colour measure)
+    "municipal_mayor_winner_votes", "municipal_mayor_winner_share_pcnt",
+    "municipal_mayor_voters", "municipal_mayor_valid",
+    "municipal_mayor_invalid", "municipal_council_voters",
+    "municipal_council_valid", "municipal_council_invalid",
+    "municipal_winning_list_votes", "municipal_winning_list_seats",
+    "municipal_council_seats_total",
+    # wave 3: new-olim flow (card/compare only; never colour/rank)
+    "olim_arrivals_2015_2025", "olim_arrivals_2022_2025",
+    "olim_arrivals_2025", "olim_share_israel_2015_2025_pcnt",
+    "olim_origin_russia_pcnt", "olim_origin_ukraine_pcnt",
+    "olim_origin_usa_pcnt", "olim_origin_france_pcnt",
+    "olim_origin_belarus_pcnt", "olim_origin_ethiopia_pcnt",
+    "olim_origin_uk_pcnt", "olim_origin_argentina_pcnt",
+    "olim_origin_brazil_pcnt", "olim_origin_canada_pcnt",
+    "olim_origin_south_africa_pcnt", "olim_origin_georgia_pcnt",
+    "olim_origin_other_pcnt",
 )
 EXTRA_TEXT_FIELDS: tuple[str, ...] = (
     "religion_majority_he", "religiosity_mode_he", "municipal_status_he",
@@ -219,40 +237,160 @@ EXTRA_TEXT_FIELDS: tuple[str, ...] = (
     "nearest_lightrail_name_he", "nearest_lightrail_line_en",
     "nearest_lightrail_status", "nearest_air_station_name_he",
     "plan_latest_update_text",
+    # wave 3 text fields
+    "municipal_authority_name_he", "municipal_authority_type_he",
+    "municipal_authority_code", "municipal_election_date",
+    "municipal_scope_text", "municipal_mayor_winner_he",
+    "municipal_mayor_how_text", "municipal_winning_list_he",
+    "municipal_winning_list_letters", "municipal_top_lists_text",
+    "municipal_source_text", "municipal_note_text", "olim_note_text",
 )
 
 
 _extra_cache: dict | None = None
 
+# Weekly-refreshed files may be served from a runtime overlay outside git
+# (ops/refresh_mapping.sh publishes there); the shipped file is the
+# fallback/baseline. Env-overridable for tests and the PC install.
+OVERLAY_STEMS = ("planning", "education_dira_air")
+OLIM_ORIGINS = ("russia", "ukraine", "usa", "france", "belarus",
+                "ethiopia", "uk", "argentina", "brazil", "canada",
+                "south_africa", "georgia")
 
-def load_extra(extra_dir: Path = EXTRA_DIR) -> dict:
+
+def runtime_overlay_dir() -> Path:
+    env = os.environ.get("MAPPING_ALIYAH_RUNTIME_EXTRA_DIR")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / "run-data" / "mapping-aliyah" / "extra"
+
+
+def _overlay_ok(stem: str, data) -> bool:
+    """Shape guard: a bad overlay must never blank the shipped data."""
+    if not isinstance(data, dict):
+        return False
+    meta, towns = data.get("meta"), data.get("towns")
+    if not isinstance(meta, dict) or not isinstance(towns, dict):
+        return False
+    if stem == "planning":
+        coverage = meta.get("coverage")
+        rich = sum(1 for t in towns.values() if isinstance(t, dict)
+                   and isinstance(t.get("plans_total"), (int, float)))
+        return (len(towns) >= 500 and rich >= 500
+                and isinstance(coverage, dict)
+                and isinstance(coverage.get("plans_total"), int)
+                and coverage["plans_total"] > 0)
+    if stem == "education_dira_air":
+        sources = meta.get("sources")
+        ids = {src.get("id") for src in sources if isinstance(src, dict)} \
+            if isinstance(sources, list) else set()
+        rich = sum(1 for t in towns.values()
+                   if isinstance(t, dict) and t)
+        return (len(towns) >= 1000 and rich >= 1000
+                and {"mosdot_edu", "dira_lotteries", "air_stations"} <= ids
+                and isinstance(meta.get("stats"), dict)
+                and isinstance(meta["stats"].get("dira_lotteries_joined"),
+                               (int, float)))
+    return False
+
+
+def _meta_pull_date(stem: str, data) -> str | None:
+    """Pull/build date stamped in a theme file's meta, if parseable."""
+    meta = (data or {}).get("meta") or {}
+    raw = meta.get("generated") or meta.get("built")
+    if not raw and isinstance(meta.get("sources"), list):
+        raw = max((str(src.get("pull_date") or "")
+                   for src in meta["sources"] if isinstance(src, dict)),
+                  default="")
+    try:
+        return date.fromisoformat(str(raw)[:10]).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _refresh_last_success(overlay_dir: Path | None) -> str | None:
+    """Last successful weekly-refresh check (status.json beside the
+    overlay dir). An unchanged week publishes nothing, so the served
+    file's pull date ages even though the refresh ran fine; the
+    catalogue overdue flag must key off the check, not only the pull."""
+    if overlay_dir is None:
+        return None
+    try:
+        status = json.loads(
+            (overlay_dir.parent / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    raw = status.get("last_success") if isinstance(status, dict) else None
+    try:
+        return date.fromisoformat(str(raw)[:10]).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def load_extra(extra_dir: Path = EXTRA_DIR, overlay_dir=None) -> dict:
     """Merge every data/extra/*.json theme file. Missing/bad files are
     skipped: the map must still work with founding-era facts only.
-    Cached: the sidebar asks for point layers on every rerun."""
+    Cached: the sidebar asks for point layers on every rerun.
+    overlay_dir: None = runtime overlay for the default dir only;
+    pass a Path to force one (tests), or False to disable."""
     global _extra_cache
-    if extra_dir == EXTRA_DIR and _extra_cache is not None:
+    if extra_dir == EXTRA_DIR and overlay_dir is None and _extra_cache is not None:
         return _extra_cache
-    merged = _load_extra(extra_dir)
-    if extra_dir == EXTRA_DIR:
+    if overlay_dir is None:
+        overlay_dir = runtime_overlay_dir() if extra_dir == EXTRA_DIR else False
+    merged = _load_extra(extra_dir, overlay_dir or None)
+    if extra_dir == EXTRA_DIR and overlay_dir == runtime_overlay_dir():
         _extra_cache = merged
     return merged
 
 
-def _load_extra(extra_dir: Path) -> dict:
+def _load_extra(extra_dir: Path, overlay_dir: Path | None = None) -> dict:
     merged: dict = {"meta": {}, "towns": {}, "points": {}, "national": {}}
     try:
         files = sorted(extra_dir.glob("*.json"))
     except OSError:
         return merged
+    last_success = _refresh_last_success(overlay_dir)
     for path in files:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            shipped = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            continue
+            shipped = None
+        data, served_from = shipped, "shipped"
+        if overlay_dir is not None and path.stem in OVERLAY_STEMS:
+            try:
+                candidate = json.loads(
+                    (overlay_dir / path.name).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                candidate = None
+            # Overlay wins only when shape-valid AND not older than the
+            # shipped file: a later deploy with fresher shipped data
+            # must not be masked by a stale overlay.
+            cand_date = _meta_pull_date(path.stem, candidate)
+            ship_date = _meta_pull_date(path.stem, shipped)
+            if (_overlay_ok(path.stem, candidate) and cand_date
+                    and (not ship_date or cand_date >= ship_date)):
+                data, served_from = candidate, "runtime overlay"
         if not isinstance(data, dict):
             continue
         if isinstance(data.get("meta"), dict):
-            merged["meta"][path.stem] = data["meta"]
+            meta = dict(data["meta"])
+            if path.stem in OVERLAY_STEMS:
+                meta["_served_from"] = served_from
+                if last_success:
+                    meta["_refresh_last_success"] = last_success
+            merged["meta"][path.stem] = meta
+        # municipal.json is keyed by authority, not town: expand via
+        # town_codes, keeping the full record for card derivation only
+        # (flat fields are what reach feature properties).
+        authorities = data.get("authorities")
+        if isinstance(authorities, dict):
+            for authority in authorities.values():
+                if not isinstance(authority, dict):
+                    continue
+                for code in authority.get("town_codes") or []:
+                    merged["towns"].setdefault(str(code), {})[
+                        "municipal_authority"] = authority
         towns = data.get("towns")
         if isinstance(towns, dict):
             for code, fields in towns.items():
@@ -278,7 +416,208 @@ def _load_extra(extra_dir: Path) -> dict:
         national = data.get("national")
         if isinstance(national, dict):
             merged["national"].update(national)
+            if path.stem == "olim":
+                merged["national"].update(_olim_national_flat(national))
     return merged
+
+
+def _olim_national_flat(national: dict) -> dict:
+    """Flat Israel-column values for the olim card rows."""
+    by_year = national.get("arrivals_by_year") or {}
+    total = sum(v for v in by_year.values() if isinstance(v, (int, float)))
+    if not total:
+        return {}
+    out = {
+        "olim_arrivals_2015_2025": total,
+        "olim_arrivals_2022_2025": sum(
+            by_year.get(str(y), 0) for y in range(2022, 2026)),
+        "olim_arrivals_2025": by_year.get("2025"),
+        "olim_share_israel_2015_2025_pcnt": 100.0,
+    }
+    origins = national.get("origin_country_2015_2025") or {}
+    named = 0
+    for name in OLIM_ORIGINS:
+        if isinstance(origins.get(name), (int, float)):
+            out[f"olim_origin_{name}_pcnt"] = round(
+                100 * origins[name] / total, 1)
+            named += origins[name]
+    out["olim_origin_other_pcnt"] = round(100 * (total - named) / total, 1)
+    return out
+
+
+def _derive_municipal(authority) -> dict:
+    """Flat card fields from one municipal authority record.
+
+    Authority-wide always: a regional-council village shows its council's
+    result labelled as such, never as the village's own. Regional heads
+    are name-only (the gazette publishes no vote counts for them)."""
+    if not isinstance(authority, dict) or not authority:
+        return {}
+    out = {
+        "municipal_authority_name_he": authority.get("name_he"),
+        "municipal_authority_type_he": authority.get("type_he"),
+        "municipal_authority_code": str(authority.get("authority_code") or ""),
+        "municipal_election_date": (
+            f"{authority.get('election_date')} (from gazette issue range; "
+            "notice date unparsed)"
+            if authority.get("election_date_source")
+            else authority.get("election_date")),
+    }
+    regional = authority.get("type_he") == "מועצה אזורית"
+    out["municipal_scope_text"] = (
+        f"{authority.get('name_he')} regional council — authority-wide "
+        "result, not this village's own"
+        if regional else
+        f"{authority.get('name_he')} ({authority.get('type_he')}) — "
+        "authority-wide result")
+    issues = authority.get("gazette_issues") or []
+    if issues:
+        out["municipal_source_text"] = (
+            "Reshumot, Yalkut ha-Pirsumim issue "
+            + ", ".join(str(i) for i in issues)
+            + " (Ministry of Interior election manager)")
+    notes = []
+    if authority.get("validation_flags"):
+        notes.append(
+            "Official notice totals are internally inconsistent for this "
+            "authority; figures are shown as printed in the gazette.")
+    if authority.get("correction_notices_unapplied"):
+        notes.append(
+            "A court-ordered correction notice (Yalkut ha-Pirsumim issue "
+            + ", ".join(str(i) for i in
+                        authority["correction_notices_unapplied"])
+            + ") changed council seats after this result and is not "
+            "applied in the seat figures above.")
+    if not authority.get("regional_head"):
+        if not authority.get("mayor"):
+            notes.append("No mayor result found in the notices searched; "
+                         "council result only.")
+        if not authority.get("council"):
+            notes.append("No council result found in the notices searched; "
+                         "mayor result only.")
+    if notes:
+        out["municipal_note_text"] = " ".join(notes)
+    mayor = authority.get("mayor") or {}
+    regional_head = authority.get("regional_head") or {}
+    derived = authority.get("derived") or {}
+    if regional_head.get("winner_he"):
+        out["municipal_mayor_winner_he"] = regional_head["winner_he"]
+        out["municipal_mayor_how_text"] = (
+            "Regional council head, declared unopposed; the gazette "
+            "publishes no vote counts for regional councils"
+            if regional_head.get("unopposed") else
+            "Regional council head; the gazette publishes the name only, "
+            "no vote counts")
+    elif mayor.get("winner_he") or derived.get("mayor_winner_he"):
+        out["municipal_mayor_winner_he"] = (
+            derived.get("mayor_winner_he") or mayor.get("winner_he"))
+        rounds = mayor.get("rounds") or []
+        final = rounds[-1] if rounds else {}
+        if derived.get("mayor_winner_votes") is not None:
+            out["municipal_mayor_winner_votes"] = derived["mayor_winner_votes"]
+        if derived.get("mayor_winner_share_pcnt") is not None:
+            out["municipal_mayor_winner_share_pcnt"] = (
+                derived["mayor_winner_share_pcnt"])
+        for src, dst in (("voters", "municipal_mayor_voters"),
+                         ("valid", "municipal_mayor_valid"),
+                         ("invalid", "municipal_mayor_invalid")):
+            if final.get(src) is not None:
+                out[dst] = final[src]
+        repeat = authority.get("mayor_repeat") or {}
+        if repeat:
+            out["municipal_mayor_how_text"] = (
+                "2024-cycle result shown; a repeat mayoral election was "
+                f"held {repeat.get('date') or 'later'} (see catalogue notes)")
+        elif final.get("repeat_election"):
+            out["municipal_mayor_how_text"] = (
+                f"Decided in a repeat runoff, {final.get('date')}")
+        elif len(rounds) > 1:
+            out["municipal_mayor_how_text"] = (
+                f"Decided in a runoff, {final.get('date')}")
+        elif mayor.get("unopposed") and rounds:
+            against = final.get("against_votes")
+            out["municipal_mayor_how_text"] = (
+                "Single candidate on a for/against ballot"
+                + (f" ({against:,} against)" if against is not None else ""))
+        elif mayor.get("unopposed"):
+            out["municipal_mayor_how_text"] = (
+                "Declared unopposed; no ballot figures published")
+        elif rounds:
+            out["municipal_mayor_how_text"] = "Decided in the first round"
+    council = authority.get("council") or {}
+    lists = [row for row in council.get("lists") or [] if isinstance(row, dict)]
+    if lists:
+        ranked = sorted(
+            lists,
+            key=lambda r: (-(r.get("seats") or 0), -(r.get("votes") or 0)))
+        winning = ranked[0]
+        out["municipal_winning_list_he"] = (
+            derived.get("winning_list_he") or winning.get("name_he"))
+        out["municipal_winning_list_letters"] = (
+            derived.get("winning_list_letters") or winning.get("letters"))
+        votes = derived.get("winning_list_votes", winning.get("votes"))
+        if votes is not None:
+            out["municipal_winning_list_votes"] = votes
+        seats = derived.get("winning_list_seats", winning.get("seats"))
+        if seats is not None:
+            out["municipal_winning_list_seats"] = seats
+        if council.get("seats_total") is not None:
+            out["municipal_council_seats_total"] = council["seats_total"]
+        for src, dst in (("voters", "municipal_council_voters"),
+                         ("valid", "municipal_council_valid"),
+                         ("invalid", "municipal_council_invalid")):
+            if council.get(src) is not None:
+                out[dst] = council[src]
+        top = []
+        for row in ranked[:4]:
+            label = row.get("name_he") or row.get("letters") or "?"
+            bits = []
+            if row.get("votes") is not None:
+                bits.append(f"{row['votes']:,} votes")
+            if row.get("seats") is not None:
+                bits.append(f"{row['seats']} seats")
+            top.append(label + (f" ({', '.join(bits)})" if bits else ""))
+        if council.get("single_list_declared"):
+            top = [f"{top[0]} — single list declared, no ballot figures"
+                   ] if top else top
+        if top:
+            out["municipal_top_lists_text"] = " · ".join(top)
+    return {k: v for k, v in out.items() if v is not None and v != ""}
+
+
+def _derive_olim(town: dict) -> dict:
+    """Flat card fields from the olim flow record. Absence stays blank:
+    a town with no record had <5 matched arrivals or an unmatched name,
+    never zero. The Ministry 2014-2023 block is deliberately not a card
+    row (overlapping period, different vintage)."""
+    total = town.get("arrivals_2015_2025")
+    if not isinstance(total, (int, float)):
+        return {}
+    out = {"olim_arrivals_2015_2025": total}
+    if town.get("arrivals_2022_2025") is not None:
+        out["olim_arrivals_2022_2025"] = town["arrivals_2022_2025"]
+    by_year = town.get("by_year") or {}
+    if by_year.get("2025") is not None:
+        out["olim_arrivals_2025"] = by_year["2025"]
+    # Share of Israel needs the national total; attached in _attach_extra
+    # via the national block (see olim_share_israel_2015_2025_pcnt there).
+    suppressed = []
+    if town.get("arrivals_2022_2025") is None:
+        suppressed.append("2022–2025 total")
+    if by_year.get("2025") is None:
+        suppressed.append("2025 figure")
+    if suppressed:
+        out["olim_note_text"] = (
+            "Blank " + " and ".join(suppressed) + ": suppressed because "
+            "the cell is under 5 (or complementary suppression) — "
+            "blank, not zero.")
+    origins = town.get("origin_country_2015_2025") or {}
+    if total:
+        for name in (*OLIM_ORIGINS, "other"):
+            if isinstance(origins.get(name), (int, float)):
+                out[f"olim_origin_{name}_pcnt"] = round(
+                    100 * origins[name] / total, 1)
+    return out
 
 
 def _derive_extra(town: dict, parties: dict) -> dict:
@@ -486,6 +825,8 @@ def _derive_extra(town: dict, parties: dict) -> dict:
             out["plan_authorised_units"] = town["authorised_units_total"]
         if town.get("latest_update"):
             out["plan_latest_update_text"] = str(town["latest_update"])
+    out.update(_derive_municipal(town.get("municipal_authority")))
+    out.update(_derive_olim(town))
     if town.get("authority_relation"):
         out["authority_relation_text"] = (
             "own local authority"
@@ -506,27 +847,132 @@ def _attach_extra(collection: dict, extra: dict) -> dict:
         **((meta.get("voting_early") or {}).get("parties") or {}),
         **((meta.get("voting") or {}).get("parties") or {}),
     }
+    national_total = (extra.get("national") or {}).get(
+        "olim_arrivals_2015_2025")
     for feature in collection["features"]:
         props = feature["properties"]
         key = str(props.get("key") or "")
         town = towns.get(key[4:]) if key.startswith("cbs-") else towns.get(key)
-        if not town:
-            continue
-        merged_town = {**town, **_derive_extra(town, parties)}
-        for name in (*EXTRA_FIELDS, *EXTRA_TEXT_FIELDS):
-            if merged_town.get(name) is not None and name not in props:
-                props[name] = merged_town[name]
+        if town:
+            merged_town = {**town, **_derive_extra(town, parties)}
+            if (merged_town.get("olim_arrivals_2015_2025") is not None
+                    and national_total):
+                merged_town["olim_share_israel_2015_2025_pcnt"] = round(
+                    100 * merged_town["olim_arrivals_2015_2025"]
+                    / national_total, 2)
+            for name in (*EXTRA_FIELDS, *EXTRA_TEXT_FIELDS):
+                if merged_town.get(name) is not None and name not in props:
+                    props[name] = merged_town[name]
+        if key.startswith("cbs-"):
+            # Honest blanks: missing authority / suppressed olim flow
+            # must read as "not published", never as zero or no election.
+            if not props.get("municipal_authority_code"):
+                props.setdefault(
+                    "municipal_note_text",
+                    "No 2024-cycle local-election result found for this "
+                    "place's authority in the Reshumot notices searched "
+                    "(38 authorities missing, incl. Judea/Samaria under a "
+                    "separate publication). Blank is not zero votes.")
+            if props.get("olim_arrivals_2015_2025") is None:
+                props.setdefault(
+                    "olim_note_text",
+                    "Blank means fewer than 5 matched new-olim arrivals "
+                    "recorded here 2015–2025, or the absorption-locality "
+                    "name did not match a CBS code — never zero.")
     return collection
 
 
-def load_catalogue(path: Path = CATALOGUE) -> list[dict]:
-    """Every dataset considered, live or not: the honest 'everything' view."""
+def _pulled_overdue(pulled, today: date | None = None,
+                    last_success=None) -> bool:
+    """Overdue only if neither a fresh pull nor a successful weekly
+    refresh check (which may legitimately find no change) is recent."""
+    dates = []
+    for raw in (pulled, last_success):
+        try:
+            dates.append(date.fromisoformat(str(raw)[:10]))
+        except (TypeError, ValueError):
+            pass
+    if not dates:
+        return False
+    today = today or datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+    return (today - max(dates)).days > 14
+
+
+_OVERDUE = " — REFRESH OVERDUE (>14 days since pull; weekly refresh may have failed)"
+
+
+def load_catalogue(path: Path = CATALOGUE, extra: dict | None = None,
+                   today: date | None = None) -> list[dict]:
+    """Every dataset considered, live or not: the honest 'everything' view.
+
+    Vintage/coverage for the weekly-refreshed datasets (XPLAN planning,
+    education, Dira, air stations) are rendered from the loaded extra
+    meta — shipped or runtime overlay — so a refresh can never leave a
+    stale static label behind; a pull older than 14 days is flagged."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     rows = data.get("datasets") if isinstance(data, dict) else data
-    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    rows = [dict(r) for r in rows if isinstance(r, dict)] \
+        if isinstance(rows, list) else []
+    if extra is None:
+        extra = load_extra() if path == CATALOGUE else {}
+    meta = (extra or {}).get("meta") or {}
+    planning = meta.get("planning") or {}
+    edu_sources = {
+        s.get("id"): s
+        for s in (meta.get("education_dira_air") or {}).get("sources") or []
+        if isinstance(s, dict)}
+    for row in rows:
+        name = str(row.get("name") or "")
+        if name.startswith("iplan XPLAN") and planning:
+            coverage = planning.get("coverage") or {}
+            pulled = planning.get("generated")
+            row["vintage"] = (
+                "Plans updated daily in source (max last_update "
+                f"{coverage.get('latest_plan_update_in_source')}); "
+                f"pulled {pulled}"
+                + (_OVERDUE if _pulled_overdue(
+                    pulled, today, planning.get("_refresh_last_success"))
+                   else ""))
+            if coverage.get("plans_total"):
+                row["coverage"] = (
+                    f"{coverage['plans_total']:,} plans; "
+                    f"{coverage.get('plans_matched_to_town', 0):,} matched "
+                    f"to {coverage.get('towns_with_plans', 0):,} towns by "
+                    "Hebrew locality name (exact/normalised/reviewed "
+                    "aliases); plans with no locality name excluded from "
+                    "town totals")
+        source_id = ("mosdot_edu" if name.startswith("Education institutions")
+                     else "dira_lotteries" if name.startswith("Dira BeHanacha")
+                     else "air_stations" if name.startswith("Air-quality")
+                     else None)
+        source = edu_sources.get(source_id) if source_id else None
+        if source:
+            pulled = source.get("pull_date")
+            edu_last_success = (meta.get("education_dira_air") or {}).get(
+                "_refresh_last_success")
+            modified = source.get("dataset_modified")
+            if source_id == "air_stations":
+                row["vintage"] = (
+                    f"Station list modified {modified}; pulled {pulled}"
+                    + (_OVERDUE if _pulled_overdue(
+                        pulled, today, edu_last_success) else ""))
+            elif source_id == "dira_lotteries":
+                row["vintage"] = (
+                    f"Resource modified {modified}, weekly refresh; "
+                    f"pulled {pulled}"
+                    + (_OVERDUE if _pulled_overdue(
+                        pulled, today, edu_last_success) else ""))
+            else:
+                row["vintage"] = (
+                    f"Resource modified {modified}; pulled {pulled}"
+                    + (_OVERDUE if _pulled_overdue(
+                        pulled, today, edu_last_success) else ""))
+            if source.get("coverage"):
+                row["coverage"] = source["coverage"]
+    return rows
 
 
 def load(path: Path = DATA) -> dict:
@@ -651,10 +1097,10 @@ MEASURES = {
     "socio2023": ("Money & work · Socioeconomic cluster (CBS 2023, new formula)", "socio2023_cluster", "cluster"),
     "periph2020": ("Place · Peripherality index (CBS 2020; higher = more central)", "periph2020_value", "index"),
     "pop_growth_2024": ("People · Population growth 2023–2024 (CBS end-of-year)", "pop_growth_2023_2024_pcnt", "pcnt"),
-    "education_per_1000": ("Education · Institutions per 1,000 residents (Education Ministry, Oct 2026)", "education_per_1000", "ratio"),
+    "education_per_1000": ("Education · Institutions per 1,000 residents (Education Ministry table; vintage in catalogue)", "education_per_1000", "ratio"),
     "dira_units": ("Housing · Dira BeHanacha lottery units, all years in file (historical; continuation lotteries can double-count)", "dira_units_total", "count"),
     "lightrail_km": ("Transport · Distance to nearest light-rail station, existing or planned (MOT)", "nearest_lightrail_km", "km"),
-    "air_station_km": ("Environment · Distance to nearest air-quality station (station list, 2024)", "nearest_air_station_km", "km"),
+    "air_station_km": ("Environment · Distance to nearest air-quality station (station list; vintage in catalogue)", "nearest_air_station_km", "km"),
     "plans_total": ("Housing · Online planning applications here (XPLAN, 2011+; plan ≠ approval)", "plans_total", "count"),
     "plan_units": ("Housing · Housing-unit change written in plans (XPLAN; can double-count)", "plan_housing_units_delta", "count"),
 }
@@ -711,6 +1157,8 @@ def format_measure(value, kind) -> str:
         return "—"
     if kind == "pcnt":
         return f"{float(value):.1f}%"
+    if kind == "pcnt2":
+        return f"{float(value):.2f}%"
     if kind == "wage":
         return f"₪{float(value):,.0f} a year"
     if kind == "children":
@@ -1022,6 +1470,26 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Origin: Europe", "origin_europe_pcnt", "pcnt"),
         ("Origin: America", "origin_america_pcnt", "pcnt"),
     ),
+    "New olim arrivals (Ministry of Aliyah & Integration, absorption locality on arrival, 2015–2025; card/compare only)": (
+        ("Olim who first settled here, 2015–2025", "olim_arrivals_2015_2025", "count"),
+        ("Olim who first settled here, 2022–2025", "olim_arrivals_2022_2025", "count"),
+        ("Olim who first settled here, 2025 (blank if suppressed <5)", "olim_arrivals_2025", "count"),
+        ("Share of Israel's 2015–2025 olim (derived)", "olim_share_israel_2015_2025_pcnt", "pcnt2"),
+        ("Origin mix 2015–2025: Russia", "olim_origin_russia_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Ukraine", "olim_origin_ukraine_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: USA", "olim_origin_usa_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: France", "olim_origin_france_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Belarus", "olim_origin_belarus_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Ethiopia", "olim_origin_ethiopia_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: UK", "olim_origin_uk_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Argentina", "olim_origin_argentina_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Brazil", "olim_origin_brazil_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Canada", "olim_origin_canada_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: South Africa", "olim_origin_south_africa_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: Georgia", "olim_origin_georgia_pcnt", "pcnt"),
+        ("Origin mix 2015–2025: other origins", "olim_origin_other_pcnt", "pcnt"),
+        ("Why blank / suppression", "olim_note_text", "text"),
+    ),
     "Community (official CBS aggregates)": (
         ("Majority religion (CBS)", "religion_majority_he", "text"),
         ("Most common household religiosity (CBS)", "religiosity_mode_he", "text"),
@@ -1044,6 +1512,28 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Largest party 2003", "largest_party_2003_text", "text"),
         ("Top parties 2003 (share of valid votes here)", "top_parties_2003_text", "text"),
         ("Turnout by election (2003–2022; 2006 not joinable by code)", "turnout_trend_text", "text"),
+    ),
+    "Local elections 2024 cycle (Reshumot final notices; authority-wide, no turnout published)": (
+        ("Result is for", "municipal_scope_text", "text"),
+        ("Election date", "municipal_election_date", "text"),
+        ("Mayor / council head winner", "municipal_mayor_winner_he", "text"),
+        ("How decided", "municipal_mayor_how_text", "text"),
+        ("Winner votes (final round)", "municipal_mayor_winner_votes", "count"),
+        ("Winner share of valid votes (final round)", "municipal_mayor_winner_share_pcnt", "pcnt"),
+        ("Mayoral voters (final round)", "municipal_mayor_voters", "count"),
+        ("Mayoral valid votes (final round)", "municipal_mayor_valid", "count"),
+        ("Mayoral invalid votes (final round)", "municipal_mayor_invalid", "count"),
+        ("Winning council list", "municipal_winning_list_he", "text"),
+        ("Winning list letters", "municipal_winning_list_letters", "text"),
+        ("Winning list votes", "municipal_winning_list_votes", "count"),
+        ("Winning list seats", "municipal_winning_list_seats", "count"),
+        ("Council seats total", "municipal_council_seats_total", "count"),
+        ("Top council lists (votes, seats)", "municipal_top_lists_text", "text"),
+        ("Council voters", "municipal_council_voters", "count"),
+        ("Council valid votes", "municipal_council_valid", "count"),
+        ("Council invalid votes", "municipal_council_invalid", "count"),
+        ("Source", "municipal_source_text", "text"),
+        ("Note", "municipal_note_text", "text"),
     ),
     "Municipal money (audited reports 2025; council-level where labelled)": (
         ("Figures are for", "authority_relation_text", "text"),
@@ -1103,7 +1593,7 @@ CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("Peripherality rank 2020 of 1,213", "periph2020_rank", "count"),
         ("Distance to Tel Aviv district boundary (CBS peripherality input)", "periph2020_distance_tlv_km", "km"),
     ),
-    "Education institutions (Education Ministry table, Oct 2026; includes kindergartens/daycare)": (
+    "Education institutions (Education Ministry table; includes kindergartens/daycare)": (
         ("Institutions here, all kinds", "education_institutions_total", "count"),
         ("Serving kindergarten age", "education_kindergartens", "count"),
         ("Serving elementary", "education_elementary", "count"),

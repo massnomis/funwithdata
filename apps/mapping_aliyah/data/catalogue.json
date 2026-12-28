@@ -131,14 +131,14 @@
    "notes": "Socio 2023 formula changed vs 2019 (10 variables, capital income and yeshiva study years in) — cluster moves are not pure change; ranks use different bases (257 authorities vs 992 localities) and are not comparable across bases. Population from 2023 includes foreigners (series break). Attribution: The Central Bureau of Statistics (CBS), Socio-Economic Index 2023 / Peripherality Index 2020 / localities files, accessed 2026-12-28, copied and distributed as is according to the CBS licence at cbs.gov.il/en/Pages/Enduser-license.aspx."
   },
   {
-   "name": "Ministry of Aliyah new-olim microdata 2020–2025",
-   "status": "catalogue-only",
-   "source": "data.gov.il new-olim-by-years",
-   "licence": "data.gov.il terms (other-open)",
-   "vintage": "2020–2025, person-level rows",
-   "coverage": "National",
-   "join_key": "Absorption locality name only — no CBS code",
-   "notes": "Microdata match table not yet built: needs a clean locality match against Ministry of Aliyah tables; catalogue-only until join quality is proven. Aggregate aliyah shares already live from Census 2022 (card-only)."
+   "name": "Ministry of Aliyah new-olim arrivals by absorption locality 2015-2025",
+   "status": "live",
+   "source": "Ministry of Aliyah & Integration via data.gov.il new-olim-by-years (aggregated from person-level rows at build; rows never stored) + new-olim-by-cities code table 2014-2023",
+   "licence": "data.gov.il terms (other-open), attribution to Ministry of Aliyah & Integration",
+   "vintage": "Arrivals 2015-2025 by year of aliyah; Ministry table 2014-2023 kept in JSON only, not a card row",
+   "coverage": "484 towns in JSON: 469 with >=5 matched arrivals 2015-2025 + 15 Ministry-table-only towns; 99.74% of 384,688 olim matched to CBS code (383,699)",
+   "join_key": "Absorption locality Hebrew name -> CBS code via shipped match table data/extra/olim_match_table.json (exact/normalized/official alias/defective-spelling tiers only; no curated merged-name alias — pre-merger names without an official code pair stay unmatched); Ministry table joins on yeshuv_code",
+   "notes": "Flow at absorption locality on arrival (first settled/absorbed here), not resident stock and not later residence. Card/compare only; map never coloured/ranked by aliyah/origin. Town cells <5 suppressed with complementary suppression; absence is not zero. Ministry totals differ from CBS immigration totals (different universe)."
   },
   {
    "name": "Knesset election results by locality 2003, 2009, 2013–2022 (9 elections)",
@@ -151,14 +151,24 @@
    "notes": "Local polling stations only; double-envelope votes cannot be assigned to a town. 2003/2009 aggregated from polling-station files by locality code, reconciled to official totals. Knesset 17 (2006) not shown: its official file has no locality code and no eligible-voter column, so no code join or turnout is possible; a name-match would cover 99.3% of local voters but is not used without a labelled-exception decision."
   },
   {
-   "name": "Municipal election results 2018 / 2024",
+   "name": "Local election results 2024 cycle by authority (Reshumot final notices)",
+   "status": "live",
+   "source": "Reshumot, Yalkut ha-Pirsumim election-result notices (Ministry of Interior election managers), issue listed per authority; authority codes data.gov.il municipal-authorities",
+   "licence": "Facts/numbers, Copyright Law 2007 s.5(4), attribution to Reshumot / Ministry of Interior; authority list other-open",
+   "vintage": "2024 cycle incl. Nov 2024 south, Feb 2025 north, repeat elections to Jul 2025",
+   "coverage": "219 authorities, 1,074 towns (92.42% of CBS-town population); 167 mayor results, 171 councils, 47 regional heads",
+   "join_key": "Authority code (CBS locality / 55xx regional); town_codes covered, shown authority-wide on town cards",
+   "notes": "Card/compare only, no colour measure. No eligible voters in gazette, so no turnout %. Regional councils: head name only, no votes. 38 authorities missing incl. 24 Judea/Samaria (separate publication) and 14 not found in issues searched; blank is not zero. Official-notice total inconsistencies flagged on the card as printed; Shoham court correction (issue 12402) footnoted, not applied."
+  },
+  {
+   "name": "Municipal election results 2018",
    "status": "blocked",
-   "source": "Ministry of Interior per-authority notices",
-   "licence": "No machine-readable national dataset",
-   "vintage": "2018, 2024",
-   "coverage": "~257 authorities",
-   "join_key": "Authority, not locality",
-   "notes": "2018/2024 municipal results exist only in Reshumot PDFs / non-machine-readable form; extraction not yet done. Precise blocker: no official locality-coded machine-readable file found; PDF extraction + code join still needed."
+   "source": "Reshumot Yalkut ha-Pirsumim notices (same statutory route as 2024 cycle)",
+   "licence": "Facts/numbers, Copyright Law 2007 s.5(4), attribution (as 2024 cycle)",
+   "vintage": "2018 cycle",
+   "coverage": "Not extracted",
+   "join_key": "Authority code (as 2024 cycle)",
+   "notes": "Not yet extracted: same parser method is feasible over Yalkut issues around Nov 2018-Jan 2019, validated separately. No machine-readable official 2018 dataset found."
   },
   {
    "name": "Arnona residential tariffs by authority",

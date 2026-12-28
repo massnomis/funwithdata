@@ -36,6 +36,11 @@ variants reviewed by a human). Ambiguous or unmatched names are
 reported in meta, never guessed.
 
 Usage: python build_planning.py [--offline] [--designations]
+       [--out PATH] [--cache-dir DIR]
+Cache dir: --cache-dir, else $MAPPING_PLANNING_CACHE, else tools/.cache/planning.
+Unless --offline, the CKAN licence for xplan_services is re-checked
+(must stay cc-by) before anything is fetched or written. Output and
+cache writes are atomic (tmp + os.replace).
 Refuses to write if totals/coverage drift outside guards.
 """
 from __future__ import annotations
@@ -44,6 +49,7 @@ import argparse
 import gzip
 import http.cookiejar
 import json
+import os
 import re
 import sys
 import time
@@ -54,11 +60,28 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# Coordinator: point these at the repo layout when integrating
-# (tools/build_planning.py, data/extra/planning.json,
-#  data/localities.geojson.gz, .cache/planning/).
 CACHE = HERE / ".cache" / "planning"
 OUT = HERE.parent / "data" / "extra" / "planning.json"
+CKAN_PACKAGE = "https://data.gov.il/api/3/action/package_show?id=xplan_services"
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def check_licence() -> str:
+    """Re-check the CKAN licence each online run; refuse if it drifted."""
+    req = urllib.request.Request(CKAN_PACKAGE, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        licence = json.load(r)["result"].get("license_id")
+    if licence != "cc-by":
+        raise SystemExit(
+            f"guard: xplan_services licence is now {licence!r}, not "
+            "'cc-by'; refusing to build pending human review")
+    return licence
 LOCALITIES = HERE.parent / "data" / "localities.geojson.gz"
 
 BASE = ("https://ags.iplan.gov.il/arcgisiplan/rest/services/"
@@ -127,13 +150,14 @@ def normalise(name: str) -> str:
 
 
 class Fetcher:
-    def __init__(self, offline: bool):
+    def __init__(self, offline: bool, cache_dir: Path = CACHE):
+        self.cache_dir = cache_dir
         self.offline = offline
         self.cj = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.cj))
         self.warmed = False
-        CACHE.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _warmup(self):
         if self.warmed or self.offline:
@@ -145,7 +169,7 @@ class Fetcher:
         time.sleep(SLEEP_S)
 
     def query(self, cache_key: str, params: dict) -> dict:
-        path = CACHE / f"{cache_key}.json"
+        path = self.cache_dir / f"{cache_key}.json"
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
         if self.offline:
@@ -167,8 +191,7 @@ class Fetcher:
                 d = json.loads(body)  # WAF block pages are not JSON
                 if "error" in d:
                     raise RuntimeError(f"ArcGIS error: {d['error']}")
-                path.write_text(json.dumps(d, ensure_ascii=False),
-                                encoding="utf-8")
+                atomic_write_text(path, json.dumps(d, ensure_ascii=False))
                 time.sleep(SLEEP_S)
                 return d
             except Exception as e:  # noqa: BLE001 - retry then fail closed
@@ -314,8 +337,19 @@ def main() -> int:
     ap.add_argument("--designations", action="store_true",
                     help="also count plans whose designation list "
                          "includes מגורים (residential)")
+    ap.add_argument("--out", default=str(OUT),
+                    help="output path (default data/extra/planning.json)")
+    ap.add_argument("--cache-dir",
+                    default=os.environ.get("MAPPING_PLANNING_CACHE"),
+                    help="cache dir (default $MAPPING_PLANNING_CACHE or "
+                         "tools/.cache/planning)")
     args = ap.parse_args()
-    fx = Fetcher(args.offline)
+    if args.offline:
+        print("offline: CKAN licence not re-checked", flush=True)
+    else:
+        print(f"CKAN licence re-check: {check_licence()}", flush=True)
+    fx = Fetcher(args.offline,
+                 Path(args.cache_dir) if args.cache_dir else CACHE)
     towns_by_name = load_towns()
 
     total = fx.query("count-all", {
@@ -491,9 +525,10 @@ def main() -> int:
         },
         "towns": dict(sorted(towns.items(), key=lambda kv: int(kv[0]))),
     }
-    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")),
-                   encoding="utf-8")
-    print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")
+    out_path = Path(args.out)
+    atomic_write_text(out_path, json.dumps(
+        out, ensure_ascii=False, separators=(",", ":")))
+    print(f"wrote {out_path} ({out_path.stat().st_size} bytes)")
     return 0
 
 

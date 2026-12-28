@@ -28,8 +28,11 @@ as in infra_env.json). Education/Dira join only to CBS codes, exact match,
 no guessed joins; unmatched codes are reported in meta.join_report.
 
 Stdlib only (urllib). CKAN datastore paging is polite (10k/page, 0.5s sleep,
-3 retries) and cached in ./cache; --offline rebuilds from cache,
---refresh re-pulls. Shape guards refuse to write if a source collapses,
+3 retries) and cached under --cache-dir / $MAPPING_EDUCATION_CACHE /
+tools/.cache/education-dira-air; --offline rebuilds from cache,
+--refresh re-pulls. Cache and output writes are atomic (tmp + os.replace).
+Attribution dates come from each resource's last_modified metadata, never
+hardcoded. Shape guards refuse to write if a source collapses,
 a join rate is implausible, unmapped categories exceed 1%, or the output
 exceeds 1.5MB.
 """
@@ -47,7 +50,33 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, ".cache", "education-dira-air")
+CACHE = os.environ.get("MAPPING_EDUCATION_CACHE") or os.path.join(
+    HERE, ".cache", "education-dira-air")
+
+
+def atomic_write(path, text):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def fmt_date_en(iso):
+    """'2026-10-05' -> '5 Oct 2026'; unknown stays honest, never invented."""
+    try:
+        d = datetime.date.fromisoformat(str(iso)[:10])
+    except (TypeError, ValueError):
+        return "date not published in metadata"
+    return d.strftime("%-d %b %Y")
+
+
+def fmt_date_he(iso):
+    try:
+        d = datetime.date.fromisoformat(str(iso)[:10])
+    except (TypeError, ValueError):
+        return "תאריך לא פורסם"
+    return f"{d.day}.{d.month}.{d.year}"
 UA = {"User-Agent": "ziondata-mapping-aliyah/1.0 (open-data build; contact via ziondata.link)"}
 CKAN = "https://data.gov.il/api/3/action/"
 LICENCE = ("data.gov.il default licence (no different licence attached to the "
@@ -152,15 +181,14 @@ def fetch_dataset(name, cfg, offline, refresh):
     if len(records) < cfg["min_rows"]:
         raise SystemExit(f"GUARD: {name} collapsed to {len(records)} rows "
                          f"(<{cfg['min_rows']}); refusing to cache/write")
-    os.makedirs(CACHE, exist_ok=True)
-    json.dump(records, open(rec_path, "w"), ensure_ascii=False)
+    atomic_write(rec_path, json.dumps(records, ensure_ascii=False))
     slim = {k: pkg.get(k) for k in ("id", "name", "title", "license_id",
                                     "metadata_modified")}
     slim["organization"] = (pkg.get("organization") or {}).get("name")
     slim["resources"] = [{k: r.get(k) for k in
                           ("id", "name", "format", "last_modified")}
                          for r in pkg.get("resources", [])]
-    json.dump(slim, open(pkg_path, "w"), ensure_ascii=False)
+    atomic_write(pkg_path, json.dumps(slim, ensure_ascii=False))
     return records, slim
 
 
@@ -274,7 +302,13 @@ def main():
     ap.add_argument("--refresh", action="store_true", help="re-pull from CKAN")
     ap.add_argument("--localities", default=None)
     ap.add_argument("--out", default=os.path.join(HERE, "..", "data", "extra", "education_dira_air.json"))
+    ap.add_argument("--cache-dir", default=None,
+                    help="cache dir (default $MAPPING_EDUCATION_CACHE or "
+                         "tools/.cache/education-dira-air)")
     args = ap.parse_args()
+    global CACHE
+    if args.cache_dir:
+        CACHE = args.cache_dir
     pull_date = datetime.date.today().isoformat()
 
     data, pkgs = {}, {}
@@ -283,6 +317,11 @@ def main():
                                                args.refresh)
         print(name, len(data[name]), "rows; package modified",
               pkgs[name].get("metadata_modified"))
+        if pkgs[name].get("license_id") not in (None, "", "notspecified"):
+            raise SystemExit(
+                f"GUARD: {name} licence is now "
+                f"{pkgs[name].get('license_id')!r}, not blank/notspecified; "
+                "refusing to build pending human review")
 
     geo = json.load(gzip.open(find_localities(args.localities), "rt"))
     places = []          # every locality feature, infra_env key convention
@@ -560,11 +599,13 @@ def main():
                     "(מוסדות חינוך) via data.gov.il",
                     "Source: Ministry of Education, \"Educational Institutions\" "
                     "dataset (מוסדות חינוך), via data.gov.il, updated "
-                    "5 Oct 2026, under the data.gov.il licence "
+                    f"{fmt_date_en(resource_modified('mosdot_edu'))}, "
+                    "under the data.gov.il licence "
                     "(https://data.gov.il/he/terms-of-use). Counts are active "
                     "institutions per town, aggregated by Mapping Aliyah.",
                     "מקור: משרד החינוך, מאגר \"מוסדות חינוך\", באמצעות "
-                    "data.gov.il, עודכן 5.10.2026, לפי רישיון השימוש של "
+                    f"data.gov.il, עודכן {fmt_date_he(resource_modified('mosdot_edu'))}, "
+                    "לפי רישיון השימוש של "
                     "data.gov.il. המספרים הם מוסדות פעילים לפי יישוב, "
                     "בעיבוד Mapping Aliyah.",
                     f"{edu_stats['joined_rows']} active institutions joined "
@@ -596,12 +637,14 @@ def main():
                     "Source: Ministry of Construction and Housing, \"Dira "
                     "BeHanacha programme — periodic data\" (נתונים תקופתיים "
                     "– תכנית דירה בהנחה), via data.gov.il, updated "
-                    "27 Dec 2026, under the data.gov.il licence "
+                    f"{fmt_date_en(resource_modified('dira_lotteries'))}, "
+                    "under the data.gov.il licence "
                     "(https://data.gov.il/he/terms-of-use). Aggregated by "
                     "town by Mapping Aliyah; registration is via the "
                     "ministry only.",
                     "מקור: משרד הבינוי והשיכון, \"נתונים תקופתיים – תכנית "
-                    "דירה בהנחה\", באמצעות data.gov.il, עודכן 27.12.2026, "
+                    "דירה בהנחה\", באמצעות data.gov.il, עודכן "
+                    f"{fmt_date_he(resource_modified('dira_lotteries'))}, "
                     "לפי רישיון השימוש של data.gov.il. עיבוד לפי יישוב: "
                     "Mapping Aliyah; ההרשמה באמצעות המשרד בלבד.",
                     f"{joined_dira} lotteries joined to {len(dira_rows)} "
@@ -630,11 +673,15 @@ def main():
                     "data.gov.il",
                     "Source: Ministry of Environmental Protection, \"Air "
                     "quality monitoring stations\" (תחנות ניטור איכות "
-                    "אוויר), via data.gov.il, updated 1 Apr 2024, under the "
+                    "אוויר), via data.gov.il, updated "
+                    f"{fmt_date_en(resource_modified('air_stations'))}, "
+                    "under the "
                     "data.gov.il licence (https://data.gov.il/he/terms-of-use). "
                     "Nearest-station distances calculated by Mapping Aliyah.",
                     "מקור: המשרד להגנת הסביבה, \"תחנות ניטור איכות אוויר\", "
-                    "באמצעות data.gov.il, עודכן 1.4.2024, לפי רישיון "
+                    "באמצעות data.gov.il, עודכן "
+                    f"{fmt_date_he(resource_modified('air_stations'))}, "
+                    "לפי רישיון "
                     "השימוש של data.gov.il. מרחק לתחנה הקרובה חושב "
                     "ב-Mapping Aliyah.",
                     f"{len(stations)} fixed stations with coordinates of "
@@ -645,7 +692,8 @@ def main():
                     "to WGS84, nearest by haversine from town centroid",
                     "Station LIST only - no air-quality index values "
                     "(Envista values held pending licence confirmation; "
-                    "link to air.sviva.gov.il). List vintage Apr 2024: "
+                    "link to air.sviva.gov.il). List vintage "
+                    f"{fmt_date_en(resource_modified('air_stations'))}: "
                     "stations may have moved/closed/opened since. Mobile "
                     "and meteorological-only stations excluded. One fixed "
                     "station (Jerusalem- Malchei Yisrael) has no published "
@@ -745,8 +793,7 @@ def main():
     if len(blob.encode("utf-8")) > MAX_BYTES:
         raise SystemExit(f"GUARD: output {len(blob.encode('utf-8'))} bytes "
                          f"> {MAX_BYTES}")
-    with open(args.out, "w", encoding="utf-8") as f:
-        f.write(blob)
+    atomic_write(args.out, blob)
     print(f"wrote {args.out} {len(blob.encode('utf-8'))} bytes, "
           f"towns={len(towns)}, points={len(stations)}")
 
