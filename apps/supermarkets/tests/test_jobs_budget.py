@@ -27,6 +27,8 @@ def cache(tmp_path, monkeypatch):
     monkeypatch.setattr(
         jobs.data, "_chains_and_stores", lambda: (pd.DataFrame(), pd.DataFrame())
     )
+    monkeypatch.setattr(jobs.data, "_pipeline_raw", lambda: {"chainStatuses": []})
+    monkeypatch.setattr(jobs, "_pipeline_warmed_at", 0.0)
     return tmp_path
 
 
@@ -256,3 +258,28 @@ def test_only_one_process_owns_the_jobs_loop(cache, monkeypatch):
 class _NoopThread:
     def start(self):
         pass
+
+
+def test_pipeline_copy_is_warmed_by_the_jobs_loop_not_a_visitor(cache, monkeypatch):
+    # The saved pipeline copy aged 37h when only the Streamlit warmer
+    # refreshed it and no visitor session started it after a restart.
+    warmed = []
+    monkeypatch.setattr(
+        jobs.data, "_pipeline_raw", lambda: warmed.append(True) or {"chainStatuses": [{}]}
+    )
+    _fake_jobs(monkeypatch)
+    jobs.run_once()
+    assert warmed == [True]
+    jobs.run_once()  # not due again for half an hour
+    assert warmed == [True]
+    assert jobs.warm_pipeline_if_due(now=time.time() + jobs.PIPELINE_WARM_EVERY_SEC + 1)
+    assert warmed == [True, True]
+
+
+def test_pipeline_warm_failure_does_not_break_the_loop(cache, monkeypatch):
+    def down():
+        raise RuntimeError("upstream down")
+
+    monkeypatch.setattr(jobs.data, "_pipeline_raw", down)
+    _fake_jobs(monkeypatch)
+    jobs.run_once()  # must not raise; the saved copy keeps serving

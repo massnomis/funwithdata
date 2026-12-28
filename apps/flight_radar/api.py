@@ -21,12 +21,13 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import adsb
+import freshness
 import israel
 import pandas as pd
 import schedule
@@ -201,6 +202,44 @@ def world_document() -> bytes:
         return b'{"fields": [], "aircraft": [], "fetched_at": null}'
 
 
+
+def publish_freshness_once(load=None, publish=None) -> bool:
+    """Publish static/freshness.json from the shared snapshot's own time.
+
+    This API process runs from boot; the Streamlit page's refresher
+    thread only starts on a visitor session, so after a restart with no
+    visitor freshness.json aged 12 hours (2026-12-27/28) while the
+    snapshot itself was fresh every 15 minutes. No snapshot, no
+    publish: the old timestamp stays and reads honestly stale."""
+    load = load or world_feed.load
+    publish = publish or freshness.publish
+    _records, world_at = load()
+    if not world_at:
+        return False
+    world_dt = datetime.fromisoformat(world_at)
+    if world_dt.tzinfo is None:
+        world_dt = world_dt.replace(tzinfo=UTC)
+    publish(world_dt, "OpenSky snapshot", 20 * 60)
+    return True
+
+
+def start_freshness_refresher(interval_s: float = 300) -> threading.Thread:
+    """Keep the world snapshot due and freshness.json current, visitor or not."""
+
+    def loop() -> None:
+        while True:
+            try:
+                world_feed.ensure_fresh()
+                publish_freshness_once()
+            except Exception:
+                log.exception("freshness refresher step failed")
+            time.sleep(interval_s)
+
+    thread = threading.Thread(target=loop, name="freshness-refresher", daemon=True)
+    thread.start()
+    return thread
+
+
 def make_handler(radar: Radar, world: Callable[[], bytes] = world_document) -> type:
     class Handler(BaseHTTPRequestHandler):
         server_version = "SkyRadarAPI/1.0"
@@ -247,6 +286,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    start_freshness_refresher()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(Radar()))
     log.info("listening on http://%s:%s", args.host, args.port)
     server.serve_forever()
