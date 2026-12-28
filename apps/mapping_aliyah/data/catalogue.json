@@ -1,0 +1,444 @@
+{
+ "datasets": [
+  {
+   "name": "CBS localities file 2023 (founding year, kind, movement, religion, district, elevation)",
+   "status": "live",
+   "source": "CBS via data.gov.il; bulk CSV mirror over.org.il",
+   "licence": "data.gov.il terms (other-open), attribution",
+   "vintage": "2023; elevation updated 2025",
+   "coverage": "1,486 towns",
+   "join_key": "CBS locality code",
+   "notes": ""
+  },
+  {
+   "name": "CBS Population & Housing Census 2022, selected data by locality",
+   "status": "live",
+   "source": "CBS via data.gov.il datastore 9a9e085f",
+   "licence": "data.gov.il terms (other-open), attribution",
+   "vintage": "Census day 2 April 2022, estimates",
+   "coverage": "1,185 towns",
+   "join_key": "CBS locality code",
+   "notes": "Locality totals only, not statistical areas."
+  },
+  {
+   "name": "CBS socio-economic clusters 2019",
+   "status": "live",
+   "source": "CBS via data.gov.il",
+   "licence": "data.gov.il terms, attribution",
+   "vintage": "2019",
+   "coverage": "1,193 places",
+   "join_key": "CBS locality / authority code",
+   "notes": "Towns take their local authority's cluster."
+  },
+  {
+   "name": "OpenStreetMap outlines, Palestinian places, point layers",
+   "status": "live",
+   "source": "OpenStreetMap contributors",
+   "licence": "ODbL, attribution + share-alike",
+   "vintage": "Build date in README",
+   "coverage": "1,454 outlines of 1,708 places",
+   "join_key": "Name/position match at build time",
+   "notes": "254 places are population-sized circles, labelled approximate."
+  },
+  {
+   "name": "Wikidata inception / founded by",
+   "status": "live",
+   "source": "Wikidata",
+   "licence": "CC0",
+   "vintage": "Build date",
+   "coverage": "61 founding years, 69 founders",
+   "join_key": "Wikidata QID",
+   "notes": "Editor-filled; ancient dates possible."
+  },
+  {
+   "name": "Yad2 / Madlan listings & prices",
+   "status": "blocked",
+   "source": "Yad2, Madlan",
+   "licence": "Terms prohibit automated collection without prior written approval",
+   "vintage": "—",
+   "coverage": "—",
+   "join_key": "—",
+   "notes": "Bulk use gated on verified written permission. Not collected."
+  },
+  {
+   "name": "GovMap bulk polygons / parcel layer",
+   "status": "blocked",
+   "source": "Survey of Israel GovMap",
+   "licence": "No clear bulk redistribution licence",
+   "vintage": "—",
+   "coverage": "National",
+   "join_key": "Parcel / locality",
+   "notes": "Display/enrichment only unless written permission. No derived polygons published."
+  },
+  {
+   "name": "Shelter locations (national pins)",
+   "status": "catalogue-only",
+   "source": "Various municipal lists",
+   "licence": "Mixed; provenance unclear nationally",
+   "vintage": "Unknown",
+   "coverage": "Partial cities only",
+   "join_key": "Address",
+   "notes": "A wrong shelter pin is a safety harm. No pins without a validated official dataset."
+  },
+  {
+   "name": "Bank / personal-finance scrapers",
+   "status": "blocked",
+   "source": "Credential-based scrapers",
+   "licence": "Personal data",
+   "vintage": "—",
+   "coverage": "—",
+   "join_key": "—",
+   "notes": "Never for a public map."
+  },
+  {
+   "name": "Doctor / patient / student-level records",
+   "status": "blocked",
+   "source": "Health & education microdata",
+   "licence": "Personal data",
+   "vintage": "—",
+   "coverage": "—",
+   "join_key": "—",
+   "notes": "Aggregate counts only, ever."
+  },
+  {
+   "name": "CBS Census 2022 depth (age structure, marriage, origin/aliyah, difficulty, work depth)",
+   "status": "live",
+   "source": "CBS via data.gov.il datastore 9a9e085f + 38207cf8",
+   "licence": "data.gov.il terms (other-open), attribution",
+   "vintage": "Census day 2 April 2022",
+   "coverage": "989–1,185 towns depending on field",
+   "join_key": "CBS locality code",
+   "notes": "Religion/origin/aliyah are official aggregates, town-card/compare only; map never coloured/ranked by group. Aliyah/employed/self-employed/density denominators as published by CBS, definition check pending."
+  },
+  {
+   "name": "CBS population series 2017–2023 + 2023 composition",
+   "status": "live",
+   "source": "CBS localities files via data.gov.il (over.org.il mirrors same package)",
+   "licence": "data.gov.il terms (other-open)",
+   "vintage": "End-of-year; 2023 provisional",
+   "coverage": "1,210–1,221 towns",
+   "join_key": "CBS locality code",
+   "notes": "2024 file not on data.gov.il/over.org.il yet."
+  },
+  {
+   "name": "CBS socio-economic index 2023 + peripherality index 2020",
+   "status": "catalogue-only",
+   "source": "CBS website tables (not data.gov.il)",
+   "licence": "CBS website terms — check before republication",
+   "vintage": "2023 index published 21 Dec 2026; peripherality 2020",
+   "coverage": "257 authorities + 992 regional-council localities; 1,213 localities",
+   "join_key": "Authority / locality code",
+   "notes": "Biggest remaining win. Table parse + licence check needed; 2023 formula changed vs 2019 cluster shown."
+  },
+  {
+   "name": "Ministry of Aliyah new-olim microdata 2020–2025",
+   "status": "catalogue-only",
+   "source": "data.gov.il new-olim-by-years",
+   "licence": "data.gov.il terms (other-open)",
+   "vintage": "2020–2025, person-level rows",
+   "coverage": "National",
+   "join_key": "Absorption locality name only — no CBS code",
+   "notes": "Needs explicit match table + small-cell suppression; absorption is not residence. No guessed joins."
+  },
+  {
+   "name": "Knesset election results by locality 2013–2022 (7 elections)",
+   "status": "live",
+   "source": "Central Elections Committee via data.gov.il votes-knesset",
+   "licence": "data.gov.il terms (other-open), credit CEC",
+   "vintage": "Certified final results, Knessets 19–25",
+   "coverage": "1,214 localities in 2022; 99.88% of population",
+   "join_key": "CEC locality code = CBS code",
+   "notes": "Turnout/shares are local polling stations only; double-envelope votes (9.7% in 2022) cannot be assigned to towns."
+  },
+  {
+   "name": "Municipal election results 2018 / 2024",
+   "status": "blocked",
+   "source": "Ministry of Interior per-authority notices",
+   "licence": "No machine-readable national dataset",
+   "vintage": "2018, 2024",
+   "coverage": "~257 authorities",
+   "join_key": "Authority, not locality",
+   "notes": "Portal retired; Reshumot extraction project if wanted later."
+  },
+  {
+   "name": "Arnona residential tariffs by authority",
+   "status": "live",
+   "source": "Arnona Israel API (official tariff orders, source URL per authority)",
+   "licence": "CC BY 4.0 data, attribution",
+   "vintage": "Tariff year shown per town (mostly 2026)",
+   "coverage": "256 authorities, 1,231 towns",
+   "join_key": "Authority (own or regional council)",
+   "notes": "Median tariff row across zones/classes; discounts excluded."
+  },
+  {
+   "name": "Municipal audited finances + average arnona charged 2023–2025",
+   "status": "live",
+   "source": "Ministry of Interior audited reports via data.gov.il local-authorities",
+   "licence": "CC BY",
+   "vintage": "2025 reports, published 9 Dec 2026",
+   "coverage": "259 authorities, 1,232 towns",
+   "join_key": "Authority (own or regional council)",
+   "notes": "Council-level for regional-council towns, labelled. Beit She'an absent from 2025 file."
+  },
+  {
+   "name": "Dwelling starts by town 2022–2025",
+   "status": "live",
+   "source": "CBS press release 089/2026 Table A",
+   "licence": "CBS open licence, attribution",
+   "vintage": "Calendar years to 2025",
+   "coverage": "38 towns with >500 starts in 2025",
+   "join_key": "Hebrew name, all 38 matched",
+   "notes": "Absence means not in Table A, not zero."
+  },
+  {
+   "name": "CPI, dwelling-price index, average wage (national context)",
+   "status": "live",
+   "source": "CBS APIs/releases",
+   "licence": "CBS open licence, attribution",
+   "vintage": "CPI Nov 2026; dwelling prices Sep 2026 provisional; wage Sep 2026",
+   "coverage": "National",
+   "join_key": "—",
+   "notes": "Shown as national context, not per town."
+  },
+  {
+   "name": "Bank of Israel representative FX rates",
+   "status": "catalogue-only",
+   "source": "Bank of Israel",
+   "licence": "BOI terms: no copying/publishing without prior written consent",
+   "vintage": "Daily",
+   "coverage": "National",
+   "join_key": "—",
+   "notes": "Values held back pending licence confirmation; link out instead."
+  },
+  {
+   "name": "BudgetKey national budget/contracts",
+   "status": "catalogue-only",
+   "source": "Hasadna BudgetKey",
+   "licence": "Data licence not clearly stated",
+   "vintage": "1997–2025",
+   "coverage": "National",
+   "join_key": "—",
+   "notes": "Revisit with Hasadna licence confirmation. Municipal budgets already live from official source."
+  },
+  {
+   "name": "Businesses/employers by locality",
+   "status": "blocked",
+   "source": "CBS employer demography",
+   "licence": "CBS open licence",
+   "vintage": "2024",
+   "coverage": "District/industry only",
+   "join_key": "—",
+   "notes": "CBS does not publish small-business counts by authority (confidentiality)."
+  },
+  {
+   "name": "NII wages by locality / jobseekers by locality",
+   "status": "catalogue-only",
+   "source": "data.gov.il",
+   "licence": "Licence field blank",
+   "vintage": "2013 / April 2020",
+   "coverage": "Locality",
+   "join_key": "CBS code",
+   "notes": "Stale + unclear licence; Census 2022 wage shown instead."
+  },
+  {
+   "name": "Rail stations, airports, ports, parks/reserves/beaches, motorway junctions",
+   "status": "live",
+   "source": "OpenStreetMap via Overpass",
+   "licence": "ODbL, © OpenStreetMap contributors",
+   "vintage": "28 Dec 2026 pull",
+   "coverage": "69 rail, 9 airports, 8 ports, 600 parks/beaches",
+   "join_key": "Straight-line distance from town centroid",
+   "notes": "Civilian airports only; military airfields excluded. Parks are named OSM protected areas, not an official INPA total."
+  },
+  {
+   "name": "Bus stops + route numbers per town",
+   "status": "live",
+   "source": "Ministry of Transport GTFS static feed",
+   "licence": "Official feed for public-transport information; attribute MOT",
+   "vintage": "Feed dated 27 Dec 2026",
+   "coverage": "30,558 bus stops; 1,359 places with stops found, 349 with none found (shown as no data)",
+   "join_key": "Stops in outline or within 1.5 km of centroid",
+   "notes": "Derived counts only. 349 places have 0 stops under this method (mostly outside MOT GTFS) — not proof of no buses."
+  },
+  {
+   "name": "Named military camps/bases (optional layer, off by default)",
+   "status": "live",
+   "source": "OpenStreetMap named military areas, heavily filtered",
+   "licence": "ODbL, © OpenStreetMap contributors",
+   "vintage": "28 Dec 2026 pull",
+   "coverage": "97 coarse named camps/bases of 497 named features",
+   "join_key": "Point layer only",
+   "notes": "No units/strength/operational detail. Air-defence, intel, nuclear, missile, radar, airbase, naval, HQ, checkpoint, training, numbered and sensitive-named sites excluded in every name field."
+  },
+  {
+   "name": "Road accidents by locality, 5 years to Oct 2026",
+   "status": "live",
+   "source": "MOT/CBS police-investigated accidents via data.gov.il",
+   "licence": "data.gov.il terms (other-open)",
+   "vintage": "5 years to Oct 2026",
+   "coverage": "1,058 towns",
+   "join_key": "CBS locality code",
+   "notes": "Counts where accidents happened; card/compare only, no colour/ranking, never a danger ranking."
+  },
+  {
+   "name": "Police investigation files by locality, 2025",
+   "status": "live",
+   "source": "Israel Police via data.gov.il, aggregated",
+   "licence": "data.gov.il terms (other-open)",
+   "vintage": "2025",
+   "coverage": "214 locality codes; 86% of files",
+   "join_key": "CBS locality code",
+   "notes": "Files by place of offence incl. security/public-order/traffic; not convictions, not offences by residents. Card-only with framing; missing is not zero."
+  },
+  {
+   "name": "IMS weather/climate normals",
+   "status": "blocked",
+   "source": "Israel Meteorological Service Envista API",
+   "licence": "Token + signed terms required",
+   "vintage": "—",
+   "coverage": "~85 stations",
+   "join_key": "Nearest station",
+   "notes": "Samuel to request ApiToken from IMS; then temp/rainfall with attribution + disclaimer."
+  },
+  {
+   "name": "Air-quality stations + latest index",
+   "status": "catalogue-only",
+   "source": "Ministry of Environmental Protection via data.gov.il",
+   "licence": "Licence field blank — unverified",
+   "vintage": "Station list Apr 2024",
+   "coverage": "147 fixed stations",
+   "join_key": "Nearest station",
+   "notes": "Held back until licence/terms verified."
+  },
+  {
+   "name": "Pikud HaOref alert history by town",
+   "status": "catalogue-only",
+   "source": "Unofficial/semi-official history endpoints, geo-blocked",
+   "licence": "No official open dataset",
+   "vintage": "History only",
+   "coverage": "National",
+   "join_key": "Locality name",
+   "notes": "Feasible PC collector only with unofficial/history labelling, timestamps, official-app link. Never live/authoritative."
+  },
+  {
+   "name": "Power / water / telecom infrastructure points",
+   "status": "catalogue-only",
+   "source": "OSM / official layers",
+   "licence": "No licence-clean public layer found",
+   "vintage": "—",
+   "coverage": "—",
+   "join_key": "—",
+   "notes": "Excluded deliberately: critical-infrastructure detail, conservative by design."
+  },
+  {
+   "name": "Light-rail stations",
+   "status": "catalogue-only",
+   "source": "MOT lrt_stat via data.gov.il",
+   "licence": "CC BY",
+   "vintage": "Current",
+   "coverage": "Jerusalem + Tel Aviv lines",
+   "join_key": "Point layer",
+   "notes": "Clean future layer; rail layer is Israel Railways only for now."
+  },
+  {
+   "name": "Public housing stock + vacant units",
+   "status": "live",
+   "source": "Ministry of Housing via data.gov.il",
+   "licence": "CC BY",
+   "vintage": "Dec 2026",
+   "coverage": "148 towns",
+   "join_key": "CBS locality code / exact name",
+   "notes": ""
+  },
+  {
+   "name": "Hospitals, pharmacies, clinics, universities mapped in OpenStreetMap",
+   "status": "live",
+   "source": "OpenStreetMap via Overpass",
+   "licence": "ODbL, © OpenStreetMap contributors",
+   "vintage": "28 Dec 2026 pull",
+   "coverage": "88 hospitals, 402 universities/colleges points; counts in town outlines",
+   "join_key": "Inside town outline; nearest straight-line",
+   "notes": "Mapped counts, not provision; coverage uneven, includes private/specialist sites. Labelled 'mapped' everywhere."
+  },
+  {
+   "name": "Community trauma-treatment centres",
+   "status": "live",
+   "source": "Ministry of Health via data.gov.il",
+   "licence": "data.gov.il terms (other-open)",
+   "vintage": "Dec 2026",
+   "coverage": "17 centres",
+   "join_key": "CBS locality code",
+   "notes": "Not general hospitals; no coordinates in source."
+  },
+  {
+   "name": "Schools/kindergartens/institutions by town",
+   "status": "catalogue-only",
+   "source": "Ministry of Education institutions table via data.gov.il",
+   "licence": "Licence not specified — confirm before publishing",
+   "vintage": "Oct 2026, 34,898 institutions",
+   "coverage": "1,177 towns",
+   "join_key": "CBS locality code",
+   "notes": "Built and verified, held only on licence. One confirmation unlocks schools/kindergartens per town."
+  },
+  {
+   "name": "Dira BeHanacha lotteries by town",
+   "status": "catalogue-only",
+   "source": "Ministry of Housing periodic data via data.gov.il",
+   "licence": "Licence blank in CKAN — confirm before publishing",
+   "vintage": "Dec 2026, 2,352 lotteries",
+   "coverage": "111 towns",
+   "join_key": "CBS locality code",
+   "notes": "Built and verified, held only on licence. Live registration is personal — link out only."
+  },
+  {
+   "name": "iplan XPLAN plans near towns",
+   "status": "blocked",
+   "source": "Planning Administration ArcGIS REST; data.gov.il xplan CC BY",
+   "licence": "CC BY (dataset)",
+   "vintage": "Daily updates claimed; plans filed online from 2011",
+   "coverage": "National",
+   "join_key": "Radius from town centroid",
+   "notes": "ArcGIS endpoint unreachable from cloud VM (proxy disconnect). Re-probe from PC; plan is not building approval."
+  },
+  {
+   "name": "ILA Michrazim land tenders",
+   "status": "catalogue-only",
+   "source": "Israel Land Authority portal, undocumented API",
+   "licence": "No licence stated",
+   "vintage": "Live portal",
+   "coverage": "National",
+   "join_key": "Locality in tender",
+   "notes": "API timed out from cloud VM; verify from PC, link out, never republish booklets."
+  },
+  {
+   "name": "Matriculation eligibility by locality",
+   "status": "blocked",
+   "source": "Ministry of Education / RAMA",
+   "licence": "No open bulk dataset; 2016 file licence blank + stale",
+   "vintage": "—",
+   "coverage": "Authority",
+   "join_key": "Authority",
+   "notes": "Published via dashboards/FOI, not joinable open data."
+  },
+  {
+   "name": "Average rent / dwelling prices by locality (official)",
+   "status": "blocked",
+   "source": "CBS CPI release",
+   "licence": "CBS open licence",
+   "vintage": "Quarterly",
+   "coverage": "Large cities + districts only",
+   "join_key": "City/district",
+   "notes": "No per-town dataset on data.gov.il. Yad2/Madlan gated, not used."
+  },
+  {
+   "name": "Welfare recipients / elderly living alone by locality",
+   "status": "blocked",
+   "source": "Bituach Leumi files end 2014, licence blank",
+   "licence": "Blank",
+   "vintage": "2014",
+   "coverage": "Locality",
+   "join_key": "CBS code",
+   "notes": "Census difficulty-functioning share shown as current proxy."
+  }
+ ]
+}
