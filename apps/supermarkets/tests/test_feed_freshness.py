@@ -41,7 +41,7 @@ def _chain(chain_id, observed_hours_ago, listings=1000):
                 "id": f"s{chain_id}",
                 "storeNumber": 1,
                 "storeName": "Store 1",
-                "address": {"storeAddress": "1 Main", "city": "תל אביב"},
+                "address": {"storeAddress": "1 Main", "city": "תל אביב - יפו"},
                 "lastObservedAt": now.isoformat(),
             }
         ],
@@ -186,3 +186,10 @@ def test_missing_listings_count_does_not_kill_every_chain(cache_dir, monkeypatch
     monkeypatch.setattr(data, "_chains_raw", lambda: raw)
     chains, _ = data._chains_and_stores()
     assert bool(chains.iloc[0]["is_live"]) is True
+
+
+def test_tel_aviv_city_spelling_normalised(cache_dir, monkeypatch):
+    raw = [_chain(1, 1)]
+    monkeypatch.setattr(data, "_chains_raw", lambda: raw)
+    _chains, stores = data._chains_and_stores()
+    assert stores.iloc[0]["city"] == data.DEFAULT_TOWN
