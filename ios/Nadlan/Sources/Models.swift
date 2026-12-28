@@ -296,11 +296,14 @@ enum GeoJSON {
     }
 }
 
-/// What the map is coloured by, as OG's colour metric picker.
-/// Level metrics (price, rent, yield) use OG's sand→navy ramp;
-/// change uses OG's diverging blue→rust ramp. A town is coloured
+/// What the map is coloured by. Every metric uses the canonical
+/// green→red `HeatRamp`, solid: ₪/m² and rent run cheaper green
+/// to dearest red, change runs falling green to rising red, and
+/// yield is inverted — high yield green, low yield red — because
+/// a high yield is the "good" end for a buyer. A town is coloured
 /// only when it passes the 30-sale gate and has a figure for the
-/// metric; otherwise it is OG grey, labelled in the legend.
+/// metric; otherwise it is solid no-data grey, labelled in the
+/// legend in words.
 enum MapMetric: String, CaseIterable, Sendable {
     case ppm, change1y, rent, yield
 
@@ -314,6 +317,10 @@ enum MapMetric: String, CaseIterable, Sendable {
     }
 
     var diverging: Bool { self == .change1y }
+
+    /// High is green only for yield; every other metric's high
+    /// end (dearer, rising) is red.
+    var inverted: Bool { self == .yield }
 
     func value(of town: Town, in snapshot: Snapshot) -> Double? {
         guard snapshot.passesGate(town) else { return nil }
@@ -519,18 +526,18 @@ struct Snapshot: Sendable {
         return ppm
     }
 
-    /// Map polygons, back to front: grey towns with no gate-passing
-    /// figure for the metric (drawn, not omitted, so the map is
-    /// Israel-shaped and a tap still answers honestly), grey
-    /// large-homes towns in the ₪/m² views, coloured gate-passing
-    /// towns, then the selected town's neighbourhoods on top in the
-    /// ₪/m² view. Colours, alphas and strokes are OG's: sand→navy
-    /// (blue→rust for change) at alpha 215/255, grey (196,201,204)
-    /// at 120/255, white stroke alpha 200/255. The selected ring
-    /// stays pale instead of OG's dark navy: this app's basemap is
-    /// dark (the nadlan2 template look), where OG's ring would
-    /// vanish. Hood colours scale within the town over hoods with a
-    /// figure only. `showHoods` is the city-zoom gate.
+    /// Map polygons, back to front: solid grey towns with no
+    /// gate-passing figure for the metric (drawn, not omitted, so
+    /// the map is Israel-shaped and a tap still answers honestly;
+    /// large-homes towns in the ₪/m² views are the same grey —
+    /// a figure exists, it is just not comparable, and the legend
+    /// says so), coloured gate-passing towns, then the selected
+    /// town's neighbourhoods on top in the ₪/m² view. Shading is
+    /// the canonical green→red ramp at solid alpha 1, grey
+    /// included — no half-shading anywhere. The selected ring
+    /// stays pale: this app's basemap is dark, where a dark ring
+    /// would vanish. Hood colours scale within the town over
+    /// hoods with a figure only. `showHoods` is the city-zoom gate.
     func mapPolygons(selectedTown: Town?, selectedHood: Hood?,
                      showHoods: Bool = true, metric: MapMetric = .ppm) -> [MapPolygon] {
         let scale = metric.scale(in: self)
@@ -539,45 +546,58 @@ struct Snapshot: Sendable {
             guard let parts = townShapes[town.code], !parts.isEmpty else { continue }
             let style: MapShapeStyle
             if let value = metric.value(of: town, in: self), let scale {
-                style = MapShapeStyle(
-                    fill: Ramp.color(value: value, scale: scale, diverging: metric.diverging),
-                    fillAlpha: 215.0 / 255, stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
-                    lineWidth: 0.6, selectedStroke: 0xECE8DF)
-            } else if town.largeHomes && passesGate(town)
-                        && (metric == .ppm || metric == .change1y) {
-                // Distinct from no-figure grey: a figure exists, it
-                // is just not comparable with apartment towns.
-                style = MapShapeStyle(fill: 0x8A8A8A, fillAlpha: 0.75,
-                                      stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
-                                      lineWidth: 0.6, selectedStroke: 0xECE8DF)
+                style = .heat(value: value, scale: scale, inverted: metric.inverted,
+                              lineWidth: 0.6, selectedStroke: 0xECE8DF)
             } else {
-                style = MapShapeStyle(fill: Ramp.grey, fillAlpha: 120.0 / 255,
-                                      stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
-                                      lineWidth: 0.6, selectedStroke: 0xECE8DF)
+                style = .noData(lineWidth: 0.6, selectedStroke: 0xECE8DF)
             }
             polygons.append(MapPolygon(id: "town:\(town.code)", parts: parts, style: style,
                                        selected: town.code == selectedTown?.code))
         }
         if showHoods, metric == .ppm, let selectedTown {
-            let townHoods = hoods(of: selectedTown)
-            let hoodScale = Ramp.scale(of: townHoods.compactMap(\.headlinePpm))
-            for hood in townHoods where !hood.parts.isEmpty {
-                let style: MapShapeStyle
-                if let ppm = hood.headlinePpm, let hoodScale {
-                    style = MapShapeStyle(fill: Ramp.color(value: ppm, scale: hoodScale),
-                                          fillAlpha: 215.0 / 255, stroke: 0xFFFFFF,
-                                          strokeAlpha: 200.0 / 255, lineWidth: 0.4,
-                                          selectedStroke: 0xECE8DF)
-                } else {
-                    style = MapShapeStyle(fill: Ramp.grey, fillAlpha: 120.0 / 255,
-                                          stroke: 0xFFFFFF, strokeAlpha: 200.0 / 255,
-                                          lineWidth: 0.4, selectedStroke: 0xECE8DF)
-                }
-                polygons.append(MapPolygon(id: "hood:\(hood.id)", parts: hood.parts,
-                                           style: style, selected: hood.id == selectedHood?.id))
-            }
+            polygons += hoodPolygons(of: selectedTown, selectedHood: selectedHood)
         }
         return polygons
+    }
+
+    /// One town's neighbourhoods shaded by median ₪/m², scaled
+    /// within the town over hoods with a gated figure (≥5 sales);
+    /// hoods under the gate are solid no-data grey. Shared by the
+    /// price map's city zoom and the Hot tab's Sexy
+    /// Neighbourhoods map, so both shade identically.
+    func hoodPolygons(of town: Town, selectedHood: Hood? = nil) -> [MapPolygon] {
+        let townHoods = hoods(of: town)
+        let hoodScale = Ramp.scale(of: townHoods.compactMap(\.headlinePpm))
+        return townHoods.filter { !$0.parts.isEmpty }.map { hood in
+            let style: MapShapeStyle
+            if let ppm = hood.headlinePpm, let hoodScale {
+                // Cheaper hood green, dearest red, as everywhere.
+                style = .heat(value: ppm, scale: hoodScale,
+                              lineWidth: 0.4, selectedStroke: 0xECE8DF)
+            } else {
+                style = .noData(lineWidth: 0.4, selectedStroke: 0xECE8DF)
+            }
+            return MapPolygon(id: "hood:\(hood.id)", parts: hood.parts,
+                              style: style, selected: hood.id == selectedHood?.id)
+        }
+    }
+
+    /// Sexy Neighbourhoods ranking for one town: hoods with a
+    /// gated median (≥5 sales), dearest first — "sexy" is the
+    /// expensive end, and the heat chip runs green (cheapest in
+    /// town) to red (dearest) on the same within-town scale the
+    /// hood map shades with. The sales count always shows beside
+    /// the figure; under-gate hoods are not ranked at all.
+    func sexyHoods(of town: Town) -> [(hood: Hood, ppm: Double, heat: UInt32)] {
+        let ranked = hoods(of: town).compactMap { hood in
+            hood.headlinePpm.map { (hood: hood, ppm: $0) }
+        }.sorted { $0.ppm > $1.ppm }
+        let scale = Ramp.scale(of: ranked.map(\.ppm))
+        return ranked.map { entry in
+            (hood: entry.hood, ppm: entry.ppm,
+             heat: scale.map { HeatRamp.color(value: entry.ppm, scale: $0) }
+                 ?? HeatRamp.color(t: 0.5))
+        }
     }
 
     static func load(bundle: Bundle = .main) throws -> Snapshot {
@@ -791,59 +811,36 @@ enum Fmt {
     }
 }
 
-/// OG colour ramps (nadlan_prices/colors.py), replacing the
-/// nadlan2 teal ramp: level metrics run pale sand (low) to deep
-/// navy (high); change runs blue (falling) through pale to rust
-/// (rising). The domain is the 5th–95th percentile of the values
-/// shown, one domain shared by polygons, dots and legend, exactly
-/// as OG computes it; the diverging domain is symmetric. Grey is
-/// OG's no-figure grey.
+/// Nadlan's colour scale: the canonical green→red `HeatRamp`
+/// (cheaper green, dearest red; change falling green, rising
+/// red; yield inverted, high green), solid everywhere. The
+/// domain is the 5th–95th percentile of the values shown, one
+/// domain shared by polygons, dots and legend; the change
+/// domain is symmetric about zero. Grey is solid no-data grey,
+/// always labelled in the legend.
 enum Ramp {
-    static let stops: [UInt32] = [0xF4D579, 0x8CC189, 0x2F9CA1, 0x1F649A, 0x1C2763]
-    static let divergingStops: [UInt32] = [0x1F5FA8, 0x86B2D6, 0xDEDBD0, 0xE49862, 0xA83E18]
-    static let grey: UInt32 = 0xC4C9CC
-    /// OG's sequential teal, used as the app accent on the dark
-    /// template theme instead of the old nadlan2 teal.
+    static let stops: [UInt32] = HeatRamp.stops
+    /// Change uses the same ramp; the name stays so call sites
+    /// read as the metric they colour.
+    static let divergingStops: [UInt32] = HeatRamp.stops
+    static let grey: UInt32 = HeatRamp.noData
+    /// App accent on the dark template theme. Not a shading
+    /// colour: the ramp above is the only map shading.
     static let accent: UInt32 = 0x2F9CA1
 
     /// Nil when there is nothing to scale: an empty snapshot must
     /// show an empty state, never an invented legend.
     static func scale(of values: [Double], diverging: Bool = false) -> (lo: Double, hi: Double)? {
-        let sorted = values.filter { $0.isFinite }.sorted()
-        guard let first = sorted.first, let last = sorted.last else { return nil }
-        guard sorted.count > 2 else {
-            return diverging ? (-max(abs(first), abs(last)), max(abs(first), abs(last)))
-                             : (first, last)
-        }
-        func quantile(_ p: Double) -> Double {
-            // Linear interpolation, as pandas' quantile does in OG.
-            let position = p * Double(sorted.count - 1)
-            let lower = Int(position)
-            let fraction = position - Double(lower)
-            guard lower + 1 < sorted.count else { return sorted[lower] }
-            return sorted[lower] + (sorted[lower + 1] - sorted[lower]) * fraction
-        }
-        if diverging {
-            let bound = max(abs(quantile(0.05)), abs(quantile(0.95)))
-            return bound > 0 ? (-bound, bound) : (-1, 1)
-        }
-        return (quantile(0.05), quantile(0.95))
+        HeatRamp.scale(of: values, diverging: diverging)
     }
 
     static func color(value: Double, scale: (lo: Double, hi: Double),
-                      diverging: Bool = false) -> UInt32 {
-        let ramp = diverging ? divergingStops : stops
-        guard scale.hi > scale.lo, value.isFinite else { return ramp[ramp.count / 2] }
-        let t = min(max((value - scale.lo) / (scale.hi - scale.lo), 0), 1)
-            * Double(ramp.count - 1)
-        let i = min(ramp.count - 2, Int(t))
-        let f = t - Double(i)
-        func channel(_ hex: UInt32, _ shift: UInt32) -> Double { Double((hex >> shift) & 0xFF) }
-        var result: UInt32 = 0
-        for shift in [UInt32(16), 8, 0] {
-            let mixed = channel(ramp[i], shift) + (channel(ramp[i + 1], shift) - channel(ramp[i], shift)) * f
-            result |= UInt32(mixed.rounded()) << shift
-        }
-        return result
+                      diverging: Bool = false, inverted: Bool = false) -> UInt32 {
+        // `diverging` no longer picks a different ramp — change
+        // runs falling-green to rising-red on the same stops —
+        // it stays in the signature so metric call sites are
+        // explicit about which domain they scaled.
+        _ = diverging
+        return HeatRamp.color(value: value, scale: scale, inverted: inverted)
     }
 }

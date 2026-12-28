@@ -380,7 +380,7 @@ def choropleth(
                 "properties": {
                     "label": towns.loc[i, "label"],
                     "value_text": text,
-                    "fill": paints.get(i, [90, 90, 90, 120]),
+                    "fill": paints.get(i, [138, 138, 138, 255]),
                     "extra": (detail or {}).get(str(towns.loc[i, "id"]), ""),
                     **((tips.get(i) or {}) if tips is not None else {}),
                 },

@@ -240,11 +240,11 @@ layer = pdk.Layer(
     stroked=True,
     filled=True,
     get_fill_color="properties.fill",
-    opacity=0.85,
-    get_line_color=[255, 255, 255, 70],
+    opacity=1.0,
+    get_line_color=[255, 255, 255, 255],
     line_width_min_pixels=0.5,
     auto_highlight=True,
-    highlight_color=[242, 166, 0, 200],
+    highlight_color=[242, 166, 0, 255],
 )
 _point_colours = {
     "rail_stations": [120, 200, 255],
@@ -280,7 +280,7 @@ for _layer_name in shown_layers:
                 radius_min_pixels=3,
                 radius_max_pixels=9,
                 pickable=True,
-                opacity=0.9,
+                opacity=1.0,
             )
         )
 deck = pdk.Deck(
@@ -323,7 +323,10 @@ else:
             ]
             + [("No data", mapdata.NO_DATA, int(shown[_socio_col].isna().sum()))]
         )
-        st.caption("1 = least well off, 10 = most. Grey means no CBS cluster for the place.")
+        st.caption(
+            "1 = least well off (red), 10 = most well off (green); solid colours. "
+            "Grey means no CBS cluster for the place."
+        )
     elif colour_by != "era":
         label, col, kind = mapdata.MEASURES[colour_by]
         # Same full-dataset scale the colours use, so filtering never
@@ -331,15 +334,28 @@ else:
         scale = mapdata.measure_scale(df, colour_by)
         no_data = int(shown[col].isna().sum()) if col in shown.columns else len(shown)
         if scale:
+            direction = mapdata.measure_direction(colour_by)
+            if direction == "higher_green":
+                low_hex, high_hex = mapdata.CANONICAL_RAMP[-1], mapdata.CANONICAL_RAMP[0]
+                direction_text = "Green = higher figure, red = lower"
+            elif direction == "lower_green":
+                low_hex, high_hex = mapdata.CANONICAL_RAMP[0], mapdata.CANONICAL_RAMP[-1]
+                direction_text = "Green = lower figure, red = higher"
+            else:
+                low_hex, high_hex = mapdata.NEUTRAL_RAMP[0], mapdata.NEUTRAL_RAMP[-1]
+                direction_text = (
+                    "Blue, low to high: this measure has no better/worse direction, "
+                    "so it is not coloured green/red"
+                )
             legend(
                 [
-                    (f"Low · {mapdata.format_measure(scale[0], kind)}", mapdata.SOCIO_RAMP[0], None),
-                    (f"High · {mapdata.format_measure(scale[1], kind)}", mapdata.SOCIO_RAMP[-1], None),
+                    (f"Low · {mapdata.format_measure(scale[0], kind)}", low_hex, None),
+                    (f"High · {mapdata.format_measure(scale[1], kind)}", high_hex, None),
                     ("No data", mapdata.NO_DATA, no_data),
                 ]
             )
             st.caption(
-                f"{label}. Brighter means a higher figure, not a better one. Colours run "
+                f"{label}. {direction_text}; solid colours, no half-shading. Colours run "
                 "from the 5th to the 95th percentile of all places on the map, so one huge "
                 "city does not wash out every village. Grey means this figure is "
                 "not published for the place."

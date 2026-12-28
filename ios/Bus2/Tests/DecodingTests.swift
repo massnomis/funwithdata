@@ -143,10 +143,12 @@ final class DecodingTests: XCTestCase {
     }
 
     func testTrafficColoursGoGreenToRed() {
-        XCTAssertEqual(TrafficSpeed.colour(kmh: 40), 0x4CCB7A)
-        XCTAssertEqual(TrafficSpeed.colour(kmh: 30), 0x4CCB7A)
-        XCTAssertEqual(TrafficSpeed.colour(kmh: 15), 0xEFAA3B)
-        XCTAssertEqual(TrafficSpeed.colour(kmh: 10), 0xEF4444)
+        // Canonical green→red: fast green, 15 km/h yellow, slow red.
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 40), 0x0F7A45)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 30), 0x0F7A45)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 15), 0xF2C14E)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 10), 0xF09C4D)
+        XCTAssertEqual(TrafficSpeed.colour(kmh: 0), 0xD63B3B)
         // Even-count median is the mean of the middle pair, as in OG.
         XCTAssertEqual(TrafficSpeed.median([10, 20, 30, 40]), 25)
     }

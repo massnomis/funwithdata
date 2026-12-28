@@ -299,7 +299,9 @@ def test_map_scale_runs_green_to_red():
     assert mid[0] > 180 and mid[1] > 150 and mid[2] < 120  # amber, not gray
     lo, hi = ui.seq_rgb(1, 100), ui.seq_rgb(100, 100)
     assert lo[1] > lo[0] and hi[0] > hi[1]
-    assert ui.seq_rgb(None, 100) == list(ui.NO_DATA_RGB)
+    assert ui.seq_rgb(None, 100) == list(ui.NO_DATA_RGB) == [138, 138, 138]
+    few, many = ui.count_rgb(1, 100), ui.count_rgb(100, 100)
+    assert few[0] > few[1] and many[1] > many[0]  # few stores red, many green
 
 
 @pytest.mark.parametrize("lat0, lat1", [(29.5, 33.3), (31.9, 32.8), (32.03, 32.15)])

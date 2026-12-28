@@ -27,8 +27,10 @@ METRICS = {
     "Median sale price (₪)": ("median_price_nis", "₪"),
     "Clean home sales (count)": ("clean_sales", "sales"),
 }
-# Five bins, green (low) -> red (high), shared with every other map.
+# Five bins, canonical green -> red, solid fills. Prices: cheaper green,
+# dearer red. Sales counts are reversed: fewer red, more green.
 PALETTE = [list(c) for c in colors.SEQUENTIAL]
+PALETTE_REVERSED = [list(c) for c in reversed(colors.SEQUENTIAL)]
 
 
 @st.cache_data(show_spinner=False)
@@ -62,9 +64,9 @@ def bins_for(values: pd.Series) -> list[float]:
 def colour_for(value, cuts: list[float], palette: list[list[int]] | None = None) -> list[int]:
     palette = palette or PALETTE
     if pd.isna(value) or not cuts:
-        return [180, 180, 180, 160]
+        return [*colors.GREY, 255]  # solid grey: no data
     index = sum(value > c for c in cuts)
-    return palette[min(index, len(palette) - 1)] + [200]
+    return palette[min(index, len(palette) - 1)] + [255]
 
 
 def year_view(
@@ -114,17 +116,26 @@ def band_labels(cuts: list[float]) -> list[str]:
     )
 
 
-def legend_html(cuts: list[float], unit: str, palette: list[list[int]] | None = None) -> str:
-    """A colour key for the map: one swatch per quintile band. The palette is static."""
+def legend_html(cuts, unit, palette=None, words=("cheaper", "dearer")) -> str:
+    """A colour key: one solid swatch per quintile band, direction words at
+    both ends plus the solid-grey no-data swatch named in words."""
     if not cuts:
         return f"<div>{html.escape(unit)}: not enough data for colour bands</div>"
+    labels = band_labels(cuts)
+    labels[0] = f"{words[0]} \u00b7 {labels[0]}"
+    labels[-1] = f"{labels[-1]} \u00b7 {words[1]}"
     items = "".join(
         '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
         f'<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
         f'vertical-align:middle;margin-right:5px;background:rgb({r},{g},{b})"></span>{label}</span>'
-        for (r, g, b), label in zip(palette or PALETTE, band_labels(cuts), strict=True)
+        for (r, g, b), label in zip(palette or PALETTE, labels, strict=True)
     )
-    return f"<div>{html.escape(unit)} (quintiles)<br/>{items}</div>"
+    grey = (
+        '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
+        '<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
+        'vertical-align:middle;margin-right:5px;background:#8a8a8a"></span>grey = no data</span>'
+    )
+    return f"<div>{html.escape(unit)} (quintiles)<br/>{items}{grey}</div>"
 
 
 def map_tab(
@@ -140,7 +151,10 @@ def map_tab(
         return
     points = points.reset_index(drop=True)
     cuts = bins_for(points[metric_col])
-    points = points.assign(colour=points[metric_col].map(lambda v: colour_for(v, cuts)))
+    palette = PALETTE_REVERSED if metric_col == "clean_sales" else PALETTE
+    points = points.assign(
+        colour=points[metric_col].map(lambda v: colour_for(v, cuts, palette))
+    )
     tips = {i: tooltip_props(r) for i, r in enumerate(points.to_dict("records"))}
     points = points.join(pd.DataFrame.from_dict(tips, orient="index"))
     towns = points.rename(columns={"settlement_code": "id"}).assign(
@@ -168,10 +182,10 @@ def map_tab(
                 stroked=True,
                 pickable=True,
                 get_fill_color="properties.fill",
-                get_line_color=[255, 255, 255, 200],
+                get_line_color=[255, 255, 255, 255],
                 line_width_min_pixels=0.5,
                 auto_highlight=True,
-                highlight_color=[16, 36, 47, 60],
+                highlight_color=[16, 36, 47, 255],
             )
         )
     dots = points[~covered].copy()
@@ -189,7 +203,7 @@ def map_tab(
                 radius_max_pixels=40,
                 pickable=True,
                 stroked=True,
-                get_line_color=[255, 255, 255, 200],
+                get_line_color=[255, 255, 255, 255],
                 line_width_min_pixels=1,
             )
         )
@@ -199,7 +213,8 @@ def map_tab(
         map_style=None,
         tooltip={"html": pr.TIP_HTML, "style": pr.TOOLTIP_STYLE},
     )
-    st.markdown(legend_html(cuts, unit), unsafe_allow_html=True)
+    words = ("fewer sales", "more sales") if metric_col == "clean_sales" else ("cheaper", "dearer")
+    st.markdown(legend_html(cuts, unit, palette, words), unsafe_allow_html=True)
     st.container(key="country_map_history").pydeck_chart(deck, height=640)
     st.caption(
         f"{len(points):,} localities for {year}, each with at least {min_clean} clean home sales. "
@@ -528,7 +543,7 @@ def parcels_tab(code: str | None = None) -> None:
         if value_col not in props:
             continue
         props["tooltip"] = (
-            f"Block {props['gush']}, whole block\n"
+            f"Block {props['gush']}, whole block (approximate outline, no fill)\n"
             f"Sales on parcel numbers today's register doesn't list "
             f"({props.get('parcel_numbers', 0):,} numbers)\n"
             f"Median per m²: {props[value_col]:,} ₪\n"
@@ -548,18 +563,20 @@ def parcels_tab(code: str | None = None) -> None:
     for f in features:
         f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)
     for f in blocks:
-        f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)[:3] + [90]
+        # Whole blocks are approximate: a thick solid outline in the band
+        # colour, no fill at all (never a half-shaded wash).
+        f["properties"]["colour"] = colour_for(f["properties"][value_col], cuts)
     layers = []
     if show_blocks:
         layers.append(
             pdk.Layer(
                 "GeoJsonLayer",
                 data={"type": "FeatureCollection", "features": blocks},
-                get_fill_color="properties.colour",
-                get_line_color=[255, 255, 255, 200],
-                line_width_min_pixels=1.2,
+                get_line_color="properties.colour",
+                line_width_min_pixels=3,
                 pickable=True,
-                filled=True,
+                filled=False,
+                stroked=True,
             )
         )
     layers.append(
@@ -567,7 +584,7 @@ def parcels_tab(code: str | None = None) -> None:
             "GeoJsonLayer",
             data={"type": "FeatureCollection", "features": features},
             get_fill_color="properties.colour",
-            get_line_color=[255, 255, 255, 200],
+            get_line_color=[255, 255, 255, 255],
             line_width_min_pixels=0.3,
             pickable=True,
             filled=True,
@@ -584,13 +601,14 @@ def parcels_tab(code: str | None = None) -> None:
         map_style=None,
         tooltip={"text": "{tooltip}"},
     )
+    st.markdown(legend_html(cuts, "Median \u20aa per m\u00b2"), unsafe_allow_html=True)
     st.pydeck_chart(deck, height=640)
     which = f"clean sales in {year}" if value_col.endswith(f"{year}_nis") else "clean sales"
     shown = f"{len(features):,} parcels shown: those with {which}."
     if show_blocks:
         shown += (
-            f" {len(blocks):,} lighter shapes with a darker edge are whole blocks, for sales "
-            "whose parcel number the register no longer lists."
+            f" {len(blocks):,} outlined shapes with no fill are whole blocks (approximate), "
+            "for sales whose parcel number the register no longer lists."
         )
     st.caption(
         shown + " Shapes: nadlan parcel geometry and the Survey of Israel parcel layer "

@@ -34,7 +34,7 @@ ERAS: tuple[Era, ...] = (
     Era("1967 onward", 1967, None, "#2a64c0"),
 )
 
-UNDATED = Era("Year not recorded", None, None, "#a3a3a3")
+UNDATED = Era("Year not recorded", None, None, "#8a8a8a")  # solid grey: no data
 
 
 def era_for(year: int | None) -> Era:

@@ -84,7 +84,8 @@ def render(path: Path | None = None) -> None:
         return
     values = pd.Series([f["properties"].get(key) for f in features], dtype="float")
     cuts = longrun.bins_for(values)
-    # Change view: red = prices fell, green = prices rose. Price view keeps the level ramp.
+    # Canonical green -> red both ways: price cheaper green / dearer red;
+    # change falling green / rising red.
     palette = [list(c) for c in colors.DIVERGING] if key == "chg" else None
     for f in features:
         f["properties"]["colour"] = longrun.colour_for(f["properties"].get(key), cuts, palette)
@@ -99,7 +100,7 @@ def render(path: Path | None = None) -> None:
         "GeoJsonLayer",
         data={"type": "FeatureCollection", "features": features},
         get_fill_color="properties.colour",
-        get_line_color=[255, 255, 255, 200],
+        get_line_color=[255, 255, 255, 255],
         line_width_min_pixels=0.4,
         pickable=True,
     )
@@ -117,7 +118,8 @@ def render(path: Path | None = None) -> None:
         height=620,
     )
     unit = "Median ₪ per m²" if key == "med" else "Change on the period before, %"
-    st.markdown(longrun.legend_html(cuts, unit, palette), unsafe_allow_html=True)
+    words = ("cheaper", "dearer") if key == "med" else ("falling", "rising")
+    st.markdown(longrun.legend_html(cuts, unit, palette, words), unsafe_allow_html=True)
     priced = int(centre["med"].notna().sum())
     st.caption(
         f"{len(centre):,} neighbourhoods, {priced:,} with a median price for apartment sales in "

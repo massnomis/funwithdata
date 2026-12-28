@@ -32,18 +32,19 @@ MIN_CONGESTION_FACTOR = 1.08  # slower than this is noise
 
 
 def speed_colour(kmh: float) -> list[int]:
-    """Green (free flow) → amber → red (congested), for a median speed in km/h."""
+    """Solid canonical colour for a median speed: slow/congested red,
+    amber in between, fast/free-flow green. Alpha always 255."""
     if kmh >= 30:
-        return [76, 203, 122, 210]  # #4ccb7a
+        return [15, 122, 69, 255]  # #0f7a45 fast = green
     if kmh >= 15:
-        f = (kmh - 15) / 15
+        f = (kmh - 15) / 15  # amber #f2c14e -> light green #8cc63f
         return [
-            int(239 + (242 - 239) * f),
-            int(170 + (169 - 170) * f),
-            int(59 + (59 - 59) * f),
-            210,
+            int(242 + (140 - 242) * f),
+            int(193 + (198 - 193) * f),
+            int(78 + (63 - 78) * f),
+            255,
         ]
-    return [239, 68, 68, 210]
+    return [214, 59, 59, 255]  # #d63b3b slow = red
 
 
 def speed_grid(

@@ -240,7 +240,7 @@ def render() -> None:
 
     ui.section(
         "Files processed per hour, last 48 hours",
-        "One row per source site; brighter = more files that hour. Dark cells: nothing processed.",
+        "One row per source site; red = few files that hour, green = many. Grey cells: nothing processed.",
     )
     if not files.empty:
         active = files.groupby("site")["files"].sum()

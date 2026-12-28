@@ -89,8 +89,13 @@ struct StoresScreen: View {
               let places = places.value?.places else { return [] }
         let values = Hoods.countValues(places, areaId: pickedTown)
         guard !values.isEmpty else { return [] }
+        // Scope to this town's hoods: the hood file is nationwide,
+        // and hoods with no store shade solid grey.
+        let townHoodIDs = Set(Hoods.inTown(places, areaId: pickedTown)
+            .compactMap { $0.hood.map { "h:\($0)" } })
         return hoodShapes.polygons(values: values,
                                    selected: pickedHood?.hood.map { "h:\($0)" },
+                                   onlyIDs: townHoodIDs,
                                    colour: countColour)
     }
 
@@ -163,8 +168,8 @@ struct StoresScreen: View {
                 Text(hoodPolygons.isEmpty
                         ? tr("Towns shaded by store count. Tap a town to go there.",
                              "היישובים צבועים לפי מספר החנויות. הקישו על יישוב למעבר אליו.")
-                        : tr("Neighbourhoods shaded by store count. Tap one to see its stores; unshaded hoods have none.",
-                             "השכונות צבועות לפי מספר החנויות. הקישו על שכונה לראות את חנויותיה; לשכונות ללא הצללה אין חנויות."))
+                        : tr("Neighbourhoods shaded by store count. Tap one to see its stores; grey hoods are no data: none there.",
+                             "השכונות צבועות לפי מספר החנויות. הקישו על שכונה לראות את חנויותיה; שכונות אפורות הן אין נתונים: אין בהן חנויות."))
                     .font(.caption).foregroundStyle(Theme.ink2)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.ultraThinMaterial, in: Capsule())
@@ -176,9 +181,9 @@ struct StoresScreen: View {
                     TownLegend(lowLabel: tr("Fewer stores", "פחות חנויות"),
                                highLabel: tr("More", "יותר"),
                                ramp: countLegendRamp,
-                               unshadedLabel: hoodPolygons.isEmpty
-                                   ? tr("unshaded: no stores", "ללא הצללה: אין חנויות")
-                                   : tr("unshaded hood: no stores", "שכונה ללא הצללה: אין חנויות"))
+                               noDataLabel: hoodPolygons.isEmpty
+                                   ? tr("grey: no data — no stores", "אפור: אין נתונים — אין חנויות")
+                                   : tr("grey hood: no data — no stores", "שכונה אפורה: אין נתונים — אין חנויות"))
                     Spacer()
                     CoolMapToggle(cool: $cool)
                 }
@@ -256,7 +261,10 @@ extension StoresScreen {
     func pickedLabel(_ areaId: String, shapes: TownShapes) -> String {
         let name = shapes.names[areaId] ?? areaId
         let n = counts?.areas.first { $0.areaId == areaId }?.stores
-        return n.map { tr("\(name) · \($0) stores", "\(name) · \($0) חנויות") } ?? name
+        if let n { return tr("\(name) · \(n) stores", "\(name) · \(n) חנויות") }
+        // A grey town tapped on the map: say why it is grey.
+        return counts == nil ? name
+            : tr("\(name) · no stores — grey, no data", "\(name) · אין חנויות — אפור, אין נתונים")
     }
 }
 

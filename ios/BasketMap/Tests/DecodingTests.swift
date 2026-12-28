@@ -228,12 +228,33 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(shapes.features.count, 2)
         let polygons = shapes.polygons(values: ["r1": 10, "r2": 20], selected: "r2", colour: priceColour)
         XCTAssertEqual(polygons.count, 2)
-        XCTAssertEqual(polygons.first?.style.fill, 0x4CCB7A)  // cheapest is green
-        XCTAssertEqual(polygons.last?.style.fill, 0xE5484D)  // dearest is red
+        XCTAssertEqual(polygons.first?.style.fill, 0x0F7A45)  // cheapest is green
+        XCTAssertEqual(polygons.last?.style.fill, 0xD63B3B)  // dearest is red
         XCTAssertEqual(polygons.last?.selected, true)
-        // A town with no value is left unshaded, not coloured as average.
-        XCTAssertEqual(shapes.polygons(values: ["r1": 10], selected: nil, colour: priceColour).count, 1)
-        XCTAssertEqual(priceColour(0.5), 0x6E6E6E)
+        // Solid shading: no half-transparent fills.
+        XCTAssertTrue(polygons.allSatisfy { $0.style.fillAlpha == 1.0 })
+        // A town with no value is solid no-data grey, drawn and
+        // labelled in the legend — never unshaded, never average.
+        let partial = shapes.polygons(values: ["r1": 10], selected: nil, colour: priceColour)
+        XCTAssertEqual(partial.count, 2)
+        XCTAssertEqual(partial.last?.style.fill, HeatRamp.noData)
+        XCTAssertEqual(partial.last?.style.fillAlpha, 1.0)
+        // Canonical ramp: price cheap green → dear red; store
+        // count few red → many green.
+        XCTAssertEqual(priceColour(0), 0x0F7A45)
+        XCTAssertEqual(priceColour(0.5), 0xF2C14E)
+        XCTAssertEqual(priceColour(1), 0xD63B3B)
+        XCTAssertEqual(countColour(0), 0xD63B3B)  // fewest stores
+        XCTAssertEqual(countColour(1), 0x0F7A45)  // most stores
+        XCTAssertEqual(countLegendRamp.first, 0xD63B3B)
+        XCTAssertEqual(countLegendRamp.last, 0x0F7A45)
+        XCTAssertEqual(priceLegendRamp.first, 0x0F7A45)
+        XCTAssertEqual(priceLegendRamp.last, 0xD63B3B)
+        // Hood scope: onlyIDs keeps the nationwide hood file from
+        // greying the whole country over one town.
+        let scoped = shapes.polygons(values: ["r1": 10], selected: nil,
+                                     onlyIDs: ["r1"], colour: priceColour)
+        XCTAssertEqual(scoped.map(\.id), ["r1"])
     }
 }
 

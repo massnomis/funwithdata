@@ -198,13 +198,13 @@ struct BasketScreen: View {
                         .frame(height: 260)
                     TownLegend(lowLabel: tr("Cheaper", "זול יותר"), highLabel: tr("Dearer", "יקר יותר"),
                                ramp: priceLegendRamp,
-                               unshadedLabel: hoodPolygons(value).isEmpty
-                                   ? tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות")
-                                   : tr("unshaded hood: no compared store", "שכונה ללא הצללה: לא הושוותה חנות"))
+                               noDataLabel: hoodPolygons(value).isEmpty
+                                   ? tr("grey: no data — no compared store", "אפור: אין נתונים — לא הושוותה חנות")
+                                   : tr("grey hood: no data — no compared store", "שכונה אפורה: אין נתונים — לא הושוותה חנות"))
                         .padding(.horizontal)
                     Text(hoodPolygons(value).isEmpty
-                            ? tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there. Unshaded towns had no compared store.",
-                                 "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם. ביישובים ללא הצללה לא הושוותה חנות.")
+                            ? tr("Towns shaded by their cheapest basket for this list: green cheapest, red dearest. Tap a town to compare there. Grey towns are no data: no compared store.",
+                                 "היישובים צבועים לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על יישוב להשוואה שם. יישובים אפורים הם אין נתונים: לא הושוותה חנות.")
                             : tr("Neighbourhoods of this town shaded by their cheapest basket: green cheapest, red dearest. Tap a neighbourhood to compare there.",
                                  "שכונות היישוב צבועות לפי הסל הזול ביותר: ירוק זול, אדום יקר. הקישו על שכונה להשוואה שם."))
                         .font(.caption).foregroundStyle(Theme.ink2).padding(.horizontal)
@@ -347,8 +347,15 @@ struct BasketScreen: View {
             hood.estTotal.map { ("h:\(hood.hood)", $0) }
         }, uniquingKeysWith: { first, _ in first })
         guard !values.isEmpty else { return [] }
+        // Scope to this town's hoods: the hood file is nationwide,
+        // and hoods with no compared store shade solid grey.
+        let townHoodIDs = town?.areaId.map { areaId in
+            Set(Hoods.inTown(places, areaId: areaId)
+                .compactMap { $0.hood.map { "h:\($0)" } })
+        }
         return hoodShapes.polygons(values: values,
                                    selected: pickedHood.map { "h:\($0)" },
+                                   onlyIDs: townHoodIDs,
                                    colour: priceColour)
     }
 

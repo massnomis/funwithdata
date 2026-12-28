@@ -482,13 +482,14 @@
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 12, className: 'dark-tiles', attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
-    L.circle([31.6, 34.9], {radius: 250 * 1852, color: COL.gold, weight: 1, dashArray: '6 8', fill: false, opacity: .45}).addTo(map);
+    L.circle([31.6, 34.9], {radius: 250 * 1852, color: COL.gold, weight: 1, dashArray: '6 8', fill: false, opacity: 1}).addTo(map);
     // Counting zones (not official airspace): 40 nm inbound zone and 6 nm
     // low-descent ring around Ben Gurion, the same radii the numbers use.
-    L.circle([32.0114, 34.8867], {radius: 40 * 1852, color: COL.gold, weight: 1.5,
-      fillColor: COL.gold, fillOpacity: .07, opacity: .8, interactive: false}).addTo(map);
-    L.circle([32.0114, 34.8867], {radius: 6 * 1852, color: COL.gold, weight: 1,
-      fillColor: COL.gold, fillOpacity: .14, opacity: .9, interactive: false}).addTo(map);
+    // Counting zones are outline-only rings (no fill wash); markers are solid.
+    L.circle([32.0114, 34.8867], {radius: 40 * 1852, color: COL.gold, weight: 2,
+      fill: false, opacity: 1, interactive: false}).addTo(map);
+    L.circle([32.0114, 34.8867], {radius: 6 * 1852, color: COL.gold, weight: 2,
+      fill: false, opacity: 1, interactive: false}).addTo(map);
     S.approachLine = null;
     map.on('dragstart', () => { if (S.followHex) stopFollow('You moved the map, so following stopped.'); });
     // Airports: name and codes on hover, and on tap for phones.
@@ -500,7 +501,7 @@
     for (const a of AIRPORTS) {
       const info = `<div class="tip"><div class="t-h"><b>${esc(a.name)}</b></div>${a.code} / ${a.icao}</div>`;
       const m = L.marker(a.ll, {
-        icon: L.divIcon({className: 'tlv-wrap', html: `<div class="tlv-pin"${a.main ? '' : ' style="opacity:.75;font-size:10px;padding:2px 5px"'}>${a.code}</div>`,
+        icon: L.divIcon({className: 'tlv-wrap', html: `<div class="tlv-pin"${a.main ? '' : ' style="font-size:10px;padding:2px 5px"'}>${a.code}</div>`,
           iconSize: a.main ? [44, 22] : [38, 18], iconAnchor: a.main ? [22, 11] : [19, 9]}),
         zIndexOffset: a.main ? 500 : 0
       }).addTo(map).bindPopup(info);
@@ -580,10 +581,10 @@
       }
       const color = colorOf(p);
       if (line) { line.setLatLngs(pts); line.setStyle({color,
-        weight: hex === S.followHex ? 3.5 : p.israeli ? 2 : 1.2, opacity: hex === S.followHex ? .95 : .5}); }
+        weight: hex === S.followHex ? 3.5 : p.israeli ? 2 : 1.2, opacity: 1}); }
       else {
         S.trailLines.set(hex, L.polyline(pts, {color, weight: hex === S.followHex ? 3.5 : p.israeli ? 2 : 1.2,
-          opacity: hex === S.followHex ? .95 : .5}).addTo(S.trailLayer));
+          opacity: 1}).addTo(S.trailLayer));
       }
     }
   }
@@ -630,7 +631,7 @@
     if (nearTlv) {
       const pts = [[p.lat, p.lon], [32.0114, 34.8867]];
       if (S.approachLine) S.approachLine.setLatLngs(pts);
-      else S.approachLine = L.polyline(pts, {color: COL.gold, weight: 2, dashArray: '4 6', opacity: .85}).addTo(S.map);
+      else S.approachLine = L.polyline(pts, {color: COL.gold, weight: 2, dashArray: '4 6', opacity: 1}).addTo(S.map);
     } else if (S.approachLine) {
       S.map.removeLayer(S.approachLine); S.approachLine = null;
     }
@@ -1001,7 +1002,7 @@
       if (gold) il++;
       const marker = L.circleMarker([a[iLat], a[iLon]], {
         renderer: S.worldRenderer, radius: gold ? 4 : 1.6, stroke: false,
-        fillOpacity: gold ? 0.95 : 0.55, fillColor: gold ? COL.gold : COL.mute
+        fillOpacity: 1, fillColor: gold ? COL.gold : COL.mute
       }).addTo(S.world);
       marker.options.info = () => info(a, gold);
       if (!L.Browser.mobile) marker.bindTooltip(() => info(a, gold), {direction: 'top'});

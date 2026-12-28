@@ -452,3 +452,189 @@ def test_home_risers_use_comparability_gate():
     js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
     assert "chg_5y_comparable" in js
     assert "large_homes" in js
+
+
+# -- hot streets & sexy neighbourhoods ------------------------------------
+
+CANONICAL_RAMP = ["#0f7a45", "#8cc63f", "#f2c14e", "#ef8a4c", "#d63b3b"]
+
+
+def test_canonical_green_red_ramp_solid_no_data_grey():
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    ramp = ", ".join(f'"{c}"' for c in CANONICAL_RAMP)
+    assert f"const RAMP = [{ramp}]" in js
+    assert 'const NO_DATA = "#8a8a8a"' in js
+    assert "const SOLID_OPACITY = 1;" in js
+    # Solid fills only: no half-shaded polygon opacity anywhere.
+    assert '"fill-opacity": 0.88' not in js and '"fill-opacity": 0.86' not in js
+    assert js.count('"fill-opacity": SOLID_OPACITY') >= 2
+    assert ", ".join(CANONICAL_RAMP) in css  # legend ramp matches the map
+    assert "#8a8a8a" in css  # grey swatch in legends
+
+
+def test_colour_directions_are_labelled():
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    # Cheaper green / dearer red; falling green / rising red (flipped DIV);
+    # below-national green / above red; sales few red / many green.
+    assert "Green = cheaper" in js and "Red = dearer" in js
+    assert "Green = falling prices" in js and "Red = rising prices" in js
+    assert "DIV_NEG = [15, 122, 69]" in js  # #0f7a45 for falling
+    assert "DIV_POS = [214, 59, 59]" in js  # #d63b3b for rising
+    assert "Green = below the national median" in js
+    assert "more sales = greener" in js and "invert: true" in js
+    assert "Grey = no figure / too few sales" in js
+    assert "not colour alone" in js
+
+
+def test_hot_streets_nav_first_in_explore_and_home_cta():
+    html = (SITE / "index.html").read_text(encoding="utf-8")
+    explore = html.split('aria-label="Explore"', 1)[1]
+    assert explore.index('href="#/streets"') < explore.index('href="#/"')
+    assert 'data-nav="streets"' in html and "Hot streets" in html
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    assert 'class="hot-card" href="#/streets"' in js
+    assert "Sexy Neighbourhoods" in js
+    assert 'head === "streets"' in js and "function streetsPage" in js
+    assert "being built" in js  # honest empty state when data is absent
+
+
+STREETS = DATA / "streets"
+needs_streets = pytest.mark.skipif(
+    not (STREETS / "index.json").exists(),
+    reason="street files not built; run tools/build_streets.py on the PC",
+)
+
+
+@needs_streets
+def test_streets_index_and_town_files_match():
+    idx = json.loads((STREETS / "index.json").read_text(encoding="utf-8"))
+    assert idx["window_months"] == 24 and idx["min_sales"] == 8
+    assert idx["deals_through"] and idx["caption"]["line"]
+    nat = idx["nationwide"]
+    assert nat["total"] == len(nat["streets"]) <= 50
+    assert nat["placed"] == sum(1 for s in nat["streets"] if s["placed"])
+    for code, info in idx["towns"].items():
+        body = json.loads((STREETS / f"{code}.json").read_text(encoding="utf-8"))
+        assert body["total"] == info["streets"] == len(body["streets"])
+        assert body["placed"] == info["placed"]
+        ppms = [s["median_ppm"] for s in body["streets"]]
+        assert ppms == sorted(ppms, reverse=True)
+        for s in body["streets"]:
+            assert s["sales"] >= idx["min_sales"]
+            assert len(s["recent"]) <= idx["recent_cap"]
+            assert (s["badge"] is not None) == (s["rank"] <= 10 and s["placed"])
+            for seg in s["segments"]:
+                assert len(seg) >= 2 and all(len(pt) == 2 for pt in seg)
+        assert all(h["deals"] >= 5 for h in body["hoods"])
+
+
+def test_build_streets_emit_shape_with_synthetic_data():
+    """The build tool's emit shape, on invented streets/sales (no real data)."""
+    import importlib.util
+
+    import pandas as pd
+
+    spec = importlib.util.spec_from_file_location(
+        "build_streets", SITE / "tools" / "build_streets.py"
+    )
+    bs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bs)
+
+    table_rows, sales_rows, dot_rows = [], [], []
+    # 12 qualifying streets in town A (dearest first), 1 below the minimum,
+    # 1 qualifying street in town B with no placed parcels.
+    for i in range(12):
+        table_rows.append(
+            dict(
+                settlement="TownA", street=f"Street {i}", sales=20 - i,
+                median_ppm=90000 - i * 1000, q25_ppm=80000, q75_ppm=100000,
+                median_amount=3000000, town_median_ppm=50000,
+                premium_town_pct=80.0 - i, neighbourhood="HoodA", hood_sales=30,
+                hood_median_ppm=60000, premium_hood_pct=50.0 - i,
+            )
+        )
+        for j in range(15):  # more than the recent cap
+            sales_rows.append(
+                dict(
+                    date=pd.Timestamp("2026-01-01") + pd.Timedelta(days=j),
+                    settlement="TownA", settlement_code=5000, street=f"Street {i}",
+                    neighbourhood="HoodA", gush=1, helka=j, addresses=f"Street {i} {j}",
+                    rooms=3.0, area_sqm=80.0, amount=3000000, ppm=90000 - i * 1000,
+                )
+            )
+        dot_rows += [
+            dict(settlement="TownA", street=f"Street {i}", lon=34.77 + k * 0.001,
+                 lat=32.08, parcel_sales=2)
+            for k in range(3)
+        ]
+    table_rows.append(
+        dict(settlement="TownA", street="Quiet", sales=3, median_ppm=999999,
+             q25_ppm=1, q75_ppm=2, median_amount=1, town_median_ppm=50000,
+             premium_town_pct=1.0, neighbourhood=None, hood_sales=None,
+             hood_median_ppm=None, premium_hood_pct=None)
+    )
+    table_rows.append(
+        dict(settlement="TownB", street="Far", sales=9, median_ppm=40000,
+             q25_ppm=35000, q75_ppm=45000, median_amount=1500000,
+             town_median_ppm=30000, premium_town_pct=33.3, neighbourhood=None,
+             hood_sales=None, hood_median_ppm=None, premium_hood_pct=None)
+    )
+    sales_rows.append(
+        dict(date=pd.Timestamp("2026-06-01"), settlement="TownB", settlement_code=3000,
+             street="Far", neighbourhood=None, gush=2, helka=1, addresses="Far 1",
+             rooms=4.0, area_sqm=100.0, amount=1500000, ppm=40000)
+    )
+    hoods = [
+        {"properties": {"id": "1", "code": 5000, "hood": "Dear", "ppm": 70000, "deals": 6}},
+        {"properties": {"id": "2", "code": 5000, "hood": "Cheap", "ppm": 30000, "deals": 9}},
+        {"properties": {"id": "3", "code": 5000, "hood": "Thin", "ppm": 999999, "deals": 2}},
+    ]
+    index, towns = bs.assemble(
+        pd.DataFrame(table_rows), pd.DataFrame(sales_rows), pd.DataFrame(dot_rows),
+        lambda pts: [[list(p) for p in pts]] if len(pts) >= 2 else [],
+        hoods, "2026-09-17",
+    )
+    assert index["window_months"] == 24 and index["min_sales"] == 8
+    assert index["deals_through"] == "2026-09-17"
+    assert "not a surveyed street centreline" in index["caption"]["line"]
+    assert set(towns) == {5000, 3000}
+    a = towns[5000]
+    assert a["total"] == 12 and a["placed"] == 12  # "Quiet" (3 sales) excluded
+    assert [s["rank"] for s in a["streets"]] == list(range(1, 13))
+    assert a["streets"][0]["median_ppm"] == 90000
+    assert all(len(s["recent"]) == bs.RECENT_CAP for s in a["streets"])
+    assert a["streets"][0]["recent"][0]["date"] > a["streets"][0]["recent"][-1]["date"]
+    assert all(s["badge"] is not None for s in a["streets"][:10])
+    assert all(s["badge"] is None for s in a["streets"][10:])
+    assert a["streets"][0]["segments"] and len(a["streets"][0]["dots"]) == 3
+    assert [h["hood"] for h in a["hoods"]] == ["Dear", "Cheap"]  # Thin: <5, no figure
+    assert a["hoods_below_min"] == 1
+    b = towns[3000]
+    assert b["total"] == 1 and b["placed"] == 0 and b["streets"][0]["badge"] is None
+    nat = index["nationwide"]
+    assert nat["total"] == 13 and nat["placed"] == 12
+    assert nat["streets"][0]["street"] == "Street 0" and nat["streets"][0]["code"] == 5000
+
+
+def test_streets_page_guards_stale_town_loads_and_retries_failures():
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    # Sequence guard: a slow town file cannot paint under a newer heading.
+    assert "let streetsSeq = 0" in js
+    assert "const seq = ++streetsSeq" in js
+    assert js.count("if (!current()) return;") >= 4
+    # A rejected town load is evicted so a later visit retries.
+    assert "streetsTownCache.delete(code)" in js
+    # Legend states the percentile scale and the clamping.
+    assert "5th to the 95th percentile" in js
+    assert "clamp to the end colour" in js
+
+
+def test_explorer_legend_not_shifted_off_phone_screen():
+    css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    # Desktop centres the legend with translateX(-50%); the stacked
+    # phone layout must drop that transform or the card sits half
+    # its width off-screen left (x=-155 at 390px before the fix).
+    phone = css.split("@media (max-width: 880px)", 1)[1]
+    assert ".exp-legend-card { transform: none; }" in phone
+    assert "width: min(300px, calc(100% - 24px))" in css

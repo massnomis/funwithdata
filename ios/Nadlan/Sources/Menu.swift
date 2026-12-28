@@ -2,17 +2,18 @@ import SwiftUI
 import ZiondataKit
 
 /// Nadlan's menu, in the family pattern (see ZiondataKit/Menu.swift):
-/// tabs are Price map, Rankings, Estimate and More. About used to be
-/// the fourth tab; it is now under "Data & method" in More, beside
-/// the map option and the websites, so the tab bar is only the three
-/// things a visitor came to do plus the same More every app ends with.
+/// tabs are Price map, Rankings, Estimate, Hot streets and More.
+/// About used to be a tab; it is now under "Data & method" in
+/// More, beside the map option and the websites, so the tab bar
+/// is only the things a visitor came to do plus the same More
+/// every app ends with.
 enum NadlanMenu {
     static var categories: [MenuCategory] {
         [
             MenuCategory(
                 id: "explore", title: tr("Explore prices", "גילוי מחירים"),
-                detail: tr("The three main screens, also on the tab bar.",
-                           "שלושת המסכים הראשיים, גם בשורת הלשוניות."),
+                detail: tr("The main screens, also on the tab bar.",
+                           "המסכים הראשיים, גם בשורת הלשוניות."),
                 items: [
                     MenuItem(id: "map", title: tr("Price map", "מפת מחירים"),
                              detail: tr("Towns and neighbourhoods shaded by median price per square metre.",
@@ -26,6 +27,10 @@ enum NadlanMenu {
                              detail: tr("A rough price from the town median, size, age and new-build adjustment. Not a valuation.",
                                         "מחיר גס מהחציון היישובי, גודל, גיל והתאמת בנייה חדשה. לא הערכת שווי."),
                              symbol: "house"),
+                    MenuItem(id: "hot", title: tr("Hot streets", "רחובות חמים"),
+                             detail: tr("The dearest streets and sexy neighbourhoods of a town, solid green to red, every colour with its figure and sales count.",
+                                        "הרחובות והשכונות היקרים ביותר ביישוב, ירוק מלא עד אדום, כל צבע עם הנתון ומספר המכירות שלו."),
+                             symbol: "flame"),
                 ]),
             MenuCategory(
                 id: "map", title: tr("Map options", "אפשרויות מפה"),
@@ -76,8 +81,17 @@ struct MoreScreen: View {
             .ziondataList()
             .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
             .navigationTitle(tr("More", "עוד"))
-            .navigationDestination(for: String.self) { _ in
-                AboutScreen(snapshot: snapshot, embedded: true)
+            .navigationDestination(for: String.self) { id in
+                // Only About pushes from More; tab destinations
+                // (map/rankings/estimate/hot) switch tabs in
+                // `row` and never land here as About.
+                if id == "about" {
+                    AboutScreen(snapshot: snapshot, embedded: true)
+                } else {
+                    EmptyState(tr("Not here", "לא כאן"), symbol: "questionmark.circle",
+                               message: tr("That screen lives on its own tab.",
+                                           "המסך הזה חי בלשונית משלו."))
+                }
             }
         }
     }
@@ -85,7 +99,7 @@ struct MoreScreen: View {
     @ViewBuilder
     private func row(_ item: MenuItem) -> some View {
         switch item.id {
-        case "map", "rankings", "estimate":
+        case "map", "rankings", "estimate", "hot":
             Button {
                 screen = Screen(rawValue: item.id) ?? .map
             } label: { MenuRow(item) }

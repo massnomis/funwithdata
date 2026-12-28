@@ -333,9 +333,10 @@ def _show(found: dict) -> None:
             pdk.Layer(
                 "GeoJsonLayer",
                 data={"type": "FeatureCollection", "features": [shape]},
-                get_fill_color=[43, 140, 190, 120],
+                filled=False,
+                stroked=True,
                 get_line_color=[8, 64, 129, 255],
-                line_width_min_pixels=2,
+                line_width_min_pixels=4,
             )
         ]
         if near and near["items"]:
@@ -344,7 +345,7 @@ def _show(found: dict) -> None:
                     "ScatterplotLayer",
                     data=[{"lat": s["lat"], "lon": s["lon"]} for s in near["items"]],
                     get_position="[lon, lat]",
-                    get_fill_color=[214, 96, 77, 220],
+                    get_fill_color=[214, 59, 59, 255],
                     get_radius=6,
                     radius_min_pixels=4,
                 )
@@ -362,6 +363,7 @@ def _show(found: dict) -> None:
         )
         if props.get("LEGAL_AREA"):
             st.caption(
+                f"Parcel {g}/{h} is the thick outline (no fill). "
                 f"Registered area {float(props['LEGAL_AREA']):,.0f} m². Shape: Survey of Israel parcel layer."
             )
         if near and near["items"]:
@@ -378,7 +380,7 @@ def _show(found: dict) -> None:
         if len(chart) >= 2:
             points = (
                 alt.Chart(chart)
-                .mark_circle(size=60, opacity=0.7)
+                .mark_circle(size=60, opacity=1)
                 .encode(
                     x=alt.X("date:T", title="Sale date"),
                     y=alt.Y(

@@ -391,7 +391,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
             {
                 "lon": a.lon,
                 "lat": a.lat,
-                "color": hex_to_rgb(TYPE_COLOR[a.type_name], 230),
+                "color": hex_to_rgb(TYPE_COLOR[a.type_name], 255),
                 "radius": SEVERITY_SIZE.get(a.severity, 8.0),
                 "title_html": f"{line.get('line', 'Line ?')} · {bilingual_text(line.get('operator', ''))}",
                 "to_html": _route_text(line) or "Route unknown",
@@ -421,7 +421,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
         routes.append(
             {
                 "path": path,
-                "color": hex_to_rgb(TYPE_COLOR[a.type_name], 150),
+                "color": hex_to_rgb(TYPE_COLOR[a.type_name], 255),
                 "title_html": f"{line.get('line', 'Line ?')} · {bilingual_text(line.get('operator', ''))}",
                 "to_html": _route_text(line),
                 "info": "Route of a flagged vehicle",
@@ -440,7 +440,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
             joint_rounded=True,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 110],
+            highlight_color=[255, 255, 255, 255],
         ),
         pdk.Layer(
             "ScatterplotLayer",
@@ -457,7 +457,7 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
             line_width_min_pixels=2,
             pickable=True,
             auto_highlight=True,
-            highlight_color=[255, 255, 255, 90],
+            highlight_color=[255, 255, 255, 255],
         ),
     ]
     map_deck(

@@ -67,3 +67,15 @@ def test_freshness_line_paused_and_fresh():
     assert "(25 s ago)" in line
     assert "15–20" not in line and "normally" not in line
     assert line.endswith("auto-updates paused")
+
+
+def test_pin_alpha_fades_with_report_age_only():
+    # Fainter = older report: full strength when fresh, strictly
+    # fainter as the report ages, faint floor for the stale tail.
+    assert live_traffic.age_alpha(0) == 255
+    assert live_traffic.age_alpha(120) == 255
+    ages = [120, 240, 300, 480, 600, 3600]
+    alphas = [live_traffic.age_alpha(a) for a in ages]
+    assert alphas == sorted(alphas, reverse=True)
+    assert alphas[2] < 200  # about half by the active limit
+    assert alphas[-1] < 64  # faint floor, never invisible

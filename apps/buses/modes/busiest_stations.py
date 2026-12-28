@@ -196,12 +196,12 @@ def busiest_routes(
 
 
 def _ramp_color(i: int, n: int) -> list[int]:
-    """Volume-ramp colour for the i-th of n stations (busiest brightest)."""
+    """Volume-ramp colour for the i-th of n stations (busiest green, quietest red)."""
     if n <= 1:
-        return hex_to_rgb(VOLUME_RAMP[-1], 230)
+        return hex_to_rgb(VOLUME_RAMP[-1], 255)
     pos = 1 - i / (n - 1)
     idx = min(len(VOLUME_RAMP) - 1, int(round(pos * (len(VOLUME_RAMP) - 1))))
-    return hex_to_rgb(VOLUME_RAMP[idx], 235)
+    return hex_to_rgb(VOLUME_RAMP[idx], 255)
 
 
 def _spread_numbered_pins(stats: pd.DataFrame, zoom: float, min_px: float = 36.0) -> dict[int, tuple[float, float]]:

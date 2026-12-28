@@ -1,4 +1,4 @@
-"""Map of the expensive streets: each street as a line, coloured by its median ₪/m².
+"""Map of the hot streets: each street as a line, coloured by its median ₪/m².
 
 There is no street centreline in the data. What there is: the parcel each sale falls on (the sale's
 gush and helka, matched to history_data/parcels). Drawing those parcels filled read as plots, not
@@ -335,15 +335,27 @@ def _path_layer(records: list[dict], layer_id: str, width_m: float, min_px: floa
         joint_rounded=True,
         pickable=pickable,
         auto_highlight=pickable,
-        highlight_color=[255, 255, 255, 90],
+        highlight_color=[15, 15, 15, 255],
     )
 
 
 def deck(
-    parcels: pd.DataFrame, medians: pd.Series, selected: tuple[str, str] | None = None
+    parcels: pd.DataFrame,
+    medians: pd.Series,
+    selected: tuple[str, str] | None = None,
+    focus: tuple[str, str] | None = None,
 ) -> pdk.Deck:
+    """The street map. ``focus`` (town, street) zooms the opening view to
+    fit that street's sale parcels; the street also gets the selected halo."""
     lines = line_records(parcels, medians)
     lat, lon, zoom = view(parcels)
+    if focus:
+        on_focus = parcels[
+            parcels["settlement"].eq(focus[0]) & parcels["street"].eq(focus[1])
+        ]
+        if not on_focus.empty:
+            lat, lon, zoom = view(on_focus)
+            selected = selected or focus
     marks = spread(badges(parcels), zoom)
     # The whole clicked street, not just the segment under the cursor.
     on_street = [
@@ -355,7 +367,7 @@ def deck(
             _path_layer(on_street, "street-selected", 26, 8, 16, [255, 255, 255, 255]),
             # Dark casing, then the coloured street line on it, so pale streets still read
             # as streets against the pale basemap.
-            _path_layer(lines, "street-casing", 20, 5.5, 13, [15, 15, 15, 170]),
+            _path_layer(lines, "street-casing", 20, 5.5, 13, [15, 15, 15, 255]),
             _path_layer(lines, LINE_LAYER, 14, 3.5, 10, "fill", pickable=True),
             # The sale plots themselves, small: the line joins these, and a street with a
             # single placed plot is only this dot.
@@ -384,9 +396,9 @@ def deck(
                 font_weight=700,
                 get_pixel_offset="offset",
                 background=True,
-                get_background_color=[15, 15, 15, 235],
+                get_background_color=[15, 15, 15, 255],
                 background_padding=[6, 3],
-                get_border_color=[255, 255, 255, 230],
+                get_border_color=[255, 255, 255, 255],
                 get_border_width=1.5,
             ),
         ],
@@ -403,8 +415,15 @@ def legend_html(medians: pd.Series) -> str:
         return ""
     bar = "".join(f"<div style='background:{c}'></div>" for _, c in stops)
     ends = (stops[0], stops[len(stops) // 2], stops[-1])
-    labels = "".join(f"<span>{pr.full_money(v)}</span>" for v, _ in ends)
-    return f"<div class='legend'>{bar}</div><div class='legend-labels'>{labels}</div>"
+    words = ("cheaper \u00b7 ", "", " \u00b7 dearer (hotter)")
+    labels = "".join(
+        f"<span>{w}{pr.full_money(v)}</span>" for (v, _), w in zip(ends, words, strict=True)
+    )
+    return (
+        f"<div class='legend'>{bar}</div><div class='legend-labels'>{labels}</div>"
+        "<div class='legend-labels'><span>green = cheaper, red = dearer; "
+        "solid colours, no half-shading</span></div>"
+    )
 
 
 def picked(state) -> tuple[str, str] | None:
@@ -423,10 +442,19 @@ def _open_street(chart_key: str) -> None:
     """A click on the map opens that street's sales below, switching town when it has to."""
     hit = picked(st.session_state.get(chart_key))
     if hit:
-        st.session_state["streets_town"], st.session_state["streets_pick"] = hit
+        st.session_state["streets_town"] = hit[0]
+        # Both zoom pickers take (town, street); the one whose map does not
+        # show this street resets itself when it next renders.
+        st.session_state["streets_pick"] = hit
+        st.session_state["streets_pick_nation"] = hit
 
 
-def render(streets: pd.DataFrame, sales: pd.DataFrame, chart_key: str) -> None:
+def render(
+    streets: pd.DataFrame,
+    sales: pd.DataFrame,
+    chart_key: str,
+    focus: tuple[str, str] | None = None,
+) -> None:
     placed = place(streets, sales)
     if placed.parcels.empty:
         st.info("None of these streets' sales are on a parcel with an outline, so there is no map.")
@@ -434,7 +462,12 @@ def render(streets: pd.DataFrame, sales: pd.DataFrame, chart_key: str) -> None:
     st.markdown(legend_html(streets["median_ppm"]), unsafe_allow_html=True)
     # The last click on the map (from the previous run), so its street stays highlighted.
     st.pydeck_chart(
-        deck(placed.parcels, streets["median_ppm"], picked(st.session_state.get(chart_key))),
+        deck(
+            placed.parcels,
+            streets["median_ppm"],
+            picked(st.session_state.get(chart_key)),
+            focus=focus,
+        ),
         height=MAP_HEIGHT,
         key=chart_key,
         on_select=lambda: _open_street(chart_key),
@@ -443,7 +476,8 @@ def render(streets: pd.DataFrame, sales: pd.DataFrame, chart_key: str) -> None:
     missing = placed.streets_total - placed.streets_placed
     note = f" {missing:,} of {placed.streets_total:,} streets have no parcel outline and are not on it."
     st.caption(
-        "Each line is a street, coloured by its median ₪/m² (dark navy is dearest). The line joins the "
+        "Each line is a street, coloured by its median ₪/m² (green cheaper, red dearer/hotter). "
+        "Pick a street above and the map zooms to it. The line joins the "
         "building plots with a sale in the window - the small dots - so it follows the street only where "
         "sales are, and breaks across long gaps with none; it is not a surveyed street centreline. "
         "Numbers mark the top streets, as ranked in the table. Click a line to list its sales below."

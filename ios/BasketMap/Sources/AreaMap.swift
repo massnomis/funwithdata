@@ -48,50 +48,69 @@ struct TownShapes: Decodable, Sendable {
         }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// One shaded polygon per town that has a value. `t` is 0 (cheapest /
-    /// fewest) to 1 (dearest / most); towns with no value are left unshaded
-    /// rather than coloured as if they were average.
+    /// One solid polygon per outline in scope, shaded on the
+    /// canonical green→red ramp. `t` is the value's place on
+    /// its scale, 0 at the low end to 1 at the high end, on the
+    /// 5th–95th percentile domain of the values shown, so one
+    /// extreme town does not wash out the rest; `colour` owns
+    /// the direction (price: cheap green; count: many green). An outline with
+    /// no value is solid no-data grey — never left unshaded,
+    /// never coloured as if average — and the legend says so.
+    /// `onlyIDs` scopes the layer (a town's hoods, out of the
+    /// nationwide hood file); nil draws every outline, which is
+    /// right for the town file and wrong for hoods.
     func polygons(values: [String: Double], selected: String?,
+                  onlyIDs: Set<String>? = nil,
                   colour: (Double) -> UInt32) -> [MapPolygon] {
-        guard let lo = values.values.min(), let hi = values.values.max() else { return [] }
-        let span = hi - lo
+        let scale = HeatRamp.scale(of: Array(values.values))
         return features.compactMap { feature in
-            guard let value = values[feature.properties.areaId] else { return nil }
-            let t = span > 0 ? (value - lo) / span : 0
-            return MapPolygon(
-                id: feature.properties.areaId,
-                geoJSONMultiPolygon: feature.geometry.parts,
-                style: MapShapeStyle(fill: colour(t), fillAlpha: 0.55,
-                                     stroke: 0xFFFFFF, strokeAlpha: 0.35, lineWidth: 0.6,
-                                     selectedStroke: 0xFFFFFF),
-                selected: feature.properties.areaId == selected)
+            let id = feature.properties.areaId
+            if let onlyIDs, !onlyIDs.contains(id), values[id] == nil { return nil }
+            let style: MapShapeStyle
+            if let value = values[id], let scale {
+                style = MapShapeStyle(fill: colour(HeatRamp.t(value: value, scale: scale)),
+                                      fillAlpha: HeatRamp.solidAlpha,
+                                      stroke: 0xFFFFFF, strokeAlpha: 0.35, lineWidth: 0.6,
+                                      selectedStroke: 0xFFFFFF)
+            } else {
+                style = .noData(lineWidth: 0.6, selectedStroke: 0xFFFFFF)
+                    .withStrokeAlpha(0.35)
+            }
+            return MapPolygon(id: id,
+                              geoJSONMultiPolygon: feature.geometry.parts,
+                              style: style,
+                              selected: id == selected)
         }
     }
 }
 
+extension MapShapeStyle {
+    /// Same style with a different edge alpha (Basket's pale
+    /// town edges over solid heat fills).
+    func withStrokeAlpha(_ alpha: Double) -> MapShapeStyle {
+        var copy = self
+        copy.strokeAlpha = alpha
+        return copy
+    }
+}
+
 /// Legend swatches sampled from the same scales the polygons use, so
-/// the legend cannot drift from the shading it explains.
+/// the legend cannot drift from the shading it explains. Solid,
+/// exactly as shaded.
 let countLegendRamp: [UInt32] = [0, 0.25, 0.5, 0.75, 1].map(countColour)
 let priceLegendRamp: [UInt32] = [0, 0.25, 0.5, 0.75, 1].map(priceColour)
 
-/// The website's price scale: green cheapest, grey middle, red dearest.
+/// Basket price: cheapest green (t=0), dearest red (t=1), on the
+/// canonical ramp.
 func priceColour(_ t: Double) -> UInt32 {
-    let x = min(1, max(0, t))
-    return x < 0.5 ? mixColour(0x4CCB7A, 0x6E6E6E, x * 2)
-                   : mixColour(0x6E6E6E, 0xE5484D, (x - 0.5) * 2)
+    HeatRamp.color(t: t)
 }
 
-/// The website's store-count scale: dark to bright green.
+/// Store count, inverted against price: `t` here is the value's
+/// place on the count scale (0 = fewest, 1 = most), and more
+/// stores is the green end — fewest red, most green.
 func countColour(_ t: Double) -> UInt32 {
-    mixColour(0x183424, 0x4CCB7A, min(1, max(0, t)))
-}
-
-private func mixColour(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
-    func channel(_ shift: UInt32) -> UInt32 {
-        let from = Double((a >> shift) & 0xFF), to = Double((b >> shift) & 0xFF)
-        return UInt32((from + (to - from) * t).rounded())
-    }
-    return (channel(16) << 16) | (channel(8) << 8) | channel(0)
+    HeatRamp.color(t: t.isFinite ? 1 - min(max(t, 0), 1) : t)
 }
 
 /// `/api/map/areas`: compared-store count per town.
@@ -119,7 +138,8 @@ enum Hoods {
     }
 
     /// Store-count shading values for a town's hoods, keyed "h:<id>".
-    /// Hoods with no store are left out, so they stay unshaded.
+    /// Hoods with no store are left out of the values, so they
+    /// shade solid no-data grey (the caller scopes to the town).
     static func countValues(_ places: [Place], areaId: String) -> [String: Double] {
         Dictionary(inTown(places, areaId: areaId).compactMap { place in
             place.hood.flatMap { hood in place.stores > 0 ? ("h:\(hood)", Double(place.stores)) : nil }

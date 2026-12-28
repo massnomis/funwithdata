@@ -143,9 +143,13 @@ def test_crawl_skips_fresh_pages(tmp_path):
 
 def test_colors_scale_and_missing():
     out = colors.scale(pd.Series([1.0, 2.0, 3.0, None]))
-    assert len(out) == 4 and out[3][:3] == list(colors.GREY)
+    assert len(out) == 4 and out[3] == [138, 138, 138, 255]  # solid grey no-data
+    assert out[0][:3] == [15, 122, 69] and out[2][:3] == [214, 59, 59]  # cheap green, dear red
+    assert all(c[3] == 255 for c in out)  # solid fills, no half-shading
     div = colors.scale(pd.Series([-5.0, 0.0, 5.0]), diverging=True)
-    assert div[0][2] > div[2][2] and div[0][0] < div[2][0]  # falling is blue, rising is rust
+    assert div[0][1] > div[0][0] and div[2][0] > div[2][1]  # falling green, rising red
+    rev = colors.scale(pd.Series([1.0, 3.0]), reverse=True)  # yield/counts
+    assert rev[0][:3] == [214, 59, 59] and rev[1][:3] == [15, 122, 69]  # low red, high green
 
 
 def test_cbs_parse_and_rebase():

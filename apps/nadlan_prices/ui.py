@@ -12,8 +12,8 @@ INK = "#10242f"
 MUTED = "#52656f"
 LINE = "#d9e0e2"
 ACCENT = "#0f6b8f"  # keep in step with primaryColor in .streamlit/config.toml
-UP = "#a8481c"  # prices rose
-DOWN = "#1f5fa8"  # prices fell
+UP = "#d63b3b"  # prices rose: red
+DOWN = "#0f7a45"  # prices fell: green
 AVERAGE = "#98a6ad"
 SERIES = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
 
@@ -23,10 +23,10 @@ SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
     "town": ("One town", {"place": "Town"}),
     "compare": ("Compare", {"compare": "Side by side", "rooms": "Extra room cost"}),
     "sales": (
-        "Recent sales & streets",
+        "Hot streets & recent sales",
         {
+            "streets": "Hot streets",
             "deals": "Recent sales",
-            "streets": "Expensive streets",
             "breakdown": "By size and age",
             "hoods": "Price per m²",
         },
@@ -93,7 +93,7 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .rows li{{display:grid;grid-template-columns:1fr auto;gap:.1rem .8rem;padding:.55rem 0;border-bottom:1px solid {LINE};margin:0}}
 .rows b{{text-align:right;white-space:nowrap}} .rows small{{color:{MUTED};font-size:.82rem}}
 .rows small.r{{text-align:right}}
-.estimate .range{{position:relative;height:10px;border-radius:5px;background:{ACCENT}33;margin:.9rem 0 .3rem}}
+.estimate .range{{position:relative;height:10px;border-radius:5px;background:{LINE};margin:.9rem 0 .3rem}}
 .estimate .range i{{position:absolute;top:-4px;width:5px;height:18px;margin-left:-2px;border-radius:2px;background:{INK}}}
 .st-key-filters [data-testid="stHorizontalBlock"]{{align-items:center}}
 [data-testid="stMetric"]{{background:#fff;border:1px solid {LINE};border-radius:12px;padding:.7rem .9rem}}
@@ -104,12 +104,12 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .card .what{{font-size:.82rem;color:{MUTED}}}
 .facts{{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.55rem 0 0}}
 .chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;white-space:nowrap}}
-.chip.up{{color:{UP};border-color:{UP}55;background:{UP}0d}}
-.chip.down{{color:{DOWN};border-color:{DOWN}55;background:{DOWN}0d}}
+.chip.up{{color:{UP};border-color:{UP};background:#fff}}
+.chip.down{{color:{DOWN};border-color:{DOWN};background:#fff}}
 .rooms{{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem;border-top:1px solid {LINE};padding-top:.7rem}}
 .rooms b{{display:block;font-size:1.05rem}} .rooms span{{font-size:.78rem;color:{MUTED}}}
 .strip{{position:relative;height:30px;margin-top:.9rem}}
-.strip i{{position:absolute;top:8px;width:1px;height:14px;background:{ACCENT};opacity:.25}}
+.strip i{{position:absolute;top:8px;width:1px;height:14px;background:{LINE};opacity:1}}
 .strip i.me{{top:0;width:4px;height:30px;margin-left:-2px;opacity:1;background:{INK};border-radius:2px}}
 .strip-ends{{display:flex;justify-content:space-between;font-size:.75rem;color:{MUTED}}}
 .top{{list-style:none;margin:0;padding:0}}
@@ -308,7 +308,7 @@ def price_chart(frame: pd.DataFrame, rent: bool, colors: list[str], height: int 
         ],
     )
     bridge = base.transform_filter("isValid(datum.price)").mark_line(
-        strokeWidth=1.5, strokeDash=[3, 4], opacity=0.7
+        strokeWidth=1.5, strokeDash=[3, 4], opacity=1
     )
     chart = bridge + base.mark_line(strokeWidth=2.5) + dots.add_params(nearest)
     st.altair_chart(chart.properties(height=height), width="stretch")
