@@ -91,6 +91,7 @@ def hood_summary(
     if usable.empty:
         return usable
     counts = usable.groupby("hood").size().rename("stores")
+    medians = usable.groupby("hood")["est_total"].median().rename("median_total")
     best = _cheapest_per_group(usable, "hood", n_items)
     cols = [
         c
@@ -98,6 +99,7 @@ def hood_summary(
         if c in best
     ]
     out = best[cols].merge(counts, left_on="hood", right_index=True)
+    out = out.merge(medians, left_on="hood", right_index=True)
     out["hood"] = out["hood"].astype(int)
     out["hood_name"] = out["hood"].map(lambda h: names.get(int(h), {}).get("name", ""))
     return out.sort_values("est_total").reset_index(drop=True)

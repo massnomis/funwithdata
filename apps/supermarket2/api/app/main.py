@@ -29,6 +29,7 @@ from .routers import (
     meat,
     overview,
     pipeline,
+    popular,
     products,
     season,
     wholesale,
@@ -55,6 +56,7 @@ app.add_middleware(
 
 for module in (
     overview,
+    popular,
     products,
     chains,
     pipeline,

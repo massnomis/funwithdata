@@ -44,6 +44,7 @@ from views import (
     pipeline,
     price_check,
     price_history,
+    popular,
     price_index,
     season,
     stores,
@@ -90,6 +91,9 @@ nav.PAGES.update(
         ),
         "prices": st.Page(
             price_check.render, title="Compare prices", icon=":material/sell:", url_path="prices"
+        ),
+        "popular": st.Page(
+            popular.render, title="Popular items", icon=":material/star:", url_path="popular"
         ),
         "history": st.Page(
             price_history.render,
@@ -170,7 +174,7 @@ st.logo(
 SECTIONS = {
     "": ["overview", "prices", "basket", "deals", "stores"],
     "Food prices": ["season", "exotic", "meat", "wholesale"],
-    "Compare chains & history": ["index", "chains", "who", "history"],
+    "Compare chains & history": ["popular", "index", "chains", "who", "history"],
     "About this data": ["pipeline"],
 }
 grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()}

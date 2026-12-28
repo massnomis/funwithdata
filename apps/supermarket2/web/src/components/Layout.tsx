@@ -13,6 +13,7 @@ const sections: { title: string; links: Item[] }[] = [
     links: [
       { to: '/', label: 'Overview', hint: 'What things cost, at a glance', placed: true },
       { to: '/search', label: 'Compare prices', hint: 'One product, every store', match: ['/products/'] },
+      { to: '/popular', label: 'Popular items', hint: 'Stocked by the most stores' },
       { to: '/deals', label: 'Deals', hint: 'Far under the usual price', placed: true },
       { to: '/index', label: 'Staples index', hint: 'Which banner is cheapest overall' },
       { to: '/history', label: 'Price history', hint: 'How prices moved over time' },
@@ -22,6 +23,7 @@ const sections: { title: string; links: Item[] }[] = [
     title: 'Basket & shops',
     links: [
       { to: '/basket', label: 'Basket', hint: 'Price a whole shopping list', placed: true },
+      { to: '/neighbourhoods', label: 'Neighbourhood costs', hint: 'Where shopping is cheapest' },
       { to: '/stores', label: 'Store finder', hint: 'Find a store near a place', placed: true },
       { to: '/chains', label: 'Chains', hint: 'Banners and what they charge' },
       { to: '/who-sells-what', label: 'Who sells what', hint: 'Which banners stock what' },

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import SearchBox from '../components/SearchBox'
 import { Failed, Loading, NotCollected, PriceAge, Section } from '../components/ui'
-import { api, count, notCollected, type SearchItem } from '../api'
+import { api, count, money, notCollected, type SearchItem } from '../api'
 import { useAsync } from '../lib/useAsync'
 
 export default function Search() {
@@ -38,7 +38,7 @@ function Results({ q }: { q: string }) {
   }
 
   return (
-    <Section title={`${count(data.count)} matches`} note="Products that more chains carry come first.">
+    <Section title={`${count(data.count)} matches`} note="Most widely stocked first: products in more stores come first.">
       <PriceAge iso={data.prices_as_of} />
       <ul className="results">
         {items.map((r) => (
@@ -46,7 +46,10 @@ function Results({ q }: { q: string }) {
             <Link to={`/products/${r.barcode}`}>
               <span className="result-name" dir="auto">{r.name || r.barcode}</span>
               {r.manufacturer && <span className="result-meta" dir="auto">{r.manufacturer}</span>}
-              <span className="result-meta">{count(r.feeds)} chain listing{r.feeds === 1 ? '' : 's'}</span>
+              <span className="result-meta">
+                {r.stores ? `${count(r.stores)} stores` : `${count(r.feeds)} chain listing${r.feeds === 1 ? '' : 's'}`}
+                {r.typical ? ` · typical ${money(r.typical)}` : ''}
+              </span>
             </Link>
           </li>
         ))}

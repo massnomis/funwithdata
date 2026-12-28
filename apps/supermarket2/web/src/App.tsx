@@ -17,6 +17,8 @@ const History = lazy(() => import('./pages/History'))
 const Index = lazy(() => import('./pages/Index'))
 const Meat = lazy(() => import('./pages/Meat'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
+const Popular = lazy(() => import('./pages/Popular'))
+const Neighbourhoods = lazy(() => import('./pages/Neighbourhoods'))
 const Season = lazy(() => import('./pages/Season'))
 const Product = lazy(() => import('./pages/Product'))
 const Search = lazy(() => import('./pages/Search'))
@@ -44,6 +46,8 @@ export default function App() {
           <Route path="/exotic" element={<Exotic />} />
           <Route path="/basket" element={<Basket />} />
           <Route path="/history" element={<History />} />
+          <Route path="/popular" element={<Popular />} />
+          <Route path="/neighbourhoods" element={<Neighbourhoods />} />
           <Route path="/wholesale" element={<Wholesale />} />
           <Route path="/who-sells-what" element={<Assortment />} />
           <Route path="/pipeline" element={<Pipeline />} />

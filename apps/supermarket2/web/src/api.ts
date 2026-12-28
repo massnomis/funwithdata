@@ -48,7 +48,22 @@ export type Overview = {
   newest_file: string | null
 }
 
-export type SearchItem = { barcode: string; name: string; manufacturer: string; feeds: number }
+export type SearchItem = {
+  barcode: string; name: string; manufacturer: string; feeds: number
+  stores?: number | null; banners?: number | null
+  typical?: number | null; min?: number | null; max?: number | null
+}
+export type PopularItem = {
+  rank: number; barcode: string; name: string; category: string | null
+  stores: number; banners: number
+  typical: number | null; min: number | null; max: number | null
+  spread_pct: number | null
+  cheapest_banner: string | null; cheapest_store: string | null; cheapest_city: string | null
+}
+export type HoodCost = {
+  hood: number; hood_name: string; settlement: string; stores: number
+  median_total: number; cheapest_total: number; vs_typical_pct: number | null
+}
 
 export type Banner = {
   banner: string
@@ -187,6 +202,16 @@ export const api = {
       `/api/search?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ''}`,
     ),
   product: (barcode: string) => getJson<Product>(`/api/products/${encodeURIComponent(barcode)}`),
+  popular: (limit = 100, category?: string) =>
+    getJson<{ count: number; items: PopularItem[]; categories: string[]; prices_as_of: string | null; note: string }>(
+      `/api/popular?limit=${limit}${category ? `&category=${encodeURIComponent(category)}` : ''}`,
+    ),
+  neighbourhoods: (items = 20) =>
+    getJson<{
+      ready: boolean; items: PopularItem[]; item_count: number; typical_total: number
+      hoods: HoodCost[]; hood_count: number; stores_unmapped: number
+      prices_as_of: string | null; note: string
+    }>(`/api/neighbourhoods?items=${items}`),
   productDeals: (barcode: string) =>
     getJson<{ deals: Json[] }>(`/api/products/${encodeURIComponent(barcode)}/deals`),
   storePrice: (storeId: string, barcode: string) =>
@@ -345,6 +370,8 @@ export const api = {
       promotions: Json[]
     }>(`/api/history/shelf/${encodeURIComponent(code)}`),
   staples: () => getJson<{ items: { barcode: string; label: string; emoji: string }[] }>('/api/history/staples'),
+  popularHistory: () =>
+    getJson<{ items: PopularItem[] }>('/api/history/popular?limit=100'),
   stapleHistory: (barcode: string) =>
     getJson<{ barcode: string; points: Json[]; stores_now: number; error: string | null }>(
       `/api/history/staples/${encodeURIComponent(barcode)}`,
