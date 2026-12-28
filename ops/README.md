@@ -94,8 +94,7 @@ world rows from core (licence terms unverified), enabling
 `ziondata-deps-audit`, opening the R2 off-PC upload gate, the reboot
 drill / auto sign-in, and Mapping Aliyah's geometry source. The old
 8745 shared server was retired in B7 (nothing listened, no unit
-referenced it); bus2 positions are staged in shadow (below), flipping
-to core waits for a clean shadow compare.
+referenced it); bus2 positions flipped to core after a clean shadow compare (below).
 
 ## Town areas from ziondata-core (B3)
 
@@ -264,11 +263,11 @@ minutes while sparse) and the positions deadline are unchanged, and core
 rows carry no scheduled-start/distance, so the single-ping late-at-start
 check stands down in core mode and the 30-minute delays scan (still Stride,
 like GTFS routes/stops/shapes and trips) provides the late flags. The switch
-is staged in `ops/systemd/ziondata-busmap.service` itself at `shadow`
-(folded in at B7, with `~/funwithdata` on `PYTHONPATH` so the private
-checkout can import the adapter; the funwithdata checkout must be current
-before busmap restarts onto it); flip the value to `core` once the shadow
-compare is clean, roll back by setting it to `stride` and restarting
+is set in `ops/systemd/ziondata-busmap.service` itself at `core`
+(folded in at B7, flipped from shadow 2026-12-28 after a clean shadow
+compare, with `~/funwithdata` on `PYTHONPATH` so the private checkout
+can import the adapter; the funwithdata checkout must be current before
+busmap restarts); roll back by setting it to `stride` and restarting
 busmap only. Live bus2 code
 is uncommitted on the PC and diverged from both repos' main: record its
 hashes and back it up before patching it, and do not deploy bus2 from a
