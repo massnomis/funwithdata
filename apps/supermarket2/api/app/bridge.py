@@ -184,6 +184,27 @@ class ReadOnlyClient:
 
 _osm.OSMClient = ReadOnlyClient
 
+def enqueue_collection(kind: str, value: str) -> dict:
+    """Join the on-demand collection queue (collection_queue.py in the
+    data layer). This process only enqueues — the jobs-owner process is
+    the single upstream token holder and does the collecting. A queue
+    failure must never break the answer path: report busy instead."""
+    try:
+        module = importlib.import_module("collection_queue")
+        return module.enqueue(kind, value)
+    except Exception as err:
+        log.warning("collection enqueue failed (%s)", err)
+        return {"state": "busy", "retry_after": 60}
+
+
+def collection_stats() -> dict:
+    try:
+        module = importlib.import_module("collection_queue")
+        return module.stats()
+    except Exception as err:
+        return {"error": str(err)}
+
+
 LAZY = {
     "assortment",
     "catalog",

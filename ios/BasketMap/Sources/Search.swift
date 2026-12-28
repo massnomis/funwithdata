@@ -21,8 +21,8 @@ struct SearchScreen: View {
     /// this used to check for "Not saved yet" and never matched.)
     static func friendly(_ error: String) -> String {
         guard error.hasPrefix("Not collected yet") || error.hasPrefix("Not saved yet") else { return error }
-        return tr("Prices for this word have not been collected yet, so there is nothing honest to show. Try a common word like milk or חלב, or scan the barcode.",
-                  "המחירים למילה הזו טרם נאספו, ולכן אין מה להציג ביושר. נסו מילה נפוצה כמו חלב, או סרקו את הברקוד.")
+        return tr("Collecting prices for this word now — they will appear here by themselves, usually within a minute.",
+                  "אוספים עכשיו מחירים למילה הזו — הם יופיעו כאן מעצמם, בדרך כלל בתוך דקה.")
     }
 
     /// The OG site's common-product pills. Everyday Hebrew and English
@@ -53,7 +53,11 @@ struct SearchScreen: View {
                         }
                     }
                 }
-                if let value = results.value {
+                if let value = results.value, value.state == "collecting", value.results.isEmpty {
+                    Section {
+                        HStack { ProgressView(); Text(tr("Collecting prices now — usually within a minute.", "אוספים מחירים עכשיו — בדרך כלל בתוך דקה.")) }
+                    }
+                } else if let value = results.value {
                     Section {
                         Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
                         if value.source == "catalogue" {
@@ -89,7 +93,13 @@ struct SearchScreen: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 if Task.isCancelled { return }
                 results.clear()
-                await results.load { try await shop.api.get("api/search", query: ["q": term, "limit": "60"]) }
+                // A word nobody collected yet answers "collecting" while
+                // the server collects it; poll until results land.
+                for _ in 0..<36 {
+                    await results.load { try await shop.api.get("api/search", query: ["q": term, "limit": "60"]) }
+                    if results.value?.state != "collecting" || Task.isCancelled { break }
+                    try? await Task.sleep(for: .seconds(5))
+                }
             }
             .onChange(of: shop.searchTerm) { _, term in
                 if let term { query = term }
@@ -116,19 +126,24 @@ struct ProductScreen: View {
     var body: some View {
         ResourceView(product, retry: { Task { await load() } }) { value in
             List {
+                if value.state == "collecting" {
+                    Section {
+                        HStack { ProgressView(); Text(tr("Collecting every store's price now — usually within a minute.", "אוספים עכשיו את המחיר בכל חנות — בדרך כלל בתוך דקה.")) }
+                    }
+                }
                 Section {
-                    Text(value.name).font(.title3.weight(.bold))
+                    Text(value.name ?? value.barcode).font(.title3.weight(.bold))
                     HStack {
-                        StatTile(Format.shekels(value.stats.min), tr("cheapest", "הזול ביותר"), tint: Theme.green)
-                        StatTile(Format.shekels(value.stats.typical), tr("typical", "טיפוסי"))
-                        StatTile(Format.shekels(value.stats.max), tr("priciest", "היקר ביותר"), tint: Theme.red)
+                        StatTile(Format.shekels(value.stats?.min), tr("cheapest", "הזול ביותר"), tint: Theme.green)
+                        StatTile(Format.shekels(value.stats?.typical), tr("typical", "טיפוסי"))
+                        StatTile(Format.shekels(value.stats?.max), tr("priciest", "היקר ביותר"), tint: Theme.red)
                     }
                     .listRowInsets(EdgeInsets())
                     Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
-                    if let cheapest = value.stats.min,
-                       value.stats.typical > 0, cheapest < value.stats.typical {
-                        Text(tr("Cheapest is \(Int(((1 - cheapest / value.stats.typical) * 100).rounded()))% under the typical price.",
-                                "הזול ביותר נמוך ב־\(Int(((1 - cheapest / value.stats.typical) * 100).rounded()))% מהמחיר הטיפוסי."))
+                    if let cheapest = value.stats?.min, let typical = value.stats?.typical,
+                       typical > 0, cheapest < typical {
+                        Text(tr("Cheapest is \(Int(((1 - cheapest / typical) * 100).rounded()))% under the typical price.",
+                                "הזול ביותר נמוך ב־\(Int(((1 - cheapest / typical) * 100).rounded()))% מהמחיר הטיפוסי."))
                             .font(.caption).foregroundStyle(Theme.green)
                     }
                     if value.source == "catalogue" {
@@ -144,10 +159,12 @@ struct ProductScreen: View {
                               systemImage: added ? "checkmark" : "plus")
                     }
                 }
-                Section(tr("Cheapest now", "הכי זול עכשיו")) {
-                    LabeledContent([value.cheapest.banner, value.cheapest.city].filter { !$0.isEmpty }.joined(separator: " · "),
-                                   value: Format.shekels(value.cheapest.price))
-                    Text(value.cheapest.store).font(.caption).foregroundStyle(Theme.ink2)
+                if let cheapest = value.cheapest {
+                    Section(tr("Cheapest now", "הכי זול עכשיו")) {
+                        LabeledContent([cheapest.banner, cheapest.city].filter { !$0.isEmpty }.joined(separator: " · "),
+                                       value: Format.shekels(cheapest.price))
+                        Text(cheapest.store).font(.caption).foregroundStyle(Theme.ink2)
+                    }
                 }
                 if let stores = value.stores, !stores.isEmpty {
                     Section(tr("Cheapest stores", "החנויות הזולות")) {
@@ -163,8 +180,8 @@ struct ProductScreen: View {
                         }
                     }
                 }
-                Section(tr("By chain (\(value.stats.stores) stores)", "לפי רשת (\(value.stats.stores) חנויות)")) {
-                    ForEach(value.banners.sorted { ($0.median ?? .infinity) < ($1.median ?? .infinity) }) { banner in
+                Section(tr("By chain (\(value.stats?.stores ?? 0) stores)", "לפי רשת (\(value.stats?.stores ?? 0) חנויות)")) {
+                    ForEach((value.banners ?? []).sorted { ($0.median ?? .infinity) < ($1.median ?? .infinity) }) { banner in
                         LabeledContent {
                             Text(Format.shekels(banner.median)).monospacedDigit()
                         } label: {
@@ -182,7 +199,14 @@ struct ProductScreen: View {
     }
 
     private func load() async {
-        await product.load { try await shop.api.get("api/products/\(barcode)") }
+        // A barcode nobody collected yet answers "collecting" while the
+        // server collects it; poll until prices land (or a proven
+        // not-found arrives as an error).
+        for _ in 0..<36 {
+            await product.load { try await shop.api.get("api/products/\(barcode)") }
+            if product.value?.state != "collecting" || Task.isCancelled { break }
+            try? await Task.sleep(for: .seconds(5))
+        }
     }
 }
 

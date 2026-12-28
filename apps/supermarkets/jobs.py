@@ -39,6 +39,7 @@ from collections.abc import Iterator
 
 import alerts
 import catalog
+import collection_queue
 import data
 import meat_cheese
 import produce
@@ -344,6 +345,25 @@ def run_prune_if_due() -> None:
         log.exception("disk cache prune failed")
 
 
+def _collection_loop() -> None:
+    """Drain the on-demand collection queue (collection_queue.py).
+
+    Basket Map scans/searches that miss the cache enqueue here instead of
+    dead-ending; this process is the single upstream token holder, so it
+    is the one collector. One request at a time, 5 s poll — a scan waits
+    seconds, not for the next scheduled job. Failures back off inside the
+    queue; this loop only dies with the process, and stale claims are
+    recovered by the queue itself after a restart."""
+    while True:
+        try:
+            done = collection_queue.process_next(data.collect_prices, data.collect_search)
+            if done is None:
+                time.sleep(5)
+        except Exception:  # keep the loop alive
+            log.exception("collection queue loop failed")
+            time.sleep(15)
+
+
 def _aisles_loop() -> None:
     """Prepare every aisle's best-seller sales (alerts.refresh_aisles) in its own thread,
     so a long run does not hold up the other jobs. The empty-basket sales view reads
@@ -396,6 +416,7 @@ def start() -> bool:
             return False
         _started = True
     threading.Thread(target=_aisles_loop, name="aisle-sales", daemon=True).start()
+    threading.Thread(target=_collection_loop, name="collection-queue", daemon=True).start()
 
     def loop() -> None:
         time.sleep(15)  # let the store directory load first

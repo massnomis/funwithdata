@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import SearchBox from '../components/SearchBox'
 import { Failed, Loading, NotCollected, PriceAge, Section } from '../components/ui'
@@ -19,6 +19,14 @@ export default function Search() {
 
 function Results({ q }: { q: string }) {
   const first = useAsync(q, () => api.search(q))
+  const polls = useRef(0)
+  const collecting = first.data?.state === 'collecting'
+  useEffect(() => {
+    if (!collecting || polls.current >= 36) return
+    const t = setTimeout(() => { polls.current += 1; first.retry() }, 5000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collecting, first.data])
   const [extra, setExtra] = useState<{ rows: SearchItem[]; busy: boolean; error: string }>({ rows: [], busy: false, error: '' })
   if (first.error && notCollected(first.error))
     return <NotCollected what={`prices for “${q}”`} retry={first.retry} />
@@ -27,6 +35,7 @@ function Results({ q }: { q: string }) {
 
   const data = first.data
   const items = [...data.results, ...extra.rows]
+  if (items.length === 0 && collecting) return <NotCollected what={`prices for “${q}”`} retry={first.retry} />
   if (items.length === 0) return <p className="empty">Nothing found for “{q}”. Try a shorter word, or the Hebrew spelling.</p>
 
   const loadMore = () => {

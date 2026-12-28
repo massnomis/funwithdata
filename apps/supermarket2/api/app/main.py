@@ -76,7 +76,9 @@ for module in (
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok"}
+    from . import bridge
+
+    return {"status": "ok", "collection_queue": bridge.collection_stats()}
 
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"

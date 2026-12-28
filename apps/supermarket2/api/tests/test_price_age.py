@@ -78,5 +78,6 @@ def test_uncollected_search_says_who_collects_and_what_happens_next(client, fake
 
     setattr_(mod, "search_products", missing)
     r = client.get("/api/search", params={"q": "milk"})
-    assert r.status_code == 404
-    assert r.json()["detail"].startswith("Not collected yet")
+    # Uncollected is queued for collection, not a dead-end 404.
+    assert r.status_code == 202
+    assert r.json()["state"] == "collecting"

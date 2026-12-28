@@ -87,6 +87,8 @@ export type ProductStore = {
 }
 
 export type Product = {
+  state?: string
+  note?: string
   barcode: string
   prices_as_of?: string | null
   name: string
@@ -200,7 +202,7 @@ export const api = {
   overview: () => getJson<Overview>('/api/overview'),
   // `offset` comes back only from servers that can page; older ones always send the first 60.
   search: (q: string, offset = 0) =>
-    getJson<{ query: string; count: number; offset?: number; results: SearchItem[]; prices_as_of?: string | null }>(
+    getJson<{ state?: string; note?: string; query: string; count: number; offset?: number; results: SearchItem[]; prices_as_of?: string | null }>(
       `/api/search?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ''}`,
     ),
   product: (barcode: string) => getJson<Product>(`/api/products/${encodeURIComponent(barcode)}`),

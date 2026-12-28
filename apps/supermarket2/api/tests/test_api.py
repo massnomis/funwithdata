@@ -28,7 +28,9 @@ def test_records_skips_missing_columns_and_handles_empty_frames():
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"status": "ok"}
+    body = client.get("/api/health").json()
+    assert body["status"] == "ok"
+    assert "collection_queue" in body
 
 
 def test_search_by_barcode_is_refused(client):
@@ -58,10 +60,14 @@ def test_search_returns_results_as_strings(client, fake):
     assert body["results"][0]["barcode"] == "7290000066318"
 
 
-def test_product_404_when_no_price(client, fake):
+def test_product_collects_when_no_price_yet(client, fake):
+    # No saved prices is not a dead end: collection is queued and the
+    # client polls until prices land (202), it does not get a bare 404.
     setattr_, mod = fake
     setattr_(mod, "product_prices", lambda bc: SimpleNamespace(empty=True))
-    assert client.get("/api/products/7290000066318").status_code == 404
+    r = client.get("/api/products/7290000066318")
+    assert r.status_code == 202
+    assert r.json()["state"] == "collecting"
 
 
 def test_product_uses_median_typical_and_sorted_stores(client, fake):
