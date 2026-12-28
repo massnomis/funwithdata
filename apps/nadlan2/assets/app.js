@@ -28,6 +28,11 @@
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
   const plainName = (t) => t.en || t.he;
+  /* Gross yield definition used everywhere on this site: average rent
+     x 12 / median sale price. The pipeline's own yield index is a
+     different basis; it is labelled separately and never ranked. */
+  const grossYieldPct = (rentMonthly, medianPrice) =>
+    (window.NadlanAnalyst ? window.NadlanAnalyst.townGrossYield(rentMonthly, medianPrice) : null);
 
   function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
   function rampColor(v, scale = S.scale) {
@@ -716,17 +721,20 @@
   function rentBlock(code) {
     const r = S.rent && S.rent.towns[String(code)];
     if (!r) return "";
+    const t = S.byCode.get(String(code));
     const sizes = ["3", "4", "5"].filter((k) => r.rooms && r.rooms[k] != null);
-    const yieldTxt = r.yield == null ? "—" : `${r.yield.toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+    const gy = grossYieldPct(r.rent, t && t.price);
+    const yieldTxt = gy == null ? "—" : `${gy.toFixed(2)}%`;
     return `<section class="wrap block">
         <div class="row-head"><h2>Rent and yield</h2><span class="muted">Last 12 months, from the Tax Authority figures. Averages of rented homes.</span></div>
         <div class="stats">
           <div class="stat"><div class="label">Average rent a month</div><div class="value num">${ils(r.rent)}</div><div class="sub">all apartment sizes</div></div>
           <div class="stat"><div class="label">Rent, change on the year before</div><div class="value ${pctClass(r.rent_chg)}">${pct(r.rent_chg)}</div><div class="sub">average monthly rent</div></div>
-          <div class="stat"><div class="label">Rental yield</div><div class="value num">${yieldTxt}</div><div class="sub">yearly rent as a share of purchase price</div></div>
+          <div class="stat"><div class="label">Gross rental yield</div><div class="value num">${yieldTxt}</div><div class="sub">rent ${ils(r.rent)}/mo × 12 ÷ median price ${t ? ils(t.price) : "—"}${t ? ` (${t.ppm_year}, n=${num(t.clean_sales)} sales)` : ""}, before costs</div></div>
+          ${r.yield != null ? `<div class="stat"><div class="label">Pipeline yield index</div><div class="value num">${r.yield.toFixed(2)}%</div><div class="sub">published by the data pipeline on a different basis — it does not reconcile with rent × 12 ÷ median above, so the two are shown separately and only the gross yield is ranked</div></div>` : ""}
         </div>
         ${sizes.length ? `<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th scope="col">Apartment</th><th scope="col" class="num">Average rent a month</th></tr></thead><tbody>${sizes.map((k) => `<tr><td>${k} rooms</td><td class="num">${ils(r.rooms[k])}</td></tr>`).join("")}</tbody></table></div>` : ""}
-        <p class="muted" style="margin-top:12px">Not adjusted for size, age or location. <a href="#/about">Method</a></p>
+        <p class="muted" style="margin-top:12px">Not adjusted for size, age or location; rented homes are not the same homes that sold, and the rent sample size is not published in the bundled file. <a href="#/about">Method</a></p>
       </section>`;
   }
 
@@ -1750,6 +1758,466 @@
     });
   }
 
+  /* ---------- pro analyst (Analyse / Compare / Watch) ---------- */
+  const A = window.NadlanAnalyst;
+  const WATCH_KEY = "nadlan-watchlist-v1";
+  const pct2 = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)}%`);
+  const signedIls = (v) => (v == null ? "—" : (v < 0 ? "−" : "") + ils(Math.abs(v)));
+  /* Money inputs show thousands separators (\u20aa4,100,000 not 4100000);
+     parsing strips them back out. Reformatted on blur, never mid-typing,
+     so the caret does not jump on a phone. */
+  const fmtMoney = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) ? "" : Math.round(Number(v)).toLocaleString("en-US"));
+  const parseMoney = (v) => Number(String(v).replace(/[,\s\u20aa]/g, ""));
+  const DEFAULTS_NOTE = `<p class="muted an-defaults">Defaults are illustrative examples (Dec 2026), not advice and not current tax or mortgage terms — edit every box to your own figures. <span lang="he" dir="rtl">ברירות המחדל הן דוגמאות להמחשה בלבד (דצמבר 2026), לא ייעוץ ולא תנאי מס או משכנתה עדכניים — ערכו כל שדה לנתונים שלכם.</span></p>`;
+  const he = (t) => ` <span class="an-he" lang="he" dir="rtl">${t}</span>`;
+
+  function downloadCsv(name, rows) {
+    const blob = new Blob([A.toCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function analystDefaults(params) {
+    const code = params.get("t") && S.byCode.has(params.get("t")) ? params.get("t") : "5000";
+    const t = S.byCode.get(code);
+    const r = S.rent && S.rent.towns[code];
+    const get = (k, dflt) => {
+      const v = Number(params.get(k));
+      return params.has(k) && Number.isFinite(v) ? v : dflt;
+    };
+    return {
+      code, town: t, rentRow: r || null,
+      inp: {
+        price: get("p", t && t.price ? t.price : 2000000),
+        equityPct: get("eq", 25), ratePct: get("rate", 4.5), termYears: get("term", 25),
+        taxFeesPct: get("tax", 5), rentMonthly: get("rent", r && r.rent ? r.rent : 6000),
+        vacancyPct: get("vac", 5), maintenanceMonthly: get("maint", 500),
+        insuranceMonthly: get("ins", 150), managementPct: get("mgmt", 5),
+        rentGrowthPct: get("rg", 2), exitYears: get("exit", 10),
+        appreciationPct: get("appr", 2), sellingCostsPct: get("sell", 2),
+        alternativeReturnPct: get("alt", 4),
+      },
+    };
+  }
+
+  const CALC_FIELDS = [
+    ["p", "price", "Price, ₪", 0, 100000000, 10000, "מחיר"],
+    ["eq", "equityPct", "Equity (down payment), %", 0, 100, 1, "הון עצמי"],
+    ["rate", "ratePct", "Mortgage rate, % a year", 0, 20, 0.05, "ריבית משכנתה"],
+    ["term", "termYears", "Mortgage term, years", 1, 40, 1, "תקופת משכנתה"],
+    ["tax", "taxFeesPct", "Purchase tax + fees, % of price (your assumption)", 0, 30, 0.1, "מס רכישה והוצאות"],
+    ["rent", "rentMonthly", "Rent, ₪ a month", 0, 1000000, 100, "שכר דירה חודשי"],
+    ["vac", "vacancyPct", "Vacancy, % of rent", 0, 100, 0.5, "תקופות ללא שוכר"],
+    ["maint", "maintenanceMonthly", "Maintenance, ₪ a month", 0, 100000, 50, "תחזוקה"],
+    ["ins", "insuranceMonthly", "Insurance, ₪ a month", 0, 100000, 10, "ביטוח"],
+    ["mgmt", "managementPct", "Management, % of collected rent", 0, 100, 0.5, "דמי ניהול"],
+    ["rg", "rentGrowthPct", "Rent growth, % a year (your assumption)", -10, 20, 0.1, "עליית שכר דירה"],
+    ["exit", "exitYears", "Exit after, years", 1, 40, 1, "מכירה בעוד"],
+    ["appr", "appreciationPct", "Price appreciation, % a year (your assumption)", -10, 20, 0.1, "עליית מחיר"],
+    ["sell", "sellingCostsPct", "Selling costs, % of sale price", 0, 30, 0.1, "הוצאות מכירה"],
+  ];
+  const MONEY_KEYS = new Set(["price", "rentMonthly", "maintenanceMonthly", "insuranceMonthly"]);
+
+  function calcFormHTML(inp) {
+    return `${DEFAULTS_NOTE}<form class="form" id="an-calc">${CALC_FIELDS.map(([k, key, label, lo, hi, step, heLabel]) =>
+      MONEY_KEYS.has(key)
+        ? `<label class="field">${label}${he(heLabel)}<input type="text" inputmode="numeric" autocomplete="off" data-money="1" name="${k}" value="${fmtMoney(inp[key])}"></label>`
+        : `<label class="field">${label}${he(heLabel)}<input type="number" name="${k}" min="${lo}" max="${hi}" step="${step}" value="${inp[key]}"></label>`).join("")}</form>`;
+  }
+  /* Reformat money boxes with separators when the visitor leaves them. */
+  function wireMoneyInputs(root) {
+    root.querySelectorAll("input[data-money]").forEach((el) => {
+      el.addEventListener("change", () => { el.value = fmtMoney(parseMoney(el.value)); });
+    });
+  }
+
+  function readCalc(form, base) {
+    const inp = { ...base };
+    CALC_FIELDS.forEach(([k, key]) => {
+      const v = MONEY_KEYS.has(key) ? parseMoney(form.elements[k].value) : Number(form.elements[k].value);
+      if (Number.isFinite(v)) inp[key] = v;
+    });
+    return inp;
+  }
+
+  function syncAnalystUrl(tab, code, inp, extra) {
+    const q = new URLSearchParams({ tab, t: code });
+    CALC_FIELDS.forEach(([k, key]) => q.set(k, String(inp[key])));
+    q.set("alt", String(inp.alternativeReturnPct));
+    Object.entries(extra || {}).forEach(([k, v]) => { if (v != null) q.set(k, v); });
+    history.replaceState(null, "", `#/analyst?${q.toString()}`);
+    /* Tab links carry the same inputs, so switching Analyse/Compare/Watch
+       never silently resets the visitor's numbers. */
+    document.querySelectorAll("[data-an-tab]").forEach((a) => {
+      const tq = new URLSearchParams(q);
+      tq.set("tab", a.dataset.anTab);
+      a.href = `#/analyst?${tq.toString()}`;
+    });
+  }
+
+  function dealStatsHTML(d, inp) {
+    const stat = (label, value, sub) => `<div class="stat"><div class="label">${label}</div><div class="value num">${value}</div><div class="sub">${sub}</div></div>`;
+    const verdict = d.monthlyCashFlow >= 0
+      ? `Verdict on your inputs: cash-flow positive by ${signedIls(d.monthlyCashFlow)}/mo in year 1, cap rate ${pct2(d.capRatePct)}.`
+      : `Verdict on your inputs: you top up ${ils(Math.abs(d.monthlyCashFlow))}/mo in year 1; break-even rent is ${d.breakEvenRent == null ? "—" : ils(d.breakEvenRent) + "/mo"}.`;
+    return `<div class="an-verdict" role="status"><strong>${verdict}</strong> <span lang="he" dir="rtl">המסקנה לפי הנתונים שהזנתם בלבד.</span></div>
+    <div class="stats">
+      ${stat("Cap rate (net yield)" + he("תשואה נטו"), pct2(d.capRatePct), `NOI ${ils(d.noi)} a year ÷ price — net operating income after vacancy, management and fixed costs, before the mortgage`)}
+      ${stat("Gross yield" + he("תשואה ברוטו"), pct2(d.grossYieldPct), "rent × 12 ÷ price, before any costs")}
+      ${stat("Cash-on-cash, year 1" + he("תשואה על ההון"), pct2(d.cashOnCashPct), `year-1 cash flow ÷ ${ils(d.initialCash)} cash in (equity + tax/fees)`)}
+      ${stat("Monthly cash flow, year 1" + he("תזרים חודשי"), signedIls(d.monthlyCashFlow), `after ${ils(d.monthlyPayment)} mortgage payment`)}
+      ${stat("IRR to exit" + he("שיעור תשואה פנימי"), d.irrPct == null ? "no IRR" : pct2(d.irrPct), `${inp.exitYears} years, sale ${ils(d.salePrice)} assumed — only as good as that assumption`)}
+      ${stat("Break-even rent" + he("שכר דירה לאיזון"), d.breakEvenRent == null ? "—" : ils(d.breakEvenRent) + "/mo", "rent where year-1 cash flow is exactly zero")}
+      ${stat("Break-even price" + he("מחיר לאיזון"), d.breakEvenPrice == null ? "—" : ils(d.breakEvenPrice), "price where year-1 cash flow is zero, same equity %")}
+      ${stat("Loan" + he("משכנתה"), ils(d.loan), `balance at exit ${ils(d.balanceAtExit)}`)}
+    </div>
+    <p class="muted">Your assumptions, not a forecast and not advice. Purchase tax + fees default (5%) is an illustrative placeholder dated Dec 2026 — check the current brackets and your own status before relying on it. Maintenance and insurance are held flat; management is charged on collected rent. <span lang="he" dir="rtl">אלה ההנחות שלכם, לא תחזית ולא ייעוץ. בדקו את מדרגות מס הרכישה העדכניות ואת המעמד שלכם לפני שמסתמכים על המספרים.</span></p>`;
+  }
+
+  function sensitivityHTML(inp) {
+    const rentShifts = [-20, -10, 0, 10, 20];
+    const rateShifts = [-2, -1, 0, 1, 2];
+    const grid = A.sensitivity(inp, rentShifts, rateShifts);
+    const cell = (v) => `<td class="num ${v == null ? "" : v >= 0 ? "up" : "down"}">${pct2(v)}</td>`;
+    return `<h3>Sensitivity: cash-on-cash, year 1${he("רגישות: שכר דירה מול ריבית")}</h3>
+      <div class="table-wrap an-sens-wrap"><table class="an-sens"><caption class="sr">Cash-on-cash by rent and mortgage rate</caption>
+      <thead><tr><th scope="col">Rent</th>${rateShifts.map((s) => `<th scope="col" class="num">${s > 0 ? "+" : ""}${s}pp</th>`).join("")}</tr></thead>
+      <tbody>${grid.map((row) => `<tr><th scope="row">${row.rentShiftPct > 0 ? "+" : ""}${row.rentShiftPct}%</th>${row.cells.map((c) => cell(c.cashOnCashPct)).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="muted">Same deal, only rent (rows) and mortgage rate (columns) moved. Everything else stays at your inputs above.</p>`;
+  }
+
+  /* Town yield shown and ranked here is the reproducible definition:
+     average rent x 12 / median sale price, from the two figures printed
+     in each row. The pipeline also publishes its own yield index on a
+     different denominator/period (it does not reconcile with rent and
+     median -- e.g. it can differ by a full point); that figure is
+     labelled separately in each row and is never the ranking key. */
+  const townYield = (t, r) => (t && r ? grossYieldPct(r.rent, t.price) : null);
+
+  function yieldViewHTML() {
+    if (!S.rent) return `<div class="note calm">Rent and yield data are not available on this deployment, so no yield view is shown rather than an invented one.</div>`;
+    const rows = Object.entries(S.rent.towns)
+      .map(([code, r]) => ({ t: S.byCode.get(code), r }))
+      .filter((x) => x.t)
+      .map((x) => ({ ...x, y: townYield(x.t, x.r) }))
+      .filter((x) => x.y != null);
+    const ranked = rows.filter((x) => isCurrent(x.t) && x.t.clean_sales >= 30)
+      .sort((a, b) => b.y - a.y);
+    const below = rows.length - ranked.length;
+    if (!ranked.length) return `<div class="note calm">No town passes the reliability gate (current year, at least 30 sales) with both a rent and a median price.</div>`;
+    const lo = Math.min(...ranked.map((x) => x.y));
+    const hi = Math.max(...ranked.map((x) => x.y));
+    const bar = (x, i) => `<li class="yield-row">
+        <a class="yield-name" href="#/analyst?tab=analyse&t=${x.t.code}">${i + 1}. ${nameBoth(x.t)}</a>
+        <span class="yield-bar" style="background:${A.yieldColor(x.y, lo, hi)};width:${Math.max(6, x.y / hi * 100).toFixed(0)}%"></span>
+        <span class="num"><strong>${x.y.toFixed(2)}%</strong> = rent ${ils(x.r.rent)}/mo × 12 ÷ median ${ils(x.t.price)} (${x.t.ppm_year}, n=${num(x.t.clean_sales)} sales)${x.r.yield != null ? ` · <span class="muted">pipeline yield index ${x.r.yield.toFixed(2)}% (different basis, not ranked)</span>` : ""}</span>
+      </li>`;
+    const top = ranked.slice(0, 10);
+    const rest = ranked.slice(10);
+    return `<p class="muted">Gross rental yield by town${he("תשואת שכירות ברוטו")}, highest first, computed here as <strong>average rent × 12 ÷ median sale price</strong> so you can check every row from the figures in it. Source: Tax Authority figures as processed by this site · rent: last 12 months (average of rented homes, sample size not published in the bundled file; not adjusted for size, age or location, and rented homes are not the same homes that sold) · median price: ${S.meta.latest_full_year} · n shown is clean sales that year. Ranked only where n ≥ 30 and the figure is current; ${below} town${below === 1 ? "" : "s"} below that gate are not ranked. The pipeline's own yield index uses a different basis and often disagrees with rent × 12 ÷ median, so it is shown separately in each row and never ranked. Asking rents are never used here — these are reported contracts. <span lang="he" dir="rtl">התשואה מחושבת כאן משכר הדירה הממוצע כפול 12 חלקי המחיר החציוני, כדי שתוכלו לבדוק כל שורה. מדד התשואה של צינור הנתונים מבוסס אחרת, מוצג בנפרד ואינו מדורג.</span></p>
+      <div class="legend"><span>low yield ${lo.toFixed(2)}%</span><span class="yield-ramp" aria-hidden="true"></span><span>high yield ${hi.toFixed(2)}%</span></div>
+      <ol class="yield-list">${top.map(bar).join("")}</ol>
+      ${rest.length ? `<details class="an-expand"><summary>Show all ${ranked.length} ranked towns (top 10 above)</summary><ol class="yield-list" start="11">${rest.map((x, i) => bar(x, i + 10)).join("")}</ol></details>` : ""}`;
+  }
+
+  function momentumHTML(code) {
+    const t = S.byCode.get(code);
+    const mom = A.momentum(S.series[code], S.meta.latest_full_year);
+    const q = S.quarters && S.quarters.towns[code];
+    const qRows = q ? q.map(([i, n, ppm]) => `<tr><td>${esc(S.quarters.quarters[i])}${i === S.quarters.quarters.length - 1 ? ` <span class="muted">(partial, to ${esc(S.quarters.deals_through)})</span>` : ""}</td><td class="num">${num(n)}</td><td class="num">${ils(ppm)}</td></tr>`).join("") : "";
+    return `<p class="muted">Median ₪/m² change for ${nameBoth(t)} to ${S.meta.latest_full_year}. Source: Tax Authority closed deals · plain medians, not adjusted for size, age or mix · a change is labelled, not ranked, when either period has fewer than 30 sales. Past movement is not a forecast. <span lang="he" dir="rtl">מומנטום: שינוי במחיר החציוני למ״ר בעבר — לא תחזית. מדגם קטן מ־30 עסקאות מסומן ואינו מדורג.</span></p>
+      <div class="table-wrap"><table class="an-compact"><thead><tr><th scope="col">Change</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Sales, then → now</th><th scope="col">Reliability</th></tr></thead>
+      <tbody>${mom.map((m) => `<tr><td>${m.span} year${m.span > 1 ? "s" : ""}</td><td class="num ${pctClass(m.changePct)}">${pct(m.changePct)}</td><td class="num">${m.nThen == null ? "—" : num(m.nThen)} → ${m.nNow == null ? "—" : num(m.nNow)}</td><td>${m.changePct == null ? "no figure for one period" : m.belowGate ? "below gate (n &lt; 30) — treat with care" : "n ≥ 30 both periods"}</td></tr>`).join("")}</tbody></table></div>
+      ${qRows ? `<details style="margin-top:12px"><summary>Quarter by quarter (median ₪/m² and deal volume)</summary>
+        <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th scope="col">Quarter</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${qRows}</tbody></table></div>
+        <p class="muted">Quarters with fewer than ${S.quarters.min_sales} sales are left out of the bundled file. The newest quarter is partial.</p></details>`
+        : `<p class="muted">No quarterly series is bundled for this town.</p>`}`;
+  }
+
+  function riskCardHTML(code) {
+    const t = S.byCode.get(code);
+    const cluster = S.socio ? S.socio.towns[code] : null;
+    const row = (k, v, note) => `<dt>${k}</dt><dd>${v}<div class="muted" style="font-size:.88rem">${note}</div></dd>`;
+    return `<dl class="kv risk-kv">
+      ${row("Sales sample", t ? `${num(t.clean_sales)} clean sales, ${t.ppm_year}${isCurrent(t) ? "" : " (not the latest full year — few sales)"}` : "unknown",
+        "Tax Authority closed deals. Rankings on this site need n ≥ 30; below that, figures are labelled, not ranked.")}
+      ${row("Socio-economic cluster", cluster == null ? "unknown — not in the CBS list" : `${cluster} of 10`,
+        S.socio ? `CBS ${S.socio.year} list (1 lowest, 10 highest). ${esc(S.socio.note)}` : "CBS file not available on this deployment.")}
+      ${row("Building age", "unknown — not shown yet",
+        "Parcel and building-age layers wait on a GovMap token and its terms. Until then we show nothing rather than guess an age.")}
+      ${row("Arnona (municipal tax)", "unknown",
+        "Not in the bundled lawful data for this town. Check the municipality's current arnona order for the exact property.")}
+      ${row("Flood risk", "not shown yet",
+        "No lawful flood layer is bundled yet, so no flood claim is made either way.")}
+      ${row("Supply pipeline (permits / Tama / metro)", "not shown yet",
+        "Only lawful open sources already in the catalogue may be layered here, each dated and sourced. None is bundled for this town yet, so the layer is absent with this reason instead of filled with guesses.")}
+      ${row("Asking prices / days on market", "not shown",
+        "Listing sites need written permission before any collection. No invented listings, asking rents or days-on-market appear here; closed deals only.")}
+    </dl>
+    <p class="muted"><span lang="he" dir="rtl">כרטיס סיכון: מה שלא ידוע מסומן כלא ידוע — גיל בניין, ארנונה, סיכון הצפה והיצע עתידי אינם מוצגים עד שיהיה מקור חוקי ומתוארך. לא מנחשים.</span></p>`;
+  }
+
+  const ADJ_FIELDS = [
+    ["adjFloor", "Floor · קומה"], ["adjAge", "Age / condition · גיל ומצב"], ["adjReno", "Renovation · שיפוץ"],
+    ["adjParking", "Parking · חניה"], ["adjMamad", "Mamad (safe room) · ממ״ד"],
+  ];
+
+  async function compsBlock(code, townName) {
+    const box = $("#an-comps");
+    if (!box) return;
+    let idx, file;
+    try {
+      [idx, file] = await Promise.all([loadCompsIndex(), compsFile(code)]);
+    } catch (err) {
+      box.innerHTML = `<div class="note calm">Comparable closed deals are not available on this deployment (that file is built from the deal database and is not in git), so no comps are shown rather than invented ones. The <a href="#/estimate?t=${code}">estimate page</a> uses the same source when it is present.</div>`;
+      return;
+    }
+    const paint = () => {
+      const months = Number($("#an-comp-months").value) || 12;
+      const roomsRaw = $("#an-comp-rooms").value;
+      const rooms = roomsRaw === "" ? null : Number(roomsRaw);
+      const adjs = ADJ_FIELDS.map(([id]) => Number(document.getElementById(id).value) || 0);
+      const adjSum = adjs.reduce((s, v) => s + v, 0);
+      const from = (() => { const d = new Date(idx.deals_through); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); })();
+      const comps = file.rows.filter((r) => r[0] >= from && (rooms == null || (r[3] != null && Math.abs(r[3] - rooms) <= 0.5)));
+      const stats = A.compsStats(comps.map((r) => r[5]));
+      const adjStats = A.compsStats(comps.map((r) => A.adjustedPpm(r[5], adjs)));
+      const shown = comps.slice(0, 10);
+      $("#an-comp-out").innerHTML = !comps.length
+        ? `<div class="note calm">No recorded closed sale in ${esc(townName)} matches in the last ${months} months.</div>`
+        : `<p class="muted">${num(stats.n)} closed sales · Tax Authority records to ${esc(idx.deals_through)} · last ${months} months${rooms != null ? ` · about ${rooms} rooms (±0.5)` : ""}. ${stats.n < 30 ? "Below the n ≥ 30 ranking gate — labelled, not ranked." : ""} Floor is not in the deal records, so every adjustment below is your own explicit percentage, applied the same way to each comp. There is no hidden model.</p>
+          <div class="stats">
+            <div class="stat"><div class="label">Median ₪/m²</div><div class="value num">${ils(stats.median)}</div><div class="sub">IQR ${ils(stats.q1)}–${ils(stats.q3)} · n=${num(stats.n)}</div></div>
+            <div class="stat"><div class="label">Adjusted median ₪/m²</div><div class="value num">${ils(adjStats.median)}</div><div class="sub">your adjustments total ${adjSum > 0 ? "+" : ""}${adjSum}%</div></div>
+          </div>
+          <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col" class="num">Adjusted ₪/m²</th></tr></thead>
+          <tbody>${shown.map((r) => `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td class="num">${ils(A.adjustedPpm(r[5], adjs))}</td></tr>`).join("")}</tbody></table></div>
+          <p class="muted">Newest ${shown.length} of ${num(comps.length)} shown. <button class="btn ghost" type="button" id="an-comp-csv">Download comps CSV</button></p>`;
+      const csvBtn = $("#an-comp-csv");
+      if (csvBtn) csvBtn.addEventListener("click", () => downloadCsv(`nadlan-comps-${code}.csv`,
+        [["date", "price_ils", "area_m2", "rooms", "built", "ils_per_m2", "adjusted_ils_per_m2", "adjustment_total_pct", "source", "records_through"],
+         ...comps.map((r) => [r[0], r[1], r[2], r[3], r[4], r[5], Math.round(A.adjustedPpm(r[5], adjs)), adjSum, "Israel Tax Authority closed deals", idx.deals_through])]));
+    };
+    box.innerHTML = `${DEFAULTS_NOTE}<form class="form" id="an-comp-form">
+        <label class="field">Closed sales from the last<select id="an-comp-months">${[6, 12, 24].map((m) => `<option value="${m}" ${m === 12 ? "selected" : ""}>${m} months</option>`).join("")}</select></label>
+        <label class="field">Rooms (optional, ±0.5)<input type="number" id="an-comp-rooms" min="1" max="10" step="0.5" placeholder="any"></label>
+        ${ADJ_FIELDS.map(([id, label]) => `<label class="field">${label} adjustment, %<input type="number" id="${id}" step="0.5" value="0"></label>`).join("")}
+      </form><div id="an-comp-out" aria-live="polite" style="margin-top:12px"></div>`;
+    $("#an-comp-form").addEventListener("input", paint);
+    paint();
+  }
+
+  function watchItems() {
+    try {
+      const v = JSON.parse(localStorage.getItem(WATCH_KEY) || "[]");
+      return Array.isArray(v) ? v.filter((x) => x && S.byCode.has(String(x.code))) : [];
+    } catch (_) { return []; }
+  }
+  function saveWatch(items) {
+    try { localStorage.setItem(WATCH_KEY, JSON.stringify(items.slice(0, 100))); } catch (_) { /* private mode: list simply does not persist */ }
+  }
+
+  function analystPage(params) {
+    setActive("analyst");
+    setTitle("Pro analyst");
+    const tab = ["analyse", "compare", "watch"].includes(params.get("tab")) ? params.get("tab") : "analyse";
+    const { code, town, rentRow, inp } = analystDefaults(params);
+    const priced = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)));
+    const tabs = [["analyse", "Analyse", "ניתוח"], ["compare", "Compare", "השוואה"], ["watch", "Watch", "מעקב"]];
+    const prefill = town
+      ? `Prefilled from ${nameBoth(town)}: median sale price ${ils(town.price)} (${town.ppm_year}, n=${num(town.clean_sales)} clean sales, Tax Authority closed deals)${rentRow && rentRow.rent ? ` and average rent ${ils(rentRow.rent)}/month (last 12 months, reported contracts, sample size not published in the bundled file)` : " — no bundled rent figure for this town, so the rent box is a round placeholder"}. Edit anything; the outputs follow your numbers.`
+      : "";
+    render(`<section class="wrap">
+      <h1>Pro analyst</h1>
+      <p class="lede muted" style="max-width:72ch">Deal maths, comparable closed sales, yield, momentum and honest unknowns — from Tax Authority closed deals and CBS figures only. Every number carries its source, period and sample; where we do not know, it says unknown. Not an appraisal and not investment advice.</p>
+      <nav class="chips" aria-label="Analyst sections" style="margin:14px 0">
+        ${tabs.map(([id, label, heLabel]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${label} · <bdi dir="rtl">${heLabel}</bdi></a>`; }).join("")}
+      </nav>
+      <form class="form card" id="an-town-form" style="margin-bottom:14px">
+        <label class="field">Town (prefill + town sections)<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
+        <p class="muted" style="margin:0">${prefill}</p>
+      </form>
+      <details class="card an-glossary"><summary>Key terms and caveats · <span lang="he" dir="rtl">מונחים מרכזיים והסתייגויות</span></summary>
+        <div lang="he" dir="rtl">
+          <p><strong>תשואה ברוטו</strong> — שכר דירה שנתי חלקי המחיר, לפני כל הוצאה. <strong>תשואה נטו (Cap rate)</strong> — ההכנסה התפעולית נטו אחרי תקופות ללא שוכר, ניהול ותחזוקה, חלקי המחיר, לפני המשכנתה. <strong>תשואה על ההון</strong> — התזרים בשנה הראשונה חלקי המזומן שהשקעתם. <strong>שיעור תשואה פנימי (IRR)</strong> — התשואה השנתית המשתמעת מהתזרימים ומהמכירה בהנחות שלכם; היא טובה רק כמו ההנחות. <strong>נקודת איזון</strong> — שכר הדירה או המחיר שבו התזרים בשנה הראשונה הוא בדיוק אפס.</p>
+          <p>כל ברירות המחדל הן דוגמאות להמחשה, לא ייעוץ השקעות, לא שמאות ולא תחזית. מספרים מהעירייה/רשות המסים מוצגים עם מקור, תקופה וגודל מדגם; מה שלא ידוע מסומן כלא ידוע. תשואת העיר מחושבת כשכר דירה ממוצע כפול 12 חלקי המחיר החציוני; מדד התשואה של צינור הנתונים מבוסס אחרת ומוצג בנפרד.</p>
+        </div>
+        <p class="muted">Cap rate is net operating income ÷ price (before the mortgage); gross yield is rent × 12 ÷ price before costs; cash-on-cash is year-1 cash flow ÷ cash in; IRR is only as good as your exit assumptions; break-even is where year-1 cash flow is zero. Defaults are illustrative, not advice, an appraisal or a forecast.</p>
+      </details>
+      <div id="an-body"></div>
+    </section>`);
+    $("#an-town").addEventListener("change", (e) => { location.hash = `#/analyst?tab=${tab}&t=${e.target.value}`; });
+    const body = $("#an-body");
+
+    if (tab === "analyse") {
+      body.innerHTML = `<div class="stack">
+        <section class="card"><h2 class="card-title">Deal calculator · <span lang="he" dir="rtl">מחשבון עסקה</span></h2>${calcFormHTML(inp)}
+          <div id="an-deal-out" aria-live="polite"></div><div id="an-sens"></div>
+          <p><button class="btn ghost" type="button" id="an-csv">Download calculator CSV</button>
+          <button class="btn ghost" type="button" id="an-copy">Copy shareable link</button> <span class="muted" id="an-copy-out" aria-live="polite"></span></p>
+        </section>
+        <section class="card"><h2 class="card-title">Comparable closed sales · <span lang="he" dir="rtl">עסקאות סגורות דומות</span> — ${nameBoth(town)}</h2><div id="an-comps"><p class="muted">Loading closed deals…</p></div></section>
+        <section class="card"><h2 class="card-title">Yield view · <span lang="he" dir="rtl">תשואה לפי עיר</span></h2>${yieldViewHTML()}</section>
+        <section class="card"><h2 class="card-title">Momentum · <span lang="he" dir="rtl">מומנטום</span> — ${nameBoth(town)}</h2>${momentumHTML(code)}</section>
+        <section class="card"><h2 class="card-title">Risk card · <span lang="he" dir="rtl">כרטיס סיכון</span> — ${nameBoth(town)}</h2>${riskCardHTML(code)}</section>
+      </div>`;
+      const paint = () => {
+        const cur = readCalc($("#an-calc"), inp);
+        const d = A.deal(cur);
+        $("#an-deal-out").innerHTML = dealStatsHTML(d, cur);
+        $("#an-sens").innerHTML = sensitivityHTML(cur);
+        syncAnalystUrl(tab, code, cur);
+        return { cur, d };
+      };
+      wireMoneyInputs(body);
+      let last = paint();
+      $("#an-calc").addEventListener("input", () => { last = paint(); });
+      $("#an-calc").addEventListener("submit", (e) => e.preventDefault());
+      $("#an-csv").addEventListener("click", () => {
+        const { cur, d } = last;
+        downloadCsv("nadlan-deal-calculator.csv", [
+          ["field", "value", "note"],
+          ...CALC_FIELDS.map(([, key, label]) => [label, cur[key], "your assumption"]),
+          ["Cap rate %", d.capRatePct && d.capRatePct.toFixed(2), "NOI / price"],
+          ["Gross yield %", d.grossYieldPct && d.grossYieldPct.toFixed(2), "rent x 12 / price"],
+          ["Cash-on-cash year 1 %", d.cashOnCashPct && d.cashOnCashPct.toFixed(2), "on equity + tax/fees"],
+          ["Monthly cash flow year 1 ILS", Math.round(d.monthlyCashFlow), "after mortgage"],
+          ["IRR to exit %", d.irrPct == null ? "no IRR" : d.irrPct.toFixed(2), `${cur.exitYears} years, assumed appreciation`],
+          ["Break-even rent ILS/month", d.breakEvenRent && Math.round(d.breakEvenRent), "year-1 cash flow zero"],
+          ["Break-even price ILS", d.breakEvenPrice && Math.round(d.breakEvenPrice), "same equity %"],
+          ["Town prefill", plainName(town), `median ${town.ppm_year}, n=${town.clean_sales} clean sales, Tax Authority closed deals`],
+        ]);
+      });
+      $("#an-copy").addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(location.href); $("#an-copy-out").textContent = "Link copied — it carries these inputs."; }
+        catch (_) { $("#an-copy-out").textContent = "Copy the address bar link — it carries these inputs."; }
+      });
+      compsBlock(code, plainName(town));
+    }
+
+    if (tab === "compare") {
+      let props = null;
+      try { props = JSON.parse(params.get("props") || "null"); } catch (_) { props = null; }
+      if (!Array.isArray(props) || !props.length) {
+        props = [
+          { name: plainName(town) + " median", price: inp.price, rent: inp.rentMonthly, eq: 25, rate: 4.5 },
+          { name: "Example property B (illustrative — edit or clear)", price: 1500000, rent: 5000, eq: 25, rate: 4.5 },
+          { name: "", price: "", rent: "", eq: 25, rate: 4.5 },
+          { name: "", price: "", rent: "", eq: 25, rate: 4.5 },
+        ];
+      }
+      body.innerHTML = `<div class="stack">
+        <section class="card"><h2 class="card-title">Buy vs rent + invest · <span lang="he" dir="rtl">לקנות מול לשכור ולהשקיע</span></h2>
+          <p class="muted"><strong>Framing:</strong> you live in this same home either way, at this same rent. Buying: your initial cash is spent on the home, each year you pay the mortgage and running costs instead of rent (if you let it instead, the tenant's rent comes in and your own rent for an equivalent home goes out — vacancy and management only apply in that reading, so set them to zero if you would live in it), and at exit you hold the net sale proceeds. Renting: the initial cash stays invested at your alternative return and you pay the rent each year. The rent is counted exactly once on each side — never added to buying and also subtracted from renting. Both sides' yearly flows are compounded at your alternative return to the exit year. Ignores tax on investment gains and on rent. <span lang="he" dir="rtl">המסגרת: גרים באותו בית ובאותו שכר דירה בשני המקרים. שכר הדירה נספר פעם אחת בלבד בכל צד. אם תגורו בבית בעצמכם, אפסו תקופות ללא שוכר ודמי ניהול.</span></p>
+          ${calcFormHTML(inp)}
+          <form class="form" id="an-alt-form" style="margin-top:10px"><label class="field">Alternative investment return, % a year (your assumption)${he("תשואה חלופית")}<input type="number" id="an-alt" step="0.1" value="${inp.alternativeReturnPct}"></label></form>
+          <div id="an-bvr-out" aria-live="polite"></div>
+        </section>
+        <section class="card"><h2 class="card-title">Compare 2–4 properties · <span lang="he" dir="rtl">השוואת נכסים</span></h2>
+          ${DEFAULTS_NOTE}
+          <p class="muted">Your figures only — nothing here is a listing. The second row starts as a clearly labelled <strong>example</strong> (illustrative figures, not a real property); edit it or clear its price to drop it. Shared assumptions from the form above (vacancy, costs, growth, exit) apply to each row; price, rent, equity and rate are per property. The link carries the rows. <span lang="he" dir="rtl">השורה השנייה היא דוגמה להמחשה בלבד, לא נכס אמיתי — ערכו או מחקו אותה.</span></p>
+          <div id="an-props"></div><div id="an-props-out" aria-live="polite" style="margin-top:12px"></div>
+        </section>
+      </div>`;
+      const paintProps = (shared) => {
+        const rows = props.map((p, i) => {
+          if (!(parseMoney(p.price) > 0)) return null;
+          const d = A.deal({ ...shared, price: parseMoney(p.price), rentMonthly: parseMoney(p.rent) || 0, equityPct: Number(p.eq), ratePct: Number(p.rate) });
+          return { p, d, i };
+        }).filter(Boolean);
+        $("#an-props-out").innerHTML = rows.length < 2
+          ? `<div class="note calm">Fill in at least two properties (price above zero) to compare them side by side.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th scope="col">Property</th><th scope="col" class="num">Cap rate</th><th scope="col" class="num">Gross yield</th><th scope="col" class="num">Cash-on-cash yr 1</th><th scope="col" class="num">Monthly cash flow</th><th scope="col" class="num">IRR to exit</th><th scope="col" class="num">Cash in</th></tr></thead>
+             <tbody>${rows.map(({ p, d }) => `<tr><td>${esc(p.name || "Property")}</td><td class="num">${pct2(d.capRatePct)}</td><td class="num">${pct2(d.grossYieldPct)}</td><td class="num">${pct2(d.cashOnCashPct)}</td><td class="num">${signedIls(d.monthlyCashFlow)}</td><td class="num">${d.irrPct == null ? "no IRR" : pct2(d.irrPct)}</td><td class="num">${ils(d.initialCash)}</td></tr>`).join("")}</tbody></table></div>`;
+      };
+      const paint = () => {
+        const cur = readCalc($("#an-calc"), inp);
+        cur.alternativeReturnPct = Number($("#an-alt").value) || 0;
+        const d = A.deal(cur);
+        const bvr = A.buyVsRent(cur);
+        $("#an-bvr-out").innerHTML = `<div class="an-verdict" role="status"><strong>Verdict on your inputs: ${bvr.difference >= 0 ? "buying ends ahead by" : "renting + investing ends ahead by"} ${ils(Math.abs(bvr.difference))} over ${bvr.holdYears} years.</strong> <span lang="he" dir="rtl">המסקנה לפי הנתונים שהזנתם בלבד.</span></div>
+        <div class="stats">
+          <div class="stat"><div class="label">Buy: net position at exit${he("קנייה")}</div><div class="value num">${signedIls(bvr.buyWealth)}</div><div class="sub">net sale plus yearly flows after mortgage, costs and the rent you no longer pay, compounded at ${cur.alternativeReturnPct}%</div></div>
+          <div class="stat"><div class="label">Rent + invest: net position at exit${he("שכירות והשקעה")}</div><div class="value num">${signedIls(bvr.rentWealth)}</div><div class="sub">initial cash ${ils(d.initialCash)} invested at ${cur.alternativeReturnPct}%, less the rent paid each year</div></div>
+          <div class="stat"><div class="label">Buy minus rent${he("ההפרש")}</div><div class="value num ${bvr.difference >= 0 ? "up" : "down"}">${signedIls(bvr.difference)}</div><div class="sub">over ${bvr.holdYears} years, on your assumptions — rent counted once on each side</div></div>
+        </div>${sensitivityHTML(cur)}`;
+        paintProps(cur);
+        syncAnalystUrl(tab, code, cur, { props: JSON.stringify(props) });
+        return cur;
+      };
+      $("#an-props").innerHTML = props.map((p, i) => `<form class="form an-prop" data-i="${i}" style="margin-bottom:10px">
+          <label class="field">Name${he("שם")}<input type="text" name="name" value="${esc(p.name)}" placeholder="Property ${i + 1}"></label>
+          <label class="field">Price, ₪${he("מחיר")}<input type="text" inputmode="numeric" autocomplete="off" data-money="1" name="price" value="${fmtMoney(p.price)}" placeholder="e.g. 1,500,000"></label>
+          <label class="field">Rent, ₪/month${he("שכר דירה")}<input type="text" inputmode="numeric" autocomplete="off" data-money="1" name="rent" value="${fmtMoney(p.rent)}" placeholder="e.g. 5,000"></label>
+          <label class="field">Equity, %${he("הון עצמי")}<input type="number" name="eq" min="0" max="100" step="1" value="${p.eq}"></label>
+          <label class="field">Rate, %${he("ריבית")}<input type="number" name="rate" min="0" max="20" step="0.05" value="${p.rate}"></label>
+        </form>`).join("");
+      document.querySelectorAll(".an-prop").forEach((f) => f.addEventListener("input", () => {
+        const i = Number(f.dataset.i);
+        props[i] = { name: f.elements.name.value, price: parseMoney(f.elements.price.value) || "", rent: parseMoney(f.elements.rent.value) || "", eq: f.elements.eq.value, rate: f.elements.rate.value };
+        paint();
+      }));
+      wireMoneyInputs(body);
+      $("#an-calc").addEventListener("input", paint);
+      $("#an-alt-form").addEventListener("input", paint);
+      paint();
+    }
+
+    if (tab === "watch") {
+      const paintWatch = () => {
+        const items = watchItems();
+        const rows = items.map((w) => {
+          const t = S.byCode.get(String(w.code));
+          const r = S.rent && S.rent.towns[String(w.code)];
+          const since = w.ppm && t.ppm ? (t.ppm / w.ppm - 1) * 100 : null;
+          return { w, t, r, since };
+        });
+        $("#an-watch-out").innerHTML = !rows.length
+          ? `<div class="note calm">Nothing saved yet. Add the town above, or pick another town and add it.</div>`
+          : `<div class="table-wrap"><table class="an-compact"><thead><tr><th scope="col">Town</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Gross yield (rent×12÷median)</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">Since saved</th><th scope="col">Saved</th><th scope="col"></th></tr></thead>
+             <tbody>${rows.map(({ w, t, r, since }) => `<tr>
+               <td><a href="#/town/${t.code}">${nameBoth(t)}</a><div class="muted" style="font-size:.85rem">${t.ppm_year} · n=${num(t.clean_sales)} sales</div></td>
+               <td class="num">${ils(t.ppm)}</td>
+               <td class="num">${(() => { const gy = grossYieldPct(r && r.rent, t.price); return gy == null ? "—" : gy.toFixed(2) + "%"; })()}${r && r.yield != null ? `<div class="muted" style="font-size:.82rem">pipeline index ${r.yield.toFixed(2)}%</div>` : ""}</td>
+               <td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td>
+               <td class="num ${pctClass(since)}">${pct(since)}</td>
+               <td>${esc(String(w.savedAt || "").slice(0, 10))}</td>
+               <td><button class="btn ghost" type="button" data-unwatch="${t.code}">Remove</button></td></tr>`).join("")}</tbody></table></div>
+             <p class="muted">Median ₪/m² and 1-year change: Tax Authority closed deals, ${S.meta.latest_full_year}. Gross yield: average rent (last 12 months, reported contracts, sample size not published in the bundled file) × 12 ÷ median price — the same definition as the yield view; the pipeline yield index under it is a different basis and is not ranked. "Since saved" compares today's bundled median with the median stored when you saved it — checked only when you open this page. There are no alerts and no account; push alerts wait on accounts being approved.</p>`;
+        document.querySelectorAll("[data-unwatch]").forEach((b) => b.addEventListener("click", () => {
+          saveWatch(watchItems().filter((x) => String(x.code) !== b.dataset.unwatch));
+          paintWatch();
+        }));
+      };
+      body.innerHTML = `<section class="card"><h2 class="card-title">Watchlist (this device only) · <span lang="he" dir="rtl">רשימת מעקב</span></h2>
+        <p class="muted">Saved in this browser's local storage. No account, nothing sent anywhere, no alerts — the list is checked against the bundled figures each time you open this page. <span lang="he" dir="rtl">נשמר במכשיר הזה בלבד, בלי חשבון ובלי התראות.</span></p>
+        <p><button class="btn" type="button" id="an-watch-add">Add ${esc(plainName(town))}</button>
+        <button class="btn ghost" type="button" id="an-watch-csv">Download watchlist CSV</button></p>
+        <div id="an-watch-out" aria-live="polite"></div></section>`;
+      $("#an-watch-add").addEventListener("click", () => {
+        const items = watchItems().filter((x) => String(x.code) !== code);
+        items.unshift({ code: Number(code), savedAt: new Date().toISOString(), ppm: town.ppm, ppmYear: town.ppm_year });
+        saveWatch(items);
+        paintWatch();
+      });
+      $("#an-watch-csv").addEventListener("click", () => {
+        const items = watchItems();
+        downloadCsv("nadlan-watchlist.csv", [
+          ["town", "town_he", "code", "median_ils_per_m2", "median_price_ils", "ppm_year", "clean_sales_n", "avg_rent_ils_month", "gross_yield_pct_rent12_over_median", "pipeline_yield_index_pct_different_basis", "change_1y_pct", "saved_at", "source"],
+          ...items.map((w) => {
+            const t = S.byCode.get(String(w.code));
+            const r = S.rent && S.rent.towns[String(w.code)];
+            const gy = grossYieldPct(r && r.rent, t.price);
+            return [plainName(t), t.he, t.code, t.ppm, t.price, t.ppm_year, t.clean_sales, r && r.rent != null ? r.rent : "", gy == null ? "" : gy.toFixed(2), r && r.yield != null ? r.yield : "", t.chg_1y, w.savedAt, "Israel Tax Authority closed deals; gross yield = avg rent last 12 months x12 / median price; pipeline index separate basis"];
+          }),
+        ]);
+      });
+      paintWatch();
+    }
+  }
+
   function aboutPage() {
     setActive("about");
     setTitle("About the data");
@@ -1784,7 +2252,7 @@
         <ul>${(m.hedonic.plain_language || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
 
         <h2>Rent and yield</h2>
-        <p>Rent averages are the monthly rent of rented homes over the last 12 months, from the Tax Authority figures the pipeline holds, with the change on the year before. Rental yield is the yearly rent as a share of the purchase price for the same town. Neither is adjusted for size, age or location, and both come from fewer records in small places.</p>
+        <p>Rent averages are the monthly rent of rented homes over the last 12 months, from the Tax Authority figures the pipeline holds, with the change on the year before. Gross rental yield on this site is computed as average rent × 12 ÷ median sale price for the same town, from the figures shown next to it. The data pipeline also publishes its own yield index on a different basis; where it appears it is labelled separately, because it does not reconcile with rent × 12 ÷ median, and only the computed gross yield is ever ranked. Neither rent nor yield is adjusted for size, age or location, rented homes are not the same homes that sold, and both come from fewer records in small places.</p>
 
         <h2>Comparable sales and confidence</h2>
         <p>Comparable sales are whole-unit sales within 15% of the size you enter, in the window you choose (3, 6 or 12 months). If you give rooms, sales within half a room are kept. If you give the build year, sales built within 10 years are kept. Confidence is a count rule: High with 10 or more comparable sales, Medium with 5 to 9, Low with fewer. It says how much the figures rest on, not how accurate the estimate is.</p>
@@ -1840,6 +2308,7 @@
     if (head === "rankings") return rankingsPage(params);
     if (head === "compare") return comparePage(params);
     if (head === "estimate") return estimatePage(params);
+    if (head === "analyst") return analystPage(params);
     if (head === "parcel") return parcelPage(params);
     if (head === "saved") return savedPage(params);
     if (head === "about") return aboutPage();
