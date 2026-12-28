@@ -78,6 +78,26 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     if "feed_stopped" in doc:
         # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
         stopped = bool(doc.get("feed_stopped"))
+        # Cross-check a stopped/late flag against the pings the same document
+        # reports: a flag can freeze on an old upstream while positions have
+        # moved to a fresher source (live 2026-12-28: "late since 12:22 IST"
+        # while the map's median ping was 78s). Fresh newest ping and, when
+        # published, a fresh median mean the feed visitors get is not late.
+        newest_raw = doc.get("feed_newest_ping")
+        try:
+            newest = datetime.fromisoformat(str(newest_raw)) if newest_raw else None
+        except ValueError:
+            newest = None
+        if newest is not None and newest.tzinfo is None:
+            newest = newest.replace(tzinfo=TZ)
+        median = doc.get("median_ping_age_s")
+        if (
+            stopped
+            and newest is not None
+            and (now - newest).total_seconds() <= 600
+            and (median is None or (isinstance(median, (int, float)) and median <= 600))
+        ):
+            stopped = False
         # Late: the newest minutes are empty, but the map still shows buses from a little earlier.
         late = stopped and bool(doc.get("feed_late"))
         since = doc.get("feed_unhealthy_since")
@@ -119,6 +139,13 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         at_raw = doc.get("at")
         note = str(doc.get("note") or "")
         forced = False
+        if doc.get("ok") is False:
+            # The site itself says its upstream is not answering (GovMap
+            # live 2026-12-28: ok=false, services down, yet the hub said
+            # "up" until the age crossed stale_after_s). Degraded now,
+            # whatever the last-good timestamp's age.
+            extra["data_degraded"] = True
+            extra["data_label"] = "upstream not answering"
         try:
             stale_after = int(doc.get("stale_after_s") or 900)
         except (TypeError, ValueError):
