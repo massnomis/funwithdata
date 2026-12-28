@@ -11,9 +11,13 @@ for the rest.
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 import sys
+from pathlib import Path
 from types import ModuleType
+
+log = logging.getLogger(__name__)
 
 SRC = os.environ.get("SUPERMARKETS_SRC", "").strip()
 if not SRC or not os.path.isfile(os.path.join(SRC, "data.py")):
@@ -49,10 +53,54 @@ def _data() -> ModuleType:
     return module
 
 
+# B4: chains/stores/prices may come from ziondata-core instead of the cache
+# files, through shared/stores.py. One setting, ZIONDATA_STORES_SOURCE:
+# file (default, core never called, behaviour below unchanged), shadow
+# (serve the files, log how core differs), core (serve core validated,
+# last-good then file on failure). The adapter returns documents in the
+# exact cache-file shapes, so the data layer's transforms run unchanged.
+# Without the shared package (a container with only this app) the seam is
+# absent and the files serve, as before.
+_stores_adapter = None
+_stores_adapter_tried = False
+
+
+def stores_adapter():
+    """The shared/stores.py adapter, or None when it cannot be imported."""
+    global _stores_adapter, _stores_adapter_tried
+    if _stores_adapter_tried:
+        return _stores_adapter
+    _stores_adapter_tried = True
+    repo = Path(__file__).resolve().parents[4]
+    if str(repo) not in sys.path:
+        sys.path.append(str(repo))  # appended, so this app's modules win
+    try:
+        from shared import stores
+
+        _stores_adapter = stores.StoresAdapter()
+    except Exception as err:  # no shared package: areas/stores stay on files
+        log.warning("shared stores adapter unavailable (%s); serving cache files", err)
+        _stores_adapter = None
+    return _stores_adapter
+
+
+def _core_adapter():
+    """The adapter when shadow/core is configured, else None (file mode)."""
+    adapter = stores_adapter()
+    if adapter is None or adapter.mode() == "file":
+        return None
+    return adapter
+
+
 class ReadOnlyClient:
     """Stands in for the API client. It answers search and cross-chain prices from the Streamlit
     app's cache folder, which that app saves each time it fetches them. A query or barcode it has
-    not saved yet is reported as not found. Every other call is refused with a read-only error."""
+    not saved yet is reported as not found. Every other call is refused with a read-only error.
+
+    The one exception is the B4 seam above: in shadow/core mode the chain
+    directory, cross-chain prices and (core only) pipeline status may be
+    answered by ziondata-core through shared/stores.py, still read-only and
+    still never the upstream API or its token."""
 
     def __init__(self, *args, **kwargs):
         _data()  # mark the data layer read-only before any answer is read back through it
@@ -75,10 +123,35 @@ class ReadOnlyClient:
             "has_more": offset + limit < len(items),
         }
 
+    def chains(self, *, stores=False, stats=False):
+        # The data layer asks for the directory only when chains.json is
+        # stale or missing; in file mode that ask is refused and the stale
+        # copy serves, exactly as before. Shadow/core answer through the
+        # adapter (shadow returns the file document after comparing).
+        adapter = _core_adapter()
+        if adapter is None:
+            raise _osm.OSMError(READ_ONLY_MESSAGE)
+        data = _data()
+        doc, _source = adapter.chains(lambda: data._disk_read("chains.json", None))
+        if doc is None:
+            raise _osm.OSMError(READ_ONLY_MESSAGE)
+        return doc
+
     def cross_chain(self, barcode, *, current_only=True):
         data = _data()
         name = f"xchain_{int(barcode)}.json"
         raw, fetched_at = data._disk_read_at(name, None)
+        adapter = _core_adapter()
+        if adapter is not None:
+            doc, source = adapter.prices(int(barcode), lambda: raw)
+            if doc is not None:
+                if source in ("core", "last-good"):
+                    # Date the prices by when core fetched them, not by the
+                    # file this answer did not come from.
+                    fetched_at = adapter.fetched_at(("prices", int(barcode))) or fetched_at
+                data.note_disk_echo(name, fetched_at)
+                return doc
+            raw = None
         if raw is None:
             raise _osm.OSMNotFound(
                 f"Not collected yet: nobody has collected prices for barcode {barcode} yet, "
@@ -88,6 +161,16 @@ class ReadOnlyClient:
             )
         data.note_disk_echo(name, fetched_at)
         return raw
+
+    def pipeline(self):
+        # Core mode only, once a directory has been fetched: feed times and
+        # promo counts ride on the chains answer. Otherwise refused, and
+        # the data layer serves its saved pipeline.json copy as before.
+        adapter = _core_adapter()
+        doc = adapter.pipeline() if adapter is not None else None
+        if doc is None:
+            raise _osm.OSMError(READ_ONLY_MESSAGE)
+        return doc
 
     def __getattr__(self, name):
         if name.startswith("_"):

@@ -73,6 +73,7 @@ ROUTE_STALE_AFTER_S = (
     ("/v1/status", 600),
     ("/v1/osm/geojson/", 35 * 86400),
     ("/v1/towns", 35 * 86400),  # same weekly OSM import as the cities layer
+    ("/v1/supermarkets/", 72 * 3600),  # collector cadence is hours; 3d is stale
     ("/v1/sites", 30 * 86400),
 )
 _META_FIELDS = ("source", "source_time", "fetched_at", "published_at",
@@ -286,13 +287,75 @@ class ZiondataClient:
             params["limit"] = limit
         return self.get("/v1/towns", params=params or None, **kwargs)
 
-    def town(self, osm_id: int, *, include_boundary: bool = False, **kwargs) -> ClientResult:
-        params = {"include_boundary": "true"} if include_boundary else None
-        return self.get(f"/v1/towns/{int(osm_id)}", params=params, **kwargs)
+    def town(self, osm_id: int, *, include_boundary: bool = False,
+             simplify: float | None = None, **kwargs) -> ClientResult:
+        params = {}
+        if include_boundary:
+            params["include_boundary"] = "true"
+        if simplify is not None:
+            params["simplify"] = simplify
+        return self.get(f"/v1/towns/{int(osm_id)}", params=params or None, **kwargs)
 
-    def geojson(self, layer: str, *, bbox: str | None = None, **kwargs) -> ClientResult:
-        params = {"bbox": bbox} if bbox else None
-        return self.get(f"/v1/osm/geojson/{urllib.parse.quote(layer, safe='')}", params=params, **kwargs)
+    def geojson(self, layer: str, *, bbox: str | None = None,
+                simplify: float | None = None, **kwargs) -> ClientResult:
+        params = {}
+        if bbox:
+            params["bbox"] = bbox
+        if simplify is not None:
+            params["simplify"] = simplify
+        return self.get(f"/v1/osm/geojson/{urllib.parse.quote(layer, safe='')}",
+                        params=params or None, **kwargs)
+
+    def supermarket_chains(self, *, live_only: bool = False,
+                           real_only: bool = True, **kwargs) -> ClientResult:
+        params = {}
+        if live_only:
+            params["live_only"] = "true"
+        if not real_only:
+            params["real_only"] = "false"
+        return self.get("/v1/supermarkets/chains", params=params or None, **kwargs)
+
+    def supermarket_stores(self, *, chain_id: str | None = None,
+                           brand: str | None = None, city: str | None = None,
+                           q: str | None = None, live_only: bool = True,
+                           real_only: bool = True,
+                           limit: int | None = None, offset: int | None = None,
+                           **kwargs) -> ClientResult:
+        params = {}
+        for key, value in (("chain_id", chain_id), ("brand", brand),
+                           ("city", city), ("q", q)):
+            if value:
+                params[key] = value
+        if not live_only:
+            params["live_only"] = "false"
+        if not real_only:
+            params["real_only"] = "false"
+        if limit is not None:
+            params["limit"] = limit
+        if offset is not None:
+            params["offset"] = offset
+        return self.get("/v1/supermarkets/stores", params=params or None, **kwargs)
+
+    def supermarket_prices(self, barcodes, *, store_id: str | None = None,
+                           chain_id: str | None = None, live_only: bool = True,
+                           include_outliers: bool = False,
+                           limit: int | None = None, **kwargs) -> ClientResult:
+        """Latest prices for needed barcodes (ints or digit strings)."""
+        values = [str(bc).strip() for bc in barcodes]
+        if not values or any(not v.isdigit() for v in values):
+            raise ValueError("barcodes must be a non-empty iterable of barcodes")
+        params = {"barcodes": ",".join(values)}
+        if store_id:
+            params["store_id"] = store_id
+        if chain_id:
+            params["chain_id"] = chain_id
+        if not live_only:
+            params["live_only"] = "false"
+        if include_outliers:
+            params["include_outliers"] = "true"
+        if limit is not None:
+            params["limit"] = limit
+        return self.get("/v1/supermarkets/prices", params=params, **kwargs)
 
     # -- live fetch ------------------------------------------------------
 
