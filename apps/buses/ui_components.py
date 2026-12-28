@@ -20,6 +20,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import altair as alt
 import gtfs_feed
@@ -87,6 +88,25 @@ from freshness import publish
 from predict import Schedule, build_schedules
 
 log = logging.getLogger(__name__)
+
+# Live positions may come from ziondata-core instead of Stride
+# (ZIONDATA_BUSES_SOURCE=stride|shadow|core, default stride; see
+# shared/buses.py). Guarded like the other apps' shared imports: a
+# container with only this folder keeps serving Stride.
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.append(str(_REPO))  # appended, so this folder's own modules win
+try:
+    from shared import buses as buses_core
+except ImportError:  # no shared package: positions stay on Stride
+    buses_core = None
+    if os.environ.get("ZIONDATA_BUSES_SOURCE", "stride").strip().lower() not in (
+        "",
+        "stride",
+    ):
+        log.warning(
+            "ZIONDATA_BUSES_SOURCE is set but shared/buses.py is not importable; serving Stride"
+        )
 
 
 def area_option_label(name: str) -> str:
@@ -556,6 +576,64 @@ def _siri_window(lookback_min: int, now: pd.Timestamp | None = None) -> dict:
     }
 
 
+def _buses_source() -> str:
+    """stride|shadow|core for live positions (shared/buses.py, B5)."""
+    return buses_core.source_mode() if buses_core is not None else "stride"
+
+
+def _core_bbox(box) -> tuple[float, float, float, float] | None:
+    return None if box is None else (box.min_lat, box.max_lat, box.min_lon, box.max_lon)
+
+
+def _median_latest_age_s(pings: pd.DataFrame, now: pd.Timestamp) -> float | None:
+    """Median age of each vehicle's latest report, for shadow compare."""
+    if pings.empty or "recorded_at_time" not in pings.columns:
+        return None
+    latest = (
+        pings.groupby("vehicle")["recorded_at_time"].max()
+        if "vehicle" in pings.columns
+        else pings["recorded_at_time"]
+    )
+    ages = (now - latest).dt.total_seconds().clip(lower=0)
+    return None if ages.empty else float(ages.median())
+
+
+def _shadow_compare_live(box, lookback_min, line_refs, pings, fetched_at) -> None:
+    """Log core-vs-Stride counts/ages; Stride is what was served."""
+    if buses_core is None:
+        return
+    try:
+        buses_core.shadow_compare(
+            lookback_min,
+            _core_bbox(box),
+            tuple(line_refs),
+            stride_count=len(pings),
+            stride_vehicles=(
+                int(pings["vehicle"].nunique())
+                if "vehicle" in pings.columns and not pings.empty
+                else 0
+            ),
+            stride_median_age_s=_median_latest_age_s(pings, fetched_at),
+            now=fetched_at.to_pydatetime(),
+        )
+    except Exception:  # shadow must never break the page
+        log.exception("buses shadow compare failed")
+
+
+def _publish_live(pings: pd.DataFrame, truncated: bool, *, core: bool = False) -> None:
+    """Hub freshness from the newest ping's own recorded_at, either source."""
+    newest = pings["recorded_at_time"].max() if not pings.empty else None
+    note = "newest SIRI ping in the fetched window"
+    if core:
+        note += " (ziondata-core)"
+    if newest is None or pd.isna(newest):
+        note = "no SIRI pings in the window"
+        newest = None
+    if truncated:
+        note += "; row cap still cut off the oldest reports"
+    publish(None if newest is None else newest.to_pydatetime(), note, 10 * 60)
+
+
 def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, bool]:
     """Pings, when the query started, and whether the row cap cut the window off.
 
@@ -568,8 +646,30 @@ def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, boo
 
     `fetched_at` is stamped when the query starts, not when it returns, so
     position ages are never understated by the fetch's own duration.
+
+    With ZIONDATA_BUSES_SOURCE=core the same window comes from
+    ziondata-core (shared/buses.py) and any core failure, stale meta
+    or empty answer falls back to the Stride fetch below; shadow
+    serves Stride and logs the core comparison. Either way ages come
+    from each ping's recorded_at_time, never from the fetch time.
     """
     fetched_at = israel_now()
+    mode = _buses_source()
+    if mode == "core" and buses_core is not None:
+        try:
+            core = buses_core.fetch_positions(
+                lookback_min,
+                _core_bbox(box),
+                now=fetched_at.to_pydatetime(),
+            )
+        except Exception as exc:  # error, stale meta or empty: Stride serves
+            log.warning("buses core unavailable (%s); falling back to Stride", exc)
+        else:
+            pings = sanitize_siri(core.records)
+            if not pings.empty:
+                _publish_live(pings, core.truncated, core=True)
+                return attach_route_info(pings, get_routes()), fetched_at, core.truncated
+            log.warning("buses core rows did not survive sanitising; Stride serves")
     params = _siri_window(lookback_min, fetched_at)
     params["limit"] = LIVE_PAGE_LIMIT
     if box is not None:
@@ -578,15 +678,11 @@ def _fetch_live(box, lookback_min: int) -> tuple[pd.DataFrame, pd.Timestamp, boo
     records = data if isinstance(data, list) else []
     truncated = len(records) >= LIVE_PAGE_LIMIT
     pings = sanitize_siri(records)
-    newest = pings["recorded_at_time"].max() if not pings.empty else None
-    note = "newest SIRI ping in the fetched window"
-    if newest is None or pd.isna(newest):
-        note = "no SIRI pings in the window"
-        newest = None
-    if truncated:
-        note += "; row cap still cut off the oldest reports"
-    publish(None if newest is None else newest.to_pydatetime(), note, 10 * 60)
-    return attach_route_info(pings, get_routes()), fetched_at, truncated
+    _publish_live(pings, truncated)
+    served = attach_route_info(pings, get_routes())
+    if mode == "shadow":
+        _shadow_compare_live(box, lookback_min, (), served, fetched_at)
+    return served, fetched_at, truncated
 
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
@@ -615,7 +711,9 @@ def fetch_live_window(place_name: str, lookback_min: int) -> tuple[pd.DataFrame,
     that compare a bus with itself over time need the full window, so it is
     fetched in time slices, in parallel, and each slice is paged if it fills
     the cap. Returns (pings, complete), where complete is False if a slice
-    is still cut off after those pages."""
+    is still cut off after those pages. This full-window history stays on
+    Stride in every ZIONDATA_BUSES_SOURCE mode: the core contract is a
+    positions snapshot, not every ping in the window."""
     place = PLACES[place_name]
     box = None if place.is_country else haversine_bbox(place.lat, place.lon, place.radius_km)
     step = WINDOW_SLICE_MIN_COUNTRY if box is None else WINDOW_SLICE_MIN_AREA
@@ -665,9 +763,35 @@ def fetch_live_pings_near(
 
 @st.cache_data(ttl=CACHE_TTL_LIVE_SEC, max_entries=128, show_spinner=False)
 def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.DataFrame:
-    """Pings for specific line variants, anywhere in the country."""
+    """Pings for specific line variants, anywhere in the country.
+
+    Same source switch as _fetch_live: core serves when
+    ZIONDATA_BUSES_SOURCE=core (Stride on any core failure), shadow
+    serves Stride and logs the comparison. The adaptive widening in
+    fetch_line_pings_adaptive is unchanged either way: it ages the
+    newest ping by its recorded_at_time.
+    """
+    fetched_at = israel_now()
+    mode = _buses_source()
+    if mode == "core" and buses_core is not None and line_refs:
+        try:
+            core = buses_core.fetch_positions(
+                lookback_min,
+                None,
+                tuple(int(ref) for ref in line_refs),
+                now=fetched_at.to_pydatetime(),
+            )
+        except Exception as exc:  # error, stale meta or empty: Stride serves
+            log.warning("buses core unavailable (%s); falling back to Stride", exc)
+        else:
+            pings = sanitize_siri(core.records)
+            if not pings.empty:
+                if core.truncated:
+                    log.info("buses core line answer was truncated by its row cap")
+                return attach_route_info(pings, get_routes())
+            log.warning("buses core rows did not survive sanitising; Stride serves")
     client = get_client()
-    window = _siri_window(lookback_min)  # one fixed window for every line
+    window = _siri_window(lookback_min, fetched_at)  # one fixed window for every line
 
     def one(line_ref: int) -> list[dict]:
         params = {
@@ -680,7 +804,12 @@ def fetch_line_pings(line_refs: tuple[int, ...], lookback_min: int = 10) -> pd.D
 
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(line_refs)))) as pool:
         records = [row for chunk in pool.map(one, line_refs) for row in chunk]
-    return attach_route_info(sanitize_siri(records), get_routes())
+    served = attach_route_info(sanitize_siri(records), get_routes())
+    if mode == "shadow" and line_refs:
+        _shadow_compare_live(
+            None, lookback_min, tuple(int(ref) for ref in line_refs), served, fetched_at
+        )
+    return served
 
 
 def fetch_line_pings_adaptive(
