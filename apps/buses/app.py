@@ -191,4 +191,6 @@ mobile_menu(
     nav,
 )
 nav.run()
+import trust
+trust.about_this_data()
 footer()

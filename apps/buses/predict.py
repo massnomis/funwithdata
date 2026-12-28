@@ -110,3 +110,18 @@ def predict(
     position = float(np.clip(np.interp(then, times, dist[first]), done_m, dist[-1]))
 
     return Prediction(seen + pd.Timedelta(seconds=to_go), position)
+
+# How close the projection has come, measured on lines left out of the fit (see the
+# docstring above): the median miss was 2.3 minutes, against 3.7 for timetable plus
+# lateness. The range beside an estimate is that miss either side - typical, not a promise.
+MEDIAN_MISS_MIN = 2.3
+BASELINE_MEDIAN_MISS_MIN = 3.7
+METHOD_NOTE = (
+    "Estimated, not reported: the timetabled time still to go is stretched by a factor "
+    "fitted to real trips, plus an allowance for how slow this trip has been so far."
+)
+
+
+def eta_range_min(expected_min: float) -> tuple[float, float]:
+    """The estimate +/- the median miss on held-out lines, never before now."""
+    return (max(0.0, expected_min - MEDIAN_MISS_MIN), expected_min + MEDIAN_MISS_MIN)

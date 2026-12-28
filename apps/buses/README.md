@@ -206,3 +206,30 @@ have moved about 150 m, so it doesn't redraw constantly.
 * In the line chooser, distances from you are to the line's street route.
   Lines without a shape (trains) are estimated from where they start and end
   ("about").
+
+## Projected arrival times: method and backtest
+
+The departures board's **Expected** column (and the **Typical range** beside it) comes
+from `predict.py`. It answers one question: a bus was last reported part-way along its
+route, so when will it reach a stop further on?
+
+* **Method.** The timetabled time still to go is stretched by a factor fitted to real
+  trips, plus an allowance for how slow this trip has been so far:
+
+  `seconds to go = BASE + STRETCH * timetabled + SLOW_TRIP * timetabled * (pace - 1)`
+
+  where `pace` is the trip's time so far divided by the timetabled time to the same
+  point. The bus is also moved forward over the seconds since its report, at a little
+  under timetable speed.
+* **Fit.** The constants (`BASE_S`, `STRETCH`, `SLOW_TRIP`) were fitted to 45,000
+  arrivals of 36 lines (18 and 22-23 December 2026).
+* **Backtest.** On lines left out of the fit, the median miss was **2.3 minutes**,
+  against **3.7 minutes** for timetable plus lateness. The **Typical range** column is
+  that median miss either side of the estimate - typical, not a guarantee, and never
+  before now.
+* **Limits.** Trains and light rail were not tested, so callers use this for buses only.
+  No estimate is shown past an hour ahead, for a bus that may not have left yet, for a
+  stop behind the bus, or without a live report.
+* **Honesty badge.** These times are *Estimated*: worked out from the timetable and the
+  last known positions, not reported. The map's tap card shows the age of the report it
+  rests on ("reported N min ago").
