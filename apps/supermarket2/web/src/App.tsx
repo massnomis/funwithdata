@@ -1,27 +1,34 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
-import Assortment from './pages/Assortment'
-import Basket from './pages/Basket'
-import ChainDetail from './pages/ChainDetail'
-import Chains from './pages/Chains'
-import Deals from './pages/Deals'
-import Exotic from './pages/Exotic'
-import History from './pages/History'
-import Index from './pages/Index'
-import Meat from './pages/Meat'
+import { Loading } from './components/ui'
 import Overview from './pages/Overview'
-import Pipeline from './pages/Pipeline'
-import Season from './pages/Season'
-import Product from './pages/Product'
-import Search from './pages/Search'
-import StoreDetail from './pages/StoreDetail'
-import Stores from './pages/Stores'
-import Wholesale from './pages/Wholesale'
+
+// Only the front page ships in the first download. Every other page loads
+// when a visitor opens it, so a phone on a slow connection sees the answer
+// first instead of waiting for all sixteen pages at once.
+const Assortment = lazy(() => import('./pages/Assortment'))
+const Basket = lazy(() => import('./pages/Basket'))
+const ChainDetail = lazy(() => import('./pages/ChainDetail'))
+const Chains = lazy(() => import('./pages/Chains'))
+const Deals = lazy(() => import('./pages/Deals'))
+const Exotic = lazy(() => import('./pages/Exotic'))
+const History = lazy(() => import('./pages/History'))
+const Index = lazy(() => import('./pages/Index'))
+const Meat = lazy(() => import('./pages/Meat'))
+const Pipeline = lazy(() => import('./pages/Pipeline'))
+const Season = lazy(() => import('./pages/Season'))
+const Product = lazy(() => import('./pages/Product'))
+const Search = lazy(() => import('./pages/Search'))
+const StoreDetail = lazy(() => import('./pages/StoreDetail'))
+const Stores = lazy(() => import('./pages/Stores'))
+const Wholesale = lazy(() => import('./pages/Wholesale'))
 
 export default function App() {
   return (
     <BrowserRouter>
       <Layout>
+        <Suspense fallback={<Loading what="this page" />}>
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/search" element={<Search />} />
@@ -42,6 +49,7 @@ export default function App() {
           <Route path="/pipeline" element={<Pipeline />} />
           <Route path="*" element={<><h1 className="page-title">Page not found</h1><p className="notice">Nothing lives at this address. <Link to="/">Back to overview</Link></p></>} />
         </Routes>
+        </Suspense>
       </Layout>
     </BrowserRouter>
   )

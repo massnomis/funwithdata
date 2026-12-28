@@ -5,6 +5,7 @@ import PlaceBar from '../components/PlaceBar'
 import { useAsync } from '../lib/useAsync'
 import { usePlaceParam } from '../lib/place'
 import { api, count } from '../api'
+import { priceAge } from '../lib/age'
 import StoreMap from '../components/StoreMap'
 
 const examples = [
@@ -51,6 +52,7 @@ export default function Overview() {
 
       {error && <Failed what="coverage figures" error={error} retry={retry} />}
       {loading && <Loading what="coverage" />}
+      {data && <p className="muted small">{priceAge(data.newest_file)}</p>}
       {data && (
         <Stats>
           <Stat label="Chains" value={count(data.chains)} hint={`${data.live_chains} publishing in the last ${data.live_days} days`} />

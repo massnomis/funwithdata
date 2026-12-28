@@ -45,6 +45,7 @@ export type Overview = {
   pipeline_status: string
   stale_feeds: number
   live_days: number
+  newest_file: string | null
 }
 
 export type SearchItem = { barcode: string; name: string; manufacturer: string; feeds: number }

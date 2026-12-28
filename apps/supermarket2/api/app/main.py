@@ -87,5 +87,21 @@ if WEB_DIST.is_dir():
             return JSONResponse({"detail": "not found"}, status_code=404)
         candidate = (_root / path).resolve()
         if path and candidate.is_file() and _root in candidate.parents:
-            return FileResponse(candidate)
-        return FileResponse(_root / "index.html")
+            # Built files under assets/ carry a content hash in their name,
+            # so a changed file is a new address and this copy can be kept
+            # for a year. Everything else is rechecked, so a deploy is
+            # picked up on the next visit instead of hours later.
+            cache = (
+                "public, max-age=31536000, immutable"
+                if path.startswith("assets/")
+                else "no-cache"
+            )
+            return FileResponse(candidate, headers={"Cache-Control": cache})
+        if path.startswith("assets/") or path.rsplit(".", 1)[-1] in {
+            "js", "css", "svg", "png", "ico", "json", "map", "woff2",
+        }:
+            # A missing script or style must say so. Answering with the
+            # front page (200, HTML) leaves a visitor who still holds an
+            # old page reference staring at a blank screen.
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        return FileResponse(_root / "index.html", headers={"Cache-Control": "no-cache"})
