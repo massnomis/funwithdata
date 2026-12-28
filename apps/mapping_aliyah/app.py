@@ -11,6 +11,7 @@ import html
 import altair as alt
 import mapdata
 import pandas as pd
+import place_template
 import pydeck as pdk
 import site_polish
 import streamlit as st
@@ -98,6 +99,16 @@ def legend(items: list[tuple[str, str, int | None]]) -> None:
     st.markdown(
         f"<div style='font-size:13px;line-height:1.4'>{cells}</div>", unsafe_allow_html=True
     )
+
+
+def _set_compare_param(keys: list[str]) -> None:
+    """Keep the compare shortlist in the shareable address (?cmp=key,key,key)."""
+    param = mapdata.shortlist_param(keys)
+    if param:
+        if st.query_params.get("cmp") != param:
+            st.query_params["cmp"] = param
+    elif "cmp" in st.query_params:
+        st.query_params.pop("cmp", None)
 
 
 DATA_DATE = mapdata.built_at().strftime("%-d %B %Y")
@@ -391,15 +402,17 @@ else:
             sum(pt[1] for pt in ring) / len(ring),
             sum(pt[0] for pt in ring) / len(ring),
         )
+    # HE+EN autocomplete over the held index only: no new place names.
+    _ac_labels = place_template.autocomplete_labels(shown)
     labels = {}
     for key, r in by_key.items():
         if name_counts.get(r["name"], 0) > 1 and key in centroids:
             lat, lon = centroids[key]
-            labels[key] = f"{r['name']} ({r['region']} · {lat:.2f}°N {lon:.2f}°E)"
+            labels[key] = f"{_ac_labels.get(key, r['name'])} ({lat:.2f}°N {lon:.2f}°E)"
         else:
-            labels[key] = str(r["name"])
+            labels[key] = _ac_labels.get(key, str(r["name"]))
     chosen = st.selectbox(
-        "Place details (same information as hovering the map)",
+        "Place details — type in English, עברית or العربية (same information as hovering the map)",
         [""] + list(by_key),
         format_func=lambda key: labels.get(key, "Choose a place…"),
         key="place_details",
@@ -416,6 +429,69 @@ else:
             if lines[f"tt_{i}"]
         ]
         st.markdown("\n".join(detail) if detail else "No further details recorded.")
+        # ---- fixed place template: value, year, source, Israel benchmark, peers
+        _profile = place_template.place_profile(df, row.to_dict(), mapdata.national_census())
+        st.markdown("**Place profile — value, year, source, Israel and similar places**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Measure": p["label_en"],
+                        "מדד": p["label_he"],
+                        str(row["name"]): p["value"],
+                        "Israel": p["israel"],
+                        "District median": p["district_median"],
+                        "Similar-size median": p["similar_size_median"],
+                        "Year": p["year"],
+                        "Source": p["source"],
+                    }
+                    for p in _profile
+                ]
+            ),
+            width="stretch",
+            hide_index=True,
+        )
+        for p in _profile:
+            if p["suppression"]:
+                st.caption(f"{p['label_en']}: {p['suppression']}.")
+        st.caption(
+            "District median: places in the same CBS district with a published figure; "
+            "Similar-size median: the 15 nearest places by population. Both are plain "
+            "medians, withheld when fewer than 5 peers publish the figure (—)."
+        )
+        with st.expander("How it is counted"):
+            for p in _profile:
+                st.markdown(
+                    f"**{p['label_en']}** ({p['source']}, {p['year']}, {p['unit']}) — "
+                    + place_template.how_counted(p["key"])
+                )
+        st.caption(
+            "Next steps — official information on absorption and aliyah "
+            f"(links checked {place_template.CHECKED_DATE}):"
+        )
+        st.markdown(
+            "\n".join(
+                f"- [{s['en']}]({s['url']}) · {s['he']}"
+                for s in place_template.next_steps()
+            )
+        )
+        st.caption(place_template.trust_strip(len(df), DATA_DATE))
+        _tray = st.session_state.get("compare_places", [])
+        if chosen in _tray:
+            st.caption(
+                f"In the compare tray: {len(_tray)} of {mapdata.COMPARE_MAX} places."
+            )
+        elif len(_tray) >= mapdata.COMPARE_MAX:
+            st.caption(
+                f"Compare tray is full ({mapdata.COMPARE_MAX} of {mapdata.COMPARE_MAX}). "
+                "Remove a place in the tray below to add this one."
+            )
+        elif st.button("Add this place to the compare tray", key=f"cmp_add_{chosen}"):
+            st.session_state["compare_places"] = mapdata.shortlist_keys(
+                ",".join([*_tray, chosen]), by_key
+            )
+            _set_compare_param(st.session_state["compare_places"])
+            st.rerun()
         national = mapdata.national_census()
         card = mapdata.town_card_rows(row.to_dict(), national)
         if card:
@@ -566,7 +642,7 @@ table["Median wage ₪/yr (2022)"] = pd.to_numeric(
 st.dataframe(table, width="stretch", hide_index=True, height=420)
 
 # ------------------------------------------------------------------ compare
-st.subheader("Compare places")
+st.subheader("Compare places — shortlist")
 @st.cache_data(show_spinner=False)
 def _compare_index() -> dict:
     ordered = df.sort_values(["name", "region", "key"])
@@ -574,48 +650,82 @@ def _compare_index() -> dict:
 
 
 _all_by_key = _compare_index()
+if "compare_places" not in st.session_state:
+    st.session_state["compare_places"] = mapdata.shortlist_keys(
+        st.query_params.get("cmp"), _all_by_key
+    )
 _compare_keys = st.multiselect(
-    "Pick up to four places to compare",
+    "Compare tray — pick up to three places (the shortlist travels in this address: ?cmp=)",
     list(_all_by_key),
-    max_selections=4,
+    max_selections=mapdata.COMPARE_MAX,
     format_func=lambda k: f"{_all_by_key[k]['name']} ({_all_by_key[k]['region']})",
     key="compare_places",
 )
+_set_compare_param(_compare_keys)
+st.caption(
+    f"Compare tray: {len(_compare_keys)} of {mapdata.COMPARE_MAX} places. A local shortlist: "
+    "it lives in this page address and your browser only — no account, nothing sent anywhere."
+)
+_print_view = st.toggle("Print view — clean page for printing or saving as PDF", key="print_view")
+_compare_rows: list[list[str]] = []
+_compare_head: list[str] = []
 if len(_compare_keys) >= 2:
-    _compare_rows = []
-    for _group, _card_rows in mapdata.CARD_GROUPS.items():
-        for _label, _col, _kind in _card_rows:
-            _vals = []
-            for _k in _compare_keys:
-                _v = _all_by_key[_k].get(_col)
-                _vals.append(
-                    str(_v)
-                    if _kind == "text" and not mapdata._blank(_v)
-                    else mapdata.format_measure(_v, _kind)
-                )
-            if any(v != "—" for v in _vals):
-                _compare_rows.append([f"{_group} · {_label}", *_vals])
-    for _label, _col, _kind in mapdata.TOWN_CARD:
-        _vals = [
-            mapdata.format_measure(_all_by_key[_k].get(_col), _kind)
-            for _k in _compare_keys
-        ]
-        if any(v != "—" for v in _vals):
-            _compare_rows.append([f"Census 2022 · {_label}", *_vals])
+    _compare_rows = mapdata.compare_table(_all_by_key, _compare_keys)
+    _compare_head = [
+        f"{_all_by_key[k]['name']} ({_all_by_key[k]['region']})" for k in _compare_keys
+    ]
+if _compare_rows:
+    st.dataframe(
+        pd.DataFrame(_compare_rows, columns=["Measure", *_compare_head]),
+        width="stretch",
+        hide_index=True,
+    )
+    st.caption(
+        "A dash means that figure is not published for that place, never zero. Figures sit "
+        "side by side as plain text: no combined score, no ranking, and sensitive "
+        "aggregates are never coloured or ranked."
+    )
+_CMP_TRUST = (
+    "Source: Mapping Aliyah held localities file (CBS localities, CBS Census 2022 and the "
+    f"datasets named in the data catalogue) - Data as of: {DATA_DATE} - "
+    f"Coverage: {len(_all_by_key):,} places held; the tray shows at most {mapdata.COMPARE_MAX} - "
+    "Caveat: a dash means not published for that place, never zero; figures are compared "
+    "side by side, not scored or ranked."
+)
+st.caption(_CMP_TRUST)
+if _print_view:
+    st.markdown(
+        """
+<style>
+[data-testid="stSidebar"], [data-testid="stHeader"], [data-testid="stToolbar"],
+[data-testid="stMultiSelect"], .stButton { display:none !important; }
+@media print { .block-container { padding: 0 !important; } }
+</style>
+""",
+        unsafe_allow_html=True,
+    )
+    st.markdown("### Compare places — print view", unsafe_allow_html=True)
     if _compare_rows:
-        st.dataframe(
-            pd.DataFrame(
-                _compare_rows,
-                columns=["Measure"]
-                + [
-                    f"{_all_by_key[k]['name']} ({_all_by_key[k]['region']})"
-                    for k in _compare_keys
-                ],
-            ),
-            width="stretch",
-            hide_index=True,
+        _head_html = "".join(
+            f"<th style='text-align:left;padding:4px 10px 4px 0'>{html.escape(h)}</th>"
+            for h in ["Measure", *_compare_head]
         )
-        st.caption("A dash means that figure is not published for that place.")
+        _body_html = "".join(
+            "<tr>"
+            + "".join(
+                f"<td style='padding:3px 10px 3px 0'>{html.escape(str(c))}</td>" for c in r
+            )
+            + "</tr>"
+            for r in _compare_rows
+        )
+        st.markdown(
+            "<table style='border-collapse:collapse;font-size:13px'>"
+            f"<thead><tr>{_head_html}</tr></thead><tbody>{_body_html}</tbody></table>",
+            unsafe_allow_html=True,
+        )
+        st.caption(_CMP_TRUST)
+    else:
+        st.caption("Pick at least two places in the compare tray to print a comparison.")
 
 # ------------------------------------------------------------------ rankings
 if colour_by != "era":

@@ -1723,3 +1723,57 @@ def grouped_card_rows(
         if got:
             out[group] = got
     return out
+
+
+# ------------------------------------------------------------------ compare shortlist
+COMPARE_MAX = 3
+
+
+def shortlist_keys(raw, valid, limit: int = COMPARE_MAX) -> list[str]:
+    """Read a shared compare link (?cmp=key,key,key) into held keys, in order, max `limit`."""
+    if not raw:
+        return []
+    valid = set(valid)
+    out: list[str] = []
+    for part in str(raw).replace(";", ",").split(","):
+        k = part.strip()
+        if k in valid and k not in out:
+            out.append(k)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def shortlist_param(keys, limit: int = COMPARE_MAX) -> str:
+    """Keys as they go in the page address; "" means the parameter is dropped."""
+    kept: list[str] = []
+    for k in keys:
+        k = str(k).strip()
+        if k and k not in kept:
+            kept.append(k)
+    return ",".join(kept[:limit])
+
+
+def compare_table(index: dict, keys) -> list[list[str]]:
+    """Rows for the compare tray: measure, then one value per place.
+
+    A figure that is not published stays a dash, never zero. There is no score
+    and no rank column; sensitive aggregates sit as plain figures beside the rest.
+    """
+    keys = [str(k) for k in keys if str(k) in index]
+    rows: list[list[str]] = []
+    for group, card_rows in CARD_GROUPS.items():
+        for label, col, kind in card_rows:
+            vals = []
+            for k in keys:
+                v = index[k].get(col)
+                vals.append(
+                    str(v) if kind == "text" and not _blank(v) else format_measure(v, kind)
+                )
+            if any(v != "—" for v in vals):
+                rows.append([f"{group} · {label}", *vals])
+    for label, col, kind in TOWN_CARD:
+        vals = [format_measure(index[k].get(col), kind) for k in keys]
+        if any(v != "—" for v in vals):
+            rows.append([f"Census 2022 · {label}", *vals])
+    return rows
