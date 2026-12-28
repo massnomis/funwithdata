@@ -667,7 +667,8 @@ def _rounded(place: tp.Place) -> tp.Place:
     """Cache-key place: the visitor's own location at ≈100 m, a public stop or
     town at ≈10 m so planning from it stays accurate."""
     places = COORD_PLACES if _is_my_location(place) else 4
-    return tp.Place(place.label, round(place.lat, places), round(place.lon, places))
+    return tp.Place(place.label, round(place.lat, places), round(place.lon, places),
+                    place.label_he, place.code)
 
 
 def _leg_bases(table, index: tp.StopIndex, options: list[tp.Option]) -> list[list[tp.LegBasis]]:
@@ -981,10 +982,13 @@ def _picker_options(day: str, stops: pd.DataFrame, here: dict | None,
 
 def _option_label(value: object, here: dict | None = None) -> str:
     """One suggestion as plain text: English · Hebrew (isolated so it reads
-    right-to-left), plus how far it is when it is near the visitor."""
+    right-to-left), plus the stop code when it is one stop, plus how far it
+    is when it is near the visitor."""
     if not isinstance(value, tp.Place):
         return iso(value)
     text = bilingual_text(value.label, value.label_he)
+    if value.code and not value.label.startswith("Stop "):
+        text += f" · Stop {value.code}"
     if here:
         km = float(distance_km(float(here["lat"]), float(here["lon"]), value.lat, value.lon))
         if km <= 2.0:

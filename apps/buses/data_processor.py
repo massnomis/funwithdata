@@ -30,7 +30,7 @@ from config import (
     VOLUME_RAMP,
     hex_to_rgb,
 )
-from predict import Schedule, predict
+from predict import Schedule, eta_range_min, predict
 
 # ---------------------------------------------------------------------------
 # Geometry
@@ -1329,10 +1329,13 @@ def nearby_departures_board(
                     now_utc,
                 )
         expected_min = None
+        expected_range = ""
         if expected is not None:
             expected_min = max((expected.arrival - now_utc).total_seconds() / 60, 0.0)
             togo_km = max(stop_at - expected.position_m, 0.0) / 1000
             live = "At the stop" if togo_km < 0.15 else f"{format_distance(togo_km)} away"
+            lo, hi = eta_range_min(expected_min)
+            expected_range = f"{lo:.0f}-{hi:.0f} min"
         rows.append(
             {
                 "line": first["line"],
@@ -1346,6 +1349,7 @@ def nearby_departures_board(
                 "live": live,
                 "expected_min": expected_min,
                 "expected": "" if expected_min is None else _minutes_text(expected_min),
+                "expected_range": expected_range,
                 "later": ", ".join(_minutes_text(m) for m in g["mins"].iloc[1:4]),
                 "route_id": first.get("gtfs_ride__gtfs_route_id"),
             }

@@ -68,6 +68,8 @@ from data_processor import (
     speed_band_index,
     speed_band_labels,
 )
+import predict
+import trust
 from ui_components import (
     FONT_STACK,
     area_option_label,
@@ -609,6 +611,19 @@ def _live_body(place: Place, lookback: int) -> None:
         tail_n=headline.tail,
         older_n=headline.older,
         widened=widened,
+    )
+    _newest = full_buses["recorded_at_time"].max()
+    _newest_local = _newest.tz_convert("Asia/Jerusalem")
+    _age_s = max(0.0, (fetched_at - _newest_local).total_seconds())
+    trust.strip(
+        trust.trust_strip_text(
+            source=trust.SOURCE,
+            as_of=f"{_newest_local:%Y-%m-%d %H:%M} Israel time, "
+            f"{trust.freshness_chip(_age_s)}",
+            coverage=f"{place.name}, {len(full_buses):,} vehicles reported in the "
+            f"last {lookback} min",
+            caveat="last known positions, not where vehicles are now",
+        )
     )
     with c_count:
         if highlight:
@@ -1528,7 +1543,20 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         )
         return
     st.dataframe(
-        board[["line", "to", "next", "expected", "live", "later", "stop", "walk", "operator"]],
+        board[
+            [
+                "line",
+                "to",
+                "next",
+                "expected",
+                "expected_range",
+                "live",
+                "later",
+                "stop",
+                "walk",
+                "operator",
+            ]
+        ],
         hide_index=True,
         width="stretch",
         height=min(460, 35 * len(board) + 38),
@@ -1546,6 +1574,13 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
                 help="Our estimate of when the live vehicle really gets here, from where "
                 "it last reported and how slow its trip has been. Buses only.",
             ),
+            "expected_range": st.column_config.TextColumn(
+                "Typical range",
+                width="small",
+                help="The expected time either side of the median miss: 2.3 min on lines "
+                "left out of the fit, against 3.7 for timetable plus lateness. Typical, "
+                "not a guarantee.",
+            ),
             "live": st.column_config.TextColumn(
                 "Live",
                 width="small",
@@ -1560,3 +1595,4 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
             "operator": st.column_config.TextColumn("Operator", width="small"),
         },
     )
+    st.caption(f"Expected times. {predict.METHOD_NOTE}")

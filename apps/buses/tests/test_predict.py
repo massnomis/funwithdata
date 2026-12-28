@@ -78,9 +78,20 @@ def test_board_shows_expected_time_for_live_buses_only():
     assert live_ride_ids([row("3")], pings) == (7,)
     bus = nearby_departures_board([row("3")], (32.0, 34.8), NOW, pings, schedules=schedules)
     assert bus["expected_min"].iloc[0] > 5  # due in 5 by the timetable
+    assert bus["expected_range"].iloc[0].endswith(" min")
     assert bus["next_min"].iloc[0] == 5
     for board in (
         nearby_departures_board([row("2")], (32.0, 34.8), NOW, pings, schedules=schedules),
         nearby_departures_board([row("3")], (32.0, 34.8), NOW, pings),
     ):
         assert board["expected"].iloc[0] == ""
+        assert board["expected_range"].iloc[0] == ""
+
+
+
+def test_eta_range_is_the_median_miss_either_side_and_never_before_now():
+    from predict import MEDIAN_MISS_MIN, eta_range_min
+
+    lo, hi = eta_range_min(10.0)
+    assert (lo, hi) == (10.0 - MEDIAN_MISS_MIN, 10.0 + MEDIAN_MISS_MIN)
+    assert eta_range_min(1.0)[0] == 0.0

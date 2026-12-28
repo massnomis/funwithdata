@@ -109,3 +109,46 @@ def test_place_options_without_location_or_recent():
     options = place_options(stops())
     assert options and all(p.label.endswith("(town centre)") or "Station" in p.label
                            or "Terminal" in p.label for p in options)
+
+
+def test_every_stop_option_carries_its_code_and_towns_do_not():
+    options = place_options(stops())
+    by_label = {p.label: p for p in options}
+    # The landmark stops carry their stop code, so the visitor knows which
+    # stop the suggestion means.
+    assert by_label["Jerusalem Central Bus Station, Jerusalem"].code == "2001"
+    assert by_label["Arlozorov Terminal, Tel Aviv-Yafo"].code == "1003"
+    # A town is not a stop, so it has no code to show.
+    assert by_label["Tel Aviv-Yafo (town centre)"].code == ""
+    assert all(not p.code for p in options if p.label.endswith("(town centre)"))
+
+
+def test_code_search_result_keeps_the_code_without_repeating_it():
+    from modes import route_planner
+
+    found = search_places(stops(), "2001")[0]
+    assert found.label.startswith("Stop 2001: ")
+    assert found.code == "2001"
+    # Already in the label, so the shown suggestion does not say it twice.
+    assert route_planner._option_label(found).count("Stop 2001") == 1
+
+
+def test_nearby_grouped_bays_show_no_single_bay_code():
+    # Dizengoff Center is two bays (1001/1002) under one name: the grouped
+    # suggestion must not carry one bay's code as if it identified both.
+    here = (32.0755, 34.7755)
+    near = [p for p in place_options(stops(), here=here)
+            if p.label.startswith("Dizengoff Center")]
+    assert near and near[0].code == ""
+
+
+def test_suggestion_text_shows_the_stop_code_beside_english_and_hebrew():
+    from modes import route_planner
+
+    stop = next(p for p in place_options(stops()) if p.code == "2001")
+    text = route_planner._option_label(stop)
+    assert stop.label in text
+    assert "תחנה מרכזית ירושלים" in text  # Hebrew beside English
+    assert f"Stop {stop.code}" in text
+    town = next(p for p in place_options(stops()) if not p.code)
+    assert "Stop" not in route_planner._option_label(town)

@@ -32,6 +32,7 @@ from config import (
     SURFACE,
     hex_to_rgb,
 )
+from favourites import render_favourites
 from data_processor import (
     bilingual,
     bilingual_text,
@@ -95,6 +96,7 @@ def render() -> None:
         "Lines",
         "Every line's route, stops, departures and live vehicles.",
     )
+    render_favourites(st.session_state.get("line") or st.query_params.get("line", ""))
 
     routes = get_routes()
     if routes.empty:
