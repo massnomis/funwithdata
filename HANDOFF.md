@@ -1,14 +1,33 @@
 # HANDOFF: funwithdata / ziondata.link
 
-Last updated 27 December 2026. Read this before changing anything that is live.
+Last updated 28 December 2026. Read this before changing anything that is live.
 
-## 0. Shared server, shared store and shared client
+## 0. Shared backend: ziondata-core (the 8745 server design is retired)
 
-Merged on 23 December 2026. **Not running yet:** the agent is not loaded and no site has been restarted;
-both wait for Leah's yes. Until then the sites read their own files, as before. Leah's ask: shared
-services between the sites, including a shared cache and store of the polygons.
+The shared backend is **ziondata-core** (private repo, PC Docker service), not a
+server in this repo. Each domain has an adapter in `shared/` behind an env
+switch with the old source kept as fallback, so a core outage never breaks a
+site: `towns.py` (B3), `stores.py` (B4), `buses.py` (B5, also used by Bus Map
+via `PYTHONPATH` — see `ops/README.md` B7), `aircraft.py` and `property.py`
+(B6), all through the vendored `ziondata_client.py` (timeouts, last-good
+fallback, never stale-as-fresh). Switches default to the old source everywhere;
+a unit moves to core only through its staged drop-in in
+`ops/systemd-dropins/`, one unit at a time, token from the private
+`~/.config/funwithdata/core.env` (mode 600, never in git).
 
-Paths of the apps in this section are relative to `apps/`; `shared/` and `server/` are at the repo root.
+**Retired 28 December 2026 (B7):** the in-repo shared geo server design —
+`server/` on 127.0.0.1:8745, `shared/geo_client.py`, `shared/geostore.py`,
+`shared/build_geo_store.py`, `shared/geom.py`, `shared/layers.py` and
+`shared/cache.py`. It was verified not running before removal: no listener on
+8745, no systemd unit or drop-in mentioning it, no `geo.sqlite` on the PC, and
+the two sites that read through it (Mapping Aliyah, Supermarkets) were already
+serving their own files because neither source existed. They now read their
+files directly (Mapping Aliyah always; Supermarkets areas still come from
+core when `ZIONDATA_TOWNS_SOURCE` says so, file as fallback). Do not rebuild
+the geo store or start a server on 8745; new shared data goes in core with an
+adapter here. The code is in git history if ever needed.
+
+Paths of the apps in this section are relative to `apps/`; `shared/` is at the repo root.
 
 **Layout (repo root)**
 
@@ -16,57 +35,26 @@ Paths of the apps in this section are relative to `apps/`; `shared/` and `server
   - `names.py`: the one Hebrew place-name normaliser. `match_key` folds names for matching and
     replaces `nadlan_prices.urban.normalize`, `geo.normalize` and `mapping_aliyah.build.normalize_name`;
     `city_form` is the old supermarkets `norm_city` key, output unchanged; `TOWN_ALIASES` is the one alias list.
-  - `geom.py` (shapely helpers), `layers.py` (file-to-layer converters), `cache.py` (memory, Redis
-    when `REDIS_URL` is set; a Redis error turns it off for 30 s and memory answers).
-  - `geostore.py` (read side of the store), `build_geo_store.py` (builds it), `geo_client.py` (the sites' reader).
+  - `towns.py`, `stores.py`, `buses.py`, `aircraft.py`, `property.py`: the core adapters above.
+  - `ziondata_client.py`: vendored core client; keep it in step with core's copy.
   - `freshness.py` and `site_polish.py`: the canonical copies. See the Docker note below.
-- `server/`: the one FastAPI server. `python3 -m server` serves on **127.0.0.1:8745** (`FW_GEO_PORT`).
-  `routers/geo.py` mounts `/geo/health`, `/geo/layers`, `/geo/layer?name=[&minx&miny&maxx&maxy]`,
-  `/geo/feature?layer&id`, `/geo/lookup?lat&lon[&layers]`, `/geo/names?q[&layer&limit]`.
-  `routers/__init__.py` lists the routers; the other APIs join there (see its docstring).
-- `server/launchd/com.funwithdata.server.plist`: written, **not loaded**. It points at the venv
-  `~/venvs/funwithdata-server`, which does not exist yet (see "Needs a yes").
+  - `map/`: shared map helpers.
 
-**The store**
+**Fallbacks kept on purpose (core proven, old source stays as safety net)**
 
-`~/funwithdata-data/geo.sqlite` (212 MB), built by `python3 -m shared.build_geo_store` (about 75 s).
-One table per source layer, so no site's output changes:
-
-| Layer | Source file |
-|---|---|
-| `mapping_aliyah_localities` | `mapping_aliyah/data/localities.geojson.gz` |
-| `supermarkets_areas` | `supermarkets/assets/areas.geojson` |
-| `supermarkets_city_shapes` | `supermarkets/assets/city_shapes.json` (one feature per id) |
-| `nadlan_municipalities` | `nadlan_prices/sources/municipalities.geojson` |
-| `nadlan_neighbourhoods` | `nadlan_prices/sources/neighbourhoods.geojson` |
-| `nadlan_hood_prices` | `nadlan_prices/history_data/hood_prices_1y.geojson.gz` |
-| `nadlan_parcels` | `nadlan_prices/history_data/parcels/*_parcels.geojson.gz` (160,761 features) |
-| `nadlan_blocks` | `nadlan_prices/history_data/parcels/*_blocks.geojson.gz` |
-
-Geometry is WKB with indexed bbox columns. Each file's SHA-256 is in `layers`. The build re-reads
-every layer and compares it with its source; any mismatch fails the build and writes nothing.
-Last build: all 8 layers, 0 mismatches.
-
-**Client fallback**
-
-`geo_client.layer(name, fallback)` tries the server, then `geo.sqlite`, then the site's own file.
-After one failure the server is skipped for 60 s. A map never breaks because the server is down.
-`geo_client.served_by(name)` says which source answered. Each site passes its own file as `source`, and
-the server and the store are used only while they were built from exactly that file. So after updating a
-shape file, rebuild the store; until then the site reads the new file.
-
-**Sites switched**
-
-- mapping_aliyah: `mapdata.load()` reads the localities layer. `build.normalize_name` delegates to `match_key`.
-- supermarkets: `supermarkets/shapes.py` serves the areas and city outlines. `data._area_data` and
-  `store_locations` read through it. `config.norm_city` delegates to `city_form`.
-- Checked: the server, sqlite and file paths each return exactly the source files for all three loaders.
-
-**Not switched, on purpose**
-
-- nadlan_prices: no edits while the sales refresh runs. Its `urban.normalize`, `geo.normalize` and
-  `geo.town_key` are still local, and its layers are in the store for when it switches.
-- buses: has no place-name code, so there is nothing to switch. `geo_client.names()` is ready for it.
+- Towns: the areas file (and Mapping Aliyah's localities file, always served;
+  core only shadow-compares there — its 1,708 localities carry founding years,
+  population and outlines core does not have, and no osm_id join key).
+- Stores/prices: the collected files (search/catalogue/meat are still
+  file-served; collection itself stays in Supermarkets, core imports it).
+- Buses: Stride (full-window history, GTFS routes/stops/shapes, trips and the
+  30-minute delays scan stay on Stride in every mode; core is a positions
+  snapshot, not history or timetable).
+- Aircraft: direct adsb.lol under the shared quota guard, and the OpenSky
+  world snapshot file (core world is metadata-only until the OpenSky licence
+  terms are verified).
+- Property: nadlan2's static documents and the nadlan SQLite (core serves
+  crawl aggregates, not raw deals).
 
 **Matching change (measured on the real names)**
 
@@ -76,7 +64,8 @@ new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in 
 
 **Ports**
 
-- **8740 is taken.** It is the live mapping_aliyah agent (`com.funwithdata.mappingaliya`). The server uses 8745: free at the time of writing, and no LaunchAgent plist or cloudflared config uses it.
+- **8740 is taken.** It is the live mapping_aliyah unit. **8745 is retired**
+  (above): nothing listens there and nothing should be started there.
 - nadlan2's optional service (`nadlan2_service/`) would use 8780, clear of the hub on 8790.
   It is dormant and not deployed; see `apps/nadlan2_service/README.md`.
 - Bus map (private `massnomis/bus-map-prototype` repo, `~/bus-map-prototype/server.py`
@@ -87,31 +76,14 @@ new matches are the `TOWN_ALIASES` pairs: 2 in supermarkets area joins and 4 in 
 **Docker**
 
 Every site's Dockerfile uses its own folder as the build context, so `shared/` is not in the image.
-The sites import `shared` behind a guarded import. The map loader (`mapping_aliyah/mapdata.py`) and the
-supermarkets shape and name code fall back to their own files. The one local copy of a normaliser is
+The sites import `shared` behind a guarded import and fall back to their own files or
+upstream. The one local copy of a normaliser is
 `supermarkets/config.py` `_norm_city_local`, because the supermarkets app runs it in the container;
 `shared/tests/test_site_fallbacks.py` checks it agrees with `shared/names.city_form`. `mapping_aliyah/build.py`
 calls `shared/names.match_key` directly, since only the build tool imports it. The sites' own
 `freshness.py` and `site_polish.py` stay as byte-identical copies, and `shared/tests/test_copies.py` fails if any
 copy drifts from `shared/`. Removing the duplicates needs the compose build contexts moved to the repo root,
 which is a deploy decision.
-
-**Running it**
-
-```bash
-cd ~/funwithdata
-python3 -m shared.build_geo_store        # rebuild geo.sqlite; verifies every layer
-python3 -m server                        # 127.0.0.1:8745, needs fastapi, uvicorn, shapely in the active venv
-```
-
-**Needs a yes (Leah)**
-
-1. Install into a new venv `~/venvs/funwithdata-server`: `fastapi`, `uvicorn`, `shapely`. Nothing was installed.
-   The server tests (6) ran in the existing `~/venvs/supermarket2` venv, with the framework's shapely
-   on `PYTHONPATH` from a scratch folder. That is a test-only path, not an install.
-2. Update `~/funwithdata` (see "Moving a live checkout to `apps/`"), then load the plist. Loading it starts the server on 8745.
-3. Restart mapping_aliyah and supermarkets on the merged code. Their live checkouts still run the old files.
-4. The Docker build-context change, if the duplicates should go.
 
 ## 1. What this is
 
@@ -229,7 +201,6 @@ maps each hostname to a local port.
 | supermarkets.ziondata.link | 8730 | `com.funwithdata.supermarkets` | `~/funwithdata/supermarkets/app.py` | `~/Library/Logs/funwithdata-supermarkets.log` |
 | planes.ziondata.link | 8750 | `com.funwithdata.planes` | `~/funwithdata/planes/server.py` | `~/Library/Logs/funwithdata-planes.log` |
 | mappingaliya.ziondata.link | 8740 | `com.funwithdata.mappingaliya` | `~/funwithdata-aliyah/mapping_aliyah/app.py` | `~/Library/Logs/funwithdata-mappingaliya.log` |
-| (internal, not public) | 8745 | `com.funwithdata.server` (written, not loaded) | `~/funwithdata/server` (`python3 -m server`) | `~/Library/Logs/funwithdata-server.log` |
 | flights.ziondata.link | 8770 | `com.funwithdata.flights` | `~/funwithdata-flights/flight_radar/app.py` | `~/Library/Logs/funwithdata-flights.log` |
 | nadlan.ziondata.link | 8760 | `com.funwithdata.nadlan` | `~/funwithdata-nadlan/nadlan_prices/app.py` (worktree on branch `nadlan-prices`, cwd `nadlan_prices/`) | `~/Library/Logs/funwithdata-nadlan.log` |
 | (daily deals refresh, 05:15) | n/a | `com.funwithdata.nadlan-refresh` | `~/funwithdata-nadlan/nadlan_prices/ops/refresh_deals.sh` (`over_deals.py --recent 90`; see `nadlan_prices/ops/README.md`) | `~/Library/Logs/funwithdata-nadlan-refresh.log` |
@@ -267,8 +238,7 @@ maps each hostname to a local port.
 
 **Stale, kept as rollback — not used today:** `docker-compose.yml`, `deploy/Caddyfile`, the
 Dockerfiles and the launchd plists (`ops/com.funwithdata.health.plist`,
-`apps/nadlan_prices/ops/com.funwithdata.nadlan-refresh.plist`,
-`server/launchd/com.funwithdata.server.plist`, the last written and never loaded) describe
+`apps/nadlan_prices/ops/com.funwithdata.nadlan-refresh.plist`) describe
 superseded setups. Live is PC systemd (top of this section, `ops/README.md`): the health
 plist is replaced by `ziondata-health.timer`, the nadlan-refresh plist by
 `nadlan-refresh.timer`, and the Mac launchd table above by the `ziondata-*` units. The

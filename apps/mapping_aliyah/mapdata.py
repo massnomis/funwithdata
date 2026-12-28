@@ -14,13 +14,11 @@ from eras import ERAS, UNDATED, rgb
 
 DATA = Path(__file__).resolve().parent / "data" / "localities.geojson.gz"
 TOWN_INFO = Path(__file__).resolve().parent / "data" / "cbs_town_info.json"
+EXTRA_DIR = Path(__file__).resolve().parent / "data" / "extra"
+CATALOGUE = Path(__file__).resolve().parent / "data" / "catalogue.json"
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
-try:
-    from shared import geo_client
-except ImportError:  # container image: only this folder is there, so the file is read
-    geo_client = None
 try:
     from shared import towns
 except ImportError:  # no shared package: no shadow compare, the file is read
@@ -140,8 +138,294 @@ def _attach_town_info(collection: dict, info: dict) -> dict:
     return collection
 
 
+# Extra town facts beyond the census card, one committed JSON per theme in
+# data/extra/ (tools/build_*.py rebuild them). Each file:
+# {"meta": {...sources...}, "towns": {cbs_code: {field: value}},
+#  "points": {layer: [{name, lat, lon, ...}]}, "national": {field: value}}
+# Only fields listed in EXTRA_FIELDS are attached to map features, so a
+# builder can carry provenance fields without bloating the visitor payload.
+EXTRA_FIELDS: tuple[str, ...] = (
+    # demographics (tools/build_demographics.py)
+    "pop_density", "sex_ratio_m_per_100f", "institutional_residents_pcnt",
+    "foreigners_pcnt", "age_20_64_pcnt", "dependency_ratio", "age_median_male",
+    "age_median_female", "married_18_34_pcnt", "married_45_54_pcnt",
+    "marriage_age_median_male", "marriage_age_median_female",
+    "jews_born_israel_pcnt", "jews_born_abroad_pcnt", "aliya_2002_plus_pcnt",
+    "aliya_2010_plus_pcnt", "origin_israel_pcnt", "origin_asia_pcnt",
+    "origin_africa_pcnt", "origin_europe_pcnt", "origin_america_pcnt",
+    "difficulty_age5plus_pcnt", "difficulty_age65plus_pcnt", "employed_pcnt",
+    "self_employed_pcnt", "work_hours_week_avg", "worked_age15_17_pcnt",
+    "employees_top_decile_pcnt", "self_empl_median_wage",
+    "self_empl_top_decile_pcnt", "households_young_18_24_pcnt",
+    "households_2plus_cars_pcnt", "census_pop_total_2022",
+    "census_households_2022", "pop_2017", "pop_2023",
+    "pop_2023_israelis", "pop_2023_jews_and_others", "pop_2023_arabs",
+    "pop_2023_foreigners", "pop_change_2017_2023_pcnt",
+    # voting (tools/build_voting.py, derived flat fields)
+    "turnout_2022_pcnt", "turnout_2013_pcnt", "turnout_change_2013_2022_pp",
+    "eligible_voters_2022", "largest_party_2022_share_pcnt",
+    # economy (tools/build_economy.py, derived flat fields)
+    "spend_per_resident_2025_ils", "spend_per_resident_2024_ils",
+    "own_revenue_share_pcnt", "education_share_pcnt", "welfare_share_pcnt",
+    "accumulated_deficit_pcnt", "loan_burden_pcnt",
+    "arnona_avg_2023_ils_m2", "arnona_avg_2025_ils_m2",
+    "arnona_tariff_median_ils_m2", "arnona_tariff_year", "arnona_collection_pcnt",
+    "construction_starts_2022", "construction_starts_2025",
+    # infra/env (tools/build_infra_env.py, derived flat fields)
+    "nearest_rail_km", "bus_stops", "bus_routes_count", "ben_gurion_km",
+    "parks_near_10km", "nearest_airport_km", "nearest_port_km",
+    "nearest_junction_km", "nearest_park_km", "nearest_beach_km",
+    "road_accidents_5y_count", "road_dead_5y_count",
+    "road_severely_injured_5y_count", "road_injured_5y_count",
+    "road_pedestrians_injured_5y_count", "crime_files_2025_count", "crime_files_per_1000",
+    # place services (tools/build_place_services.py, derived flat fields)
+    "public_housing_stock_units", "public_housing_vacant_units",
+    "hospitals_mapped_count", "pharmacies_mapped_count", "clinics_mapped_count",
+    "trauma_centres_count", "nearest_mapped_hospital_km",
+    "parking_pcnt", "computers_per_household_avg",
+)
+EXTRA_TEXT_FIELDS: tuple[str, ...] = (
+    "religion_majority_he", "religiosity_mode_he", "municipal_status_he",
+    "top_parties_2022_text", "largest_party_2022_text", "turnout_trend_text",
+    "authority_relation_text", "authority_name_he",
+    "nearest_rail_name", "nearest_airport_name", "nearest_port_name",
+    "nearest_junction_name", "nearest_park_name", "nearest_beach_name",
+    "bus_routes_sample_text", "nearest_mapped_hospital_name",
+)
+
+
+_extra_cache: dict | None = None
+
+
+def load_extra(extra_dir: Path = EXTRA_DIR) -> dict:
+    """Merge every data/extra/*.json theme file. Missing/bad files are
+    skipped: the map must still work with founding-era facts only.
+    Cached: the sidebar asks for point layers on every rerun."""
+    global _extra_cache
+    if extra_dir == EXTRA_DIR and _extra_cache is not None:
+        return _extra_cache
+    merged = _load_extra(extra_dir)
+    if extra_dir == EXTRA_DIR:
+        _extra_cache = merged
+    return merged
+
+
+def _load_extra(extra_dir: Path) -> dict:
+    merged: dict = {"meta": {}, "towns": {}, "points": {}, "national": {}}
+    try:
+        files = sorted(extra_dir.glob("*.json"))
+    except OSError:
+        return merged
+    for path in files:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("meta"), dict):
+            merged["meta"][path.stem] = data["meta"]
+        towns = data.get("towns")
+        if isinstance(towns, dict):
+            for code, fields in towns.items():
+                if isinstance(fields, dict):
+                    merged["towns"].setdefault(str(code), {}).update(fields)
+        points = data.get("points")
+        if isinstance(points, dict):
+            for layer, rows in points.items():
+                if isinstance(rows, list):
+                    merged["points"].setdefault(layer, []).extend(
+                        r for r in rows if isinstance(r, dict)
+                    )
+        national = data.get("national")
+        if isinstance(national, dict):
+            merged["national"].update(national)
+    return merged
+
+
+def _derive_extra(town: dict, parties: dict) -> dict:
+    """Flat measure/card fields derived from nested theme records
+    (voting history, municipal finances). Derived, labelled as such in
+    the catalogue; source values are never altered."""
+    out = {}
+    knesset = town.get("knesset") or {}
+    if isinstance(knesset, dict) and knesset:
+        years = sorted(knesset)
+        latest = knesset.get("2022") or {}
+        first = knesset.get("2013") or {}
+        if latest.get("turnout_pcnt") is not None:
+            out["turnout_2022_pcnt"] = latest["turnout_pcnt"]
+        if first.get("turnout_pcnt") is not None:
+            out["turnout_2013_pcnt"] = first["turnout_pcnt"]
+        if out.get("turnout_2022_pcnt") is not None and out.get("turnout_2013_pcnt") is not None:
+            out["turnout_change_2013_2022_pp"] = round(
+                out["turnout_2022_pcnt"] - out["turnout_2013_pcnt"], 1
+            )
+        if latest.get("eligible") is not None:
+            out["eligible_voters_2022"] = latest["eligible"]
+        top = latest.get("top") or []
+        names = (parties or {}).get("2022") or {}
+        labelled = []
+        for entry in top[:4]:
+            name = (names.get(entry.get("letters")) or {}).get("party_en") or entry.get("letters")
+            labelled.append(f"{name} {entry.get('share_pcnt')}%")
+        if labelled:
+            out["top_parties_2022_text"] = " · ".join(labelled)
+            out["largest_party_2022_text"] = labelled[0].rsplit(" ", 1)[0]
+            out["largest_party_2022_share_pcnt"] = top[0].get("share_pcnt")
+        trend = [
+            f"{y} {knesset[y]['turnout_pcnt']}%"
+            for y in years
+            if isinstance(knesset[y], dict) and knesset[y].get("turnout_pcnt") is not None
+        ]
+        if trend:
+            out["turnout_trend_text"] = " → ".join(trend)
+    muni = town.get("municipal_2025") or {}
+    if isinstance(muni, dict):
+        for src, dst in (
+            ("spend_per_resident_ils", "spend_per_resident_2025_ils"),
+            ("spend_per_resident_ils_2024", "spend_per_resident_2024_ils"),
+            ("own_revenue_share_pct", "own_revenue_share_pcnt"),
+            ("education_share_of_spend_pct", "education_share_pcnt"),
+            ("welfare_share_of_spend_pct", "welfare_share_pcnt"),
+            ("arnona_collected_share_of_revenue_pct", "arnona_share_revenue_pcnt"),
+            ("accumulated_deficit_pct_of_revenue", "accumulated_deficit_pcnt"),
+            ("loan_burden_pct_of_revenue", "loan_burden_pcnt"),
+        ):
+            if muni.get(src) is not None:
+                out[dst] = muni[src]
+    arnona = town.get("arnona") or {}
+    if isinstance(arnona, dict):
+        avg = arnona.get("avg_residential_ils_m2_year") or {}
+        for year in ("2023", "2024", "2025"):
+            if avg.get(year) is not None:
+                out[f"arnona_avg_{year}_ils_m2"] = avg[year]
+        tariff = arnona.get("tariff_residential_ils_m2_year") or {}
+        if tariff.get("median") is not None:
+            out["arnona_tariff_median_ils_m2"] = tariff["median"]
+        if arnona.get("tariff_year") is not None:
+            out["arnona_tariff_year"] = arnona["tariff_year"]
+        if arnona.get("collection_current_pct") is not None:
+            out["arnona_collection_pcnt"] = arnona["collection_current_pct"]
+    construction = (town.get("construction") or {}).get("starts_by_year") or {}
+    for year in ("2022", "2025"):
+        if construction.get(year) is not None:
+            out[f"construction_starts_{year}"] = construction[year]
+    for src, dst in (
+        ("nearest_rail_km", "nearest_rail_km"),
+        # Bus 0 means "none found in outline/1.5km in MOT GTFS", mostly
+        # places outside that feed: shown as no data, never as "no buses".
+        ("bus_stops", "bus_stops"),
+        ("bus_routes_count", "bus_routes_count"),
+        ("ben_gurion_km", "ben_gurion_km"),
+        ("parks_near_10km", "parks_near_10km"),
+    ):
+        if town.get(src) is not None and not (
+            dst in ("bus_stops", "bus_routes_count") and town[src] == 0
+        ):
+            out[dst] = town[src]
+    for nested, name_dst, km_dst in (
+        ("nearest_rail", "nearest_rail_name", None),
+        ("nearest_airport", "nearest_airport_name", "nearest_airport_km"),
+        ("nearest_port", "nearest_port_name", "nearest_port_km"),
+        ("nearest_motorway_junction", "nearest_junction_name", "nearest_junction_km"),
+        ("nearest_park_or_reserve", "nearest_park_name", "nearest_park_km"),
+        ("nearest_beach", "nearest_beach_name", "nearest_beach_km"),
+    ):
+        row = town.get(nested) or {}
+        if isinstance(row, dict):
+            if row.get("name"):
+                out[name_dst] = row["name"]
+            if km_dst and row.get("km") is not None:
+                out[km_dst] = row["km"]
+    if town.get("bus_routes_sample"):
+        out["bus_routes_sample_text"] = ", ".join(str(x) for x in town["bus_routes_sample"])
+    accidents = town.get("road_accidents_5y") or {}
+    if isinstance(accidents, dict):
+        for src, dst in (
+            ("accidents", "road_accidents_5y_count"),
+            ("dead", "road_dead_5y_count"),
+            ("severely_injured", "road_severely_injured_5y_count"),
+            ("injured_total", "road_injured_5y_count"),
+            ("pedestrians_injured", "road_pedestrians_injured_5y_count"),
+            ("accidents_per_km2", "road_accidents_per_km2"),
+        ):
+            if accidents.get(src) is not None:
+                out[dst] = accidents[src]
+    crime = town.get("crime_files_2025") or {}
+    if isinstance(crime, dict):
+        if crime.get("investigation_files") is not None:
+            out["crime_files_2025_count"] = crime["investigation_files"]
+        if crime.get("per_1000_residents") is not None:
+            out["crime_files_per_1000"] = crime["per_1000_residents"]
+    housing = town.get("public_housing") or {}
+    if isinstance(housing, dict):
+        if housing.get("stock_units") is not None:
+            out["public_housing_stock_units"] = housing["stock_units"]
+        if housing.get("vacant_units") is not None:
+            out["public_housing_vacant_units"] = housing["vacant_units"]
+    health = town.get("health") or {}
+    if isinstance(health, dict):
+        for src, dst in (
+            ("hospitals_osm_mapped", "hospitals_mapped_count"),
+            ("pharmacies_osm_mapped", "pharmacies_mapped_count"),
+            ("clinics_doctors_osm_mapped", "clinics_mapped_count"),
+            ("trauma_treatment_centres_moh", "trauma_centres_count"),
+        ):
+            if health.get(src) is not None:
+                out[dst] = health[src]
+        nearest_h = health.get("nearest_mapped_hospital_osm") or {}
+        if isinstance(nearest_h, dict):
+            if nearest_h.get("name"):
+                out["nearest_mapped_hospital_name"] = nearest_h["name"]
+            if nearest_h.get("straight_line_km_from_town_centroid") is not None:
+                out["nearest_mapped_hospital_km"] = nearest_h[
+                    "straight_line_km_from_town_centroid"
+                ]
+    for f in ("parking_pcnt", "computers_per_household_avg"):
+        if town.get(f) is not None:
+            out[f] = town[f]
+    if town.get("authority_relation"):
+        out["authority_relation_text"] = (
+            "own local authority"
+            if town["authority_relation"] == "own_authority"
+            else "regional council figures"
+        )
+    authority = town.get("authority") or {}
+    if isinstance(authority, dict) and authority.get("name_he"):
+        out["authority_name_he"] = authority["name_he"]
+    return out
+
+
+def _attach_extra(collection: dict, extra: dict) -> dict:
+    """Merge extra theme fields into feature properties by cbs-<code> key."""
+    towns = extra.get("towns") or {}
+    parties = ((extra.get("meta") or {}).get("voting") or {}).get("parties") or {}
+    for feature in collection["features"]:
+        props = feature["properties"]
+        key = str(props.get("key") or "")
+        town = towns.get(key[4:]) if key.startswith("cbs-") else towns.get(key)
+        if not town:
+            continue
+        merged_town = {**town, **_derive_extra(town, parties)}
+        for name in (*EXTRA_FIELDS, *EXTRA_TEXT_FIELDS):
+            if merged_town.get(name) is not None and name not in props:
+                props[name] = merged_town[name]
+    return collection
+
+
+def load_catalogue(path: Path = CATALOGUE) -> list[dict]:
+    """Every dataset considered, live or not: the honest 'everything' view."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get("datasets") if isinstance(data, dict) else data
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def load(path: Path = DATA) -> dict:
-    """The localities layer: the shared geo server, else geo.sqlite, else the file.
+    """The localities layer, from the built file.
 
     Core towns are shadow-compared only (ZIONDATA_TOWNS_SOURCE=shadow|core):
     the 1,708 localities carry founding years, population and outlines core
@@ -149,15 +433,13 @@ def load(path: Path = DATA) -> dict:
     served here. See shared/towns.py. Rich CBS town facts are then joined
     from cbs_town_info.json by locality code.
     """
-    if geo_client is not None and path == DATA:
-        collection = geo_client.layer(
-            "mapping_aliyah_localities", fallback=lambda: _read(path), source=path
-        )
-    else:
-        collection = _read(path)
+    collection = _read(path)
     if towns is not None and path == DATA:
         towns.mapping_shadow(collection)  # logs the diff; never raises, never serves
-    return _attach_town_info(collection, load_town_info())
+    collection = _attach_town_info(collection, load_town_info())
+    if path == DATA:
+        collection = _attach_extra(collection, load_extra())
+    return collection
 
 
 def frame(collection: dict) -> pd.DataFrame:
@@ -171,7 +453,12 @@ def frame(collection: dict) -> pd.DataFrame:
     for col in ("district", "subdistrict", *SHOWN_CENSUS_FIELDS):
         if col not in df.columns:
             df[col] = None
-    return df
+    for col in EXTRA_FIELDS:
+        df[col] = pd.to_numeric(df[col], errors="coerce") if col in df.columns else pd.NA
+    for col in EXTRA_TEXT_FIELDS:
+        if col not in df.columns:
+            df[col] = None
+    return df.copy()  # de-fragment after adding the extra columns
 
 
 def matches_name(df: pd.DataFrame, query: str) -> pd.Series:
@@ -224,8 +511,60 @@ MEASURES = {
     "own": ("Housing · Households who own their home (Census 2022)", "own_home_pcnt", "pcnt"),
     "rent": ("Housing · Households who rent their home (Census 2022)", "rent_home_pcnt", "pcnt"),
     "elevation": ("Place · Average elevation (CBS localities file, updated 2025)", "elevation_m", "metres"),
+    "pop_growth": ("People · Population growth 2017–2023 (CBS localities files)", "pop_change_2017_2023_pcnt", "pcnt"),
+    "working_age": ("People · Aged 20–64 (Census 2022)", "age_20_64_pcnt", "pcnt"),
+    "dependency": ("People · Dependents per 1,000 working-age (Census 2022)", "dependency_ratio", "count"),
+    "density": ("People · Population density, people/km² (CBS Census 2022 measure)", "pop_density", "count"),
+    "married_young": ("People · Married at 18–34 (Census 2022)", "married_18_34_pcnt", "pcnt"),
+    "difficulty65": ("People · Difficulty in daily functioning, 65+ (Census 2022)", "difficulty_age65plus_pcnt", "pcnt"),
+    "foreigners": ("People · Foreign residents (Census 2022)", "foreigners_pcnt", "pcnt"),
+    "top_decile": ("Money & work · Employees in top wage decile (Census 2022)", "employees_top_decile_pcnt", "pcnt"),
+    "self_employed": ("Money & work · Self-employed (Census 2022)", "self_employed_pcnt", "pcnt"),
+    "work_hours": ("Money & work · Average work week (Census 2022)", "work_hours_week_avg", "hours"),
+    "self_empl_wage": ("Money & work · Median self-employed wage (Census 2022)", "self_empl_median_wage", "wage"),
+    "cars2": ("Housing · Households with 2+ cars (Census 2022)", "households_2plus_cars_pcnt", "pcnt"),
+    "turnout2022": ("Voting · Turnout at local polling stations, Knesset 2022", "turnout_2022_pcnt", "pcnt"),
+    "turnout_change": ("Voting · Local-station turnout change 2013–2022 (percentage points)", "turnout_change_2013_2022_pp", "pp"),
+    "largest_party_share": ("Voting · Largest party share, Knesset 2022", "largest_party_2022_share_pcnt", "pcnt"),
+    "arnona_avg": ("Money & work · Average residential arnona charged, 2025 (authority/council level)", "arnona_avg_2025_ils_m2", "ils_m2"),
+    "arnona_tariff": ("Money & work · Residential arnona tariff, median zone (authority/council; year varies, see card)", "arnona_tariff_median_ils_m2", "ils_m2"),
+    "spend_resident": ("Money & work · Municipal spend per resident, 2025 (authority/council level)", "spend_per_resident_2025_ils", "ils"),
+    "own_revenue": ("Money & work · Own-revenue share of municipal budget, 2025 (authority/council level)", "own_revenue_share_pcnt", "pcnt"),
+    "arnona_collection": ("Money & work · Arnona collection rate, 2025 (authority/council level)", "arnona_collection_pcnt", "pcnt"),
+    "education_share": ("Money & work · Education share of municipal spend, 2025 (authority/council level)", "education_share_pcnt", "pcnt"),
+    "construction2025": ("Housing · Dwelling starts 2025 (38 largest-building towns)", "construction_starts_2025", "count"),
+    "rail_km": ("Transport · Distance to nearest rail station, straight line (OSM Dec 2026)", "nearest_rail_km", "km"),
+    "bus_stops": ("Transport · Bus stops in/near town (MOT GTFS Dec 2026; 0 = no data)", "bus_stops", "count"),
+    "bus_routes": ("Transport · Bus route numbers calling here (MOT GTFS Dec 2026; 0 = no data)", "bus_routes_count", "count"),
+    "ben_gurion_km": ("Transport · Distance to Ben Gurion Airport, straight line", "ben_gurion_km", "km"),
+    "parks_near": ("Environment · Named parks/reserves within 10 km (OSM Dec 2026)", "parks_near_10km", "count"),
+    "beach_km": ("Environment · Distance to nearest beach, straight line (OSM Dec 2026)", "nearest_beach_km", "km"),
+    "parking": ("Housing · Households with parking (Census 2022)", "parking_pcnt", "pcnt"),
+    "public_housing_vacant": ("Housing · Vacant public-housing units (2025)", "public_housing_vacant_units", "count"),
+    "hospital_km": ("Health · Distance to nearest mapped hospital, straight line (OSM Dec 2026)", "nearest_mapped_hospital_km", "km"),
+    "pharmacies": ("Health · Pharmacies mapped in OpenStreetMap (Dec 2026; absent = none mapped)", "pharmacies_mapped_count", "count"),
 }
 MEASURE_COLUMNS = tuple({col for _, col, _ in MEASURES.values() if col})
+
+# Measure picker groups, in display order. Every MEASURES key is in exactly
+# one group; the picker shows one group at a time instead of one giant list.
+MEASURE_GROUPS: dict[str, tuple[str, ...]] = {
+    "Founding": ("era",),
+    "People": ("age_median", "household_size", "children", "elderly", "working_age",
+               "dependency", "change", "pop_growth", "density", "married_young",
+               "difficulty65", "foreigners"),
+    "Voting": ("turnout2022", "turnout_change", "largest_party_share"),
+    "Money & work": ("socio", "degree", "wage", "worked", "top_decile",
+                     "self_employed", "work_hours", "self_empl_wage",
+                     "arnona_avg", "arnona_tariff", "spend_resident",
+                     "own_revenue", "arnona_collection", "education_share"),
+    "Housing": ("own", "rent", "cars2", "parking", "construction2025",
+                "public_housing_vacant"),
+    "Health": ("hospital_km", "pharmacies"),
+    "Transport": ("rail_km", "bus_stops", "bus_routes", "ben_gurion_km"),
+    "Environment & safety": ("parks_near", "beach_km"),
+    "Place": ("elevation",),
+}
 
 
 def measure_scale(df: pd.DataFrame, colour_by: str):
@@ -267,6 +606,28 @@ def format_measure(value, kind) -> str:
         return f"{float(value):.0f}"
     if kind == "cluster":
         return f"{float(value):.0f} of 10"
+    if kind == "count":
+        return f"{float(value):,.0f}"
+    if kind == "ils":
+        return f"₪{float(value):,.0f}"
+    if kind == "ils_m2":
+        return f"₪{float(value):,.2f} per m²"
+    if kind == "km":
+        return f"{float(value):,.1f} km"
+    if kind == "ratio":
+        return f"{float(value):.2f}"
+    if kind == "index":
+        return f"{float(value):.1f}"
+    if kind == "temp":
+        return f"{float(value):.1f}°C"
+    if kind == "rain":
+        return f"{float(value):,.0f} mm"
+    if kind == "pp":
+        return f"{float(value):+.1f} pts"
+    if kind == "sexratio":
+        return f"{float(value):.0f} per 100 women"
+    if kind == "hours":
+        return f"{float(value):.1f} hrs/week"
     return f"{value}"
 
 
@@ -304,12 +665,14 @@ TOOLTIP_ROWS = (
 
 
 def _blank(value) -> bool:
-    if value is None or value == "":
+    if value is None:
         return True
     try:
-        return bool(pd.isna(value))
+        if pd.isna(value):
+            return True
     except (TypeError, ValueError):
-        return False
+        pass
+    return value == ""
 
 
 def tooltip_lines(p: dict) -> dict[str, str]:
@@ -389,13 +752,16 @@ def subset(
     for feature, ok in zip(collection["features"], keep.tolist(), strict=True):
         if not ok:
             continue
-        props = dict(feature["properties"])
+        # Only what the tooltip/legend needs goes to the browser; the full
+        # town record stays server-side in the dataframe.
+        src = feature["properties"]
+        props = {"name": src.get("name"), "key": src.get("key")}
         if colour_by == "socio":
-            props["fill"] = socio_colour(props.get("socio_cluster"))
+            props["fill"] = socio_colour(src.get("socio_cluster"))
         elif measure_col:
-            props["fill"] = measure_colour(props.get(measure_col), scale)
+            props["fill"] = measure_colour(src.get(measure_col), scale)
         else:
-            props["fill"] = ERA_FILL.get(props.get("era"), props["colour"])
+            props["fill"] = ERA_FILL.get(src.get("era"), src["colour"])
         features.append({**feature, "properties": props})
     return {"type": "FeatureCollection", "features": features}
 
@@ -479,3 +845,173 @@ def town_card_rows(p: dict, national: dict | None) -> list[tuple[str, str, str]]
             )
         )
     return rows
+
+
+def rankings(
+    df: pd.DataFrame, colour_by: str, n: int = 10, min_population: int = 2000
+) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+    """Top and bottom places for a measure, with a population floor so a
+    30-person village with a freak percentage does not top every list.
+    Returns (top, bottom, places_with_data_after_floor)."""
+    _, col, _ = MEASURES.get(colour_by, MEASURES["era"])
+    if not col or col not in df.columns:
+        return df.iloc[0:0], df.iloc[0:0], 0
+    values = pd.to_numeric(df[col], errors="coerce")
+    pop = pd.to_numeric(df.get("population"), errors="coerce")
+    eligible = df[values.notna() & (pop >= min_population)].copy()
+    eligible["_value"] = values[eligible.index]
+    eligible = eligible.sort_values(["_value", "name"], ascending=[False, True])
+    return eligible.head(n), eligible.tail(n).iloc[::-1], len(eligible)
+
+
+# Grouped place card beyond the census table: group -> (label, field, kind).
+# Fields come from data/extra/*.json (EXTRA_FIELDS) or the census attach.
+CARD_GROUPS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "People — more (Census 2022 unless labelled)": (
+        ("Population, census day 2022", "census_pop_total_2022", "count"),
+        ("Households, census day 2022", "census_households_2022", "count"),
+        ("Population 2017 (CBS estimate)", "pop_2017", "count"),
+        ("Population 2023 (CBS, provisional)", "pop_2023", "count"),
+        ("Population growth 2017–2023", "pop_change_2017_2023_pcnt", "pcnt"),
+        ("Men per 100 women", "sex_ratio_m_per_100f", "sexratio"),
+        ("Median age, men", "age_median_male", "years"),
+        ("Median age, women", "age_median_female", "years"),
+        ("Aged 20–64", "age_20_64_pcnt", "pcnt"),
+        ("Dependents per 1,000 working-age", "dependency_ratio", "count"),
+        ("Population density (CBS measure)", "pop_density", "count"),
+        ("Married at 18–34", "married_18_34_pcnt", "pcnt"),
+        ("Married at 45–54", "married_45_54_pcnt", "pcnt"),
+        ("Median marriage age, men", "marriage_age_median_male", "years"),
+        ("Median marriage age, women", "marriage_age_median_female", "years"),
+        ("Households with 18–24-year-olds", "households_young_18_24_pcnt", "pcnt"),
+        ("Foreign residents", "foreigners_pcnt", "pcnt"),
+        ("Residents in institutions", "institutional_residents_pcnt", "pcnt"),
+        ("Difficulty in daily functioning, age 5+", "difficulty_age5plus_pcnt", "pcnt"),
+        ("Difficulty in daily functioning, age 65+", "difficulty_age65plus_pcnt", "pcnt"),
+    ),
+    "Aliyah & origin (Census 2022, Jewish population; blank where CBS does not publish)": (
+        ("Jews born in Israel", "jews_born_israel_pcnt", "pcnt"),
+        ("Jews born abroad", "jews_born_abroad_pcnt", "pcnt"),
+        ("Made aliyah since 2002", "aliya_2002_plus_pcnt", "pcnt"),
+        ("Made aliyah since 2010", "aliya_2010_plus_pcnt", "pcnt"),
+        ("Origin: Israel", "origin_israel_pcnt", "pcnt"),
+        ("Origin: Asia", "origin_asia_pcnt", "pcnt"),
+        ("Origin: Africa", "origin_africa_pcnt", "pcnt"),
+        ("Origin: Europe", "origin_europe_pcnt", "pcnt"),
+        ("Origin: America", "origin_america_pcnt", "pcnt"),
+    ),
+    "Community (official CBS aggregates)": (
+        ("Majority religion (CBS)", "religion_majority_he", "text"),
+        ("Most common household religiosity (CBS)", "religiosity_mode_he", "text"),
+        ("Municipal status (CBS 2023)", "municipal_status_he", "text"),
+        ("Israelis, 2023 (provisional)", "pop_2023_israelis", "count"),
+        ("Jews and others, 2023 (provisional)", "pop_2023_jews_and_others", "count"),
+        ("Arabs, 2023 (provisional)", "pop_2023_arabs", "count"),
+        ("Foreigners, 2023 (provisional)", "pop_2023_foreigners", "count"),
+    ),
+    "Voting — Knesset (Central Elections Committee, local polling stations)": (
+        ("Turnout 2022, local polling stations", "turnout_2022_pcnt", "pcnt"),
+        ("Turnout 2013, local polling stations", "turnout_2013_pcnt", "pcnt"),
+        ("Turnout change 2013–2022", "turnout_change_2013_2022_pp", "pp"),
+        ("Eligible voters registered here, 2022", "eligible_voters_2022", "count"),
+        ("Largest party 2022", "largest_party_2022_text", "text"),
+        ("Largest party share 2022", "largest_party_2022_share_pcnt", "pcnt"),
+        ("Top parties 2022 (share of valid votes here)", "top_parties_2022_text", "text"),
+        ("Turnout by election", "turnout_trend_text", "text"),
+    ),
+    "Municipal money (audited reports 2025; council-level where labelled)": (
+        ("Figures are for", "authority_relation_text", "text"),
+        ("Local authority", "authority_name_he", "text"),
+        ("Average residential arnona charged 2025", "arnona_avg_2025_ils_m2", "ils_m2"),
+        ("Average residential arnona charged 2023", "arnona_avg_2023_ils_m2", "ils_m2"),
+        ("Residential arnona tariff, median zone", "arnona_tariff_median_ils_m2", "ils_m2"),
+        ("Tariff year", "arnona_tariff_year", "count"),
+        ("Arnona collection rate", "arnona_collection_pcnt", "pcnt"),
+        ("Municipal spend per resident 2025", "spend_per_resident_2025_ils", "ils"),
+        ("Municipal spend per resident 2024", "spend_per_resident_2024_ils", "ils"),
+        ("Own-revenue share of budget", "own_revenue_share_pcnt", "pcnt"),
+        ("Education share of spend", "education_share_pcnt", "pcnt"),
+        ("Welfare share of spend", "welfare_share_pcnt", "pcnt"),
+        ("Accumulated deficit, % of revenue", "accumulated_deficit_pcnt", "pcnt"),
+        ("Loan burden, % of revenue", "loan_burden_pcnt", "pcnt"),
+        ("Dwelling starts 2025 (CBS Table A towns only)", "construction_starts_2025", "count"),
+        ("Dwelling starts 2022 (CBS Table A towns only)", "construction_starts_2022", "count"),
+    ),
+    "Transport & place (straight-line distances; MOT GTFS Dec 2026, OSM)": (
+        ("Nearest rail station", "nearest_rail_name", "text"),
+        ("Distance to nearest rail station", "nearest_rail_km", "km"),
+        ("Bus stops in/near town", "bus_stops", "count"),
+        ("Bus route numbers calling here", "bus_routes_count", "count"),
+        ("Some bus routes", "bus_routes_sample_text", "text"),
+        ("Distance to Ben Gurion Airport", "ben_gurion_km", "km"),
+        ("Nearest airport", "nearest_airport_name", "text"),
+        ("Distance to nearest airport", "nearest_airport_km", "km"),
+        ("Nearest port", "nearest_port_name", "text"),
+        ("Distance to nearest port", "nearest_port_km", "km"),
+        ("Nearest motorway junction", "nearest_junction_name", "text"),
+        ("Distance to nearest motorway junction", "nearest_junction_km", "km"),
+    ),
+    "Environment (OpenStreetMap named places)": (
+        ("Named parks/reserves within 10 km", "parks_near_10km", "count"),
+        ("Nearest park/reserve", "nearest_park_name", "text"),
+        ("Distance to nearest park/reserve", "nearest_park_km", "km"),
+        ("Nearest beach", "nearest_beach_name", "text"),
+        ("Distance to nearest beach", "nearest_beach_km", "km"),
+    ),
+    "Safety — aggregate counts, read the notes (not a league table)": (
+        ("Police-investigated road accidents here, 5 years to Oct 2026", "road_accidents_5y_count", "count"),
+        ("People killed in road accidents here, 5 years", "road_dead_5y_count", "count"),
+        ("Severely injured, 5 years", "road_severely_injured_5y_count", "count"),
+        ("All injured, 5 years", "road_injured_5y_count", "count"),
+        ("Pedestrians injured, 5 years", "road_pedestrians_injured_5y_count", "count"),
+        ("Police investigation files by place of offence, 2025", "crime_files_2025_count", "count"),
+        ("Investigation files per 1,000 residents, 2025", "crime_files_per_1000", "ratio"),
+    ),
+    "Housing & health — more": (
+        ("Public-housing stock units (2025)", "public_housing_stock_units", "count"),
+        ("Vacant public-housing units (2025)", "public_housing_vacant_units", "count"),
+        ("Households with parking (Census 2022)", "parking_pcnt", "pcnt"),
+        ("Computers per household (Census 2022)", "computers_per_household_avg", "ratio"),
+        ("Hospitals mapped in OpenStreetMap in town", "hospitals_mapped_count", "count"),
+        ("Pharmacies mapped in OpenStreetMap in town", "pharmacies_mapped_count", "count"),
+        ("Clinics/doctors mapped in OpenStreetMap in town", "clinics_mapped_count", "count"),
+        ("Nearest mapped hospital (OSM; may be specialist/private)", "nearest_mapped_hospital_name", "text"),
+        ("Distance to nearest mapped hospital", "nearest_mapped_hospital_km", "km"),
+        ("Community trauma-treatment centres (Health Ministry)", "trauma_centres_count", "count"),
+    ),
+    "Money & work — more (Census 2022)": (
+        ("Employed (CBS census measure)", "employed_pcnt", "pcnt"),
+        ("Self-employed", "self_employed_pcnt", "pcnt"),
+        ("Average work week", "work_hours_week_avg", "hours"),
+        ("Worked at age 15–17", "worked_age15_17_pcnt", "pcnt"),
+        ("Employees in top wage decile", "employees_top_decile_pcnt", "pcnt"),
+        ("Median self-employed wage", "self_empl_median_wage", "wage"),
+        ("Self-employed in top income decile", "self_empl_top_decile_pcnt", "pcnt"),
+        ("Households with 2+ cars", "households_2plus_cars_pcnt", "pcnt"),
+    ),
+}
+
+
+def grouped_card_rows(
+    p: dict, national: dict | None = None
+) -> dict[str, list[tuple[str, str, str]]]:
+    """{group: [(label, this place, Israel)]} for every published figure."""
+    out: dict[str, list[tuple[str, str, str]]] = {}
+    for group, rows in CARD_GROUPS.items():
+        got = []
+        for label, col, kind in rows:
+            if _blank(p.get(col)):
+                continue
+            if kind == "text":
+                got.append((label, str(p[col]), "—"))
+            else:
+                got.append(
+                    (
+                        label,
+                        format_measure(p.get(col), kind),
+                        format_measure((national or {}).get(col), kind),
+                    )
+                )
+        if got:
+            out[group] = got
+    return out
