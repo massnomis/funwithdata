@@ -6,6 +6,7 @@ import ZiondataKit
 /// Times are the timetable's, Israel time.
 struct TripScreen: View {
     @Environment(Buses.self) private var buses
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var from: Stop?
     @State private var to: Stop?
     @State private var picking: Picking? = Picking(rawValue: Launch.value("pick") ?? "")
@@ -39,6 +40,14 @@ struct TripScreen: View {
                         Label(tr("Find rides", "חיפוש נסיעות"), systemImage: "magnifyingglass")
                     }
                     .disabled(from == nil || to == nil || from?.id == to?.id || plan.isLoading)
+                    if from == nil && to == nil {
+                        Button {
+                            Task { await sampleTrip() }
+                        } label: {
+                            Label(tr("Try a sample trip", "נסו נסיעה לדוגמה"), systemImage: "sparkles")
+                        }
+                        .disabled(plan.isLoading)
+                    }
                     if plan.isLoading { ProgressView() }
                     if let error = plan.error { Text(error).foregroundStyle(Theme.amber) }
                 } footer: {
@@ -74,8 +83,12 @@ struct TripScreen: View {
                                             tr("Change at \($0)", "החלפה ב־\($0)")
                                         })
                                     ForEach(Array(connection.legs.enumerated()), id: \.offset) { _, leg in
-                                        Text("\(leg.line ?? "") · \(Format.clock(leg.depart)) \(leg.board?.name ?? "") → \(Format.clock(leg.arrive)) \(leg.alight?.name ?? "")")
-                                            .font(.caption).foregroundStyle(Theme.ink2)
+                                        NavigationLink {
+                                            RouteScreen(line: leg.line ?? "", lineRef: leg.lineRef, operatorRef: leg.operatorRef)
+                                        } label: {
+                                            Text("\(leg.line ?? "") · \(Format.clock(leg.depart)) \(leg.board?.name ?? "") → \(Format.clock(leg.arrive)) \(leg.alight?.name ?? "")")
+                                                .font(.caption).foregroundStyle(Theme.ink2)
+                                        }
                                     }
                                 }
                             }
@@ -99,12 +112,26 @@ struct TripScreen: View {
 
     private func stopButton(_ title: String, stop: Stop?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Text(title).foregroundStyle(Theme.ink2).frame(minWidth: 44, alignment: .leading).lineLimit(1)
-                Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
-                    .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
-                Spacer()
-                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+            // At accessibility text sizes the side-by-side label breaks
+            // the stop name into fragments; stack it instead.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.ink2)
+                    HStack {
+                        Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
+                            .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+                    }
+                }
+            } else {
+                HStack {
+                    Text(title).foregroundStyle(Theme.ink2).frame(minWidth: 44, alignment: .leading).lineLimit(1)
+                    Text(stop?.name ?? tr("Choose a stop", "בחירת תחנה"))
+                        .foregroundStyle(stop == nil ? Theme.ink2 : Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.ink2)
+                }
             }
         }
     }
@@ -133,6 +160,23 @@ struct TripScreen: View {
         await plan.load {
             try await buses.api.get("api/trips", query: ["from": "\(from.id)", "to": "\(to.id)"], timeout: 90)
         }
+    }
+
+    /// The OG planner's sample trip, so a first-time rider sees a
+    /// worked answer before learning the picker: Ibn Gvirol/Arlozorov
+    /// to Savidor station, looked up by stop number each time (the
+    /// feed's internal ids change; stop numbers do not).
+    private func sampleTrip() async {
+        func stop(code: String) async -> Stop? {
+            let loaded: Loaded<Stops>? = try? await buses.api.get("api/stops", query: ["q": code], timeout: 30)
+            return loaded?.value.stops.first { $0.codeText == code }
+        }
+        async let start = stop(code: "20700")
+        async let end = stop(code: "27997")
+        guard let start = await start, let end = await end else { return }
+        from = start
+        to = end
+        await load()
     }
 }
 

@@ -357,6 +357,26 @@ enum LiveMapRules {
         !filterEmpty || span <= 0.08
     }
 
+    struct KPIs: Equatable {
+        let lines: Int
+        let movingShare: Int
+        let medianMovingKmh: Int?
+        let operators: Int
+    }
+
+    /// Headline numbers for the buses in view, as the OG live page
+    /// tiles them. Moving is 3+ km/h, the same cut the traffic discs
+    /// use; typical speed is the median of the moving buses only, so
+    /// buses at stops do not drag it to zero.
+    static func kpis(_ buses: [Bus]) -> KPIs {
+        let moving = buses.compactMap(\.speed).filter { $0.isFinite && $0 >= 3 }
+        return KPIs(
+            lines: Set(buses.compactMap(\.lineName)).count,
+            movingShare: buses.isEmpty ? 0 : Int((Double(moving.count) / Double(buses.count) * 100).rounded()),
+            medianMovingKmh: moving.isEmpty ? nil : Int(TrafficSpeed.median(moving).rounded()),
+            operators: Set(buses.compactMap(\.operatorRef)).count)
+    }
+
     /// Live-map refresh cadence, as on the OG site (15 s). The server
     /// refreshes positions in the background at the same cadence, so a
     /// poll normally gets a newer answer, not the same one again.

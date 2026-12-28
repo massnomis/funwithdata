@@ -20,9 +20,7 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
-                            } + liveBuses.filter {
-                                !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: Date()))
-                            }.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
+                            } + liveBuses.map { busItem($0) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
                                 Section {
@@ -30,6 +28,11 @@ struct RouteScreen: View {
                                         Text(tr("\(liveBuses.count) buses on this line now", "\(liveBuses.count) אוטובוסים בקו עכשיו")
                                              + liveAgeText)
                                             .font(.footnote.bold())
+                                        if let newest = liveBuses.compactMap({ LiveMapRules.pingAge($0, now: Date()) }).min() {
+                                            Text(tr("Newest position \(AsOfBar.ageText(ageSeconds: newest)). Refreshes every 15 seconds.",
+                                                    "המיקום האחרון \(AsOfBar.ageText(ageSeconds: newest)). מתרענן כל 15 שניות."))
+                                                .font(.caption).foregroundStyle(Theme.ink2)
+                                        }
                                     } else if let error = live.error {
                                         Text(tr("Live buses unavailable: \(error)", "האוטובוסים החיים לא זמינים: \(error)"))
                                             .font(.footnote).foregroundStyle(Theme.amber)
@@ -86,9 +89,12 @@ struct RouteScreen: View {
         return tr(" · positions typically ~\(minutes) min old", " · המיקומים בני כ־\(minutes) דק׳ בדרך כלל")
     }
 
+    /// Buses whose last report is still a position. The count and the
+    /// pins use the same set, so "3 buses now" never draws two.
     private var liveBuses: [Bus] {
         guard let lineRef, let operatorRef else { return [] }
         return LiveMapRules.onRoute(live.value?.buses ?? [], lineRef: lineRef, operatorRef: operatorRef)
+            .filter { !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: Date())) }
     }
 
     private func load(_ lineRef: Int, _ operatorRef: String) async {
@@ -112,7 +118,10 @@ struct LineShapesScreen: View {
                 VStack(spacing: 0) {
                     ZiondataMap(items: [], lines: lines, initial: MapArea.fitting(lines.flatMap(\.coordinates)) ?? .israel)
                     let names = Set(value.shapes.compactMap(\.operatorName)).sorted().joined(separator: " · ")
-                    Text(tr("\(value.shapes.count) routes across the country: \(names)", "\(value.shapes.count) מסלולים בארץ: \(names)"))
+                    Text(value.truncated == true
+                         ? tr("First \(value.shapes.count) routes across the country (more exist): \(names)",
+                              "\(value.shapes.count) המסלולים הראשונים בארץ (יש עוד): \(names)")
+                         : tr("\(value.shapes.count) routes across the country: \(names)", "\(value.shapes.count) מסלולים בארץ: \(names)"))
                         .font(.footnote).foregroundStyle(Theme.ink2).padding()
                     AsOfBar(asOf: shapes.asOf, cached: shapes.isCached).padding(.bottom, 8)
                 }
@@ -146,10 +155,12 @@ struct LinesScreen: View {
                     HStack {
                         TextField(tr("Line number", "מספר קו"), text: $entry)
                             // Line numbers are digits plus the odd Hebrew
-                            // suffix (5א): no autocorrect fighting them.
+                            // suffix (5א): no autocorrect fighting them,
+                            // and not the numbers keyboard, which has no
+                            // Hebrew letters to type that suffix with.
                             .autocorrectionDisabled(true)
                             .textInputAutocapitalization(.never)
-                            .keyboardType(.numbersAndPunctuation)
+                            .keyboardType(.default)
                             .submitLabel(.search)
                             .onSubmit(open)
                             .accessibilityLabel(tr("Line number", "מספר קו"))
@@ -246,8 +257,12 @@ struct AlertsScreen: View {
     @ViewBuilder private var delaySection: some View {
         if let value = delays.value {
             let rows = (kind == "late" ? value.delays : value.unusual) ?? []
-            Section(tr("\(rows.count) in the last 30 minutes", "\(rows.count) ב־30 הדקות האחרונות")) {
+            Section {
                 if !value.available { Text(tr("Delay data is unavailable right now.", "נתוני העיכובים לא זמינים כרגע.")) }
+                if value.available && rows.isEmpty {
+                    Text(tr("Nothing flagged in the last 30 minutes.", "לא סומן דבר ב־30 הדקות האחרונות."))
+                        .foregroundStyle(Theme.ink2)
+                }
                 ForEach(rows.prefix(80)) { delay in
                     NavigationLink {
                         RouteScreen(line: delay.line ?? "", lineRef: delay.lineRef,
@@ -265,6 +280,23 @@ struct AlertsScreen: View {
                         }
                     }
                 }
+            } header: {
+                Text(tr("\(rows.count) in the last 30 minutes", "\(rows.count) ב־30 הדקות האחרונות"))
+            } footer: {
+                // The list is capped for scrolling; the header count is
+                // the whole scan, so say when rows are being held back.
+                if rows.count > 80 {
+                    Text(tr("Showing the first 80 of \(rows.count).", "מוצגים 80 הראשונים מתוך \(rows.count)."))
+                }
+            }
+            Section(tr("How a bus gets flagged", "איך אוטובוס מסומן")) {
+                Text(tr("Late: it left its first stop well after the timetable, or was first seen long after it should have started. "
+                        + "Unusual: two buses on one line running together, a bus standing still a long time, or a bus far from its route. "
+                        + "Flags rest on the buses' own position reports, so a bus whose GPS drops out can look worse than it is.",
+                        "איחור: יצא מהתחנה הראשונה הרבה אחרי לוח הזמנים, או נראה לראשונה הרבה אחרי שהיה אמור להתחיל. "
+                        + "חריג: שני אוטובוסים באותו קו נוסעים צמוד, אוטובוס שעומד זמן רב, או אוטובוס רחוק מהמסלול שלו. "
+                        + "הסימונים נשענים על דיווחי המיקום של האוטובוסים עצמם, כך שאוטובוס שה־GPS שלו נקטע עלול להיראות גרוע מכפי שהוא."))
+                    .font(.footnote).foregroundStyle(Theme.ink2)
             }
         } else if let error = delays.error {
             Text(error).foregroundStyle(Theme.amber)
