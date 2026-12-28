@@ -15,6 +15,19 @@ TimeoutStopSec=20
 StandardOutput=append:%h/run-logs/bus-map.log
 StandardError=append:%h/run-logs/bus-map.log
 
+# Live bus positions from ziondata-core for Bus Map (B7), staged in
+# shadow: serve Stride, log how core differs; flip the SOURCE value to
+# core only once the shadow compare is clean. Stride is the fallback
+# either way (shared/buses.py, imported via PYTHONPATH from the
+# funwithdata checkout, which must be current). GTFS routes/stops/
+# shapes, trips and the delays scan stay on Stride in every mode.
+# Token file ~/.config/funwithdata/core.env (mode 600, outside git; holds
+# ZIONDATA_CORE_URL and ZION_API_TOKEN). The leading "-" makes it optional:
+# without it core answers 401 and the app serves Stride, site stays up.
+Environment=ZIONDATA_BUSES_SOURCE=shadow
+Environment=PYTHONPATH=%h/funwithdata
+EnvironmentFile=-%h/.config/funwithdata/core.env
+
 # Memory cap (sized from measurements 2026-12-26, see ops/README.md):
 # past MemoryHigh the kernel reclaims from this unit first; past
 # MemoryMax a process here is OOM-killed and Restart= brings it back.

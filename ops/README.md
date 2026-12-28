@@ -89,11 +89,13 @@ behaviour instead of taking a site down.
 | B6 | Aircraft live snapshot + property aggregates | live; planes/flights/flights-api serve core, legacy fallback; world snapshot metadata-only |
 | B7 | Drop-ins folded into base unit files, drift check clean, docs/runbooks current | this state |
 
-Still Samuel's call (do not do these unasked): starting the old shared
-server on port 8745 or retiring it, publishing OpenSky world rows from
-core (licence terms unverified), enabling `ziondata-deps-audit`, opening
-the R2 off-PC upload gate, the reboot drill / auto sign-in, Mapping
-Aliyah's geometry source, and switching bus2 to core positions.
+Still Samuel's call (do not do these unasked): publishing OpenSky
+world rows from core (licence terms unverified), enabling
+`ziondata-deps-audit`, opening the R2 off-PC upload gate, the reboot
+drill / auto sign-in, and Mapping Aliyah's geometry source. The old
+8745 shared server was retired in B7 (nothing listened, no unit
+referenced it); bus2 positions are staged in shadow (below), flipping
+to core waits for a clean shadow compare.
 
 ## Town areas from ziondata-core (B3)
 
@@ -188,7 +190,7 @@ drop-in first, flipped after a clean shadow compare), token from
 runs many minutes late; core and the app both judge freshness on the
 vehicles' own report times, so a late feed reads as late/partial and
 the app falls back to Stride rather than calling stale data fresh.
-bus2 still polls Stride itself; switching it is a separate decision.
+bus2 is staged separately in shadow (next section).
 
 ## Aircraft and property from ziondata-core (B6)
 
@@ -249,6 +251,36 @@ python3 ops/compare_property.py --env-file ~/.config/funwithdata/core.env
 # exit 0 core validated (diff printed; a coverage gap is expected),
 # 1 core unreadable
 ```
+
+## Bus Map positions from ziondata-core, and the retired 8745 server (B7)
+
+Bus Map (bus2) live positions can come from ziondata-core through the same
+`shared/buses.py` adapter as the buses app (B5): same
+`ZIONDATA_BUSES_SOURCE=stride|shadow|core` switch, same validation, Stride
+fallback on any core error/stale/partial/empty answer, ages from each ping's
+`recorded_at`. The seam is `fetch_position_rows` in the private
+bus-map-prototype `server.py`; the window widening (6, then 15, then 30
+minutes while sparse) and the positions deadline are unchanged, and core
+rows carry no scheduled-start/distance, so the single-ping late-at-start
+check stands down in core mode and the 30-minute delays scan (still Stride,
+like GTFS routes/stops/shapes and trips) provides the late flags. The switch
+is staged in `ops/systemd/ziondata-busmap.service` itself at `shadow`
+(folded in at B7, with `~/funwithdata` on `PYTHONPATH` so the private
+checkout can import the adapter; the funwithdata checkout must be current
+before busmap restarts onto it); flip the value to `core` once the shadow
+compare is clean, roll back by setting it to `stride` and restarting
+busmap only. Live bus2 code is uncommitted on the PC and diverged from both
+repos' main: record its hashes and back it up before patching it, and do
+not deploy bus2 from a repo main until that code is committed and reviewed.
+
+The in-repo shared geo server design (`server/` on 127.0.0.1:8745,
+`shared/geo_client.py`/`geostore.py`/`build_geo_store.py` and their helpers)
+was retired in B7 after verifying nothing listened on 8745, no unit or
+drop-in referenced it, and no `geo.sqlite` existed on the PC. Mapping Aliyah
+and Supermarkets read their own files again (Supermarkets areas still core
+when `ZIONDATA_TOWNS_SOURCE` says so). Nothing should be started on 8745;
+new shared data goes in ziondata-core with an adapter in `shared/`, old
+source kept as fallback. See HANDOFF.md section 0 for the fallback list.
 
 ## Memory limits (in the unit files, one unit at a time)
 
