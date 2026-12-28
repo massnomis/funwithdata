@@ -62,7 +62,11 @@ def build_places(
                 "town": "",
                 "town_en": "",
                 "stores": town_stores.get(p["area_id"], 0),
-                "bbox": bbox(f["geometry"]),
+                # Core-served areas carry their bbox; walking every vertex
+                # of an unsimplified boundary per request is the slow path.
+                "bbox": p["bbox"]
+                if isinstance(p.get("bbox"), list) and len(p["bbox"]) == 4
+                else bbox(f["geometry"]),
             }
         )
     for f in hoods:

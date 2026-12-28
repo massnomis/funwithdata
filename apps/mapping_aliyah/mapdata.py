@@ -20,6 +20,10 @@ try:
     from shared import geo_client
 except ImportError:  # container image: only this folder is there, so the file is read
     geo_client = None
+try:
+    from shared import towns
+except ImportError:  # no shared package: no shadow compare, the file is read
+    towns = None
 
 # The slider's floor. Anything founded earlier counts as this year.
 FIRST_YEAR = 1800
@@ -57,12 +61,22 @@ def _read(path: Path) -> dict:
 
 
 def load(path: Path = DATA) -> dict:
-    """The localities layer: the shared geo server, else geo.sqlite, else the file."""
+    """The localities layer: the shared geo server, else geo.sqlite, else the file.
+
+    Core towns are shadow-compared only (ZIONDATA_TOWNS_SOURCE=shadow|core):
+    the 1,708 localities carry founding years, population and outlines core
+    does not have, and no osm_id join key, so the file is always what is
+    served here. See shared/towns.py.
+    """
     if geo_client is not None and path == DATA:
-        return geo_client.layer(
+        collection = geo_client.layer(
             "mapping_aliyah_localities", fallback=lambda: _read(path), source=path
         )
-    return _read(path)
+    else:
+        collection = _read(path)
+    if towns is not None and path == DATA:
+        towns.mapping_shadow(collection)  # logs the diff; never raises, never serves
+    return collection
 
 
 def frame(collection: dict) -> pd.DataFrame:
