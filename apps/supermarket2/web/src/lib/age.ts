@@ -16,12 +16,20 @@ export function ageLabel(days: number): string {
 // "Prices as of 26 Dec 2026, 14:30 (5 hours ago)." Past a day the wording says so plainly:
 // old prices shown as current are worse than no prices. An unknown collection date is said
 // out loud too — silence would read as fresh.
+function agoLabel(at: number, now: number): string {
+  const hours = Math.max(0, (now - at) / 3_600_000)
+  return hours < 1
+    ? 'under an hour ago'
+    : hours < 48
+      ? `${Math.round(hours)} hour${Math.round(hours) === 1 ? '' : 's'} ago`
+      : `${Math.round(hours / 24)} days ago`
+}
+
 export function priceAge(iso: string | null | undefined, now = Date.now()): string {
   const at = iso ? Date.parse(iso) : NaN
   if (!Number.isFinite(at)) return "We don't know when these prices were collected."
   const hours = Math.max(0, (now - at) / 3_600_000)
-  const ago =
-    hours < 1 ? 'under an hour ago' : hours < 48 ? `${Math.round(hours)} hour${Math.round(hours) === 1 ? '' : 's'} ago` : `${Math.round(hours / 24)} days ago`
+  const ago = agoLabel(at, now)
   const stale =
     hours > 72
       ? ' These prices are over three days old and may have changed.'
@@ -30,4 +38,15 @@ export function priceAge(iso: string | null | undefined, now = Date.now()): stri
         : ''
   const asOf = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
   return `Prices as of ${asOf} (${ago}).${stale}`
+}
+
+// A search answer is a product list, not prices: its collection time dates
+// the list. Calling it "Prices as of" made a list collected at dawn read as
+// dawn-old prices beside a product page collected that evening.
+export function listAge(iso: string | null | undefined, now = Date.now()): string {
+  const at = iso ? Date.parse(iso) : NaN
+  if (!Number.isFinite(at))
+    return "We don't know when this product list was collected. Open a product to see its prices and when they were collected."
+  const asOf = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+  return `Product list collected ${asOf} (${agoLabel(at, now)}). Open a product to see its prices and when they were collected.`
 }

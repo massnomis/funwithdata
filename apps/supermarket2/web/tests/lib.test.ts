@@ -11,7 +11,7 @@ import {
   readBasket,
 } from '../src/lib/basket.ts'
 import { compareValues, filterRows, pageOf, sortRows } from '../src/lib/table.ts'
-import { ageDays, ageLabel, priceAge } from '../src/lib/age.ts'
+import { ageDays, ageLabel, listAge, priceAge } from '../src/lib/age.ts'
 import { gapPct } from '../src/lib/gap.ts'
 
 // What the API running before areas and neighbourhoods returns for POST /api/basket.
@@ -142,4 +142,13 @@ test('a branch price date uses the row when the server sends one, else the baske
   assert.equal(branchPriceDate({}, '2026-11-01T00:00:00Z'), '2026-11-01T00:00:00Z')
   assert.equal(branchPriceDate({}, null), null)
   assert.equal(branchPriceDate({ price_date: '' }, null), null)
+})
+
+test('a search list is dated as a list, never as prices', () => {
+  const now = Date.parse('2026-12-28T20:00:00Z')
+  const text = listAge('2026-12-28T03:05:39Z', now)
+  assert.match(text, /^Product list collected /)
+  assert.match(text, /17 hours ago/)
+  assert.doesNotMatch(text, /Prices as of/)
+  assert.match(listAge(null, now), /don't know when this product list was collected/)
 })

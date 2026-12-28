@@ -33,8 +33,13 @@ struct SearchResult: Decodable, Sendable {
     let source: String?
     let note: String?
     let searchedAs: String?
-    /// When the saved source answer was fetched, not when this response was
-    /// assembled. Showing only the fetch time makes old prices look fresh.
+    /// When this product list was collected. A list is not prices, so this
+    /// never dates the prices a product page shows.
+    let resultsAsOf: String?
+    /// When the typical prices copied into this list were collected (the
+    /// catalogue build), or nil when the list shows no prices. Older
+    /// servers sent the list time under this name; SearchScreen reads it
+    /// that way when resultsAsOf is absent.
     let pricesAsOf: String?
 }
 

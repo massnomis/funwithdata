@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import SearchBox from '../components/SearchBox'
-import { Failed, Loading, NotCollected, PriceAge, Section } from '../components/ui'
+import { Failed, ListAge, Loading, NotCollected, PriceAge, Section } from '../components/ui'
 import { api, count, money, notCollected, type SearchItem } from '../api'
 import { useAsync } from '../lib/useAsync'
 
@@ -48,7 +48,21 @@ function Results({ q }: { q: string }) {
 
   return (
     <Section title={`${count(data.count)} matches`} note="Most widely stocked first: products in more stores come first.">
-      <PriceAge iso={data.prices_as_of} />
+      {/* The list and any typical prices in it were collected at different
+          times; each line dates only what it names. An older server sends
+          the list time as prices_as_of, so without results_as_of that field
+          is read as the list time unless the answer is the catalogue
+          subset, whose prices it really dates. */}
+      {data.results_as_of ? (
+        <>
+          <ListAge iso={data.results_as_of} />
+          {data.prices_as_of && data.prices_as_of !== data.results_as_of && <PriceAge iso={data.prices_as_of} />}
+        </>
+      ) : data.source === 'catalogue' ? (
+        <PriceAge iso={data.prices_as_of} />
+      ) : (
+        <ListAge iso={data.prices_as_of} />
+      )}
       <ul className="results">
         {items.map((r) => (
           <li key={r.barcode}>

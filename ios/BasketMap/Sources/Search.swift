@@ -59,7 +59,19 @@ struct SearchScreen: View {
                     }
                 } else if let value = results.value {
                     Section {
-                        Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                        // The list and any typical prices in it were collected at
+                        // different times; each line dates only what it names. An
+                        // older server sent the list time as pricesAsOf.
+                        if let resultsAsOf = value.resultsAsOf {
+                            Text(PriceAge.listText(iso: resultsAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                            if let pricesAsOf = value.pricesAsOf, pricesAsOf != resultsAsOf {
+                                Text(PriceAge.text(iso: pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                            }
+                        } else if value.source == "catalogue" {
+                            Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                        } else {
+                            Text(PriceAge.listText(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                        }
                         if value.source == "catalogue" {
                             Text(tr("Most-sold products already collected for this word. A full search for it has not been collected yet.",
                                     "המוצרים הנמכרים ביותר שכבר נאספו למילה הזו. חיפוש מלא טרם נאסף."))

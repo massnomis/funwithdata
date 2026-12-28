@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { priceAge } from '../lib/age'
+import { listAge, priceAge } from '../lib/age'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -137,6 +137,16 @@ export function PriceAge({ iso }: { iso: string | null | undefined }) {
   return (
     <p className="muted small" role="status">
       {priceAge(iso)}
+    </p>
+  )
+}
+
+// When a search's product list was collected. A list is not prices, so it
+// never borrows the "Prices as of" wording above.
+export function ListAge({ iso }: { iso: string | null | undefined }) {
+  return (
+    <p className="muted small" role="status">
+      {listAge(iso)}
     </p>
   )
 }

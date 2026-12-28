@@ -102,6 +102,7 @@ def test_search_falls_back_to_catalogue_when_not_collected(client, fake, catalog
     assert body["results"][0]["barcode"] == "7290004131074"
     assert body["results"][0]["typical"] == 7.35
     assert body["prices_as_of"] is not None
+    assert body["results_as_of"] == body["prices_as_of"]  # list and prices are the catalogue build
 
 
 def test_search_collects_honestly_when_nothing_is_collected(client, fake, catalogue):
