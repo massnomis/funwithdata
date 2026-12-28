@@ -205,12 +205,23 @@ def summary(planes: list[dict], legs: list[dict] | None, now: datetime, error: s
         row = _row(leg, flight=callsign)
         row["phase"] = p.get("phase", "")
         matched.append(row)
-    rows = [_row(leg) for leg in board(legs, now)][:60]  # the page does not show the whole window
+    window = board(legs, now)
+    # Centre the 60 shown rows on now (from 30 min ago), not on the start
+    # of the -2h window, so busy times do not fill the board with the past.
+    cutoff = now.replace(tzinfo=None) - timedelta(minutes=30)
+    centred = [leg for leg in window if leg["scheduled"] >= cutoff][:60]
+    rows = [_row(leg) for leg in (centred or window[-60:])]
+    naive = now.replace(tzinfo=None)
+    next_hour = {
+        "departures": sum(1 for leg in window if leg["direction"] != "A" and naive <= leg["scheduled"] <= naive + timedelta(hours=1)),
+        "arrivals": sum(1 for leg in window if leg["direction"] == "A" and naive <= leg["scheduled"] <= naive + timedelta(hours=1)),
+    }
     return {
         "connected": True,
         "error": error,
         "matched": matched,
         "board": rows,
+        "next_hour": next_hour,
         "message": "Scheduled and expected times from the Israel Airports Authority, matched by airline and "
         "flight number. Times are Israel local time.",
     }

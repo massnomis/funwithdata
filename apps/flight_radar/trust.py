@@ -38,6 +38,7 @@ def trust_strip_html(
     world_at: str | None,
     show_world: bool,
     radius_nm: int,
+    oldest_live_at: float | None = None,
 ) -> str:
     """The trust strip: Source / Updated (data as of) / Coverage / Caveat, or an honest
     'not loaded yet' / 'stale' sentence instead of a made-up freshness."""
@@ -48,7 +49,12 @@ def trust_strip_html(
         age = max(0, int(now.timestamp() - float(live_at)))
         word = "just now" if age < 3 else f"{age} s old" if age < 120 else f"{age // 60} min old"
         when = datetime.fromtimestamp(float(live_at), TZ).strftime("%H:%M:%S")
-        as_of = [f"live positions updated {when} Israel time ({word})"]
+        as_of = [f"newest live tile updated {when} Israel time ({word})"]
+        if oldest_live_at and float(oldest_live_at) < float(live_at) - LIVE_STALE_S:
+            oldest_when = datetime.fromtimestamp(float(oldest_live_at), TZ).strftime("%H:%M:%S")
+            oldest_age = max(0, int(now.timestamp() - float(oldest_live_at)))
+            as_of.append(f"oldest live tile {oldest_when} ({oldest_age // 60} min old)")
+            stale.append(f"some live tiles are older (oldest {oldest_when})")
         if age > LIVE_STALE_S:
             stale.append(f"live positions are {word}, older than {LIVE_STALE_S} s")
     else:
@@ -114,7 +120,7 @@ def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
         f"Airports Authority flight table via [data.gov.il]({board_url}).\n\n"
         "**Vintage** — Live positions: updated every few seconds while the page is open, and the "
         "trust strip shows the age of the last update. Worldwide snapshot: taken at the time shown, "
-        "up to 15 minutes old. Schedule: the published table, refreshed every five minutes.\n\n"
+        "up to 15 minutes old. Schedule: the published table; we re-read it every five minutes.\n\n"
         "**Unit** — Altitude in feet (ft), speed in knots (kt) with km/h, distance in nautical miles "
         "(NM; 1 NM ≈ 1.85 km). Numbers count aircraft in view now, not flights, passengers or official "
         "movements.\n\n"

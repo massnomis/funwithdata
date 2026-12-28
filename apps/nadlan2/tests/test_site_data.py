@@ -702,6 +702,6 @@ def test_parcel_recent_cap_is_last_ten():
 
 def test_search_index_is_held_and_offers_he_and_en():
     app = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
-    for token in ("const normSearch =", "const placeIndex = () =>", "addrIndexCache", "id=\"pcl-sugg\"", "Street names in the register are in Hebrew"):
+    for token in ("const normSearch =", "const placeIndex = () =>", "addrIndexCache", "norm: r.norm", "id=\"pcl-sugg\"", "Street names in the register are in Hebrew"):
         assert token in app, token
     assert "placeIndex().filter((e) => e.kind === \"hood\")" in app

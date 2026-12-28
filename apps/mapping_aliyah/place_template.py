@@ -145,7 +145,7 @@ def suppression_label(row: dict, col: str) -> str:
     pop = row.get("population")
     small = not _blank(pop) and float(pop) < SMALL_PLACE_POP
     base = "Not published for this place (blank, never zero)"
-    if col.startswith("olim_"):
+    if col == "olim_arrivals_2025":
         base = "Suppressed by source: fewer than 5 in this cell (never zero)"
     if small:
         base += "; small place under 2,000 residents — not ranked"
@@ -226,7 +226,7 @@ NEXT_STEPS: tuple[dict[str, str], ...] = (
         "url": "https://www.gov.il/he/departments/ministry_of_aliyah_and_integration",
     },
     {
-        "en": "Nefesh B'Nefesh — official aliyah guidance (North America/UK)",
+        "en": "Nefesh B'Nefesh — aliyah guidance (North America/UK)",
         "he": "נפש בנפש — ליווי עלייה",
         "url": "https://www.nbn.org.il/",
     },
@@ -245,7 +245,7 @@ def next_steps() -> list[dict[str, str]]:
 def trust_strip(n_places: int, data_date: str) -> str:
     return (
         "Source: Mapping Aliyah held localities file (CBS localities, CBS Census 2022 and "
-        f"the datasets named in the data catalogue) - Data as of: {data_date} - "
+        f"the datasets named in the data catalogue) - Page data built: {data_date}; each figure's year is shown - "
         f"Coverage: {n_places:,} places held - Caveat: a dash means not published for "
         "this place, never zero; peer medians are withheld under 5 peers; sensitive "
         "aggregates are never coloured or ranked."

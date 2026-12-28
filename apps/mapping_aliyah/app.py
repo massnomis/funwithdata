@@ -457,7 +457,9 @@ else:
         st.caption(
             "District median: places in the same CBS district with a published figure; "
             "Similar-size median: the 15 nearest places by population. Both are plain "
-            "medians, withheld when fewer than 5 peers publish the figure (—)."
+            "medians, withheld when fewer than 5 peers publish the figure (—). "
+            "The Israel column is the Census 2022 national row; a dash there means no "
+            "national figure is published for that measure (elevation, arnona, growth)."
         )
         with st.expander("How it is counted"):
             for p in _profile:
@@ -466,8 +468,8 @@ else:
                     + place_template.how_counted(p["key"])
                 )
         st.caption(
-            "Next steps — official information on absorption and aliyah "
-            f"(links checked {place_template.CHECKED_DATE}):"
+            "Next steps — absorption and aliyah information "
+            "(the Ministry link is the official government source):"
         )
         st.markdown(
             "\n".join(
@@ -664,9 +666,9 @@ _compare_keys = st.multiselect(
 _set_compare_param(_compare_keys)
 st.caption(
     f"Compare tray: {len(_compare_keys)} of {mapdata.COMPARE_MAX} places. A local shortlist: "
-    "it lives in this page address and your browser only — no account, nothing sent anywhere."
+    "no account; the shortlist is in the page address, so anyone with the link sees the same places."
 )
-_print_view = st.toggle("Print view — clean page for printing or saving as PDF", key="print_view")
+_print_view = st.toggle("Print view — hides controls for printing or saving as PDF", key="print_view")
 _compare_rows: list[list[str]] = []
 _compare_head: list[str] = []
 if len(_compare_keys) >= 2:
@@ -687,7 +689,7 @@ if _compare_rows:
     )
 _CMP_TRUST = (
     "Source: Mapping Aliyah held localities file (CBS localities, CBS Census 2022 and the "
-    f"datasets named in the data catalogue) - Data as of: {DATA_DATE} - "
+    f"datasets named in the data catalogue) - Page data built: {DATA_DATE}; each figure's year is shown - "
     f"Coverage: {len(_all_by_key):,} places held; the tray shows at most {mapdata.COMPARE_MAX} - "
     "Caveat: a dash means not published for that place, never zero; figures are compared "
     "side by side, not scored or ranked."
