@@ -250,3 +250,15 @@ def test_shadow_compare_is_throttled_and_never_raises(caplog):
             environ={},  # default 60s interval
         )
     assert len(client.calls) == 1
+
+
+def test_core_eta_inputs_pass_through():
+    row = _row(60, "v1")
+    row["distance_from_journey_start_m"] = 4321.5
+    row["scheduled_start_time"] = "2026-12-28T08:30:00+00:00"
+    record = buses._stride_record(row)
+    assert record["distance_from_journey_start"] == 4321.5
+    assert record["siri_ride__scheduled_start_time"] == "2026-12-28T08:30:00+00:00"
+    bare = buses._stride_record(_row(60, "v2"))
+    assert bare["distance_from_journey_start"] is None
+    assert bare["siri_ride__scheduled_start_time"] is None
