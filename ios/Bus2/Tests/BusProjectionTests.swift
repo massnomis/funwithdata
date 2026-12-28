@@ -145,7 +145,10 @@ final class BusProjectionTests: XCTestCase {
         XCTAssertFalse(fresh.estimatedRing)
         XCTAssertEqual(fresh.lat, 32.08)
         XCTAssertEqual(fresh.opacity, 1, accuracy: 0.001)
-        XCTAssertEqual(fresh.subtitle, "Dest")
+        // Subtitle names the destination and the way it is heading
+        // (the fixture bus moves north); language-agnostic checks.
+        XCTAssertTrue(fresh.subtitle.contains("Dest"), fresh.subtitle)
+        XCTAssertEqual(fresh.heading, 0)
 
         // Late and estimated: both rings set, red wins in the drawing.
         let late = busItem(bus(delayMin: 9), now: now)

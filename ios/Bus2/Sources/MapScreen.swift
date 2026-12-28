@@ -14,12 +14,16 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date =
     let speed = bus.speed ?? 0
     let color: UInt32 = speed >= 40 ? 0xE76624 : speed >= 3 ? 0x4CCB7A : 0x8A8A8A
     let estimated = BusProjection.estimatedPosition(bus, now: now)
-    let subtitle = [bus.to, estimated.map { _ in tr("estimated position", "מיקום משוער") }]
+    let heading = RouteDirection.busHeading(bus)
+    let going = heading.flatMap { RouteDirection.compass($0) }
+        .map { tr("heading \($0)", "נוסע ל\($0)") }
+    let subtitle = [bus.to.map { tr("to \($0)", "אל \($0)") }, going,
+                    estimated.map { _ in tr("estimated position", "מיקום משוער") }]
         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     // No public line number: a plain dot, not a long internal reference.
     return MapItem(id: bus.id, lat: estimated?.lat ?? bus.lat, lon: estimated?.lon ?? bus.lon,
                    title: bus.lineName.map { tr("Line \($0)", "קו \($0)") } ?? tr("Bus", "אוטובוס"),
-                   subtitle: subtitle, color: color, label: label ? bus.lineName : nil, clusters: clusters, ring: late,
+                   subtitle: subtitle, color: color, heading: heading, label: label ? bus.lineName : nil, clusters: clusters, ring: late,
                    estimatedRing: estimated != nil,
                    opacity: LiveMapRules.opacity(ageSeconds: LiveMapRules.pingAge(bus, now: now))
                        * (estimated == nil ? 1 : 0.8))
@@ -652,6 +656,16 @@ struct BusDetail: View {
                     LabeledContent(tr("From", "מ־"), value: bus.from ?? "–")
                     LabeledContent(tr("To", "אל"), value: bus.to ?? "–")
                     LabeledContent(tr("Speed", "מהירות"), value: tr("\(Int(bus.speed ?? 0)) km/h", "\(Int(bus.speed ?? 0)) קמ״ש"))
+                    if let heading = RouteDirection.busHeading(bus),
+                       let compass = RouteDirection.compass(heading) {
+                        LabeledContent(tr("Direction", "כיוון"),
+                                       value: tr("heading \(compass) (\(Int(heading.rounded()))°)",
+                                                 "נוסע ל\(compass) (\(Int(heading.rounded()))°)"))
+                    } else {
+                        LabeledContent(tr("Direction", "כיוון"),
+                                       value: tr("not moving, or heading unknown", "לא נוסע, או שהכיוון לא ידוע"))
+                            .foregroundStyle(Theme.ink2)
+                    }
                     LabeledContent(tr("Position reported", "דיווח מיקום"),
                                    value: Format.clock(bus.at)
                                        + (LiveMapRules.pingAge(bus, now: now).map {

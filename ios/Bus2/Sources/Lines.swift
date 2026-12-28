@@ -23,6 +23,14 @@ struct RouteScreen: View {
                                 guard stop.coordinates.count == 2 else { return nil }
                                 return MapItem(id: "h\(index)", lat: stop.coordinates[1], lon: stop.coordinates[0],
                                                title: stop.name ?? "", subtitle: stop.locationText, color: 0xEFEFEF)
+                            } + RouteDirection.arrows(path: shape.path).enumerated().map { index, arrow in
+                                // chevron.right points east; the kit rotates
+                                // it to the route's heading at that point.
+                                MapItem(id: "dir\(index)", lat: arrow.lat, lon: arrow.lon,
+                                        title: tr("Direction of travel", "כיוון הנסיעה"),
+                                        subtitle: tr("towards \(value.to ?? "")", "אל \(value.to ?? "")"),
+                                        symbol: "chevron.right", color: 0x6EA8FF,
+                                        heading: arrow.heading, size: 13)
                             } + liveBuses.map { busItem($0, now: now) }, lines: [MapLine(id: "route", path: shape.path)],
                             initial: MapArea.fitting(MapLine(id: "route", path: shape.path).coordinates) ?? .israel)
                             List {
@@ -43,10 +51,23 @@ struct RouteScreen: View {
                                         HStack { ProgressView(); Text(tr("Finding buses on this line…", "מחפש אוטובוסים בקו…")).font(.footnote) }
                                     }
                                 }
+                                if !liveBuses.isEmpty {
+                                    Section(tr("Buses now: direction & next stops", "אוטובוסים עכשיו: כיוון ותחנות הבאות")) {
+                                        ForEach(liveBuses) { bus in
+                                            busDirectionRow(bus, shape: shape, towards: value.to)
+                                        }
+                                        Text(tr("Next stops are worked out from the bus position along the straight stop-to-stop line; distances are along that line, not road metres.",
+                                                "התחנות הבאות מחושבות ממיקום האוטובוס לאורך הקו הישר בין התחנות; המרחקים לאורך הקו, לא מטרי כביש."))
+                                            .font(.caption2).foregroundStyle(Theme.ink2)
+                                    }
+                                }
                                 Section("\(value.operatorName ?? "") · \(shape.stops.count) " + tr("stops", "תחנות")) {
-                                    Text("\(value.from ?? "") ← \(value.to ?? "")").font(.footnote)
-                                    Text(tr("The line on the map joins the stops; it is not street geometry.",
-                                            "הקו במפה מחבר את התחנות; זו לא גאומטריית רחובות."))
+                                    Label(tr("Direction: \(value.from ?? "") → \(value.to ?? "")",
+                                             "כיוון: \(value.from ?? "") ← \(value.to ?? "")"),
+                                          systemImage: "arrow.right")
+                                        .font(.footnote.bold())
+                                    Text(tr("Arrows show the way buses travel. The line joins the stops with straight segments: no street shape (GTFS shapes) is available from the server yet, so it is not the road path.",
+                                            "החצים מראים לאן האוטובוסים נוסעים. הקו מחבר את התחנות בקטעים ישרים: עדיין אין צורת רחובות (GTFS shapes) מהשרת, אז זה לא מסלול הכביש."))
                                         .font(.caption2).foregroundStyle(Theme.ink2)
                                     ForEach(Array(shape.stops.enumerated()), id: \.offset) { index, stop in
                                         LabeledContent("\(index + 1). \(stop.name ?? "")", value: stop.locationText)
@@ -106,6 +127,38 @@ struct RouteScreen: View {
             .filter { !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: Date())) }
     }
 
+    @ViewBuilder
+    private func busDirectionRow(_ bus: Bus, shape: LineRoute.Shape, towards: String?) -> some View {
+        let stops = shape.stops.compactMap { stop -> (name: String, lat: Double, lon: Double)? in
+            guard stop.coordinates.count == 2 else { return nil }
+            return (stop.name ?? "", stop.coordinates[1], stop.coordinates[0])
+        }
+        let progress = RouteDirection.progress(lat: bus.lat, lon: bus.lon, stops: stops)
+        VStack(alignment: .leading, spacing: 3) {
+            Text([bus.lineName.map { tr("Line \($0)", "קו \($0)") },
+                  RouteDirection.busHeading(bus).flatMap { RouteDirection.compass($0) }
+                      .map { tr("heading \($0)", "נוסע ל\($0)") },
+                  towards.map { tr("towards \($0)", "אל \($0)") }]
+                .compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline.bold())
+            if let progress, !progress.nextStops.isEmpty {
+                Text(tr("Next: ", "הבאה: ")
+                     + progress.nextStops.map {
+                         "\($0.index + 1). \($0.name) (~\($0.aheadMetres) m)"
+                     }.joined(separator: " → "))
+                    .font(.caption).foregroundStyle(Theme.ink2)
+                ProgressView(value: progress.fraction)
+                    .accessibilityLabel(tr("About \(Int((progress.fraction * 100).rounded()))% along the route",
+                                           "בערך \(Int((progress.fraction * 100).rounded()))% מהמסלול"))
+            } else if let progress {
+                Text(tr("Too far from the route line (~\(progress.offRouteMetres) m) to name the next stop.",
+                        "רחוק מדי מקו המסלול (~\(progress.offRouteMetres) מטר) כדי לנקוב בתחנה הבאה."))
+                    .font(.caption).foregroundStyle(Theme.amber)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private func load(_ lineRef: Int, _ operatorRef: String) async {
         await route.load { try await buses.api.get("api/line", query: ["line_ref": "\(lineRef)", "operator_ref": operatorRef]) }
     }
@@ -125,13 +178,25 @@ struct LineShapesScreen: View {
                 let lines = value.shapes.enumerated().map { MapLine(id: "s\($0.offset)", path: $0.element.path,
                     color: [0x4CCB7A, 0x6EA8FF, 0xE6C36A, 0xE76624, 0xD48BFF][$0.offset % 5]) }
                 VStack(spacing: 0) {
-                    ZiondataMap(items: [], lines: lines, initial: MapArea.fitting(lines.flatMap(\.coordinates)) ?? .israel)
+                    ZiondataMap(items: value.shapes.enumerated().flatMap { shapeIndex, shape in
+                        RouteDirection.arrows(path: shape.path, spacingMetres: 1500, maxCount: 12)
+                            .enumerated().map { index, arrow in
+                                MapItem(id: "dir\(shapeIndex)-\(index)", lat: arrow.lat, lon: arrow.lon,
+                                        title: tr("Direction of travel", "כיוון הנסיעה"),
+                                        symbol: "chevron.right",
+                                        color: [0x4CCB7A, 0x6EA8FF, 0xE6C36A, 0xE76624, 0xD48BFF][shapeIndex % 5],
+                                        heading: arrow.heading, size: 13)
+                            }
+                    }, lines: lines, initial: MapArea.fitting(lines.flatMap(\.coordinates)) ?? .israel)
                     let names = Set(value.shapes.compactMap(\.operatorName)).sorted().joined(separator: " · ")
                     Text(value.truncated == true
                          ? tr("First \(value.shapes.count) routes across the country (more exist): \(names)",
                               "\(value.shapes.count) המסלולים הראשונים בארץ (יש עוד): \(names)")
                          : tr("\(value.shapes.count) routes across the country: \(names)", "\(value.shapes.count) מסלולים בארץ: \(names)"))
-                        .font(.footnote).foregroundStyle(Theme.ink2).padding()
+                        .font(.footnote).foregroundStyle(Theme.ink2).padding(.horizontal).padding(.top)
+                    Text(tr("Arrows show each route's direction. Lines join stops with straight segments: no street shape (GTFS shapes) is available from the server yet.",
+                            "החצים מראים את כיוון כל מסלול. הקווים מחברים תחנות בקטעים ישרים: עדיין אין צורת רחובות (GTFS shapes) מהשרת."))
+                        .font(.caption2).foregroundStyle(Theme.ink2).padding(.horizontal).padding(.bottom, 4)
                     AsOfBar(asOf: shapes.asOf, cached: shapes.isCached).padding(.bottom, 8)
                 }
             }
