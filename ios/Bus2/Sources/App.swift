@@ -13,6 +13,7 @@ enum Screen: String {
         case "stops": self = .stops
         case "lines": self = .lines
         case "more", "alerts", "delays": self = .more
+        case "corridors": self = .trip
         default: return nil
         }
     }
@@ -40,6 +41,9 @@ final class Buses {
     /// A race from a `bus2://race/...` link or a tapped race alert,
     /// waiting to be opened from the trip tab.
     var pendingRaceIDs: [Int]?
+    /// The live map's Busy corridors chip (or `-tab corridors`) asks
+    /// the planner tab to push the corridors screen.
+    var pendingCorridors = Launch.value("tab") == "corridors"
 
     init() {
         #if DEBUG
@@ -83,7 +87,7 @@ struct Bus2App: App {
     var body: some Scene {
         WindowGroup {
             TabView(selection: $screen) {
-                LiveMapScreen()
+                LiveMapScreen(screen: $screen)
                     .tabItem { Label(tr("Live map", "מפה חיה"), systemImage: "bus.fill") }.tag(Screen.map)
                 TripScreen()
                     .tabItem { Label(tr("Plan trip", "תכנון נסיעה"), systemImage: "arrow.triangle.swap") }.tag(Screen.trip)

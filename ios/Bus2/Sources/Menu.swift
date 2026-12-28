@@ -24,6 +24,20 @@ enum BusMenu {
                              symbol: "location.circle"),
                 ]),
             MenuCategory(
+                id: "explore", title: tr("Plan & explore", "תכנון וגילוי"),
+                detail: tr("Where service is densest, and racing two trips.",
+                           "איפה השירות צפוף ביותר, ומרוץ בין שתי נסיעות."),
+                items: [
+                    MenuItem(id: "corridors", title: tr("Busy corridors", "מסדרונות עמוסים"),
+                             detail: tr("Morning frequency, lines and direction on the busiest stretches, ranked on a map.",
+                                        "תדירות בוקר, קווים וכיוון בקטעים העמוסים ביותר, מדורגים על מפה."),
+                             symbol: "chart.bar.fill"),
+                    MenuItem(id: "race", title: tr("Race two trips", "מרוץ בין שתי נסיעות"),
+                             detail: tr("Two trips, judged by who arrives first.",
+                                        "שתי נסיעות, לפי מי מגיע ראשון."),
+                             symbol: "flag.checkered"),
+                ]),
+            MenuCategory(
                 id: "saved", title: tr("Saved", "שמורים"),
                 detail: tr("Stops and lines you starred, kept on this phone.",
                            "תחנות וקווים שסימנתם בכוכב, נשמרים בטלפון הזה."),
@@ -85,6 +99,8 @@ struct MoreScreen: View {
             .navigationDestination(for: String.self) { id in
                 switch id {
                 case "near": NearScreen()
+                case "corridors": CorridorsScreen()
+                case "race": RaceScreen()
                 default: AlertsScreen(embedded: true)
                 }
             }

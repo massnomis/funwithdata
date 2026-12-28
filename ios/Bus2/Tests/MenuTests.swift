@@ -9,7 +9,7 @@ final class MenuTests: XCTestCase {
     func testMenuKeepsEveryDestinationExactlyOnce() {
         let categories = BusMenu.categories
         XCTAssertTrue(categories.menuIsWellFormed)
-        XCTAssertEqual(categories.menuItemIDs, ["delays", "near", "saved-stops", "saved-lines", "cool", "website"])
+        XCTAssertEqual(categories.menuItemIDs, ["delays", "near", "corridors", "race", "saved-stops", "saved-lines", "cool", "website"])
     }
 
     func testEveryRowExplainsItself() {
@@ -26,5 +26,6 @@ final class MenuTests: XCTestCase {
     func testOldTabLaunchNamesStillOpen() {
         XCTAssertEqual(Screen(launchValue: "alerts"), .more)
         XCTAssertEqual(Screen(launchValue: "more"), .more)
+        XCTAssertEqual(Screen(launchValue: "corridors"), .trip)
     }
 }

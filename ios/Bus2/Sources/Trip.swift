@@ -6,11 +6,50 @@ import ZiondataKit
 /// Times are the timetable's, Israel time.
 struct TripScreen: View {
     @Environment(Buses.self) private var buses
+    @State private var path: [String] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            TripPlanner()
+                .navigationDestination(for: String.self) { id in
+                    if id == "corridors" { CorridorsScreen() }
+                }
+        }
+        .onChange(of: buses.pendingCorridors) { _, pending in
+            // The live map's Busy corridors chip lands here.
+            if pending {
+                buses.pendingCorridors = false
+                if path.last != "corridors" { path.append("corridors") }
+            }
+        }
+        .task {
+            if buses.pendingCorridors {
+                buses.pendingCorridors = false
+                path.append("corridors")
+            }
+        }
+    }
+}
+
+/// The planner itself, without a NavigationStack, so a corridor can
+/// push it prefilled with that corridor's end stops.
+struct TripPlanner: View {
+    @Environment(Buses.self) private var buses
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var from: Stop?
     @State private var to: Stop?
     @State private var picking: Picking? = Picking(rawValue: Launch.value("pick") ?? "")
     @State private var plan = Resource<TripPlan>()
+    /// The prominent Busy corridors entry; hidden when the planner was
+    /// pushed from a corridor, where it would loop back on itself.
+    var showCorridorsEntry = true
+
+    init(initialFrom: Stop? = nil, initialTo: Stop? = nil,
+         showCorridorsEntry: Bool = true) {
+        _from = State(initialValue: initialFrom)
+        _to = State(initialValue: initialTo)
+        self.showCorridorsEntry = showCorridorsEntry
+    }
 
     enum Picking: String, Identifiable {
         case from, to
@@ -18,8 +57,25 @@ struct TripScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
             List {
+                if showCorridorsEntry {
+                    Section {
+                        NavigationLink {
+                            CorridorsScreen()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label(tr("Busy corridors", "מסדרונות עמוסים"),
+                                      systemImage: "chart.bar.fill")
+                                    .font(.headline).foregroundStyle(Theme.green)
+                                Text(tr("Where morning buses run most often: frequency, lines and direction, ranked.",
+                                        "איפה אוטובוסי הבוקר נוסעים הכי הרבה: תדירות, קווים וכיוון, מדורג."))
+                                    .font(.caption).foregroundStyle(Theme.ink2)
+                            }
+                        }
+                        .accessibilityHint(tr("Opens the busy corridors map and ranking",
+                                              "פותח את מפת המסדרונות העמוסים והדירוג"))
+                    }
+                }
                 Section {
                     stopButton(tr("From", "מ־"), stop: from) { picking = .from }
                     stopButton(tr("To", "אל"), stop: to) { picking = .to }
@@ -57,6 +113,15 @@ struct TripScreen: View {
                             "נסיעות ישירות ונסיעות עם החלפה אחת. זמני לוח זמנים, שעון ישראל."))
                 }
                 Section {
+                    if let from, let to, from.id != to.id {
+                        NavigationLink {
+                            RaceScreen(initialStops: [from, to, nil, nil])
+                        } label: {
+                            Label(tr("Race this trip", "מרוץ לנסיעה הזו"), systemImage: "flag.checkered")
+                        }
+                        .accessibilityHint(tr("Opens the race with this trip as racer 1; pick racer 2 there",
+                                              "פותח את המרוץ עם הנסיעה הזו כמתחרה 1; בחרו שם את מתחרה 2"))
+                    }
                     NavigationLink {
                         RaceScreen()
                     } label: {
@@ -125,7 +190,12 @@ struct TripScreen: View {
                     picking = nil
                 }
             }
-        }
+            .task {
+                // Pushed prefilled from a corridor: answer straight away.
+                if from != nil, to != nil, from?.id != to?.id, plan.value == nil {
+                    await load()
+                }
+            }
     }
 
     private func stopButton(_ title: String, stop: Stop?, action: @escaping () -> Void) -> some View {

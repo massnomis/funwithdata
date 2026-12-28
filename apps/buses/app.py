@@ -7,6 +7,7 @@ Entry point. Configures the page, then hands off to the pages in `modes/`:
     * Transfer           – two or three lines on one map, live, with where to change
     * Route planner      – A to B: options from the timetable, and a live-adjusted arrival (prototype)
     * Race               – two trips side by side: who arrives first, live-adjusted or scheduled
+    * Busy corridors     – the morning stretches with the most scheduled departures, ranked
     * Busiest corridors  – where scheduled service is densest
     * Unusual delays     – vehicles running late, waiting long or off their route
 
@@ -23,6 +24,7 @@ import streamlit as st
 from modes import (
     api_explorer,
     busiest_stations,
+    busy_corridors,
     data_manager,
     live_traffic,
     network_graph,
@@ -82,7 +84,7 @@ def _delays_alias() -> None:
 # pages are links in the bar, the rest sit under two menus. Titles and URLs unchanged.
 SECTIONS = {
     "": ["home", "lines"],
-    "Plan a trip": ["transfer", "planner", "race"],
+    "Plan a trip": ["planner", "race", "busy-corridors", "transfer"],
     "Explore the network": ["corridors", "stations", "delays"],
     "Data tools": ["data", "api"],  # only listed when STRIDE_ADMIN=1 (below)
 }
@@ -108,6 +110,12 @@ pages = [
         url_path="planner",
     ),
     st.Page(race.render, title="Race", icon=":material/sports_score:", url_path="race"),
+    st.Page(
+        busy_corridors.render,
+        title="Busy corridors",
+        icon=":material/commute:",
+        url_path="busy-corridors",
+    ),
     st.Page(
         network_graph.render,
         title="Busiest corridors",

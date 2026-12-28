@@ -19,7 +19,8 @@ def test_buses_pages_are_grouped_and_complete():
     assert list(sections) == ["", "Plan a trip", "Explore the network", "Data tools"]
     grouped = [path for paths in sections.values() for path in paths]
     assert sorted(grouped) == sorted(
-        ["home", "lines", "transfer", "planner", "race", "corridors", "stations", "delays",
+        ["home", "lines", "transfer", "planner", "race", "busy-corridors", "corridors",
+         "stations", "delays",
          "data", "api"]
     )
     assert len(grouped) == len(set(grouped))
@@ -51,3 +52,13 @@ def test_mobile_menu_marks_the_current_page():
     source = (APP / "ui_components.py").read_text(encoding="utf-8")
     assert "you are here" in source
     assert "def mobile_menu(sections: dict, current)" in source
+
+
+def test_plan_a_trip_leads_with_planner_race_and_busy_corridors():
+    # Planner prominence: the three trip-planning pages come first in
+    # "Plan a trip", in that order; Transfer follows them.
+    sections = _sections(APP / "app.py")
+    assert sections["Plan a trip"][:3] == ["planner", "race", "busy-corridors"]
+    assert sections["Plan a trip"][3:] == ["transfer"]
+    # The whole-network page keeps its own place and address.
+    assert sections["Explore the network"] == ["corridors", "stations", "delays"]

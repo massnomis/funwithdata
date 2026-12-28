@@ -91,6 +91,9 @@ struct RaceScreen: View {
     @Environment(Buses.self) private var buses
     /// Stop ids from a shared link / tapped notification, if any.
     var initialIDs: [Int]? = nil
+    /// Prefilled slots (from 1, to 1, from 2, to 2), e.g. "Race this
+    /// trip" from the planner fills racer 1 and leaves racer 2 to pick.
+    var initialStops: [Stop?]? = nil
     /// From 1, to 1, from 2, to 2.
     @State private var stops: [Stop?] = [nil, nil, nil, nil]
     @State private var picking: Slot?
@@ -162,6 +165,8 @@ struct RaceScreen: View {
             if let initialIDs, RaceLink.valid(initialIDs) {
                 apply(ids: initialIDs)
                 await load()
+            } else if let initialStops, initialStops.count == 4 {
+                stops = initialStops
             }
         }
         .task(id: "\(ids?.map(String.init).joined(separator: ",") ?? "")-\(race.value != nil)") {
