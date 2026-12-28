@@ -119,3 +119,72 @@ def test_yield_gate_has_ranked_towns_in_bundled_data():
         and towns[c]["clean_sales"] >= 30
     ]
     assert len(ranked) >= 20
+
+
+def test_buy_vs_rent_does_not_double_count_rent():
+    # Hand-checkable simple case: buy outright for ₪1m, no costs/tax,
+    # rent ₪5,000/mo, sell after 1 year at the same price, alternative
+    # return 0%. Buying saves exactly one year of rent: ahead by ₪60k,
+    # NOT ₪120k (rent added to buying AND subtracted from renting).
+    simple = {
+        "price": 1_000_000, "equityPct": 100, "ratePct": 0, "termYears": 25,
+        "taxFeesPct": 0, "rentMonthly": 5000, "vacancyPct": 0,
+        "maintenanceMonthly": 0, "insuranceMonthly": 0, "managementPct": 0,
+        "rentGrowthPct": 0, "exitYears": 1, "appreciationPct": 0,
+        "sellingCostsPct": 0, "alternativeReturnPct": 0,
+    }
+    r = run_core(f"A.buyVsRent({json.dumps(simple)})")
+    assert r["buyWealth"] == pytest.approx(1_000_000)
+    assert r["rentWealth"] == pytest.approx(940_000)
+    assert r["difference"] == pytest.approx(60_000)
+    # Zero rent: neither side ahead.
+    r0 = run_core(f"A.buyVsRent({{...{json.dumps(simple)}, rentMonthly:0}})")
+    assert r0["difference"] == pytest.approx(0)
+    # Identity: difference == FV(deal cash flows incl. -initialCash),
+    # i.e. rent cancels rather than counting twice, on the full inputs.
+    ident = run_core(
+        "(()=>{const d=A.deal(inp);const alt=inp.alternativeReturnPct/100;"
+        "const fv=d.cashflows.reduce((s,c,i)=>s+c*Math.pow(1+alt,d.years.length-i),0);"
+        "return {diff:A.buyVsRent(inp).difference, fv};})()"
+    )
+    assert ident["diff"] == pytest.approx(ident["fv"], rel=1e-9)
+
+
+def test_town_gross_yield_is_rent12_over_median():
+    # Tel Aviv bundled figures: rent ₪8,000, median ₪4,100,000 -> 2.34%,
+    # not the pipeline index (2.72%), which must stay labelled separate.
+    assert run_core("A.townGrossYield(8000,4100000)") == pytest.approx(8000 * 12 / 4_100_000 * 100)
+    assert run_core("A.townGrossYield(0,4100000)") is None
+    assert run_core("A.townGrossYield(8000,0)") is None
+    for phrase in [
+        "average rent × 12 ÷ median sale price",
+        "pipeline yield index",
+        "different basis, not ranked",
+        "only the gross yield is ranked",
+        "rent counted once on each side",
+        "Example property B (illustrative — edit or clear)",
+        "Defaults are illustrative examples (Dec 2026)",
+        "data-an-tab",           # inputs preserved across tabs
+        "an-verdict",            # sticky verdict
+        "an-sens",               # sensitivity fits phone
+        "Show all",              # yield top-10 + expand
+        "מונחים מרכזיים והסתייגויות",  # Hebrew key terms/caveats
+        "תשואה ברוטו",
+    ]:
+        assert phrase in APP, phrase
+
+
+def test_yield_ranking_uses_computed_definition_in_bundled_data():
+    towns = {str(t["code"]): t for t in json.loads((SITE / "data/towns.json").read_text())}
+    rent = json.loads((SITE / "data/rent.json").read_text())["towns"]
+    meta = json.loads((SITE / "data/meta.json").read_text())
+    ranked = []
+    for c, r in rent.items():
+        t = towns.get(c)
+        if t and r.get("rent") and t.get("price") and t["reliable"] \
+                and t["ppm_year"] == meta["latest_full_year"] and t["clean_sales"] >= 30:
+            ranked.append((r["rent"] * 12 / t["price"] * 100, c, r.get("yield")))
+    assert len(ranked) >= 20
+    # The pipeline index genuinely disagrees for some ranked towns, which
+    # is why ranking by it while showing rent/median was misleading.
+    assert any(y is not None and abs(y - gy) > 0.3 for gy, _, y in ranked)

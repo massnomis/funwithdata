@@ -266,3 +266,41 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
   .yield-bar { grid-column: 1 / -1; order: 3; }
 }
 .yield-row .num { font-size: .92rem; }
+
+/* pro analyst: phone + council fixes */
+.an-defaults { font-size: .88rem; margin: 0 0 12px; }
+.an-he { font-size: .92em; }
+.an-glossary { margin-bottom: 14px; }
+.an-glossary summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.an-verdict { position: sticky; top: 8px; z-index: 5; background: var(--accent-soft); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; margin: 14px 0 4px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.an-expand summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--accent); }
+/* yield rows: town name always full width on its own line, then bar, then figures */
+.yield-row { grid-template-columns: 1fr; gap: 4px; }
+.yield-name { display: block; width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.yield-row .yield-bar { width: auto; max-width: 100%; }
+/* sensitivity grid must fit a 390px phone with no sideways scroll */
+.an-sens-wrap { overflow-x: visible; }
+table.an-sens { table-layout: fixed; width: 100%; font-size: .82rem; }
+table.an-sens th, table.an-sens td { padding: 7px 4px; white-space: nowrap; text-align: end; }
+table.an-sens th:first-child { text-align: start; }
+@media (max-width: 640px) {
+  .yield-row { grid-template-columns: 1fr; }
+  .an-verdict { top: 4px; font-size: .95rem; }
+  table.an-sens { font-size: .78rem; }
+  table.an-sens th, table.an-sens td { padding: 6px 2px; }
+}
+
+.yield-row .yield-bar { order: 2; }
+.yield-row .num { order: 3; }
+
+.an-glossary summary { justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+table.an-compact { font-size: .85rem; }
+table.an-compact th, table.an-compact td { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .risk-kv { grid-template-columns: 1fr; gap: 2px 0; }
+  .risk-kv dt { font-weight: 700; margin-top: 12px; }
+  .risk-kv dt:first-child { margin-top: 0; }
+}
+#an-calc label.field, .an-prop label.field, #an-alt-form label.field { display: block; }
+#an-calc label.field input, .an-prop label.field input, #an-alt-form label.field input { margin-top: 6px; }

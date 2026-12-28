@@ -139,33 +139,47 @@
     }));
   }
 
-  /* Buy-to-let versus renting and investing the cash, over the exit
-     horizon. Both sides' yearly flows are compounded at the visitor's
-     alternative return to the horizon, so neither side is flattered.
-     The renter invests the initial cash plus, each year, whatever the
-     owner paid out above the rent (debt service + running costs +
-     vacancy loss, less management already inside NOI accounting). */
+  /* Buy versus rent + invest, over the exit horizon.
+     Framing (stated on the page): you are housed in this same home
+     either way, at this same rent. If you buy and let it, the tenant's
+     rent comes in and your own rent for an equivalent home goes out;
+     if you live in it, the rent is the rent you no longer pay. Either
+     way the rent is counted exactly once on each side:
+       buy wealth  = FV(deal cash flows - rent each year)
+                     (initial cash is spent, so it is not still invested;
+                      the last year's flow includes the net sale)
+       rent wealth = FV(initial cash invested - rent each year)
+     Yearly flows are compounded at the visitor's alternative return to
+     the horizon, so neither side is flattered. The difference therefore
+     equals FV(all deal cash flows including -initialCash) and the rent
+     cancels in the difference -- it must never be added to the buy side
+     AND subtracted from the rent side (that double-counts it).
+     Vacancy/management only bite in the let-it reading; an owner-
+     occupier should set them to zero (the page says so). */
   function buyVsRent(inp) {
     const d = deal(inp);
     const alt = num(inp.alternativeReturnPct, 4) / 100;
     const hold = d.years.length;
     const grow = (amount, year) => amount * Math.pow(1 + alt, hold - year);
-    let buyWealth = 0;
-    d.years.forEach((y) => { buyWealth += grow(y.cashFlow, y.year); });
-    let rentWealth = d.initialCash * Math.pow(1 + alt, hold);
     const rent = Math.max(0, num(inp.rentMonthly, 0));
-    const vacancyPct = clamp(num(inp.vacancyPct, 0), 0, 100);
-    const fixedMonthly = Math.max(0, num(inp.maintenanceMonthly, 0)) + Math.max(0, num(inp.insuranceMonthly, 0));
-    const mgmtPct = clamp(num(inp.managementPct, 0), 0, 100);
-    for (let y = 1; y <= hold; y++) {
-      const gross = rent * 12 * Math.pow(1 + num(inp.rentGrowthPct, 0) / 100, y - 1);
-      const ownerOutflow = (y <= num(inp.termYears, 25) ? d.debtService : 0)
-        + gross * vacancyPct / 100
-        + gross * (1 - vacancyPct / 100) * mgmtPct / 100
-        + fixedMonthly * 12;
-      rentWealth += grow(ownerOutflow - gross, y);
-    }
+    let buyWealth = 0;
+    let rentWealth = d.initialCash * Math.pow(1 + alt, hold);
+    d.years.forEach((y) => {
+      const gross = rent * 12 * Math.pow(1 + num(inp.rentGrowthPct, 0) / 100, y.year - 1);
+      buyWealth += grow(y.cashFlow - gross, y.year);
+      rentWealth -= grow(gross, y.year);
+    });
     return { buyWealth, rentWealth, difference: buyWealth - rentWealth, holdYears: hold };
+  }
+
+  /* Town gross yield, the spec definition, reproducible from the two
+     figures shown next to it: average rent annualised over the median
+     sale price. This is NOT the pipeline's published yield (an opaque
+     index figure on a different denominator/period); the page labels
+     that figure separately and never ranks by it. */
+  function townGrossYield(rentMonthly, medianPrice) {
+    const r = num(rentMonthly, NaN), m = num(medianPrice, NaN);
+    return r > 0 && m > 0 ? r * 12 / m * 100 : null;
   }
 
   function quantile(sorted, q) {
@@ -232,5 +246,5 @@
     return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
-  return { paymentFactor, loanBalance, irr, deal, sensitivity, buyVsRent, compsStats, adjustedPpm, yieldColor, momentum, toCsv };
+  return { paymentFactor, loanBalance, irr, deal, sensitivity, buyVsRent, townGrossYield, compsStats, adjustedPpm, yieldColor, momentum, toCsv };
 });
