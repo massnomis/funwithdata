@@ -288,6 +288,25 @@ def _catalogue_product_answer(bc: int) -> dict | None:
     }
 
 
+def _address_by_store() -> dict[str, str]:
+    """Street address per store from the store directory, where the chain
+    published one. Existing data only; a missing address stays blank."""
+    try:
+        directory = D.stores_df()
+    except Exception:  # no directory in this data checkout
+        return {}
+    if directory is None or getattr(directory, "empty", True):
+        return {}
+    if "address" not in directory or "store_id" not in directory:
+        return {}
+    out: dict[str, str] = {}
+    for sid, addr in zip(directory["store_id"], directory["address"].fillna("")):
+        text = str(addr).strip()
+        if text:
+            out[str(sid)] = text
+    return out
+
+
 @router.get("/products/{barcode}")
 def product(barcode: str) -> dict:
     bc = _barcode(barcode)
@@ -331,9 +350,11 @@ def product(barcode: str) -> dict:
             "dot_lon",
         ],
     )
+    addresses = _address_by_store()
     for row in store_rows:
         row["banner"] = banner_label(row.get("banner"))
         row["store_name"] = store_label(row.get("store_name"))
+        row["address"] = addresses.get(str(row.get("store_id")), "")
     cheapest = stores.iloc[0]
     priciest = stores.iloc[-1]
     return {

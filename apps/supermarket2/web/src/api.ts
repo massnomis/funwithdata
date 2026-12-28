@@ -83,6 +83,7 @@ export type ProductStore = {
   city_en: string
   city_key: string
   price: number
+  address?: string
 }
 
 export type Product = {
@@ -94,6 +95,7 @@ export type Product = {
   cheapest: { banner: string; store: string; city: string; price: number }
   banners: Banner[]
   stores: ProductStore[]
+  source?: string
 }
 
 export type DealFilters = { minOff: number; kind: string; area: string | null; hood: number | null; q: string; sort: string; maxAge: string; offset: number; limit: number }

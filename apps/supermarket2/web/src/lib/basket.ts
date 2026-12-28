@@ -61,6 +61,43 @@ export function readBasket(saved: string | null): BasketLine[] {
   }
 }
 
+// A list can travel in the address bar (?b=...): the same lines, compact, URL-safe.
+// Nothing secret is in it: only what the visitor typed or picked.
+export function encodeBasket(lines: BasketLine[]): string {
+  const compact = lines.slice(0, 60).map((l) => [l.kind, l.label.slice(0, 120), l.qty, l.barcodes, l.key ?? ''])
+  const bytes = new TextEncoder().encode(JSON.stringify(compact))
+  let bin = ''
+  bytes.forEach((b) => (bin += String.fromCharCode(b)))
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function decodeBasket(param: string | null): BasketLine[] {
+  if (!param) return []
+  try {
+    const b64 = param.replace(/-/g, '+').replace(/_/g, '/')
+    const bin = atob(b64)
+    const arr = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))))
+    if (!Array.isArray(arr)) return []
+    const rows = arr.slice(0, 60).map((r) => {
+      if (!Array.isArray(r)) return null
+      const barcodes = Array.isArray(r[3])
+        ? r[3].map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, 20)
+        : []
+      const line: Record<string, unknown> = {
+        kind: r[0],
+        label: typeof r[1] === 'string' ? r[1].slice(0, 120) : r[1],
+        qty: Math.min(50, Math.max(0.25, Number(r[2]) || 1)),
+        barcodes,
+      }
+      if (typeof r[4] === 'string' && r[4]) line.key = r[4].slice(0, 80)
+      return line
+    })
+    return readBasket(JSON.stringify(rows))
+  } catch {
+    return []
+  }
+}
+
 const BASKET_KEY = 'supermarket2.basket'
 
 /** Add one product to the saved basket (same storage the Basket page uses). */
@@ -81,4 +118,58 @@ export function addToBasket(barcode: string, label: string): BasketLine[] {
     /* basket not remembered */
   }
   return lines
+}
+
+
+// How many items of the list a store does not list: those are priced at the typical price.
+export function missingCount(store: Row, items: number): number {
+  const carried = Number(store.carried)
+  // Unknown carried must never read as "lists every item".
+  if (!Number.isFinite(carried) || !Number.isFinite(items)) return Math.max(0, items)
+  return Math.max(0, items - carried)
+}
+
+// A store total is only usable when the server sent a real number for it.
+function estTotal(row: Row): number | null {
+  const v = row.est_total
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+// Complete baskets first: stores that list every item, then the fewest missing
+// (never hiding a missing count), then the cheapest, then the one listing more.
+export function rankCompleteFirst(stores: Row[], items: number): Row[] {
+  return [...stores].sort((a, b) => {
+    const ma = missingCount(a, items)
+    const mb = missingCount(b, items)
+    if (ma !== mb) return ma - mb
+    const ta = estTotal(a)
+    const tb = estTotal(b)
+    if ((ta === null) !== (tb === null)) return ta === null ? 1 : -1
+    if (ta !== null && tb !== null && ta !== tb) return ta - tb
+    return Number(b.carried) - Number(a.carried)
+  })
+}
+
+// The answer to the basket: the cheapest store that lists every item; when no store
+// lists them all, the cheapest overall, with its missing count attached.
+export function cheapestBasket(stores: Row[], items: number): { store: Row; missing: number; complete: boolean } | null {
+  if (!Array.isArray(stores) || stores.length === 0) return null
+  const ranked = rankCompleteFirst(stores, items)
+  const complete = ranked.filter((s) => missingCount(s, items) === 0)
+  const store = complete[0] ?? ranked[0]
+  if (!store || estTotal(store) === null) return null
+  const missing = missingCount(store, items)
+  return { store, missing, complete: missing === 0 }
+}
+
+// The date a store row's prices were collected, when the server sends one;
+// otherwise the basket-wide oldest date (the chains publish no per-branch date).
+export function branchPriceDate(store: Row, fallback: string | null): string | null {
+  for (const key of ['prices_as_of', 'price_date', 'price_at']) {
+    const v = store[key]
+    if (typeof v === 'string' && v.length > 0) return v
+  }
+  return fallback && fallback.length > 0 ? fallback : null
 }

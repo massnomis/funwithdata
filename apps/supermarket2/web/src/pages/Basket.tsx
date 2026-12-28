@@ -3,10 +3,20 @@ import { Link } from 'react-router'
 import { Failed, Loading, NotCollected, Notice, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import PlaceBar from '../components/PlaceBar'
-import { readBasket, type BasketLine, type BasketResult as Result } from '../lib/basket'
+import {
+  branchPriceDate,
+  cheapestBasket,
+  decodeBasket,
+  encodeBasket,
+  missingCount,
+  rankCompleteFirst,
+  readBasket,
+  type BasketLine,
+  type BasketResult as Result,
+} from '../lib/basket'
 import { useAsync } from '../lib/useAsync'
 import { usePlaceParam } from '../lib/place'
-import { api, count, money, notCollected, type Json } from '../api'
+import { api, count, money, notCollected, when, type Json } from '../api'
 import MapView from '../components/MapView'
 import { findHood, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
@@ -22,21 +32,36 @@ function load(): BasketLine[] {
   }
 }
 
+// A shared link (?b=...) carries its own list; the visitor's saved list is left alone.
+function initial(): { lines: BasketLine[]; shared: boolean } {
+  const b = new URLSearchParams(window.location.search).get('b')
+  if (b) {
+    const lines = decodeBasket(b)
+    if (lines.length > 0) return { lines, shared: true }
+  }
+  return { lines: load(), shared: false }
+}
+
 export default function Basket() {
-  const [lines, setLines] = useState<BasketLine[]>(load)
+  const [start] = useState(initial)
+  const [lines, setLines] = useState<BasketLine[]>(start.lines)
+  const [fromLink, setFromLink] = useState(start.shared)
   const [query, setQuery] = useState('')
   const [term, setTerm] = useState('')
-  const [asked, setAsked] = useState(0)
+  const [asked, setAsked] = useState(start.shared ? 1 : 0)
+  const [shareUrl, setShareUrl] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const { area, hood, set: setPlace } = usePlaceParam()
   const places = usePlaces()
 
   useEffect(() => {
+    if (fromLink) return
     try {
       localStorage.setItem(STORAGE, JSON.stringify(lines))
     } catch {
       /* the list still works for this visit */
     }
-  }, [lines])
+  }, [lines, fromLink])
 
   useEffect(() => {
     const id = setTimeout(() => setTerm(query.trim()), 300)
@@ -55,17 +80,37 @@ export default function Basket() {
 
   const add = (line: BasketLine) => {
     setAsked(0)
+    setShareUrl(null)
+    setFromLink(false)
     setLines((cur) => [...cur, line])
   }
   const setQty = (i: number, qty: number) => {
     setAsked(0)
+    setShareUrl(null)
+    setFromLink(false)
     setLines((cur) => cur.map((l, j) => (j === i ? { ...l, qty } : l)))
   }
   const remove = (i: number) => {
     setAsked(0)
+    setShareUrl(null)
+    setFromLink(false)
     setLines((cur) => cur.filter((_, j) => j !== i))
   }
   const compare = () => setAsked((n) => n + 1)
+  // The list lives in the address bar: same page, same place, with ?b= carrying the items.
+  const share = () => {
+    const params = new URLSearchParams(window.location.search)
+    params.set('b', encodeBasket(lines))
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`
+    setShareUrl(url)
+    setCopied(false)
+    navigator.clipboard?.writeText(url).then(
+      () => setCopied(true),
+      () => {
+        /* no clipboard: the link is still shown to copy by hand */
+      },
+    )
+  }
   const choose = (pickArea: string | null, pickHood: number | null) => setPlace(pickArea, pickHood)
 
   const totalItems = lines.reduce((n, l) => n + l.qty, 0)
@@ -171,7 +216,26 @@ export default function Basket() {
           <button type="button" className="primary" disabled={lines.length === 0 || busy} onClick={compare}>
             {busy ? 'Comparing…' : 'Compare at every store'}
           </button>
+          <button type="button" className="secondary" disabled={lines.length === 0} onClick={share}>
+            Share this list
+          </button>
         </div>
+        {fromLink && <p className="muted small">This list came from a link. It is not saved in this browser until you change it.</p>}
+        {shareUrl && (
+          <div className="controls">
+            <label className="grow">
+              Link to this list (no account needed; anyone with the link sees this list)
+              <input
+                type="text"
+                readOnly
+                dir="ltr"
+                value={shareUrl}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </label>
+            <span className="small" role="status">{copied ? 'Copied to the clipboard.' : 'Copy the link to share it.'}</span>
+          </div>
+        )}
       </Section>
 
       {comparison.error && <Failed what="the comparison" error={comparison.error} retry={comparison.retry} />}
@@ -179,6 +243,7 @@ export default function Basket() {
       {result && (
         <Results
           result={result}
+          lines={lines}
           onPickArea={(id) => choose(id, null)}
           onPickHood={(h) => choose(area, h)}
           onPickHoodOf={(a, h) => choose(a, h)}
@@ -194,12 +259,14 @@ export default function Basket() {
 
 function Results({
   result,
+  lines,
   onPickArea,
   onPickHood,
   onPickHoodOf,
   onPickHoodOnMap,
 }: {
   result: Result
+  lines: BasketLine[]
   onPickArea: (area: string | null) => void
   onPickHood: (hood: number | null) => void
   onPickHoodOf: (area: string, hood: number) => void
@@ -207,7 +274,8 @@ function Results({
 }) {
   const chosen = result.area ? result.areas.find((a) => String(a.area_id) === result.area) : undefined
   const chosenName = chosen ? String(chosen.city_en || chosen.city || result.area) : ''
-  const best = result.stores[0] as Json | undefined
+  const answer = cheapestBasket(result.stores, result.items.length)
+  const best = answer ? (answer.store as Json) : undefined
   const hoodRow = result.hood !== null ? result.hoods.find((h) => Number(h.hood) === result.hood) : undefined
   const hoodName = hoodRow ? String(hoodRow.hood_name || '') : ''
   const listed = result.hood !== null ? result.hood_stores : result.area_stores
@@ -216,14 +284,32 @@ function Results({
   const hoodView = result.area !== null && result.hoods.length > 0
   return (
     <>
+      {answer && (
+        <p className="answer" role="status">
+          <strong>
+            {answer.complete ? 'Cheapest basket that lists every item, among the stores shown' : 'Cheapest basket among the stores shown'}: {money(Number(answer.store.est_total))}
+          </strong>{' '}
+          at {String(answer.store.banner)}, {String(answer.store.store_name)}.{' '}
+          {answer.complete
+            ? `It lists all ${count(result.items.length)} items of your list.`
+            : `It lists ${count(Number(answer.store.carried))} of ${count(result.items.length)} items; ${count(answer.missing)} missing ${
+                answer.missing === 1 ? 'is' : 'are'
+              } estimated at the typical price.`}{' '}
+          {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}
+        </p>
+      )}
       <Stats>
         <Stat label="Typical total" value={money(result.typical_total)} hint="Median price for each item" />
         {best && (
           <Stat
-            label="Cheapest store"
+            label="Cheapest basket"
             value={money(Number(best.est_total))}
             tone="good"
-            hint={`${String(best.banner)}, ${String(best.store_name)} · carries ${count(Number(best.carried))} of ${count(result.items.length)}; the rest estimated`}
+            hint={`${String(best.banner)}, ${String(best.store_name)} · ${
+              answer && answer.complete
+                ? 'lists every item'
+                : `lists ${count(Number(best.carried))} of ${count(result.items.length)}; ${count(answer?.missing ?? 0)} estimated`
+            }`}
           />
         )}
         <Stat label="Items priced" value={count(result.items.length)} />
@@ -244,10 +330,37 @@ function Results({
         {result.undated_barcodes > 0 && ` ${result.undated_barcodes} item(s) have no collection date.`}{' '}
         Shelf prices for pickup; delivery fees are not in the price data.
       </p>
+      <p className="small muted">
+        Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app · Prices as of:{' '}
+        {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price in this basket; the chains publish
+        no per-branch date) · Coverage:{' '}
+        {count(result.compared_stores ?? result.stores.length)} stores compared · Caveat: an item a store does not list is
+        estimated at the typical price, and promotions at the till are not included.
+      </p>
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
       )}
       {!result.hasPlaces && <Notice>This server is an older version: it compares stores but can't break the totals down by town or neighbourhood.</Notice>}
+      {lines.some((l) => l.kind === 'product' && l.barcodes.length > 0) && (
+        <Section
+          title="Promotions (not in the totals)"
+          note="Current promotions the chains list for these products, shown as conditions. They are never subtracted from the totals above."
+        >
+          <Promotions lines={lines} />
+        </Section>
+      )}
+      <Section
+        title="Cheapest stores"
+        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind this basket; the chains publish no per-branch date."
+      >
+        <StoreTotals
+          label="Cheapest stores"
+          rows={rankCompleteFirst(result.stores, result.items.length)}
+          items={result.items.length}
+          pricesAsOf={result.prices_as_of}
+          empty="No store could be compared for this list."
+        />
+      </Section>
       <Section title="On the map" note={hoodView ? 'Neighbourhoods of the chosen town. Click one to list its stores.' : 'Each dot is a store: green cheapest, red dearest by estimated total.'}>
         <div className="controls">
           <label>
@@ -312,11 +425,53 @@ function Results({
       )}
       {result.area && result.hasPlaces && (
         <Section title={listTitle} note="The same estimated totals, for this place only.">
-          <StoreTotals label={listTitle} rows={listed} items={result.items.length} empty="No compared store here carries the basket." />
+          <StoreTotals
+            label={listTitle}
+            rows={rankCompleteFirst(listed, result.items.length)}
+            items={result.items.length}
+            pricesAsOf={result.prices_as_of}
+            empty="No compared store here carries the basket."
+          />
         </Section>
       )}
-      <Section title="Cheapest stores" note="Estimated totals: the store's own prices for what it lists, the typical price for the rest.">
-        <StoreTotals label="Cheapest stores" rows={result.stores} items={result.items.length} empty="No store could be compared for this list." />
+      <Section title="Usual price per item" note="The typical shelf price for each item (median across the chains that publish it) and the cheapest current listing, for reference beside the totals.">
+        <DataTable<Json>
+          label="Usual price per item"
+          rows={result.items}
+          empty="No items were priced."
+          rowKey={(it, i) => `${String(it.label)}-${i}`}
+          columns={[
+            { header: 'Item', dir: 'auto', search: true, value: (it) => String(it.label), render: (it) => String(it.label) },
+            { header: 'Qty', num: true, value: (it) => Number(it.qty), render: (it) => `${count(Number(it.qty))} ${String(it.unit ?? '')}`.trim() },
+            {
+              header: 'Usual unit price',
+              num: true,
+              value: (it) => Number(it.typical),
+              render: (it) => {
+                const u = String(it.unit ?? '')
+                return (
+                  <>
+                    {money(Number(it.typical))} <span className="muted small">{u === 'kg' ? 'per kg' : u === 'unit' ? 'per unit' : 'each'}</span>
+                  </>
+                )
+              },
+            },
+            { header: 'Line at usual', num: true, value: (it) => Number(it.line_typical), render: (it) => money(Number(it.line_typical)) },
+            {
+              header: 'Cheapest listed now',
+              num: true,
+              value: (it) => (it.cheapest_price == null ? null : Number(it.cheapest_price)),
+              render: (it) =>
+                it.cheapest_price == null ? (
+                  '—'
+                ) : (
+                  <>
+                    {money(Number(it.cheapest_price))} <span className="muted small" dir="auto">{String(it.cheapest_banner ?? '')}</span>
+                  </>
+                ),
+            },
+          ]}
+        />
       </Section>
       <Section title="By banner">
         <DataTable<Json>
@@ -345,11 +500,75 @@ function Results({
           </ul>
         </Section>
       )}
+      <Section title="About this data">
+        <ul className="small muted">
+          <li>Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app.</li>
+          <li>
+            Vintage: {result.prices_as_of ? `oldest price in this basket collected ${when(result.prices_as_of)}` : 'collection time not published'};
+            the chains publish no per-branch collection date.
+          </li>
+          <li>Unit: shekels per item as each chain lists it, times the quantity you entered; no per-kilo normalisation.</li>
+          <li>Caveats: a store total includes the typical price for items that store does not list, so stores that list less are not made to look cheaper; promotion conditions are shown separately and are never subtracted from the totals.</li>
+          <li>Citation: ZionData Basket Map, {count(result.items.length)} items compared at {count(result.compared_stores ?? result.stores.length)} stores, based on Open Israeli Supermarkets data.</li>
+          <li>What this can&apos;t tell you: whether an item is in stock, delivery or loyalty prices, or prices at chains that do not publish this feed.</li>
+        </ul>
+      </Section>
     </>
   )
 }
 
-function StoreTotals({ label, rows, items, empty }: { label: string; rows: Json[]; items: number; empty: string }) {
+function Promotions({ lines }: { lines: BasketLine[] }) {
+  const products = lines.filter((l) => l.kind === 'product' && l.barcodes.length > 0).slice(0, 8)
+  const [wanted, setWanted] = useState(false)
+  const promos = useAsync(wanted ? products.map((l) => String(l.barcodes[0])).join(',') : null, async () => {
+    const out: { label: string; banner: string; text: string }[] = []
+    for (const l of products) {
+      const d = await api.productDeals(String(l.barcodes[0]))
+      for (const row of d.deals.slice(0, 3)) {
+        out.push({ label: l.label, banner: String(row.banner ?? ''), text: String(row.description ?? row.text ?? '') })
+      }
+    }
+    return out
+  })
+  return (
+    <>
+      {!wanted && (
+        <button type="button" className="secondary" onClick={() => setWanted(true)}>
+          Check promotions for these products
+        </button>
+      )}
+      {promos.loading && <Loading what="promotions" slow="Each banner is checked." />}
+      {promos.error && <Failed what="promotions" error={promos.error} retry={promos.retry} />}
+      {promos.data && (
+        <DataTable<{ label: string; banner: string; text: string }>
+          label="Promotions"
+          rows={promos.data}
+          empty={`No promotions found checking the first ${products.length} product${products.length === 1 ? '' : 's'} (up to 3 each).`}
+          rowKey={(_, i) => String(i)}
+          columns={[
+            { header: 'Item', dir: 'auto', search: true, value: (p) => p.label, render: (p) => p.label },
+            { header: 'Banner', dir: 'auto', search: true, value: (p) => p.banner, render: (p) => p.banner },
+            { header: 'Condition', dir: 'auto', search: true, value: (p) => p.text, render: (p) => p.text },
+          ]}
+        />
+      )}
+    </>
+  )
+}
+
+function StoreTotals({
+  label,
+  rows,
+  items,
+  pricesAsOf,
+  empty,
+}: {
+  label: string
+  rows: Json[]
+  items: number
+  pricesAsOf: string | null
+  empty: string
+}) {
   return (
     <DataTable<Json>
       label={label}
@@ -361,6 +580,41 @@ function StoreTotals({ label, rows, items, empty }: { label: string; rows: Json[
         { header: 'Banner', dir: 'auto', search: true, value: (s) => String(s.banner), render: (s) => String(s.banner) },
         { header: 'Estimated total', num: true, value: (s) => Number(s.est_total), render: (s) => money(Number(s.est_total)) },
         { header: 'Items listed', num: true, value: (s) => Number(s.carried), render: (s) => `${count(Number(s.carried))} of ${count(items)}` },
+        {
+          header: 'Missing (estimated)',
+          num: true,
+          value: (s) => missingCount(s, items),
+          render: (s) => {
+            const m = missingCount(s, items)
+            return m === 0 ? 'none' : count(m)
+          },
+        },
+        {
+          header: 'Prices as of (basket)',
+          value: (s) => branchPriceDate(s, pricesAsOf) ?? '',
+          render: (s) => {
+            const d = branchPriceDate(s, pricesAsOf)
+            return d ? <>{when(d)}</> : <span className="muted">not published</span>
+          },
+        },
+        {
+          header: 'Directions',
+          value: (s) => String(s.address ?? ''),
+          render: (s) => {
+            // Basket-row coordinates are a town-level dot, not the shop:
+            // route by street address, else by store name + town search.
+            const dest =
+              [s.address, s.city_en || s.city].filter(Boolean).join(', ') ||
+              [s.banner, s.store_name, s.city_en || s.city].filter(Boolean).join(' ')
+            return dest ? (
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`} target="_blank" rel="noopener noreferrer">
+                Directions
+              </a>
+            ) : (
+              <span className="muted">—</span>
+            )
+          },
+        },
       ]}
     />
   )
