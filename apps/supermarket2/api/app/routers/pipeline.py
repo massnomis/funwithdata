@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from ..bridge import config
 from ..bridge import data as D
 from ..errors import soft, upstream
-from ..frames import records
+from ..frames import pipeline_status, records
 
 router = APIRouter(prefix="/api", tags=["pipeline"])
 
@@ -24,7 +24,7 @@ def pipeline() -> dict:
     files, files_err = soft(lambda: D.files_timeline(48, 60), "The file timeline")
     rows, rows_err = soft(lambda: D.rows_timeline(48, 60), "The row timeline")
     return {
-        "status": (raw.get("status") or "unknown").lower(),
+        "status": pipeline_status(raw, feeds),
         "last_processed": raw.get("lastOverallUpdate"),
         "newest_file": feeds["last_update"].max().isoformat() if len(feeds) else None,
         "total_chains": int(raw.get("totalChains", len(feeds))),
