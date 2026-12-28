@@ -109,8 +109,8 @@ struct TripPlanner: View {
                 } header: {
                     Text(tr("Your trip", "הנסיעה שלכם"))
                 } footer: {
-                    Text(tr("Direct rides and rides with one change. Timetable times, Israel time.",
-                            "נסיעות ישירות ונסיעות עם החלפה אחת. זמני לוח זמנים, שעון ישראל."))
+                    Text(tr("Direct rides and rides with one change, including nearby stops within 500 m of each end; walk times are estimates. Timetable times, Israel time.",
+                            "נסיעות ישירות ונסיעות עם החלפה אחת, כולל תחנות קרובות עד 500 מ׳ מכל קצה; זמני ההליכה הם הערכה. זמני לוח זמנים, שעון ישראל."))
                 }
                 Section {
                     if let from, let to, from.id != to.id {
@@ -140,7 +140,8 @@ struct TripPlanner: View {
                 if let value = plan.value {
                     if value.trips.isEmpty && value.connections.isEmpty {
                         Section {
-                            Text(tr("No rides found in the next hours.", "לא נמצאו נסיעות בשעות הקרובות."))
+                            Text(tr("No rides found in the next hours from these stops or nearby stops within 500 m. Try swapping start and destination, or choosing a different stop.",
+                                    "לא נמצאו נסיעות בשעות הקרובות מהתחנות האלה או מתחנות קרובות עד 500 מ׳. נסו להחליף התחלה ויעד, או לבחור תחנה אחרת."))
                                 .foregroundStyle(Theme.ink2)
                         }
                     }
@@ -150,8 +151,18 @@ struct TripPlanner: View {
                                 NavigationLink {
                                     RouteScreen(line: trip.line ?? "", lineRef: trip.lineRef, operatorRef: trip.operatorRef)
                                 } label: {
-                                    row(line: trip.line, depart: trip.depart, arrive: trip.arrive,
-                                        minutes: trip.minutes, note: trip.operatorName)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        row(line: trip.line, depart: trip.depart, arrive: trip.arrive,
+                                            minutes: trip.totalMinutes ?? trip.minutes,
+                                            note: [trip.operatorName,
+                                                   [trip.board?.name, trip.alight?.name]
+                                                       .compactMap { $0 }
+                                                       .joined(separator: " → ")]
+                                                .compactMap { $0 }.filter { !$0.isEmpty }
+                                                .joined(separator: " · "))
+                                        walkCaptions(walkFrom: trip.walkFrom, board: trip.board,
+                                                     walkTo: trip.walkTo, alight: trip.alight)
+                                    }
                                 }
                             }
                         }
@@ -161,10 +172,15 @@ struct TripPlanner: View {
                             ForEach(Array(value.connections.enumerated()), id: \.offset) { _, connection in
                                 VStack(alignment: .leading, spacing: 6) {
                                     row(line: connection.legs.first?.line, depart: connection.depart,
-                                        arrive: connection.arrive, minutes: connection.minutes,
+                                        arrive: connection.arrive,
+                                        minutes: connection.totalMinutes ?? connection.minutes,
                                         note: connection.changeStop?.name.map {
                                             tr("Change at \($0)", "החלפה ב־\($0)")
                                         })
+                                    walkCaptions(walkFrom: connection.walkFrom,
+                                                 board: connection.board ?? connection.legs.first?.board,
+                                                 walkTo: connection.walkTo,
+                                                 alight: connection.alight ?? connection.legs.last?.alight)
                                     ForEach(Array(connection.legs.enumerated()), id: \.offset) { _, leg in
                                         NavigationLink {
                                             RouteScreen(line: leg.line ?? "", lineRef: leg.lineRef, operatorRef: leg.operatorRef)
@@ -243,10 +259,33 @@ struct TripPlanner: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Honest walk labels when a ride uses a nearby stop instead of
+    /// the picked one; nothing when it uses the picked stops.
+    @ViewBuilder
+    private func walkCaptions(walkFrom: TripPlan.WalkLeg?, board: TripPlan.Leg.Place?,
+                              walkTo: TripPlan.WalkLeg?, alight: TripPlan.Leg.Place?) -> some View {
+        if let minutes = walkFrom?.minutes, minutes > 0 {
+            Label(tr("Walk \(minutes) min to \(board?.name ?? "")",
+                     "הליכה של \(minutes) דק׳ אל \(board?.name ?? "")"),
+                  systemImage: "figure.walk")
+                .font(.caption).foregroundStyle(Theme.ink2)
+        }
+        if let minutes = walkTo?.minutes, minutes > 0 {
+            Label(tr("Walk \(minutes) min from \(alight?.name ?? "")",
+                     "הליכה של \(minutes) דק׳ מ־\(alight?.name ?? "")"),
+                  systemImage: "figure.walk")
+                .font(.caption).foregroundStyle(Theme.ink2)
+        }
+    }
+
     private func load() async {
         guard let from, let to else { return }
         await plan.load {
-            try await buses.api.get("api/trips", query: ["from": "\(from.id)", "to": "\(to.id)"], timeout: 90)
+            // nearby=1: the server searches nearby stops too; the
+            // parameter also keeps older cached answers out.
+            try await buses.api.get("api/trips",
+                                    query: ["from": "\(from.id)", "to": "\(to.id)", "nearby": "1"],
+                                    timeout: 90)
         }
     }
 

@@ -1899,34 +1899,167 @@ def _stop_point(row: dict) -> list | None:
     return None if lat is None or lon is None else [round(lon, 6), round(lat, 6)]
 
 
+TRIP_SEARCH_RADIUS_M = 500
+TRIP_CANDIDATE_CAP = 10  # per end, exact stop included, nearest first;
+# 10 because at a dense junction the useful boarding stop can be the
+# 9th nearest (Ben Gurion/Shlomo Hamelech for the Ibn Gvirol pair)
+TRIP_NEARBY_NOTE = (
+    "Nearby stops within 500 m of each end are included; "
+    "walk times are estimates."
+)
+
+
+def candidate_stops(
+    stops: list[dict], exact_id: int,
+    radius_m: float = TRIP_SEARCH_RADIUS_M, cap: int = TRIP_CANDIDATE_CAP,
+) -> list[dict]:
+    """The exact stop plus its nearest neighbours within radius_m.
+
+    A picked stop is often a drop-off-only record or the wrong side of
+    the street, while the boarding stop is a minute's walk away; the
+    planner searches the neighbours too and labels the walk. When the
+    exact stop is not in the reference index there are no coordinates
+    to expand from, so the exact stop alone is returned."""
+    exact = next((s for s in stops if s.get("id") == exact_id), None)
+    if exact is None or exact.get("lat") is None or exact.get("lon") is None:
+        return [{"id": exact_id, "name": "", "distance_m": 0,
+                 "walk": {"metres": 0, "minutes": 0, "estimate": True}}]
+    found = nearby_stops(stops, exact["lat"], exact["lon"], radius_m,
+                         limit=max(cap * 4, cap))
+    deduped, seen = [], set()
+    for stop in found:
+        if stop.get("id") in seen:
+            continue
+        seen.add(stop.get("id"))
+        deduped.append(stop)
+    # The exact stop always leads (walk 0), even if a neighbour shares
+    # its coordinates; the rest stay nearest-first.
+    deduped.sort(key=lambda s: (s.get("id") != exact_id, s.get("distance_m", 0)))
+    return deduped[:cap]
+
+
+def _walk_leg(exact_id, stop_id, candidates: list[dict] | None, *, to_exact: bool) -> dict:
+    """Estimated walk between the picked stop and the stop actually used."""
+    cand = next((c for c in candidates or [] if c.get("id") == stop_id), None)
+    walk = (cand or {}).get("walk") or {}
+    metres = walk.get("metres", 0) if stop_id != exact_id else 0
+    minutes = walk.get("minutes", 0) if stop_id != exact_id else 0
+    return {
+        "metres": metres,
+        "minutes": minutes,
+        "estimate": True,
+        "from_stop_id": stop_id if to_exact else exact_id,
+        "to_stop_id": exact_id if to_exact else stop_id,
+    }
+
+
+def _annotate_trip(trip: dict, walk_from: dict, walk_to: dict) -> dict:
+    trip["walk_from"] = walk_from
+    trip["walk_to"] = walk_to
+    trip["total_minutes"] = walk_from["minutes"] + trip["minutes"] + walk_to["minutes"]
+    trip["expanded"] = bool(walk_from["minutes"] or walk_to["minutes"])
+    return trip
+
+
+def _final_arrival(trip: dict) -> datetime:
+    arrive = _ts(trip.get("arrive")) or datetime.max.replace(tzinfo=UTC)
+    return arrive + timedelta(minutes=(trip.get("walk_to") or {}).get("minutes", 0))
+
+
+def _trip_rank(trip: dict) -> tuple:
+    """Arrival at the picked destination (final walk included), then total."""
+    return (_final_arrival(trip), trip.get("total_minutes", trip.get("minutes", 0)),
+            _ts(trip.get("depart")) or datetime.max.replace(tzinfo=UTC))
+
+
+def filter_absurd_detours(
+    trips: list[dict], connections: list[dict], straight_m: float | None,
+    trip_limit: int = 20, connection_limit: int = 15,
+) -> tuple[list[dict], list[dict]]:
+    """Drop wild detours when a sensible option exists.
+
+    A ride that loops via the far side of the city can technically
+    connect two nearby stops; shown beside a sensible ride it reads as
+    the planner being broken. It is only dropped when another option
+    is both within a generous straight-line budget and much shorter;
+    if everything is slow (late night), everything stays."""
+    items = trips + connections
+    if not items or not straight_m:
+        return trips[:trip_limit], connections[:connection_limit]
+    totals = [t.get("total_minutes", t.get("minutes", 0)) for t in items]
+    budget = max(60.0, straight_m / 1000 * 20 + 30)
+    best = min(totals)
+    if best > budget:
+        return trips[:trip_limit], connections[:connection_limit]
+    ceiling = min(budget, max(1.8 * best, best + 20))
+    keep = lambda t: t.get("total_minutes", t.get("minutes", 0)) <= ceiling
+    return ([t for t in trips if keep(t)][:trip_limit],
+            [c for c in connections if keep(c)][:connection_limit])
+
+
 def plan_direct_trips(
     origin_rows: list[dict], dest_rows: list[dict], now: datetime, limit: int = 20,
-    store=None,
+    store=None, origin_candidates: list[dict] | None = None,
+    dest_candidates: list[dict] | None = None,
+    from_id: int | None = None, to_id: int | None = None,
 ) -> list[dict]:
-    """Rides that call at the origin and later at the destination, soonest first.
+    """Rides that call at an origin candidate and later at a destination one.
 
-    origin_rows and dest_rows are ride-stop visits (gtfs_ride_stops). A ride counts
-    only if it reaches the destination after the origin."""
+    origin_rows and dest_rows are ride-stop visits (gtfs_ride_stops) for
+    every candidate stop at each end. A ride counts only if it reaches a
+    destination candidate after the origin candidate, and only if the
+    walk to the boarding stop can still be made. Each trip carries its
+    walk legs; ordering is by arrival at the picked destination."""
     dest_by_ride: dict = {}
     for d in dest_rows:
         dest_by_ride.setdefault(d.get("gtfs_ride_id"), []).append(d)
+
+    def walk_from(o):
+        return _walk_leg(from_id, o.get("gtfs_stop_id"), origin_candidates,
+                         to_exact=False)
+
+    # Nearest boarding stop first, so when one ride calls at two origin
+    # candidates the shorter walk wins the dedupe below.
+    ordered = sorted(
+        origin_rows,
+        key=lambda o: (walk_from(o)["minutes"],
+                       _ts(o.get("departure_time") or o.get("arrival_time"))
+                       or datetime.max.replace(tzinfo=UTC)),
+    )
     trips, seen = [], set()
-    for o in origin_rows:
+    for o in ordered:
         depart = _ts(o.get("departure_time") or o.get("arrival_time"))
-        if depart is None or depart < now:
+        wf = walk_from(o)
+        if depart is None or depart < now + timedelta(minutes=wf["minutes"]):
             continue
         o_seq = _num(o.get("stop_sequence")) or 0
+        # Best alighting candidate for this ride: earliest arrival at
+        # the picked destination, final walk included.
+        best = None
         for d in dest_by_ride.get(o.get("gtfs_ride_id"), []):
             if (_num(d.get("stop_sequence")) or 0) <= o_seq:
                 continue
             arrive = _ts(d.get("arrival_time") or d.get("departure_time"))
             if arrive is None or arrive <= depart:
-                break
-            key = (o.get("gtfs_ride__gtfs_route_id"), depart.isoformat())
-            if key in seen:
-                break
-            seen.add(key)
-            trips.append(
+                continue
+            wt = _walk_leg(to_id, d.get("gtfs_stop_id"), dest_candidates,
+                           to_exact=True)
+            rank = (arrive + timedelta(minutes=wt["minutes"]), wt["minutes"])
+            if best is None or rank < best[0]:
+                best = (rank, d, arrive, wt)
+        if best is None:
+            continue
+        _rank, d, arrive, wt = best
+        key = (str(o.get("gtfs_route__route_short_name") or "").strip(),
+               depart.isoformat(), o.get("gtfs_stop_id"))
+        # One entry per ride (nearest boarding candidate, per the sort
+        # above) and per line+depart+board.
+        if key in seen or o.get("gtfs_ride_id") in seen:
+            continue
+        seen.add(key)
+        seen.add(o.get("gtfs_ride_id"))
+        trips.append(
+            _annotate_trip(
                 {
                     "ride_id": o.get("gtfs_ride_id"),
                     "route_id": o.get("gtfs_ride__gtfs_route_id"),
@@ -1950,10 +2083,9 @@ def plan_direct_trips(
                     "direction": leg_geometry(
                         o.get("gtfs_route__line_ref"),
                         _stop_point(o), _stop_point(d), store=store),
-                }
-            )
-            break
-    trips.sort(key=lambda t: t["depart"])
+                }, wf, wt)
+        )
+    trips.sort(key=_trip_rank)
     return trips[:limit]
 
 
@@ -1969,87 +2101,128 @@ VISIT_LOOKAHEAD = timedelta(hours=12)
 
 
 def plan_connections(
-    a_rides: dict, b_rides: dict, a_id: int, b_id: int, now: datetime,
+    a_rides: dict, b_rides: dict, a_id, b_id, now: datetime,
     limit: int = CONNECTION_LIMIT, store=None,
+    origin_candidates: list[dict] | None = None,
+    dest_candidates: list[dict] | None = None,
+    from_id: int | None = None, to_id: int | None = None,
 ) -> list[dict]:
     """Trips with one change: ride 1 from A to a stop X, then ride 2 from X to B.
 
-    a_rides and b_rides map ride id -> its stop visits (gtfs_ride_stops rows). A ride that
-    reaches B by itself is a direct trip, not a connection, so it is skipped here."""
-    # Index the second-ride candidates by the stop where they can be boarded.
+    a_id/b_id are a stop id or a set of candidate stop ids (the picked
+    stop plus nearby neighbours); from_id/to_id are the picked stops the
+    walks are measured from/to. a_rides and b_rides map ride id -> its
+    stop visits. A ride that reaches a B candidate by itself after
+    boarding is a direct trip, not a connection, so it is skipped."""
+    a_ids = {a_id} if isinstance(a_id, int) else set(a_id)
+    b_ids = {b_id} if isinstance(b_id, int) else set(b_id)
+    exact_from = from_id if from_id is not None else (a_id if isinstance(a_id, int) else None)
+    exact_to = to_id if to_id is not None else (b_id if isinstance(b_id, int) else None)
+
+    def walk_from(stop_id):
+        return _walk_leg(exact_from, stop_id, origin_candidates, to_exact=False)
+
+    def walk_to(stop_id):
+        return _walk_leg(exact_to, stop_id, dest_candidates, to_exact=True)
+
+    # Index second-ride candidates by boarding stop. A ride may call at
+    # several B candidates; each is an alighting option with its walk.
     boardable: dict = {}
     for ride, visits in b_rides.items():
-        b_visit = next((v for v in visits if v.get("gtfs_stop_id") == b_id), None)
-        if b_visit is None:
+        b_visits = [v for v in visits if v.get("gtfs_stop_id") in b_ids]
+        if not b_visits:
             continue
-        b_seq = _num(b_visit.get("stop_sequence")) or 0
         for v in visits:
+            if v.get("gtfs_stop_id") in b_ids:
+                continue
             seq = _num(v.get("stop_sequence")) or 0
             dep = _ts(v.get("departure_time") or v.get("arrival_time"))
-            if dep is None or seq >= b_seq:
+            if dep is None:
                 continue
-            boardable.setdefault(v.get("gtfs_stop_id"), []).append((dep, ride, v, b_visit))
+            for b_visit in b_visits:
+                if seq >= (_num(b_visit.get("stop_sequence")) or 0):
+                    continue
+                arrive = _ts(b_visit.get("arrival_time")
+                             or b_visit.get("departure_time"))
+                if arrive is None or arrive <= dep:
+                    continue
+                wt = walk_to(b_visit.get("gtfs_stop_id"))
+                boardable.setdefault(v.get("gtfs_stop_id"), []).append(
+                    (arrive + timedelta(minutes=wt["minutes"]), dep, ride, v,
+                     b_visit, arrive, wt))
+    for options in boardable.values():
+        options.sort(key=lambda o: (o[0], o[1]))
 
     found, seen = [], set()
     for ride, visits in a_rides.items():
-        a_visit = next((v for v in visits if v.get("gtfs_stop_id") == a_id), None)
-        if a_visit is None:
-            continue
-        a_seq = _num(a_visit.get("stop_sequence")) or 0
-        depart = _ts(a_visit.get("departure_time") or a_visit.get("arrival_time"))
-        if depart is None or depart < now:
-            continue
-        if any(v.get("gtfs_stop_id") == b_id for v in visits):
-            continue  # direct
-        for v in visits:
-            if (_num(v.get("stop_sequence")) or 0) <= a_seq:
+        # Every origin candidate this ride calls at, nearest walk first.
+        starts = [v for v in visits if v.get("gtfs_stop_id") in a_ids]
+        starts.sort(key=lambda v: walk_from(v.get("gtfs_stop_id"))["minutes"])
+        for a_visit in starts:
+            a_seq = _num(a_visit.get("stop_sequence")) or 0
+            depart = _ts(a_visit.get("departure_time")
+                         or a_visit.get("arrival_time"))
+            wf = walk_from(a_visit.get("gtfs_stop_id"))
+            if depart is None or depart < now + timedelta(minutes=wf["minutes"]):
                 continue
-            change_at = _ts(v.get("arrival_time") or v.get("departure_time"))
-            x = v.get("gtfs_stop_id")
-            if change_at is None or x is None or x == b_id:
-                continue
-            for dep2, ride2, boarding, b_visit in boardable.get(x, []):
-                if ride2 == ride:
+            if any(v.get("gtfs_stop_id") in b_ids
+                   and (_num(v.get("stop_sequence")) or 0) > a_seq
+                   for v in visits):
+                continue  # direct from this boarding stop
+            for v in visits:
+                if (_num(v.get("stop_sequence")) or 0) <= a_seq:
                     continue
-                wait = dep2 - change_at
-                if not MIN_TRANSFER <= wait <= MAX_TRANSFER_WAIT:
+                change_at = _ts(v.get("arrival_time") or v.get("departure_time"))
+                x = v.get("gtfs_stop_id")
+                if change_at is None or x is None or x in b_ids or x in a_ids:
                     continue
-                arrive = _ts(b_visit.get("arrival_time") or b_visit.get("departure_time"))
-                if arrive is None or arrive <= dep2:
-                    continue
-                key = (ride, ride2, depart.isoformat())
-                if key in seen:
-                    continue
-                seen.add(key)
-                found.append(
-                    {
+                for _final, dep2, ride2, boarding, b_visit, arrive, wt in boardable.get(x, []):
+                    if ride2 == ride:
+                        continue
+                    wait = dep2 - change_at
+                    if not MIN_TRANSFER <= wait <= MAX_TRANSFER_WAIT:
+                        continue
+                    key = (ride, ride2, x)
+                    if key in seen:
+                        break
+                    seen.add(key)
+                    legs = [
+                        _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0,
+                             a_visit, v, store=store),
+                        _leg(b_rides[ride2],
+                             _num(boarding.get("stop_sequence")) or 0,
+                             _num(b_visit.get("stop_sequence")) or 0,
+                             boarding, b_visit, store=store),
+                    ]
+                    found.append(_annotate_trip({
                         "change_stop": {
                             "id": x,
                             "name": str(v.get("gtfs_stop__name") or "").strip(),
                             "city": str(v.get("gtfs_stop__city") or "").strip(),
                         },
-                        "legs": [
-                            _leg(visits, a_seq, _num(v.get("stop_sequence")) or 0,
-                                 a_visit, v, store=store),
-                            _leg(
-                                b_rides[ride2],
-                                _num(boarding.get("stop_sequence")) or 0,
-                                _num(b_visit.get("stop_sequence")) or 0,
-                                boarding,
-                                b_visit,
-                                store=store,
-                            ),
-                        ],
+                        "legs": legs,
+                        "board": legs[0]["board"],
+                        "alight": legs[1]["alight"],
                         "depart": depart.isoformat(timespec="minutes"),
                         "arrive": arrive.isoformat(timespec="minutes"),
                         "minutes": round((arrive - depart).total_seconds() / 60),
                         "changes": 1,
-                    }
-                )
-                break
-    found.sort(key=lambda c: (c["arrive"], c["depart"]))
-    return found[:limit]
-
+                    }, wf, wt))
+                    break
+    # Dedupe same first line + depart + board, keeping the best rank.
+    found.sort(key=_trip_rank)
+    deduped, seen_keys = [], set()
+    for c in found:
+        leg = c["legs"][0] if c.get("legs") else {}
+        key = (leg.get("line"), c.get("depart"),
+               (c.get("board") or {}).get("id"),
+               (c.get("change_stop") or {}).get("id"),
+               c["legs"][1].get("line") if len(c.get("legs", [])) > 1 else None)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        deduped.append(c)
+    return deduped[:limit]
 
 def _leg(visits, from_seq, to_seq, board, alight, store=None) -> dict:
     head = board
@@ -2117,18 +2290,67 @@ def stop_visits(stop_id: int, window: timedelta, now: datetime) -> list[dict]:
     return _stop_visits_cache.get((stop_id, int(window.total_seconds()), day), load)
 
 
+def _candidate_visits(candidates: list[dict], window: timedelta,
+                      now: datetime, exact_id: int) -> list[dict]:
+    """Visits for every candidate stop, fetched in parallel.
+
+    Each stop reuses the per-stop cache, so a neighbour searched by one
+    trip is warm for the next. A neighbour whose fetch fails is skipped
+    rather than failing the whole trip; the exact stop still raises."""
+    def fetch(candidate):
+        try:
+            return stop_visits(candidate["id"], window, now)
+        except Exception:
+            if candidate["id"] == exact_id:
+                raise
+            return []
+
+    if len(candidates) == 1:
+        return fetch(candidates[0])
+    rows: list[dict] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(candidates))) as pool:
+        for part in pool.map(fetch, candidates):
+            rows.extend(part)
+    return rows
+
+
+def _ride_ids_by_time(rows: list[dict], cap: int) -> list:
+    """Ride ids soonest first (earliest call at any candidate), capped.
+
+    With nearby expansion a dense end can name more rides than the cap;
+    keeping the soonest is what a rider leaving now can actually use."""
+    earliest: dict = {}
+    for r in rows:
+        rid = r.get("gtfs_ride_id")
+        if rid is None:
+            continue
+        when = _ts(r.get("departure_time") or r.get("arrival_time"))
+        if when is not None and (rid not in earliest or when < earliest[rid]):
+            earliest[rid] = when
+    ordered = sorted(earliest, key=lambda rid: (earliest[rid], str(rid)))
+    return ordered[:cap]
+
+
 def trips_payload(from_id: int, to_id: int) -> dict:
     def load() -> dict:
         now = datetime.now(UTC)
-        origin = stop_visits(from_id, TRIP_WINDOW, now)
-        arriving = stop_visits(to_id, B_WINDOW, now)
-        a_ids = sorted(
-            {r.get("gtfs_ride_id") for r in origin if r.get("gtfs_ride_id") is not None}
-        )[:TRIP_RIDE_CAP]
-        b_ids = sorted(
-            {r.get("gtfs_ride_id") for r in arriving if r.get("gtfs_ride_id") is not None}
-        )[:TRIP_RIDE_CAP]
-        all_ids = sorted(set(a_ids) | set(b_ids))
+        # Expand both ends to nearby stops. If the reference index is
+        # unavailable the planner still answers for the exact stops.
+        try:
+            stops = reference_stops()
+        except Exception:
+            stops = []
+        origin_candidates = candidate_stops(stops, from_id)
+        dest_candidates = candidate_stops(stops, to_id)
+        origin_ids = {c["id"] for c in origin_candidates}
+        dest_ids = {c["id"] for c in dest_candidates}
+        expanded = len(origin_candidates) > 1 or len(dest_candidates) > 1
+
+        origin = _candidate_visits(origin_candidates, TRIP_WINDOW, now, from_id)
+        arriving = _candidate_visits(dest_candidates, B_WINDOW, now, to_id)
+        a_ids = _ride_ids_by_time(origin, TRIP_RIDE_CAP)
+        b_ids = _ride_ids_by_time(arriving, TRIP_RIDE_CAP)
+        all_ids = sorted(set(a_ids) | set(b_ids), key=str)
         chunks = [all_ids[i : i + TRIP_CHUNK] for i in range(0, len(all_ids), TRIP_CHUNK)]
         visits: list[dict] = []
         if chunks:
@@ -2154,20 +2376,54 @@ def trips_payload(from_id: int, to_id: int) -> dict:
         b_rides = {rid: by_ride[rid] for rid in b_ids if rid in by_ride}
 
         direct_origin = [
-            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == from_id
+            v for rid, vs in a_rides.items() for v in vs
+            if v.get("gtfs_stop_id") in origin_ids
         ]
         direct_dest = [
-            v for rid, vs in a_rides.items() for v in vs if v.get("gtfs_stop_id") == to_id
+            v for rid, vs in a_rides.items() for v in vs
+            if v.get("gtfs_stop_id") in dest_ids
         ]
-        trips = plan_direct_trips(direct_origin, direct_dest, now)
-        connections = plan_connections(a_rides, b_rides, from_id, to_id, now)
+        # Plan a few extra, then drop absurd detours across both lists.
+        trips = plan_direct_trips(
+            direct_origin, direct_dest, now, limit=40,
+            origin_candidates=origin_candidates,
+            dest_candidates=dest_candidates, from_id=from_id, to_id=to_id)
+        connections = plan_connections(
+            a_rides, b_rides, origin_ids, dest_ids, now, limit=30,
+            origin_candidates=origin_candidates,
+            dest_candidates=dest_candidates, from_id=from_id, to_id=to_id)
+        exact_from = next((c for c in origin_candidates
+                           if c["id"] == from_id), None)
+        exact_to = next((c for c in dest_candidates if c["id"] == to_id), None)
+        straight_m = None
+        if exact_from and exact_to and "lat" in exact_from and "lat" in exact_to:
+            straight_m = _metres(exact_from["lat"], exact_from["lon"],
+                                 exact_to["lat"], exact_to["lon"])
+        trips, connections = filter_absurd_detours(trips, connections, straight_m)
         return {
             "trips": trips,
             "connections": connections,
             "searched_rides": len(a_ids) + len(b_ids),
+            "expanded": expanded,
+            "search_radius_m": TRIP_SEARCH_RADIUS_M if expanded else 0,
+            "note": TRIP_NEARBY_NOTE if expanded else (
+                "Exact stops only: a picked stop is not in the stop index, "
+                "so nearby stops could not be searched."),
+            "nearby_from": [
+                {"id": c["id"], "name": c.get("name", ""),
+                 "distance_m": c.get("distance_m", 0), "walk": c.get("walk")}
+                for c in origin_candidates
+            ],
+            "nearby_to": [
+                {"id": c["id"], "name": c.get("name", ""),
+                 "distance_m": c.get("distance_m", 0), "walk": c.get("walk")}
+                for c in dest_candidates
+            ],
         }
 
-    return _trips_cache.get((from_id, to_id, local_today()), load)
+    # Versioned key: answers cached before nearby expansion must not
+    # be served as if nearby stops had been searched.
+    return _trips_cache.get((from_id, to_id, local_today(), "nearby500"), load)
 
 
 # ---------------------------------------------------------------------------
@@ -2183,24 +2439,30 @@ RACE_NOTE = (
 def best_option(result: dict, now: datetime) -> dict | None:
     """A racer's best way to go from a trips_payload() answer, or None.
 
-    Earliest arrival first, then the shorter trip, then the one with fewer changes.
-    Departures already gone (the answer may come from the cache) are skipped."""
+    Earliest arrival at the picked destination first (final walk from a
+    nearby alighting stop included), then the shorter trip, then fewer
+    changes. Departures already gone, or no longer reachable after the
+    walk to a nearby boarding stop, are skipped."""
     base = now.replace(second=0, microsecond=0)
     candidates = [("direct", t, [t]) for t in result.get("trips", [])]
     candidates += [("transfer", c, c.get("legs", [])) for c in result.get("connections", [])]
     best = None
     for kind, trip, legs in candidates:
         depart, arrive = _ts(trip.get("depart")), _ts(trip.get("arrive"))
-        if depart is None or arrive is None or depart < base:
+        walk_from = (trip.get("walk_from") or {}).get("minutes", 0)
+        if depart is None or arrive is None or depart - timedelta(minutes=walk_from) < base:
             continue
-        rank = (arrive, arrive - depart, len(legs))
+        rank = (_final_arrival(trip),
+                trip.get("total_minutes", round((arrive - depart).total_seconds() / 60)),
+                len(legs))
         if best is None or rank < best[0]:
             best = (rank, kind, trip, legs, depart, arrive)
     if best is None:
         return None
     _rank, kind, trip, legs, depart, arrive = best
-    minutes = round((arrive - depart).total_seconds() / 60)
-    journey = round((arrive - base).total_seconds() / 60)
+    minutes = trip.get("total_minutes",
+                       round((arrive - depart).total_seconds() / 60))
+    journey = round((_final_arrival(trip) - base).total_seconds() / 60)
     change = trip.get("change_stop") or {}
     return {
         "kind": kind,

@@ -411,6 +411,16 @@ enum Tiles {
 /// `/api/trips`: direct rides and one-change connections, soonest first,
 /// as the bus2 website planner shows them.
 struct TripPlan: Decodable, Sendable {
+    /// Estimated walk between the picked stop and the stop actually
+    /// used, when the planner searched nearby stops. Zero minutes
+    /// means the ride uses the picked stop itself.
+    struct WalkLeg: Decodable, Sendable {
+        let metres: Int?
+        let minutes: Int?
+        let estimate: Bool?
+        let fromStopId: Int?
+        let toStopId: Int?
+    }
     struct Leg: Decodable, Sendable, Identifiable {
         struct Place: Decodable, Sendable { let id: Int?; let name: String? }
         let line: String?
@@ -446,9 +456,16 @@ struct TripPlan: Decodable, Sendable {
         let depart: String?
         let arrive: String?
         let minutes: Int?
-        var id: String { "\(line ?? "")|\(depart ?? "")|\(arrive ?? "")" }
+        let board: Leg.Place?
+        let alight: Leg.Place?
+        let walkFrom: WalkLeg?
+        let walkTo: WalkLeg?
+        let totalMinutes: Int?
+        let expanded: Bool?
+        var id: String { "\(line ?? "")|\(depart ?? "")|\(arrive ?? "")|\(board?.id ?? 0)" }
         enum CodingKeys: String, CodingKey {
             case line, lineRef, operatorRef, depart, arrive, minutes
+            case board, alight, walkFrom, walkTo, totalMinutes, expanded
             case operatorName = "operator"
         }
     }
@@ -459,10 +476,33 @@ struct TripPlan: Decodable, Sendable {
         let depart: String?
         let arrive: String?
         let minutes: Int?
-        var id: String { "\(depart ?? "")|\(arrive ?? "")|\(changeStop?.id ?? 0)" }
+        let board: Leg.Place?
+        let alight: Leg.Place?
+        let walkFrom: WalkLeg?
+        let walkTo: WalkLeg?
+        let totalMinutes: Int?
+        let expanded: Bool?
+        var id: String { "\(depart ?? "")|\(arrive ?? "")|\(changeStop?.id ?? 0)|\(board?.id ?? 0)" }
     }
     let trips: [Direct]
     let connections: [Connection]
+    /// True when nearby stops around each end were searched too.
+    let expanded: Bool?
+    let searchRadiusM: Int?
+    let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case trips, connections, expanded, searchRadiusM, note
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        trips = try box.decodeIfPresent([Direct].self, forKey: .trips) ?? []
+        connections = try box.decodeIfPresent([Connection].self, forKey: .connections) ?? []
+        expanded = try box.decodeIfPresent(Bool.self, forKey: .expanded)
+        searchRadiusM = try box.decodeIfPresent(Int.self, forKey: .searchRadiusM)
+        note = try box.decodeIfPresent(String.self, forKey: .note)
+    }
 }
 
 

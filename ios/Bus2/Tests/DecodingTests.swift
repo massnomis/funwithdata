@@ -103,6 +103,25 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(plan.trips.first?.minutes, 25)
         XCTAssertEqual(plan.connections.first?.legs.count, 2)
         XCTAssertEqual(plan.connections.first?.changeStop?.name, "Arlozorov")
+        // Nearby expansion: the connection boards a minute's walk from
+        // the picked stop, and says so; the direct ride is exact.
+        XCTAssertEqual(plan.expanded, true)
+        XCTAssertEqual(plan.searchRadiusM, 500)
+        XCTAssertEqual(plan.trips.first?.board?.name, "A")
+        XCTAssertEqual(plan.trips.first?.walkFrom?.minutes, 0)
+        XCTAssertEqual(plan.connections.first?.board?.name, "A nearby")
+        XCTAssertEqual(plan.connections.first?.walkFrom?.minutes, 1)
+        XCTAssertEqual(plan.connections.first?.walkFrom?.toStopId, 11)
+        XCTAssertEqual(plan.connections.first?.totalMinutes, 51)
+        XCTAssertEqual(plan.connections.first?.expanded, true)
+    }
+
+    func testTripPlanDefaultsMissingArrays() throws {
+        let plan = try APIClient.decoder().decode(
+            TripPlan.self, from: Data(#"{"searched_rides": 0}"#.utf8))
+        XCTAssertTrue(plan.trips.isEmpty)
+        XCTAssertTrue(plan.connections.isEmpty)
+        XCTAssertNil(plan.expanded)
     }
 
     func testTilesCoverTheViewNearestFirst() {

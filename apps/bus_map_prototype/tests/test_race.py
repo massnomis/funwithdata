@@ -148,12 +148,14 @@ def test_bad_race_requests_are_400_without_upstream_calls(upstream, query):
     assert upstream == []
 
 
-# (query, upstream calls without the per-stop cache, with it)
+# (query, upstream calls without the per-stop cache, with it). Each
+# count includes one stop-index load, which nearby-stop expansion in
+# the planner needs; it is cached, so a repeat race still costs nothing.
 CALL_COUNTS = {
-    "identical legs": ("from1=1&to1=9&from2=1&to2=9", 3, 3),
-    "same destination": ("from1=1&to1=9&from2=2&to2=9", 6, 5),
-    "same start": ("from1=1&to1=8&from2=1&to2=9", 6, 5),
-    "nothing shared": ("from1=1&to1=8&from2=2&to2=9", 6, 6),
+    "identical legs": ("from1=1&to1=9&from2=1&to2=9", 4, 4),
+    "same destination": ("from1=1&to1=9&from2=2&to2=9", 7, 6),
+    "same start": ("from1=1&to1=8&from2=1&to2=9", 7, 6),
+    "nothing shared": ("from1=1&to1=8&from2=2&to2=9", 7, 7),
 }
 
 
