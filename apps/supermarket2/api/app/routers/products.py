@@ -64,8 +64,53 @@ CATALOGUE_NOTE = (
 
 
 def _norm(text: object) -> str:
-    """Search words as the feeds spell them: quote variants unified."""
-    return " ".join(str(text or "").replace("׳", "'").replace("״", '"').lower().split())
+    """Search words with geresh and quote marks dropped, so a visitor who
+    types קוטג or ציפס still matches קוטג' / צ'יפס as the feeds spell them
+    (and the other way round)."""
+    stripped = re.sub(r"['\"׳״`]", "", str(text or ""))
+    return " ".join(stripped.lower().split())
+
+
+# ---------------------------------------------------------------------------
+# Visitor labels for the cheapest store.
+#
+# The data layer marks a chain's second price list "(feed 2)" so its rows
+# never merge with the first list's, names a store the feed left unnamed
+# "Store 40", and leaves the town blank when the feed publishes none.
+# Those are internal spellings, not things a visitor can act on. Say what
+# is known and label the rest unknown; never invent a name or a town.
+# ---------------------------------------------------------------------------
+
+_FEED_SUFFIX = re.compile(r"\s*\((?:feed (\d+)|other feed)\)$", re.IGNORECASE)
+_UNNAMED_STORE = re.compile(r"^Store (\d+)$")
+
+
+def banner_label(name: object) -> str:
+    """A banner as a visitor should read it: a second price list from the
+    same chain stays a separate row, said in plain words."""
+    text = str(name or "").strip()
+    if not text:
+        return "Chain name not published"
+    return _FEED_SUFFIX.sub(
+        lambda m: f" (price list {m.group(1)})" if m.group(1) else " (another price list)",
+        text,
+    )
+
+
+def store_label(name: object) -> str:
+    """A store name, or an honest unknown keeping the feed's store number."""
+    text = str(name or "").strip()
+    if not text:
+        return "Store name not published"
+    unnamed = _UNNAMED_STORE.match(text)
+    if unnamed:
+        return f"Unnamed store (no. {unnamed.group(1)})"
+    return text
+
+
+def city_label(name: object) -> str:
+    """A town, or an honest unknown when the feed publishes none."""
+    return str(name or "").strip() or "town not published"
 
 
 def catalogue_results(rows: list[dict], term: str) -> list[dict]:
@@ -228,9 +273,9 @@ def _catalogue_product_answer(bc: int) -> dict | None:
             "banners": int(row.get("banners") or 0),
         },
         "cheapest": {
-            "banner": row.get("cheapest_banner") or "",
-            "store": row.get("cheapest_store") or "",
-            "city": row.get("cheapest_city") or "",
+            "banner": banner_label(row.get("cheapest_banner")),
+            "store": store_label(row.get("cheapest_store")),
+            "city": city_label(row.get("cheapest_city")),
             "price": round(float(row["min"]), 2) if row.get("min") is not None else None,
         },
         "banners": [],
@@ -263,6 +308,30 @@ def product(barcode: str) -> dict:
         )
     stores = pp.stores.sort_values("price", ignore_index=True)
     banners = D.banner_summary(stores, pp.typical)
+    banner_rows = records(
+        banners, ["banner", "brand", "stores", "min", "median", "max", "vs_typical"]
+    )
+    for row in banner_rows:
+        row["banner"] = banner_label(row.get("banner"))
+    store_rows = records(
+        stores,
+        [
+            "store_id",
+            "banner",
+            "brand",
+            "store_name",
+            "city_en",
+            "city_key",
+            "price",
+            "lat",
+            "lon",
+            "dot_lat",
+            "dot_lon",
+        ],
+    )
+    for row in store_rows:
+        row["banner"] = banner_label(row.get("banner"))
+        row["store_name"] = store_label(row.get("store_name"))
     cheapest = stores.iloc[0]
     priciest = stores.iloc[-1]
     return {
@@ -278,30 +347,13 @@ def product(barcode: str) -> dict:
             "banners": int(banners["banner"].nunique()) if not banners.empty else 0,
         },
         "cheapest": {
-            "banner": cheapest["banner"],
-            "store": cheapest["store_name"],
-            "city": cheapest.get("city_en") or cheapest.get("city_key") or "",
+            "banner": banner_label(cheapest["banner"]),
+            "store": store_label(cheapest["store_name"]),
+            "city": city_label(cheapest.get("city_en") or cheapest.get("city_key")),
             "price": round(float(cheapest["price"]), 2),
         },
-        "banners": records(
-            banners, ["banner", "brand", "stores", "min", "median", "max", "vs_typical"]
-        ),
-        "stores": records(
-            stores,
-            [
-                "store_id",
-                "banner",
-                "brand",
-                "store_name",
-                "city_en",
-                "city_key",
-                "price",
-                "lat",
-                "lon",
-                "dot_lat",
-                "dot_lon",
-            ],
-        ),
+        "banners": banner_rows,
+        "stores": store_rows,
         "source": "search",
     }
 
@@ -379,7 +431,10 @@ def store_price(store_id: str, barcode: str) -> dict:
         "of": int(len(rows)),
         "town_cheapest": round(float(town["price"].min()), 2) if not town.empty else None,
         "town_cheapest_store": (
-            {"banner": town.iloc[0]["banner"], "store": town.iloc[0]["store_name"]}
+            {
+                "banner": banner_label(town.iloc[0]["banner"]),
+                "store": store_label(town.iloc[0]["store_name"]),
+            }
             if not town.empty
             else None
         ),

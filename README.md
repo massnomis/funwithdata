@@ -80,7 +80,7 @@ ruff.toml               shared lint and format settings
 
 Every application in this repo lives under `apps/` and keeps its own dependencies and tests.
 The one exception is Bus Map (bus2): its live code is the private `massnomis/bus-map-prototype`
-repo, checked out at `~/bus-map-prototype` on the PC. A stale copy used to sit at
+repo, checked out at `~/bus-map-prototype` on the PC. The copy at
 `apps/bus_map_prototype/` is a stale copy, not live: do not edit it for bus2; port any unported work (e.g. /api/area) to the private repo, then delete it.
 `apps/nadlan2_service/` is dormant and not deployed (see its README). The hub reads
 `apps/hub/sites.json`. See [`apps/README.md`](apps/README.md) for per-app build commands.

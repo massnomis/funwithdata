@@ -414,9 +414,19 @@
   }
 
   async function init() {
-    const r = await fetch('/sites.json' + Q, {cache: 'no-store'});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const cfg = await r.json();
+    // Same deadline as the status check: a hung connection must reach the
+    // "didn't load / Try again" state below, not sit on "Checking…" forever
+    // with an empty page (the usual phone-on-flaky-signal failure).
+    const abort = new AbortController();
+    const deadline = setTimeout(() => abort.abort(), 10000);
+    let cfg;
+    try {
+      const r = await fetch('/sites.json' + Q, {cache: 'no-store', signal: abort.signal});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      cfg = await r.json();
+    } finally {
+      clearTimeout(deadline);
+    }
     sites = cfg.sites; groups = cfg.groups;
     build();
     loadStatus();
