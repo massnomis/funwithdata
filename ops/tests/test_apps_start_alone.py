@@ -27,6 +27,7 @@ MODULES = [
     ("supermarkets", "shapes"),
     ("mapping_aliyah", "mapdata"),
     ("nadlan_prices", "db"),
+    ("nadlan2_service", "api.store"),
 ]
 
 

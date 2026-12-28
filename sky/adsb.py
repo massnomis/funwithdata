@@ -23,6 +23,7 @@ import logging
 import math
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -35,6 +36,22 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from .israel import ISRAELI_AIRLINES
+
+# Live positions from ziondata-core (shared/aircraft.py, B6), guarded like
+# the other apps' shared imports: a container with only the app folder has
+# no shared/ package and stays on the direct adsb.lol path below.
+try:
+    _ROOT = Path(__file__).resolve().parents[1]
+    if str(_ROOT) not in sys.path:
+        sys.path.append(str(_ROOT))
+    from shared import aircraft as aircraft_core
+except ImportError:  # no shared package: positions stay on adsb.lol
+    aircraft_core = None  # type: ignore[assignment]
+    if os.environ.get("ZIONDATA_AIRCRAFT_SOURCE", "file").strip().lower() != "file":
+        logging.getLogger(__name__).warning(
+            "ZIONDATA_AIRCRAFT_SOURCE is set but shared/aircraft.py is not "
+            "importable; serving the direct adsb.lol path"
+        )
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -314,6 +331,48 @@ class LiveFeed:
         self._shared_mtime = 0.0
 
     def within(self, lat: float, lon: float, radius_nm: int) -> tuple[list[dict] | None, dict]:
+        """Aircraft within ``radius_nm``, and how fresh they are.
+
+        Source switch (shared/aircraft.py, B6): ``file`` (default) is the
+        legacy tile path below, exactly as before, and core is never
+        called. ``core`` serves ziondata-core's snapshot when it
+        validates (disc fits core's snapshot disc, meta fresh/late and
+        young, not truncated/partial/empty/cached) and falls back to the
+        legacy tiles on any rejection, so a core outage degrades to
+        today's pacing, never a burst or an error. ``shadow`` serves the
+        legacy path and logs how core differs. The military layer is
+        not switched: it still spends adsb.lol quota in every mode.
+        """
+        mode = aircraft_core.source_mode() if aircraft_core is not None else "file"
+        if mode == "core" and aircraft_core is not None:
+            try:
+                core = aircraft_core.fetch_live(lat, lon, radius_nm)
+            except Exception as exc:
+                if "backoff" not in str(exc):
+                    log.warning(
+                        "aircraft core unavailable (%s); falling back to adsb.lol tiles", exc
+                    )
+            else:
+                age_s = time.time() - core.source_time
+                info = {
+                    "cells_live": 1,
+                    "cells_total": 1,
+                    "fetched_at": core.source_time,
+                    "oldest_fetched_at": core.source_time,
+                    "stale_cells": 1 if age_s > STALE_TILE_S else 0,
+                }
+                return core.records, info
+        records, info = self._within_legacy(lat, lon, radius_nm)
+        if mode == "shadow" and aircraft_core is not None:
+            try:
+                aircraft_core.shadow_compare_live(lat, lon, radius_nm, records)
+            except Exception:
+                log.exception("aircraft shadow compare failed")
+        return records, info
+
+    def _within_legacy(
+        self, lat: float, lon: float, radius_nm: int
+    ) -> tuple[list[dict] | None, dict]:
         """Aircraft within ``radius_nm`` from the fetched live cells, and how fresh they are.
 
         ``None`` when no cell has been fetched yet; an empty list means the feed answered

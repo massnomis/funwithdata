@@ -328,12 +328,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(BOARD.fleets(), ensure_ascii=False).encode("utf-8")
             return self._send(200, body, "application/json; charset=utf-8")
         if path == "/api/world":
-            # Worldwide OpenSky snapshot shared with the flights app; refreshed at most every 15 min.
-            world_feed.refresh_in_background(log.info)
-            try:
-                body = world_feed.PATH.read_bytes()
-            except FileNotFoundError:
-                body = b'{"fields": [], "aircraft": [], "fetched_at": null}'
+            # Worldwide OpenSky snapshot shared with the flights app; refreshed at most
+            # every 15 min. Through sky/world_feed.document_bytes (B6): the snapshot
+            # file today; core only if it ever publishes validated world rows.
+            body = world_feed.document_bytes()
             return self._send(200, body, "application/json; charset=utf-8")
         if path == "/api/health":
             return self._send(200, b'{"ok": true}', "application/json")
