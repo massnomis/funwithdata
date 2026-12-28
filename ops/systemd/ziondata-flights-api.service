@@ -15,5 +15,24 @@ TimeoutStopSec=20
 StandardOutput=append:%h/run-logs/flights-api.log
 StandardError=append:%h/run-logs/flights-api.log
 
+# Live aircraft from ziondata-core (B6): on any core rejection the app
+# falls back to the legacy tiles/direct call under the shared quota guard
+# (shared/aircraft.py). Roll back by setting the SOURCE value to file and restarting.
+# Token file ~/.config/funwithdata/core.env (mode 600, outside git; holds
+# ZIONDATA_CORE_URL and ZION_API_TOKEN). The leading "-" makes it optional:
+# without it core answers 401 and the app serves its fallback, site stays up.
+Environment=ZIONDATA_AIRCRAFT_SOURCE=core
+# Core poll cadence (quota-paced, tile older than 240s) lets source_time
+# reach ~400s between polls while meta stays fresh; 300s made units alternate
+# core/legacy on the same tile. 600s still rejects truly stale data.
+Environment=ZIONDATA_AIRCRAFT_LIVE_MAX_AGE_S=600
+EnvironmentFile=-%h/.config/funwithdata/core.env
+
+# Memory cap (sized from measurements 2026-12-26, see ops/README.md):
+# past MemoryHigh the kernel reclaims from this unit first; past
+# MemoryMax a process here is OOM-killed and Restart= brings it back.
+MemoryHigh=205M
+MemoryMax=256M
+
 [Install]
 WantedBy=default.target

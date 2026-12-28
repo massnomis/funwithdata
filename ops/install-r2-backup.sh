@@ -38,7 +38,7 @@ UNIT_DIR="$HOME/.config/systemd/user"; mkdir -p "$UNIT_DIR"
 REPO_OPS="$(cd "$(dirname "$0")" && pwd)"
 for u in ziondata-r2-backup.service ziondata-r2-backup.timer \
          ziondata-r2-drill.service ziondata-r2-drill.timer; do
-  sed "s|__OPS_DIR__|$REPO_OPS|g" "$REPO_OPS/systemd/$u" > "$UNIT_DIR/$u"
+  cp "$REPO_OPS/systemd/$u" "$UNIT_DIR/$u"  # units use %h, no substitution
 done
 systemctl --user daemon-reload
 systemctl --user enable --now ziondata-r2-backup.timer ziondata-r2-drill.timer

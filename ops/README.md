@@ -17,7 +17,10 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-nadlan2` | nadlan2 | 8785 | `nadlan2.log` |
 | `ziondata-busmap` | bus2 (runs from `~/bus-map-prototype`) | 8795 | `bus-map.log` |
 | `ziondata-supermarket2` | supermarket2 | 8800 | `supermarket2-api.log` |
+| `ziondata-other` | other.ziondata.link (`apps/other_open_data`) | 8810 | `other.log` |
 | `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
+| `ziondata-supermarkets-import.timer` | hourly: publish supermarket chains/stores/prices into ziondata-core (unit in the core repo) | n/a | journal |
+| `ziondata-property-import.timer` | daily: publish property aggregates into ziondata-core (unit in the core repo) | n/a | journal |
 | `ziondata-health.timer` | every 3 minutes: restarts a site after 3 failed checks in a row, and alerts when a site's data goes stale | n/a | `ziondata-health.log` |
 
 ```bash
@@ -34,21 +37,27 @@ Install, or update after editing a unit:
 ```bash
 cp ~/funwithdata/ops/systemd/ziondata-* ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,tunnel}.service ziondata-health.timer
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,other,tunnel}.service ziondata-health.timer
 loginctl enable-linger "$USER"
 ```
 
-**Warning — that wholesale copy now also stages two units that need preparation
+**Warning — that wholesale copy also stages units that need preparation
 first.** `ziondata-osrm.service` (image pinned by digest, container capped at
-1g) and `ziondata-logrotate.{service,timer}` match the `ziondata-*` glob, so
-the copy above installs them alongside the site units. Copying is not
-enabling — neither is in the `enable --now` list — but the next restart of
-`ziondata-osrm` would switch to the pinned image and the 1g cap (pre-pull the
-digest first; see the unit's comments), and starting `ziondata-logrotate`
-before its config is installed with the real home directory substituted for
-`/home/USER` will fail by design (its `ExecStartPre` guard refuses the
-placeholder config). Stage those two deliberately, in their own steps below;
+1g), `ziondata-logrotate.{service,timer}`, the backup/R2/health timers and
+the template-only `ziondata-deps-audit.{service,timer}` all match the
+`ziondata-*` glob, so the copy above installs them alongside the site units.
+Copying is not enabling — none of those is in the `enable --now` list — but
+the next restart of `ziondata-osrm` would switch to the pinned image and
+the 1g cap (pre-pull the digest first; see the unit's comments), starting
+`ziondata-logrotate` before its config is installed with the real home
+directory substituted for `/home/USER` will fail by design (its
+`ExecStartPre` guard refuses the placeholder config), and
+`ziondata-deps-audit` must stay uninstalled until Samuel says so (see
+`ops/deps/README.md`). Stage those deliberately, in their own steps below;
 for a routine site-unit update, copy the named unit files instead of the glob.
+Since B7 every setting (memory caps, core switches) lives in the base unit
+files — there are no drop-ins; `ops/drift-check.sh` proves installed ==
+repo and flags any drop-in that reappears.
 
 The supermarket units (site, jobs companion, supermarket2) read `OSM_API_TOKEN` from `~/.config/funwithdata/osm.env` (mode 600, never in git). Deploying supermarkets with `ops/deploy.sh supermarkets` restarts the jobs companion too, so the collection loop never keeps running the previous commit.
 
@@ -59,6 +68,34 @@ The real tunnel config is private on the PC; the tracked template and exact go-l
 
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux when the user signs in
 to Windows, and the units start with it. The leahmass sites and their tunnel are not covered here.
+
+## Shared backend state (B1–B7, as of 2026-12-28)
+
+ziondata-core (separate private repo, checkout `D:\ziondata-core` on the PC)
+is live on loopback `127.0.0.1:8805`: Postgres + Redis + FastAPI + owner
+jobs in Docker, one collector probing the sites. Apps read it through the
+vendored `shared/ziondata_client.py` with the token in
+`~/.config/funwithdata/core.env` (mode 600, never in git); every app keeps
+its previous source as fallback, so a core outage degrades to the old
+behaviour instead of taking a site down.
+
+| Step | What | State |
+|---|---|---|
+| B1 | Separate DB logins (migrator/writer/api), numbered migrations, `runs` table | live |
+| B2 | Data owners doc, meta envelope on `/v1`, shared client, Redis cache helper | live |
+| B3 | Town areas (`/v1/towns` + boundaries) | live; Basket Map serves core |
+| B4 | Supermarket chains/stores/prices, hourly import timer | live; Basket Map serves core |
+| B5 | Live bus positions, 20s Stride poll in core | live; buses app serves core, Stride fallback |
+| B6 | Aircraft live snapshot + property aggregates | live; planes/flights/flights-api serve core, legacy fallback; world snapshot metadata-only |
+| B7 | Drop-ins folded into base unit files, drift check clean, docs/runbooks current | this state |
+
+Still Samuel's call (do not do these unasked): publishing OpenSky
+world rows from core (licence terms unverified), enabling
+`ziondata-deps-audit`, opening the R2 off-PC upload gate, the reboot
+drill / auto sign-in, and Mapping Aliyah's geometry source. The old
+8745 shared server was retired in B7 (nothing listened, no unit
+referenced it); bus2 positions are staged in shadow (below), flipping
+to core waits for a clean shadow compare.
 
 ## Town areas from ziondata-core (B3)
 
@@ -86,12 +123,14 @@ core document is rejected for the file. Core boundaries are
 unsimplified: the served document is about 3.9 MB raw / 1.1 MB gzip
 against the file's 0.63 / 0.17 MB, cached for an hour.
 
-Basket Map is the only unit switched to core, by the staged drop-in
-`ops/systemd-dropins/ziondata-supermarket2.service.d/towns-core.conf`
-(install and rollback steps are in that file). It reads the token from
-`~/.config/funwithdata/core.env` (mode 600, outside git:
-`ZIONDATA_CORE_URL`, `ZION_API_TOKEN`; the client's last-good cache dir
-is set in the drop-in itself).
+Basket Map is the only unit switched to core:
+`ZIONDATA_TOWNS_SOURCE=core` is set in
+`ops/systemd/ziondata-supermarket2.service` itself (B7; it was a drop-in
+before), with the token read from `~/.config/funwithdata/core.env`
+(mode 600, outside git: `ZIONDATA_CORE_URL`, `ZION_API_TOKEN`; the
+client's last-good cache dir is set in the unit too). Roll back by
+setting the value to `file` in the unit, reinstalling it and restarting
+that one unit.
 Supermarkets (Streamlit) and Mapping Aliyah stay on the file; Mapping
 Aliyah only shadow-compares names in shadow/core mode, because its
 1,708 localities carry data core does not have and no osm_id join key —
@@ -103,6 +142,24 @@ Compare on demand, read-only, token never printed:
 python3 ops/compare_towns.py --env-file /mnt/d/ziondata-core/.env
 # exit 0 clean, 2 missing/name diffs to look at, 1 core unreadable
 ```
+
+## Supermarket chains, stores and prices from ziondata-core (B4)
+
+Basket Map's chains/stores/prices can come from ziondata-core
+(`/v1/supermarkets/chains|stores|prices`, validated by `shared/stores.py`)
+instead of the supermarkets collector's cache files. The switch is
+`ZIONDATA_STORES_SOURCE` (`file` default, `shadow` compare-only, `core`
+serve-core-with-file-fallback), set to `core` in
+`ops/systemd/ziondata-supermarket2.service` since B7, token from
+`~/.config/funwithdata/core.env` as for towns. Core is fed hourly by
+`ziondata-supermarkets-import.timer` (unit in the core repo's
+`ops/systemd/`), which publishes the collector's cache read-only and
+records a `runs` row; if that timer stops, core prices freeze and the
+meta goes stale, so check `systemctl --user list-timers
+ziondata-supermarkets-import.timer` when prices look old. Search,
+catalogue and meat documents are still file-served; only the
+chains/stores/prices seam switched. Roll back like towns: value to
+`file`, reinstall the unit, restart supermarket2 only.
 
 ## Live bus positions from ziondata-core (B5)
 
@@ -125,12 +182,15 @@ shape by `shared/buses.py` through the vendored
   unchanged. The full-window history (`fetch_live_window`) stays on
   Stride in every mode: the core contract is a positions snapshot.
 
-The staged drop-in
-`ops/systemd-dropins/ziondata-buses.service.d/buses-core.conf` starts
-the buses unit in shadow (install and rollback steps are in that file);
-flip it to `core` only once the shadow compare is clean. It reads the
-token from `~/.config/funwithdata/core.env` (mode 600, outside git:
-`ZIONDATA_CORE_URL`, `ZION_API_TOKEN`).
+The buses unit serves core: `ZIONDATA_BUSES_SOURCE=core` is set in
+`ops/systemd/ziondata-buses.service` itself (B7; it was a shadow
+drop-in first, flipped after a clean shadow compare), token from
+`~/.config/funwithdata/core.env` (mode 600, outside git:
+`ZIONDATA_CORE_URL`, `ZION_API_TOKEN`). The Stride feed itself often
+runs many minutes late; core and the app both judge freshness on the
+vehicles' own report times, so a late feed reads as late/partial and
+the app falls back to Stride rather than calling stale data fresh.
+bus2 is staged separately in shadow (next section).
 
 ## Aircraft and property from ziondata-core (B6)
 
@@ -145,7 +205,7 @@ spending the shared adsb.lol quota. The switch is
 - `shadow`: serve legacy, fetch core throttled, log `aircraft shadow:`
   / `world shadow:` compares (counts, hex overlap, source age).
 - `core`: serve core's snapshot disc after validation (meta not
-  stale/failed/partial, not truncated, source_time within 300 s, disc
+  stale/failed/partial, not truncated, source_time within the unit's max age (600 s, see below), disc
   fits core's snapshot disc, non-empty, not a cached copy); on any
   rejection fall back to the legacy tiles/direct call, still under the
   shared quota guard, so a core outage adds one timeout (30 s backoff),
@@ -162,19 +222,22 @@ publishes validated rows newer than the file's, the same switch
 serves them in the identical document shape and the OpenSky refresh
 stops.
 
-Staged drop-ins `ops/systemd-dropins/ziondata-{planes,flights,
-flights-api}.service.d/aircraft-core.conf` start each unit in shadow
-(install/rollback in the files, token from
-`~/.config/funwithdata/core.env` as for buses); flip one unit at a
-time to `core` — planes first, then flights-api, then flights — once
-its shadow compare is clean.
+All three sky units serve core: `ZIONDATA_AIRCRAFT_SOURCE=core` is set
+in `ops/systemd/ziondata-{planes,flights,flights-api}.service`
+themselves (B7; they were shadow drop-ins first, flipped one unit at a
+time after clean shadow compares), token from
+`~/.config/funwithdata/core.env` as for buses. Each also sets
+`ZIONDATA_AIRCRAFT_LIVE_MAX_AGE_S=600`: core's quota-paced poll cadence
+lets `source_time` reach ~400 s between polls while meta stays fresh,
+and the old 300 s bar made units alternate core/legacy on the same
+tile; 600 s still rejects truly stale data.
 
 Property (`shared/property.py`, `ZIONDATA_PROPERTY_SOURCE=file|shadow|
 core`, default `file`): core serves nadlan crawl summaries/series
 aggregates (357 settlements, ~130 priced), not raw deals and not
 nadlan2's static documents (982 towns, median price per m²), so the
 static nadlan2 site keeps serving `data/*.json` in every mode — there
-is no nadlan2 drop-in, and materialising the files from core would
+is no nadlan2 switch, and materialising the files from core would
 change what visitors see. The switch acts at the one shape-matching
 seam, `apps/nadlan2_service` place search (core summaries search,
 validated, SQLite fallback on partial/truncated/stale/empty; parcel,
@@ -200,11 +263,13 @@ bus-map-prototype `server.py`; the window widening (6, then 15, then 30
 minutes while sparse) and the positions deadline are unchanged, and core
 rows carry no scheduled-start/distance, so the single-ping late-at-start
 check stands down in core mode and the 30-minute delays scan (still Stride,
-like GTFS routes/stops/shapes and trips) provides the late flags. The staged
-drop-in `ops/systemd-dropins/ziondata-busmap.service.d/buses-core.conf`
-starts the busmap unit in shadow and puts `~/funwithdata` on `PYTHONPATH`
-so the private checkout can import the adapter; flip to `core` once the
-shadow compare is clean, roll back by removing the drop-in. Live bus2 code
+like GTFS routes/stops/shapes and trips) provides the late flags. The switch
+is staged in `ops/systemd/ziondata-busmap.service` itself at `shadow`
+(folded in at B7, with `~/funwithdata` on `PYTHONPATH` so the private
+checkout can import the adapter; the funwithdata checkout must be current
+before busmap restarts onto it); flip the value to `core` once the shadow
+compare is clean, roll back by setting it to `stride` and restarting
+busmap only. Live bus2 code
 is uncommitted on the PC and diverged from both repos' main: record its
 hashes and back it up before patching it, and do not deploy bus2 from a
 repo main until that code is committed and reviewed.
@@ -218,10 +283,11 @@ when `ZIONDATA_TOWNS_SOURCE` says so). Nothing should be started on 8745;
 new shared data goes in ziondata-core with an adapter in `shared/`, old
 source kept as fallback. See HANDOFF.md section 0 for the fallback list.
 
-## Memory limits (staged, one unit at a time)
+## Memory limits (in the unit files, one unit at a time)
 
-Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
-(`MemoryHigh` at 80% of it). Past `MemoryHigh` the kernel reclaims from that unit
+Each site unit carries its `MemoryMax` in its own unit file
+(`MemoryHigh` at 80% of it; folded in from drop-ins at B7, values
+unchanged). Past `MemoryHigh` the kernel reclaims from that unit
 first; past `MemoryMax` a process in the unit is OOM-killed and the unit's
 `Restart=` brings the site back. One runaway site can no longer take the whole
 PC's memory with it.
@@ -239,7 +305,7 @@ and over the longer-run peaks recorded on 2026-12-24 where those exist
 of uptime under the caps (`MemoryPeak` against `MemoryMax`) before tightening
 any of them.
 
-| Unit | Staged `MemoryHigh` | Staged `MemoryMax` | Measured peak |
+| Unit | `MemoryHigh` | `MemoryMax` | Measured peak |
 |---|---|---|---|
 | `nadlan` | 2458M | 3G | 1.92G on 2026-12-24 |
 | `ziondata-supermarkets` | 1024M | 1280M | 0.90G on 2026-12-24 |
@@ -254,7 +320,7 @@ any of them.
 | `ziondata-hub` | 102M | 128M | 2026-12-26 snapshot only (understated) |
 | `ziondata-tunnel` | 102M | 128M | 2026-12-26 snapshot only (understated) |
 | `ziondata-osrm` (the `docker run` client only) | 102M | 128M | 2026-12-26 snapshot only (understated) |
-| OSRM container (Docker `--memory`, not a drop-in) | — | 1g, no swap headroom (`--memory-swap=1g`) | 489MiB measured 2026-12-26 |
+| OSRM container (Docker `--memory`, in the unit's ExecStart) | — | 1g, no swap headroom (`--memory-swap=1g`) | 489MiB measured 2026-12-26 |
 
 The OSRM container measured 489MiB, so its 1g cap is roughly twice observed
 use: room for a larger graph or a busy routing burst, still a hard stop well
@@ -267,23 +333,19 @@ upstream fixes arrive until someone deliberately pulls a newer image, tests
 routing against it, and updates the digest. Treat that as scheduled
 maintenance, not something a restart should ever do silently.
 
-These are **not** installed by the `cp ops/systemd/ziondata-*` above. Roll out one
-unit at a time, in a quiet window, and watch it before the next:
+To change a cap, edit that one unit file, then install and restart
+only that unit, in a quiet window, and watch it before the next:
 
 ```bash
-bash ~/funwithdata/ops/install-memory-limits.sh ziondata-hub.service            # dry-run, prints the plan
-bash ~/funwithdata/ops/install-memory-limits.sh --apply ziondata-hub.service    # copy drop-in + daemon-reload, no restart
-bash ~/funwithdata/ops/install-memory-limits.sh --apply --restart ziondata-hub.service
+cp ~/funwithdata/ops/systemd/ziondata-hub.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user restart ziondata-hub.service
 systemctl --user show ziondata-hub -p MemoryCurrent -p MemoryPeak -p MemoryHigh -p MemoryMax
+bash ~/funwithdata/ops/drift-check.sh   # installed == repo, no drop-ins
 ```
 
-(`--restart` without `--apply` is refused; a dry-run restarts nothing. The
-installer also refuses a unit systemd does not know, a drop-in containing
-anything but `MemoryHigh`/`MemoryMax`, and a symlinked or non-file
-destination, and it reports partial state if the reload or restart fails
-after the copy.)
-
-Limits apply at the unit's next restart, not on install. **Crash-loop
+Installing a unit file without restarting changes nothing for the
+running process: limits apply at the unit's next restart, not on install. **Crash-loop
 warning:** if a cap is too tight, the site OOM-kills, `Restart=` brings it
 back, it OOM-kills again — and after enough rapid starts systemd's start
 limit (`StartLimitBurst`/`StartLimitIntervalSec`) refuses further starts and
@@ -291,13 +353,13 @@ leaves the unit `failed` ("start request repeated too quickly"), so the site
 stays down instead of blipping. Watch each unit after its first capped
 restart (`systemctl --user status <unit>`, `NRestarts` in
 `systemctl --user show <unit> -p NRestarts`) before moving to the next one.
-If a site starts OOM-restarting, raise its drop-in or roll back:
-`rm ~/.config/systemd/user/<unit>.d/memory.conf`, daemon-reload, then
+If a site starts OOM-restarting, raise `MemoryMax` in its unit file
+(or remove the two lines), reinstall that unit, daemon-reload, then
 `systemctl --user reset-failed <unit>` (clears the start-limit refusal) and
 restart the unit.
 
 **Verify the cap is actually enforced, not just configured.** `systemctl
---user show` reporting `MemoryMax` only proves systemd parsed the drop-in; if
+--user show` reporting `MemoryMax` only proves systemd parsed the unit; if
 the memory controller is not delegated to the user slice (a real risk under
 WSL), the limit silently does nothing. After the first capped restart, check
 the unit's cgroup directly:
@@ -314,9 +376,10 @@ not delegated and no cap is in force — fix delegation for the user slice
 before rolling out further units, and do not trust `MemoryPeak` headroom
 readings until this passes.
 
-The osrm drop-in only caps the `docker run` client; the container itself is capped
-by `--memory=1g` in `ziondata-osrm.service`, whose image is pinned by digest
-(pre-pull it before restarting that unit; see the comments in the unit).
+The osrm unit's `MemoryHigh`/`MemoryMax` only cap the `docker run`
+client; the container itself is capped by `--memory=1g` in
+`ziondata-osrm.service`, whose image is pinned by digest (pre-pull it
+before restarting that unit; see the comments in the unit).
 
 ## Log rotation (daily)
 

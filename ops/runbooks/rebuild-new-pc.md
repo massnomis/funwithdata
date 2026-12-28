@@ -37,15 +37,22 @@ python3 -m venv ~/bus-map-prototype/.venv
 
 Check each unit's `ExecStart` in `ops/systemd/` (and
 `apps/nadlan_prices/ops/systemd/`) against what you installed — the unit
-files are the source of truth for interpreter paths. Install Docker if
-the ziondata-core database / OSRM units are in use, per their unit files.
+files are the source of truth for interpreter paths, memory caps and
+core switches (no drop-ins since B7). Install Docker: ziondata-core
+(Postgres/Redis/api/owner jobs, checkout on `D:\ziondata-core`) and
+OSRM both need it. Clone the core repo too, restore its `.env` from the
+password manager (never git), restore the database
+([restore-db.md](restore-db.md)), then `docker compose up -d` there and
+check `http://127.0.0.1:8805/health` before starting the core-fed
+sites. other.ziondata.link runs `apps/other_open_data` from this repo.
 
 ## 3. Secrets and private config (from password manager / old PC only)
 
 ```bash
 mkdir -p ~/.config/funwithdata ~/.cloudflared-funwithdata ~/run-logs
 chmod 700 ~/.config/funwithdata ~/.cloudflared-funwithdata
-# recreate each env file (e.g. ~/.config/funwithdata/osm.env) by hand
+# recreate each env file (osm.env, and core.env with ZIONDATA_CORE_URL /
+# ZION_API_TOKEN for the core-fed units) by hand
 # from the password manager, then:
 chmod 600 ~/.config/funwithdata/*.env
 ```
@@ -84,8 +91,13 @@ cp ~/funwithdata/apps/nadlan_prices/ops/systemd/nadlan*.service \
    ~/.config/systemd/user/
 systemctl --user daemon-reload
 loginctl enable-linger "$USER"
-systemctl --user enable --now ziondata-{hub,buses,supermarkets,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2}.service nadlan.service
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,other}.service nadlan.service
 systemctl --user enable --now ziondata-health.timer ziondata-backup.timer
+cp /mnt/d/ziondata-core/ops/systemd/ziondata-{supermarkets,property}-import.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now ziondata-supermarkets-import.timer ziondata-property-import.timer
+bash ~/funwithdata/ops/drift-check.sh   # expect drift=0 secret_flag=0
+# ziondata-deps-audit stays template-only (not installed) until Samuel says so.
 ```
 
 The bus planner's router is two more units, and they need their data

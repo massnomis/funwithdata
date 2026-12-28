@@ -89,10 +89,22 @@ systemctl --user start ziondata-health.timer
 | flights | `ziondata-flights` | 8770 | `http://127.0.0.1:8770/_stcore/health` | https://flights.ziondata.link |
 | flights-api | `ziondata-flights-api` | 8765 | `http://127.0.0.1:8765/api/health` | https://flights.ziondata.link/api/health |
 | planes | `ziondata-planes` | 8750 | `http://127.0.0.1:8750/api/health` | https://planes.ziondata.link |
+| other | `ziondata-other` | 8810 | `http://127.0.0.1:8810/_stcore/health` | https://other.ziondata.link |
+| core api (not a site) | Docker compose, no unit | 8805 | `http://127.0.0.1:8805/health` | loopback only |
 
 Quick status of everything:
 
 ```bash
 systemctl --user list-units 'ziondata-*' 'nadlan*' --no-pager
 tail -n 20 ~/run-logs/alerts.log
+bash ~/funwithdata/ops/drift-check.sh   # installed units == repos, no drop-ins
 ```
+
+Shared backend (B1–B7 state table in `ops/README.md`): Basket Map
+(towns + stores), buses and the sky units read ziondata-core on
+127.0.0.1:8805 with their old sources as fallback. The core import
+timers (`ziondata-supermarkets-import.timer` hourly,
+`ziondata-property-import.timer` daily) are units from the core repo;
+`ziondata-other` runs `apps/other_open_data` and is not deployed by
+`ops/deploy.sh` yet. Every setting lives in the base unit files — if you
+find a `<unit>.d/*.conf` drop-in, that is drift, not configuration.
