@@ -21,8 +21,8 @@ Tested live 2026-12-28:
 
 | Service | Route | State here |
 |---|---|---|
-| Open GeoServer WMS `open.govmap.gov.il/geoserver/opendata/wms` | Browser-direct raster tiles (sends `Access-Control-Allow-Origin: *`) | **Live** — the 15 layer toggles |
-| Open GeoServer WFS `open.govmap.gov.il/geoserver/opendata/wfs` | No CORS header, so proxied by `server.py` at `/api/wfs` (allowlisted layers, bbox or gush/parcel only, capped, cached) | **Live** — tap-to-identify + gush/parcel search |
+| Open GeoServer WMS `www.govmap.gov.il/api/data/mapi/wms` | No CORS header (the old `open.govmap.gov.il` URL 301-redirects here), so raster tiles are proxied by `server.py` at `/api/wms` (one allowlisted layer, EPSG:3857 bbox and tile size bounded, cached) | **Live** — the 15 layer toggles |
+| Open GeoServer WFS `www.govmap.gov.il/api/data/mapi/wfs` | No CORS header (same 301 from the old `open.govmap.gov.il` URL), so proxied by `server.py` at `/api/wfs` (allowlisted layers, bbox or gush/parcel only, capped, cached) | **Live** — tap-to-identify + gush/parcel search |
 | Official REST (autocomplete / entities / catalogue) | Rejects foreign `Origin`/`Referer` (403/401); supported route is a domain-bound `apiToken` + JS SDK | **Token pending** — not used, and the server never spoofs Origin/Referer |
 | GovMap basemap tiles (streets / ortho / English) | Same domain-bound token | **Token pending** — OpenFreeMap/OSM basemap meanwhile |
 | Place search | OpenStreetMap Nominatim via `/api/search` (labelled, cached, ≤1 req/s with a short bounded queue, identifying User-Agent; submit-triggered only — Enter or the Search button, never as-you-type autocomplete, which the OSMF policy forbids on the public service) | **Live**, clearly credited to OSM, not GovMap |

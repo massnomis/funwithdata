@@ -172,7 +172,9 @@
   // Deferred MapLibre runs before DOMContentLoaded, so init waits for it.
   window.addEventListener("DOMContentLoaded", () => {
   "use strict";
-  const WMS = "https://open.govmap.gov.il/geoserver/opendata/wms";
+  // Tiles come through this site's own /api/wms proxy: the upstream
+  // WMS sends no CORS header, so browser-direct tiles fail to load.
+  const WMS = "/api/wms";
   const I18N = {
     en: { title:"GovMap Explorer", subtitle:"Israel's parcels & blocks · המרכז למיפוי ישראל",
       navLayers:"Explore layers", navFind:"Find parcel", navAbout:"About & data",
@@ -310,6 +312,12 @@
       btn.closest(".panel").classList.toggle("collapsed");
       renderPanelToggles();
     }));
+  // On a phone the open layer panel covers most of the map; start
+  // collapsed there (the nav button reopens it) and open on desktop.
+  if (window.matchMedia("(max-width: 640px)").matches) {
+    document.getElementById("panel-layers").classList.add("collapsed");
+    renderPanelToggles();
+  }
 
   const map = new maplibregl.Map({
     container: "map",
@@ -323,9 +331,8 @@
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), "top-right");
 
   function wmsTiles(name) {
-    return WMS + "?service=WMS&version=1.1.1&request=GetMap&layers=" + name +
-      "&styles=&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256" +
-      "&format=image/png&transparent=true";
+    return WMS + "?layers=" + name +
+      "&bbox={bbox-epsg-3857}&width=256&height=256";
   }
   function ensureLayer(layer) {
     const id = "wms-" + layer.name;
