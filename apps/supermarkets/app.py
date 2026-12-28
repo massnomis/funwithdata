@@ -165,12 +165,13 @@ st.logo(
     size="large",
 )
 
-# The everyday tasks are links in the bar; the rest sit under two menus.
-# Layout only: titles and URLs are unchanged.
+# The everyday tasks are links in the bar; the rest sit under plain-language
+# categories (no "More" bucket). Layout only: titles and URLs are unchanged.
 SECTIONS = {
     "": ["overview", "prices", "basket", "deals", "stores"],
-    "Fresh food": ["season", "exotic", "wholesale", "meat"],
-    "More": ["history", "index", "chains", "who", "pipeline"],
+    "Food prices": ["season", "exotic", "meat", "wholesale"],
+    "Compare chains & history": ["index", "chains", "who", "history"],
+    "About this data": ["pipeline"],
 }
 grouped = {title: [nav.PAGES[k] for k in keys] for title, keys in SECTIONS.items()}
 assert sorted(k for keys in SECTIONS.values() for k in keys) == sorted(nav.PAGES), (

@@ -190,11 +190,13 @@
     return `
       <div class="exp" id="exp">
         <div class="exp-map" id="country-map" role="region" aria-label="Interactive map of towns"></div>
-        <aside class="exp-card exp-controls" aria-label="Map controls">
-          <div class="exp-row"><strong>Show</strong><span class="muted" id="exp-count"></span></div>
-          <div class="exp-chips" role="radiogroup" aria-label="Map layer">
+        <aside class="exp-card exp-controls" aria-label="Map options">
+          <div class="exp-row"><strong>Map options</strong><span class="muted" id="exp-count"></span></div>
+          <p class="exp-head2" id="exp-layers-h">Map layers</p>
+          <div class="exp-chips" role="radiogroup" aria-labelledby="exp-layers-h">
             ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" role="radio" aria-checked="false" data-layer="${k}">${esc(m.label)}</button>`).join("")}
           </div>
+          <p class="exp-head2">Filters</p>
           <label class="exp-label">Year <span id="exp-year-label"></span>
             <input type="range" id="exp-year" min="2000" max="${S.meta.latest_full_year}" step="1">
           </label>
@@ -209,6 +211,7 @@
               ${uniq.map(([d, en]) => `<button class="chip" aria-pressed="false" data-d="${esc(d)}">${esc(en)}</button>`).join("")}
             </div>
           </details>
+          <p class="exp-head2">Find &amp; tools</p>
           <label class="exp-label">Find a town
             <input id="exp-search" list="town-list" placeholder="Type a name" autocomplete="off">
           </label>
@@ -572,8 +575,33 @@
 
   /* ---------- pages ---------- */
   function setActive(name) {
+    let label = "";
     document.querySelectorAll("nav a").forEach((a) => {
-      if (a.dataset.nav === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.nav === name) { a.setAttribute("aria-current", "page"); label = a.textContent.trim(); }
+      else a.removeAttribute("aria-current");
+    });
+    const cur = document.getElementById("menu-current");
+    if (cur) cur.textContent = label;
+    closeMenu();
+  }
+
+  function closeMenu() {
+    const nav = document.getElementById("main-nav"), btn = document.getElementById("menu-button");
+    if (nav) nav.classList.remove("open");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  // Phone menu button: toggles the category list; Escape closes and refocuses it.
+  function wireMenu() {
+    const nav = document.getElementById("main-nav"), btn = document.getElementById("menu-button");
+    if (!nav || !btn) return;
+    btn.addEventListener("click", () => {
+      const open = nav.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    nav.addEventListener("click", (e) => { if (e.target.closest("a")) closeMenu(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && nav.classList.contains("open")) { closeMenu(); btn.focus(); }
     });
   }
 
@@ -599,7 +627,7 @@
 
   function homePage(params = new URLSearchParams()) {
     setTitle("");
-    setActive("");
+    setActive("home");
     S.ex = parseExplorer(params);
     const L = latestNat(), P = natRow(S.meta.latest_full_year - 1);
     const chg = L && P ? (L.median_ppm / P.median_ppm - 1) * 100 : null;
@@ -747,7 +775,7 @@
   function townPage(code) {
     const t = S.byCode.get(code);
     if (!t) return notFound();
-    setActive("");
+    setActive("home");
     setTitle(plainName(t));
     const yr = t.ppm_year;
     const nat = natRow(yr);
@@ -1301,7 +1329,7 @@
   }
 
   async function savedPage(params) {
-    setActive("");
+    setActive("estimate");
     setTitle("Saved search");
     if (!API) {
       render(`<section class="wrap"><h1>Saved searches</h1><p class="muted">Saved searches need the nadlan2 service, which is not set up for this site.</p></section>`);
@@ -1461,5 +1489,6 @@
     route();
   }
 
+  wireMenu();
   init();
 })();

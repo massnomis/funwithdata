@@ -38,7 +38,7 @@ struct AirportScreen: View {
                     }
                 }
                 Section {
-                    Picker("", selection: $kind) {
+                    Picker(tr("Board", "לוח"), selection: $kind) {
                         Text(tr("All", "הכול")).tag(BoardKind.all)
                         Text(tr("Arrivals", "נחיתות")).tag(BoardKind.arrivals)
                         Text(tr("Departures", "המראות")).tag(BoardKind.departures)
@@ -466,10 +466,15 @@ struct FlightDetail: View {
 // MARK: - Numbers
 
 struct ChartsScreen: View {
+    /// Pushed from More: the More stack owns navigation then.
+    var embedded = false
     @Environment(Radar.self) private var radar
 
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
             ResourceView(radar.live, retry: { Task { await radar.loadLive() } }) { live in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -541,7 +546,6 @@ struct ChartsScreen: View {
                 async let airlines: Void = radar.loadAirlines()
                 _ = await (world, airlines)
             }
-        }
     }
 
     /// Worldwide vs Israel, with the same definitions as the websites:

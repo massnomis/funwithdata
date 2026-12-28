@@ -13,7 +13,7 @@ struct MapScreen: View {
     @State private var showWorld = Launch.value("world") == "1"
     @State private var onlyIsraeli = Launch.value("israeli") == "1"
     @State private var area = MapArea.eastMed
-    @State private var cool = CoolMapToggle.initial
+    @AppStorage("coolMap") private var cool = CoolMapToggle.initial
     @State private var trails: [String: [[Double]]] = [:]
     @State private var focus: MapArea?
 

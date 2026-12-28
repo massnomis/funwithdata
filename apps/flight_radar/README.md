@@ -76,5 +76,5 @@ tests/           checks on the parsing and the cache
 
 `schedule.py` reads the Israel Airports Authority flight table on data.gov.il (resource
 `e83f763b-b7d7-479e-b172-ae981ddc6de5`, licence "Other (Open)"). The Israeli flights tab shows the scheduled
-and expected time of each matched flight, and the "Ben Gurion board" tab lists arrivals and departures
+and expected time of each matched flight, and the "Ben Gurion" tab lists arrivals and departures
 around now. A flight is matched by airline and flight number, to the scheduled leg nearest now within 12 hours.

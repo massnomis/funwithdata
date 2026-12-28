@@ -1,8 +1,13 @@
-"""Map of the expensive streets: every building sold on a street, coloured by the street's median ₪/m².
+"""Map of the expensive streets: each street as a line, coloured by its median ₪/m².
 
-There is no street line in the data, so a street is drawn as the parcels its sales fall on: the sale's
-gush and helka give the outline from history_data/parcels. Sales whose parcel has no outline are left
-off, and ``Placed`` says how many streets that leaves without any position.
+There is no street centreline in the data. What there is: the parcel each sale falls on (the sale's
+gush and helka, matched to history_data/parcels). Drawing those parcels filled read as plots, not
+streets, so a street is now drawn as a line fitted through the centres of its sale parcels
+(``street_segments``), with a small dot on each parcel itself. The line is an honest join-the-plots
+approximation, not a surveyed centreline: averaging plots on both sides settles it near the middle
+of the street, and it breaks where sale parcels are far apart rather than inventing the way the
+street runs between them. A street with one placed parcel is just its dot. Sales whose parcel has no
+outline are left off, and ``Placed`` says how many streets that leaves without any position.
 
 The functions above ``render`` have no Streamlit in them, so the tests can run them directly.
 """
@@ -25,7 +30,10 @@ import streamlit as st
 
 BADGES = 10  # streets that carry their rank number on the map
 MAP_HEIGHT = 560
-PARCEL_LAYER, DOT_LAYER = "street-parcels", "street-dots"
+LINE_LAYER, DOT_LAYER = "street-lines", "street-dots"
+# Sale parcels further apart than this are not joined: the line would be guessing how the street
+# runs between them (it may turn, or end). Town streets with 8+ sales are usually far denser.
+MAX_GAP_M = 450.0
 
 
 class Placed(NamedTuple):
@@ -88,6 +96,92 @@ def place(streets: pd.DataFrame, sales: pd.DataFrame, shapes_fn=parcel_shapes) -
     g["geometry"] = [f[2] for f in found]
     out = g.merge(streets, on=keys).sort_values("rank", ascending=False).reset_index(drop=True)
     return Placed(out, int(out["rank"].nunique()), total)
+
+
+def _clusters(xy: np.ndarray) -> list[np.ndarray]:
+    """Point groups chained by steps of at most ``MAX_GAP_M``: sales further apart than that
+    are not joined by a line, however the street runs between them."""
+    n = len(xy)
+    seen = np.zeros(n, dtype=bool)
+    out = []
+    for seed in range(n):
+        if seen[seed]:
+            continue
+        seen[seed] = True
+        group, todo = [seed], [seed]
+        while todo:
+            i = todo.pop()
+            near = np.flatnonzero(
+                ~seen & (np.hypot(*(xy - xy[i]).T) <= MAX_GAP_M)
+            )
+            seen[near] = True
+            group.extend(near.tolist())
+            todo.extend(near.tolist())
+        out.append(xy[group])
+    return out
+
+
+def _fit_curve(xy: np.ndarray) -> np.ndarray:
+    """A principal curve through one cluster of sale plots, in metres.
+
+    Starts as the plots' main axis (PCA), then repeatedly moves each vertex to the
+    kernel-weighted average of the plots nearest it. Plots sit on both sides of the street,
+    so the average settles near its middle; the kernel (about 55 m along the street) lets the
+    line bend with a curved street without zigzagging from plot to plot. It is still only
+    where sales are: a street whose sales are all on one side gets its line on that side, and
+    a hairpin bend can be cut across. The dots on the plots themselves stay visible either way.
+    """
+    if len(xy) == 2:
+        return xy
+    centre = xy.mean(axis=0)
+    _, axes = np.linalg.eigh(np.cov((xy - centre).T))
+    axis = axes[:, -1]
+    along = (xy - centre) @ axis
+    extent = float(along.max() - along.min())
+    if extent < 20:  # a tight knot of plots: join its extremes, no curve to fit
+        return xy[[int(np.argmin(along)), int(np.argmax(along))]]
+    count = int(min(80, max(2, round(extent / 35) + 1)))
+    verts = centre + np.outer(np.linspace(along.min(), along.max(), count), axis)
+    bandwidth = max(1.2, 55.0 / (extent / (count - 1)))  # kernel width, in vertices
+    slots = np.arange(count)
+    for _ in range(60):
+        nearest = np.argmin(((xy[:, None, :] - verts[None, :, :]) ** 2).sum(axis=2), axis=1)
+        weights = np.exp(-(((nearest[None, :] - slots[:, None]) / bandwidth) ** 2))
+        total = weights.sum(axis=1)
+        moved = verts.copy()
+        held = total > 0.02  # a vertex no plot is near keeps its place instead of jumping
+        moved[held] = (weights[held] @ xy) / total[held, None]
+        if np.max(np.abs(moved - verts)) < 0.05:
+            verts = moved
+            break
+        verts = moved
+    keep = [verts[0]]
+    for point in verts[1:-1]:
+        if np.hypot(*(point - keep[-1])) >= 12:
+            keep.append(point)
+    keep.append(verts[-1])
+    return np.array(keep)
+
+
+def street_segments(points: list[tuple[float, float]]) -> list[list[list[float]]]:
+    """Line segments ([[lon, lat], ...] each) through one street's sale-parcel centres.
+
+    One segment per cluster of plots chained within ``MAX_GAP_M``; a lone parcel makes no
+    segment at all - its dot is drawn instead. Nothing here knows where the street itself
+    runs between plots; see the module docstring.
+    """
+    unique = list(dict.fromkeys((round(lon, 6), round(lat, 6)) for lon, lat in points))
+    if len(unique) < 2:
+        return []
+    lon = np.array([p[0] for p in unique])
+    lat = np.array([p[1] for p in unique])
+    kx = 111_320.0 * math.cos(math.radians(float(lat.mean())))
+    xy = np.column_stack([lon * kx, lat * 111_320.0])
+    return [
+        [[float(x / kx), float(y / 111_320.0)] for x, y in _fit_curve(cluster)]
+        for cluster in _clusters(xy)
+        if len(cluster) >= 2
+    ]
 
 
 def badges(parcels: pd.DataFrame, n: int = BADGES) -> pd.DataFrame:
@@ -156,19 +250,26 @@ def spread(marks: pd.DataFrame, zoom: float) -> pd.DataFrame:
     return marks.sort_values("rank").assign(offset=offsets).reset_index(drop=True)
 
 
-def _tip(r: dict) -> dict[str, str]:
+def _tip(r: dict, plots: int | None = None) -> dict[str, str]:
+    """Hover text. ``plots`` is set for a street line (how many sale plots it joins); a dot
+    instead says how many of the street's sales fell on its own parcel."""
     hood = r.get("neighbourhood")
     town = str(r["settlement"])
     where = pr.town(town)
     if isinstance(hood, str) and hood:
         where = f"{pr.neighbourhood_name(hood, town)}, {where}"
     premium = r["premium_town_pct"]
+    on = (
+        ("Plots with sales on the map", f"{plots:,}")
+        if plots is not None
+        else ("Sales on this plot", f"{int(r['parcel_sales']):,}")
+    )
     return pr.tooltip(
         str(r["street"]),
         [
             ("Rank", f"#{int(r['rank'])}"),
             ("Sales on the street", f"{int(r['sales']):,}"),
-            ("Sales on this parcel", f"{int(r['parcel_sales']):,}"),
+            on,
             ("Against the town", pr.MISSING if pd.isna(premium) else f"{premium:+.0f}%"),
             ("Median sale", pr.full_money(r["median_amount"])),
         ],
@@ -177,80 +278,100 @@ def _tip(r: dict) -> dict[str, str]:
     )
 
 
-def features(parcels: pd.DataFrame, medians: pd.Series) -> list[dict]:
-    """GeoJSON features with the street's colour and hover text. The scale spans ``medians``, one per
-    street, so a street with many parcels does not weigh more than the rest."""
-    fills = dict(zip(medians, colors.scale(medians), strict=True))
+def _fills(medians: pd.Series) -> dict:
+    """Median -> colour. The scale spans ``medians``, one per street, so a street with many
+    parcels does not weigh more than the rest."""
+    return dict(zip(medians, colors.scale(medians), strict=True))
+
+
+def line_records(parcels: pd.DataFrame, medians: pd.Series) -> list[dict]:
+    """One PathLayer record per street segment, dearest street last so it is drawn on top
+    (``parcels`` already runs that way, and grouping keeps first-appearance order)."""
+    fills = _fills(medians)
+    out = []
+    for (town, street), g in parcels.groupby(["settlement", "street"], sort=False):
+        first = g.iloc[0].to_dict()
+        for path in street_segments(list(zip(g["lon"], g["lat"], strict=True))):
+            out.append(
+                {
+                    "settlement": str(town),
+                    "street": str(street),
+                    "path": path,
+                    "fill": fills[first["median_ppm"]],
+                    **_tip(first, plots=len(g)),
+                }
+            )
+    return out
+
+
+def dot_records(parcels: pd.DataFrame, medians: pd.Series) -> list[dict]:
+    """One small dot per sale parcel: where the sales actually are, under the street line."""
+    fills = _fills(medians)
     return [
         {
-            "type": "Feature",
-            "geometry": r["geometry"],
-            "properties": {
-                "settlement": str(r["settlement"]),
-                "street": str(r["street"]),
-                "lon": r["lon"],
-                "lat": r["lat"],
-                "fill": fills[r["median_ppm"]],
-                **_tip(r),
-            },
+            "settlement": str(r["settlement"]),
+            "street": str(r["street"]),
+            "lon": r["lon"],
+            "lat": r["lat"],
+            "fill": fills[r["median_ppm"]],
+            **_tip(r),
         }
         for r in parcels.to_dict("records")
     ]
 
 
+def _path_layer(records: list[dict], layer_id: str, width_m: float, min_px: float,
+                max_px: float, colour, pickable: bool = False) -> pdk.Layer:
+    return pdk.Layer(
+        "PathLayer",
+        records,
+        id=layer_id,
+        get_path="path",
+        get_color=colour,
+        get_width=width_m,  # metres, about a street's width; pixels clamp it at both zooms
+        width_min_pixels=min_px,
+        width_max_pixels=max_px,
+        cap_rounded=True,
+        joint_rounded=True,
+        pickable=pickable,
+        auto_highlight=pickable,
+        highlight_color=[255, 255, 255, 90],
+    )
+
+
 def deck(
     parcels: pd.DataFrame, medians: pd.Series, selected: tuple[str, str] | None = None
 ) -> pdk.Deck:
-    feats = features(parcels, medians)
+    lines = line_records(parcels, medians)
     lat, lon, zoom = view(parcels)
     marks = spread(badges(parcels), zoom)
-    # Every parcel of the clicked street, not just the one under the cursor.
+    # The whole clicked street, not just the segment under the cursor.
     on_street = [
-        f
-        for f in feats
-        if selected
-        and (f["properties"]["settlement"], f["properties"]["street"]) == selected
+        r for r in lines if selected and (r["settlement"], r["street"]) == selected
     ]
     return pdk.Deck(
         layers=[
-            # A parcel is about a pixel wide on a whole-town view: the dots keep it visible there, and
-            # the outlines take over on zooming in.
+            # The clicked street gets a white halo under everything else.
+            _path_layer(on_street, "street-selected", 26, 8, 16, [255, 255, 255, 255]),
+            # Dark casing, then the coloured street line on it, so pale streets still read
+            # as streets against the pale basemap.
+            _path_layer(lines, "street-casing", 20, 5.5, 13, [15, 15, 15, 170]),
+            _path_layer(lines, LINE_LAYER, 14, 3.5, 10, "fill", pickable=True),
+            # The sale plots themselves, small: the line joins these, and a street with a
+            # single placed plot is only this dot.
             pdk.Layer(
                 "ScatterplotLayer",
-                [f["properties"] for f in feats],
+                dot_records(parcels, medians),
                 id=DOT_LAYER,
                 get_position="[lon, lat]",
                 get_fill_color="fill",
-                get_radius=9,
-                radius_min_pixels=3.5,
-                radius_max_pixels=9,
-                pickable=True,
-            ),
-            pdk.Layer(
-                "GeoJsonLayer",
-                {"type": "FeatureCollection", "features": feats},
-                id=PARCEL_LAYER,
-                filled=True,
-                stroked=True,
-                get_fill_color="properties.fill",
-                get_line_color=[20, 20, 20, 200],
-                get_line_width=0.7,  # metres, so it never blackens the dots on a whole-town view
-                pickable=True,
-                auto_highlight=True,
-                highlight_color=[255, 255, 255, 80],
-            ),
-            # The clicked street as one shape: all its parcels lit together, with a white outline.
-            pdk.Layer(
-                "GeoJsonLayer",
-                {"type": "FeatureCollection", "features": on_street},
-                id="street-selected",
-                filled=True,
-                stroked=True,
-                get_fill_color=[255, 255, 255, 90],
                 get_line_color=[255, 255, 255, 255],
-                get_line_width=2,
-                line_width_min_pixels=2,
-                pickable=False,
+                stroked=True,
+                line_width_min_pixels=1,
+                get_radius=7,
+                radius_min_pixels=2,
+                radius_max_pixels=4.5,
+                pickable=True,
             ),
             pdk.Layer(
                 "TextLayer",
@@ -287,10 +408,10 @@ def legend_html(medians: pd.Series) -> str:
 
 
 def picked(state) -> tuple[str, str] | None:
-    """(town, street) of the parcel or dot clicked, from the chart's selection state."""
+    """(town, street) of the street line or dot clicked, from the chart's selection state."""
     selection = (state or {}).get("selection") or {}
     objects = selection.get("objects") or {}
-    for layer in (PARCEL_LAYER, DOT_LAYER):
+    for layer in (LINE_LAYER, DOT_LAYER):
         for obj in objects.get(layer) or []:
             props = obj.get("properties") or obj
             if props.get("settlement") and props.get("street"):
@@ -322,7 +443,9 @@ def render(streets: pd.DataFrame, sales: pd.DataFrame, chart_key: str) -> None:
     missing = placed.streets_total - placed.streets_placed
     note = f" {missing:,} of {placed.streets_total:,} streets have no parcel outline and are not on it."
     st.caption(
-        "Each shape is a building plot with a sale in the window, coloured by its whole street's median "
-        "₪/m² (red is dearest). Numbers mark the top streets, as ranked in the table. Click one to list "
-        "its sales below." + (note if missing else "")
+        "Each line is a street, coloured by its median ₪/m² (dark navy is dearest). The line joins the "
+        "building plots with a sale in the window - the small dots - so it follows the street only where "
+        "sales are, and breaks across long gaps with none; it is not a surveyed street centreline. "
+        "Numbers mark the top streets, as ranked in the table. Click a line to list its sales below."
+        + (note if missing else "")
     )

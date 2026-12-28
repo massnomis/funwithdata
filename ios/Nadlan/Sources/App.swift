@@ -2,7 +2,19 @@ import SwiftUI
 import ZiondataKit
 
 enum Screen: String {
-    case map, rankings, estimate, about
+    case map, rankings, estimate, more
+
+    /// Launch tab names, including the old About tab, which now
+    /// opens More with About the data pushed.
+    init?(launchValue: String?) {
+        switch launchValue {
+        case "map": self = .map
+        case "rankings": self = .rankings
+        case "estimate": self = .estimate
+        case "more", "about": self = .more
+        default: return nil
+        }
+    }
 }
 
 /// The bundled nadlan2 snapshot, decoded once. A decode failure is shown,
@@ -26,7 +38,7 @@ final class NadlanData {
 @main
 struct NadlanApp: App {
     @State private var data = NadlanData()
-    @State private var screen = Screen(rawValue: Launch.value("tab") ?? "") ?? .map
+    @State private var screen = Screen(launchValue: Launch.value("tab")) ?? .map
 
     var body: some Scene {
         WindowGroup {
@@ -34,13 +46,13 @@ struct NadlanApp: App {
                 if let snapshot = data.snapshot {
                     TabView(selection: $screen) {
                         MapScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("Map", "מפה"), systemImage: "map") }.tag(Screen.map)
+                            .tabItem { Label(tr("Price map", "מפת מחירים"), systemImage: "map") }.tag(Screen.map)
                         RankingsScreen(snapshot: snapshot)
                             .tabItem { Label(tr("Rankings", "דירוג"), systemImage: "list.number") }.tag(Screen.rankings)
                         EstimateScreen(snapshot: snapshot)
                             .tabItem { Label(tr("Estimate", "הערכת מחיר"), systemImage: "house") }.tag(Screen.estimate)
-                        AboutScreen(snapshot: snapshot)
-                            .tabItem { Label(tr("About", "אודות"), systemImage: "info.circle") }.tag(Screen.about)
+                        MoreScreen(snapshot: snapshot, screen: $screen)
+                            .tabItem { Label(tr("More", "עוד"), systemImage: "ellipsis.circle") }.tag(Screen.more)
                     }
                 } else {
                     EmptyState(tr("Could not read the bundled data", "לא ניתן לקרוא את הנתונים בחבילה"),

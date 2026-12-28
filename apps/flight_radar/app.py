@@ -1140,9 +1140,9 @@ def live_view(
 
     tab_map, tab_il, tab_board, tab_all, tab_fleets, tab_mil = st.tabs(
         [
-            "Map",
+            "Live map",
             "Israeli flights",
-            "Ben Gurion board",
+            "Ben Gurion",
             "All aircraft",
             "Fleets",
             "Military",
@@ -1264,6 +1264,7 @@ def main() -> None:
 
     with st.sidebar:
         st.header("Settings")
+        st.subheader("Live area")
         lat = st.number_input("Live centre latitude", value=DEFAULT_LAT, format="%.4f")
         lon = st.number_input("Live centre longitude", value=DEFAULT_LON, format="%.4f")
         radius_nm = st.slider(
@@ -1273,6 +1274,7 @@ def main() -> None:
             key="fr_radius",
             help=f"Beyond {LIVE_FEED_MAX_NM} NM, live positions refresh in turns, nearest first.",
         )
+        st.subheader("Updates & layers")
         refresh_s = st.slider("Refresh every (sec)", 5, 60, 10)
         show_military = st.toggle("Military aircraft", value=True)
         st.caption(

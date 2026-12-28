@@ -59,3 +59,17 @@ def test_jump_links_and_preview(page, vp, base):
     page.wait_for_load_state("networkidle", timeout=60_000)
     assert_links_answer(page, base)
     assert_link_preview(page)
+
+
+def test_category_menu_and_badges(page, vp, base):
+    """Categories jump to their section; each pair says where to start."""
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.wait_for_load_state("networkidle", timeout=60_000)
+    for cat in ["Buses", "Flights", "Groceries", "Property", "Places", "About & data"]:
+        assert page.locator("#jump a", has_text=cat).count() == 1, f"no category link {cat}"
+    assert page.locator("#site-busmap .role.start").inner_text() == "Start here"
+    assert page.locator("#site-buses .role.deeper").inner_text() == "Deeper explorer"
+    page.locator("#jump a", has_text="Groceries").click()
+    page.wait_for_timeout(600)
+    assert page.evaluate("() => location.hash") == "#topic-groceries"
+    assert_clean(page, vp)

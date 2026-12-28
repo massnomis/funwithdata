@@ -19,11 +19,11 @@ SERIES = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
 
 # Section -> (label, {view: label}). A section with one view shows no second row.
 SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
-    "map": ("Prices", {"map": "Map", "rankings": "Rankings"}),
-    "town": ("Town", {"place": "Town"}),
+    "map": ("Explore prices", {"map": "Map", "rankings": "Rankings"}),
+    "town": ("One town", {"place": "Town"}),
     "compare": ("Compare", {"compare": "Side by side", "rooms": "Extra room cost"}),
     "sales": (
-        "Sales",
+        "Recent sales & streets",
         {
             "deals": "Recent sales",
             "streets": "Expensive streets",
@@ -36,7 +36,7 @@ SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
         {"estimate": "Estimate", "lookup": "Find a property", "pro": "Professional tools"},
     ),
     "more": (
-        "Trends",
+        "Trends, building & about",
         {
             "history": "Since 1998",
             "cbs": "Price index",
@@ -74,7 +74,7 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 }}
 .fresh{{color:{MUTED};font-size:.85rem;margin:.15rem 0 0}}
 .st-key-nav{{border-bottom:1px solid {LINE};margin-top:.7rem}}
-.st-key-nav [data-testid="stButtonGroup"] > div{{gap:1.6rem !important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}}
+.st-key-nav [data-testid="stButtonGroup"] > div{{gap:.4rem 1.6rem !important;flex-wrap:wrap;overflow-x:visible}}
 .st-key-nav button{{min-height:44px;background:transparent !important;border:0 !important;border-radius:0 !important;
   border-bottom:3px solid transparent !important;padding:.2rem .1rem !important;margin:0 !important;flex:0 0 auto}}
 .st-key-nav button p{{font-size:1.02rem;font-weight:600;color:{MUTED}}}
@@ -128,7 +128,7 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
   h1{{font-size:1.3rem !important}}
   .st-key-nav [data-testid="stElementContainer"],.st-key-nav [data-testid="stButtonGroup"],
   .st-key-nav [data-testid="stButtonGroup"] > div{{width:100% !important}}
-  .st-key-nav [data-testid="stButtonGroup"] [role="radiogroup"]{{width:100%;justify-content:space-between;gap:.55rem !important;flex-wrap:nowrap;overflow-x:auto}}
+  .st-key-nav [data-testid="stButtonGroup"] [role="radiogroup"]{{width:100%;justify-content:flex-start;gap:.2rem .9rem !important;flex-wrap:wrap;overflow-x:visible}}
   .st-key-nav button p{{font-size:.88rem;white-space:nowrap}}
   [data-testid="stButtonGroup"] button{{min-height:44px}}
   .st-key-nav button{{padding:.2rem .15rem !important;min-width:0 !important}}

@@ -3,30 +3,43 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { useSavedPlace } from '../lib/place'
 import ErrorBoundary from './ErrorBoundary'
 
-type Item = { to: string; label: string; placed?: boolean }
+type Item = { to: string; label: string; hint: string; placed?: boolean; match?: string[] }
 
+// Clear categories, the family pattern: prices first, About & data last.
+// Every page keeps its address; only the grouping and wording changed.
 const sections: { title: string; links: Item[] }[] = [
   {
     title: 'Prices',
     links: [
-      { to: '/', label: 'Overview', placed: true },
-      { to: '/search', label: 'Compare prices' },
-      { to: '/index', label: 'Staples index' },
-      { to: '/deals', label: 'Deals', placed: true },
-      { to: '/history', label: 'Price history' },
+      { to: '/', label: 'Overview', hint: 'What things cost, at a glance', placed: true },
+      { to: '/search', label: 'Compare prices', hint: 'One product, every store', match: ['/products/'] },
+      { to: '/deals', label: 'Deals', hint: 'Far under the usual price', placed: true },
+      { to: '/index', label: 'Staples index', hint: 'Which banner is cheapest overall' },
+      { to: '/history', label: 'Price history', hint: 'How prices moved over time' },
     ],
   },
-  { title: 'Produce and meat', links: [{ to: '/season', label: 'In season' }, { to: '/exotic', label: 'Exotic fruit' }, { to: '/wholesale', label: 'Wholesale' }, { to: '/meat', label: 'Meat & cheese' }] },
   {
-    title: 'Shops',
+    title: 'Basket & shops',
     links: [
-      { to: '/basket', label: 'Basket', placed: true },
-      { to: '/stores', label: 'Store finder', placed: true },
-      { to: '/chains', label: 'Chains' },
-      { to: '/who-sells-what', label: 'Who sells what' },
+      { to: '/basket', label: 'Basket', hint: 'Price a whole shopping list', placed: true },
+      { to: '/stores', label: 'Store finder', hint: 'Find a store near a place', placed: true },
+      { to: '/chains', label: 'Chains', hint: 'Banners and what they charge' },
+      { to: '/who-sells-what', label: 'Who sells what', hint: 'Which banners stock what' },
     ],
   },
-  { title: 'Data', links: [{ to: '/pipeline', label: 'Data pipeline' }] },
+  {
+    title: 'Fresh food',
+    links: [
+      { to: '/season', label: 'In season', hint: 'Cheap produce right now' },
+      { to: '/exotic', label: 'Exotic fruit', hint: 'Mango, dragon fruit and more' },
+      { to: '/meat', label: 'Meat & cheese', hint: 'Priced per kilo, every banner' },
+      { to: '/wholesale', label: 'Wholesale', hint: 'Tzrifin market prices' },
+    ],
+  },
+  {
+    title: 'About & data',
+    links: [{ to: '/pipeline', label: 'How fresh is the data', hint: 'Where prices come from, and their age' }],
+  },
 ]
 
 const THEME = 'supermarket2.theme'
@@ -43,6 +56,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   const place = useSavedPlace()
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useState(savedTheme)
+  const current =
+    sections
+      .flatMap((s) => s.links)
+      .find((l) => (l.to !== '/' && pathname.startsWith(l.to)) || l.match?.some((m) => pathname.startsWith(m))) ??
+    (pathname === '/' ? sections[0].links[0] : undefined)
   const main = useRef<HTMLElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const first = useRef(true)
@@ -64,9 +82,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   // A new page: name the tab, and move focus to the content for screen readers.
+  const currentLabel = current?.label
   useEffect(() => {
-    const current = sections.flatMap((s) => s.links).find((l) => l.to !== '/' && pathname.startsWith(l.to))
-    document.title = current ? `${current.label} · Supermarket2` : 'Supermarket2'
+    document.title = currentLabel ? `${currentLabel} · Basket Map` : 'Basket Map'
+  }, [currentLabel])
+  useEffect(() => {
     if (first.current) first.current = false
     else {
       window.scrollTo(0, 0)
@@ -87,26 +107,40 @@ export default function Layout({ children }: { children: ReactNode }) {
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
         <button ref={menuButton} type="button" className="menu-button" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>
-          {open ? 'Close' : 'Menu'}
+          {open ? 'Close' : <>Menu{current ? <span className="menu-current"> · {current.label}</span> : null}</>}
         </button>
-        <Link to="/" className="brand" aria-label="Supermarket2 home">
-          Supermarket<span className="brand-2">2</span>
+        <Link to="/" className="brand" aria-label="Basket Map home">
+          Basket<span className="brand-2"> Map</span>
         </Link>
-        <Link to="/search" className="top-link">Search prices</Link>
-        <button type="button" className="theme-button" aria-pressed={theme === 'light'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-          Light theme
+        <Link to="/search" className="top-link">Compare prices</Link>
+        <button type="button" className="theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+          {theme === 'light' ? 'Dark theme' : 'Light theme'}
         </button>
       </header>
       <nav id="nav" className={open ? 'sidebar open' : 'sidebar'} aria-label="Main">
         {sections.map((s) => (
-          <div key={s.title} className="nav-group">
-            <p className="nav-title">{s.title}</p>
-            {s.links.map((l) => (
-              <NavLink key={l.to} to={l.placed && place ? `${l.to}?${place}` : l.to} end={l.to === '/'} onClick={() => setOpen(false)}>
-                {l.label}
-              </NavLink>
-            ))}
-          </div>
+          <section key={s.title} className="nav-group" aria-labelledby={`nav-${s.title.replace(/[^a-z]+/gi, '-').toLowerCase()}`}>
+            <h2 className="nav-title" id={`nav-${s.title.replace(/[^a-z]+/gi, '-').toLowerCase()}`}>{s.title}</h2>
+            <ul className="nav-list">
+              {s.links.map((l) => {
+                const isCurrent = current?.to === l.to
+                return (
+                  <li key={l.to}>
+                    <NavLink
+                      to={l.placed && place ? `${l.to}?${place}` : l.to}
+                      end={l.to === '/'}
+                      onClick={() => setOpen(false)}
+                      className={isCurrent ? 'active' : undefined}
+                      aria-current={isCurrent ? 'page' : undefined}
+                    >
+                      <span className="nav-label">{l.label}</span>
+                      <span className="nav-hint">{l.hint}</span>
+                    </NavLink>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
         ))}
       </nav>
       <main id="main" ref={main} tabIndex={-1}>

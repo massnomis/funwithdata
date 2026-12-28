@@ -48,7 +48,7 @@ struct EstimateForm: View {
 
     var body: some View {
         List {
-            Section {
+            Section(tr("The flat", "הדירה")) {
                 Text(tr("A rough figure from the \(usesTown ? "town's" : "national") median ₪/m² for \(snapshot.meta.latestFullYear), scaled for size, age and new builds with the price-model coefficients. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
                         "נתון גס מה־₪/מ\"ר החציוני ה\(usesTown ? "יישובי" : "ארצי") ל־\(snapshot.meta.latestFullYear), מותאם לגודל, גיל ובנייה חדשה לפי מקדמי מודל המחירים. הוא לא מכיר את הרחוב, הקומה, המצב, החניה או המרפסת — נקודת פתיחה, לא הערכת שווי."))
                     .font(.footnote).foregroundStyle(Theme.ink2)
@@ -165,9 +165,14 @@ struct EstimateForm: View {
 
 struct AboutScreen: View {
     let snapshot: Snapshot
+    /// Pushed from More: the More stack owns navigation then.
+    var embedded = false
 
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
             List {
                 Section(tr("The data", "הנתונים")) {
                     LabeledContent(tr("Deal records to", "עסקאות עד"),
@@ -236,6 +241,5 @@ struct AboutScreen: View {
             .environment(\.font, .subheadline)
             .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
             .navigationTitle(tr("About the data", "אודות הנתונים"))
-        }
     }
 }

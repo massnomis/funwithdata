@@ -10,13 +10,16 @@ struct DealsScreen: View {
         NavigationStack {
             ResourceView(deals, retry: { Task { await load() } }) { value in
                 List {
-                    Picker(tr("At least", "לפחות"), selection: $minOff) {
-                        ForEach([15, 30, 50, 70], id: \.self) { Text("\($0)%").tag($0) }
+                    Section(tr("Minimum discount", "הנחה מינימלית")) {
+                        Picker(tr("At least", "לפחות"), selection: $minOff) {
+                            ForEach([15, 30, 50, 70], id: \.self) { Text("\($0)%").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityLabel(tr("Minimum discount", "הנחה מינימלית"))
+                        Text(tr("\(value.count) bargains at least \(minOff)% under typical\(value.count > value.deals.count ? "; showing the deepest \(value.deals.count)" : ""). Shelf prices, before club or coupon discounts.",
+                                "\(value.count) מבצעים לפחות \(minOff)% מתחת לטיפוסי. מחירי מדף, לפני הנחות מועדון או קופון."))
+                            .font(.caption).foregroundStyle(Theme.ink2)
                     }
-                    .pickerStyle(.segmented)
-                    Text(tr("\(value.count) bargains at least \(minOff)% under typical\(value.count > value.deals.count ? "; showing the deepest \(value.deals.count)" : ""). Shelf prices, before club or coupon discounts.",
-                            "\(value.count) מבצעים לפחות \(minOff)% מתחת לטיפוסי. מחירי מדף, לפני הנחות מועדון או קופון."))
-                        .font(.caption).foregroundStyle(Theme.ink2)
                     if value.deals.isEmpty {
                         Text(tr("The server has no deals at this level right now.", "אין כרגע בשרת מבצעים ברמה הזו.")).foregroundStyle(Theme.ink2)
                     }
@@ -59,7 +62,7 @@ struct StoresScreen: View {
     @State private var places = Resource<Places>()
     @State private var focus: MapArea?
     @State private var picking = false
-    @State private var cool = CoolMapToggle.initial
+    @AppStorage("coolMap") private var cool = CoolMapToggle.initial
     @State private var shapes: TownShapes?
     @State private var hoodShapes: TownShapes?
     @State private var counts: AreaCounts?
@@ -292,34 +295,14 @@ struct MoreScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if let value = overview.value {
-                    Section(tr("The data", "הנתונים")) {
-                        LabeledContent(tr("Stores", "חנויות"), value: Format.number(value.stores))
-                        LabeledContent(tr("Towns", "יישובים"), value: Format.number(value.towns))
-                        LabeledContent(tr("Chains reporting", "רשתות מדווחות"), value: "\(value.liveChains)/\(value.chains)")
-                        LabeledContent(tr("Feeds behind", "קבצים מתעכבים"), value: "\(value.staleFeeds)")
+                ForEach(BasketMenu.categories) { category in
+                    MenuSection(category) {
+                        if category.id == "data" { countsRows }
+                        ForEach(category.items) { item in
+                            row(item)
+                        }
                     }
-                } else if let error = overview.error {
-                    Text(error).foregroundStyle(Theme.amber)
                 }
-                Section(tr("Prices", "מחירים")) {
-                    NavigationLink(tr("In season: fruit and vegetables", "בעונה: פירות וירקות"), value: "season")
-                    NavigationLink(tr("Exotic fruit", "פירות אקזוטיים"), value: "exotic")
-                    NavigationLink(tr("Meat & cheese per kilo", "בשר וגבינה לקילו"), value: "meat")
-                    NavigationLink(tr("Wholesale: Tzrifin market", "סיטונאי: שוק צריפין"), value: "wholesale")
-                    NavigationLink(tr("Price history", "היסטוריית מחירים"), value: "history")
-                    NavigationLink(tr("Who sells what", "מי מוכר מה"), value: "assortment")
-                    NavigationLink(tr("Staples index: cheapest chains", "מדד מצרכי יסוד: הרשתות הזולות"), value: "index")
-                    NavigationLink(tr("Chains", "רשתות"), value: "chains")
-                }
-                Section(tr("Shops", "חנויות")) {
-                    NavigationLink(tr("Stores map", "מפת חנויות"), value: "storesmap")
-                    NavigationLink(tr("Store directory", "רשימת החנויות"), value: "directory")
-                }
-                Section(tr("Data", "נתונים")) {
-                    NavigationLink(tr("Pipeline: feed freshness", "צנרת: טריות הקבצים"), value: "pipeline")
-                }
-                Link(tr("Open the website", "פתיחת האתר"), destination: URL(string: "https://supermarket2.ziondata.link")!)
             }
             .ziondataList()
             .safeAreaInset(edge: .bottom) { AsOfBar(asOf: overview.asOf, cached: overview.isCached) }
@@ -341,6 +324,33 @@ struct MoreScreen: View {
             }
         }
         .task { await overview.load { try await shop.api.get("api/overview") } }
+    }
+
+    @ViewBuilder
+    private func row(_ item: MenuItem) -> some View {
+        switch item.id {
+        case "cool":
+            CoolMapMenuToggle()
+        case "website":
+            Link(destination: URL(string: "https://supermarket2.ziondata.link")!) { MenuRow(item) }
+                .accessibilityHint(tr("Opens the website in Safari", "פותח את האתר בספארי"))
+        default:
+            NavigationLink(value: item.id) { MenuRow(item) }
+        }
+    }
+
+    /// How much data stands behind the prices, in the Data category
+    /// instead of a second section also called data.
+    @ViewBuilder
+    private var countsRows: some View {
+        if let value = overview.value {
+            LabeledContent(tr("Stores", "חנויות"), value: Format.number(value.stores))
+            LabeledContent(tr("Towns", "יישובים"), value: Format.number(value.towns))
+            LabeledContent(tr("Chains reporting", "רשתות מדווחות"), value: "\(value.liveChains)/\(value.chains)")
+            LabeledContent(tr("Feeds behind", "קבצים מתעכבים"), value: "\(value.staleFeeds)")
+        } else if let error = overview.error {
+            Text(error).foregroundStyle(Theme.amber)
+        }
     }
 }
 

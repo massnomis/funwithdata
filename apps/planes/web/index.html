@@ -80,6 +80,13 @@
   @media (hover:hover) and (pointer:fine){
     .kpi:hover .hint,.kpi:focus-within .hint{position:static;width:auto;height:auto;margin-top:6px;overflow:visible;clip:auto;white-space:normal;font-size:11.5px;color:#7f93bf;line-height:1.35}
   }
+  /* Category menu: plain-language groups; wraps so a phone never scrolls sideways. */
+  .cat-nav{position:sticky;top:0;z-index:900;display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;margin:0 0 12px;background:var(--bg)}
+  .cat-nav a{min-height:40px;display:inline-flex;align-items:center;padding:6px 14px;border-radius:999px;
+    border:1px solid var(--line);background:var(--card);color:var(--mute);text-decoration:none;font-weight:650;font-size:13px}
+  .cat-nav a[aria-current="true"]{background:var(--gold);border-color:var(--gold);color:#0a1330}
+  .cat-nav a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  section[id],details[id]{scroll-margin-top:64px}
   .find{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
   .find label{font-size:13px;color:var(--mute)}
   .find input{flex:1 1 220px;min-width:0;background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit}
@@ -231,6 +238,13 @@
     <p class="muted small find-note" id="find-note" hidden></p>
   </form>
 
+  <nav class="cat-nav" aria-label="Page categories">
+    <a href="#sec-live" aria-current="true">Live map</a>
+    <a href="#sec-tlv" aria-current="false">Ben Gurion</a>
+    <a href="#sec-fleets" aria-current="false">Fleets &amp; all aircraft</a>
+    <a href="#sec-help" aria-current="false">What the numbers mean</a>
+  </nav>
+
   <section class="kpis" aria-label="Summary">
     <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view</div><div class="hint">Planes the radar can see within 250 nm of the middle of Israel, right now</div></div>
     <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli aircraft</div><div class="hint">Israeli tail number (4X-), Israeli ICAO address, or Israeli airline flight code, within 250 nm</div></div>
@@ -241,7 +255,7 @@
     <div class="kpi"><div class="n" id="k-ground">–</div><div class="l">On the ground</div><div class="hint">Planes reporting they are on the ground in the area</div></div>
   </section>
 
-  <details class="card glossary">
+  <details class="card glossary" id="sec-help">
     <summary>What the numbers mean</summary>
     <dl>
       <dt>Aircraft in view</dt><dd>Every plane the radar can see within 250 nautical miles (460 km) of the middle of Israel, right now.</dd>
@@ -261,7 +275,7 @@
     </dl>
   </details>
 
-  <section class="grid">
+  <section class="grid" id="sec-live">
     <div class="card span-2 span-2-row">
       <div class="card-h">
         <h2>Airspace</h2>
@@ -304,7 +318,7 @@
       <canvas id="bands" height="220" role="img" aria-label="Altitude bands"></canvas>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-tlv">
       <div class="card-h"><h2>Inbound to Ben Gurion</h2><span class="muted small" id="inbound-count">soonest first · ETA = estimated minutes to land</span></div>
       <div id="inbound" class="list" style="max-height:240px"></div>
     </div>
@@ -328,7 +342,7 @@
       <ol id="landings" class="ticker"><li class="muted">None recorded yet today.</li></ol>
     </div>
 
-    <div class="card" style="grid-column:1/-1">
+    <div class="card" id="sec-fleets" style="grid-column:1/-1">
       <div class="card-h"><h2>Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
       <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
       <p class="feednote" id="fleets-note" hidden role="status" style="margin:0 0 10px"></p>
@@ -1099,6 +1113,17 @@
   poll(0);
   setTimeout(pollFleets, 1500);
   setTimeout(pollWorld, 2000);  // after the first live poll, so live aircraft aren't drawn twice
+})();
+</script>
+<script>
+(() => {
+  const links = [...document.querySelectorAll('.cat-nav a[href^="#"]')];
+  const mark = (id) => links.forEach((a) => a.setAttribute('aria-current', String(a.hash === '#' + id)));
+  links.forEach((a) => a.addEventListener('click', () => mark(a.hash.slice(1))));
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) mark(e.target.id);
+  }, { rootMargin: '-70px 0px -65% 0px' });
+  links.forEach((a) => { const el = document.querySelector(a.hash); if (el) seen.observe(el); });
 })();
 </script>
 </body>

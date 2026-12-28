@@ -256,10 +256,13 @@ visitor types something, never from the visitor's browser, and cache each answer
   assumptions, a price-growth sensitivity table and a simple rent-vs-buy comparison.
 - **Portfolio & credit:** multiple properties with value, loan, rent and opex; aggregate LTV,
   equity, cap rate, DSCR and cash flow; town concentration/HHI; a price/rate stress grid; CSV export.
-- **Expensive streets map** (`street_map.py`, Expensive streets tab): the ranked streets drawn as the
-  parcels their sales fall on (gush and helka, matched to `history_data/parcels/`), coloured by the
-  street's median ₪/m². There is no street line in the data, and a street whose sales have no parcel
-  outline is counted under the map instead of drawn. Streets in one town that share a name are told
+- **Expensive streets map** (`street_map.py`, Expensive streets tab): each ranked street drawn as a
+  line coloured by its median ₪/m², with a small dot on each parcel its sales fall on (gush and
+  helka, matched to `history_data/parcels/`). There is no street centreline in the data, so the line
+  is fitted through the sale parcels' centres (a principal curve: averaging plots on both sides
+  settles it near the middle of the street) and breaks across gaps over 450 m with no sales; the
+  caption under the map says so. A street whose sales have no parcel outline is counted under the
+  map instead of drawn. Streets in one town that share a name are told
   apart when at least 2 km without a sale lies between them (`street_ranks.split_same_name`).
 - **Risk & micro-location:** street-level premiums parsed from addresses, urban-renewal context,
   and a live parcel risk screen (shelters, airport noise, zoning, police cases, tenders).

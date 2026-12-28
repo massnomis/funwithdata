@@ -35,7 +35,7 @@ struct LiveMapScreen: View {
     @State private var selected: Bus?
     @State private var selectedDisc: TrafficDisc?
     @State private var filter = Launch.value("line") ?? ""
-    @State private var cool = CoolMapToggle.initial
+    @AppStorage("coolMap") private var cool = CoolMapToggle.initial
     @State private var clustersOn = false
     @State private var location = LocationProvider()
     @State private var focus: MapArea?

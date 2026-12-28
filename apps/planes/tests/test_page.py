@@ -32,3 +32,22 @@ def test_hollow_fleets_and_world_snapshot_are_honest():
     assert "older than usual" in html
     assert "OpenSky Network" in html
     assert "Pause updates" in html
+
+
+def test_category_menu_covers_the_dashboard():
+    html = _html()
+    for label, anchor in [
+        ("Live map", "sec-live"),
+        ("Ben Gurion", "sec-tlv"),
+        ("Fleets &amp; all aircraft", "sec-fleets"),
+        ("What the numbers mean", "sec-help"),
+    ]:
+        assert label in html
+        assert f'href="#{anchor}"' in html
+        assert f'id="{anchor}"' in html
+    assert 'aria-label="Page categories"' in html
+    assert 'aria-current="true"' in html
+    # Every pre-existing control is still there.
+    for control in ["pause-btn", "find", "view-sort", "fleet-kind", "fleet-sort",
+                    "all-sort", "all-israeli", "all-military"]:
+        assert f'id="{control}"' in html

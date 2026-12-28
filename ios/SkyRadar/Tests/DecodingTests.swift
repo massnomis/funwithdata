@@ -67,7 +67,7 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(Screen(launchValue: "board"), .airport)
         XCTAssertEqual(Screen(launchValue: "flights"), .airlines)
         XCTAssertEqual(Screen(launchValue: "fleet"), .airlines)
-        XCTAssertEqual(Screen(launchValue: "charts"), .numbers)
+        XCTAssertEqual(Screen(launchValue: "charts"), .more)  // Numbers lives in More now
         XCTAssertNil(Screen(launchValue: "nope"))
         XCTAssertNil(Screen(launchValue: nil))
     }
