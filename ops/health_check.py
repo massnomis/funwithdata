@@ -62,7 +62,8 @@ class Check:
 
 
 # Ports and hostnames as in HANDOFF.md section 2. Streamlit apps answer /_stcore/health
-# with "ok"; the plain servers (hub, planes, Sky Radar API) answer /api/health with {"ok": true}.
+# with "ok"; the plain servers (hub, planes, Sky Radar API, govmap) answer
+# /api/health with {"ok": true}.
 SITES = [
     # name, local port, local health path, public hostname
     ("Front page", 8790, "/api/health", "ziondata.link"),
@@ -77,6 +78,7 @@ SITES = [
     ("Nadlan", 8785, "/", "nadlan2.ziondata.link"),
     ("Basket Map", 8800, "/api/health", "supermarket2.ziondata.link"),
     ("Bus Map", 8795, "/healthz", "bus2.ziondata.link"),
+    ("GovMap Explorer", 8820, "/api/health", "govmap.ziondata.link"),
 ]
 
 
@@ -84,7 +86,7 @@ def expected_body(path: str) -> bytes:
     if path.endswith("/_stcore/health"):
         return b"ok"
     if path.endswith("/api/health"):
-        # Basket Map answers {"status": "ok"}; hub/planes/flights {"ok": true}.
+        # Basket Map answers {"status": "ok"}; hub/planes/flights/govmap {"ok": true}.
         return b'"ok"'
     if path.endswith("/healthz"):
         return b'"ok": true'

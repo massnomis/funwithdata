@@ -15,6 +15,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Nadlan 2 | [`apps/nadlan2/`](apps/nadlan2/README.md) | Median sale prices per square metre for towns and neighbourhoods across Israel | nadlan2.ziondata.link | Tax Authority deal records |
 | Basket Map | [`apps/supermarket2/`](apps/supermarket2/README.md) | Price a shopping basket across Israeli chains, by town and neighbourhood | supermarket2.ziondata.link | Open Israeli Supermarkets API |
 | Bus Map | private `massnomis/bus-map-prototype` repo (live); stale in-repo copy pending port-then-delete | A live map of Israel's buses, on a small API with a MapLibre front end | bus2.ziondata.link | Open Bus Stride API (Hasadna) |
+| GovMap Explorer | [`apps/govmap/`](apps/govmap/README.md) | Israel's open cadastral layers: parcels, blocks, local authorities; tap a parcel for its gush, number and registered area | govmap.ziondata.link | GovMap open GeoServer (Survey of Israel), OpenStreetMap |
 
 ## Canonical sites
 
@@ -70,6 +71,7 @@ apps/
   planes/               Sky over Israel (static page + server)   live at planes.ziondata.link
   mapping_aliyah/       founding years of every locality         live at mappingaliya.ziondata.link
   supermarket2/         Basket Map API + React front end         live at supermarket2.ziondata.link
+  govmap/               GovMap Explorer (static page + server)   govmap.ziondata.link
 shared/                 place names and ziondata-core adapters used by the sites
 deploy/Caddyfile        stale alternative, kept as rollback: not the live setup
 docker-compose.yml      stale alternative, kept as rollback: live is PC systemd (ops/README.md)
@@ -129,6 +131,7 @@ These names answer today:
 | `bus2` | Bus Map (canonical bus site) |
 | `supermarket2` | Basket Map (canonical supermarket site) |
 | `nadlan2` | Nadlan 2 (canonical property site) |
+| `govmap` | GovMap Explorer (needs its tunnel hostname + DNS record added) |
 
 `katzrin` and `telaviv` are not in DNS. Those apps were folded into nadlan. `buses` (plural) is not a name that exists.
 

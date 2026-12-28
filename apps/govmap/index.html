@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GovMap Explorer · Israel's parcels and blocks</title>
+  <meta name="description" content="Explore Israel's open cadastral map layers from GovMap: parcels, blocks, local authorities and streams. Tap the map to see a parcel's gush, number and registered area.">
+  <meta property="og:title" content="GovMap Explorer · Israel's parcels and blocks">
+  <meta property="og:description" content="Open cadastral layers from the Survey of Israel (GovMap), on a fast phone map.">
+  <link rel="canonical" href="https://govmap.ziondata.link/">
+  <meta property="og:url" content="https://govmap.ziondata.link/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#0b4a4f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a4f'/%3E%3Cpath d='M6 24V8h9v16zM17 24V12h9v12z' fill='none' stroke='%23f6f2ea' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow-x: hidden; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+           color: #17201e; background: #eef1ee; display: flex; flex-direction: column; }
+    header { background: #0b4a4f; color: #f6f2ea; padding: .5rem .75rem; z-index: 5; }
+    .bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; max-width: 1100px; margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: .5rem; color: inherit; text-decoration: none; margin-inline-end: auto; }
+    .brand .mark { width: 30px; height: 30px; border-radius: 7px; background: #f6f2ea; position: relative; flex: none; }
+    .brand .mark::before, .brand .mark::after { content: ""; position: absolute; border: 2px solid #0b4a4f; }
+    .brand .mark::before { inset: 5px 16px 5px 5px; }
+    .brand .mark::after { inset: 10px 5px 5px 17px; }
+    .brand strong { display: block; font-size: 1.02rem; line-height: 1.1; }
+    .brand small { display: block; font-size: .72rem; opacity: .85; }
+    nav { display: flex; gap: .35rem; flex-wrap: wrap; }
+    nav button, #lang-toggle { font: inherit; font-size: .85rem; border: 1px solid rgba(246,242,234,.5);
+      background: transparent; color: inherit; border-radius: 999px; padding: .32rem .7rem; cursor: pointer; }
+    nav button[aria-pressed="true"] { background: #f6f2ea; color: #0b4a4f; font-weight: 600; }
+    main { position: relative; flex: 1; min-height: 0; }
+    #map { position: absolute; inset: 0; }
+    .panel { position: absolute; z-index: 4; background: #fff; border-radius: 14px;
+      box-shadow: 0 6px 24px rgba(10,30,28,.28); padding: .8rem .9rem; overflow-y: auto;
+      inset-inline-start: .6rem; top: .6rem; width: min(350px, calc(100vw - 1.2rem));
+      max-height: calc(100% - 1.2rem); }
+    .panel h2 { margin: .1rem 0 .5rem; font-size: 1rem; padding-inline-end: 4.2rem; }
+    .panel-toggle { position: absolute; top: .55rem; inset-inline-end: .6rem; font: inherit;
+      font-size: .78rem; border: 1px solid #b9c4c0; background: #f2f5f2; color: #0b4a4f;
+      border-radius: 999px; padding: .22rem .6rem; cursor: pointer; }
+    .panel.collapsed > *:not(h2):not(.panel-toggle) { display: none; }
+    .panel.collapsed { max-height: none; }
+    .panel p { font-size: .86rem; line-height: 1.45; }
+    .muted { color: #5a6a66; }
+    .layer-row { display: flex; gap: .5rem; align-items: baseline; padding: .34rem 0; border-bottom: 1px solid #edf0ed; }
+    .layer-row label { flex: 1; font-size: .9rem; cursor: pointer; }
+    .layer-row .he { color: #5a6a66; font-size: .8rem; }
+    .layer-row input { width: 1.05rem; height: 1.05rem; accent-color: #0b4a4f; }
+    .zoom-hint { font-size: .75rem; color: #8a6d1a; }
+    form .row { display: flex; gap: .5rem; }
+    form label { font-size: .82rem; display: block; margin-bottom: .2rem; }
+    input[type="number"], input[type="search"] { font: inherit; width: 100%; padding: .5rem .6rem;
+      border: 1px solid #b9c4c0; border-radius: 9px; min-width: 0; }
+    .field { flex: 1; min-width: 0; }
+    .primary { font: inherit; font-weight: 600; background: #0b4a4f; color: #f6f2ea; border: 0;
+      border-radius: 9px; padding: .55rem 1rem; cursor: pointer; width: 100%; margin-top: .6rem; }
+    .results { list-style: none; margin: .5rem 0 0; padding: 0; }
+    .results button { font: inherit; font-size: .86rem; text-align: start; width: 100%; background: #f2f5f2;
+      border: 1px solid #dde5df; border-radius: 9px; padding: .5rem .6rem; margin-bottom: .35rem; cursor: pointer; }
+    .card { border: 1px solid #dde5df; border-radius: 11px; padding: .65rem .75rem; margin-top: .7rem; background: #fbfcfb; }
+    .card h3 { margin: 0 0 .4rem; font-size: .98rem; }
+    .card dl { display: grid; grid-template-columns: auto 1fr; gap: .18rem .8rem; margin: 0; font-size: .88rem; }
+    .card dt { color: #5a6a66; }
+    .card dd { margin: 0; font-weight: 600; }
+    .disclaimer { font-size: .76rem; color: #6b5a1e; background: #fdf6e0; border-radius: 9px; padding: .5rem .6rem; }
+    .status-row { display: flex; justify-content: space-between; gap: .6rem; font-size: .84rem;
+      padding: .35rem 0; border-bottom: 1px solid #edf0ed; }
+    .badge { flex: none; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .12rem .5rem; height: fit-content; }
+    .badge.live { background: #dff2e2; color: #14532d; }
+    .badge.token_pending { background: #fdf0d3; color: #7a5b12; }
+    .badge.down, .badge.rate_limited { background: #fbe3e0; color: #7c271c; }
+    .attrib { position: absolute; z-index: 3; inset-inline-end: .4rem; bottom: .4rem; max-width: calc(100vw - .8rem);
+      background: rgba(255,255,255,.88); font-size: .68rem; padding: .18rem .45rem; border-radius: 6px; color: #33413d; }
+    .attrib a { color: inherit; }
+    .maplibregl-ctrl-attrib { display: none; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    [hidden] { display: none !important; }
+    @media (max-width: 640px) {
+      .panel { inset-inline: .5rem; top: auto; bottom: .5rem; width: auto; max-height: 52%; }
+      /* Top-left, width-capped: the Navigation/Geolocate controls sit
+         top-right and must stay tappable. */
+      .attrib { bottom: auto; top: .4rem; inset-inline-end: auto; left: .4rem;
+        max-width: calc(100vw - 5rem); }
+      .brand small { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a class="brand" href="./">
+        <span class="mark" aria-hidden="true"></span>
+        <span><strong data-i18n="title">GovMap Explorer</strong>
+        <small data-i18n="subtitle">Israel's parcels &amp; blocks · המרכז למיפוי ישראל</small></span>
+      </a>
+      <nav aria-label="Sections">
+        <button type="button" data-panel="layers" aria-pressed="true" data-i18n="navLayers">Explore layers</button>
+        <button type="button" data-panel="find" aria-pressed="false" data-i18n="navFind">Find parcel</button>
+        <button type="button" data-panel="about" aria-pressed="false" data-i18n="navAbout">About &amp; data</button>
+      </nav>
+      <button type="button" id="lang-toggle" aria-label="Switch language / החלפת שפה">עברית</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="map" aria-label="Map of Israel with cadastral layers"></div>
+
+    <section class="panel" id="panel-layers" aria-labelledby="layers-h">
+      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <h2 id="layers-h" data-i18n="layersH">Map layers</h2>
+      <p class="muted" data-i18n="layersIntro">Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.</p>
+      <div id="layer-list"><p class="muted" data-i18n="loading">Loading layers…</p></div>
+    </section>
+
+    <section class="panel" id="panel-find" aria-labelledby="find-h" hidden>
+      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <h2 id="find-h" data-i18n="findH">Find a parcel</h2>
+      <form id="parcel-form">
+        <div class="row">
+          <div class="field">
+            <label for="gush" data-i18n="gush">Block (gush)</label>
+            <input id="gush" type="number" inputmode="numeric" min="1" max="999999" required placeholder="6904">
+          </div>
+          <div class="field">
+            <label for="parcel" data-i18n="parcel">Parcel</label>
+            <input id="parcel" type="number" inputmode="numeric" min="1" max="999999" placeholder="106">
+          </div>
+        </div>
+        <button class="primary" type="submit" data-i18n="searchParcel">Show on map</button>
+      </form>
+      <form id="place-form" style="margin-top:1rem">
+        <label for="place" data-i18n="place">Or search a place</label>
+        <input id="place" type="search" autocomplete="off" data-i18n-ph="placePh" placeholder="Town, street, place…">
+        <button class="primary" type="submit" data-i18n="searchPlace">Search place</button>
+        <p class="muted" style="font-size:.76rem" data-i18n="placeCredit">Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type.</p>
+        <ul class="results" id="place-results"></ul>
+      </form>
+      <div id="find-result" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" id="panel-about" aria-labelledby="about-h" hidden>
+      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <h2 id="about-h" data-i18n="aboutH">About &amp; data</h2>
+      <p data-i18n="aboutBody">This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.</p>
+      <div id="status-list"><p class="muted" data-i18n="loading">Loading…</p></div>
+      <p class="disclaimer" data-i18n="disclaimer">Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).</p>
+      <p style="font-size:.86rem">
+        <a href="https://api.govmap.gov.il" target="_blank" rel="noopener" data-i18n="apiDocs">GovMap API documentation</a> ·
+        <a href="https://www.govmap.gov.il" target="_blank" rel="noopener">govmap.gov.il</a>
+      </p>
+      <p class="muted" style="font-size:.8rem" data-i18n="attribution">Data: המרכז למיפוי ישראל / GovMap (per-layer owner as published). Basemap: © OpenStreetMap contributors, OpenFreeMap.</p>
+    </section>
+
+    <div class="attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · המרכז למיפוי ישראל / GovMap</div>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+  <script>
+  // Deferred MapLibre runs before DOMContentLoaded, so init waits for it.
+  window.addEventListener("DOMContentLoaded", () => {
+  "use strict";
+  const WMS = "https://open.govmap.gov.il/geoserver/opendata/wms";
+  const I18N = {
+    en: { title:"GovMap Explorer", subtitle:"Israel's parcels & blocks · המרכז למיפוי ישראל",
+      navLayers:"Explore layers", navFind:"Find parcel", navAbout:"About & data",
+      layersH:"Map layers", layersIntro:"Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.",
+      loading:"Loading…", findH:"Find a parcel", gush:"Block (gush)", parcel:"Parcel",
+      searchParcel:"Show on map", place:"Or search a place", placePh:"Town, street, place…",
+      searchPlace:"Search place", placeCredit:"Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type.", aboutH:"About & data",
+      aboutBody:"This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.",
+      disclaimer:"Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).",
+      apiDocs:"GovMap API documentation",
+      attribution:"Data: המרכז למיפוי ישראל / GovMap (per-layer owner as published). Basemap: © OpenStreetMap contributors, OpenFreeMap.",
+      zoomHint:"zoom in to see", parcelCard:"Parcel", legalArea:"Registered area", shapeArea:"Drawn area",
+      status:"Status", sqm:"m²", openGovmap:"Open this point in GovMap", noParcel:"No parcel found there. Zoom in and tap inside a parcel.",
+      notFound:"Nothing found for that block/parcel.", error:"Something went wrong. Try again in a moment.",
+      live:"live", token_pending:"token pending", down:"down", rate_limited:"rate-limited",
+      tapHint:"Tap a parcel on the map, or search by block and parcel number.",
+      hide:"Hide", show:"Show", noPlace:"No place found for that search.",
+      blockResults:"{n} parcels in this block — pick one, or add a parcel number.",
+      blockTruncated:"Showing the first {n}; add a parcel number to narrow it down." },
+    he: { title:"סייר GovMap", subtitle:"חלקות וגושים בישראל · המרכז למיפוי ישראל",
+      navLayers:"שכבות", navFind:"איתור חלקה", navAbout:"אודות ונתונים",
+      layersH:"שכבות מפה", layersIntro:"שכבות פתוחות מ-GovMap (המרכז למיפוי ישראל). חלקות מוצגות מקנה מידה עירוני — הקישו על המפה כדי לראות חלקה.",
+      loading:"טוען…", findH:"איתור חלקה", gush:"גוש", parcel:"חלקה",
+      searchParcel:"הצגה במפה", place:"או חיפוש מקום", placePh:"יישוב, רחוב, מקום…",
+      searchPlace:"חיפוש מקום", placeCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה.", aboutH:"אודות ונתונים",
+      aboutBody:"אתר זה מציג את שכבות הקדסטר הפתוחות של המרכז למיפוי ישראל דרך שרת ה-GeoServer הפתוח של GovMap. מפת הבסיס, החיפוש והקטלוג הרשמיים של GovMap דורשים טוקן דומיין רשום, שטרם הונפק — הסטטוס למטה מפרט בדיוק מה פעיל.",
+      disclaimer:"קווי הקדסטר הם להמחשה גרפית בלבד. השטח הרשום המוצג אינו אסמכתה חוקית לשטח החלקה, ואין להשתמש במפה זו לשחזור גבולות. לרישום החוקי יש לפנות ללשכות המרשם במשרד המשפטים.",
+      apiDocs:"תיעוד ה-API של GovMap",
+      attribution:"נתונים: המרכז למיפוי ישראל / GovMap. מפת בסיס: © תורמי OpenStreetMap, OpenFreeMap.",
+      zoomHint:"יש להגדיל כדי לראות", parcelCard:"חלקה", legalArea:"שטח רשום", shapeArea:"שטח משורטט",
+      status:"סטטוס", sqm:"מ\"ר", openGovmap:"פתיחת הנקודה ב-GovMap", noParcel:"לא נמצאה חלקה שם. הגדילו והקישו בתוך חלקה.",
+      notFound:"לא נמצא דבר עבור הגוש/החלקה.", error:"משהו השתבש. נסו שוב בעוד רגע.",
+      live:"פעיל", token_pending:"ממתין לטוקן", down:"לא זמין", rate_limited:"מוגבל קצב",
+      tapHint:"הקישו על חלקה במפה, או חפשו לפי גוש וחלקה.",
+      hide:"הסתרה", show:"הצגה", noPlace:"לא נמצא מקום לחיפוש הזה.",
+      blockResults:"{n} חלקות בגוש הזה — בחרו אחת, או הוסיפו מספר חלקה.",
+      blockTruncated:"מוצגות {n} הראשונות; הוסיפו מספר חלקה לצמצום." }
+  };
+  const params = new URLSearchParams(location.search);
+  let lang = params.get("lang") === "he" ? "he" : "en";
+  const t = (k) => (I18N[lang][k] || I18N.en[k] || k);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  let layers = [];
+  const active = new Set((params.get("layers") || "parcel_all").split(",").filter(Boolean));
+  const startLat = parseFloat(params.get("lat")) || 32.075;
+  const startLon = parseFloat(params.get("lon")) || 34.78;
+  const startZoom = parseFloat(params.get("z")) || 13;
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+    document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+    document.getElementById("lang-toggle").textContent = lang === "he" ? "English" : "עברית";
+    renderLayerList();
+    renderStatus(lastStatus);
+    renderPanelToggles();
+  }
+  document.getElementById("lang-toggle").addEventListener("click", () => {
+    lang = lang === "he" ? "en" : "he"; applyLang(); saveState();
+  });
+
+  const panels = ["layers", "find", "about"];
+  function showPanel(name) {
+    panels.forEach((p) => { document.getElementById("panel-" + p).hidden = p !== name; });
+    document.getElementById("panel-" + name).classList.remove("collapsed");
+    renderPanelToggles();
+    document.querySelectorAll("nav button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.panel === name)));
+    if (name === "about") loadStatus();
+  }
+  document.querySelectorAll("nav button").forEach((b) =>
+    b.addEventListener("click", () => showPanel(b.dataset.panel)));
+  function renderPanelToggles() {
+    document.querySelectorAll(".panel-toggle").forEach((btn) => {
+      const collapsed = btn.closest(".panel").classList.contains("collapsed");
+      btn.textContent = t(collapsed ? "show" : "hide");
+      btn.setAttribute("aria-expanded", String(!collapsed));
+    });
+  }
+  document.querySelectorAll(".panel-toggle").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      btn.closest(".panel").classList.toggle("collapsed");
+      renderPanelToggles();
+    }));
+
+  const map = new maplibregl.Map({
+    container: "map",
+    style: "https://tiles.openfreemap.org/styles/positron",
+    center: [startLon, startLat],
+    zoom: startZoom,
+    attributionControl: false,
+    maxBounds: [[33.0, 28.5], [37.0, 34.5]]
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), "top-right");
+
+  function wmsTiles(name) {
+    return WMS + "?service=WMS&version=1.1.1&request=GetMap&layers=" + name +
+      "&styles=&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256" +
+      "&format=image/png&transparent=true";
+  }
+  function ensureLayer(layer) {
+    const id = "wms-" + layer.name;
+    if (!map.getSource(id)) {
+      map.addSource(id, { type: "raster", tiles: [wmsTiles(layer.name)], tileSize: 256,
+        attribution: "המרכז למיפוי ישראל / GovMap" });
+      map.addLayer({ id, type: "raster", source: id, minzoom: layer.min_zoom,
+        layout: { visibility: "none" }, paint: { "raster-opacity": 0.9 } },
+        map.getLayer("highlight-fill") ? "highlight-fill" : undefined);
+    }
+    map.setLayoutProperty(id, "visibility", active.has(layer.name) ? "visible" : "none");
+  }
+  function renderLayerList() {
+    const box = document.getElementById("layer-list");
+    if (!layers.length) { box.innerHTML = "<p class='muted'>" + esc(t("loading")) + "</p>"; return; }
+    box.innerHTML = "";
+    layers.forEach((layer) => {
+      const row = document.createElement("div"); row.className = "layer-row";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "cb-" + layer.name;
+      cb.checked = active.has(layer.name);
+      cb.addEventListener("change", () => {
+        cb.checked ? active.add(layer.name) : active.delete(layer.name);
+        ensureLayer(layer); saveState();
+      });
+      const label = document.createElement("label"); label.htmlFor = cb.id;
+      label.innerHTML = esc(lang === "he" ? layer.he : layer.en) +
+        (lang === "he" ? "" : " <span class='he' dir='rtl'>" + esc(layer.he) + "</span>") +
+        (map.getZoom() < layer.min_zoom
+          ? " <span class='zoom-hint'>(" + esc(t("zoomHint")) + ")</span>" : "");
+      row.append(cb, label); box.append(row);
+    });
+  }
+  async function loadLayers() {
+    try {
+      const resp = await fetch("/api/layers");
+      layers = (await resp.json()).layers || [];
+    } catch (e) { layers = []; }
+    const known = new Set(layers.map((l) => l.name));
+    [...active].forEach((n) => { if (!known.has(n)) active.delete(n); });
+    layers.forEach((layer) => { if (active.has(layer.name)) ensureLayer(layer); });
+    renderLayerList();
+  }
+
+  function saveState() {
+    const c = map.getCenter();
+    const q = new URLSearchParams({
+      lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), z: map.getZoom().toFixed(1),
+      layers: [...active].join(","), lang
+    });
+    history.replaceState(null, "", "?" + q.toString());
+  }
+  map.on("moveend", () => { saveState(); renderLayerList(); });
+  map.on("load", () => {
+    map.addSource("highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "highlight-fill", type: "fill", source: "highlight",
+      paint: { "fill-color": "#e8a13a", "fill-opacity": 0.35 } });
+    map.addLayer({ id: "highlight-line", type: "line", source: "highlight",
+      paint: { "line-color": "#b96f12", "line-width": 2.5 } });
+    loadLayers();
+  });
+
+  function pointInRing(pt, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if (((yi > pt[1]) !== (yj > pt[1])) &&
+          pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function featureContains(feature, pt) {
+    const g = feature.geometry || {};
+    const polys = g.type === "Polygon" ? [g.coordinates]
+      : g.type === "MultiPolygon" ? g.coordinates : [];
+    return polys.some((poly) => poly.length && pointInRing(pt, poly[0]) &&
+      !poly.slice(1).some((hole) => pointInRing(pt, hole)));
+  }
+  function showParcel(feature, lngLat) {
+    const p = feature.properties || {};
+    const hl = map.getSource("highlight");
+    if (hl) hl.setData({ type: "FeatureCollection", features: [feature] });
+    const govmapUrl = "https://www.govmap.gov.il/?c=" + lngLat.lng.toFixed(6) + "," +
+      lngLat.lat.toFixed(6) + "&z=" + Math.max(10, Math.round(map.getZoom())) + "&b=0&lay=PARCEL_ALL";
+    const area = (v) => v == null ? "—" : Number(v).toLocaleString(lang === "he" ? "he-IL" : "en-US",
+      { maximumFractionDigits: 0 }) + " " + t("sqm");
+    document.getElementById("find-result").innerHTML =
+      "<div class='card'><h3>" + esc(t("parcelCard")) + " " + esc(p.parcel ?? "—") +
+      " · " + esc(t("gush")) + " " + esc(p.gush_num ?? "—") + "</h3><dl>" +
+      "<dt>" + esc(t("legalArea")) + "</dt><dd>" + esc(area(p.legal_area)) + "</dd>" +
+      "<dt>" + esc(t("shapeArea")) + "</dt><dd>" + esc(area(p.shape_area)) + "</dd>" +
+      "<dt>" + esc(t("status")) + "</dt><dd>" + esc(p.status_text || "—") + "</dd></dl>" +
+      "<p class='disclaimer'>" + esc(t("disclaimer")) + "</p>" +
+      "<p><a href='" + esc(govmapUrl) + "' target='_blank' rel='noopener'>" +
+      esc(t("openGovmap")) + "</a></p></div>";
+    showPanel("find");
+  }
+  function showMessage(msg) {
+    document.getElementById("find-result").innerHTML =
+      "<div class='card'><p style='margin:0'>" + esc(msg) + "</p></div>";
+    showPanel("find");
+  }
+  async function wfsFetch(qs) {
+    const resp = await fetch("/api/wfs?" + qs);
+    const doc = await resp.json();
+    if (!resp.ok) throw new Error(doc.error || resp.status);
+    return doc;
+  }
+  map.on("click", async (e) => {
+    if (map.getZoom() < 12) { showMessage(t("tapHint")); return; }
+    const d = 0.0004, { lng, lat } = e.lngLat;
+    try {
+      const doc = await wfsFetch(new URLSearchParams({
+        layer: "parcel_all", limit: "20",
+        bbox: [lng - d, lat - d, lng + d, lat + d].map((v) => v.toFixed(7)).join(",")
+      }));
+      const features = doc.features || [];
+      const hit = features.find((f) => featureContains(f, [lng, lat]));
+      if (hit) showParcel(hit, e.lngLat); else showMessage(t("noParcel"));
+    } catch (err) { showMessage(t("error")); }
+  });
+
+  document.getElementById("parcel-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const gush = document.getElementById("gush").value;
+    const parcel = document.getElementById("parcel").value;
+    const qs = new URLSearchParams({ layer: "parcel_all", gush, limit: parcel ? "20" : "200" });
+    if (parcel) qs.set("parcel", parcel);
+    try {
+      const doc = await wfsFetch(qs);
+      const features = doc.features || [];
+      if (!features.length) { showMessage(t("notFound")); return; }
+      const bounds = new maplibregl.LngLatBounds();
+      const walk = (c) => { if (typeof c[0] === "number") bounds.extend([c[0], c[1]]);
+                            else c.forEach(walk); };
+      features.forEach((f) => f.geometry && walk(f.geometry.coordinates));
+      if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, maxZoom: 17 });
+      if (parcel || features.length === 1) {
+        showParcel(features[0], bounds.getCenter());
+        return;
+      }
+      // Gush-only with many parcels: list them; features[0] is not "the"
+      // answer. Highlight the whole block meanwhile.
+      const hl = map.getSource("highlight");
+      if (hl) hl.setData({ type: "FeatureCollection", features });
+      const box = document.getElementById("find-result");
+      box.innerHTML = "<div class='card'><h3>" + esc(t("gush")) + " " + esc(gush) +
+        "</h3><p style='margin:0 0 .5rem'>" +
+        esc(t(features.length >= 200 ? "blockTruncated" : "blockResults")
+          .replace("{n}", features.length)) + "</p><ul class='results'></ul></div>";
+      const list = box.querySelector(".results");
+      features.forEach((f) => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.textContent = t("parcelCard") + " " + ((f.properties || {}).parcel ?? "—");
+        btn.addEventListener("click", () => {
+          const fb = new maplibregl.LngLatBounds();
+          const walkF = (c) => { if (typeof c[0] === "number") fb.extend([c[0], c[1]]);
+                                 else c.forEach(walkF); };
+          if (f.geometry) walkF(f.geometry.coordinates);
+          showParcel(f, fb.isEmpty() ? bounds.getCenter() : fb.getCenter());
+        });
+        li.append(btn); list.append(li);
+      });
+      showPanel("find");
+    } catch (err) { showMessage(t("error")); }
+  });
+
+  // Submit-triggered only: the OSMF Nominatim policy forbids
+  // autocomplete-style use of the public service, so typing sends nothing.
+  document.getElementById("place-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("place").value.trim();
+    const list = document.getElementById("place-results");
+    if (q.length < 2) { list.innerHTML = ""; return; }
+    try {
+      const resp = await fetch("/api/search?q=" + encodeURIComponent(q));
+      const doc = await resp.json();
+      if (!resp.ok) throw new Error(doc.error || resp.status);
+      list.innerHTML = "";
+      const results = doc.results || [];
+      if (!results.length) {
+        const li = document.createElement("li");
+        li.className = "muted"; li.textContent = t("noPlace");
+        list.append(li);
+        return;
+      }
+      results.forEach((r) => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.textContent = r.name;
+        btn.addEventListener("click", () => {
+          list.innerHTML = "";
+          map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 14) });
+        });
+        li.append(btn); list.append(li);
+      });
+    } catch (err) {
+      list.innerHTML = "";
+      const li = document.createElement("li");
+      li.className = "muted"; li.textContent = t("error");
+      list.append(li);
+    }
+  });
+
+  let lastStatus = null;
+  function renderStatus(doc) {
+    const box = document.getElementById("status-list");
+    if (!doc) return;
+    box.innerHTML = Object.values(doc.services || {}).map((s) =>
+      "<div class='status-row'><span>" + esc(s.label) +
+      "<br><span class='muted' style='font-size:.76rem'>" + esc(s.detail || "") + "</span></span>" +
+      "<span class='badge " + esc(s.state) + "'>" + esc(t(s.state)) + "</span></div>").join("");
+  }
+  async function loadStatus() {
+    try {
+      const resp = await fetch("/api/status");
+      lastStatus = await resp.json();
+      renderStatus(lastStatus);
+    } catch (e) { /* panel keeps its loading text; the map still works */ }
+  }
+  applyLang();
+  });
+  </script>
+</body>
+</html>

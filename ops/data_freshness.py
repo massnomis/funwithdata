@@ -67,6 +67,7 @@ LOCAL_PORTS = {
     "nadlan2": 8785,
     "busmap": 8795,
     "supermarket2": 8800,
+    "govmap": 8820,
 }
 ALERTABLE = {"stale", "degraded"}
 
