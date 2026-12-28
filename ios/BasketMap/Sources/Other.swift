@@ -14,6 +14,9 @@ struct DealsScreen: View {
                         ForEach([15, 30, 50, 70], id: \.self) { Text("\($0)%").tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    Text(tr("\(value.count) bargains at least \(minOff)% under typical\(value.count > value.deals.count ? "; showing the deepest \(value.deals.count)" : ""). Shelf prices, before club or coupon discounts.",
+                            "\(value.count) מבצעים לפחות \(minOff)% מתחת לטיפוסי. מחירי מדף, לפני הנחות מועדון או קופון."))
+                        .font(.caption).foregroundStyle(Theme.ink2)
                     if value.deals.isEmpty {
                         Text(tr("The server has no deals at this level right now.", "אין כרגע בשרת מבצעים ברמה הזו.")).foregroundStyle(Theme.ink2)
                     }
@@ -180,6 +183,8 @@ struct StoresScreen: View {
             .padding()
         }
         .sheet(isPresented: $picking) {
+            // Towns with stores only: picking a hood filtered nothing,
+            // and a town with no stores filters to an empty map.
             PlacePicker(places: (places.value?.places ?? []).filter { $0.kind == "town" && $0.stores > 0 }) { place in
                 picking = false
                 pickedTown = place.areaId

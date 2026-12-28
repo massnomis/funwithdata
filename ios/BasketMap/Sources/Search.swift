@@ -125,6 +125,11 @@ struct ProductScreen: View {
                     }
                     .listRowInsets(EdgeInsets())
                     Text(PriceAge.text(iso: value.pricesAsOf)).font(.caption).foregroundStyle(Theme.amber)
+                    if value.stats.typical > 0, value.stats.min < value.stats.typical {
+                        Text(tr("Cheapest is \(Int(((1 - value.stats.min / value.stats.typical) * 100).rounded()))% under the typical price.",
+                                "הזול ביותר נמוך ב־\(Int(((1 - value.stats.min / value.stats.typical) * 100).rounded()))% מהמחיר הטיפוסי."))
+                            .font(.caption).foregroundStyle(Theme.green)
+                    }
                     if value.source == "catalogue" {
                         Text(tr("Collected summary only: the full store-by-store prices for this product have not been collected yet.",
                                 "תקציר שנאסף בלבד: המחירים המלאים לפי חנות טרם נאספו למוצר זה."))

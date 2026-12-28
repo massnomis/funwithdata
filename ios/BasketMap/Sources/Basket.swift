@@ -239,6 +239,24 @@ struct BasketScreen: View {
                 .listRowInsets(EdgeInsets())
             }
         }
+        if let hoods = value.hoods, !hoods.isEmpty, !anywhere {
+            Section(tr("Cheapest neighbourhoods in town", "השכונות הזולות ביישוב")) {
+                ForEach(hoods.sorted { ($0.estTotal ?? .infinity) < ($1.estTotal ?? .infinity) }.prefix(8)) { row in
+                    Button { pickedHood = row.hood } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(row.hoodName ?? "\(row.hood)").foregroundStyle(Theme.ink)
+                                Text([row.banner, row.storeName].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                            }
+                            Spacer()
+                            if pickedHood == row.hood { Image(systemName: "checkmark").foregroundStyle(Theme.green) }
+                            Text(Format.shekels(row.estTotal)).monospacedDigit().foregroundStyle(Theme.green)
+                        }
+                    }
+                }
+            }
+        }
         if let hoodStores = value.hoodStores, !hoodStores.isEmpty, let pickedHood {
             Section(tr("Cheapest in \(hoodLabel(value, hood: pickedHood))", "הזול ביותר ב\(hoodLabel(value, hood: pickedHood))")) {
                 ForEach(hoodStores.prefix(10)) { store in

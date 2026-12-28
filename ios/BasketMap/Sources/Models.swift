@@ -83,6 +83,10 @@ struct Product: Decodable, Sendable {
 
 /// `/api/stores/{id}/price`: one product's price at one store.
 struct StorePrice: Decodable, Sendable {
+    struct TownCheapest: Decodable, Sendable {
+        let banner: String?
+        let store: String?
+    }
     let found: Bool
     let barcode: String
     let price: Double?
@@ -90,6 +94,7 @@ struct StorePrice: Decodable, Sendable {
     let rank: Int?
     let of: Int?
     let townCheapest: Double?
+    let townCheapestStore: TownCheapest?
     let source: String?
     let note: String?
     let pricesAsOf: String?
@@ -173,6 +178,20 @@ struct BasketAnswer: Decodable, Sendable {
         let stores: Int?
         var id: String { areaId }
     }
+    /// One neighbourhood's cheapest eligible store, for shading the
+    /// neighbourhood polygons inside the picked town (OG basket map).
+    struct Hood: Decodable, Sendable, Identifiable {
+        let hood: Int
+        let areaId: String?
+        let banner: String?
+        let storeName: String?
+        let cityEn: String?
+        let estTotal: Double?
+        let carried: Int?
+        let stores: Int?
+        let hoodName: String?
+        var id: Int { hood }
+    }
     let items: [Item]
     let typicalTotal: Double
     let missingBarcodes: [Int]?
@@ -189,21 +208,14 @@ struct BasketAnswer: Decodable, Sendable {
     /// Oldest collection time behind the totals (ISO), when the server knows it.
     let pricesAsOf: String?
     let undatedBarcodes: Int?
-    /// Cheapest eligible store per neighbourhood of the picked town.
+    /// Cheapest eligible store per neighbourhood of the picked town,
+    /// plus the countrywide rows and the picked neighbourhood echo.
+    /// Older servers send none of these.
     let hoods: [Hood]?
+    let allHoods: [Hood]?
+    let hood: Int?
     /// Stores inside the picked neighbourhood, cheapest first.
     let hoodStores: [Store]?
-
-    struct Hood: Decodable, Sendable, Identifiable {
-        let hood: Int
-        let hoodName: String?
-        let banner: String?
-        let storeName: String?
-        let estTotal: Double?
-        let carried: Int?
-        let stores: Int?
-        var id: Int { hood }
-    }
 }
 
 /// A barcode the server may send as a number or as text.
