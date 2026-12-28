@@ -44,12 +44,12 @@ st.markdown("""
   h1 {font-size: 1.55rem !important; line-height: 1.2 !important;}
   h2 {font-size: 1.3rem !important; line-height: 1.25 !important;}
   h3 {font-size: 1.1rem !important;}
-  [data-testid="stSegmentedControl"] > div,
-  [data-testid="stSegmentedControl"] [role="radiogroup"] {
+  [data-testid="stButtonGroup"] > div,
+  [data-testid="stButtonGroup"] [role="radiogroup"] {
     flex-wrap: nowrap !important; overflow-x: auto !important;
     -webkit-overflow-scrolling: touch; padding-bottom: 6px;
     scrollbar-width: none;}
-  [data-testid="stSegmentedControl"] button {
+  [data-testid="stButtonGroup"] button {
     flex: 0 0 auto !important; white-space: nowrap !important;
     min-height: 44px;}
   [data-testid="stHorizontalBlock"] {flex-wrap: wrap !important; gap: .5rem;}
@@ -754,8 +754,10 @@ RENDER = {
 labels = [TABS[k][0] for k in TABS]
 ids = list(TABS)
 try:
+    # wrap=False: one swipeable row instead of 8 wrapped rows on a phone
     picked = st.segmented_control("Resource tabs", labels, default=labels[0],
-                                  key="nav", label_visibility="collapsed")
+                                  key="nav", label_visibility="collapsed",
+                                  wrap=False)
 except Exception:
     picked = st.radio("Resource tabs", labels, horizontal=True,
                       key="nav", label_visibility="collapsed")
