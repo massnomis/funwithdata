@@ -309,3 +309,23 @@ def test_street_premium_uses_whole_town_median():
     )
     town_med = pd.concat([d, cheaper])["ppm"].median()
     assert out.iloc[0]["premium_pct"] == pytest.approx((d["ppm"].median() / town_med - 1) * 100)
+
+
+def test_investment_scenario_break_evens_zero_year1_cash_flow():
+    args = (2_500_000, 7_000, 25, 4.5, 25, 10, 2, 2, 4, 8, 6, 30_000)
+    res = pro.investment_scenario(*args)
+    assert res["cap_rate_pct"] == pytest.approx(res["net_yield_pct"])
+    assert res["monthly_cash_flow_year1"] == pytest.approx(
+        res["cashflows"].iloc[0]["cash_flow"] / 12
+    )
+    at_rent = pro.investment_scenario(
+        args[0], res["break_even_rent_monthly"], *args[2:]
+    )
+    assert at_rent["monthly_cash_flow_year1"] == pytest.approx(0, abs=1)
+    at_price = pro.investment_scenario(
+        res["break_even_price"], args[1], *args[2:]
+    )
+    assert at_price["monthly_cash_flow_year1"] == pytest.approx(0, abs=1)
+    # No loan and no NOI: no break-even price is invented.
+    flat = pro.investment_scenario(1_000_000, 0, 100, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.0)
+    assert flat["break_even_price"] is None

@@ -20,6 +20,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Neighbourhood panel**: average rent where the name matches the map, and nearby points within 1 km and 3 km of the neighbourhood centre.
 - **Estimate, comparable sales**: filters for rooms, build year and a 3, 6 or 12-month window, the median ₪/m² of the matches, and a confidence count.
 - **Saved search and live parcel history** (`#/saved?k=`): only when `assets/config.js` points at the service below.
+- **Pro analyst** (`#/analyst?tab=analyse|compare|watch`): deal calculator (cap rate, cash-on-cash, IRR, break-even rent/price, rent × rate sensitivity), comparable closed sales with explicit user-set adjustments, a green→red yield view gated at n ≥ 30, momentum with sample sizes, a risk card that labels unknowns, buy-vs-rent and 2–4 property compare, and a local-only watchlist with CSV export. Maths lives in `assets/analyst-core.js` (pure, node-tested); every figure shows source, period and sample, and asking-price data is never invented.
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
 
 ## Rebuild the data
