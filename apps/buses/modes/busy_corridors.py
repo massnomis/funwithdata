@@ -20,6 +20,14 @@ for a city while that store is still building, the Stride stop-by-stop
 fallback (`corridor_view_from_api`). When none of those can answer, the
 page says so instead of inventing a list. Set ``BUS2_CORRIDORS_URL=off``
 to skip the bus2 call, or to another https URL to point it elsewhere.
+
+Geometry is strict: a corridor is drawn only when its path is declared
+``gtfs_shape`` — cut from a GTFS street-shape polyline (locally that is
+gtfs_feed's StreetShapes via the timetable store / Stride fallback; from
+bus2 it is the payload's ``geometry`` field, per corridor or top level).
+Anything else — stop-to-stop, schematic, undeclared, or just two end
+coordinates — is geometry missing: listed, labelled, and not drawn as a
+straight line pretending to be the street.
 """
 
 from __future__ import annotations
@@ -86,7 +94,30 @@ COLUMNS = [
     "headway_min",
     "score",
     "path",
+    "geometry",
 ]
+
+GEOMETRY_GTFS_SHAPE = "gtfs_shape"
+GEOMETRY_MISSING = "missing"
+
+
+def geometry_kind(value: object) -> str:
+    """Normalise a declared geometry to 'gtfs_shape' or 'missing'.
+
+    Only an explicit GTFS street-shape declaration counts. Stop-to-stop,
+    schematic, straight, absent and unknown values are all missing: a
+    path whose provenance is not stated is not drawn.
+    """
+    if isinstance(value, dict):
+        value = next(
+            (value.get(k) for k in ("kind", "type", "source", "geometry") if value.get(k)),
+            None,
+        )
+    text = re.sub(r"[^a-z]+", "_", str(value or "").casefold()).strip("_")
+    if text in ("gtfs_shape", "gtfs_shapes", "gtfs_street_shape", "street_shape",
+                "shapes_txt", "gtfs_shapes_txt"):
+        return GEOMETRY_GTFS_SHAPE
+    return GEOMETRY_MISSING
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +183,12 @@ def rank_corridors(rows: list[dict], top: int = TOP_CORRIDORS) -> pd.DataFrame:
     out["lines_count"] = out["lines_count"].fillna(0).astype(int)
     out["lines"] = out["lines"].fillna("").astype(str)
     out["city"] = out["city"].fillna("").astype(str)
+    out["geometry"] = [geometry_kind(g) for g in out["geometry"]]
+    # Defence in depth: only a declared GTFS street shape may carry a path.
+    out["path"] = [
+        path if geometry == GEOMETRY_GTFS_SHAPE else None
+        for path, geometry in zip(out["path"], out["geometry"], strict=False)
+    ]
     return out[COLUMNS].reset_index(drop=True)
 
 
@@ -206,7 +243,16 @@ def rows_from_segments(segments: pd.DataFrame, hours: float) -> list[dict]:
                 "lines_count": line_count(lines),
                 "departures": departures,
                 "per_hour": per_hour,
-                "path": _valid_path(seg.get("path")),
+                # Local segments declare their geometry: corridor_view's
+                # paths are cut from GTFS street shapes in the timetable
+                # store, the Stride fallback's from gtfs_feed StreetShapes.
+                # Undeclared/missing geometry keeps no path.
+                "geometry": geometry_kind(seg.get("geometry")),
+                "path": (
+                    _valid_path(seg.get("path"))
+                    if geometry_kind(seg.get("geometry")) == GEOMETRY_GTFS_SHAPE
+                    else None
+                ),
             }
         )
     return rows
@@ -288,27 +334,32 @@ def _api_lines(item: dict) -> tuple[str, int]:
     return text, line_count(text, explicit)
 
 
-def _api_path(item: dict) -> list[list[float]] | None:
+def _declared_geometry(item: dict, payload_geometry: object = None) -> str:
+    """A corridor's declared geometry; its own field beats the payload's."""
+    for key in ("geometry", "geometry_kind", "geometry_type", "path_geometry",
+                "shape_source", "geometry_source"):
+        if item.get(key) not in (None, ""):
+            return geometry_kind(item[key])
+    return geometry_kind(payload_geometry)
+
+
+def _api_path(item: dict, geometry: str) -> list[list[float]] | None:
+    """The corridor's GTFS street-shape polyline, or None.
+
+    Refused unless geometry is declared gtfs_shape: a stop-to-stop or
+    undeclared path, and bare from/to end coordinates (a straight line),
+    are geometry missing and are never drawn as a normal route.
+    """
+    if geometry != GEOMETRY_GTFS_SHAPE:
+        return None
     for key in ("path", "coordinates", "polyline", "points"):
         path = _valid_path(item.get(key))
         if path:
             return path
-    geometry = item.get("geometry")
-    if isinstance(geometry, dict):
-        path = _valid_path(geometry.get("coordinates"))
-        if path:
-            return path
-    ends = []
-    for lat_key, lon_key in (
-        ("from_lat", "from_lon"),
-        ("to_lat", "to_lon"),
-    ):
-        lat, lon = _num(item.get(lat_key)), _num(item.get(lon_key))
-        if lat is None or lon is None:
-            ends = []
-            break
-        ends.append([lon, lat])
-    return _valid_path(ends) if len(ends) == 2 else None
+    declared = item.get("geometry")
+    if isinstance(declared, dict):
+        return _valid_path(declared.get("coordinates"))
+    return None
 
 
 def parse_api_payload(payload: object, hours: float) -> list[dict]:
@@ -321,7 +372,13 @@ def parse_api_payload(payload: object, hours: float) -> list[dict]:
     """
     hours = max(float(hours), 1e-9)
     items: object = payload
+    payload_geometry: object = None
     if isinstance(payload, dict):
+        payload_geometry = _first(
+            payload,
+            ("geometry", "geometry_kind", "geometry_type", "path_geometry",
+             "shape_source", "geometry_source"),
+        )
         basis = " ".join(
             str(payload.get(k) or "") for k in ("basis", "source", "kind")
         ).casefold()
@@ -333,6 +390,10 @@ def parse_api_payload(payload: object, hours: float) -> list[dict]:
                 items = payload[key]
                 break
         if isinstance(items, dict):  # one more envelope level: {"data": {"corridors": [...]}}
+            if payload_geometry in (None, ""):
+                payload_geometry = _first(
+                    items, ("geometry", "geometry_kind", "path_geometry", "shape_source")
+                )
             for key in ("corridors", "items", "results", "segments"):
                 if isinstance(items.get(key), list):
                     items = items[key]
@@ -384,6 +445,7 @@ def parse_api_payload(payload: object, hours: float) -> list[dict]:
         if not name or not departures or departures <= 0 or not per_hour:
             continue
         lines, count = _api_lines(item)
+        geometry = _declared_geometry(item, payload_geometry)
         rows.append(
             {
                 "name": name,
@@ -394,7 +456,8 @@ def parse_api_payload(payload: object, hours: float) -> list[dict]:
                 "lines_count": count,
                 "departures": departures,
                 "per_hour": per_hour,
-                "path": _api_path(item),
+                "geometry": geometry,
+                "path": _api_path(item, geometry),
             }
         )
     return rows
@@ -532,18 +595,28 @@ _SOURCE_WORDS = {
 
 
 def _corridor_map(ranked: pd.DataFrame, highlight_rank: int) -> None:
-    drawn = [r for _, r in ranked.iterrows() if r["path"]]
+    drawn = [
+        r for _, r in ranked.iterrows()
+        if r["path"] and geometry_kind(r.get("geometry")) == GEOMETRY_GTFS_SHAPE
+    ]
+    missing = len(ranked) - len(drawn)
     if not drawn:
         st.caption(
-            "No map for this list: the source did not provide corridor shapes. "
-            "The list above still stands."
+            "Geometry missing for every corridor in this list: the source did "
+            "not provide GTFS street shapes, so no map is drawn — straight "
+            "schematic lines would not be the street. The list above still stands."
         )
         return
     section(
         "Map",
         "Colour and width show scheduled departures per hour in the morning "
-        "window; the corridor you picked is orange. Lines follow the street "
-        "shape where the source provides one, otherwise they join the two ends.",
+        "window; the corridor you picked is orange. Lines follow GTFS street "
+        "shapes (geometry: gtfs_shape)."
+        + (
+            f" Geometry missing for {missing} of {len(ranked)} listed corridors: "
+            "those are not drawn, rather than shown as straight schematic lines."
+            if missing else ""
+        ),
     )
     ramp_legend(
         "Scheduled departures per hour",
@@ -555,7 +628,7 @@ def _corridor_map(ranked: pd.DataFrame, highlight_rank: int) -> None:
     colors = volume_colors(ranked["per_hour"])
     records = []
     for (_, row), color in zip(ranked.iterrows(), colors, strict=False):
-        if not row["path"]:
+        if not row["path"] or geometry_kind(row.get("geometry")) != GEOMETRY_GTFS_SHAPE:
             continue
         highlighted = int(row["rank"]) == highlight_rank
         records.append(
@@ -569,7 +642,8 @@ def _corridor_map(ranked: pd.DataFrame, highlight_rank: int) -> None:
                 "detail": (
                     f"#{int(row['rank'])} · score {row['score']}/10 · "
                     f"{float(row['per_hour']):g} scheduled departures/hour · "
-                    f"{int(row['departures']):,} in the window"
+                    f"{int(row['departures']):,} in the window · "
+                    "geometry: gtfs_shape (GTFS street shape)"
                 ),
                 "lines_html": f"Lines: {row['lines']}" if row["lines"] else "",
             }
@@ -604,7 +678,8 @@ def _corridor_map(ranked: pd.DataFrame, highlight_rank: int) -> None:
     if len(records) < len(ranked):
         st.caption(
             f"The map draws {len(records)} of the {len(ranked)} listed corridors; "
-            "the rest have no shape from the source."
+            "the rest are geometry missing (no GTFS street shape from the "
+            "source) and are not drawn as straight schematic lines."
         )
 
 
@@ -746,6 +821,12 @@ def render() -> None:
             f" Lines: {esc(chosen['lines'])}."
             if chosen["lines"]
             else " Lines are not listed by this source."
+        )
+        + (
+            " Geometry: gtfs_shape — the map line follows the GTFS street shape."
+            if geometry_kind(chosen.get("geometry")) == GEOMETRY_GTFS_SHAPE and chosen["path"]
+            else " Geometry missing — no GTFS street shape for this corridor, "
+            "so it is not drawn as a straight schematic line."
         )
     )
     _corridor_map(ranked, int(chosen["rank"]))

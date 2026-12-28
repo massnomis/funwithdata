@@ -40,6 +40,19 @@ final class RaceTests: XCTestCase {
         XCTAssertNil(result.racers[1].option)
     }
 
+    func testLegGeometryGTFSOnly() throws {
+        let gtfs = #"{"line":"5","geometry":"gtfs_shape","path":[[34.78,32.08],[34.79,32.09]]}"#
+        let leg = try APIClient.decoder().decode(TripPlan.Leg.self, from: Data(gtfs.utf8))
+        XCTAssertEqual(leg.mapPath(payload: nil).count, 2)
+        // Undeclared or stop-to-stop: geometry missing, nothing drawn,
+        // unless the race payload itself declares gtfs_shape.
+        let bare = #"{"line":"5","path":[[34.78,32.08],[34.79,32.09]]}"#
+        let bareLeg = try APIClient.decoder().decode(TripPlan.Leg.self, from: Data(bare.utf8))
+        XCTAssertTrue(bareLeg.mapPath(payload: nil).isEmpty)
+        XCTAssertEqual(bareLeg.mapPath(payload: "gtfs_shape").count, 2)
+        XCTAssertTrue(bareLeg.mapPath(payload: "stop_to_stop").isEmpty)
+    }
+
     func testDecodesTieAndNoWinner() throws {
         XCTAssertEqual(try decode(winner: "\"tie\"", reason: "tie", margin: "0").winner, .tie)
         XCTAssertNil(try decode(winner: "null", reason: "no_trips", margin: "null").winner)

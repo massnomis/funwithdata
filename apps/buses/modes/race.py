@@ -16,8 +16,9 @@ each racer's route polyline and arrows pointing the way the bus travels, the
 terminus each ride is heading towards with its next stops in order, and — when
 the very vehicle is reporting live — its position and heading. Route lines
 follow the GTFS street shapes in the timetable store where it has them; a
-stretch with no shape is drawn straight stop-to-stop and the page says how
-many stretches that is, rather than pretending the line is the street.
+stretch with no shape is geometry missing, drawn as a dashed schematic
+straight and counted on the page, rather than pretending the line is the
+street.
 
 Alerts are in-page only: while this tab stays open the result refreshes and can toast
 a lead change or a leave-by time. Nothing is pushed to a closed tab or a phone, and
@@ -457,11 +458,12 @@ def direction_words(table, stops, index: tp.StopIndex, leg: tp.Leg) -> str:
 def shape_coverage(table, leg: tp.Leg) -> tuple[int, int]:
     """(stretches with a GTFS street shape, stretches in all) for one ride.
 
-    The timetable store cuts each stop-to-stop stretch from a GTFS shape where
-    it has one (`pair` >= 0); the rest are drawn straight, and counted here so
-    the page can say so instead of implying the line follows the street."""
-    rows = range(leg.board_row, leg.alight_row)
-    return sum(1 for r in rows if int(table.pair[r]) >= 0), len(rows)
+    A stretch counts only where the store's pair_shaped flag says its path
+    was cut from a GTFS shape. (`pair` >= 0 alone only means the stretch
+    exists; its stored coords may be the straight stop ends.) The rest are
+    geometry missing, drawn dashed schematic and counted here."""
+    segments = tp.leg_segments(table, table.stops, leg)
+    return sum(1 for _p, g in segments if g == "gtfs_shape"), len(segments)
 
 
 def arrow_marks(path: list[list[float]]) -> list[dict]:
@@ -512,8 +514,11 @@ def _race_map(table, stops, ends: list[tp.Place], results: list[RacerResult]) ->
     legend(
         "Which way each bus goes",
         [
-            ("Racer 1 route (arrows point the way it travels)", LEG_COLORS[0], "line"),
-            ("Racer 2 route (arrows point the way it travels)", LEG_COLORS[1], "line"),
+            ("Racer 1 route, solid = GTFS street shape (arrows: way it travels)",
+             LEG_COLORS[0], "line"),
+            ("Racer 2 route, solid = GTFS street shape (arrows: way it travels)",
+             LEG_COLORS[1], "line"),
+            ("Geometry missing: dashed schematic straight, direction only", INK, "line"),
             ("Get on / get off", INK, "ring"),
         ],
     )
@@ -526,13 +531,22 @@ def _race_map(table, stops, ends: list[tp.Place], results: list[RacerResult]) ->
             continue
         rgb = hex_to_rgb(LEG_COLORS[number - 1])
         for leg_i, leg in enumerate(result.option.legs):
-            path = tp.leg_path(table, stops, leg)
-            fit += path
+            segments = tp.leg_segments(table, stops, leg)
+            solid, schematic, path = [], [], []
+            for seg, geometry in segments:
+                fit += seg
+                path.extend(seg if not path else seg[1:])
+                if geometry == "gtfs_shape":
+                    solid.append({"path": seg})
+                else:  # geometry missing: dashed schematic, never normal
+                    schematic += [
+                        {"path": d} for d in tp.dashed(seg, dash_m=70.0, gap_m=50.0)
+                    ]
             layers.append(
                 pdk.Layer(
                     "PathLayer",
                     id=f"race{number}_leg{leg_i}",
-                    data=[{"path": path}],
+                    data=solid,
                     get_path="path",
                     get_color=rgb + [230],
                     width_min_pixels=5,
@@ -540,9 +554,20 @@ def _race_map(table, stops, ends: list[tp.Place], results: list[RacerResult]) ->
                     joint_rounded=True,
                 )
             )
-            have, total = shape_coverage(table, leg)
+            layers.append(
+                pdk.Layer(
+                    "PathLayer",
+                    id=f"race{number}_leg{leg_i}_schematic",
+                    data=schematic,
+                    get_path="path",
+                    get_color=rgb + [170],
+                    width_min_pixels=3,
+                    cap_rounded=True,
+                )
+            )
+            have = sum(1 for _p, g in segments if g == "gtfs_shape")
             shaped += have
-            stretches += total
+            stretches += len(segments)
             for mark in arrow_marks(path):
                 arrows.append({**mark, "color": rgb})
             for r in range(leg.board_row, leg.alight_row + 1):
@@ -657,14 +682,14 @@ def _race_map(table, stops, ends: list[tp.Place], results: list[RacerResult]) ->
     )
     if stretches and shaped == stretches:
         st.caption(
-            "Route lines follow the GTFS street shapes in the timetable store; "
+            "Route lines follow GTFS street shapes (geometry: gtfs_shape); "
             "arrows point the way each bus travels, stops are in order."
         )
     elif stretches:
         st.caption(
             f"Route lines follow GTFS street shapes on {shaped} of {stretches} "
-            "stop-to-stop stretches; the rest have no shape in the store and are "
-            "drawn straight stop-to-stop, so those parts show direction from the "
+            "stop-to-stop stretches; the rest are geometry missing and drawn as "
+            "a dashed schematic straight, so those parts show direction from the "
             "stop order, not the street the bus takes."
         )
 

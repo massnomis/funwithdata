@@ -30,6 +30,18 @@ client, `certifi` for TLS certificates on python.org builds of macOS, and `tzdat
 time. Without `tzdata` the server uses UTC for the day boundary. `requirements-dev.txt` adds
 `httpx` (for the FastAPI test client) and `pip-audit`.
 
+Street geometry: route lines follow the streets from the GTFS shapes store
+the buses app builds (`apps/buses/gtfs_feed.py`: `data/gtfs/*.npy`, keyed by
+line_ref = GTFS route_id). The server looks in `$GTFS_SHAPES_DIR`, then
+`./data/gtfs`, `../buses/data/gtfs`, `../funwithdata/apps/buses/data/gtfs`
+(the PC layout: `~/bus-map-prototype` beside `~/funwithdata`), then
+`~/funwithdata/apps/buses/data/gtfs`. Expected on the PC:
+`~/funwithdata/apps/buses/data/gtfs`. No numpy needed (stdlib `.npy` reader,
+memory-mapped). When the store or a route's shape is missing, geometry is
+labelled `missing` and no line is drawn — straight stop-to-stop lines are
+never drawn as a route. `/api/status` reports `gtfs_shapes` coverage
+(available, routes, feed version).
+
 Alert webhook: set `ALERT_WEBHOOK_URL` to an endpoint that accepts JSON POSTs (see the alert
 bullet below).
 
@@ -123,7 +135,7 @@ that run.
 
 - `server.py` — the API, a FastAPI app served by Uvicorn with one worker (the rate limiter and
   status counters live in that process). `/api/buses`, `/api/operators`, `/api/stops?q=`,
-  `/api/line?line_ref=&operator_ref=`, `/api/trips?from=&to=` (direct and one-change), `/api/race?from1=&to1=&from2=&to2=` (two trips, who arrives first by the timetable; add `live=1` for estimated ETAs from matched bus positions — delay is `null` when unknown, never faked as zero — plus `head_start1_min`/`head_start2_min` handicaps and a `rematch_of` label), `/api/race/events?...` (the same live race pushed over server-sent events; `interval_s` 5–60, `once=1` for one event). The page races live, streams updates, and offers head starts, a rematch link and opt-in Notification alerts (lead change, leave now, approaching, finish). Direction: each racer leg carries `directions` (route polyline, direction arrows, next stops, heading/compass); the polyline joins the trip's stops in order and is labelled `stop_to_stop` — not street-true GTFS shape geometry, which this server does not hold — and with no shape it falls back to a dashed, labelled straight-segment estimate. The map also draws heading arrows on moving buses with a reported bearing, and arrows along shown routes and line-filter shapes (`/api/shapes`, `/api/line`, `/api/traces` carry `geometry`/`arrows`). This copy is stale (see top): the live race still needs porting to the private bus-map repo, `/api/corridors?lat=&lon=&radius=&limit=` (busy corridors: shared stop-to-stop segments near a centre, scored 0–10 by scheduled morning-peak 07:00–09:00 departures/hour counted at the first stop, plus the current hour; basis `scheduled`, never live; seeded from routes with a live bus nearby and cached shapes, warming in the background), `/api/nearby?lat=&lon=&radius=&limit=`, `/api/delays`, `/api/stop-board?stop_id=`, `/api/status`, `/healthz`. Upstream answers
+  `/api/line?line_ref=&operator_ref=`, `/api/trips?from=&to=` (direct and one-change), `/api/race?from1=&to1=&from2=&to2=` (two trips, who arrives first by the timetable; add `live=1` for estimated ETAs from matched bus positions — delay is `null` when unknown, never faked as zero — plus `head_start1_min`/`head_start2_min` handicaps and a `rematch_of` label), `/api/race/events?...` (the same live race pushed over server-sent events; `interval_s` 5–60, `once=1` for one event). The page races live, streams updates, and offers head starts, a rematch link and opt-in Notification alerts (lead change, leave now, approaching, finish). Direction: each racer leg carries `directions` (route polyline, direction arrows, next stops, heading/compass); the polyline is the GTFS street shape (`geometry: gtfs_shape`) sliced between the leg's stops; with no street shape it is labelled `missing` with an empty polyline — no straight line is drawn. Planner trips/legs carry the same sliced `direction`, corridors draw the street slice between their end stops, and `/api/traces` serves street paths by line_ref. The map also draws heading arrows on moving buses with a reported bearing, and arrows along shown routes and line-filter shapes (`/api/shapes`, `/api/line`, `/api/traces` carry `geometry`/`arrows`). This copy is stale (see top): the live race still needs porting to the private bus-map repo, `/api/corridors?lat=&lon=&radius=&limit=` (busy corridors: shared stop-to-stop segments near a centre, scored 0–10 by scheduled morning-peak 07:00–09:00 departures/hour counted at the first stop, plus the current hour; basis `scheduled`, never live; seeded from routes with a live bus nearby and cached shapes, warming in the background), `/api/nearby?lat=&lon=&radius=&limit=`, `/api/delays`, `/api/stop-board?stop_id=`, `/api/status`, `/healthz`. Upstream answers
   are cached: positions 30 s, routes and stops 6 h (per Israel date), route shapes 1 h,
   trips 60 s, delay windows 2 min. Upstream errors are logged on the server and shown to the browser as a short
   message.

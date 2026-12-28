@@ -21,6 +21,7 @@ from trip_planner import (  # noqa: E402
     estimate_walk,
     leg_delay,
     leg_path,
+    leg_segments,
     live_arrival,
     plan_trips,
     search_places,
@@ -144,6 +145,36 @@ def test_leg_path_straight_when_no_street_shape():
     opt = plan_trips(t, t.stops, build_index(t), place(0), place(2), 590)[0]
     path = leg_path(t, t.stops, opt.legs[0])
     assert path[0] == [34.0, 32.0] and path[-1] == [34.05, 32.0]
+    # ...but it is labelled geometry missing, for dashed schematic drawing.
+    segments = leg_segments(t, t.stops, opt.legs[0])
+    assert [g for _p, g in segments] == ["missing"]
+
+
+def test_leg_segments_gtfs_shape_and_pair_geometry_inference():
+    # A store whose one stretch was cut from a GTFS shape (curved, ends on
+    # the shape) and whose other is the straight stop ends: the shaped flag
+    # is inferred conservatively for pre-schema-6 stores.
+    base = make_table()
+    coords = np.array(
+        [[34.0, 32.0], [34.02, 32.01], [34.05, 32.0],   # curved: gtfs_shape
+         [34.05, 32.0], [34.10, 32.0]],                   # stop ends: missing
+        dtype=np.float32,
+    )
+    t = DayTimetable(
+        **{**base.__dict__,
+           "pair": np.array([0, -1, 1, -1, -1, -1, -1, -1], dtype=np.int32),
+           "pair_a": np.array([0, 1], dtype=np.int32),
+           "pair_b": np.array([1, 2], dtype=np.int32),
+           "pair_offsets": np.array([0, 3, 5], dtype=np.int64),
+           "pair_coords": coords,
+           "pair_shaped": None}
+    )
+    assert t.pair_geometry(0) == "gtfs_shape"
+    assert t.pair_geometry(1) == "missing"
+    opt = plan_trips(t, t.stops, build_index(t), place(0), place(2), 590)[0]
+    segments = leg_segments(t, t.stops, opt.legs[0])
+    assert [g for _p, g in segments] == ["gtfs_shape"]
+    assert len(segments[0][0]) == 3
 
 
 def test_trip_delay_reads_between_the_nearest_stops():

@@ -667,8 +667,7 @@ def _rounded(place: tp.Place) -> tp.Place:
     """Cache-key place: the visitor's own location at ≈100 m, a public stop or
     town at ≈10 m so planning from it stays accurate."""
     places = COORD_PLACES if _is_my_location(place) else 4
-    return tp.Place(place.label, round(place.lat, places), round(place.lon, places),
-                    place.label_he, place.code)
+    return tp.Place(place.label, round(place.lat, places), round(place.lon, places))
 
 
 def _leg_bases(table, index: tp.StopIndex, options: list[tp.Option]) -> list[list[tp.LegBasis]]:
@@ -982,13 +981,10 @@ def _picker_options(day: str, stops: pd.DataFrame, here: dict | None,
 
 def _option_label(value: object, here: dict | None = None) -> str:
     """One suggestion as plain text: English · Hebrew (isolated so it reads
-    right-to-left), plus the stop code when it is one stop, plus how far it
-    is when it is near the visitor."""
+    right-to-left), plus how far it is when it is near the visitor."""
     if not isinstance(value, tp.Place):
         return iso(value)
     text = bilingual_text(value.label, value.label_he)
-    if value.code and not value.label.startswith("Stop "):
-        text += f" · Stop {value.code}"
     if here:
         km = float(distance_km(float(here["lat"]), float(here["lon"]), value.lat, value.lon))
         if km <= 2.0:
@@ -1522,12 +1518,19 @@ def _map(
     *,
     live: pd.DataFrame | None,
 ) -> None:
-    """The ride(s) along the streets, the walks (dashed), A and B, and (on the live tab) the buses."""
+    """The ride(s) along GTFS street shapes (dashed schematic where geometry
+    is missing), the walks (dashed), A and B, and (on the live tab) the buses."""
     option = it.option
+    leg_segments = [tp.leg_segments(table, stops, leg) for leg in option.legs]
+    shaped = sum(1 for segs in leg_segments for _p, g in segs if g == "gtfs_shape")
+    stretches = sum(len(segs) for segs in leg_segments)
     items = [
-        (_ride(table, leg.route), LEG_COLORS[i % len(LEG_COLORS)], "line")
+        (_ride(table, leg.route) + " (solid: GTFS street shape)",
+         LEG_COLORS[i % len(LEG_COLORS)], "line")
         for i, leg in enumerate(option.legs)
     ]
+    if shaped < stretches:
+        items.append(("Geometry missing (dashed schematic straight, direction only)", INK, "line"))
     items += [
         ("Walk (dashed, with its time)", INK, "line"),
         ("Where you get on and off", INK, "ring"),
@@ -1541,18 +1544,34 @@ def _map(
     stop_dots, key_stops, fit = [], [], []
     for i, leg in enumerate(option.legs):
         rgb = hex_to_rgb(LEG_COLORS[i % len(LEG_COLORS)])
-        path = tp.leg_path(table, stops, leg)
-        fit += path
+        solid, schematic = [], []
+        for seg, geometry in leg_segments[i]:
+            fit += seg
+            if geometry == "gtfs_shape":
+                solid.append({"path": seg})
+            else:  # geometry missing: dashed schematic, never a normal line
+                schematic += [{"path": d} for d in tp.dashed(seg, dash_m=70.0, gap_m=50.0)]
         layers.append(
             pdk.Layer(
                 "PathLayer",
                 id=f"leg_{i}",
-                data=[{"path": path}],
+                data=solid,
                 get_path="path",
                 get_color=rgb + [230],
                 width_min_pixels=5,
                 cap_rounded=True,
                 joint_rounded=True,
+            )
+        )
+        layers.append(
+            pdk.Layer(
+                "PathLayer",
+                id=f"leg_{i}_schematic",
+                data=schematic,
+                get_path="path",
+                get_color=rgb + [170],
+                width_min_pixels=3,
+                cap_rounded=True,
             )
         )
         rows = range(leg.board_row, leg.alight_row + 1)
@@ -1757,6 +1776,14 @@ def _map(
         key="rp_map_live" if live is not None else "rp_map",
         tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
     )
+    if stretches and shaped == stretches:
+        st.caption("Route lines follow GTFS street shapes (geometry: gtfs_shape).")
+    elif stretches:
+        st.caption(
+            f"Route lines follow GTFS street shapes on {shaped} of {stretches} "
+            "stop-to-stop stretches. The rest are geometry missing, drawn as a "
+            "dashed schematic straight for direction only — not the street."
+        )
 
 
 # ---------------------------------------------------------------------------

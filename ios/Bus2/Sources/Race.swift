@@ -37,6 +37,7 @@ struct RaceResult: Decodable, Sendable {
         let changeStop: String?
         let lines: [String]
         let legs: [TripPlan.Leg]
+        var geometry: String? = nil
     }
 
     struct Racer: Decodable, Sendable {
@@ -54,6 +55,9 @@ struct RaceResult: Decodable, Sendable {
     /// Additive server fields; optional so older answers still decode.
     var closeCall: Bool? = nil
     var generatedAt: String? = nil
+    /// Declared route geometry for the legs ("gtfs_shape", …), if sent.
+    var geometry: String? = nil
+    var geometryLabel: String? = nil
 
     /// The headline, in the rider's language.
     var banner: String {
@@ -226,6 +230,7 @@ struct RaceScreen: View {
         ForEach(result.racers, id: \.racer) { racer in
             resultSection(racer, won: standing.winner == racer.racer)
         }
+        raceGeometrySection(result)
         Section(tr("Rematch & share", "משחק חוזר ושיתוף")) {
             Button {
                 Task { await load() }
@@ -283,6 +288,46 @@ struct RaceScreen: View {
         } footer: {
             Text(tr("Local notifications on this phone only, no push server. Leave/approaching/finish are set now and fire even if the app is closed. A lead change is only spotted while the app is running and re-checking.",
                     "התראות מקומיות בטלפון הזה בלבד, בלי שרת דחיפה. צאו עכשיו/מתקרב/סיום נקבעות עכשיו ויופיעו גם אם האפליקציה סגורה. החלפת הובלה מתגלה רק כשהאפליקציה רצה ובודקת מחדש."))
+        }
+    }
+
+    /// Route geometry: GTFS street shapes drawn solid; anything else is
+    /// geometry missing, labelled and not drawn as a straight schematic.
+    @ViewBuilder
+    private func raceGeometrySection(_ result: RaceResult) -> some View {
+        let legs = result.racers.flatMap { racer in
+            (racer.option?.legs ?? []).map { leg in
+                (racer: racer.racer, leg: leg,
+                 payload: racer.option?.geometry ?? result.geometry)
+            }
+        }
+        let drawn = legs.filter { !$0.leg.mapPath(payload: $0.payload).isEmpty }
+        let missing = legs.count - drawn.count
+        Section(tr("Route map", "מפת המסלול")) {
+            if drawn.isEmpty {
+                Text(tr("Geometry missing: the server sent no GTFS street shape (geometry: gtfs_shape) for these rides, so no route line is drawn — a straight schematic would not be the street.",
+                        "הגאומטריה חסרה: השרת לא שלח צורת רחובות של GTFS (geometry: gtfs_shape) לנסיעות האלה, אז לא מצויר קו מסלול — קו סכמטי ישר לא יהיה הרחוב."))
+                    .font(.footnote).foregroundStyle(Theme.amber)
+            } else {
+                let lines = drawn.enumerated().map { index, entry in
+                    MapLine(id: "race-\(entry.racer)-\(index)",
+                            path: entry.leg.mapPath(payload: entry.payload),
+                            color: entry.racer == 1 ? 0x4CCB7A : 0x6EA8FF, width: 5)
+                }
+                ZiondataMap(items: [], lines: lines,
+                            initial: MapArea.fitting(lines.flatMap(\.coordinates)) ?? .israel)
+                    .frame(height: 260)
+                    .listRowInsets(EdgeInsets())
+                Text(missing > 0
+                     ? tr("Solid lines follow GTFS street shapes (geometry: gtfs_shape). Geometry missing for \(missing) of \(legs.count) rides — those are not drawn as straight schematic lines.",
+                          "קווים מלאים עוקבים אחר צורות רחובות של GTFS (geometry: gtfs_shape). הגאומטריה חסרה עבור \(missing) מתוך \(legs.count) נסיעות — הן לא מצוירות כקווים סכמטיים ישרים.")
+                     : tr("Lines follow GTFS street shapes (geometry: gtfs_shape).",
+                          "הקווים עוקבים אחר צורות רחובות של GTFS (geometry: gtfs_shape)."))
+                    .font(.caption2).foregroundStyle(Theme.ink2)
+            }
+            if let label = Stop.cleaned(result.geometryLabel) {
+                Text(label).font(.footnote).foregroundStyle(Theme.ink2)
+            }
         }
     }
 

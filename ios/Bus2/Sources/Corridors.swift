@@ -24,7 +24,13 @@ import ZiondataKit
 ///           "headway_min_morning_peak": 1.4,
 ///           "score": 8.6, "score_basis": "morning_peak_departures",
 ///           "color": "#…", "bearing_deg": 4, "compass": "N",
-///           "path": [[lon, lat], …] } ] }
+///           "geometry": "gtfs_shape", "path": [[lon, lat], …] } ] }
+///
+/// Geometry is strict: `path` is drawn only when declared `gtfs_shape`
+/// (per corridor, else the payload's top-level `geometry`) — a GTFS
+/// street-shape polyline. Stop-to-stop, schematic or undeclared paths,
+/// and bare end coordinates, are geometry missing: listed and labelled,
+/// never drawn as a straight line pretending to be the street.
 ///
 /// The server score is 0–10, log-scaled from morning departures an
 /// hour (120/h is 10); this screen shows it as sent, out of 10.
@@ -44,6 +50,8 @@ import ZiondataKit
 struct CorridorsResponse: Decodable, Sendable {
     var basis: String?
     var basisLabel: String?
+    /// Top-level declared geometry ("gtfs_shape", "stop_to_stop", …).
+    var geometry: String?
     var geometryLabel: String?
     var generatedAt: String?
     var source: String?
@@ -66,7 +74,8 @@ struct CorridorsResponse: Decodable, Sendable {
     }
 
     private enum Keys: String, CodingKey {
-        case basis, basisLabel, geometryLabel, generatedAt, asOf, source, note
+        case basis, basisLabel, geometry, geometryKind, geometryLabel
+        case generatedAt, asOf, source, note
         case window, windows, windowFrom, windowTo, warming
         case corridors, segments, items, results
     }
@@ -95,6 +104,8 @@ struct CorridorsResponse: Decodable, Sendable {
         let box = try decoder.container(keyedBy: Keys.self)
         basis = try box.decodeIfPresent(String.self, forKey: .basis)
         basisLabel = try box.decodeIfPresent(String.self, forKey: .basisLabel)
+        geometry = try box.decodeIfPresent(String.self, forKey: .geometry)
+            ?? box.decodeIfPresent(String.self, forKey: .geometryKind)
         geometryLabel = try box.decodeIfPresent(String.self, forKey: .geometryLabel)
         generatedAt = try box.decodeIfPresent(String.self, forKey: .generatedAt)
             ?? box.decodeIfPresent(String.self, forKey: .asOf)
@@ -126,13 +137,25 @@ struct CorridorsResponse: Decodable, Sendable {
             ?? box.decodeIfPresent([Corridor].self, forKey: .items)
             ?? box.decodeIfPresent([Corridor].self, forKey: .results)
             ?? []
+        // The payload's geometry declaration applies to corridors that
+        // do not declare their own.
+        if let geometry {
+            corridors = corridors.map { corridor in
+                var corridor = corridor
+                if corridor.geometry == nil { corridor.geometry = geometry }
+                return corridor
+            }
+        }
     }
 
     /// Memberwise, for tests and previews.
     init(basis: String? = nil, generatedAt: String? = nil, source: String? = nil,
          note: String? = nil, windowFrom: String? = nil, windowTo: String? = nil,
+         geometry: String? = nil, geometryLabel: String? = nil,
          corridors: [Corridor]) {
         self.basis = basis
+        self.geometry = geometry
+        self.geometryLabel = geometryLabel
         self.generatedAt = generatedAt
         self.source = source
         self.note = note
@@ -179,6 +202,10 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
     var bearingDeg: Double?
     /// [lon, lat] pairs, as every bus2 server path is sent.
     var path: [[Double]]
+    /// Declared geometry ("gtfs_shape", "stop_to_stop", …), when sent.
+    var geometry: String?
+
+    var routeGeometry: RouteGeometry { RouteGeometry(serverValue: geometry) }
 
     var title: String {
         let from = Stop.cleaned(fromName)
@@ -200,20 +227,17 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
         lineCount ?? (lines.isEmpty ? nil : Set(lines).count)
     }
 
-    /// The path to draw: the server's, else the straight stop-to-stop
-    /// line when both ends are known (labelled as such on screen).
+    /// The path to draw: the server's GTFS street-shape polyline, and
+    /// only when declared gtfs_shape. Geometry missing draws nothing —
+    /// no straight stop-to-stop fallback.
     var mapPath: [[Double]] {
-        let valid = path.filter { $0.count >= 2 && $0[0].isFinite && $0[1].isFinite }
-        if valid.count >= 2 { return valid }
-        if let fromLat, let fromLon, let toLat, let toLon {
-            return [[fromLon, fromLat], [toLon, toLat]]
-        }
-        return []
+        routeGeometry.drawablePath(path)
     }
 
-    var hasServerPath: Bool {
-        path.filter { $0.count >= 2 }.count >= 2
-    }
+    var hasStreetPath: Bool { !mapPath.isEmpty }
+
+    /// Kept name for callers: now means a drawable GTFS street path.
+    var hasServerPath: Bool { hasStreetPath }
 
     /// Direction of travel: server words, else the server bearing,
     /// else the bearing of the stretch itself. Nil when none is known:
@@ -227,6 +251,12 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
     }
 
     var endpointBearing: Double? {
+        // Direction from the end stops (not a drawn line), else the
+        // GTFS shape's own ends.
+        if let fromLat, let fromLon, let toLat, let toLon {
+            return RouteDirection.bearing(lat1: fromLat, lon1: fromLon,
+                                          lat2: toLat, lon2: toLon)
+        }
         let points = mapPath
         guard let first = points.first, let last = points.last, points.count >= 2 else { return nil }
         return RouteDirection.bearing(lat1: first[1], lon1: first[0],
@@ -258,6 +288,17 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
         case score, corridorScore, scoreBasis, color, compass
         case direction, directionLabel
         case bearingDeg, headingDeg, bearing, path
+        case geometry, geometryKind, geometryType, pathGeometry, shapeSource
+    }
+
+    /// `geometry` as a box: {"kind": "gtfs_shape", "coordinates": […]}.
+    private struct GeometryBox: Decodable {
+        var kind: String?
+        var type: String?
+        var source: String?
+        var geometry: String?
+        var coordinates: [[Double]]?
+        var declared: String? { kind ?? type ?? source ?? geometry }
     }
 
     private struct EndStop: Decodable {
@@ -389,6 +430,20 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
             ?? Self.flexibleDouble(box, .headingDeg)
             ?? Self.flexibleDouble(box, .bearing)
         path = (try? box.decode([[Double]].self, forKey: .path)) ?? []
+        if let text = try? box.decode(String.self, forKey: .geometry) {
+            geometry = text
+        } else if let declared = try? box.decode(GeometryBox.self, forKey: .geometry) {
+            geometry = declared.declared
+            if path.isEmpty, let coordinates = declared.coordinates {
+                path = coordinates
+            }
+        }
+        if geometry == nil {
+            geometry = try box.decodeIfPresent(String.self, forKey: .geometryKind)
+                ?? box.decodeIfPresent(String.self, forKey: .geometryType)
+                ?? box.decodeIfPresent(String.self, forKey: .pathGeometry)
+                ?? box.decodeIfPresent(String.self, forKey: .shapeSource)
+        }
         if let text = try? box.decode(String.self, forKey: .id), !text.isEmpty {
             id = text
         } else if let number = Self.flexibleInt(box, .id) {
@@ -431,7 +486,8 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
          score: Double? = nil, scoreBasis: String? = nil,
          headwayMinutes: Double? = nil, colorHex: String? = nil,
          directionLabel: String? = nil,
-         bearingDeg: Double? = nil, path: [[Double]] = []) {
+         bearingDeg: Double? = nil, path: [[Double]] = [],
+         geometry: String? = nil) {
         self.id = id
         self.rank = rank
         self.fromName = fromName
@@ -454,6 +510,7 @@ struct Corridor: Decodable, Sendable, Identifiable, Equatable {
         self.directionLabel = directionLabel
         self.bearingDeg = bearingDeg
         self.path = path
+        self.geometry = geometry
     }
 }
 
@@ -675,7 +732,11 @@ struct CorridorsScreen: View {
     }
 
     private func mapSection(_ value: CorridorsResponse, ranked: [Corridor]) -> some View {
-        let drawn = Array(ranked.prefix(30)).filter { $0.mapPath.count >= 2 }
+        // Only declared GTFS street shapes are drawn; the rest are
+        // geometry missing and counted in the caption, not drawn straight.
+        let listed = Array(ranked.prefix(30))
+        let drawn = listed.filter { $0.hasStreetPath }
+        let missing = listed.count - drawn.count
         let busiest = CorridorRules.busiestPerHour(ranked, windowHours: value.windowHours)
         let lines = drawn.map { corridor in
             MapLine(id: corridor.id, path: corridor.mapPath,
@@ -714,11 +775,11 @@ struct CorridorsScreen: View {
                 CoolMapToggle(cool: $cool).padding(10)
             }
             .listRowInsets(EdgeInsets())
-            Text(drawn.contains { !$0.hasServerPath }
-                 ? tr("Thicker and greener = more scheduled buses an hour. Chevrons point the way buses travel. Lines join stops with straight segments where the server sends no street path.",
-                      "עבה וירוק יותר = יותר אוטובוסים מתוכננים בשעה. החצים מצביעים לכיוון הנסיעה. הקווים מחברים תחנות בקטעים ישרים כשאין מסלול רחובות מהשרת.")
-                 : tr("Thicker and greener = more scheduled buses an hour. Chevrons point the way buses travel.",
-                      "עבה וירוק יותר = יותר אוטובוסים מתוכננים בשעה. החצים מצביעים לכיוון הנסיעה."))
+            Text(missing > 0
+                 ? tr("Thicker and greener = more scheduled buses an hour. Chevrons point the way buses travel. Solid lines follow GTFS street shapes (geometry: gtfs_shape). Geometry missing for \(missing) of \(listed.count) listed corridors — those are not drawn, rather than shown as straight schematic lines.",
+                      "עבה וירוק יותר = יותר אוטובוסים מתוכננים בשעה. החצים מצביעים לכיוון הנסיעה. קווים מלאים עוקבים אחר צורות רחובות של GTFS (geometry: gtfs_shape). הגאומטריה חסרה עבור \(missing) מתוך \(listed.count) מסדרונות ברשימה — הם לא מצוירים, במקום להופיע כקווים סכמטיים ישרים.")
+                 : tr("Thicker and greener = more scheduled buses an hour. Chevrons point the way buses travel. Lines follow GTFS street shapes (geometry: gtfs_shape).",
+                      "עבה וירוק יותר = יותר אוטובוסים מתוכננים בשעה. החצים מצביעים לכיוון הנסיעה. הקווים עוקבים אחר צורות רחובות של GTFS (geometry: gtfs_shape)."))
                 .font(.caption2).foregroundStyle(Theme.ink2)
         } header: {
             Text(tr("Corridor map", "מפת מסדרונות"))
@@ -741,6 +802,11 @@ struct CorridorsScreen: View {
                     Label(direction, systemImage: "arrow.up.right")
                         .font(.subheadline).foregroundStyle(Theme.sky)
                 }
+                Text(corridor.hasStreetPath
+                     ? corridor.routeGeometry.label
+                     : RouteGeometry.missing.label)
+                    .font(.footnote)
+                    .foregroundStyle(corridor.hasStreetPath ? Theme.ink2 : Theme.amber)
                 if let score = CorridorRules.score(
                     corridor, windowHours: value.windowHours,
                     busiestPerHour: CorridorRules.busiestPerHour(ranked, windowHours: value.windowHours)) {
@@ -880,6 +946,9 @@ struct CorridorsScreen: View {
             if let geometry = Stop.cleaned(value.geometryLabel) {
                 Text(geometry).font(.footnote).foregroundStyle(Theme.ink2)
             }
+            Text(tr("Map lines are drawn only from GTFS street shapes (geometry: gtfs_shape). Corridors without one are geometry missing and are not drawn as straight schematic lines.",
+                    "קווי המפה מצוירים רק מצורות רחובות של GTFS (geometry: gtfs_shape). מסדרונות בלי צורה כזו הם בעלי גאומטריה חסרה ולא מצוירים כקווים סכמטיים ישרים."))
+                .font(.footnote).foregroundStyle(Theme.ink2)
             if value.warming == true {
                 Text(tr("Some route paths near here are still loading on the server; pull to refresh for a fuller ranking.",
                         "חלק מהמסלולים באזור עדיין נטענים בשרת; משכו לרענון לדירוג מלא יותר."))

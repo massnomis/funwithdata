@@ -166,7 +166,14 @@ def render() -> None:
     )
     st.caption("Vehicles/hour are scheduled vehicles per hour in the selected window.")
 
+    # Only GTFS street-shape geometry is drawn. A segment with geometry
+    # missing carries path=None (never a straight stop-to-stop line), so
+    # it is counted and labelled below instead of drawn as a street.
     drawn = segments[segments["path"].notna()] if "path" in segments else segments
+    missing_geometry = (
+        int((segments["geometry"] != "gtfs_shape").sum())
+        if "geometry" in segments else 0
+    )
 
     if cities is not None and place.is_country:
         c_cities, c_stops = st.columns(2, gap="small")
@@ -199,7 +206,14 @@ def render() -> None:
     # stall. It gets a labelled loading state and a retry path of its own.
     section(
         "Map of the busiest corridors",
-        "Colour and width show scheduled vehicles per hour: red = few, green = many.",
+        "Colour and width show scheduled vehicles per hour: red = few, green = many. "
+        "Lines follow GTFS street shapes (geometry: gtfs_shape)."
+        + (
+            f" Geometry missing for {missing_geometry:,} of {len(segments):,} "
+            "corridors: those are not drawn, rather than shown as straight "
+            "schematic lines."
+            if missing_geometry else ""
+        ),
     )
     ramp_legend(
         "Scheduled vehicles per hour",
@@ -232,11 +246,21 @@ def render() -> None:
         if st.button("Retry map", key="corridor_map_retry", icon=":material/refresh:"):
             st.rerun()
     if len(drawn) < len(segments):
-        st.caption(
-            f"The map shows the {len(drawn):,} busiest of {len(segments):,} stop-to-stop "
-            f"corridors (at least {drawn['per_hour'].min():g} vehicles an hour). "
-            "Zoom in, or pick a city to see every street."
-        )
+        capped = len(segments) - len(drawn) - missing_geometry
+        notes = []
+        if capped > 0 and not drawn.empty:
+            notes.append(
+                f"The map shows the {len(drawn):,} busiest drawn corridors "
+                f"(at least {drawn['per_hour'].min():g} vehicles an hour); "
+                "zoom in, or pick a city to see more streets."
+            )
+        if missing_geometry:
+            notes.append(
+                f"Geometry missing for {missing_geometry:,} corridors (no GTFS "
+                "street shape): not drawn as straight schematic lines."
+            )
+        if notes:
+            st.caption(" ".join(notes))
 
 
 def _busiest_stops_chart(stops: pd.DataFrame, with_city: bool) -> None:
@@ -316,7 +340,9 @@ def _corridor_map(
         city = seg["city"] if "city" in seg else pd.Series("", index=seg.index)
         seg["place"] = [bilingual_text(c) for c in city]
         seg["detail"] = [
-            f"{ph:,.0f} vehicles/hour · {t:,} trips {window}" + (f" · {d:,} a day" if d else "")
+            f"{ph:,.0f} vehicles/hour · {t:,} trips {window}"
+            + (f" · {d:,} a day" if d else "")
+            + " · geometry: gtfs_shape (GTFS street shape)"
             for ph, t, d in zip(seg["per_hour"], seg["trips"], per_day, strict=False)
         ]
         seg["lines_html"] = [f"Lines: {x}" if x else "" for x in lines]

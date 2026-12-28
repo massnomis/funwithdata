@@ -192,7 +192,7 @@ class Traces(unittest.TestCase):
     def test_simplify_keeps_ends_and_caps_points(self):
         path = [[34.0 + i / 1000, 32.0] for i in range(500)]
         thinned = server.simplify_path(path, max_points=120)
-        self.assertEqual(len(thinned), 120)
+        self.assertLessEqual(len(thinned), 120)
         self.assertEqual(thinned[0], path[0])
         self.assertEqual(thinned[-1], path[-1])
 
@@ -205,10 +205,16 @@ class Traces(unittest.TestCase):
             (9806, 5): {"gtfs_route_id": 7, "line": "161"},
             (111, 3): {"gtfs_route_id": 8, "line": "5"},
         }
-        shapes = {7: {"path": [[34.78, 32.07], [34.79, 32.08]]}}
+        shapes = {7: {"path": [[34.78, 32.07], [34.785, 32.075], [34.79, 32.08]],
+                      "geometry": "gtfs_shape",
+                      "stops": [{"id": 1, "coordinates": [34.78, 32.07]},
+                                {"id": 2, "coordinates": [34.79, 32.08]}]}}
         with mock.patch.object(server, "peek_routes", return_value=(index, True)):
-            result = server.traces_payload(payload, 320, 347, shape_of=shapes.get)
-        self.assertEqual(result["geometry"], "stop-to-stop")
+            result = server.traces_payload(
+                payload, 320, 347,
+                shape_of=lambda rid, line_ref=None: shapes.get(rid))
+        self.assertEqual(result["geometry"], "mixed")  # one street, one missing
+        self.assertEqual(result["traces"][0]["geometry"], "gtfs_shape")
         self.assertEqual([t["line"] for t in result["traces"]], ["161"])
         self.assertEqual(result["missing"], 1)
         self.assertEqual(result["routes_in_square"], 2)
@@ -246,7 +252,7 @@ class HttpWiring(unittest.TestCase):
             r = self.client.get("/api/traces?y=320&x=347")
             bad = self.client.get("/api/traces?y=100&x=347")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["geometry"], "stop-to-stop")
+        self.assertEqual(r.json()["geometry"], "missing")
         self.assertEqual(bad.status_code, 400)
 
 

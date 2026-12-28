@@ -19,6 +19,10 @@ tomorrow:
         pair_a.npy, pair_b.npy   the two stops of each stretch
         pair_offsets.npy,        each stretch's path along the street
         pair_coords.npy
+        pair_shaped.npy          1 where that path was cut from a GTFS street
+                                 shape, 0 where geometry is missing and the
+                                 stored coords are only the two stop ends
+                                 (a schematic straight, never a street)
         meta.json
 
 Any area and any time window is then a few numpy passes over ~4M rows,
@@ -51,9 +55,10 @@ from config import DISK_CACHE_DIR, ISRAEL_TIMEZONE
 DAYS_DIR = os.path.join(DISK_CACHE_DIR, "gtfs_days")
 SOURCE_FILES = ("calendar.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt")
 # Bump when the stored rows change (2: trains included; 3: wheelchair flag per trip; 4: GTFS trip id
-# per trip; 5: blank stop cities filled from clear nearest neighbour). A day store with another
-# number is rebuilt by itself.
-STORE_SCHEMA = 5
+# per trip; 5: blank stop cities filled from clear nearest neighbour; 6: pair_shaped flag, so a
+# missing-geometry straight fallback can never pass as a GTFS street shape). A day store with
+# another number is rebuilt by itself; schema-5 stores still load meanwhile (see pair_shaped).
+STORE_SCHEMA = 6
 MAX_OFF_ROUTE_M = 60.0
 _DAY = 86_400
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -319,7 +324,12 @@ def _pair_paths(
     stops: pd.DataFrame,
     shapes,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """A street path for every stretch, cut out of the busiest line that drives it."""
+    """A street path for every stretch, cut out of the busiest line that drives it.
+
+    Returns (offsets, coords, shaped). Where no GTFS shape could be cut the
+    coords are just the two stop ends and shaped is False: geometry missing,
+    a schematic straight for direction only, never to be drawn as a street.
+    """
     lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
     inst, stop = rows["inst"], rows["stop"]
     starts = np.flatnonzero(pair >= 0)
@@ -362,15 +372,18 @@ def _pair_paths(
             paths[p] = _cut(pts, d, m0, m1)
 
     offsets, coords = [0], []
+    shaped = np.zeros(n_pairs, dtype=np.int8)
     a_stop = stop[rep_row.astype(np.int64)]
     b_stop = stop[rep_row.astype(np.int64) + 1]
     for p in range(n_pairs):
         path = paths[p]
         if path is None:
             path = np.array([[lon[a_stop[p]], lat[a_stop[p]]], [lon[b_stop[p]], lat[b_stop[p]]]])
+        else:
+            shaped[p] = 1
         coords.append(path.astype(np.float32))
         offsets.append(offsets[-1] + len(path))
-    return np.asarray(offsets, dtype=np.int64), np.concatenate(coords)
+    return np.asarray(offsets, dtype=np.int64), np.concatenate(coords), shaped
 
 
 def _build_day(
@@ -413,7 +426,9 @@ def _build_day(
     pair = np.full(len(stop), -1, dtype=np.int32)
     pair[:-1][nxt] = pair_idx
     route_ids = pd.to_numeric(routes["route_id"], errors="coerce").fillna(-1).to_numpy(np.int64)
-    offsets, coords = _pair_paths(rows, pair, len(pair_keys), route_ids[inst_route], stops, shapes)
+    offsets, coords, shaped = _pair_paths(
+        rows, pair, len(pair_keys), route_ids[inst_route], stops, shapes
+    )
 
     work = tempfile.mkdtemp(prefix=f"{day}-", dir=root)
     try:
@@ -426,6 +441,7 @@ def _build_day(
         np.save(os.path.join(work, "pair_b.npy"), (pair_keys % len(stops)).astype(np.int32))
         np.save(os.path.join(work, "pair_offsets.npy"), offsets)
         np.save(os.path.join(work, "pair_coords.npy"), coords)
+        np.save(os.path.join(work, "pair_shaped.npy"), shaped)
         routes.to_parquet(os.path.join(work, "routes.parquet"), index=False)
         stops.to_parquet(os.path.join(work, "stops.parquet"), index=False)
         meta = {
@@ -437,6 +453,7 @@ def _build_day(
             "trips": int(len(uniq)),
             "pairs": int(len(pair_keys)),
             "path_points": int(len(coords)),
+            "shaped_pairs": int(shaped.sum()),
         }
         with open(os.path.join(work, "meta.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f)
@@ -580,6 +597,9 @@ class DayTimetable:
     pair_coords: np.ndarray
     inst_wheelchair: np.ndarray | None = None  # per trip: 1 accessible, 2 not, 0 not known
     inst_trip_id: np.ndarray | None = None  # per trip: the GTFS trip_id, to match the live feed
+    # Per stretch: True only where pair_coords was cut from a GTFS street
+    # shape. False = geometry missing; the coords are the straight stop ends.
+    pair_shaped: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         # Tables built without these: nothing is known to be accessible, and no trip has an id.
@@ -589,6 +609,41 @@ class DayTimetable:
             )
         if self.inst_trip_id is None:
             object.__setattr__(self, "inst_trip_id", np.array([""] * len(self.inst_route)))
+        if self.pair_shaped is None:
+            object.__setattr__(self, "pair_shaped", self._infer_pair_shaped())
+
+    def _infer_pair_shaped(self) -> np.ndarray:
+        """Conservative shaped flags for a pre-schema-6 store (no flag file).
+
+        A stored path counts as a GTFS street shape only when it cannot be
+        the straight fallback: more than two points, or an end that is not
+        exactly a stop end (a shape cut starts/ends on the shape, projected
+        from the stops). A two-point stop-to-stop path is geometry missing,
+        even if a straight street might have produced it — never claim a
+        street we cannot prove.
+        """
+        n = len(self.pair_a)
+        shaped = np.zeros(n, dtype=bool)
+        if n == 0 or len(self.pair_offsets) != n + 1 or len(self.stops) == 0:
+            return shaped
+        lat = self.stops["lat"].to_numpy(dtype=np.float64)
+        lon = self.stops["lon"].to_numpy(dtype=np.float64)
+        offsets = np.asarray(self.pair_offsets)
+        coords = np.asarray(self.pair_coords, dtype=np.float64)
+        for p in range(n):
+            s, e = int(offsets[p]), int(offsets[p + 1])
+            if e - s > 2:
+                shaped[p] = True
+            elif e - s == 2:
+                a, b = int(self.pair_a[p]), int(self.pair_b[p])
+                if not (0 <= a < len(lat) and 0 <= b < len(lat)):
+                    continue
+                ends = {(round(float(coords[s][0]), 5), round(float(coords[s][1]), 5)),
+                        (round(float(coords[s + 1][0]), 5), round(float(coords[s + 1][1]), 5))}
+                stops = {(round(float(lon[a]), 5), round(float(lat[a]), 5)),
+                         (round(float(lon[b]), 5), round(float(lat[b]), 5))}
+                shaped[p] = ends != stops
+        return shaped
 
     @classmethod
     def load(cls, day: str, root: str = DAYS_DIR) -> DayTimetable | None:
@@ -608,6 +663,9 @@ class DayTimetable:
                 "pair_coords",
             )
         }
+        shaped_file = os.path.join(base, "pair_shaped.npy")
+        if os.path.exists(shaped_file):  # absent in a pre-schema-6 store: inferred
+            arr["pair_shaped"] = np.load(shaped_file, mmap_mode="r").astype(bool)
         return cls(
             day=day,
             version=read_day_meta(day, root).get("version", ""),
@@ -671,5 +729,13 @@ class DayTimetable:
         )
 
     def pair_path(self, p: int, decimals: int = 5) -> list[list[float]]:
+        """Stored [lon, lat] coords for a stretch. Check pair_geometry first:
+        a 'missing' stretch returns only its two stop ends (schematic)."""
         s, e = int(self.pair_offsets[p]), int(self.pair_offsets[p + 1])
         return np.round(np.asarray(self.pair_coords[s:e], dtype=np.float64), decimals).tolist()
+
+    def pair_geometry(self, p: int) -> str:
+        """'gtfs_shape' where the stretch follows a GTFS street shape, else
+        'missing' (no street geometry; do not draw it as a normal route)."""
+        shaped = self.pair_shaped
+        return "gtfs_shape" if shaped is not None and 0 <= p < len(shaped) and shaped[p] else "missing"

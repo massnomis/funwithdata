@@ -227,7 +227,11 @@ def test_page_wires_live_race_alerts_and_rematch():
 
 SHAPE = {
     "ride_id": 1,
-    "path": [[34.78, 32.08], [34.79, 32.09], [34.80, 32.10], [34.81, 32.11]],
+    "geometry": "gtfs_shape",
+    # Street path through the stops, bending between them.
+    "path": [[34.78, 32.08], [34.786, 32.084], [34.79, 32.09],
+             [34.796, 32.094], [34.80, 32.10], [34.806, 32.104], [34.81, 32.11]],
+    "stop_path": [[34.78, 32.08], [34.79, 32.09], [34.80, 32.10], [34.81, 32.11]],
     "stops": [
         {"id": 1, "seq": 1, "name": "A", "city": "", "coordinates": [34.78, 32.08]},
         {"id": 5, "seq": 2, "name": "Mid1", "city": "", "coordinates": [34.79, 32.09]},
@@ -237,36 +241,37 @@ SHAPE = {
 }
 
 
-def test_direction_from_shape_is_stop_to_stop_with_arrows_and_next_stops():
+def test_direction_from_shape_is_street_with_arrows_and_next_stops():
     out = server.enrich_race_live(
-        scheduled(), positions([bus(101), bus(202)]), STOPS, NOW,
-        shape_of=lambda route_id: SHAPE)
+        scheduled(), positions([bus(101, lat=32.084, lon=34.786, bearing=45),
+                                bus(202)]), STOPS, NOW,
+        shape_of=lambda route_id, line_ref=None: SHAPE)
     direction = out["racers"][0]["live"]["directions"][0]
-    assert direction["geometry"] == "stop_to_stop"
-    assert "not street geometry" in direction["geometry_label"]
+    assert direction["geometry"] == "gtfs_shape"
+    assert "Street route path" in direction["geometry_label"]
     assert direction["polyline"][-1] == [34.81, 32.11]
     assert direction["arrows"] and all(0 <= a["bearing_deg"] < 360 for a in direction["arrows"])
-    assert direction["compass"] == "N"  # matched bus bearing 0 wins
+    assert direction["compass"] == "NE"  # matched bus bearing wins
     assert [s["name"] for s in direction["next_stops"]] == ["Mid1", "Mid2", "B"]
-    assert out["racers"][0]["live"]["matched_buses"][0]["compass"] == "N"
+    assert out["racers"][0]["live"]["matched_buses"][0]["compass"] == "NE"
 
 
-def test_direction_without_shape_is_labelled_straight_segment():
+def test_direction_without_street_shape_is_missing_and_draws_nothing():
     stops = {**STOPS, 9: {"id": 9, "name": "B", "city": "", "lat": 32.11, "lon": 34.81}}
     out = server.enrich_race_live(
         scheduled(), positions([bus(101), bus(202)]), stops, NOW)
     direction = out["racers"][0]["live"]["directions"][0]
-    assert direction["geometry"] == "straight_segment_estimate"
-    assert "Straight segment estimate" in direction["geometry_label"]
-    assert len(direction["polyline"]) == 2 and len(direction["arrows"]) == 1
-    assert direction["next_stops"][0]["name"] == "A"  # heading to the boarding stop
+    assert direction["geometry"] == "missing"
+    assert "no line drawn" in direction["geometry_label"]
+    assert direction["polyline"] == [] and direction["arrows"] == []
+    assert direction["next_stops"][0]["name"] == "B"  # still named, not drawn
 
 
 def test_direction_with_no_geometry_says_so():
     out = server.enrich_race_live(
         scheduled(), positions([bus(999)]), {}, NOW)
     direction = out["racers"][0]["live"]["directions"][0]
-    assert direction["geometry"] == "none" and direction["polyline"] == []
+    assert direction["geometry"] == "missing" and direction["polyline"] == []
 
 
 def test_bearing_and_compass():
@@ -278,5 +283,5 @@ def test_page_wires_direction_arrows():
     page = (Path(server.__file__).parent / "public" / "index.html").read_text(encoding="utf-8")
     for needle in ("bus-arrows", "race-routes", "race-arrows", "race-next-stops",
                    "route-arrows", "drawRaceDirections", "race_next_stops",
-                   "straight_segment_estimate", "text-rotation-alignment"):
+                   "gtfs_shape", "race_geometry_missing", "text-rotation-alignment"):
         assert needle in page, needle

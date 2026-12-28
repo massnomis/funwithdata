@@ -17,6 +17,7 @@ import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import trip_planner as tp
 from api_client import StrideAPIError
 from config import (
     HIGHLIGHT,
@@ -32,7 +33,6 @@ from config import (
     SURFACE,
     hex_to_rgb,
 )
-from favourites import render_favourites
 from data_processor import (
     bilingual,
     bilingual_text,
@@ -96,7 +96,6 @@ def render() -> None:
         "Lines",
         "Every line's route, stops, departures and live vehicles.",
     )
-    render_favourites(st.session_state.get("line") or st.query_params.get("line", ""))
 
     routes = get_routes()
     if routes.empty:
@@ -482,17 +481,16 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
     records = pd.DataFrame(
         {
             "key": placed["key"],
-            # Along the streets when the feed has the line's shape, else end to end.
+            # GTFS street shape only (summarize_line_groups fills path from
+            # gtfs_feed StreetShapes). Geometry missing keeps path=None:
+            # no straight end-to-end line drawn as if it were the street.
             "path": [
-                p if isinstance(p, list) and len(p) >= 2 else [[a, b], [c, d]]
-                for p, a, b, c, d in zip(
-                    placed["path"],
-                    placed["o_lon"],
-                    placed["o_lat"],
-                    placed["d_lon"],
-                    placed["d_lat"],
-                    strict=False,
-                )
+                p if isinstance(p, list) and len(p) >= 2 else None
+                for p in placed["path"]
+            ],
+            "geometry": [
+                "gtfs_shape" if isinstance(p, list) and len(p) >= 2 else "missing"
+                for p in placed["path"]
             ],
             "title": [
                 f"{k} · {bilingual_text(o)}"
@@ -525,15 +523,24 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
     ends = (
         pd.concat(
             [
-                records.assign(position=[p[0] for p in records["path"]]),
-                records.assign(position=[p[-1] for p in records["path"]]),
+                records.assign(
+                    position=[[float(a), float(b)] for a, b in zip(
+                        placed["o_lon"], placed["o_lat"], strict=False)]
+                ),
+                records.assign(
+                    position=[[float(a), float(b)] for a, b in zip(
+                        placed["d_lon"], placed["d_lat"], strict=False)]
+                ),
             ]
         )
         .drop(columns="path")
         .to_dict("records")
     )
 
-    every = [pt for p in records["path"] for pt in p]
+    every = [pt for p in records["path"] if p for pt in p] + [
+        [float(a), float(b)]
+        for a, b in zip(placed["o_lon"], placed["o_lat"], strict=False)
+    ]
     lons = [pt[0] for pt in every]
     lats = [pt[1] for pt in every]
     if here:
@@ -544,7 +551,11 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
     )
 
     # A white outline under the pick, so it stands out without losing its company colour.
-    pick_paths = [{"path": p} for p in records.loc[placed["is_pick"].to_numpy(), "path"]]
+    pick_paths = [
+        {"path": p}
+        for p in records.loc[placed["is_pick"].to_numpy(), "path"] if p
+    ]
+    drawn_records = records[records["path"].notna()]
     layers = [
         pdk.Layer(
             "PathLayer",
@@ -559,7 +570,7 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
         pdk.Layer(
             "PathLayer",
             id="candidates",
-            data=records.to_dict("records"),
+            data=drawn_records.to_dict("records"),
             get_path="path",
             get_color="color",
             get_width="width",
@@ -595,6 +606,15 @@ def _chooser_map(groups: pd.DataFrame, chosen: str, here: dict | None) -> None:
         on_select="rerun",
         tooltip=tooltip_html([("", "{area}"), ("", "{ends}"), ("", "{away}")], title="{title}"),
     )
+    missing = int((records["geometry"] != "gtfs_shape").sum())
+    if missing:
+        st.caption(
+            f"Geometry missing for {missing} of {len(records)} lines here: only "
+            "their end stops are marked — no straight schematic line is drawn "
+            "as the street. Solid lines follow GTFS street shapes."
+        )
+    else:
+        st.caption("Lines follow GTFS street shapes (geometry: gtfs_shape).")
 
 
 def _pick_variant(variants: pd.DataFrame) -> pd.Series:
@@ -1010,9 +1030,9 @@ def _both_ways(
             shape = fetch_route_shape(int(v["id"]))
         except StrideAPIError:
             shape = None
-        path = (shapes.path(v["line_ref"]) if shapes is not None else None) or (
-            shape.path if shape and shape.is_drawable else None
-        )
+        # GTFS street shape only; the stop-order path is geometry missing
+        # and is not drawn as a normal route line.
+        path = shapes.path(v["line_ref"]) if shapes is not None else None
         others.append({"to": v["to_label"], "path": path})
     return others
 
@@ -1056,7 +1076,10 @@ def _line_map(
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
-    route = (shapes.path(line_ref) if shapes is not None else None) or shape.path
+    street = shapes.path(line_ref) if shapes is not None else None
+    geometry = "gtfs_shape" if street else "missing"
+    # Missing geometry: the stop-order path is only a dashed schematic.
+    route = street or shape.path
     fit = list(route) + ([[float(here["lon"]), float(here["lat"])]] if near else [])
     lat, lon, zoom = _fit_view(fit)
     now_utc = pd.Timestamp.now(tz="UTC")
@@ -1128,12 +1151,24 @@ def _line_map(
         pdk.Layer(
             "PathLayer",
             id="route",
-            data=[{"path": route}],
+            data=[{"path": route}] if geometry == "gtfs_shape" else [],
             get_path="path",
             get_color=hex_to_rgb(OPERATOR_COLORS.get(operator, OTHER_OPERATOR_COLOR), 220),
             width_min_pixels=3,
             cap_rounded=True,
             joint_rounded=True,
+        ),
+        pdk.Layer(
+            "PathLayer",
+            id="route_schematic",
+            data=(
+                [{"path": d} for d in tp.dashed(route, dash_m=70.0, gap_m=50.0)]
+                if geometry == "missing" else []
+            ),
+            get_path="path",
+            get_color=hex_to_rgb(OPERATOR_COLORS.get(operator, OTHER_OPERATOR_COLOR), 170),
+            width_min_pixels=3,
+            cap_rounded=True,
         ),
     ]
     if near:
@@ -1193,4 +1228,10 @@ def _line_map(
         zoom=zoom,
         height=520,
         tooltip=tooltip_html([("", "{to_html}"), ("", "{info}")], title="{title_html}"),
+    )
+    st.caption(
+        "Route line follows the GTFS street shape (geometry: gtfs_shape)."
+        if geometry == "gtfs_shape"
+        else "Geometry missing: no GTFS street shape for this line, so the "
+        "dashed line is a schematic through the stops in order — not the street."
     )

@@ -27,9 +27,18 @@ STREET = [stop(1, "Alpha", 32.0800, 34.7800), stop(2, "Beta", 32.0836, 34.7800),
 
 
 def entry(line, variant, stops, operator="Dan", operator_ref="3"):
+    # Street geometry: the path bends east between stops, so it is
+    # visibly not the straight stop-to-stop chain.
+    path = []
+    for a, b in zip(stops, stops[1:], strict=False):
+        path.append(a["coordinates"])
+        path.append([(a["coordinates"][0] + b["coordinates"][0]) / 2 + 0.0005,
+                     (a["coordinates"][1] + b["coordinates"][1]) / 2])
+    path.append(stops[-1]["coordinates"])
     return {"line": line, "operator": operator, "line_ref": int(line) * 10,
             "operator_ref": operator_ref, "gtfs_route_id": variant,
-            "shape": {"ride_id": 1, "path": [s["coordinates"] for s in stops],
+            "shape": {"ride_id": 1, "path": path, "geometry": "gtfs_shape",
+                      "stop_path": [s["coordinates"] for s in stops],
                       "stops": stops}}
 
 
@@ -45,9 +54,23 @@ def test_shared_segment_counts_lines_and_direction():
     assert [s["id"] for s in c["stops"]] == [1, 2, 3, 4]  # dominant direction
     assert c["name"] == "Alpha → Delta"
     assert c["compass"] == "N" and c["arrows"]
-    assert c["arrows"][0]["bearing_deg"] == pytest.approx(0, abs=2)
+    assert c["arrows"][0]["bearing_deg"] == pytest.approx(13, abs=5)  # along the bent street
     assert [d["lines_count"] for d in c["directions"]] == [2, 1]
-    assert c["length_m"] == pytest.approx(1200, abs=60)
+    assert c["length_m"] == pytest.approx(1200, abs=120)
+    # Drawn path is the street slice (bent), not the stop chain.
+    assert c["geometry"] == "gtfs_shape"
+    assert c["path"] != [s["coordinates"] for s in STREET]
+    assert any(abs(pt[0] - 34.7805) < 1e-6 for pt in c["path"])
+
+
+def test_corridor_without_street_shape_draws_no_line():
+    bare = entry("5", 101, STREET)
+    bare["shape"] = {"ride_id": 1, "path": [s["coordinates"] for s in STREET],
+                     "stops": STREET}  # stops only, no street geometry
+    corridors = server.build_corridors([bare], *CENTER, 2000)
+    assert len(corridors) == 1
+    assert corridors[0]["geometry"] == "missing"
+    assert corridors[0]["path"] == [] and corridors[0]["arrows"] == []
 
 
 def test_segments_with_different_lines_do_not_merge():
@@ -112,7 +135,7 @@ def payload(**kwargs):
     ]}
     kwargs.setdefault("now", NOW)
     kwargs.setdefault("positions", positions)
-    kwargs.setdefault("shape_of", lambda rid: entries[rid]["shape"])
+    kwargs.setdefault("shape_of", lambda rid, line_ref=None: entries[rid]["shape"])
     kwargs.setdefault("departures_of", fake_departures)
     return server.corridors_payload(*CENTER, 2000, 12, **kwargs)
 
@@ -129,7 +152,7 @@ def test_payload_shape_basis_windows_and_counts(routes):
     out = payload()
     assert out["basis"] == "scheduled"
     assert "Not live" in out["basis_label"]
-    assert out["geometry"] == "stop_to_stop"
+    assert out["geometry"] == "gtfs_shape"
     assert out["windows"]["morning_peak"]["label"] == "07:00–09:00"
     assert out["windows"]["current_hour"]["label"] == "19:00–20:00"
     assert out["available"] is True and out["warming"] is False
@@ -152,7 +175,7 @@ def test_payload_shape_basis_windows_and_counts(routes):
 
 
 def test_payload_warming_when_shapes_missing(routes):
-    out = payload(shape_of=lambda rid: None)
+    out = payload(shape_of=lambda rid, line_ref=None: None)
     assert out["corridors"] == []
     assert out["shapes_missing"] == 2 and out["warming"] is True
     assert "still loading" in out["note"]

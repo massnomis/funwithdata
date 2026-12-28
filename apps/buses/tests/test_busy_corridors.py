@@ -17,7 +17,8 @@ PATH_A = [[34.78, 32.08], [34.79, 32.09]]
 PATH_B = [[34.80, 32.10], [34.81, 32.11]]
 
 
-def row(name, departures, per_hour, lines="", lines_count=0, path=None, city=""):
+def row(name, departures, per_hour, lines="", lines_count=0, path=None, city="",
+        geometry="gtfs_shape"):
     return {
         "name": name,
         "from_name": name.split(" – ")[0],
@@ -28,6 +29,7 @@ def row(name, departures, per_hour, lines="", lines_count=0, path=None, city="")
         "departures": departures,
         "per_hour": per_hour,
         "path": path,
+        "geometry": geometry if path else "missing",
     }
 
 
@@ -38,7 +40,7 @@ def row(name, departures, per_hour, lines="", lines_count=0, path=None, city="")
 
 def test_score_blends_frequency_and_line_choice():
     assert bc.corridor_score(60, 10, 60, 10) == 10.0
-    assert bc.corridor_score(15, 10, 60, 10) == 65  # 0.7*sqrt(1/4) + 0.3*1
+    assert bc.corridor_score(15, 10, 60, 10) == 6.5  # 10*(0.7*sqrt(1/4) + 0.3*1)
     assert bc.corridor_score(60, 0, 60, 10) == 10.0  # unknown lines: frequency alone
     assert bc.corridor_score(0, 5, 60, 10) == 0
 
@@ -82,6 +84,7 @@ def test_rows_from_local_segments():
                 "per_hour": 90.0,
                 "lines": "5, 18 +2 more",
                 "path": PATH_A,
+                "geometry": "gtfs_shape",
             }
         ]
     )
@@ -90,12 +93,14 @@ def test_rows_from_local_segments():
     assert rows[0]["departures"] == 180
     assert rows[0]["lines_count"] == 4
     assert rows[0]["path"] == PATH_A
+    assert rows[0]["geometry"] == "gtfs_shape"
 
 
 def test_rows_from_stride_fallback_segments_have_no_invented_lines():
     # corridor_view_from_api segments carry no city and no lines column.
     segments = pd.DataFrame(
-        [{"from_name": "A", "to_name": "B", "trips": 30, "per_hour": 15.0, "path": PATH_B}]
+        [{"from_name": "A", "to_name": "B", "trips": 30, "per_hour": 15.0,
+          "path": PATH_B, "geometry": "gtfs_shape"}]
     )
     rows = bc.rows_from_segments(segments, hours=2)
     assert rows[0]["lines"] == "" and rows[0]["lines_count"] == 0
@@ -223,6 +228,7 @@ def segments_frame():
                 "per_hour": 90.0,
                 "lines": "5, 18",
                 "path": PATH_A,
+                "geometry": "gtfs_shape",
             }
         ]
     )
@@ -266,6 +272,74 @@ def test_load_city_falls_back_to_stride(monkeypatch):
     assert not ranked.empty
 
 
+def test_api_geometry_gtfs_shape_accepted_straight_refused():
+    base = {"name": "A – B", "departures": 60, "path": PATH_A}
+    # Declared GTFS street shape (top level or per corridor): drawn.
+    rows = bc.parse_api_payload({"geometry": "gtfs_shape", "corridors": [base]}, hours=2)
+    assert rows[0]["geometry"] == "gtfs_shape" and rows[0]["path"] == PATH_A
+    rows = bc.parse_api_payload(
+        {"corridors": [{**base, "geometry": "gtfs_shape"}]}, hours=2)
+    assert rows[0]["path"] == PATH_A
+    # Per-corridor declaration beats the payload's.
+    rows = bc.parse_api_payload(
+        {"geometry": "stop_to_stop",
+         "corridors": [{**base, "geometry": "gtfs_shape"}]}, hours=2)
+    assert rows[0]["path"] == PATH_A
+    # Stop-to-stop / schematic / undeclared: listed, geometry missing, no path.
+    for payload in (
+        {"geometry": "stop_to_stop", "corridors": [base]},
+        {"geometry": "schematic", "corridors": [base]},
+        {"corridors": [base]},
+        {"corridors": [{**base, "geometry": "straight"}]},
+    ):
+        rows = bc.parse_api_payload(payload, hours=2)
+        assert rows[0]["geometry"] == "missing" and rows[0]["path"] is None
+    # Bare end coordinates are a straight line, never synthesised into a path,
+    # even under a gtfs_shape declaration with no polyline.
+    ends = {"name": "A – B", "departures": 60,
+            "from_lat": 32.08, "from_lon": 34.78, "to_lat": 32.09, "to_lon": 34.79}
+    rows = bc.parse_api_payload({"geometry": "gtfs_shape", "corridors": [ends]}, hours=2)
+    assert rows[0]["path"] is None
+    # Ranking also strips any path not declared gtfs_shape.
+    ranked = bc.rank_corridors([row("A – B", 60, 30, path=PATH_A, geometry="missing")])
+    assert ranked.iloc[0]["geometry"] == "missing"
+    assert ranked.iloc[0]["path"] is None
+
+
+def test_local_segments_missing_geometry_not_drawn():
+    segments = pd.DataFrame([
+        {"from_name": "A", "to_name": "B", "trips": 30, "per_hour": 15.0,
+         "path": PATH_A, "geometry": "missing"},
+        {"from_name": "C", "to_name": "D", "trips": 20, "per_hour": 10.0,
+         "path": PATH_B},  # undeclared: also missing
+    ])
+    rows = bc.rows_from_segments(segments, hours=2)
+    assert [r["geometry"] for r in rows] == ["missing", "missing"]
+    assert all(r["path"] is None for r in rows)
+
+
+def test_corridor_segments_street_shape_or_missing_never_straight():
+    from data_processor import corridor_segments
+
+    visits = pd.DataFrame([
+        {"gtfs_ride_id": 1, "stop_sequence": 1, "gtfs_stop_id": 10,
+         "lat": 32.08, "lon": 34.78, "name": "A", "gtfs_route__line_ref": 5},
+        {"gtfs_ride_id": 1, "stop_sequence": 2, "gtfs_stop_id": 11,
+         "lat": 32.09, "lon": 34.79, "name": "B", "gtfs_route__line_ref": 5},
+    ])
+
+    class Shapes:
+        def between(self, ref, a, b):
+            return [[34.78, 32.08], [34.785, 32.085], [34.79, 32.09]]
+
+    shaped = corridor_segments(visits, 2, Shapes())
+    assert shaped.iloc[0]["geometry"] == "gtfs_shape"
+    assert len(shaped.iloc[0]["path"]) == 3
+    missing = corridor_segments(visits, 2, None)
+    assert missing.iloc[0]["geometry"] == "missing"
+    assert missing.iloc[0]["path"] is None  # no straight stop-to-stop fallback
+
+
 # ---------------------------------------------------------------------------
 # The page itself
 # ---------------------------------------------------------------------------
@@ -301,6 +375,7 @@ def test_page_renders_list_score_and_scheduled_basis(page):
     assert "180 scheduled departures" in text
     assert "Lines: 5, 18" in text
     assert "counted on this site" in text  # local source, named honestly
+    assert "gtfs_shape" in text  # geometry declared, street shape labelled
     frames = [d.value for d in at.dataframe]
     assert frames and "Morning departures" in frames[0].columns
     assert frames[0].iloc[0]["Score"] == 10.0

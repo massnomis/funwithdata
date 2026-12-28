@@ -19,6 +19,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import traffic_speed
+import trip_planner as tp
 from api_client import StrideAPIError, StrideValidationError
 from config import (
     COUNTRY_LOOKBACK_MIN,
@@ -68,8 +69,6 @@ from data_processor import (
     speed_band_index,
     speed_band_labels,
 )
-import predict
-import trust
 from ui_components import (
     FONT_STACK,
     area_option_label,
@@ -612,19 +611,6 @@ def _live_body(place: Place, lookback: int) -> None:
         older_n=headline.older,
         widened=widened,
     )
-    _newest = full_buses["recorded_at_time"].max()
-    _newest_local = _newest.tz_convert("Asia/Jerusalem")
-    _age_s = max(0.0, (fetched_at - _newest_local).total_seconds())
-    trust.strip(
-        trust.trust_strip_text(
-            source=trust.SOURCE,
-            as_of=f"{_newest_local:%Y-%m-%d %H:%M} Israel time, "
-            f"{trust.freshness_chip(_age_s)}",
-            coverage=f"{place.name}, {len(full_buses):,} vehicles reported in the "
-            f"last {lookback} min",
-            caveat="last known positions, not where vehicles are now",
-        )
-    )
     with c_count:
         if highlight:
             row = per_line.loc[per_line["line_key"] == followed].iloc[0]
@@ -925,7 +911,7 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
             "",
             [
                 (f"{sample['line_name']}, arrow shows its heading", HIGHLIGHT, "bus"),
-                ("Route", HIGHLIGHT, "line"),
+                ("Route (solid: GTFS street shape; dashed: geometry missing, schematic)", HIGHLIGHT, "line"),
                 ("Stop", INK, "dot"),
                 ("Other vehicles", MUTED, "dot"),
                 *you,
@@ -941,7 +927,8 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
     legend(
         "Operator",
         [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
-        + [("Other operators", OTHER_OPERATOR_COLOR, "dot"), ("Routes", MUTED, "line")]
+        + [("Other operators", OTHER_OPERATOR_COLOR, "dot"),
+           ("Routes (GTFS street shapes)", MUTED, "line")]
         + you,
     )
     sizes = "".join(
@@ -1392,10 +1379,13 @@ def _map_layers(
 
 
 def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
-    """The followed line's route (both directions) along the streets, and its stops."""
+    """The followed line's route (both directions) and its stops.
+
+    Solid only where a GTFS street shape exists; a direction with geometry
+    missing is a dashed schematic through its stops, never a normal line."""
     pairs = routes.dropna(subset=["gtfs_route_id"]).drop_duplicates("gtfs_route_id").head(4)
     shapes = street_shapes()
-    paths, stops, ends = [], [], {}
+    paths, schematic, stops, ends = [], [], [], {}
     for rid, line_ref in zip(pairs["gtfs_route_id"], pairs["line_ref"], strict=False):
         try:
             shape = fetch_route_shape(int(rid))
@@ -1403,9 +1393,12 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             shape = None
         street = shapes.path(line_ref) if shapes is not None else None
         if street:
-            paths.append({"path": street})
+            paths.append({"path": street, "geometry": "gtfs_shape"})
         elif shape is not None and shape.is_drawable:
-            paths.append({"path": shape.path})
+            schematic += [
+                {"path": d, "geometry": "missing"}
+                for d in tp.dashed(shape.path, dash_m=70.0, gap_m=50.0)
+            ]
         if shape is not None:
             lines = lines_at_stops(tuple(s["code"] for s in shape.stops if s.get("code")))
             total = len(shape.stops)
@@ -1430,7 +1423,7 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
                 }
                 for s in shape.stops
             ]
-    if not paths:
+    if not paths and not schematic:
         return []
     return [
         pdk.Layer(
@@ -1458,6 +1451,15 @@ def _route_layers(routes: pd.DataFrame) -> list[pdk.Layer]:
             width_min_pixels=3,
             cap_rounded=True,
             joint_rounded=True,
+        ),
+        pdk.Layer(
+            "PathLayer",
+            id="route_schematic",
+            data=schematic,
+            get_path="path",
+            get_color=hex_to_rgb(HIGHLIGHT, 170),
+            width_min_pixels=3,
+            cap_rounded=True,
         ),
         pdk.Layer(
             "ScatterplotLayer",
@@ -1543,20 +1545,7 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         )
         return
     st.dataframe(
-        board[
-            [
-                "line",
-                "to",
-                "next",
-                "expected",
-                "expected_range",
-                "live",
-                "later",
-                "stop",
-                "walk",
-                "operator",
-            ]
-        ],
+        board[["line", "to", "next", "expected", "live", "later", "stop", "walk", "operator"]],
         hide_index=True,
         width="stretch",
         height=min(460, 35 * len(board) + 38),
@@ -1574,13 +1563,6 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
                 help="Our estimate of when the live vehicle really gets here, from where "
                 "it last reported and how slow its trip has been. Buses only.",
             ),
-            "expected_range": st.column_config.TextColumn(
-                "Typical range",
-                width="small",
-                help="The expected time either side of the median miss: 2.3 min on lines "
-                "left out of the fit, against 3.7 for timetable plus lateness. Typical, "
-                "not a guarantee.",
-            ),
             "live": st.column_config.TextColumn(
                 "Live",
                 width="small",
@@ -1595,4 +1577,3 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
             "operator": st.column_config.TextColumn("Operator", width="small"),
         },
     )
-    st.caption(f"Expected times. {predict.METHOD_NOTE}")

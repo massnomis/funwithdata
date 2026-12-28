@@ -74,14 +74,12 @@ class Place:
 
     `label` is the English name (what share links carry); `label_he` is the
     Hebrew name when the timetable has one, shown beside it and searchable.
-    `code` is the stop code when the place is one stop, so the suggestion
-    list can show which stop it means ("" when it is a town or a custom point)."""
+    """
 
     label: str
     lat: float
     lon: float
     label_he: str = ""
-    code: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -232,24 +230,15 @@ def _grouped_stops(stops: pd.DataFrame) -> pd.DataFrame:
     return (
         stops.groupby(["name_en", "city_en"], dropna=False)
         .agg(lat=("lat", "mean"), lon=("lon", "mean"),
-             name_he=("name", "first"), city_he=("city", "first"), n=("lat", "size"),
-             # A grouped suggestion spans several bays: show a stop code
-             # only when every bay shares it, else it names the wrong bay.
-             code=("code", lambda s: s.iloc[0] if s.nunique(dropna=True) == 1 else ""))
+             name_he=("name", "first"), city_he=("city", "first"), n=("lat", "size"))
         .reset_index()
     )
 
 
 def _stop_place(name_en: str, city_en: str, name_he: object,
-                lat: float, lon: float, code: object = "") -> Place:
+                lat: float, lon: float) -> Place:
     city = f", {city_en}" if city_en else ""
-    if code is None or pd.isna(code):
-        shown = ""
-    elif isinstance(code, float) and code.is_integer():
-        shown = str(int(code))
-    else:
-        shown = str(code).strip()
-    return Place(f"{name_en}{city}", float(lat), float(lon), str(name_he or ""), shown)
+    return Place(f"{name_en}{city}", float(lat), float(lon), str(name_he or ""))
 
 
 def _norm_names(names: list[str]) -> list[tuple[str, list[str]]]:
@@ -283,7 +272,7 @@ def _candidates(stops: pd.DataFrame) -> list[tuple[Place, int, float, list]]:
         out.append((place, 0, -float(n), _norm_names(names)))
     for r in _grouped_stops(stops).itertuples():
         place = _stop_place(str(r.name_en or ""), str(r.city_en or ""),
-                            r.name_he, r.lat, r.lon, r.code)
+                            r.name_he, r.lat, r.lon)
         names = [str(r.name_en or ""), str(r.name_he or ""),
                  f"{r.name_en} {r.city_en}", f"{r.name_he} {r.city_he}"]
         out.append((place, 1, float(len(place.label)), _norm_names(names)))
@@ -328,7 +317,7 @@ def search_places(stops: pd.DataFrame, text: str, limit: int = 8) -> list[Place]
             for r in stops[mask].head(3).itertuples():
                 out.append((0.0 if exact else 0.5, 1, 0.0, Place(
                     f"Stop {r.code}: {r.name_en}, {r.city_en}", float(r.lat), float(r.lon),
-                    str(r.name or ""), str(r.code))))
+                    str(r.name or ""))))
             if exact and out:
                 break
 
@@ -382,21 +371,15 @@ def nearby_places(stops: pd.DataFrame, lat: float, lon: float,
     """Distinct stops nearest a known location, nearest first."""
     near = stops_near(stops, lat, lon, max_km=max_km, limit=60)
     out: list[Place] = []
-    by_label: dict[str, Place] = {}
+    seen: set[str] = set()
     for r in near.itertuples():
         s = stops.loc[int(r.stop)]
         place = _stop_place(str(s["name_en"] or ""), str(s["city_en"] or ""),
-                            s["name"], float(s["lat"]), float(s["lon"]), s["code"])
-        kept = by_label.get(place.label)
-        if kept is None:
-            by_label[place.label] = place
+                            s["name"], float(s["lat"]), float(s["lon"]))
+        if place.label not in seen:
+            seen.add(place.label)
             out.append(place)
-        elif kept.code and place.code and kept.code != place.code:
-            # Same name, different bays: one bay's code must not label both.
-            cleared = Place(kept.label, kept.lat, kept.lon, kept.label_he, "")
-            out[out.index(kept)] = cleared
-            by_label[place.label] = cleared
-        if len(out) >= limit and kept is None:
+        if len(out) >= limit:
             break
     return out
 
@@ -1245,25 +1228,53 @@ def plan_trips(
 # ---------------------------------------------------------------------------
 
 
-def leg_path(table: DayTimetable, stops: pd.DataFrame, leg: Leg) -> list[list[float]]:
-    """[lon, lat] points of the ride along the street shapes, stop to stop.
+def leg_segments(
+    table: DayTimetable, stops: pd.DataFrame, leg: Leg
+) -> list[tuple[list[list[float]], str]]:
+    """Per stretch: ([lon, lat] path, geometry), in riding direction.
 
-    Each stretch's path is cut from the street shape of the busiest line there; where
-    the store has none the path is the straight line between its stops."""
+    geometry is 'gtfs_shape' only where the store cut the stretch from a
+    GTFS street shape (the busiest line there). Where it has none the
+    geometry is 'missing' and the path is just the two stop ends — a
+    schematic straight that callers must draw dashed and labelled as
+    geometry missing, never as a normal street route.
+    """
     lat, lon = stops["lat"].to_numpy(), stops["lon"].to_numpy()
     pair = np.asarray(table.pair)
     stop = np.asarray(table.stop)
-    path: list[list[float]] = []
+    segments: list[tuple[list[list[float]], str]] = []
     for r in range(leg.board_row, leg.alight_row):
         s_from, s_to = int(stop[r]), int(stop[r + 1])
         p = int(pair[r])
-        seg = table.pair_path(p) if p >= 0 else [[lon[s_from], lat[s_from]], [lon[s_to], lat[s_to]]]
-        if len(seg) >= 2:
-            # Stored in the direction of the line it was cut from: flip it when we ride the other way.
-            first = (seg[0][0] - lon[s_from]) ** 2 + (seg[0][1] - lat[s_from]) ** 2
-            last = (seg[-1][0] - lon[s_from]) ** 2 + (seg[-1][1] - lat[s_from]) ** 2
-            if last < first:
-                seg = seg[::-1]
+        geometry = table.pair_geometry(p) if p >= 0 else "missing"
+        if geometry == "gtfs_shape":
+            seg = table.pair_path(p)
+            if len(seg) >= 2:
+                # Stored in the direction of the line it was cut from: flip
+                # it when we ride the other way.
+                first = (seg[0][0] - lon[s_from]) ** 2 + (seg[0][1] - lat[s_from]) ** 2
+                last = (seg[-1][0] - lon[s_from]) ** 2 + (seg[-1][1] - lat[s_from]) ** 2
+                if last < first:
+                    seg = seg[::-1]
+            else:  # a shaped flag with no usable coords is not geometry
+                geometry = "missing"
+                seg = [[float(lon[s_from]), float(lat[s_from])],
+                       [float(lon[s_to]), float(lat[s_to])]]
+        else:
+            seg = [[float(lon[s_from]), float(lat[s_from])],
+                   [float(lon[s_to]), float(lat[s_to])]]
+        segments.append((seg, geometry))
+    return segments
+
+
+def leg_path(table: DayTimetable, stops: pd.DataFrame, leg: Leg) -> list[list[float]]:
+    """[lon, lat] points of the ride, stretches joined (see leg_segments).
+
+    For lengths and fitting only: missing-geometry stretches contribute
+    their straight stop ends, so this must not be drawn as one normal
+    route line — draw leg_segments, dashed where geometry is missing."""
+    path: list[list[float]] = []
+    for seg, _geometry in leg_segments(table, stops, leg):
         path.extend(seg if not path else seg[1:])
     return path
 
