@@ -1,0 +1,866 @@
+[
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Datagov MCP",
+  "url": "https://github.com/aviveldan/datagov-mcp",
+  "description": "MCP server for data.gov.il"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Data.gov.il MCP",
+  "url": "https://github.com/DavidOsherdiagnostica/data-gov-il-mcp",
+  "description": "MCP server for data.gov.il"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Data.gov.il MCP",
+  "url": "https://github.com/eyalkatzaf/data-gov-il-mcp",
+  "description": "MCP server for data.gov.il"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Data Israel",
+  "url": "https://github.com/LiorVainer/data-israel",
+  "description": "Israeli data utilities"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Skills-IL MCPs",
+  "url": "https://github.com/skills-il/mcps",
+  "description": "MCP servers for Israeli data sources"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Skills-IL Government Services",
+  "url": "https://github.com/skills-il/government-services",
+  "description": "Israeli government services skills"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Skills-IL Tax & Finance",
+  "url": "https://github.com/skills-il/tax-and-finance",
+  "description": "Israeli tax & finance skills (mas rechisha etc.)"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "Databricks Gov Data App",
+  "url": "https://github.com/Shaked-Gal/Databricks-Gov-Data-App",
+  "description": "Databricks app over Israeli government data"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "UP360 MCP",
+  "url": "https://github.com/eliko86/up360mcp",
+  "description": "UP360 MCP server"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "DataCity CKAN DGP",
+  "url": "https://github.com/hasadna/datacity-ckan-dgp",
+  "description": "Automation loading Israeli municipal datasets into DataCity CKAN"
+ },
+ {
+  "category": "Government & data.gov.il tooling",
+  "name": "GovScraper (Letz HaMimshal)",
+  "url": "https://github.com/zomer-g/letz-hamimshal-extension",
+  "description": "Browser extension bulk-downloading open datasets from gov.il"
+ },
+ {
+  "category": "Statistics (CBS)",
+  "name": "Israel Statistics MCP",
+  "url": "https://github.com/reuvenaor/israel-statistics-mcp",
+  "description": "CBS data via MCP"
+ },
+ {
+  "category": "Statistics (CBS)",
+  "name": "Israeli CBS MCP",
+  "url": "https://github.com/amirrosi/israeli-cbs-mcp",
+  "description": "Israeli CBS data MCP server"
+ },
+ {
+  "category": "Statistics (CBS)",
+  "name": "Israstat Explorer",
+  "url": "https://github.com/romanzarkhin/israstat-explorer",
+  "description": "Israeli statistics explorer"
+ },
+ {
+  "category": "Statistics (CBS)",
+  "name": "il.cbs.muni (R)",
+  "url": "https://github.com/cran/il.cbs.muni",
+  "description": "R package for CBS municipal data"
+ },
+ {
+  "category": "Statistics (CBS)",
+  "name": "EconFin Functions",
+  "url": "https://github.com/107SBakst/econfin_functions",
+  "description": "Israeli econ/finance helper functions"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knessy",
+  "url": "https://github.com/amnir/knessy",
+  "description": "Knesset data utility"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knesset Data Vote",
+  "url": "https://github.com/moshelati/knesset-data-vote",
+  "description": "Knesset voting data"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knesset Committees PM",
+  "url": "https://github.com/zomer-g/Knesset_Committees_PM",
+  "description": "Knesset committees project management data"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Supreme Court",
+  "url": "https://github.com/zomer-g/Supreme-Court",
+  "description": "Israeli Supreme Court data"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "ILSC Data",
+  "url": "https://github.com/jschler/ILSC_Data",
+  "description": "Israeli Supreme Court data"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Israel Elections Data Analysis",
+  "url": "https://github.com/AriehA1995/israel-elections-data-analysis",
+  "description": "Israeli elections data analysis"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knesset Data Pipelines",
+  "url": "https://github.com/hasadna/knesset-data-pipelines",
+  "description": "Open Knesset's main scrapers and processing pipelines"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "knesset-data-python",
+  "url": "https://github.com/hasadna/knesset-data-python",
+  "description": "Python module for API access to Knesset data"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knesset MCP",
+  "url": "https://github.com/zohar/knesset-mcp",
+  "description": "MCP server over the Knesset OData API"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Knesset Corpus",
+  "url": "https://github.com/HaifaCLG/KnessetCorpus",
+  "description": "Annotated corpus of Knesset committee and plenum protocols"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "OpenLaw Bot",
+  "url": "https://github.com/hasadna/openlaw-bot",
+  "description": "Hasadna bot maintaining an up-to-date open book of Israeli laws"
+ },
+ {
+  "category": "Knesset, Elections & Judicial",
+  "name": "Israeli Elections Analyzer",
+  "url": "https://github.com/amiram/Elections",
+  "description": "Knesset election results by ballot box and locality"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Bank Scrapers",
+  "url": "https://github.com/eshaham/israeli-bank-scrapers",
+  "description": "Canonical Israeli bank scrapers (banks + cards)"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Bank Scrapers Modern Schemas",
+  "url": "https://github.com/Urigo/israeli-bank-scrapers-modern-schemas",
+  "description": "Modern Bank Hapoalim schemas"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Asher MCP",
+  "url": "https://github.com/shlomiuziel/asher-mcp",
+  "description": "MCP over israeli-bank-scrapers"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "IL Bank MCP",
+  "url": "https://github.com/glekner/il-bank-mcp",
+  "description": "Israeli bank MCP server"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Bank MCP",
+  "url": "https://github.com/mottibec/israeli-bank-mcp",
+  "description": "Israeli bank MCP server"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Moneyman",
+  "url": "https://github.com/daniel-hauser/moneyman",
+  "description": "Bank-scrape aggregator with pluggable storage"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Caspion",
+  "url": "https://github.com/brafdlog/caspion",
+  "description": "Personal-finance app with bank scrape"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "ShekelSync",
+  "url": "https://github.com/AvnerAdda/shekelsync",
+  "description": "Electron desktop finance tracker"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Finance Scraper",
+  "url": "https://github.com/orzarchi/israeli-finance-scraper",
+  "description": "Israeli finance scraper"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli YNAB Updater",
+  "url": "https://github.com/eshaham/israeli-ynab-updater",
+  "description": "YNAB updater for Israeli accounts"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Banks → Actual Budget Importer",
+  "url": "https://github.com/tomerh2001/israeli-banks-actual-budget-importer",
+  "description": "Actual Budget importer"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Bank Scrapers → Actual Budget",
+  "url": "https://github.com/sergienko4/israeli-bank-scrapers-to-actual-budget",
+  "description": "Bank scrapers → Actual Budget"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Finparse",
+  "url": "https://github.com/shustinm/finparse",
+  "description": "Bank scrapers → Firefly III"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Cheshbeshbon",
+  "url": "https://github.com/ohadbarr1/cheshbeshbon",
+  "description": "Israeli bookkeeping"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Nudlers",
+  "url": "https://github.com/enudler/nudlers",
+  "description": "Personal finance (scope unclear)"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Cashpilot",
+  "url": "https://github.com/danielcashpilot/cashpilot",
+  "description": "Generic cashflow tool"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Open Pension",
+  "url": "https://github.com/hasadna/open_pension",
+  "description": "Parses and exposes Israeli pension-fund holdings"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Bank Scrapers Desktop",
+  "url": "https://github.com/baruchiro/israeli-bank-scrapers-desktop",
+  "description": "Desktop app fetching Israeli bank and card transactions"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Scipio",
+  "url": "https://github.com/t0mer/scipio",
+  "description": "Self-hosted REST API around israeli-bank-scrapers"
+ },
+ {
+  "category": "Banking & Personal Finance",
+  "name": "Israeli Banks SimpleFIN Bridge",
+  "url": "https://github.com/tomerh2001/israeli-banks-simplefin-bridge",
+  "description": "SimpleFIN bridge feeding Israeli bank data into budgeting apps"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Israel Nadlan Data",
+  "url": "https://github.com/AdanimInstitue/israel-nadlan-data",
+  "description": "Israeli real-estate (Nadlan) dataset"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Israel Nadlan Data Collector",
+  "url": "https://github.com/AdanimInstitue/israel-nadlan-data-collector",
+  "description": "Collector for Israeli real-estate (Nadlan) data"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Nadlan Skill",
+  "url": "https://github.com/IsraelZablianov/nadlan-skill",
+  "description": "Wraps nadlan.gov.il transaction history"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Nadlan MCP",
+  "url": "https://github.com/nitzpo/nadlan-mcp",
+  "description": "MCP server for nadlan.gov.il"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Gov Nadlan Fetcher",
+  "url": "https://github.com/jmpfar/gov-nadlan-fetcher",
+  "description": "Wraps nadlan.gov.il internal JSON endpoints"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "NadlanAI",
+  "url": "https://github.com/Exitiumverum/NadlanAI",
+  "description": "Nadlan AI tool"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Yad2 Scraper",
+  "url": "https://github.com/NivEz/yad2-scraper",
+  "description": "Yad2 listings scraper"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Yad2 Listings",
+  "url": "https://github.com/TamirMa/yad2listings",
+  "description": "Yad2 listings on a graph"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Yad2 RSS",
+  "url": "https://github.com/almog/yad2",
+  "description": "RSS feed over yad2.co.il"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Yad2 Clipboard",
+  "url": "https://github.com/dplesh/yad2clipboard",
+  "description": "Copy Yad2 nadlan post to clipboard"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "DiraAi",
+  "url": "https://github.com/Idantall/DiraAi",
+  "description": "Madlan-style listings browser"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Israel Housing Finder",
+  "url": "https://github.com/TCyberChef/israel-housing-finder",
+  "description": "Israel housing finder"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Find Apartments",
+  "url": "https://github.com/cxt9/find-apartments",
+  "description": "Apartment finder"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Israel Housing Price Prediction",
+  "url": "https://github.com/shualilaw1-commits/israel-housing-price-prediction",
+  "description": "Israel housing price prediction"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Real-Estate Prediction ML",
+  "url": "https://github.com/mosegorge/Real-estate-prediction-machine-learning",
+  "description": "Real-estate price prediction ML"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Hebrew RAG Real-Estate",
+  "url": "https://github.com/oshritmau/hebrew-rag-realestate",
+  "description": "Hebrew RAG over real-estate data"
+ },
+ {
+  "category": "Real Estate — Nadlan, Yad2, Madlan",
+  "name": "Diralottery",
+  "url": "https://github.com/ddark-il/diralottery",
+  "description": "Dira BeHanaha (Mehir Lamishtaken) lottery tracker"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Mashkanta",
+  "url": "https://github.com/ndor/mashkanta",
+  "description": "Israeli mortgage optimisation"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Rent or Buy",
+  "url": "https://github.com/erezs1234/rent-or-buy",
+  "description": "Hebrew rent-vs-mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Israeli Mortgage Calculator",
+  "url": "https://github.com/aaron-a-d/israeli-mortgage-calculator",
+  "description": "Israeli mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "MyMortgage",
+  "url": "https://github.com/noybi642-yarin/MyMortgage",
+  "description": "Mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Mortgage Calculator Site",
+  "url": "https://github.com/oados112/mortgage-calculator-site",
+  "description": "Mortgage calculator site"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Mashkanta Pro",
+  "url": "https://github.com/tuvalgueta/Mashkanta-Pro",
+  "description": "Israeli mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "MashkantaAI",
+  "url": "https://github.com/Baruchhanya/MashkantaAI",
+  "description": "AI-assisted mortgage tool"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Mashkanta 2",
+  "url": "https://github.com/amitre/Mashkanta2",
+  "description": "Israeli mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Mashkanta (RGproj)",
+  "url": "https://github.com/RGproj/Mashkanta",
+  "description": "Israeli mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Smart Mortgage Calculator",
+  "url": "https://github.com/NISANH66/Smart-Mortgage-Calculator",
+  "description": "Smart mortgage calculator"
+ },
+ {
+  "category": "Mortgages & Housing Calculators",
+  "name": "Sayeret Calculator",
+  "url": "https://github.com/roy-aniccai/Sayeret-Calculator",
+  "description": "Mortgage qualification calculator"
+ },
+ {
+  "category": "Supermarket Prices",
+  "name": "Israeli Supermarket Scrapers",
+  "url": "https://github.com/OpenIsraeliSupermarkets/israeli-supermarket-scarpers",
+  "description": "Scrapers for Israeli supermarket price data"
+ },
+ {
+  "category": "Supermarket Prices",
+  "name": "Israeli Supermarket Parsers",
+  "url": "https://github.com/OpenIsraeliSupermarkets/israeli-supermarket-parsers",
+  "description": "Parsers for Israeli supermarket price data"
+ },
+ {
+  "category": "Supermarket Prices",
+  "name": "PricyAPI",
+  "url": "https://github.com/tomereliel0/PricyAPI",
+  "description": "Price-data API"
+ },
+ {
+  "category": "Supermarket Prices",
+  "name": "Israeli Supermarket Data",
+  "url": "https://github.com/AKorets/israeli-supermarket-data",
+  "description": "Collected supermarket price-transparency data"
+ },
+ {
+  "category": "Supermarket Prices",
+  "name": "fluhus/prices",
+  "url": "https://github.com/fluhus/prices",
+  "description": "Go tool collecting and parsing supermarket price files"
+ },
+ {
+  "category": "Health",
+  "name": "Israel Doctor Data",
+  "url": "https://github.com/MatanEcon/israel-doctor-data",
+  "description": "Israeli physicians dataset"
+ },
+ {
+  "category": "Health",
+  "name": "COVID-19 Vaccine Efficacy",
+  "url": "https://github.com/ecampau/COVID-19-Vaccine-Efficacy",
+  "description": "COVID-19 vaccine efficacy analysis (incl. Israeli data)"
+ },
+ {
+  "category": "Health",
+  "name": "Israel COVID-19 Data",
+  "url": "https://github.com/idandrd/israel-covid19-data",
+  "description": "Charts and data on COVID-19 spread in Israel"
+ },
+ {
+  "category": "Energy & Environment",
+  "name": "Israel Energy Data",
+  "url": "https://github.com/nzo-heschel/israel-energy-data",
+  "description": "Israeli energy sector data"
+ },
+ {
+  "category": "Energy & Environment",
+  "name": "Land Cover Classification",
+  "url": "https://github.com/DeanZigdon/land_cover_classification",
+  "description": "Land cover classification (Israel)"
+ },
+ {
+  "category": "Energy & Environment",
+  "name": "WAQI Stations Israel",
+  "url": "https://github.com/danielrosehill/WAQI-Stations-Israel",
+  "description": "Static snapshot of WAQI air-quality reporting points in Israel"
+ },
+ {
+  "category": "Energy & Environment",
+  "name": "Israel Municipal Waste Dashboard",
+  "url": "https://github.com/adina-paley/waste-dashboard",
+  "description": "Per-authority recycling and landfill figures"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Airport Data Pipeline",
+  "url": "https://github.com/Ofigu/airport-data-pipeline",
+  "description": "Israeli airport data pipeline"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Migdal Garage Project",
+  "url": "https://github.com/rachelbak/MigdalGarageProject",
+  "description": "Migdal Garage project"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Open Bus Map Search",
+  "url": "https://github.com/hasadna/open-bus-map-search",
+  "description": "Hasadna site showing Israeli bus performance, gaps and routes from SIRI/GTFS data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Open Bus",
+  "url": "https://github.com/hasadna/open-bus",
+  "description": "Hasadna's original analysis of Israel's public transport data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Open Bus Pipelines",
+  "url": "https://github.com/hasadna/open-bus-pipelines",
+  "description": "Airflow pipelines collecting Israeli bus SIRI/GTFS data for Stride"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Open Bus Stride API",
+  "url": "https://github.com/hasadna/open-bus-stride-api",
+  "description": "REST API serving Stride's historical Israeli public-transport data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Open Bus Stride Client",
+  "url": "https://github.com/hasadna/open-bus-stride-client",
+  "description": "Python client and notebooks for the Stride bus-data API"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "OpenTrain Community",
+  "url": "https://github.com/hasadna/OpenTrainCommunity",
+  "description": "Community analysis of Israel Railways train delay data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Better Rail",
+  "url": "https://github.com/better-rail/app",
+  "description": "Open-source alternative client for Israel Railways timetables and live data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "ANYWAY",
+  "url": "https://github.com/data-for-change/anyway",
+  "description": "Road accidents and fatalities map and platform (originally a Hasadna project)"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "Israel Public Transport API",
+  "url": "https://github.com/benyaming/israel-public-transport-api",
+  "description": "Python wrapper for Ministry of Transport real-time SIRI data"
+ },
+ {
+  "category": "Transport & Aviation",
+  "name": "NextTrain Israel Tooling",
+  "url": "https://github.com/sergenes/next-train-israel-tooling",
+  "description": "SQLite database of Israel Railways timetable data and build tooling"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Israel Alerts Data",
+  "url": "https://github.com/dleshem/israel-alerts-data",
+  "description": "Israeli alerts (Pikud HaOref) historical data"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Israel Shelters Database",
+  "url": "https://github.com/dev-symbol/Israel-Shelters-Databas",
+  "description": "Israel public shelters database"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Oref Alert (Home Assistant)",
+  "url": "https://github.com/amitfin/oref_alert",
+  "description": "Home Assistant integration for Pikud HaOref alerts"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "pikud-haoref-api",
+  "url": "https://github.com/eladnava/pikud-haoref-api",
+  "description": "Node.js wrapper for Pikud HaOref's unofficial alert API"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "python-red-alert",
+  "url": "https://github.com/Zontex/python-red-alert",
+  "description": "Python client for the Pikud HaOref alert API"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Redalert (MQTT)",
+  "url": "https://github.com/t0mer/Redalert",
+  "description": "Red alert monitor publishing Pikud HaOref alerts to MQTT"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Oref Alerts Proxy",
+  "url": "https://github.com/dmatik/oref-alerts-proxy-ms",
+  "description": "Spring Boot microservice proxying Pikud HaOref alerts"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Pikud HaOref GraphQL API",
+  "url": "https://github.com/TuvalSimha/pikud-haoref-api-graphql",
+  "description": "GraphQL API over Pikud HaOref alert history"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Awesome Red Alerts",
+  "url": "https://github.com/danielrosehill/Awesome-Red-Alerts",
+  "description": "Curated list of red alert (Tzeva Adom) notification projects"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Miklat MCP Data",
+  "url": "https://github.com/danielrosehill/Miklat-MCP-Data",
+  "description": "Data pipeline for the Miklat (shelters) MCP server"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "JLM Shelters Data",
+  "url": "https://github.com/danielrosehill/jlm-shelters-data",
+  "description": "Community dataset of Jerusalem public bomb shelters (jlmshelters.com)"
+ },
+ {
+  "category": "Public Safety & Civil Defence",
+  "name": "Iran–Israel War 2026 OSINT Data",
+  "url": "https://github.com/danielrosehill/Iran-Israel-War-2026-OSINT-Data",
+  "description": "Structured data on Iranian aerial attacks on Israel and others, 2024–present"
+ },
+ {
+  "category": "Geospatial & Land",
+  "name": "Israel Geolocation",
+  "url": "https://github.com/akivaschiff/israel-geolocation",
+  "description": "Israel geolocation utilities"
+ },
+ {
+  "category": "Geospatial & Land",
+  "name": "Land Hunter",
+  "url": "https://github.com/bengurevich1danyel/land-hunter",
+  "description": "Parcel tracking, plan monitoring, spatial"
+ },
+ {
+  "category": "Geospatial & Land",
+  "name": "QGIS Israeli Open Data",
+  "url": "https://github.com/KaplanOpenSource/qgis-open-data",
+  "description": "QGIS plugin adding Israeli open spatial data layers"
+ },
+ {
+  "category": "Geospatial & Land",
+  "name": "Israel Municipalities Polygons",
+  "url": "https://github.com/idoivri/israel-municipalities-polygons",
+  "description": "GeoJSON boundary polygons for Israeli municipalities"
+ },
+ {
+  "category": "Geospatial & Land",
+  "name": "Israeli Cities and Streets List",
+  "url": "https://github.com/GabMic/israeli-cities-and-streets-list",
+  "description": "JSON list of every Israeli city and street name"
+ },
+ {
+  "category": "Currency & FX",
+  "name": "Exchange Rate Tracker",
+  "url": "https://github.com/Avigail3648/Exchange-rate-tracker",
+  "description": "Exchange rate tracker"
+ },
+ {
+  "category": "Currency & FX",
+  "name": "Currency Exchange Rates",
+  "url": "https://github.com/attogram/currency-exchange-rates",
+  "description": "Currency exchange rates dataset"
+ },
+ {
+  "category": "Currency & FX",
+  "name": "BOI Exchange Rates",
+  "url": "https://github.com/Gugulator/boi_exchange_rates",
+  "description": "Home Assistant integration for Bank of Israel exchange rates"
+ },
+ {
+  "category": "Civic & General",
+  "name": "Ocal",
+  "url": "https://github.com/zomer-g/ocal",
+  "description": "Open calendar / civic data"
+ },
+ {
+  "category": "Civic & General",
+  "name": "Urban Guardian MCP",
+  "url": "https://github.com/GaryShnol/urban-guardian-mcp",
+  "description": "Urban / civic MCP (zoning, permits)"
+ },
+ {
+  "category": "Budget & Public Spending",
+  "name": "BudgetKey (Open Budget)",
+  "url": "https://github.com/OpenBudget/BudgetKey",
+  "description": "Main repo of the Open Budget project opening the Israeli state budget"
+ },
+ {
+  "category": "Budget & Public Spending",
+  "name": "BudgetKey Data Pipelines",
+  "url": "https://github.com/OpenBudget/budgetkey-data-pipelines",
+  "description": "Pipelines ingesting budget, procurement, supports and entity data"
+ },
+ {
+  "category": "Budget & Public Spending",
+  "name": "BudgetKey MCP",
+  "url": "https://github.com/OpenBudget/budgetkey-mcp",
+  "description": "MCP server exposing Open Budget data to LLM agents"
+ },
+ {
+  "category": "Budget & Public Spending",
+  "name": "OpenMuni Budgets",
+  "url": "https://github.com/hasadna/openmuni-budgets",
+  "description": "Web app and API for comparing Israeli municipal budgets"
+ },
+ {
+  "category": "Budget & Public Spending",
+  "name": "Arnona Israel",
+  "url": "https://github.com/mikey641/arnona-israel",
+  "description": "Dataset, API and scraper of municipal Arnona (property tax) rates per m²"
+ },
+ {
+  "category": "Weather & Climate",
+  "name": "IMS Home Assistant Component",
+  "url": "https://github.com/GuyKh/ims-custom-component",
+  "description": "Israel Meteorological Service integration for Home Assistant"
+ },
+ {
+  "category": "Weather & Climate",
+  "name": "py-weatheril",
+  "url": "https://github.com/t0mer/py-weatheril",
+  "description": "Python wrapper for IMS current weather, forecasts and radar"
+ },
+ {
+  "category": "Weather & Climate",
+  "name": "israel-weather-rs",
+  "url": "https://github.com/barakplasma/israel-weather-rs",
+  "description": "Rust parser turning IMS forecast XML into structs and JSON"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "danielrosehill/Jerusalem-Air-Quality-Shabbat",
+  "url": "https://huggingface.co/datasets/danielrosehill/Jerusalem-Air-Quality-Shabbat",
+  "description": "Jerusalem air-quality readings on Shabbat — derived from Israeli environmental monitoring data."
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "HaifaCLGroup/KnessetCorpus",
+  "url": "https://huggingface.co/datasets/HaifaCLGroup/KnessetCorpus",
+  "description": "Annotated Knesset plenum and committee protocols with metadata"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "ZeAlenu/knesset-data",
+  "url": "https://huggingface.co/datasets/ZeAlenu/knesset-data",
+  "description": "Knesset OData API tables exported to sharded JSONL, CC-BY-SA"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "ivrit-ai/knesset-plenums",
+  "url": "https://huggingface.co/datasets/ivrit-ai/knesset-plenums",
+  "description": "Plenum audio/video aligned with official protocols (ivrit.ai) (gated (auto-approve))"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "LevMuchnik/SupremeCourtOfIsrael",
+  "url": "https://huggingface.co/datasets/LevMuchnik/SupremeCourtOfIsrael",
+  "description": "2022 snapshot of Supreme Court public verdicts with metadata"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "gkour/israeli_law",
+  "url": "https://huggingface.co/datasets/gkour/israeli_law",
+  "description": "Statutes, regulations and orders from Hebrew Wikisource"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "kjhq/Israel-Stock-Symbols-and-Metadata",
+  "url": "https://huggingface.co/datasets/kjhq/Israel-Stock-Symbols-and-Metadata",
+  "description": "Symbols and metadata for TASE-listed companies"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "gtfintechlab/bank_of_israel",
+  "url": "https://huggingface.co/datasets/gtfintechlab/bank_of_israel",
+  "description": "Annotated BOI monetary-policy communications (hawkish/dovish)"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "danielrosehill/Israel-Alerting-Zones",
+  "url": "https://huggingface.co/datasets/danielrosehill/Israel-Alerting-Zones",
+  "description": "Pikud HaOref alerting zones (Hebrew names as used by the HFC)"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "danielrosehill/Jerusalem-Emergency-Shelters-0925",
+  "url": "https://huggingface.co/datasets/danielrosehill/Jerusalem-Emergency-Shelters-0925",
+  "description": "Jerusalem public shelter locations, September 2025"
+ },
+ {
+  "category": "Datasets on Hugging Face",
+  "name": "danielrosehill/Iran-Israel-War-2026",
+  "url": "https://huggingface.co/datasets/danielrosehill/Iran-Israel-War-2026",
+  "description": "OSINT dataset of Iranian missile and drone attack waves"
+ },
+ {
+  "category": "Contributing",
+  "name": "Israeli Open Source Projects",
+  "url": "https://github.com/danielrosehill/Israeli-Open-Source-Projects",
+  "description": "Wider index of Israeli open-source projects — civic tech, finance, careers, real estate, smart home, media."
+ },
+ {
+  "category": "Contributing",
+  "name": "Israel Projects Index",
+  "url": "https://github.com/danielrosehill/Israel-Projects-Index",
+  "description": "Master index of Israel-related repositories, datasets, and Hugging Face spaces."
+ },
+ {
+  "category": "Contributing",
+  "name": "Israeli AI Tools & Ecosystem",
+  "url": "https://github.com/danielrosehill/Israeli-AI-Tools-And-Ecosystem",
+  "description": "AI-native projects: agents, agent skills, MCP servers, Hebrew-language resources, communities, ecosystem map."
+ }
+]
