@@ -9,6 +9,8 @@ struct TownScreen: View {
     @State private var comparing = false
     @State private var compareTown: Town?
     @State private var pendingCompare: Town?
+    @State private var analysing = false
+    @State private var watchItems: [WatchItem] = WatchlistStore.load()
 
     var body: some View {
         List {
@@ -56,6 +58,23 @@ struct TownScreen: View {
                 } label: {
                     Label(tr("Compare with another town", "השוואה ליישוב אחר"), systemImage: "arrow.left.arrow.right")
                 }
+                Button {
+                    analysing = true
+                } label: {
+                    Label(tr("Analyse a deal here", "ניתוח עסקה כאן"), systemImage: "function")
+                }
+                Button {
+                    let item = WatchItem(townCode: town.code, hoodName: nil,
+                                         savedPpm: town.ppm,
+                                         savedDealsThrough: snapshot.meta.dealsThrough)
+                    watchItems = WatchlistStore.toggling(watchItems, item)
+                    WatchlistStore.save(watchItems)
+                } label: {
+                    Label(isWatched ? tr("Watching — tap to stop", "במעקב — הקישו להפסקה")
+                                    : tr("Watch this town", "מעקב אחר היישוב"),
+                          systemImage: isWatched ? "eye.fill" : "eye")
+                }
+                .accessibilityHint(tr("Saved on this phone only", "נשמר בטלפון הזה בלבד"))
             }
 
             rentAndRoomsSections
@@ -97,6 +116,16 @@ struct TownScreen: View {
         .sheet(item: $compareTown) { other in
             CompareScreen(snapshot: snapshot, town: town, other: other)
         }
+        .sheet(isPresented: $analysing) {
+            NavigationStack {
+                DealCalculatorScreen(snapshot: snapshot, town: town)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("Close", "סגירה")) { analysing = false }
+                        }
+                    }
+            }
+        }
         .onAppear {
             // Screenshot aid (debug builds): -compare 5000.
             if compareTown == nil, let code = Launch.value("compare").flatMap(Int.init),
@@ -104,6 +133,10 @@ struct TownScreen: View {
                 compareTown = other
             }
         }
+    }
+
+    private var isWatched: Bool {
+        watchItems.contains { $0.townCode == town.code && $0.hoodName == nil }
     }
 
     private func bandLabel(_ band: Int) -> String {

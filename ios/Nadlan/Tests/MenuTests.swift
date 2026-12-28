@@ -9,7 +9,14 @@ final class MenuTests: XCTestCase {
     func testMenuKeepsEveryDestinationExactlyOnce() {
         let categories = NadlanMenu.categories
         XCTAssertTrue(categories.menuIsWellFormed)
-        XCTAssertEqual(categories.menuItemIDs, ["map", "rankings", "estimate", "hot", "cool", "about", "website"])
+        XCTAssertEqual(categories.menuItemIDs, ["calculator", "comps", "yield", "momentum", "risk", "scenario", "watchlist", "map", "rankings", "estimate", "hot", "cool", "about", "website"])
+    }
+
+    func testAnalystToolsComeBeforeTabDuplicates() {
+        // More leads with Analyse / Compare / Watch; the Explore
+        // rows duplicate the tab bar and render collapsed below.
+        XCTAssertEqual(NadlanMenu.categories.map(\.id),
+                       ["analyse", "compare", "watch", "explore", "map", "data"])
     }
 
     func testEveryRowExplainsItself() {

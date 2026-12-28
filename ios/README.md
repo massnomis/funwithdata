@@ -119,9 +119,18 @@ Only towns with at least 5 clean sales in the latest full year are ranked
 or estimated from their own median. A change percentage is shown
 only when both years behind it are reliable (five-year changes also need
 the site's comparable flag: 20+ sales in both years, similar typical home
-size); otherwise the town screen says why it is hidden. Not built yet:
-compare, parcel lookup, comparable sales, rent/yield,
-quarters, rooms, amenities and saved searches from the website, a live
+size); otherwise the town screen says why it is hidden. Under More → Analyse / Compare / Watch: a deal calculator (cap rate,
+cashflow, cash-on-cash, IRR, break-evens, rent × rate sensitivity,
+buy vs rent), aggregate comparables (town/room-size/neighbourhood
+medians with n, user-set adjustments — no street-level sales are
+bundled, so none are shown), yield (solid green high → red low,
+ranked only through the 30-sale gate; neighbourhood yield states its
+assumed flat size), momentum (1/3/5-year price and volume change,
+gated, no forecast), a risk card (unknowns stay unknown: building
+age/flood/arnona/CBS cluster/supply are absent-with-reason until a
+lawful layer is bundled), scenario compare for 2–4 towns, and a
+local-only watchlist. Calculator/comps/watchlist export CSV with
+source, period and n columns. Not built yet: parcel lookup, a live
 data refresh, and a final app icon.
 
 ## Sky Radar data
@@ -148,7 +157,7 @@ scheme's launch arguments (debug builds only).
 
 ## Not built yet
 
-Arabic (Bus2), Nadlan compare/parcel/comps (see above), produce in the basket, widgets, notifications, iPad layouts, final app icons
+Arabic (Bus2), Nadlan parcel lookup (see above), produce in the basket, widgets, notifications, iPad layouts, final app icons
 (the current ones are placeholders). The barcode camera has only run its no-camera fallback, because
 the simulator has no camera.
 
