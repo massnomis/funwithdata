@@ -104,6 +104,34 @@ python3 ops/compare_towns.py --env-file /mnt/d/ziondata-core/.env
 # exit 0 clean, 2 missing/name diffs to look at, 1 core unreadable
 ```
 
+## Live bus positions from ziondata-core (B5)
+
+The buses app's live positions (`_fetch_live`/`fetch_live_pings`,
+`fetch_live_pings_near`, `fetch_line_pings`) can come from ziondata-core
+(`/v1/buses/positions`, validated and reshaped to the Stride record
+shape by `shared/buses.py` through the vendored
+`shared/ziondata_client.py`) instead of the Stride API. The switch is
+`ZIONDATA_BUSES_SOURCE`:
+
+- `stride` (default everywhere): Stride, exactly as before; core is
+  never called.
+- `shadow`: serve Stride, also fetch core at most once a minute per
+  query shape, log counts and median latest-report age for both
+  (`buses shadow: ...` in the unit log).
+- `core`: serve core after validation; on any core error, stale/
+  failed/partial meta, a cached answer or an empty answer, fall back
+  to the Stride fetch. Ages always come from each ping's `recorded_at`,
+  never from when core answered, and the adaptive look-back widening is
+  unchanged. The full-window history (`fetch_live_window`) stays on
+  Stride in every mode: the core contract is a positions snapshot.
+
+The staged drop-in
+`ops/systemd-dropins/ziondata-buses.service.d/buses-core.conf` starts
+the buses unit in shadow (install and rollback steps are in that file);
+flip it to `core` only once the shadow compare is clean. It reads the
+token from `~/.config/funwithdata/core.env` (mode 600, outside git:
+`ZIONDATA_CORE_URL`, `ZION_API_TOKEN`).
+
 ## Memory limits (staged, one unit at a time)
 
 Each unit has a staged `MemoryMax` drop-in in `ops/systemd-dropins/<unit>.d/memory.conf`
