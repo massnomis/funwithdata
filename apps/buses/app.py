@@ -37,7 +37,6 @@ from modes import (
 )
 from ui_components import (
     brand_bar,
-    current_lang,
     footer,
     inject_css,
     language_toggle,
@@ -68,8 +67,9 @@ SHELL_TEXT = (
     "positions were reported, how many vehicles have not been heard from "
     "recently, and updates automatically. Data: Open Bus Stride API by "
     "Hasadna, Ministry of Transport GTFS.\n\n"
-    "A newer main version, Bus Map, is at bus2.ziondata.link. "
-    "This site stays available for now."
+    "Bus Map is the main everyday version. This deeper explorer stays "
+    "for lines, transfers, corridors and delays. Bus Map is at "
+    "bus2.ziondata.link."
 )
 site_polish.apply(
     site_polish.Preview(
@@ -213,4 +213,4 @@ mobile_menu(
 nav.run()
 import trust
 trust.about_this_data()
-footer(current_lang())
+footer(lang)
