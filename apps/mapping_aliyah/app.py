@@ -45,6 +45,26 @@ st.markdown(
 [data-testid="stDeckGlJsonChart"]::before {
   content:"Loading the map…"; position:absolute; inset:0; display:flex; align-items:center;
   justify-content:center; color:#9c9c9c; font-size:15px; z-index:0; }
+/* Phone tap targets: the collapsed Filters toggle, help icons, inputs,
+   buttons and expander headers are all at least ~44px tall/wide, and the
+   collapsed sidebar toggle is labelled in words, not icon-only. */
+[data-testid="stSidebarCollapsedControl"] {
+  min-width:44px; min-height:44px; width:auto !important; padding:0 10px;
+  display:inline-flex !important; align-items:center; gap:6px; }
+[data-testid="stSidebarCollapsedControl"]::after {
+  content:"Filters"; font-size:14px; font-weight:600; line-height:1; }
+[data-testid="stSidebarCollapseButton"] button,
+[data-testid="stSidebarCollapsedControl"] button {
+  min-width:44px; min-height:44px; }
+[data-testid="stTooltipIcon"], [data-testid="stTooltipHoverTarget"] {
+  min-width:44px; min-height:44px; display:inline-flex; align-items:center;
+  justify-content:center; }
+.stButton button, .stDownloadButton button { min-height:44px; }
+[data-testid="stExpander"] summary { min-height:44px; }
+[data-baseweb="select"] > div, [data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input { min-height:44px; }
+[data-testid="stToggle"] label, [data-testid="stCheckbox"] label {
+  min-height:44px; display:flex; align-items:center; }
 @media (max-width: 640px) {
   [data-testid="stDeckGlJsonChart"] { height: 70vw !important; min-height: 320px; max-height: 520px; }
   /* The frame Streamlit wraps the chart in keeps the chart's created
@@ -670,10 +690,10 @@ st.subheader("All places shown")
 table = shown.sort_values("founded", na_position="last")[
     [
         "name",
+        "era",
+        "founded_text",
         "name_he",
         "name_ar",
-        "founded_text",
-        "era",
         "type",
         "movement",
         "founded_by",
@@ -717,7 +737,23 @@ for _col in ("Household size (2022)", "Academic degree % (2022)", "Own home % (2
 table["Median wage ₪/yr (2022)"] = pd.to_numeric(
     table["Median wage ₪/yr (2022)"], errors="coerce"
 ).round(0)
-st.dataframe(table, width="stretch", hide_index=True, height=420)
+# Era sits second with fixed narrow widths for the first columns, so at
+# phone width (390px) Name, Era and Founded are fully visible with no
+# column clipped; the remaining columns scroll sideways inside the table.
+st.caption("Scroll the table sideways for more columns.")
+st.dataframe(
+    table,
+    width="stretch",
+    hide_index=True,
+    height=420,
+    column_config={
+        "Name": st.column_config.TextColumn(width=128),
+        "Era": st.column_config.TextColumn(width=104),
+        "Founded": st.column_config.TextColumn(width=84),
+        "Hebrew": st.column_config.TextColumn(width=110),
+        "Arabic": st.column_config.TextColumn(width=110),
+    },
+)
 
 # ------------------------------------------------------------------ compare
 st.subheader("Compare places — shortlist")

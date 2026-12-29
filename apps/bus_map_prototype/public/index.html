@@ -89,6 +89,12 @@
   .note { color: var(--ink-2); font-size: .85rem; margin-top: 18px; }
   #status { color: var(--ink-2); font-size: .9rem; min-height: 1.4em; margin: 10px 0 0; }
   #status.error { color: var(--fast); }
+  #status-retry { margin-top: 8px; min-height: 44px; }
+  .map-error { position: absolute; inset-inline: 12px; bottom: 48px; z-index: 4; max-width: 420px; margin: 0 auto;
+    padding: 12px 14px; border: 1px solid var(--edge); border-radius: 12px; background: rgba(25,25,25,.96);
+    color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  .map-error p { margin: 0 0 10px; }
+  .map-error button { min-height: 44px; }
   main { position: relative; }
   #map { position: absolute; inset: 0; }
   .cool-toggle { position: absolute; top: 12px; right: 56px; z-index: 3; min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(18,24,36,.72); color: #fff; font: 650 .95rem var(--font); cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -172,6 +178,7 @@
         <div class="stat late"><div class="n" id="late">–</div><div class="l" data-i18n="lbl_late">running late</div></div>
       </div>
       <p id="status" role="status" data-i18n="loading_buses">Loading live buses…</p>
+      <button class="btn" type="button" id="status-retry" data-i18n="retry" hidden>Retry</button>
 
       <nav class="planner-nav" aria-label="Plan, race, corridors" data-i18n-aria="planner_nav_label">
         <button class="btn" type="button" id="nav-plan" data-i18n="nav_plan">Plan trip</button>
@@ -308,7 +315,11 @@
         <span class="map-key-item"><span class="dot" style="background:var(--fast)"></span><span data-i18n="key_short_fast">Fast</span></span>
         <span class="map-key-item"><span class="dot late" style="background:var(--stopped)"></span><span data-i18n="key_short_late">Red ring = late</span></span>
       </div>
-      <p class="map-key-hint" data-i18n="map_hint">Tap a dot for its line and route.</p>
+      <p class="map-key-hint" data-i18n="map_hint">Tap a dot for its line and route. ? means the line is unknown.</p>
+    </div>
+    <div class="map-error" id="map-error" role="alert" hidden>
+      <p data-i18n="map_error">The map background could not load. Bus positions may still update below.</p>
+      <button class="btn" type="button" id="map-retry" data-i18n="retry">Retry</button>
     </div>
   </main>
 </div>
@@ -353,7 +364,8 @@ const STRINGS = {
     h_key: "Key", key_label: "Colour key",
     key_stopped: "Stopped (under 3 km/h)", key_moving: "Moving (3–40 km/h)", key_fast: "Fast (over 40 km/h)", key_age_fade: "Fainter = older report",
     key_short_stopped: "Stopped", key_short_moving: "Moving", key_short_fast: "Fast", key_short_late: "Red ring = late",
-    map_hint: "Tap a dot for its line and route.",
+    map_hint: "Tap a dot for its line and route. ? means the line is unknown.",
+    retry: "Retry", map_error: "The map background could not load. Bus positions may still update in the panel.",
     note: "Positions and routes come from the Open Bus Stride API (Hasadna) and the Ministry of Transport timetable. Buses report about once a minute, so the map runs a minute or two behind the street. \"Late\" counts buses 5 or more minutes behind their scheduled start, judged from the last 30 minutes of positions (the rules from the Streamlit app, without the off-route check). Bunched, standing-still and off-route buses are listed under Unusual. Off-route checks use only route shapes already loaded, so they cover the routes the map has seen recently.",
     line_n: "Line {line}", speed: "Speed {speed} km/h", late_min: "{delay} min late",
     show_route: "Show this route", reported: "Reported {at}",
@@ -515,6 +527,7 @@ const STRINGS = {
     status_updated: "עודכן ב-{time} שעון ישראל.",
     status_no_names: "עודכן ב-{time} שעון ישראל. שמות הקווים והמפעילים אינם זמינים כרגע.",
     status_down: "המיקומים החיים אינם זמינים כרגע. ננסה שוב בקרוב.",
+    retry: "נסה שוב", map_error: "רקע המפה לא נטען. מיקומי האוטובוסים עשויים עדיין להתעדכן בלוח.",
     no_stops: "אין תחנות שמתאימות לחיפוש.", unnamed_stop: "תחנה ללא שם", code_short: "קוד {code}",
     from_here: "מכאן", to_here: "לכאן", stop_search_unavailable: "חיפוש התחנות אינו זמין כרגע.",
     choose_b: "עכשיו בחרו ב, היעד.", choose_a: "עכשיו בחרו א, ההתחלה.",
@@ -656,6 +669,7 @@ const STRINGS = {
     status_updated: "آخر تحديث {time} بتوقيت إسرائيل.",
     status_no_names: "آخر تحديث {time} بتوقيت إسرائيل. أسماء الخطوط والمشغّلين غير متاحة الآن.",
     status_down: "المواقع المباشرة غير متاحة الآن. سنحاول مجددًا قريبًا.",
+    retry: "إعادة المحاولة", map_error: "تعذّر تحميل خلفية الخريطة. قد تستمر مواقع الحافلات في التحديث في اللوحة.",
     no_stops: "لا توجد محطات مطابقة.", unnamed_stop: "محطة بلا اسم", code_short: "الرمز {code}",
     from_here: "من هنا", to_here: "إلى هنا", stop_search_unavailable: "البحث عن المحطات غير متاح الآن.",
     choose_b: "الآن اختر ب، الوجهة.", choose_a: "الآن اختر أ، البداية.",
@@ -792,6 +806,12 @@ if (window.ZionCoolMap) ZionCoolMap.attach(map, $("cool-toggle"));
 
 const fmt = new Intl.NumberFormat("en");
 const statusEl = $("status"), lineInput = $("line"), operatorSelect = $("operator");
+// A bus whose line upstream does not name gets a deliberate "?", never
+// "NaN"/"undefined" on its marker.
+const lineLabel = (line) => {
+  const text = String(line ?? "").trim();
+  return !text || /^(nan|none|null|undefined)$/i.test(text) ? "?" : text;
+};
 const stopInput = $("stop"), stopResults = $("stop-results"), routeCard = $("route-card");
 let lastBuses = [];
 let stopTimer = null;
@@ -802,6 +822,18 @@ $("toggle").addEventListener("click", () => {
   $("toggle").textContent = collapsed ? t("show") : t("hide");
   $("toggle").setAttribute("aria-expanded", String(!collapsed));
 });
+
+let mapErrorShown = false;
+map.on("error", (e) => {
+  // Tile/style failures leave a black map; say so and offer a retry
+  // instead of silence. Source-data errors are handled by refresh().
+  const msg = String((e && e.error && e.error.message) || "");
+  if (mapErrorShown || !/tile|style|sprite|glyph|source/i.test(msg)) return;
+  mapErrorShown = true;
+  $("map-error").hidden = false;
+});
+$("map-retry").addEventListener("click", () => location.reload());
+$("status-retry").addEventListener("click", () => { $("status-retry").hidden = true; refresh(); });
 
 map.on("load", () => {
   map.addSource("route", { type: "geojson", data: EMPTY });
@@ -932,7 +964,7 @@ map.on("load", () => {
     if (pickRole) return;
     const p = e.features[0].properties;
     new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(
-      `<div class="popup-line" dir="auto">${esc(t("line_n", { line: p.line || "?" }))}</div>` +
+      `<div class="popup-line" dir="auto">${esc(t("line_n", { line: lineLabel(p.line) }))}</div>` +
       `<div dir="auto">${esc(p.operator)}</div>` +
       (p.from || p.to ? `<div dir="auto" style="color:#a3a3a3">${esc(p.from)} → ${esc(p.to)}</div>` : "") +
       `<div>${esc(t("speed", { speed: p.speed }))}</div>` +
@@ -1168,7 +1200,7 @@ async function refresh() {
       features: lastBuses.map((b) => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: [b.lon, b.lat] },
-        properties: { id: b.id, speed: b.speed, line: b.line, line_ref: String(b.line_ref ?? ""),
+        properties: { id: b.id, speed: b.speed, line: lineLabel(b.line), line_ref: String(b.line_ref ?? ""),
           operator: b.operator, operator_ref: b.operator_ref, from: b.from, to: b.to, at: b.at ?? "",
           age_s: b.at && !Number.isNaN(Date.parse(b.at))
             ? Math.max(0, (Date.now() - Date.parse(b.at)) / 1000) : 0,
@@ -1179,6 +1211,7 @@ async function refresh() {
     updateCounts(lastBuses);
     drawTraffic();
     statusEl.classList.remove("error");
+    $("status-retry").hidden = true;
     const time = new Date(data.fetched_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem" });
     // Stale-while-revalidate: briefly past the server TTL is normal, not an outage.
     // Only an answer well past it (refresh failing) reads as unavailable.
@@ -1200,6 +1233,7 @@ async function refresh() {
     if (seq !== refreshSeq) return;  // aborted by a newer refresh, not a failure
     statusEl.classList.add("error");
     statusEl.textContent = t("status_down");
+    $("status-retry").hidden = false;
   }
 }
 

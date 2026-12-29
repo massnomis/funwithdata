@@ -519,6 +519,24 @@ def local_today(now: datetime | None = None) -> str:
 _DIRECTION_SUFFIX = re.compile(r"-\d+[#\w]*$")  # e.g. "-3#" at the end of a route name
 
 
+_UNKNOWN_LINE_WORDS = {"", "nan", "none", "null", "nat", "<na>"}
+
+
+def clean_line(value) -> str:
+    """A display line number, or "" when upstream has none.
+
+    Upstream rows can carry a float NaN or the literal string "nan" for a
+    missing route_short_name; stringifying that put "NaN" on map markers.
+    Unknown stays empty here and the client shows a deliberate "?".
+    """
+    if value is None:
+        return ""
+    if isinstance(value, float) and value != value:  # NaN
+        return ""
+    text = str(value).strip()
+    return "" if text.lower() in _UNKNOWN_LINE_WORDS else text
+
+
 def split_route_name(long_name) -> tuple[str, str]:
     """'origin<->destination-city-3#' -> ('origin', 'destination-city')."""
     if not isinstance(long_name, str) or "<->" not in long_name:
@@ -540,7 +558,7 @@ def build_route_index(rows: list[dict]) -> dict[tuple, dict]:
             # line_ref is the GTFS route_id: the key into the street
             # shapes store. gtfs_route_id above is Stride's internal id.
             "line_ref": r.get("line_ref"),
-            "line": str(r.get("route_short_name") or r.get("line_ref") or "").strip(),
+            "line": clean_line(r.get("route_short_name")) or clean_line(r.get("line_ref")),
             "operator_ref": str(r.get("operator_ref")),
             "operator_name": str(r.get("agency_name") or "").strip(),
             "from": origin,
@@ -589,7 +607,7 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
             "lon": round(lon, 6),
             "lat": round(lat, 6),
             "speed": _num(r.get("velocity")) or 0,
-            "line": route.get("line") or ("" if line_ref is None else str(line_ref)),
+            "line": clean_line(route.get("line")) or clean_line(line_ref),
             "line_ref": line_ref,
             "operator_ref": "" if op_ref is None else str(op_ref),
             "operator": route.get("operator_name")
@@ -1562,7 +1580,7 @@ def unusual_list(rows: list[dict], now: datetime | None = None) -> list[dict]:
         + off_route_buses(rows, now, lambda row: path_of_route(row, index))
     )
     for entry in found:
-        entry["line"] = names.get(entry["line_ref"]) or str(entry["line_ref"])
+        entry["line"] = clean_line(names.get(entry["line_ref"])) or clean_line(entry["line_ref"])
     return found
 
 
