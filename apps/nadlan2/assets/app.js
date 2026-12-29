@@ -45,8 +45,8 @@
       <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
       <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>`;
   }
-  const nameEn = (t) => (t.en ? esc(t.en) : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
-  const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi dir="rtl">${esc(t.he)}</bdi>`);
+  const nameEn = (t) => (t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
+  const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi lang="he" dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
   const plainName = (t) => t.en || t.he;
 
   /* ---------- held search index (HE + EN), built once ---------- */
@@ -99,7 +99,7 @@
   const hoodReliable = (p) => p && p.deals >= HOOD_MIN_SALES && p.ppm != null;
   const hoodFigure = (p) => (hoodReliable(p) ? p.ppm : null);
   function hoodPanelHTML(p, t, extra = "") {
-    const head = `<h3><bdi dir="rtl">${esc(p.hood)}</bdi></h3>
+    const head = `<h3><bdi lang="he" dir="rtl">${esc(p.hood)}</bdi></h3>
         <p class="muted">${esc(plainName(t))} · last 12 months · records to ${esc(S.meta.deals_through)}</p>`;
     if (!hoodReliable(p)) {
       return `${head}
@@ -177,9 +177,13 @@
   const latestNat = () => natRow(S.meta.latest_full_year);
 
   /* ---------- maps ---------- */
+  const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const MOTION_MS = REDUCED_MOTION ? 0 : null; // null keeps each call site's own duration
   function newMap(el, opts) {
     const map = new maplibregl.Map({
       container: el, style: BLANK_STYLE, attributionControl: false, dragRotate: false, pitchWithRotate: false,
+      // On touch screens one finger scrolls the page past the map; two fingers move it.
+      cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
       ...opts,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), opts.navPos || "top-right");
@@ -198,7 +202,7 @@
     chg5: { label: "Change, five years", fmt: pct, lim: 100, direction: "Green = falling prices · Red = rising prices" },
     vsnat: { label: "Against the national median", fmt: pct, lim: 60, direction: "Green = below the national median · Red = above it" },
     // Sales run the other way: few sales red, many sales green (more sales = greener).
-    sales: { label: "Clean sales", fmt: num, seq: true, log: true, invert: true, direction: "Red = fewer sales · Green = more sales (more sales = greener, more reliable)" },
+    sales: { label: "How many sales", fmt: num, seq: true, log: true, invert: true, direction: "Red = fewer sales · Green = more sales (more sales = greener, more reliable)" },
   };
   const MIN_CHOICES = [5, 10, 25, 50, 100];
 
@@ -261,22 +265,22 @@
         <aside class="exp-card exp-controls" aria-label="Map options">
           <div class="exp-row"><strong>Map options</strong><span class="muted" id="exp-count"></span></div>
           <p class="exp-head2" id="exp-layers-h">Map layers</p>
-          <div class="exp-chips" role="radiogroup" aria-labelledby="exp-layers-h">
-            ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" role="radio" aria-checked="false" data-layer="${k}">${esc(m.label)}</button>`).join("")}
+          <div class="exp-chips" role="group" aria-labelledby="exp-layers-h">
+            ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" type="button" aria-pressed="false" data-layer="${k}">${esc(m.label)}</button>`).join("")}
           </div>
           <p class="exp-head2">Filters</p>
           <label class="exp-label">Year <span id="exp-year-label"></span>
             <input type="range" id="exp-year" min="2000" max="${S.meta.latest_full_year}" step="1">
           </label>
           <div class="exp-grid2">
-            <label class="exp-label">Min. sales
+            <label class="exp-label">Minimum sales
               <select id="exp-min">${MIN_CHOICES.map((n) => `<option value="${n}">${n}+</option>`).join("")}</select>
             </label>
             <label class="exp-check"><input type="checkbox" id="exp-rel"> Reliable only</label>
           </div>
           <details class="exp-districts"><summary>Districts</summary>
             <div class="exp-chips" id="exp-districts">
-              ${uniq.map(([d, en]) => `<button class="chip" aria-pressed="false" data-d="${esc(d)}">${esc(en)}</button>`).join("")}
+              ${uniq.map(([d, en]) => `<button class="chip" type="button" aria-pressed="false" data-d="${esc(d)}">${esc(en)}</button>`).join("")}
             </div>
           </details>
           <p class="exp-head2">Find &amp; tools</p>
@@ -423,7 +427,7 @@
       if (!ex.sel) {
         const list = rowsNow().filter((x) => x.show).sort((a, b) => (m.lim ? Math.abs(b.v) - Math.abs(a.v) : b.v - a.v)).slice(0, 10);
         panel.innerHTML = `<h3>Top in this view</h3><p class="muted">${esc(m.label)}, ${ex.year}. Click a town on the map for its figures.</p>
-          <ol class="top-list">${list.map((x, i) => `<li><button class="exp-pick" data-code="${x.t.code}"><span class="rank">${i + 1}</span>${nameBoth(x.t)}</button><span class="num ${m.lim ? pctClass(x.v) : ""}">${esc(m.fmt(x.v))}</span></li>`).join("") || `<li><span class="muted">No towns match these filters.</span></li>`}</ol>
+          <ol class="top-list">${list.map((x, i) => `<li><button class="exp-pick" type="button" data-code="${x.t.code}"><span class="rank">${i + 1}</span>${nameBoth(x.t)}</button><span class="num ${m.lim ? pctClass(x.v) : ""}">${esc(m.fmt(x.v))}</span></li>`).join("") || `<li><span class="muted">No towns match these filters.</span></li>`}</ol>
           ${basketHTML}`;
       } else {
         const t = S.byCode.get(String(ex.sel));
@@ -456,8 +460,8 @@
         const sf = shapesByCode.get(code);
         if (sf) {
           const bb = bounds(sf.geometry);
-          map.fitBounds(bb, { padding: 60, maxZoom: 11, duration: 600 });
-        } else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: 600 });
+          map.fitBounds(bb, { padding: 60, maxZoom: 11, duration: MOTION_MS ?? 600 });
+        } else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: MOTION_MS ?? 600 });
       }));
     };
 
@@ -486,7 +490,7 @@
     // controls
     const setLayer = (k) => {
       ex.layer = k;
-      root.querySelectorAll("[data-layer]").forEach((b) => { b.setAttribute("aria-checked", String(b.dataset.layer === k)); b.setAttribute("aria-pressed", String(b.dataset.layer === k)); });
+      root.querySelectorAll("[data-layer]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.layer === k)); });
       refresh();
     };
     root.querySelectorAll("[data-layer]").forEach((b) => b.addEventListener("click", () => setLayer(b.dataset.layer)));
@@ -515,8 +519,8 @@
       if (!t) return;
       select(t.code);
       const sf = shapesByCode.get(t.code);
-      if (sf) map.fitBounds(bounds(sf.geometry), { padding: 60, maxZoom: 11, duration: 700 });
-      else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: 700 });
+      if (sf) map.fitBounds(bounds(sf.geometry), { padding: 60, maxZoom: 11, duration: MOTION_MS ?? 700 });
+      else if (t.lat != null) map.flyTo({ center: [t.lon, t.lat], zoom: 10, duration: MOTION_MS ?? 700 });
       e.target.value = "";
     });
     $m("#exp-reset").addEventListener("click", () => {
@@ -524,7 +528,7 @@
       ex.districts = new Set();
       yr.value = ex.year; $m("#exp-min").value = "5"; $m("#exp-rel").checked = true;
       root.querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", "false"));
-      map.flyTo({ center: [35.0, 31.75], zoom: window.innerWidth > 880 ? 7.7 : 6.9, duration: 600 });
+      map.flyTo({ center: [35.0, 31.75], zoom: window.innerWidth > 880 ? 7.7 : 6.9, duration: MOTION_MS ?? 600 });
       select(null);
       setLayer("ppm");
       yrLabel();
@@ -674,6 +678,16 @@
     });
   }
 
+  // Wide tables scroll sideways inside .table-wrap; make that region
+  // keyboard-focusable so the scroll is reachable without a pointer.
+  function labelScrollableTables(root) {
+    (root || document).querySelectorAll(".table-wrap:not([tabindex])").forEach((el) => {
+      el.tabIndex = 0;
+      if (!el.getAttribute("role")) el.setAttribute("role", "region");
+      if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", "Scrollable table");
+    });
+  }
+
   function render(html) {
     S.maps.forEach((m) => { try { m.remove(); } catch (_) {} });
     S.maps = [];
@@ -681,6 +695,7 @@
     S.homeMap = null;
     const main = $("#main");
     main.innerHTML = html;
+    labelScrollableTables(main);
     main.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -713,8 +728,9 @@
         <p class="honesty-badge">Closed deals only: asking prices are not closing prices.</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
-          <input id="hero-input" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off">
+          <input id="hero-input" type="search" enterkeyhint="search" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off" aria-describedby="hero-status">
           <button class="btn" type="submit">Go</button>
+          <p class="muted" id="hero-status" role="status" style="flex-basis:100%;margin:0"></p>
         </form>
         <a class="hot-card" href="#/streets">
           <span class="hot-card-text"><strong>Hot streets &amp; Sexy Neighbourhoods</strong>
@@ -755,7 +771,7 @@
         <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li style="flex-wrap:wrap"><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span><span class="muted" style="font-size:.82rem">${num(t.base_clean_sales)} sales at ${num(t.base_area)} m² → ${num(t.clean_sales)} at ${num(t.area)} m²</span></li>`).join("")}</ol>
       </section>
     `);
-    $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value); });
+    $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value, $("#hero-status")); });
     S.homeMap = explorer($("#main"));
   }
 
@@ -854,10 +870,18 @@
 
   function answerHTML(t, yr, vsNat, chg1) {
     const name = esc(plainName(t));
+    const cutoff = S.meta && S.meta.deals_through ? esc(S.meta.deals_through) : "unknown";
     if (t.ppm == null) {
-      return `<p class="place-answer"><strong>${name}: no median price is published for ${yr}.</strong> Fewer than 5 clean sales, so nothing is shown.</p>`;
+      return `<p class="place-answer"><strong>${name}: no median price is published for ${yr}.</strong> Fewer than 5 clean sales, so nothing is shown.</p>
+        <p class="muted town-trust">Period: ${yr} · ${num(t.clean_sales)} clean sales · records to ${cutoff} · reliability: no figure — fewer than 5 clean sales. Source: ${TRUST_SOURCE}.</p>`;
     }
+    const reliability = isCurrent(t)
+      ? `reliable figure (at least 5 clean sales in ${yr}, the latest full year)`
+      : (t.reliable
+        ? `reference only — reliable in ${yr}, but not the latest full year, so this town is not ranked on it`
+        : `reference only — too few sales in ${yr} to rank this town`);
     return `<p class="place-answer"><strong>${name}: homes sold for a median of ${ils(t.ppm)} per m² in ${yr}</strong>${chg1 == null ? "" : ` — ${pct(chg1)} on ${yr - 1}`}${vsNat == null ? "" : `, ${pct(vsNat)} vs the Israel median`} · ${num(t.clean_sales)} clean sales${!isCurrent(t) ? " · too few sales to rank, shown for reference only" : ""}</p>
+        <p class="muted town-trust">Based on ${num(t.clean_sales)} clean sales in ${yr} · records to ${cutoff} · reliability: ${reliability}. Source: ${TRUST_SOURCE}; closed deals only, not asking prices.</p>
         <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר · ${esc(String(yr))}</p>`;
   }
 
@@ -937,7 +961,7 @@
           <div>
             <h1>${nameBoth(t)}</h1>
             <p class="he-under" lang="he" dir="rtl">מחירי עסקאות סגורות</p>
-            <p class="sub">${t.district ? esc(t.district_en || t.district) : ""}${t.subdistrict && t.subdistrict !== t.district ? " · " + esc(t.subdistrict) : ""}</p>
+            <p class="sub">${t.district ? esc(t.district_en || t.district) : ""}${t.subdistrict && t.subdistrict !== t.district ? ` · <bdi lang="he" dir="rtl">${esc(t.subdistrict)}</bdi>` : ""}</p>
           </div>
           <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="#/compare?c=${t.code}">Compare with another town</a><button class="btn ghost" type="button" id="print-town">Print report</button></div>
         </div>
@@ -973,7 +997,7 @@
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
-            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" data-hood="${esc(f.properties.id)}" style="border:0;background:none;padding:4px 0;text-align:start;font:inherit;cursor:pointer;color:var(--ink)"><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${hoodReliable(f.properties) ? ils(f.properties.ppm) : `<span class="muted">too few sales</span>`} <span class="muted">· ${num(f.properties.deals)} sale${f.properties.deals === 1 ? "" : "s"}</span></span></li>`).join("")}</ol>
+            <ol class="top-list" style="margin-top:8px">${hoods.slice(0, 12).map((f) => `<li><button class="chip" type="button" data-hood="${esc(f.properties.id)}"><bdi lang="he" dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${hoodReliable(f.properties) ? ils(f.properties.ppm) : `<span class="muted">too few sales</span>`} <span class="muted">· ${num(f.properties.deals)} sale${f.properties.deals === 1 ? "" : "s"}</span></span></li>`).join("")}</ol>
           </div>
         </div>` : `<p class="muted">No neighbourhood map is published for this town. ${t.ppm != null ? "Its town-wide figure is shown above." : ""}</p>`}
       </section>
@@ -1118,7 +1142,7 @@
       <section class="wrap block card">
         <div class="row-head"><h2>Sexy Neighbourhoods · ${esc(plainName(town))}</h2>
         <span class="muted">Median ₪/m², last 12 months, dearest first. Green = cheaper, red = dearer on the heat underlay.</span></div>
-        ${sexyHoods.length ? `<ol class="top-list hood-heat-list">${sexyHoods.map((f, i) => `<li><button class="street-row" data-hood-id="${esc(f.properties.id)}" type="button"><span class="rank">${i + 1}</span><bdi dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}/m² <span class="muted">· ${num(f.properties.deals)} sales</span></span></li>`).join("")}</ol>` : `<p class="muted">No neighbourhood in ${esc(plainName(town))} has ${HOOD_MIN_SALES}+ sales in the last 12 months, so none gets a figure.</p>`}
+        ${sexyHoods.length ? `<ol class="top-list hood-heat-list">${sexyHoods.map((f, i) => `<li><button class="street-row" data-hood-id="${esc(f.properties.id)}" type="button"><span class="rank">${i + 1}</span><bdi lang="he" dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}/m² <span class="muted">· ${num(f.properties.deals)} sales</span></span></li>`).join("")}</ol>` : `<p class="muted">No neighbourhood in ${esc(plainName(town))} has ${HOOD_MIN_SALES}+ sales in the last 12 months, so none gets a figure.</p>`}
         ${hoodsBelow ? `<p class="muted" style="margin-top:10px"><span class="grey-swatch" aria-hidden="true"></span> Grey = too few sales, no figure: ${num(hoodsBelow)} neighbourhood${hoodsBelow === 1 ? "" : "s"} under ${HOOD_MIN_SALES} sales ${hoodsBelow === 1 ? "is" : "are"} shaded grey on the underlay and left out of this ranking.</p>` : ""}
       </section>`);
 
@@ -1205,14 +1229,14 @@
 
     const streetPanel = (s) => {
       const st = S.byCode.get(String(s.code));
-      const where = [s.hood ? `<bdi dir="rtl">${esc(s.hood)}</bdi>` : "", st ? esc(plainName(st)) : esc(s.settlement || "")]
+      const where = [s.hood ? `<bdi lang="he" dir="rtl">${esc(s.hood)}</bdi>` : "", st ? esc(plainName(st)) : esc(s.settlement || "")]
         .filter(Boolean).join(" · ");
       const recent = (s.recent || []).length ? `
         <h4 style="margin-top:14px">Recent sales on this street</h4>
         <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col">Address</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">m²</th><th scope="col" class="num">Price</th><th scope="col" class="num">₪/m²</th></tr></thead>
-        <tbody>${s.recent.map((r) => `<tr><td>${esc(r.date)}</td><td><bdi dir="rtl">${esc(r.address || "—")}</bdi></td><td class="num">${r.rooms == null ? "—" : num(r.rooms)}</td><td class="num">${r.area_m2 == null ? "—" : num(r.area_m2)}</td><td class="num">${ils(r.amount)}</td><td class="num">${ils(r.ppm)}</td></tr>`).join("")}</tbody></table></div>` : "";
+        <tbody>${s.recent.map((r) => `<tr><td>${esc(r.date)}</td><td><bdi lang="he" dir="rtl">${esc(r.address || "—")}</bdi></td><td class="num">${r.rooms == null ? "—" : num(r.rooms)}</td><td class="num">${r.area_m2 == null ? "—" : num(r.area_m2)}</td><td class="num">${ils(r.amount)}</td><td class="num">${ils(r.ppm)}</td></tr>`).join("")}</tbody></table></div>` : "";
       return `<p class="muted" style="margin:0">#${num(s.rank)} ${scope === "nation" ? "nationwide" : `in ${esc(plainName(town))}`}</p>
-        <h3><bdi dir="rtl">${esc(s.street)}</bdi></h3>
+        <h3><bdi lang="he" dir="rtl">${esc(s.street)}</bdi></h3>
         <p class="muted">${where}</p>
         <div class="exp-big num">${ils(s.median_ppm)}/m²</div>
         <dl class="kv">
@@ -1246,8 +1270,8 @@
       if (zoom) {
         const pts = [...(s.dots || []).map((d) => [d[0], d[1]]), ...(s.segments || []).flat()];
         const b = coordsBounds(pts);
-        if (b && (b[0][0] !== b[1][0] || b[0][1] !== b[1][1])) map.fitBounds(b, { padding: 70, maxZoom: 16, duration: 700 });
-        else if (b) map.flyTo({ center: b[0], zoom: 15.5, duration: 700 });
+        if (b && (b[0][0] !== b[1][0] || b[0][1] !== b[1][1])) map.fitBounds(b, { padding: 70, maxZoom: 16, duration: MOTION_MS ?? 700 });
+        else if (b) map.flyTo({ center: b[0], zoom: 15.5, duration: MOTION_MS ?? 700 });
       }
     }
 
@@ -1259,7 +1283,7 @@
         map.getSource("st-hood-sel").setData({ type: "FeatureCollection", features: [f] });
         if (zoom) {
           const b = geomBounds(f.geometry);
-          if (b) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: 700 });
+          if (b) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: MOTION_MS ?? 700 });
         }
       }
     }
@@ -1286,8 +1310,8 @@
         <ol class="top-list streets-list">${shown.map((s) => `<li>
           <button class="street-row" data-street-key="${esc(streetKey(s))}" type="button" aria-pressed="false">
             <span class="rank">${num(s.rank)}</span>
-            <span class="street-name"><bdi dir="rtl">${esc(s.street)}</bdi>
-            <span class="muted">${scope === "nation" ? esc((S.byCode.get(String(s.code)) || {}).en || s.settlement || "") : (s.hood ? `<bdi dir="rtl">${esc(s.hood)}</bdi>` : "")}${s.placed ? "" : " · not on map"}</span></span>
+            <span class="street-name"><bdi lang="he" dir="rtl">${esc(s.street)}</bdi>
+            <span class="muted">${scope === "nation" ? esc((S.byCode.get(String(s.code)) || {}).en || s.settlement || "") : (s.hood ? `<bdi lang="he" dir="rtl">${esc(s.hood)}</bdi>` : "")}${s.placed ? "" : " · not on map"}</span></span>
           </button>
           <span class="num">${ils(s.median_ppm)}/m² <span class="muted">· ${num(s.sales)} sales</span></span>
         </li>`).join("")}</ol>`
@@ -1687,7 +1711,7 @@
 
   async function parcelPage(params) {
     setActive("parcel");
-    setTitle("Plot lookup");
+    setTitle("Sales on one plot");
     if (!parcelIndex) {
       render(`<section class="wrap"><p class="muted">Loading the parcel index…</p></section>`);
       try {
@@ -1704,7 +1728,7 @@
     const h = params.get("h") || "";
     render(`
       <section class="wrap">
-        <h1>Plot lookup</h1>
+        <h1>Sales on one plot</h1>
         <p class="lede muted" style="max-width:72ch">See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.</p>
         <form class="form card" id="pcl" style="margin:18px 0">
           <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}</option>`).join("")}</select></label>
@@ -1714,7 +1738,7 @@
         </form>
         <div class="card" style="margin:0 0 18px">
           <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" placeholder="street, or street and number, in the town chosen above"></label>
-          <ul id="pcl-sugg" class="suggest" role="listbox" aria-label="Street suggestions" hidden></ul>
+          <ul id="pcl-sugg" class="suggest" aria-label="Street suggestions" hidden></ul>
           <div id="pcl-found" aria-live="polite" style="margin-top:12px"></div>
         </div>
         <div id="pcl-out" aria-live="polite"></div>
@@ -1805,13 +1829,13 @@
       const streetHits = idx.streets.filter((x) => x.norm.includes(q)).sort((a, b) => b.n - a.n);
       const opts = (townHit ? idx.streets : streetHits).slice().sort((a, b) => b.n - a.n).slice(0, 8);
       if (sugg && opts.length) {
-        sugg.innerHTML = opts.map((x, i) => `<li role="option" id="pcl-sugg-${i}"><button type="button" data-addr="${esc(x.a)}">${esc(x.a)}</button></li>`).join("");
+        sugg.innerHTML = opts.map((x, i) => `<li><button type="button" data-addr="${esc(x.a)}"><bdi lang="he" dir="rtl">${esc(x.a)}</bdi></button></li>`).join("");
         sugg.hidden = false;
         sugg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("#pcl-addr").value = b.dataset.addr; searchAddr(); }));
       }
       const hits = (townHit ? idx.rows : idx.rows.filter((r) => r.norm.includes(q))).slice().sort((a, b) => b.n - a.n);
       if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">No parcel in this town has a register address containing “${esc(raw)}”. ${latin ? "Street names in the register are in Hebrew — type the street in Hebrew, or the town name in English to list its streets." : "Only parcels whose register entry has an address can be found this way."}</p>`; return; }
-      const rows = hits.slice(0, 25).map((h) => `<tr><td>${esc(h.a)}</td><td class="num"><a href="#/parcel?t=${esc(code)}&g=${esc(h.key.split("-")[0])}&h=${esc(h.key.split("-")[1])}">${esc(h.key)}</a></td><td class="num">${num(h.n)}</td><td class="num">${ils(h.m)}</td></tr>`).join("");
+      const rows = hits.slice(0, 25).map((h) => `<tr><td><bdi lang="he" dir="rtl">${esc(h.a)}</bdi></td><td class="num"><a href="#/parcel?t=${esc(code)}&g=${esc(h.key.split("-")[0])}&h=${esc(h.key.split("-")[1])}">${esc(h.key)}</a></td><td class="num">${num(h.n)}</td><td class="num">${ils(h.m)}</td></tr>`).join("");
       found.innerHTML = `<p class="muted" style="margin:0 0 8px">${num(hits.length)} parcel${hits.length === 1 ? "" : "s"} match${hits.length > 25 ? ", the 25 with most sales shown" : ""}. Choose one to see its sales.</p>
         <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Address in the register</th><th scope="col" class="num">Block-parcel</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
@@ -2117,8 +2141,8 @@
   }
 
   const ADJ_FIELDS = [
-    ["adjFloor", "Floor · קומה"], ["adjAge", "Age / condition · גיל ומצב"], ["adjReno", "Renovation · שיפוץ"],
-    ["adjParking", "Parking · חניה"], ["adjMamad", "Mamad (safe room) · ממ״ד"],
+    ["adjFloor", "Floor", "קומה"], ["adjAge", "Age / condition", "גיל ומצב"], ["adjReno", "Renovation", "שיפוץ"],
+    ["adjParking", "Parking", "חניה"], ["adjMamad", "Mamad (safe room)", "ממ״ד"],
   ];
 
   async function compsBlock(code, townName) {
@@ -2160,7 +2184,7 @@
     box.innerHTML = `${DEFAULTS_NOTE}<form class="form" id="an-comp-form">
         <label class="field">Closed sales from the last<select id="an-comp-months">${[6, 12, 24].map((m) => `<option value="${m}" ${m === 12 ? "selected" : ""}>${m} months</option>`).join("")}</select></label>
         <label class="field">Rooms (optional, ±0.5)<input type="number" id="an-comp-rooms" min="1" max="10" step="0.5" placeholder="any"></label>
-        ${ADJ_FIELDS.map(([id, label]) => `<label class="field">${label} adjustment, %<input type="number" id="${id}" step="0.5" value="0"></label>`).join("")}
+        ${ADJ_FIELDS.map(([id, label, heLabel]) => `<label class="field">${label} adjustment, %${he(heLabel)}<input type="number" id="${id}" step="0.5" value="0"></label>`).join("")}
       </form><div id="an-comp-out" aria-live="polite" style="margin-top:12px"></div>`;
     $("#an-comp-form").addEventListener("input", paint);
     paint();
@@ -2182,7 +2206,7 @@
     const tab = ["analyse", "compare", "watch"].includes(params.get("tab")) ? params.get("tab") : "analyse";
     const { code, town, rentRow, inp } = analystDefaults(params);
     const priced = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)));
-    const tabs = [["analyse", "Analyse", "ניתוח"], ["compare", "Compare", "השוואה"], ["watch", "Watch", "מעקב"]];
+    const tabs = [["analyse", "Analyse", "ניתוח"], ["compare", "Compare", "השוואה"], ["watch", "Watchlist", "מעקב"]];
     const prefill = town
       ? `Prefilled from ${nameBoth(town)}: median sale price ${ils(town.price)} (${town.ppm_year}, n=${num(town.clean_sales)} clean sales, Tax Authority closed deals)${rentRow && rentRow.rent ? ` and average rent ${ils(rentRow.rent)}/month (last 12 months, reported contracts, sample size not published in the bundled file)` : " — no bundled rent figure for this town, so the rent box is a round placeholder"}. Edit anything; the outputs follow your numbers.`
       : "";
@@ -2190,7 +2214,7 @@
       <h1>Investment analysis</h1>
       <p class="lede muted" style="max-width:72ch">Deal maths, comparable closed sales, yield, momentum and honest unknowns — from Tax Authority closed deals and CBS figures only. Every number carries its source, period and sample; where we do not know, it says unknown. Not an appraisal and not investment advice.</p>
       <nav class="chips" aria-label="Analyst sections" style="margin:14px 0">
-        ${tabs.map(([id, label, heLabel]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${label} · <bdi dir="rtl">${heLabel}</bdi></a>`; }).join("")}
+        ${tabs.map(([id, label, heLabel]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${label} · <bdi lang="he" dir="rtl">${heLabel}</bdi></a>`; }).join("")}
       </nav>
       <form class="form card" id="an-town-form" style="margin-bottom:14px">
         <label class="field">Town (prefill + town sections)<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
@@ -2434,7 +2458,12 @@
         <p>The base map is OpenFreeMap's vector map, built from OpenStreetMap data (© OpenStreetMap contributors). It loads from OpenFreeMap when you open the site. Town outlines come from the Central Bureau of Statistics municipality boundaries, and neighbourhood outlines are drawn from parcel positions, as described above.</p>
 
         <h2>Licence and attribution</h2>
-        <p>Underlying data: Israel Tax Authority deal records, published on gov.il. The official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>. Please credit the Tax Authority and link back when you reuse these figures.</p>
+        <ul>
+          <li><strong>Sale and rent figures:</strong> Israel Tax Authority deal records, published on gov.il and copied for public use by over.org.il. The official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>. Please credit the Tax Authority and link back when you reuse these figures.</li>
+          <li><strong>Base map and nearby places:</strong> OpenFreeMap vector map built from OpenStreetMap data — Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points.</li>
+          <li><strong>Town names, outlines and clusters:</strong> Central Bureau of Statistics list of localities, municipality boundaries, and socio-economic cluster list from data.gov.il.</li>
+        </ul>
+        <p>This page credits the sources above; it does not set or change the reuse terms for their underlying records. If you reuse the underlying records, check the terms at the official source for each one before you publish.</p>
       </section>`);
   }
 
@@ -2445,7 +2474,7 @@
   }
 
   /* ---------- routing and search ---------- */
-  function goToTown(value) {
+  function goToTown(value, statusEl) {
     const v = String(value || "").trim().toLowerCase();
     if (!v) return;
     const t = S.towns.find((x) => (x.en || "").toLowerCase() === v || x.he.trim().toLowerCase() === v)
@@ -2459,7 +2488,7 @@
       return town && (normSearch(town.he) === normSearch(parts[1]) || normSearch(town.en) === normSearch(parts[1]));
     });
     if (hood) { location.hash = `#/town/${hood.properties.code}`; return; }
-    alert("No town or neighbourhood matches that name. Pick one from the list.");
+    if (statusEl) statusEl.textContent = "No town or neighbourhood matches that name. Pick one from the list.";
   }
 
   function route() {
@@ -2485,7 +2514,16 @@
     try {
       await load();
     } catch (err) {
-      $("#main").innerHTML = `<section class="wrap"><h1>Sale prices did not load</h1><p>Check your connection, then try again. The figures come from Israel Tax Authority deal records; the official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>.</p><p class="muted">${esc(err.message)}</p><p><button type="button" onclick="location.reload()">Try again</button></p></section>`;
+      // Keep the static shell summary (national figure, source, date) on
+      // screen and put the failure above it, instead of blanking it.
+      const main = $("#main");
+      const alertBox = document.createElement("section");
+      alertBox.className = "wrap";
+      alertBox.setAttribute("role", "alert");
+      alertBox.innerHTML = `<div class="note"><h1>Sale prices did not load</h1><p>Check your connection, then try again. The summary below is the last published figure. The figures come from Israel Tax Authority deal records; the official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>.</p><p class="muted">${esc(err.message)}</p><p><button class="btn" type="button" id="load-retry">Try again</button></p></div>`;
+      main.prepend(alertBox);
+      const retry = $("#load-retry");
+      if (retry) retry.addEventListener("click", () => location.reload());
       return;
     }
     const dl = $("#town-list");
@@ -2493,7 +2531,7 @@
       .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("")
       + placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
         .map((e) => `<option value="${esc(e.label)}">${esc(e.he)}</option>`).join("");
-    $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value); });
+    $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value, $("#find-status")); });
     const trustEl = $("#trust");
     if (trustEl) { trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false; }
     window.addEventListener("hashchange", route);
@@ -2501,5 +2539,8 @@
   }
 
   wireMenu();
+  new MutationObserver((records) => {
+    if (records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && (n.classList.contains("table-wrap") || n.querySelector(".table-wrap"))))) labelScrollableTables(document);
+  }).observe(document.body, { childList: true, subtree: true });
   init();
 })();

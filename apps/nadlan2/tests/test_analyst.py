@@ -91,7 +91,7 @@ def test_csv_escapes():
 def test_page_is_wired_and_labelled_honestly():
     assert 'href="#/analyst"' in INDEX and "analyst-core.js" in INDEX
     assert 'head === "analyst"' in APP
-    for label in ["Analyse", "Compare", "Watch"]:
+    for label in ["Analyse", "Compare", "Watchlist"]:
         assert label in APP
     # Every-number honesty: source, period, sample, gate, unknowns.
     for phrase in [

@@ -681,7 +681,11 @@ def test_static_shell_summary_and_retry(meta):
     js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
     assert "Sale prices did not load" in js
     assert "Check your connection, then try again" in js
-    assert 'onclick="location.reload()"' in js
+    # Retry is a real button wired in JS (no inline handler), and the
+    # failure box is prepended so the shell summary stays on screen.
+    assert 'id="load-retry"' in js
+    assert 'addEventListener("click", () => location.reload())' in js
+    assert 'onclick="location.reload()"' not in js
 
 
 def test_size_bands_suppress_tiny_n(meta):

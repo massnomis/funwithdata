@@ -14,7 +14,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Rankings** (`#/rankings`): towns with a reliable figure, filterable by district and sortable.
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
 - **Estimate a home price** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
-- **Plot lookup** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka). The address search holds one index per town in memory and suggests street names from the register (Hebrew only; the register gives no English street names) and matches the town name in Hebrew and English; each parcel shows its 10 most recent reported deals. The place search offers towns in Hebrew and English and neighbourhoods in Hebrew.
+- **Sales on one plot** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka). The address search holds one index per town in memory and suggests street names from the register (Hebrew only; the register gives no English street names) and matches the town name in Hebrew and English; each parcel shows its 10 most recent reported deals. The place search offers towns in Hebrew and English and neighbourhoods in Hebrew.
 - **Town, Last 12 quarters**: quarterly median ₪/m² with a chart and a table. Quarters with fewer than 10 sales are left out.
 - **Town, By number of rooms**: median price and ₪/m² by room band for the latest full year.
 - **Town, Rent and yield**: average monthly rent for the last 12 months, its change on the year before, 3/4/5-room averages and rental yield.
@@ -24,6 +24,57 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Saved search and live parcel history** (`#/saved?k=`): only when `assets/config.js` points at the service below.
 - **Investment analysis** (`#/analyst?tab=analyse|compare|watch`): deal calculator (cap rate, cash-on-cash, IRR, break-even rent/price, rent × rate sensitivity), comparable closed sales with explicit user-set adjustments, a green→red yield view gated at n ≥ 30, momentum with sample sizes, a risk card that labels unknowns, buy-vs-rent and 2–4 property compare, and a local-only watchlist with CSV export. Maths lives in `assets/analyst-core.js` (pure, node-tested); every figure shows source, period and sample, and asking-price data is never invented.
 - **About the data** (`#/about`): sources, what is counted, reliability rules, limits.
+
+## Source, licence and attribution
+
+Every sale figure comes from deal records published by the Israel Tax
+Authority (gov.il), copied for public use by over.org.il; the official
+source is nadlan.gov.il. Declared closed sale prices only — asking
+prices are never used, and a median is not an appraisal. Town names,
+codes and outlines follow the Central Bureau of Statistics; the
+socio-economic cluster is the CBS 2019 list via data.gov.il. The base
+map is OpenFreeMap built from OpenStreetMap data (© OpenStreetMap
+contributors, © OpenMapTiles), and nearby-amenity counts are
+OpenStreetMap points. Floor bands come from the GovMap deal layer as
+served on over.org.il. The About page (`#/about`) carries the same
+credits for visitors.
+
+Reuse terms are **not stated in this repository** for the Tax
+Authority records, the CBS boundaries, or the GovMap layer, and no
+licence file covers this folder — do not assume a reuse licence from
+the fact of publication. The site asks reusers to credit the Tax
+Authority and link back. Confirming the actual terms (and stating
+them on the About page) is an open item for Samuel; until then this
+README records the gap rather than inventing terms.
+
+Freshness is data, not prose: `data/meta.json` holds
+`deals_through`, `latest_full_year`, `archive_retrieved`, `built_at`
+and the town counts, and the page's trust line is built from those
+fields. The static shell in `index.html` repeats the national
+headline (median ₪/m², clean sales, reliable towns, deals-through
+date) so the first paint and the no-script view already answer;
+`tests/test_provenance_contract.py` fails if shell and data drift
+apart, so a refresh must update both in the same change.
+
+## Reliability gates
+
+Figures are labelled, never silently ranked, below these counts:
+
+- Town or neighbourhood headline: reliable at **at least 5 clean sales**
+  in the year (neighbourhoods: 5+ sales in the last 12 months; below
+  that, grey on the map and no figure).
+- Hot streets: at least 8 sales per street over 24 months; street
+  lines are fitted through sale-parcel centres, not surveyed
+  centrelines.
+- Rankings that compare places (analyst yield/momentum, comparable
+  change): **n ≥ 30** clean sales, current year; five-year town
+  change needs 20+ sales in both years and a similar typical home
+  size, else it is shown greyed and unranked.
+- Quarters, room bands and size bands: written only with at least
+  10 sales (`min_sales` in the bundled file); the newest quarter is
+  partial and says so.
+- Comparable-sales confidence: High at 10+, Medium at 5–9, Low below
+  5 matches. It describes how much the figure rests on, not accuracy.
 
 ## Rebuild the data
 
@@ -42,6 +93,20 @@ cd apps/nadlan2 && python3 -m pytest -q tests
 ```
 
 Parcel and comparable files are gitignored: they are rebuilt from the deal database, which is not in this repository. Tests that need the database skip without `NADLAN_DB`.
+
+Refresh order matters: `build_data.py` first (it writes `meta.json`,
+`towns.json`, `national.json` from the pipeline history exports),
+then the database-backed builders (`build_rooms.py`,
+`build_quarters.py`, `build_extras.py`, `build_parcels.py`,
+`build_comps.py`, `build_streets.py`), then `build_amenities.py`
+(it reads the new `towns.json`). `build_floors.py` and
+`build_socioeconomic.py` are independent of the deal database.
+After any refresh, update the headline numbers in the `index.html`
+shell to the new `meta.json`/`national.json` values and run the
+tests — `test_provenance_contract.py` checks shell against data, so
+a stale shell fails the suite instead of reaching visitors. There
+is no scheduled refresh in this folder: freshness is whatever
+`meta.json` says, and the trust line shows that date on every page.
 
 ## Service (optional)
 
@@ -85,3 +150,15 @@ Then open http://127.0.0.1:8781/
 When you change `assets/app.js`, update its `?v=` value in `index.html` (the first ten characters of `shasum -a 256 assets/app.js`). Cloudflare caches the script for up to four hours otherwise.
 
 Any static host works. The site is a folder of plain files. It is served at `nadlan2.ziondata.link` by a local static server behind a Cloudflare tunnel. That server reads the working folder directly, so a saved change is public at once; Cloudflare caches assets for up to four hours, so a purge is needed for an immediate update.
+
+Known hosting gap: the plain static server sets no
+`Content-Security-Policy`, `X-Content-Type-Options`,
+`Referrer-Policy` or explicit `Cache-Control` headers (other sites
+in this repo set them in their own servers). Data JSON and the HTML
+shell therefore share whatever caching the tunnel/edge applies;
+only the `?v=` asset versions bust the cache. Closing this means
+serving the folder with a small header-setting server or edge
+rules — a deployment decision for Samuel, not a code tweak here.
+The page itself loads code only from unpkg (MapLibre, pinned with
+SRI hashes) and map tiles from OpenFreeMap;
+`test_provenance_contract.py` pins that allowlist.
