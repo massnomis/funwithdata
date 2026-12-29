@@ -259,6 +259,40 @@ struct Deals: Decodable, Sendable {
     let deals: [Deal]
 }
 
+/// One row per product in the deals list: the same barcode at five
+/// stores is one bargain with five places to get it, not five rows.
+/// The deepest discount (then lowest price) is the row shown, and
+/// `storeCount` says how many of the returned rows it stands for.
+struct DealGroup: Identifiable, Sendable {
+    let deal: Deal
+    let storeCount: Int
+    var id: String { deal.barcode?.text ?? deal.name }
+}
+
+extension Deals {
+    var grouped: [DealGroup] {
+        var order: [String] = []
+        var best: [String: Deal] = [:]
+        var counts: [String: Int] = [:]
+        for deal in deals {
+            let key = deal.barcode?.text ?? deal.name
+            if best[key] == nil { order.append(key) }
+            counts[key, default: 0] += 1
+            if let current = best[key] {
+                if deal.off > current.off
+                    || (deal.off == current.off && deal.price < current.price) {
+                    best[key] = deal
+                }
+            } else {
+                best[key] = deal
+            }
+        }
+        return order.compactMap { key in
+            best[key].map { DealGroup(deal: $0, storeCount: counts[key] ?? 1) }
+        }
+    }
+}
+
 struct StorePoint: Decodable, Sendable, Identifiable {
     let id: String
     let lat: Double

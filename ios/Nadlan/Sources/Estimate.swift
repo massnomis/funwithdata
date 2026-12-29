@@ -3,11 +3,14 @@ import ZiondataKit
 
 struct EstimateScreen: View {
     let snapshot: Snapshot
+    var data: NadlanData?
 
     var body: some View {
         NavigationStack {
             if let town = defaultTown {
-                EstimateForm(snapshot: snapshot, town: town)
+                EstimateForm(snapshot: snapshot, town: town,
+                             sharedTownCode: data?.selectedTownCode,
+                             followsSharedTown: true)
                     .navigationTitle(tr("Estimate a flat", "הערכת מחיר דירה"))
             } else {
                 EmptyState(tr("No towns in the bundled data", "אין יישובים בנתונים בחבילה"),
@@ -16,25 +19,43 @@ struct EstimateScreen: View {
         }
     }
 
-    /// Jerusalem, as on the website; any town can be picked instead.
+    /// The town last picked on the price map wins; otherwise
+    /// Jerusalem, as on the website. Any town can be picked instead.
     /// Screenshot aid (debug builds): -estimateTown 652.
     private var defaultTown: Town? {
-        if let code = Launch.value("estimateTown").flatMap(Int.init),
-           let town = snapshot.byCode[code] { return town }
+        Self.defaultTown(snapshot: snapshot,
+                         launchCode: Launch.value("estimateTown").flatMap(Int.init),
+                         sharedCode: data?.selectedTownCode)
+    }
+
+    static func defaultTown(snapshot: Snapshot, launchCode: Int?,
+                            sharedCode: Int?) -> Town? {
+        if let launchCode, let town = snapshot.byCode[launchCode] { return town }
+        if let sharedCode, let town = snapshot.byCode[sharedCode] { return town }
         return snapshot.byCode[3000] ?? snapshot.ranked.first ?? snapshot.towns.first
     }
 }
 
 struct EstimateForm: View {
     let snapshot: Snapshot
+    /// Town last picked on the price map; followed until the person
+    /// picks a town here themselves.
+    var sharedTownCode: Int?
+    /// Only the Estimate tab follows the map; a form opened for one
+    /// named town (town screen) stays on that town.
+    var followsSharedTown = false
     @State private var town: Town
+    @State private var pickedHere = false
     @State private var area = 80.0
     @State private var builtYearText = ""
     @State private var isNew = false
     @State private var picking = false
 
-    init(snapshot: Snapshot, town: Town) {
+    init(snapshot: Snapshot, town: Town, sharedTownCode: Int? = nil,
+         followsSharedTown: Bool = false) {
         self.snapshot = snapshot
+        self.sharedTownCode = sharedTownCode
+        self.followsSharedTown = followsSharedTown
         _town = State(initialValue: town)
         // Screenshot aids (debug builds): -area 400 -builtYear 1800 -isNew 1.
         if let area = Launch.value("area").flatMap(Double.init) {
@@ -122,11 +143,18 @@ struct EstimateForm: View {
             }
         }
         .ziondataList()
+        .onChange(of: sharedTownCode) { _, code in
+            // Follow the map selection only until a town is picked
+            // on this screen; never override that explicit choice.
+            guard followsSharedTown, !pickedHere, let code, let shared = snapshot.byCode[code] else { return }
+            town = shared
+        }
         .environment(\.font, .subheadline)
         .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }
         .sheet(isPresented: $picking) {
             TownPicker(snapshot: snapshot) { picked in
                 town = picked
+                pickedHere = true
                 picking = false
             }
         }

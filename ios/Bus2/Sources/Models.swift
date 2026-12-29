@@ -294,6 +294,16 @@ struct Delay: Decodable, Sendable, Identifiable {
     let at: String?
     var id: String { "\(busId)|\(kind)|\(at ?? "")" }
 
+    /// A lateness over an hour is shown with its number, never capped
+    /// or hidden, but labelled: in practice it usually means a missing
+    /// or reused trip report rather than a bus really running that
+    /// late, and the bare number reads as measured fact.
+    var sanityNote: String? {
+        guard let lateMin, lateMin > 60 else { return nil }
+        return tr("Over an hour late: treat with care. This often means a missing or reused trip report, not a bus really running that late.",
+                  "איחור של יותר משעה: להתייחס בזהירות. לרוב זה דיווח נסיעה חסר או ממוחזר, לא אוטובוס שבאמת מאחר כל כך.")
+    }
+
     /// The server writes `description` in English only. In Hebrew,
     /// rebuild the known sentence shapes from their numbers; a shape
     /// this build does not recognise is shown as the server wrote it,

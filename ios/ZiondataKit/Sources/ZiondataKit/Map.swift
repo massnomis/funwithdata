@@ -384,7 +384,13 @@ public struct ZiondataMap: UIViewRepresentable {
                     // across the map (a reused id, a GPS glitch) snaps.
                     let jump = abs(pin.coordinate.latitude - item.lat)
                         + abs(pin.coordinate.longitude - item.lon)
-                    if moved && jump < 0.05 && !UIAccessibility.isReduceMotionEnabled {
+                    // Only glide a real move. The live map re-ages pins
+                    // every 5 s and estimated markers creep a few metres
+                    // per tick; animating ~200 annotation coordinates for
+                    // 1 s on every tick kept MapKit rendering at full
+                    // frame rate between polls (lane-d CPU profile).
+                    // Small creeps snap; a poll-sized jump still glides.
+                    if moved && jump > 0.0005 && jump < 0.05 && !UIAccessibility.isReduceMotionEnabled {
                         UIView.animate(withDuration: 1.0, delay: 0,
                                        options: [.curveEaseInOut, .allowUserInteraction]) {
                             pin.coordinate = item.coordinate
@@ -814,10 +820,16 @@ public struct ZiondataMap: UIViewRepresentable {
         }
 
         private func style(_ view: MKAnnotationView, _ item: MapItem) {
-            view.image = image(for: item)
-            view.displayPriority = item.clusters ? .defaultHigh : .required
-            view.collisionMode = .circle
-            view.alpha = CGFloat(item.opacity.isNaN ? 1 : min(max(item.opacity, 0.05), 1))
+            // Skip no-op restyles: apply() runs on every 5 s re-age tick
+            // for every changed pin, and reassigning the same cached
+            // image/alpha still invalidates the annotation view.
+            let image = image(for: item)
+            if view.image !== image { view.image = image }
+            let priority: MKFeatureDisplayPriority = item.clusters ? .defaultHigh : .required
+            if view.displayPriority != priority { view.displayPriority = priority }
+            if view.collisionMode != .circle { view.collisionMode = .circle }
+            let alpha = CGFloat(item.opacity.isNaN ? 1 : min(max(item.opacity, 0.05), 1))
+            if view.alpha != alpha { view.alpha = alpha }
         }
 
         private func image(for item: MapItem) -> UIImage {

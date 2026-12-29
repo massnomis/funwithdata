@@ -141,7 +141,7 @@ struct NeighbourhoodsScreen: View {
                     TownLegend(lowLabel: tr("Cheaper", "זול יותר"),
                                highLabel: tr("Dearer", "יקר יותר"),
                                ramp: priceLegendRamp,
-                               unshadedLabel: tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות"))
+                               noDataLabel: tr("unshaded: no compared store", "ללא הצללה: לא הושוותה חנות"))
                 }
             }
             if answer.isLoading {

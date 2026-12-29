@@ -26,6 +26,9 @@ enum Screen: String {
 final class NadlanData {
     private(set) var snapshot: Snapshot?
     private(set) var error: String?
+    /// Last town picked on the price map, so Estimate opens on the
+    /// town the person was just looking at instead of Jerusalem.
+    var selectedTownCode: Int?
 
     func load() async {
         guard snapshot == nil, error == nil else { return }
@@ -49,11 +52,11 @@ struct NadlanApp: App {
             Group {
                 if let snapshot = data.snapshot {
                     TabView(selection: $screen) {
-                        MapScreen(snapshot: snapshot)
+                        MapScreen(snapshot: snapshot, data: data)
                             .tabItem { Label(NadlanMenuNames.map, systemImage: "map") }.tag(Screen.map)
                         RankingsScreen(snapshot: snapshot)
                             .tabItem { Label(NadlanMenuNames.rankings, systemImage: "list.number") }.tag(Screen.rankings)
-                        EstimateScreen(snapshot: snapshot)
+                        EstimateScreen(snapshot: snapshot, data: data)
                             .tabItem { Label(NadlanMenuNames.estimate, systemImage: "house") }.tag(Screen.estimate)
                         HotScreen(snapshot: snapshot)
                             .tabItem { Label(NadlanMenuNames.hot, systemImage: "flame") }.tag(Screen.hot)
@@ -91,6 +94,9 @@ struct DealsThroughBar: View {
                 Text(tr("Records to \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · snapshot, not live",
                         "עסקאות עד \(Fmt.dealsThrough(snapshot.meta.dealsThrough)) · תמונת־מצב, לא חי")
                      + ageSuffix)
+                    // At AX sizes the pill ballooned over content:
+                    // the words wrap inside the pill instead.
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     DealsThroughBar.dismissedThisLaunch = true
                     dismissed = true
@@ -104,7 +110,7 @@ struct DealsThroughBar: View {
             .foregroundStyle(Theme.ink2)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
             .padding(.horizontal, 12)
         }
     }

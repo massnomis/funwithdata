@@ -387,6 +387,9 @@ struct AlertsScreen: View {
                             }
                             Text(delay.localizedDescription()).font(.subheadline)
                                 .foregroundStyle((delay.lateMin ?? 0) >= 20 ? Theme.red : Theme.amber)
+                            if let note = delay.sanityNote {
+                                Text(note).font(.caption).foregroundStyle(Theme.amber)
+                            }
                             if let name = operatorName(delay) { Text(name).font(.caption).foregroundStyle(Theme.ink2) }
                         }
                     }

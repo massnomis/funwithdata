@@ -354,9 +354,14 @@ struct LiveMapScreen: View {
             AsOfBar(asOf: asOf, cached: cached, note: shownNote, live: true)
             if asOf != nil { ageLabel }
             if !tooWide, asOf != nil, !inside.isEmpty { kpiStrip }
+            // Legend/toggle report their true width (fixedSize
+            // below): without it their labels truncate, the row
+            // "fits", and the toggle clips at the right edge
+            // instead of stacking under the legend.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { legend; trafficToggle }
-                VStack(spacing: 8) { legend; trafficToggle }
+                VStack(alignment: .leading, spacing: 8) { legend; trafficToggle }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if traffic && !tooWide {
                 if discs.isEmpty && asOf != nil {
@@ -461,6 +466,7 @@ struct LiveMapScreen: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var trafficToggle: some View {
@@ -473,6 +479,7 @@ struct LiveMapScreen: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(traffic ? Theme.green : Color.clear, lineWidth: 1))
+            .fixedSize(horizontal: true, vertical: false)
         }
         .accessibilityLabel(tr("Traffic speed from buses", "מהירות תנועה מאוטובוסים"))
         .accessibilityValue(traffic ? tr("On", "פעיל") : tr("Off", "כבוי"))

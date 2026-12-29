@@ -235,26 +235,33 @@ struct TownLegend: View {
     let noDataLabel: String
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(lowLabel).font(.caption2)
-            HStack(spacing: 0) {
-                ForEach(Array(ramp.enumerated()), id: \.offset) { _, colour in
-                    Rectangle().fill(Color(hex: colour)).frame(width: 18, height: 8)
+        // Two rows: ramp on top, grey meaning below. One row was
+        // wider than the map at normal text size, so the legend
+        // overlapped the Cool toggle and the map's legal line and
+        // its last label truncated.
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(lowLabel).font(.caption2)
+                HStack(spacing: 0) {
+                    ForEach(Array(ramp.enumerated()), id: \.offset) { _, colour in
+                        Rectangle().fill(Color(hex: colour)).frame(width: 18, height: 8)
+                    }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                Text(highLabel).font(.caption2)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-            Text(highLabel).font(.caption2)
             HStack(spacing: 4) {
                 Rectangle().fill(Color(hex: HeatRamp.noData))
                     .frame(width: 12, height: 8)
                     .clipShape(RoundedRectangle(cornerRadius: 2))
                 Text(noDataLabel).font(.caption2).foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Theme.surface.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(tr("Colour scale from \(lowLabel) to \(highLabel). Grey: \(noDataLabel).",
-                               "סולם צבעים מ־\(lowLabel) עד \(highLabel). אפור: \(noDataLabel)."))
+        .accessibilityLabel(tr("Colour scale from \(lowLabel) to \(highLabel). \(noDataLabel).",
+                               "סולם צבעים מ־\(lowLabel) עד \(highLabel). \(noDataLabel)."))
     }
 }

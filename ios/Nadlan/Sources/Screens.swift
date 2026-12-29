@@ -3,6 +3,7 @@ import ZiondataKit
 
 struct MapScreen: View {
     let snapshot: Snapshot
+    var data: NadlanData?
     @AppStorage("coolMap") private var cool = true
     @State private var selected: Town?
     @State private var selectedHood: Hood?
@@ -114,6 +115,10 @@ struct MapScreen: View {
                 ForEach(MapMetric.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            // Full overlay width: sized to content and centred,
+            // the four segments ran past the right edge and
+            // "Yield" clipped.
+            .frame(maxWidth: .infinity)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
             .accessibilityLabel(tr("Colour the map by", "צביעת המפה לפי"))
             Spacer()
@@ -122,7 +127,11 @@ struct MapScreen: View {
             // At accessibility text sizes the stat tiles truncate
             // and crowd out the map; the same figures are in
             // Rankings and About.
-            if !dynamicTypeSize.isAccessibilitySize { header }
+            // With a town/hood card up, the national tiles plus
+            // card plus legend overflow the overlay and push the
+            // legend under the tab bar; the card is the answer
+            // then, so the tiles stand down.
+            if !dynamicTypeSize.isAccessibilitySize, selected == nil, selectedHood == nil { header }
             legend
         }
         .padding(.horizontal, 12)
@@ -135,6 +144,7 @@ struct MapScreen: View {
 
     private func select(_ town: Town, focusMap: Bool) {
         selected = town
+        data?.selectedTownCode = town.code
         selectedHood = nil
         guard focusMap, let lat = town.lat, let lon = town.lon else { return }
         focusCount += 1
@@ -374,16 +384,20 @@ struct MapScreen: View {
                         gradient
                         Text(metric.format(scale.hi)).monospacedDigit()
                     }
-                    explanation.lineLimit(2).minimumScaleFactor(0.8)
-                        .multilineTextAlignment(.center)
+                    // Never shrink-to-fit the explanation: at
+                    // 0.8 it still truncated under the tab bar.
+                    // It wraps to as many lines as it needs.
+                    explanation.multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .font(.caption2)
         .foregroundStyle(Theme.ink2)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(tr("Colour scale: \(metric.label) from \(metric.format(scale.lo)) to \(metric.format(scale.hi)). \(legendNote)",
                                "סולם צבעים: \(metric.label) מ־\(metric.format(scale.lo)) עד \(metric.format(scale.hi)). \(legendNote)"))

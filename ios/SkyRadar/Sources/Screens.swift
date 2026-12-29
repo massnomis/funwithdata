@@ -218,8 +218,13 @@ struct AirlinesScreen: View {
                 _ = await (live, airlines, fleets)
             }
             .safeAreaInset(edge: .bottom) {
+                // Two clocks on this screen, both kept: this bar
+                // is the live-planes feed, the section footer is
+                // the airline-flights answer. Each now says which
+                // feed it dates, so neither looks like the other.
                 AsOfBar(asOf: radar.live.value?.asOfDate ?? radar.live.asOf,
                         cached: radar.live.isCached || radar.live.value?.stale == true,
+                        note: tr("live planes", "מטוסים חיים"),
                         live: !radar.paused)
             }
             .navigationTitle(tr("Airlines", "חברות"))
@@ -261,8 +266,9 @@ struct AirlinesScreen: View {
             } footer: {
                 AsOfBar(asOf: answer.asOfDate ?? radar.airlines.asOf,
                         cached: radar.airlines.isCached || !answer.liveAvailable,
-                        note: answer.liveAvailable ? nil
-                            : tr("snapshot, not live", "תמונה, לא חי"),
+                        note: answer.liveAvailable
+                            ? tr("airline flights", "טיסות חברות")
+                            : tr("airline flights · snapshot, not live", "טיסות חברות · תמונה, לא חי"),
                         live: !radar.paused && answer.liveAvailable)
             }
             flightGroup(tr("Inbound to Ben Gurion", "בדרך לנתב״ג"), answer.toTlv)
