@@ -27,7 +27,26 @@ recorded resale deals listed below it. The two cover different sales: for Tel Av
 data snapshot the
 published 12-month average was ₪3.53M, while recorded resale deals averaged ₪4.93M (median ₪4.09M).
 The card labels the headline "published average" and, when the published all-sizes figure sits below
-the 3-room figure (as in Tel Aviv), shows a note with both measures.
+the 3-room figure (as in Tel Aviv), shows a note with both measures. The collected place files carry
+no sales count behind the published average, so the app says that count is not published; the
+"recorded sales in a year" chip is the separate recorded-deals count, not the average's sample size.
+Beside each recorded-deal list the app states that recorded deals and the published averages cover
+different sales, with the deal count and median together.
+
+## Sources, licence and reuse
+
+Only terms evidenced in this repo are stated; anything else is marked unknown rather than guessed.
+
+| Source | Used for | Licence / reuse terms |
+| --- | --- | --- |
+| Israel Tax Authority, nadlan.gov.il public pages | Town/neighbourhood average prices and rents, quarterly series | Not stated in the material collected here — status unknown, no licence claimed |
+| over.org.il (Tax Authority deal records, long-run archive, neighbourhood layer, lookup/tenders endpoints) | Resale deals, deal counts, history medians | Its docs say use is open for any purpose and high-volume use should keep a local copy (this app does); no named licence stated |
+| Tax Authority GovMap deal layer | Raw/gap deal rows after the processed feed ends | Not stated in the material collected here — status unknown |
+| OpenStreetMap (Geofabrik extract) | Town outlines, neighbourhood amenities, English neighbourhood names, part of town names | ODbL, © OpenStreetMap contributors |
+| Israel Mapping Center neighbourhood layer (via over.org.il) | Neighbourhood outlines | Source says for information only, no legal standing; no reuse licence stated here — status unknown |
+| mitar.co.il city file | Urban renewal by city | CC BY 4.0, attribution in the app |
+| Ministry of Construction and Housing via data.gov.il | Discounted-lottery prices per m² | Licence as published on data.gov.il for that dataset |
+| Central Bureau of Statistics (api.cbs.gov.il, locality list) | District price indices, town names | Not stated in the material collected here — status unknown |
 
 ## Collect the data
 
@@ -44,7 +63,7 @@ about monthly. Output: `data/nadlan.sqlite` (git-ignored; override with `NADLAN_
 
 ```bash
 pip install -r requirements.txt
-streamlit run app.py
+python serve.py   # installs the static shell/link preview first, then runs Streamlit
 python -m pytest tests          # includes the long-run history tests
 ```
 

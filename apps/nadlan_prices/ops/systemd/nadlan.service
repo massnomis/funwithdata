@@ -8,7 +8,9 @@ StartLimitBurst=5
 Type=exec
 WorkingDirectory=%h/funwithdata/apps/nadlan_prices
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
-ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8760 --server.headless true
+# serve.py installs the link preview/static shell before Streamlit starts
+# serving, so the first page after a restart is not Streamlit's bare shell.
+ExecStart=%h/funwithdata/.venv/bin/python serve.py --server.address 127.0.0.1 --server.port 8760 --server.headless true
 Restart=always
 RestartSec=5
 TimeoutStopSec=20
