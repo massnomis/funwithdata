@@ -11,7 +11,7 @@ No server is needed to run it: `index.html` loads small JSON files from `data/` 
 - **Hot streets** (`#/streets`): dearest streets by median ₪/m² over 24 months (8+ sales), fitted lines + sale-parcel dots + top-10 rank badges on a zoomable map, top-50 nationwide toggle, and Sexy Neighbourhoods (ranked hoods, 5+ sales, solid green→red heat underlay, grey = too few sales). Street data is built on the PC by `tools/build_streets.py` into gitignored `data/streets/`; until then the page says so and still shows Sexy Neighbourhoods.
 - **Map** (home): national figures, a map of towns coloured by ₪/m², highest prices, biggest five-year rises.
 - **Town** (`#/town/<code>`): headline figures, price history against the national line, neighbourhood map with a detail panel, all years.
-- **Rankings** (`#/rankings`): towns with a reliable figure, filterable by district and sortable.
+- **Rankings** (`#/rankings`): towns with a figure (5+ sales), filterable by district and sortable.
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
 - **Estimate a home price** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
 - **Sales on one plot** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka). The address search holds one index per town in memory and suggests street names from the register (Hebrew only; the register gives no English street names) and matches the town name in Hebrew and English; each parcel shows its 10 most recent reported deals. The place search offers towns in Hebrew and English and neighbourhoods in Hebrew.
@@ -69,7 +69,7 @@ Freshness is data, not prose: `data/meta.json` holds
 `deals_through`, `latest_full_year`, `archive_retrieved`, `built_at`
 and the town counts, and the page's trust line is built from those
 fields. The static shell in `index.html` repeats the national
-headline (median ₪/m², clean sales, reliable towns, deals-through
+headline (median ₪/m², clean sales, towns with a figure, deals-through
 date) so the first paint and the no-script view already answer;
 `tests/test_provenance_contract.py` fails if shell and data drift
 apart, so a refresh must update both in the same change.
@@ -78,7 +78,7 @@ apart, so a refresh must update both in the same change.
 
 Figures are labelled, never silently ranked, below these counts:
 
-- Town or neighbourhood headline: reliable at **at least 5 clean sales**
+- Town or neighbourhood headline: published at **at least 5 clean sales**, called reliable only at **30+** (below that: "based on only N sales — treat with care", middle-half spread shown)
   in the year (neighbourhoods: 5+ sales in the last 12 months; below
   that, grey on the map and no figure).
 - Hot streets: at least 8 sales per street over 24 months; street
@@ -122,9 +122,69 @@ then the database-backed builders (`build_rooms.py`,
 After any refresh, update the headline numbers in the `index.html`
 shell to the new `meta.json`/`national.json` values and run the
 tests — `test_provenance_contract.py` checks shell against data, so
-a stale shell fails the suite instead of reaching visitors. There
-is no scheduled refresh in this folder: freshness is whatever
-`meta.json` says, and the trust line shows that date on every page.
+a stale shell fails the suite instead of reaching visitors. The
+refresh itself is manual (runbook below); what is scheduled is the
+watching: the hub and ops freshness runner judge `meta.json` every
+3 minutes and alert when it goes stale (see Freshness under
+Hosting), and the trust line shows the deals-through date on every
+page meanwhile.
+
+### Refresh runbook
+
+Prerequisite, outside this folder: the `nadlan_prices` pipeline has
+fetched a new deal archive and rebuilt `history_data/`, `sources/`
+and `data/nadlan.sqlite` (gitignored, on the PC). This site only
+reshapes those outputs; it never fetches deal records itself.
+
+1. `python3 apps/nadlan2/tools/build_data.py` — writes `meta.json`
+   (new `deals_through`/`archive_retrieved`), `towns.json`,
+   `national.json` and the shape files from the history exports.
+2. Database builders, any order among themselves:
+   `build_rooms.py`, `build_quarters.py`, `build_extras.py`,
+   `build_parcels.py`, `build_comps.py`, `build_streets.py`, each
+   with `NADLAN_DB` pointing at the rebuilt `nadlan.sqlite`
+   (`build_extras.py` also takes `NADLAN_PRICES`; `build_streets.py`
+   needs the nadlan_prices environment, Streamlit/pydeck).
+3. `python3 apps/nadlan2/tools/build_amenities.py` — after step 1,
+   it reads the new `towns.json`. `build_floors.py` and
+   `build_socioeconomic.py` only when their sources change.
+4. Update the `index.html` shell headline to the new
+   `meta.json`/`national.json` values (median ₪/m², clean sales,
+   towns with a figure, deals-through date).
+5. `cd apps/nadlan2 && python3 -m pytest -q tests` and
+   `python3 tools/check_freshness.py` (exit 0, age back near the
+   records lag). Commit the small data files and shell together;
+   parcels/comps/streets stay uncommitted on the host.
+6. Deploy: pull on the host, restart `ziondata-nadlan2`, check
+   `/api/health` shows the new `deals_through` with `stale: false`,
+   and the hub card clears its stale note on the next 3-minute run.
+
+### Clean-host redeploy
+
+A fresh clone serves the site as-is: shell, assets and the small
+committed `data/*.json|geojson` are all in git, and `serve.py` is
+standard library only. What a clone does not have is the generated
+bulk data, none of it in git:
+
+- `data/parcels/` (~36 MB) and `data/comps/` (~7 MB) — gitignored;
+  rebuild with `build_parcels.py` / `build_comps.py` from the deal
+  database. Without them the parcel lookup and comparable sales
+  say the data is unavailable; the rest of the site works.
+- `data/streets/` — generated on the PC by `build_streets.py`, not
+  committed. Without it Hot Streets says so and Sexy
+  Neighbourhoods still shows.
+- The deal database itself (`apps/nadlan_prices/data/nadlan.sqlite`,
+  gitignored) and the pipeline's `history_data/`/`sources/` — these
+  come from the nadlan_prices pipeline on the PC, not from this
+  repository; without them no refresh (steps above) is possible,
+  but the committed snapshot still serves.
+
+To run: clone, then `python3 apps/nadlan2/serve.py` (127.0.0.1:8785,
+`NADLAN2_HOST`/`NADLAN2_PORT` override), or install
+`ops/systemd/ziondata-nadlan2.service` as a user unit. Put the
+tunnel/reverse proxy in front for the public name; nothing else —
+no build step, no dependency install, no database — is needed to
+serve the committed snapshot.
 
 ## Service (optional)
 
@@ -195,9 +255,21 @@ asset gets a new URL from the shell), and other data files cache for
 an hour before revalidating — the archive is rebuilt by hand on a
 monthly-ish cadence, so a refresh still lands the same day.
 
-Freshness: `python3 tools/check_freshness.py` reads
-`data/meta.json` and exits 1 when `deals_through` is more than 120
-days old (the records lagged 82 days at the last retrieval, plus the
-30-day snapshot limit the hub uses, plus margin), 2 when the meta
-file is unreadable. It prints one JSON line for health monitoring;
-no scheduler or alert channel is wired to it here.
+Freshness is wired, not just checkable. Every 3 minutes
+`ziondata-health.timer` runs `ops/data_freshness.py`, which fetches
+this site's `data/meta.json` from the local port and judges it with
+the hub's `interpret_data` (`apps/hub/serve.py`) — the same code
+behind the hub card visitors see. Two limits: the archive snapshot
+is stale 30 days after `archive_retrieved`, and the visitor-visible
+`deals_through` is stale after 120 days (the records lagged 82 days
+at the last retrieval, plus the 30-day snapshot limit, plus
+margin), because a fresh retrieval can still carry an unmoving
+archive. An unreadable or future deals-through date reads degraded,
+never silently fresh. Stale or degraded alerts once, repeats every
+6 hours while it lasts, and sends a recovery notice, via
+`~/run-logs/alerts.log` and the alert hook; stale data never
+restarts the site. `GET /api/health` mirrors the same judgement
+(`ok`, `deals_through`, `age_days`, `stale`, `max_age_days`; `ok`
+is liveness and stays true when data is stale). The standalone
+drill is `python3 tools/check_freshness.py`: same 120-day limit,
+one JSON line, exit 0 fresh / 1 stale / 2 meta unreadable.

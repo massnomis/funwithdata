@@ -9,6 +9,7 @@ revalidation, and an allowlist of public paths.
 
 import http.client
 import importlib.util
+import json
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -117,7 +118,10 @@ def test_only_public_paths_are_served(port):
 
 def test_health_robots_sitemap_favicon(port):
     status, headers, body = _get(port, "/api/health")
-    assert (status, body) == (200, b'{"ok": true}')
+    assert status == 200
+    health = json.loads(body)
+    assert health["ok"] is True
+    assert set(health) == {"ok", "deals_through", "age_days", "stale", "max_age_days"}
     assert headers["cache-control"] == "no-store"
     status, headers, body = _get(port, "/robots.txt")
     assert status == 200 and b"Sitemap: https://nadlan2.ziondata.link/sitemap.xml" in body

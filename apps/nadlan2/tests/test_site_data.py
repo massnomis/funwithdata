@@ -709,7 +709,7 @@ def test_place_card_answer_first_benchmarks_and_trend():
     assert "function answerHTML" in js and "function benchmarkSection" in js
     assert "place-answer" in js
     assert "vs the Israel median" in js
-    assert "towns with a reliable figure" in js
+    assert "towns with a figure (5+ sales, reliable at" in js
     assert "fewer than 5 towns in this district" in js
     assert "size_bands" in js and "By home size" in js
     assert "Price per m² over time" in js

@@ -21,7 +21,7 @@ def test_town_headline_shows_sales_period_cutoff_reliability_together():
     assert "records to ${cutoff}" in body  # data cut-off
     assert "S.meta.deals_through" in body  # cut-off reuses existing meta
     assert "reliability: ${reliability}" in body
-    assert "reliable figure (at least 5 clean sales" in body
+    assert "sampleWording(t.clean_sales)" in body  # reliable only at 30+ sales
     assert "reference only" in body  # not-current / too-few towns labelled
     assert "Source: ${TRUST_SOURCE}" in body
     assert "closed deals only, not asking prices" in body
