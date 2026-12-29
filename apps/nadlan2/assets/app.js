@@ -15,7 +15,7 @@
   };
   const ISRAEL_BOUNDS = [[34.2, 29.45], [35.95, 33.35]];
 
-  const S = { meta: null, towns: [], byCode: new Map(), series: {}, idx: {}, national: [], nationalByYear: new Map(), hoods: null, amenities: null, hoodExtra: null, maps: [], scale: null };
+  const S = { meta: null, towns: [], byCode: new Map(), series: {}, idx: {}, national: [], nationalByYear: new Map(), hoods: null, shapes: null, shapesUnavailable: false, amenities: null, hoodExtra: null, maps: [], scale: null };
 
   /* ---------- helpers ---------- */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -43,7 +43,8 @@
     const rel = num(m.towns_reliable_full_year), tot = num(m.towns_with_prices);
     return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a reliable figure (5+ clean sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
       <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
-      <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>`;
+      <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>
+      ${S.shapesUnavailable ? `<p class="muted" role="status">Town and neighbourhood outlines are unavailable right now, so maps show no shaded areas. The figures below are unaffected. <button type="button" onclick="location.reload()">Try again</button></p>` : ""}`;
   }
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi lang="he" dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
@@ -170,7 +171,8 @@
         rows.forEach((r) => { S.idx[code][r[0]] = r; });
       });
     } },
-    hoods: { path: "data/hoods.geojson", apply: (hoods) => {
+    hoods: { path: "data/hoods.geojson", optional: true, apply: (hoods) => {
+      if (!hoods) { S.shapesUnavailable = true; return; }
       S.hoods = hoods;
       placeIdx = null; // search index gains neighbourhoods
       addHoodOptions();
@@ -197,7 +199,7 @@
 
   async function load() {
     const [meta, towns, national, shapes, rooms, quarters, rent, socio, floors] = await Promise.all([
-      getJSON("data/meta.json"), getJSON("data/towns.json"), getJSON("data/national.json"), getJSON("data/town_shapes.geojson"), getJSON("data/rooms.json"), getJSON("data/quarters.json"),
+      getJSON("data/meta.json"), getJSON("data/towns.json"), getJSON("data/national.json"), optionalJSON("data/town_shapes.geojson"), getJSON("data/rooms.json"), getJSON("data/quarters.json"),
       optionalJSON("data/rent.json"), optionalJSON("data/socioeconomic.json"), optionalJSON("data/floors.json"),
     ]);
     S.rooms = rooms;
@@ -210,7 +212,9 @@
     towns.forEach((t) => S.byCode.set(String(t.code), t));
     S.national = national.series;
     national.series.forEach((r) => S.nationalByYear.set(r.year, r));
-    S.shapes = shapes;
+    const emptyShapes = { type: "FeatureCollection", features: [] };
+    S.shapes = shapes || emptyShapes;
+    if (!shapes) S.shapesUnavailable = true;
     const vals = towns.filter(isCurrent).map((t) => t.ppm).sort((a, b) => a - b);
     const q = (p) => vals[Math.floor(p * (vals.length - 1))];
     S.scale = { lo: q(0.03), hi: q(0.97) };
