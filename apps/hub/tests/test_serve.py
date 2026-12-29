@@ -83,9 +83,10 @@ def _start(monkeypatch, tmp: Path, token: str = "owner-token"):
 
 
 def _get(
-    httpd, path: str, host: str = "ziondata.link", token: str | None = None
+    httpd, path: str, host: str = "ziondata.link", token: str | None = None,
+    extra: dict | None = None,
 ) -> tuple[int, dict, bytes]:
-    headers = {"Host": host}
+    headers = {"Host": host, **(extra or {})}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
@@ -109,6 +110,28 @@ def _status_ready(httpd, path="/api/status", token=None):
             return status, headers, body
         assert _time.time() < deadline, "status never finished checking"
         _time.sleep(0.02)
+
+
+def test_shell_short_cache_etag_304_data_not_shell_cached(tmp_path, monkeypatch):
+    httpd, _ = _start(monkeypatch, tmp_path)
+    try:
+        status, headers, _ = _get(httpd, "/")
+        assert status == 200
+        assert headers["cache-control"] == (
+            "public, max-age=120, stale-while-revalidate=600"
+        )
+        assert headers["etag"]
+        status, headers2, body = _get(
+            httpd, "/", extra={"If-None-Match": headers["etag"]}
+        )
+        assert status == 304 and body == b""
+        assert headers2["cache-control"] == headers["cache-control"]
+        _, sites_headers, _ = _get(httpd, "/sites.json")
+        assert "stale-while-revalidate" not in sites_headers["cache-control"]
+        _, health_headers, _ = _get(httpd, "/api/health")
+        assert health_headers["cache-control"] == "no-store"
+    finally:
+        httpd.shutdown()
 
 
 def test_committed_catalog_has_no_private_group():

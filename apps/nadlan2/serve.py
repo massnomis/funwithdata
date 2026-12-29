@@ -15,11 +15,13 @@ Tests, tools, the README and this file answer 404.
 
 Cache policy, from how the site is built:
 
-- Shell and ``data/meta.json``: ``max-age=0, must-revalidate`` with an
-  ETag, so a deploy or a data refresh is seen on the next load (a 304
-  when nothing changed) instead of whenever an edge cache expires.
-  The shell carries the ``?v=`` asset hashes and the headline figures,
-  and meta.json carries the deals-through date the trust line shows.
+- Shell: ``max-age=120, stale-while-revalidate=600`` with an ETag.
+  The edge/browser may serve the shell for two minutes (then stale for
+  up to ten while revalidating in the background) instead of paying a
+  tunnel round trip per visit; a deploy or headline refresh is visible
+  within that window, and revalidation is a 304 when nothing changed.
+  ``data/meta.json`` stays ``max-age=0, must-revalidate``: it carries
+  the deals-through date the trust line shows, so freshness wins there.
 - Assets requested with ``?v=<10 hex>`` (the first ten characters of
   the file's sha256, pinned by tests): a year, ``immutable``. A changed
   asset gets a new URL from the shell, so the old one never needs
@@ -89,6 +91,7 @@ CONTENT_TYPES = {
 }
 
 REVALIDATE = "public, max-age=0, must-revalidate"
+SHELL_CACHE = "public, max-age=120, stale-while-revalidate=600"
 IMMUTABLE = "public, max-age=31536000, immutable"
 DATA_CACHE = "public, max-age=3600, must-revalidate"
 
@@ -107,7 +110,9 @@ def security_headers() -> list[tuple[str, str]]:
 
 def cache_control(path: str, query: str) -> str:
     """The Cache-Control for a public path; see the module docstring."""
-    if path in ("/", "/index.html", "/data/meta.json"):
+    if path in ("/", "/index.html"):
+        return SHELL_CACHE
+    if path == "/data/meta.json":
         return REVALIDATE
     if path.startswith("/assets/"):
         version = parse_qs(query).get("v", [""])[0]

@@ -68,14 +68,26 @@ def test_security_headers_on_shell(port):
     assert "object-src 'none'" in csp
 
 
-def test_shell_and_meta_revalidate_with_etag(port):
-    for path in ("/", "/index.html", "/data/meta.json"):
+def test_shell_short_cache_meta_revalidates_both_etag(port):
+    for path in ("/", "/index.html"):
         status, headers, _ = _get(port, path)
         assert status == 200, path
-        assert headers["cache-control"] == "public, max-age=0, must-revalidate", path
+        assert headers["cache-control"] == (
+            "public, max-age=120, stale-while-revalidate=600"
+        ), path
         status, headers, body = _get(port, path, headers={"If-None-Match": headers["etag"]})
         assert status == 304, path
         assert body == b""
+        assert headers["cache-control"] == (
+            "public, max-age=120, stale-while-revalidate=600"
+        ), path
+    status, headers, _ = _get(port, "/data/meta.json")
+    assert status == 200
+    assert headers["cache-control"] == "public, max-age=0, must-revalidate"
+    status, headers, body = _get(
+        port, "/data/meta.json", headers={"If-None-Match": headers["etag"]}
+    )
+    assert status == 304 and body == b""
 
 
 def test_hashed_assets_are_immutable_unhashed_revalidate(port):
@@ -136,7 +148,9 @@ def test_head_and_method_not_allowed(port):
 
 
 def test_cache_policy_unit():
-    assert serve.cache_control("/", "") == serve.REVALIDATE
+    assert serve.cache_control("/", "") == serve.SHELL_CACHE
+    assert serve.cache_control("/data/meta.json", "") == serve.REVALIDATE
+    assert serve.cache_control("/api/health", "") == "no-store"
     assert serve.cache_control("/assets/app.js", "v=abcdef0123") == serve.IMMUTABLE
     assert serve.cache_control("/assets/app.js", "v=ABCDEF0123") == serve.REVALIDATE
     assert serve.cache_control("/data/towns.json", "") == serve.DATA_CACHE

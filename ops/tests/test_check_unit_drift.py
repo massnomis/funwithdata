@@ -104,6 +104,40 @@ class DriftGuardTest(unittest.TestCase):
         self.assertTrue(any(p.startswith("MALFORMED ziondata-broken.service")
                             for p in problems))
 
+    def test_discover_repo_dirs_finds_ops_and_apps(self):
+        root = self.repo.parent.parent
+        app_units = root / "apps" / "nadlan_prices" / "ops" / "systemd"
+        app_units.mkdir(parents=True)
+        self.assertEqual(guard.discover_repo_dirs(root),
+                         [self.repo, app_units])
+        self.assertEqual(guard.discover_repo_dirs(root / "nope"), [])
+
+    def test_repo_root_scope_covers_other_checkout_units(self):
+        # Import units owned by the core checkout must not read as
+        # missing when both checkouts are in scope.
+        root = self.repo.parent.parent
+        core = Path(self.tmp.name) / "core"
+        core_units = core / "ops" / "systemd"
+        core_units.mkdir(parents=True)
+        self.put(self.installed, "ziondata-supermarkets-import.service")
+        self.put(core_units, "ziondata-supermarkets-import.service")
+        narrow, _, _ = guard.check(self.installed, [self.repo])
+        self.assertEqual(narrow,
+                         ["MISSING-IN-REPO ziondata-supermarkets-import.service"])
+        argv = ["--installed", str(self.installed),
+                "--repo-root", str(root), "--repo-root", str(core)]
+        self.assertEqual(guard.main(argv), 0)
+
+    def test_duplicate_repo_unit_with_different_content_fails(self):
+        other = Path(self.tmp.name) / "other" / "ops" / "systemd"
+        other.mkdir(parents=True)
+        self.put(self.installed, "ziondata-example.service")
+        self.put(self.repo, "ziondata-example.service")
+        self.put(other, "ziondata-example.service", UNIT.replace("8830", "8831"))
+        problems, _, _ = guard.check(self.installed, [self.repo, other])
+        self.assertTrue(any(p.startswith("DUPLICATE-REPO-UNIT")
+                            for p in problems))
+
     def test_main_exit_codes(self):
         self.put(self.installed, "ziondata-borsa-internal.service")
         argv = ["--installed", str(self.installed), "--repo", str(self.repo)]

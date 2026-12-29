@@ -33,15 +33,31 @@ class TestCheckA11y(unittest.TestCase):
         }
         self.assertEqual(expected - found, set(), f"missing flags: {expected - found}")
 
-    def test_hub_fixture_known_gaps_only(self):
-        # The real hub (apps/hub/index.html snapshot) is strong: the only
-        # static flags are the missing dir attribute, the footer
-        # target=_blank link that does not announce the new tab, and
-        # (with the hub flag) the non-live status summary.
-        found = codes("hub-index.html", require_live_summary=True)
-        self.assertEqual([c for s, c in found if s == "error"], [])
-        self.assertEqual({c for _s, c in found},
-                         {"html-dir", "target-blank", "live-summary"})
+    def test_hub_fixture_is_clean(self):
+        # The real hub (apps/hub/index.html snapshot): lang/dir stated,
+        # footer new-tab link announced, text-only #chip-live announcer.
+        self.assertEqual(codes("hub-index.html", require_live_summary=True), [])
+
+    def test_chip_itself_live_is_flagged(self):
+        # #chip-up contains links and is rewritten every refresh; making
+        # it the live region re-announces links, so it does not satisfy
+        # the announcer requirement.
+        html = ('<html lang="en" dir="ltr"><head>'
+                '<meta name="viewport" content="width=device-width"></head>'
+                '<body><a class="skip" href="#m">Skip</a><h1>x</h1>'
+                '<span id="chip-up" role="status">11 sites</span></body></html>')
+        found = [(i.severity, i.code) for i in
+                 check_html(html, require_live_summary=True)]
+        self.assertIn(("warn", "live-summary"), found)
+
+    def test_hebrew_in_script_is_not_rendered_text(self):
+        # Hebrew string literals in JS are announced via the DOM nodes
+        # built from them, not as page text; only rendered text is checked.
+        html = ('<html lang="en" dir="ltr"><head>'
+                '<meta name="viewport" content="width=device-width"></head>'
+                '<body><a class="skip" href="#m">Skip</a><h1>x</h1>'
+                '<script>const s = "שלום";</script></body></html>')
+        self.assertEqual(check_html(html), [])
 
     def test_hebrew_inside_lang_he_dir_rtl_passes(self):
         html = ('<html lang="en" dir="ltr"><head>'

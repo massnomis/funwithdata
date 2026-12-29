@@ -49,6 +49,9 @@ TZ = ZoneInfo("Asia/Jerusalem")
 # apps/nadlan2/tools/check_freshness.py, which stays the standalone drill.
 DEALS_THROUGH_MAX_AGE_DAYS = 120
 APEX = "https://ziondata.link"
+# HTML shell only: two fresh minutes at edge/browser, then stale while
+# revalidating. Data endpoints below keep their own shorter/no-store rules.
+SHELL_CACHE = "public, max-age=120, stale-while-revalidate=600"
 log = logging.getLogger("hub")
 
 # 16×16 mark. Browsers request /favicon.ico even when the page has a data-URI icon.
@@ -616,11 +619,16 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
+    def _send(
+        self, code: int, body: bytes, ctype: str, cache: str = "no-store",
+        etag: str | None = None,
+    ) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
+        if etag:
+            self.send_header("ETag", etag)
         for name, value in security_headers():
             self.send_header(name, value)
         self.end_headers()
@@ -648,11 +656,17 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         show_private = owner_authorized(self.path, self.headers)
         if path in ("/", "/index.html"):
+            shell = ROOT / "index.html"
+            stat = shell.stat()
+            etag = f'"{stat.st_size:x}-{stat.st_mtime_ns:x}"'
+            offered = {
+                tag.strip().removeprefix("W/")
+                for tag in self.headers.get("If-None-Match", "").split(",")
+            }
+            if etag in offered or "*" in offered:
+                return self._send(304, b"", CONTENT_TYPES[".html"], SHELL_CACHE, etag)
             return self._send(
-                200,
-                (ROOT / "index.html").read_bytes(),
-                CONTENT_TYPES[".html"],
-                "public, max-age=300",
+                200, shell.read_bytes(), CONTENT_TYPES[".html"], SHELL_CACHE, etag
             )
         if path == "/sites.json":
             body = json.dumps(load_config(show_private), ensure_ascii=False).encode("utf-8")
