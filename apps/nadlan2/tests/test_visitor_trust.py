@@ -17,20 +17,23 @@ def test_town_headline_shows_sales_period_cutoff_reliability_together():
     body = _answer_html()
     # One trust line directly under the headline figure.
     assert 'class="muted town-trust"' in body
-    assert "clean sales in ${yr}" in body  # sales count + period
-    assert "records to ${cutoff}" in body  # data cut-off
+    assert '"town.trustLine": "Based on {n} clean sales in {year}' in APP  # sales count + period
+    assert 'tr("town.trustLine"' in body
+    assert "records to {date}" in APP  # data cut-off
     assert "S.meta.deals_through" in body  # cut-off reuses existing meta
-    assert "reliability: ${reliability}" in body
+    assert "reliability: {rel}" in APP
     assert "sampleWording(t.clean_sales)" in body  # reliable only at 30+ sales
-    assert "reference only" in body  # not-current / too-few towns labelled
-    assert "Source: ${TRUST_SOURCE}" in body
-    assert "closed deals only, not asking prices" in body
+    assert "reference only" in APP  # not-current / too-few towns labelled
+    assert "Source: {source}" in APP
+    assert "source: trustSource()" in body
+    assert "closed deals only, not asking prices" in APP
 
 
 def test_town_without_figure_still_shows_period_sales_cutoff_reliability():
     body = _answer_html()
-    assert "no median price is published" in body
-    assert "reliability: no figure" in body
+    assert "no median price is published" in APP
+    assert 'tr("town.noMedian"' in body
+    assert "reliability: no figure" in APP
     assert body.count("town-trust") == 2  # both branches carry the line
 
 
@@ -93,6 +96,7 @@ def test_menus_plain_categories_and_hot_streets_kept():
     assert "Sexy Neighbourhoods" in APP
     assert "Plot lookup" not in INDEX and "Plot lookup" not in APP
     assert '"Watchlist"' in APP
-    assert 'label: "How many sales"' in APP
+    assert '"metric.sales": "How many sales"' in APP
+    assert 'labelKey: "metric.sales"' in APP
     assert "Minimum sales" in APP
     assert "Min. sales" not in APP

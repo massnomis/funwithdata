@@ -70,7 +70,7 @@ def test_meta_dates_are_internally_consistent():
 
 def test_trust_line_derives_from_meta_not_hardcoded_numbers():
     app = _app()
-    assert 'TRUST_SOURCE = "Israel Tax Authority deal records (gov.il), via over.org.il"' in app
+    assert '"trust.source": "Israel Tax Authority deal records (gov.il), via over.org.il"' in app
     for field in ("deals_through", "latest_full_year", "towns_reliable_full_year", "towns_with_prices"):
         assert f"m.{field}" in app, field
     assert "not asking prices" in app

@@ -10,8 +10,8 @@ INDEX = (SITE / "index.html").read_text(encoding="utf-8")
 
 def test_reliable_only_at_30_sales():
     assert "const RELIABLE_MIN_SALES = 30;" in APP
-    assert "based on only ${num(n)} sales — treat with care" in APP
-    assert "reliable figure (${num(n)} clean sales)" in APP
+    assert '"sample.care": "based on only {n} sales — treat with care' in APP
+    assert '"sample.reliable": "reliable figure ({n} clean sales)"' in APP
 
 
 def test_no_5_sale_reliable_claim_anywhere():
@@ -25,7 +25,7 @@ def test_no_5_sale_reliable_claim_anywhere():
 
 
 def test_town_trust_line_shows_spread():
-    assert "The middle half of sales fell between ${ils(t.p25_ppm)} and ${ils(t.p75_ppm)}" in APP
+    assert '"town.spread": " The middle half of sales fell between {lo} and {hi} per m²."' in APP
 
 
 def test_benchmarks_flag_small_sample():
@@ -34,7 +34,7 @@ def test_benchmarks_flag_small_sample():
 
 
 def test_partial_year_flagged_on_chart_and_table():
-    assert "is a partial year (records to ${esc(S.meta.deals_through)})" in APP
+    assert "is a partial year (records to {date})" in APP
     assert '"partial year"' in APP
 
 

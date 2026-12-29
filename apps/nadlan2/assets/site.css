@@ -38,8 +38,8 @@ h3 { font-size: 1.15rem; }
 p { margin: .5rem 0; }
 small, .muted { color: var(--muted); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: -999px; top: 8px; background: var(--card); padding: 8px 12px; z-index: 9; }
-.skip:focus { left: 8px; }
+.skip { position: absolute; inset-inline-start: -999px; top: 8px; background: var(--card); padding: 8px 12px; z-index: 9; }
+.skip:focus { inset-inline-start: 8px; }
 .wrap { width: min(1180px, 100% - 40px); margin-inline: auto; }
 .num { font-variant-numeric: tabular-nums; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
@@ -63,7 +63,7 @@ nav a[aria-current="page"] { background: var(--accent); color: var(--on-accent);
 /* Map-option category headings (Map layers / Filters / Find & tools) */
 .exp-head2 { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 14px 0 2px; }
 .exp-controls > .exp-head2:first-of-type { margin-top: 10px; }
-.find { margin-left: auto; }
+.find { margin-inline-start: auto; }
 .find input {
   width: 240px; max-width: 100%; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--card); font: inherit; color: var(--ink);
@@ -166,8 +166,8 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; margi
 .result { font-family: var(--serif); font-size: 2.2rem; line-height: 1.1; }
 .result-range { color: var(--muted); }
 .steps { counter-reset: s; list-style: none; padding: 0; margin: 10px 0 0; }
-.steps li { counter-increment: s; padding: 6px 0 6px 36px; position: relative; color: var(--ink-2); }
-.steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: .85rem; }
+.steps li { counter-increment: s; padding: 6px 0; padding-inline-start: 36px; position: relative; color: var(--ink-2); }
+.steps li::before { content: counter(s); position: absolute; inset-inline-start: 0; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: .85rem; }
 
 /* about */
 .prose { max-width: 70ch; }
@@ -179,7 +179,7 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
 @media (max-width: 880px) {
   .hero { padding: 24px 0 10px; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
-  .find { margin-left: 0; width: 100%; order: 3; }
+  .find { margin-inline-start: 0; width: 100%; order: 3; }
   .find input { width: 100%; }
   .map { height: 360px; }
   /* Phone menu: one button naming the current page; categories stack, no sideways scroll. */
@@ -202,9 +202,9 @@ footer.foot { border-top: 1px solid var(--line); margin-top: 48px; padding: 22px
 .exp { position: relative; height: min(80vh, 760px); min-height: 540px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--map-bg); }
 .exp-map { position: absolute; inset: 0; }
 .exp-card { position: absolute; background: rgba(27, 29, 26, .96); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); backdrop-filter: blur(6px); }
-.exp-controls { left: 12px; top: 12px; width: 296px; max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; }
+.exp-controls { inset-inline-start: 12px; top: 12px; width: 296px; max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; }
 .exp-legend-card { left: 50%; bottom: 12px; transform: translateX(-50%); width: min(300px, calc(100% - 24px)); padding: 10px 12px; }
-.exp-panel { right: 12px; top: 12px; bottom: 96px; width: 340px; overflow: auto; padding: 16px 18px; }
+.exp-panel { inset-inline-end: 12px; top: 12px; bottom: 96px; width: 340px; overflow: auto; padding: 16px 18px; }
 .exp-controls .exp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .exp-controls .chip { font-size: .82rem; padding: 5px 10px; }
 .exp [data-layer][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
@@ -408,3 +408,15 @@ img, svg { max-width: 100%; }
   .chip, nav a, .btn { border: 1px solid ButtonText; }
   :focus-visible { outline-color: Highlight; }
 }
+
+/* Hebrew RTL (Phase 1): language toggle, suggestion banner, mirrored
+   ramps (labels flip with flex, so the gradient flips too), charts
+   keep time left-to-right with Hebrew labels. */
+.lang-toggle { min-height: 44px; font-weight: 700; }
+.lang-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; }
+.lang-banner[hidden] { display: none; }
+[dir="rtl"] .ramp, [dir="rtl"] .exp-ramp, [dir="rtl"] .hot-card-ramp { transform: scaleX(-1); }
+[dir="rtl"] .chart { direction: ltr; }
+[dir="rtl"] .he-under { display: none; }
+[dir="rtl"] .maplibregl-popup-content { text-align: start; }
+[dir="rtl"] .nav-title, [dir="rtl"] .exp-head2 { letter-spacing: 0; text-transform: none; }

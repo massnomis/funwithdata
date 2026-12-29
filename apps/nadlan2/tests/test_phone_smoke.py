@@ -114,7 +114,7 @@ def test_compare_link_round_trips_and_reload_parses_the_same():
         assert codes == ["5000", "3000"]
     # The app really routes and caps compare this way.
     app = _app()
-    assert 'gatedRoute(seq, ["series"], "Compare towns", () => comparePage(params))' in app
+    assert 'gatedRoute(seq, ["series"], tr("cmp.title"), () => comparePage(params))' in app
     assert '.filter((c) => S.byCode.has(c)).slice(0, 4)' in app
     # Unknown codes in a shared link are dropped, not fatal.
     parts, params = _parse_hash("#/compare?c=5000,999999")
@@ -156,12 +156,12 @@ def test_heavy_files_are_lazy_not_in_initial_load():
     # Routes await what they need behind a loading state, with retry.
     for needle in (
         'gatedRoute(seq, ["series", "hoods", "amenities", "hoodExtra"]',
-        'gatedRoute(seq, ["hoods"], "Hot streets"',
-        'gatedRoute(seq, ["series"], "Compare towns"',
+        'gatedRoute(seq, ["hoods"], tr("streets.title")',
+        'gatedRoute(seq, ["series"], tr("cmp.title")',
         'gatedRoute(seq, ["series"], "Investment analysis"',
         'ensureLazy(["series"])',          # home explorer, after hero renders
         'ensureLazy(["hoods"])',           # explorer select / search focus
-        "Loading figures…",
+        'tr("gate.loading")',
         'id="lazy-retry"',
         "lazyPromises.delete(name)",       # failed loads evicted, retry refetches
     ):
