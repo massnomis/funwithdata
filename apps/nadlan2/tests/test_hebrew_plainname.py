@@ -50,7 +50,8 @@ def test_text_only_contexts_use_bidi_isolates():
 def test_csv_and_editable_names_stay_plain():
     # Isolates in downloads / user-editable fields would pollute the data.
     assert '["Town prefill", plainName(town),' in APP
-    assert '{ name: plainName(town) + " median",' in APP
+    # Editable scenario name: plain town name, no bidi isolates.
+    assert '{ name: tr("an.propMedianName", { town: isHe() ? town.he : plainName(town) }),' in APP
     assert "return [plainName(t), t.he," in APP
 
 

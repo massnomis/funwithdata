@@ -95,7 +95,7 @@ def test_menus_plain_categories_and_hot_streets_kept():
         assert label in INDEX, label
     assert "Sexy Neighbourhoods" in APP
     assert "Plot lookup" not in INDEX and "Plot lookup" not in APP
-    assert '"Watchlist"' in APP
+    assert '"an.tabWatch": "Watchlist ·' in APP
     assert '"metric.sales": "How many sales"' in APP
     assert 'labelKey: "metric.sales"' in APP
     assert "Minimum sales" in APP

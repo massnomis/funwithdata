@@ -1,6 +1,7 @@
 """Hebrew i18n checks (Phase 1 core + Phase 2 estimate/parcel/About
-summary): dictionary parity, Hebrew pins, toggle/banner/lang-param
-logic, English-only labelling. Static, no network."""
+summary + Phase 3 analyst/watchlist/saved): dictionary parity,
+Hebrew pins, toggle/banner/lang-param logic, English-only
+labelling (About only). Static, no network."""
 
 import re
 from pathlib import Path
@@ -33,8 +34,7 @@ def test_hebrew_core_pins():
         '"sample.care": "מבוסס על {n} עסקאות בלבד',
         '"trust.source": "רשומות עסקאות של רשות המסים',
         '"gate.failed": "הנתונים האלה לא נטענו.',
-        '"englishOnly.note": "העמוד הזה באנגלית בינתיים."',
-        '"nav.analyst": "ניתוח השקעות (באנגלית)"',
+        '"nav.analyst": "ניתוח השקעות"',
     ):
         assert needle in APP, needle
     # English names untouched in English UI.
@@ -72,17 +72,17 @@ def test_plural_and_number_forms():
 
 
 def test_english_only_surfaces_labelled():
-    # Phase 2: estimate/parcel are Hebrew; analyst/watchlist stay
-    # English with the Hebrew note. About gets a Hebrew summary plus
-    # the full English text labelled as English (nav label kept,
-    # since most of the page is still English).
-    assert 'ENGLISH_ONLY_HEADS = new Set(["analyst", "saved"])' in APP
-    assert 'tr("englishOnly.note")' in APP
+    # Phase 3: analyst/watchlist/saved are Hebrew too, so the generic
+    # English-only note is gone everywhere. About keeps its Hebrew
+    # summary plus the full English text labelled as English (nav
+    # label kept, since most of the page is still English).
+    assert "ENGLISH_ONLY_HEADS" not in APP
+    assert "englishOnly.note" not in APP
+    assert "העמוד הזה באנגלית בינתיים" not in APP
     assert '"nav.estimate": "הערכת מחיר דירה"' in APP
     assert '"nav.parcel": "מכירות בחלקה אחת"' in APP
-    assert "הערכת מחיר דירה (באנגלית)" not in APP
-    assert "מכירות בחלקה אחת (באנגלית)" not in APP
-    assert '"nav.analyst": "ניתוח השקעות (באנגלית)"' in APP
+    assert '"nav.analyst": "ניתוח השקעות"' in APP
+    assert "ניתוח השקעות (באנגלית)" not in APP
     assert '"nav.about": "על הנתונים (באנגלית)"' in APP
 
 
@@ -158,3 +158,83 @@ def test_rtl_css_audit():
     assert "inset-inline-end: 12px" in CSS  # explorer panel mirrors
     assert '[dir="rtl"] .chart { direction: ltr; }' in CSS  # time stays LTR
     assert "scaleX(-1)" in CSS  # ramps flip with their labels
+
+
+def test_hebrew_phase3_pins():
+    for needle in (
+        # analyst shell, tabs, calculator, deal stats
+        '"an.tabAnalyse": "ניתוח"',
+        '"an.tabWatch": "רשימת מעקב"',
+        '"an.calcH": "מחשבון עסקה"',
+        '"an.f.equity": "הון עצמי, %"',
+        '"an.f.rate": "ריבית משכנתה, % לשנה"',
+        '"an.capRate": "תשואה נטו (Cap rate)"',
+        '"an.monthlyCFSub": "אחרי החזר משכנתה חודשי של {pay}"',
+        '"an.verdictPos": "המסקנה לפי הנתונים שהזנתם: תזרים חיובי',
+        '"an.sensH": "רגישות: תשואה על ההון, שנה ראשונה"',
+        # comps, yield, momentum, risk
+        '"an.compsH": "עסקאות סגורות דומות"',
+        '"an.yieldH": "תשואה לפי יישוב"',
+        '"an.yieldNote": "תשואת שכירות ברוטו לפי יישוב',
+        '"an.momNote": "שינוי בחציון ₪ למ״ר ב{town}',
+        '"an.riskH": "כרטיס סיכון"',
+        '"an.riskArnona": "ארנונה (מס עירוני)"',
+        # buy-vs-rent, scenarios, watchlist, saved
+        '"an.bvrH": "לקנות מול לשכור ולהשקיע"',
+        '"an.propsH": "השוואת 2–4 נכסים"',
+        '"an.exampleProp": "נכס לדוגמה B (להמחשה — ערכו או מחקו)"',
+        '"an.watchH": "רשימת מעקב (במכשיר הזה בלבד)"',
+        '"an.watchEmpty": "עדיין לא נשמר כלום.',
+        '"sv.title": "חיפוש שמור"',
+        '"sv.checkBtn": "בדקו עסקאות חדשות"',
+        '"sv.noNew": "אין עסקאות חדשות מאז {date}."',
+    ):
+        assert needle in APP, needle
+    # English values verbatim, Hebrew glosses included, so the
+    # English analyst/watchlist/saved UI renders unchanged.
+    for needle in (
+        '"an.tabAnalyse": "Analyse · <bdi lang=\\"he\\" dir=\\"rtl\\">ניתוח</bdi>"',
+        '"an.calcH": "Deal calculator · <span lang=\\"he\\" dir=\\"rtl\\">מחשבון עסקה</span>"',
+        '"an.f.price": "Price, ₪ <span class=\\"an-he\\" lang=\\"he\\" dir=\\"rtl\\">מחיר</span>"',
+        '"an.defaultsNote": "Defaults are illustrative examples (Dec 2026)',
+        '"an.watchH": "Watchlist (this device only)',
+        '"an.exampleProp": "Example property B (illustrative — edit or clear)"',
+        '"sv.title": "Saved search"',
+        '"sv.checkBtn": "Check for new sales"',
+    ):
+        assert needle in APP, needle
+    # Surfaces render through the dictionary, not inline English.
+    for needle in ('tr("an.lede")', 'tr("an.prefill"', 'tr("an.verdictPos"',
+                   'tr("an.yieldNote"', 'tr("an.momNote"', 'tr("an.riskNote")',
+                   'tr("an.compsSummary"', 'tr("an.bvrFraming")',
+                   'tr("an.propsNote")', 'tr("an.watchFoot"',
+                   'tr("sv.h1"', 'tr("sv.newSince"', 'defaultsNote()'):
+        assert needle in APP, needle
+    # CSV exports keep English headers/labels for compatibility.
+    for needle in ('"town", "town_he", "code", "median_ils_per_m2"',
+                   '"date", "price_ils", "area_m2"',
+                   '["field", "value", "note"]',
+                   '"Purchase tax + fees, % of price (your assumption)"'):
+        assert needle in APP, needle
+
+
+def test_phase3_plural_and_bidi_forms():
+    for needle in ('"עסקה דומה אחת"', '"שתי עסקאות דומות"',
+                   '"עסקה סגורה אחת"', '"שתי עסקאות סגורות"',
+                   '"עסקה חדשה אחת"', '"שתי עסקאות חדשות"',
+                   '"יישוב אחד"', '"שני יישובים"',
+                   "const compsWord = (n) =>",
+                   "const closedWord = (n) =>",
+                   "const newSalesWord = (n) =>",
+                   "const townsWord = (n) =>",
+                   "compsWord(d.total)", "closedWord(stats.n)",
+                   "newSalesWord(c.new_sales)", "townsWord(below)",
+                   "yearsWord(m.span)", "yearsWord(bvr.holdYears)"):
+        assert needle in APP, needle
+    # Percent/number bidi isolation on analyst surfaces; quarter
+    # labels Hebrew with the year kept LTR-readable.
+    assert "const pctIso = (v) => isoNum(pct(v));" in APP
+    assert "isoNum(`${v.toFixed(2)}%`)" in APP
+    assert "רבעון ${m[2]} ${m[1]}" in APP
+    # Yield ramp flips with its labels in RTL.
+    assert '[dir="rtl"] .yield-ramp' in CSS

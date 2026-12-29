@@ -415,7 +415,7 @@ img, svg { max-width: 100%; }
 .lang-toggle { min-height: 44px; font-weight: 700; }
 .lang-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; }
 .lang-banner[hidden] { display: none; }
-[dir="rtl"] .ramp, [dir="rtl"] .exp-ramp, [dir="rtl"] .hot-card-ramp { transform: scaleX(-1); }
+[dir="rtl"] .ramp, [dir="rtl"] .exp-ramp, [dir="rtl"] .hot-card-ramp, [dir="rtl"] .yield-ramp { transform: scaleX(-1); }
 [dir="rtl"] .chart { direction: ltr; }
 [dir="rtl"] .he-under { display: none; }
 [dir="rtl"] .maplibregl-popup-content { text-align: start; }

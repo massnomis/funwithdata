@@ -158,7 +158,7 @@ def test_heavy_files_are_lazy_not_in_initial_load():
         'gatedRoute(seq, ["series", "hoods", "amenities", "hoodExtra"]',
         'gatedRoute(seq, ["hoods"], tr("streets.title")',
         'gatedRoute(seq, ["series"], tr("cmp.title")',
-        'gatedRoute(seq, ["series"], "Investment analysis"',
+        'gatedRoute(seq, ["series"], tr("nav.analyst")',
         'ensureLazy(["series"])',          # home explorer, after hero renders
         'ensureLazy(["hoods"])',           # explorer select / search focus
         'tr("gate.loading")',

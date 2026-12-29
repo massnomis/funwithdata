@@ -71,9 +71,11 @@ def test_every_bdi_hebrew_name_carries_lang_and_dir():
     assert 'lang="he" dir="rtl"' in JS
 
 
-def test_hebrew_adjustment_labels_go_through_he_helper():
-    assert '["adjFloor", "Floor", "קומה"]' in JS
-    assert "${label} adjustment, %${he(heLabel)}" in JS
+def test_hebrew_adjustment_labels_go_through_dictionary():
+    # Phase 3: adjustment labels are dictionary values; the English
+    # value keeps its Hebrew gloss span, the Hebrew value is plain.
+    assert '["adjFloor", "an.adj.floor"]' in JS
+    assert '"an.adj.floor": "התאמת קומה, %"' in JS
     assert "Floor · קומה" not in JS
 
 
