@@ -72,8 +72,9 @@ def test_dearest_street_is_deep_blue_and_cheapest_pale_sand(ranked):
     dots = sm.dot_records(parcels, streets["median_ppm"])
     dot_fill = {r["street"]: r["fill"] for r in dots}
     assert dot_fill["dear"] == fill["dear"]
-    # Redesign palette: deep navy for the dearest street, pale sand for the cheapest.
-    assert fill["dear"][2] > fill["dear"][0] and dot_fill["cheap"][0] > dot_fill["cheap"][2]
+    # Solid green-to-red: dearest street red-dominant, cheapest green-dominant, alpha 255.
+    assert fill["dear"][0] > fill["dear"][1] and fill["dear"][3] == 255
+    assert dot_fill["cheap"][1] > dot_fill["cheap"][0] and dot_fill["cheap"][3] == 255
 
 
 def _pts(*xy_m):
@@ -164,3 +165,26 @@ def test_spread_keeps_badges_apart_and_the_first_in_place():
     for i, (ax, ay) in enumerate(offsets):
         for bx, by in offsets[:i]:
             assert abs(ax - bx) >= 28 or abs(ay - by) >= 24
+
+
+def test_view_ignores_stray_coordinates_outside_israel():
+    town = pd.DataFrame(
+        {"rank": [1, 2, 3], "lon": [34.76, 34.78, 34.77], "lat": [32.07, 32.09, 32.08]}
+    )
+    stray = pd.DataFrame({"rank": [1], "lon": [0.0], "lat": [0.0]})
+    lat, lon, zoom = sm.view(pd.concat([town, stray], ignore_index=True))
+    assert 32.0 < lat < 32.2 and 34.6 < lon < 34.9 and zoom > 11
+    assert sm.view(stray) == (32.0, 34.95, 7.3)  # nothing placed: Israel, not the world
+
+
+def test_chart_key_changes_with_focus_so_the_opening_view_remounts():
+    assert sm.chart_key("streets_map_town", None) == "streets_map_town"
+    zoomed = sm.chart_key("streets_map_town", ("Tel Aviv - Yafo", "Dizengoff"))
+    assert zoomed != "streets_map_town" and "Dizengoff" in zoomed
+
+
+def test_legend_clears_the_chart_toolbar_and_keeps_direction_words():
+    html = sm.legend_html(pd.Series([29_000.0, 72_000.0, 106_000.0]))
+    assert "map-legend" in html  # CSS pads the right end clear of fullscreen
+    assert "cheaper" in html and "dearer (hotter)" in html
+    assert "green = cheaper, red = dearer" in html

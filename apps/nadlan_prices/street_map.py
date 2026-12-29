@@ -207,6 +207,14 @@ def view(
     The numbered streets are always inside: one with a single parcel in another town is part of that
     1%, and must not open out of view. A lower-ranked one can, so it does not shrink the rest.
     """
+    # A stray coordinate (0,0, swapped lat/lon, another country) must not drag
+    # the opening view off the town: bounds come from parcels in Israel only.
+    inside = parcels[
+        parcels["lon"].between(34.0, 36.7) & parcels["lat"].between(29.0, 33.6)
+    ]
+    if inside.empty:
+        return 32.0, 34.95, 7.3
+    parcels = inside
     middles = badges(parcels)
     lon0, lon1 = parcels["lon"].quantile([0.01, 0.99])
     lat0, lat1 = parcels["lat"].quantile([0.01, 0.99])
@@ -347,7 +355,7 @@ def deck(
 ) -> pdk.Deck:
     """The street map. ``focus`` (town, street) zooms the opening view to
     fit that street's sale parcels; the street also gets the selected halo."""
-    lines = line_records(parcels, medians)
+    lines, dots = _records(parcels, medians)
     lat, lon, zoom = view(parcels)
     if focus:
         on_focus = parcels[
@@ -373,7 +381,7 @@ def deck(
             # single placed plot is only this dot.
             pdk.Layer(
                 "ScatterplotLayer",
-                dot_records(parcels, medians),
+                dots,
                 id=DOT_LAYER,
                 get_position="[lon, lat]",
                 get_fill_color="fill",
@@ -420,9 +428,10 @@ def legend_html(medians: pd.Series) -> str:
         f"<span>{w}{pr.full_money(v)}</span>" for (v, _), w in zip(ends, words, strict=True)
     )
     return (
+        "<div class='map-legend'>"
         f"<div class='legend'>{bar}</div><div class='legend-labels'>{labels}</div>"
         "<div class='legend-labels'><span>green = cheaper, red = dearer; "
-        "solid colours, no half-shading</span></div>"
+        "solid colours, no half-shading</span></div></div>"
     )
 
 
@@ -449,28 +458,49 @@ def _open_street(chart_key: str) -> None:
         st.session_state["streets_pick_nation"] = hit
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _placed(streets: pd.DataFrame, sales: pd.DataFrame) -> Placed:
+    """Placement joins every sale to its parcel outline; recomputing it on
+    each rerun is what left the previous section faded on screen."""
+    return place(streets, sales)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _records(parcels: pd.DataFrame, medians: pd.Series) -> tuple[list[dict], list[dict]]:
+    """Street lines (curve fitting) and dots, cached with the parcels."""
+    return line_records(parcels, medians), dot_records(parcels, medians)
+
+
+def chart_key(base: str, focus: tuple[str, str] | None) -> str:
+    """Key for the chart element. Streamlit keeps an existing chart's view
+    state, so a changed opening view (zoom to a street, back to the town)
+    only applies under a new key."""
+    return base if focus is None else f"{base}__{focus[0]}__{focus[1]}"
+
+
 def render(
     streets: pd.DataFrame,
     sales: pd.DataFrame,
-    chart_key: str,
+    chart_key_base: str,
     focus: tuple[str, str] | None = None,
 ) -> None:
-    placed = place(streets, sales)
+    placed = _placed(streets, sales)
     if placed.parcels.empty:
         st.info("None of these streets' sales are on a parcel with an outline, so there is no map.")
         return
     st.markdown(legend_html(streets["median_ppm"]), unsafe_allow_html=True)
+    key = chart_key(chart_key_base, focus)
     # The last click on the map (from the previous run), so its street stays highlighted.
     st.pydeck_chart(
         deck(
             placed.parcels,
             streets["median_ppm"],
-            picked(st.session_state.get(chart_key)),
+            picked(st.session_state.get(key)),
             focus=focus,
         ),
         height=MAP_HEIGHT,
-        key=chart_key,
-        on_select=lambda: _open_street(chart_key),
+        key=key,
+        on_select=lambda: _open_street(key),
         selection_mode="single-object",
     )
     missing = placed.streets_total - placed.streets_placed

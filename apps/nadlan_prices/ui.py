@@ -140,6 +140,12 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .legend-labels{{display:flex;justify-content:space-between;font-size:.8rem;color:{MUTED}}}
 .legend-labels{{flex-wrap:wrap;gap:.1rem .6rem}}
 .legend-labels span{{overflow-wrap:anywhere}}
+/* Legend above a map: keep its right end clear of the chart's fullscreen
+   toolbar, which overlays the top-right corner below it. */
+.map-legend{{padding-right:3rem;margin-bottom:.35rem;box-sizing:border-box}}
+/* While a section loads, Streamlit fades the previous one hard; a gentler
+   fade reads as loading, not as a broken page. */
+[data-stale="true"]{{opacity:.6 !important;transition:opacity .15s ease}}
 .place-name{{overflow-wrap:anywhere}}
 .top li span,.rows li span{{min-width:0;overflow-wrap:anywhere}}
 /* The map's tooltip layer sits in the page flow; pin it over the map so tips land by the pointer. */

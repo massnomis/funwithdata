@@ -41,15 +41,16 @@ def test_deal_lists_state_different_sales_with_count_and_median():
 
 def test_about_states_licence_or_unknown_for_each_source():
     for needle in (
-        "no licence is claimed for these figures; licence status unknown",
+        "no licence is claimed for these figures",
+        "No open reuse licence was found on nadlan.gov.il",
         "over.org.il's docs say use is open for any",
         "no named\n      licence is stated there",
         "© OpenStreetMap contributors (ODbL)",
-        "No reuse licence is stated in the material collected",
+        "require prior written consent to copy or publish it beyond",
+        "CBS open licence",
         "CC BY 4.0",
         "Licence as\n      published on data.gov.il for that dataset",
         "Same over.org.il terms as the resale deals above",
-        "licence status unknown",
         "The OpenStreetMap part is ODbL",
     ):
         assert needle in APP, needle
@@ -66,7 +67,9 @@ def test_readme_licence_table_covers_named_sources():
         "CC BY 4.0",
         "Licence as published on data.gov.il",
         "Central Bureau of Statistics",
-        "status unknown",
+        "No open reuse licence found on nadlan.gov.il",
+        "CBS open licence (version 2.1, 3 Jan 2016)",
+        "prior written consent",
         "no sales count behind the published average",
     ):
         assert needle in README, needle

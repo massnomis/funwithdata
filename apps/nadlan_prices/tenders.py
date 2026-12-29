@@ -93,7 +93,7 @@ TOWN_PICK_LAST = "td_town_pick_last"
 HOOD_PICK_LAST = "td_hood_pick_last"
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def _town_points() -> list[dict]:
     """One clickable marker per town, at a point inside its outline. Councils are left out."""
     doc = geo.load()
