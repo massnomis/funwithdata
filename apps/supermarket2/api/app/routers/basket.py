@@ -91,41 +91,168 @@ def _stamp(value) -> float | None:
     return stamp if stamp == stamp and stamp > 0 else None  # NaT -> nan
 
 
-def _prices_as_of(barcodes: list[int], produce_std=None, produce_keys=()) -> tuple[str | None, int]:
-    """Oldest collection time among every priced item, and how many items
-    have no known collection time. Product prices date from their
-    cross-chain cache fetch; produce prices date from each row's own
-    lastUpdated in the standard produce frame. Dating the basket by its
-    oldest price is the honest bound: no total here is fresher than that.
-    None when nothing is dated. A produce-only basket used to answer None
-    here, so its total read as undated while the homepage showed a date."""
+def _finite(value) -> float | None:
+    try:
+        number = float(value)
+    except Exception:
+        return None
+    return number if number == number and abs(number) != float("inf") else None
+
+
+def _records(frame) -> list[dict]:
+    try:
+        if frame is None or frame.empty:
+            return []
+        return frame.to_dict("records")
+    except Exception:
+        return []
+
+
+def _fetched(barcode) -> float | None:
+    try:
+        return _finite(D.source_fetched_at(f"xchain_{barcode}.json"))
+    except Exception:
+        return None
+
+
+def _produce_rows(produce_std, key) -> list[dict]:
+    return [
+        row
+        for row in _records(produce_std)
+        if str(row.get("key")) == str(key) and _finite(row.get("price")) is not None
+    ]
+
+
+def _oldest_stamp(rows) -> float | None:
+    stamps = [s for s in (_stamp(row.get("updated")) for row in rows) if s is not None]
+    return min(stamps) if stamps else None
+
+
+def _produce_stamp_at_store(produce_std, key, store_id) -> float | None:
+    """Collection time of the produce row the cheapest store is charged for:
+    its cheapest variety of the item, as the basket engine picks it."""
+    rows = [r for r in _produce_rows(produce_std, key) if str(r.get("store_id")) == str(store_id)]
+    if not rows:
+        return None
+    cheapest = min(_finite(r["price"]) for r in rows)
+    return _oldest_stamp([r for r in rows if _finite(r["price"]) == cheapest])
+
+
+def _produce_typical_stamp(produce_std, key) -> float | None:
+    """Collection time behind the typical produce price: the middle row(s)
+    of the per-store cheapest rows whose median is the typical price."""
+    per_store: dict[str, dict] = {}
+    for row in _produce_rows(produce_std, key):
+        sid = str(row.get("store_id"))
+        held = per_store.get(sid)
+        if held is None or _finite(row["price"]) < _finite(held["price"]):
+            per_store[sid] = row
+    rows = sorted(per_store.values(), key=lambda r: _finite(r["price"]))
+    if not rows:
+        return None
+    middle = rows[(len(rows) - 1) // 2 : len(rows) // 2 + 1]
+    return _oldest_stamp(middle)
+
+
+def _product_rows_at_store(prices, barcodes, store_id) -> list[tuple[float, int]]:
+    found = []
+    for bc in barcodes:
+        for row in _records(getattr(prices.get(int(bc)), "stores", None)):
+            price = _finite(row.get("price"))
+            if price is not None and str(row.get("store_id")) == str(store_id):
+                found.append((price, int(bc)))
+    return found
+
+
+def _product_stamp_at_store(prices, barcodes, store_id) -> float | None:
+    """Fetch time of the barcode the cheapest store is charged for: the
+    cheapest of the item's interchangeable barcodes at that store."""
+    found = _product_rows_at_store(prices, barcodes, store_id)
+    if not found:
+        return None
+    cheapest = min(price for price, _ in found)
+    stamps = [s for s in (_fetched(bc) for price, bc in found if price == cheapest) if s]
+    return min(stamps) if stamps else None
+
+
+def _product_typical_stamp(prices, barcodes) -> float | None:
+    """Fetch time behind the typical product price: the barcode whose
+    typical price the basket engine uses for the estimate."""
+    typicals = []
+    for bc in barcodes:
+        typical = _finite(getattr(prices.get(int(bc)), "typical", None))
+        if typical is not None:
+            typicals.append((typical, int(bc)))
+    if not typicals:
+        # No typical recorded, but a fetched price list is still a dated
+        # source: every row in it shares the fetch time.
+        stamps = [s for s in (_fetched(bc) for bc in barcodes if int(bc) in prices) if s]
+        return min(stamps) if stamps else None
+    chosen = min(typicals)[1] if len(typicals) > 1 else typicals[0][1]
+    return _fetched(chosen)
+
+
+def _cheapest_store_id(ranked, n_items: int):
+    """The store whose total headlines the answer, mirroring the web page:
+    among the ranked stores shown, complete lists first, then cheapest
+    estimated total, then the one listing more items."""
+    shown = []
+    for order, row in enumerate(_records(ranked)[:20]):
+        total = _finite(row.get("est_total"))
+        carried = _finite(row.get("carried")) or 0
+        if total is not None:
+            # Ranked order breaks ties, as the page's stable sort does.
+            shown.append((max(0, n_items - carried), total, -carried, order, row.get("store_id")))
+    return min(shown)[4] if shown else None
+
+
+def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | None, int]:
+    """Oldest collection time among the price rows behind the cheapest
+    basket total shown, and how many items have no known collection time.
+
+    The date describes the total the visitor is reading: that store's own
+    row for each item it lists (produce rows carry their own lastUpdated;
+    product rows date from their cross-chain cache fetch), and the
+    typical-price source for each item it does not list and the total
+    estimates. An item priced nowhere is left out of the total and counted
+    undated. Dating by the oldest row anywhere for each item made a
+    produce basket read years old because some other store's row was,
+    while every price in the total was collected this week; rows at the
+    cheapest store that are genuinely old still date the total old.
+    Unknown stays unknown, never now. None when nothing is dated."""
+    store_id = _cheapest_store_id(ranked, len(items))
+    if store_id is None:
+        return None, len(items)
+    carried = {}
+    try:
+        lines = res.lines
+        if lines is not None and not lines.empty and store_id in lines.index:
+            carried = lines.loc[store_id].to_dict()
+    except Exception:
+        carried = {}
+    priced = {
+        row.get("id")
+        for row in _records(res.items)
+        if (_finite(row.get("stores")) or 0) > 0
+    }
     stamps = []
     unknown = 0
-    for bc in barcodes:
-        try:
-            fetched = D.source_fetched_at(f"xchain_{bc}.json")
-        except Exception:
-            fetched = None
-        if fetched is None:
+    for item in items:
+        stamp = None
+        if _finite(carried.get(item["id"])) is not None:
+            if item["kind"] == "produce":
+                stamp = _produce_stamp_at_store(produce_std, item.get("key"), store_id)
+            else:
+                stamp = _product_stamp_at_store(prices, item.get("barcodes") or [], store_id)
+        elif item["id"] in priced:
+            if item["kind"] == "produce":
+                stamp = _produce_typical_stamp(produce_std, item.get("key"))
+            else:
+                stamp = _product_typical_stamp(prices, item.get("barcodes") or [])
+        if stamp is None:
             unknown += 1
         else:
-            stamps.append(float(fetched))
-    keys = [key for key in dict.fromkeys(produce_keys) if key]
-    if keys:
-        rows = {}
-        try:
-            if produce_std is not None and not produce_std.empty:
-                wanted = produce_std[produce_std["key"].isin(keys)]
-                for key, group in wanted.groupby("key"):
-                    rows[str(key)] = group["updated"].tolist() if "updated" in group else []
-        except Exception:
-            rows = {}
-        for key in keys:
-            dated = [s for s in (_stamp(v) for v in rows.get(str(key), [])) if s is not None]
-            if dated:
-                stamps.extend(dated)
-            else:
-                unknown += 1
+            stamps.append(stamp)
     if not stamps:
         return None, unknown
     return datetime.fromtimestamp(min(stamps), UTC).isoformat(), unknown
@@ -182,10 +309,7 @@ def _core(req: BasketRequest) -> dict:
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
     ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
     names = hoods.hood_names()
-    produce_keys = [item.key for item in req.items if item.kind == "produce" and item.key]
-    prices_as_of, undated = _prices_as_of(
-        [bc for bc in barcodes if bc in prices], produce_std, produce_keys
-    )
+    prices_as_of, undated = _prices_as_of(payload, res, ranked, prices, produce_std)
     core = {
         "res": res,
         "barcodes": barcodes,
@@ -224,7 +348,7 @@ def _price_basket(req: BasketRequest) -> dict:
         "typical_total": round(float(res.typical_total), 2),
         "missing_barcodes": [bc for bc in core["barcodes"] if bc not in core["priced"]],
         # Honest scale and age for the headline: how many stores were actually
-        # compared, and when the oldest price behind the totals was collected.
+        # compared, and when the oldest price behind the cheapest total was collected.
         "compared_stores": int(len(stores)),
         "eligible_stores": int(len(core["ranked"])),
         "prices_as_of": core["prices_as_of"],
