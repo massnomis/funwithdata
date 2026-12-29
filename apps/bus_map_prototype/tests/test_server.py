@@ -1116,3 +1116,23 @@ class BusLatency(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnknownLine(unittest.TestCase):
+    def test_clean_line_drops_nan_like_values(self):
+        for value in (None, float("nan"), "nan", "NaN", " none ", "", "null"):
+            self.assertEqual(server.clean_line(value), "", repr(value))
+        self.assertEqual(server.clean_line(" 480 "), "480")
+        self.assertEqual(server.clean_line(161), "161")
+
+    def test_nan_route_short_name_never_reaches_a_bus(self):
+        index = server.build_route_index([route(9806, 5, short=float("nan"))])
+        self.assertEqual(index[(9806, 5)]["line"], "9806")
+        bus = server.build_buses([siri()], index)[0]
+        self.assertNotIn(bus["line"].lower(), {"nan", "none", ""})
+
+    def test_client_shows_question_mark_for_unknown_line(self):
+        html = (Path(server.__file__).parent / "public" / "index.html").read_text()
+        self.assertIn("line: lineLabel(b.line)", html)
+        self.assertIn('id="status-retry"', html)
+        self.assertIn('id="map-error"', html)
