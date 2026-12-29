@@ -32,19 +32,35 @@ public final class Resource<Value: Sendable> {
         if mine == generation { isLoading = false }
     }
 
+    /// How long to wait before the next poll. Healthy: the rest of the
+    /// interval (at least a breath). Failing: double per consecutive
+    /// failure, capped at two minutes, so a down server is not hit
+    /// every interval forever and the radio is not spun for nothing.
+    /// The saved copy stays on screen, labelled, the whole time.
+    public static func pollDelay(interval: Double, elapsed: Double,
+                                 consecutiveFailures: Int) -> Double {
+        let healthy = max(interval - elapsed, 1)
+        guard consecutiveFailures > 0 else { return healthy }
+        let backoff = interval * pow(2, Double(min(consecutiveFailures, 4)))
+        return max(healthy, min(backoff, 120))
+    }
+
     /// Load now and then every `seconds`, until the surrounding task is cancelled.
     /// The interval is the period, not the gap after a load: a slow fetch must not
-    /// push every later refresh further behind the data.
+    /// push every later refresh further behind the data. Failures back
+    /// off (see `pollDelay`); the first success restores the interval.
     public func poll(every seconds: Double, _ fetch: () async throws -> Loaded<Value>) async {
+        var failures = 0
         while !Task.isCancelled {
             let started = ContinuousClock.now
             await load(fetch)
+            failures = error == nil ? 0 : failures + 1
             let elapsed = started.duration(to: .now)
-            let rest = Duration.seconds(seconds) - elapsed
-            // A fetch slower than its interval still gets a breath:
-            // back-to-back polls would hammer a struggling server and
-            // spin the radio for no fresher answer.
-            try? await Task.sleep(for: max(rest, .seconds(1)))
+            let elapsedSeconds = Double(elapsed.components.seconds)
+                + Double(elapsed.components.attoseconds) / 1e18
+            let delay = Self.pollDelay(interval: seconds, elapsed: elapsedSeconds,
+                                       consecutiveFailures: failures)
+            try? await Task.sleep(for: .seconds(delay))
         }
     }
 

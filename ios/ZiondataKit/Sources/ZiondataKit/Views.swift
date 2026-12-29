@@ -113,7 +113,12 @@ public struct AsOfBar: View {
             }
             if !stacked {
                 if cached { Text(tr("· saved copy", "· עותק שמור")) }
-                if let note { Text("· " + note).lineLimit(1) }
+                // No line limit: a truncating note reports a fitting
+                // width, so ViewThatFits never chose the stacked
+                // variant and the note clipped ("46 with no known
+                // tow…"). Fixed horizontally, an over-wide row
+                // honestly does not fit and the stacked row is used.
+                if let note { Text("· " + note).fixedSize(horizontal: true, vertical: false) }
             }
         }
         return Group {
@@ -121,8 +126,9 @@ public struct AsOfBar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     head
                     if cached { Text(tr("Saved copy", "עותק שמור")) }
-                    if let note { Text(note) }
+                    if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 head
             }

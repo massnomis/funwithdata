@@ -162,3 +162,23 @@ Arabic (Bus2), Nadlan parcel lookup (see above), produce in the basket, widgets,
 the simulator has no camera.
 
 Screenshots from an iPhone 16 simulator are in `screenshots/`.
+
+## Release gate (simulator first, phone last)
+
+Before any reinstall on a phone, on the Mac simulator only:
+
+1. Build and test all four schemes (`Bus2`, `BasketMap`, `Nadlan`,
+   `SkyRadar`) plus the `ZiondataKit` package tests; record the exact
+   pass counts, not just "green".
+2. Tap through each app's tabs once (Maestro or by hand) at normal
+   text size and once at the largest accessibility size; freshness /
+   "as of" pills must wrap, never truncate.
+3. Nadlan only: if `apps/nadlan2/data/` changed, run
+   `sh ios/Nadlan/tools/copy-data.sh` and check the snapshot date the
+   app shows matches `deals_through` in the bundled `meta.json`.
+4. A free personal team installs three apps at once: pick three
+   (Bus2, Basket Map, Nadlan first; Sky Radar rotates in) and say
+   which three, so a missing app is a choice, not a surprise.
+5. Simulator green is not phone-verified. Say so until the apps have
+   actually run on the phone; never report a release as done on
+   simulator evidence alone.

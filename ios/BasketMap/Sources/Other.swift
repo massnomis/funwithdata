@@ -23,7 +23,8 @@ struct DealsScreen: View {
                     if value.deals.isEmpty {
                         Text(tr("The server has no deals at this level right now.", "אין כרגע בשרת מבצעים ברמה הזו.")).foregroundStyle(Theme.ink2)
                     }
-                    ForEach(value.deals) { deal in
+                    ForEach(value.grouped) { group in
+                        let deal = group.deal
                         NavigationLink {
                             if let code = deal.barcode?.text { ProductScreen(barcode: code) }
                         } label: {
@@ -37,6 +38,11 @@ struct DealsScreen: View {
                             }
                             Text([deal.banner, deal.storeName, deal.cityEn].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(Theme.ink2).lineLimit(1)
+                            if group.storeCount > 1 {
+                                Text(tr("Deepest of \(group.storeCount) stores with this deal",
+                                        "העמוק מבין \(group.storeCount) חנויות עם המבצע הזה"))
+                                    .font(.caption).foregroundStyle(Theme.ink2)
+                            }
                         }
                         }
                         .disabled(deal.barcode == nil)
@@ -171,12 +177,19 @@ struct StoresScreen: View {
                         : tr("Neighbourhoods shaded by store count. Tap one to see its stores; grey hoods are no data: none there.",
                              "השכונות צבועות לפי מספר החנויות. הקישו על שכונה לראות את חנויותיה; שכונות אפורות הן אין נתונים: אין בהן חנויות."))
                     .font(.caption).foregroundStyle(Theme.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 12)
                 if points.isLoading { ProgressView() }
             }
             VStack {
                 Spacer()
+                // Legend and Cool toggle stack when they cannot
+                // sit side by side (accessibility sizes), instead
+                // of overlapping each other and the map legal line.
+                ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom) {
                     TownLegend(lowLabel: tr("Fewer stores", "פחות חנויות"),
                                highLabel: tr("More", "יותר"),
@@ -186,6 +199,17 @@ struct StoresScreen: View {
                                    : tr("grey hood: no data — no stores", "שכונה אפורה: אין נתונים — אין חנויות"))
                     Spacer()
                     CoolMapToggle(cool: $cool)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    TownLegend(lowLabel: tr("Fewer stores", "פחות חנויות"),
+                               highLabel: tr("More", "יותר"),
+                               ramp: countLegendRamp,
+                               noDataLabel: hoodPolygons.isEmpty
+                                   ? tr("grey: no data — no stores", "אפור: אין נתונים — אין חנויות")
+                                   : tr("grey hood: no data — no stores", "שכונה אפורה: אין נתונים — אין חנויות"))
+                    CoolMapToggle(cool: $cool)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding()
