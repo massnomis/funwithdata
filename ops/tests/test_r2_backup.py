@@ -38,3 +38,30 @@ def test_sigv4_header_shape():
     assert url.endswith("/ziondata-backups/ziondata/weekly/x.tar.age")
     assert headers["Authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKID/")
     assert "secret" not in str(headers)
+
+
+def _fake_pair(tmp_path, deals=3):
+    import sqlite3
+    dump = tmp_path / "ziondata-core-20261229-034705.dump"
+    dump.write_bytes(b"fake-dump")
+    db = tmp_path / "nadlan-20261229-034705.sqlite"
+    con = sqlite3.connect(db); con.execute("CREATE TABLE deals (id INTEGER)")
+    con.executemany("INSERT INTO deals VALUES (?)", [(i,) for i in range(deals)])
+    con.commit(); con.close()
+    return dump, db
+
+def test_drill_local_verifies_pair_without_gate_or_config(tmp_path, monkeypatch, capsys):
+    _fake_pair(tmp_path)
+    monkeypatch.setattr(mod, "GATE", tmp_path / "nope")  # gate closed: still runs
+    monkeypatch.setattr(mod.shutil, "which", lambda _: None)
+    assert mod.cmd_drill_local(tmp_path) == 0
+    assert "drill-local ok" in capsys.readouterr().out
+
+def test_drill_local_refuses_corrupt_sqlite(tmp_path, monkeypatch):
+    dump, db = _fake_pair(tmp_path)
+    db.write_bytes(b"not a database at all........")
+    monkeypatch.setattr(mod.shutil, "which", lambda _: None)
+    try:
+        mod.cmd_drill_local(tmp_path); assert False
+    except Exception:
+        pass

@@ -97,7 +97,7 @@ class ZiondataUnavailable(ZiondataError):
 
 @dataclass
 class ClientResult:
-    data: object  # payload["data"], or the legacy payload if core sent no envelope
+    data: object  # payload["data"], GeoJSON features, or the legacy payload
     meta: dict  # envelope meta, status/reason adjusted when served from cache
     payload: dict  # full response body, legacy fields included
     from_cache: bool
@@ -145,9 +145,32 @@ def _valid_meta(payload: dict) -> dict | None:
     return meta
 
 
+def _payload_data(payload):
+    """The primary payload of a ``/v1`` answer.
+
+    Normally the envelope ``data``. GeoJSON layers carry no ``data``
+    copy (it duplicated ``features`` verbatim and doubled the payload),
+    so a FeatureCollection's ``features`` is the data. Anything else
+    without ``data`` is a legacy payload, returned whole.
+    """
+    if isinstance(payload, dict):
+        if payload.get("data") is not None:
+            return payload["data"]
+        if payload.get("type") == "FeatureCollection" and isinstance(
+            payload.get("features"), list
+        ):
+            return payload["features"]
+    return payload
+
+
 def _is_last_good(payload) -> bool:
     """May this payload become (or remain) the last-good copy?"""
-    if not isinstance(payload, dict) or payload.get("data") is None:
+    if not isinstance(payload, dict):
+        return False
+    # A complete envelope is required either way: `data`, or the
+    # GeoJSON shape whose `features` stands in for it. A bare legacy
+    # payload (no data, not a FeatureCollection) is never stored.
+    if payload.get("data") is None and _payload_data(payload) is payload:
         return False
     meta = _valid_meta(payload)
     return meta is not None and meta["status"] != "failed"
@@ -455,7 +478,7 @@ class ZiondataClient:
             # is returned as-is; only result.meta is synthesized.
             payload["meta"] = meta
         return ClientResult(
-            data=payload.get("data", payload),
+            data=_payload_data(payload),
             meta=meta,
             payload=payload,
             from_cache=False,
@@ -490,7 +513,7 @@ class ZiondataClient:
         meta["status"] = status
         meta["reason"] = reason
         return ClientResult(
-            data=payload.get("data", payload),
+            data=_payload_data(payload),
             meta=meta,
             payload=payload,
             from_cache=True,

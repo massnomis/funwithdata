@@ -6,6 +6,9 @@ key) -> SigV4 PUT to R2. Bucket only ever holds ciphertext.
 Retention: keep 4 weekly + 3 monthly objects (pruned after upload).
 Monthly drill: download newest, decrypt with private key, verify tar members
 and sha256 sidecars, pg_restore --list the core dump, sqlite integrity_check.
+`drill-local` runs the same verification on the newest local daily pair with
+no gate, config or network, so restore-readiness is proven before (and
+independently of) the off-PC setup; it never uploads or decrypts anything.
 
 Gates (all must hold before any upload):
   - config file ~/.config/ziondata/r2-backup.env (mode 600) with endpoint,
@@ -15,7 +18,7 @@ Gates (all must hold before any upload):
 Clinic data is never included: sources are the ziondata daily backup dir only.
 Secrets are never printed or logged.
 """
-import argparse, hashlib, hmac, os, re, sqlite3, subprocess, sys, tarfile, tempfile, time, urllib.request, urllib.error
+import argparse, hashlib, hmac, os, re, shutil, sqlite3, subprocess, sys, tarfile, tempfile, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -195,6 +198,32 @@ def cmd_upload(dry_run=False):
     print("upload ok:", key)
     return 0
 
+
+def verify_pair(files):
+    """Restore-readiness of a backup pair: sha256 sidecars (via newest_pair),
+    sqlite integrity_check + deals count, pg_restore --list when available."""
+    dump = next(f for f in files if f.name.startswith("ziondata-core-"))
+    sqlite = next(f for f in files if f.name.startswith("nadlan-"))
+    con = sqlite3.connect(f"file:{sqlite}?mode=ro", uri=True)
+    ok = con.execute("PRAGMA integrity_check").fetchone()[0]
+    deals = con.execute("SELECT count(*) FROM deals").fetchone()[0]
+    con.close()
+    if ok != "ok":
+        raise SystemExit(f"sqlite integrity_check: {ok}")
+    pg = "skipped (pg_restore not installed)"
+    if shutil.which("pg_restore"):
+        subprocess.run(["pg_restore", "--list", str(dump)], check=True,
+                       stdout=subprocess.DEVNULL, timeout=300)
+        pg = "ok"
+    return {"dump": dump.name, "sqlite": sqlite.name, "deals": deals, "pg_restore": pg}
+
+def cmd_drill_local(source=SOURCE_DIR):
+    """Verify newest local pair is restorable. No gate/config/network."""
+    result = verify_pair(newest_pair(source))
+    print(f"drill-local ok: {result['dump']} + {result['sqlite']} "
+          f"deals={result['deals']} pg_restore={result['pg_restore']}")
+    return 0
+
 def cmd_drill():
     if not GATE.exists():
         print("gate closed: drill skipped until setup complete")
@@ -231,11 +260,12 @@ def cmd_drill():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["upload", "drill"])
+    ap.add_argument("command", choices=["upload", "drill", "drill-local"])
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     try:
-        return cmd_upload(a.dry_run) if a.command == "upload" else cmd_drill()
+        return (cmd_upload(a.dry_run) if a.command == "upload"
+                else cmd_drill_local() if a.command == "drill-local" else cmd_drill())
     except Exception as e:
         alert("backup-failed", f"R2 {a.command} failed: {type(e).__name__}: {e}")
         if a.command == "upload":

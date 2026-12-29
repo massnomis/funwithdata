@@ -1,0 +1,25 @@
+[Unit]
+Description=borsa internal-only (Tailscale, manual TASE files, no public DNS)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/borsa-app
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+Environment=BORSA_HOST=127.0.0.1 BORSA_PORT=8830 BORSA_INTERNAL=1
+Environment=BORSA_PRIVATE_DIR=%h/borsa-private
+EnvironmentFile=%h/.config/borsa-internal.env
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/borsa-internal.log
+StandardError=append:%h/run-logs/borsa-internal.log
+MemoryHigh=205M
+MemoryMax=256M
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
