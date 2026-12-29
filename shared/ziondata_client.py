@@ -74,6 +74,7 @@ ROUTE_STALE_AFTER_S = (
     ("/v1/osm/geojson/", 35 * 86400),
     ("/v1/towns", 35 * 86400),  # same weekly OSM import as the cities layer
     ("/v1/supermarkets/", 72 * 3600),  # collector cadence is hours; 3d is stale
+    ("/v1/buses/arrivals", 300),  # last-good serve max is 5m; past it, stale
     ("/v1/sites", 30 * 86400),
 )
 _META_FIELDS = ("source", "source_time", "fetched_at", "published_at",
@@ -379,6 +380,25 @@ class ZiondataClient:
         if limit is not None:
             params["limit"] = limit
         return self.get("/v1/supermarkets/prices", params=params, **kwargs)
+
+    def bus_arrivals(self, stop_id, *, lines=None, **kwargs) -> ClientResult:
+        """Live/scheduled arrivals for one stop (GET /v1/buses/arrivals).
+
+        ``stop_id`` only -- never user GPS; nearby-stop selection stays
+        on the device/app. Each arrival carries ``basis``
+        (live_prediction|estimated|scheduled); attribution credit for
+        Benjamin-basis arrivals is in ``result.data["attribution"]``
+        and must render wherever those arrivals do.
+        """
+        stop = str(stop_id).strip() if stop_id is not None else ""
+        if not stop:
+            raise ValueError("stop_id must be a non-empty stop id")
+        params = {"stop": stop}
+        if lines is not None:
+            refs = [int(v) for v in lines]
+            if refs:
+                params["lines"] = ",".join(str(v) for v in refs)
+        return self.get("/v1/buses/arrivals", params=params, **kwargs)
 
     # -- live fetch ------------------------------------------------------
 
