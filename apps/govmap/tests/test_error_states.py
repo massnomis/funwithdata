@@ -32,7 +32,7 @@ class FeedStateTest(unittest.TestCase):
     def test_layer_list_loads_without_waiting_for_basemap(self):
         # loadLayers() runs at startup; map load only gates drawing.
         self.assertIn("  applyLang();\n  loadLayers();", INDEX)
-        self.assertIn("if (!mapReady) return;", INDEX)
+        self.assertIn("if (!map || !mapReady) return;", INDEX)
         self.assertIn("mapReady = true;", INDEX)
 
     def test_status_failure_and_slow_states_with_retry(self):
