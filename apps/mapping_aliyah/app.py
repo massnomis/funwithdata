@@ -48,12 +48,15 @@ st.markdown(
 /* Phone tap targets: the collapsed Filters toggle, help icons, inputs,
    buttons and expander headers are all at least ~44px tall/wide, and the
    collapsed sidebar toggle is labelled in words, not icon-only. */
+[data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"] {
   min-width:44px; min-height:44px; width:auto !important; padding:0 10px;
   display:inline-flex !important; align-items:center; gap:6px; }
+[data-testid="stExpandSidebarButton"]::after,
 [data-testid="stSidebarCollapsedControl"]::after {
   content:"Filters"; font-size:14px; font-weight:600; line-height:1; }
 [data-testid="stSidebarCollapseButton"] button,
+[data-testid="stExpandSidebarButton"] button,
 [data-testid="stSidebarCollapsedControl"] button {
   min-width:44px; min-height:44px; }
 [data-testid="stTooltipIcon"], [data-testid="stTooltipHoverTarget"] {
@@ -747,9 +750,9 @@ st.dataframe(
     hide_index=True,
     height=420,
     column_config={
-        "Name": st.column_config.TextColumn(width=128),
-        "Era": st.column_config.TextColumn(width=104),
-        "Founded": st.column_config.TextColumn(width=84),
+        "Name": st.column_config.TextColumn(width=96),
+        "Era": st.column_config.TextColumn(width=168),
+        "Founded": st.column_config.TextColumn(width=72),
         "Hebrew": st.column_config.TextColumn(width=110),
         "Arabic": st.column_config.TextColumn(width=110),
     },
