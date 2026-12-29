@@ -23,7 +23,7 @@ class ParcelFlowStates(unittest.TestCase):
     def test_errors_are_distinct_and_retry_exact_action(self):
         self.assertIn('findError(gen, "parcelError", () => parcelFromTap(lngLat))', INDEX)
         self.assertIn('findError(gen, "parcelError", () => lookupParcel(g, parcel))', INDEX)
-        self.assertIn('t("placeError")', INDEX)
+        self.assertIn('"placeError"', INDEX)  # key form, re-renders on lang switch
         self.assertIn("() => searchPlace(q)", INDEX)
         # the old generic dead-end is gone from lookup paths
         self.assertNotIn('showMessage(t("error"))', INDEX)
@@ -35,7 +35,8 @@ class ParcelFlowStates(unittest.TestCase):
 
     def test_empty_states_stay_distinct(self):
         for key in ("noParcel", "notFound", "noPlace", "noPlaceParcel", "tapHint"):
-            self.assertIn(f't("{key}")', INDEX)
+            # key form: showMessage(key)/lastPlace key, translated at render
+            self.assertIn(f'"{key}"', INDEX)
 
     def test_new_strings_both_languages(self):
         for key in ("findingParcel", "findingSlow", "parcelError",

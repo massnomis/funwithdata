@@ -15,6 +15,7 @@ import argparse
 import base64
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -117,7 +118,12 @@ LAYERS = [
 LAYER_NAMES = {layer["name"] for layer in LAYERS}
 
 # Internal identifiers the WFS attaches to features; not shown to visitors.
+# Matched case-insensitively: a casing change upstream must not leak them.
 DROP_PROPERTIES = {"globalid", "blockuniqueid", "blockid", "owner", "objectid"}
+# Area fields the parcel card shows in m². Only a finite positive number
+# is an area; anything else (negative, zero, text, bool) is dropped so
+# the card shows "—" instead of an impossible figure as fact.
+AREA_PROPERTIES = {"legal_area", "shape_area"}
 
 CSP = (
     "default-src 'self'; "
@@ -186,22 +192,39 @@ class Upstream:
         )
 
     def fetch(
-        self, url: str, cache_ttl_s: float = 0.0, timeout_s: float = UPSTREAM_TIMEOUT_S
+        self,
+        url: str,
+        cache_ttl_s: float = 0.0,
+        timeout_s: float = UPSTREAM_TIMEOUT_S,
+        validate=None,
     ) -> tuple[bytes, bool]:
-        """GET `url`; returns (body, from_cache). Raises UpstreamError."""
+        """GET `url`; returns (body, from_cache). Raises UpstreamError.
+
+        `validate(body)`, when given, runs on a fresh body before it is
+        cached (see fetch_with_age)."""
         body, from_cache, _fetched_at = self.fetch_with_age(
-            url, cache_ttl_s=cache_ttl_s, timeout_s=timeout_s
+            url, cache_ttl_s=cache_ttl_s, timeout_s=timeout_s, validate=validate
         )
         return body, from_cache
 
     def fetch_with_age(
-        self, url: str, cache_ttl_s: float = 0.0, timeout_s: float = UPSTREAM_TIMEOUT_S
+        self,
+        url: str,
+        cache_ttl_s: float = 0.0,
+        timeout_s: float = UPSTREAM_TIMEOUT_S,
+        validate=None,
     ) -> tuple[bytes, bool, float]:
         """GET `url`; returns (body, from_cache, fetched_at_epoch).
 
         fetched_at is when the answer was fetched from upstream (the
         cache-store time on a hit), never the layer's update date --
-        GovMap publishes none. Raises UpstreamError."""
+        GovMap publishes none. `validate(body)`, when given, runs on a
+        fresh body before it is cached and raises UpstreamError for an
+        unusable answer (a malformed HTTP-200, say), so an unusable
+        answer is never cached: the visitor's retry reaches upstream
+        again instead of replaying the same bad body for the whole
+        cache TTL. Cached bodies passed validation when they were
+        stored, so hits are not re-validated. Raises UpstreamError."""
         now = time.time()
         with self._lock:
             hit = self._cache.get(url)
@@ -252,6 +275,8 @@ class Upstream:
             raise UpstreamError("The upstream map service did not answer.") from err
         if len(body) > MAX_UPSTREAM_BYTES:
             raise UpstreamError("The upstream answer was too large to show.")
+        if validate is not None:
+            validate(body)
         fetched_at = time.time()
         # Cache only modest bodies: 128 x 512 KB stays well inside the
         # unit's 256M cap even if every entry is a large WFS answer.
@@ -276,7 +301,12 @@ def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], 
     Exactly one selector: bbox=min_lon,min_lat,max_lon,max_lat, or gush (and
     optionally parcel) on parcel_all. Nothing user-supplied reaches the
     upstream URL except validated numbers and an allowlisted layer name.
+    Unknown parameters are refused, as on /api/wms, rather than silently
+    ignored.
     """
+    unknown = set(params) - {"layer", "limit", "bbox", "gush", "parcel"}
+    if unknown:
+        raise BadRequest(f"unsupported parameter: {sorted(unknown)[0]}")
 
     def one(key: str) -> str | None:
         values = params.get(key)
@@ -294,6 +324,8 @@ def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], 
     bbox_raw, gush_raw, parcel_raw = one("bbox"), one("gush"), one("parcel")
     if bool(bbox_raw) == bool(gush_raw):
         raise BadRequest("give exactly one of bbox= or gush=")
+    if parcel_raw and not gush_raw:
+        raise BadRequest("parcel= needs gush= as well")
     upstream = {
         "service": "WFS",
         "version": "2.0.0",
@@ -337,9 +369,18 @@ def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], 
 
 
 def clean_geojson(body: bytes) -> bytes:
-    """Parse the WFS answer and drop internal identifier properties."""
+    """Parse the WFS answer and drop internal identifier properties.
+
+    The answer served to the browser must be strict JSON: Python's json
+    module otherwise accepts (and re-emits) NaN/Infinity, which the
+    browser's JSON.parse refuses, breaking the whole lookup.
+    """
+
+    def reject_constant(constant: str):
+        raise ValueError(f"non-strict JSON constant {constant}")
+
     try:
-        doc = json.loads(body.decode("utf-8"))
+        doc = json.loads(body.decode("utf-8"), parse_constant=reject_constant)
     except (ValueError, UnicodeDecodeError) as err:
         raise UpstreamError("The upstream map service sent an unreadable answer.") from err
     if not isinstance(doc, dict) or doc.get("type") != "FeatureCollection":
@@ -350,9 +391,22 @@ def clean_geojson(body: bytes) -> bytes:
     for feature in features:
         props = feature.get("properties")
         if isinstance(props, dict):
-            for key in DROP_PROPERTIES:
-                props.pop(key, None)
-    return json.dumps(doc, ensure_ascii=False).encode("utf-8")
+            for key in list(props):
+                if key.lower() in DROP_PROPERTIES:
+                    del props[key]
+                elif key in AREA_PROPERTIES and not (
+                    isinstance(props[key], (int, float))
+                    and not isinstance(props[key], bool)
+                    and math.isfinite(props[key])
+                    and props[key] > 0
+                ):
+                    del props[key]
+    try:
+        # allow_nan=False is the backstop for values like 1e999, which
+        # parse to inf without hitting parse_constant.
+        return json.dumps(doc, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except ValueError as err:
+        raise UpstreamError("The upstream map service sent an unreadable answer.") from err
 
 
 def wfs_query(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
@@ -368,8 +422,10 @@ def wfs_query_with_age(
     honestly instead of implying a fresh fetch."""
     _layer, upstream_params, _limit = parse_wfs_query(params)
     url = OPEN_WFS + "?" + urllib.parse.urlencode(upstream_params)
+    # Validate before caching (clean_geojson runs again to produce the
+    # served body; answers are small and correctness beats the re-parse).
     body, from_cache, fetched_at = upstream.fetch_with_age(
-        url, cache_ttl_s=WFS_CACHE_TTL_S
+        url, cache_ttl_s=WFS_CACHE_TTL_S, validate=clean_geojson
     )
     return clean_geojson(body), from_cache, fetched_at
 
@@ -430,13 +486,20 @@ def parse_wms_query(params: dict[str, list[str]]) -> dict[str, str]:
     }
 
 
+def _require_png(body: bytes) -> None:
+    # GeoServer reports some failures as an XML exception with HTTP 200;
+    # never pass that to the browser labelled as a tile, and (via the
+    # fetch validate hook) never cache it as one either.
+    if not body.startswith(b"\x89PNG"):
+        raise UpstreamError("The upstream map service did not return a map tile.")
+
+
 def wms_tile(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
     url = OPEN_WMS + "?" + urllib.parse.urlencode(parse_wms_query(params))
-    body, from_cache = upstream.fetch(url, cache_ttl_s=WMS_CACHE_TTL_S)
-    if not body.startswith(b"\x89PNG"):
-        # GeoServer reports some failures as an XML exception with HTTP 200;
-        # never pass that to the browser labelled as a tile.
-        raise UpstreamError("The upstream map service did not return a map tile.")
+    body, from_cache = upstream.fetch(
+        url, cache_ttl_s=WMS_CACHE_TTL_S, validate=_require_png
+    )
+    _require_png(body)  # cached bodies were validated on store; belt and braces
     return body, from_cache
 
 
@@ -457,24 +520,49 @@ def place_search(query: str, upstream: Upstream = UPSTREAM) -> tuple[bytes, bool
             }
         )
     )
-    body, from_cache = upstream.fetch(url, cache_ttl_s=SEARCH_CACHE_TTL_S)
+    # Validate before caching, so a malformed answer does not break
+    # this search text for the whole cache TTL.
+    body, from_cache = upstream.fetch(
+        url, cache_ttl_s=SEARCH_CACHE_TTL_S, validate=_parse_search_results
+    )
+    return _parse_search_results(body), from_cache
+
+
+def _parse_search_results(body: bytes) -> bytes:
+    """Nominatim answer -> {"results": [{name, lat, lon}]} JSON bytes.
+
+    A non-list answer is an upstream failure, not "no places found".
+    Individual unusable rows (not an object, no name, non-finite or
+    out-of-area coordinates) are skipped: one bad row must not crash
+    the search or send the map to NaN/999 degrees. The search is
+    countrycodes=il, so the generous Israel box is the sanity bound.
+    """
     try:
         rows = json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as err:
         raise UpstreamError("The place search sent an unreadable answer.") from err
+    if not isinstance(rows, list):
+        raise UpstreamError("The place search sent an unexpected answer.")
+    lo_lon, lo_lat, hi_lon, hi_lat = ISRAEL_BOUNDS
     results = []
-    for row in rows if isinstance(rows, list) else []:
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("display_name")
+        if not isinstance(name, str) or not name.strip():
+            continue
         try:
-            results.append(
-                {
-                    "name": str(row.get("display_name") or ""),
-                    "lat": float(row["lat"]),
-                    "lon": float(row["lon"]),
-                }
-            )
+            lat, lon = float(row["lat"]), float(row["lon"])
         except (KeyError, TypeError, ValueError):
             continue
-    return json.dumps({"results": results}, ensure_ascii=False).encode("utf-8"), from_cache
+        if not (math.isfinite(lat) and math.isfinite(lon)):
+            continue
+        if not (lo_lon <= lon <= hi_lon and lo_lat <= lat <= hi_lat):
+            continue
+        results.append({"name": name, "lat": lat, "lon": lon})
+    return json.dumps(
+        {"results": results}, ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
 
 
 # ---------------------------------------------------------------- status

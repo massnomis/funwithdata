@@ -50,48 +50,103 @@ Deep links out to the official map use
 `https://www.govmap.gov.il/?c=<lon,lat>&z=<zoom>&b=0&lay=PARCEL_ALL`
 (`b`: 0 streets, 1 ortho, 2 combined, 15 English streets).
 
-`/api/status` is the hub freshness document (`at`, `stale_after_s`, `note`)
-plus per-service check results, cached for 5 minutes: open WMS/WFS are
-probed for real; tiles/search/catalogue honestly report `token_pending`.
-A 429 from upstream is a hard stop: the proxy backs off for 5 minutes
-instead of retrying.
+## Health and status: what each endpoint actually means
 
-## Getting the official token (Samuel's step)
+- `GET /api/health` returns `{"ok": true}`. It proves only that this
+  server process is up and answering; it does not probe GovMap, OSM or
+  any other upstream, so a green health check never proves the layers
+  work.
+- `GET /api/status` is the hub freshness document plus per-service check
+  results, cached for 5 minutes (one prober at a time, 5s probe
+  timeout). The open WMS is probed for a real PNG tile and the open WFS
+  for a real GeoJSON `FeatureCollection`; each reports `live`, `down`,
+  or `rate_limited` (upstream 429 — a hard stop: the proxy backs off
+  for 5 minutes instead of retrying). Tiles/search/catalogue are not
+  probed and honestly report `token_pending` until a token exists.
+- Read the fields, not the HTTP code: `/api/status` answers
+  HTTP 200 even when the open services are down.
+  `ok` is true only when both open WMS and open WFS answered live.
+  `checked_at` is when
+  the probes ran; `at` is the last time both open services answered
+  live (if they never have since this process started, `at` is set
+  already stale, so the hub cannot show a fresh card on no evidence).
+  `stale_after_s` is 900: the hub marks the card stale when `at` is
+  older than that.
+  Neither timestamp is a layer update date — the open feed publishes
+  none, and the page says so.
 
-The token unlocks the real GovMap basemap (including orthophoto), the
-official place/address search and the full layer catalogue:
+## The official token: requested, pending approval
 
-1. Register at <https://api.govmap.gov.il> (developer registration /
-   הרשמה) and read the terms for the JS SDK + REST services.
-2. Register the domain `govmap.ziondata.link` (add `ziondata.link` too if
-   the hub embed needs it) and create the domain-bound `apiToken`.
-3. Put the token in the PC's private config (never in git, never in chat),
-   e.g. `~/.config/funwithdata/govmap.env` as `GOVMAP_API_TOKEN=…`, and
-   wire it into the unit with `EnvironmentFile=` when the SDK integration
-   lands. The token is domain-bound, so the browser will see it — that is
-   how the supported route works; the domain binding is the protection.
-4. Then a follow-up change swaps the basemap/search/catalogue to the SDK
-   and flips the three `token_pending` statuses to live checks.
+The token would unlock the real GovMap basemap (including orthophoto),
+the official place/address search and the full layer catalogue. Domain
+token requests for `govmap.ziondata.link` and `ziondata.link` were
+submitted at <https://api.govmap.gov.il> on 2026-12-28 and are pending
+approval; no token has been issued or viewed, and nothing here uses
+one. Do not spoof `Origin`/`Referer` while waiting — the open layers
+above are the supported route meanwhile. When approval lands:
 
-Licence caveats: the open GeoServer layers are published as open data with
-no fees, but keep the attribution and disclaimer above. The official
-services' terms (what the token registration agrees to) govern basemap,
-search and catalogue use once registered — check redistribution/caching
-limits there before mirroring anything. Nominatim use follows the OSMF
-usage policy: identifying User-Agent, results cached, at most one request
+1. Retrieve the domain-bound `apiToken` from the GovMap API management
+   page, re-reading the terms for the JS SDK + REST services there.
+2. Put the token in the PC's private config (never in git, never in
+   chat), e.g. `~/.config/funwithdata/govmap.env` as
+   `GOVMAP_API_TOKEN=…`, and wire it into the unit with
+   `EnvironmentFile=` when the SDK integration lands. The token is
+   domain-bound, so the browser will see it — that is how the supported
+   route works; the domain binding is the protection.
+3. Then a follow-up change swaps the basemap/search/catalogue to the
+   SDK and flips the three `token_pending` statuses to live checks,
+   updating this section and the page's About text in the same change.
+
+Licence caveats: the open GeoServer layers are published as open data
+with no fees, but no specific licence for the open layers is named in
+this repo or on the page, so none is claimed — do not label them with
+a licence name until one is verified from an official source. The
+page links the official API documentation and token-registration
+terms at <https://api.govmap.gov.il> beside its citation; keep the
+attribution and disclaimer above regardless. The official services'
+terms (what the token registration agrees to) govern basemap, search
+and catalogue use once a token exists — check redistribution/caching
+limits there before mirroring anything. Basemap credit links
+<https://www.openstreetmap.org/copyright> on the page. Nominatim use
+follows the OSMF usage policy: identifying User-Agent, results cached, at most one request
 per second server-side (a queue longer than a few seconds is refused with
 a 503 rather than parked), and searches fire only on submit — the policy
 forbids autocomplete-style use of the public service, so typing sends
 nothing. If traffic grows, move place search to the GovMap token service
 or a self-hosted geocoder.
 
-## Run and test
+## Run, test, deploy, verify
 
 ```bash
 cd apps/govmap && python3 server.py            # http://127.0.0.1:8820
 cd apps/govmap && python3 -m unittest discover -s tests -v
 ```
 
-Tests mock the upstream opener — no live network. On the PC the site runs
-as `ziondata-govmap.service` (see `ops/README.md`); deploy with
-`ops/deploy.sh govmap` once the DNS/tunnel hostname exists.
+Tests mock the upstream opener — no live network, no installs. On the
+PC the site runs as `ziondata-govmap.service` (see `ops/README.md` for
+the unit's systemctl route) and govmap.ziondata.link has been live
+since 2026-12-28; deploy with `ops/deploy.sh govmap`.
+
+Restart rules: `server.py` reads `index.html` from disk on every
+request, so for a page-only change no restart is needed — but the page
+is served with `max-age=300`, so allow up to 5 minutes (or hard-reload)
+before judging the live page. A `server.py`, unit or environment
+change needs a restart of `ziondata-govmap.service` to take effect;
+the in-memory caches (WFS/WMS/search/status) and any 429 backoff reset
+with the process.
+
+Verify after a deploy, in this order:
+
+1. `curl -s http://127.0.0.1:8820/api/health` → `{"ok": true}` (process
+   up only — see above).
+2. `curl -s http://127.0.0.1:8820/api/status` → `ok: true`,
+   `open_wms`/`open_wfs` live, the other three `token_pending` (that
+   stays correct until a token exists), `checked_at` recent. This
+   probes the real upstream once and then serves the 5-minute cache,
+   so do not hammer it.
+3. `curl -s http://127.0.0.1:8820/api/layers` → 15 layers.
+4. Like a visitor: load govmap.ziondata.link at phone width (390px),
+   confirm the layer list populates with no feed banner, tap a parcel
+   and read its card, open About & data (status badges, citation,
+   terms link, disclaimer), and toggle עברית to confirm the same
+   strings switch. A 200 alone does not prove any of that.
