@@ -72,7 +72,7 @@ def test_phone_css_only_applies_on_narrow_screens():
     assert ".deck-tooltip" in PHONE_CSS and "bottom: 8px" in PHONE_CSS
 
 
-def _serve(response, path):
+def _serve(response, path, headers=None):
     sent = []
 
     # Starlette's FileResponse waits for a disconnect event after the body is sent;
@@ -93,7 +93,12 @@ def _serve(response, path):
         if message["type"] == "http.response.body" and not message.get("more_body", False):
             done.set()
 
-    scope = {"type": "http", "method": "GET", "path": path, "headers": []}
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": path,
+        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+    }
     asyncio.run(asyncio.wait_for(response(scope, receive, send), timeout=10))
     start = next(m for m in sent if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
@@ -160,3 +165,84 @@ def test_shell_html_hides_itself_once_the_app_renders_beside_it():
     assert "#root:has(> :not(#ziondata-shell)) #ziondata-shell{display:none}" in shell_html(
         SHELL_PREVIEW
     )
+
+
+def test_index_validators_describe_the_injected_page(tmp_path, monkeypatch):
+    """Conditional requests must be answered against the injected bytes.
+
+    Regression: StaticFiles used to answer If-Modified-Since against the
+    index.html file mtime, so a cache holding the old bare-"Streamlit" body
+    revalidated as 304 forever after the preview started being injected.
+    """
+    responses = pytest.importorskip("starlette.responses")
+    staticfiles = pytest.importorskip("starlette.staticfiles")
+    FileResponse, StaticFiles = responses.FileResponse, staticfiles.StaticFiles
+    monkeypatch.setattr(FileResponse, "__call__", FileResponse.__call__)
+    monkeypatch.setattr(FileResponse, "_ziondata_preview", False, raising=False)
+    monkeypatch.setattr(StaticFiles, "file_response", StaticFiles.file_response)
+    monkeypatch.setattr(StaticFiles, "_ziondata_preview", False, raising=False)
+    monkeypatch.setattr(site_polish._State, "page", None)
+    monkeypatch.setattr(site_polish._State, "index_path", None)
+    monkeypatch.setattr(site_polish._State, "preview", None)
+    static = tmp_path / "static"
+    static.mkdir()
+    index = static / "index.html"
+    index.write_text(STREAMLIT_PAGE, encoding="utf-8")
+    other = static / "other.html"
+    other.write_text("<html><head><title>Other</title></head></html>", encoding="utf-8")
+
+    assert site_polish.install_preview(SHELL_PREVIEW, str(index))
+    handler = StaticFiles(directory=str(static), html=True)
+
+    def fetch(path, headers=None, file=index):
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": path,
+            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+        }
+        response = handler.file_response(str(file), file.stat(), scope)
+        return _serve(response, path, headers)
+
+    start, body = fetch("/")
+    headers = {k.decode(): v.decode() for k, v in start["headers"]}
+    assert start["status"] == 200 and "<title>Streamlit</title>" not in body
+    etag = headers["etag"]
+    assert etag.startswith('"') and not etag.startswith('W/"')  # strong
+    assert "last-modified" not in headers
+    assert headers["cache-control"] == "no-cache"
+
+    # Matching validator (exact, weak, or *) is the only 304, with no body.
+    for value in (etag, f"W/{etag}", "*"):
+        start, body = fetch("/", {"If-None-Match": value})
+        assert start["status"] == 304 and body == ""
+        assert {k.decode(): v.decode() for k, v in start["headers"]}["etag"] == etag
+
+    # A stale validator gets the new body, never a 304.
+    start, body = fetch("/", {"If-None-Match": '"stale"'})
+    assert start["status"] == 200 and "ziondata-shell" in body
+
+    # The old file-mtime validator must not 304 the injected page.
+    start, body = fetch("/", {"If-Modified-Since": "Wed, 23 Dec 2026 09:17:20 GMT"})
+    assert start["status"] == 200 and "ziondata-shell" in body
+
+    # Changing the shell changes the ETag; the old ETag no longer matches.
+    changed = Preview(
+        title=SHELL_PREVIEW.title,
+        description=SHELL_PREVIEW.description,
+        url=SHELL_PREVIEW.url,
+        shell="Different shell text.",
+    )
+    assert site_polish.install_preview(changed, str(index))
+    start, body = fetch("/", {"If-None-Match": etag})
+    headers = {k.decode(): v.decode() for k, v in start["headers"]}
+    assert start["status"] == 200 and "Different shell text." in body
+    assert headers["etag"] != etag
+
+    # Non-index files keep stock conditional behaviour.
+    start, _ = fetch(
+        "/other.html",
+        {"If-Modified-Since": "Wed, 01 Jan 2098 00:00:00 GMT"},
+        file=other,
+    )
+    assert start["status"] == 304

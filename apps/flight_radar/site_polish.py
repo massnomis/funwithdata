@@ -26,6 +26,7 @@ identical: buses/tests/test_site_polish.py checks.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import logging
 import os
@@ -189,6 +190,60 @@ class _State:
     page: str | None = None  # the original index.html, read once
 
 
+def _etag(body: bytes) -> str:
+    """Strong validator for the exact bytes we send (injected page, not the file)."""
+    return '"' + hashlib.sha256(body).hexdigest() + '"'
+
+
+def _none_match_matches(header: str | None, etag: str) -> bool:
+    """If-None-Match against our ETag, weak comparison as HTTP requires."""
+    if not header:
+        return False
+    tags = [tag.strip().removeprefix("W/") for tag in header.split(",")]
+    return "*" in tags or etag in tags
+
+
+def _request_header(scope, name: str) -> str | None:
+    for key, value in scope.get("headers") or []:
+        if key.decode("latin-1").lower() == name:
+            return value.decode("latin-1")
+    return None
+
+
+def _injected_body(preview: Preview, scope) -> str | None:
+    try:
+        if _State.page is None:
+            with open(_State.index_path, encoding="utf-8") as f:
+                _State.page = f.read()
+    except (OSError, TypeError):
+        return None
+    return inject(_State.page, preview, scope.get("path") or "/")
+
+
+def _index_response(body: str, scope, base_headers):
+    """The injected page with validators that describe it, not the file on disk.
+
+    No Last-Modified is emitted and If-Modified-Since is ignored: the file's
+    mtime says nothing about the injected title/shell, and answering 304 to
+    it let an edge cache keep a pre-injection bare-"Streamlit" body forever.
+    A matching If-None-Match (our ETag) is the only 304.
+    """
+    from starlette.responses import Response
+
+    data = body.encode("utf-8")
+    etag = _etag(data)
+    headers = {k: v for k, v in base_headers.items() if k.lower() not in _FILE_HEADERS}
+    headers["etag"] = etag
+    headers["cache-control"] = "no-cache"
+    if scope.get("method") in {"GET", "HEAD"} and _none_match_matches(
+        _request_header(scope, "if-none-match"), etag
+    ):
+        return Response(
+            status_code=304, headers={"etag": etag, "cache-control": "no-cache"}
+        )
+    return Response(data, status_code=200, headers=headers, media_type="text/html")
+
+
 def install_preview(preview: Preview, index_path: str | None = None) -> bool:
     """Serve Streamlit's index.html with `preview`'s tags from now on, in this process.
 
@@ -197,7 +252,8 @@ def install_preview(preview: Preview, index_path: str | None = None) -> bool:
     """
     _State.preview = preview
     try:
-        from starlette.responses import FileResponse, Response
+        from starlette.responses import FileResponse
+        from starlette.staticfiles import StaticFiles
     except ImportError:
         _LOG.info("Link previews off: Starlette isn't installed.")
         return False
@@ -225,19 +281,36 @@ def install_preview(preview: Preview, index_path: str | None = None) -> bool:
             or not is_index(self)
         ):
             return await original(self, scope, receive, send)
-        try:
-            if _State.page is None:
-                with open(_State.index_path, encoding="utf-8") as f:
-                    _State.page = f.read()
-        except OSError:
+        body = _injected_body(preview, scope)
+        if body is None:
             return await original(self, scope, receive, send)
-        body = inject(_State.page, preview, scope.get("path") or "/")
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in _FILE_HEADERS}
-        response = Response(body, status_code=200, headers=headers, media_type="text/html")
+        response = _index_response(body, scope, self.headers)
         return await response(scope, receive, send)
 
     FileResponse.__call__ = __call__
     FileResponse._ziondata_preview = True
+
+    # StaticFiles.file_response answers conditional requests against the
+    # file's own ETag/Last-Modified before FileResponse.__call__ ever runs,
+    # so the index must be intercepted here too; every other file keeps
+    # stock behaviour (hashed assets keep their long caching).
+    original_file_response = StaticFiles.file_response
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        preview = _State.preview
+        if (
+            preview is None
+            or status_code != 200
+            or os.path.realpath(str(full_path)) != _State.index_path
+        ):
+            return original_file_response(self, full_path, stat_result, scope, status_code)
+        body = _injected_body(preview, scope)
+        if body is None:
+            return original_file_response(self, full_path, stat_result, scope, status_code)
+        return _index_response(body, scope, {})
+
+    StaticFiles.file_response = file_response
+    StaticFiles._ziondata_preview = True
     return True
 
 
