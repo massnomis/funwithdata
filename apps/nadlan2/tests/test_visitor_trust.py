@@ -59,12 +59,20 @@ def test_about_credits_every_source_without_inventing_terms():
         "© OpenStreetMap contributors",
         "Central Bureau of Statistics",
         "data.gov.il",
-        "Please credit the Tax Authority and link back",
-        # Honest limit: this page does not set the underlying terms.
-        "does not set or change the reuse terms",
-        "check the terms at the official source",
+        "credit the Tax Authority and link back",
+        # Known terms stated plainly (CBS/OSM); hedge only where no
+        # licence is published (Tax Authority records, GovMap layer).
+        "which places no terms on reuse",
+        "No reuse licence for the underlying deal records is published",
+        "used under the data.gov.il licence",
+        "commercial use and derivatives allowed",
+        "https://data.gov.il/he/terms-of-use",
+        "available under the Open Database License",
+        "https://www.openstreetmap.org/copyright",
+        "no reuse terms for that layer are stated here",
     ]:
         assert credit in section, credit
+    assert "does not set or change the reuse terms" not in section
 
 
 def test_menus_plain_categories_and_hot_streets_kept():

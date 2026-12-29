@@ -106,7 +106,8 @@ def test_external_origins_are_the_known_allowlist_with_sri():
     for tag in re.findall(r'<a [^>]*target="_blank"[^>]*>', shell):
         assert 'rel="noopener noreferrer"' in tag, tag
     app_origins = set(re.findall(r'https://([a-z0-9.-]+)', _app()))
-    assert app_origins <= {"tiles.openfreemap.org", "www.nadlan.gov.il"}, app_origins
+    # data.gov.il/openstreetmap.org are About licence links only.
+    assert app_origins <= {"tiles.openfreemap.org", "www.nadlan.gov.il", "data.gov.il", "www.openstreetmap.org"}, app_origins
 
 
 def test_optional_service_stays_unwired_by_default():
@@ -127,5 +128,10 @@ def test_readme_documents_source_gates_and_shell_update():
         "n ≥ 30",
         "index.html",
         "test_provenance_contract.py",
+        "used under the data.gov.il licence",
+        "openstreetmap.org/copyright",
+        "licence for the underlying deal records is published",
+        "אשכול כלכלי חברתי של מועצות מקומיות ויישובים לשנת 2019",
+        "access",
     ):
         assert phrase in readme, phrase

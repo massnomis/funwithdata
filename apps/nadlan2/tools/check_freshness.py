@@ -5,17 +5,18 @@ noticed if a refresh stopped happening. This is the small check health
 monitoring can call: it reads ``data/meta.json``, prints one JSON line,
 and exits 0 when fresh, 1 when stale, 2 when the meta file is missing,
 unreadable or impossible (for example a deals-through date in the
-future). It wires no scheduler and no alert channel; where the exit
-code goes is an operations decision.
+future). The live wiring is the hub's interpret_data (same 120-day
+limit), judged every 3 minutes by ops/data_freshness.py through the
+existing alert log/hook; this script stays the standalone drill.
 
 The default limit is 120 days. The Tax Authority records lag reality:
 the current snapshot was retrieved 2026-12-08 with deals through
 2026-09-17, an 82-day lag on the day it was fetched, and the hub
 already calls the snapshot stale 30 days after retrieval. 82 + 30
 plus a small margin is 120, so a normal monthly refresh never trips
-this, and a missed one does. Note the existing ops freshness check
-(ops/data_freshness.py) already alerts on archive_retrieved age; this
-check covers the date visitors actually see.
+this, and a missed one does. ops/data_freshness.py alerts on both
+archive_retrieved age (30 days) and this deals-through age, because a
+fresh retrieval can still carry an unmoving archive.
 
 Usage:
     python3 tools/check_freshness.py [--meta PATH] [--max-age-days N]

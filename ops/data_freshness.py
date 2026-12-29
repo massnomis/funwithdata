@@ -5,7 +5,8 @@ health_restart.sh. For every site in apps/hub/sites.json that publishes a
 ``data_url``, fetch that document from the site's local port and judge its age
 with the hub's own ``interpret_data`` (one set of thresholds, shared with what
 visitors see on the front page: buses 10 min, flights 20 min, supermarkets
-36 h, property prices 30 days, mapping 120 days, planes 90 s, and the
+36 h, property prices 30 days from archive retrieval and 120 days from the
+visitor-visible deals-through date, mapping 120 days, planes 90 s, and the
 feed/pipeline flags for bus2 and supermarket2).
 
 A stale or degraded site alerts once, then again every

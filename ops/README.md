@@ -401,8 +401,11 @@ The process checks above only prove a site answers. `ops/data_freshness.py`
 runs in the same timer and checks the data itself: for every site that
 publishes a `data_url` in `apps/hub/sites.json` it fetches that document from
 the site's local port and judges its age with the hub's own thresholds (buses
-10 min, flights 20 min, supermarkets 36 h, property prices 30 days, mapping
-120 days, planes 90 s; bus2's feed flags and supermarket2's pipeline status
+10 min, flights 20 min, supermarkets 36 h, property prices 30 days from
+archive retrieval and 120 days from the visitor-visible deals-through date
+(a fresh retrieval of an unmoving archive still alerts; standalone drill:
+`python3 apps/nadlan2/tools/check_freshness.py`), mapping 120 days,
+planes 90 s; bus2's feed flags and supermarket2's pipeline status
 count too). Stale or degraded data alerts once, repeats every 6 hours while
 it stays stale, and alerts again on recovery. It never restarts anything:
 restarting does not fix an upstream feed. A freshness document that does not

@@ -44,7 +44,7 @@
     return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a reliable figure (5+ clean sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
       <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
       <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>
-      ${S.shapesUnavailable ? `<p class="muted" role="status">Town and neighbourhood outlines are unavailable right now, so maps show no shaded areas. The figures below are unaffected. <button type="button" onclick="location.reload()">Try again</button></p>` : ""}`;
+      ${S.shapesUnavailable ? `<p class="muted" role="status">Town and neighbourhood outlines are unavailable right now, so maps show no shaded areas. The figures below are unaffected. <button type="button" id="shapes-retry">Try again</button></p>` : ""}`;
   }
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi lang="he" dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
@@ -227,13 +227,22 @@
   const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const MOTION_MS = REDUCED_MOTION ? 0 : null; // null keeps each call site's own duration
   function newMap(el, opts) {
-    const map = new maplibregl.Map({
+    // A map that cannot start (no WebGL, library blocked) must not take
+    // the page's figures down with it: note it in the map box, return
+    // null, and let every caller degrade to its list/tables.
+    let map;
+    try {
+      map = new maplibregl.Map({
       container: el, style: BLANK_STYLE, attributionControl: false, dragRotate: false, pitchWithRotate: false,
       // On touch screens one finger scrolls the page past the map; two fingers move it.
       cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
-      ...opts,
-    });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), opts.navPos || "top-right");
+        ...opts,
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), opts.navPos || "top-right");
+    } catch (_) {
+      if (el) el.innerHTML = `<p class="note" role="status" style="margin:12px">The map could not start on this device, so no shaded areas are drawn. The figures and lists on this page still work.</p>`;
+      return null;
+    }
     S.maps.push(map);
     return map;
   }
@@ -354,6 +363,7 @@
     const pts = S.towns.filter((t) => t.lat != null && t.lon != null);
     const wide = window.innerWidth > 880;
     const map = newMap($m("#country-map"), { style: BASEMAP, center: [35.0, 31.75], zoom: wide ? 7.7 : 6.9, attributionControl: { compact: true }, navPos: "bottom-right" });
+    if (!map) return;
     const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, maxWidth: "260px" });
     let fellBack = false;
 
@@ -634,6 +644,7 @@
       walk(f.geometry.coordinates);
     });
     const map = newMap(el, { bounds: bounds || undefined, fitBoundsOptions: { padding: 24, maxZoom: 15 } });
+    if (!map) return null;
     map.on("load", () => {
       map.addSource("hoods", { type: "geojson", data: fc });
       map.addLayer({ id: "hoods-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "color"], "fill-opacity": SOLID_OPACITY } });
@@ -1224,7 +1235,7 @@
       zoom: scope === "nation" ? 7.2 : 12, attributionControl: { compact: true }, navPos: "bottom-right",
     });
     let fellBack = false;
-    map.on("error", (e) => {
+    if (map) map.on("error", (e) => {
       if (!fellBack && e && e.error && /style|fetch|Failed|NetworkError/i.test(String(e.error.message))) {
         fellBack = true;
         map.setStyle(BLANK_STYLE);
@@ -1256,6 +1267,7 @@
 
     const emptyFC = () => ({ type: "FeatureCollection", features: [] });
     const ensureLayers = () => {
+      if (!map) return;
       if (map.getSource("st-lines")) return;
       map.addSource("st-hoods", { type: "geojson", data: hoodFC });
       map.addSource("st-lines", { type: "geojson", data: emptyFC() });
@@ -1288,7 +1300,7 @@
       applyHoodToggle();
     };
     const applyHoodToggle = () => {
-      if (!map.getLayer("st-hood-fill")) return;
+      if (!map || !map.getLayer("st-hood-fill")) return;
       const on = scope === "town" && $("#hood-heat").checked;
       map.setLayoutProperty("st-hood-fill", "visibility", on ? "visible" : "none");
       map.setLayoutProperty("st-hood-line", "visibility", on ? "visible" : "none");
@@ -1329,7 +1341,7 @@
         b.closest("li")?.classList.toggle("selected", on);
         if (on && !zoom) b.scrollIntoView({ block: "nearest" });
       });
-      if (map.getSource("st-sel")) {
+      if (map && map.getSource("st-sel")) {
         map.getSource("st-sel").setData({
           type: "FeatureCollection",
           features: (s.segments || []).map((seg) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: seg } })),
@@ -1338,8 +1350,8 @@
       if (zoom) {
         const pts = [...(s.dots || []).map((d) => [d[0], d[1]]), ...(s.segments || []).flat()];
         const b = coordsBounds(pts);
-        if (b && (b[0][0] !== b[1][0] || b[0][1] !== b[1][1])) map.fitBounds(b, { padding: 70, maxZoom: 16, duration: MOTION_MS ?? 700 });
-        else if (b) map.flyTo({ center: b[0], zoom: 15.5, duration: MOTION_MS ?? 700 });
+        if (map && b && (b[0][0] !== b[1][0] || b[0][1] !== b[1][1])) map.fitBounds(b, { padding: 70, maxZoom: 16, duration: MOTION_MS ?? 700 });
+        else if (map && b) map.flyTo({ center: b[0], zoom: 15.5, duration: MOTION_MS ?? 700 });
       }
     }
 
@@ -1347,11 +1359,11 @@
       const f = hoodFeats.find((h) => String(h.properties.id) === String(p.id));
       $("#streets-panel").innerHTML = hoodPanelHTML(f ? f.properties : p, town,
         `<p class="muted" style="margin-top:10px">Sexy Neighbourhoods heat: green = cheaper, red = dearer within ${nameEn(town)}; grey = fewer than ${HOOD_MIN_SALES} sales, no figure.</p>`);
-      if (f && map.getSource("st-hood-sel")) {
+      if (f && map && map.getSource("st-hood-sel")) {
         map.getSource("st-hood-sel").setData({ type: "FeatureCollection", features: [f] });
         if (zoom) {
           const b = geomBounds(f.geometry);
-          if (b) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: MOTION_MS ?? 700 });
+          if (map && b) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: MOTION_MS ?? 700 });
         }
       }
     }
@@ -1388,6 +1400,7 @@
         b.addEventListener("click", () => selectStreet(b.dataset.streetKey, true)));
 
       const draw = () => {
+        if (!map) return;
         ensureLayers();
         const lines = [], dots = [], badges = [];
         shown.forEach((s) => {
@@ -1411,8 +1424,8 @@
       if (mapReady) draw(); else pendingApply = draw;
     };
 
-    map.on("load", () => { mapReady = true; ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } });
-    map.on("style.load", () => { if (mapReady) { ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } } });
+    if (map) map.on("load", () => { mapReady = true; ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } });
+    if (map) map.on("style.load", () => { if (mapReady) { ensureLayers(); if (pendingApply) { pendingApply(); pendingApply = null; } } });
 
     const captionFor = (meta, placed, total) => [
       `Last ${meta.window_months || 24} months of sales to ${meta.deals_through || S.meta.deals_through}`,
@@ -2527,11 +2540,11 @@
 
         <h2>Licence and attribution</h2>
         <ul>
-          <li><strong>Sale and rent figures:</strong> Israel Tax Authority deal records, published on gov.il and copied for public use by over.org.il. The official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>. Please credit the Tax Authority and link back when you reuse these figures.</li>
-          <li><strong>Base map and nearby places:</strong> OpenFreeMap vector map built from OpenStreetMap data — Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points.</li>
-          <li><strong>Town names, outlines and clusters:</strong> Central Bureau of Statistics list of localities, municipality boundaries, and socio-economic cluster list from data.gov.il.</li>
+          <li><strong>Sale and rent figures:</strong> Israel Tax Authority deal records, published on gov.il (official source: <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>) and copied for public use by over.org.il, which places no terms on reuse. No reuse licence for the underlying deal records is published by the Tax Authority; figures here are aggregates computed by this site — credit the Tax Authority and link back if you reuse them, and check with the official source for bulk or commercial reuse of the records themselves.</li>
+          <li><strong>Town names, outlines and clusters:</strong> Central Bureau of Statistics, via data.gov.il, used under the data.gov.il licence (commercial use and derivatives allowed; source credited here): <a href="https://data.gov.il/he/terms-of-use" target="_blank" rel="noopener noreferrer">data.gov.il/he/terms-of-use</a></li>
+          <li><strong>Base map and nearby places:</strong> OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors, available under the Open Database License: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">openstreetmap.org/copyright</a>. Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points.</li>
         </ul>
-        <p>This page credits the sources above; it does not set or change the reuse terms for their underlying records. If you reuse the underlying records, check the terms at the official source for each one before you publish.</p>
+        <p>Floor bands come from the GovMap deal layer as served on over.org.il; no reuse terms for that layer are stated here, so check with the official source before reusing it.</p>
       </section>`);
   }
 
@@ -2585,7 +2598,7 @@
     render(`<section class="wrap" aria-busy="true"><h1>${esc(title)}</h1><p class="muted" role="status">Loading figures…</p></section>`);
     ensureLazy(names).then(() => {
       if (seq === routeSeq && location.hash === hash) renderFn();
-    }).catch(() => {
+    }, () => {
       if (seq !== routeSeq || location.hash !== hash) return;
       render(`<section class="wrap"><h1>${esc(title)}</h1><div class="note" role="alert"><p>These figures did not load. Check your connection, then try again.</p><p><button class="btn" type="button" id="lazy-retry">Try again</button></p></div></section>`);
       $("#lazy-retry").addEventListener("click", () => route());
@@ -2638,7 +2651,11 @@
     $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value, $("#find-status")); });
     $("#find-input").addEventListener("focus", () => { ensureLazy(["hoods"]).catch(() => {}); }, { once: true });
     const trustEl = $("#trust");
-    if (trustEl) { trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false; }
+    if (trustEl) {
+      trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false;
+      const shapesRetry = $("#shapes-retry");
+      if (shapesRetry) shapesRetry.addEventListener("click", () => location.reload());
+    }
     window.addEventListener("hashchange", route);
     route();
   }
