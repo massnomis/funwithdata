@@ -44,11 +44,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import logging
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
@@ -96,6 +99,47 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 DATA_CACHE = "public, max-age=3600, must-revalidate"
 
 _HASHED = re.compile(r"^[0-9a-f]{10}$")
+
+# Same limit as the hub's interpret_data and tools/check_freshness.py:
+# records lagged 82 days at retrieval, the snapshot is stale 30 days
+# after retrieval, plus margin. Keep the three in step.
+DEALS_THROUGH_MAX_AGE_DAYS = 120
+
+
+def health_payload(today: date | None = None, meta_path: Path | None = None) -> dict:
+    """Liveness plus data age for /api/health.
+
+    ``ok`` stays true even when the data is stale or meta.json is
+    unreadable: this endpoint answers "is the process serving", and
+    stale data is not fixed by restarting (ops/data_freshness.py
+    alerts on it instead, via the hub's interpret_data). Freshness
+    rides in the extra fields so a monitor can alert without a
+    restart loop. Unreadable or future-dated meta reports
+    ``stale: true`` with null age — unknown must never read as fresh.
+    Extra fields only; ``{"ok": true}`` consumers keep working.
+    """
+    payload: dict = {
+        "ok": True,
+        "deals_through": None,
+        "age_days": None,
+        "stale": True,
+        "max_age_days": DEALS_THROUGH_MAX_AGE_DAYS,
+    }
+    try:
+        meta = json.loads((meta_path or ROOT / "data" / "meta.json").read_text(encoding="utf-8"))
+        raw = meta["deals_through"]
+        through = date.fromisoformat(raw)
+    except (OSError, ValueError, KeyError, TypeError):
+        return payload
+    if today is None:
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+    age = (today - through).days
+    payload.update(
+        deals_through=raw,
+        age_days=age,
+        stale=age < 0 or age > DEALS_THROUGH_MAX_AGE_DAYS,
+    )
+    return payload
 
 
 def security_headers() -> list[tuple[str, str]]:
@@ -187,7 +231,8 @@ class Handler(BaseHTTPRequestHandler):
         split = urlsplit(self.path)
         path = unquote(split.path)
         if path == "/api/health":
-            return self._send(200, b'{"ok": true}', "application/json")
+            body = json.dumps(health_payload()).encode()
+            return self._send(200, body, "application/json")
         if path == "/robots.txt":
             body = b"User-agent: *\nAllow: /\n\nSitemap: https://nadlan2.ziondata.link/sitemap.xml\n"
             return self._send(200, body, CONTENT_TYPES[".txt"], cache_control(path, ""))

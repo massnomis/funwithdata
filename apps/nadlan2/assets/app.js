@@ -25,6 +25,14 @@
   const pct = (p) => (p == null ? "—" : `${p > 0 ? "+" : ""}${p.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`);
   const pctClass = (p) => (p == null ? "" : p > 0 ? "up" : p < 0 ? "down" : "");
   const isCurrent = (t) => t.reliable && t.ppm_year === S.meta.latest_full_year;
+  // "Reliable" is a sample-size claim, not just "a figure exists": a
+  // median from 5-29 sales can be moved a lot by a few unusual sales,
+  // so those figures stay visible but are worded with care. 30+ is the
+  // same gate the analyst views already use.
+  const RELIABLE_MIN_SALES = 30;
+  const sampleWording = (n) => (n >= RELIABLE_MIN_SALES
+    ? `reliable figure (${num(n)} clean sales)`
+    : `based on only ${num(n)} sales — treat with care, a few unusual sales can move this median a lot`);
 
   // Shared trust language: Source / Data as of / Coverage / Caveat. Plain text, never colour alone.
   const TRUST_SOURCE = "Israel Tax Authority deal records (gov.il), via over.org.il";
@@ -41,7 +49,7 @@
   function trustStripHTML() {
     const m = S.meta || {};
     const rel = num(m.towns_reliable_full_year), tot = num(m.towns_with_prices);
-    return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a reliable figure (5+ clean sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
+    return `<p class="trust-line"><strong>Source:</strong> ${TRUST_SOURCE} <span aria-hidden="true">·</span> <strong>Data as of:</strong> ${esc(m.deals_through)} (latest full year ${esc(String(m.latest_full_year))}) <span aria-hidden="true">·</span> <strong>Coverage:</strong> ${rel} of ${tot} towns have a figure (5+ clean sales; called reliable only at ${RELIABLE_MIN_SALES}+ sales); neighbourhoods only where ${HOOD_MIN_SALES}+ sales <span aria-hidden="true">·</span> <strong>Caveat:</strong> ${TRUST_CAVEAT}. <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
       <p class="fresh-chip"><span class="chip-dot" aria-hidden="true"></span>${esc(freshnessText())} <span class="honesty-badge">Closed deals only — asking prices are not closing prices</span></p>
       <p class="he-under" lang="he" dir="rtl" style="margin:0">מקור: רשות המסים — עסקאות שנסגרו · מחירים מוצהרים, לא מחירי ביקוש · לא הערכת שווי</p>
       ${S.shapesUnavailable ? `<p class="muted" role="status">Town and neighbourhood outlines are unavailable right now, so maps show no shaded areas. The figures below are unaffected. <button type="button" id="shapes-retry">Try again</button></p>` : ""}`;
@@ -333,7 +341,7 @@
             <label class="exp-label">Minimum sales
               <select id="exp-min"${dis}>${MIN_CHOICES.map((n) => `<option value="${n}">${n}+</option>`).join("")}</select>
             </label>
-            <label class="exp-check"><input type="checkbox" id="exp-rel"${dis}> Reliable only</label>
+            <label class="exp-check"><input type="checkbox" id="exp-rel"${dis}> Towns with a figure only (5+ sales)</label>
           </div>
           <details class="exp-districts"><summary>Districts</summary>
             <div class="exp-chips" id="exp-districts">
@@ -788,7 +796,7 @@
         <h1 id="h1">What homes in Israel sold for</h1>
         <p class="he-under" lang="he" dir="rtl">מה נמכר בישראל — מחירי עסקאות סגורות</p>
         <p class="lede">Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Pick a layer, a year and filters, then click any town.</p>
-        <p class="hero-answer"><strong>${ils(L.median_ppm)}/m²</strong> national median, ${S.meta.latest_full_year} · ${num(S.meta.towns_reliable_full_year)} towns with a reliable figure (5+ sales) · records to ${esc(S.meta.deals_through)}</p>
+        <p class="hero-answer"><strong>${ils(L.median_ppm)}/m²</strong> national median, ${S.meta.latest_full_year} · ${num(S.meta.towns_reliable_full_year)} towns with a figure (5+ sales, reliable at ${RELIABLE_MIN_SALES}+) · records to ${esc(S.meta.deals_through)}</p>
         <p class="honesty-badge">Closed deals only: asking prices are not closing prices.</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
@@ -813,7 +821,7 @@
           <div class="stat"><div class="label">Median price per m², ${S.meta.latest_full_year}</div><div class="value num">${ils(L.median_ppm)}</div><div class="sub ${pctClass(chg)}">${pct(chg)} on ${S.meta.latest_full_year - 1} · all of Israel</div></div>
           <div class="stat"><div class="label">Median sale price, ${S.meta.latest_full_year}</div><div class="value num">${ils(L.median_price)}</div><div class="sub">median typical size ${num(L.median_area)} m²</div></div>
           <div class="stat"><div class="label">Clean sales, ${S.meta.latest_full_year}</div><div class="value num">${num(L.clean_sales)}</div><div class="sub">after removing partial shares and non-homes</div></div>
-          <div class="stat"><div class="label">Towns with a reliable figure</div><div class="value num">${num(S.meta.towns_reliable_full_year)}</div><div class="sub">at least 5 clean sales in ${S.meta.latest_full_year}</div></div>
+          <div class="stat"><div class="label">Towns with a figure</div><div class="value num">${num(S.meta.towns_reliable_full_year)}</div><div class="sub">5+ clean sales in ${S.meta.latest_full_year}; ${num(cur.filter((t) => t.clean_sales >= RELIABLE_MIN_SALES).length)} of them reliable (${RELIABLE_MIN_SALES}+ sales)</div></div>
         </div>
       </section>
       <section class="wrap block grid2">
@@ -824,7 +832,7 @@
         </div>
         <div class="card">
           <h2>Highest price per m²</h2>
-          <p class="muted">Towns with a reliable ${S.meta.latest_full_year} figure and typical homes (median size up to 250 m²). Towns where the typical sale is a large or plot-like home are labelled in the rankings instead of ranked here.</p>
+          <p class="muted">Towns with a ${S.meta.latest_full_year} figure (5+ sales; small samples are flagged on each town page) and typical homes (median size up to 250 m²). Towns where the typical sale is a large or plot-like home are labelled in the rankings instead of ranked here.</p>
           <ol class="top-list">${top.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num">${ils(t.ppm)}</span></li>`).join("")}</ol>
           <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">All town rankings →</a></p>
         </div>
@@ -955,12 +963,15 @@
         <p class="muted town-trust">Period: ${yr} · ${num(t.clean_sales)} clean sales · records to ${cutoff} · reliability: no figure — fewer than 5 clean sales. Source: ${TRUST_SOURCE}.</p>`;
     }
     const reliability = isCurrent(t)
-      ? `reliable figure (at least 5 clean sales in ${yr}, the latest full year)`
+      ? `${sampleWording(t.clean_sales)} in ${yr}, the latest full year`
       : (t.reliable
-        ? `reference only — reliable in ${yr}, but not the latest full year, so this town is not ranked on it`
+        ? `reference only — ${sampleWording(t.clean_sales)} in ${yr}, but not the latest full year, so this town is not ranked on it`
         : `reference only — too few sales in ${yr} to rank this town`);
+    const spread = t.p25_ppm != null && t.p75_ppm != null
+      ? ` The middle half of sales fell between ${ils(t.p25_ppm)} and ${ils(t.p75_ppm)} per m².`
+      : "";
     return `<p class="place-answer"><strong>${name}: homes sold for a median of ${ils(t.ppm)} per m² in ${yr}</strong>${chg1 == null ? "" : ` — ${pct(chg1)} on ${yr - 1}`}${vsNat == null ? "" : `, ${pct(vsNat)} vs the Israel median`} · ${num(t.clean_sales)} clean sales${!isCurrent(t) ? " · too few sales to rank, shown for reference only" : ""}</p>
-        <p class="muted town-trust">Based on ${num(t.clean_sales)} clean sales in ${yr} · records to ${cutoff} · reliability: ${reliability}. Source: ${TRUST_SOURCE}; closed deals only, not asking prices.</p>
+        <p class="muted town-trust">Based on ${num(t.clean_sales)} clean sales in ${yr} · records to ${cutoff} · reliability: ${reliability}.${spread} Source: ${TRUST_SOURCE}; closed deals only, not asking prices.</p>
         <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר · ${esc(String(yr))}</p>`;
   }
 
@@ -991,11 +1002,11 @@
     return `<section class="wrap block">
         <div class="row-head"><h2>Benchmarks</h2><span class="muted">This place against its district and the country. This place and Israel: ${yr}; district towns: each at its latest full year.</span></div>
         <div class="table-wrap"><table><thead><tr><th scope="col">Where</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
-          <tr><td>This place · ${nameEn(t)}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales)` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
-          ${d ? `<tr><td>District · ${esc(d.name)} (median of ${num(d.n)} towns with a reliable figure)</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>District</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a reliable figure.</td></tr>`}
+          <tr><td>This place · ${nameEn(t)}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales${t.clean_sales < RELIABLE_MIN_SALES ? " — only a few, treat with care" : ""})` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
+          ${d ? `<tr><td>District · ${esc(d.name)} (median of ${num(d.n)} towns with a figure (5+ sales each))</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>District</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a figure.</td></tr>`}
           <tr><td>Israel (${num(nat ? nat.clean_sales : null)} clean sales)</td><td class="num">${ils(nat ? nat.median_ppm : null)}</td><td class="num">${cell(isrChg)}</td>${vsCell(nat ? nat.median_ppm : null)}</tr>
         </tbody></table></div>
-        <p class="muted" style="margin-top:12px">The district row is the middle of town medians in that district (each town at its latest full year), not a district-wide deal median. Each town counts once; towns with fewer than 5 clean sales are left out. <a href="#/about">Method</a></p>
+        <p class="muted" style="margin-top:12px">The district row is the middle of town medians in that district (each town at its latest full year), not a district-wide deal median. Each town counts once, including small-sample towns (5-29 sales), so treat the district row with the same care; towns with fewer than 5 clean sales are left out. <a href="#/about">Method</a></p>
       </section>`;
   }
 
@@ -1065,14 +1076,14 @@
           ],
           x0: 2000, x1: S.meta.ytd_year,
         })}
-        ${tcs.length < 4 ? `<p class="muted">Few years have enough sales here to draw a long line.</p>` : ""}
+        <p class="muted">The last point, ${S.meta.ytd_year}, is a partial year (records to ${esc(S.meta.deals_through)}) and can move as more deals are recorded; earlier points are full years.</p>${tcs.length < 4 ? `<p class="muted">Few years have enough sales here to draw a long line.</p>` : ""}
       </section>
       <section class="wrap block">
         <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded solid green to red by median ₪/m², last 12 months: green = cheaper, red = dearer. Grey = fewer than ${HOOD_MIN_SALES} sales, no figure. Coverage: ${reliableHoods.length} of ${hoods.length} neighbourhoods here have a figure; the rest are shown without one, never guessed. Click one to see it.</span></div>
         ${hoods.length ? `
         <div class="grid2">
           <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainNameIso(t))}"></div>
-            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· green = cheaper, red = dearer, within ${nameEn(t)}, reliable hoods only · <span class="grey-swatch" aria-hidden="true"></span> grey = too few sales, no figure</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
+            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· green = cheaper, red = dearer, within ${nameEn(t)}, neighbourhoods with a figure only · <span class="grey-swatch" aria-hidden="true"></span> grey = too few sales, no figure</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
@@ -1089,8 +1100,8 @@
       ${nearbyBlock(code)}
       <section class="wrap block">
         <details><summary>All years for ${nameEn(t)}</summary>
-          <div class="table-wrap"><table><thead><tr><th scope="col">Year</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Clean sales</th><th scope="col">Reliable</th></tr></thead><tbody>
-            ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[4] ? "yes" : "few sales"}</td></tr>`).join("") || `<tr><td colspan="5">No published years.</td></tr>`}
+          <div class="table-wrap"><table><thead><tr><th scope="col">Year</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Clean sales</th><th scope="col">Sample</th></tr></thead><tbody>
+            ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}${r[0] === S.meta.ytd_year ? " (partial)" : ""}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[0] === S.meta.ytd_year ? "partial year" : r[3] >= RELIABLE_MIN_SALES ? "reliable" : r[4] ? "few — care" : "too few"}</td></tr>`).join("") || `<tr><td colspan="5">No published years.</td></tr>`}
           </tbody></table></div>
         </details>
         <p class="muted" style="margin-top:12px">Based on declared sale prices for homes. Closed deals only — asking prices are not closing prices. Partial shares, parking, storage and business premises are left out. <a href="#/about">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
@@ -1555,8 +1566,8 @@
           <div class="legend-line">${codes.map((c, i) => `<span style="--c:${colors[i]}">${nameEn(S.byCode.get(c))}</span>`).join("")}</div>
         </div>
         ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">Towns compared</caption>
-          <thead><tr><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">₪/m² ${S.meta.latest_full_year}</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col">Reliable</th></tr></thead>
-          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="Not comparable: too few sales in one year, or typical home size changed too much"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? "yes" : "few sales"}</td></tr>`; }).join("")}</tbody>
+          <thead><tr><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">₪/m² ${S.meta.latest_full_year}</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col">Sample</th></tr></thead>
+          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(t.district_en || t.district || "")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="Not comparable: too few sales in one year, or typical home size changed too much"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? (t.clean_sales >= RELIABLE_MIN_SALES ? "reliable" : `only ${num(t.clean_sales)} sales — care`) : "few sales"}</td></tr>`; }).join("")}</tbody>
         </table></div>` : ""}
       </section>`);
     document.querySelectorAll("[data-cmp]").forEach((sel) => sel.addEventListener("change", () => {
@@ -2500,8 +2511,8 @@
           <li>Prices and sizes that are clearly wrong are removed, such as nominal transfers under ₪10,000 and implausible areas.</li>
         </ul>
 
-        <h2>Reliable figures</h2>
-        <p>A town or neighbourhood is marked reliable when it has at least 5 clean sales in the year. Other places show a figure only for reference, and they are not ranked. The ${esc(String(m.latest_full_year))} figure is the latest full year. The ${m.ytd_year} figure covers the months so far and can move as more deals are recorded.</p>
+        <h2>How much a figure rests on</h2>
+        <p>A town figure is published from 5 clean sales in the year, but it is only called reliable at ${RELIABLE_MIN_SALES} or more sales — the same gate the analyst views use. Below that the figure stays visible, flagged as based on only a few sales, because a handful of unusual sales can move a median a long way. Each town page also shows the middle half of its sales (25th to 75th percentile) so the spread is visible, not just the middle. Places under 5 sales show a figure only for reference, and they are not ranked. The ${esc(String(m.latest_full_year))} figure is the latest full year. The ${m.ytd_year} figure covers the months so far and can move as more deals are recorded.</p>
 
         <h2>Hot streets</h2>
         <p>The <a href="#/streets">Hot streets</a> page ranks streets by median ₪/m² over the last 24 months, keeping only streets with at least 8 sales. Each street line is fitted through the centres of its sale parcels — it is not a surveyed street centreline, and it breaks across long gaps with no sales. The dots are the sale parcels themselves. Green is cheaper per m² and red is dearer, within the streets shown; the figures are always in the list and panel too. Sexy Neighbourhoods ranks neighbourhoods the same way over the last 12 months, with at least 5 sales; grey neighbourhoods have too few sales and show no figure.</p>
