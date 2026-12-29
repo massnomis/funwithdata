@@ -15,8 +15,9 @@
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a4f'/%3E%3Cpath d='M8 22V12l8-5 8 5v10z' fill='%23f6f2ea'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-  <link rel="stylesheet" href="assets/site.css?v=d570a26bb0">
+  <link rel="stylesheet" href="assets/site.css?v=9ca8e37a9d">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -41,7 +42,7 @@
           <a href="#/compare" data-nav="compare">Compare towns</a>
           <a href="#/estimate" data-nav="estimate">Estimate a home price</a>
           <a href="#/analyst" data-nav="analyst">Investment analysis</a>
-          <a href="#/parcel" data-nav="parcel">Plot lookup</a>
+          <a href="#/parcel" data-nav="parcel">Sales on one plot</a>
         </span>
         <span class="nav-group" role="group" aria-label="About and data">
           <span class="nav-title" aria-hidden="true">About &amp; data</span>
@@ -50,7 +51,8 @@
       </nav>
       <form class="find" role="search" id="find-form" aria-label="Find a town">
         <label class="sr" for="find-input">Find a town</label>
-        <input id="find-input" list="town-list" placeholder="Find a town" autocomplete="off">
+        <input id="find-input" type="search" enterkeyhint="search" list="town-list" placeholder="Find a town" autocomplete="off" aria-describedby="find-status">
+        <span class="sr" id="find-status" role="status"></span>
         <datalist id="town-list"></datalist>
       </form>
     </div>
@@ -83,6 +85,6 @@
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
   <script src="assets/config.js?v=a4b1d7dd09" defer></script>
   <script src="assets/analyst-core.js?v=e95cfa8392" defer></script>
-  <script src="assets/app.js?v=9af8579496" defer></script>
+  <script src="assets/app.js?v=0396334ca1" defer></script>
 </body>
 </html>
