@@ -10,8 +10,10 @@ import html
 
 import altair as alt
 import mapdata
+from compact_deck import CompactDeck
 import pandas as pd
 import place_template
+import preview
 import pydeck as pdk
 import site_polish
 import streamlit as st
@@ -23,36 +25,9 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="auto",
 )
-# What the page says before its JavaScript runs (site_polish shell): what the
-# map shows, where the figures come from and how they are dated, in the same
-# words the caption, trust strip and Sources text use after load. No count or
-# date is hardcoded here: the page dates its localities file when it loads.
-SHELL_TEXT = (
-    "When each locality in Israel, the Golan Heights, the West Bank and the "
-    "Gaza Strip was founded, and who lives there now: people, voting, money "
-    "and work, housing, health, transport and place. Jewish, Arab, Druze, "
-    "Bedouin and Palestinian towns, kibbutzim and moshavim, on one map.\n\n"
-    "Founding year, kind of place, settlement movement, religion and "
-    "population come from the CBS localities file via data.gov.il. CBS gives "
-    "a year, not a date, and most Arab, Druze and Palestinian towns have no "
-    "recorded founding year: many are centuries old. Years marked Wikidata, "
-    "and 'founded by', come from Wikidata (CC0). Place outlines and "
-    "Palestinian towns, villages and refugee camps are from OpenStreetMap "
-    "(\u00a9 OpenStreetMap contributors, ODbL).\n\n"
-    "The page dates its localities file when it loads, and every figure "
-    "carries its own source vintage \u2014 see the data catalogue in the app. "
-    "A dash means that figure is not published for that place, never zero."
-)
-site_polish.apply(
-    site_polish.Preview(
-        title="Mapping Aliyah",
-        description="When each of 1,708 localities was founded: Jewish, Arab, Druze, Bedouin "
-        "and Palestinian towns, kibbutzim and moshavim in Israel, the Golan, the West Bank "
-        "and Gaza.",
-        url="https://mappingaliya.ziondata.link",
-        shell=SHELL_TEXT,
-    )
-)
+# Title, link preview and first-screen shell live in preview.py; serve.py
+# installs them at server start, this re-applies the same preview per session.
+site_polish.apply(preview.PREVIEW)
 
 TEXT_SECONDARY = "#9c9c9c"
 
@@ -62,6 +37,8 @@ st.markdown(
 /* Streamlit leaves the map's tooltip layer in the page flow, so tooltips land a map-height too high.
    Pinning the layer over the map puts them next to the pointer. */
 .deck-widget-container{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}
+/* Keyboard focus stays visible on every control. */
+:focus-visible{outline:2px solid #f2a600 !important;outline-offset:2px}
 [data-testid='stDeckGlJsonChart'] div{overflow:visible !important}
 /* Shown behind the map until it draws (the map is a large layer and can take a few seconds). */
 [data-testid="stDeckGlJsonChart"] { background:#111; border-radius:10px; position:relative; min-height:360px; }
@@ -70,6 +47,14 @@ st.markdown(
   justify-content:center; color:#9c9c9c; font-size:15px; z-index:0; }
 @media (max-width: 640px) {
   [data-testid="stDeckGlJsonChart"] { height: 70vw !important; min-height: 320px; max-height: 520px; }
+  /* The frame Streamlit wraps the chart in keeps the chart's created
+     height (620px); without this the phone map sits in a 620px frame
+     with a ~300px dead gap under the 320px chart. */
+  [data-testid="stFullScreenFrame"]:has(> [data-testid="stDeckGlJsonChart"]),
+  [data-testid="stElementContainer"]:has(> [data-testid="stFullScreenFrame"]
+      > [data-testid="stDeckGlJsonChart"]) {
+    height: 70vw !important; min-height: 320px; max-height: 520px;
+    flex: 0 0 auto !important; }
   .block-container { padding-top:2.5rem; }
   .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:wrap; gap:.25rem .5rem; }
   .st-key-stats [data-testid="stColumn"] { min-width:calc(50% - .5rem) !important; flex:1 1 calc(50% - .5rem) !important; }
@@ -83,13 +68,19 @@ st.markdown(
 )
 
 
-@st.cache_data(show_spinner="Loading localities…")
+# cache_resource, not cache_data: cache_data pickle-copies its return
+# value on every hit, and this pair is ~11 MB. The app only reads the
+# collection and frame (filters copy), so sessions share one copy.
+@st.cache_resource(show_spinner="Loading localities…")
 def load() -> tuple[dict, pd.DataFrame]:
     collection = mapdata.load()
     return collection, mapdata.frame(collection)
 
 
-@st.cache_data(show_spinner=False)
+# Shared like load(): the features dict is only serialised, never
+# mutated, and copying ~4 MB per rerun was pure overhead. Bounded so
+# a long session of filter combinations cannot grow without limit.
+@st.cache_resource(show_spinner=False, max_entries=32)
 def map_features(years, colour_by, include_undated, families, regions, query: str) -> dict:
     """The filtered map layer with hover text, cached per filter combination."""
     keep = mapdata.mask(df, years, include_undated, list(families), list(regions))
@@ -110,15 +101,16 @@ def map_features(years, colour_by, include_undated, families, regions, query: st
 def legend(items: list[tuple[str, str, int | None]]) -> None:
     """Swatches with labels and counts, in a wrapping row."""
     cells = "".join(
-        f"<span style='display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0'>"
-        f"<span style='width:12px;height:12px;border-radius:3px;background:{hex_}'></span>"
+        f"<span role='listitem' style='display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0'>"
+        f"<span aria-hidden='true' style='width:12px;height:12px;border-radius:3px;background:{hex_}'></span>"
         f"<span>{html.escape(label)}</span>"
         + (f"<span style='color:{TEXT_SECONDARY}'>{count:,}</span>" if count is not None else "")
         + "</span>"
         for label, hex_, count in items
     )
     st.markdown(
-        f"<div style='font-size:13px;line-height:1.4'>{cells}</div>", unsafe_allow_html=True
+        f"<div role='list' aria-label='Map legend' style='font-size:13px;line-height:1.4'>{cells}</div>",
+        unsafe_allow_html=True,
     )
 
 
@@ -149,6 +141,19 @@ try:
 except OSError:
     pass
 
+@st.cache_resource(show_spinner=False)
+def _place_index() -> dict:
+    """Picker/compare index over every place, built once per process.
+
+    Rebuilding it per rerun (iterrows over 1,708 rows, centroid loop
+    over every polygon, autocomplete labels) cost ~0.2 s of every
+    search; the shown subset is now filtered from this index.
+    """
+    return mapdata.place_index(
+        df, collection, place_template.autocomplete_labels(df)
+    )
+
+
 st.title("Mapping Aliyah")
 st.caption(
     f"When each of {len(df):,} localities in Israel, the Golan Heights, the West Bank and the Gaza "
@@ -156,6 +161,17 @@ st.caption(
     "housing, health, transport and place. Pick a measure group in "
     f"Filters to recolour the map. Localities file built {DATA_DATE}; every "
     "figure carries its own source vintage — see the data catalogue below."
+)
+st.caption(mapdata.attribution_line(DATA_DATE))
+# The shared Hebrew boundary-provenance line (shared/provenance.py via
+# mapdata): the outlines come from the held file, build stamp shown,
+# boundary version stated unknown. Escaped; RTL so the date cannot
+# reorder inside the Hebrew.
+st.markdown(
+    "<div style='font-size:.85rem;opacity:.7'>"
+    f"<span lang='he' dir='rtl'>"
+    f"{html.escape(mapdata.boundaries_provenance()['line_he'])}</span></div>",
+    unsafe_allow_html=True,
 )
 if "place_q" not in st.session_state:
     st.session_state["place_q"] = st.query_params.get("q", "")
@@ -297,6 +313,8 @@ for _layer_name in shown_layers:
             continue
         row = {"name": r.get("name") or _layer_name, "lat": r["lat"], "lon": r["lon"]}
         row["tt_names"] = r.get("name_he") or ""
+        row["tt_name_he"] = r.get("name_he") or ""
+        row["tt_name_ar"] = ""
         row["tt_1"] = r.get("detail") or _layer_labels.get(_layer_name, "")
         for i in range(2, len(mapdata.TOOLTIP_ROWS) + 1):
             row[f"tt_{i}"] = ""
@@ -315,13 +333,17 @@ for _layer_name in shown_layers:
                 opacity=1.0,
             )
         )
-deck = pdk.Deck(
+# CompactDeck: same spec, no pretty-print whitespace (~14 MB -> ~4 MB
+# sent to the browser on every rerun; see compact_deck.py).
+deck = CompactDeck(
     layers=[layer, *_point_layers],
     initial_view_state=pdk.ViewState(latitude=31.75, longitude=35.05, zoom=7.4),
     map_style="dark",
     tooltip={
         "html": "<div style='font-size:15px;font-weight:600'>{name}</div>"
-        + "<div style='margin-bottom:4px;font-size:14px'>{tt_names}</div>"
+        + "<div style='margin-bottom:4px;font-size:14px'>"
+        + "<span lang='he' dir='rtl' style='margin-inline-end:6px'>{tt_name_he}</span>"
+        + "<span lang='ar' dir='rtl'>{tt_name_ar}</span></div>"
         + "".join(f"<div>{{tt_{i}}}</div>" for i in range(1, len(mapdata.TOOLTIP_ROWS) + 1)),
         "style": {
             "backgroundColor": "#191919",
@@ -423,6 +445,11 @@ else:
     else:
         counts = mapdata.era_counts(shown)
         legend([(r.era, r.hex, r.count) for r in counts.itertuples()])
+    st.caption(
+        "Map of the places shown, coloured as the legend above says. Every place on it "
+        "is also in the table below, and the Place details picker under the map gives "
+        "the same card as hovering — no pointer needed."
+    )
     st.pydeck_chart(deck, height=620)
     # Say how much of the map is a real outline and how much is a stand-in
     # circle, so a filled shape is never read as a surveyed boundary.
@@ -430,36 +457,18 @@ else:
     if circles:
         st.caption(
             f"{len(shown) - circles:,} places use a real OpenStreetMap outline; "
-            f"{circles:,} are approximate circles sized by population where no outline matched."
+            f"{circles:,} are approximate circles sized by population where no outline "
+            "matched; each circle is an approximate location, not a boundary."
         )
     # Keyboard/screen-reader route to the same card the map shows on hover.
     # Keyed by the unique locality key, not the name: 13 places share a name
     # (three Rafats), and a name-keyed dict silently dropped all but one.
-    ordered = shown.sort_values(["name", "region", "key"])
-    by_key = {str(r["key"]): r for _, r in ordered.iterrows()}
-    name_counts = shown["name"].value_counts()
-    # Same-name places can share region and kind too (three West Bank
-    # villages called Rafat), so duplicates are told apart by position.
-    centroids = {}
-    for feature in collection["features"]:
-        geom = feature["geometry"]
-        ring = geom["coordinates"][0] if geom["type"] == "Polygon" else geom["coordinates"][0][0]
-        centroids[str(feature["properties"]["key"])] = (
-            sum(pt[1] for pt in ring) / len(ring),
-            sum(pt[0] for pt in ring) / len(ring),
-        )
-    # HE+EN autocomplete over the held index only: no new place names.
-    _ac_labels = place_template.autocomplete_labels(shown)
-    labels = {}
-    for key, r in by_key.items():
-        if name_counts.get(r["name"], 0) > 1 and key in centroids:
-            lat, lon = centroids[key]
-            labels[key] = f"{_ac_labels.get(key, r['name'])} ({lat:.2f}°N {lon:.2f}°E)"
-        else:
-            labels[key] = _ac_labels.get(key, str(r["name"]))
+    # From the once-built index (see _place_index): same order, same
+    # labels, same coordinate disambiguation for shown duplicates.
+    _shown_keys, by_key, labels = mapdata.place_labels(_place_index(), shown)
     chosen = st.selectbox(
         "Place details — type in English, עברית or العربية (same information as hovering the map)",
-        [""] + list(by_key),
+        [""] + _shown_keys,
         format_func=lambda key: labels.get(key, "Choose a place…"),
         key="place_details",
     )
@@ -468,7 +477,16 @@ else:
     if chosen:
         row = by_key[chosen]
         lines = mapdata.tooltip_lines(row.to_dict())
-        st.markdown(f"**{html.escape(str(row['name']))}** — {html.escape(lines['tt_names'])}")
+        _name_spans = " · ".join(
+            f'<span lang="{lang}" dir="rtl">{html.escape(str(row[col]))}</span>'
+            for col, lang in (("name_he", "he"), ("name_ar", "ar"))
+            if not mapdata._blank(row.get(col))
+        )
+        st.markdown(
+            f"**{html.escape(str(row['name']))}**"
+            + (f" — {_name_spans}" if _name_spans else ""),
+            unsafe_allow_html=True,
+        )
         detail = [
             f"- {lines[f'tt_{i}']}"
             for i in range(1, len(mapdata.TOOLTIP_ROWS) + 1)
@@ -477,7 +495,7 @@ else:
         st.markdown("\n".join(detail) if detail else "No further details recorded.")
         # ---- fixed place template: value, year, source, Israel benchmark, peers
         _profile = place_template.place_profile(df, row.to_dict(), mapdata.national_census())
-        st.markdown("**Place profile — value, year, source, Israel and similar places**")
+        st.markdown("### Place profile — value, year, source, Israel and similar places")
         st.dataframe(
             pd.DataFrame(
                 [
@@ -518,10 +536,15 @@ else:
             "(the Ministry link is the official government source):"
         )
         st.markdown(
-            "\n".join(
-                f"- [{s['en']}]({s['url']}) · {s['he']}"
+            "<ul>"
+            + "".join(
+                f'<li><a href="{html.escape(s["url"], quote=True)}">'
+                f"{html.escape(s['en'])}</a> · "
+                f'<span lang="he" dir="rtl">{html.escape(s["he"])}</span></li>'
                 for s in place_template.next_steps()
             )
+            + "</ul>",
+            unsafe_allow_html=True,
         )
         st.caption(place_template.trust_strip(len(df), DATA_DATE))
         _tray = st.session_state.get("compare_places", [])
@@ -543,7 +566,7 @@ else:
         national = mapdata.national_census()
         card = mapdata.town_card_rows(row.to_dict(), national)
         if card:
-            st.markdown("**Who lives here — CBS Census 2022, beside Israel as a whole**")
+            st.markdown("### Who lives here — CBS Census 2022, beside Israel as a whole")
             st.dataframe(
                 pd.DataFrame(card, columns=["Measure", str(row["name"]), "Israel"]),
                 width="stretch",
@@ -557,7 +580,7 @@ else:
         for _group, _rows in mapdata.grouped_card_rows(
             row.to_dict(), _national_extra
         ).items():
-            st.markdown(f"**{_group}**")
+            st.markdown(f"#### {_group}")
             st.dataframe(
                 pd.DataFrame(_rows, columns=["Measure", str(row["name"]), "Israel"]),
                 width="stretch",
@@ -616,7 +639,14 @@ if len(per_year):
                 alt.Tooltip("era:N", title="Era"),
             ],
         )
-        .properties(height=240)
+        .properties(
+            height=240,
+            description=(
+                "Bar chart of places founded per year for the places shown, "
+                "coloured by era. The same figures are in the table under "
+                "'Foundings per year as a table' below."
+            ),
+        )
     )
     st.altair_chart(chart, width="stretch")
     peak = per_year.loc[per_year["places"].idxmax()]
@@ -667,7 +697,7 @@ table = shown.sort_values("founded", na_position="last")[
         "era": "Era",
         "type": "Kind",
         "movement": "Settlement movement",
-        "founded_by": "Founded by",
+        "founded_by": "Founded by (Wikidata)",
         "population": "Population",
         "socio_cluster": "Socioeconomic cluster (2019)",
         "district": "District",
@@ -691,13 +721,9 @@ st.dataframe(table, width="stretch", hide_index=True, height=420)
 
 # ------------------------------------------------------------------ compare
 st.subheader("Compare places — shortlist")
-@st.cache_data(show_spinner=False)
-def _compare_index() -> dict:
-    ordered = df.sort_values(["name", "region", "key"])
-    return {str(r["key"]): r for _, r in ordered.iterrows()}
-
-
-_all_by_key = _compare_index()
+# Same once-built index the place picker uses; the tray needs every
+# place, not only the shown ones, in the same name order.
+_all_by_key = _place_index()["by_key"]
 if "compare_places" not in st.session_state:
     st.session_state["compare_places"] = mapdata.shortlist_keys(
         st.query_params.get("cmp"), _all_by_key
@@ -755,19 +781,23 @@ if _print_view:
     st.markdown("### Compare places — print view", unsafe_allow_html=True)
     if _compare_rows:
         _head_html = "".join(
-            f"<th style='text-align:left;padding:4px 10px 4px 0'>{html.escape(h)}</th>"
+            f"<th scope='col' style='text-align:left;padding:4px 10px 4px 0'>{html.escape(h)}</th>"
             for h in ["Measure", *_compare_head]
         )
         _body_html = "".join(
             "<tr>"
+            + f"<th scope='row' style='text-align:left;padding:3px 10px 3px 0'>"
+            f"{html.escape(str(r[0]))}</th>"
             + "".join(
-                f"<td style='padding:3px 10px 3px 0'>{html.escape(str(c))}</td>" for c in r
+                f"<td style='padding:3px 10px 3px 0'>{html.escape(str(c))}</td>"
+                for c in r[1:]
             )
             + "</tr>"
             for r in _compare_rows
         )
         st.markdown(
             "<table style='border-collapse:collapse;font-size:13px'>"
+            "<caption>Compare places</caption>"
             f"<thead><tr>{_head_html}</tr></thead><tbody>{_body_html}</tbody></table>",
             unsafe_allow_html=True,
         )
@@ -805,7 +835,7 @@ if colour_by != "era":
             (_rank_cols[1], _bottom, "Lowest"),
         ):
             with _slot:
-                st.markdown(f"**{_title}**")
+                st.markdown(f"### {_title}")
                 st.dataframe(
                     pd.DataFrame(
                         {
@@ -838,7 +868,9 @@ if _catalogue:
         st.caption(
             "Live means it is on this map. Catalogue-only and blocked say why "
             "it is not: licence, no usable API, personal data, or terms. "
-            "Nothing here is guessed or filled in."
+            "Nothing here is guessed or filled in. Vintage shows the source "
+            "period or pull date held; 'vintage not recorded' means no date "
+            "is held for that dataset."
         )
         st.dataframe(
             pd.DataFrame(
@@ -885,9 +917,12 @@ with st.expander("Sources and caveats"):
     st.markdown(
         f"""
 - **Founding year, kind of place, settlement movement, religion, population:** CBS
-  localities file (2023), via data.gov.il (bulk mirror: over.org.il). CBS gives a year,
+  localities file (2023), via [data.gov.il](https://data.gov.il) (bulk mirror:
+  [over.org.il](https://over.org.il)). CBS gives a year,
   not a date. **Settlement movement** is the movement CBS lists the place under today.
-- **Founded by** / years marked *Wikidata*: Wikidata "founded by" and "inception" (CC0).
+- **Founded by** / years marked *Wikidata*: [Wikidata](https://www.wikidata.org)
+  "founded by" and "inception" (CC0); the founder's name is marked (Wikidata)
+  wherever it is shown.
 - **Who lives here, aliyah & origin, work depth:** CBS Census 2022 selected data by
   locality via data.gov.il, estimates for 2 April 2022. About 1,185 towns have a census
   row; Palestinian localities and suppressed small places stay blank — never filled in.
@@ -957,9 +992,12 @@ with st.expander("Sources and caveats"):
 - **Named military areas** (optional layer, off by default): coarse, publicly named
   camps/bases from OpenStreetMap only, heavily filtered — no units, strength or
   operational detail; sensitive site types are excluded.
-- **Palestinian towns, villages and refugee camps** are from OpenStreetMap. Most have
+- **Palestinian towns, villages and refugee camps** are from
+  [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  (© OpenStreetMap contributors, ODbL). Most have
   no recorded founding year: many are centuries old. **Outlines** are OpenStreetMap
-  areas (ODbL); where none matched, the place is a population-sized circle, labelled.
+  areas (ODbL); where none matched, the place is a population-sized circle at an
+  approximate location, labelled as such — not a boundary.
 {_national_lines}
 - Every dataset considered, including the ones not shown and why, is in the
   **data catalogue** above. Grey always means "not published for this place".

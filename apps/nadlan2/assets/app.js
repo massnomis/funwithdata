@@ -15,7 +15,7 @@
   };
   const ISRAEL_BOUNDS = [[34.2, 29.45], [35.95, 33.35]];
 
-  const S = { meta: null, towns: [], byCode: new Map(), series: {}, national: [], nationalByYear: new Map(), hoods: null, maps: [], scale: null };
+  const S = { meta: null, towns: [], byCode: new Map(), series: {}, idx: {}, national: [], nationalByYear: new Map(), hoods: null, amenities: null, hoodExtra: null, maps: [], scale: null };
 
   /* ---------- helpers ---------- */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -48,6 +48,17 @@
   const nameEn = (t) => (t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
   const nameBoth = (t) => (t.en ? `${esc(t.en)} <span class="muted"><bdi lang="he" dir="rtl">${esc(t.he)}</bdi></span>` : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);
   const plainName = (t) => t.en || t.he;
+  // 34 towns have no English name, so plainName falls back to Hebrew.
+  // HTML contexts must use nameEn() above (wraps that fallback in
+  // <bdi lang="he" dir="rtl">); never invent an English name for them.
+  // Text-only contexts (document.title, aria-label, <option> text,
+  // SVG <title>, plain-text messages) cannot carry lang/dir, so
+  // plainNameIso() wraps the Hebrew fallback in Unicode bidi isolates
+  // (RLI..PDI) to keep surrounding numbers/punctuation in place.
+  // Deliberately NOT isolated: datalist option values (goToTown matches
+  // them exactly), CSV/download rows and user-editable scenario names
+  // (isolates would pollute the data), and sort/search keys.
+  const plainNameIso = (t) => t.en || `\u2067${t.he}\u2069`;
 
   /* ---------- held search index (HE + EN), built once ---------- */
   // Folds Hebrew final letters and drops niqqud/geresh quotes so «תל־אביב» matches «תל אביב».
@@ -100,7 +111,7 @@
   const hoodFigure = (p) => (hoodReliable(p) ? p.ppm : null);
   function hoodPanelHTML(p, t, extra = "") {
     const head = `<h3><bdi lang="he" dir="rtl">${esc(p.hood)}</bdi></h3>
-        <p class="muted">${esc(plainName(t))} · last 12 months · records to ${esc(S.meta.deals_through)}</p>`;
+        <p class="muted">${nameEn(t)} · last 12 months · records to ${esc(S.meta.deals_through)}</p>`;
     if (!hoodReliable(p)) {
       return `${head}
         <p class="note">Too few sales (${num(p.deals)}) for a figure — at least ${HOOD_MIN_SALES} are needed, so none is shown.</p>${extra}`;
@@ -117,7 +128,7 @@
         <p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר בשכונה · 12 החודשים האחרונים</p>
         <div class="table-wrap"><table><thead><tr><th scope="col">Benchmark</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
           <tr><td>This place (last 12 months) · ${num(p.deals)} sales</td><td class="num">${ils(p.ppm)}</td><td class="num">${chgCell(p.chg)}</td><td class="num">—</td></tr>
-          <tr><td>City · ${esc(plainName(t))} (whole town, ${esc(String(t.ppm_year))})</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
+          <tr><td>City · ${nameEn(t)} (whole town, ${esc(String(t.ppm_year))})</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
           <tr><td>Israel (latest full year ${yrH})</td><td class="num">${ils(natH ? natH.median_ppm : null)}</td><td class="num">${chgCell(isrChg)}</td><td class="num ${pctClass(vsNat)}">${pct(vsNat)}</td></tr>
         </tbody></table></div>${extra}`;
   }
@@ -125,48 +136,80 @@
   function setTitle(text) { document.title = text ? `${text} · Nadlan` : "Nadlan · What homes in Israel sold for"; }
 
   /* ---------- data ---------- */
-  async function load() {
-    // A slow or dropped request should not blank the page: retry a few times with a short wait.
-    const get = async (p, tries = 3) => {
-      for (let i = 1; ; i++) {
-        try {
-          const abort = new AbortController();
-          const deadline = setTimeout(() => abort.abort(), 15000);
-          let r;
-          try { r = await fetch(p, { signal: abort.signal }); } finally { clearTimeout(deadline); }
-          if (!r.ok) throw new Error(p + " " + r.status);
-          return await r.json();
-        } catch (err) {
-          if (i >= tries) throw err;
-          await new Promise((res) => setTimeout(res, 600 * i));
-        }
+  // A slow or dropped request should not blank the page: retry a few times with a short wait.
+  async function getJSON(path, tries = 3) {
+    for (let i = 1; ; i++) {
+      try {
+        const abort = new AbortController();
+        const deadline = setTimeout(() => abort.abort(), 15000);
+        let r;
+        try { r = await fetch(path, { signal: abort.signal }); } finally { clearTimeout(deadline); }
+        if (!r.ok) throw new Error(path + " " + r.status);
+        return await r.json();
+      } catch (err) {
+        if (i >= tries) throw err;
+        await new Promise((res) => setTimeout(res, 600 * i));
       }
-    };
-    // Newer extras are optional: a missing file leaves its block out rather than failing the site.
-    const optional = (p) => get(p, 2).catch(() => null);
-    const [meta, towns, series, national, hoods, shapes, amenities, rooms, quarters, rent, hoodExtra, socio, floors] = await Promise.all([
-      get("data/meta.json"), get("data/towns.json"), get("data/series.json"), get("data/national.json"), get("data/hoods.geojson"), get("data/town_shapes.geojson"), get("data/amenities.json"), get("data/rooms.json"), get("data/quarters.json"),
-      optional("data/rent.json"), optional("data/hood_extra.json"), optional("data/socioeconomic.json"), optional("data/floors.json"),
+    }
+  }
+  // Newer extras are optional: a missing file leaves its block out rather than failing the site.
+  const optionalJSON = (path) => getJSON(path, 2).catch(() => null);
+
+  /* Heavy files the home first screen does not need. They load on the
+     first route (or control) that needs them, never in the initial
+     Promise.all, so the hero answer and town outlines paint first.
+     series: explorer year/layer figures, town history, compare, analyst.
+     hoods: neighbourhood polygons (town, Hot streets, explorer select).
+     amenities / hood_extra: town Nearby blocks only. */
+  const LAZY_FILES = {
+    series: { path: "data/series.json", apply: (series) => {
+      S.series = series;
+      S.idx = {};
+      Object.entries(series).forEach(([code, rows]) => {
+        S.idx[code] = {};
+        rows.forEach((r) => { S.idx[code][r[0]] = r; });
+      });
+    } },
+    hoods: { path: "data/hoods.geojson", apply: (hoods) => {
+      S.hoods = hoods;
+      placeIdx = null; // search index gains neighbourhoods
+      addHoodOptions();
+    } },
+    amenities: { path: "data/amenities.json", apply: (v) => { S.amenities = v; } },
+    hoodExtra: { path: "data/hood_extra.json", optional: true, apply: (v) => { S.hoodExtra = v; } },
+  };
+  const lazyPromises = new Map();
+  const lazyReady = (name) => lazyPromises.has(name) && LAZY_FILES[name].done === true;
+  function ensureLazy(names) {
+    return Promise.all(names.map((name) => {
+      if (!lazyPromises.has(name)) {
+        const spec = LAZY_FILES[name];
+        const promise = (spec.optional ? optionalJSON(spec.path) : getJSON(spec.path))
+          .then((v) => { spec.apply(v); spec.done = true; return v; });
+        lazyPromises.set(name, promise);
+        // A failed load is evicted, never cached forever: the next
+        // attempt (retry button, re-select, revisit) refetches.
+        promise.catch(() => { if (lazyPromises.get(name) === promise) lazyPromises.delete(name); });
+      }
+      return lazyPromises.get(name);
+    }));
+  }
+
+  async function load() {
+    const [meta, towns, national, shapes, rooms, quarters, rent, socio, floors] = await Promise.all([
+      getJSON("data/meta.json"), getJSON("data/towns.json"), getJSON("data/national.json"), getJSON("data/town_shapes.geojson"), getJSON("data/rooms.json"), getJSON("data/quarters.json"),
+      optionalJSON("data/rent.json"), optionalJSON("data/socioeconomic.json"), optionalJSON("data/floors.json"),
     ]);
-    S.amenities = amenities;
     S.rooms = rooms;
     S.quarters = quarters;
     S.rent = rent;
-    S.hoodExtra = hoodExtra;
     S.socio = socio;
     S.floors = floors;
     S.meta = meta;
     S.towns = towns;
     towns.forEach((t) => S.byCode.set(String(t.code), t));
-    S.series = series;
-    S.idx = {};
-    Object.entries(series).forEach(([code, rows]) => {
-      S.idx[code] = {};
-      rows.forEach((r) => { S.idx[code][r[0]] = r; });
-    });
     S.national = national.series;
     national.series.forEach((r) => S.nationalByYear.set(r.year, r));
-    S.hoods = hoods;
     S.shapes = shapes;
     const vals = towns.filter(isCurrent).map((t) => t.ppm).sort((a, b) => a - b);
     const q = (p) => vals[Math.floor(p * (vals.length - 1))];
@@ -256,7 +299,8 @@
     return stopsColor(SEQ_STOPS, sc.invert ? 1 - f : f);
   }
 
-  function explorerHTML() {
+  function explorerHTML(pending = false) {
+    const dis = pending ? " disabled" : "";
     const districts = [...new Set(S.towns.filter((t) => t.district).map((t) => [t.district, t.district_en || t.district]))];
     const uniq = [...new Map(districts.map((d) => [d[0], d])).values()].sort((a, b) => a[1].localeCompare(b[1]));
     return `
@@ -266,39 +310,40 @@
           <div class="exp-row"><strong>Map options</strong><span class="muted" id="exp-count"></span></div>
           <p class="exp-head2" id="exp-layers-h">Map layers</p>
           <div class="exp-chips" role="group" aria-labelledby="exp-layers-h">
-            ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" type="button" aria-pressed="false" data-layer="${k}">${esc(m.label)}</button>`).join("")}
+            ${Object.entries(METRICS).map(([k, m]) => `<button class="chip" type="button" aria-pressed="false" data-layer="${k}"${dis}>${esc(m.label)}</button>`).join("")}
           </div>
           <p class="exp-head2">Filters</p>
           <label class="exp-label">Year <span id="exp-year-label"></span>
-            <input type="range" id="exp-year" min="2000" max="${S.meta.latest_full_year}" step="1">
+            <input type="range" id="exp-year"${dis} min="2000" max="${S.meta.latest_full_year}" step="1">
           </label>
           <div class="exp-grid2">
             <label class="exp-label">Minimum sales
-              <select id="exp-min">${MIN_CHOICES.map((n) => `<option value="${n}">${n}+</option>`).join("")}</select>
+              <select id="exp-min"${dis}>${MIN_CHOICES.map((n) => `<option value="${n}">${n}+</option>`).join("")}</select>
             </label>
-            <label class="exp-check"><input type="checkbox" id="exp-rel"> Reliable only</label>
+            <label class="exp-check"><input type="checkbox" id="exp-rel"${dis}> Reliable only</label>
           </div>
           <details class="exp-districts"><summary>Districts</summary>
             <div class="exp-chips" id="exp-districts">
-              ${uniq.map(([d, en]) => `<button class="chip" type="button" aria-pressed="false" data-d="${esc(d)}">${esc(en)}</button>`).join("")}
+              ${uniq.map(([d, en]) => `<button class="chip" type="button" aria-pressed="false" data-d="${esc(d)}"${dis}>${esc(en)}</button>`).join("")}
             </div>
           </details>
           <p class="exp-head2">Find &amp; tools</p>
           <label class="exp-label">Find a town
-            <input id="exp-search" list="town-list" placeholder="Type a name" autocomplete="off">
+            <input id="exp-search"${dis} list="town-list" dir="auto" placeholder="Type a name" autocomplete="off">
           </label>
           <div class="exp-row exp-tools">
-            <button class="btn ghost" id="exp-reset" type="button">Reset</button>
-            <button class="btn ghost" id="exp-csv" type="button">Export CSV</button>
-            <button class="btn ghost" id="exp-full" type="button">Full screen</button>
+            <button class="btn ghost" id="exp-reset" type="button"${dis}>Reset</button>
+            <button class="btn ghost" id="exp-csv" type="button"${dis}>Export CSV</button>
+            <button class="btn ghost" id="exp-full" type="button"${dis}>Full screen</button>
           </div>
         </aside>
-        <div class="exp-card exp-legend-card"><div id="exp-legend"></div></div>
-        <aside class="exp-card exp-panel" id="exp-panel" aria-live="polite"></aside>
+        <div class="exp-card exp-legend-card"><div id="exp-legend">${pending ? `<p class="muted" role="status">Loading map figures…</p>` : ""}</div></div>
+        <aside class="exp-card exp-panel" id="exp-panel" aria-live="polite">${pending ? `<p class="muted" role="status">Loading map figures… The national answer above is ready; town shading follows.</p>` : ""}</aside>
       </div>`;
   }
 
   function explorer(root) {
+    root.querySelectorAll("[disabled]").forEach((el) => { el.disabled = false; });
     const ex = S.ex;
     const $m = (s) => root.querySelector(s);
     const shapesByCode = new Map(S.shapes.features.map((f) => [f.properties.code, f]));
@@ -362,7 +407,7 @@
           const v = valueOf(t.code, ex.year, ex.layer);
           const r = S.idx[t.code] && S.idx[t.code][ex.year];
           const val = v == null ? "no figure" : METRICS[ex.layer].fmt(v);
-          pop.setLngLat(e.lngLat).setHTML(`<strong>${esc(plainName(t))}</strong><br><span class="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
+          pop.setLngLat(e.lngLat).setHTML(`<strong>${nameEn(t)}</strong><br><span class="he" lang="he" dir="rtl">${esc(t.he)}</span><br>${esc(METRICS[ex.layer].label)}: ${esc(val)}<br><span class="muted">${num(r ? r[3] : 0)} sales${r && r[4] ? "" : " · few sales"}</span>`).addTo(map);
         });
         map.on("click", layer, (e) => select(Number(e.features[0].properties.code)));
       });
@@ -388,7 +433,10 @@
       ex.sel = code || null;
       const sf = ex.sel && selectedFeature();
       map.getSource("sel").setData(sf ? { type: "FeatureCollection", features: [sf] } : { type: "FeatureCollection", features: [] });
-      const hf = ex.sel ? S.hoods.features.filter((f) => f.properties.code === ex.sel) : [];
+      if (ex.sel && !S.hoods) {
+        ensureLazy(["hoods"]).then(() => { if (ex.sel === code && map.getSource("hoods")) select(code); }).catch(() => renderPanel());
+      }
+      const hf = ex.sel && S.hoods ? S.hoods.features.filter((f) => f.properties.code === ex.sel) : [];
       const vals = hf.filter((f) => hoodReliable(f.properties)).map((f) => f.properties.ppm).sort((a, b) => a - b);
       const lo = vals[Math.floor(0.05 * (vals.length - 1))] || 1, hi = vals[Math.ceil(0.95 * (vals.length - 1))] || 2;
       const sc = { lo, hi: hi > lo ? hi : lo * 1.5 };
@@ -400,7 +448,7 @@
       const panel = $m("#exp-panel");
       const t = S.byCode.get(String(p.code));
       panel.innerHTML = hoodPanelHTML(p, t,
-        `<p style="margin-top:12px"><button class="btn ghost" id="exp-back" type="button">← Back to ${esc(plainName(t))}</button></p>`);
+        `<p style="margin-top:12px"><button class="btn ghost" id="exp-back" type="button">← Back to ${nameEn(t)}</button></p>`);
       $m("#exp-back").addEventListener("click", renderPanel);
     };
 
@@ -422,7 +470,7 @@
       const panel = $m("#exp-panel");
       const m = METRICS[ex.layer];
       const basket = ex.basket.map((c) => S.byCode.get(String(c))).filter(Boolean);
-      const basketHTML = `<div class="exp-basket"><strong>Compare</strong> ${basket.length ? basket.map((t) => `<span class="exp-tag">${esc(plainName(t))}</span>`).join(" ") : `<span class="muted">pick up to four towns</span>`}
+      const basketHTML = `<div class="exp-basket"><strong>Compare</strong> ${basket.length ? basket.map((t) => `<span class="exp-tag">${nameEn(t)}</span>`).join(" ") : `<span class="muted">pick up to four towns</span>`}
         ${basket.length >= 2 ? `<p style="margin:8px 0 0"><a class="btn" href="#/compare?c=${basket.map((t) => t.code).join(",")}">Compare ${basket.length} →</a></p>` : ""}</div>`;
       if (!ex.sel) {
         const list = rowsNow().filter((x) => x.show).sort((a, b) => (m.lim ? Math.abs(b.v) - Math.abs(a.v) : b.v - a.v)).slice(0, 10);
@@ -444,7 +492,7 @@
             <button class="btn ghost" id="exp-basket" type="button">${inBasket ? "Remove from compare" : "Add to compare"}</button>
           </div>
           <dl class="kv"><dt>Median ₪/m²</dt><dd class="num">${ils(r ? r[1] : null)}</dd><dt>Median price</dt><dd class="num">${ils(r ? r[2] : null)}</dd><dt>Clean sales</dt><dd class="num">${num(r ? r[3] : null)}</dd><dt>Change, 1 year</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg1"))}">${pct(valueOf(t.code, ex.year, "chg1"))}</dd><dt>Change, 5 years</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "chg5"))}">${pct(valueOf(t.code, ex.year, "chg5"))}</dd><dt>Against Israel</dt><dd class="num ${pctClass(valueOf(t.code, ex.year, "vsnat"))}">${pct(valueOf(t.code, ex.year, "vsnat"))}</dd></dl>
-          ${rows.length > 2 ? lineChart({ series: [{ name: plainName(t), color: "#5fb3ad", pts: rows, dots: true }], x0: 2005, x1: S.meta.ytd_year, width: 340, height: 150 }) : ""}
+          ${rows.length > 2 ? lineChart({ series: [{ name: plainNameIso(t), color: "#5fb3ad", pts: rows, dots: true }], x0: 2005, x1: S.meta.ytd_year, width: 340, height: 150 }) : ""}
           ${hoodsHint(t)}
           ${basketHTML}`;
         $m("#exp-close").addEventListener("click", () => select(null));
@@ -466,6 +514,7 @@
     };
 
     const hoodsHint = (t) => {
+      if (!S.hoods) return `<p class="muted" style="margin:10px 0 0" role="status">Neighbourhood shading is loading…</p>`;
       const n = S.hoods.features.filter((f) => f.properties.code === t.code).length;
       return n ? `<p class="muted" style="margin:10px 0 0">${n} neighbourhoods shaded on the map. Click one to see it.</p>` : "";
     };
@@ -728,7 +777,7 @@
         <p class="honesty-badge">Closed deals only: asking prices are not closing prices.</p>
         <form class="search-big" id="hero-form" role="search">
           <label class="sr" for="hero-input">Search a town</label>
-          <input id="hero-input" type="search" enterkeyhint="search" list="town-list" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off" aria-describedby="hero-status">
+          <input id="hero-input" type="search" enterkeyhint="search" list="town-list" dir="auto" placeholder="Search a town, e.g. Haifa or חיפה" autocomplete="off" aria-describedby="hero-status">
           <button class="btn" type="submit">Go</button>
           <p class="muted" id="hero-status" role="status" style="flex-basis:100%;margin:0"></p>
         </form>
@@ -741,7 +790,7 @@
       </section>
       <section class="wrap block" style="max-width:1320px" aria-labelledby="map-h">
         <h2 id="map-h" class="sr">Town and neighbourhood map</h2>
-        ${explorerHTML()}
+        ${explorerHTML(!lazyReady("series"))}
         <p class="muted" style="font-size:.85rem;margin:8px 0 0">Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Town outlines: Central Bureau of Statistics municipalities.</p>
       </section>
       <section class="wrap">
@@ -772,7 +821,22 @@
       </section>
     `);
     $("#hero-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#hero-input").value, $("#hero-status")); });
-    S.homeMap = explorer($("#main"));
+    $("#hero-input").addEventListener("focus", () => { ensureLazy(["hoods"]).catch(() => {}); }, { once: true });
+    if (lazyReady("series")) {
+      S.homeMap = explorer($("#main"));
+    } else {
+      // Hero, stats and rankings above are real figures from the eager
+      // files; only the explorer shading waits for series.json.
+      ensureLazy(["series"]).then(() => {
+        if ((location.hash === "" || location.hash.startsWith("#/?")) && $("#exp") && !S.homeMap) S.homeMap = explorer($("#main"));
+      }).catch(() => {
+        const panel = $("#exp-panel"), legend = $("#exp-legend");
+        if (!panel || !(location.hash === "" || location.hash.startsWith("#/?"))) return;
+        if (legend) legend.innerHTML = "";
+        panel.innerHTML = `<p role="alert">Map figures did not load. The national answer above still stands.</p><p><button class="btn" type="button" id="exp-retry">Try again</button></p>`;
+        $("#exp-retry").addEventListener("click", () => route());
+      });
+    }
   }
 
   function quartersBlock(code) {
@@ -869,7 +933,7 @@
   }
 
   function answerHTML(t, yr, vsNat, chg1) {
-    const name = esc(plainName(t));
+    const name = nameEn(t);
     const cutoff = S.meta && S.meta.deals_through ? esc(S.meta.deals_through) : "unknown";
     if (t.ppm == null) {
       return `<p class="place-answer"><strong>${name}: no median price is published for ${yr}.</strong> Fewer than 5 clean sales, so nothing is shown.</p>
@@ -912,7 +976,7 @@
     return `<section class="wrap block">
         <div class="row-head"><h2>Benchmarks</h2><span class="muted">This place against its district and the country. This place and Israel: ${yr}; district towns: each at its latest full year.</span></div>
         <div class="table-wrap"><table><thead><tr><th scope="col">Where</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">1-year change</th><th scope="col" class="num">This place vs it</th></tr></thead><tbody>
-          <tr><td>This place · ${esc(plainName(t))}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales)` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
+          <tr><td>This place · ${nameEn(t)}${isCurrent(t) ? ` (${num(t.clean_sales)} clean sales)` : " (too few sales to rank)"}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
           ${d ? `<tr><td>District · ${esc(d.name)} (median of ${num(d.n)} towns with a reliable figure)</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>District</td><td colspan="3" class="muted">Not shown: fewer than 5 towns in this district have a reliable figure.</td></tr>`}
           <tr><td>Israel (${num(nat ? nat.clean_sales : null)} clean sales)</td><td class="num">${ils(nat ? nat.median_ppm : null)}</td><td class="num">${cell(isrChg)}</td>${vsCell(nat ? nat.median_ppm : null)}</tr>
         </tbody></table></div>
@@ -937,7 +1001,7 @@
     const t = S.byCode.get(code);
     if (!t) return notFound();
     setActive("home");
-    setTitle(plainName(t));
+    setTitle(plainNameIso(t));
     const yr = t.ppm_year;
     const nat = natRow(yr);
     const vsNat = t.ppm != null && nat ? (t.ppm / nat.median_ppm - 1) * 100 : null;
@@ -978,10 +1042,10 @@
       </section>
       ${benchmarkSection(t, yr, chg1)}
       <section class="wrap block card">
-        <div class="row-head"><h2>Price per m² over time</h2><div class="legend-line"><span style="--c:#5fb3ad">${esc(t.en || t.he)}</span><span style="--c:#e8895c">Israel</span></div></div>
+        <div class="row-head"><h2>Price per m² over time</h2><div class="legend-line"><span style="--c:#5fb3ad">${nameEn(t)}</span><span style="--c:#e8895c">Israel</span></div></div>
         ${lineChart({
           series: [
-            { name: plainName(t), color: "#5fb3ad", pts: tcs.map((r) => [r[0], r[1]]).filter((p) => p[0] >= 2000), dots: true },
+            { name: plainNameIso(t), color: "#5fb3ad", pts: tcs.map((r) => [r[0], r[1]]).filter((p) => p[0] >= 2000), dots: true },
             { name: "Israel", color: "#e8895c", width: 1.8, pts: natPts },
           ],
           x0: 2000, x1: S.meta.ytd_year,
@@ -992,8 +1056,8 @@
         <div class="row-head"><h2>Neighbourhoods</h2><span class="muted">Shaded solid green to red by median ₪/m², last 12 months: green = cheaper, red = dearer. Grey = fewer than ${HOOD_MIN_SALES} sales, no figure. Coverage: ${reliableHoods.length} of ${hoods.length} neighbourhoods here have a figure; the rest are shown without one, never guessed. Click one to see it.</span></div>
         ${hoods.length ? `
         <div class="grid2">
-          <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainName(t))}"></div>
-            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· green = cheaper, red = dearer, within ${esc(plainName(t))}, reliable hoods only · <span class="grey-swatch" aria-hidden="true"></span> grey = too few sales, no figure</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
+          <div><div class="map" id="hood-map" role="region" aria-label="Map of neighbourhoods in ${esc(plainNameIso(t))}"></div>
+            <div class="legend">${reliableHoods.length ? `<span>${ils(reliableHoods[reliableHoods.length - 1].properties.ppm)}</span><span class="ramp" aria-hidden="true"></span><span>${ils(reliableHoods[0].properties.ppm)}</span><span>· green = cheaper, red = dearer, within ${nameEn(t)}, reliable hoods only · <span class="grey-swatch" aria-hidden="true"></span> grey = too few sales, no figure</span>` : `<span>No neighbourhood here has ${HOOD_MIN_SALES}+ sales, so none is coloured.</span>`}</div>
           </div>
           <div class="card hoodpanel" id="hood-panel" aria-live="polite">
             <p class="muted">Select a neighbourhood on the map, or pick one below.</p>
@@ -1009,13 +1073,13 @@
       ${sizeBandBlock(code)}
       ${nearbyBlock(code)}
       <section class="wrap block">
-        <details><summary>All years for ${esc(plainName(t))}</summary>
+        <details><summary>All years for ${nameEn(t)}</summary>
           <div class="table-wrap"><table><thead><tr><th scope="col">Year</th><th scope="col" class="num">Median ₪/m²</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Clean sales</th><th scope="col">Reliable</th></tr></thead><tbody>
             ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[4] ? "yes" : "few sales"}</td></tr>`).join("") || `<tr><td colspan="5">No published years.</td></tr>`}
           </tbody></table></div>
         </details>
         <p class="muted" style="margin-top:12px">Based on declared sale prices for homes. Closed deals only — asking prices are not closing prices. Partial shares, parking, storage and business premises are left out. <a href="#/about">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
-        <p class="print-only">${esc(plainName(t))}. Median declared sale prices from the Israel Tax Authority's public deal records, processed by this site. Records to ${esc(S.meta.deals_through)}. Not an appraisal.</p>
+        <p class="print-only">${nameEn(t)}. Median declared sale prices from the Israel Tax Authority's public deal records, processed by this site. Records to ${esc(S.meta.deals_through)}. Not an appraisal.</p>
       </section>`);
     $("#print-town")?.addEventListener("click", () => window.print());
     if (hoods.length) {
@@ -1113,10 +1177,10 @@
         <p class="lede">The dearest streets by median ₪/m², drawn on the map. <strong>Green = cheaper, red = dearer</strong>, within the streets shown — and every figure is in the list and panel, not colour alone.</p>
         <div class="streets-controls card">
           <label class="field">Town
-            <select id="streets-town">${pickerTowns.map((t) => `<option value="${t.code}"${String(t.code) === code ? " selected" : ""}>${esc(plainName(t))} · ${esc(t.he)}</option>`).join("")}</select>
+            <select id="streets-town">${pickerTowns.map((t) => `<option value="${t.code}"${String(t.code) === code ? " selected" : ""}>${esc(plainNameIso(t))} · ${esc(t.he)}</option>`).join("")}</select>
           </label>
           <div class="chips" role="group" aria-label="Which streets">
-            <button class="chip" id="scope-town" type="button" aria-pressed="${scope === "town"}">Streets in ${esc(plainName(town))}</button>
+            <button class="chip" id="scope-town" type="button" aria-pressed="${scope === "town"}">Streets in ${nameEn(town)}</button>
             <button class="chip" id="scope-nation" type="button" aria-pressed="${scope === "nation"}">Top 50 nationwide</button>
           </div>
           <label class="exp-check" style="padding:0"><input type="checkbox" id="hood-heat" ${scope === "town" ? "checked" : ""} ${scope === "nation" ? "disabled" : ""}> Sexy Neighbourhoods heat underlay${scope === "nation" ? " (town view)" : ""}</label>
@@ -1135,14 +1199,14 @@
         </div>
       </section>
       <section class="wrap block">
-        <div class="row-head"><h2 id="streets-list-h">${scope === "nation" ? "Top 50 streets nationwide" : `Ranked streets in ${esc(plainName(town))}`}</h2>
+        <div class="row-head"><h2 id="streets-list-h">${scope === "nation" ? "Top 50 streets nationwide" : `Ranked streets in ${nameEn(town)}`}</h2>
         <span class="muted">Dearest first. Tap a row to zoom to that street.</span></div>
         <div id="streets-list"><p class="muted">Loading…</p></div>
       </section>
       <section class="wrap block card">
-        <div class="row-head"><h2>Sexy Neighbourhoods · ${esc(plainName(town))}</h2>
+        <div class="row-head"><h2>Sexy Neighbourhoods · ${nameEn(town)}</h2>
         <span class="muted">Median ₪/m², last 12 months, dearest first. Green = cheaper, red = dearer on the heat underlay.</span></div>
-        ${sexyHoods.length ? `<ol class="top-list hood-heat-list">${sexyHoods.map((f, i) => `<li><button class="street-row" data-hood-id="${esc(f.properties.id)}" type="button"><span class="rank">${i + 1}</span><bdi lang="he" dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}/m² <span class="muted">· ${num(f.properties.deals)} sales</span></span></li>`).join("")}</ol>` : `<p class="muted">No neighbourhood in ${esc(plainName(town))} has ${HOOD_MIN_SALES}+ sales in the last 12 months, so none gets a figure.</p>`}
+        ${sexyHoods.length ? `<ol class="top-list hood-heat-list">${sexyHoods.map((f, i) => `<li><button class="street-row" data-hood-id="${esc(f.properties.id)}" type="button"><span class="rank">${i + 1}</span><bdi lang="he" dir="rtl">${esc(f.properties.hood)}</bdi></button><span class="num">${ils(f.properties.ppm)}/m² <span class="muted">· ${num(f.properties.deals)} sales</span></span></li>`).join("")}</ol>` : `<p class="muted">No neighbourhood in ${nameEn(town)} has ${HOOD_MIN_SALES}+ sales in the last 12 months, so none gets a figure.</p>`}
         ${hoodsBelow ? `<p class="muted" style="margin-top:10px"><span class="grey-swatch" aria-hidden="true"></span> Grey = too few sales, no figure: ${num(hoodsBelow)} neighbourhood${hoodsBelow === 1 ? "" : "s"} under ${HOOD_MIN_SALES} sales ${hoodsBelow === 1 ? "is" : "are"} shaded grey on the underlay and left out of this ranking.</p>` : ""}
       </section>`);
 
@@ -1229,13 +1293,13 @@
 
     const streetPanel = (s) => {
       const st = S.byCode.get(String(s.code));
-      const where = [s.hood ? `<bdi lang="he" dir="rtl">${esc(s.hood)}</bdi>` : "", st ? esc(plainName(st)) : esc(s.settlement || "")]
+      const where = [s.hood ? `<bdi lang="he" dir="rtl">${esc(s.hood)}</bdi>` : "", st ? nameEn(st) : esc(s.settlement || "")]
         .filter(Boolean).join(" · ");
       const recent = (s.recent || []).length ? `
         <h4 style="margin-top:14px">Recent sales on this street</h4>
         <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col">Address</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">m²</th><th scope="col" class="num">Price</th><th scope="col" class="num">₪/m²</th></tr></thead>
         <tbody>${s.recent.map((r) => `<tr><td>${esc(r.date)}</td><td><bdi lang="he" dir="rtl">${esc(r.address || "—")}</bdi></td><td class="num">${r.rooms == null ? "—" : num(r.rooms)}</td><td class="num">${r.area_m2 == null ? "—" : num(r.area_m2)}</td><td class="num">${ils(r.amount)}</td><td class="num">${ils(r.ppm)}</td></tr>`).join("")}</tbody></table></div>` : "";
-      return `<p class="muted" style="margin:0">#${num(s.rank)} ${scope === "nation" ? "nationwide" : `in ${esc(plainName(town))}`}</p>
+      return `<p class="muted" style="margin:0">#${num(s.rank)} ${scope === "nation" ? "nationwide" : `in ${nameEn(town)}`}</p>
         <h3><bdi lang="he" dir="rtl">${esc(s.street)}</bdi></h3>
         <p class="muted">${where}</p>
         <div class="exp-big num">${ils(s.median_ppm)}/m²</div>
@@ -1278,7 +1342,7 @@
     function showHood(p, zoom) {
       const f = hoodFeats.find((h) => String(h.properties.id) === String(p.id));
       $("#streets-panel").innerHTML = hoodPanelHTML(f ? f.properties : p, town,
-        `<p class="muted" style="margin-top:10px">Sexy Neighbourhoods heat: green = cheaper, red = dearer within ${esc(plainName(town))}; grey = fewer than ${HOOD_MIN_SALES} sales, no figure.</p>`);
+        `<p class="muted" style="margin-top:10px">Sexy Neighbourhoods heat: green = cheaper, red = dearer within ${nameEn(town)}; grey = fewer than ${HOOD_MIN_SALES} sales, no figure.</p>`);
       if (f && map.getSource("st-hood-sel")) {
         map.getSource("st-hood-sel").setData({ type: "FeatureCollection", features: [f] });
         if (zoom) {
@@ -1363,7 +1427,7 @@
           captionText: `Street figures are being built from the deal records and are not published yet. Sexy Neighbourhoods below already works: median ₪/m², last 12 months, at least ${HOOD_MIN_SALES} sales, records to ${S.meta.deals_through}.`,
           emptyText: "Hot streets data is being built — no street ranking is published yet, so none is shown. The Sexy Neighbourhoods ranking below is live.",
         });
-        $("#streets-panel").innerHTML = `<h3>Being built</h3><p class="muted">The street ranking is being built from the Tax Authority deal records. Until it is published, this page shows the Sexy Neighbourhoods heat for ${esc(plainName(town))} — turn the underlay on above, or tap a neighbourhood below.</p>`;
+        $("#streets-panel").innerHTML = `<h3>Being built</h3><p class="muted">The street ranking is being built from the Tax Authority deal records. Until it is published, this page shows the Sexy Neighbourhoods heat for ${nameEn(town)} — turn the underlay on above, or tap a neighbourhood below.</p>`;
         return;
       }
       if (!current()) return;
@@ -1378,7 +1442,7 @@
       if (!index.towns || !index.towns[code]) {
         applyData([], {
           captionText: captionFor(index, 0, 0),
-          emptyText: `No street in ${plainName(town)} has at least ${index.min_sales || 8} sales with an address in the last ${index.window_months || 24} months, so no street is ranked here. Sexy Neighbourhoods below still applies.`,
+          emptyText: `No street in ${plainNameIso(town)} has at least ${index.min_sales || 8} sales with an address in the last ${index.window_months || 24} months, so no street is ranked here. Sexy Neighbourhoods below still applies.`,
         });
         return;
       }
@@ -1387,7 +1451,7 @@
         if (!current()) return;
         applyData(body.streets || [], {
           captionText: captionFor(body, body.placed, body.total),
-          emptyText: `No ranked streets in ${plainName(town)} in this window.`,
+          emptyText: `No ranked streets in ${plainNameIso(town)} in this window.`,
         });
       } catch (_) {
         if (!current()) return;
@@ -1452,12 +1516,12 @@
     const withPrice = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)));
     const colors = SERIES_COLORS;
     const picks = [...codes, ...(codes.length < 4 ? [""] : [])];
-    const opt = (sel) => `<option value="">— none —</option>${withPrice.map((t) => `<option value="${t.code}" ${String(t.code) === sel ? "selected" : ""}>${esc(plainName(t))}</option>`).join("")}`;
+    const opt = (sel) => `<option value="">— none —</option>${withPrice.map((t) => `<option value="${t.code}" ${String(t.code) === sel ? "selected" : ""}>${esc(plainNameIso(t))}</option>`).join("")}`;
     const chart = codes.length
       ? lineChart({
           series: codes.map((c, i) => {
             const t = S.byCode.get(c);
-            return { name: plainName(t), color: colors[i], pts: (S.series[c] || []).filter((r) => r[1] != null && r[0] >= 2000).map((r) => [r[0], r[1]]), dots: true };
+            return { name: plainNameIso(t), color: colors[i], pts: (S.series[c] || []).filter((r) => r[1] != null && r[0] >= 2000).map((r) => [r[0], r[1]]), dots: true };
           }),
           x0: 2000, x1: S.meta.ytd_year,
         })
@@ -1471,7 +1535,7 @@
         </div>
         <div class="card">
           ${chart}
-          <div class="legend-line">${codes.map((c, i) => `<span style="--c:${colors[i]}">${esc(plainName(S.byCode.get(c)))}</span>`).join("")}</div>
+          <div class="legend-line">${codes.map((c, i) => `<span style="--c:${colors[i]}">${nameEn(S.byCode.get(c))}</span>`).join("")}</div>
         </div>
         ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">Towns compared</caption>
           <thead><tr><th scope="col">Town</th><th scope="col">District</th><th scope="col" class="num">₪/m² ${S.meta.latest_full_year}</th><th scope="col" class="num">Median price</th><th scope="col" class="num">Size</th><th scope="col" class="num">1 year</th><th scope="col" class="num">5 years</th><th scope="col">Reliable</th></tr></thead>
@@ -1520,7 +1584,7 @@
         <h1>Estimate a home price</h1>
         <p class="lede muted" style="max-width:72ch">A rough figure from the town's median price per m² for ${S.meta.latest_full_year}, scaled for size, age and new builds using the coefficients from our price model. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.</p>
         <form class="form card" id="est" style="margin:18px 0">
-          <label class="field">Town<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
+          <label class="field">Town<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
           <label class="field">Size, m²<input type="number" name="a" min="20" max="400" step="1" value="${area}"></label>
           <label class="field">Year built (optional)<input type="number" name="b" min="1900" max="${S.meta.ytd_year}" step="1" value="${esc(built)}" placeholder="e.g. 1995"></label>
           <label class="field">Rooms (optional)<input type="number" name="rm" min="1" max="10" step="0.5" value="${esc(rooms)}" placeholder="e.g. 3.5"></label>
@@ -1566,7 +1630,7 @@
       out.innerHTML = `
         <div class="grid2" style="margin-top:6px">
           <div class="card">
-            <p class="muted" style="margin:0">Estimated sale price for ${A} m² in ${esc(plainName(t))}</p>
+            <p class="muted" style="margin:0">Estimated sale price for ${A} m² in ${nameEn(t)}</p>
             <p class="result num" style="margin:8px 0 2px">${ils(r(mid))}</p>
             <p class="result-range num" style="margin:0">Middle half of sales for this town: ${ils(r(lo))} to ${ils(r(hi))}</p>
             <p class="muted" id="est-conf" style="margin:10px 0 0"></p>
@@ -1644,7 +1708,7 @@
       const filterBy = [`${num(lo)} to ${num(hi)} m²`, rm != null ? `about ${rm} rooms (±0.5)` : null, by != null ? `built ${by} ±10 years` : null].filter(Boolean).join(", ");
       const picker = `<form class="form" id="cf" style="margin-bottom:12px" onsubmit="return false"><label class="field">Sales from the last<select id="cw" name="w">${[3, 6, 12].map((m) => `<option value="${m}" ${m === w ? "selected" : ""}>${m} months</option>`).join("")}</select></label></form>`;
       if (!comps.length) {
-        box.innerHTML = `<div class="card" style="margin-top:14px"><h2 class="card-title">Comparable sales</h2>${picker}<div class="note calm">No recorded sale in ${esc(plainName(t))} matches ${filterBy}, in the last ${w} months.</div></div>`;
+        box.innerHTML = `<div class="card" style="margin-top:14px"><h2 class="card-title">Comparable sales</h2>${picker}<div class="note calm">No recorded sale in ${nameEn(t)} matches ${filterBy}, in the last ${w} months.</div></div>`;
         $("#cw")?.addEventListener("change", paintComps);
         return;
       }
@@ -1660,7 +1724,7 @@
           <h2 class="card-title">Comparable sales</h2>
           ${picker}
           ${API ? `<p style="margin:0 0 12px"><button class="btn ghost" type="button" id="save-search">Save this search</button> <span id="save-out" class="muted" aria-live="polite"></span></p>` : ""}
-          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${esc(plainName(t))} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
+          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${nameEn(t)} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
           <p style="margin:0 0 12px"><span class="muted">Median ₪/m² × ${A} m²:</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
           ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.</div>` : ""}
           <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1731,13 +1795,13 @@
         <h1>Sales on one plot</h1>
         <p class="lede muted" style="max-width:72ch">See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.</p>
         <form class="form card" id="pcl" style="margin:18px 0">
-          <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainName(t))}</option>`).join("")}</select></label>
+          <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}</option>`).join("")}</select></label>
           <label class="field">Block (gush)<input name="g" inputmode="numeric" value="${esc(g)}" placeholder="block number"></label>
           <label class="field">Parcel (helka)<input name="h" inputmode="numeric" value="${esc(h)}" placeholder="parcel number"></label>
           <button class="btn" type="submit">Look up</button>
         </form>
         <div class="card" style="margin:0 0 18px">
-          <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" placeholder="street, or street and number, in the town chosen above"></label>
+          <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" dir="auto" placeholder="street, or street and number, in the town chosen above"></label>
           <ul id="pcl-sugg" class="suggest" aria-label="Street suggestions" hidden></ul>
           <div id="pcl-found" aria-live="polite" style="margin-top:12px"></div>
         </div>
@@ -1755,7 +1819,7 @@
       if (hv) q.set("h", hv);
       history.replaceState(null, "", `#/parcel?${q}`);
       if (!gv || !hv) { out.innerHTML = `<p class="muted">Enter both the block and the parcel number.</p>`; return; }
-      out.innerHTML = `<p class="muted">Looking up ${esc(plainName(t))}…</p>`;
+      out.innerHTML = `<p class="muted">Looking up ${nameEn(t)}…</p>`;
       let file;
       try { file = await parcelFile(f.t.value); } catch (err) {
         if (seq === parcelSeq) out.innerHTML = `<div class="note">Could not load the parcel data for this town. ${esc(err.message)}</div>`;
@@ -1765,7 +1829,7 @@
       const keys = [`${gv}-${hv}`, `${stripZeros(gv)}-${stripZeros(hv)}`];
       const key = keys.find((k) => file.parcels[k]);
       if (!key) {
-        out.innerHTML = `<div class="card"><p style="margin:0">No residential sale is recorded for block ${esc(gv)}, parcel ${esc(hv)} in ${esc(plainName(t))}. Check the numbers on your land registry extract. A parcel with only commercial sales, or only part-share sales, shows as empty here.</p></div>`;
+        out.innerHTML = `<div class="card"><p style="margin:0">No residential sale is recorded for block ${esc(gv)}, parcel ${esc(hv)} in ${nameEn(t)}. Check the numbers on your land registry extract. A parcel with only commercial sales, or only part-share sales, shows as empty here.</p></div>`;
         return;
       }
       const p = file.parcels[key];
@@ -1775,7 +1839,7 @@
       out.innerHTML = `
         <div class="stack">
           <div class="card">
-            <p class="muted" style="margin:0">Block ${esc(gv)}, parcel ${esc(hv)} · ${esc(plainName(t))}</p>
+            <p class="muted" style="margin:0">Block ${esc(gv)}, parcel ${esc(hv)} · ${nameEn(t)}</p>
             <p class="result num" style="margin:8px 0 2px">${num(p.n)} sale${p.n === 1 ? "" : "s"}</p>
             <p class="result-range num" style="margin:0">Median price per m²: ${ils(p.m)}</p>
             ${buildings.length > 1 ? `<p style="margin:12px 0 0"><span class="muted">${buildings.length} buildings share this block and parcel:</span> ${buildings.map(esc).join(" · ")}</p><p class="muted" style="margin:4px 0 0;font-size:.9rem">The register lists addresses for the whole parcel, not for each sale, so a sale below cannot be tied to one of these buildings.</p>` : p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
@@ -1905,7 +1969,7 @@
     }
     const q = d.search;
     const t = S.byCode.get(String(q.code));
-    const who = t ? plainName(t) : `town ${q.code}`;
+    const who = t ? nameEn(t) : `town ${q.code}`;
     const est = new URLSearchParams({ t: String(q.code), a: String(q.area) });
     if (q.rooms) est.set("rm", String(q.rooms));
     if (q.built) est.set("b", String(q.built));
@@ -1913,7 +1977,7 @@
     render(`
       <section class="wrap">
         <p class="crumbs"><a href="#/estimate?${est}">Estimate a home price</a> / Saved search</p>
-        <h1>Saved search: ${esc(who)}</h1>
+        <h1>Saved search: ${who}</h1>
         <div class="card stack">
           <p class="muted" style="margin:0">${esc(conditions)}</p>
           <p class="result num" style="margin:0">${num(d.total)} comparable sale${d.total === 1 ? "" : "s"}</p>
@@ -2167,7 +2231,7 @@
       const adjStats = A.compsStats(comps.map((r) => A.adjustedPpm(r[5], adjs)));
       const shown = comps.slice(0, 10);
       $("#an-comp-out").innerHTML = !comps.length
-        ? `<div class="note calm">No recorded closed sale in ${esc(townName)} matches in the last ${months} months.</div>`
+        ? `<div class="note calm">No recorded closed sale in ${townName} matches in the last ${months} months.</div>`
         : `<p class="muted">${num(stats.n)} closed sales · Tax Authority records to ${esc(idx.deals_through)} · last ${months} months${rooms != null ? ` · about ${rooms} rooms (±0.5)` : ""}. ${stats.n < 30 ? "Below the n ≥ 30 ranking gate — labelled, not ranked." : ""} Floor is not in the deal records, so every adjustment below is your own explicit percentage, applied the same way to each comp. There is no hidden model.</p>
           <div class="stats">
             <div class="stat"><div class="label">Median ₪/m²</div><div class="value num">${ils(stats.median)}</div><div class="sub">IQR ${ils(stats.q1)}–${ils(stats.q3)} · n=${num(stats.n)}</div></div>
@@ -2217,7 +2281,7 @@
         ${tabs.map(([id, label, heLabel]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${label} · <bdi lang="he" dir="rtl">${heLabel}</bdi></a>`; }).join("")}
       </nav>
       <form class="form card" id="an-town-form" style="margin-bottom:14px">
-        <label class="field">Town (prefill + town sections)<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainName(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
+        <label class="field">Town (prefill + town sections)<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
         <p class="muted" style="margin:0">${prefill}</p>
       </form>
       <details class="card an-glossary"><summary>Key terms and caveats · <span lang="he" dir="rtl">מונחים מרכזיים והסתייגויות</span></summary>
@@ -2275,7 +2339,7 @@
         try { await navigator.clipboard.writeText(location.href); $("#an-copy-out").textContent = "Link copied — it carries these inputs."; }
         catch (_) { $("#an-copy-out").textContent = "Copy the address bar link — it carries these inputs."; }
       });
-      compsBlock(code, plainName(town));
+      compsBlock(code, nameEn(town));
     }
 
     if (tab === "compare") {
@@ -2374,7 +2438,7 @@
       };
       body.innerHTML = `<section class="card"><h2 class="card-title">Watchlist (this device only) · <span lang="he" dir="rtl">רשימת מעקב</span></h2>
         <p class="muted">Saved in this browser's local storage. No account, nothing sent anywhere, no alerts — the list is checked against the bundled figures each time you open this page. <span lang="he" dir="rtl">נשמר במכשיר הזה בלבד, בלי חשבון ובלי התראות.</span></p>
-        <p><button class="btn" type="button" id="an-watch-add">Add ${esc(plainName(town))}</button>
+        <p><button class="btn" type="button" id="an-watch-add">Add ${nameEn(town)}</button>
         <button class="btn ghost" type="button" id="an-watch-csv">Download watchlist CSV</button></p>
         <div id="an-watch-out" aria-live="polite"></div></section>`;
       $("#an-watch-add").addEventListener("click", () => {
@@ -2474,6 +2538,14 @@
   }
 
   /* ---------- routing and search ---------- */
+  function addHoodOptions() {
+    const dl = $("#town-list");
+    if (!dl || !S.hoods || dl.dataset.hoodsAdded) return;
+    dl.dataset.hoodsAdded = "1";
+    dl.insertAdjacentHTML("beforeend", placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
+      .map((e) => `<option value="${esc(e.label)}">${esc(e.he)}</option>`).join(""));
+  }
+
   function goToTown(value, statusEl) {
     const v = String(value || "").trim().toLowerCase();
     if (!v) return;
@@ -2488,21 +2560,50 @@
       return town && (normSearch(town.he) === normSearch(parts[1]) || normSearch(town.en) === normSearch(parts[1]));
     });
     if (hood) { location.hash = `#/town/${hood.properties.code}`; return; }
+    if (!S.hoods) {
+      if (statusEl) statusEl.textContent = "Searching neighbourhoods…";
+      ensureLazy(["hoods"]).then(() => goToTown(value, statusEl))
+        .catch(() => { if (statusEl) statusEl.textContent = "Neighbourhood search did not load. Try a town name, or search again."; });
+      return;
+    }
     if (statusEl) statusEl.textContent = "No town or neighbourhood matches that name. Pick one from the list.";
   }
 
+  let routeSeq = 0;
+  // Routes that need lazy files show an honest loading state (never
+  // empty figures dressed as real), then render once the files land.
+  // A newer navigation cancels the pending render; failure offers a
+  // retry that refetches (failed loads are evicted, not cached).
+  function gatedRoute(seq, names, title, renderFn) {
+    if (names.every(lazyReady)) return renderFn();
+    const hash = location.hash;
+    setTitle(title);
+    render(`<section class="wrap" aria-busy="true"><h1>${esc(title)}</h1><p class="muted" role="status">Loading figures…</p></section>`);
+    ensureLazy(names).then(() => {
+      if (seq === routeSeq && location.hash === hash) renderFn();
+    }).catch(() => {
+      if (seq !== routeSeq || location.hash !== hash) return;
+      render(`<section class="wrap"><h1>${esc(title)}</h1><div class="note" role="alert"><p>These figures did not load. Check your connection, then try again.</p><p><button class="btn" type="button" id="lazy-retry">Try again</button></p></div></section>`);
+      $("#lazy-retry").addEventListener("click", () => route());
+    });
+  }
+
   function route() {
+    const seq = ++routeSeq;
     const raw = location.hash.replace(/^#/, "") || "/";
     const [path, qs] = raw.split("?");
     const params = new URLSearchParams(qs || "");
     const parts = path.split("/").filter(Boolean);
     const head = parts[0] || "";
-    if (head === "town" && parts[1]) return townPage(parts[1]);
-    if (head === "streets") return streetsPage(params);
+    if (head === "town" && parts[1]) {
+      const t = S.byCode.get(parts[1]);
+      return gatedRoute(seq, ["series", "hoods", "amenities", "hoodExtra"], t ? plainNameIso(t) : "Town", () => townPage(parts[1]));
+    }
+    if (head === "streets") return gatedRoute(seq, ["hoods"], "Hot streets", () => streetsPage(params));
     if (head === "rankings") return rankingsPage(params);
-    if (head === "compare") return comparePage(params);
+    if (head === "compare") return gatedRoute(seq, ["series"], "Compare towns", () => comparePage(params));
     if (head === "estimate") return estimatePage(params);
-    if (head === "analyst") return analystPage(params);
+    if (head === "analyst") return gatedRoute(seq, ["series"], "Investment analysis", () => analystPage(params));
     if (head === "parcel") return parcelPage(params);
     if (head === "saved") return savedPage(params);
     if (head === "about") return aboutPage();
@@ -2528,10 +2629,10 @@
     }
     const dl = $("#town-list");
     dl.innerHTML = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)))
-      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("")
-      + placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
-        .map((e) => `<option value="${esc(e.label)}">${esc(e.he)}</option>`).join("");
+      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("");
+    addHoodOptions();
     $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value, $("#find-status")); });
+    $("#find-input").addEventListener("focus", () => { ensureLazy(["hoods"]).catch(() => {}); }, { once: true });
     const trustEl = $("#trust");
     if (trustEl) { trustEl.innerHTML = trustStripHTML(); trustEl.hidden = false; }
     window.addEventListener("hashchange", route);

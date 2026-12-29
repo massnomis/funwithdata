@@ -453,7 +453,7 @@ ziondata.link site once an hour, two ways:
 | Front page | 8790 | `/api/health` | ziondata.link |
 | Buses | 8720 | `/_stcore/health` | bus.ziondata.link |
 | Supermarkets | 8730 | `/_stcore/health` | supermarkets.ziondata.link |
-| Mapping Aliyah | 8740 | `/_stcore/health` | mappingaliya.ziondata.link |
+| Mapping Aliyah | 8740 | `/_stcore/health` + local `/` title marker | mappingaliya.ziondata.link |
 | Sky over Israel | 8750 | `/api/health` | planes.ziondata.link |
 | Property prices | 8760 | `/_stcore/health` | nadlan.ziondata.link |
 | Sky Radar | 8770 | `/_stcore/health` | flights.ziondata.link |

@@ -33,7 +33,7 @@ def test_grocery_siblings_are_distinguished_on_the_card():
 
 
 def test_card_renders_source_escaped_under_description():
-    assert 'class="site-src">Source: ${esc(site.source)}' in PAGE
+    assert 'class="site-src">${esc(t(\'source\'))}: <bdi>${esc(siteSource(site))}</bdi>' in PAGE
     assert ".site-src{" in PAGE
     # Description still renders, source line comes after it.
     assert PAGE.index('class="site-d"') < PAGE.index('class="site-src"')

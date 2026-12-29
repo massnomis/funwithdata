@@ -156,10 +156,12 @@ export function rankCompleteFirst(stores: Row[], items: number): Row[] {
 // lists them all, the cheapest overall, with its missing count attached.
 export function cheapestBasket(stores: Row[], items: number): { store: Row; missing: number; complete: boolean } | null {
   if (!Array.isArray(stores) || stores.length === 0) return null
-  const ranked = rankCompleteFirst(stores, items)
+  // Only stores with a usable total can be the answer: a store that lists
+  // every item but sent no total must not hide a priced store behind it.
+  const ranked = rankCompleteFirst(stores, items).filter((s) => estTotal(s) !== null)
   const complete = ranked.filter((s) => missingCount(s, items) === 0)
   const store = complete[0] ?? ranked[0]
-  if (!store || estTotal(store) === null) return null
+  if (!store) return null
   const missing = missingCount(store, items)
   return { store, missing, complete: missing === 0 }
 }

@@ -1,5 +1,7 @@
 # Bus map prototype — stale copy, not live
 
+> **Status: prototype/stale copy** — not deployed; do not edit to change the live site. See `REGISTRY.md`.
+
 > **Do not edit this copy to change bus2.ziondata.link.** The live Bus Map is the
 > private `massnomis/bus-map-prototype` repo, checked out at `~/bus-map-prototype`
 > on the PC (see the root `README.md`, "Canonical sites"). This in-repo copy is

@@ -1,8 +1,9 @@
 # funwithdata
 
-Small data projects, one folder each, all served from **ziondata.link**. Each
-project is a self-contained Streamlit app with its own requirements, tests and
-Dockerfile. They share only the lint settings in `ruff.toml`.
+Small data projects, one folder each, all served from **ziondata.link**.
+Each project is self-contained with its own requirements and tests; stacks
+vary (Streamlit, FastAPI, static pages — see `apps/README.md`). Which copy
+of a topic is canonical, legacy or dormant is in [`REGISTRY.md`](REGISTRY.md).
 
 | Project | Folder | What it does | Live at | Data source |
 |---|---|---|---|---|
@@ -15,6 +16,7 @@ Dockerfile. They share only the lint settings in `ruff.toml`.
 | Nadlan 2 | [`apps/nadlan2/`](apps/nadlan2/README.md) | Median sale prices per square metre for towns and neighbourhoods across Israel | nadlan2.ziondata.link | Tax Authority deal records |
 | Basket Map | [`apps/supermarket2/`](apps/supermarket2/README.md) | Price a shopping basket across Israeli chains, by town and neighbourhood | supermarket2.ziondata.link | Open Israeli Supermarkets API |
 | Bus Map | private `massnomis/bus-map-prototype` repo (live); stale in-repo copy pending port-then-delete | A live map of Israel's buses, on a small API with a MapLibre front end | bus2.ziondata.link | Open Bus Stride API (Hasadna) |
+| Other open data | [`apps/other_open_data/`](apps/other_open_data/README.md) | Playground for live Israeli open-data resources | other.ziondata.link | Israel-Open-Data-Resources index |
 | GovMap Explorer | [`apps/govmap/`](apps/govmap/README.md) | Israel's open cadastral layers: parcels, blocks, local authorities; tap a parcel for its gush, number and registered area | govmap.ziondata.link | GovMap open GeoServer (Survey of Israel), OpenStreetMap |
 
 ## Canonical sites
@@ -33,9 +35,9 @@ New feature and parity work goes to the canonical sites first. The older primary
 pipelines, and carry a banner at the top linking to the canonical site. That banner is one
 `st.info(...)` line in each primary app's `app.py`, right after `site_polish.apply(...)`
 (search for "Canonical-site banner"); removing it is deleting that line. It is deliberately
-not in `shared/site_polish.py`: that file is copied byte-identically into five Streamlit apps
+not in `shared/site_polish.py`: that file is copied byte-identically into six Streamlit apps
 (including flights and mapping aliyah, which have no canonical successor), so a banner there
-would touch all five for a change only three of them want.
+would touch all six for a change only three of them want.
 
 The full canonical/legacy/dormant table, including duplicate same-name modules and
 approval state per topic, is in [`REGISTRY.md`](REGISTRY.md).
@@ -75,6 +77,7 @@ apps/
   mapping_aliyah/       founding years of every locality         live at mappingaliya.ziondata.link
   supermarket2/         Basket Map API + React front end         live at supermarket2.ziondata.link
   govmap/               GovMap Explorer (static page + server)   govmap.ziondata.link
+  other_open_data/      open-data playground (Streamlit app)     live at other.ziondata.link
 shared/                 place names and ziondata-core adapters used by the sites
 deploy/Caddyfile        stale alternative, kept as rollback: not the live setup
 docker-compose.yml      stale alternative, kept as rollback: live is PC systemd (ops/README.md)
@@ -134,7 +137,8 @@ These names answer today:
 | `bus2` | Bus Map (canonical bus site) |
 | `supermarket2` | Basket Map (canonical supermarket site) |
 | `nadlan2` | Nadlan 2 (canonical property site) |
-| `govmap` | GovMap Explorer (needs its tunnel hostname + DNS record added) |
+| `govmap` | GovMap Explorer |
+| `other` | Other open data playground |
 
 `katzrin` and `telaviv` are not in DNS. Those apps were folded into nadlan. `buses` (plural) is not a name that exists.
 

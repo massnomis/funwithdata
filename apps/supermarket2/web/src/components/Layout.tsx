@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { useSavedPlace } from '../lib/place'
+import { pageTitle } from '../lib/title'
 import ErrorBoundary from './ErrorBoundary'
 
 type Item = { to: string; label: string; hint: string; placed?: boolean; match?: string[] }
@@ -86,8 +87,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   // A new page: name the tab, and move focus to the content for screen readers.
   const currentLabel = current?.label
   useEffect(() => {
-    document.title = currentLabel ? `${currentLabel} · Basket Map` : 'Basket Map'
-  }, [currentLabel])
+    document.title = pageTitle(pathname, currentLabel)
+  }, [pathname, currentLabel])
   useEffect(() => {
     if (first.current) first.current = false
     else {

@@ -98,6 +98,12 @@ def render() -> None:
             first = mine.iloc[0]
             place = int(rank.index[rank["banner"] == first["banner"]][0]) + 1
             st.caption(f"{first['banner']} ranks {place} of {len(rank)} chains (1 is cheapest).")
+            # Date the chart where it stands, like Overview/Basket do;
+            # the sample behind the bar is part of trusting it.
+            st.caption(
+                f"Based on {int(first['items'])} of the 16 staples this banner carries. "
+                f"{D.price_age_label()}"
+            )
 
     ui.section(
         "Banners", "Each banner is a separate price feed: its own stores and its own prices."

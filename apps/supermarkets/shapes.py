@@ -18,8 +18,9 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
 try:
-    from shared import towns
+    from shared import provenance, towns
 except ImportError:  # no shared package: areas stay on the file, maps still work
+    provenance = None
     towns = None
 
 
@@ -47,6 +48,47 @@ def areas_doc_with_source() -> tuple[dict[str, Any], str]:
         _file_areas_doc,
         lambda: towns.required_ids_from_town_areas(TOWN_AREAS_FILE),
     )
+
+
+def areas_provenance() -> dict[str, Any]:
+    """Where the served areas document came from, for the map caption.
+
+    {source, as_of, status, version, line_he}: the shared plain-Hebrew
+    provenance line (shared/provenance.py), boundary version included
+    when the adapter has one and stated unknown when it does not. If
+    nothing has been served yet in this process (a footer on a page
+    with no map), the document is served once so the line names the
+    real source instead of guessing; a failure there yields an honest
+    unknown line rather than breaking the page. Without the shared
+    package the file is the only source there is.
+    """
+    if towns is None or provenance is None:
+        return {
+            "source": "file",
+            "as_of": None,
+            "status": None,
+            "version": None,
+            "line_he": (
+                "מקור גבולות היישובים: הקובץ המקומי · תאריך העדכון אינו ידוע"
+                " · גרסת הגבולות אינה ידועה"
+            ),
+        }
+    prov = towns.areas_provenance()
+    if prov.get("source") is None:
+        try:
+            areas_doc_with_source()
+        except Exception:
+            pass  # provenance stays unknown; the line below says so
+        prov = towns.areas_provenance()
+    return {
+        **prov,
+        "line_he": provenance.provenance_line_he(
+            prov.get("source"),
+            prov.get("as_of"),
+            prov.get("status"),
+            version=prov.get("version"),
+        ),
+    }
 
 
 def areas_doc() -> dict[str, Any]:

@@ -19,3 +19,22 @@ ziondata sites. Commissioned 2026-12-28.
 - No scraping of terms-prohibiting sites, no personal data, no secrets.
 - Runs on the PC (WSL) as `ziondata-other.service`, loopback port 8810,
   shared funwithdata venv, behind the ziondata Cloudflare tunnel.
+
+## Operate
+
+- Unit `ziondata-other.service` (`ops/systemd/`), loopback 8810,
+  shared funwithdata venv, behind the ziondata Cloudflare tunnel.
+  Logs: `~/run-logs/other.log` on the PC.
+- Health: `http://127.0.0.1:8810/_stcore/health` and
+  `https://other.ziondata.link/_stcore/health` answer exactly `ok`.
+  Registered in `ops/health_check.py` (local + public probes) and
+  deployable/rollback-able with `ops/deploy.sh other`.
+- Tests (no network): `python -m pytest apps/other_open_data/tests
+  ops/tests/test_health_check.py` from the repo root.
+- Privacy/security: verdicts live only in the visitor's Streamlit
+  session (exported by the visitor; nothing stored server-side),
+  `gatherUsageStats = false`, no secrets or personal data. Server-side
+  fetches are https-only to an allowlisted set of named public source
+  hosts with an 8 MiB cap (`ALLOWED_FETCH_HOSTS` in `app.py`); adding
+  a live tab on a new host means adding its host there, deliberately.
+  Downloaded CSVs are formula-injection-neutralised.

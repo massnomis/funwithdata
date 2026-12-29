@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 
+import i18n
 import site_polish
 import streamlit as st
 from modes import (
@@ -36,8 +37,10 @@ from modes import (
 )
 from ui_components import (
     brand_bar,
+    current_lang,
     footer,
     inject_css,
+    language_toggle,
     mobile_menu,
     page_fixes,
     start_reference_warmer,
@@ -53,20 +56,36 @@ st.set_page_config(
         "Stride API by Hasadna (The Public Knowledge Workshop).",
     },
 )
+# What the page says before its JavaScript runs (site_polish shell): what the
+# site shows, where the positions come from and how fresh they are, in the
+# same words the footer uses after load. No figure or date is hardcoded
+# here: the live page dates positions from the feed itself.
+SHELL_TEXT = (
+    "Israel's transit, live. See the vehicles on the map right now, look up "
+    "a line's route, stops and timetable, plan a trip, and see the busiest "
+    "corridors and unusual delays.\n\n"
+    "Live positions run a minute or two behind. The page shows when "
+    "positions were reported, how many vehicles have not been heard from "
+    "recently, and updates automatically. Data: Open Bus Stride API by "
+    "Hasadna, Ministry of Transport GTFS.\n\n"
+    "A newer main version, Bus Map, is at bus2.ziondata.link. "
+    "This site stays available for now."
+)
 site_polish.apply(
     site_polish.Preview(
         title="Zion Transport · Israel's transit, live",
         description="Where Israel's transit is right now, routes and stops for every line, "
         "the busiest routes, and unusual delays.",
         url="https://bus.ziondata.link",
+        shell=SHELL_TEXT,
     )
 )
 # Canonical-site banner: bus2 is the main bus site now (see README.md "Canonical sites").
 # This site stays live and is not redirected; remove this line if that decision changes.
-st.info("✨ New main version: [Bus Map](https://bus2.ziondata.link) — try it. "
-        "This site stays available for now.")
-
 inject_css()
+# Visible EN / עברית switch for the first-screen chrome; English by default.
+lang = language_toggle()
+st.info(i18n.t("banner", lang))
 start_reference_warmer()
 
 
@@ -182,15 +201,16 @@ assert sorted(_path(page) for group in grouped.values() for page in group) == so
     _path(page) for page in pages
 ), "every page belongs to exactly one section"
 nav = st.navigation(grouped, position="top")
-brand_bar()
+brand_bar(lang)
 page_fixes()
 # Every public page, grouped the same way; the hidden aliases are not listed.
 mobile_menu(
     {title: [page for page in group if page.visibility != "hidden"]
      for title, group in grouped.items()},
     nav,
+    lang,
 )
 nav.run()
 import trust
 trust.about_this_data()
-footer()
+footer(current_lang())

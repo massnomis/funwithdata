@@ -10,6 +10,11 @@ WorkingDirectory=%h/funwithdata/apps/supermarkets
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 # OSM_API_TOKEN comes from a private file (mode 600) outside the repository. It is a shell file, so bash reads it.
 ExecStart=/bin/bash -c '. %h/.config/funwithdata/osm.env && exec %h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8730 --server.headless true'
+# Warm the first-screen shell/link preview (ops/warm_shell.py): site_polish
+# installs it only inside a running session, so without this the first visitor
+# after a restart gets Streamlit's blank page. Best effort ("-" prefix): a warm
+# failure is logged, never holds the unit down; ops/deploy.sh gates on it.
+ExecStartPost=-%h/funwithdata/.venv/bin/python %h/funwithdata/ops/warm_shell.py --port 8730 --marker "ziondata-shell"
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

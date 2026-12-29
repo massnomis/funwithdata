@@ -1,4 +1,4 @@
-import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Failed, Loading, Notice, PriceAge, Section, Stat, Stats } from '../components/ui'
 import DataTable, { type Column } from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import { api, count, pct, type Json } from '../api'
@@ -35,6 +35,7 @@ export default function Assortment() {
         Which banners sell which products, and what that says about each one: how its prices compare with the typical
         price, how wide its range is, and which aisles it is strong, thin, cheap or dear in.
       </p>
+      <PriceAge iso={data.prices_as_of} />
       <Stats>
         <Stat label="Items compared" value={data.items_compared === null ? '—' : count(data.items_compared)} hint="Catalogue products plus fruit and vegetables" />
         <Stat label="Banners profiled" value={count(data.banners_profiled)} hint={`Banners with at least ${data.min_profile_stores} pricing stores`} />

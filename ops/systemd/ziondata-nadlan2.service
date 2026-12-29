@@ -8,7 +8,7 @@ StartLimitBurst=5
 Type=exec
 WorkingDirectory=%h/funwithdata/apps/nadlan2
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 -m http.server 8785 --bind 127.0.0.1
+ExecStart=/usr/bin/python3 serve.py
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

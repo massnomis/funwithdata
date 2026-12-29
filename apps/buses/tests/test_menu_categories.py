@@ -50,8 +50,8 @@ def test_default_page_empty_url_path_maps_to_home():
 
 def test_mobile_menu_marks_the_current_page():
     source = (APP / "ui_components.py").read_text(encoding="utf-8")
-    assert "you are here" in source
-    assert "def mobile_menu(sections: dict, current)" in source
+    assert "you_are_here" in source  # label text lives in i18n now
+    assert "def mobile_menu(sections: dict, current" in source
 
 
 def test_plan_a_trip_leads_with_planner_race_and_busy_corridors():

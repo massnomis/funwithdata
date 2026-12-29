@@ -56,3 +56,26 @@ def test_places_use_the_core_bbox_without_walking_vertices():
     ]
     out = places.build_places(stores, areas, [], {})
     assert out[0]["bbox"] == [34.9, 32.7, 35.1, 32.9]
+
+
+def test_areas_endpoint_carries_the_hebrew_provenance_line(client, monkeypatch):
+    from app.routers import maps
+
+    doc = {"type": "FeatureCollection", "features": []}
+    line = "מקור גבולות היישובים: השרת המשותף · נכון ל־21/12/2026 · מתעכב מעט"
+    monkeypatch.setattr(maps, "_areas_doc", lambda: (doc, "core"))
+    monkeypatch.setattr(
+        maps,
+        "_areas_provenance",
+        lambda source: {
+            "source": source,
+            "as_of": "2026-12-21T00:00:00+02:00",
+            "status": "late",
+            "line_he": line,
+        },
+    )
+    response = client.get("/api/geo/areas")
+    assert response.status_code == 200
+    assert response.json()["provenance"]["line_he"] == line
+    assert response.json()["provenance"]["source"] == "core"
+    assert "provenance" not in doc  # the served/cached document is not mutated

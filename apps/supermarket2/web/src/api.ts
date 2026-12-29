@@ -283,6 +283,7 @@ export const api = {
       | { ready: false; message: string }
       | {
           ready: true
+          prices_as_of: string | null
           items_compared: number | null
           banners_profiled: number
           stores_profiled: number
@@ -321,6 +322,7 @@ export const api = {
       | { ready: false; building: boolean; message: string }
       | {
           ready: true
+          prices_as_of: string | null
           month: string
           kind: string
           cheapest_kg: Json | null
@@ -331,6 +333,7 @@ export const api = {
     >(`/api/season?kind=${kind}`),
   seasonItem: (key: string) =>
     getJson<{
+      prices_as_of: string | null
       item: Json & { key: string; item: string; emoji: string }
       history: { date: string; typical: number; cheapest_chain: string; stores: number }[]
       brands: Json[]
@@ -342,6 +345,8 @@ export const api = {
       | { ready: false; message: string }
       | {
           ready: true
+          prices_as_of: string | null
+          wholesale_as_of: string | null
           fruits_priced: number
           fruits_total: number
           not_priced: Json[]
@@ -352,7 +357,7 @@ export const api = {
         }
     >('/api/exotic'),
   exoticItem: (key: string) =>
-    getJson<{ key: string; chains: Json[]; stores: Json[]; map: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
+    getJson<{ key: string; prices_as_of: string | null; chains: Json[]; stores: Json[]; map: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
   basket: (
     items: { kind: string; label: string; qty: number; barcodes: number[]; key?: string }[],
     area?: string | null,

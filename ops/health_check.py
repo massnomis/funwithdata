@@ -70,6 +70,11 @@ SITES = [
     ("Buses", 8720, "/_stcore/health", "bus.ziondata.link"),
     ("Supermarkets", 8730, "/_stcore/health", "supermarkets.ziondata.link"),
     ("Mapping Aliyah", 8740, "/_stcore/health", "mappingaliya.ziondata.link"),
+    # The title marker proves the served page is Mapping Aliyah's own (title,
+    # first-screen shell, link preview), not bare Streamlit after a restart
+    # with no session yet -- /_stcore/health answers "ok" either way. Local
+    # only: the public page may be edge-cached and mask a fresh restart.
+    ("Mapping Aliyah title", 8740, "/", None),
     ("Sky over Israel", 8750, "/api/health", "planes.ziondata.link"),
     ("Property prices", 8760, "/_stcore/health", "nadlan.ziondata.link"),
     ("Sky Radar", 8770, "/_stcore/health", "flights.ziondata.link"),
@@ -79,6 +84,7 @@ SITES = [
     ("Basket Map", 8800, "/api/health", "supermarket2.ziondata.link"),
     ("Bus Map", 8795, "/healthz", "bus2.ziondata.link"),
     ("GovMap Explorer", 8820, "/api/health", "govmap.ziondata.link"),
+    ("Other open data", 8810, "/_stcore/health", "other.ziondata.link"),
 ]
 
 
@@ -97,8 +103,14 @@ def default_checks() -> list[Check]:
     checks = []
     for name, port, path, host in SITES:
         expect = expected_body(path)
+        if name == "Mapping Aliyah title":
+            # Title sits in <head>, inside probe's first 4096 bytes; the
+            # shell marker itself is ~9k in. Bare Streamlit fails this.
+            expect = b"<title>Mapping Aliyah</title>"
         if port is not None:
             checks.append(Check(name, "local", f"http://127.0.0.1:{port}{path}", expect))
+        if host is None:
+            continue  # local-only check (see SITES); no public twin
         # Through the tunnel: the same health path, so a cached front page can't hide a dead app.
         checks.append(Check(name, "public", f"https://{host}{path}", expect))
     return checks

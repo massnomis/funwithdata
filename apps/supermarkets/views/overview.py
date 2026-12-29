@@ -57,6 +57,12 @@ def _teasers() -> None:
             st.page_link(
                 nav.page("deals"), label="All deals, by aisle", icon=":material/local_offer:"
             )
+    # Date these card prices where they stand: the page's price-age caption
+    # sits above "Everyday items", a long phone scroll above these cards,
+    # and "Today's" must not imply fresher feeds than we have. Same honest
+    # label as the rest of the page; it says the feed age is unknown when
+    # no feed has been seen yet, so no date is invented.
+    st.caption(D.price_age_label())
 
 
 def _cheapest_chain(pi: D.PriceIndex) -> None:
@@ -74,6 +80,15 @@ def _cheapest_chain(pi: D.PriceIndex) -> None:
                     f"based on the {int(best['items'])} of our {len(STAPLES)} everyday items it "
                     f"sells. Only chains with {CHAIN_MIN_STORES}+ stores are ranked."
                 ),
+            )
+        else:
+            # No silent gap where the headline answer belongs: say why
+            # there is no ranking yet and point at what still works.
+            st.info(
+                "No chain has enough everyday-item prices to rank yet — "
+                "prices may still be collecting. Search a product above, "
+                "or price a basket instead.",
+                icon=":material/info:",
             )
         ui.actions(
             [

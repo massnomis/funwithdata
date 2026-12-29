@@ -47,7 +47,8 @@ def test_enrich_updates_population_and_adds_authority_for_cbs_places_only():
 def test_tooltip_shows_the_local_authority_row():
     lines = mapdata.tooltip_lines({"name_he": "גבעת עוז", "local_authority": "מגידו"})
     assert "Local authority: מגידו" in lines.values()
-    assert len(lines) == len(mapdata.TOOLTIP_ROWS) + 1
+    # TOOLTIP_ROWS lines plus tt_names and its tt_name_he/tt_name_ar split.
+    assert len(lines) == len(mapdata.TOOLTIP_ROWS) + 3
 
 
 class FakeSession:

@@ -190,6 +190,9 @@
   .pause-btn{background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:999px;
     padding:6px 14px;font:inherit;font-size:12.5px;cursor:pointer;min-height:36px}
   .pause-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .retry-btn{background:var(--gold);color:#0a1330;border:0;border-radius:999px;padding:6px 14px;
+    font:inherit;font-weight:700;cursor:pointer;min-height:40px;margin-inline-start:6px}
+  .retry-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .map-wrap{position:relative}
   .follow-chip{position:absolute;z-index:800;left:10px;bottom:10px;display:flex;gap:8px;align-items:center;
     background:rgba(7,15,38,.92);border:1px solid rgba(230,195,106,.55);border-radius:999px;
@@ -218,6 +221,12 @@
     .card{padding:12px 13px}
     .card-h{flex-wrap:wrap;gap:4px 10px}
   }
+  .lang-btn{min-height:44px;min-width:64px;font-weight:700}
+  html[lang="he"] .he-l,html[lang="he"] .he-h{display:none}
+  html[dir="rtl"] .follow-chip{left:auto;right:10px}
+  html[dir="rtl"] .tip .share-btn{margin-left:0;margin-inline-start:6px}
+  #map{direction:ltr}
+  .row-side,.data-table td.num{unicode-bidi:isolate}
   .he-h{font-size:.5em;font-weight:600;color:#a9b8d6;margin-inline-start:8px;vertical-align:middle}
   .he-l{display:block;direction:rtl;unicode-bidi:isolate;font-size:.92em;opacity:.85}
   .trust{max-width:1500px;margin:0 auto;padding:8px 26px 0;color:#a9b8d6;font-size:12.5px;line-height:1.6}
@@ -239,7 +248,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z" fill="none" stroke="#e6c36a" stroke-width="1.6" stroke-linejoin="round"/></svg>
     <div>
       <h1>Sky over Israel <span class="he-h" dir="rtl" lang="he">השמיים מעל ישראל</span></h1>
-      <p class="sub">Live view of the planes over Israel, with Israeli and El Al aircraft picked out and the ones coming in to land at Ben Gurion airport. Updates every 10 seconds.</p>
+      <p class="sub" data-he="תמונת מצב חיה של המטוסים מעל ישראל, עם דגש על מטוסים ישראליים ואל על ועל הנוחתים בנתב״ג. מתעדכן כל 10 שניות.">Live view of the planes over Israel, with Israeli and El Al aircraft picked out and the ones coming in to land at Ben Gurion airport. Updates every 10 seconds.</p>
     </div>
   </div>
   <div class="status">
@@ -248,6 +257,7 @@
     <span>·</span>
     <span id="clock"></span>
     <button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button>
+    <button class="pause-btn lang-btn" id="lang-btn" type="button" aria-label="Switch to Hebrew / מעבר לעברית">עברית</button>
   </div>
 </header>
 
@@ -257,27 +267,28 @@
   <p class="trust" id="trust-live"><b>Source:</b> adsb.lol live positions (worldwide snapshot: OpenSky Network) · <b>Updated/data as of:</b> <span id="trust-at">waiting for the first update</span> · <b>Coverage:</b> 250 nm (about 460 km) around the middle of Israel, every 10 s; the worldwide snapshot covers the whole world and is up to 15 min old · <b>Caveat:</b> volunteer ADS-B receivers, so gaps are normal; counts are aircraft in view, not official movements; not for navigation.</p>
 
   <form class="find" id="find-form" role="search">
-    <label for="find">Find a plane</label>
-    <input id="find" type="search" placeholder="Flight or tail in the Israel area, e.g. HFA851 or 4X" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <label for="find" data-he="חיפוש מטוס">Find a plane</label>
+    <input id="find" type="search" placeholder="Flight or tail in the Israel area, e.g. HFA851 or 4X" data-he-ph="טיסה או מספר זנב באזור ישראל, למשל HFA851 או 4X" autocomplete="off" spellcheck="false" enterkeyhint="search">
     <p class="muted small find-note" id="find-note" hidden></p>
     <div class="find-card" id="find-card" hidden aria-live="polite"></div>
   </form>
 
   <div class="presets" id="presets" aria-label="Saved views">
-    <button type="button" id="preset-save">Save this view in this browser</button>
-    <button type="button" id="preset-share">Copy link to this view</button>
+    <button type="button" id="preset-save" data-he="שמירת התצוגה בדפדפן זה">Save this view in this browser</button>
+    <button type="button" id="preset-share" data-he="העתקת קישור לתצוגה">Copy link to this view</button>
     <span id="preset-list" class="presets"></span>
     <span class="muted small" id="preset-msg" role="status"></span>
   </div>
 
   <nav class="cat-nav" aria-label="Page categories">
-    <a href="#sec-live" aria-current="true">Live map</a>
-    <a href="#sec-tlv" aria-current="false">Ben Gurion</a>
-    <a href="#sec-fleets" aria-current="false">Fleets &amp; all aircraft</a>
-    <a href="#sec-help" aria-current="false">What the numbers mean</a>
-    <a href="#sec-about" aria-current="false">About this data</a>
+    <a href="#sec-live" aria-current="true" data-he="מפה חיה">Live map</a>
+    <a href="#sec-tlv" aria-current="false" data-he="נתב״ג">Ben Gurion</a>
+    <a href="#sec-fleets" aria-current="false" data-he="צי וכל המטוסים">Fleets &amp; all aircraft</a>
+    <a href="#sec-help" aria-current="false" data-he="מה המספרים אומרים">What the numbers mean</a>
+    <a href="#sec-about" aria-current="false" data-he="על הנתונים">About this data</a>
   </nav>
 
+  <p class="muted small" id="kpi-age" role="status" hidden style="margin:0 0 8px"></p>
   <section class="kpis" aria-label="Summary">
     <div class="kpi blue"><div class="n" id="k-total">–</div><div class="l">Aircraft in view<span class="he-l" dir="rtl" lang="he">מטוסים בשדה הראייה</span></div><div class="hint">Planes the radar can see within 250 nm of the middle of Israel, right now</div></div>
     <div class="kpi gold"><div class="n" id="k-israeli">–</div><div class="l">Israeli aircraft<span class="he-l" dir="rtl" lang="he">מטוסים ישראליים</span></div><div class="hint">Israeli tail number (4X-), Israeli ICAO address, or Israeli airline flight code, within 250 nm</div></div>
@@ -289,7 +300,7 @@
   </section>
 
   <details class="card glossary" id="sec-help">
-    <summary>What the numbers mean</summary>
+    <summary data-he="מה המספרים אומרים">What the numbers mean</summary>
     <dl>
       <dt>Aircraft in view</dt><dd>Every plane the radar can see within 250 nautical miles (460 km) of the middle of Israel, right now.</dd>
       <dt>Israeli aircraft</dt><dd>A plane counts as Israeli if <b>any one</b> of these is true: its tail number starts with <b>4X-</b>; its radio address (ICAO hex) is in Israel's block <b>738000 to 73FFFF</b>; or its flight code starts with an Israeli airline: <b>ELY</b> El Al, <b>AIZ</b> Arkia, <b>ISR</b> Israir, <b>ERO</b> Sun d'Or, <b>HFA</b> Air Haifa, <b>AYT</b> Ayit Aviation, <b>ICL</b> Challenge Airlines (CAL Cargo). Only planes within 250 nm of the middle of Israel are counted here. <a href="https://flights.ziondata.link" rel="noopener">Sky Radar</a> counts Israeli airlines worldwide, so its numbers are larger.</dd>
@@ -309,7 +320,7 @@
   </details>
 
   <details class="card glossary" id="sec-about">
-    <summary>About this data</summary>
+    <summary data-he="על הנתונים">About this data</summary>
     <dl>
       <dt>Source</dt><dd>Live positions: adsb.lol (volunteer ADS-B receivers). Worldwide snapshot: OpenSky Network, refreshed at most every 15 minutes. Israeli aircraft registry: ADS-B Exchange and airport-data.com. Routes: adsbdb. Flight table: Israel Airports Authority via data.gov.il.</dd>
       <dt>Vintage</dt><dd>Live positions are fetched every 10 seconds while the page is open and the age of the last update is shown in the trust strip above the map. The worldwide snapshot is taken at the time shown (up to 15 minutes old, not live). The flight table is the published schedule, read on each page refresh.</dd>
@@ -325,7 +336,7 @@
   <section class="grid" id="sec-live">
     <div class="card span-2 span-2-row">
       <div class="card-h">
-        <h2>Airspace</h2>
+        <h2 data-he="המרחב האווירי">Airspace</h2>
         <div class="legend">
           <span><i style="background:#3d7dff"></i>El Al</span>
           <span><i style="background:#f4f6fb"></i>Israeli registration</span>
@@ -340,7 +351,7 @@
     </div>
 
     <div class="card span-2-row">
-      <div class="card-h"><h2>Our fleet overhead</h2><span class="muted small" id="fleet-count"></span></div>
+      <div class="card-h"><h2 data-he="הצי שלנו מעלינו">Our fleet overhead</h2><span class="muted small" id="fleet-count"></span></div>
       <div class="tools">
         <label for="view-sort">Sort</label>
         <select id="view-sort">
@@ -354,24 +365,24 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Israeli aircraft</h2><span class="muted small">in view: El Al and every other Israeli aircraft</span></div>
+      <div class="card-h"><h2 data-he="מטוסים ישראליים">Israeli aircraft</h2><span class="muted small">in view: El Al and every other Israeli aircraft</span></div>
       <p class="muted empty-note" id="ops-empty" hidden></p>
       <div class="donut-wrap" id="donut-wrap"><canvas id="donut" role="img" aria-label="Israeli aircraft in view"></canvas></div>
       <div id="ops" class="bars"></div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Altitude</h2><span class="muted small">how high all planes in view are (feet)</span></div>
+      <div class="card-h"><h2 data-he="גובה">Altitude</h2><span class="muted small">how high all planes in view are (feet)</span></div>
       <canvas id="bands" height="220" role="img" aria-label="Altitude bands"></canvas>
     </div>
 
     <div class="card" id="sec-tlv">
-      <div class="card-h"><h2>Inbound to Ben Gurion</h2><span class="muted small" id="inbound-count">soonest first · ETA = estimated minutes to land</span></div>
+      <div class="card-h"><h2 data-he="בדרך לנתב״ג">Inbound to Ben Gurion</h2><span class="muted small" id="inbound-count">soonest first · ETA = estimated minutes to land</span></div>
       <div id="inbound" class="list" style="max-height:240px"></div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>On time</h2><span class="pill" id="sched-pill">Waiting</span> <a class="muted small" href="https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3" rel="noopener">Airports Authority table on data.gov.il ↗</a></div>
+      <div class="card-h"><h2 data-he="עמידה בזמנים">On time</h2><span class="pill" id="sched-pill">Waiting</span> <a class="muted small" href="https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3" rel="noopener">Airports Authority table on data.gov.il ↗</a></div>
       <p class="muted small" id="sched" style="margin:0"></p>
       <table class="sched-table" aria-label="Israeli flights with scheduled and expected times">
         <thead><tr><th>Flight</th><th>Scheduled</th><th>Expected</th><th>Delay</th><th>Status</th></tr></thead>
@@ -393,17 +404,17 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Watch</h2><span class="muted small">Israeli planes entering or leaving the area</span></div>
+      <div class="card-h"><h2 data-he="מעקב">Watch</h2><span class="muted small">Israeli planes entering or leaving the area</span></div>
       <ol id="events" class="ticker"><li class="muted">Waiting for the first update…</li></ol>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Low descents at TLV</h2><span class="muted small" id="landings-count">rough count, not official landings</span></div>
+      <div class="card-h"><h2 data-he="נחיתות נמוכות בנתב״ג">Low descents at TLV</h2><span class="muted small" id="landings-count">rough count, not official landings</span></div>
       <ol id="landings" class="ticker"><li class="muted">None recorded yet today.</li></ol>
     </div>
 
     <div class="card" id="sec-fleets" style="grid-column:1/-1">
-      <div class="card-h"><h2>Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
+      <div class="card-h"><h2 data-he="ציים">Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
       <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
       <p class="feednote" id="fleets-note" hidden role="status" style="margin:0 0 10px"></p>
       <p style="margin:0 0 10px"><button type="button" class="fleets-unknown-toggle" id="fleets-unknown-toggle" aria-expanded="false" hidden>Show aircraft with no owner loaded</button></p>
@@ -436,7 +447,7 @@
     </div>
 
     <div class="card" style="grid-column:1/-1">
-      <div class="card-h"><h2>All aircraft in view</h2><span class="muted small" id="all-count"></span></div>
+      <div class="card-h"><h2 data-he="כל המטוסים בשדה הראייה">All aircraft in view</h2><span class="muted small" id="all-count"></span></div>
       <div class="tools">
         <label for="all-sort">Sort by</label>
         <select id="all-sort">
@@ -486,7 +497,7 @@
     fleets: null, fleetSel: '', fleetsShowUnknown: false,
     trails: new Map(), trailLines: new Map(),
     followHex: '', paused: false, pollGen: 0, worldAt: '', worldCount: null,
-    linkHex: '', linkShown: false, linkMsg: '',
+    linkHex: '', linkShown: false, linkMsg: '', startedAt: Date.now(), firstLive: false,
   };
 
   const colorOf = p => p.emergency ? COL.red : p.group === 'el_al' ? COL.el_al : p.group === 'israeli' ? COL.israeli : COL.foreign;
@@ -751,6 +762,10 @@
         `Israeli flights further away, such as ones still crossing Europe, are on ${RADAR}.`;
     } else {
       box.hidden = true;
+    }
+    if (!S.firstLive && Date.now() - S.startedAt > 20000 && !box.hidden) {
+      box.innerHTML += ' <b>Still no live update after 20 seconds.</b> ' +
+        '<button type="button" data-retry-live class="retry-btn">Retry now</button>';
     }
   }
 
@@ -1127,8 +1142,11 @@
     const el = $('trust-at');
     if (!el) return;
     if (!d || !d.fetched_at) { el.textContent = 'waiting for the first update'; el.className = ''; return; }
-    const age = Math.max(0, Math.round((Date.now() - Date.parse(d.fetched_at)) / 1000));
-    const at = new Date(d.fetched_at).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit'});
+    // Age from the feed's own timestamp when present: re-fetching an
+    // unchanged upstream document must not make old positions look fresh.
+    const feedAt = d.feed_time_ms || Date.parse(d.fetched_at);
+    const age = Math.max(0, Math.round((Date.now() - feedAt) / 1000));
+    const at = new Date(feedAt).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit'});
     const word = age < 3 ? 'just now' : age < 90 ? age + ' s old' : Math.round(age / 60) + ' min old';
     const down = d.feed && d.feed.state === 'down';
     const stale = down || d.stale || age > 60;
@@ -1162,6 +1180,15 @@
     checkLinkedPlane(d);
     $('status').dataset.updated = d.fetched_at || '';
     updateTrust(d);
+    if (d.fetched_at && !feedDown(d) && !d.stale) {
+      S.firstLive = true;
+      const ageNote = $('kpi-age'); if (ageNote) ageNote.hidden = true;
+      try { localStorage.setItem('sky-last-counts-v1', JSON.stringify(
+        {at: d.fetched_at, total: d.summary.total, israeli: d.summary.israeli,
+         el_al: d.summary.el_al, other_israeli: d.summary.other_israeli,
+         inbound_tlv: d.summary.inbound_tlv, on_ground: d.summary.on_ground,
+         landed: d.landings.today.all})); } catch (e) { /* private mode: first paint stays dashes */ }
+    }
   }
 
   // Israeli carriers by callsign prefix (El Al, Arkia, Israir, Sun d'Or, Air Haifa, Ayit Aviation
@@ -1277,6 +1304,13 @@
       setStatus(d.feed && d.feed.state === 'down' ? 'down' : (d.feed && d.feed.state === 'waiting') || d.stale ? 'delayed' : 'live', d.error || '');
     } catch (err) {
       setStatus('offline', String(err));
+      if (!S.firstLive) {
+        const box = $('feednote');
+        box.hidden = false;
+        box.innerHTML = '<b>Could not load live aircraft.</b> The page could not reach its own ' +
+          'live feed; it keeps retrying every 10 seconds. ' +
+          '<button type="button" data-retry-live class="retry-btn">Retry now</button>';
+      }
     } finally {
       clearTimeout(timer);
       setTimeout(() => poll(gen), 10000);
@@ -1349,6 +1383,7 @@
       }
       return;
     }
+    if (e.target.closest('[data-retry-live]')) { if (!S.paused) poll(++S.pollGen); return; }
     const fb = e.target.closest('[data-follow]');
     if (fb) { startFollow(fb.dataset.follow); return; }
     const row = e.target.closest('[data-hex]');
@@ -1384,6 +1419,66 @@
     }) + ' Israel time';
   }
 
+  // EN/HE switcher: translates the page chrome (headings, nav, search,
+  // buttons) and flips the document to RTL. Live row text (flight codes,
+  // phases, feed notes) stays English for now; the Hebrew Ben Gurion
+  // board below is already fully Hebrew. Choice persists in this
+  // browser and in ?lang= so a shared link keeps the language.
+  const LANG_KEY = 'sky-lang-v1';
+  function applyLang(lang) {
+    const he = lang === 'he';
+    document.documentElement.lang = he ? 'he' : 'en';
+    document.documentElement.dir = he ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-he]').forEach(el => {
+      if (!el.dataset.en) el.dataset.en = el.textContent;
+      el.textContent = he ? el.dataset.he : el.dataset.en;
+    });
+    document.querySelectorAll('[data-he-ph]').forEach(el => {
+      if (!el.dataset.enPh) el.dataset.enPh = el.placeholder;
+      el.placeholder = he ? el.dataset.hePh : el.dataset.enPh;
+    });
+    // KPI labels: Hebrew label already sits in .he-l; swap the lead text.
+    document.querySelectorAll('.kpi .l').forEach(el => {
+      const heSpan = el.querySelector('.he-l');
+      if (!heSpan) return;
+      if (!el.dataset.enLabel) el.dataset.enLabel = el.childNodes[0].textContent;
+      el.childNodes[0].textContent = he ? heSpan.textContent : el.dataset.enLabel;
+    });
+    const pause = $('pause-btn');
+    if (pause) pause.textContent = he ? (S.paused ? 'חידוש עדכונים' : 'השהיית עדכונים')
+                                      : (S.paused ? 'Resume updates' : 'Pause updates');
+    const btn = $('lang-btn');
+    if (btn) btn.textContent = he ? 'English' : 'עברית';
+    try { localStorage.setItem(LANG_KEY, he ? 'he' : 'en'); } catch (e) {}
+    const url = new URL(location.href);
+    if (he) url.searchParams.set('lang', 'he'); else url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+  }
+  let initialLang = new URLSearchParams(location.search).get('lang');
+  if (initialLang !== 'he' && initialLang !== 'en') {
+    try { initialLang = localStorage.getItem(LANG_KEY); } catch (e) { initialLang = null; }
+  }
+  if (initialLang === 'he') applyLang('he');
+  $('lang-btn').addEventListener('click', () =>
+    applyLang(document.documentElement.lang === 'he' ? 'en' : 'he'));
+  // First paint: last known counts from this browser (<=30 min old), labelled
+  // with their age, instead of dashes. Never presented as live; the first
+  // real update replaces them and hides the age note.
+  try {
+    const c = JSON.parse(localStorage.getItem('sky-last-counts-v1') || 'null');
+    const ageMin = c && c.at ? (Date.now() - Date.parse(c.at)) / 60000 : Infinity;
+    if (c && ageMin >= 0 && ageMin <= 30) {
+      const setK = (id, v) => { if (Number.isFinite(v)) $(id).textContent = N.format(v); };
+      setK('k-total', c.total); setK('k-israeli', c.israeli); setK('k-elal', c.el_al);
+      setK('k-other', c.other_israeli); setK('k-inbound', c.inbound_tlv);
+      setK('k-landed', c.landed); setK('k-ground', c.on_ground);
+      const note = $('kpi-age');
+      note.hidden = false;
+      note.textContent = 'Last known counts from ' + timeOf(c.at) + ' Israel time (' +
+        (ageMin < 1 ? 'under a minute' : Math.round(ageMin) + ' min') +
+        ' ago) — updating now, not live yet.';
+    }
+  } catch (e) { /* no cache: dashes until the first update, as before */ }
   initMap();
   tickClock();
   setInterval(tickClock, 1000);

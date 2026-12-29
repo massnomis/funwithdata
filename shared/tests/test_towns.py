@@ -348,3 +348,74 @@ def test_required_ids_from_town_areas(tmp_path):
     assert T.required_ids_from_town_areas(tmp_path / "absent.json") == set()
     path.write_text("not json", encoding="utf-8")
     assert T.required_ids_from_town_areas(path) == set()
+
+
+def test_provenance_records_core_meta_oldest_and_worst():
+    rows = [town(i, f"עיר{i}") for i in range(1, 21)]
+    towns = towns_payload(
+        rows,
+        meta={"status": "fresh", "source_time": "2026-12-28T00:00:00+02:00"},
+    )
+    geo = geo_payload(
+        [(i, f"עיר{i}", "Town") for i in range(1, 21)],
+        meta={"status": "late", "source_time": "2026-12-21T00:00:00+02:00"},
+    )
+    ad = adapter(FakeClient(towns, geo))
+    assert ad.provenance() == {
+        "source": None, "as_of": None, "status": None, "version": None
+    }
+    _doc, source = ad.areas(lambda: copy.deepcopy(FILE), IDS)
+    assert source == "core"
+    # Only as new/fresh as the oldest, least fresh input.
+    assert ad.provenance() == {
+        "source": "core",
+        "as_of": "2026-12-21T00:00:00+02:00",
+        "status": "late",
+        "version": None,
+    }
+
+
+def test_provenance_file_and_last_good_are_named_honestly():
+    ad = adapter(FakeClient(error=ConnectionError("core down")), mode="file")
+    ad.areas(lambda: copy.deepcopy(FILE), IDS)
+    assert ad.provenance() == {
+        "source": "file", "as_of": None, "status": None, "version": None
+    }
+
+    rows = [town(i, f"עיר{i}") for i in range(1, 21)]
+    meta = {"status": "fresh", "source_time": "2026-12-21T00:00:00+02:00"}
+    client = FakeClient(
+        towns_payload(rows, meta=meta),
+        geo_payload([(i, f"עיר{i}", "Town") for i in range(1, 21)], meta=meta),
+    )
+    clock = [1000.0]
+    ad = adapter(client, clock=lambda: clock[0])
+    ad.areas(lambda: copy.deepcopy(FILE), IDS)
+    assert ad.provenance()["status"] == "fresh"
+    # Core dies after the cache expires: last-good, and never fresh again.
+    client._error = ConnectionError("core down")
+    clock[0] += 7200.0
+    _doc, source = ad.areas(lambda: copy.deepcopy(FILE), IDS)
+    assert source == "last-good"
+    assert ad.provenance() == {
+        "source": "last-good",
+        "as_of": "2026-12-21T00:00:00+02:00",
+        "status": "stale",
+        "version": None,
+    }
+
+
+def test_provenance_version_from_meta_and_differing_versions_named():
+    rows = [town(i, f"עיר{i}") for i in range(1, 21)]
+    towns = towns_payload(
+        rows,
+        meta={"status": "fresh", "source_time": "2026-12-28", "version": "t3"},
+    )
+    geo = geo_payload(
+        [(i, f"עיר{i}", "Town") for i in range(1, 21)],
+        meta={"status": "fresh", "source_time": "2026-12-28", "version": "g9"},
+    )
+    ad = adapter(FakeClient(towns, geo))
+    ad.areas(lambda: copy.deepcopy(FILE), IDS)
+    # Differing input versions are named as differing, never merged away.
+    assert ad.provenance()["version"] == "t3 + g9"

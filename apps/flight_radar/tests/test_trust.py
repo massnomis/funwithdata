@@ -15,7 +15,8 @@ NOW = datetime(2026, 12, 28, 18, 0, 0, tzinfo=TZ)
 
 def test_fresh_strip_has_all_four_parts_and_no_stale_word():
     out = trust.trust_strip_html(NOW, NOW.timestamp() - 5, "2026-12-28T15:55:00+00:00", True, 250)
-    for part in ("<b>Source:</b>", "<b>Updated / data as of:</b>", "<b>Coverage:</b>", "<b>Caveat:</b>"):
+    for part in ("<b>Source · מקור:</b>", "<b>Updated / data as of · עודכן / נכון ל:</b>",
+                 "<b>Coverage · כיסוי:</b>", "<b>Caveat · הסתייגות:</b>"):
         assert part in out
     assert "adsb.lol" in out and "OpenSky Network" in out
     assert "5 s old" in out and "5 min old" in out
@@ -32,12 +33,12 @@ def test_nothing_loaded_says_so_instead_of_a_clock():
 def test_old_live_and_old_snapshot_are_flagged_in_words():
     out = trust.trust_strip_html(NOW, NOW.timestamp() - 600, "2026-12-28T14:00:00+00:00", True, 250)
     assert "10 min old" in out and "120 min old" in out
-    assert "<b>Stale:</b>" in out and "last good copy" in out
+    assert "<b>Stale · לא עדכני:</b>" in out and "last good copy" in out
 
 
 def test_world_off_leaves_the_snapshot_out():
     out = trust.trust_strip_html(NOW, NOW.timestamp() - 1, None, False, 250)
-    assert "worldwide snapshot" not in out.split("Updated / data as of:")[1].split("<b>Coverage")[0]
+    assert "worldwide snapshot" not in out.split("Updated / data as of")[1].split("<b>Coverage")[0]
     assert "not loaded yet" not in out
 
 
@@ -98,3 +99,57 @@ def test_shell_text_names_scope_freshness_and_sources():
 def test_app_passes_the_shell_text_to_the_preview():
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     assert "shell=trust.SHELL_TEXT" in app
+
+
+def test_future_dated_live_and_snapshot_are_flagged_not_just_now():
+    out = trust.trust_strip_html(
+        NOW, NOW.timestamp() + 3600, "2026-12-28T17:00:00+00:00", True, 250
+    )
+    assert "in the future" in out and "real age is unknown" in out
+    assert "just now" not in out and "0 min old" not in out
+    assert "<b>Stale · לא עדכני:</b>" in out and "future-dated" in out
+
+
+def test_small_clock_skew_still_reads_as_fresh():
+    out = trust.trust_strip_html(NOW, NOW.timestamp() + 30, None, False, 250)
+    assert "just now" in out and "Stale" not in out
+def test_shell_text_carries_a_hebrew_paragraph():
+    assert "כל טיסות החברות הישראליות" in trust.SHELL_TEXT
+    assert "לא לניווט ולא לחירום" in trust.SHELL_TEXT
+
+
+def test_flight_url_is_a_per_flight_permalink():
+    assert trust.flight_url("ELY001") == trust.BASE_URL + "?flight=ELY001"
+    assert trust.flight_url(" 4X-EDM ") == trust.BASE_URL + "?flight=4X-EDM"
+    assert trust.flight_url("") == trust.BASE_URL
+    assert trust.flight_url("A B") == trust.BASE_URL + "?flight=A+B"
+
+
+def test_degraded_line_quota_says_what_is_shown_and_when_it_resumes():
+    out = trust.degraded_line(NOW, 42, True, "2026-12-28T15:50:00+00:00")
+    assert "rate-limiting" in out and "resumes in about 42 s" in out
+    assert "worldwide snapshot taken 17:50" in out and "10 min old" in out
+    assert "last good copy, not current" in out and "השידור החי מושהה" in out
+
+
+def test_degraded_line_feed_down_and_world_off_never_fakes_freshness():
+    out = trust.degraded_line(NOW, 0, False, None)
+    assert "not responding" in out and "worldwide layer is off" in out
+    assert "resumes" not in out
+    out2 = trust.degraded_line(NOW, 5, True, None)
+    assert "has not loaded either" in out2
+
+
+def test_app_hebrew_a11y_and_phone_smoke():
+    """Source-level smoke (no rendered check): bilingual controls/tabs, focus and
+    touch targets at phone width, map text alternative, degraded banner wiring."""
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    for phrase in (
+        "dir='rtl' lang='he'", "Find a flight · חיפוש טיסה", "Live map · מפה חיה",
+        "Worldwide · בעולם", "aria-label='Feed status'", "fr-degraded",
+        "trust.degraded_line(", "trust.flight_url(", "fr-sr-only",
+        "Map legend · מקרא המפה", ":focus-visible", "prefers-reduced-motion",
+        "@media (max-width: 640px)", "min-height: 44px", "font-size: 16px",
+        'st.query_params.get("flight", "")',
+    ):
+        assert phrase in app, phrase

@@ -39,7 +39,9 @@ class ParcelCardTest(unittest.TestCase):
         wfs = INDEX[INDEX.index("async function wfsFetch"):]
         wfs = wfs[: wfs.index("async function parcelAt")]
         self.assertIn('fetchJson("/api/wfs?" + qs, 20000)', wfs)
-        self.assertIn("const retrievedAt = Date.now();", wfs)
+        # Server upstream fetch time preferred (cache-honest); receipt
+        # time only as fallback. Supersedes the receipt-only stamp.
+        self.assertIn("const retrievedAt = doc._upstreamFetchedAt || Date.now();", wfs)
         self.assertIn("f._retrievedAt = retrievedAt", wfs)
         self.assertLess(wfs.index("fetchJson"), wfs.index("Date.now()"))
         self.assertIn("feature._retrievedAt", CARD)

@@ -7,6 +7,11 @@ Everything here is wording only; every number shown comes from the caller.
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+import os
+from email.utils import parsedate_to_datetime
+
 SOURCE = "Open Bus Stride API (Hasadna, The Public Knowledge Workshop)"
 TIMETABLE_SOURCE = "Ministry of Transport GTFS feed"
 DOCS_URL = "https://open-bus-stride-api.hasadna.org.il/docs"
@@ -86,12 +91,69 @@ ABOUT: tuple[tuple[str, str], ...] = (
         f"Open Bus Stride API, Hasadna - {DOCS_URL} ; Ministry of Transport GTFS - {GTFS_URL}",
     ),
     (
+        "Terms",
+        "Each source sets its own reuse terms: the Open Bus Stride API's are with "
+        f"its documentation ({DOCS_URL}) and the GTFS feed's with the Ministry of "
+        f"Transport ({GTFS_URL}). This site credits both sources and links to "
+        "them; it does not restate their terms, so check the source before reusing "
+        "its data.",
+    ),
+    (
         "What this can't tell you",
         "Whether a bus is full, on time by the operator's own standard, or will actually "
         "arrive as estimated. It has no fares, no seat booking and no disruption notices "
         "from the operators; for those, check the operator or the Ministry of Transport.",
     ),
 )
+
+
+def gtfs_feed_line(meta: dict) -> str:
+    """One honest line about the GTFS copy in use, from its meta.json.
+
+    `version` is the feed's Last-Modified header (or an ETag when the server
+    sends no date); `built_at` is when this site last rebuilt its compact
+    copy. Anything missing is said plainly, never guessed.
+    """
+    published = None
+    version = str(meta.get("version") or "").strip()
+    if version:
+        try:
+            published = parsedate_to_datetime(version)
+        except (TypeError, ValueError):
+            published = None
+    built = None
+    built_at = str(meta.get("built_at") or "").strip()
+    if built_at:
+        try:
+            built = dt.datetime.strptime(built_at, "%Y-%m-%dT%H:%M:%S%z")
+        except ValueError:
+            built = None
+    if published is None and built is None:
+        return (
+            "GTFS feed date not provided yet: the timetable and street-shape "
+            "copy may still be building, so routes can be drawn stop to stop "
+            "until it lands."
+        )
+    parts = []
+    if published is not None:
+        parts.append(f"GTFS feed published {published:%d %b %Y}")
+    else:
+        parts.append("GTFS feed publish date not provided by the source")
+    if built is not None:
+        parts.append(f"this site's copy built {built:%d %b %Y %H:%M}")
+    parts.append("checked for a new feed every three hours")
+    return "; ".join(parts) + "."
+
+
+def _gtfs_meta() -> dict:
+    """data/gtfs/meta.json beside this module ({} when not built yet)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gtfs", "meta.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
 
 
 def about_this_data() -> None:
@@ -101,6 +163,8 @@ def about_this_data() -> None:
     with st.expander("About this data - How it works"):
         for heading, body in ABOUT:
             st.markdown(f"**{heading}.** {body}")
+            if heading == "Vintage":
+                st.markdown(f"**GTFS vintage.** {gtfs_feed_line(_gtfs_meta())}")
         st.markdown(f"**Badges.** {badge_legend()}")
 
 

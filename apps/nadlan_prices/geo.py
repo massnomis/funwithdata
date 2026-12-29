@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import colors
+import neighbourhood_ids
 import pandas as pd
 from shapely.geometry import MultiPoint, Point, mapping, shape
 from shapely.ops import voronoi_diagram
@@ -32,12 +33,33 @@ def load(path: Path = PATH) -> dict:
 
 
 def load_neighbourhoods(path: Path = NEIGHBOURHOOD_PATH) -> dict:
-    """Neighbourhood polygons, each keyed by (normalised settlement, normalised neighbourhood)."""
+    """Neighbourhood polygons, each with a stable ``id`` and a legacy ``key``.
+
+    ``id`` is the identity (neighbourhood_ids.py): distinct areas that
+    share settlement+name stay distinct, and a blank settlement is
+    flagged ``settlement_unknown`` rather than guessed. Files built
+    before ids existed get the derived id here, so old and new files
+    key the same way. ``key`` (normalised settlement|name) is kept for
+    the English-names join, which is name-based by design; it is NOT
+    unique and must not be used as identity.
+    """
     doc = json.loads(path.read_text(encoding="utf-8"))
+    neighbourhood_ids.assign_ids(doc["features"])
     for feat in doc["features"]:
         p = feat["properties"]
         p["key"] = f"{normalize(p['settlement'])}|{normalize(p['name'])}"
     return doc
+
+
+def neighbourhoods_by_id(boundaries: dict) -> dict[str, dict]:
+    """Feature id -> feature. Raises on a duplicate id instead of merging."""
+    out: dict[str, dict] = {}
+    for feat in boundaries["features"]:
+        fid = feat["properties"]["id"]
+        if fid in out:
+            raise ValueError(f"duplicate neighbourhood id: {fid!r}")
+        out[fid] = feat
+    return out
 
 
 # Town names the Tax Authority spells differently from the Mapping Center layer (normalised keys
@@ -104,6 +126,7 @@ class HoodShape:
     how: str
     polygon: str
     feature: int
+    hood_id: str = ""
 
 
 def neighbourhood_shapes(places: pd.DataFrame, boundaries: dict) -> list[HoodShape]:
@@ -120,6 +143,7 @@ def neighbourhood_shapes(places: pd.DataFrame, boundaries: dict) -> list[HoodSha
     feats = boundaries["features"]
     f_town = [town_key(f["properties"]["settlement"]) for f in feats]
     f_name = [f["properties"]["name"] for f in feats]
+    f_id = [f["properties"].get("id", "") for f in feats]
     f_exact = [hood_key(n) for n in f_name]
     f_loose = [loose_hood_key(n) for n in f_name]
     shapes = [shape(f["geometry"]) for f in feats]
@@ -221,10 +245,10 @@ def neighbourhood_shapes(places: pd.DataFrame, boundaries: dict) -> list[HoodSha
         taken.pop(i, None)
 
     for i, label in taken.items():
-        out.append(HoodShape(label, shapes[i], how[i], f_name[i], i))
+        out.append(HoodShape(label, shapes[i], how[i], f_name[i], i, f_id[i]))
     for i, pieces in split.items():
         for label, geom in pieces:
-            out.append(HoodShape(label, geom, "split", f_name[i], i))
+            out.append(HoodShape(label, geom, "split", f_name[i], i, f_id[i]))
     return out
 
 
@@ -285,6 +309,7 @@ def neighbourhood_choropleth(
         row = s.row
         v = vals.iloc[k]
         props = {
+            "id": s.hood_id,
             "label": f"{places.loc[row, 'name']}, {places.loc[row, 'settlement_name']}",
             "value_text": "–" if pd.isna(v) else label_fmt(v),
             "fill": fills[k],

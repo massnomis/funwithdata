@@ -140,7 +140,7 @@ Saved searches have no accounts and no email. The random token in the link is th
 
 ```bash
 cd apps/nadlan2
-python3 -m http.server 8781 --bind 127.0.0.1
+python3 serve.py --port 8781
 ```
 
 Then open http://127.0.0.1:8781/
@@ -149,16 +149,37 @@ Then open http://127.0.0.1:8781/
 
 When you change `assets/app.js`, update its `?v=` value in `index.html` (the first ten characters of `shasum -a 256 assets/app.js`). Cloudflare caches the script for up to four hours otherwise.
 
-Any static host works. The site is a folder of plain files. It is served at `nadlan2.ziondata.link` by a local static server behind a Cloudflare tunnel. That server reads the working folder directly, so a saved change is public at once; Cloudflare caches assets for up to four hours, so a purge is needed for an immediate update.
+Any static host works. The site is a folder of plain files. In
+production it is served at `nadlan2.ziondata.link` by `serve.py`
+(standard library only, the `ziondata-nadlan2` unit on 127.0.0.1:8785
+behind the Cloudflare tunnel), following the sibling servers
+(`apps/govmap/server.py`, `apps/planes/server.py`, `apps/hub/serve.py`).
+It reads the working folder directly, so a saved change is public at
+once, and it serves only the public site: the shell, `assets/*.js|css`
+and `data/**/*.json|geojson`. Tests, tools, this README and the server
+itself answer 404.
 
-Known hosting gap: the plain static server sets no
-`Content-Security-Policy`, `X-Content-Type-Options`,
-`Referrer-Policy` or explicit `Cache-Control` headers (other sites
-in this repo set them in their own servers). Data JSON and the HTML
-shell therefore share whatever caching the tunnel/edge applies;
-only the `?v=` asset versions bust the cache. Closing this means
-serving the folder with a small header-setting server or edge
-rules — a deployment decision for Samuel, not a code tweak here.
-The page itself loads code only from unpkg (MapLibre, pinned with
-SRI hashes) and map tiles from OpenFreeMap;
-`test_provenance_contract.py` pins that allowlist.
+Every response carries the sibling security headers
+(`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`,
+`Strict-Transport-Security`) and a `Content-Security-Policy` matching
+what the page loads: code only from unpkg (MapLibre, pinned with SRI
+hashes), map tiles from OpenFreeMap, no inline script, and
+`frame-ancestors` allowing the hub to embed the page.
+`test_provenance_contract.py` pins the origin allowlist and
+`tests/test_serve_headers.py` pins the headers. If the optional
+service above is ever wired in via `assets/config.js`, its origin must
+be added to the CSP `connect-src` in `serve.py` in the same change.
+
+Cache policy: the shell and `data/meta.json` revalidate on every load
+(ETag, so unchanged is a cheap 304), assets requested with their
+`?v=<hash>` version are cached for a year as immutable (a changed
+asset gets a new URL from the shell), and other data files cache for
+an hour before revalidating — the archive is rebuilt by hand on a
+monthly-ish cadence, so a refresh still lands the same day.
+
+Freshness: `python3 tools/check_freshness.py` reads
+`data/meta.json` and exits 1 when `deals_through` is more than 120
+days old (the records lagged 82 days at the last retrieval, plus the
+30-day snapshot limit the hub uses, plus margin), 2 when the meta
+file is unreadable. It prints one JSON line for health monitoring;
+no scheduler or alert channel is wired to it here.

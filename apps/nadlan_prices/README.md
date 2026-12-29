@@ -1,5 +1,7 @@
 # Israel property prices
 
+> **Status: legacy explorer** — still live at nadlan.ziondata.link and builds the figures Nadlan 2 shows; canonical site is Nadlan 2 (nadlan2.ziondata.link). See `REGISTRY.md`.
+
 Streamlit app at **nadlan.ziondata.link**, the legacy explorer for property prices (canonical site: Nadlan 2, `apps/nadlan2/`, nadlan2.ziondata.link; see `REGISTRY.md`): a map, rankings
 and a place explorer for average sale prices and rents by number of rooms (3, 4, 5, all) in every town
 and neighbourhood, the cost of moving up a room, individual resale deals (with a CSV download for any

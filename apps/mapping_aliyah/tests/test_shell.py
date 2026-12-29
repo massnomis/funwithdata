@@ -13,16 +13,17 @@ sys.path.insert(0, str(ROOT))
 import site_polish  # noqa: E402
 
 APP = ROOT / "app.py"
+PREVIEW = ROOT / "preview.py"
 
 
 def _shell_text() -> str:
-    tree = ast.parse(APP.read_text(encoding="utf-8"))
+    tree = ast.parse(PREVIEW.read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "SHELL_TEXT" for t in node.targets
         ):
             return ast.literal_eval(node.value)
-    raise AssertionError("SHELL_TEXT not defined in app.py")
+    raise AssertionError("SHELL_TEXT not defined in preview.py")
 
 
 def test_shell_names_what_it_does_sources_and_scope():
@@ -55,7 +56,8 @@ def test_shell_dates_figures_honestly_without_a_hardcoded_date_or_count():
 
 def test_app_passes_shell_and_page_carries_retry_and_noscript():
     source = APP.read_text(encoding="utf-8")
-    assert "shell=SHELL_TEXT" in source
+    assert "site_polish.apply(preview.PREVIEW)" in source
+    assert "shell=SHELL_TEXT" in PREVIEW.read_text(encoding="utf-8")
     preview = site_polish.Preview(
         title="Mapping Aliyah",
         description="When each locality was founded.",

@@ -1,4 +1,4 @@
-import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Failed, Loading, Notice, PriceAge, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { useAsync } from '../lib/useAsync'
 import { useParam } from '../lib/useParam'
@@ -24,6 +24,10 @@ export default function Exotic() {
         Dragon fruit, mango, passion fruit, lychee and the rest: every chain's and store's price, the wholesale market price
         and the markup, who carries what, and where each is cheapest right now.
       </p>
+      <PriceAge iso={data.prices_as_of} />
+      {data.wholesale_as_of && (
+        <p className="muted small">Wholesale prices are from the Tzrifin market survey of {data.wholesale_as_of}.</p>
+      )}
       <Stats>
         <Stat label="Fruits priced" value={`${data.fruits_priced} of ${data.fruits_total}`} hint={data.not_priced.length ? `Not in today's files: ${data.not_priced.map((n) => String(n.item)).join(', ')}` : undefined} />
         <Stat label="Stores selling any" value={count(data.stores_selling)} />
@@ -52,6 +56,7 @@ export default function Exotic() {
           {item.error && <Failed what="this fruit" error={item.error} retry={item.retry} />}
           {detail && (
             <>
+              <PriceAge iso={detail.prices_as_of} />
               <ItemMap rows={detail.map as Json[]} />
               <DataTable<Json>
                 label="By chain"

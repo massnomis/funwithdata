@@ -3,7 +3,7 @@
 > **Status: canonical** — Basket Map, supermarket2.ziondata.link. See `REGISTRY.md`.
 
 Israel's grocery prices, in the open: one product, every chain, every store. A second
-take on the Streamlit app in `~/funwithdata/supermarkets`, built as a proper web app.
+take on the Streamlit app in `apps/supermarkets/`, built as a proper web app.
 
 - `api/`: FastAPI service, read-only. It reads the data layer and cache of the Streamlit app
   (`apps/supermarkets`), which alone holds the Open Israeli Supermarkets API token and keeps the cache

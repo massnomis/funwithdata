@@ -21,8 +21,9 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
 try:
-    from shared import towns
+    from shared import provenance, towns
 except ImportError:  # no shared package: no shadow compare, the file is read
+    provenance = None
     towns = None
 
 # The slider's floor. Anything founded earlier counts as this year.
@@ -74,6 +75,42 @@ def built_at(path: Path = DATA) -> datetime:
     with path.open("rb") as f:
         stamp = int.from_bytes(f.read(8)[4:8], "little")
     return datetime.fromtimestamp(stamp or path.stat().st_mtime, ZoneInfo("Asia/Jerusalem"))
+
+
+def boundaries_provenance(path: Path = DATA) -> dict:
+    """Where the drawn locality outlines came from, for the page caption.
+
+    The outlines are baked into the held localities file; core towns are
+    shadow-compared only and never serve this map, so the line names
+    the file. The date is the file's build stamp, worded as a build
+    stamp — the boundary vintage itself is not recorded, and the
+    boundary version is stated unknown rather than invented.
+    """
+    try:
+        as_of: str | None = built_at(path).isoformat()
+    except OSError:
+        as_of = None
+    if provenance is not None:
+        line = provenance.provenance_line_he(
+            "file", as_of, None, version=None, as_of_kind="built"
+        )
+    elif as_of:
+        line = (
+            "מקור גבולות היישובים: הקובץ המקומי · הקובץ נבנה ב־"
+            f"{datetime.fromisoformat(as_of):%d/%m/%Y} · גרסת הגבולות אינה ידועה"
+        )
+    else:
+        line = (
+            "מקור גבולות היישובים: הקובץ המקומי · תאריך העדכון אינו ידוע"
+            " · גרסת הגבולות אינה ידועה"
+        )
+    return {
+        "source": "file",
+        "as_of": as_of,
+        "status": None,
+        "version": None,
+        "line_he": line,
+    }
 
 
 def _read(path: Path) -> dict:
@@ -922,6 +959,27 @@ def _pulled_overdue(pulled, today: date | None = None,
 _OVERDUE = " — REFRESH OVERDUE (>14 days since pull; weekly refresh may have failed)"
 
 
+def attribution_line(built_date: str) -> str:
+    """One-line source attribution with links, shown beside the built date.
+
+    Vintages themselves live in the data catalogue (each figure also
+    carries its own); this line names and links the sources the page
+    already credits in words, so attribution is reachable, not buried.
+    The retrieval date is the caller's runtime build date, never a
+    hardcoded value that would rot.
+    """
+    return (
+        "Sources: [CBS via data.gov.il](https://data.gov.il) (localities file "
+        "and Census 2022), [Wikidata](https://www.wikidata.org) \"founded by\" "
+        "and founding years marked Wikidata (CC0), and "
+        "[\u00a9 OpenStreetMap contributors](https://www.openstreetmap.org/copyright) "
+        "(ODbL) for outlines and point layers. OpenStreetMap and Wikidata were "
+        f"retrieved at build on {built_date}. Each dataset's vintage or pull "
+        "date is in the data catalogue below; where no date is held it says "
+        "\"vintage not recorded\"."
+    )
+
+
 def load_catalogue(path: Path = CATALOGUE, extra: dict | None = None,
                    today: date | None = None) -> list[dict]:
     """Every dataset considered, live or not: the honest 'everything' view.
@@ -945,6 +1003,10 @@ def load_catalogue(path: Path = CATALOGUE, extra: dict | None = None,
         s.get("id"): s
         for s in (meta.get("education_dira_air") or {}).get("sources") or []
         if isinstance(s, dict)}
+    try:
+        _built = built_at().strftime("%-d %B %Y")
+    except OSError:
+        _built = ""
     for row in rows:
         name = str(row.get("name") or "")
         if name.startswith("iplan XPLAN") and planning:
@@ -993,6 +1055,17 @@ def load_catalogue(path: Path = CATALOGUE, extra: dict | None = None,
                         pulled, today, edu_last_success) else ""))
             if source.get("coverage"):
                 row["coverage"] = source["coverage"]
+        # Honest vintage wording: a vague "build date" becomes the actual
+        # retrieval date held at runtime, and a missing vintage says so
+        # instead of a dash a reader could mistake for zero or current.
+        vintage = str(row.get("vintage") or "").strip()
+        if vintage in ("", "\u2014", "-"):
+            row["vintage"] = "vintage not recorded"
+        elif vintage.lower().startswith("build date"):
+            row["vintage"] = (
+                f"retrieved at build, {_built}" if _built
+                else "retrieved at build; build date not recorded"
+            )
     return rows
 
 
@@ -1310,6 +1383,19 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         socio = f"{int(socio)} of 10"
         if not _blank(p.get("socio_source")):
             socio += f" ({p['socio_source']})"
+    founder = p.get("founded_by")
+    if not _blank(founder):
+        # Founders come only from Wikidata "founded by" (build.py); say so
+        # beside the name, as the founding year already carries its source.
+        founder = f"{founder} (Wikidata)"
+    outline = p.get("outline")
+    if isinstance(outline, str) and outline.startswith("Approximate"):
+        outline = (
+            "Approximate circle \u2014 approximate location, not a boundary "
+            "(no OpenStreetMap outline matched)"
+        )
+    elif isinstance(outline, str):
+        outline = outline.replace("OSM", "OpenStreetMap")
     kind = p.get("type") or ""
     if p.get("family") and p.get("family") not in kind:
         kind = f"{p['family']} ({kind})" if kind else p["family"]
@@ -1328,7 +1414,7 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         founded,
         p.get("era"),
         year_source,
-        p.get("founded_by"),
+        founder,
         population,
         p.get("local_authority"),
         socio,
@@ -1352,9 +1438,14 @@ def tooltip_lines(p: dict) -> dict[str, str]:
         if not _blank(p.get("worked_past_year_pcnt")) else "",
         format_measure(p.get("change_since_2008_pcnt"), "pcnt")
         if not _blank(p.get("change_since_2008_pcnt")) else "",
-        p.get("outline"),
+        outline,
     )
-    lines = {"tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n)}
+    lines = {
+        "tt_names": " · ".join(n for n in (p.get("name_he"), p.get("name_ar")) if n),
+        # Split so the tooltip can tag each name with its language/direction.
+        "tt_name_he": "" if _blank(p.get("name_he")) else str(p["name_he"]),
+        "tt_name_ar": "" if _blank(p.get("name_ar")) else str(p["name_ar"]),
+    }
     for i, (label, value) in enumerate(zip(TOOLTIP_ROWS, values, strict=True), start=1):
         lines[f"tt_{i}"] = "" if _blank(value) else f"{label}: {value}"
     return lines
@@ -1381,6 +1472,60 @@ def subset(
             props["fill"] = ERA_FILL.get(src.get("era"), src["colour"])
         features.append({**feature, "properties": props})
     return {"type": "FeatureCollection", "features": features}
+
+
+def place_index(df: pd.DataFrame, collection: dict, base_labels: dict) -> dict:
+    """Picker/compare index over every place, built once and reused.
+
+    Ordered keys and rows by key (name, region, key order), the
+    HE+EN base labels, and a coordinate suffix for places whose name
+    is shared, so shown duplicates can be told apart by position
+    (three West Bank villages called Rafat share region and kind too).
+    Building this per rerun meant iterrows over every row, a centroid
+    loop over every polygon and fresh autocomplete labels on every
+    search; place_labels() now filters the shown subset from it.
+    """
+    ordered = df.sort_values(["name", "region", "key"])
+    by_key = {str(r["key"]): r for _, r in ordered.iterrows()}
+    names = {str(r["key"]): str(r["name"]) for _, r in ordered.iterrows()}
+    duplicated = set(df["name"].value_counts().loc[lambda c: c > 1].index)
+    suffixes: dict[str, str] = {}
+    if duplicated:
+        for feature in collection["features"]:
+            props = feature["properties"]
+            if names.get(str(props["key"])) not in duplicated:
+                continue
+            geom = feature["geometry"]
+            ring = (geom["coordinates"][0] if geom["type"] == "Polygon"
+                    else geom["coordinates"][0][0])
+            lat = sum(pt[1] for pt in ring) / len(ring)
+            lon = sum(pt[0] for pt in ring) / len(ring)
+            suffixes[str(props["key"])] = f" ({lat:.2f}°N {lon:.2f}°E)"
+    return {
+        "ordered_keys": list(by_key),
+        "by_key": by_key,
+        "base_labels": base_labels,
+        "coord_suffixes": suffixes,
+        "names": names,
+    }
+
+
+def place_labels(index: dict, shown: pd.DataFrame):
+    """(keys in index order, rows by key, labels) for the shown subset.
+
+    Same labels the picker always showed: the base HE+EN label, plus
+    coordinates only when a same-name place is also shown.
+    """
+    shown_keys = set(shown["key"].astype(str))
+    keys = [k for k in index["ordered_keys"] if k in shown_keys]
+    name_counts = shown["name"].value_counts()
+    labels = {}
+    for key in keys:
+        label = index["base_labels"].get(key, index["names"].get(key, key))
+        if name_counts.get(index["names"].get(key), 0) > 1:
+            label += index["coord_suffixes"].get(key, "")
+        labels[key] = label
+    return keys, {k: index["by_key"][k] for k in keys}, labels
 
 
 def year_stats(df: pd.DataFrame) -> dict:
