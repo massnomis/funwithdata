@@ -22,7 +22,8 @@ def test_some_towns_really_have_no_english_name():
 
 
 def test_name_en_wraps_hebrew_fallback():
-    assert 'const nameEn = (t) => (t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`);' in APP
+    assert 'const nameEn = (t) => (isHe()' in APP
+    assert '(t.en ? esc(t.en) : `<bdi lang="he" dir="rtl">${esc(t.he)}</bdi>`)' in APP
 
 
 def test_no_unwrapped_plain_name_in_html_contexts():
@@ -34,12 +35,12 @@ def test_no_unwrapped_plain_name_in_html_contexts():
 
 
 def test_text_only_contexts_use_bidi_isolates():
-    assert r"const plainNameIso = (t) => t.en || `\u2067${t.he}\u2069`;" in APP
+    assert r"const plainNameIso = (t) => (isHe() ? `\u2067${t.he}\u2069` : (t.en || `\u2067${t.he}\u2069`));" in APP
     for needle in (
         "setTitle(plainNameIso(t))",
-        'aria-label="Map of neighbourhoods in ${esc(plainNameIso(t))}"',
-        "emptyText: `No street in ${plainNameIso(town)}",
-        "emptyText: `No ranked streets in ${plainNameIso(town)}",
+        'tr("town.hoodMapLabel", { name: esc(plainNameIso(t)) })',
+        'tr("streets.noneTown", { name: plainNameIso(town)',
+        'tr("streets.noneWindow", { name: plainNameIso(town) })',
         "name: plainNameIso(t)",
         "esc(plainNameIso(t))",
     ):

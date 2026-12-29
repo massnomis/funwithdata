@@ -58,7 +58,7 @@ def test_focus_is_visible_everywhere_including_accent_surfaces():
 def test_skip_link_and_landmarks():
     assert 'class="skip" href="#main"' in HTML
     assert '<main id="main" tabindex="-1">' in HTML
-    assert '<nav aria-label="Main" id="main-nav">' in HTML
+    assert '<nav aria-label="Main" data-i18n-aria="nav.main" id="main-nav">' in HTML
     assert 'aria-expanded="false"' in HTML and 'aria-controls="main-nav"' in HTML
     # plain menu categories, Hot streets name kept
     for label in ["Explore", "Tools", "About &amp; data", "Hot streets"]:
@@ -93,7 +93,8 @@ def test_search_failure_is_announced_not_alerted():
 
 def test_scrollable_tables_are_keyboard_reachable():
     assert "labelScrollableTables" in JS
-    assert 'el.setAttribute("aria-label", "Scrollable table")' in JS
+    assert 'el.setAttribute("aria-label", tr("common.scrollableTable"))' in JS
+    assert '"common.scrollableTable": "Scrollable table"' in JS
     assert "overscroll-behavior-x: contain" in CSS
 
 

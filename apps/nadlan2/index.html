@@ -8,6 +8,8 @@
   <meta property="og:title" content="Nadlan · What homes in Israel sold for">
   <meta property="og:description" content="Sale prices per square metre by town and neighbourhood, from official deal records.">
   <link rel="canonical" href="https://nadlan2.ziondata.link/">
+  <link rel="alternate" hreflang="en" href="https://nadlan2.ziondata.link/">
+  <link rel="alternate" hreflang="he" href="https://nadlan2.ziondata.link/?lang=he">
   <meta property="og:url" content="https://nadlan2.ziondata.link/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
@@ -17,50 +19,57 @@
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-  <link rel="stylesheet" href="assets/site.css?v=9ca8e37a9d">
+  <link rel="stylesheet" href="assets/site.css?v=82a03926ae">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main" data-i18n="nav.skip">Skip to content</a>
   <header class="top">
     <div class="wrap bar">
       <a class="brand" href="#/">
         <span class="mark" aria-hidden="true"></span>
-        <span><strong>Nadlan</strong><small>Israel sale prices</small></span>
+        <span><strong>Nadlan</strong><small data-i18n="brand.sub">Israel sale prices</small></span>
       </a>
       <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="main-nav">
-        Menu<span class="menu-current" id="menu-current"></span>
+        <span data-i18n="nav.menu">Menu</span><span class="menu-current" id="menu-current"></span>
       </button>
-      <nav aria-label="Main" id="main-nav">
-        <span class="nav-group" role="group" aria-label="Explore">
-          <span class="nav-title" aria-hidden="true">Explore</span>
-          <a href="#/streets" data-nav="streets">Hot streets</a>
-          <a href="#/" data-nav="home">Map &amp; towns</a>
-          <a href="#/rankings" data-nav="rankings">Town rankings</a>
+      <button class="chip lang-toggle" id="lang-toggle" type="button" lang="he" aria-label="Switch to Hebrew">עברית</button>
+      <nav aria-label="Main" data-i18n-aria="nav.main" id="main-nav">
+        <span class="nav-group" role="group" aria-label="Explore" data-i18n-aria="nav.explore">
+          <span class="nav-title" aria-hidden="true" data-i18n="nav.explore">Explore</span>
+          <a href="#/streets" data-nav="streets" data-i18n="nav.streets">Hot streets</a>
+          <a href="#/" data-nav="home" data-i18n="nav.home">Map &amp; towns</a>
+          <a href="#/rankings" data-nav="rankings" data-i18n="nav.rankings">Town rankings</a>
         </span>
-        <span class="nav-group" role="group" aria-label="Tools">
-          <span class="nav-title" aria-hidden="true">Tools</span>
-          <a href="#/compare" data-nav="compare">Compare towns</a>
-          <a href="#/estimate" data-nav="estimate">Estimate a home price</a>
-          <a href="#/analyst" data-nav="analyst">Investment analysis</a>
-          <a href="#/parcel" data-nav="parcel">Sales on one plot</a>
+        <span class="nav-group" role="group" aria-label="Tools" data-i18n-aria="nav.tools">
+          <span class="nav-title" aria-hidden="true" data-i18n="nav.tools">Tools</span>
+          <a href="#/compare" data-nav="compare" data-i18n="nav.compare">Compare towns</a>
+          <a href="#/estimate" data-nav="estimate" data-i18n="nav.estimate">Estimate a home price</a>
+          <a href="#/analyst" data-nav="analyst" data-i18n="nav.analyst">Investment analysis</a>
+          <a href="#/parcel" data-nav="parcel" data-i18n="nav.parcel">Sales on one plot</a>
         </span>
-        <span class="nav-group" role="group" aria-label="About and data">
-          <span class="nav-title" aria-hidden="true">About &amp; data</span>
-          <a href="#/about" data-nav="about">About the data</a>
+        <span class="nav-group" role="group" aria-label="About and data" data-i18n-aria="nav.aboutData">
+          <span class="nav-title" aria-hidden="true" data-i18n="nav.aboutData">About &amp; data</span>
+          <a href="#/about" data-nav="about" data-i18n="nav.about">About the data</a>
         </span>
       </nav>
-      <form class="find" role="search" id="find-form" aria-label="Find a town">
-        <label class="sr" for="find-input">Find a town</label>
-        <input id="find-input" type="search" enterkeyhint="search" list="town-list" dir="auto" placeholder="Find a town" autocomplete="off" aria-describedby="find-status">
+      <form class="find" role="search" id="find-form" aria-label="Find a town" data-i18n-aria="nav.findTown">
+        <label class="sr" for="find-input" data-i18n="nav.findTown">Find a town</label>
+        <input id="find-input" type="search" enterkeyhint="search" list="town-list" dir="auto" placeholder="Find a town" data-i18n-ph="nav.findTown" autocomplete="off" aria-describedby="find-status">
         <span class="sr" id="find-status" role="status"></span>
         <datalist id="town-list"></datalist>
       </form>
     </div>
   </header>
+  <div class="lang-banner wrap" id="lang-banner" role="note" hidden>
+    <span id="lang-banner-text" lang="he" dir="rtl">האתר זמין גם בעברית.</span>
+    <button class="btn" id="lang-banner-switch" type="button" lang="he">עברית</button>
+    <button class="chip" id="lang-banner-dismiss" type="button" aria-label="Dismiss">×</button>
+  </div>
 
   <noscript>
     <section class="wrap">
-      <h1>What homes in Israel sold for</h1>
+      <h1 data-i18n="shell.h1">What homes in Israel sold for</h1>
+      <p class="he-under" lang="he" dir="rtl">חציון ארצי ₪19,578 למ״ר ב־2025 · עסקאות שנסגרו, רשות המסים · <a href="?lang=he">האתר בעברית</a></p>
       <p><strong>Israel: median ₪19,578 per m² in 2025</strong>, from 71,040 clean home sales. Tax Authority deal records to 2026-09-17. Declared closed sale prices only — asking prices are not closing prices. Not an appraisal.</p>
       <p>This site draws its maps and tables with JavaScript. Without it, the official source is <a href="https://www.nadlan.gov.il/">nadlan.gov.il</a> (Israel Tax Authority). <a href="#/about">About the data</a></p>
     </section>
@@ -77,14 +86,14 @@
 
   <footer class="foot">
     <div class="wrap">
-      <p>Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Closed deals only — asking prices are not closing prices. Not an appraisal and not advice.</p>
-      <p><a href="#/about">About the data</a> · <a href="#/about">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">Official source: nadlan.gov.il</a></p>
+      <p data-i18n="footer.figures">Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Closed deals only — asking prices are not closing prices. Not an appraisal and not advice.</p>
+      <p><a href="#/about" data-i18n="footer.about">About the data</a> · <a href="#/about" data-i18n="footer.method">Method &amp; limitations</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer" data-i18n="footer.official">Official source: nadlan.gov.il</a></p>
     </div>
   </footer>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
   <script src="assets/config.js?v=a4b1d7dd09" defer></script>
   <script src="assets/analyst-core.js?v=e95cfa8392" defer></script>
-  <script src="assets/app.js?v=c1f8a93b0b" defer></script>
+  <script src="assets/app.js?v=7ea19b9205" defer></script>
 </body>
 </html>
