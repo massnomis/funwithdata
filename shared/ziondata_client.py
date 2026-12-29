@@ -75,6 +75,7 @@ ROUTE_STALE_AFTER_S = (
     ("/v1/towns", 35 * 86400),  # same weekly OSM import as the cities layer
     ("/v1/supermarkets/", 72 * 3600),  # collector cadence is hours; 3d is stale
     ("/v1/buses/arrivals", 300),  # last-good serve max is 5m; past it, stale
+    ("/v1/buses/", 300),  # 20s poll; past the route's late line it is stale
     ("/v1/sites", 30 * 86400),
 )
 _META_FIELDS = ("source", "source_time", "fetched_at", "published_at",
@@ -313,6 +314,7 @@ class ZiondataClient:
 
     def town(self, osm_id: int, *, include_boundary: bool = False,
              simplify: float | None = None, **kwargs) -> ClientResult:
+        # simplify=None: server default (0.001 with a boundary); 0 = exact.
         params = {}
         if include_boundary:
             params["include_boundary"] = "true"
@@ -322,6 +324,10 @@ class ZiondataClient:
 
     def geojson(self, layer: str, *, bbox: str | None = None,
                 simplify: float | None = None, **kwargs) -> ClientResult:
+        # simplify=None: server default (cities 0.001, neighbourhoods
+        # 0.0001); pass simplify=0 for exact geometry. The answer is a
+        # FeatureCollection with meta and no duplicated `data` copy;
+        # result.data is its features list.
         params = {}
         if bbox:
             params["bbox"] = bbox
@@ -381,6 +387,28 @@ class ZiondataClient:
             params["limit"] = limit
         return self.get("/v1/supermarkets/prices", params=params, **kwargs)
 
+
+    def bus_positions(self, *, lookback_min: int = 10, bbox=None,
+                      line_ref: int | None = None, **kwargs) -> ClientResult:
+        """Latest bus positions. ``bbox`` is (min_lat, max_lat, min_lon, max_lon)."""
+        if isinstance(lookback_min, bool) or not isinstance(lookback_min, int) \
+                or not 1 <= lookback_min <= 30:
+            raise ValueError("lookback_min must be an integer 1..30")
+        params = {"lookback_min": lookback_min}
+        if bbox is not None:
+            try:
+                min_lat, max_lat, min_lon, max_lon = (float(v) for v in bbox)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    "bbox must be (min_lat, max_lat, min_lon, max_lon)") from None
+            if not (min_lat < max_lat and min_lon < max_lon):
+                raise ValueError("bbox mins must be below maxes")
+            params.update(min_lat=min_lat, max_lat=max_lat,
+                          min_lon=min_lon, max_lon=max_lon)
+        if line_ref is not None:
+            params["line_ref"] = int(line_ref)
+        return self.get("/v1/buses/positions", params=params, **kwargs)
+
     def bus_arrivals(self, stop_id, *, lines=None, **kwargs) -> ClientResult:
         """Live/scheduled arrivals for one stop (GET /v1/buses/arrivals).
 
@@ -399,6 +427,67 @@ class ZiondataClient:
             if refs:
                 params["lines"] = ",".join(str(v) for v in refs)
         return self.get("/v1/buses/arrivals", params=params, **kwargs)
+
+    def aircraft_live(self, *, israeli_only: bool = False, bbox=None,
+                      **kwargs) -> ClientResult:
+        """Latest adsb.lol aircraft snapshot. ``bbox`` is
+        (min_lat, max_lat, min_lon, max_lon). Live cell only: OpenSky
+        world rows are not published by core (licence unverified)."""
+        params = {}
+        if israeli_only:
+            params["israeli_only"] = "true"
+        if bbox is not None:
+            try:
+                min_lat, max_lat, min_lon, max_lon = (float(v) for v in bbox)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    "bbox must be (min_lat, max_lat, min_lon, max_lon)") from None
+            if not (min_lat < max_lat and min_lon < max_lon):
+                raise ValueError("bbox mins must be below maxes")
+            params.update(min_lat=min_lat, max_lat=max_lat,
+                          min_lon=min_lon, max_lon=max_lon)
+        return self.get("/v1/aircraft/live", params=params or None, **kwargs)
+
+    def aircraft_world(self, **kwargs) -> ClientResult:
+        """OpenSky world metadata only; core publishes no OpenSky rows
+        until the licence terms are verified (meta says so)."""
+        return self.get("/v1/aircraft/world", **kwargs)
+
+    def property_summaries(self, *, kind: str = "settlement",
+                           market: str = "buy", rooms: str = "all",
+                           q: str | None = None, limit: int | None = None,
+                           offset: int | None = None, **kwargs) -> ClientResult:
+        """Nadlan summary aggregates, one row per place. Raw deals are
+        not in core."""
+        if kind not in ("settlement", "neighborhood"):
+            raise ValueError("kind must be settlement or neighborhood")
+        if market not in ("buy", "rent"):
+            raise ValueError("market must be buy or rent")
+        if str(rooms) not in ("all", "3", "4", "5"):
+            raise ValueError("rooms must be all, 3, 4 or 5")
+        params = {"kind": kind, "market": market, "rooms": str(rooms)}
+        if q:
+            params["q"] = q
+        if limit is not None:
+            params["limit"] = limit
+        if offset is not None:
+            params["offset"] = offset
+        return self.get("/v1/property/summaries", params=params, **kwargs)
+
+    def property_series(self, *, kind: str, place_id: int,
+                        market: str = "buy", rooms: str = "all",
+                        **kwargs) -> ClientResult:
+        """Monthly price series for one place from the aggregates."""
+        if kind not in ("settlement", "neighborhood"):
+            raise ValueError("kind must be settlement or neighborhood")
+        if market not in ("buy", "rent"):
+            raise ValueError("market must be buy or rent")
+        if str(rooms) not in ("all", "3", "4", "5"):
+            raise ValueError("rooms must be all, 3, 4 or 5")
+        return self.get("/v1/property/series",
+                        params={"kind": kind, "id": int(place_id),
+                                "market": market, "rooms": str(rooms)},
+                        **kwargs)
 
     # -- live fetch ------------------------------------------------------
 
