@@ -16,7 +16,6 @@ Not available publicly: price per square metre, balcony, land. See the About tab
 
 from __future__ import annotations
 
-import html
 import sqlite3
 from datetime import date as _date
 
@@ -213,7 +212,7 @@ def legend(values, diverging, fmt, domain=None, words=("cheaper", "dearer")) -> 
     stops = colors.legend_stops(values, diverging, domain=domain)
     if not stops:
         return
-    bar = "".join(f"<div style='background:{c}'></div>" for _, c in stops)
+    bar = "".join(f"<div style='background:{c}' aria-hidden='true'></div>" for _, c in stops)
     picks = (0, len(stops) // 2, len(stops) - 1)
     labels = [fmt(stops[i][0]) for i in picks]
     labels[0] = f"{words[0]} \u00b7 {labels[0]}"
@@ -221,7 +220,7 @@ def legend(values, diverging, fmt, domain=None, words=("cheaper", "dearer")) -> 
     spans = "".join(f"<span>{t}</span>" for t in labels)
     st.markdown(
         f"<div class='legend'>{bar}</div><div class='legend-labels'>{spans}</div>"
-        "<div class='legend-labels'><span><span style='display:inline-block;width:12px;"
+        "<div class='legend-labels'><span><span aria-hidden='true' style='display:inline-block;width:12px;"
         "height:12px;border-radius:3px;vertical-align:middle;margin-right:4px;"
         "background:#8a8a8a'></span>grey = no data</span></div>",
         unsafe_allow_html=True,
@@ -625,7 +624,8 @@ def town_deal_figures(name: str) -> tuple[float, float, float]:
     sales = town_sales(name)
     if sales.empty:
         return 0.0, float("nan"), float("nan")
-    recent = sales[sales["date"] >= sales["date"].max() - pd.DateOffset(months=12)]
+    since_year = dealmod.since_months(_date.fromisoformat(newest_deal), 12)
+    recent = sales[sales["date"] >= pd.Timestamp(since_year)]
     size = recent["rooms"].where(recent["rooms"] > 0).dropna()
     share = float((size < 3).mean()) if len(size) >= 30 else 0.0
     amounts = recent["amount"].dropna()
@@ -696,7 +696,11 @@ def place_card(row: pd.Series, full: bool) -> None:
         chips += f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)}</span>"
     if pd.notna(row["deals_n"]):
         where = "" if level == "settlement" else " in the town"
-        chips += f"<span class='chip'>{pr.count(row['deals_n'])} recorded sales{where} in a year</span>"
+        size = "" if rooms == "all" else f", {ROOM_LABELS[rooms].lower()}"
+        chips += (
+            f"<span class='chip'>{pr.count(row['deals_n'])} recorded sales{where} "
+            f"in a year{size}</span>"
+        )
     else:
         chips += "<span class='chip'>Recorded sales count not available</span>"
     extra = ""
@@ -899,7 +903,7 @@ if True:
                     st.caption("No place has enough resale deals to be ranked here.")
                 else:
                     rows = "".join(
-                        f"<li><span>{html.escape(str(r['disp']))}</span><b>{fmt(r['v'])}</b></li>"
+                        f"<li><span>{ui.esc_bidi(r['disp'])}</span><b>{fmt(r['v'])}</b></li>"
                         for _, r in eligible.head(5).iterrows()
                     )
                     st.markdown(f"<ol class='top'>{rows}</ol>", unsafe_allow_html=True)
@@ -939,6 +943,9 @@ if True:
                 table = table[table["enough"]]
             table = table.sort_values(metric, ascending=False, na_position="last")
             st.caption(
+                f"Showing {len(table):,} places (phone list: first {min(30, len(table)):,}). "
+                "Price colour runs solid green (cheaper) to solid red (dearer) across the "
+                "places shown. "
                 f"Sorted by {metric_label(metric, rent).lower()}. "
                 + min_deals_note(level, rooms)
                 + (
@@ -983,10 +990,18 @@ if True:
                         )
                         for _, r in table.head(30).iterrows()
                     ],
+                    fills=colors.rank_scale(table.head(30)["price"]),
+                )
+                ranked_out = out.style.apply(
+                    lambda col: [
+                        f"background-color: rgb({r},{g},{b}); color: {ui.ink_on(r, g, b)}; font-weight: 600"
+                        for r, g, b, _a in colors.rank_scale(table["price"])
+                    ],
+                    subset=[price_col],
                 )
                 with st.container(key="desk_rankings"):
                     st.dataframe(
-                        out,
+                        ranked_out,
                         hide_index=True,
                         height=520,
                         width="stretch",
@@ -1056,21 +1071,24 @@ if True:
                     # The published average above and these recorded deals cover
                     # different sales; say so beside the list, with the deal
                     # count and median together.
-                    recent_year = town_deals[
-                        town_deals["date"] >= town_deals["date"].max() - pd.DateOffset(months=12)
-                    ]
+                    # Same window and count as the card chip above: 12 months up to
+                    # the newest deal overall, every recorded apartment deal counted.
+                    since_year = dealmod.since_months(_date.fromisoformat(newest_deal), 12)
+                    recent_year = town_deals[town_deals["date"] >= pd.Timestamp(since_year)]
                     amounts = recent_year["amount"].dropna()
-                    if len(amounts):
+                    if len(recent_year):
+                        median = f", median {fmt_money(amounts.median())}" if len(amounts) else ""
                         st.caption(
-                            f"{len(amounts):,} recorded deals in the last 12 months, median "
-                            f"{fmt_money(amounts.median())}. Recorded deals and the published "
-                            "averages cover different sales, so the figures will not match."
+                            f"{len(recent_year):,} recorded deals in the last 12 months "
+                            f"(to {pr.day(newest_deal)}, all apartment sizes){median}. "
+                            "Recorded deals and the published averages cover different "
+                            "sales, so the figures will not match."
                         )
                     st.markdown(
                         "<ul class='rows'>"
                         + "".join(
-                            f"<li><span>{ui.esc(a)}</span><b>{ui.esc(b)}</b><small>{ui.esc(c)}</small>"
-                            f"<small class='r'>{ui.esc(d)}</small></li>"
+                            f"<li><span>{ui.esc_bidi(a)}</span><b>{ui.esc(b)}</b><small>{ui.esc_bidi(c)}</small>"
+                            f"<small class='r'>{ui.esc_bidi(d)}</small></li>"
                             for a, b, c, d in sale_rows(latest)
                         )
                         + "</ul>",
@@ -1254,7 +1272,7 @@ if True:
         else:
             base = prepare(places(level, market, "all", stamp), level, market, "all")
             if base.empty:
-                st.info("There are no figures for this choice yet.")
+                st.info("There are no figures for this choice yet. Try another apartment size, or switch to Towns.")
             else:
                 gap = base.set_index("id")[["disp", "enough", "p3", "p4", "p5"]]
                 gap["step_34"] = gap["p4"] - gap["p3"]
@@ -1268,7 +1286,7 @@ if True:
                 if not with_small_rooms:
                     gap = gap[gap["enough"]]
                 if gap.empty:
-                    st.info("Not enough places with both 3 and 4-room figures yet.")
+                    st.info("Not enough places with both 3 and 4-room figures yet. Include places with few resale deals above, or try Towns.")
                 else:
                     a, b, c = st.columns(3)
                     a.metric("Median step, 3 → 4 rooms", fmt_money(gap["step_34"].median(), rent))
@@ -1369,7 +1387,7 @@ if True:
             st.warning(
                 "The Housing Ministry's lottery data could not be loaded right now. Please try again later."
                 if recs is None
-                else "The lottery data is empty right now."
+                else "The lottery data is empty right now. Please check back later; resale prices are on the Map view."
             )
         else:
             lot = lotteries.by_town(recs)
@@ -1558,7 +1576,7 @@ if True:
             if rooms_pick != "All":
                 d = d[d["rooms"] >= 5] if rooms_pick == "5+" else d[d["rooms"] == float(rooms_pick)]
             if d.empty:
-                st.info("No deals match these filters.")
+                st.info("No deals match these filters. Widen the period or rooms in the filters above.")
             else:
                 places_df = dealmod.by_place(d)
                 places_df = places_df[places_df["deals"] >= min_deals]
@@ -1702,7 +1720,7 @@ if True:
                     )
                 with trend_tab:
                     if places_df.empty:
-                        st.info("No place has enough deals to show.")
+                        st.info("No place has enough deals to show. Lower the minimum sales in the filters above.")
                     else:
                         names = places_df.sort_values("settlement")
                         lookup = dict(zip(names["key"], names["settlement"], strict=True))
@@ -1711,7 +1729,7 @@ if True:
                         )
                         qd = dealmod.quarterly(d, pick)
                         if qd.empty:
-                            st.info("No deals here in this period.")
+                            st.info("No deals here in this period. Pick another place, or widen the period above.")
                         else:
                             st.line_chart(
                                 qd.set_index("quarter")[["median_ppm"]].rename(
@@ -1732,7 +1750,7 @@ if True:
                             )
                 with recent_tab:
                     if places_df.empty:
-                        st.info("No place has enough deals to show.")
+                        st.info("No place has enough deals to show. Lower the minimum sales in the filters above.")
                     else:
                         names = places_df.sort_values("settlement")
                         lookup = dict(zip(names["key"], names["settlement"], strict=True))
@@ -1893,7 +1911,7 @@ if True:
             )
         else:
             if index.empty:
-                st.info("The Central Bureau of Statistics returned no data right now.")
+                st.info("The Central Bureau of Statistics returned no data right now. Please try again later.")
             else:
                 years = st.slider("Years back", 1, 15, 5)
                 start = index["date"].max() - pd.DateOffset(years=years)

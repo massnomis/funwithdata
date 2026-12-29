@@ -64,6 +64,26 @@ def scale(
     return [[*GREY, 255] if pd.isna(v) else [*_blend(stops, (v - lo) / span), 255] for v in values]
 
 
+def rank_scale(values: pd.Series, reverse: bool = False) -> list[list[int]]:
+    """Solid ramp by rank within the shown rows: cheapest shown is solid
+    green, dearest shown solid red. For lists/chips, where a value domain
+    leaves every row in the pale middle stops (near-uniform mint/pink)."""
+    clean = values.dropna()
+    if clean.empty:
+        return [[*GREY, 255] for _ in values]
+    ranks = clean.rank(method="average")
+    span = max(len(clean) - 1, 1)
+    stops = list(reversed(CANONICAL)) if reverse else CANONICAL
+    # Rank per position; duplicates share a rank.
+    pos_rank = values.rank(method="average")
+    if len(clean) == 1:
+        return [[*GREY, 255] if pd.isna(v) else [*_blend(stops, 0.5), 255] for v in values]
+    return [
+        [*GREY, 255] if pd.isna(v) else [*_blend(stops, (float(r) - 1) / span), 255]
+        for v, r in zip(values, pos_rank, strict=True)
+    ]
+
+
 # ``domain`` is also the parameter name above; keep the function reachable.
 domain_of = domain
 

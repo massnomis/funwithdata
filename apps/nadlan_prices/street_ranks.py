@@ -379,7 +379,7 @@ def _ink_on(r: int, g: int, b: int) -> str:
 
 def _style_premium(frame: pd.DataFrame, column: str) -> pd.DataFrame:
     # Solid canonical fill: green cheaper than town, red dearer. No tint wash.
-    rgba = colors.scale(frame[column], diverging=True)
+    rgba = colors.rank_scale(frame[column])
     styles = pd.DataFrame("", index=frame.index, columns=frame.columns)
     styles[column] = [
         f"background-color: rgb({r},{g},{b}); color: {_ink_on(r, g, b)}; font-weight: 600"
@@ -420,7 +420,7 @@ def _sexy_hoods_html(hoods: pd.DataFrame, town: str) -> str:
     """Sexy Neighbourhoods list: rank, name, solid heat chip (colour + value)."""
     if hoods.empty:
         return ""
-    rgba = colors.scale(hoods["hood_median_ppm"])
+    rgba = colors.rank_scale(hoods["hood_median_ppm"])
     items = []
     for i, ((_, r), (red, green, blue, _a)) in enumerate(
         zip(hoods.iterrows(), rgba, strict=True), start=1
@@ -429,7 +429,7 @@ def _sexy_hoods_html(hoods: pd.DataFrame, town: str) -> str:
         items.append(
             "<li style='display:flex;justify-content:space-between;gap:.8rem;"
             "padding:.42rem 0;border-bottom:1px solid #d9e0e2;margin:0'>"
-            f"<span><b>#{i}</b> {ui.esc(name)}</span>"
+            f"<span><b>#{i}</b> {ui.esc_bidi(name)}</span>"
             f"<span style='background:rgb({red},{green},{blue});color:{_ink_on(red, green, blue)};"
             "border-radius:999px;padding:.1rem .65rem;font-weight:700;white-space:nowrap'>"
             f"{pr.full_money(r['hood_median_ppm'])} per m\u00b2 \u00b7 {int(r['hood_sales']):,} sales</span></li>"
@@ -510,6 +510,18 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
     for col in _PREMIUM_COLUMNS:
         if col in view:
             styler = styler.apply(_style_premium, column=col, axis=None)
+    if "Median ₪/m²" in view:
+        styler = styler.apply(
+            lambda col: [
+                f"background-color: rgb({r},{g},{b}); color: {_ink_on(r, g, b)}; font-weight: 600"
+                for r, g, b, _a in colors.rank_scale(view["Median ₪/m²"])
+            ],
+            subset=["Median ₪/m²"],
+        )
+    st.caption(
+        f"Showing {len(view):,} streets (phone list: first {min(25, len(view)):,}). "
+        "Colour runs solid green (cheaper) to solid red (dearer) across the streets shown."
+    )
     name = "nation" if nationwide else "town"
     ui.phone_rows(
         f"streets_{name}",
@@ -522,6 +534,7 @@ def _show(frame: pd.DataFrame, nationwide: bool) -> None:
             )
             for _, r in view.head(25).iterrows()
         ],
+        fills=colors.rank_scale(view.head(25)["Median ₪/m²"]),
     )
     st.container(key=f"desk_streets_{name}").dataframe(
         styler,

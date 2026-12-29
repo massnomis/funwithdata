@@ -58,8 +58,8 @@ def render(path: Path | None = None) -> None:
     data = load(str(path or path_for(years)))
     if data is None:
         st.info(
-            "The neighbourhood price map has not been built yet. "
-            "Run `python -m pipeline.hood_prices` in nadlan_prices/."
+            "The neighbourhood price map is not available right now. "
+            "Town prices are on the Map and Rankings views meanwhile."
         )
         return
     meta = data.get("meta", {})
@@ -80,7 +80,7 @@ def render(path: Path | None = None) -> None:
             continue
         features.append({**f, "properties": {**props, **tooltip_props(props)}})
     if not features:
-        st.info("No neighbourhoods for that choice.")
+        st.info("No neighbourhoods for that choice. Clear the town selection to see all towns.")
         return
     values = pd.Series([f["properties"].get(key) for f in features], dtype="float")
     cuts = longrun.bins_for(values)
