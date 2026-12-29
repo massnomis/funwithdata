@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 import site_polish
-from site_polish import MARK, PHONE_CSS, Preview, head_tags, inject, page_url
+from site_polish import MARK, PHONE_CSS, Preview, head_tags, inject, page_url, shell_html
 
 REPO = Path(__file__).resolve().parents[3]
 APPS = ["buses", "supermarkets", "flight_radar", "nadlan_prices", "mapping_aliyah"]
@@ -127,3 +127,36 @@ def test_streamlits_index_is_served_with_the_preview(tmp_path, monkeypatch):
 
     _, other_body = _serve(FileResponse(str(other)), "/other.html")
     assert "<title>Other</title>" in other_body and MARK not in other_body
+
+
+SHELL_PREVIEW = Preview(
+    title="Sky Radar · Israel and worldwide",
+    description="Flights, live.",
+    url="https://flights.ziondata.link",
+    shell="Every flight in the air.\n\nLive positions come from adsb.lol & friends <here>.",
+)
+
+
+def test_shell_is_inside_root_with_retry_and_noscript():
+    page = inject(STREAMLIT_PAGE, SHELL_PREVIEW, "/")
+    root_at = page.index('<div id="root">')
+    shell_at = page.index('id="ziondata-shell"')
+    assert root_at < shell_at  # inside #root, so the app replaces it on render
+    assert "Every flight in the air." in page
+    assert "adsb.lol &amp; friends &lt;here&gt;" in page  # shell text is escaped
+    assert "try again" in page and "<noscript>" in page
+    assert "needs JavaScript" in page
+    assert page.count('id="ziondata-shell"') == 1
+    assert inject(page, SHELL_PREVIEW, "/") == page  # already done: unchanged
+
+
+def test_no_shell_means_no_shell_markup():
+    page = inject(STREAMLIT_PAGE, PREVIEW, "/")
+    assert "ziondata-shell" not in page
+    assert '<div id="root"></div>' in page
+
+
+def test_shell_html_hides_itself_once_the_app_renders_beside_it():
+    assert "#root:has(> :not(#ziondata-shell)) #ziondata-shell{display:none}" in shell_html(
+        SHELL_PREVIEW
+    )

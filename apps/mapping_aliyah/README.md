@@ -1,5 +1,7 @@
 # Mapping Aliyah
 
+> **Status: canonical** — mappingaliya.ziondata.link. See `REGISTRY.md`.
+
 A map of every town, kibbutz, moshav and village in Israel and the Palestinian territories,
 coloured by **when it was founded** — or by who lives there now. Measure groups cover
 people (CBS Census 2022 depth, population to end-2025), aliyah & origin, voting

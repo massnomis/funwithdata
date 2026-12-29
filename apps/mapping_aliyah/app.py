@@ -23,6 +23,26 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="auto",
 )
+# What the page says before its JavaScript runs (site_polish shell): what the
+# map shows, where the figures come from and how they are dated, in the same
+# words the caption, trust strip and Sources text use after load. No count or
+# date is hardcoded here: the page dates its localities file when it loads.
+SHELL_TEXT = (
+    "When each locality in Israel, the Golan Heights, the West Bank and the "
+    "Gaza Strip was founded, and who lives there now: people, voting, money "
+    "and work, housing, health, transport and place. Jewish, Arab, Druze, "
+    "Bedouin and Palestinian towns, kibbutzim and moshavim, on one map.\n\n"
+    "Founding year, kind of place, settlement movement, religion and "
+    "population come from the CBS localities file via data.gov.il. CBS gives "
+    "a year, not a date, and most Arab, Druze and Palestinian towns have no "
+    "recorded founding year: many are centuries old. Years marked Wikidata, "
+    "and 'founded by', come from Wikidata (CC0). Place outlines and "
+    "Palestinian towns, villages and refugee camps are from OpenStreetMap "
+    "(\u00a9 OpenStreetMap contributors, ODbL).\n\n"
+    "The page dates its localities file when it loads, and every figure "
+    "carries its own source vintage \u2014 see the data catalogue in the app. "
+    "A dash means that figure is not published for that place, never zero."
+)
 site_polish.apply(
     site_polish.Preview(
         title="Mapping Aliyah",
@@ -30,6 +50,7 @@ site_polish.apply(
         "and Palestinian towns, kibbutzim and moshavim in Israel, the Golan, the West Bank "
         "and Gaza.",
         url="https://mappingaliya.ziondata.link",
+        shell=SHELL_TEXT,
     )
 )
 
@@ -313,17 +334,42 @@ deck = pdk.Deck(
         },
     },
 )
+# One search match: its key facts directly below the search box, before
+# the map, so a phone visitor need not scroll past the map to the
+# place-details card for the basics. Same tooltip lines the hover card
+# uses, so year/founder/population/cluster carry their source vintages;
+# a missing figure says so, never zero and never guessed.
+if wanted and len(shown) == 1:
+    _row = shown.iloc[0]
+    _lines = mapdata.tooltip_lines(_row.to_dict())
+    _facts = [
+        _lines["tt_3"],
+        _lines["tt_5"],
+        _lines["tt_6"] or "Founded by: not recorded",
+        _lines["tt_7"] or "Population: not published",
+        _lines["tt_9"] or "Socioeconomic cluster: not published",
+    ]
+    st.markdown(
+        f"**{html.escape(str(_row['name']))}** \u2014 "
+        + " \u00b7 ".join(html.escape(fact) for fact in _facts if fact)
+    )
 if shown.empty:
     st.info(
-        f"No place matches “{wanted}”. Try a shorter spelling, or the Hebrew or Arabic name."
-        if wanted
-        else "No places match these filters."
+        f"Showing 0 of {len(df):,} places. "
+        + (
+            f"No place matches “{wanted}”. Try a shorter spelling, or the Hebrew or Arabic name."
+            if wanted
+            else "No places match these filters. Widen the founding years, or clear a kind/area filter."
+        )
     )
 else:
-    if wanted:
-        st.caption(
-            f"{len(shown):,} {'place matches' if len(shown) == 1 else 'places match'} “{wanted}”."
-        )
+    # Always say how much of the whole map is on screen, so narrowing the
+    # year slider / kind / area filters never silently hides places.
+    _match = f" matching “{wanted}”" if wanted else ""
+    st.caption(
+        f"Showing {len(shown):,} of {len(df):,} places{_match} "
+        "with the current search and filters."
+    )
     if colour_by in ("socio", "socio2023"):
         _socio_col = mapdata.MEASURES[colour_by][1]
         socio_counts = shown[_socio_col].value_counts()

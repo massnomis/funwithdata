@@ -1,5 +1,7 @@
 # Zion Transport: Israel's buses, live
 
+> **Status: legacy explorer** — still live at bus.ziondata.link; canonical bus site is Bus Map (bus2.ziondata.link). See `REGISTRY.md`.
+
 A Streamlit app that shows where Israel's buses are right now, looks up any
 line, and maps the busiest corridors in the planned timetable. Data comes from
 the [Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs) by

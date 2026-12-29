@@ -63,12 +63,30 @@ st.set_page_config(
         "Open Israeli Supermarkets API (openisraelisupermarkets.co.il).",
     },
 )
+# What the page says before its JavaScript runs (site_polish shell): what the
+# explorer shows, where the prices come from and how they are dated, in the
+# same words the footer and About text use after load. No date or figure is
+# hardcoded here: the pages date prices from the chain feeds themselves.
+SHELL_TEXT = (
+    "Israel's grocery prices, in the open. Compare any product's price across "
+    "every Israeli chain and store, price a whole basket, and see deals, "
+    "seasonal fruit and veg, and where the stores are.\n\n"
+    "Prices, stores and promotions come from the files every Israeli food "
+    "chain must publish daily, collected via the Open Israeli Supermarkets "
+    "API. These are shelf prices, before club and coupon discounts. Each "
+    "page dates its prices by when the chain feed was published, and feeds "
+    "that go silent are left out, so check the date shown with a price: it "
+    "can still be out of date.\n\n"
+    "A newer main version, Basket Map, is at supermarket2.ziondata.link. "
+    "This explorer stays available."
+)
 site_polish.apply(
     site_polish.Preview(
         title="Supermarket Explorer · Israel's grocery prices",
         description="Grocery prices, stores and promotions from every Israeli chain, "
         "by product, town and season.",
         url="https://supermarkets.ziondata.link",
+        shell=SHELL_TEXT,
     )
 )
 # Canonical-site banner: supermarket2 is the main supermarket site now (see README.md

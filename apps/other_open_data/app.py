@@ -22,6 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import site_polish
 import streamlit as st
 
 UA = {"User-Agent": "ziondata-other/1.0 (open-data playground; https://other.ziondata.link)"}
@@ -30,6 +31,14 @@ HERE = Path(__file__).parent
 st.set_page_config(page_title="Other — Israel open data playground",
                    page_icon="🧪", layout="wide",
                    initial_sidebar_state="collapsed")
+site_polish.apply(
+    site_polish.Preview(
+        title="Other — Israel open data playground",
+        description="Browse Israel's open-data resources side by side: live tables and maps "
+        "with each source, its licence and when it was fetched.",
+        url="https://other.ziondata.link",
+    )
+)
 
 # Phone-first shell (checked in iOS Simulator 2026-12-28): the 17-tab
 # segmented control wrapped into 8 rows and pushed every tab's data below
@@ -94,18 +103,31 @@ def safe(fn, *args, **kwargs):
 
 
 def trust_strip():
-    """Site-level trust strip, plain text, same order on every screen."""
+    """One-line trust summary; full provenance collapsed below it.
+
+    The long form used to be a multi-line caption above every tab,
+    pushing the data off a phone first screen. The summary keeps
+    the Checked-is-fetch-time honesty visible; the rest is one tap
+    away under "About the data", same order on every screen.
+    """
     st.caption(
-        "**Source:** the official API named on each tab's own source line · "
-        "**Data as of:** the “Checked” time on that line (live fetch, cached ≤15 min — "
-        "never a fixed date) · "
-        "**Coverage:** 14 live-source tabs plus the full catalogue · "
-        "**Caveat:** a live fetch is not authoritative, and a source that cannot be "
+        "**Live official source** named on each tab · **Checked** is when "
+        "we fetched it (cached ≤15 min), not the source’s publication date.")
+    about = st.expander(
+        "About the data — source, checked time, coverage and caveats")
+    about.markdown(
+        "- **Source:** the official API named on each tab's own source line.\n"
+        "- **Data as of:** the “Checked” time on that line is when we fetched it "
+        "(live fetch, cached ≤15 min), not the source’s own publication date — "
+        "look for the source’s own date beside the figures on the tab.\n"
+        "- **Coverage:** 14 live-source tabs plus the full catalogue.\n"
+        "- **Caveat:** a live fetch is not authoritative, and a source that cannot be "
         "reached says so instead of showing a guess.")
 
 
 def source_line(source, licence, url):
-    st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Checked {now_str()} (data cached ≤15 min)")
+    st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Checked {now_str()} "
+               "(our fetch time, cached ≤15 min — not the source’s publication date)")
 
 
 _dl_counter = [0]
@@ -187,33 +209,63 @@ TABS = {
     "verdicts": ("❤️ Verdicts", "Your Love/Maybe/Skip list + export"),
 }
 
+# Overview topic picker: every live tab exactly once, grouped so a
+# phone visitor sees all topics without swiping the clipped tab rail.
+OVERVIEW_GROUPS = (
+    ("Money and prices", ("arnona", "cbs_prices", "cbs_series", "boi", "budget")),
+    ("Transport and safety", ("flydata", "buses", "alerts")),
+    ("Places and weather", ("weather", "tlv_gis", "municipal", "planning")),
+    ("Government and catalogues", ("datagov", "knesset", "catalogue")),
+)
+
+
+def _go_to_tab(label):
+    # Button callback: runs before the rerun, so setting the nav
+    # widget state here is allowed and keeps session verdicts.
+    st.session_state["nav"] = label
+
 # ---------------------------------------------------------------- tabs
 
 def tab_overview():
     st.title("🧪 Other — Israel open data")
     st.markdown(
-        "Every tab is a **live** Israeli open-data resource from the "
-        "[Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources) "
-        "index — a community list of pointers to public datasets. "
-        "Each tab names its source and licence, and says plainly when a licence "
-        "is unclear. Browse them, mark **❤️ Love it / 🤔 Maybe / ⏭ Skip** at the "
-        "top or bottom of each tab, then check the **Verdicts** tab for your "
-        "shortlist. On a phone, swipe the tab row sideways to see every tab.")
-    st.info("Honest-data rules: nothing here is faked. Dead, token-gated or licence-unclear "
-            "sources say so on their tab. No Yad2/Madlan scraping, no personal data, "
-            "no bank scrapers — those entries are catalogue-only with reasons.")
-    rows = [{"Tab": v[0], "What": v[1]}
-            for k, v in TABS.items() if k not in ("overview", "verdicts")]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True, height=340)
+        "Unlike the dedicated ziondata.link sites (buses, supermarkets, property, "
+        "sky), this is a playground: live Israeli open-data resources that "
+        "do not have their own site yet, shown so you can judge whether one "
+        "deserves building. Pick a topic below, or swipe the tab row sideways. "
+        "Mark "
+        "**❤️ Love it / 🤔 Maybe / ⏭ Skip** on each tab; your shortlist is in "
+        "**Verdicts**.")
+    st.subheader("Pick a topic")
+    for group, tab_ids in OVERVIEW_GROUPS:
+        st.markdown(f"**{group}**")
+        cols = st.columns(2)
+        for i, tab_id in enumerate(tab_ids):
+            label, what = TABS[tab_id]
+            cols[i % 2].button(label, key=f"overview-go-{tab_id}",
+                               help=what, use_container_width=True,
+                               on_click=_go_to_tab, args=(label,))
+            cols[i % 2].caption(what)
     st.caption("Your marks live in your browser session only — export them from the Verdicts tab.")
-    st.subheader("About this data")
-    st.markdown(
+    about = st.expander(
+        "About the data — honest-data rules, sources, licences and caveats")
+    about.markdown(
+        "- **Honest-data rules:** nothing here is faked. Dead, token-gated or "
+        "licence-unclear sources say so on their tab. No Yad2/Madlan scraping, no "
+        "personal data, no bank scrapers — those entries are catalogue-only with "
+        "reasons.\n"
+        "- **Index:** every tab is a live resource from the "
+        "[Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources) "
+        "index — a community list of pointers to public datasets. Each tab names "
+        "its source and licence, and says plainly when a licence is unclear.\n"
         "- **Source:** each tab fetches its own named public source at view time — "
         "data.gov.il CKAN, the Airports Authority flight board, Arnona Israel, CBS, the "
         "Bank of Israel, IMS, the Knesset, Open Budget, Open Bus Stride, Pikud HaOref, "
         "Tel Aviv GIS, municipal CKANs and the planning sources named on their tabs.\n"
         "- **Vintage:** live when you open the tab, cached ≤15 minutes; the “Checked” time "
-        "on the source line is the real timestamp. No archive is kept here.\n"
+        "on the source line is our fetch time, not the source’s publication date — "
+        "a source can publish rarely and still be fetched today. Where a source "
+        "provides its own date, look for it beside the figures. No archive is kept here.\n"
         "- **Unit:** whatever the source publishes — rows, NIS/m²/yr for arnona, index "
         "points, NIS per currency unit, forecast °C, GTFS files. The unit is printed on "
         "the tab.\n"

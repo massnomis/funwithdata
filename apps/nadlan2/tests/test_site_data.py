@@ -664,6 +664,26 @@ def test_noscript_headline_matches_data(meta, towns):
     assert "asking prices" in block
 
 
+def test_static_shell_summary_and_retry(meta):
+    """Before JavaScript runs, <main> itself says what this shows, the
+    source and the dates, with a way to retry — not bare "Loading…"."""
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    main = page.split('<main id="main"', 1)[1].split("</main>", 1)[0]
+    nat = json.loads((DATA / "national.json").read_text(encoding="utf-8"))
+    row = next(r for r in nat["series"] if r["year"] == meta["latest_full_year"])
+    assert f"{row['median_ppm']:,}" in main
+    assert str(meta["latest_full_year"]) in main
+    assert f"{meta['towns_reliable_full_year']} towns" in main
+    assert meta["deals_through"] in main
+    assert "Tax Authority" in main
+    assert "not asking prices" in main
+    assert "try again" in main.lower()
+    js = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+    assert "Sale prices did not load" in js
+    assert "Check your connection, then try again" in js
+    assert 'onclick="location.reload()"' in js
+
+
 def test_size_bands_suppress_tiny_n(meta):
     r = json.loads((DATA / "rooms.json").read_text(encoding="utf-8"))
     sb = r["size_bands"]

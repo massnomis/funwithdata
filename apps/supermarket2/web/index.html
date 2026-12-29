@@ -15,7 +15,19 @@
     <meta name="twitter:card" content="summary" />
   </head>
   <body>
-    <div id="root"><main style="max-width:44rem;margin:0 auto;padding:2.5rem 1rem;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#efefef;background:#0b0b0b"><h1 style="font-size:1.9rem;line-height:1.15;margin:0 0 .75rem">What things cost, and where it's cheapest.</h1><p role="status" style="color:#a6a6a6;margin:0">Loading Israel grocery prices…</p></main></div>
+    <div id="root">
+      <main style="max-width:44rem;margin:0 auto;padding:2.5rem 1rem;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#efefef;background:#0b0b0b">
+        <h1 style="font-size:1.9rem;line-height:1.15;margin:0 0 .75rem">What things cost, and where it's cheapest.</h1>
+        <p style="line-height:1.5;margin:0 0 1rem">Search a product, price a whole basket, and see the cheapest supermarkets near you. Prices and stores come from the chains' own published files, via the Open Israeli Supermarkets API, and each price shows when it was collected.</p>
+        <form action="/search" method="get" role="search" style="display:flex;gap:.5rem;margin:0 0 1rem">
+          <label for="shell-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Product name</label>
+          <input id="shell-q" name="q" type="search" dir="auto" placeholder="Product name" required minlength="2" maxlength="80" autocomplete="off" style="flex:1;min-width:0;padding:.65rem .8rem;font:inherit;border:1px solid #555;border-radius:.5rem;background:#161616;color:#efefef" />
+          <button type="submit" style="padding:.65rem 1rem;font:inherit;border:0;border-radius:.5rem;background:#efefef;color:#0b0b0b;cursor:pointer">Compare prices</button>
+        </form>
+        <p role="status" style="color:#a6a6a6;margin:0">Loading Israel grocery prices… If this does not load, <a href="" style="color:#efefef">try again</a>.</p>
+        <noscript><p style="line-height:1.5;margin:1rem 0 0">Basket Map needs JavaScript to show prices. Turn it on, then reload this page.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

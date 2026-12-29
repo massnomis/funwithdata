@@ -1,6 +1,6 @@
 # Israel property prices
 
-Streamlit app at **nadlan.ziondata.link**, and the repository's only real-estate app: a map, rankings
+Streamlit app at **nadlan.ziondata.link**, the legacy explorer for property prices (canonical site: Nadlan 2, `apps/nadlan2/`, nadlan2.ziondata.link; see `REGISTRY.md`): a map, rankings
 and a place explorer for average sale prices and rents by number of rooms (3, 4, 5, all) in every town
 and neighbourhood, the cost of moving up a room, individual resale deals (with a CSV download for any
 place), medians by place and year since 1998, and the CBS district price indices.

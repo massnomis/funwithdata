@@ -232,6 +232,16 @@ def _render() -> None:
     with c_loc:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
     options = c_options.popover("Options", icon=":material/tune:", width="stretch")
+    # Visitor tasks first: on a phone the page menu hides Lines and the
+    # Route planner behind one "Menu" button, so the two everyday tasks
+    # also sit as visible links under the title, above the map.
+    c_line, c_trip = st.columns(2)
+    c_line.link_button(
+        "Find a line", "/lines", icon=":material/route:", width="stretch"
+    )
+    c_trip.link_button(
+        "Plan a trip", "/planner", icon=":material/alt_route:", width="stretch"
+    )
     areas = [NEAR_ME, *PLACES]
     if st.session_state.get("area") in LEGACY_PLACE_NAMES:  # old links said "Tel Aviv"
         st.session_state["area"] = LEGACY_PLACE_NAMES[st.session_state["area"]]
@@ -332,12 +342,25 @@ def freshness_line(
     longer are counted separately, not folded into the headline.
     """
     newest_local = newest_at.tz_convert("Asia/Jerusalem")
-    age_s = max(0.0, (fetched_at - newest_local).total_seconds())
+    # One snapshot, one clock: reported-up-to, the age beside it and the
+    # checked time below all derive from fetched_at (the query-start
+    # stamp) and the newest report in that same fetch. A report can
+    # still be timestamped ahead of the check (sanitize_siri allows up
+    # to 2 min of feed-clock skew, judged when the fetch returns); flag
+    # that instead of clipping it to "0 s ago" beside a checked time
+    # earlier than the newest report.
+    age_s = (fetched_at - newest_local).total_seconds()
+    if age_s < 0:
+        ahead_s = int(round(-age_s))
+        ahead = f"{ahead_s} s" if ahead_s < 60 else f"{ahead_s // 60} min"
+        age_text = f"newest report timestamped {ahead} in the future - feed clock ahead"
+    else:
+        age_text = humanize_age(age_s)
     line = (
         f"Positions reported up to {newest_local:%H:%M:%S} Israel time "
-        f"({humanize_age(age_s)})"
+        f"({age_text})"
     )
-    if typical_age_s is not None and typical_age_s > age_s + 60:
+    if typical_age_s is not None and typical_age_s > max(age_s, 0.0) + 60:
         line += f", typically {humanize_age(typical_age_s)}"
     if tail_n:
         line += (

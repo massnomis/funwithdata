@@ -192,3 +192,40 @@ def test_publish_freshness_without_a_snapshot_publishes_nothing():
     )
     assert not ok
     assert published == []
+
+
+def test_health_reports_feed_ages_without_fetching():
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        return table()
+
+    subject = radar(fetch=fetch)
+    subject.quota_wait = lambda: 12.34
+    subject.live()  # records live-tile state; Feed fetched_at is NOW
+    subject.board(NOW)  # fills the board cache (its clock is real time)
+    health = subject.health(NOW)
+    assert health["ok"] is True
+    live = health["feeds"]["live"]
+    # The fake feed gives no oldest tile, so live age is honestly unknown.
+    assert live["available"] is True and live["age_s"] is None and live["stale"] is True
+    world = health["feeds"]["world"]  # snapshot 11:50 UTC = 13:50 Israel, NOW 14:00
+    assert world["age_s"] == 600 and world["stale"] is False
+    assert health["feeds"]["board"]["fetched_at"] is not None
+    assert health["adsb_quota_wait_s"] == 12.3
+    assert len(calls) == 1  # health itself fetched nothing
+
+
+def test_health_before_any_fetch_says_unknown_not_fresh():
+    subject = radar(fetch=lambda: (_ for _ in ()).throw(RuntimeError("must not fetch")))
+    subject.quota_wait = lambda: 0.0
+    health = subject.health(NOW)
+    assert health["ok"] is True
+    # Live and board were never fetched: unknown age, stale, not faked fresh.
+    # The world snapshot is a file read, so its real age shows without a fetch.
+    assert health["feeds"]["world"]["age_s"] == 600
+    assert health["feeds"]["live"]["available"] is False
+    assert health["feeds"]["live"]["age_s"] is None
+    assert health["feeds"]["live"]["stale"] is True
+    assert health["feeds"]["board"] == {"fetched_at": None, "age_s": None, "stale": True}

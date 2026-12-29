@@ -1,5 +1,7 @@
 # Supermarket2
 
+> **Status: canonical** — Basket Map, supermarket2.ziondata.link. See `REGISTRY.md`.
+
 Israel's grocery prices, in the open: one product, every chain, every store. A second
 take on the Streamlit app in `~/funwithdata/supermarkets`, built as a proper web app.
 

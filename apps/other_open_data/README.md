@@ -1,5 +1,7 @@
 # other.ziondata.link — Israel open-data playground
 
+> **Status: canonical** — other.ziondata.link. See `REGISTRY.md`.
+
 Streamlit showroom running the live resources from
 [Israel-Open-Data-Resources](https://github.com/danielrosehill/Israel-Open-Data-Resources)
 side by side, one tab per resource, so winners can be ported into the main

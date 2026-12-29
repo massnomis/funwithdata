@@ -94,6 +94,42 @@ def test_freshness_line_counts_tail_separately_and_says_widened():
     assert "15–20" not in line
 
 
+def test_freshness_line_flags_future_dated_newest_report():
+    # sanitize_siri allows up to 2 min of feed-clock skew, so the newest
+    # report can be timestamped after the query-start check stamp. The
+    # line must say so, not clip it to "0 s ago" beside an earlier
+    # checked time.
+    fetched = pd.Timestamp("2026-12-24 21:40:00", tz="Asia/Jerusalem")
+    newest = pd.Timestamp("2026-12-24 19:41:30", tz="UTC")  # 21:41:30 Israel
+    line = live_traffic.freshness_line(fetched, newest, 10, paused=False)
+    assert "Positions reported up to 21:41:30 Israel time" in line
+    assert "newest report timestamped 1 min in the future - feed clock ahead" in line
+    assert "0 s ago" not in line
+    assert "checked 21:40:00" in line
+
+
+def test_freshness_line_future_flag_keeps_typical_age():
+    fetched = pd.Timestamp("2026-12-24 21:40:00", tz="Asia/Jerusalem")
+    newest = fetched + pd.Timedelta(seconds=20)
+    line = live_traffic.freshness_line(
+        fetched, newest, 10, paused=True, typical_age_s=150
+    )
+    assert "timestamped 20 s in the future" in line
+    assert "typically 2 min ago" in line
+
+
+def test_freshness_line_checked_never_earlier_without_the_flag():
+    # One snapshot, one clock: either checked is at/after the newest
+    # report and the age reads as time ago, or the future flag is shown.
+    fetched = pd.Timestamp("2026-12-24 21:40:00", tz="Asia/Jerusalem")
+    for age_s in (-90, -20, 0, 30, 600):
+        newest = fetched - pd.Timedelta(seconds=age_s)
+        line = live_traffic.freshness_line(fetched, newest, 10, paused=False)
+        assert ("in the future" in line) is (age_s < 0), (age_s, line)
+        if age_s >= 0:
+            assert "ago)" in line or "ago," in line
+
+
 def test_stale_banner_states_the_measured_age():
     fetched = pd.Timestamp("2026-12-24 21:40:00", tz="Asia/Jerusalem")
     # Area scope: only the area's newest report is claimed, never the feed.

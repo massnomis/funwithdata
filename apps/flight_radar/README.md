@@ -1,5 +1,7 @@
 # Live aircraft radar
 
+> **Status: canonical** — Sky Radar, flights.ziondata.link (separate project from Sky over Israel). See `REGISTRY.md`.
+
 A map of the aircraft flying near a point you choose, updated as often as the
 feed's quota allows, with a short trail behind each one, the origin and destination
 where the feed knows them, and a second map of military aircraft worldwide.
@@ -78,3 +80,11 @@ tests/           checks on the parsing and the cache
 `e83f763b-b7d7-479e-b172-ae981ddc6de5`, licence "Other (Open)"). The Israeli flights tab shows the scheduled
 and expected time of each matched flight, and the "Ben Gurion" tab lists arrivals and departures
 around now. A flight is matched by airline and flight number, to the scheduled leg nearest now within 12 hours.
+
+## Attribution and terms
+
+Live positions are shown with credit to [adsb.lol](https://adsb.lol) and its volunteer
+receivers; the worldwide snapshot with credit to the OpenSky Network; routes with credit
+to adsbdb. The Israel Airports Authority table is published on data.gov.il under licence
+"Other (Open)" (above). No licence is claimed here for the other feeds: reusing their
+data is under each source's own terms, so check with the source before reusing it.

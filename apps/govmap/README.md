@@ -1,5 +1,7 @@
 # GovMap Explorer (govmap.ziondata.link)
 
+> **Status: canonical** — govmap.ziondata.link. See `REGISTRY.md`.
+
 Israel's open cadastral map layers — parcels, blocks (gushim), local
 authorities, streams and more — on a fast phone map. Tap the map to see a
 parcel's block, number, registered area and status, or search by

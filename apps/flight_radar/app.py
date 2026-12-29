@@ -1318,6 +1318,7 @@ def main() -> None:
             description="Every El Al, Arkia, Israir, Sun d'Or and Air Haifa flight in the air, "
             "live over Israel and worldwide.",
             url="https://flights.ziondata.link",
+            shell=trust.SHELL_TEXT,
         )
     )
     st.markdown(CSS, unsafe_allow_html=True)

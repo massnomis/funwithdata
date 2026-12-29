@@ -2485,7 +2485,7 @@
     try {
       await load();
     } catch (err) {
-      $("#main").innerHTML = `<section class="wrap"><h1>Data did not load</h1><p class="muted">${esc(err.message)}</p><p><button type="button" onclick="location.reload()">Try again</button></p></section>`;
+      $("#main").innerHTML = `<section class="wrap"><h1>Sale prices did not load</h1><p>Check your connection, then try again. The figures come from Israel Tax Authority deal records; the official source is <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">nadlan.gov.il</a>.</p><p class="muted">${esc(err.message)}</p><p><button type="button" onclick="location.reload()">Try again</button></p></section>`;
       return;
     }
     const dl = $("#town-list");
