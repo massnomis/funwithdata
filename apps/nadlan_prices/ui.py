@@ -53,7 +53,7 @@ FILTERED = {"map", "rankings", "place", "compare", "rooms"}
 
 CSS = f"""<style>
 .block-container{{padding:1.2rem 2rem 3rem;max-width:1280px}}
-[data-testid="stElementContainer"]:has(style),[data-testid="stElementContainer"]:has([data-testid="stHtml"] script){{position:absolute;height:0;overflow:hidden}}
+[data-testid="stElementContainer"]:has(style):not(:has(.section-loading)),[data-testid="stElementContainer"]:has([data-testid="stHtml"] script){{position:absolute;height:0;overflow:hidden}}
 [data-testid="stHeader"]{{background:transparent}}
 h1{{font-size:1.65rem !important;letter-spacing:-.015em;padding:0 !important;margin:0}}
 h2{{font-size:1.35rem !important}} h3{{font-size:1.1rem !important;padding-top:.6rem}}
@@ -143,7 +143,13 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 /* Legend above a map: keep its right end clear of the chart's fullscreen
    toolbar, which overlays the top-right corner below it. */
 .map-legend{{padding-right:3rem;margin-bottom:.35rem;box-sizing:border-box}}
-.section-loading{{font-size:1rem;font-weight:600;color:{MUTED};padding:1.2rem 0}}
+.section-loading{{display:flex;align-items:center;gap:.7rem;min-height:52px;box-sizing:border-box;
+  font-size:1.05rem;font-weight:700;color:{INK};background:#e8f1f5;border:1px solid {ACCENT};
+  border-radius:12px;padding:.8rem 1.1rem;margin:.8rem 0}}
+.section-loading::before{{content:"";flex:0 0 auto;width:20px;height:20px;border-radius:50%;
+  border:3px solid {LINE};border-top-color:{ACCENT};animation:section-spin .8s linear infinite}}
+@keyframes section-spin{{to{{transform:rotate(360deg)}}}}
+@media (prefers-reduced-motion:reduce){{.section-loading::before{{animation:none}}}}
 /* While a section loads, Streamlit marks the previous one's containers
    data-stale="true" (verified in a local 1.69 DOM, computed opacity
    follows this rule); a gentler fade reads as loading, not as broken.
@@ -274,27 +280,120 @@ def switch_phase(state, page: str) -> str:
     return "placeholder"
 
 
+# Both phases hide stale elements: phase 1's delta may be the only one a
+# slow connection delivers before the heavy render, and phase 2 covers the
+# race where phase 1's delta loses to the superseding rerun.
+PHASE1_HIDE_STALE = True
+
+
 def loading_placeholder(page: str, hide_stale: bool = False):
     """Unmistakable named loading state shown while the new section renders.
 
     Returns the slot so the caller can clear it once the section has
-    rendered. With hide_stale (the render phase after a switch), stale
-    elements from the old section are hidden outright: locally measured,
-    the placeholder delta from the first phase can lose a race with the
-    rerun that supersedes it, leaving the old section visible; hiding
-    stale elements in the second phase covers that case with no pause.
+    rendered. The hide-stale <style> is emitted as its own element, never
+    inside the placeholder's markdown: the stylesheet collapses any
+    element container holding a <style> to zero height (that rule hides
+    style-only elements), which clipped the placeholder itself when the
+    two shared a container -- live, the loading text was in the DOM but
+    never visibly rendered. The CSS rule also exempts .section-loading
+    containers as a second guard.
     """
+    if hide_stale:
+        st.markdown(
+            "<style>[data-stale=\"true\"]{opacity:0 !important}</style>",
+            unsafe_allow_html=True,
+        )
     slot = st.empty()
-    style = (
-        "<style>[data-stale=\"true\"]{opacity:0 !important}</style>" if hide_stale else ""
-    )
     slot.markdown(
-        style
-        + f"<p class='section-loading' role='status' aria-live='polite'>"
+        f"<p class='section-loading' role='status' aria-live='polite'>"
         f"Loading {esc(view_label(page))}…</p>",
         unsafe_allow_html=True,
     )
     return slot
+
+
+# The server placeholder can only paint after a round trip, so on a real
+# connection the old section sat fully visible under the new tab for the
+# whole latency (195-364ms measured live). This click handler reacts in
+# the browser at click time: a named loading banner appears and the old
+# section dims immediately, then hands over to the server placeholder
+# (or the finished render) when it arrives. Same st.html mechanism the
+# map tooltip flip already uses; no new dependency.
+SWITCH_FEEDBACK_JS = """
+<script>
+if (!window.nadlanSwitchFeedback) {
+  window.nadlanSwitchFeedback = true;
+  const clear = () => {
+    const banner = document.getElementById("nadlan-switch-banner");
+    if (banner) banner.remove();
+    document.querySelectorAll("[data-nadlan-dimmed]").forEach(el => {
+      el.style.removeProperty("opacity"); el.removeAttribute("data-nadlan-dimmed");
+    });
+    if (window.nadlanSwitchTimer) { clearInterval(window.nadlanSwitchTimer); window.nadlanSwitchTimer = null; }
+  };
+  document.addEventListener("click", event => {
+    const button = event.target.closest(
+      '.st-key-nav button, [class*="st-key-view_"] button');
+    if (!button || button.disabled || button.getAttribute("aria-checked") === "true") return;
+    const label = button.innerText.trim();
+    if (!label) return;
+    clear();
+    const banner = document.createElement("div");
+    banner.id = "nadlan-switch-banner";
+    banner.setAttribute("role", "status");
+    banner.setAttribute("aria-live", "polite");
+    banner.style.cssText = "position:fixed;top:64px;left:50%;transform:translateX(-50%);"
+      + "z-index:1000000;width:min(560px,92vw);box-sizing:border-box;display:flex;"
+      + "align-items:center;gap:.7rem;min-height:52px;padding:.8rem 1.1rem;"
+      + "background:#10242f;color:#fff;font-size:1.05rem;font-weight:700;"
+      + "border-radius:12px;box-shadow:0 8px 28px rgba(16,36,47,.35)";
+    const spin = document.createElement("span");
+    spin.style.cssText = "flex:0 0 auto;width:20px;height:20px;border-radius:50%;"
+      + "border:3px solid rgba(255,255,255,.35);border-top-color:#fff;"
+      + "animation:nadlan-switch-spin .8s linear infinite";
+    if (!document.getElementById("nadlan-switch-spin-style")) {
+      const style = document.createElement("style");
+      style.id = "nadlan-switch-spin-style";
+      style.textContent = "@keyframes nadlan-switch-spin{to{transform:rotate(360deg)}}"
+        + "@media (prefers-reduced-motion:reduce){#nadlan-switch-banner span{animation:none !important}}";
+      document.head.appendChild(style);
+    }
+    banner.append(spin, document.createTextNode("Loading " + label + "\\u2026"));
+    document.body.appendChild(banner);
+    const nav = document.querySelector(".st-key-nav");
+    document.querySelectorAll('[data-testid="stElementContainer"]').forEach(el => {
+      if (el.contains(button) || (nav && el.contains(nav))) return;
+      if (nav && !(nav.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+      // !important so the stale-fade rule (opacity .6 !important) cannot
+      // brighten the old section back up during the round trip.
+      el.style.setProperty("opacity", ".15", "important");
+      el.setAttribute("data-nadlan-dimmed", "1");
+    });
+    const started = Date.now();
+    let sawStale = false;
+    window.nadlanSwitchTimer = setInterval(() => {
+      const placeholder = document.querySelector(".section-loading");
+      const placeholderVisible = placeholder
+        && placeholder.getBoundingClientRect().height > 0
+        && placeholder.closest('[data-testid="stElementContainer"]')
+             .getBoundingClientRect().height > 0;
+      if (document.querySelector('[data-stale="true"]')) sawStale = true;
+      const elapsed = Date.now() - started;
+      // Hand over to the server placeholder once it is visibly painted;
+      // otherwise clear when the run finishes (stale marks gone), with
+      // a hard cap so the banner can never stick over a finished page.
+      if (placeholderVisible || (sawStale && !document.querySelector('[data-stale="true"]') && elapsed > 400)
+          || elapsed > 8000) clear();
+    }, 50);
+  }, true);
+}
+</script>
+"""
+
+
+def switch_feedback() -> None:
+    """Install the click-time loading banner/dim (see SWITCH_FEEDBACK_JS)."""
+    st.html(SWITCH_FEEDBACK_JS, unsafe_allow_javascript=True)
 
 
 def esc(value) -> str:

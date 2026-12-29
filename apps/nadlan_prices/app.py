@@ -62,6 +62,9 @@ ISRAEL_VIEW = pdk.ViewState(
 MAX_COMPARE = 4
 
 ui.styles()
+# Click-time loading banner + dim, so a section switch reacts in the
+# browser immediately instead of after the server round trip.
+ui.switch_feedback()
 # The map's hover box always opens to the right of the pointer and is cut off at the window's edge;
 # move it to the left of the pointer when it would leave the map. CSS alone cannot tell where it is.
 st.html(
@@ -408,7 +411,7 @@ page = ui.navigation()
 # placeholder (see ui.switch_phase). First load renders directly.
 _switch = ui.switch_phase(st.session_state, page)
 if _switch == "placeholder":
-    ui.loading_placeholder(page)
+    ui.loading_placeholder(page, hide_stale=ui.PHASE1_HIDE_STALE)
     st.rerun()
 _loading_slot = (
     ui.loading_placeholder(page, hide_stale=True) if _switch == "render-after-switch" else None
