@@ -21,7 +21,7 @@ def path_for(years: int) -> Path:
     return DATA / f"hood_prices_{years}y.geojson.gz"
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load(path: str) -> dict | None:
     p = Path(path)
     if not p.exists():

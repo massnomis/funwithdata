@@ -29,6 +29,14 @@ systemctl --user stop nadlan                   # stop it; the health check leave
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux at sign-in, and
 these units start with it. The other sites and the tunnel have their own units: see `ops/README.md`.
 
+Health and freshness, for monitors: `/_stcore/health` answers `ok` when the
+process serves; `/app/static/freshness.json` carries the price-crawl time,
+the newest deal date and how old the data may get before it counts as stale
+(`at: null` means no data collected yet). Visitors never see tracebacks
+(`.streamlit/config.toml`: `showErrorDetails = "none"`; details stay in
+`~/run-logs/nadlan.log`), and uploads are capped at 2 MB — the only uploads
+are the small watchlist/workspace JSON lists.
+
 # Daily deals refresh (macOS launchd)
 
 `refresh_deals.sh` runs `over_deals.py --recent 90` once a day. It re-fetches the last 90 days

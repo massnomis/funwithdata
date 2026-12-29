@@ -16,6 +16,8 @@ chartCategoricalColors = ["#0f6b8f", "#d9822b", "#6b4c9a", "#3a8a4d"]
 
 [client]
 toolbarMode = "minimal"
+# Visitors get a plain error, never a traceback with server paths.
+showErrorDetails = "none"
 
 [browser]
 gatherUsageStats = false
@@ -23,3 +25,7 @@ gatherUsageStats = false
 [server]
 runOnSave = false
 enableStaticServing = true
+# The only uploads are small JSON lists (watchlist / workspace); the
+# Streamlit default would accept 200 MB into memory.
+maxUploadSize = 2
+fileWatcherType = "none"

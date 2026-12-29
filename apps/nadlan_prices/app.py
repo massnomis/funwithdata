@@ -168,10 +168,15 @@ def deal_counts(stamp: str) -> tuple[dict, str | None]:
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
+def _lottery_fetch() -> pd.DataFrame:
+    return lotteries.fetch()
+
+
 def lottery_records() -> tuple[pd.DataFrame | None, str]:
     try:
-        return lotteries.fetch(), ""
+        return _lottery_fetch(), ""
     except Exception as exc:  # data.gov.il down: the rest of the app still works
+        # Not cached: a brief outage must not blank this view for a day.
         return None, exc.__class__.__name__
 
 
@@ -303,6 +308,13 @@ def show_value(v, kind: str) -> str:
 db = store()
 cover = db.coverage()
 if not cover["settlements"]:
+    try:
+        import freshness
+
+        # Health can be ok while there is no data; say so where monitors read.
+        freshness.publish(None, "no price data collected yet", 3600)
+    except Exception:  # noqa: BLE001 - freshness must never break the page
+        pass
     st.title("Israel Property Prices")
     st.warning(
         "There is no data to show yet. The first figures are collected within minutes of the first run "
@@ -1973,8 +1985,10 @@ if True:
     ### Where the numbers come from
     - **Average prices and rents:** the public Nadlan website of the Israel Tax Authority (nadlan.gov.il). The
       figures are based on reported sales and rental contracts, not asking prices. This site holds the Tax
-      Authority's release of {RELEASE}. Reuse terms are not stated in the material collected here,
-      so no licence is claimed for these figures; licence status unknown.
+      Authority's release of {RELEASE}. No open reuse licence was found on nadlan.gov.il
+      (checked 29 December 2026), and the general gov.il terms reserve copyright to the State
+      of Israel, so no licence is claimed for these figures; the source is credited here and
+      beside the figures.
     - **Resale deals:** individual sales declared to the Tax Authority, as republished by over.org.il, from
       {pr.day(first_deal)} to {pr.day(newest_deal)}. They are used for the deal counts, Recent sales, and to decide
       which places have enough sales to be ranked. over.org.il's docs say use is open for any
@@ -1985,8 +1999,9 @@ if True:
       for information only and has no legal standing. Neighbourhoods are matched to an outline by town and name
       (allowing for spelling), then by where their point falls. Where one outline holds several of the Tax
       Authority's neighbourhoods, it is shared between them by nearest point, and the tooltip says the outline is
-      approximate. The rest appear as dots. No reuse licence is stated in the material collected
-      here; licence status unknown.
+      approximate. The rest appear as dots. The GovMap terms reserve copyright in the layer to
+      the Israel Mapping Center and require prior written consent to copy or publish it beyond
+      fair-use quotation with the source stated; no such consent is recorded here.
     - **Urban renewal:** mitar.co.il, which compiles the Planning Administration and the Government Urban Renewal
       Authority registries ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Not an official publication.
       Towns are matched by name, so a few towns have no figure.
@@ -1997,12 +2012,15 @@ if True:
       and reduced to medians by locality, district and year. The Audit and downloads section there lists
       every rule and how many sales it removes. Same over.org.il terms as the resale deals above:
       open for any purpose per its docs, no named licence stated.
-    - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il). Reuse terms are not
-      stated in the material collected here; licence status unknown.
+    - **Price index:** the Central Bureau of Statistics (CBS), api.cbs.gov.il, under the
+      [CBS open licence](https://www.cbs.gov.il/en/Pages/Enduser-license.aspx) (version 2.1),
+      which allows copying, distribution and derivative works, commercial or not, with the
+      source acknowledged and no suggestion of CBS endorsement. Acknowledgement: The Central
+      Bureau of Statistics (CBS), price indices, available online at api.cbs.gov.il, copied and
+      distributed under the CBS licence linked above.
     - **Town names:** the Central Bureau of Statistics locality list and OpenStreetMap, shown in English and
-      Hebrew. District names are bilingual too. The OpenStreetMap part is ODbL; reuse terms for
-      the Central Bureau of Statistics locality list are not stated in the material collected
-      here, so that part's licence status is unknown.
+      Hebrew. District names are bilingual too. The OpenStreetMap part is ODbL; the CBS locality
+      list is under the same CBS open licence as the price index above.
     - **Neighbourhood names:** OpenStreetMap name:en (© OpenStreetMap contributors, ODbL), matched to each
       neighbourhood by its Hebrew name and location. Shown as English · Hebrew where OpenStreetMap has an
       English name for it; a neighbourhood without one is shown in Hebrew only. No names are machine-translated.

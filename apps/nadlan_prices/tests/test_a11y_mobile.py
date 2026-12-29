@@ -82,3 +82,8 @@ def test_showing_counts_and_deal_window_labels():
     streets = (APP / "street_ranks.py").read_text()
     assert "Showing {len(view):,} streets (phone list: first" in streets
     assert "rank_scale" in streets
+
+
+def test_map_legend_padding_and_gentler_stale_fade():
+    assert ".map-legend{padding-right:3rem" in ui.CSS
+    assert '[data-stale="true"]{opacity:.6' in ui.CSS

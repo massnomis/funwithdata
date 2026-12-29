@@ -33,7 +33,7 @@ PALETTE = [list(c) for c in colors.SEQUENTIAL]
 PALETTE_REVERSED = [list(c) for c in reversed(colors.SEQUENTIAL)]
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_tables() -> dict[str, pd.DataFrame]:
     names = ["localities", "locality_year", "district_year", "national_year"]
     tables = {}
@@ -43,12 +43,12 @@ def load_tables() -> dict[str, pd.DataFrame]:
     return tables
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_text(name: str) -> str:
     return (DATA / name).read_text(encoding="utf-8")
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_audit() -> dict:
     return json.loads(load_text("audit.json"))
 
@@ -391,10 +391,12 @@ def audit_tab(tables: dict) -> None:
     st.markdown(body)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_parcels(code: str) -> dict | None:
     import gzip
 
+    if not str(code).isdigit():  # settlement codes only; never a path
+        return None
     path = DATA / "parcels" / f"{code}_parcels.geojson.gz"
     if not path.exists():
         return None

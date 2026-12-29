@@ -1,7 +1,5 @@
 # Israel property prices
 
-> **Status: legacy explorer** — still live at nadlan.ziondata.link and builds the figures Nadlan 2 shows; canonical site is Nadlan 2 (nadlan2.ziondata.link). See `REGISTRY.md`.
-
 Streamlit app at **nadlan.ziondata.link**, the legacy explorer for property prices (canonical site: Nadlan 2, `apps/nadlan2/`, nadlan2.ziondata.link; see `REGISTRY.md`): a map, rankings
 and a place explorer for average sale prices and rents by number of rooms (3, 4, 5, all) in every town
 and neighbourhood, the cost of moving up a room, individual resale deals (with a CSV download for any
@@ -37,18 +35,19 @@ different sales, with the deal count and median together.
 
 ## Sources, licence and reuse
 
-Only terms evidenced in this repo are stated; anything else is marked unknown rather than guessed.
+Terms below were checked against the publishers' own pages on 29 December 2026; where no open
+licence was found, that is stated rather than guessed.
 
 | Source | Used for | Licence / reuse terms |
 | --- | --- | --- |
-| Israel Tax Authority, nadlan.gov.il public pages | Town/neighbourhood average prices and rents, quarterly series | Not stated in the material collected here — status unknown, no licence claimed |
+| Israel Tax Authority, nadlan.gov.il public pages | Town/neighbourhood average prices and rents, quarterly series | No open reuse licence found on nadlan.gov.il (checked 29 Dec 2026); general gov.il terms reserve copyright to the State of Israel, allow fair-use quotation with the source stated, and require prior written approval to copy or publish protected material — no licence claimed, source credited beside the figures |
 | over.org.il (Tax Authority deal records, long-run archive, neighbourhood layer, lookup/tenders endpoints) | Resale deals, deal counts, history medians | Its docs say use is open for any purpose and high-volume use should keep a local copy (this app does); no named licence stated |
-| Tax Authority GovMap deal layer | Raw/gap deal rows after the processed feed ends | Not stated in the material collected here — status unknown |
+| Tax Authority GovMap deal layer | Raw/gap deal rows after the processed feed ends | GovMap terms reserve copyright and require prior written consent to copy, distribute or publish protected material beyond fair use; no such consent is recorded here |
 | OpenStreetMap (Geofabrik extract) | Town outlines, neighbourhood amenities, English neighbourhood names, part of town names | ODbL, © OpenStreetMap contributors |
-| Israel Mapping Center neighbourhood layer (via over.org.il) | Neighbourhood outlines | Source says for information only, no legal standing; no reuse licence stated here — status unknown |
+| Israel Mapping Center neighbourhood layer (GovMap layer 22, via over.org.il) | Neighbourhood outlines | Source says for information only, no legal standing. GovMap terms reserve copyright to the Israel Mapping Center and partner ministries, require prior written consent to copy, distribute or publish protected material beyond fair-use quotation with the source stated, and bar commercial or non-personal use without approval; no such consent is recorded here |
 | mitar.co.il city file | Urban renewal by city | CC BY 4.0, attribution in the app |
 | Ministry of Construction and Housing via data.gov.il | Discounted-lottery prices per m² | Licence as published on data.gov.il for that dataset |
-| Central Bureau of Statistics (api.cbs.gov.il, locality list) | District price indices, town names | Not stated in the material collected here — status unknown |
+| Central Bureau of Statistics (api.cbs.gov.il, locality list) | District price indices, town names | CBS open licence (version 2.1, 3 Jan 2016): copy, distribute, publish and make derivative works, commercial or not, with the source acknowledged in the licence's format and no suggestion of CBS endorsement — https://www.cbs.gov.il/en/Pages/Enduser-license.aspx |
 
 ## Collect the data
 
