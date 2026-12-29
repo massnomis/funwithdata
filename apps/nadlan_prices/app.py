@@ -31,6 +31,7 @@ import lookup as property_lookup
 import lotteries
 import pandas as pd
 import present as pr
+import preview
 import pro
 import pydeck as pdk
 import quality
@@ -45,36 +46,10 @@ from db import Store, default_path
 from urban import normalize
 
 st.set_page_config(page_title="Israel Property Prices", page_icon="🏠", layout="wide")
-# What the page says before its JavaScript runs (site_polish shell): what the
-# site shows, where the figures come from and how they are dated, in the same
-# words the trust line, footer and About text use after load. No date, count
-# or figure is hardcoded here: the page dates its release when it loads.
-SHELL_TEXT = (
-    "What homes in Israel really sold for: average sale prices and rents by "
-    "town and neighbourhood, a map, rankings, town comparison, resale deals, "
-    "history since 1998, urban renewal and discounted-lottery homes.\n\n"
-    "Figures are averages of declared closed sale prices and reported rents "
-    "from the Israel Tax Authority (nadlan.gov.il), with resale deals as "
-    "republished by over.org.il. Asking prices are not closing prices, and "
-    "an average is not an appraisal. Town outlines are from OpenStreetMap "
-    "contributors (ODbL), urban-renewal data from mitar.co.il (CC BY 4.0), "
-    "and price indices from the Central Bureau of Statistics. Places with "
-    "too few sales are shown without a figure, never guessed.\n\n"
-    "The Tax Authority refreshes its figures about once a month; the page "
-    "shows the release and data-as-of dates when it loads, so check the "
-    "date shown with a figure. A newer main version, Nadlan 2, is at "
-    "nadlan2.ziondata.link and shows medians instead of averages, so its "
-    "figures will not match these. This site stays available."
-)
-site_polish.apply(
-    site_polish.Preview(
-        title="Israel Property Prices",
-        description="Home prices across Israel: map, town rankings, rents, resale deals, "
-        "history since 1998, urban renewal and discounted-lottery homes.",
-        url="https://nadlan.ziondata.link",
-        shell=SHELL_TEXT,
-    )
-)
+# Link preview and the static first-screen shell (preview.py, installed by
+# serve.py before Streamlit starts; applying it here too keeps a plain
+# `streamlit run app.py` working, with the shell from the first session on).
+site_polish.apply(preview.PREVIEW)
 # Canonical-site banner: nadlan2 is the main property site now (see README.md "Canonical
 # sites"). This site stays live and is not redirected. The banner itself renders below the
 # headline price (search "Two Nadlan sites" below) so a phone visitor sees a price first;
@@ -380,7 +355,10 @@ st.markdown(
         if HEADLINE
         else ""
     )
-    + f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · averages from the {RELEASE} release · "
+    + f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · "
+    f"published average, last 12 months · Israel Tax Authority (nadlan.gov.il), averages from the "
+    f"{RELEASE} release, gathered {pr.day(cover['last_fetched'])} · "
+    "the source does not publish the number of sales behind this average · "
     "<span class='honesty-badge'>Closed deals only — asking prices are not closing prices</span></p>",
     unsafe_allow_html=True,
 )
@@ -393,9 +371,13 @@ st.info(
     f"{COV_TOWNS:,} towns, from records to {NEWEST}. "
     "[Nadlan 2](https://nadlan2.ziondata.link), the new main version, shows **medians** "
     "for 193 towns with reliable full-year figures, from records to 17 Sep 2026 — so its "
-    "figures will not match the averages here. This site stays available for now.\n\n"
-    "שני אתרי נדל״ן, מספרים שונים: האתר הישן הזה מציג ממוצעים, ונדל״ן 2 מציג חציונים "
-    "ליותר יישובים ועם רשומות חדשות יותר — לכן המספרים לא יתאימו."
+    "figures will not match the averages here. This site stays available for now."
+)
+st.markdown(
+    "<p class='he-under' lang='he' dir='rtl'>שני אתרי נדל״ן, מספרים שונים: "
+    "האתר הישן הזה מציג ממוצעים, ונדל״ן 2 מציג חציונים "
+    "ליותר יישובים ועם רשומות חדשות יותר — לכן המספרים לא יתאימו.</p>",
+    unsafe_allow_html=True,
 )
 st.markdown(
     "<p class='trust-line'><strong>Source:</strong> Israel Tax Authority (nadlan.gov.il), resale deals via over.org.il "
@@ -703,12 +685,20 @@ def place_card(row: pd.Series, full: bool) -> None:
     )
     if pd.notna(row["price_as_of"]):
         what = f"Last known figure, {pr.month(row['price_as_of'])}: no sales in the last year"
+    # Period is in the label above; source, release and data-as-of sit beside the
+    # figure too, so a town card read on its own still says where its number is from.
+    what += (
+        f" · Israel Tax Authority release {RELEASE} · data as of {NEWEST} · "
+        "sales count behind the average not published"
+    )
     chips = ui.change_chip(row["change_pct"]) + ui.against_average(row["vs_country"])
     if full and not rent and pd.notna(row["yield"]):
         chips += f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)}</span>"
     if pd.notna(row["deals_n"]):
         where = "" if level == "settlement" else " in the town"
-        chips += f"<span class='chip'>{pr.count(row['deals_n'])} sales{where} in a year</span>"
+        chips += f"<span class='chip'>{pr.count(row['deals_n'])} recorded sales{where} in a year</span>"
+    else:
+        chips += "<span class='chip'>Recorded sales count not available</span>"
     extra = ""
     if full:
         if any(pd.notna(row[f"p{r}"]) for r in ("3", "4", "5")):
@@ -1057,11 +1047,25 @@ if True:
             pid = int(row["id"])
             place_name = row["short"]
             place_card(row, full=True)
-            latest = town_sales(str(row["name"])).head(6) if level == "settlement" else pd.DataFrame()
+            town_deals = town_sales(str(row["name"])) if level == "settlement" else pd.DataFrame()
+            latest = town_deals.head(6)
             history_col, sales_col = st.columns([1.55, 1])
             with sales_col:
                 if not latest.empty:
                     st.subheader("Latest sales")
+                    # The published average above and these recorded deals cover
+                    # different sales; say so beside the list, with the deal
+                    # count and median together.
+                    recent_year = town_deals[
+                        town_deals["date"] >= town_deals["date"].max() - pd.DateOffset(months=12)
+                    ]
+                    amounts = recent_year["amount"].dropna()
+                    if len(amounts):
+                        st.caption(
+                            f"{len(amounts):,} recorded deals in the last 12 months, median "
+                            f"{fmt_money(amounts.median())}. Recorded deals and the published "
+                            "averages cover different sales, so the figures will not match."
+                        )
                     st.markdown(
                         "<ul class='rows'>"
                         + "".join(
@@ -1764,6 +1768,12 @@ if True:
                             k[0].metric("Sales in this town", f"{len(place_deals):,}")
                             k[1].metric("Median price", fmt_money(place_deals["amount"].median()))
                             k[2].metric("Median per m²", pr.full_money(place_deals["ppm"].median()))
+                            st.caption(
+                                f"{len(place_deals):,} recorded deals in the last {period} months, "
+                                f"median {fmt_money(place_deals['amount'].median())}. Recorded deals "
+                                "and the published town averages cover different sales, so the "
+                                "figures will not match."
+                            )
                         place_deals = dealmod.search_address(place_deals, text, street)
                         rec = dealmod.with_buildings(place_deals.head(300))
                         num_cols = [
@@ -1945,27 +1955,36 @@ if True:
     ### Where the numbers come from
     - **Average prices and rents:** the public Nadlan website of the Israel Tax Authority (nadlan.gov.il). The
       figures are based on reported sales and rental contracts, not asking prices. This site holds the Tax
-      Authority's release of {RELEASE}.
+      Authority's release of {RELEASE}. Reuse terms are not stated in the material collected here,
+      so no licence is claimed for these figures; licence status unknown.
     - **Resale deals:** individual sales declared to the Tax Authority, as republished by over.org.il, from
       {pr.day(first_deal)} to {pr.day(newest_deal)}. They are used for the deal counts, Recent sales, and to decide
-      which places have enough sales to be ranked.
-    - **Town outlines:** OpenStreetMap contributors (ODbL), simplified. Some West Bank boundaries are contested.
+      which places have enough sales to be ranked. over.org.il's docs say use is open for any
+      purpose, and that high-volume use should keep a local copy (this site does); no named
+      licence is stated there.
+    - **Town outlines:** © OpenStreetMap contributors (ODbL), simplified. Some West Bank boundaries are contested.
     - **Neighbourhood outlines:** the Israel Mapping Center layer, via over.org.il. The source says the layer is
       for information only and has no legal standing. Neighbourhoods are matched to an outline by town and name
       (allowing for spelling), then by where their point falls. Where one outline holds several of the Tax
       Authority's neighbourhoods, it is shared between them by nearest point, and the tooltip says the outline is
-      approximate. The rest appear as dots.
+      approximate. The rest appear as dots. No reuse licence is stated in the material collected
+      here; licence status unknown.
     - **Urban renewal:** mitar.co.il, which compiles the Planning Administration and the Government Urban Renewal
       Authority registries ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Not an official publication.
       Towns are matched by name, so a few towns have no figure.
     - **Discounted lotteries:** the Ministry of Construction and Housing (data.gov.il), for the “Mechir LaMishtaken”
-      programme. These are subsidised new homes sold by lottery, not resale prices.
+      programme. These are subsidised new homes sold by lottery, not resale prices. Licence as
+      published on data.gov.il for that dataset.
     - **Long-run history:** the full Tax Authority deal archive from 1998, as republished by over.org.il, cleaned
       and reduced to medians by locality, district and year. The Audit and downloads section there lists
-      every rule and how many sales it removes.
-    - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il).
+      every rule and how many sales it removes. Same over.org.il terms as the resale deals above:
+      open for any purpose per its docs, no named licence stated.
+    - **Price index:** the Central Bureau of Statistics (api.cbs.gov.il). Reuse terms are not
+      stated in the material collected here; licence status unknown.
     - **Town names:** the Central Bureau of Statistics locality list and OpenStreetMap, shown in English and
-      Hebrew. District names are bilingual too.
+      Hebrew. District names are bilingual too. The OpenStreetMap part is ODbL; reuse terms for
+      the Central Bureau of Statistics locality list are not stated in the material collected
+      here, so that part's licence status is unknown.
     - **Neighbourhood names:** OpenStreetMap name:en (© OpenStreetMap contributors, ODbL), matched to each
       neighbourhood by its Hebrew name and location. Shown as English · Hebrew where OpenStreetMap has an
       English name for it; a neighbourhood without one is shown in Hebrew only. No names are machine-translated.
