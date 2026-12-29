@@ -27,8 +27,9 @@
   const pctClass = (p) => (p == null ? "" : p > 0 ? "up" : p < 0 ? "down" : "");
   /* ---------- i18n (Phase 1: core visitor surfaces) ----------
      Dictionary keyed by surface; en/he key sets must match exactly
-     (pinned by tests/test_i18n.py). Analyst/watchlist/estimate/parcel/
-     About stay English for now and are labelled as such in Hebrew UI.
+     (pinned by tests/test_i18n.py). Phase 2 adds estimate, parcel and
+     a Hebrew About summary (full About stays English, labelled).
+     Analyst/watchlist stay English and are labelled as such.
      Language: ?lang=he (shareable) wins, then localStorage, else
      English. A Hebrew browser gets a dismissible suggestion banner,
      never an auto-switch. */
@@ -286,14 +287,73 @@
       "footer.figures": "Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Closed deals only — asking prices are not closing prices. Not an appraisal and not advice.",
       "footer.about": "About the data", "footer.method": "Method & limitations",
       "footer.official": "Official source: nadlan.gov.il",
+      "est.title": "Estimate a home price", "est.lede": "A rough figure from the town's median price per m² for {year}, scaled for size, age and new builds using the coefficients from our price model. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
+      "est.town": "Town", "est.fewSales": " (few sales)",
+      "est.size": "Size, m²", "est.yearBuilt": "Year built (optional)",
+      "est.roomsOpt": "Rooms (optional)", "est.egYear": "e.g. 1995",
+      "est.egRooms": "e.g. 3.5", "est.newBuild": "New or still under construction",
+      "est.button": "Estimate", "pay.title": "Monthly payment",
+      "pay.lede": "Uses the estimate above. Rate, down payment and term are your assumptions: set them to your bank's offer.", "pay.down": "Down payment, %",
+      "pay.rate": "Interest rate, % a year", "pay.term": "Term, years",
+      "est.resultFor": "Estimated sale price for {area} m² in {town}", "est.middleHalf": "Middle half of sales for this town: {lo} to {hi}",
+      "est.tooFewTown": "This town has too few sales in {year} to give its own price, so the national median is used instead. Treat this as very rough.", "est.howH": "How the figure is made",
+      "est.stepBase": "Start from the town median of {base} per m² ({year}), at a typical size of {size} m².", "est.stepSize": "Size: price rises with area, roughly with elasticity {el}. {area} m² vs {size} m² gives ×{factor}.",
+      "est.stepAge": "Age: {detail}.", "est.stepAgeDetail": "{years} years old, {pct}% per decade gives ×{factor}",
+      "est.stepAgeNone": "no build year given, so no age adjustment", "est.stepNew": "New or under construction: {detail}.",
+      "est.stepNewDetail": "{pct}% gives ×{factor}", "est.stepNewNone": "not applied",
+      "est.stepRange": "Range: the town's 25th to 75th percentile of ₪/m² for {year}.", "est.modelNote": "Price model R² {r2} on {n} sales (R² {r2b} using 2022 on). Associations from declared prices, not causes.",
+      "pay.onLoan": "Monthly payment on a loan of {loan}", "pay.downLabel": "Down payment:",
+      "pay.total": "Total repaid over {years}:", "pay.interest": "Of which interest:",
+      "pay.excludes": "Excludes purchase tax, fees, insurance and lender limits on loan size and income. The rate is not a quote.", "est.conf": "Confidence: <strong>{level}</strong>, {note} in the last {w} months.",
+      "est.confHigh": "High", "est.confMed": "Medium",
+      "est.confLow": "Low", "est.confHighNote": "10 or more comparable sales",
+      "est.confMedNote": "5 to 9 comparable sales", "est.confLowNote": "fewer than 5 comparable sales",
+      "est.filterArea": "{lo} to {hi} m²", "est.filterRooms": "about {rm} rooms (±0.5)",
+      "est.filterBuilt": "built {by} ±10 years", "est.compsH": "Comparable sales",
+      "est.salesFrom": "Sales from the last", "est.monthsOption": "{m} months",
+      "est.noComps": "No recorded sale in {town} matches {filter}, in the last {w} months.", "est.saveSearch": "Save this search",
+      "est.compsSummary": "{sales} in {town} in the last {w} months, {filter}. Median price {med}, median ₪/m² {medPpm}.", "est.medTimes": "Median ₪/m² × {area} m²:",
+      "est.weakGuide": "Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.", "est.compsFoot": "Newest {shown} of {total} shown. Records run to {date}. Medians are not adjusted for floor, condition or street.",
+      "est.compsUnavailable": "Comparable sales are not available right now.", "est.parcelAria": "Parcel {id}: block {g}, parcel {h}",
+      "save.saving": "Saving…", "save.saved": "Saved for {days}. <a href=\"#/saved?k={token}\">Open the saved search</a>. Anyone with that link can see it.",
+      "save.failed": "Could not save: {err}", "sale.colDate": "Date",
+      "sale.colPrice": "Price", "sale.colArea": "Area",
+      "sale.colRooms": "Rooms", "sale.colBuilt": "Built",
+      "sale.colPpm": "₪/m²", "sale.colParcel": "Parcel",
+      "pcl.title": "Sales on one plot", "pcl.loading": "Loading the parcel index…",
+      "pcl.loadFailH": "Parcel data did not load", "pcl.lede": "See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.",
+      "pcl.block": "Block (gush)", "pcl.parcel": "Parcel (helka)",
+      "pcl.blockPh": "block number", "pcl.parcelPh": "parcel number",
+      "pcl.lookup": "Look up", "pcl.addrSearch": "Search by address",
+      "pcl.addrPh": "street, or street and number, in the town chosen above", "pcl.suggLabel": "Street suggestions",
+      "pcl.enterBoth": "Enter both the block and the parcel number.", "pcl.lookingUp": "Looking up {town}…",
+      "pcl.loadFailTown": "Could not load the parcel data for this town. {err}", "pcl.none": "No residential sale is recorded for block {g}, parcel {h} in {town}. Check the numbers on your land registry extract. A parcel with only commercial sales, or only part-share sales, shows as empty here.",
+      "pcl.head": "Block {g}, parcel {h} · {town}", "pcl.medianPpm": "Median price per m²: {ppm}",
+      "pcl.buildingsShare": "{buildings} share this block and parcel:", "pcl.buildingsNote": "The register lists addresses for the whole parcel, not for each sale, so a sale below cannot be tied to one of these buildings.",
+      "pcl.addrInRegister": "Address in the register:", "pcl.noAddr": "The register gives no street address for this parcel.",
+      "pcl.recentH": "Most recent sales", "pcl.unitCol": "Unit (sub-parcel)",
+      "pcl.unitTitle": "Sub-parcel: the unit's number in the land registry", "pcl.foot": "The deal records give each sale's unit by its sub-parcel number, not an apartment number, and do not give the floor. The count covers every sale on this parcel. The table shows the {recent} most recent. Records run to {date}, from the Tax Authority's public deal records.",
+      "pcl.addrHint": "Type part of an address or street to list the parcels that match.", "pcl.addrLoadFail": "Address data did not load. {err}",
+      "pcl.noAddrMatch": "No parcel in this town has a register address containing “{q}”. {hint}", "pcl.hintLatin": "Street names in the register are in Hebrew — type the street in Hebrew, or the town name in English to list its streets.",
+      "pcl.hintOnly": "Only parcels whose register entry has an address can be found this way.", "pcl.matchSummary": "{parcels} match{more}. Choose one to see its sales.",
+      "pcl.matchMore": ", the 25 with most sales shown", "pcl.colAddr": "Address in the register",
+      "pcl.colBlockParcel": "Block-parcel", "pcl.colSales": "Sales",
+      "pcl.colMedianPpm": "Median ₪/m²", "pcl.liveChecking": "Checking the live service for every sale on this parcel…",
+      "pcl.liveH": "Every sale on this parcel", "pcl.liveSummary": "{sales}{more}. Records to {date}. From the live service.",
+      "pcl.liveMore": ", the newest {shown} shown", "pcl.liveFail": "The live service did not answer, so only the figures above are shown.",
+      "about.h1": "About the data", "aboutSum.h": "Summary",
+      "aboutSum.what": "This site shows median sale prices per m² for towns and neighbourhoods across Israel, Hot Streets and Sexy Neighbourhoods rankings, a rough home-price estimate, and the sales recorded on one parcel (block and parcel).", "aboutSum.source": "Every sale is a deal record published by the Israel Tax Authority (gov.il), copied for public use by over.org.il. Deals run from 1998 to {date}.",
+      "aboutSum.closed": "Closed deals only: declared sale prices, not asking prices. A median is not an appraisal, a valuation or advice, and a declared price may not match the final price paid.", "aboutSum.counted": "Homes only (apartments, cottages and houses), whole properties only, and prices or sizes that are clearly wrong are removed — the clean sales behind each figure.",
+      "aboutSum.reliable": "A town figure is published from 5 clean sales in the year, but it is only called reliable at {min} or more sales. Below that it stays visible with a caution, because a few unusual sales can move a median a long way; places under 5 sales are shown for reference only and are not ranked.", "aboutSum.englishH": "The full explanation, in English",
+      "aboutSum.englishNote": "The full method, limits, licence and attribution below are in English.",
       "shell.h1": "What homes in Israel sold for",
     },
     he: {
       "brand.sub": "מחירי מכירה בישראל", "nav.skip": "דילוג לתוכן", "nav.menu": "תפריט",
       "nav.main": "ניווט ראשי", "nav.explore": "עיון", "nav.tools": "כלים", "nav.aboutData": "על הנתונים",
       "nav.streets": "רחובות חמים", "nav.home": "מפה ויישובים", "nav.rankings": "דירוג יישובים",
-      "nav.compare": "השוואת יישובים", "nav.estimate": "הערכת מחיר דירה (באנגלית)",
-      "nav.analyst": "ניתוח השקעות (באנגלית)", "nav.parcel": "מכירות בחלקה אחת (באנגלית)", "nav.about": "על הנתונים (באנגלית)",
+      "nav.compare": "השוואת יישובים", "nav.estimate": "הערכת מחיר דירה",
+      "nav.analyst": "ניתוח השקעות (באנגלית)", "nav.parcel": "מכירות בחלקה אחת", "nav.about": "על הנתונים (באנגלית)",
       "nav.findTown": "חיפוש יישוב", "nav.langToggle": "English", "nav.langToggleLabel": "Switch to English",
       "banner.text": "האתר זמין גם בעברית.", "banner.switch": "עברית", "banner.dismiss": "סגירה",
       "englishOnly.note": "העמוד הזה באנגלית בינתיים.",
@@ -541,6 +601,65 @@
       "footer.figures": "הנתונים הם חציונים של מחירי מכירה מוצהרים מרשומות העסקאות הציבוריות של רשות המסים (gov.il), בעיבוד האתר הזה. עסקאות שנסגרו בלבד — מחירי ביקוש אינם מחירי סגירה. לא הערכת שווי ולא ייעוץ.",
       "footer.about": "על הנתונים", "footer.method": "שיטה ומגבלות",
       "footer.official": "מקור רשמי: nadlan.gov.il",
+      "est.title": "הערכת מחיר דירה", "est.lede": "נתון גס מחציון המחיר למ״ר ביישוב לשנת {year}, מותאם לגודל, לגיל ולבנייה חדשה לפי המקדמים ממודל המחירים שלנו. הוא לא יודע מה הרחוב, הקומה, המצב, החניה או המרפסת, אז התייחסו אליו כנקודת פתיחה, לא כהערכת שווי.",
+      "est.town": "יישוב", "est.fewSales": " (מעט עסקאות)",
+      "est.size": "גודל, מ״ר", "est.yearBuilt": "שנת בנייה (לא חובה)",
+      "est.roomsOpt": "חדרים (לא חובה)", "est.egYear": "למשל 1995",
+      "est.egRooms": "למשל 3.5", "est.newBuild": "חדש או עדיין בבנייה",
+      "est.button": "הערכת מחיר", "pay.title": "תשלום חודשי",
+      "pay.lede": "מבוסס על ההערכה למעלה. הריבית, ההון העצמי והתקופה הם ההנחות שלכם: הגדירו אותם לפי הצעת הבנק שלכם.", "pay.down": "הון עצמי, %",
+      "pay.rate": "ריבית, % לשנה", "pay.term": "תקופה, שנים",
+      "est.resultFor": "מחיר מכירה משוער ל־{area} מ״ר ב{town}", "est.middleHalf": "החצי האמצעי של המכירות ביישוב הזה: {lo} עד {hi}",
+      "est.tooFewTown": "ביישוב הזה יש מעט מדי עסקאות ב־{year} כדי לתת מחיר משלו, אז במקום זה משתמשים בחציון הארצי. התייחסו לזה כנתון גס מאוד.", "est.howH": "איך הנתון מחושב",
+      "est.stepBase": "מתחילים מחציון היישוב, {base} למ״ר ({year}), בגודל אופייני של {size} מ״ר.", "est.stepSize": "גודל: המחיר עולה עם השטח, בערך בגמישות {el}. {area} מ״ר לעומת {size} מ״ר נותן ×{factor}.",
+      "est.stepAge": "גיל: {detail}.", "est.stepAgeDetail": "{years} שנים, {pct}% לעשור, נותן ×{factor}",
+      "est.stepAgeNone": "לא ניתנה שנת בנייה, אז אין התאמת גיל", "est.stepNew": "חדש או בבנייה: {detail}.",
+      "est.stepNewDetail": "{pct}% נותן ×{factor}", "est.stepNewNone": "לא הוחל",
+      "est.stepRange": "טווח: האחוזון ה־25 עד ה־75 של המחיר למ״ר ביישוב לשנת {year}.", "est.modelNote": "מודל המחירים: R² {r2} על {n} עסקאות (R² {r2b} מ־2022 ואילך). אלה קשרים ממחירים מוצהרים, לא סיבות.",
+      "pay.onLoan": "תשלום חודשי על הלוואה של {loan}", "pay.downLabel": "הון עצמי:",
+      "pay.total": "סך ההחזר במשך {years}:", "pay.interest": "מתוכו ריבית:",
+      "pay.excludes": "לא כולל מס רכישה, עמלות, ביטוח ומגבלות המלווה על גודל ההלוואה וההכנסה. הריבית אינה הצעת מחיר.", "est.conf": "רמת ביטחון: <strong>{level}</strong> — {note} ב־{w} החודשים האחרונים.",
+      "est.confHigh": "גבוהה", "est.confMed": "בינונית",
+      "est.confLow": "נמוכה", "est.confHighNote": "10 עסקאות דומות ומעלה",
+      "est.confMedNote": "5 עד 9 עסקאות דומות", "est.confLowNote": "פחות מ־5 עסקאות דומות",
+      "est.filterArea": "{lo} עד {hi} מ״ר", "est.filterRooms": "כ־{rm} חדרים (\u2066±0.5\u2069)",
+      "est.filterBuilt": "נבנה סביב {by} (\u2066±10\u2069 שנים)", "est.compsH": "עסקאות דומות",
+      "est.salesFrom": "עסקאות מהחודשים האחרונים", "est.monthsOption": "{m} חודשים",
+      "est.noComps": "אין עסקה רשומה ב{town} שמתאימה ל־{filter}, ב־{w} החודשים האחרונים.", "est.saveSearch": "שמירת החיפוש הזה",
+      "est.compsSummary": "{sales} ב{town} ב־{w} החודשים האחרונים, {filter}. חציון מחיר {med}, חציון ₪ למ״ר {medPpm}.", "est.medTimes": "חציון ₪ למ״ר × {area} מ״ר:",
+      "est.weakGuide": "פחות מחמש עסקאות דומות, אז הנתונים למעלה הם מדריך חלש. נסו תקופה ארוכה יותר.", "est.compsFoot": "החדשות ביותר מוצגות: {shown} מתוך {total}. הרשומות עד {date}. החציונים אינם מותאמים לקומה, למצב או לרחוב.",
+      "est.compsUnavailable": "עסקאות דומות אינן זמינות כרגע.", "est.parcelAria": "חלקה {id}: גוש {g}, חלקה {h}",
+      "save.saving": "שומר…", "save.saved": "נשמר ל־{days}. <a href=\"#/saved?k={token}\">פתיחת החיפוש השמור</a>. כל מי שיש לו את הקישור יכול לראות אותו.",
+      "save.failed": "לא הצלחנו לשמור: {err}", "sale.colDate": "תאריך",
+      "sale.colPrice": "מחיר", "sale.colArea": "שטח",
+      "sale.colRooms": "חדרים", "sale.colBuilt": "שנת בנייה",
+      "sale.colPpm": "₪ למ״ר", "sale.colParcel": "חלקה",
+      "pcl.title": "מכירות בחלקה אחת", "pcl.loading": "טוען את מפתח החלקות…",
+      "pcl.loadFailH": "נתוני החלקות לא נטענו", "pcl.lede": "ראו את הדירות שנמכרו בחלקה אחת. חלקה מזוהה לפי הגוש ומספר החלקה, שמופיעים בנסח הטאבו ובחוזי רכישה. מוצגות רק מכירות של יחידות שלמות של נכסי מגורים.",
+      "pcl.block": "גוש", "pcl.parcel": "חלקה",
+      "pcl.blockPh": "מספר גוש", "pcl.parcelPh": "מספר חלקה",
+      "pcl.lookup": "חיפוש", "pcl.addrSearch": "חיפוש לפי כתובת",
+      "pcl.addrPh": "רחוב, או רחוב ומספר, ביישוב שנבחר למעלה", "pcl.suggLabel": "הצעות רחובות",
+      "pcl.enterBoth": "הזינו גם את הגוש וגם את מספר החלקה.", "pcl.lookingUp": "מחפש ב{town}…",
+      "pcl.loadFailTown": "לא הצלחנו לטעון את נתוני החלקות ליישוב הזה. {err}", "pcl.none": "אין מכירת מגורים רשומה לגוש {g}, חלקה {h} ב{town}. בדקו את המספרים בנסח הטאבו. חלקה עם מכירות מסחריות בלבד, או מכירות של חלקים בלבד, תיראה כאן ריקה.",
+      "pcl.head": "גוש {g}, חלקה {h} · {town}", "pcl.medianPpm": "חציון מחיר למ״ר: {ppm}",
+      "pcl.buildingsShare": "{buildings} חולקים את הגוש והחלקה האלה:", "pcl.buildingsNote": "המרשם מציג כתובות לחלקה כולה, לא לכל מכירה, אז אי אפשר לקשור מכירה למטה לאחד המבנים האלה.",
+      "pcl.addrInRegister": "כתובת במרשם:", "pcl.noAddr": "המרשם לא נותן כתובת רחוב לחלקה הזאת.",
+      "pcl.recentH": "המכירות האחרונות", "pcl.unitCol": "יחידה (תת־חלקה)",
+      "pcl.unitTitle": "תת־חלקה: מספר היחידה במרשם המקרקעין", "pcl.foot": "רשומות העסקאות מזהות את היחידה בכל מכירה לפי מספר תת־החלקה, לא לפי מספר דירה, ולא נותנות את הקומה. הספירה כוללת כל מכירה בחלקה הזאת. הטבלה מציגה את {recent} האחרונות. הרשומות עד {date}, מרשומות העסקאות הציבוריות של רשות המסים.",
+      "pcl.addrHint": "הקלידו חלק מכתובת או מרחוב כדי לראות את החלקות שמתאימות.", "pcl.addrLoadFail": "נתוני הכתובות לא נטענו. {err}",
+      "pcl.noAddrMatch": "אין חלקה ביישוב הזה עם כתובת במרשם שמכילה ״{q}״. {hint}", "pcl.hintLatin": "שמות הרחובות במרשם בעברית — הקלידו את הרחוב בעברית, או את שם היישוב באנגלית כדי לראות את רחובותיו.",
+      "pcl.hintOnly": "רק חלקות שיש להן כתובת במרשם אפשר למצוא ככה.", "pcl.matchSummary": "נמצאו {parcels}{more}. בחרו חלקה כדי לראות את המכירות בה.",
+      "pcl.matchMore": " — מוצגות 25 החלקות עם הכי הרבה מכירות", "pcl.colAddr": "כתובת במרשם",
+      "pcl.colBlockParcel": "גוש־חלקה", "pcl.colSales": "מכירות",
+      "pcl.colMedianPpm": "חציון ₪ למ״ר", "pcl.liveChecking": "בודק בשירות החי את כל המכירות בחלקה הזאת…",
+      "pcl.liveH": "כל המכירות בחלקה הזאת", "pcl.liveSummary": "{sales}{more}. רשומות עד {date}. מהשירות החי.",
+      "pcl.liveMore": " — החדשות ביותר מוצגות ({shown})", "pcl.liveFail": "השירות החי לא ענה, אז מוצגים רק הנתונים למעלה.",
+      "about.h1": "על הנתונים", "aboutSum.h": "תקציר בעברית",
+      "aboutSum.what": "האתר מציג חציון מחיר למ״ר ליישובים ולשכונות בישראל, דירוגי רחובות חמים ושכונות מבוקשות, הערכה גסה של מחיר דירה, ואת המכירות הרשומות בחלקה אחת (גוש וחלקה).", "aboutSum.source": "כל מכירה היא רשומת עסקה שפרסמה רשות המסים (gov.il), והועתקה לשימוש ציבורי על ידי over.org.il. העסקאות מ־1998 עד {date}.",
+      "aboutSum.closed": "עסקאות שנסגרו בלבד: מחירי מכירה מוצהרים, לא מחירי ביקוש. חציון אינו הערכת שווי, שומה או ייעוץ, ומחיר מוצהר לא בהכרח זהה למחיר הסופי ששולם.", "aboutSum.counted": "דירות ובתים בלבד, נכסים שלמים בלבד, ומחירים או גדלים שברור שהם שגויים מוסרים — אלה העסקאות התקינות שמאחורי כל נתון.",
+      "aboutSum.reliable": "נתון ליישוב מתפרסם מ־5 עסקאות תקינות בשנה, אבל הוא נקרא אמין רק מ־{min} עסקאות ומעלה. מתחת לזה הוא נשאר גלוי עם אזהרה, כי כמה עסקאות חריגות יכולות להזיז חציון הרבה; מקומות עם פחות מ־5 עסקאות מוצגים לעיון בלבד ואינם מדורגים.", "aboutSum.englishH": "ההסבר המלא, באנגלית",
+      "aboutSum.englishNote": "השיטה המלאה, המגבלות, הרישיון והייחוס למטה מופיעים באנגלית.",
       "shell.h1": "בכמה נמכרו דירות בישראל",
     },
   };
@@ -566,6 +685,26 @@
     if (n === 2) return "יומיים";
     return `${num(n)} ימים`;
   };
+  const yearsWord = (n) => {
+    if (!isHe()) return `${n} year${n === 1 ? "" : "s"}`;
+    if (n === 1) return "שנה אחת";
+    if (n === 2) return "שנתיים";
+    return `${num(n)} שנים`;
+  };
+  const parcelsWord = (n) => {
+    if (!isHe()) return `${num(n)} parcel${n === 1 ? "" : "s"}`;
+    if (n === 1) return "חלקה אחת";
+    if (n === 2) return "שתי חלקות";
+    return `${num(n)} חלקות`;
+  };
+  const buildingsPhrase = (n) => {
+    if (!isHe()) return `${num(n)} buildings`;
+    if (n === 2) return "שני מבנים";
+    return `${num(n)} מבנים`;
+  };
+  // Bidi-isolate a bare number/factor in Hebrew text; English unchanged.
+  const isoNum = (v) => (isHe() ? `\u2066${v}\u2069` : String(v));
+  const sqm = (n) => (isHe() ? `${num(n)} מ״ר` : `${num(n)} m²`);
   // Data-file band/category labels are English; map the known set.
   const BAND_HE = {
     "Up to 2.5 rooms": "עד 2.5 חדרים", "3 to 3.5 rooms": "3 עד 3.5 חדרים",
@@ -1319,7 +1458,7 @@
     });
   }
 
-  const ENGLISH_ONLY_HEADS = new Set(["estimate", "analyst", "parcel", "saved", "about"]);
+  const ENGLISH_ONLY_HEADS = new Set(["analyst", "saved"]);
   function render(html) {
     if (isHe() && ENGLISH_ONLY_HEADS.has(S.routeHead)) {
       html = `<section class="wrap"><p class="note" role="note">${tr("englishOnly.note")}</p></section>` + html;
@@ -2160,7 +2299,7 @@
 
   function estimatePage(params) {
     setActive("estimate");
-    setTitle("Estimate a home price");
+    setTitle(tr("est.title"));
     const priced = S.towns.filter((t) => t.ppm != null && t.ppm_year === S.meta.latest_full_year).sort((a, b) => plainName(a).localeCompare(plainName(b)));
     const town = params.get("t") && S.byCode.has(params.get("t")) ? params.get("t") : "3000";
     const area = Number(params.get("a")) || 80;
@@ -2170,24 +2309,24 @@
     const co = S.meta.hedonic.coefficients;
     render(`
       <section class="wrap">
-        <h1>Estimate a home price</h1>
-        <p class="lede muted" style="max-width:72ch">A rough figure from the town's median price per m² for ${S.meta.latest_full_year}, scaled for size, age and new builds using the coefficients from our price model. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.</p>
+        <h1>${tr("est.title")}</h1>
+        <p class="lede muted" style="max-width:72ch">${tr("est.lede", { year: S.meta.latest_full_year })}</p>
         <form class="form card" id="est" style="margin:18px 0">
-          <label class="field">Town<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : " (few sales)"}</option>`).join("")}</select></label>
-          <label class="field">Size, m²<input type="number" name="a" min="20" max="400" step="1" value="${area}"></label>
-          <label class="field">Year built (optional)<input type="number" name="b" min="1900" max="${S.meta.ytd_year}" step="1" value="${esc(built)}" placeholder="e.g. 1995"></label>
-          <label class="field">Rooms (optional)<input type="number" name="rm" min="1" max="10" step="0.5" value="${esc(rooms)}" placeholder="e.g. 3.5"></label>
-          <label class="field" style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" name="n" ${isNew ? "checked" : ""} style="width:auto"> New or still under construction</label>
-          <button class="btn" type="submit">Estimate</button>
+          <label class="field">${tr("est.town")}<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
+          <label class="field">${tr("est.size")}<input type="number" name="a" min="20" max="400" step="1" value="${area}"></label>
+          <label class="field">${tr("est.yearBuilt")}<input type="number" name="b" min="1900" max="${S.meta.ytd_year}" step="1" value="${esc(built)}" placeholder="${tr("est.egYear")}"></label>
+          <label class="field">${tr("est.roomsOpt")}<input type="number" name="rm" min="1" max="10" step="0.5" value="${esc(rooms)}" placeholder="${tr("est.egRooms")}"></label>
+          <label class="field" style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" name="n" ${isNew ? "checked" : ""} style="width:auto"> ${tr("est.newBuild")}</label>
+          <button class="btn" type="submit">${tr("est.button")}</button>
         </form>
         <div id="est-out" aria-live="polite"></div>
         <div class="card" style="margin-top:14px">
-          <h2 class="card-title">Monthly payment</h2>
-          <p class="muted" style="margin:0 0 10px">Uses the estimate above. Rate, down payment and term are your assumptions: set them to your bank's offer.</p>
+          <h2 class="card-title">${tr("pay.title")}</h2>
+          <p class="muted" style="margin:0 0 10px">${tr("pay.lede")}</p>
           <form class="form" id="pay" style="margin-bottom:12px">
-            <label class="field">Down payment, %<input type="number" name="d" min="0" max="100" step="1" value="25"></label>
-            <label class="field">Interest rate, % a year<input type="number" name="r" min="0" max="20" step="0.05" value="4.5"></label>
-            <label class="field">Term, years<input type="number" name="y" min="1" max="40" step="1" value="25"></label>
+            <label class="field">${tr("pay.down")}<input type="number" name="d" min="0" max="100" step="1" value="25"></label>
+            <label class="field">${tr("pay.rate")}<input type="number" name="r" min="0" max="20" step="0.05" value="4.5"></label>
+            <label class="field">${tr("pay.term")}<input type="number" name="y" min="1" max="40" step="1" value="25"></label>
           </form>
           <div id="pay-out" aria-live="polite"></div>
         </div>
@@ -2219,22 +2358,22 @@
       out.innerHTML = `
         <div class="grid2" style="margin-top:6px">
           <div class="card">
-            <p class="muted" style="margin:0">Estimated sale price for ${A} m² in ${nameEn(t)}</p>
+            <p class="muted" style="margin:0">${tr("est.resultFor", { area: A, town: nameEn(t) })}</p>
             <p class="result num" style="margin:8px 0 2px">${ils(r(mid))}</p>
-            <p class="result-range num" style="margin:0">Middle half of sales for this town: ${ils(r(lo))} to ${ils(r(hi))}</p>
+            <p class="result-range num" style="margin:0">${tr("est.middleHalf", { lo: ils(r(lo)), hi: ils(r(hi)) })}</p>
             <p class="muted" id="est-conf" style="margin:10px 0 0"></p>
-            ${usingTown ? "" : `<div class="note" style="margin-top:12px">This town has too few sales in ${S.meta.latest_full_year} to give its own price, so the national median is used instead. Treat this as very rough.</div>`}
+            ${usingTown ? "" : `<div class="note" style="margin-top:12px">${tr("est.tooFewTown", { year: S.meta.latest_full_year })}</div>`}
           </div>
           <div class="card">
-            <h2 class="card-title">How the figure is made</h2>
+            <h2 class="card-title">${tr("est.howH")}</h2>
             <ol class="steps">
-              <li>Start from the town median of ${ils(base)} per m² (${S.meta.latest_full_year}), at a typical size of ${num(M)} m².</li>
-              <li>Size: price rises with area, roughly with elasticity ${co.area_elasticity}. ${A} m² vs ${num(M)} m² gives ×${areaF.toFixed(2)}.</li>
-              <li>Age: ${by ? `${ageYears} years old, ${co.per_decade_older_pct}% per decade gives ×${ageF.toFixed(2)}` : "no build year given, so no age adjustment"}.</li>
-              <li>New or under construction: ${newFlat ? `${co.new_or_planned_pct}% gives ×${newF.toFixed(3)}` : "not applied"}.</li>
-              <li>Range: the town's 25th to 75th percentile of ₪/m² for ${S.meta.latest_full_year}.</li>
+              <li>${tr("est.stepBase", { base: ils(base), year: S.meta.latest_full_year, size: num(M) })}</li>
+              <li>${tr("est.stepSize", { el: isoNum(co.area_elasticity), area: A, size: num(M), factor: isoNum(areaF.toFixed(2)) })}</li>
+              <li>${tr("est.stepAge", { detail: by ? tr("est.stepAgeDetail", { years: ageYears, pct: isoNum(co.per_decade_older_pct), factor: isoNum(ageF.toFixed(2)) }) : tr("est.stepAgeNone") })}</li>
+              <li>${tr("est.stepNew", { detail: newFlat ? tr("est.stepNewDetail", { pct: isoNum(co.new_or_planned_pct), factor: isoNum(newF.toFixed(3)) }) : tr("est.stepNewNone") })}</li>
+              <li>${tr("est.stepRange", { year: S.meta.latest_full_year })}</li>
             </ol>
-            <p class="muted" style="margin-top:12px;font-size:.9rem">Price model R² ${S.meta.hedonic.r2} on ${num(S.meta.hedonic.n_deals)} sales (R² ${S.meta.hedonic.r2_from_2022} using 2022 on). Associations from declared prices, not causes.</p>
+            <p class="muted" style="margin-top:12px;font-size:.9rem">${tr("est.modelNote", { r2: isoNum(S.meta.hedonic.r2), n: num(S.meta.hedonic.n_deals), r2b: isoNum(S.meta.hedonic.r2_from_2022) })}</p>
           </div>
         </div>`;
       const q = new URLSearchParams({ t: f.t.value, a: A });
@@ -2260,16 +2399,16 @@
       out.innerHTML = `
         <div class="grid2">
           <div>
-            <p class="muted" style="margin:0">Monthly payment on a loan of ${ils(Math.round(loan / 1000) * 1000)}</p>
+            <p class="muted" style="margin:0">${tr("pay.onLoan", { loan: ils(Math.round(loan / 1000) * 1000) })}</p>
             <p class="result num" style="margin:8px 0 2px">${ils(pmt)}</p>
           </div>
           <div>
-            <p style="margin:0"><span class="muted">Down payment:</span> ${ils(lastMid - loan)}</p>
-            <p style="margin:6px 0 0"><span class="muted">Total repaid over ${n / 12} years:</span> ${ils(total)}</p>
-            <p style="margin:6px 0 0"><span class="muted">Of which interest:</span> ${ils(total - loan)}</p>
+            <p style="margin:0"><span class="muted">${tr("pay.downLabel")}</span> ${ils(lastMid - loan)}</p>
+            <p style="margin:6px 0 0"><span class="muted">${tr("pay.total", { years: yearsWord(n / 12) })}</span> ${ils(total)}</p>
+            <p style="margin:6px 0 0"><span class="muted">${tr("pay.interest")}</span> ${ils(total - loan)}</p>
           </div>
         </div>
-        <p class="muted" style="font-size:.9rem;margin:12px 0 0">Excludes purchase tax, fees, insurance and lender limits on loan size and income. The rate is not a quote.</p>`;
+        <p class="muted" style="font-size:.9rem;margin:12px 0 0">${tr("pay.excludes")}</p>`;
     };
     $("#pay").addEventListener("input", payCalc);
     $("#pay").addEventListener("submit", (e) => e.preventDefault());
@@ -2277,7 +2416,7 @@
     let compState = null;
     const monthsBefore = (iso, m) => { const d = new Date(iso); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 10); };
     // Confidence is a count rule of thumb: how many comparable sales the figure rests on.
-    const confidenceOf = (n) => (n >= 10 ? ["High", "10 or more comparable sales"] : n >= 5 ? ["Medium", "5 to 9 comparable sales"] : ["Low", "fewer than 5 comparable sales"]);
+    const confidenceOf = (n) => (n >= 10 ? [tr("est.confHigh"), tr("est.confHighNote")] : n >= 5 ? [tr("est.confMed"), tr("est.confMedNote")] : [tr("est.confLow"), tr("est.confLowNote")]);
     const paintComps = () => {
       const box = $("#est-comps");
       if (!box || !compState) return;
@@ -2293,11 +2432,11 @@
         && (by == null || (r[4] != null && Math.abs(r[4] - by) <= 10)));
       const [level, levelNote] = confidenceOf(comps.length);
       const conf = $("#est-conf");
-      if (conf) conf.innerHTML = `Confidence: <strong>${level}</strong>, ${levelNote} in the last ${w} months.`;
-      const filterBy = [`${num(lo)} to ${num(hi)} m²`, rm != null ? `about ${rm} rooms (±0.5)` : null, by != null ? `built ${by} ±10 years` : null].filter(Boolean).join(", ");
-      const picker = `<form class="form" id="cf" style="margin-bottom:12px" onsubmit="return false"><label class="field">Sales from the last<select id="cw" name="w">${[3, 6, 12].map((m) => `<option value="${m}" ${m === w ? "selected" : ""}>${m} months</option>`).join("")}</select></label></form>`;
+      if (conf) conf.innerHTML = tr("est.conf", { level, note: levelNote, w });
+      const filterBy = [tr("est.filterArea", { lo: num(lo), hi: num(hi) }), rm != null ? tr("est.filterRooms", { rm }) : null, by != null ? tr("est.filterBuilt", { by }) : null].filter(Boolean).join(", ");
+      const picker = `<form class="form" id="cf" style="margin-bottom:12px" onsubmit="return false"><label class="field">${tr("est.salesFrom")}<select id="cw" name="w">${[3, 6, 12].map((m) => `<option value="${m}" ${m === w ? "selected" : ""}>${tr("est.monthsOption", { m })}</option>`).join("")}</select></label></form>`;
       if (!comps.length) {
-        box.innerHTML = `<div class="card" style="margin-top:14px"><h2 class="card-title">Comparable sales</h2>${picker}<div class="note calm">No recorded sale in ${nameEn(t)} matches ${filterBy}, in the last ${w} months.</div></div>`;
+        box.innerHTML = `<div class="card" style="margin-top:14px"><h2 class="card-title">${tr("est.compsH")}</h2>${picker}<div class="note calm">${tr("est.noComps", { town: nameEn(t), filter: filterBy, w })}</div></div>`;
         $("#cw")?.addEventListener("change", paintComps);
         return;
       }
@@ -2305,19 +2444,19 @@
       const medPpm = median(comps.map((r) => r[5]));
       const rows = shown.map((r) => {
         const [gush, helka] = (r[6] || "").split("-");
-        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}" aria-label="Parcel ${esc(r[6])}: block ${esc(gush)}, parcel ${esc(helka)}">${esc(r[6])}</a>` : "—";
-        return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : num(r[2]) + " m²"}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
+        const parcel = gush && helka ? `<a href="#/parcel?t=${code}&g=${esc(gush)}&h=${esc(helka)}" aria-label="${esc(tr("est.parcelAria", { id: r[6], g: gush, h: helka }))}">${esc(r[6])}</a>` : "—";
+        return `<tr><td>${esc(r[0])}</td><td class="num">${ils(r[1])}</td><td class="num">${r[2] == null ? "—" : sqm(r[2])}</td><td class="num">${r[3] == null ? "—" : r[3]}</td><td class="num">${r[4] == null ? "—" : r[4]}</td><td class="num">${ils(r[5])}</td><td>${parcel}</td></tr>`;
       }).join("");
       box.innerHTML = `
         <div class="card" style="margin-top:14px">
-          <h2 class="card-title">Comparable sales</h2>
+          <h2 class="card-title">${tr("est.compsH")}</h2>
           ${picker}
-          ${API ? `<p style="margin:0 0 12px"><button class="btn ghost" type="button" id="save-search">Save this search</button> <span id="save-out" class="muted" aria-live="polite"></span></p>` : ""}
-          <p class="muted" style="margin:0 0 12px">${comps.length} sale${comps.length === 1 ? "" : "s"} in ${nameEn(t)} in the last ${w} months, ${filterBy}. Median price ${ils(median(comps.map((r) => r[1])))}, median ₪/m² ${ils(medPpm)}.</p>
-          <p style="margin:0 0 12px"><span class="muted">Median ₪/m² × ${A} m²:</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
-          ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">Fewer than five comparable sales, so the figures above are a weak guide. Try a longer window.</div>` : ""}
-          <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th><th scope="col">Parcel</th></tr></thead><tbody>${rows}</tbody></table></div>
-          <p class="muted" style="font-size:.9rem;margin:10px 0 0">Newest ${shown.length} of ${comps.length} shown. Records run to ${esc(idx.deals_through)}. Medians are not adjusted for floor, condition or street.</p>
+          ${API ? `<p style="margin:0 0 12px"><button class="btn ghost" type="button" id="save-search">${tr("est.saveSearch")}</button> <span id="save-out" class="muted" aria-live="polite"></span></p>` : ""}
+          <p class="muted" style="margin:0 0 12px">${tr("est.compsSummary", { sales: salesWord(comps.length), town: nameEn(t), w, filter: filterBy, med: ils(median(comps.map((r) => r[1]))), medPpm: ils(medPpm) })}</p>
+          <p style="margin:0 0 12px"><span class="muted">${tr("est.medTimes", { area: A })}</span> <span class="num"><strong>${ils(medPpm * A)}</strong></span></p>
+          ${comps.length < 5 ? `<div class="note calm" style="margin-bottom:12px">${tr("est.weakGuide")}</div>` : ""}
+          <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">${tr("sale.colDate")}</th><th scope="col" class="num">${tr("sale.colPrice")}</th><th scope="col" class="num">${tr("sale.colArea")}</th><th scope="col" class="num">${tr("sale.colRooms")}</th><th scope="col" class="num">${tr("sale.colBuilt")}</th><th scope="col" class="num">${tr("sale.colPpm")}</th><th scope="col">${tr("sale.colParcel")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <p class="muted" style="font-size:.9rem;margin:10px 0 0">${tr("est.compsFoot", { shown: shown.length, total: comps.length, date: esc(idx.deals_through) })}</p>
         </div>`;
       $("#cw").addEventListener("change", paintComps);
       $("#save-search")?.addEventListener("click", () => saveSearch(compState, Number($("#cw").value) || 12));
@@ -2329,7 +2468,7 @@
       try {
         [idx, file] = await Promise.all([loadCompsIndex(), compsFile(code)]);
       } catch (err) {
-        if (seq === compSeq) box.innerHTML = `<div class="note calm" style="margin-top:14px">Comparable sales are not available right now.</div>`;
+        if (seq === compSeq) box.innerHTML = `<div class="note calm" style="margin-top:14px">${tr("est.compsUnavailable")}</div>`;
         return;
       }
       if (seq !== compSeq) return;
@@ -2364,13 +2503,13 @@
 
   async function parcelPage(params) {
     setActive("parcel");
-    setTitle("Sales on one plot");
+    setTitle(tr("pcl.title"));
     if (!parcelIndex) {
-      render(`<section class="wrap"><p class="muted">Loading the parcel index…</p></section>`);
+      render(`<section class="wrap"><p class="muted">${tr("pcl.loading")}</p></section>`);
       try {
         parcelIndex = await fetch("data/parcels/index.json").then((r) => { if (!r.ok) throw new Error(`index: ${r.status}`); return r.json(); });
       } catch (err) {
-        if (location.hash.startsWith("#/parcel")) render(`<section class="wrap"><h1>Parcel data did not load</h1><p class="muted">${esc(err.message)}</p></section>`);
+        if (location.hash.startsWith("#/parcel")) render(`<section class="wrap"><h1>${tr("pcl.loadFailH")}</h1><p class="muted">${esc(err.message)}</p></section>`);
         return;
       }
       if (!location.hash.startsWith("#/parcel")) return;
@@ -2381,17 +2520,17 @@
     const h = params.get("h") || "";
     render(`
       <section class="wrap">
-        <h1>Sales on one plot</h1>
-        <p class="lede muted" style="max-width:72ch">See the homes sold on one parcel. A parcel is named by its block (gush) and parcel number (helka), which appear on the land registry extract and on purchase contracts. Only whole-unit sales of residential property are listed.</p>
+        <h1>${tr("pcl.title")}</h1>
+        <p class="lede muted" style="max-width:72ch">${tr("pcl.lede")}</p>
         <form class="form card" id="pcl" style="margin:18px 0">
-          <label class="field">Town<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}</option>`).join("")}</select></label>
-          <label class="field">Block (gush)<input name="g" inputmode="numeric" value="${esc(g)}" placeholder="block number"></label>
-          <label class="field">Parcel (helka)<input name="h" inputmode="numeric" value="${esc(h)}" placeholder="parcel number"></label>
-          <button class="btn" type="submit">Look up</button>
+          <label class="field">${tr("est.town")}<select name="t">${withData.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}</option>`).join("")}</select></label>
+          <label class="field">${tr("pcl.block")}<input name="g" inputmode="numeric" value="${esc(g)}" placeholder="${tr("pcl.blockPh")}"></label>
+          <label class="field">${tr("pcl.parcel")}<input name="h" inputmode="numeric" value="${esc(h)}" placeholder="${tr("pcl.parcelPh")}"></label>
+          <button class="btn" type="submit">${tr("pcl.lookup")}</button>
         </form>
         <div class="card" style="margin:0 0 18px">
-          <label class="field">Search by address<input id="pcl-addr" type="search" autocomplete="off" dir="auto" placeholder="street, or street and number, in the town chosen above"></label>
-          <ul id="pcl-sugg" class="suggest" aria-label="Street suggestions" hidden></ul>
+          <label class="field">${tr("pcl.addrSearch")}<input id="pcl-addr" type="search" autocomplete="off" dir="auto" placeholder="${tr("pcl.addrPh")}"></label>
+          <ul id="pcl-sugg" class="suggest" aria-label="${tr("pcl.suggLabel")}" hidden></ul>
           <div id="pcl-found" aria-live="polite" style="margin-top:12px"></div>
         </div>
         <div id="pcl-out" aria-live="polite"></div>
@@ -2407,38 +2546,38 @@
       if (gv) q.set("g", gv);
       if (hv) q.set("h", hv);
       history.replaceState(null, "", `#/parcel?${q}`);
-      if (!gv || !hv) { out.innerHTML = `<p class="muted">Enter both the block and the parcel number.</p>`; return; }
-      out.innerHTML = `<p class="muted">Looking up ${nameEn(t)}…</p>`;
+      if (!gv || !hv) { out.innerHTML = `<p class="muted">${tr("pcl.enterBoth")}</p>`; return; }
+      out.innerHTML = `<p class="muted">${tr("pcl.lookingUp", { town: nameEn(t) })}</p>`;
       let file;
       try { file = await parcelFile(f.t.value); } catch (err) {
-        if (seq === parcelSeq) out.innerHTML = `<div class="note">Could not load the parcel data for this town. ${esc(err.message)}</div>`;
+        if (seq === parcelSeq) out.innerHTML = `<div class="note">${tr("pcl.loadFailTown", { err: esc(err.message) })}</div>`;
         return;
       }
       if (seq !== parcelSeq) return;
       const keys = [`${gv}-${hv}`, `${stripZeros(gv)}-${stripZeros(hv)}`];
       const key = keys.find((k) => file.parcels[k]);
       if (!key) {
-        out.innerHTML = `<div class="card"><p style="margin:0">No residential sale is recorded for block ${esc(gv)}, parcel ${esc(hv)} in ${nameEn(t)}. Check the numbers on your land registry extract. A parcel with only commercial sales, or only part-share sales, shows as empty here.</p></div>`;
+        out.innerHTML = `<div class="card"><p style="margin:0">${tr("pcl.none", { g: esc(gv), h: esc(hv), town: nameEn(t) })}</p></div>`;
         return;
       }
       const p = file.parcels[key];
       const hasUnit = p.s.some((s) => s[6]);
       const buildings = (p.a || "").split(";").map((x) => x.trim()).filter(Boolean);
-      const rows = p.s.map((s) => `<tr><td>${esc(s[0])}</td><td class="num">${ils(s[1])}</td><td class="num">${s[2] == null ? "—" : num(s[2]) + " m²"}</td><td class="num">${s[3] == null ? "—" : s[3]}</td><td class="num">${s[4] == null ? "—" : s[4]}</td><td class="num">${ils(s[5])}</td>${hasUnit ? `<td class="num">${s[6] ? esc(s[6]) : "—"}</td>` : ""}</tr>`).join("");
+      const rows = p.s.map((s) => `<tr><td>${esc(s[0])}</td><td class="num">${ils(s[1])}</td><td class="num">${s[2] == null ? "—" : sqm(s[2])}</td><td class="num">${s[3] == null ? "—" : s[3]}</td><td class="num">${s[4] == null ? "—" : s[4]}</td><td class="num">${ils(s[5])}</td>${hasUnit ? `<td class="num">${s[6] ? esc(s[6]) : "—"}</td>` : ""}</tr>`).join("");
       out.innerHTML = `
         <div class="stack">
           <div class="card">
-            <p class="muted" style="margin:0">Block ${esc(gv)}, parcel ${esc(hv)} · ${nameEn(t)}</p>
-            <p class="result num" style="margin:8px 0 2px">${num(p.n)} sale${p.n === 1 ? "" : "s"}</p>
-            <p class="result-range num" style="margin:0">Median price per m²: ${ils(p.m)}</p>
-            ${buildings.length > 1 ? `<p style="margin:12px 0 0"><span class="muted">${buildings.length} buildings share this block and parcel:</span> ${buildings.map(esc).join(" · ")}</p><p class="muted" style="margin:4px 0 0;font-size:.9rem">The register lists addresses for the whole parcel, not for each sale, so a sale below cannot be tied to one of these buildings.</p>` : p.a ? `<p style="margin:12px 0 0"><span class="muted">Address in the register:</span> ${esc(p.a)}</p>` : `<p class="muted" style="margin:12px 0 0">The register gives no street address for this parcel.</p>`}
+            <p class="muted" style="margin:0">${tr("pcl.head", { g: esc(gv), h: esc(hv), town: nameEn(t) })}</p>
+            <p class="result num" style="margin:8px 0 2px">${salesWord(p.n)}</p>
+            <p class="result-range num" style="margin:0">${tr("pcl.medianPpm", { ppm: ils(p.m) })}</p>
+            ${buildings.length > 1 ? `<p style="margin:12px 0 0"><span class="muted">${tr("pcl.buildingsShare", { buildings: buildingsPhrase(buildings.length) })}</span> ${buildings.map((b) => `<bdi lang="he" dir="rtl">${esc(b)}</bdi>`).join(" · ")}</p><p class="muted" style="margin:4px 0 0;font-size:.9rem">${tr("pcl.buildingsNote")}</p>` : p.a ? `<p style="margin:12px 0 0"><span class="muted">${tr("pcl.addrInRegister")}</span> <bdi lang="he" dir="rtl">${esc(p.a)}</bdi></p>` : `<p class="muted" style="margin:12px 0 0">${tr("pcl.noAddr")}</p>`}
           </div>
           <div class="card">
-            <h2 class="card-title">Most recent sales</h2>
-            <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th>${hasUnit ? `<th scope="col" class="num" title="Sub-parcel: the unit's number in the land registry">Unit (sub-parcel)</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+            <h2 class="card-title">${tr("pcl.recentH")}</h2>
+            <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">${tr("sale.colDate")}</th><th scope="col" class="num">${tr("sale.colPrice")}</th><th scope="col" class="num">${tr("sale.colArea")}</th><th scope="col" class="num">${tr("sale.colRooms")}</th><th scope="col" class="num">${tr("sale.colBuilt")}</th><th scope="col" class="num">${tr("sale.colPpm")}</th>${hasUnit ? `<th scope="col" class="num" title="${tr("pcl.unitTitle")}">${tr("pcl.unitCol")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></div>
           </div>
         </div>
-        <p class="muted" style="font-size:.9rem;margin-top:14px">The deal records give each sale's unit by its sub-parcel number, not an apartment number, and do not give the floor. The count covers every sale on this parcel. The table shows the ${parcelIndex.recent_per_parcel} most recent. Records run to ${esc(parcelIndex.deals_through)}, from the Tax Authority's public deal records.</p>`;
+        <p class="muted" style="font-size:.9rem;margin-top:14px">${tr("pcl.foot", { recent: parcelIndex.recent_per_parcel, date: esc(parcelIndex.deals_through) })}</p>`;
       if (API) liveParcel(f.t.value, key, seq);
     };
     // Address search: matches the register address of each parcel in the chosen town (client side).
@@ -2471,11 +2610,11 @@
       const q = normSearch(raw);
       const seq = ++addrSeq;
       hideSugg();
-      if (!q) { found.innerHTML = `<p class="muted" style="margin:0">Type part of an address or street to list the parcels that match.</p>`; return; }
+      if (!q) { found.innerHTML = `<p class="muted" style="margin:0">${tr("pcl.addrHint")}</p>`; return; }
       const code = $("#pcl").t.value;
       const town = S.byCode.get(Number(code));
       let idx;
-      try { idx = await addrIndex(code); } catch (err) { found.innerHTML = `<p class="muted" style="margin:0">Address data did not load. ${esc(err.message)}</p>`; return; }
+      try { idx = await addrIndex(code); } catch (err) { found.innerHTML = `<p class="muted" style="margin:0">${tr("pcl.addrLoadFail", { err: esc(err.message) })}</p>`; return; }
       if (seq !== addrSeq) return;
       const latin = /[a-z]/i.test(raw);
       const townHit = latin && town && town.en && normSearch(town.en).startsWith(q);
@@ -2487,10 +2626,10 @@
         sugg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("#pcl-addr").value = b.dataset.addr; searchAddr(); }));
       }
       const hits = (townHit ? idx.rows : idx.rows.filter((r) => r.norm.includes(q))).slice().sort((a, b) => b.n - a.n);
-      if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">No parcel in this town has a register address containing “${esc(raw)}”. ${latin ? "Street names in the register are in Hebrew — type the street in Hebrew, or the town name in English to list its streets." : "Only parcels whose register entry has an address can be found this way."}</p>`; return; }
+      if (!hits.length) { found.innerHTML = `<p class="muted" style="margin:0">${tr("pcl.noAddrMatch", { q: esc(raw), hint: latin ? tr("pcl.hintLatin") : tr("pcl.hintOnly") })}</p>`; return; }
       const rows = hits.slice(0, 25).map((h) => `<tr><td><bdi lang="he" dir="rtl">${esc(h.a)}</bdi></td><td class="num"><a href="#/parcel?t=${esc(code)}&g=${esc(h.key.split("-")[0])}&h=${esc(h.key.split("-")[1])}">${esc(h.key)}</a></td><td class="num">${num(h.n)}</td><td class="num">${ils(h.m)}</td></tr>`).join("");
-      found.innerHTML = `<p class="muted" style="margin:0 0 8px">${num(hits.length)} parcel${hits.length === 1 ? "" : "s"} match${hits.length > 25 ? ", the 25 with most sales shown" : ""}. Choose one to see its sales.</p>
-        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Address in the register</th><th scope="col" class="num">Block-parcel</th><th scope="col" class="num">Sales</th><th scope="col" class="num">Median ₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      found.innerHTML = `<p class="muted" style="margin:0 0 8px">${tr("pcl.matchSummary", { parcels: parcelsWord(hits.length), more: hits.length > 25 ? tr("pcl.matchMore") : "" })}</p>
+        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">${tr("pcl.colAddr")}</th><th scope="col" class="num">${tr("pcl.colBlockParcel")}</th><th scope="col" class="num">${tr("pcl.colSales")}</th><th scope="col" class="num">${tr("pcl.colMedianPpm")}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
     $("#pcl-addr").addEventListener("input", searchAddr);
     $("#pcl").addEventListener("change", () => { if ($("#pcl-addr").value.trim()) searchAddr(); });
@@ -2507,24 +2646,24 @@
     const box = document.createElement("div");
     box.className = "card";
     box.style.marginTop = "14px";
-    box.innerHTML = `<p class="muted" style="margin:0">Checking the live service for every sale on this parcel…</p>`;
+    box.innerHTML = `<p class="muted" style="margin:0">${tr("pcl.liveChecking")}</p>`;
     out.appendChild(box);
     try {
       const d = await apiGet(`/v1/parcels/${code}/${encodeURIComponent(gush)}/${encodeURIComponent(helka)}`);
       if (seq !== parcelSeq || !box.isConnected) return;
-      const rows = d.sales.map((s) => `<tr><td>${esc(s.date)}</td><td class="num">${ils(s.price)}</td><td class="num">${s.area == null ? "—" : num(s.area) + " m²"}</td><td class="num">${s.rooms == null ? "—" : s.rooms}</td><td class="num">${s.built == null ? "—" : s.built}</td><td class="num">${ils(s.ppm)}</td></tr>`).join("");
-      box.innerHTML = `<h2 class="card-title">Every sale on this parcel</h2>
-        <p class="muted" style="margin:0 0 12px">${num(d.count)} sale${d.count === 1 ? "" : "s"}${d.shown < d.count ? `, the newest ${d.shown} shown` : ""}. Records to ${esc(d.deals_through)}. From the live service.</p>
-        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">Date</th><th scope="col" class="num">Price</th><th scope="col" class="num">Area</th><th scope="col" class="num">Rooms</th><th scope="col" class="num">Built</th><th scope="col" class="num">₪/m²</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      const rows = d.sales.map((s) => `<tr><td>${esc(s.date)}</td><td class="num">${ils(s.price)}</td><td class="num">${s.area == null ? "—" : sqm(s.area)}</td><td class="num">${s.rooms == null ? "—" : s.rooms}</td><td class="num">${s.built == null ? "—" : s.built}</td><td class="num">${ils(s.ppm)}</td></tr>`).join("");
+      box.innerHTML = `<h2 class="card-title">${tr("pcl.liveH")}</h2>
+        <p class="muted" style="margin:0 0 12px">${tr("pcl.liveSummary", { sales: salesWord(d.count), more: d.shown < d.count ? tr("pcl.liveMore", { shown: d.shown }) : "", date: esc(d.deals_through) })}</p>
+        <div class="table-wrap"><table class="ctr"><thead><tr><th scope="col">${tr("sale.colDate")}</th><th scope="col" class="num">${tr("sale.colPrice")}</th><th scope="col" class="num">${tr("sale.colArea")}</th><th scope="col" class="num">${tr("sale.colRooms")}</th><th scope="col" class="num">${tr("sale.colBuilt")}</th><th scope="col" class="num">${tr("sale.colPpm")}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } catch (err) {
-      if (seq === parcelSeq && box.isConnected) box.innerHTML = `<p class="muted" style="margin:0">The live service did not answer, so only the figures above are shown.</p>`;
+      if (seq === parcelSeq && box.isConnected) box.innerHTML = `<p class="muted" style="margin:0">${tr("pcl.liveFail")}</p>`;
     }
   }
 
   /* ---------- saved searches (needs the live service) ---------- */
   async function saveSearch(state, months) {
     const out = $("#save-out");
-    out.textContent = "Saving…";
+    out.textContent = tr("save.saving");
     const body = { code: Number(state.code), area: Number(state.A), window: months, rooms: state.rm, built: state.by };
     try {
       const r = await fetch(`${API}/v1/saved`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -2533,9 +2672,9 @@
         throw new Error(e.detail || `status ${r.status}`);
       }
       const d = await r.json();
-      out.innerHTML = `Saved for ${d.expires_in_days} days. <a href="#/saved?k=${esc(d.token)}">Open the saved search</a>. Anyone with that link can see it.`;
+      out.innerHTML = tr("save.saved", { days: daysWord(d.expires_in_days), token: esc(d.token) });
     } catch (err) {
-      out.textContent = `Could not save: ${err.message}`;
+      out.textContent = tr("save.failed", { err: err.message });
     }
   }
 
@@ -3054,10 +3193,24 @@
 
   function aboutPage() {
     setActive("about");
-    setTitle("About the data");
+    setTitle(tr("about.h1"));
     const m = S.meta;
+    // Hebrew UI: plain-Hebrew summary first (what/source/closed-only/
+    // reliability), then the full English About, labelled as English.
+    // Licence/legal paragraphs are not translated. English UI unchanged.
+    const summary = isHe() ? `
+        <h1>${tr("about.h1")}</h1>
+        <h2>${tr("aboutSum.h")}</h2>
+        <p>${tr("aboutSum.what")}</p>
+        <p>${tr("aboutSum.source", { date: esc(m.deals_through || tr("common.unknown")) })}</p>
+        <p>${tr("aboutSum.closed")}</p>
+        <p>${tr("aboutSum.counted")}</p>
+        <p>${tr("aboutSum.reliable", { min: RELIABLE_MIN_SALES })}</p>
+        <h2>${tr("aboutSum.englishH")}</h2>
+        <p class="muted">${tr("aboutSum.englishNote")}</p>
+        <div lang="en" dir="ltr">` : "";
     render(`
-      <section class="wrap prose">
+      <section class="wrap prose">${summary}
         <h1>About the data</h1>
         <p class="lede muted">Where the numbers come from, what is left out, and what they can and cannot tell you.</p>
 
@@ -3116,7 +3269,7 @@
           <li><strong>Town names, outlines and clusters:</strong> Central Bureau of Statistics, via data.gov.il, used under the data.gov.il licence (commercial use and derivatives allowed; source credited here): <a href="https://data.gov.il/he/terms-of-use" target="_blank" rel="noopener noreferrer">data.gov.il/he/terms-of-use</a></li>
           <li><strong>Base map and nearby places:</strong> OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors, available under the Open Database License: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">openstreetmap.org/copyright</a>. Parks, schools, kindergartens and viewpoints are counted from OpenStreetMap points.</li>
         </ul>
-        <p>Floor bands come from the GovMap deal layer as served on over.org.il; no reuse terms for that layer are stated here, so check with the official source before reusing it.</p>
+        <p>Floor bands come from the GovMap deal layer as served on over.org.il; no reuse terms for that layer are stated here, so check with the official source before reusing it.</p>${isHe() ? "</div>" : ""}
       </section>`);
   }
 

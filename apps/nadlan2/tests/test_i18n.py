@@ -1,5 +1,6 @@
-"""Hebrew Phase 1 i18n checks: dictionary parity, core Hebrew pins,
-toggle/banner/lang-param logic. Static, no network."""
+"""Hebrew i18n checks (Phase 1 core + Phase 2 estimate/parcel/About
+summary): dictionary parity, Hebrew pins, toggle/banner/lang-param
+logic, English-only labelling. Static, no network."""
 
 import re
 from pathlib import Path
@@ -71,8 +72,83 @@ def test_plural_and_number_forms():
 
 
 def test_english_only_surfaces_labelled():
-    assert 'ENGLISH_ONLY_HEADS = new Set(["estimate", "analyst", "parcel", "saved", "about"])' in APP
+    # Phase 2: estimate/parcel are Hebrew; analyst/watchlist stay
+    # English with the Hebrew note. About gets a Hebrew summary plus
+    # the full English text labelled as English (nav label kept,
+    # since most of the page is still English).
+    assert 'ENGLISH_ONLY_HEADS = new Set(["analyst", "saved"])' in APP
     assert 'tr("englishOnly.note")' in APP
+    assert '"nav.estimate": "הערכת מחיר דירה"' in APP
+    assert '"nav.parcel": "מכירות בחלקה אחת"' in APP
+    assert "הערכת מחיר דירה (באנגלית)" not in APP
+    assert "מכירות בחלקה אחת (באנגלית)" not in APP
+    assert '"nav.analyst": "ניתוח השקעות (באנגלית)"' in APP
+    assert '"nav.about": "על הנתונים (באנגלית)"' in APP
+
+
+def test_hebrew_phase2_pins():
+    for needle in (
+        # estimate + monthly payment + comparable sales
+        '"est.title": "הערכת מחיר דירה"',
+        '"est.lede": "נתון גס מחציון המחיר למ״ר',
+        '"pay.title": "תשלום חודשי"',
+        '"est.compsH": "עסקאות דומות"',
+        '"est.confHighNote": "10 עסקאות דומות ומעלה"',
+        '"est.weakGuide": "פחות מחמש עסקאות דומות',
+        '"sale.colPpm": "₪ למ״ר"',
+        # parcel
+        '"pcl.title": "מכירות בחלקה אחת"',
+        '"pcl.lede": "ראו את הדירות שנמכרו בחלקה אחת.',
+        '"pcl.unitCol": "יחידה (תת־חלקה)"',
+        '"pcl.foot": "רשומות העסקאות מזהות את היחידה',
+        '"pcl.liveH": "כל המכירות בחלקה הזאת"',
+        # About Hebrew summary
+        '"aboutSum.h": "תקציר בעברית"',
+        '"aboutSum.source": "כל מכירה היא רשומת עסקה שפרסמה רשות המסים',
+        '"aboutSum.closed": "עסקאות שנסגרו בלבד: מחירי מכירה מוצהרים, לא מחירי ביקוש.',
+        '"aboutSum.counted": "דירות ובתים בלבד',
+        '"aboutSum.reliable": "נתון ליישוב מתפרסם מ־5 עסקאות תקינות',
+        '"aboutSum.englishH": "ההסבר המלא, באנגלית"',
+    ):
+        assert needle in APP, needle
+    # English strings verbatim in the dictionary (English UI unchanged).
+    for needle in (
+        '"est.title": "Estimate a home price"',
+        '"est.button": "Estimate"',
+        '"pay.title": "Monthly payment"',
+        '"est.compsH": "Comparable sales"',
+        '"pcl.title": "Sales on one plot"',
+        '"pcl.lookup": "Look up"',
+        '"pcl.recentH": "Most recent sales"',
+        '"about.h1": "About the data"',
+    ):
+        assert needle in APP, needle
+    # Surfaces render through the dictionary, not inline English.
+    for needle in ('tr("est.title")', 'tr("est.lede"', 'tr("pay.onLoan"',
+                   'tr("est.compsSummary"', 'tr("pcl.lede")',
+                   'tr("pcl.matchSummary"', 'tr("pcl.liveSummary"',
+                   'tr("aboutSum.what")', 'tr("aboutSum.reliable"'):
+        assert needle in APP, needle
+    # Full English About kept, wrapped/labelled only in Hebrew UI;
+    # licence text not translated.
+    assert "<h2>Licence and attribution</h2>" in APP
+    assert '<div lang="en" dir="ltr">' in APP
+    assert "const summary = isHe() ?" in APP
+
+
+def test_phase2_plural_and_bidi_forms():
+    for needle in ('"שתי חלקות"', '"חלקה אחת"', '"שני מבנים"',
+                   '"שנה אחת"', '"שנתיים"',
+                   "const parcelsWord = (n) =>",
+                   "const buildingsPhrase = (n) =>",
+                   "const yearsWord = (n) =>",
+                   "salesWord(p.n)", "salesWord(comps.length)",
+                   "salesWord(d.count)", "parcelsWord(hits.length)"):
+        assert needle in APP, needle
+    # Bidi-isolated factors/percentages and Hebrew m² in sale tables.
+    assert "const isoNum = (v) =>" in APP
+    assert "isoNum(areaF.toFixed(2))" in APP
+    assert "const sqm = (n) =>" in APP and "sqm(r[2])" in APP and "sqm(s[2])" in APP
 
 
 def test_rtl_css_audit():
