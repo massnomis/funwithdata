@@ -22,6 +22,11 @@ def test_local_url_uses_local_port_and_keeps_path():
     assert df.local_url(unknown) == "https://new.example/f.json"
 
 
+def test_document_on_another_site_host_uses_that_sites_port():
+    # The legacy buses card publishes bus2's core feed status.
+    site = {"id": "buses", "data_url": "https://bus2.ziondata.link/api/status"}
+    assert df.local_url(site) == "http://127.0.0.1:8795/api/status"
+
 def test_fresh_is_ok_and_old_is_stale_with_age():
     interpret = df._interpret_data()
     fresh = df.classify(SITE, doc(120), NOW, interpret)
