@@ -143,8 +143,11 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 /* Legend above a map: keep its right end clear of the chart's fullscreen
    toolbar, which overlays the top-right corner below it. */
 .map-legend{{padding-right:3rem;margin-bottom:.35rem;box-sizing:border-box}}
-/* While a section loads, Streamlit fades the previous one hard; a gentler
-   fade reads as loading, not as a broken page. */
+.section-loading{{font-size:1rem;font-weight:600;color:{MUTED};padding:1.2rem 0}}
+/* While a section loads, Streamlit marks the previous one's containers
+   data-stale="true" (verified in a local 1.69 DOM, computed opacity
+   follows this rule); a gentler fade reads as loading, not as broken.
+   On a section switch the placeholder's hide-stale style overrides this. */
 [data-stale="true"]{{opacity:.6 !important;transition:opacity .15s ease}}
 .place-name{{overflow-wrap:anywhere}}
 .top li span,.rows li span{{min-width:0;overflow-wrap:anywhere}}
@@ -228,6 +231,70 @@ def go_view(section: str, view: str) -> None:
     """Button callback: open one specific view inside a section."""
     st.session_state["section"] = section
     st.session_state[f"view_{section}"] = view
+
+
+# Two-phase section switch. Streamlit keeps the previous section's DOM on
+# screen, marked stale, until the new run emits elements replacing it, and
+# elements never re-emitted are removed only when a run finishes. Heavy work
+# inside the new section (cold-cache street maths) therefore left the old
+# section fully visible underneath. So a switch first completes a short run
+# that emits only header, nav and a named loading placeholder -- finishing
+# that run removes the old section -- then reruns to render the new section
+# over the placeholder instead of over the old map.
+RENDERED_PAGE = "_rendered_page"
+PENDING_PAGE = "_pending_page"
+
+
+def view_label(page: str) -> str:
+    """Visitor-facing name of a view, for the loading placeholder."""
+    for section_label, views in SECTIONS.values():
+        if page in views:
+            label = views[page]
+            return label if label == section_label else f"{section_label} · {label}"
+    return page
+
+
+def switch_phase(state, page: str) -> str:
+    """Decide this run's phase for `page`: "placeholder" or "render".
+
+    First load and direct query-param entry render directly (nothing stale
+    to clear). A switch to a different page goes through the placeholder
+    exactly once; the rerun that follows renders. Same-page reruns (filter
+    and widget changes) always render, so there is no rerun loop.
+    """
+    if state.get(PENDING_PAGE) == page:
+        state[PENDING_PAGE] = None
+        state[RENDERED_PAGE] = page
+        return "render-after-switch"
+    rendered = state.get(RENDERED_PAGE)
+    if rendered is None or rendered == page:
+        state[RENDERED_PAGE] = page
+        return "render"
+    state[PENDING_PAGE] = page
+    return "placeholder"
+
+
+def loading_placeholder(page: str, hide_stale: bool = False):
+    """Unmistakable named loading state shown while the new section renders.
+
+    Returns the slot so the caller can clear it once the section has
+    rendered. With hide_stale (the render phase after a switch), stale
+    elements from the old section are hidden outright: locally measured,
+    the placeholder delta from the first phase can lose a race with the
+    rerun that supersedes it, leaving the old section visible; hiding
+    stale elements in the second phase covers that case with no pause.
+    """
+    slot = st.empty()
+    style = (
+        "<style>[data-stale=\"true\"]{opacity:0 !important}</style>" if hide_stale else ""
+    )
+    slot.markdown(
+        style
+        + f"<p class='section-loading' role='status' aria-live='polite'>"
+        f"Loading {esc(view_label(page))}…</p>",
+        unsafe_allow_html=True,
+    )
+    return slot
 
 
 def esc(value) -> str:

@@ -403,6 +403,17 @@ st.markdown(
 )
 page = ui.navigation()
 
+# Two-phase switch: finish a header+nav+placeholder run first so the old
+# section leaves the screen, then render the new section over the
+# placeholder (see ui.switch_phase). First load renders directly.
+_switch = ui.switch_phase(st.session_state, page)
+if _switch == "placeholder":
+    ui.loading_placeholder(page)
+    st.rerun()
+_loading_slot = (
+    ui.loading_placeholder(page, hide_stale=True) if _switch == "render-after-switch" else None
+)
+
 # The choices live in session state, so views without the filter bar still know them.
 for _key, _value in (("f_market", "buy"), ("f_level", "settlement"), ("f_rooms", "all")):
     st.session_state.setdefault(_key, _value)
@@ -2056,6 +2067,9 @@ if True:
     Resale deals run up to {NEWEST}.
     """
         )
+
+if _loading_slot is not None:
+    _loading_slot.empty()
 
 st.markdown(
     "<p class='foot-note'>Figures are averages of declared sale prices and reported rents from the Israel Tax Authority "
