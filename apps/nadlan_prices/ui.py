@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 
 import altair as alt
 import pandas as pd
@@ -74,7 +75,9 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 }}
 .fresh{{color:{MUTED};font-size:.85rem;margin:.15rem 0 0}}
 .trust-line{{font-size:.82rem;color:{MUTED};margin:.3rem 0 0;max-width:92ch}}
-.he-under{{font-size:.9rem;color:{MUTED};margin:.15rem 0 0}}
+.he-under{{font-size:.9rem;color:{MUTED};margin:.15rem 0 0;direction:rtl;text-align:right}}
+[lang='he']{{unicode-bidi:isolate}}
+.he-inline{{direction:rtl}}
 .he-inline{{font-size:.85rem;color:{MUTED};margin-inline-start:.35rem}}
 .honesty-badge{{border:1px solid {LINE};border-radius:999px;padding:.05rem .55rem;font-size:.8rem}}
 .chip-dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:{ACCENT};margin-right:.35rem;vertical-align:middle}}
@@ -88,6 +91,17 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .st-key-nav button[aria-checked="true"] p{{color:{ACCENT};font-weight:800}}
 [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{{color:{MUTED} !important;opacity:1 !important;font-size:.9rem;max-width:78ch}}
 .stMain .stButton{{margin-top:.5rem}}
+/* Keyboard focus must be visible on every control, including the borderless nav. */
+.stApp :focus-visible{{outline:3px solid {ACCENT} !important;outline-offset:2px !important}}
+/* 44px tap targets beyond the nav: buttons, inputs, expanders, tabs, tick boxes. */
+.stButton button,.stDownloadButton button,.stLinkButton a,
+[data-testid="stExpander"] summary,[data-testid="stTabs"] [role="tab"]{{min-height:44px}}
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,
+[data-testid="stDateInput"] input{{min-height:44px}}
+[data-testid="stCheckbox"] label,[data-testid="stRadio"] label,
+[data-testid="stToggle"] label{{min-height:44px;display:flex;align-items:center}}
 .chip.warn{{color:#8a5a00;border-color:#c9901f88;background:#c9901f18;font-weight:600}}
 .ends{{display:flex;justify-content:space-between;font-size:.8rem;color:{MUTED}}}
 .rooms em{{display:block;font-style:normal;font-size:.8rem}} .rooms em.up{{color:{UP}}} .rooms em.down{{color:{DOWN}}}
@@ -109,7 +123,7 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .card .price{{font-size:2.5rem;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:{INK}}}
 .card .what{{font-size:.82rem;color:{MUTED}}}
 .facts{{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.55rem 0 0}}
-.chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;white-space:nowrap}}
+.chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;overflow-wrap:anywhere}}
 .chip.up{{color:{UP};border-color:{UP};background:#fff}}
 .chip.down{{color:{DOWN};border-color:{DOWN};background:#fff}}
 .rooms{{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem;border-top:1px solid {LINE};padding-top:.7rem}}
@@ -124,8 +138,10 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .legend{{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:.2rem 0 .15rem}}
 .legend div{{flex:1}}
 .legend-labels{{display:flex;justify-content:space-between;font-size:.8rem;color:{MUTED}}}
-.legend-labels span{{white-space:nowrap}}
-.place-name{{white-space:nowrap}}
+.legend-labels{{flex-wrap:wrap;gap:.1rem .6rem}}
+.legend-labels span{{overflow-wrap:anywhere}}
+.place-name{{overflow-wrap:anywhere}}
+.top li span,.rows li span{{min-width:0;overflow-wrap:anywhere}}
 /* The map's tooltip layer sits in the page flow; pin it over the map so tips land by the pointer. */
 .deck-widget-container{{position:absolute !important;inset:0;width:100%;height:100%;pointer-events:none}}
 [data-testid='stDeckGlJsonChart'] div{{overflow:visible !important}}
@@ -212,6 +228,18 @@ def esc(value) -> str:
     return html.escape(str(value))
 
 
+_HEBREW_RUN = re.compile(r"[\u0590-\u05ff][\u0590-\u05ff \-'\u05f3\u05f4]*[\u0590-\u05ff]|[\u0590-\u05ff]")
+
+
+def esc_bidi(value) -> str:
+    """Escaped text with each Hebrew run marked lang/dir, so bilingual place
+    names ("Haifa \u00b7 \u05d7\u05d9\u05e4\u05d4") read and align correctly."""
+    return _HEBREW_RUN.sub(
+        lambda m: f"<span lang='he' dir='rtl'>{html.escape(m.group(0))}</span>",
+        html.escape(str(value)),
+    )
+
+
 def change_chip(pct: float | None) -> str:
     if pct is None or pd.isna(pct):
         return ""
@@ -254,7 +282,7 @@ def strip(values: pd.Series, mine: float, fmt, what: str) -> str:
 
 def card(where: str, price: str, what: str, chips: str, extra: str = "") -> None:
     st.markdown(
-        f"<div class='card'><div class='where'>{esc(where)}</div>"
+        f"<div class='card'><div class='where'>{esc_bidi(where)}</div>"
         f"<div class='price'>{esc(price)}</div><div class='what'>{esc(what)}</div>"
         f"<div class='facts'>{chips}</div>{extra}</div>",
         unsafe_allow_html=True,
@@ -295,7 +323,7 @@ def price_chart(frame: pd.DataFrame, rent: bool, colors: list[str], height: int 
     st.markdown(
         "<div class='keys'>"
         + "".join(
-            f"<span><i style='background:{c}'></i>{esc(n)}</span>"
+            f"<span><i style='background:{c}' aria-hidden='true'></i>{esc_bidi(n)}</span>"
             for n, c in zip(names, colors, strict=False)
         )
         + "</div>",
@@ -350,12 +378,27 @@ def span_start(key: str) -> pd.Timestamp | None:
     return pd.Timestamp.today().normalize() - pd.DateOffset(years=int(span.split()[0]))
 
 
-def phone_rows(key: str, rows: list[tuple[str, str, str, str]]) -> None:
-    """The narrow-screen stand-in for a wide table: (name, figure, detail, detail) per row."""
+def ink_on(r: int, g: int, b: int) -> str:
+    """Readable text colour on a solid ramp colour."""
+    return "#10242f" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
+
+
+def phone_rows(key: str, rows: list[tuple[str, str, str, str]], fills=None) -> None:
+    """The narrow-screen stand-in for a wide table: (name, figure, detail, detail) per row.
+    ``fills`` optionally colours each figure as a solid ramp chip (RGBA per row)."""
+    def figure(b: str, fill) -> str:
+        if not fill:
+            return f"<b>{esc(b)}</b>"
+        r, g, bl = fill[:3]
+        return (
+            f"<b style='background:rgb({r},{g},{bl});color:{ink_on(r, g, bl)};"
+            f"border-radius:999px;padding:.1rem .6rem;white-space:nowrap'>{esc(b)}</b>"
+        )
+
     body = "".join(
-        f"<li><span>{esc(a)}</span><b>{esc(b)}</b><small>{esc(c)}</small>"
-        f"<small class='r'>{esc(d)}</small></li>"
-        for a, b, c, d in rows
+        f"<li><span>{esc_bidi(a)}</span>{figure(b, fill)}<small>{esc_bidi(c)}</small>"
+        f"<small class='r'>{esc_bidi(d)}</small></li>"
+        for (a, b, c, d), fill in zip(rows, fills or [None] * len(rows), strict=True)
     )
     with st.container(key=f"phone_{key}"):
         st.markdown(f"<ul class='rows'>{body}</ul>", unsafe_allow_html=True)

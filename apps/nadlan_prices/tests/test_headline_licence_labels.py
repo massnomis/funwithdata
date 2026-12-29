@@ -24,7 +24,8 @@ def test_town_card_carries_source_release_date_and_recorded_count():
     for needle in (
         "Israel Tax Authority release {RELEASE} · data as of {NEWEST}",
         "sales count behind the average not published",
-        "recorded sales{where} in a year",
+        "recorded sales{where} ",
+        "in a year{size}",
         "Recorded sales count not available",
     ):
         assert needle in APP, needle
@@ -32,8 +33,9 @@ def test_town_card_carries_source_release_date_and_recorded_count():
 
 def test_deal_lists_state_different_sales_with_count_and_median():
     # Place explorer "Latest sales" and Resale deals > Sales list.
-    assert APP.count("cover different sales") == 2
-    assert "recorded deals in the last 12 months, median" in APP
+    assert APP.count("cover different ") == 2
+    assert "recorded deals in the last 12 months " in APP
+    assert "all apartment sizes){median}" in APP
     assert "recorded deals in the last {period} months" in APP
 
 

@@ -126,13 +126,13 @@ def legend_html(cuts, unit, palette=None, words=("cheaper", "dearer")) -> str:
     labels[-1] = f"{labels[-1]} \u00b7 {words[1]}"
     items = "".join(
         '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
-        f'<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
+        f'<span aria-hidden="true" style="display:inline-block;width:14px;height:14px;border-radius:3px;'
         f'vertical-align:middle;margin-right:5px;background:rgb({r},{g},{b})"></span>{label}</span>'
         for (r, g, b), label in zip(palette or PALETTE, labels, strict=True)
     )
     grey = (
         '<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">'
-        '<span style="display:inline-block;width:14px;height:14px;border-radius:3px;'
+        '<span aria-hidden="true" style="display:inline-block;width:14px;height:14px;border-radius:3px;'
         'vertical-align:middle;margin-right:5px;background:#8a8a8a"></span>grey = no data</span>'
     )
     return f"<div>{html.escape(unit)} (quintiles)<br/>{items}{grey}</div>"
@@ -482,7 +482,7 @@ def parcel_coverage_note(cov: dict) -> tuple[str, str]:
 def parcels_tab(code: str | None = None) -> None:
     towns = parcel_towns()
     if not towns:
-        st.info("Parcel maps have not been built yet.")
+        st.info("Parcel maps are not available right now. Town medians are on the Map tab.")
         return
     if code is None:
         names = _town_names()
@@ -498,7 +498,7 @@ def parcels_tab(code: str | None = None) -> None:
         )
     data = load_parcels(code)
     if data is None:
-        st.info("Parcel polygons for this town have not been built yet.")
+        st.info("Parcel polygons for this town are not available yet. Pick another town above.")
         return
     cov = data["coverage"]
     year = cov["latest_full_year"]
@@ -551,7 +551,7 @@ def parcels_tab(code: str | None = None) -> None:
         )
         blocks.append({**f, "properties": props})
     if not features and not blocks:
-        st.info("No parcels with clean sales for this measure.")
+        st.info("No parcels with clean sales for this measure. Try the other price measure above.")
         return
     show_blocks = bool(blocks) and st.checkbox(
         "Also shade whole blocks for sales whose parcel number is no longer in the register",
@@ -655,7 +655,7 @@ placed on the map.
 def render() -> None:
     """The Long-run history tab: its own filters, then Map, Trends, Localities, Parcels, Audit."""
     if not (DATA / "audit.json").exists():
-        st.info("The long-run history isn't available right now.")
+        st.info("The long-run history isn't available right now. Please check back later.")
         return
     tables = load_tables()
     years = sorted(tables["locality_year"]["year"].dropna().astype(int).unique())
