@@ -173,6 +173,17 @@ def main() -> None:
         )
     with open(os.path.join(ASSETS, "town_areas.json"), "w", encoding="utf-8") as f:
         json.dump(town_area, f, ensure_ascii=False, separators=(",", ":"))
+    # Sidecar content-hash version beside the shape file, so the footer
+    # provenance line can name the exact file served
+    # (shared/shape_version.py). Best-effort: the serve-time seam
+    # recomputes the hash from the bytes regardless.
+    try:
+        sys.path.append(os.path.dirname(os.path.dirname(APP)))
+        from shared import shape_version
+
+        shape_version.write_sidecar(os.path.join(ASSETS, "areas.geojson"))
+    except Exception as exc:  # noqa: BLE001 - build must not fail on this
+        print(f"version sidecar not written: {exc}", file=sys.stderr)
     size = os.path.getsize(os.path.join(ASSETS, "areas.geojson")) / 1e6
     print(
         f"{len(features)} areas ({size:.1f} MB), {len(town_area)} of {len(towns)} localities placed"

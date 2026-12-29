@@ -1,0 +1,8 @@
+{
+  "version": "sha256:bb000e9e6cd0 (גיבוב תוכן)",
+  "version_kind": "content-hash",
+  "sha256": "bb000e9e6cd036cb4697c6de7cc12d168722cd0e4609f2cb97f259dc22fe7a24",
+  "source_file": "localities.geojson.gz",
+  "built_at": null,
+  "note": "sidecar for the file as committed; build scripts rewrite built_at on rebuild"
+}

@@ -233,6 +233,17 @@ def main() -> None:
     with gzip.open(tmp, "wt", encoding="utf-8") as f:
         json.dump(collection, f, ensure_ascii=False, separators=(",", ":"))
     tmp.replace(OUT)
+    # Sidecar content-hash version beside the shape file, so the page
+    # caption can name the exact file served (shared/shape_version.py).
+    # Best-effort: a missing shared package must not fail the build; the
+    # serve-time seam recomputes the hash from the bytes regardless.
+    try:
+        sys.path.append(str(HERE.parents[1]))
+        from shared import shape_version
+
+        shape_version.write_sidecar(OUT)
+    except Exception as exc:  # noqa: BLE001 - build must not fail on this
+        print(f"version sidecar not written: {exc}", file=sys.stderr)
     _report(everything)
 
 

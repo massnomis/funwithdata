@@ -21,9 +21,10 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
 try:
-    from shared import provenance, towns
+    from shared import provenance, shape_version, towns
 except ImportError:  # no shared package: no shadow compare, the file is read
     provenance = None
+    shape_version = None
     towns = None
 
 # The slider's floor. Anything founded earlier counts as this year.
@@ -83,32 +84,40 @@ def boundaries_provenance(path: Path = DATA) -> dict:
     The outlines are baked into the held localities file; core towns are
     shadow-compared only and never serve this map, so the line names
     the file. The date is the file's build stamp, worded as a build
-    stamp — the boundary vintage itself is not recorded, and the
-    boundary version is stated unknown rather than invented.
+    stamp — the boundary vintage itself is not recorded. The version
+    is the file's content hash (sidecar written at build time, verified
+    against the bytes; see shared/shape_version.py), labelled as a
+    hash rather than invented as an upstream vintage.
     """
     try:
         as_of: str | None = built_at(path).isoformat()
     except OSError:
         as_of = None
+    version = None
+    if shape_version is not None:
+        found = shape_version.file_version(path)
+        if found is not None:
+            version = found["version"]
     if provenance is not None:
         line = provenance.provenance_line_he(
-            "file", as_of, None, version=None, as_of_kind="built"
+            "file", as_of, None, version=version, as_of_kind="built"
         )
     elif as_of:
         line = (
             "מקור גבולות היישובים: הקובץ המקומי · הקובץ נבנה ב־"
-            f"{datetime.fromisoformat(as_of):%d/%m/%Y} · גרסת הגבולות אינה ידועה"
+            f"{datetime.fromisoformat(as_of):%d/%m/%Y} · "
+            + (f"גרסה {version}" if version else "גרסת הגבולות אינה ידועה")
         )
     else:
         line = (
             "מקור גבולות היישובים: הקובץ המקומי · תאריך העדכון אינו ידוע"
-            " · גרסת הגבולות אינה ידועה"
+            " · " + (f"גרסה {version}" if version else "גרסת הגבולות אינה ידועה")
         )
     return {
         "source": "file",
         "as_of": as_of,
         "status": None,
-        "version": None,
+        "version": version,
         "line_he": line,
     }
 
