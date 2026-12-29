@@ -1,5 +1,6 @@
 // Typed calls to the supermarket2 API. Every value rendered is plain data; React escapes it.
 import { normalizeBasket } from './lib/basket'
+import { israelWhen } from './lib/age'
 
 export type Json = Record<string, unknown>
 
@@ -414,7 +415,7 @@ export const pct = (v: number | null | undefined) =>
   v === null || v === undefined || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 export const count = (v: number | null | undefined) =>
   v === null || v === undefined ? '—' : v.toLocaleString('en')
-export const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+// Collection/file times read in Israel time, labelled — see lib/age.
+export const when = (iso: string | null | undefined) => israelWhen(iso) ?? '—'
 
 export const notCollected = (error: Error) => error.message.startsWith('Not collected yet')

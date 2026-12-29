@@ -220,6 +220,12 @@ export default function Basket() {
             Share this list
           </button>
         </div>
+        {!fromLink && (
+          <p className="muted small">
+            Your list is saved in this browser, not in an account. Comparing sends its items to Basket Map to price
+            them, and a share link carries the list in the link itself.
+          </p>
+        )}
         {fromLink && <p className="muted small">This list came from a link. It is not saved in this browser until you change it.</p>}
         {shareUrl && (
           <div className="controls">
@@ -295,7 +301,8 @@ function Results({
             : `It lists ${count(Number(answer.store.carried))} of ${count(result.items.length)} items; ${count(answer.missing)} missing ${
                 answer.missing === 1 ? 'is' : 'are'
               } estimated at the typical price.`}{' '}
-          {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}
+          {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}{' '}
+          {priceAge(result.prices_as_of)}
         </p>
       )}
       <Stats>
@@ -326,7 +333,7 @@ function Results({
         )}
       </Stats>
       <p className="muted small" role="status">
-        {priceAge(result.prices_as_of)}
+        {!answer && `${priceAge(result.prices_as_of)} `}
         {result.undated_barcodes > 0 && ` ${result.undated_barcodes} item(s) have no collection date.`}{' '}
         Shelf prices for pickup; delivery fees are not in the price data.
       </p>

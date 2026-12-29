@@ -71,7 +71,10 @@ function Results({ q }: { q: string }) {
               {r.manufacturer && <span className="result-meta" dir="auto">{r.manufacturer}</span>}
               <span className="result-meta">
                 {r.stores ? `${count(r.stores)} stores` : `${count(r.feeds)} chain listing${r.feeds === 1 ? '' : 's'}`}
-                {r.typical ? ` · typical ${money(r.typical)}` : ''}
+                {/* A typical price only rides along for catalogue products;
+                    a staple outside that subset still has prices on its
+                    product page. Say so — silence reads as no price. */}
+                {r.typical ? ` · typical ${money(r.typical)}` : ' · open to compare prices'}
               </span>
             </Link>
           </li>

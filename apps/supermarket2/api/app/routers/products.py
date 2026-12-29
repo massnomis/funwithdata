@@ -464,6 +464,9 @@ def _catalogue_store_price(store_id: str, bc: int) -> dict | None:
         "of": int(len(rows)),
         "town_cheapest": None,
         "town_cheapest_store": None,
+        # These prices rest on the collected catalogue, so they carry
+        # its build time; null when unknown, never a guessed date.
+        "prices_as_of": _catalogue_as_of(),
         "source": "catalogue",
         "note": CATALOGUE_NOTE,
     }

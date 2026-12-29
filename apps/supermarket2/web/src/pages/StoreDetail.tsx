@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router'
-import { Failed, Loading, Notice, Stat, Stats } from '../components/ui'
+import { Failed, Loading, Notice, PriceAge, Stat, Stats } from '../components/ui'
 import { useAsync } from '../lib/useAsync'
 import { api, money, count } from '../api'
 
@@ -41,6 +41,7 @@ export default function StoreDetail() {
             />
             <Stat label="Rank in Israel" value={`${count(Number(price.rank))} of ${count(Number(price.of))}`} hint="1 = cheapest store in the country" />
           </Stats>
+          <PriceAge iso={typeof price.prices_as_of === 'string' ? price.prices_as_of : null} />
           <p>
             <Link to={`/products/${String(price.barcode)}`}>Full price comparison for this product</Link>
           </p>
