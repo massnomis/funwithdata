@@ -10,6 +10,11 @@ test('the cheapest basket total carries its collection date beside it', () => {
   assert.match(answer, /priceAge\(result\.prices_as_of\)/)
 })
 
+test('the basket date is described as behind the cheapest basket, not the whole list', () => {
+  assert.match(basket, /oldest price behind the cheapest basket/)
+  assert.doesNotMatch(basket, /oldest price in this basket/)
+})
+
 test('a cheapest store in Eilat says why it can look cheapest', () => {
   assert.match(product, /Eilat/)
   assert.match(product, /no VAT/)

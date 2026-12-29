@@ -339,7 +339,7 @@ function Results({
       </p>
       <p className="small muted">
         Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app · Prices as of:{' '}
-        {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price in this basket; the chains publish
+        {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price behind the cheapest basket above; the chains publish
         no per-branch date) · Coverage:{' '}
         {count(result.compared_stores ?? result.stores.length)} stores compared · Caveat: an item a store does not list is
         estimated at the typical price, and promotions at the till are not included.
@@ -358,7 +358,7 @@ function Results({
       )}
       <Section
         title="Cheapest stores"
-        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind this basket; the chains publish no per-branch date."
+        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind the cheapest basket above; the chains publish no per-branch date."
       >
         <StoreTotals
           label="Cheapest stores"
@@ -511,7 +511,7 @@ function Results({
         <ul className="small muted">
           <li>Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app.</li>
           <li>
-            Vintage: {result.prices_as_of ? `oldest price in this basket collected ${when(result.prices_as_of)}` : 'collection time not published'};
+            Vintage: {result.prices_as_of ? `oldest price behind the cheapest basket collected ${when(result.prices_as_of)}` : 'collection time not published'};
             the chains publish no per-branch collection date.
           </li>
           <li>Unit: shekels per item as each chain lists it, times the quantity you entered; no per-kilo normalisation.</li>
