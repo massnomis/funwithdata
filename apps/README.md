@@ -16,6 +16,7 @@ another. Two of them read map shapes through `shared/` when it is there, and the
 | `mapping_aliyah` (Mapping Aliyah) | Streamlit | `cd apps/mapping_aliyah && streamlit run app.py` | `cd apps/mapping_aliyah && python3.11 -m pytest -q` |
 | `bus_map_prototype` (Bus Map) — **stale copy, not live**; live bus2 is the private `massnomis/bus-map-prototype` repo, do not edit this copy for bus2 (see its README) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
 | `govmap` (GovMap Explorer) | Stdlib Python server + static page | `cd apps/govmap && python3 server.py` | `cd apps/govmap && python3 -m unittest discover -s tests` |
+| `other_open_data` (Other open data) — **canonical**, other.ziondata.link | Streamlit | `cd apps/other_open_data && streamlit run app.py` | `cd apps/other_open_data && python3.11 -m pytest -q` |
 | `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
 
 Install each app's own requirements first (for example `pip install -r requirements.txt`, or

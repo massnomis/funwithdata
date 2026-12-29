@@ -37,7 +37,7 @@ def test_map_is_drawn_with_no_buses(monkeypatch, area):
 @pytest.mark.parametrize(
     ("when", "words"),
     [
-        ("2026-12-22 17:10", "feed may be having trouble"),  # Tuesday afternoon
+        ("2026-12-22 17:10", "try a wider area"),  # Tuesday afternoon, feed answered
         ("2026-12-23 01:30", "late at night"),
         ("2026-12-26 11:00", "Shabbat"),
     ],

@@ -37,6 +37,6 @@ def test_badges_are_plain_words_with_meaning():
 
 def test_about_this_data_covers_every_required_field():
     heads = [h for h, _ in trust.ABOUT]
-    assert heads == ["Source", "Vintage", "Unit", "Caveats", "Citation",
+    assert heads == ["Source", "Vintage", "Unit", "Caveats", "Citation", "Terms",
                      "What this can't tell you"]
     assert all(body.strip() for _, body in trust.ABOUT)

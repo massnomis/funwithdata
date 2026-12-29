@@ -14,6 +14,7 @@ committed) and are included only when HUB_OWNER_TOKEN matches.
 from __future__ import annotations
 
 import base64
+import copy
 import hmac
 import json
 import logging
@@ -34,6 +35,11 @@ ROOT = Path(__file__).resolve().parent
 # 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets HUB_HOST=0.0.0.0.
 HOST, PORT = os.environ.get("HUB_HOST", "127.0.0.1"), int(os.environ.get("HUB_PORT", "8790"))
 TTL = 30.0
+FETCH_TIMEOUT_S = 6.0
+FETCH_ATTEMPTS = 2  # one bounded retry for a transient network/5xx failure
+FETCH_RETRY_DELAY_S = 0.25
+REFRESH_BACKOFF_BASE_S = 30.0
+REFRESH_BACKOFF_MAX_S = 300.0
 UA = "ziondata-hub/1.0"
 TZ = ZoneInfo("Asia/Jerusalem")
 APEX = "https://ziondata.link"
@@ -48,8 +54,8 @@ FAVICON_PNG = base64.b64decode(
 
 _lock = threading.Lock()
 _cache: dict = {
-    "public": {"at": 0.0, "data": None, "refreshing": False},
-    "private": {"at": 0.0, "data": None, "refreshing": False},
+    "public": {"at": 0.0, "data": None, "refreshing": False, "failures": 0, "next_attempt": 0.0},
+    "private": {"at": 0.0, "data": None, "refreshing": False, "failures": 0, "next_attempt": 0.0},
 }
 
 
@@ -73,7 +79,8 @@ def interpret_data(doc: dict, now: datetime) -> dict:
     The bus feed publishes health instead of an age, so its age is not unknown.
     """
     if not isinstance(doc, dict):
-        return {"data_note": "unreadable", "data_stale": False, "data_age_unknown": True}
+        return {"data_note": "unreadable", "data_stale": False, "data_age_unknown": True,
+                "data_stale_after_s": None}
     extra: dict = {}
     if "feed_stopped" in doc:
         # Bus map. Its newest ping only moves when a visitor loads positions, so no age is shown.
@@ -110,6 +117,7 @@ def interpret_data(doc: dict, now: datetime) -> dict:
             label, note = "feed ok", "live bus feed ok"
         extra["data_label"] = label
         extra["data_age_unknown"] = False
+        extra["data_stale_after_s"] = 600
         if stopped:
             extra["data_degraded"] = True
         # Show the age a rider actually sees, not just "feed ok": the median
@@ -178,19 +186,36 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         "data_note": note,
         "data_stale": stale,
         "data_age_unknown": age is None,
+        # Additive: the limit the stale verdict used, so the page can say
+        # "on schedule" only when a known limit actually covers the age.
+        "data_stale_after_s": stale_after or None,
         **extra,
     }
 
 
 def _fetch_json(url: str) -> dict | None:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    try:
-        with _OPENER.open(req, timeout=6) as resp:
-            if not (200 <= resp.status < 300):
+    """Fetch one freshness document; one retry on a transient failure only.
+
+    A 4xx or unreadable body is an answer, not a transient fault, so it is
+    not retried. Every attempt has the same hard timeout.
+    """
+    for attempt in range(FETCH_ATTEMPTS):
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with _OPENER.open(req, timeout=FETCH_TIMEOUT_S) as resp:
+                if 500 <= resp.status < 600 and attempt + 1 < FETCH_ATTEMPTS:
+                    pass  # transient: fall through to the retry below
+                elif not (200 <= resp.status < 300):
+                    return None
+                else:
+                    return json.loads(resp.read().decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        except Exception:
+            if attempt + 1 >= FETCH_ATTEMPTS:
                 return None
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return None
+        time.sleep(FETCH_RETRY_DELAY_S)
+    return None
 
 
 def data_status(site: dict, now: datetime | None = None) -> dict:
@@ -216,19 +241,25 @@ def data_status(site: dict, now: datetime | None = None) -> dict:
 def probe(site: dict) -> dict:
     if site.get("planned"):
         return {"state": "planned", "code": None, "ms": None}
-    req = urllib.request.Request(site["url"], headers={"User-Agent": UA})
     started = time.time()
     location = None
-    try:
-        with _OPENER.open(req, timeout=6) as resp:
-            code = resp.status
-    except (
-        urllib.error.HTTPError
-    ) as exc:  # redirects and errors arrive here (we do not follow redirects)
-        code = exc.code
-        location = exc.headers.get("Location")
-    except Exception as exc:  # DNS, TLS, timeout, connection refused
-        return {"state": "down", "code": None, "ms": None, "error": type(exc).__name__}
+    code = None
+    for attempt in range(FETCH_ATTEMPTS):
+        req = urllib.request.Request(site["url"], headers={"User-Agent": UA})
+        try:
+            with _OPENER.open(req, timeout=FETCH_TIMEOUT_S) as resp:
+                code = resp.status
+            break
+        except (
+            urllib.error.HTTPError
+        ) as exc:  # redirects and errors arrive here (we do not follow redirects)
+            code = exc.code
+            location = exc.headers.get("Location")
+            break  # an HTTP answer (even 5xx) is the site's state; do not retry it
+        except Exception as exc:  # DNS, TLS, timeout, connection refused
+            if attempt + 1 >= FETCH_ATTEMPTS:
+                return {"state": "down", "code": None, "ms": None, "error": type(exc).__name__}
+            time.sleep(FETCH_RETRY_DELAY_S)
     ms = round((time.time() - started) * 1000)
     if 300 <= code < 400:
         # Access sign-in pages redirect to a login host; any other redirect is just a redirect.
@@ -348,8 +379,18 @@ def _refresh(key: str, show_private: bool, slot: dict) -> None:
             if _cache[key] is slot:  # a reset cache must not receive a stale refresh
                 slot["data"] = data
                 slot["at"] = time.time()
+                slot["failures"] = 0
+                slot["next_attempt"] = 0.0
     except Exception:
+        # Keep serving the last good snapshot (labelled stale by status()),
+        # but back off instead of re-probing every site on every request.
         log.exception("status refresh failed")
+        with _lock:
+            failures = int(slot.get("failures") or 0) + 1
+            slot["failures"] = failures
+            slot["next_attempt"] = time.time() + min(
+                REFRESH_BACKOFF_MAX_S, REFRESH_BACKOFF_BASE_S * 2 ** (failures - 1)
+            )
     finally:
         with _lock:
             slot["refreshing"] = False
@@ -363,21 +404,58 @@ def status(show_private: bool = False) -> dict:
     requests never contact the owner-only URLs.
     """
     key = "private" if show_private else "public"
+    now = time.time()
     with _lock:
         slot = _cache[key]
-        fresh = slot["data"] is not None and time.time() - slot["at"] < TTL
-        if not fresh and not slot.get("refreshing"):
+        age = now - slot["at"] if slot["data"] is not None else None
+        fresh = age is not None and age < TTL
+        if not fresh and not slot.get("refreshing") and now >= float(slot.get("next_attempt") or 0.0):
             slot["refreshing"] = True
             threading.Thread(
                 target=_refresh, args=(key, show_private, slot), daemon=True
             ).start()
         if slot["data"] is not None:
-            return slot["data"]
+            # Additive fields; a copy, so callers can never mutate the cache.
+            # snapshot_stale means "past the TTL / refresh failing": the states
+            # are the last good check, never dressed up as a fresh one.
+            return {
+                **copy.deepcopy(slot["data"]),
+                "snapshot_age_s": int(age),
+                "snapshot_stale": not fresh,
+                "snapshot_refreshing": bool(slot.get("refreshing")),
+                "snapshot_ttl_s": int(TTL),
+            }
+        refreshing = bool(slot.get("refreshing"))
     sites = load_config(show_private)["sites"]
     return {
         "checked": datetime.now(TZ).isoformat(timespec="seconds"),
+        "snapshot_age_s": None,
+        "snapshot_stale": True,
+        "snapshot_refreshing": refreshing,
+        "snapshot_ttl_s": int(TTL),
         "sites": {s["id"]: {"state": "unknown", "code": None, "ms": None} for s in sites},
     }
+
+def health() -> tuple[int, dict]:
+    """The hub's own liveness, for uptime monitoring. Never probes the sites.
+
+    Healthy means the catalog loads with at least one public listing and the
+    page file is readable. A corrupt or empty catalog is a 503, not a green
+    check over an empty directory. ``status_checked`` reports the last
+    completed background status check without triggering a new one.
+    """
+    sites = load_config(False)["sites"]
+    page_ok = (ROOT / "index.html").is_file()
+    with _lock:
+        snapshot = _cache["public"]["data"]
+    checked = snapshot.get("checked") if isinstance(snapshot, dict) else None
+    ok = bool(sites) and page_ok
+    return (200 if ok else 503), {
+        "ok": ok,
+        "sites": len(sites),
+        "status_checked": checked,
+    }
+
 
 def embed_origins() -> list[str]:
     origins: list[str] = []
@@ -501,6 +579,16 @@ CONTENT_TYPES = {
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ziondata-hub/1.0"
+    sys_version = ""  # do not advertise the Python version in Server/error pages
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        # Framework errors (malformed request, unsupported method) must not
+        # bypass the security headers or leak a stack-flavoured HTML page.
+        body = f"{code} {self.responses.get(code, ('error',))[0]}".encode()
+        try:
+            self._send(code, body, "text/plain; charset=utf-8")
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
         self.send_response(code)
@@ -510,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
         for name, value in security_headers():
             self.send_header(name, value)
         self.end_headers()
-        if self.command != "HEAD":
+        if getattr(self, "command", "") != "HEAD":
             self.wfile.write(body)
 
     def _redirect_apex(self) -> None:
@@ -550,9 +638,14 @@ class Handler(BaseHTTPRequestHandler):
             )
         if path == "/api/status":
             body = json.dumps(status(show_private), ensure_ascii=False).encode("utf-8")
-            return self._send(200, body, CONTENT_TYPES[".json"])
+            # Public snapshot may be shared briefly (it is already a shared
+            # 30s server snapshot); the owner view is never cached anywhere.
+            cache = "no-store" if show_private else "public, max-age=15, stale-while-revalidate=30"
+            return self._send(200, body, CONTENT_TYPES[".json"], cache)
         if path == "/api/health":
-            return self._send(200, b'{"ok": true}', CONTENT_TYPES[".json"])
+            code, payload = health()
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            return self._send(code, body, CONTENT_TYPES[".json"])
         if path == "/robots.txt":
             return self._send(200, robots_txt(), CONTENT_TYPES[".txt"], "public, max-age=3600")
         if path == "/llms.txt":

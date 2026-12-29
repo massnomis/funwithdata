@@ -15,12 +15,18 @@ from __future__ import annotations
 import math
 
 import altair as alt
+import i18n
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import traffic_speed
 import trip_planner as tp
-from api_client import StrideAPIError, StrideValidationError
+from api_client import (
+    StrideAPIError,
+    StrideServerError,
+    StrideTimeoutError,
+    StrideValidationError,
+)
 from config import (
     COUNTRY_LOOKBACK_MIN,
     DEFAULT_LOOKBACK_MIN,
@@ -58,6 +64,7 @@ from data_processor import (
     build_trails,
     bus_tooltip_fields,
     fleet_word,
+    followed_line_lines,
     format_distance,
     humanize_age,
     iso,
@@ -72,6 +79,7 @@ from data_processor import (
 from ui_components import (
     FONT_STACK,
     area_option_label,
+    current_lang,
     LIVE_NOTE,
     english_names,
     fetch_live_pings,
@@ -194,6 +202,8 @@ _PAGE_CSS = f"""
   /* Hidden and zero-height blocks above the map still take a flex gap each; drop those. */
   .st-key-live_map_stage > div:has(> .st-key-live_map_hint) {{ display: none; }}
   .st-key-live_map_wrap {{ gap: 0; }}
+  /* Thinner legends on a phone: the full key sits in one collapsed expander. */
+  .st-key-live_page .legend {{ gap: .25rem .8rem; font-size: .84rem; }}
   .st-key-live_follow div[data-testid="stHorizontalBlock"] {{ flex-direction: row; flex-wrap: wrap; gap: .6rem; }}
   .st-key-live_follow div[data-testid="stColumn"] {{ flex: 1 1 30%; width: auto; min-width: 0; }}
   .st-key-live_follow div[data-testid="stColumn"]:first-child {{ flex-basis: 100%; }}
@@ -222,25 +232,27 @@ def render() -> None:
 
 
 def _render() -> None:
+    lang = current_lang()
     require_wheel_modifier()
     with st.container(key="live_bar"):
         # Same edges as the row below: these widths and those there add up to one grid.
         c_title, c_loc, c_options = st.columns([740, 202.4, 201.3], vertical_alignment="bottom")
     c_title.markdown(
-        _PAGE_CSS + "<h1 class='page-title'>Every vehicle, live</h1>", unsafe_allow_html=True
+        _PAGE_CSS + f"<h1 class='page-title'>{i18n.t('headline', lang)}</h1>",
+        unsafe_allow_html=True,
     )
     with c_loc:
         here = location_control("geo_live", on_first_fix=_switch_to_near_me)
-    options = c_options.popover("Options", icon=":material/tune:", width="stretch")
+    options = c_options.popover(i18n.t("options", lang), icon=":material/tune:", width="stretch")
     # Visitor tasks first: on a phone the page menu hides Lines and the
     # Route planner behind one "Menu" button, so the two everyday tasks
     # also sit as visible links under the title, above the map.
     c_line, c_trip = st.columns(2)
     c_line.link_button(
-        "Find a line", "/lines", icon=":material/route:", width="stretch"
+        i18n.t("find_a_line", lang), "/lines", icon=":material/route:", width="stretch"
     )
     c_trip.link_button(
-        "Plan a trip", "/planner", icon=":material/alt_route:", width="stretch"
+        i18n.t("plan_a_trip", lang), "/planner", icon=":material/alt_route:", width="stretch"
     )
     areas = [NEAR_ME, *PLACES]
     if st.session_state.get("area") in LEGACY_PLACE_NAMES:  # old links said "Tel Aviv"
@@ -264,10 +276,10 @@ def _render() -> None:
         place = PLACES[place_name]
     if place is not None and place.is_country:
         options.segmented_control(
-            "Show the last",
+            i18n.t("show_the_last", lang),
             [COUNTRY_LOOKBACK_MIN],
             default=COUNTRY_LOOKBACK_MIN,
-            format_func=lambda m: f"{m} min",
+            format_func=lambda m: i18n.t("minutes_short", lang, m=m),
             disabled=True,
             key="mins_country",
             help=f"The whole-country view starts with the last {COUNTRY_LOOKBACK_MIN} minutes "
@@ -277,10 +289,10 @@ def _render() -> None:
     else:
         lookback = (
             options.segmented_control(
-                "Show the last",
+                i18n.t("show_the_last", lang),
                 LOOKBACK_CHOICES_MIN,
                 default=DEFAULT_LOOKBACK_MIN,
-                format_func=lambda m: f"{m} min",
+                format_func=lambda m: i18n.t("minutes_short", lang, m=m),
                 required=True,
                 key="mins",
                 help="Vehicles seen in this window. Longer windows draw longer trails. "
@@ -290,7 +302,7 @@ def _render() -> None:
             or DEFAULT_LOOKBACK_MIN
         )
     paused = options.toggle(
-        "Pause live updates",
+        i18n.t("pause_live_updates", lang),
         value=False,
         key="pause_live",
         help=f"Stops the map refreshing every {LIVE_REFRESH_EVERY.rstrip('s')} seconds. "
@@ -298,7 +310,7 @@ def _render() -> None:
     )
     auto = not paused
     options.toggle(
-        "Traffic speed from vehicles",
+        i18n.t("traffic_speed", lang),
         value=False,
         key="traffic_speed",
         help="Colour the map by how fast vehicles are moving, from their own GPS reports.\n\n"
@@ -308,7 +320,7 @@ def _render() -> None:
         "at least 3 moving vehicles.",
     )
     options.button(
-        "Reset map view",
+        i18n.t("reset_map_view", lang),
         icon=":material/center_focus_strong:",
         key="live_reset_view_options",
         on_click=_reset_map_view,
@@ -332,6 +344,7 @@ def freshness_line(
     tail_n: int = 0,
     older_n: int = 0,
     widened: bool = False,
+    lang: str = "en",
 ) -> str:
     """One plain line saying how old the positions are and when they update.
 
@@ -339,44 +352,99 @@ def freshness_line(
     just the page-check time, which would make old positions look fresh.
     `typical_age_s` is the median age of the active vehicles only (latest
     report within LIVE_ACTIVE_MAX_AGE_MIN); vehicles not heard from for
-    longer are counted separately, not folded into the headline.
+    longer are counted separately, not folded into the headline. Wording
+    lives in i18n.freshness_text (English unchanged, Hebrew behind the
+    language toggle); the one-snapshot/one-clock rule is documented there.
     """
     newest_local = newest_at.tz_convert("Asia/Jerusalem")
-    # One snapshot, one clock: reported-up-to, the age beside it and the
-    # checked time below all derive from fetched_at (the query-start
-    # stamp) and the newest report in that same fetch. A report can
-    # still be timestamped ahead of the check (sanitize_siri allows up
-    # to 2 min of feed-clock skew, judged when the fetch returns); flag
-    # that instead of clipping it to "0 s ago" beside a checked time
-    # earlier than the newest report.
     age_s = (fetched_at - newest_local).total_seconds()
-    if age_s < 0:
-        ahead_s = int(round(-age_s))
-        ahead = f"{ahead_s} s" if ahead_s < 60 else f"{ahead_s // 60} min"
-        age_text = f"newest report timestamped {ahead} in the future - feed clock ahead"
-    else:
-        age_text = humanize_age(age_s)
-    line = (
-        f"Positions reported up to {newest_local:%H:%M:%S} Israel time "
-        f"({age_text})"
+    return i18n.freshness_text(
+        newest_hms=f"{newest_local:%H:%M:%S}",
+        age_s=age_s,
+        checked_hms=f"{fetched_at:%H:%M:%S}",
+        lookback_min=lookback_min,
+        paused=paused,
+        refresh_s=LIVE_REFRESH_EVERY.rstrip("s"),
+        active_max_min=LIVE_ACTIVE_MAX_AGE_MIN,
+        tail_max_min=LIVE_TAIL_MAX_AGE_MIN,
+        typical_age_s=typical_age_s,
+        tail_n=tail_n,
+        older_n=older_n,
+        widened=widened,
+        lang=lang,
     )
-    if typical_age_s is not None and typical_age_s > max(age_s, 0.0) + 60:
-        line += f", typically {humanize_age(typical_age_s)}"
-    if tail_n:
-        line += (
-            f" · +{tail_n:,} not heard from in "
-            f"{LIVE_ACTIVE_MAX_AGE_MIN}–{LIVE_TAIL_MAX_AGE_MIN} min"
+
+def figures_basis(
+    total_n: int,
+    active_n: int,
+    *,
+    tail_n: int = 0,
+    older_n: int = 0,
+    stale: bool = False,
+    lookback_min: int = LIVE_TAIL_MAX_AGE_MIN,
+) -> str:
+    """Which vehicles the figures under the map cover, in plain words.
+
+    The headline counts only vehicles heard from in the last
+    LIVE_ACTIVE_MAX_AGE_MIN minutes; the figures cover the wider set on the
+    map (heard from within LIVE_TAIL_MAX_AGE_MIN, or every last-known
+    vehicle in the widened window when the feed is stale). Naming both
+    totals, and the split between them, stops the two numbers looking
+    like a contradiction and lets the percentages be checked.
+    """
+    if stale:
+        older = (
+            f", including {older_n:,} not heard from in over "
+            f"{LIVE_TAIL_MAX_AGE_MIN} min"
+            if older_n
+            else ""
         )
-    if older_n:
-        line += f" · +{older_n:,} not heard from in over {LIVE_TAIL_MAX_AGE_MIN} min"
-    line += f" · checked {fetched_at:%H:%M:%S} · last {lookback_min} min"
-    if widened:
-        line += " (widened automatically)"
-    if paused:
-        line += " · auto-updates paused"
-    else:
-        line += f" · updates automatically every {LIVE_REFRESH_EVERY.rstrip('s')} seconds"
-    return line
+        return (
+            f"Figures below cover all {total_n:,} last-known vehicles shown"
+            f"{older} in the last {lookback_min} min window: these are last "
+            f"known positions. The headline counts only the {active_n:,} "
+            f"heard from in the last {LIVE_ACTIVE_MAX_AGE_MIN} min, "
+            "so the two totals differ on purpose."
+        )
+    if total_n == active_n:
+        return (
+            f"Figures below cover the same {total_n:,} vehicles as the "
+            f"headline: all heard from in the last {LIVE_ACTIVE_MAX_AGE_MIN} min."
+        )
+    split = (
+        f": {active_n:,} heard from in the last {LIVE_ACTIVE_MAX_AGE_MIN} min, "
+        f"plus {tail_n:,} last heard "
+        f"{LIVE_ACTIVE_MAX_AGE_MIN}–{LIVE_TAIL_MAX_AGE_MIN} min ago"
+        if tail_n
+        else f". The headline counts only the {active_n:,} heard from in the "
+        f"last {LIVE_ACTIVE_MAX_AGE_MIN} min"
+    )
+    left_out = (
+        f" {older_n:,} not heard from in over {LIVE_TAIL_MAX_AGE_MIN} min "
+        "are left out."
+        if older_n
+        else ""
+    )
+    return (
+        f"Figures below cover all {total_n:,} vehicles shown, heard from in "
+        f"the last {LIVE_TAIL_MAX_AGE_MIN} min{split}, "
+        f"so the two totals differ on purpose.{left_out}"
+    )
+
+
+def basis_phrase(
+    total_n: int, *, stale: bool = False, lookback_min: int = LIVE_TAIL_MAX_AGE_MIN
+) -> str:
+    """Short denominator for one figure's help text, matching figures_basis."""
+    if stale:
+        return (
+            f"the {total_n:,} last-known vehicles "
+            f"in the last {lookback_min} min window"
+        )
+    return (
+        f"the {total_n:,} vehicles heard from "
+        f"in the last {LIVE_TAIL_MAX_AGE_MIN} min"
+    )
 
 
 def stale_banner_text(
@@ -407,7 +475,48 @@ def _why_quiet(now: pd.Timestamp) -> str:
         return "Most lines don't run late at night."
     if (now.weekday() == 4 and now.hour >= 16) or (now.weekday() == 5 and now.hour < 18):
         return "Most lines don't run on Shabbat."
-    return "Vehicles normally run at this hour, so the feed may be having trouble."
+    return "Vehicles normally run at this hour, so try a wider area or a longer look-back."
+
+
+def empty_feed_text(lookback_min: int, fetched_at: pd.Timestamp) -> str:
+    """Feed answered, area quiet: say so, never blame the feed."""
+    return (
+        f"No vehicles have reported in this area in the last {lookback_min} minutes. "
+        f"The feed answered at {fetched_at:%H:%M:%S}, so this is a quiet area or "
+        f"no service reporting here, not a feed failure. {_why_quiet(fetched_at)}"
+    )
+
+
+def feed_failed_text(
+    err: StrideAPIError,
+    checked_at: pd.Timestamp,
+    last_success_at: pd.Timestamp | None = None,
+    paused: bool = False,
+) -> str:
+    """Feed failed: what kind, when checked, when it last worked."""
+    if isinstance(err, StrideTimeoutError):
+        lead = "The live vehicle feed didn't answer in time"
+    elif isinstance(err, StrideServerError):
+        lead = "The live vehicle feed is returning errors"
+    else:
+        lead = "The live vehicle feed isn't answering"
+    text = f"{lead}, so no vehicles are shown. Checked at {checked_at:%H:%M:%S}."
+    if last_success_at is not None:
+        text += (
+            f" Last successful check was {last_success_at:%H:%M:%S}; "
+            "positions from then are not shown as current."
+        )
+    else:
+        text += (
+            " No successful check yet in this session, so there are no "
+            "last known positions to show."
+        )
+    if not paused:
+        text += (
+            f" This page tries again every "
+            f"{LIVE_REFRESH_EVERY.rstrip('s')} seconds."
+        )
+    return text
 
 
 def _base_map(place: Place, here: dict | None) -> None:
@@ -427,14 +536,18 @@ def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
     if isinstance(err, StrideValidationError):
         report_api_error(err, where="live vehicle positions")
         return
-    again = (
-        f" This page tries again every {LIVE_REFRESH_EVERY.rstrip('s')} seconds."
-        if not st.session_state.get("pause_live", False)
-        else ""
-    )
+    raw_last = st.session_state.get("_live_last_success_at")
+    try:
+        last_success = pd.Timestamp(raw_last) if raw_last else None
+    except (TypeError, ValueError):
+        last_success = None
     st.warning(
-        f"The live vehicle feed isn't answering, so no vehicles are shown. "
-        f"Checked at {israel_now():%H:%M}.{again}",
+        feed_failed_text(
+            err,
+            israel_now(),
+            last_success,
+            paused=bool(st.session_state.get("pause_live", False)),
+        ),
         icon=":material/warning:",
     )
     st.button("Try again now", icon=":material/refresh:", key="live_retry")
@@ -462,6 +575,7 @@ def _live_manual(place: Place, lookback: int) -> None:
 
 
 def _live_body(place: Place, lookback: int) -> None:
+    lang = current_lang()
     here = my_location()
     areas = [NEAR_ME, *PLACES]
     with st.container(key="live_follow"):
@@ -469,14 +583,14 @@ def _live_body(place: Place, lookback: int) -> None:
             [330, 230, 380, 180], vertical_alignment="bottom"
         )
     area_choice = c_area.selectbox(
-        "Area",
+        i18n.t("area", lang),
         areas,
         index=_area_index(areas) if place.name not in areas else areas.index(place.name),
         format_func=area_option_label,
         filter_mode="fuzzy",
         key="area",
         on_change=_sync_area_query_param,
-        help="Type to search, in English or Hebrew.",
+        help=i18n.t("area_help", lang),
     )
     if area_choice != place.name:
         if area_choice == NEAR_ME:
@@ -490,8 +604,7 @@ def _live_body(place: Place, lookback: int) -> None:
     if place.name == NEAR_ME:
         if here is None:
             st.info(
-                "Tap **Use my location** to see the vehicles and stops around you. "
-                "Your location isn't saved.",
+                i18n.t("use_location_prompt", lang),
                 icon=":material/near_me:",
             )
             return
@@ -504,8 +617,8 @@ def _live_body(place: Place, lookback: int) -> None:
     waiting = st.empty()
     if st.session_state.get("_live_view") != view:
         waiting.markdown(
-            "<div class='map-wait' role='status'><b>Loading live vehicles…</b>"
-            "<span>The first load can take a few seconds.</span><span class='bar'></span></div>",
+            f"<div class='map-wait' role='status'><b>{i18n.t('loading_live', lang)}</b>"
+            f"<span>{i18n.t('loading_live_sub', lang)}</span><span class='bar'></span></div>",
             unsafe_allow_html=True,
         )
     # Adaptive look-back: start at the chosen window and widen (20, then 30
@@ -531,6 +644,10 @@ def _live_body(place: Place, lookback: int) -> None:
         waiting.empty()
         _feed_failed(e, place, here)
         return
+    # Remember the last successful check in this session so a later
+    # feed failure can say when it last worked (fetched_at is the
+    # query-start stamp of that successful fetch).
+    st.session_state["_live_last_success_at"] = fetched_at.isoformat()
     widened = lookback > chosen_lookback
     waiting.empty()
     st.session_state["_live_view"] = view
@@ -552,8 +669,7 @@ def _live_body(place: Place, lookback: int) -> None:
     buses = latest_per_vehicle(pings)
     if buses.empty:
         st.info(
-            f"No vehicles have reported in this area in the last {lookback} minutes "
-            f"(checked at {fetched_at:%H:%M}). {_why_quiet(fetched_at)}",
+            empty_feed_text(lookback, fetched_at),
             icon=":material/info:",
         )
         # Still show where "here" is: the base map and, if shared, your position.
@@ -596,7 +712,7 @@ def _live_body(place: Place, lookback: int) -> None:
     labels = _line_labels(per_line)
 
     # ---- Headline, area, "follow a line" and filters in one toolbar row -----
-    with c_filter.popover("Filter", icon=":material/filter_list:", width="stretch"):
+    with c_filter.popover(i18n.t("filter", lang), icon=":material/filter_list:", width="stretch"):
         shown, filtered = line_filters(per_line, "lf")
         if filtered:
             st.caption(f"{len(shown):,} of {len(per_line):,} lines match. " + LIVE_NOTE)
@@ -607,12 +723,11 @@ def _live_body(place: Place, lookback: int) -> None:
     if current not in options:
         st.session_state[LINE_KEY] = ALL_LINES
     followed = c_follow.selectbox(
-        "Follow a line",
+        i18n.t("follow_a_line", lang),
         options,
         format_func=lambda k: labels[k],
         key=LINE_KEY,
-        help="Highlights that line's vehicles and draws its route. You can also tap a vehicle "
-        "on the map.",
+        help=i18n.t("follow_a_line_help", lang),
     )
     highlight = followed != ALL_LINES
     # Headline count and "typically" age cover active vehicles only (latest
@@ -633,6 +748,7 @@ def _live_body(place: Place, lookback: int) -> None:
         tail_n=headline.tail,
         older_n=headline.older,
         widened=widened,
+        lang=lang,
     )
     with c_count:
         if highlight:
@@ -644,6 +760,8 @@ def _live_body(place: Place, lookback: int) -> None:
                 f"{LIVE_ACTIVE_MAX_AGE_MIN} min",
                 updated,
             )
+            for line in followed_line_lines(line_buses, headline):
+                st.caption(line)
         else:
             hero(
                 f"{headline.active:,}",
@@ -657,11 +775,9 @@ def _live_body(place: Place, lookback: int) -> None:
         with st.container(key="live_map_stage"):
             with st.container(key="live_map_hint"):
                 c_note, c_reset = st.columns([5, 1], vertical_alignment="center")
-                c_note.caption(
-                    "Drag to pan · wheel scrolls the page · Ctrl/⌘ + wheel zooms · pinch on touch"
-                )
+                c_note.caption(i18n.t("drag_hint", lang))
                 c_reset.button(
-                    "Reset view",
+                    i18n.t("reset_view", lang),
                     key="live_reset_view",
                     icon=":material/center_focus_strong:",
                     on_click=_reset_map_view,
@@ -724,15 +840,16 @@ def _live_body(place: Place, lookback: int) -> None:
             with st.container(key="live_map_wrap"):
                 st.markdown(
                     "<div class='inmap-legend-slot'>"
-                    "<div class='inmap-legend' role='group' aria-label='Map key'>"
-                    "<span><b>Colour</b> = operator</span>"
-                    "<span class='speed-dots'><b>Speed</b>"
+                    f"<div class='inmap-legend' role='group' "
+                    f"aria-label='{i18n.t('map_key', lang)}'>"
+                    f"<span>{i18n.t('colour_is_operator', lang)}</span>"
+                    f"<span class='speed-dots'><b>{i18n.t('speed', lang)}</b>"
                     "<i style='width:5px;height:5px;background:#d63b3b' aria-hidden='true'></i>"
                     "<i style='width:7px;height:7px;background:#ef8a4c' aria-hidden='true'></i>"
                     "<i style='width:9px;height:9px;background:#8cc63f' aria-hidden='true'></i>"
                     "<i style='width:11px;height:11px;background:#0f7a45' aria-hidden='true'></i>"
-                    " stopped (red, small) → fast (green, big)</span>"
-                    "<span>fainter = older report</span>"
+                    f"{i18n.t('stopped_to_fast', lang)}</span>"
+                    f"<span>{i18n.t('fainter_older', lang)}</span>"
                     "</div></div>",
                     unsafe_allow_html=True,
                 )
@@ -757,25 +874,42 @@ def _live_body(place: Place, lookback: int) -> None:
                 _nearby_board(place, here, pings)
 
         with st.container(key="live_kpis_stage"):
-            section(f"All lines {where}")
             moving_share, typical = trend_figures(buses)
             moving_n = int((buses["velocity"] >= SPEED_BANDS[0].upper_kmh).sum())
             total_n = len(buses)
+            # Every figure names its denominator: these tiles cover the wider
+            # map set, not the headline's last-5-minutes count.
+            section(
+                f"All lines {where}",
+                figures_basis(
+                    total_n,
+                    stats.active,
+                    tail_n=stats.tail,
+                    older_n=stats.older,
+                    stale=stale,
+                    lookback_min=lookback,
+                ),
+            )
+            basis = basis_phrase(total_n, stale=stale, lookback_min=lookback)
             sample_note = (
                 f"Small sample: only {total_n:,} vehicles in view. "
                 if 0 < total_n < MIN_TREND_BUSES
                 else ""
             )
             share_help = sample_note + (
-                f"Share of vehicles going faster than {SPEED_BANDS[0].upper_kmh:g} km/h; "
+                f"Of {basis}, the share going faster than "
+                f"{SPEED_BANDS[0].upper_kmh:g} km/h; "
                 "the rest are at stops, lights or terminals."
             )
             if pd.isna(typical):
                 speed_value = "—"
-                speed_help = sample_note + "No vehicles are moving right now."
+                speed_help = sample_note + f"None of {basis} is moving right now."
             else:
                 speed_value = f"{typical:.0f} km/h"
-                speed_help = sample_note + "Median speed of the vehicles that are moving."
+                speed_help = sample_note + (
+                    f"Median speed of the {moving_n:,} vehicles that are moving, "
+                    f"out of {basis}."
+                )
             if total_n == 0 or pd.isna(moving_share):
                 share_value = "—"
                 share_help = "No vehicles in view right now."
@@ -786,7 +920,7 @@ def _live_body(place: Place, lookback: int) -> None:
                     (
                         "Lines running",
                         f"{buses['line_key'].nunique():,}",
-                        "Distinct lines with at least one vehicle reporting.",
+                        f"Distinct lines among {basis}.",
                     ),
                     (
                         f"Share moving now ({moving_n:,} of {total_n:,})",
@@ -801,7 +935,7 @@ def _live_body(place: Place, lookback: int) -> None:
                     (
                         "Operators",
                         f"{buses['operator'].nunique():,}",
-                        "Operators with vehicles in view.",
+                        f"Operators among {basis}.",
                     ),
                 ]
             )
@@ -830,8 +964,9 @@ def _live_body(place: Place, lookback: int) -> None:
         top_lines.loc[dup, "label"] += " (" + top_lines.loc[dup, "line_key"].astype(str) + ")"
         section(
             "Top 10 lines",
-            "Vehicles currently on the road, per line "
-            f"({int(top_lines['buses'].sum()):,} of {len(buses):,} vehicles shown).",
+            "Vehicles per line, out of "
+            f"{basis_phrase(len(buses), stale=stale, lookback_min=lookback)} "
+            f"({int(top_lines['buses'].sum()):,} of {len(buses):,} shown).",
         )
         hbar_chart(
             top_lines,
@@ -845,7 +980,11 @@ def _live_body(place: Place, lookback: int) -> None:
             value_labels=True,
         )
     with c_ops:
-        section("Vehicles by operator", "Who is running the vehicles in view.")
+        section(
+            "Vehicles by operator",
+            "Who is running "
+            f"{basis_phrase(len(buses), stale=stale, lookback_min=lookback)}.",
+        )
         ops = buses["operator"].value_counts()
         top = ops.head(7)
         other = ops.iloc[7:].sum()
@@ -871,42 +1010,56 @@ def _live_body(place: Place, lookback: int) -> None:
         if len(buses) == 1
         else f"All {len(buses):,} {fleet_word(buses, len(buses))} as a table"
     ):
-        table = buses.sort_values(["line_num", "line", "operator"]).assign(
-            to_text=lambda d: [
-                bilingual_text(a, b) for a, b in zip(d["to_label"], d["to_label_he"], strict=False)
-            ],
-            operator_text=lambda d: d["operator"].map(iso),
-            speed=lambda d: d["velocity"].round().astype(int),
-        )[["line_name", "vehicle", "speed", "operator_text", "service", "to_text", "age"]]
-        st.markdown(
-            "<div class='live-table-hint'>"
-            "<div>Swipe sideways for type, heading and last report →</div>"
-            f"<div>Scroll for all {len(buses):,} ↓</div>"
-            "</div>",
-            unsafe_allow_html=True,
-        )
-        st.dataframe(
-            table,
-            hide_index=True,
-            width="stretch",
-            height=380,
-            column_config={
-                "line_name": st.column_config.TextColumn("Line", width="small"),
-                "operator_text": st.column_config.TextColumn("Operator"),
-                "service": st.column_config.TextColumn("Type", width="small"),
-                "to_text": st.column_config.TextColumn("Heading to", width="large"),
-                "speed": st.column_config.ProgressColumn(
-                    "Speed",
-                    format="%d",
-                    min_value=0,
-                    max_value=100,
-                    width="small",
-                    help="Speed in km/h, from the vehicle's latest GPS report.",
-                ),
-                "age": st.column_config.TextColumn("Last report"),
-                "vehicle": st.column_config.TextColumn("Vehicle #", width="small"),
-            },
-        )
+        # On demand only: a collapsed expander still builds and sends
+        # every row on each 15-second refresh, for a table most visitors
+        # never open. The toggle persists across refreshes.
+        if not st.toggle(
+            "Load the table",
+            key="live_table_show",
+            help="Loads every vehicle as rows. Off by default so the live "
+            "refresh stays light.",
+        ):
+            st.caption(
+                "The full table loads only when you ask, so the automatic "
+                "live refresh stays light."
+            )
+        else:
+            table = buses.sort_values(["line_num", "line", "operator"]).assign(
+                to_text=lambda d: [
+                    bilingual_text(a, b) for a, b in zip(d["to_label"], d["to_label_he"], strict=False)
+                ],
+                operator_text=lambda d: d["operator"].map(iso),
+                speed=lambda d: d["velocity"].round().astype(int),
+            )[["line_name", "vehicle", "speed", "operator_text", "service", "to_text", "age"]]
+            st.markdown(
+                "<div class='live-table-hint'>"
+                "<div>Swipe sideways for type, heading and last report →</div>"
+                f"<div>Scroll for all {len(buses):,} ↓</div>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
+            st.dataframe(
+                table,
+                hide_index=True,
+                width="stretch",
+                height=380,
+                column_config={
+                    "line_name": st.column_config.TextColumn("Line", width="small"),
+                    "operator_text": st.column_config.TextColumn("Operator"),
+                    "service": st.column_config.TextColumn("Type", width="small"),
+                    "to_text": st.column_config.TextColumn("Heading to", width="large"),
+                    "speed": st.column_config.ProgressColumn(
+                        "Speed",
+                        format="%d",
+                        min_value=0,
+                        max_value=100,
+                        width="small",
+                        help="Speed in km/h, from the vehicle's latest GPS report.",
+                    ),
+                    "age": st.column_config.TextColumn("Last report"),
+                    "vehicle": st.column_config.TextColumn("Vehicle #", width="small"),
+                },
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -927,6 +1080,7 @@ def _fit(points: list[list[float]]) -> tuple[float, float, float]:
 
 def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> None:
     """What the colours and sizes on the map mean, right under it."""
+    lang = current_lang()
     you = [("You", INK, "ring")] if here else []
     if followed:
         sample = buses.loc[buses["line_key"] == followed].iloc[0]
@@ -947,30 +1101,30 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
         )
         c_link.markdown(f"[Timetable and every stop for {sample['line_name'].lower()}]({link})")
         return
-    legend(
-        "Operator",
-        [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
-        + [("Other operators", OTHER_OPERATOR_COLOR, "dot"),
-           ("Routes (GTFS street shapes)", MUTED, "line")]
-        + you,
-    )
-    sizes = "".join(
-        f"<span class='speed-key'><i style='width:{px}px;height:{px}px;"
-        f"background:{band.color}' aria-hidden='true'></i>{label}</span>"
-        for px, label, band in zip(
-            (5, 8, 11, 14), speed_band_labels(), SPEED_BANDS, strict=True
+    # The compact key over the map already says colour = operator and
+    # size/colour = speed, so the full operator + speed lists start
+    # collapsed: on a phone they otherwise wrap over several lines and
+    # push the figures down. One tap opens them, on any screen size.
+    with st.expander(i18n.t("map_key_full", lang), expanded=False):
+        legend(
+            i18n.t("operator", lang),
+            [(family, color, "dot") for family, _, color in OPERATOR_FAMILIES]
+            + [(i18n.t("other_operators", lang), OTHER_OPERATOR_COLOR, "dot"),
+               (i18n.t("routes_gtfs", lang), MUTED, "line")]
+            + you,
         )
-    )
-    st.markdown(
-        f"<div class='legend'><span class='title'>Speed</span>{sizes}</div>",
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Tap a vehicle to follow its line; its card says how long ago it reported. "
-        "Fainter pins are older reports (fainter = older report). "
-        "Line numbers label vehicles at city zoom; across the country, numbered "
-        "circles count vehicles in each area."
-    )
+        sizes = "".join(
+            f"<span class='speed-key'><i style='width:{px}px;height:{px}px;"
+            f"background:{band.color}' aria-hidden='true'></i>{label}</span>"
+            for px, label, band in zip(
+                (5, 8, 11, 14), speed_band_labels(), SPEED_BANDS, strict=True
+            )
+        )
+        st.markdown(
+            f"<div class='legend'><span class='title'>{i18n.t('speed', lang)}</span>{sizes}</div>",
+            unsafe_allow_html=True,
+        )
+    st.caption(i18n.t("tap_vehicle_caption", lang))
 
 
 def _line_keys(df: pd.DataFrame) -> pd.Series:

@@ -293,6 +293,9 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
           <span className="muted">Neighbourhood outlines are not on this server yet, so this map shades towns only. The tables hold the same figures.</span>
         )}
         {!error && outlines && !geo && <span className="muted">Loading outlines…</span>}
+        {!error && geo?.provenance?.line_he && (
+          <span className="muted small" lang="he" dir="rtl">{geo.provenance.line_he}</span>
+        )}
         {legend}
         {tiles && (
           <a className="small" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">

@@ -7,12 +7,14 @@ SRC = (Path(__file__).resolve().parents[1] / "modes" / "live_traffic.py").read_t
 
 
 def test_find_a_line_and_plan_a_trip_links_exist():
-    assert '"Find a line", "/lines"' in SRC
-    assert '"Plan a trip", "/planner"' in SRC
+    # Labels come from i18n (English default, Hebrew behind the toggle);
+    # the link targets stay pinned here.
+    assert 'i18n.t("find_a_line", lang), "/lines"' in SRC
+    assert 'i18n.t("plan_a_trip", lang), "/planner"' in SRC
 
 
 def test_task_links_sit_above_the_map_fragment():
-    links = SRC.index("Find a line")
+    links = SRC.index("find_a_line")
     assert links < SRC.index("_live_auto(place, lookback)")
     assert links < SRC.index("_live_manual(place, lookback)")
 

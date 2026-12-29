@@ -174,7 +174,7 @@ class Upstream:
     def __init__(self, opener=None):
         self._opener = opener or _default_opener()
         self._lock = threading.Lock()
-        self._cache: dict[str, tuple[float, bytes]] = {}
+        self._cache: dict[str, tuple[float, bytes, float]] = {}
         self._backoff_until = 0.0
         self._last_nominatim_at = 0.0
 
@@ -189,11 +189,24 @@ class Upstream:
         self, url: str, cache_ttl_s: float = 0.0, timeout_s: float = UPSTREAM_TIMEOUT_S
     ) -> tuple[bytes, bool]:
         """GET `url`; returns (body, from_cache). Raises UpstreamError."""
+        body, from_cache, _fetched_at = self.fetch_with_age(
+            url, cache_ttl_s=cache_ttl_s, timeout_s=timeout_s
+        )
+        return body, from_cache
+
+    def fetch_with_age(
+        self, url: str, cache_ttl_s: float = 0.0, timeout_s: float = UPSTREAM_TIMEOUT_S
+    ) -> tuple[bytes, bool, float]:
+        """GET `url`; returns (body, from_cache, fetched_at_epoch).
+
+        fetched_at is when the answer was fetched from upstream (the
+        cache-store time on a hit), never the layer's update date --
+        GovMap publishes none. Raises UpstreamError."""
         now = time.time()
         with self._lock:
             hit = self._cache.get(url)
             if hit and hit[0] > now:
-                return hit[1], True
+                return hit[1], True, hit[2]
             if now < self._backoff_until:
                 raise self._backoff_error(now)
             if url.startswith(NOMINATIM):
@@ -217,7 +230,7 @@ class Upstream:
             with self._lock:
                 hit = self._cache.get(url)
                 if hit and hit[0] > now:
-                    return hit[1], True
+                    return hit[1], True, hit[2]
                 if now < self._backoff_until:
                     raise self._backoff_error(now)
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -239,6 +252,7 @@ class Upstream:
             raise UpstreamError("The upstream map service did not answer.") from err
         if len(body) > MAX_UPSTREAM_BYTES:
             raise UpstreamError("The upstream answer was too large to show.")
+        fetched_at = time.time()
         # Cache only modest bodies: 128 x 512 KB stays well inside the
         # unit's 256M cap even if every entry is a large WFS answer.
         if cache_ttl_s > 0 and len(body) <= 512_000:
@@ -246,8 +260,8 @@ class Upstream:
                 if len(self._cache) >= 128:
                     oldest = min(self._cache, key=lambda k: self._cache[k][0])
                     del self._cache[oldest]
-                self._cache[url] = (time.time() + cache_ttl_s, body)
-        return body, False
+                self._cache[url] = (fetched_at + cache_ttl_s, body, fetched_at)
+        return body, False, fetched_at
 
 
 UPSTREAM = Upstream()
@@ -342,10 +356,22 @@ def clean_geojson(body: bytes) -> bytes:
 
 
 def wfs_query(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
+    body, from_cache, _fetched_at = wfs_query_with_age(params, upstream)
+    return body, from_cache
+
+
+def wfs_query_with_age(
+    params: dict[str, list[str]], upstream: Upstream = UPSTREAM
+) -> tuple[bytes, bool, float]:
+    """As wfs_query, plus when the answer was fetched from upstream
+    (cache-store time on a hit) so the page can label retrieval time
+    honestly instead of implying a fresh fetch."""
     _layer, upstream_params, _limit = parse_wfs_query(params)
     url = OPEN_WFS + "?" + urllib.parse.urlencode(upstream_params)
-    body, from_cache = upstream.fetch(url, cache_ttl_s=WFS_CACHE_TTL_S)
-    return clean_geojson(body), from_cache
+    body, from_cache, fetched_at = upstream.fetch_with_age(
+        url, cache_ttl_s=WFS_CACHE_TTL_S
+    )
+    return clean_geojson(body), from_cache, fetched_at
 
 
 # ---------------------------------------------------------------- WMS proxy
@@ -589,6 +615,18 @@ class Status:
                     else "open GovMap services not answering; see services"
                 ),
                 "checked_at": datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds"),
+                # Machine-readable freshness honesty: the open feed
+                # publishes no per-layer update date, so this is null
+                # on purpose -- consumers must not invent one from
+                # checked_at. Cache TTLs bound how old a proxied
+                # answer can be when served.
+                "layer_update_dates": None,
+                "cache_ttl_s": {
+                    "wfs": int(WFS_CACHE_TTL_S),
+                    "wms_tile": int(WMS_CACHE_TTL_S),
+                    "place_search": int(SEARCH_CACHE_TTL_S),
+                    "status": int(STATUS_TTL_S),
+                },
                 "services": services,
                 "layers": [layer["name"] for layer in LAYERS],
                 "attribution": "המרכז למיפוי ישראל / GovMap",
@@ -727,16 +765,24 @@ class Handler(BaseHTTPRequestHandler):
                         {"error": "too many requests; slow down a little"},
                         extra=[("Retry-After", "60")],
                     )
+                extra = []
                 if path == "/api/wfs":
-                    body, from_cache = wfs_query(params)
+                    body, from_cache, fetched_at = wfs_query_with_age(params)
+                    extra.append((
+                        "X-Upstream-Fetched-At",
+                        datetime.fromtimestamp(fetched_at, UTC).isoformat(
+                            timespec="seconds"
+                        ),
+                    ))
                 else:
                     body, from_cache = place_search((params.get("q") or [""])[0])
+                extra.append(("X-Cache", "hit" if from_cache else "miss"))
                 return self._send(
                     200,
                     body,
                     "application/json; charset=utf-8",
                     "public, max-age=60",
-                    [("X-Cache", "hit" if from_cache else "miss")],
+                    extra,
                 )
             if path == "/robots.txt":
                 body = b"User-agent: *\nAllow: /\n\nSitemap: https://govmap.ziondata.link/sitemap.xml\n"

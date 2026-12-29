@@ -1,6 +1,6 @@
 # nadlan2_service — dormant, not deployed
 
-> **Dormant / not deployed. Do not delete.**
+> **Status: dormant/optional** — not deployed. Do not delete. See `REGISTRY.md`.
 > This optional FastAPI service is kept for the parcel, comparable-sales
 > (comps) and saved-search features it implements. It is not part of the
 > live nadlan2 site today, and nothing in production calls it.

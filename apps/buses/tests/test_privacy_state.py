@@ -66,6 +66,20 @@ def test_geolocation_component_sends_only_coarse_coordinates():
     assert ui.coarse_location({"lat": "x", "lon": 34.7}) is None
 
 
+def test_coarse_location_keeps_only_rounded_fix_accuracy_and_time():
+    # Extra fields a client sends must not ride into session state, and an
+    # out-of-range fix is refused rather than stored.
+    coarse = ui.coarse_location(
+        {"lat": 32.123456, "lon": 34.765432, "accuracy": 12, "ts": 1,
+         "precise_lat": 32.123456, "label": "home"}
+    )
+    assert coarse == {"lat": 32.123, "lon": 34.765, "accuracy": 12, "ts": 1}
+    assert ui.coarse_location({"lat": 999, "lon": 34.7}) is None
+    assert ui.coarse_location({"lat": 32.1, "lon": -999}) is None
+    assert ui.coarse_location({"lat": 32.123456, "lon": 34.765432,
+                               "accuracy": "near"}) == {"lat": 32.123, "lon": 34.765}
+
+
 def test_old_share_link_coordinates_are_coarsened_on_the_way_in():
     import base64
 

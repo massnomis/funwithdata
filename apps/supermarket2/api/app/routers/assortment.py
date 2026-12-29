@@ -8,6 +8,7 @@ from ..bridge import assortment as A
 from ..bridge import data as D
 from ..errors import upstream
 from ..frames import records
+from .products import _catalogue_as_of
 
 router = APIRouter(prefix="/api", tags=["assortment"])
 
@@ -44,6 +45,9 @@ def assortment(store_limit: int = Query(300, ge=1, le=2000)) -> dict:
     store_map = a.stores.drop_duplicates("store_id").merge(coords, on="store_id", how="left")
     return {
         "ready": True,
+        # Price levels rest on the collected catalogue, so they carry
+        # its build time; null when unknown, never a guessed date.
+        "prices_as_of": _catalogue_as_of(),
         "map": records(
             store_map,
             [

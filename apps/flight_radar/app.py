@@ -100,7 +100,9 @@ NOTABLE_SQUAWKS = {
 COMPASS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 VIEWS = {  # label: (latitude, longitude, zoom); the Israel view follows the live centre
     "🇮🇱 Israel": (DEFAULT_LAT, DEFAULT_LON, 6.2),
-    "🌍 Europe & ME": (40.0, 24.0, 3.4),
+    # Zoom 4.4: ~93° of longitude on a desktop map, ~26° on a phone.
+    # (3.4 spanned ~187° on desktop -- effectively the World view.)
+    "🌍 Europe & ME": (42.0, 28.0, 4.4),
     "🌐 World": (25.0, 15.0, 1.2),
 }
 DEFAULT_VIEW = "🌍 Europe & ME"
@@ -226,6 +228,16 @@ CSS = """
 .fr-findcard .fr-k {color: #9c9c9c;}
 .fr-coverage b {color: #efefef;}
 .fr-he {font-size: .55em; font-weight: 600; color: #9c9c9c; margin-left: .5rem;}
+.fr-hero-he {color: #9c9c9c; margin: -.6rem 0 .9rem; text-align: right;}
+.fr-degraded {font-size: .85rem; color: #f2c94c; background: #241d08; border: 1px solid #6b5510;
+             border-radius: 10px; padding: 8px 12px; margin: .1rem 0 .6rem; line-height: 1.55;}
+.fr-sr-only {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+             overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;}
+button:focus-visible, a:focus-visible, input:focus-visible, [role="tab"]:focus-visible,
+[role="switch"]:focus-visible {outline: 3px solid #e6c36a !important; outline-offset: 2px;}
+@media (prefers-reduced-motion: reduce) {
+  * {transition: none !important; animation: none !important;}
+}
 @media (max-width: 640px) {
   .fr-hero h1 {font-size: 1.7rem;}
   div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {
@@ -235,8 +247,12 @@ CSS = """
     min-width: calc(50% - .4rem) !important;}
   [data-testid="stSegmentedControl"] {width: 100%;}
   [data-testid="stSegmentedControl"] > div, [data-testid="stSegmentedControl"] [role="group"] {width: 100%;}
-  [data-testid="stSegmentedControl"] button {flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px;
-    font-size: .78rem; white-space: nowrap;}
+  [data-testid="stSegmentedControl"] button {flex: 1 1 0; min-width: 0; min-height: 44px;
+    padding-left: 4px; padding-right: 4px; font-size: .78rem; white-space: nowrap;}
+  [data-testid="stTabs"] button[role="tab"] {min-height: 44px;}
+  [data-testid="stToggle"] label {min-height: 44px; align-items: center;}
+  /* 16px stops iOS Safari zooming the page when the Find box is tapped. */
+  [data-testid="stTextInput"] input {font-size: 16px; min-height: 44px;}
 }
 </style>
 """
@@ -466,12 +482,19 @@ def update_trails(df: pd.DataFrame) -> dict[str, list[list[float]]]:
     return trails
 
 
-def base_deck(layers: list, lat: float, lon: float, zoom: float) -> pdk.Deck:
+def base_deck(
+    layers: list, lat: float, lon: float, zoom: float, as_of: str = ""
+) -> pdk.Deck:
+    # The description is the data-as-of clock: it changes every refresh, so
+    # the deck spec always differs and the frontend repaints -- even when
+    # the feed is frozen and the layer data is identical (a map hidden in
+    # an inactive tab can otherwise return blank grey until reload).
     return pdk.Deck(
         layers=layers,
         initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=zoom),
         map_style=None,  # Streamlit then draws its own basemap in the theme's dark style
         tooltip=TOOLTIP,
+        description=f"Sky Radar map, data as of {as_of}" if as_of else None,
     )
 
 
@@ -482,14 +505,19 @@ def civil_map(
     centre: tuple[float, float],
     radius_nm: int,
     show_routes: bool,
+    as_of: str = "",
 ) -> pdk.Deck:
+    # Stable layer ids: without them pydeck mints a random UUID per
+    # construction and every refresh recreates all layers from scratch
+    # instead of updating them in place.
     # Live aircraft and Israeli carriers get plane icons; the rest of the world, small dots.
     planes = df[~df["world"] | df["is_il"]]
     dots = df[df["world"] & ~df["is_il"]]
     layers = [
         pdk.Layer(  # the edge of the live feed
             "ScatterplotLayer",
-            [{"p": [centre[1], centre[0]]}],
+            id="live-range",
+            data=[{"p": [centre[1], centre[0]]}],
             get_position="p",
             get_radius=radius_nm * 1852,
             filled=False,
@@ -499,7 +527,8 @@ def civil_map(
         ),
         pdk.Layer(
             "PathLayer",
-            [{"path": t} for t in trails.values() if len(t) > 1],
+            id="trails",
+            data=[{"path": t} for t in trails.values() if len(t) > 1],
             get_path="path",
             get_color=[120, 200, 255, 255],
             width_min_pixels=2,
@@ -518,13 +547,17 @@ def civil_map(
             if pd.notna(r.From_lat) and pd.notna(r.To_lat)
         ]
         layers.append(
-            pdk.Layer("PathLayer", routes, get_path="path", get_color="color", width_min_pixels=1)
+            pdk.Layer(
+                "PathLayer", id="routes", data=routes, get_path="path",
+                get_color="color", width_min_pixels=1,
+            )
         )
     if not dots.empty:
         layers.append(
             pdk.Layer(
                 "ScatterplotLayer",
-                dots[MAP_COLUMNS],
+                id="world-dots",
+                data=dots[MAP_COLUMNS],
                 get_position="[lon, lat]",
                 get_fill_color=[140, 155, 185, 255],
                 get_radius=3000,
@@ -536,7 +569,8 @@ def civil_map(
     layers.append(
         pdk.Layer(
             "ScatterplotLayer",
-            airport_pins(df),
+            id="airports",
+            data=airport_pins(df),
             get_position="[lon, lat]",
             get_fill_color=[*GOLD_RGB, 255],
             get_line_color=[*GOLD_RGB, 255],
@@ -551,7 +585,8 @@ def civil_map(
     layers.append(
         pdk.Layer(
             "IconLayer",
-            planes[MAP_COLUMNS].assign(
+            id="planes",
+            data=planes[MAP_COLUMNS].assign(
                 icon_data=[
                     ICON_ISRAELI_SNAPSHOT if (il and world) else ICON_ISRAELI if il else ICON_LIVE
                     for il, world in zip(planes["is_il"], planes["world"], strict=True)
@@ -568,7 +603,7 @@ def civil_map(
             pickable=True,
         )
     )
-    return base_deck(layers, *view)
+    return base_deck(layers, *view, as_of=as_of)
 
 
 def military_map(df: pd.DataFrame, lat: float, lon: float) -> pdk.Deck:
@@ -590,7 +625,8 @@ def military_map(df: pd.DataFrame, lat: float, lon: float) -> pdk.Deck:
     )
     layer = pdk.Layer(
         "IconLayer",
-        df[[*MAP_COLUMNS, "icon_data"]],
+        id="military",
+        data=df[[*MAP_COLUMNS, "icon_data"]],
         get_icon="icon_data",
         get_position="[lon, lat]",
         get_size=20,
@@ -978,7 +1014,7 @@ def military(show_military: bool, lat: float, lon: float) -> None:
         st.info("No military aircraft reported right now.")
         return
     st.caption(f"{len(mil)} military aircraft worldwide, from adsb.lol")
-    st.pydeck_chart(military_map(mil, lat, lon), height=520)
+    st.pydeck_chart(military_map(mil, lat, lon), height=520, key="fr_military_map")
     st.dataframe(
         mil[["r", "t", "alt_baro", "gs", "track"]],
         column_config={
@@ -1023,7 +1059,13 @@ def find_card(listed: pd.DataFrame, query: str) -> None:
             f" \u00b7 <span class='fr-k'>Speed</span> {html.escape(str(r.get('gs_text', '')))}"
             f"<br><span class='fr-k'>Last seen</span> {html.escape(str(r.get('Last seen', '')))}"
             f" \u00b7 <span class='fr-k'>Source</span> {html.escape(str(r.get('Source', '')))}"
-            "</div>"
+            + (
+                f"<br><a href='{html.escape(trust.flight_url(str(flight)), quote=True)}'>"
+                f"Link to {html.escape(str(flight))} \u00b7 קישור לטיסה</a>"
+                if _val(r, "flight")
+                else ""
+            )
+            + "</div>"
         )
     more = (
         f"<div class='fr-k'>Showing the first 5 of {len(listed)} matches; the table below has them all.</div>"
@@ -1043,6 +1085,31 @@ def find_card(listed: pd.DataFrame, query: str) -> None:
         "</div>",
         unsafe_allow_html=True,
     )
+
+
+def map_text_rows(listed: pd.DataFrame) -> pd.DataFrame:
+    """The flights drawn on the Live map, as plain text rows.
+
+    The map is a canvas: hover/tap text is the only per-flight detail on
+    that tab, which a keyboard or screen-reader visitor cannot reach.
+    These rows are the same listed flights (same Find / Israeli-only
+    filter) with callsign, route, altitude, speed, position age and
+    source, Israeli flights first. The All aircraft tab keeps the
+    wider sortable table; this is the map's own text alternative.
+    """
+    columns = ["Flight", "Airline", "Route", "Altitude", "Speed", "Position age", "Source"]
+    needed = ["flight", "Airline", "Route", "alt_text", "gs_text", "Last seen", "Source", "is_il"]
+    if listed.empty or any(c not in listed for c in needed):
+        return pd.DataFrame(columns=columns)
+    rows = listed.sort_values(["is_il", "flight"], ascending=[False, True])
+    return rows[needed].rename(
+        columns={
+            "flight": "Flight",
+            "alt_text": "Altitude",
+            "gs_text": "Speed",
+            "Last seen": "Position age",
+        }
+    )[columns]
 
 
 def live_view(
@@ -1076,14 +1143,14 @@ def live_view(
 
     now = datetime.now(TZ).strftime("%H:%M:%S")
     if records is None:
-        dot = "<span class='fr-dot down'></span>"
+        dot = "<span class='fr-dot down' aria-hidden='true'></span>"
         live_state = (
             "Live feed paused, retrying shortly"
             if adsb.quota_wait_seconds() > 0
             else "Live feed not responding, retrying"
         )
     else:
-        dot = "<span class='fr-dot'></span>"
+        dot = "<span class='fr-dot' aria-hidden='true'></span>"
         updated = (
             datetime.fromtimestamp(live["fetched_at"], TZ).strftime("%H:%M:%S")
             if live.get("fetched_at")
@@ -1114,9 +1181,20 @@ def live_view(
     except (OSError, ValueError):
         pass
     st.markdown(
-        f"<div class='fr-status'>{dot}{live_state}{world_state}</div>",
+        f"<div class='fr-status' aria-label='Feed status'>{dot}{live_state}{world_state}</div>",
         unsafe_allow_html=True,
     )
+    if records is None:
+        st.markdown(
+            "<div class='fr-degraded' role='status'>"
+            + html.escape(
+                trust.degraded_line(
+                    datetime.now(TZ), adsb.quota_wait_seconds(), show_world, world_at
+                )
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
     st.markdown(
         trust.trust_strip_html(
             datetime.now(TZ),
@@ -1128,16 +1206,25 @@ def live_view(
         ),
         unsafe_allow_html=True,
     )
+    # The trust strip above already states source, as-of, coverage radius
+    # and worldwide scope; keep only what it does not say, in one line, so
+    # the counts and map reach a phone first screen sooner.
     st.markdown(
-        "<div class='fr-coverage'><b>Coverage</b> · כיסוי: live positions come from adsb.lol, "
-        f"which answers up to {LIVE_FEED_MAX_NM} NM (about {LIVE_FEED_MAX_NM * 2} km) per point query, "
-        f"so the live disc around the centre is filled in tile by tile out to {radius_nm} NM. "
-        "The worldwide layer is the whole OpenSky snapshot, every 15 minutes. Missing: aircraft "
-        "with no ADS-B, and anything the volunteer receivers do not hear.</div>",
+        "<div class='fr-coverage'>Live tiles fill in nearest first "
+        f"(adsb.lol answers up to {LIVE_FEED_MAX_NM} NM per point query). "
+        "Missing: aircraft with no ADS-B, and anything the volunteer "
+        "receivers do not hear.</div>",
         unsafe_allow_html=True,
     )
     if df.empty:
-        st.info("No aircraft in range right now.")
+        if records is None:
+            st.warning(
+                "No aircraft to show right now because the live feed is not "
+                "answering — this is a feed problem, not an empty sky. "
+                "אין מטוסים להציג כרגע בגלל תקלת שידור, לא כי השמיים ריקים."
+            )
+        else:
+            st.info("No aircraft in range right now. · אין מטוסים בטווח כרגע.")
         return
 
     df["world"] = df["world"].fillna(False).astype(bool)
@@ -1247,17 +1334,24 @@ def live_view(
 
     tab_map, tab_il, tab_board, tab_all, tab_fleets, tab_mil = st.tabs(
         [
-            "Live map",
-            "Israeli flights",
-            "Ben Gurion",
-            "All aircraft",
-            "Fleets",
-            "Military",
+            "Live map · מפה חיה",
+            "Israeli flights · טיסות ישראליות",
+            "Ben Gurion · נתב״ג",
+            "All aircraft · כל המטוסים",
+            "Fleets · ציים",
+            "Military · צבאי",
         ]
     )
     with tab_map:
         view = (lat, lon, VIEWS[view_name][2]) if view_name.startswith("🇮🇱") else VIEWS[view_name]
         visible = set(listed["hex"])
+        st.markdown(
+            "<p class='fr-sr-only'>Map of "
+            f"{len(listed)} aircraft. The map itself is visual; the Israeli flights, "
+            "Ben Gurion and All aircraft tabs below list the same aircraft as text, "
+            "with altitude, speed, last-seen age and source.</p>",
+            unsafe_allow_html=True,
+        )
         st.pydeck_chart(
             civil_map(
                 listed,
@@ -1266,11 +1360,13 @@ def live_view(
                 (lat, lon),
                 radius_nm,
                 show_routes,
+                as_of=now,
             ),
             height=640,
+            key="fr_map",
         )
         st.markdown(
-            "<div class='fr-legend'>"
+            "<div class='fr-legend' aria-label='Map legend · מקרא המפה'>"
             f"<span><i style='background:{GOLD}'></i>Israeli carriers (live)</span>"
             f"<span><i style='background:{SNAPSHOT_GOLD}'></i>Israeli carriers (snapshot, up to 15 min old)</span>"
             f"<span><i style='background:{INK}'></i>Live within {radius_nm} NM</span>"
@@ -1283,6 +1379,26 @@ def live_view(
             "</div>",
             unsafe_allow_html=True,
         )
+        # Text alternative to the canvas map above: same flights, no
+        # hover or tap needed. Collapsed so the map keeps the screen.
+        with st.expander("Flights on this map as text (no map needed)"):
+            text_rows = map_text_rows(listed)
+            if text_rows.empty:
+                st.caption("No flights to list — nothing matches the current filter.")
+            else:
+                st.caption(
+                    f"{len(text_rows):,} aircraft on this map, Israeli flights first"
+                    + (" — showing the first 500; use Find a flight to narrow it down"
+                       if len(text_rows) > 500 else "")
+                    + ". Turn on Pause updates above to stop this list refreshing "
+                    "while you read it."
+                )
+                st.dataframe(
+                    text_rows.head(500),
+                    hide_index=True,
+                    height=420,
+                    width="stretch",
+                )
     with tab_il:
         table = schedule_table()
         now_local = datetime.now(TZ)
@@ -1327,7 +1443,9 @@ def main() -> None:
     " <span class='fr-he' dir='rtl' lang='he'>רדאר השמיים</span></h1>"
         "<p>Every Israeli airline flight in the air, over Israel and worldwide. "
         "See also <a href='https://planes.ziondata.link'>Sky over Israel</a> and "
-        "<a href='https://ziondata.link/'>all projects</a>.</p></div>",
+        "<a href='https://ziondata.link/'>all projects</a>.</p>"
+        "<p class='fr-hero-he' dir='rtl' lang='he'>כל טיסות החברות הישראליות באוויר, "
+        "מעל ישראל ובעולם.</p></div>",
         unsafe_allow_html=True,
     )
 
@@ -1338,7 +1456,10 @@ def main() -> None:
     # Shareable state: ?find=ELY&view=world&radius=500 survives refresh/share/Back.
     _view_by_slug = {"israel": "🇮🇱 Israel", "europe": "🌍 Europe & ME", "world": "🌐 World"}
     if "fr_find" not in st.session_state:
-        st.session_state["fr_find"] = st.query_params.get("find", "")
+        # ?flight=ELY001 is a permalink to one flight; it seeds the Find box.
+        st.session_state["fr_find"] = st.query_params.get(
+            "find", st.query_params.get("flight", "")
+        )
     if "fr_view" not in st.session_state:
         st.session_state["fr_view"] = _view_by_slug.get(st.query_params.get("view", ""), DEFAULT_VIEW)
     if "fr_radius" not in st.session_state:
@@ -1351,34 +1472,34 @@ def main() -> None:
     with controls[0]:
         view_name = (
             st.segmented_control(
-                "Map view", list(VIEWS), label_visibility="collapsed", key="fr_view"
+                "Map view · תצוגת מפה", list(VIEWS), label_visibility="collapsed", key="fr_view"
             )
             or DEFAULT_VIEW
         )
     with controls[1]:
         show_world = st.toggle(
-            "Worldwide", value=True, help="Every aircraft OpenSky sees, every 15 minutes"
+            "Worldwide · בעולם", value=True, help="Every aircraft OpenSky sees, every 15 minutes"
         )
     with controls[2]:
-        only_israeli = st.toggle("Israeli only", value=False)
+        only_israeli = st.toggle("Israeli only · ישראליים בלבד", value=False)
     with controls[3]:
-        show_routes = st.toggle("Routes", value=True)
+        show_routes = st.toggle("Routes · נתיבים", value=True)
     with controls[4]:
         paused = st.toggle(
-            "Pause updates",
+            "Pause updates · השהיית עדכונים",
             value=False,
             help="Stop the automatic refresh so the page does not move while you read it",
         )
     find = st.text_input(
-        "Find a flight",
-        placeholder="Flight, airline, airport or tail — ELY, Arkia, CDG, 4X",
+        "Find a flight · חיפוש טיסה",
+        placeholder="Flight, airline, airport or tail — ELY, Arkia, CDG, 4X · טיסה, חברה או זנב",
         label_visibility="collapsed",
         key="fr_find",
         icon=":material/search:",
     )
 
     with st.sidebar:
-        st.header("Settings")
+        st.header("Settings · הגדרות")
         st.subheader("Live area")
         lat = st.number_input("Live centre latitude", value=DEFAULT_LAT, format="%.4f")
         lon = st.number_input("Live centre longitude", value=DEFAULT_LON, format="%.4f")
@@ -1407,14 +1528,10 @@ def main() -> None:
                 st.query_params[_key] = _value
         elif _key in st.query_params:
             del st.query_params[_key]
-
-    st.markdown("<div class='fr-section'>Share or save this view</div>", unsafe_allow_html=True)
-    components.html(
-        trust.presets_html(
-            trust.preset_url(find, _slug_by_view.get(view_name, ""), radius_nm)
-        ),
-        height=190,
-    )
+    # A ?flight= permalink that no longer matches the Find box is stale; drop it
+    # so a copied address never promises a flight the page is not showing.
+    if "flight" in st.query_params and st.query_params["flight"] != find.strip():
+        del st.query_params["flight"]
 
     refreshing = st.fragment(run_every=None if paused else refresh_s)(live_view)
     refreshing(
@@ -1428,6 +1545,17 @@ def main() -> None:
         show_military,
         find,
         paused,
+    )
+
+    # Below the live view, not above it: on a phone this 190px widget
+    # otherwise pushes the status, counts and map off the first screen.
+    # It reads the same controls, so the shared URL is unchanged.
+    st.markdown("<div class='fr-section'>Share or save this view</div>", unsafe_allow_html=True)
+    components.html(
+        trust.presets_html(
+            trust.preset_url(find, _slug_by_view.get(view_name, ""), radius_nm)
+        ),
+        height=190,
     )
 
 

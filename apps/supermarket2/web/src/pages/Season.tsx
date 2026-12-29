@@ -1,4 +1,4 @@
-import { Failed, Line, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import { Failed, Line, Loading, Notice, PriceAge, Section, Stat, Stats } from '../components/ui'
 import DataTable from '../components/DataTable'
 import Choice from '../components/Choice'
 import { useAsync } from '../lib/useAsync'
@@ -34,6 +34,7 @@ export default function Season() {
       {data && !data.ready && <Notice>{data.message}</Notice>}
       {data && data.ready && (
         <>
+          <PriceAge iso={data.prices_as_of} />
           <Stats>
             {data.cheapest_kg && (
               <Stat
@@ -88,6 +89,7 @@ export default function Season() {
               {item.error && <Failed what="this item" error={item.error} retry={item.retry} />}
               {detail && (
                 <>
+                  <PriceAge iso={detail.prices_as_of} />
                   <Line
                     label={`Typical price history for ${String(detail.item.item)}`}
                     points={detail.history.map((h) => ({ x: String(h.date).slice(0, 10), y: Number(h.typical) })).filter((p) => Number.isFinite(p.y))}

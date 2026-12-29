@@ -35,6 +35,11 @@ LOG_DB = DATA / "landings.sqlite"
 # 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets PLANES_HOST=0.0.0.0.
 HOST, PORT = os.environ.get("PLANES_HOST", "127.0.0.1"), int(os.environ.get("PLANES_PORT", "8750"))
 TTL = 8.0
+# Positions older than this are stale, however recently we re-fetched them:
+# the page polls every 10 s and its trust line already calls data over 60 s
+# old STALE, so the API must use the same line. (sky/adsb.py's 300 s tile
+# line is how long a tile may be kept, not a freshness claim.)
+FEED_STALE_S = 60.0
 RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
 RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
 TIMETABLE_TTL = 300.0  # the Airports Authority table changes slowly
@@ -166,12 +171,34 @@ class Board:
         self._timetable_lock.release()
         return legs
 
+    @staticmethod
+    def _feed_age_s(base: dict, now: float | None = None) -> float | None:
+        """Age of the positions themselves, from the feed's own timestamp.
+
+        feed_time_ms is core's source_time in core mode and the fetch time
+        on the direct path (feeds.fetch_live). It is never when this server
+        last re-fetched an unchanged upstream document, so a frozen
+        collector ages honestly instead of being re-stamped fresh."""
+        ms = base.get("feed_time_ms")
+        if not ms:
+            return None
+        return max(0.0, (time.time() if now is None else now) - ms / 1000)
+
     def _feed_state(self, base: dict) -> dict:
         """What the page should say about the live feed: ok, empty (no Israeli aircraft), waiting, delayed or down."""
-        last_good = base["fetched_at"]
+        ms = base.get("feed_time_ms")
+        # last_good is when the positions were taken, not when we last
+        # asked for them: it must not advance on an unchanged feed_time.
+        last_good = (
+            datetime.fromtimestamp(ms / 1000, TZ).isoformat(timespec="seconds")
+            if ms
+            else base["fetched_at"]
+        )
+        age_s = self._feed_age_s(base)
+        stale = age_s is not None and age_s > FEED_STALE_S
         if self._error and self._snap is None:
             state = "down"
-        elif self._error:
+        elif self._error or (stale and self._snap is not None):
             state = "delayed"
         elif self._snap is None:
             state = (
@@ -181,7 +208,13 @@ class Board:
             state = "no_israeli"
         else:
             state = "ok"
-        return {"state": state, "rate_limited": self._rate_limited, "last_good": last_good}
+        return {
+            "state": state,
+            "rate_limited": self._rate_limited,
+            "last_good": last_good,
+            "age_s": round(age_s) if age_s is not None else None,
+            "stale": stale,
+        }
 
     def _refresh_live(self) -> None:
         """Fetch fresh positions if due. Network outside the state lock; only
@@ -194,12 +227,29 @@ class Board:
             return
         try:
             ac, now_ms = feeds.fetch_live()
+            if ac is not None and now_ms:
+                with self._lock:
+                    prev_ms = self._snap.get("feed_time_ms") if self._snap else None
+                    if prev_ms and now_ms <= prev_ms:
+                        # Unchanged (or older) upstream document: keep the
+                        # snapshot and its timestamps exactly as they are.
+                        # Only the pacing clock moves, so last_good and the
+                        # page's data age keep ageing until the feed does.
+                        self._at = time.time()
+                        return
             if ac is not None:
                 planes = [p for p in (feeds.normalize(a, registry) for a in ac) if p]
                 planes.sort(key=lambda p: (p["on_ground"], -p["alt"]))
                 self.landings.record(planes)
                 snap = {
-                    "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
+                    # The positions' own time, not the re-fetch time: in
+                    # core mode now_ms is the collector's source_time, so
+                    # a frozen collector cannot look freshly fetched.
+                    "fetched_at": datetime.fromtimestamp(
+                        now_ms / 1000, TZ
+                    ).isoformat(timespec="seconds")
+                    if now_ms
+                    else datetime.now(TZ).isoformat(timespec="seconds"),
                     "feed_time_ms": now_ms,
                     "planes": planes,
                     "summary": israel.summarize(planes),
@@ -230,6 +280,30 @@ class Board:
         finally:
             self._refresh_lock.release()
 
+    def health(self) -> dict:
+        """Cheap liveness + feed state for monitors. Never triggers an upstream
+        fetch, so a health check cannot burn the shared feed quota. Always
+        served with HTTP 200: an upstream outage is reported in the body
+        (status degraded/down) rather than failing the check, so a monitor
+        does not restart-loop a healthy process over a third-party outage."""
+        with self._lock:
+            snap_at = self._snap["fetched_at"] if self._snap else None
+            feed = self._feed_state(
+                {"fetched_at": snap_at,
+                 "feed_time_ms": self._snap.get("feed_time_ms") if self._snap else None,
+                 "summary": self._snap["summary"] if self._snap else {"israeli": 0}}
+            )
+            state = feed["state"]
+            snap_at = feed["last_good"]
+            age_s = feed["age_s"]
+            if age_s is None and self._snap and self._at:
+                age_s = round(time.time() - self._at)
+            registry = {"loaded": bool(self.registry), "entries": len(self.registry)}
+            has_snap = self._snap is not None
+        status = "ok" if state in ("ok", "no_israeli") else "degraded" if has_snap else "down"
+        return {"ok": status == "ok", "status": status, "feed_state": state,
+                "last_good": snap_at, "age_s": age_s, "registry": registry}
+
     def snapshot(self) -> dict:
         self._refresh_live()
         legs = self._timetable()
@@ -249,11 +323,12 @@ class Board:
                 {**p, "route": self.routes.get(p["flight"]) if p["flight"] else None}
                 for p in planes
             ]
+            feed = self._feed_state(base)
             return {
                 **base,
                 "planes": planes,
-                "feed": self._feed_state(base),
-                "stale": self._error is not None,
+                "feed": feed,
+                "stale": self._error is not None or feed["stale"],
                 "radius_nm": feeds.RADIUS_NM,
                 "center": feeds.CENTER,
                 "airport": {"name": "Ben Gurion (TLV)", "lat": feeds.TLV[0], "lon": feeds.TLV[1]},
@@ -295,17 +370,24 @@ def security_headers() -> list[tuple[str, str]]:
         ("Content-Security-Policy", CSP),
         ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
         ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
+        # Hub (ziondata.link) may embed; other origins may not use the page/API as a resource.
+        ("Cross-Origin-Resource-Policy", "same-site"),
+        ("X-Permitted-Cross-Domain-Policies", "none"),
     ]
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "SkyOverIsrael/1.0"
+    server_version = "SkyOverIsrael"
+    sys_version = ""  # do not advertise the Python version
 
-    def _send(self, status: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
+    def _send(self, status: int, body: bytes, ctype: str, cache: str = "no-store",
+              extra: list[tuple[str, str]] | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
+        for name, value in extra or []:
+            self.send_header(name, value)
         for name, value in security_headers():
             self.send_header(name, value)
         self.end_headers()
@@ -334,7 +416,8 @@ class Handler(BaseHTTPRequestHandler):
             body = world_feed.document_bytes()
             return self._send(200, body, "application/json; charset=utf-8")
         if path == "/api/health":
-            return self._send(200, b'{"ok": true}', "application/json")
+            body = json.dumps(BOARD.health()).encode("utf-8")
+            return self._send(200, body, "application/json")
         if path == "/robots.txt":
             body = b"User-agent: *\nAllow: /\n\nSitemap: https://planes.ziondata.link/sitemap.xml\n"
             return self._send(200, body, CONTENT_TYPES[".txt"], "public, max-age=3600")
@@ -351,6 +434,12 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, b"not found", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET  # noqa: N815
+
+    def _method_not_allowed(self) -> None:
+        body = b'{"error": "method not allowed"}'
+        self._send(405, body, "application/json", extra=[("Allow", "GET, HEAD")])
+
+    do_POST = do_PUT = do_DELETE = do_PATCH = _method_not_allowed  # noqa: N815
 
     def log_message(self, fmt: str, *args) -> None:  # keep the log quiet
         log.debug("%s - %s", self.address_string(), fmt % args)

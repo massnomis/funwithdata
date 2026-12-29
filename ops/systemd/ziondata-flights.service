@@ -9,6 +9,11 @@ Type=exec
 WorkingDirectory=%h/funwithdata/apps/flight_radar
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8770 --server.headless true
+# Warm the first-screen shell/link preview (ops/warm_shell.py): site_polish
+# installs it only inside a running session, so without this the first visitor
+# after a restart gets Streamlit's blank page. Best effort ("-" prefix): a warm
+# failure is logged, never holds the unit down; ops/deploy.sh gates on it.
+ExecStartPost=-%h/funwithdata/.venv/bin/python %h/funwithdata/ops/warm_shell.py --port 8770 --marker "ziondata-shell"
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

@@ -61,7 +61,7 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 | Founding year where CBS has none, "founded by" | Wikidata `inception` (P571) and `founded by` (P112) |
 
 Coverage in the current build: 1,708 places; 1,149 with a founding year (1,088 from CBS, 61 from
-Wikidata). 1,454 have a real OSM outline; 254 are circles sized by population.
+Wikidata). 1,455 have a real OSM outline; 253 are circles sized by population.
 
 **Limits, stated in the app too:**
 

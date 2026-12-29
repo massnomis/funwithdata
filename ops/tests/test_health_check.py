@@ -36,7 +36,14 @@ def server():
 def test_every_site_has_a_local_and_a_public_check():
     checks = hc.default_checks()
     with_port = sum(1 for _, port, _, _ in hc.SITES if port is not None)
-    assert len(checks) == with_port + len(hc.SITES)
+    public = sum(1 for _, _, _, host in hc.SITES if host is not None)
+    assert len(checks) == with_port + public
+    # Mapping Aliyah's title marker is checked locally: bare Streamlit after
+    # a restart (no session yet) must fail even though health answers "ok".
+    assert any(
+        c.url == "http://127.0.0.1:8740/" and c.expect == b"<title>Mapping Aliyah</title>" for c in checks
+    )
+    assert not any(c.url == "https://None/" for c in checks)
     assert any(c.url == "http://127.0.0.1:8795/healthz" and c.expect == b'"ok": true' for c in checks)
     assert any(c.url == "https://bus2.ziondata.link/healthz" for c in checks)
     assert any(c.url == "http://127.0.0.1:8800/api/health" for c in checks)
@@ -44,6 +51,8 @@ def test_every_site_has_a_local_and_a_public_check():
     assert all(port is not None for _, port, _, _ in hc.SITES)
     assert {c.kind for c in checks} == {"local", "public"}
     assert any(c.url == "https://bus.ziondata.link/_stcore/health" for c in checks)
+    assert any(c.url == "http://127.0.0.1:8810/_stcore/health" and c.expect == b"ok" for c in checks)
+    assert any(c.url == "https://other.ziondata.link/_stcore/health" for c in checks)
     assert any(c.url == "http://127.0.0.1:8790/api/health" for c in checks)
     assert any(
         c.url == "http://127.0.0.1:8765/api/health" and c.expect == b'"ok"' for c in checks

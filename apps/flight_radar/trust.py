@@ -17,6 +17,10 @@ BASE_URL = "https://flights.ziondata.link/"
 IAA_BOARD_URL = "https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3"
 LIVE_STALE_S = 60
 SNAPSHOT_STALE_MIN = 20
+# A timestamp this far ahead of our clock is clock skew, not freshness:
+# beyond it the age is unknown and must be flagged, never clamped to
+# "just now" / "0 min old".
+FUTURE_TOLERANCE_S = 120
 DEFAULT_RADIUS_NM = 250
 DEFAULT_VIEW_SLUG = "europe"
 # What the page says before its JavaScript runs (site_polish shell): what Sky
@@ -29,7 +33,11 @@ SHELL_TEXT = (
     "snapshot, refreshed at most every 15 minutes, so those positions can be "
     "up to 15 minutes old and the plane has moved since. Routes come from "
     "adsbdb, and the Ben Gurion schedule from the Israel Airports Authority "
-    "via data.gov.il. Nothing here is for navigation or emergencies."
+    "via data.gov.il. Nothing here is for navigation or emergencies.\n\n"
+    "כל טיסות החברות הישראליות באוויר, מעל ישראל ובעולם. המיקומים החיים "
+    "מגיעים מ־adsb.lol, והשכבה העולמית היא תמונת מצב של OpenSky Network "
+    "שמתעדכנת לכל היותר כל 15 דקות, כך שהמיקומים בה עלולים להיות בני "
+    "15 דקות. לא לניווט ולא לחירום."
 )
 
 
@@ -58,11 +66,23 @@ def trust_strip_html(
     stale: list[str] = []
 
     if live_at:
-        age = max(0, int(now.timestamp() - float(live_at)))
+        raw_age = int(now.timestamp() - float(live_at))
+        age = max(0, raw_age)
         word = "just now" if age < 3 else f"{age} s old" if age < 120 else f"{age // 60} min old"
         when = datetime.fromtimestamp(float(live_at), TZ).strftime("%H:%M:%S")
-        as_of = [f"newest live tile updated {when} Israel time ({word})"]
-        if oldest_live_at and float(oldest_live_at) < float(live_at) - LIVE_STALE_S:
+        if raw_age < -FUTURE_TOLERANCE_S:
+            as_of = [
+                f"newest live tile is timestamped {when} Israel time, in the future, "
+                "so its real age is unknown"
+            ]
+            stale.append("live positions are future-dated (a feed clock looks wrong)")
+        else:
+            as_of = [f"newest live tile updated {when} Israel time ({word})"]
+        if (
+            oldest_live_at
+            and float(oldest_live_at) <= now.timestamp() + FUTURE_TOLERANCE_S
+            and float(oldest_live_at) < float(live_at) - LIVE_STALE_S
+        ):
             oldest_when = datetime.fromtimestamp(float(oldest_live_at), TZ).strftime("%H:%M:%S")
             oldest_age = max(0, int(now.timestamp() - float(oldest_live_at)))
             as_of.append(f"oldest live tile {oldest_when} ({oldest_age // 60} min old)")
@@ -76,6 +96,12 @@ def trust_strip_html(
         dt = _world_dt(world_at)
         if dt is None:
             as_of.append("worldwide snapshot not loaded yet")
+        elif (now - dt).total_seconds() < -FUTURE_TOLERANCE_S:
+            as_of.append(
+                f"worldwide snapshot is timestamped {dt.astimezone(TZ).strftime('%H:%M')} "
+                "Israel time, in the future, so its real age is unknown"
+            )
+            stale.append("the worldwide snapshot is future-dated (a feed clock looks wrong)")
         else:
             minutes = max(0, int((now - dt).total_seconds() // 60))
             as_of.append(
@@ -86,19 +112,19 @@ def trust_strip_html(
                 stale.append(f"the worldwide snapshot is {minutes} min old")
 
     parts = [
-        "<b>Source:</b> adsb.lol live positions; OpenSky Network worldwide snapshot; "
+        "<b>Source · מקור:</b> adsb.lol live positions; OpenSky Network worldwide snapshot; "
         "Israel Airports Authority via data.gov.il (schedule).",
-        "<b>Updated / data as of:</b> " + "; ".join(as_of) + ".",
-        f"<b>Coverage:</b> live positions {int(radius_nm)} NM (about {int(radius_nm) * 2} km) around "
+        "<b>Updated / data as of · עודכן / נכון ל:</b> " + "; ".join(as_of) + ".",
+        f"<b>Coverage · כיסוי:</b> live positions {int(radius_nm)} NM (about {int(radius_nm) * 2} km) around "
         "the chosen centre, filled in from the nearest live tiles first; the worldwide layer is every "
         "aircraft in the snapshot, whatever the distance.",
-        "<b>Caveat:</b> volunteer ADS-B receivers, so gaps are normal; snapshot positions are up to "
+        "<b>Caveat · הסתייגות:</b> volunteer ADS-B receivers, so gaps are normal; snapshot positions are up to "
         "15 minutes old and the plane has moved since; counts are aircraft in view, not official "
         "movements; nothing here is for navigation or emergencies.",
     ]
     if stale:
         parts.append(
-            "<b>Stale:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
+            "<b>Stale · לא עדכני:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
             "not as current."
         )
     return "<div class='fr-trust'>" + " ".join(parts) + "</div>"
@@ -122,6 +148,41 @@ def preset_url(
     if int(radius_nm) != int(default_radius_nm):
         params["radius"] = str(int(radius_nm))
     return BASE_URL + ("?" + urllib.parse.urlencode(params) if params else "")
+
+
+def flight_url(callsign: str) -> str:
+    """Permalink to one flight: ?flight=ELY001 reopens the page with that flight
+    in the Find box, so its card, age and source are the first thing shown."""
+    code = (callsign or "").strip()
+    if not code:
+        return BASE_URL
+    return BASE_URL + "?" + urllib.parse.urlencode({"flight": code})
+
+
+def degraded_line(now: datetime, quota_wait_s: float, show_world: bool,
+                  world_at: str | None) -> str:
+    """What the page says when the live feed returns nothing: why, what is still
+    shown instead (with its age), and that retrying is automatic. Never claims
+    the shown positions are current."""
+    if quota_wait_s and quota_wait_s > 0:
+        why = ("Live feed paused — the live source is rate-limiting us, so no new "
+               "live positions are being fetched")
+        resume = f" Live fetching resumes in about {max(1, round(quota_wait_s))} s."
+    else:
+        why = "Live feed not responding — no new live positions are being fetched"
+        resume = ""
+    dt = _world_dt(world_at) if show_world else None
+    if dt is not None:
+        minutes = max(0, int((now - dt).total_seconds() // 60))
+        shown = (f"Showing the worldwide snapshot taken "
+                 f"{dt.astimezone(TZ).strftime('%H:%M')} Israel time ({minutes} min old) instead")
+    elif show_world:
+        shown = "The worldwide snapshot has not loaded either, so little or nothing is shown"
+    else:
+        shown = "The worldwide layer is off, so little or nothing is shown"
+    return (f"{why}. {shown}.{resume} This page retries automatically; anything "
+            "shown is the last good copy, not current. "
+            "השידור החי מושהה; מה שמוצג הוא העותק האחרון, לא מיקום עדכני.")
 
 
 def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
@@ -158,19 +219,20 @@ def presets_html(url: str) -> str:
     """A small browser-side widget: copy the shareable link to this view, or save it in this
     browser's localStorage (up to 8 views, nothing sent anywhere)."""
     return """<div style="font:13px system-ui;color:#aaa">
-  <div style="color:#efefef;margin-bottom:6px">Shareable link to this view</div>
+  <div style="color:#efefef;margin-bottom:6px">Shareable link to this view · <span dir="rtl" lang="he">קישור לתצוגה הזו</span></div>
   <div id="fr-link" style="color:#9c9c9c;word-break:break-all;margin-bottom:8px"></div>
   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
-    <button id="fr-copy" type="button">Copy link</button>
-    <button id="fr-save" type="button">Save this view in this browser</button>
+    <button id="fr-copy" type="button">Copy link · העתקת קישור</button>
+    <button id="fr-save" type="button">Save this view in this browser · שמירת התצוגה בדפדפן</button>
   </div>
   <div style="color:#efefef;margin:6px 0 4px">Saved views <span style="color:#8a8a8a">(this browser only)</span></div>
   <div id="fr-row" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-  <div id="fr-msg" style="color:#9c9c9c;margin-top:6px"></div>
+  <div id="fr-msg" role="status" aria-live="polite" style="color:#9c9c9c;margin-top:6px"></div>
 </div>
 <style>
 #fr-copy,#fr-save{background:#191919;color:#efefef;border:1px solid #303030;border-radius:999px;
-  padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+  padding:6px 12px;min-height:44px;font:inherit;font-size:12.5px;cursor:pointer}
+#fr-copy:focus-visible,#fr-save:focus-visible{outline:3px solid #e6c36a;outline-offset:2px}
 </style>
 <script>
 (() => {

@@ -358,6 +358,12 @@ def render() -> None:
                 f" · usually {ui.ils(top['typical'])} · confirmed at {int(top['agree'])} stores"
             ),
         )
+    # Date the deal prices where they stand, not only in the page footer:
+    # "Scanned ... ago" above is when the catalogue was scanned, not when
+    # the chain feeds behind these prices were published. Same honest
+    # label as Overview and Basket; it says the feed age is unknown when
+    # no feed has been seen yet, so no date is invented.
+    st.caption(D.price_age_label())
     ui.stat_tiles(
         [
             (

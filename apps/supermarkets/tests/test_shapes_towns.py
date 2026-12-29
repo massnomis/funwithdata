@@ -36,3 +36,23 @@ def test_city_shapes_reads_the_file():
     assert len(shapes_doc) > 100
     sample = next(iter(shapes_doc.values()))
     assert "polygons" in sample
+
+
+def test_areas_provenance_names_the_file_and_unknown_version(monkeypatch):
+    monkeypatch.delenv("ZIONDATA_TOWNS_SOURCE", raising=False)
+    monkeypatch.setattr(shapes.towns, "_default", shapes.towns.TownsAdapter())
+    prov = shapes.areas_provenance()
+    assert prov["source"] == "file"
+    assert prov["version"] is None
+    assert "הקובץ המקומי" in prov["line_he"]
+    assert "גרסת הגבולות אינה ידועה" in prov["line_he"]
+
+
+def test_footer_boundaries_line_is_rtl_hebrew(monkeypatch):
+    monkeypatch.delenv("ZIONDATA_TOWNS_SOURCE", raising=False)
+    monkeypatch.setattr(shapes.towns, "_default", shapes.towns.TownsAdapter())
+    import ui
+
+    out = ui.boundaries_line_html()
+    assert 'lang="he" dir="rtl"' in out
+    assert "מקור גבולות היישובים" in out

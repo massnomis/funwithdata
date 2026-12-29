@@ -434,6 +434,29 @@ def _tab_presets() -> None:
     )
 
 
+_FORMULA_LEAD = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(text: object) -> str:
+    """A cell a spreadsheet would run as a formula, made plain text.
+
+    Labels are visitor-typed (rename/import), so a label like
+    "=2+5+cmd|..." must not reach basket.csv verbatim. The leading
+    apostrophe is the standard "this is text" marker; _csv_label takes
+    it back off on import so our own files round-trip unchanged.
+    """
+    s = str(text)
+    return "'" + s if s.lstrip(" ").startswith(_FORMULA_LEAD) else s
+
+
+def _csv_label(text: object) -> str:
+    """Undo _csv_safe's apostrophe when importing our own basket.csv."""
+    s = str(text or "")
+    if s.startswith("'") and s[1:].lstrip(" ").startswith(_FORMULA_LEAD):
+        return s[1:]
+    return s
+
+
 def _tab_share() -> None:
     items = nav.basket()
     enc = nav.encode(items)
@@ -454,7 +477,7 @@ def _tab_share() -> None:
         df = pd.DataFrame(
             [
                 {
-                    "label": it["label"],
+                    "label": _csv_safe(it["label"]),
                     "qty": it["qty"],
                     "kind": it["kind"],
                     "barcodes": " ".join(str(b) for b in it["barcodes"]),
@@ -492,7 +515,7 @@ def _tab_share() -> None:
                     {
                         "kind": "produce",
                         "key": r["produce"],
-                        "label": r.get("label") or r["produce"],
+                        "label": _csv_label(r.get("label")) or r["produce"],
                         "qty": qty,
                     }
                 )
@@ -502,11 +525,13 @@ def _tab_share() -> None:
                     for b in str(r.get("barcodes") or r.get("barcode") or "")
                     .replace(",", " ")
                     .split()
-                    if b.isdigit()
+                    # GTIN-14 is the longest real barcode; longer tokens
+                    # are junk, and int() raises on thousands of digits.
+                    if b.isascii() and b.isdigit() and len(b) <= 14
                 ]
                 if bcs:
                     new.append(
-                        {"barcodes": bcs, "label": r.get("label") or str(bcs[0]), "qty": qty}
+                        {"barcodes": bcs, "label": _csv_label(r.get("label")) or str(bcs[0]), "qty": qty}
                     )
         nav.set_basket(new)
         st.rerun()

@@ -15,6 +15,7 @@ Hosting and the domain are described in the repository's root README.
 | --- | --- |
 | Overview | The market at a glance: stores, chains, 16 staples' typical prices, what's in season, today's biggest bargains, and a map of where the stores are. |
 | Compare prices | Any product by Hebrew name or barcode: every banner's and store's price, a map by town, current promotions, and the price spread. |
+| Popular items | Collected everyday products stocked by the most stores first (widely stocked, not best-selling: there are no sales figures), with typical/cheapest/dearest prices, add-to-basket, and neighbourhood costs for the same basket. |
 | Price history | One product's shelf price over time at the 33 chains over.org.il tracks, as far back as each product goes, today's price by chain, the cheapest stores in a town, and current promotions; plus longer-term Tzrifin wholesale charts and staple-item monthly histories (from 2020 where coverage allows). Calls over.org.il's open API from the server and caches answers for 6 hours (`over_prices.py`). |
 | In season | Fresh fruit and vegetables priced per kilo at every store: what's cheap, which prices are falling (a crop coming into season), the harvest calendar, the cheapest chain for each, and each item's price history beside its wholesale market price. |
 | Exotic fruit | Dragon fruit, mango, passion fruit, lychee and 11 more: each chain's and store's price, the wholesale price at the Tzrifin and Jerusalem markets and the markup to the shelf, which chains carry which fruit, the price trend and season, and where each is cheapest right now. Dragon fruit is always featured; a fruit missing from the chains' files is listed as not on sale rather than left out. |
@@ -26,7 +27,7 @@ Hosting and the domain are described in the repository's root README.
 | Stores | Store finder with a per-store shelf search. |
 | Chains | One retail group's banners, footprint and feed freshness. |
 | Who sells what | A stores-by-items matrix: which banners sell which of the compared products, aisle by aisle and item by item, and a profile of every banner (discount, mid-priced or premium; how wide its range is; aisles it is strong, thin, cheap or dear in) and every store (its prices against typical and against the rest of its banner). Built from the catalogue and produce prices, with no API calls of its own (`assortment.py`). |
-| Data pipeline | How fresh each chain's feed is and what was processed lately. |
+| Data freshness | How fresh each chain's feed is and what was processed lately. |
 
 Maps shade municipalities and regional councils (OpenStreetMap boundaries) by
 the number of stores or by price against the national typical.

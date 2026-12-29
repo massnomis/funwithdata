@@ -229,3 +229,11 @@ def test_health_before_any_fetch_says_unknown_not_fresh():
     assert health["feeds"]["live"]["age_s"] is None
     assert health["feeds"]["live"]["stale"] is True
     assert health["feeds"]["board"] == {"fetched_at": None, "age_s": None, "stale": True}
+
+
+def test_health_future_dated_feed_is_flagged_not_age_zero():
+    feed = api.Radar._feed(NOW.timestamp() + 3600, NOW.timestamp(), 300)
+    assert feed["age_s"] == -3600
+    assert feed["stale"] is True and feed["future_dated"] is True
+    skew = api.Radar._feed(NOW.timestamp() + 30, NOW.timestamp(), 300)
+    assert skew["age_s"] == 0 and skew["stale"] is False and "future_dated" not in skew

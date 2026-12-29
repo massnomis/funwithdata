@@ -30,7 +30,7 @@ from config import (
     VOLUME_RAMP,
     hex_to_rgb,
 )
-from predict import Schedule, predict
+from predict import Schedule, eta_range_min, predict
 
 # ---------------------------------------------------------------------------
 # Geometry
@@ -868,6 +868,51 @@ def live_age_stats(buses: pd.DataFrame, now: pd.Timestamp) -> LiveAgeStats:
     )
 
 
+def followed_line_lines(line_buses: pd.DataFrame, stats: LiveAgeStats) -> list[str]:
+    """Plain lines for a followed line: its route ends and reporting state.
+
+    Ends come from the vehicles on the road now (both directions collapse to
+    one pair), so the wording says "on the road now", not the timetable: a
+    variant with no vehicle out is not listed. Reporting splits the same
+    active / tail / older ages as the headline, so a quiet line reads as
+    quiet instead of looking broken.
+    """
+    pairs: list[tuple[str, str]] = []
+    if {"from_label", "to_label"} <= set(line_buses.columns):
+        for a, b in zip(line_buses["from_label"], line_buses["to_label"], strict=False):
+            a = "" if pd.isna(a) else str(a).strip()
+            b = "" if pd.isna(b) else str(b).strip()
+            if a and b and a.lower() not in ("nan", "<na>") and b.lower() not in ("nan", "<na>"):
+                pair = tuple(sorted((a, b)))
+                if pair not in pairs:
+                    pairs.append(pair)
+    if pairs:
+        shown = "; ".join(f"{iso(a)} \u2194 {iso(b)}" for a, b in pairs[:3])
+        more = f" (+{len(pairs) - 3} more end pairs)" if len(pairs) > 3 else ""
+        ends = f"Route ends on the road now: {shown}{more}."
+    else:
+        ends = "Route ends are not in the live feed for this line; its timetable " \
+            "and every stop are linked under the map."
+    word = fleet_word(line_buses, 2)
+    if stats.active:
+        parts = [
+            f"{stats.active:,} {fleet_word(line_buses, stats.active)} heard from "
+            f"in the last {LIVE_ACTIVE_MAX_AGE_MIN} min"
+        ]
+    else:
+        parts = [f"no {word} heard from in the last {LIVE_ACTIVE_MAX_AGE_MIN} min"]
+    if stats.tail:
+        parts.append(
+            f"{stats.tail:,} not heard from for "
+            f"{LIVE_ACTIVE_MAX_AGE_MIN}\u2013{LIVE_TAIL_MAX_AGE_MIN} min"
+        )
+    if stats.older:
+        parts.append(f"{stats.older:,} not heard from for over {LIVE_TAIL_MAX_AGE_MIN} min")
+    if stats.newest_age_s is not None:
+        parts.append(f"newest report {humanize_age(stats.newest_age_s)}")
+    return [ends, "Reporting now: " + " \u00b7 ".join(parts) + "."]
+
+
 RAIL_OPERATORS = frozenset({"Israel Railways", "Kfir"})
 
 
@@ -1342,10 +1387,13 @@ def nearby_departures_board(
                     now_utc,
                 )
         expected_min = None
+        expected_range = ""
         if expected is not None:
             expected_min = max((expected.arrival - now_utc).total_seconds() / 60, 0.0)
             togo_km = max(stop_at - expected.position_m, 0.0) / 1000
             live = "At the stop" if togo_km < 0.15 else f"{format_distance(togo_km)} away"
+            lo, hi = eta_range_min(expected_min)
+            expected_range = f"{lo:.0f}-{hi:.0f} min"
         rows.append(
             {
                 "line": first["line"],
@@ -1359,6 +1407,7 @@ def nearby_departures_board(
                 "live": live,
                 "expected_min": expected_min,
                 "expected": "" if expected_min is None else _minutes_text(expected_min),
+                "expected_range": expected_range,
                 "later": ", ".join(_minutes_text(m) for m in g["mins"].iloc[1:4]),
                 "route_id": first.get("gtfs_ride__gtfs_route_id"),
             }

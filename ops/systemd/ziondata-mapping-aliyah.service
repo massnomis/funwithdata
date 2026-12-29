@@ -8,7 +8,10 @@ StartLimitBurst=5
 Type=exec
 WorkingDirectory=%h/funwithdata/apps/mapping_aliyah
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
-ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8740 --server.headless true
+# serve.py installs the link preview/first-screen shell in the server
+# process before Streamlit starts; plain `streamlit run app.py` served a
+# bare "Streamlit" page after every restart until the first session.
+ExecStart=%h/funwithdata/.venv/bin/python %h/funwithdata/apps/mapping_aliyah/serve.py --server.address 127.0.0.1 --server.port 8740 --server.headless true
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

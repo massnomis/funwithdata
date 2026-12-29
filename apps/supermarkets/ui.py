@@ -81,6 +81,12 @@ def ils(value: float | None, decimals: int = 2) -> str:
     return f"₪{value:,.{decimals}f}"
 
 
+def _hebrew_attrs(text: object) -> str:
+    """dir/lang for a name that may be Hebrew: Hebrew is announced as
+    Hebrew, anything else keeps the browser's own direction guess."""
+    return "dir='rtl' lang='he'" if re.search(r'[\u0590-\u05ff]', str(text or '')) else "dir='auto'"
+
+
 def breakdown_table(rows) -> Markup:
     """Item-by-item best-pick breakdown that fits a phone screen.
 
@@ -105,9 +111,9 @@ def breakdown_table(rows) -> Markup:
         )
         out.append(
             "<div class='bd-row'>"
-            f"<div class='bd-item'><span dir='auto'>{esc(r['item'])}</span> "
+            f"<div class='bd-item'><span {_hebrew_attrs(r['item'])}>{esc(r['item'])}</span> "
             f"<span class='bd-qty'>{esc(amount)}</span>"
-            f"<span class='bd-basis' dir='auto'>{esc(r['status'])}</span></div>"
+            f"<span class='bd-basis' {_hebrew_attrs(r['status'])}>{esc(r['status'])}</span></div>"
             f"<div class='bd-price'>{ils(r.get('line'))}{typical_html}</div>"
             "</div>"
         )
@@ -131,13 +137,13 @@ def compact(n: float) -> str:
 
 
 def rtl(text: object) -> Markup:
-    return markup(f"<span dir='rtl' class='rtl'>{esc(text)}</span>")
+    return markup(f"<span dir='rtl' lang='he' class='rtl'>{esc(text)}</span>")
 
 
 def bdi(text: object) -> Markup:
     """Hebrew (or any right-to-left text) isolated, so it cannot reorder the numbers
     and English words around it."""
-    return markup(f"<bdi dir='rtl' class='he'>{esc(text)}</bdi>")
+    return markup(f"<bdi dir='rtl' lang='he' class='he'>{esc(text)}</bdi>")
 
 
 def bilingual(en: object, he: object) -> Markup:
@@ -258,6 +264,8 @@ div[data-testid="stMultiSelect"] [data-baseweb="select"] > div {{ background-col
 div[data-testid="stMetric"] {{ background: {SURFACE}; }}
 div[data-testid="stMetricValue"] {{ font-size: 1.65rem; }}
 .rtl {{ direction: rtl; unicode-bidi: isolate; }}
+a:focus-visible, button:focus-visible, [role='tab']:focus-visible {{
+  outline: 2px solid #0f7a45; outline-offset: 2px; }}
 bdi.he {{ unicode-bidi: isolate; }}
 /* Map tooltips: with this Streamlit/deck.gl the tooltip is shifted up by the map's own height
    (it lands above the map, often off screen). Anchoring it at the map's bottom edge puts it
@@ -340,6 +348,7 @@ bdi.he {{ unicode-bidi: isolate; }}
 .row.rank .emo {{ font-size: .95rem; color: {INK_2}; font-weight: 600; }}
 .row.rank .p {{ font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }}
 .row.plain {{ grid-template-columns: 2rem 1fr auto .8rem; }}
+.row.search {{ grid-template-columns: 1fr auto .8rem; }}
 .row .nm bdi {{ font-weight: inherit; }}
 .row.rank .p small.less {{ color: {GOOD_TEXT}; font-weight: 600; }}
 
@@ -522,7 +531,7 @@ def ramp_legend(
     render_html(
         markup(
             f"<div class='legend'><span class='title'>{esc(title)}</span>"
-            f"<span>{esc(low)}<span class='ramp' style='background:linear-gradient(90deg,{gradient})'></span>"
+            f"<span>{esc(low)}<span class='ramp' aria-hidden='true' style='background:linear-gradient(90deg,{gradient})'></span>"
             f"{esc(high)}</span>{mid_html}</div>"
         )
     )
@@ -538,7 +547,7 @@ def cards(html_cards: list[Markup]) -> None:
 
 def chip(label: str, color: str) -> Markup:
     return markup(
-        f"<span class='chip'><span class='d' style='background:{color}'></span>{esc(label)}</span>"
+        f"<span class='chip'><span class='d' aria-hidden='true' style='background:{color}'></span>{esc(label)}</span>"
     )
 
 
@@ -547,8 +556,8 @@ def product_card(name: str, meta_html: Markup, emoji: str = "🛒", rtl_name: bo
         raise TypeError("product_card meta needs ui.markup(...)")
     render_html(
         markup(
-            f"<div class='pcard'><div class='emoji'>{esc(emoji)}</div><div>"
-            f"<div class='pname' {'dir=rtl ' if rtl_name else ''}style='text-align:left'>{esc(name)}</div>"
+            f"<div class='pcard'><div class='emoji' aria-hidden='true'>{esc(emoji)}</div><div>"
+            f"<div class='pname' {'dir=rtl lang=he ' if rtl_name else ''}style='text-align:left'>{esc(name)}</div>"
             f"<div class='pmeta'>{meta_html}</div></div></div>"
         )
     )
@@ -595,6 +604,25 @@ def answer(tag: str, label: str | Markup, sub_html: Markup) -> None:
     )
 
 
+def boundaries_line_html() -> str:
+    """The shared Hebrew boundary-provenance line for the footer, or "".
+
+    Names where the town outlines actually came from (core, file,
+    last-good), as of when, and the boundary version or that it is
+    unknown (shared/provenance.py via shapes.areas_provenance). Any
+    failure omits the line; the footer itself must never break a page.
+    """
+    try:
+        import shapes as shapes_source
+
+        line = shapes_source.areas_provenance().get("line_he")
+    except Exception:
+        return ""
+    if not line:
+        return ""
+    return f' <span lang="he" dir="rtl">{esc(line)}</span>'
+
+
 def footer() -> None:
     import data as D  # local: ui stays importable without the data layer
 
@@ -607,7 +635,8 @@ def footer() -> None:
             f"(<a href='{PROJECT_GITHUB}' target='_blank'>GitHub</a>, "
             f"<a href='{API_DOCS}' target='_blank'>API</a>). "
             "Boundaries © <a href='https://www.openstreetmap.org/copyright' target='_blank'>"
-            "OpenStreetMap contributors</a> (ODbL). "
+            "OpenStreetMap contributors</a> (ODbL)."
+            f"{boundaries_line_html()} "
             "<a href='https://ziondata.link/' target='_blank'>All projects</a>"
             "</div>"
         )

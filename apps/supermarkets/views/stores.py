@@ -98,6 +98,9 @@ def _store_detail(store: pd.Series) -> None:
                 ),
             ]
         )
+        # The typical/cheapest/rank tiles are national figures, so date
+        # them here, not only in the page footer.
+        st.caption(D.price_age_label())
     st.page_link(
         nav.page("prices"),
         label="Full price comparison for this product",

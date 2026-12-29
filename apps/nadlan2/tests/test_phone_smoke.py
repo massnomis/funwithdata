@@ -27,9 +27,13 @@ from urllib.parse import parse_qs
 SITE = Path(__file__).resolve().parents[1]
 DATA = SITE / "data"
 
-# Everything the first route waits on: shell + assets + load() data files.
-# Budget is a regression guard, not a target: current gzip total is ~678 KB.
-INITIAL_GZIP_BUDGET = 750_000
+# Everything the first route waits on: shell + assets + eager load() files.
+# Heavy files (series, hoods, amenities, hood_extra; ~336 KB gzip) lazy-load
+# on the first route/control that needs them. Budget is a regression guard,
+# not a target: current eager gzip total is ~345 KB.
+INITIAL_GZIP_BUDGET = 380_000
+LAZY_DATA = ["data/series.json", "data/hoods.geojson",
+             "data/amenities.json", "data/hood_extra.json"]
 
 
 def _json(name):
@@ -110,7 +114,7 @@ def test_compare_link_round_trips_and_reload_parses_the_same():
         assert codes == ["5000", "3000"]
     # The app really routes and caps compare this way.
     app = _app()
-    assert 'if (head === "compare") return comparePage(params);' in app
+    assert 'gatedRoute(seq, ["series"], "Compare towns", () => comparePage(params))' in app
     assert '.filter((c) => S.byCode.has(c)).slice(0, 4)' in app
     # Unknown codes in a shared link are dropped, not fatal.
     parts, params = _parse_hash("#/compare?c=5000,999999")
@@ -120,20 +124,52 @@ def test_compare_link_round_trips_and_reload_parses_the_same():
 def test_shared_town_link_parses_cold():
     parts, _ = _parse_hash("#/town/5000")
     assert parts == ["town", "5000"]
-    assert 'if (head === "town" && parts[1]) return townPage(parts[1]);' in _app()
+    assert 'gatedRoute(seq, ["series", "hoods", "amenities", "hoodExtra"]' in _app()
+    assert "() => townPage(parts[1])" in _app()
+
+
+def _eager_refs():
+    """Data files in load()'s initial Promise.all, and only those."""
+    app = _app()
+    load_body = app[app.index("async function load()"):app.index("const natRow")]
+    return sorted(set(re.findall(r'(?:getJSON|optionalJSON)\("(data/[^"]+)"\)', load_body)))
 
 
 def test_every_initial_data_file_exists_and_parses():
-    refs = sorted(set(re.findall(r'(?:get|optional)\("(data/[^"]+)"\)', _app())))
-    assert len(refs) >= 10, refs
+    refs = _eager_refs() + LAZY_DATA
+    assert len(_eager_refs()) >= 8, _eager_refs()
     for ref in refs:
         path = SITE / ref
         assert path.exists(), ref
         json.loads(path.read_text(encoding="utf-8"))
 
 
+def test_heavy_files_are_lazy_not_in_initial_load():
+    app = _app()
+    eager = _eager_refs()
+    for ref in LAZY_DATA:
+        assert ref not in eager, f"{ref} is back in the initial Promise.all"
+        # ...and registered exactly once as a lazy file, so routes can await it.
+        assert app.count(f'path: "{ref}"') == 1, ref
+    # Town outlines stay eager: the home map draws them on first paint.
+    assert "data/town_shapes.geojson" in eager
+    # Routes await what they need behind a loading state, with retry.
+    for needle in (
+        'gatedRoute(seq, ["series", "hoods", "amenities", "hoodExtra"]',
+        'gatedRoute(seq, ["hoods"], "Hot streets"',
+        'gatedRoute(seq, ["series"], "Compare towns"',
+        'gatedRoute(seq, ["series"], "Investment analysis"',
+        'ensureLazy(["series"])',          # home explorer, after hero renders
+        'ensureLazy(["hoods"])',           # explorer select / search focus
+        "Loading figures…",
+        'id="lazy-retry"',
+        "lazyPromises.delete(name)",       # failed loads evicted, retry refetches
+    ):
+        assert needle in app, needle
+
+
 def test_initial_payload_stays_within_budget():
-    refs = sorted(set(re.findall(r'(?:get|optional)\("(data/[^"]+)"\)', _app())))
+    refs = _eager_refs()
     files = ["index.html", "assets/site.css", "assets/config.js",
              "assets/analyst-core.js", "assets/app.js", *refs]
     total = sum(len(gzip.compress((SITE / f).read_bytes(), 9)) for f in files)

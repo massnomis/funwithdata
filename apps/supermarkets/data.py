@@ -75,6 +75,10 @@ STAPLE_SET = frozenset(bc for bc, _, _ in STAPLES)
 _stale = threading.local()
 RETRY_STALE_SEC = 300.0  # how soon a stale fallback is tried again
 RETRY_FAILED_SEC = 60.0  # pause between background refreshes of a key that failed
+# A stamp further ahead of now than this is bad data, not freshness: it would
+# otherwise read as "just now" and stay live until its date arrives. 6 h covers
+# clock skew and a naive Israel-local time read as UTC (+2/+3 h).
+FUTURE_SKEW_SEC = 6 * 3600.0
 
 
 def cached(ttl: float, maxsize: int = 256) -> Callable:
@@ -224,9 +228,12 @@ def disk_fetched_at(name: str) -> float | None:
     """When the saved copy was fetched (its mtime), or None if there is none. Only a genuine
     upstream fetch writes the file, so the mtime is the fetch time; reads never move it."""
     try:
-        return os.path.getmtime(_disk_path(name))
+        fetched_at = os.path.getmtime(_disk_path(name))
     except OSError:
         return None
+    # A copy stamped in the future (restored backup, skewed clock) has no
+    # trustworthy fetch time; unknown beats dating prices from tomorrow.
+    return fetched_at if fetched_at <= time.time() + FUTURE_SKEW_SEC else None
 
 
 def note_disk_echo(name: str, fetched_at: float | None) -> None:
@@ -251,7 +258,11 @@ def _disk_read_at(name: str, max_age: float | None) -> tuple[Any | None, float |
     path = _disk_path(name)
     try:
         fetched_at = os.path.getmtime(path)
-        if max_age is not None and time.time() - fetched_at > max_age:
+        age = time.time() - fetched_at
+        if max_age is not None and (age > max_age or age < -FUTURE_SKEW_SEC):
+            # Too old, or stamped in the future: not a fresh copy either way,
+            # so the caller refetches. max_age=None still returns it as the
+            # last-resort stale copy when the API is down.
             return None, fetched_at
         with open(path, encoding="utf-8") as f:
             return json.load(f), fetched_at
@@ -396,6 +407,8 @@ def ago(ts: pd.Timestamp | None) -> str:
     if ts is None or pd.isna(ts):
         return "unknown"
     secs = (pd.Timestamp.now(tz="UTC") - ts.tz_convert("UTC")).total_seconds()
+    if secs < -FUTURE_SKEW_SEC:
+        return "unknown"  # dated in the future: not "just now"
     if secs < 90:
         return "just now"
     if secs < 3600:
@@ -713,6 +726,14 @@ def _chains_and_stores() -> tuple[pd.DataFrame, pd.DataFrame]:
     chains["feed_at"] = pd.to_datetime(
         chains["chain_id"].map(_pipeline_feed_times()), utc=True, errors="coerce"
     ).combine_first(chains["observed_at"])
+    # A feed time implausibly in the future is a bad stamp, not proof the
+    # chain is live: fall back to observedAt, and if that is future-dated
+    # too the feed time is unknown (not live, never "just now").
+    horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(seconds=FUTURE_SKEW_SEC)
+    future = chains["feed_at"] > horizon
+    if future.any():
+        chains.loc[future, "feed_at"] = chains.loc[future, "observed_at"]
+        chains.loc[chains["feed_at"] > horizon, "feed_at"] = pd.NaT
     chains["per_store"] = (chains["listings"] / chains["stores"].where(chains["stores"] > 0)).round(
         0
     )
@@ -864,6 +885,10 @@ def _publish_chain_freshness(chains: pd.DataFrame) -> None:
 
         live = chains[chains["is_live"]] if "is_live" in chains.columns else chains.iloc[0:0]
         feed_at = live["feed_at"].dropna() if "feed_at" in live.columns else live.iloc[0:0]
+        # Defence in depth: a future-dated feed never enters the median,
+        # so the published freshness can never sit ahead of now.
+        horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(seconds=FUTURE_SKEW_SEC)
+        feed_at = feed_at[feed_at <= horizon]
         if feed_at.empty:
             _median_live_feed_at = None
             _live_feed_count = 0

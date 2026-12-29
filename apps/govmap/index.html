@@ -100,6 +100,15 @@
       border-radius: 999px; padding: .2rem .65rem; cursor: pointer;
       margin-inline-start: .45rem; }
     [hidden] { display: none !important; }
+    /* Keyboard focus must be visible on every control, both themes of
+       chrome (dark header, white panels). */
+    :focus-visible { outline: 3px solid #b96f12; outline-offset: 2px; }
+    header :focus-visible { outline-color: #ffd98a; }
+    /* Touch targets: nav, language, panel and retry/details buttons
+       were ~26-32px tall; bring them to a tappable 40px. */
+    nav button, #lang-toggle, .panel-toggle, .layer-more,
+    .feed-banner button, .state-retry { min-height: 40px; }
+    .layer-row input { width: 1.35rem; height: 1.35rem; }
     @media (max-width: 640px) {
       .panel { inset-inline: .5rem; top: auto; bottom: .5rem; width: auto; max-height: 52%; }
       /* Top-left, width-capped: the Navigation/Geolocate controls sit
@@ -120,7 +129,7 @@
         <span><strong data-i18n="title">GovMap Explorer</strong>
         <small data-i18n="subtitle">Israel's parcels &amp; blocks · המרכז למיפוי ישראל</small></span>
       </a>
-      <nav aria-label="Sections">
+      <nav id="sections-nav" aria-label="Sections">
         <button type="button" data-panel="layers" aria-pressed="true" data-i18n="navLayers">Explore layers</button>
         <button type="button" data-panel="find" aria-pressed="false" data-i18n="navFind">Find parcel</button>
         <button type="button" data-panel="about" aria-pressed="false" data-i18n="navAbout">About &amp; data</button>
@@ -133,7 +142,7 @@
     <div id="map" aria-label="Map of Israel with cadastral layers"></div>
 
     <section class="panel" id="panel-layers" aria-labelledby="layers-h">
-      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="panel-layers">Hide</button>
       <h2 id="layers-h" data-i18n="layersH">Map layers</h2>
       <p class="muted" data-i18n="layersIntro">Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.</p>
       <div class="trust-strip" id="trust-strip"></div>
@@ -141,20 +150,20 @@
     </section>
 
     <section class="panel" id="panel-find" aria-labelledby="find-h" hidden>
-      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="panel-find">Hide</button>
       <h2 id="find-h" data-i18n="findH">Find a parcel</h2>
       <form id="hero-form">
         <label for="hero-q" data-i18n="heroLbl">Search an address, or a block/parcel</label>
         <input id="hero-q" type="search" autocomplete="off" data-i18n-ph="heroPh" placeholder="Street or place — or gush/parcel like 6904/106">
         <button class="primary" type="submit" data-i18n="heroBtn">Search</button>
         <p class="muted" style="font-size:.76rem" data-i18n="heroCredit">Place search by OpenStreetMap (Nominatim), one request when you press Search, never as you type. Block/parcel lookup by the GovMap open WFS (parcel_all layer).</p>
-        <ul class="results" id="place-results"></ul>
+        <ul class="results" id="place-results" aria-live="polite"></ul>
       </form>
       <div id="find-result" aria-live="polite"></div>
     </section>
 
     <section class="panel" id="panel-about" aria-labelledby="about-h" hidden>
-      <button type="button" class="panel-toggle" aria-expanded="true">Hide</button>
+      <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="panel-about">Hide</button>
       <h2 id="about-h" data-i18n="aboutH">About &amp; data</h2>
       <p data-i18n="aboutBody">This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.</p>
       <div class="trust-strip" id="trust-strip-about"></div>
@@ -237,6 +246,15 @@
       feedError:"Some GovMap parcel/layer tiles failed to load — the open GeoServer feed may be down or slow. Shapes may be missing from the map.",
       statusChecked:"Services checked at {time}. Layer update dates are not published by the open feed, so no layer freshness date can be shown.",
       parcelFetched:"Fetched from GovMap's open feed on {time} — retrieval time only, not the layer's update date (GovMap publishes none). Answers may be served from a short cache.",
+      findingParcel:"Looking up that parcel in GovMap's open feed…",
+      findingSlow:"Still looking — the GovMap feed is taking longer than usual. You can keep waiting, tap elsewhere, or try again.",
+      parcelError:"The parcel lookup did not answer — the GovMap feed may be down or slow. Nothing was changed on the map; try again in a moment.",
+      searchingPlace:"Searching for that place…",
+      placeError:"Place search did not answer — the OpenStreetMap search service may be down or slow. Try again in a moment, or search by block/parcel instead.",
+      docTitle:"GovMap Explorer · Israel's parcels and blocks",
+      navLabel:"Sections", mapLabel:"Map of Israel with cadastral layers. Zoom in and tap a parcel, or use Find parcel.",
+      togglePanel:"{action} panel: {panel}",
+      layerDetailsFor:"Source details for layer {name}",
       retry:"Try again", dismiss:"Dismiss" },
     he: { title:"סייר GovMap", subtitle:"חלקות וגושים בישראל · המרכז למיפוי ישראל",
       navLayers:"שכבות", navFind:"איתור חלקה", navAbout:"אודות ונתונים",
@@ -287,6 +305,15 @@
       feedError:"חלק מאריחי החלקות/השכבות של GovMap לא נטענו — ייתכן שפיד ה-GeoServer הפתוח מושבת או איטי. ייתכן שצורות חסרות במפה.",
       statusChecked:"השירותים נבדקו בשעה {time}. תאריכי עדכון של שכבות אינם מפורסמים בפיד הפתוח, ולכן לא ניתן להציג תאריך עדכניות לשכבות.",
       parcelFetched:"נשלף מהפיד הפתוח של GovMap ב-{time} — זמן שליפה בלבד, לא תאריך עדכון השכבה (GovMap אינו מפרסם תאריך כזה). ייתכן שהתשובה הוגשה ממטמון קצר.",
+      findingParcel:"מחפש את החלקה בפיד הפתוח של GovMap…",
+      findingSlow:"עדיין מחפש — הפיד של GovMap מתעכב מהרגיל. אפשר להמשיך להמתין, להקיש במקום אחר, או לנסות שוב.",
+      parcelError:"איתור החלקה לא ענה — ייתכן שהפיד של GovMap מושבת או איטי. שום דבר במפה לא השתנה; נסו שוב בעוד רגע.",
+      searchingPlace:"מחפש את המקום…",
+      placeError:"חיפוש המקום לא ענה — ייתכן ששירות החיפוש של OpenStreetMap מושבת או איטי. נסו שוב בעוד רגע, או חפשו לפי גוש/חלקה.",
+      docTitle:"סייר GovMap · חלקות וגושים בישראל",
+      navLabel:"מדורים", mapLabel:"מפת ישראל עם שכבות קדסטר. הגדילו והקישו על חלקה, או השתמשו באיתור חלקה.",
+      togglePanel:"{action} פאנל: {panel}",
+      layerDetailsFor:"פרטי מקור לשכבה {name}",
       retry:"נסו שוב", dismiss:"סגירה" }
   };
   const params = new URLSearchParams(location.search);
@@ -308,6 +335,10 @@
       const resp = await fetch(url, { signal: ctrl.signal });
       const doc = await resp.json();
       if (!resp.ok) throw new Error(doc.error || resp.status);
+      // When the server fetched this answer from upstream (older than
+      // receipt on a cache hit); null when the server does not say.
+      const fetchedAt = Date.parse(resp.headers.get("X-Upstream-Fetched-At") || "");
+      doc._upstreamFetchedAt = isNaN(fetchedAt) ? null : fetchedAt;
       return doc;
     } finally { clearTimeout(timer); }
   }
@@ -351,9 +382,13 @@
   const startHelka = params.get("helka") || "";
   let selectedParcel = null;
 
+  let lastParcelView = null;  // {feature, lngLat} for language re-render
   function applyLang() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+    document.title = t("docTitle");
+    document.getElementById("sections-nav").setAttribute("aria-label", t("navLabel"));
+    document.getElementById("map").setAttribute("aria-label", t("mapLabel"));
     document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     document.getElementById("lang-toggle").textContent = lang === "he" ? "English" : "עברית";
@@ -362,6 +397,10 @@
     renderTrustStrip();
     renderPanelToggles();
     renderFeedBanner();
+    // An already-open parcel card follows the language switch instead
+    // of staying in the language it was fetched in.
+    if (lastParcelView && !document.getElementById("panel-find").hidden)
+      showParcel(lastParcelView.feature, lastParcelView.lngLat);
   }
   document.getElementById("lang-toggle").addEventListener("click", () => {
     lang = lang === "he" ? "en" : "he"; applyLang(); saveState();
@@ -380,9 +419,14 @@
     b.addEventListener("click", () => showPanel(b.dataset.panel)));
   function renderPanelToggles() {
     document.querySelectorAll(".panel-toggle").forEach((btn) => {
-      const collapsed = btn.closest(".panel").classList.contains("collapsed");
+      const panel = btn.closest(".panel");
+      const collapsed = panel.classList.contains("collapsed");
       btn.textContent = t(collapsed ? "show" : "hide");
       btn.setAttribute("aria-expanded", String(!collapsed));
+      const heading = panel.querySelector("h2");
+      btn.setAttribute("aria-label", t("togglePanel")
+        .replace("{action}", t(collapsed ? "show" : "hide"))
+        .replace("{panel}", heading ? heading.textContent : ""));
     });
   }
   document.querySelectorAll(".panel-toggle").forEach((btn) =>
@@ -464,6 +508,9 @@
       const more = document.createElement("button"); more.type = "button";
       more.className = "layer-more"; more.textContent = t("layerDetailsBtn");
       more.setAttribute("aria-expanded", String(openCards.has(layer.name)));
+      more.setAttribute("aria-label", t("layerDetailsFor")
+        .replace("{name}", lang === "he" ? layer.he : layer.en));
+      more.setAttribute("aria-controls", "layer-card-" + layer.name);
       more.addEventListener("click", () => {
         openCards.has(layer.name) ? openCards.delete(layer.name) : openCards.add(layer.name);
         renderLayerList();
@@ -471,6 +518,7 @@
       row.append(cb, label, more);
       if (openCards.has(layer.name)) {
         const card = document.createElement("div"); card.className = "layer-card";
+        card.id = "layer-card-" + layer.name;
         const pairs = [
           [t("layerSource"), t("layerSourceVal").replace("{name}", layer.name)],
           [t("layerUpdated"), t("layerUpdatedVal")],
@@ -566,6 +614,7 @@
       !poly.slice(1).some((hole) => pointInRing(pt, hole)));
   }
   function showParcel(feature, lngLat) {
+    lastParcelView = { feature, lngLat };
     const p = feature.properties || {};
     selectedParcel = (p.gush_num != null && p.parcel != null)
       ? { gush: String(p.gush_num), helka: String(p.parcel) } : null;
@@ -602,14 +651,36 @@
       esc(t("openGovmap")) + "</a></p></div>";
     showPanel("find");
   }
+  // Parcel/place lookups get the same honesty as the feed states: a
+  // visible busy line, slow named after 4s, error with a retry of the
+  // exact action, and a generation guard so a superseded lookup (an
+  // earlier tap/search finishing late) can never overwrite a newer one.
+  let findGen = 0;
+  function findBusy(gen, retryFn) {
+    const box = document.getElementById("find-result");
+    stateBox(box, "findingParcel", null);
+    showPanel("find");
+    return setTimeout(() => {
+      if (gen === findGen) stateBox(box, "findingSlow", retryFn);
+    }, SLOW_AFTER_MS);
+  }
+  function findError(gen, msgKey, retryFn) {
+    if (gen !== findGen) return;
+    lastParcelView = null;
+    stateBox(document.getElementById("find-result"), msgKey, retryFn);
+    showPanel("find");
+  }
   function showMessage(msg) {
+    lastParcelView = null;
     document.getElementById("find-result").innerHTML =
       "<div class='card'><p style='margin:0'>" + esc(msg) + "</p></div>";
     showPanel("find");
   }
   async function wfsFetch(qs) {
     const doc = await fetchJson("/api/wfs?" + qs, 20000);
-    const retrievedAt = Date.now();
+    // Prefer the server's upstream fetch time: a cached answer must
+    // not look freshly fetched. Receipt time only as a fallback.
+    const retrievedAt = doc._upstreamFetchedAt || Date.now();
     (doc.features || []).forEach((f) => { f._retrievedAt = retrievedAt; });
     return doc;
   }
@@ -621,13 +692,20 @@
     }));
     return (doc.features || []).find((f) => featureContains(f, [lng, lat])) || null;
   }
-  map.on("click", async (e) => {
-    if (map.getZoom() < 12) { showMessage(t("tapHint")); return; }
+  async function parcelFromTap(lngLat) {
+    const gen = ++findGen;
+    const slowTimer = findBusy(gen, () => parcelFromTap(lngLat));
     try {
-      const hit = await parcelAt(e.lngLat.lng, e.lngLat.lat);
-      if (hit) showParcel(hit, e.lngLat);
+      const hit = await parcelAt(lngLat.lng, lngLat.lat);
+      if (gen !== findGen) return;
+      if (hit) showParcel(hit, lngLat);
       else { selectedParcel = null; saveState(); showMessage(t("noParcel")); }
-    } catch (err) { showMessage(t("error")); }
+    } catch (err) { findError(gen, "parcelError", () => parcelFromTap(lngLat)); }
+    finally { clearTimeout(slowTimer); }
+  }
+  map.on("click", (e) => {
+    if (map.getZoom() < 12) { findGen++; showMessage(t("tapHint")); return; }
+    parcelFromTap(e.lngLat);
   });
 
   async function lookupParcel(gush, helka) {
@@ -636,8 +714,11 @@
     const parcel = /^\d{1,6}$/.test(h) ? h : "";
     const qs = new URLSearchParams({ layer: "parcel_all", gush: g, limit: parcel ? "20" : "200" });
     if (parcel) qs.set("parcel", parcel);
+    const gen = ++findGen;
+    const slowTimer = findBusy(gen, () => lookupParcel(g, parcel));
     try {
       const doc = await wfsFetch(qs);
+      if (gen !== findGen) return;
       const features = doc.features || [];
       if (!features.length) { selectedParcel = null; saveState(); showMessage(t("notFound")); return; }
       const bounds = new maplibregl.LngLatBounds();
@@ -675,7 +756,8 @@
         li.append(btn); list.append(li);
       });
       showPanel("find");
-    } catch (err) { showMessage(t("error")); }
+    } catch (err) { findError(gen, "parcelError", () => lookupParcel(g, parcel)); }
+    finally { clearTimeout(slowTimer); }
   }
 
   // Accepts "gush/helka" (6904/106, 6904-106, 6904.106) or
@@ -693,10 +775,14 @@
   async function searchPlace(q) {
     const list = document.getElementById("place-results");
     if (q.length < 2) { list.innerHTML = ""; return; }
+    const gen = ++findGen;
+    list.innerHTML = "";
+    const busy = document.createElement("li");
+    busy.className = "muted"; busy.textContent = t("searchingPlace");
+    list.append(busy);
     try {
-      const resp = await fetch("/api/search?q=" + encodeURIComponent(q));
-      const doc = await resp.json();
-      if (!resp.ok) throw new Error(doc.error || resp.status);
+      const doc = await fetchJson("/api/search?q=" + encodeURIComponent(q), 15000);
+      if (gen !== findGen) return;
       list.innerHTML = "";
       const results = doc.results || [];
       if (!results.length) {
@@ -712,19 +798,28 @@
         btn.addEventListener("click", async () => {
           list.innerHTML = "";
           map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 14) });
-          showPanel("find");
+          const pgen = ++findGen;
+          const slowTimer = findBusy(pgen, () => btn.click());
           try {
             const hit = await parcelAt(r.lon, r.lat);
+            if (pgen !== findGen) return;
             if (hit) showParcel(hit, { lng: r.lon, lat: r.lat });
             else { selectedParcel = null; saveState(); showMessage(t("noPlaceParcel")); }
-          } catch (err) { showMessage(t("error")); }
+          } catch (err) { findError(pgen, "parcelError", () => btn.click()); }
+          finally { clearTimeout(slowTimer); }
         });
         li.append(btn); list.append(li);
       });
     } catch (err) {
+      if (gen !== findGen) return;
       list.innerHTML = "";
       const li = document.createElement("li");
-      li.className = "muted"; li.textContent = t("error");
+      li.className = "muted"; li.textContent = t("placeError");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "state-retry";
+      b.textContent = t("retry");
+      b.addEventListener("click", () => searchPlace(q));
+      li.append(b);
       list.append(li);
     }
   }

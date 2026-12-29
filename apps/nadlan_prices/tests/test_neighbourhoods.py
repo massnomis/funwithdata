@@ -46,7 +46,9 @@ def test_build_keeps_names_and_drops_warning(tmp_path):
     n = build_neighbourhoods.build(_source(tmp_path), out)
     assert n == 2
     feats = json.loads(out.read_text(encoding="utf-8"))["features"]
-    assert feats[0]["properties"] == {"settlement": "מנחמיה", "name": "בנה ביתך"}
+    props = feats[0]["properties"]
+    assert props["settlement"] == "מנחמיה" and props["name"] == "בנה ביתך"
+    assert props["id"].startswith("מנחמיה|בנה ביתך|")
     assert feats[0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
 
 
@@ -280,3 +282,56 @@ def test_audit_counts(tmp_path):
     assert s["dot_reasons"] == {"town not in polygon layer": 1}
     assert s["polygons_split"] == 1
     assert s["priced_with_outline"] == 2
+
+
+def test_duplicate_names_get_distinct_stable_ids(tmp_path):
+    # two distinct areas, one settlement+name (the Tarabin case), plus a
+    # blank-settlement polygon and one carrying an upstream id
+    doc = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature",
+             "properties": {"setl_name": "תראבין", "fname": "שכונה ג"},
+             "geometry": _square(34.6, 31.2)},
+            {"type": "Feature",
+             "properties": {"setl_name": "תראבין", "fname": "שכונה ג"},
+             "geometry": _square(34.62, 31.2)},
+            {"type": "Feature",
+             "properties": {"setl_name": "", "fname": "הר חמד"},
+             "geometry": _square(35.2, 31.9)},
+            {"type": "Feature",
+             "properties": {"setl_name": "חיפה", "fname": "הדר", "objectid": 12345},
+             "geometry": _square(35.0, 32.8)},
+        ],
+    }
+    raw = tmp_path / "raw.geojson"
+    raw.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "out.geojson"
+    build_neighbourhoods.build(raw, out)
+    feats = json.loads(out.read_text(encoding="utf-8"))["features"]
+    ids = [f["properties"]["id"] for f in feats]
+    assert len(set(ids)) == 4
+    assert ids[0] != ids[1]  # same name, distinct areas, distinct ids
+    assert feats[2]["properties"]["settlement_unknown"] is True
+    assert ids[2].startswith("unknown-settlement|הר חמד|")
+    assert ids[3] == "imc:12345"  # upstream id preserved
+    # rebuild with features shuffled: derived ids are order-independent
+    doc["features"] = doc["features"][::-1]
+    raw.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    build_neighbourhoods.build(raw, out)
+    again = {f["properties"]["id"] for f in json.loads(out.read_text(encoding="utf-8"))["features"]}
+    assert again == set(ids)
+    # geo keying keeps the pair distinct; legacy key still shared
+    bnd = geo.load_neighbourhoods(out)
+    by_id = geo.neighbourhoods_by_id(bnd)
+    assert len(by_id) == 4
+    keys = [f["properties"]["key"] for f in bnd["features"]]
+    assert len(set(keys)) == 3
+
+
+def test_real_file_ids_unique():
+    bnd = geo.load_neighbourhoods()
+    ids = [f["properties"]["id"] for f in bnd["features"]]
+    assert len(ids) == len(set(ids)) > 2900
+    unknown = [f for f in bnd["features"] if f["properties"].get("settlement_unknown")]
+    assert {f["properties"]["name"] for f in unknown} == {"הר חמד", "אזור תעשייה שער הנגב"}

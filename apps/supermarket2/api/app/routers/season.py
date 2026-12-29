@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import calendar
+import time
+from datetime import UTC, datetime
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
@@ -42,6 +44,20 @@ SUMMARY_COLUMNS = [
 KINDS = {"fruit": "fruit", "veg": "veg", "both": None}
 
 
+def produce_prices_as_of() -> str | None:
+    """When the produce price file behind these pages was built, so shelf
+    prices carry their real age (same pattern as the catalogue build time
+    dating Popular). None when unknown: the page then says so out loud
+    instead of reading as fresh. Exotic fruit shares this price file."""
+    try:
+        age_h = P.built_age()
+    except Exception:
+        return None
+    if age_h is None:
+        return None
+    return datetime.fromtimestamp(time.time() - age_h * 3600, UTC).isoformat()
+
+
 @router.get("/season")
 def season(kind: str = Query("fruit", pattern="^(fruit|veg|both)$")) -> dict:
     with upstream():
@@ -66,6 +82,7 @@ def season(kind: str = Query("fruit", pattern="^(fruit|veg|both)$")) -> dict:
     months = [calendar.month_abbr[m] for m in range(1, 13)]
     return {
         "ready": True,
+        "prices_as_of": produce_prices_as_of(),
         "month": month,
         "kind": kind,
         "cheapest_kg": records(
@@ -100,6 +117,7 @@ def season_item(key: str) -> dict:
     h = hist[hist["key"] == key].sort_values("date")
     b = brands[brands["key"] == key].sort_values("price")
     return {
+        "prices_as_of": produce_prices_as_of(),
         "item": records(row, SUMMARY_COLUMNS)[0],
         "history": records(h, ["date", "typical", "cheapest_chain", "stores"]),
         "brands": records(b, ["brand", "price", "stores", "typical", "vs_typical"]),

@@ -1,7 +1,6 @@
 # On the PC (WSL). Install and operate: see ops/README.md
-# NOTE: live unit currently runs from ~/other-open-data (standalone copy)
-# because the funwithdata checkout was dirty at deploy time 2026-12-28.
-# Move WorkingDirectory here once the checkout is clean and this is merged.
+# Runs from the funwithdata checkout (WorkingDirectory below);
+# deploy/restart via ops/deploy.sh other. Health: /_stcore/health.
 [Unit]
 Description=other.ziondata.link
 StartLimitIntervalSec=300
@@ -12,6 +11,11 @@ Type=exec
 WorkingDirectory=%h/funwithdata/apps/other_open_data
 Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8810 --server.headless true
+# Warm the first-screen shell/link preview (ops/warm_shell.py): site_polish
+# installs it only inside a running session, so without this the first visitor
+# after a restart gets Streamlit's blank page. Best effort ("-" prefix): a warm
+# failure is logged, never holds the unit down; ops/deploy.sh gates on it.
+ExecStartPost=-%h/funwithdata/.venv/bin/python %h/funwithdata/ops/warm_shell.py --port 8810 --marker "ziondata link preview"
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

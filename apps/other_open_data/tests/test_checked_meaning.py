@@ -14,7 +14,7 @@ def _app() -> str:
 def test_checked_is_fetch_time_not_publication_date():
     app = _app()
     # Per-tab source line says so where the Checked time is printed.
-    assert "our fetch time, cached" in app
+    assert "our fetch time, {provenance.cache_note()}" in app  # renders "cached ≤15 min"
     assert "not the source\u2019s publication date" in app
     # Trust strip and About/Vintage agree; the old conflation is gone.
     assert "never a fixed date" not in app

@@ -85,6 +85,9 @@ from data_processor import (
     translate,
 )
 from freshness import publish
+from i18n import SESSION_KEY as _LANG_KEY
+from i18n import dir_for, html_lang, normalize_lang, page_title, section_title
+from i18n import t as _t
 from predict import Schedule, build_schedules
 
 log = logging.getLogger(__name__)
@@ -1683,29 +1686,78 @@ def _esc(text: object) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def brand_bar() -> None:
+def current_lang() -> str:
+    """The visitor's chosen chrome language; English until they tap עברית."""
+    return normalize_lang(st.session_state.get(_LANG_KEY))
+
+
+def apply_language(lang: str) -> None:
+    """Set the document lang/dir for `lang`, so screen readers and the browser
+    know the chrome's language and reading direction. Text containers follow
+    the direction; maps and charts stay left-to-right (their geometry and
+    attribution do not mirror)."""
+    lang = normalize_lang(lang)
+    st.html(
+        "<script>"
+        f"document.documentElement.lang = '{html_lang(lang)}';"
+        f"document.documentElement.dir = '{dir_for(lang)}';"
+        "</script>"
+        "<style>"
+        f".stApp [data-testid='stMarkdownContainer'], .stApp [data-testid='stCaptionContainer'],"
+        f".stApp h1, .stApp h2, .stApp h3 {{ direction: {dir_for(lang)}; text-align: start; }}"
+        ".stApp [data-testid='stDeckGlJsonChart'], .stApp [data-testid='stVegaLiteChart'] "
+        "{ direction: ltr; }"
+        "</style>",
+        unsafe_allow_javascript=True,
+    )
+
+
+def language_toggle() -> str:
+    """The visible EN / עברית switch. English is the default, so existing
+    visitors see no change until they choose Hebrew; the choice rides in
+    session state and every page's chrome reads it via current_lang()."""
+    _, c_toggle = st.columns([3, 1])
+    lang = c_toggle.segmented_control(
+        f"{_t('language', 'en')} / {_t('language', 'he')}",
+        ["en", "he"],
+        default="en",
+        format_func=lambda code: "EN" if code == "en" else "עברית",
+        key=_LANG_KEY,
+        label_visibility="collapsed",
+    )
+    lang = normalize_lang(lang)
+    apply_language(lang)
+    return lang
+
+
+def brand_bar(lang: str = "en") -> None:
     """The app's name, at the top of every page (the hub calls it Zion Transport)."""
     st.markdown(
-        "<div class='brand'><b>Zion Transport</b> · Israel's transit, live</div>",
+        f"<div class='brand'><b>Zion Transport</b> · {_t('brand_tagline', lang)}</div>",
         unsafe_allow_html=True,
     )
 
 
-def mobile_menu(sections: dict, current) -> None:
+def mobile_menu(sections: dict, current, lang: str = "en") -> None:
     """A compact page menu that shows only on phones (CSS above hides it on wider
     screens), grouped under the same plain-language categories as the top bar.
     The current page is named in the button and marked "you are here"."""
     with st.container(key="mobile_nav"):
-        with st.popover(f"Menu · {current.title}", icon=":material/menu:", width="stretch"):
+        with st.popover(
+            f"{_t('menu', lang)} · {page_title(current.title, lang)}",
+            icon=":material/menu:",
+            width="stretch",
+        ):
             for title, pages in sections.items():
                 if not pages:
                     continue
                 if title:
-                    st.markdown(f"**{title}**")
+                    st.markdown(f"**{section_title(title, lang)}**")
                 for page in pages:
                     here = page.url_path == current.url_path
+                    label = page_title(page.title, lang)
                     st.button(
-                        f"{page.title} — you are here" if here else page.title,
+                        f"{label} — {_t('you_are_here', lang)}" if here else label,
                         key=f"mobile_go_{page.url_path or page.title}",
                         icon=page.icon,
                         disabled=here,
@@ -2169,15 +2221,9 @@ def column_chart(
     st.altair_chart(chart, theme=None, width="stretch")
 
 
-def footer() -> None:
+def footer(lang: str = "en") -> None:
     st.markdown(
-        "<div class='footer'>"
-        "Live positions run a minute or two behind. Data: "
-        "<a href='https://open-bus-stride-api.hasadna.org.il/docs' target='_blank'>Open Bus Stride API</a> "
-        "by <a href='https://www.hasadna.org.il/' target='_blank'>Hasadna</a>, "
-        "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>Ministry of Transport GTFS</a>. "
-        "<a href='https://ziondata.link/' target='_blank'>All projects</a>"
-        "</div>",
+        f"<div class='footer'>{_t('footer', lang)}</div>",
         unsafe_allow_html=True,
     )
 
@@ -2342,8 +2388,14 @@ def coarse_location(loc: object) -> dict | None:
         lat, lon = float(loc["lat"]), float(loc["lon"])
     except (KeyError, TypeError, ValueError):
         return None
-    out = dict(loc)
-    out["lat"], out["lon"] = round(lat, 3), round(lon, 3)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    # Whitelist, not a copy: only the rounded fix, its accuracy and its time
+    # are kept, so no extra field a client sends can ride into session state.
+    out = {"lat": round(lat, 3), "lon": round(lon, 3)}
+    for key in ("accuracy", "ts"):
+        if isinstance(loc.get(key), (int, float)):
+            out[key] = loc[key]
     return out
 
 

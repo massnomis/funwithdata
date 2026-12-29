@@ -23,6 +23,15 @@ export STUB_DIR="$TMP"
 PATH="$TMP/bin:/usr/bin:/bin"
 export PATH
 
+# Shell warm-up stub: logs its args, exits $STUB_WARM_RC (default 0).
+cat > "$TMP/bin/warm-stub" <<'STUB'
+#!/usr/bin/env bash
+echo "warm $*" >> "$STUB_LOG"
+exit "${STUB_WARM_RC:-0}"
+STUB
+chmod +x "$TMP/bin/warm-stub"
+export DEPLOY_WARM_CMD="$TMP/bin/warm-stub"
+
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS + 1)); echo "ok   $1"; }
 bad()  { FAIL=$((FAIL + 1)); echo "FAIL $1"; }
@@ -166,7 +175,7 @@ reset_world() {
           STUB_HTTP_CODE STUB_HTTP_CODE_WHEN_DEPLOYED \
           STUB_BODY_PREFIX_WHEN_DEPLOYED STUB_WRONG_MARKER_WHEN_DEPLOYED \
           STUB_ASSUME_UNCHANGED STUB_SKIP_WORKTREE STUB_PID_UNCHANGED STUB_LOAD_STATE \
-          STUB_ORIGIN_HEAD
+          STUB_ORIGIN_HEAD STUB_WARM_RC
 }
 run_deploy() { bash "$DEPLOY" "$@" > "$TMP/out" 2>&1; echo $?; }
 log_has() { grep -qF "$1" "$STUB_LOG"; }
@@ -232,6 +241,8 @@ log_has "http://127.0.0.1:8720/_stcore/health"; check "local health probed" $?
 log_has "https://bus.ziondata.link/_stcore/health"; check "public health probed" $?
 log_lacks "curl -L"; check "health probe never follows redirects" $?
 log_lacks "curl -fsS"; check "health probe does not rely on curl -f" $?
+log_has "warm --port 8720 --marker ziondata link preview --public-url https://bus.ziondata.link/ --deadline 210"
+check "happy deploy warms the shell and verifies its marker" $?
 
 # 6. Unhealthy new code: auto-rollback to previous, restart again, rc=1.
 #    State after the rollback reset records the new commit, so a manual
@@ -310,6 +321,14 @@ rc="$(run_deploy nadlan2)"
 [ "$rc" -eq 0 ]; check "nadlan2 deploy exits 0" $?
 log_has "http://127.0.0.1:8785/"; check "nadlan2 local health is / on 8785" $?
 log_has "https://nadlan2.ziondata.link/"; check "nadlan2 public health" $?
+
+# 12b. other gates on Streamlit /_stcore/health, restarts only its unit.
+reset_world
+rc="$(run_deploy other)"
+[ "$rc" -eq 0 ]; check "other deploy exits 0" $?
+log_has "systemctl --user restart ziondata-other.service"; check "other restarts its unit" $?
+log_has "http://127.0.0.1:8810/_stcore/health"; check "other local health path" $?
+log_has "https://other.ziondata.link/_stcore/health"; check "other public health" $?
 
 # 13. Fetch failure: nothing merged or restarted, rollback point kept.
 reset_world; export STUB_FETCH_RC=1
@@ -494,6 +513,23 @@ log_has "systemctl --user restart ziondata-supermarkets-jobs.service"
 check "supermarkets deploy restarts the jobs companion unit" $?
 [ "$(grep -c 'systemctl --user restart' "$STUB_LOG")" -eq 2 ]
 check "supermarkets deploy restarts exactly two units" $?
+
+# 29. Shell warm failure fails the deploy gate: health ok but the served
+#     page never carries the marker, so the deploy auto-rolls-back (rc=1)
+#     instead of leaving first visitors a blank page.
+reset_world; export STUB_WARM_RC=1
+rc="$(run_deploy flights)"
+[ "$rc" -eq 1 ]; check "warm failure fails deploy (rc=1)" $?
+log_has "warm --port 8770 --marker ziondata-shell --public-url https://flights.ziondata.link/ --deadline 210"
+check "warm failure: flights shell warm attempted" $?
+grep -q "shell FAILED" "$TMP/out"; check "warm failure is named in output" $?
+unset STUB_WARM_RC
+
+# 30. Non-Streamlit sites have no shell marker and never warm.
+reset_world
+rc="$(run_deploy hub)"
+[ "$rc" -eq 0 ]; check "hub deploy exits 0" $?
+log_lacks "warm --port"; check "hub deploy does not warm (no Streamlit shell)" $?
 
 echo
 echo "passed $PASS, failed $FAIL"

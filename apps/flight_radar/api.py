@@ -47,6 +47,10 @@ BOARD_TTL_S = 300
 LIVE_STALE_S = 300
 WORLD_STALE_S = 20 * 60
 BOARD_STALE_S = 2 * BOARD_TTL_S
+# A fetch timestamp further ahead than this is a wrong clock, not a fresh
+# feed: report the negative age, flag it, and read stale (trust.py uses
+# the same tolerance for the page's wording).
+FUTURE_TOLERANCE_S = 120
 DEFAULT_PORT = 8765
 
 
@@ -222,7 +226,15 @@ class Radar:
         """
         if not at:
             return {"fetched_at": None, "age_s": None, "stale": True}
-        age = max(0, int(now_epoch - at))
+        raw_age = int(now_epoch - at)
+        if raw_age < -FUTURE_TOLERANCE_S:
+            return {
+                "fetched_at": datetime.fromtimestamp(at, TZ).isoformat(timespec="seconds"),
+                "age_s": raw_age,
+                "stale": True,
+                "future_dated": True,
+            }
+        age = max(0, raw_age)
         return {
             "fetched_at": datetime.fromtimestamp(at, TZ).isoformat(timespec="seconds"),
             "age_s": age,

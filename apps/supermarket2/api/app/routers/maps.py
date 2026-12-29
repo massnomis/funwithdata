@@ -38,6 +38,28 @@ def _areas_doc() -> tuple[dict, str] | None:
     return shapes.areas_doc_with_source()
 
 
+def _areas_provenance(source: str) -> dict | None:
+    """{source, as_of, status, line_he} for the outlines just served.
+
+    Through the same shapes seam as the document; an older checkout
+    without it (or any failure) yields None and the map simply shows no
+    line, exactly as before. The source token always matches the
+    document actually served, even if the seam disagrees.
+    """
+    try:
+        prov = bridge.shapes.areas_provenance()
+    except Exception as err:
+        log.warning("areas provenance unavailable (%s); map shows no line", err)
+        return None
+    if not isinstance(prov, dict) or not prov.get("line_he"):
+        return None
+    if prov.get("source") != source:
+        # A concurrent request served from elsewhere between the document
+        # and this read; no line beats a line naming the wrong source.
+        return None
+    return prov
+
+
 @router.get("/geo/areas")
 def areas_geojson() -> Response:
     try:
@@ -46,6 +68,13 @@ def areas_geojson() -> Response:
         served = None  # no source has the outlines; the file check below 404s
     if served is not None:
         doc, source = served
+        # The visitor-facing provenance line rides with the outlines, so
+        # the map caption can say where they came from and as of when in
+        # plain Hebrew, not only in the operator header below. A copy:
+        # the cached document itself is never mutated.
+        prov = _areas_provenance(source)
+        if prov is not None:
+            doc = {**doc, "provenance": prov}
         # A core document refreshes hourly; the file document is the one
         # visitors have always cached for a day. The source header is how
         # an operator (or a fallback drill) tells which one answered.

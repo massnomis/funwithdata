@@ -7,6 +7,9 @@ export type Geo = {
   // False when the server has no outlines of this kind (neighbourhoods today):
   // the map still draws towns and points, and says so instead of erroring.
   available?: boolean
+  // Where these outlines came from, as of when, in one plain-Hebrew line
+  // for the map caption (town outlines only; absent on older servers).
+  provenance?: { source?: string; as_of?: string | null; status?: string | null; version?: string | null; line_he?: string }
   features: {
     properties: { area_id: string; name_en?: string; name_he?: string; full_he?: string }
     geometry: { type: 'Polygon'; coordinates: Ring[] } | { type: 'MultiPolygon'; coordinates: Ring[][] }

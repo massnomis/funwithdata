@@ -9,6 +9,7 @@ from ..bridge import produce as P
 from ..bridge import wholesale as W
 from ..errors import upstream
 from ..frames import records
+from .season import produce_prices_as_of
 
 router = APIRouter(prefix="/api", tags=["exotic"])
 
@@ -29,12 +30,19 @@ def exotic() -> dict:
         marks = E.markups(market, shelf)
         carriers = E.carriers(prices)
         profile = E.chain_profile(carriers)
+        # The markup table sets two clocks against each other: shelf prices
+        # from the produce price file, wholesale prices from the Tzrifin
+        # survey (site 1 is the market whose markups are shown below).
+        # Date both, or the page reads as one undated "now".
+        survey_day = W.survey_date(1)
     priced = line[line["priced"]] if "priced" in line else line
     good = marks.dropna(subset=["markup"]) if not marks.empty and "markup" in marks else marks
     if not good.empty and "site" in good:
         good = good[good["site"] == 1]
     return {
         "ready": True,
+        "prices_as_of": produce_prices_as_of(),
+        "wholesale_as_of": survey_day.date().isoformat() if survey_day is not None else None,
         "fruits_priced": int(len(priced)),
         "fruits_total": int(len(line)),
         "not_priced": records(line[~line["priced"]], ["item"]) if "priced" in line else [],
@@ -84,6 +92,7 @@ def exotic_item(key: str) -> dict:
         stores = E.store_prices(std, key)
     return {
         "key": key,
+        "prices_as_of": produce_prices_as_of(),
         "chains": records(
             chains, ["brand", "stores", "min", "median", "max", "store", "banner", "city", "vs"]
         ),

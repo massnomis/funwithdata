@@ -57,10 +57,15 @@ def _result_list(shown: pd.DataFrame) -> None:
             if pd.notna(typical)
             else "<small>tap for prices</small>"
         )
-        with st.container(key=f"pc_row_{int(r['barcode'])}"):
+        # The key must start row_: ui's whole-row link overlay, hover
+        # and focus rules key off the st-key-row_ prefix, so any other
+        # name leaves a visible duplicate link under an untappable row.
+        # class row search: no emoji cell, so the name takes the
+        # flexible grid column instead of the 2rem emoji column.
+        with st.container(key=f"row_pc_{int(r['barcode'])}"):
             ui.render_html(
                 ui.markup(
-                    f"<div class='row'><span class='nm'>{ui.bdi(r['name'])}"
+                    f"<div class='row search'><span class='nm'>{ui.bdi(r['name'])}"
                     f"<small>{' · '.join(bits)}</small></span>"
                     f"<span class='p'>{price}</span><span class='go'>›</span></div>"
                 )
@@ -233,7 +238,7 @@ def _add_to_basket(pp: D.ProductPrices) -> None:
         key=f"pc_add_{pp.barcode}",
     ):
         nav.basket_add(pp.barcode, label, int(qty))
-        st.toast(f"Added {qty} × {label}", icon=":material/shopping_cart:")
+        st.toast(f"Added {qty} × {ui.iso(label)}", icon=":material/shopping_cart:")
     n = len(nav.basket())
     if n:
         c3.page_link(

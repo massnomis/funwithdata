@@ -36,9 +36,9 @@
    "source": "OpenStreetMap contributors",
    "licence": "ODbL, attribution + share-alike",
    "vintage": "Build date in README",
-   "coverage": "1,454 outlines of 1,708 places",
+   "coverage": "1,455 outlines of 1,708 places",
    "join_key": "Name/position match at build time",
-   "notes": "254 places are population-sized circles, labelled approximate."
+   "notes": "253 places are population-sized circles, labelled approximate."
   },
   {
    "name": "Wikidata inception / founded by",

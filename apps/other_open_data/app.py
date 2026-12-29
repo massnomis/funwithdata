@@ -22,6 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import provenance
 import site_polish
 import streamlit as st
 
@@ -31,12 +32,35 @@ HERE = Path(__file__).parent
 st.set_page_config(page_title="Other — Israel open data playground",
                    page_icon="🧪", layout="wide",
                    initial_sidebar_state="collapsed")
+# What the page says before its JavaScript runs (site_polish shell): what
+# this playground is, the topics on offer, and how sources are credited,
+# in the same words the Overview uses after load. No date, count or figure
+# is hardcoded here: tabs date their data from the sources themselves.
+SHELL_TEXT = (
+    "A playground of live Israeli open-data resources that do not have "
+    "their own ziondata.link site yet: the data.gov.il catalogue, the "
+    "official Ben Gurion flight board, arnona rates, CBS price indices "
+    "and series, Bank of Israel exchange rates, IMS weather forecasts, "
+    "Knesset tables, the Open Budget, bus history and GTFS files, "
+    "Pikud HaOref alerts, Tel Aviv GIS layers, municipal catalogues, "
+    "planning and land sources, and a full catalogue of the rest.\n\n"
+    "Each tab fetches its named official source live when you open it "
+    "(cached briefly) and shows that source, its licence and "
+    "when it was checked. A source that cannot be reached says so on "
+    "its tab instead of showing a guess, and a live fetch here is not "
+    "authoritative. Mark tabs Love it, Maybe or Skip to build a "
+    "shortlist of what deserves its own site.\n\n"
+    "Without JavaScript, read the plain summary at "
+    "/app/static/nojs.html on this site; agents get a plain-text guide "
+    "at /app/static/llms.txt."
+)
 site_polish.apply(
     site_polish.Preview(
         title="Other — Israel open data playground",
         description="Browse Israel's open-data resources side by side: live tables and maps "
         "with each source, its licence and when it was fetched.",
         url="https://other.ziondata.link",
+        shell=SHELL_TEXT,
     )
 )
 
@@ -71,6 +95,18 @@ st.markdown("""
   [data-testid="stMetricValue"] {font-size: 1.35rem !important;}
   [data-testid="stRadio"] label {min-height: 40px;}
 }
+/* Accessibility: every tappable control is at least 44px tall, keyboard
+   focus is always visible, and motion-sensitive visitors get no animation. */
+button, [role="radio"], [role="tab"] {min-height: 44px;}
+:focus-visible {outline: 3px solid currentColor !important; outline-offset: 2px;}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation: none !important; transition: none !important;
+                          scroll-behavior: auto !important;}
+}
+/* Hebrew purpose line on the first screen: real RTL, right-aligned,
+   language-tagged for screen readers (lang="he" dir="rtl" in markup). */
+.he-purpose {direction: rtl; text-align: right; font-size: 1.05rem;
+             line-height: 1.5; margin: .1rem 0 .6rem;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -80,18 +116,53 @@ def now_str():
     return datetime.now(ZoneInfo("Asia/Jerusalem")).strftime("%d %b %H:%M Israel time")
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+# Server-side fetches go only to the named public sources below, over
+# https, with a size cap: a visitor-supplied value (search text, SQL,
+# city key) is quoted into a fixed-host URL, and neither it nor an
+# upstream redirect can turn this app into a fetcher for internal or
+# arbitrary addresses, nor exhaust memory with an unbounded body.
+ALLOWED_FETCH_HOSTS = frozenset({
+    "ags.iplan.gov.il", "api.cbs.gov.il", "apis.cbs.gov.il",
+    "arnona-israel.vercel.app", "boi.org.il", "data.gov.il",
+    "edge.boi.gov.il", "gisn.tel-aviv.gov.il",
+    "gtfs.mot.gov.il", "ims.gov.il", "jerusalem.datacity.org.il",
+    "knesset.gov.il", "next.obudget.org",
+    "open-bus-stride-api.hasadna.org.il", "www.odata.org.il",
+    "www.oref.org.il",
+})
+MAX_FETCH_BYTES = 8 * 1024 * 1024
+FETCH_TIMEOUT = 25  # seconds; a slow source must not hang a phone forever
+
+
+def check_fetch_url(url):
+    """Raise ValueError unless url is https on an allowlisted host."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_FETCH_HOSTS:
+        raise ValueError(f"fetch refused (host not allowlisted): {parts.hostname!r}")
+    if parts.username or parts.password:
+        raise ValueError("fetch refused (credentials in URL)")
+    return url
+
+
+def _fetch_bytes(url):
+    check_fetch_url(url)
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
+        check_fetch_url(r.geturl())  # a redirect may not leave the allowlist
+        body = r.read(MAX_FETCH_BYTES + 1)
+    if len(body) > MAX_FETCH_BYTES:
+        raise ValueError(f"response over {MAX_FETCH_BYTES} bytes; refusing")
+    return body
+
+
+@st.cache_data(ttl=provenance.CACHE_TTL_SECONDS, show_spinner="Fetching live data from the source…")
 def fetch_json(url, ttl_note=""):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return json.loads(r.read().decode("utf-8-sig", "replace"))
+    return json.loads(_fetch_bytes(url).decode("utf-8-sig", "replace"))
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=provenance.CACHE_TTL_SECONDS, show_spinner="Fetching live data from the source…")
 def fetch_text(url, encoding="utf-8"):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return r.read().decode(encoding, "replace")
+    return _fetch_bytes(url).decode(encoding, "replace")
 
 
 def safe(fn, *args, **kwargs):
@@ -100,6 +171,42 @@ def safe(fn, *args, **kwargs):
         return fn(*args, **kwargs), None
     except Exception as e:  # one dead source must not break the app
         return None, f"{type(e).__name__}: {e}"
+
+
+def failure_message(name, err):
+    """Plain words for a failed fetch: what happened, and that nothing
+    stale or guessed is being shown in its place. Pure, so it is tested
+    without Streamlit; the raw error stays available as a caption."""
+    err = err or ""
+    if "timed out" in err or err.startswith("TimeoutError"):
+        what = "did not answer in time"
+    elif err.startswith("HTTPError"):
+        code = re.search(r"HTTP Error (\d+)", err)
+        what = f"answered with an error (HTTP {code.group(1)})" if code \
+            else "answered with an error"
+    elif "response over" in err or "response larger than" in err:
+        what = "returned far more data than this page will load"
+    elif "fetch refused" in err:
+        what = "sent this page somewhere it will not fetch from"
+    elif err.startswith(("JSONDecodeError", "UnicodeDecodeError")):
+        what = "returned data this page could not read"
+    else:
+        what = "could not be reached"
+    return (f"{name} {what} right now, so this tab shows nothing rather "
+            "than a guess or old figures. The other tabs still work.")
+
+
+_err_counter = [0]
+
+
+def source_error(name, err, extra=""):
+    """The one failure surface for a dead source: plain message, the raw
+    detail for anyone debugging, and a retry. Clicking reruns the tab;
+    failed fetches are not cached, so the source is asked again."""
+    st.error(failure_message(name, err) + (f" {extra}" if extra else ""))
+    st.caption(f"Technical detail: {err}")
+    _err_counter[0] += 1
+    st.button("↻ Try again", key=f"retry-{_err_counter[0]}")
 
 
 def trust_strip():
@@ -112,22 +219,30 @@ def trust_strip():
     """
     st.caption(
         "**Live official source** named on each tab · **Checked** is when "
-        "we fetched it (cached ≤15 min), not the source’s publication date.")
+        f"we fetched it ({provenance.cache_note()}), not the source’s publication date. "
+        "Each tab also states the source’s own date, or that the source provides none.")
     about = st.expander(
         "About the data — source, checked time, coverage and caveats")
     about.markdown(
         "- **Source:** the official API named on each tab's own source line.\n"
         "- **Data as of:** the “Checked” time on that line is when we fetched it "
-        "(live fetch, cached ≤15 min), not the source’s own publication date — "
+        f"(live fetch, {provenance.cache_note()}), not the source’s own publication date — "
         "look for the source’s own date beside the figures on the tab.\n"
         "- **Coverage:** 14 live-source tabs plus the full catalogue.\n"
         "- **Caveat:** a live fetch is not authoritative, and a source that cannot be "
         "reached says so instead of showing a guess.")
 
 
-def source_line(source, licence, url):
+def source_line(source, licence, url, source_date=None):
+    """Source + licence + fetch time + the source's own date on every tab.
+
+    ``source_date`` is the date the payload itself carries (latest row
+    update, sync time, forecast day…). When a payload carries none the
+    line says so explicitly, so "Checked" is never read as data age.
+    """
     st.caption(f"Source: [{source}]({url}) · Licence: {licence} · Checked {now_str()} "
-               "(our fetch time, cached ≤15 min — not the source’s publication date)")
+               f"(our fetch time, {provenance.cache_note()} — not the source’s "
+               f"publication date) · {provenance.source_date_label(source_date)}")
 
 
 _dl_counter = [0]
@@ -151,6 +266,22 @@ def licence_clear(licence):
     return any(f in (licence or "") for f in CLEAR_LICENCE_FRAGMENTS)
 
 
+def csv_safe_value(value):
+    """Neutralise spreadsheet formula injection in downloaded CSVs.
+
+    Upstream text starting with =, +, - or @ (optionally after blanks)
+    is a formula to Excel/Sheets; prefixing a quote keeps it text.
+    Numbers pass through untouched.
+    """
+    if isinstance(value, str) and value.lstrip(" \t\r")[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+
+def csv_safe(df):
+    return df.map(csv_safe_value)
+
+
 def download_csv(df, name, licence):
     if df is None or not len(df):
         return
@@ -159,7 +290,8 @@ def download_csv(df, name, licence):
                    "Use the source link on this tab and check its terms before reuse.")
         return
     _dl_counter[0] += 1
-    st.download_button("⬇ Download CSV", df.to_csv(index=False).encode("utf-8-sig"),
+    st.download_button("⬇ Download CSV",
+                       csv_safe(df).to_csv(index=False).encode("utf-8-sig"),
                        file_name=name, mime="text/csv", use_container_width=True,
                        key=f"dl-{name}-{_dl_counter[0]}")
 
@@ -193,11 +325,11 @@ TABS = {
     "overview": ("🏠 Overview", "What this playground is"),
     "datagov": ("🗂 data.gov.il", "Search 1,200+ official datasets"),
     "flydata": ("✈️ Flight board", "Official Ben Gurion arrivals/departures"),
-    "arnona": ("🏠 Arnona rates", "Municipal tax NIS/m² for 259 authorities"),
+    "arnona": ("🏠 Arnona rates", "What is arnona per m² in your town? 259 authorities"),
     "cbs_prices": ("📈 CBS price indices", "CPI, housing index, building inputs"),
     "cbs_series": ("📊 CBS series", "CBS time-series catalogue"),
     "boi": ("💱 Bank of Israel", "Representative FX rates + SDMX series"),
-    "weather": ("🌦 Weather (IMS)", "City forecasts, map of Israel"),
+    "weather": ("🌦 Weather (IMS)", "What's the forecast in your city? Pick it by name"),
     "knesset": ("🏛 Knesset", "Bills, MKs, committees, votes via OData"),
     "budget": ("💰 Open Budget", "Where the state money goes, SQL API"),
     "buses": ("🚌 Buses (Stride/GTFS)", "Historical reliability + national GTFS files"),
@@ -228,14 +360,18 @@ def _go_to_tab(label):
 
 def tab_overview():
     st.title("🧪 Other — Israel open data")
+    # Hebrew first, not an afterthought: the audience is Israeli, and the
+    # first screen used to be English-only. One purpose line, real RTL.
+    st.markdown(
+        '<p class="he-purpose" lang="he" dir="rtl">'
+        "נתונים פתוחים חיים מישראל — מזג אוויר בעיר שלכם, ארנונה ביישוב, "
+        "טיסות, שערי מטבע ועוד, כל מקור עם המקור והרישיון שלו. בחרו נושא למטה."
+        "</p>", unsafe_allow_html=True)
     st.markdown(
         "Unlike the dedicated ziondata.link sites (buses, supermarkets, property, "
-        "sky), this is a playground: live Israeli open-data resources that "
-        "do not have their own site yet, shown so you can judge whether one "
-        "deserves building. Pick a topic below, or swipe the tab row sideways. "
-        "Mark "
-        "**❤️ Love it / 🤔 Maybe / ⏭ Skip** on each tab; your shortlist is in "
-        "**Verdicts**.")
+        "sky), this playground shows live Israeli open-data resources that "
+        "do not have their own site yet. Pick a topic below, then mark "
+        "**❤️ Love it / 🤔 Maybe / ⏭ Skip**; your shortlist is in **Verdicts**.")
     st.subheader("Pick a topic")
     for group, tab_ids in OVERVIEW_GROUPS:
         st.markdown(f"**{group}**")
@@ -262,7 +398,7 @@ def tab_overview():
         "data.gov.il CKAN, the Airports Authority flight board, Arnona Israel, CBS, the "
         "Bank of Israel, IMS, the Knesset, Open Budget, Open Bus Stride, Pikud HaOref, "
         "Tel Aviv GIS, municipal CKANs and the planning sources named on their tabs.\n"
-        "- **Vintage:** live when you open the tab, cached ≤15 minutes; the “Checked” time "
+        f"- **Vintage:** live when you open the tab, {provenance.cache_note()}; the “Checked” time "
         "on the source line is our fetch time, not the source’s publication date — "
         "a source can publish rarely and still be fetched today. Where a source "
         "provides its own date, look for it beside the figures. No archive is kept here.\n"
@@ -298,10 +434,13 @@ def tab_datagov():
     url = ("https://data.gov.il/api/3/action/package_search?rows=25&q="
            + urllib.parse.quote(q))
     data, err = safe(fetch_json, url)
+    latest = provenance.latest_in_records(
+        (data or {}).get("result", {}).get("results", []), ["metadata_modified"])
     source_line("data.gov.il CKAN API", "per-dataset (check each row; `other-open` ≠ CC BY)",
-                "https://data.gov.il")
+                "https://data.gov.il",
+                f"latest dataset update in these results {latest}" if latest else None)
     if err:
-        st.error(f"data.gov.il unreachable right now — {err}")
+        source_error("data.gov.il", err)
         return
     res = data["result"]
     st.metric("Datasets matching", f"{res['count']:,}")
@@ -346,10 +485,13 @@ def tab_flydata():
     if q:
         url += "&q=" + urllib.parse.quote(q)
     data, err = safe(fetch_json, url)
+    latest = provenance.latest_in_records(
+        (data or {}).get("result", {}).get("records", []), ["CHPTOL"])
     source_line("Israel Airports Authority via data.gov.il", "other-open (data.gov.il terms; credit required)",
-                "https://data.gov.il/dataset/flydata")
+                "https://data.gov.il/dataset/flydata",
+                f"latest board update {latest}" if latest else None)
     if err:
-        st.error(f"flydata unreachable — {err}")
+        source_error("The flight board (flydata)", err)
         return
     recs = data["result"]["records"]
     df = pd.DataFrame(recs)
@@ -381,10 +523,12 @@ def tab_arnona():
                 "“Arnona is about X NIS/m² here” belongs on every Nadlan2 / Mapping Aliyah town page "
                 "— and in Golan research.")
     meta, err = safe(fetch_json, "https://arnona-israel.vercel.app/api/v1/meta")
+    synced = provenance.latest_date([(meta or {}).get("synced_at")])
     source_line("Arnona Israel (community dataset from official municipal orders)",
-                "CC BY 4.0 data · MIT code", "https://github.com/mikey641/arnona-israel")
+                "CC BY 4.0 data · MIT code", "https://github.com/mikey641/arnona-israel",
+                f"dataset synced {synced}" if synced else None)
     if err:
-        st.error(f"Arnona API unreachable — {err}")
+        source_error("The Arnona API", err)
         return
     c = st.columns(4)
     c[0].metric("Authorities", meta["authorities"])
@@ -402,7 +546,7 @@ def tab_arnona():
         url += "&city=" + urllib.parse.quote(city.strip())
     data, err = safe(fetch_json, url)
     if err:
-        st.error(f"Tariffs unreachable — {err}")
+        source_error("The arnona tariffs", err)
         return
     df = pd.DataFrame(data["tariffs"])
     st.caption(f"{data['total']:,} tariffs match · unit: {data['unit']} · "
@@ -432,9 +576,9 @@ def tab_cbs_prices():
     st.markdown("Central Bureau of Statistics indices: CPI, housing prices, building-input costs. "
                 "An index compares prices with a base period — it is not itself a price in shekels.")
     catalog, err = safe(fetch_json, "https://api.cbs.gov.il/Index/Catalog/Catalog?lang=en")
-    source_line("CBS Index API", "official statistics; credit CBS", "https://api.cbs.gov.il")
     if err:
-        st.error(f"CBS unreachable — {err}")
+        source_line("CBS Index API", "official statistics; credit CBS", "https://api.cbs.gov.il")
+        source_error("The CBS index catalogue", err)
         return
     chapters = [ch for ch in catalog["chapters"] if ch.get("mainCode")]
     labels = {f"{ch['chapterName']} ({ch['mainCode']})": ch["mainCode"] for ch in chapters}
@@ -445,8 +589,14 @@ def tab_cbs_prices():
                      f"https://api.cbs.gov.il/index/data/price?id={code}"
                      f"&format=json&download=false&last={months}")
     if err:
-        st.error(f"CBS index data unreachable — {err}")
+        source_line("CBS Index API", "official statistics; credit CBS", "https://api.cbs.gov.il")
+        source_error("The CBS index data", err)
         return
+    months_seen = [f"{d['year']}-{d['month']:02d}" for m in data.get("month", [])
+                   for d in m.get("date", []) if d.get("year") and d.get("month")]
+    latest = max(months_seen) if months_seen else None
+    source_line("CBS Index API", "official statistics; credit CBS", "https://api.cbs.gov.il",
+                f"latest index month {latest}" if latest else None)
     rows = []
     for m in data.get("month", []):
         for d in m.get("date", []):
@@ -474,7 +624,7 @@ def tab_cbs_series():
                      "https://apis.cbs.gov.il/series/catalog/level?id=1&format=json&download=false")
     source_line("CBS Series API", "official statistics; credit CBS", "https://apis.cbs.gov.il")
     if err:
-        st.error(f"CBS series unreachable — {err}")
+        source_error("The CBS series catalogue", err)
         return
     cats = data.get("catalogs", {}).get("catalog", [])
     df = pd.DataFrame([{"Catalogue": c.get("name"), "Path": "/".join(map(str, c.get("path", [])))}
@@ -491,9 +641,12 @@ def tab_boi():
     st.markdown("Representative FX rates (daily) plus the SDMX statistics database. "
                 "Rates are the Bank of Israel's daily representative rates, not a bank's buy/sell price.")
     data, err = safe(fetch_json, "https://boi.org.il/PublicApi/GetExchangeRates")
-    source_line("Bank of Israel Public API", "official; credit BOI", "https://boi.org.il")
+    latest = provenance.latest_in_records((data or {}).get("exchangeRates", []),
+                                          ["lastUpdate"])
+    source_line("Bank of Israel Public API", "official; credit BOI", "https://boi.org.il",
+                f"latest rate update {latest}" if latest else None)
     if err:
-        st.error(f"BOI unreachable — {err}")
+        source_error("The Bank of Israel API", err)
         return
     df = pd.DataFrame(data["exchangeRates"])
     df["change %"] = (df["currentChange"] * 100).round(3)
@@ -514,7 +667,7 @@ def tab_boi():
                          "https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/"
                          "BOI.STATISTICS/EXR/1.0/RER_USD_ILS?startperiod=2026-12-01&format=csv")
     if err:
-        st.warning(f"SDMX example unreachable — {err}")
+        source_error("The Bank of Israel SDMX example", err)
     else:
         sdf = pd.read_csv(io.StringIO(csv_text))
         st.line_chart(sdf.set_index("TIME_PERIOD")["OBS_VALUE"])
@@ -529,10 +682,10 @@ def tab_weather():
     xml_text, err = safe(fetch_text,
                          "https://ims.gov.il/sites/default/files/ims_data/xml_files/isr_cities.xml",
                          encoding="iso-8859-8")
-    source_line("Israel Meteorological Service", "reuse with conspicuous IMS attribution + disclaimer",
-                "https://ims.gov.il")
     if err:
-        st.error(f"IMS feed unreachable — {err}")
+        source_line("Israel Meteorological Service", "reuse with conspicuous IMS attribution + disclaimer",
+                    "https://ims.gov.il")
+        source_error("The IMS weather feed", err)
         return
     root = ET.fromstring(xml_text)
     rows = []
@@ -551,14 +704,39 @@ def tab_weather():
             rows.append(row)
     df = pd.DataFrame(rows)
     if not len(df):
+        source_line("Israel Meteorological Service", "reuse with conspicuous IMS attribution + disclaimer",
+                    "https://ims.gov.il")
         st.warning("IMS feed parsed but contained no city forecasts.")
         return
     dates = sorted(df["Date"].dropna().unique())
+    source_line("Israel Meteorological Service", "reuse with conspicuous IMS attribution + disclaimer",
+                "https://ims.gov.il",
+                (f"forecast days {dates[0]} to {dates[-1]} "
+                 "(the feed gives forecast days, not an issue time)") if len(dates) else None)
     day = st.selectbox("Forecast day", dates, key="ims-day")
     day_df = df[df["Date"] == day].copy()
     for col in ["Maximum temperature", "Minimum temperature"]:
         if col in day_df:
             day_df[col] = pd.to_numeric(day_df[col], errors="coerce")
+    # Named-place answer first: pick your city (English or Hebrew name)
+    # and read its forecast, instead of hunting pins on the map or rows
+    # in the table below. Same fetched data — no extra source call.
+    cities = sorted(day_df["City"].dropna().unique())
+    if cities:
+        default = cities.index("Jerusalem") if "Jerusalem" in cities else 0
+        city = st.selectbox("Your city / העיר שלכם", cities, index=default,
+                            key="ims-city")
+        row = day_df[day_df["City"] == city].iloc[0]
+        heb = row.get("עיר") or ""
+        st.subheader(f"{city}" + (f" · {heb}" if heb else "") + f" — {day}")
+        c = st.columns(2)
+        for i, label in enumerate(["Maximum temperature", "Minimum temperature"]):
+            value = row.get(label)
+            c[i].metric(
+                "Max °C" if label.startswith("Maximum") else "Min °C",
+                f"{value:.0f}°C" if pd.notna(value) else "not provided")
+        st.caption("Forecast for the day above, from the IMS feed named on the "
+                   "source line. The map and full table for every city follow.")
     st.map(day_df.dropna(subset=["lat", "lon"]), latitude="lat", longitude="lon",
            size=6000, height=340)
     show = [c for c in ["City", "Maximum temperature", "Minimum temperature", "עיר",
@@ -588,9 +766,13 @@ def tab_knesset():
     url = (f"https://knesset.gov.il/OdataV4/ParliamentInfo/{entity}"
            f"?$top={top}&$format=json&$orderby=Id%20desc")
     data, err = safe(fetch_json, url)
-    source_line("Knesset OData v4 API", "official; credit the Knesset", "https://knesset.gov.il")
+    latest = provenance.latest_in_records(
+        (data or {}).get("value", []),
+        ["LastUpdatedDate", "LastUpdateDate", "UpdatedDate", "ModifiedDate"])
+    source_line("Knesset OData v4 API", "official; credit the Knesset", "https://knesset.gov.il",
+                f"latest row update {latest}" if latest else None)
     if err:
-        st.error(f"Knesset API unreachable — {err}")
+        source_error("The Knesset API", err)
         return
     df = pd.DataFrame(data.get("value", []))
     st.metric("Rows", len(df))
@@ -626,10 +808,13 @@ def tab_budget():
     query = st.session_state.get("bud-query", BUDGET_PRESETS[preset])
     url = "https://next.obudget.org/api/query?query=" + urllib.parse.quote(query)
     data, err = safe(fetch_json, url)
+    years = [r.get("year") for r in (data or {}).get("rows", [])
+             if isinstance(r, dict) and isinstance(r.get("year"), int)]
     source_line("Open Budget (Hasadna BudgetKey)", "confirm data licence with Hasadna before republication",
-                "https://next.obudget.org")
+                "https://next.obudget.org",
+                f"latest budget year in these rows {max(years)}" if years else None)
     if err:
-        st.error(f"Open Budget unreachable — {err}")
+        source_error("Open Budget", err)
         return
     df = pd.DataFrame(data.get("rows", []))
     if len(df):
@@ -654,10 +839,14 @@ def tab_buses():
     limit = c2.slider("Rows", 5, 100, 20, key="stride-limit")
     url = f"https://open-bus-stride-api.hasadna.org.il/{endpoint}?limit={limit}"
     data, err = safe(fetch_json, url)
-    source_line("Open Bus Stride API (Hasadna)", "MIT code; NGO-run — cache in core if adopted",
-                "https://open-bus-stride-api.hasadna.org.il/docs")
+    records = data if isinstance(data, list) else (data or {}).get("data", [])
+    latest = provenance.latest_in_records(
+        records, ["date", "created_at", "updated_at", "siri_ride__scheduled_start_time"])
+    source_line("Open Bus Stride API (Hasadna)", "MIT code; data licence unstated — NGO-run",
+                "https://open-bus-stride-api.hasadna.org.il/docs",
+                f"latest record date {latest}" if latest else None)
     if err:
-        st.error(f"Stride unreachable — {err}")
+        source_error("The Stride bus API", err)
     else:
         df = pd.DataFrame(data if isinstance(data, list) else data.get("data", []))
         st.metric("Rows", len(df))
@@ -665,9 +854,12 @@ def tab_buses():
             st.dataframe(df, use_container_width=True, hide_index=True, height=340)
             download_csv(df, "stride.csv", "MIT code; NGO-run — data licence unstated")
     st.subheader("Ministry of Transport GTFS files (live listing)")
+    source_line("Ministry of Transport GTFS listing",
+                "no licence stated on the listing — check MOT terms before reuse",
+                "https://gtfs.mot.gov.il/gtfsfiles/")
     html, err = safe(fetch_text, "https://gtfs.mot.gov.il/gtfsfiles/")
     if err:
-        st.warning(f"GTFS listing unreachable — {err}")
+        source_error("The Ministry of Transport GTFS listing", err)
     else:
         files = re.findall(r'HREF="(/gtfsfiles/[^"]+)"', html)
         fdf = pd.DataFrame([{"File": f.split("/")[-1],
@@ -719,14 +911,14 @@ def tab_tlv_gis():
     source_line("Tel Aviv-Yafo GIS (ArcGIS REST)", "no named bulk licence found — showcase use only until checked",
                 "https://gisn.tel-aviv.gov.il")
     if err:
-        st.error(f"TLV GIS unreachable — {err}")
+        source_error("Tel Aviv GIS", err)
         return
     layers = data.get("layers", [])
     df = pd.DataFrame([{"id": l["id"], "Layer (Hebrew)": l["name"],
                         "Type": l.get("type")} for l in layers])
     q = st.text_input("Filter layers (Hebrew substring)", key="tlv-q")
     if q:
-        df = df[df["Layer (Hebrew)"].str.contains(q, na=False)]
+        df = df[df["Layer (Hebrew)"].str.contains(q, na=False, regex=False)]
     st.metric("Layers", len(df))
     st.dataframe(df, use_container_width=True, hide_index=True, height=340)
     download_csv(df, "tlv-gis-layers.csv", "no named bulk licence found — showcase use only until checked")
@@ -737,9 +929,12 @@ def tab_tlv_gis():
 def ckan_tab(base, title, licence, home_url):
     st.subheader(title)
     data, err = safe(fetch_json, f"{base}/api/3/action/package_search?rows=25")
-    source_line(title, licence, home_url)
+    latest = provenance.latest_in_records(
+        (data or {}).get("result", {}).get("results", []), ["metadata_modified"])
+    source_line(title, licence, home_url,
+                f"latest dataset update in these results {latest}" if latest else None)
     if err:
-        st.error(f"{title} unreachable — {err}")
+        source_error(title, err)
         return
     res = data["result"]
     st.metric("Datasets", f"{res['count']:,}")
@@ -777,8 +972,9 @@ def tab_planning():
     source_line("iplan ArcGIS REST", "reported CC BY downstream; confirm licence field",
                 "https://ags.iplan.gov.il")
     if err:
-        st.error(f"iplan did not answer from this server — {err}. Treat its status as "
-                 "unverified. Plans filed online from 2011 only; a filed plan is not an approval.")
+        source_error("iplan", err,
+                     extra="Treat its status as unverified. Plans filed online "
+                     "from 2011 only; a filed plan is not an approval.")
     else:
         services = data.get("services", [])
         df = pd.DataFrame([{"Service": s.get("name"), "Type": s.get("type")} for s in services])
@@ -806,6 +1002,9 @@ def tab_catalogue():
     st.markdown("All ~144 projects from Israel-Open-Data-Resources, by category. "
                 "Live-tab resources are above; the rest are link-outs with honest reasons. "
                 "The list itself has **no licence** — it's a discovery index, not something to republish wholesale.")
+    source_line("Israel-Open-Data-Resources index (local catalogue.json)",
+                "no licence field — link-outs only; check each project before reuse",
+                "https://github.com/danielrosehill/Israel-Open-Data-Resources")
     try:
         rows = json.loads((HERE / "catalogue.json").read_text(encoding="utf-8"))
     except Exception:
@@ -820,8 +1019,8 @@ def tab_catalogue():
     if cat != "All":
         df = df[df["category"] == cat]
     if q:
-        df = df[df["name"].str.contains(q, case=False, na=False)
-                | df["description"].str.contains(q, case=False, na=False)]
+        df = df[df["name"].str.contains(q, case=False, na=False, regex=False)
+                | df["description"].str.contains(q, case=False, na=False, regex=False)]
     st.metric("Entries", len(df))
     st.dataframe(df.rename(columns={"category": "Category", "name": "Project",
                                     "description": "Description", "url": "Link"}),

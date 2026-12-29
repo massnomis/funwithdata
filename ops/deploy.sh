@@ -18,7 +18,7 @@
 # Sites (allowlist — anything else is refused, including clinic/leahmass
 # units and the tunnel, which this script must never restart):
 #   hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2
-#   flights flights-api planes govmap
+#   flights flights-api planes govmap other
 #
 # Safety properties:
 #   - Refuses to run with uncommitted changes to tracked files, with
@@ -64,7 +64,7 @@
 #
 # Overrides (DEPLOY_REPO_DIR, DEPLOY_BUSMAP_REPO_DIR, DEPLOY_STATE_DIR,
 # DEPLOY_LOCK_FILE, DEPLOY_HEALTH_ATTEMPTS, DEPLOY_HEALTH_DELAY,
-# DEPLOY_CURL_TIMEOUT) exist for the stub tests and are refused unless
+# DEPLOY_CURL_TIMEOUT, DEPLOY_WARM_CMD) exist for the stub tests and are refused unless
 # DEPLOY_TEST_MODE=1, so a stray environment variable can never silently
 # redirect a real deploy at another checkout, state dir or lock.
 #
@@ -84,7 +84,7 @@ fi
 if [ "${DEPLOY_TEST_MODE:-}" != "1" ]; then
     for var in DEPLOY_REPO_DIR DEPLOY_BUSMAP_REPO_DIR DEPLOY_STATE_DIR \
                DEPLOY_LOCK_FILE DEPLOY_HEALTH_ATTEMPTS DEPLOY_HEALTH_DELAY \
-               DEPLOY_CURL_TIMEOUT; do
+               DEPLOY_CURL_TIMEOUT DEPLOY_WARM_CMD; do
         if [ -n "${!var+x}" ]; then
             echo "refusing: $var is set but DEPLOY_TEST_MODE is not 1." >&2
             echo "overrides are for the stub tests only; unset $var for a real deploy." >&2
@@ -100,6 +100,8 @@ LOCK_FILE="${DEPLOY_LOCK_FILE:-$STATE_DIR/deploy.lock}"
 HEALTH_ATTEMPTS="${DEPLOY_HEALTH_ATTEMPTS:-12}"
 HEALTH_DELAY="${DEPLOY_HEALTH_DELAY:-5}"
 CURL_TIMEOUT="${DEPLOY_CURL_TIMEOUT:-10}"
+# Shell warm-up command (see warm_gate). Test-only override, like the rest.
+WARM_CMD="${DEPLOY_WARM_CMD:-$REPO_DIR/.venv/bin/python $REPO_DIR/ops/warm_shell.py}"
 
 case "$HEALTH_ATTEMPTS" in
     ''|*[!0-9]*|0) echo "refusing: DEPLOY_HEALTH_ATTEMPTS must be a positive integer" >&2; exit 2 ;;
@@ -110,7 +112,7 @@ for var in HEALTH_DELAY CURL_TIMEOUT; do
     esac
 done
 
-SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes govmap"
+SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes govmap other"
 
 usage() {
     echo "usage: $0 <site> [--rollback] [--dry-run]" >&2
@@ -138,19 +140,20 @@ done
 # gated on /api/pipeline answering with its status object (liveness only —
 # a stale pipeline is a data problem, not a deploy failure, and
 # ops/data_freshness.py already alerts on it).
-unit=""; port=""; health_path=""; host=""; expect=""; repo="$REPO_DIR"
+unit=""; port=""; health_path=""; host=""; expect=""; repo="$REPO_DIR"; warm_marker=""
 case "$site" in
     hub)          unit="ziondata-hub.service";          port=8790; health_path="/api/health";    host="ziondata.link";            expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
-    buses)        unit="ziondata-buses.service";        port=8720; health_path="/_stcore/health"; host="bus.ziondata.link";        expect='^ok[[:space:]]*$' ;;
+    buses)        unit="ziondata-buses.service";        port=8720; health_path="/_stcore/health"; host="bus.ziondata.link";        expect='^ok[[:space:]]*$'; warm_marker="ziondata link preview" ;;
     busmap)       unit="ziondata-busmap.service";       port=8795; health_path="/";              host="bus2.ziondata.link";       repo="$BUSMAP_REPO_DIR"; expect="^<![Dd][Oo][Cc][Tt][Yy][Pp][Ee] html>.*<title>Israel's buses, live" ;;
-    supermarkets) unit="ziondata-supermarkets.service"; port=8730; health_path="/_stcore/health"; host="supermarkets.ziondata.link"; expect='^ok[[:space:]]*$' ;;
+    supermarkets) unit="ziondata-supermarkets.service"; port=8730; health_path="/_stcore/health"; host="supermarkets.ziondata.link"; expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
     supermarket2) unit="ziondata-supermarket2.service"; port=8800; health_path="/api/pipeline";  host="supermarket2.ziondata.link"; expect='^\{"status":[[:space:]]*"' ;;
-    mapping)      unit="ziondata-mapping-aliyah.service"; port=8740; health_path="/_stcore/health"; host="mappingaliya.ziondata.link"; expect='^ok[[:space:]]*$' ;;
-    nadlan)       unit="nadlan.service";                port=8760; health_path="/_stcore/health"; host="nadlan.ziondata.link";     expect='^ok[[:space:]]*$' ;;
+    mapping)      unit="ziondata-mapping-aliyah.service"; port=8740; health_path="/_stcore/health"; host="mappingaliya.ziondata.link"; expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
+    nadlan)       unit="nadlan.service";                port=8760; health_path="/_stcore/health"; host="nadlan.ziondata.link";     expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
     nadlan2)      unit="ziondata-nadlan2.service";      port=8785; health_path="/";              host="nadlan2.ziondata.link";    expect='^<![Dd][Oo][Cc][Tt][Yy][Pp][Ee] html>.*<title>Nadlan · What homes in Israel sold for</title>' ;;
-    flights)      unit="ziondata-flights.service";      port=8770; health_path="/_stcore/health"; host="flights.ziondata.link";    expect='^ok[[:space:]]*$' ;;
+    flights)      unit="ziondata-flights.service";      port=8770; health_path="/_stcore/health"; host="flights.ziondata.link";    expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
     flights-api)  unit="ziondata-flights-api.service";  port=8765; health_path="/api/health";    host="flights.ziondata.link";    expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
     planes)       unit="ziondata-planes.service";       port=8750; health_path="/api/health";    host="planes.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    other)        unit="ziondata-other.service";        port=8810; health_path="/_stcore/health"; host="other.ziondata.link";        expect='^ok[[:space:]]*$' ;;
     govmap)       unit="ziondata-govmap.service";       port=8820; health_path="/api/health";    host="govmap.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
     *)
         echo "refusing unknown site: $site" >&2
@@ -304,12 +307,39 @@ probe() { # $1 = url; success = exactly HTTP 200, no redirect followed,
     [[ $body =~ $expect ]]
 }
 
+# Streamlit sites serve their link-preview tags / first-screen shell only after
+# a session has run site_polish.apply() in the new process (ops/warm_shell.py).
+# Health "ok" alone therefore proves nothing about what the first visitor sees:
+# after health passes, warm one loopback session and require the marker in the
+# served page. Failure fails the gate (and so auto-rolls-back a deploy): a site
+# whose shell never installs is serving blank pages to first visitors/crawlers.
+# Non-Streamlit sites have no marker and skip this. The units also warm
+# best-effort via ExecStartPost, covering crash/health-timer restarts; this gate
+# is the one that must not pass silently.
+warm_gate() {
+    [ -n "$warm_marker" ] || return 0
+    log "warming $site shell on 127.0.0.1:$port (marker: $warm_marker)"
+    # Public raw-fetch proof too, not just loopback: a warmed origin behind a
+    # stale edge cache still serves first visitors the blank page (observed
+    # 2026-12-29). Public retries cover the ~120s static-HTML cache TTL.
+    # shellcheck disable=SC2086 # WARM_CMD is a fixed command plus args, by design
+    if $WARM_CMD --port "$port" --marker "$warm_marker" \
+            --public-url "https://$host/" --deadline 210; then
+        log "shell verified: $site serves '$warm_marker' locally and publicly"
+        return 0
+    fi
+    err "shell FAILED: $site does not serve '$warm_marker' after warming;"
+    err "first visitors/crawlers would get Streamlit's blank page."
+    return 1
+}
+
 health_gate() { # local first, then public; retries cover slow starts
     local attempt
     for attempt in $(seq 1 "$HEALTH_ATTEMPTS"); do
         if probe "$local_url" && probe "$public_url"; then
             log "health ok: $local_url and $public_url (attempt $attempt/$HEALTH_ATTEMPTS)"
-            return 0
+            warm_gate
+            return $?
         fi
         [ "$attempt" -lt "$HEALTH_ATTEMPTS" ] && sleep "$HEALTH_DELAY"
     done
@@ -392,6 +422,7 @@ if [ "$dry_run" -eq 1 ]; then
     log "  repo:        $repo"
     log "  unit:        $unit (only this unit would restart${companion_unit:+, plus companion $companion_unit if installed}; MainPID/ActiveEnterTimestamp must change)"
     log "  health:      $local_url then $public_url (exactly HTTP 200, no redirects, anchored body marker; up to $HEALTH_ATTEMPTS tries, ${HEALTH_DELAY}s apart)"
+    [ -n "$warm_marker" ] && log "  shell warm:  ops/warm_shell.py on 127.0.0.1:$port must verify '$warm_marker' in the served page, else the gate fails"
     log "  state file:  $state_file (written only after HEAD actually changes)"
     log "  pending:     $pending_file (written before HEAD moves, cleared only when healthy/settled)"
     if [ "$mode" = "deploy" ]; then

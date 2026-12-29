@@ -162,6 +162,53 @@ def _check_meta(result: Any, payload: dict, what: str) -> None:
         raise TownsValidationError(f"core {what} meta status is {status}")
 
 
+_STATUS_RANK = {"fresh": 0, "late": 1, "stale": 2, "partial": 3, "failed": 4}
+
+
+def _meta_provenance(
+    *results: Any,
+) -> tuple[str | None, str | None, str | None]:
+    """(as_of, status, version) for a served core document, from its metas.
+
+    The document is only as new and as fresh as its oldest, least fresh
+    input, so as_of is the earliest source/fetch/publish time across the
+    answers and status the worst of them. Anything malformed is unknown,
+    never guessed (shared/provenance.py words it for the visitor).
+    """
+    as_of: str | None = None
+    status: str | None = None
+    versions: list[str] = []
+    for result in results:
+        payload = getattr(result, "payload", result)
+        meta = getattr(result, "meta", None)
+        if not isinstance(meta, dict) and isinstance(payload, dict):
+            meta = payload.get("meta")
+        if not isinstance(meta, dict):
+            continue
+        for field in ("source_time", "fetched_at", "published_at"):
+            value = meta.get(field)
+            if isinstance(value, str) and value:
+                if as_of is None or value < as_of:
+                    as_of = value
+                break
+        word = meta.get("status")
+        if word in _STATUS_RANK and (
+            status is None or _STATUS_RANK[word] > _STATUS_RANK[status]
+        ):
+            status = word
+        # Boundary/dataset version, only when an envelope actually carries
+        # one (today's core envelopes do not, so this stays unknown).
+        for field in ("version", "dataset_version", "revision"):
+            value = meta.get(field)
+            if isinstance(value, (str, int)) and str(value).strip():
+                if str(value).strip() not in versions:
+                    versions.append(str(value).strip())
+                break
+    # Differing input versions are named as differing, never merged away.
+    version = " + ".join(versions) if versions else None
+    return as_of, status, version
+
+
 def _towns_by_id(result: Any) -> dict[str, dict]:
     payload = _payload(result)
     _check_meta(result, payload, "towns")
@@ -529,9 +576,18 @@ class TownsAdapter:
         self._clock = clock
         self._retry_s = retry_s
         self._lock = threading.Lock()
-        # (required frozenset, expires_at, doc, source) for the last good
-        # validated core document; kept past expiry as the fallback.
-        self._cache: tuple[frozenset, float, dict, str] | None = None
+        # (required, expires_at, doc, source, as_of, status, version) for
+        # the last good validated core document; kept past expiry as the
+        # fallback, with the meta it arrived with.
+        self._cache: tuple | None = None
+        # Where the last served document came from, for the visitor-facing
+        # provenance line (shared/provenance.py). Unknown until first serve.
+        self._provenance: dict = {
+            "source": None,
+            "as_of": None,
+            "status": None,
+            "version": None,
+        }
         self._next_try = 0.0
         self._shadow_next = 0.0
         self._mapping_next = 0.0
@@ -563,7 +619,9 @@ class TownsAdapter:
             self._client = ZiondataClient(timeout_s=timeout)
         return self._client
 
-    def _fetch_core(self, required: set[str], fallback_doc: dict | None) -> tuple[dict, str]:
+    def _fetch_core(
+        self, required: set[str], fallback_doc: dict | None
+    ) -> tuple[dict, str, str | None, str | None, str | None]:
         client = self._get_client()
         towns_result = client.towns(limit=TOWNS_LIMIT)
         geo_result = client.geojson("cities")
@@ -580,7 +638,26 @@ class TownsAdapter:
             report["towns_from_cache"],
             report["geo_from_cache"],
         )
-        return doc, source
+        as_of, status, version = _meta_provenance(towns_result, geo_result)
+        return doc, source, as_of, status, version
+
+    def _record(
+        self,
+        source: str,
+        as_of: str | None = None,
+        status: str | None = None,
+        version: str | None = None,
+    ) -> None:
+        self._provenance = {
+            "source": source,
+            "as_of": as_of,
+            "status": status,
+            "version": version,
+        }
+
+    def provenance(self) -> dict:
+        """{source, as_of, status, version} of the last document served."""
+        return dict(self._provenance)
 
     def areas(
         self,
@@ -597,13 +674,18 @@ class TownsAdapter:
         """
         mode = self.mode()
         if mode == "file":
-            return fallback(), "file"
+            doc = fallback()
+            self._record("file")
+            return doc, "file"
         required = set(required_ids() if callable(required_ids) else required_ids or ())
         if not required:
             log.warning("towns: no referenced area ids; serving the file in %s mode", mode)
-            return fallback(), "file"
+            doc = fallback()
+            self._record("file")
+            return doc, "file"
         if mode == "shadow":
             doc = fallback()
+            self._record("shadow-file")
             self._shadow_compare(doc, required)
             return doc, "shadow-file"
         return self._core_areas(fallback, required)
@@ -613,6 +695,7 @@ class TownsAdapter:
         with self._lock:
             now = self._clock()
             if self._cache and self._cache[0] == key and now < self._cache[1]:
+                self._record(self._cache[3], self._cache[4], self._cache[5], self._cache[6])
                 return copy.deepcopy(self._cache[2]), self._cache[3]
             if now >= self._next_try:
                 fallback_doc, fallback_error = None, None
@@ -621,7 +704,7 @@ class TownsAdapter:
                 except Exception as err:  # core may still cover everything
                     fallback_error = err
                 try:
-                    doc, source = self._fetch_core(required, fallback_doc)
+                    doc, source, as_of, status, version = self._fetch_core(required, fallback_doc)
                 except Exception as err:
                     self._next_try = self._clock() + self._retry_s
                     log.warning(
@@ -630,18 +713,28 @@ class TownsAdapter:
                         err,
                     )
                 else:
-                    self._cache = (key, self._clock() + self._ttl_s(), doc, source)
+                    self._cache = (
+                        key, self._clock() + self._ttl_s(), doc, source,
+                        as_of, status, version,
+                    )
+                    self._record(source, as_of, status, version)
                     return copy.deepcopy(doc), source
                 if self._cache and self._cache[0] == key:
                     log.warning("towns: serving the last good core document")
+                    # A last-good copy is never fresh, whatever it said then.
+                    self._record("last-good", self._cache[4], "stale", self._cache[6])
                     return copy.deepcopy(self._cache[2]), "last-good"
                 if fallback_doc is not None:
+                    self._record("file")
                     return fallback_doc, "file"
                 raise fallback_error  # type: ignore[misc]
             # Throttled after a failure: last good, else the file, no wait.
             if self._cache and self._cache[0] == key:
+                self._record("last-good", self._cache[4], "stale", self._cache[6])
                 return copy.deepcopy(self._cache[2]), "last-good"
-            return fallback(), "file"
+            doc = fallback()
+            self._record("file")
+            return doc, "file"
 
     def _shadow_compare(self, file_doc: dict, required: set[str]) -> dict | None:
         # Claim the slot, then fetch outside the lock: shadow observes the
@@ -752,3 +845,12 @@ def areas_doc(
 
 def mapping_shadow(collection: dict, *, adapter: TownsAdapter | None = None) -> dict | None:
     return (adapter or _default).mapping_shadow(collection)
+
+
+def areas_provenance(*, adapter: TownsAdapter | None = None) -> dict:
+    """{source, as_of, status, version} of the last areas document served.
+
+    Call after areas_doc_with_source(); before any serve the fields are
+    None and the provenance line says unknown rather than guessing.
+    """
+    return (adapter or _default).provenance()

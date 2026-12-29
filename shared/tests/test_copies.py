@@ -1,18 +1,46 @@
-"""One canonical freshness.py and site_polish.py (shared/). Every site keeps a byte-identical copy
-because its Docker build context is its own folder and cannot see shared/. This guards the drift."""
+"""Canonical shared files and the byte-identical copies each site ships.
+
+Sites keep copies because their Docker build context / serving root is
+their own folder and cannot see shared/. This is the one registry of
+those copies: edit the canonical file, re-copy to every listed path,
+and this test fails loudly if any copy drifts.
+
+Deliberately NOT registered: ios/Nadlan/Data/*.json. That is a labelled
+bundled snapshot refreshed by ios/Nadlan/tools/copy-data.sh, not a
+byte-identical copy; it is expected to lag apps/nadlan2/data between
+refreshes (rooms.json already differs).
+"""
 
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SITES = ("buses", "flight_radar", "mapping_aliyah", "nadlan_prices", "supermarkets")
+
+# canonical path -> copy paths, all relative to the repo root
+COPIES = {
+    "shared/freshness.py": [
+        f"apps/{site}/freshness.py"
+        for site in ("buses", "flight_radar", "mapping_aliyah", "nadlan_prices", "supermarkets")
+    ],
+    "shared/site_polish.py": [
+        f"apps/{site}/site_polish.py"
+        for site in (
+            "buses",
+            "flight_radar",
+            "mapping_aliyah",
+            "nadlan_prices",
+            "supermarkets",
+            "other_open_data",
+        )
+    ],
+    "shared/map/polygons.js": ["apps/nadlan2/assets/polygons.js"],
+    "shared/map/cool-mode.js": ["apps/bus_map_prototype/public/cool-mode.js"],
+}
 
 
-@pytest.mark.parametrize("name", ["freshness.py", "site_polish.py"])
-def test_site_copies_match_shared(name):
-    canonical = (ROOT / "shared" / name).read_bytes()
-    sites = SITES + (("other_open_data",) if name == "site_polish.py" else ())
-    for site in sites:
-        copy = ROOT / "apps" / site / name
-        assert copy.read_bytes() == canonical, f"{site}/{name} drifted from shared/{name}"
+@pytest.mark.parametrize("canonical", sorted(COPIES))
+def test_site_copies_match_shared(canonical):
+    expected = (ROOT / canonical).read_bytes()
+    for copy in COPIES[canonical]:
+        assert (ROOT / copy).read_bytes() == expected, f"{copy} drifted from {canonical}"
