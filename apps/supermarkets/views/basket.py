@@ -695,6 +695,10 @@ def _results(res: D.BasketResult) -> None:
     sub += f" · {len(pool):,} store{'s' if len(pool) != 1 else ''} compared"
     hero_label = f"only store compared {place}" if len(pool) == 1 else f"cheapest basket {place}"
     ui.hero(ui.ils(best["est_total"]), hero_label, ui.markup(sub))
+    # Date the headline total where it stands, not only in the page footer:
+    # the same honest label the Overview and Compare prices pages use, which
+    # says the feed age is unknown when no feed has been seen yet.
+    st.caption(D.price_age_label())
     pick = D.best_pick(res, pool)
     if pick is not None:
         ui.section(

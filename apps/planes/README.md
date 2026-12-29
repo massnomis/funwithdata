@@ -1,5 +1,7 @@
 # Sky over Israel
 
+> **Status: canonical** — Sky over Israel, planes.ziondata.link (separate project from Sky Radar). See `REGISTRY.md`.
+
 Live aircraft over Israel: the Israeli fleet, who owns and operates it, and what's
 inbound to Ben Gurion. Served at **https://planes.ziondata.link** on port 8750.
 

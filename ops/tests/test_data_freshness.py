@@ -83,3 +83,12 @@ def test_every_hub_site_with_data_url_has_a_local_port():
     sites = json.loads(df.SITES_JSON.read_text())["sites"]
     missing = [s["id"] for s in sites if s.get("data_url") and s["id"] not in df.LOCAL_PORTS]
     assert missing == []
+
+
+def test_hotstreets_shares_nadlan2_local_document():
+    # Hot Streets is the nadlan2 /#/streets view and publishes the same
+    # meta.json, so both freshness checks must hit the same local document.
+    sites = {s["id"]: s for s in json.loads(df.SITES_JSON.read_text())["sites"]}
+    assert sites["hotstreets"]["data_url"] == sites["nadlan2"]["data_url"]
+    assert df.local_url(sites["hotstreets"]) == df.local_url(sites["nadlan2"]) \
+        == "http://127.0.0.1:8785/data/meta.json"

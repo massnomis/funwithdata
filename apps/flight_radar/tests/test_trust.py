@@ -61,8 +61,40 @@ def test_about_names_every_required_part():
         assert word in text
 
 
+def test_about_attribution_names_terms_without_claiming_a_licence():
+    text = trust.about_markdown()
+    assert "**Attribution and terms**" in text
+    for source in ("adsb.lol", "OpenSky Network", "adsbdb"):
+        assert source in text.split("**Attribution and terms**")[1]
+    assert 'licence "Other (Open)"' in text
+    assert "No licence is claimed here for the other feeds" in text
+    assert "each source's own terms" in text
+
+
 def test_presets_widget_keeps_the_link_local_and_quotes_it():
     url = "https://flights.ziondata.link/?find=ELY&view=world"
     out = trust.presets_html(url)
     assert "localStorage" in out and "navigator.clipboard" in out
     assert "https://flights.ziondata.link/?find=ELY&view=world" in out
+
+
+
+def test_shell_text_names_scope_freshness_and_sources():
+    text = trust.SHELL_TEXT
+    for phrase in (
+        "Every Israeli airline flight in the air",
+        "250 NM",
+        "adsb.lol",
+        "OpenSky Network snapshot",
+        "15 minutes old",
+        "adsbdb",
+        "Israel Airports Authority",
+        "data.gov.il",
+        "Nothing here is for navigation",
+    ):
+        assert phrase in text, phrase
+
+
+def test_app_passes_the_shell_text_to_the_preview():
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "shell=trust.SHELL_TEXT" in app

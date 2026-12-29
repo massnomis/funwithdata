@@ -268,11 +268,21 @@ def _merge(base: dict, extra: dict) -> dict:
 
 
 def _public_view(cfg: dict) -> dict:
-    """Drop groups marked private, including any left in the committed sites.json."""
-    hidden = {g["id"] for g in cfg.get("groups") or [] if g.get("private")}
+    """Drop private groups and private sites, including any left in sites.json.
+
+    A site marked private is owner-only even inside a public group (the
+    same rule llms.txt already applied); without this it would be served
+    in the public catalog, probed by /api/status, listed in the sitemap
+    and allowed as a CSP frame origin.
+    """
+    hidden = {g.get("id") for g in cfg.get("groups") or [] if g.get("private")}
     return {
         "groups": [g for g in cfg.get("groups") or [] if g.get("id") not in hidden],
-        "sites": [s for s in cfg.get("sites") or [] if s.get("group") not in hidden],
+        "sites": [
+            s
+            for s in cfg.get("sites") or []
+            if s.get("group") not in hidden and not s.get("private")
+        ],
     }
 
 

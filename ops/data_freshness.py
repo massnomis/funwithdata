@@ -65,6 +65,7 @@ LOCAL_PORTS = {
     "nadlan": 8760,
     "flights": 8770,
     "nadlan2": 8785,
+    "hotstreets": 8785,  # same nadlan2 meta.json document (/#/streets view)
     "busmap": 8795,
     "supermarket2": 8800,
     "govmap": 8820,

@@ -37,6 +37,9 @@ not in `shared/site_polish.py`: that file is copied byte-identically into five S
 (including flights and mapping aliyah, which have no canonical successor), so a banner there
 would touch all five for a change only three of them want.
 
+The full canonical/legacy/dormant table, including duplicate same-name modules and
+approval state per topic, is in [`REGISTRY.md`](REGISTRY.md).
+
 Redirecting or retiring a primary site is a separate decision that needs Samuel's explicit
 approval for that site. The criteria and checklist are in [`HANDOFF.md`](HANDOFF.md),
 "Canonical sites, banner and redirect plan". Until that approval, do not add DNS or

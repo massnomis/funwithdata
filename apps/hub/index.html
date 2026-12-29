@@ -99,7 +99,8 @@
     .status.down{background:rgba(255,77,109,.2);color:#ffb3c1}
     article.site.stale,article.site.degraded,article.site.age-unknown{border-color:rgba(255,184,77,.5)}
     article.site.down{border-color:var(--red)}
-    .site-d{margin:0;padding:0 16px 12px;color:#bcc8e4;font-size:15px;line-height:1.45}
+    .site-d{margin:0;padding:0 16px 6px;color:#bcc8e4;font-size:15px;line-height:1.45}
+    .site-src{margin:0;padding:0 16px 12px;color:#8fa3c8;font-size:13px;line-height:1.4}
     iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
     .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
     .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
@@ -278,6 +279,7 @@
         <span class="status ${cls}" title="${esc(tip)}"><span class="dot ${cls}"></span><span class="state">${esc(labelFor(site))}</span></span>
       </div>
       <p class="site-d">${esc(site.desc)}</p>
+      ${site.source ? `<p class="site-src">Source: ${esc(site.source)}</p>` : ''}
       ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
       ${body}
     </article>`;
@@ -343,13 +345,43 @@
     }
   }
 
-  // Technical detail lives in the hover text, not on the card.
+  // Hover text in plain words: what state the site is in and what its
+  // data note says. Raw response codes and timings stay off the page.
   function techTip(site) {
-    const st = stateOf(site);
     const info = status?.sites?.[site.id];
-    if (st === 'planned' || !info?.code) return labelFor(site);
-    const data = info.data_note ? ' · ' + info.data_note : '';
-    return `${LABEL[st] || st}: HTTP ${info.code}${info.ms != null ? ' in ' + info.ms + ' ms' : ''}${data}`;
+    const data = info?.data_note ? ' · ' + info.data_note : '';
+    return labelFor(site) + data;
+  }
+
+  // Counts by state for the summary line, so "responding" is never
+  // dressed up as "up to date": live now, on schedule (older data that
+  // is within that site's own refresh limit), age unknown, and problems.
+  function statusCounts(live) {
+    const counts = {live: 0, schedule: 0, unknownAge: 0, behind: 0, degraded: 0, down: 0, checking: 0};
+    for (const s of live) {
+      const st = stateOf(s);
+      if (st === 'down') counts.down++;
+      else if (st === 'stale') counts.behind++;
+      else if (st === 'degraded') counts.degraded++;
+      else if (st === 'unknown') counts.checking++;
+      else if (ageUnknown(s)) counts.unknownAge++;
+      else if ((status?.sites?.[s.id]?.data_age_s ?? 0) >= 86400) counts.schedule++;
+      else counts.live++;
+    }
+    return counts;
+  }
+
+  function countsLine(live) {
+    const c = statusCounts(live);
+    const parts = [];
+    if (c.live) parts.push(c.live + ' live now');
+    if (c.schedule) parts.push(c.schedule + ' on schedule');
+    if (c.unknownAge) parts.push(c.unknownAge + ' age unknown');
+    if (c.behind) parts.push(c.behind + ' behind');
+    if (c.degraded) parts.push(c.degraded + ' degraded');
+    if (c.down) parts.push(c.down + ' down');
+    if (c.checking) parts.push(c.checking + ' still checking');
+    return `<b>${live.length} sites: ${parts.join(' · ') || 'no status yet'}</b>`;
   }
 
   const clock = iso => new Date(iso).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'});
@@ -390,16 +422,14 @@
     const unknownAge = live.filter(ageUnknown);
     const ageLine = unknownAge.length ? `<span class="problem"><b>${unknownAge.length} ${unknownAge.length === 1 ? "site's age is unknown" : "sites' ages are unknown"}</b><span class="names">` +
       unknownAge.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
-    // "Responding" is all a redirect or an unknown age proves; "up to date" needs a known age.
-    const allKnown = live.every(s => stateOf(s) === 'up' && !ageUnknown(s));
     const stillChecking = live.some(s => stateOf(s) === 'unknown');
-    const lines = (stillChecking ? '<b>Checking the sites…</b>' : '') +
+    // Always the counts by state first; problem lines below name the sites.
+    const lines = countsLine(live) +
       problem('down', 'site is down', 'sites are down') +
       problem('stale', 'site is behind', 'sites are behind') +
       problem('degraded', 'site is degraded', 'sites are degraded') +
       ageLine +
-      (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '') ||
-      `<b>All ${live.length} sites are responding${allKnown ? ' and up to date' : ''}</b>`;
+      (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '');
     // The dot takes the colour of the worst state, so an outage never looks green.
     const worst = down.length ? 'down' : old || degraded || unknownAge.length ? 'stale' : stillChecking ? 'unknown' : 'up';
     $('chip-up').className = 'chip ' + worst;

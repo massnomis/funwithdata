@@ -163,6 +163,8 @@
   .data-table tr.mil td:first-child{color:var(--gold)}
   .data-table .wrap{white-space:normal}
   .fleet-detail{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+  .fleets-unknown-toggle{min-height:40px;background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+  .fleets-unknown-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .fleet-detail h3{margin:0 0 6px;font-size:13px;color:#dfe7ff}
   .steps{margin:10px 0 0;padding-inline-start:18px;color:var(--mute);font-size:12.5px}
   .steps code{color:#dfe7ff}
@@ -194,8 +196,9 @@
     padding:6px 8px 6px 14px;font-size:12.5px;max-width:calc(100% - 20px)}
   .follow-chip button{background:var(--gold);color:#0a1330;border:0;border-radius:999px;padding:6px 12px;
     font:inherit;font-weight:700;cursor:pointer;min-height:36px}
-  .tip .follow-btn{margin-top:8px;background:var(--gold);color:#0a1330;border:0;border-radius:8px;
+  .tip .follow-btn,.tip .share-btn{margin-top:8px;background:var(--gold);color:#0a1330;border:0;border-radius:8px;
     padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;min-height:40px}
+  .tip .share-btn{margin-left:6px}
   footer{max-width:1500px;margin:0 auto;padding:4px 26px 30px;color:#a9b8d6;font-size:12.5px;line-height:1.65}
   footer a{color:var(--gold);text-decoration:none}
   @media (max-width:1180px){ .kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .grid{grid-template-columns:repeat(2,minmax(0,1fr))} .span-2{grid-column:span 2} }
@@ -314,6 +317,7 @@
       <dt>Unit</dt><dd>Altitude in feet (ft), speed in knots (kt) with km/h in brackets, distance in nautical miles (nm) with km in brackets. Counts are aircraft in view, not flights or passengers.</dd>
       <dt>Caveats</dt><dd>Receiver coverage has gaps. A plane counts as Israeli by tail number, ICAO address or airline flight code (see "What the numbers mean"). ETA is estimated from distance and speed. A reused flight number can match the wrong scheduled leg.</dd>
       <dt>Citation</dt><dd>adsb.lol; OpenSky Network; ADS-B Exchange; airport-data.com; adsbdb; Israel Airports Authority (data.gov.il). Please credit the sources, not this page.</dd>
+      <dt>Attribution and terms</dt><dd>Live positions are shown with credit to <a href="https://adsb.lol" rel="noopener">adsb.lol</a> and its volunteer receivers; the worldwide snapshot with credit to the <a href="https://opensky-network.org" rel="noopener">OpenSky Network</a>; the Israeli registry with credit to <a href="https://www.adsbexchange.com" rel="noopener">ADS-B Exchange</a> and <a href="https://www.airport-data.com" rel="noopener">airport-data.com</a>; routes with credit to <a href="https://www.adsbdb.com" rel="noopener">adsbdb</a>. The Airports Authority flight table is published on <a href="https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3" rel="noopener">data.gov.il</a> under licence "Other (Open)". Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. No licence is claimed here for the other feeds: reusing their data is under each source's own terms, so check with the source before reusing it.</dd>
       <dt>What this can't tell you</dt><dd>Weather, terminal crowding or the cause of a delay; official landing, passenger or movement totals; aircraft the receivers do not hear; and nothing here is for navigation, flight planning or emergencies.</dd>
     </dl>
   </details>
@@ -402,6 +406,7 @@
       <div class="card-h"><h2>Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
       <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
       <p class="feednote" id="fleets-note" hidden role="status" style="margin:0 0 10px"></p>
+      <p style="margin:0 0 10px"><button type="button" class="fleets-unknown-toggle" id="fleets-unknown-toggle" aria-expanded="false" hidden>Show aircraft with no owner loaded</button></p>
       <div class="tools">
         <label for="fleet-kind">Owner kind</label>
         <select id="fleet-kind">
@@ -458,8 +463,8 @@
 </main>
 
 <footer>
-  <div>Live positions: <a href="https://adsb.lol" rel="noopener">adsb.lol</a>. Worldwide snapshot (not live, refreshed every 15 minutes): <a href="https://opensky-network.org" rel="noopener">OpenSky Network</a>. Aircraft: ADS-B Exchange, airport-data.com. Routes: adsbdb. Times: Israel Airports Authority.
-  Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. · <a href="https://ziondata.link/">All projects</a></div>
+  <div>Live positions: <a href="https://adsb.lol" rel="noopener">adsb.lol</a>. Worldwide snapshot (not live, refreshed every 15 minutes): <a href="https://opensky-network.org" rel="noopener">OpenSky Network</a>. Aircraft: <a href="https://www.adsbexchange.com" rel="noopener">ADS-B Exchange</a>, <a href="https://www.airport-data.com" rel="noopener">airport-data.com</a>. Routes: <a href="https://www.adsbdb.com" rel="noopener">adsbdb</a>. Times: Israel Airports Authority via <a href="https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3" rel="noopener">data.gov.il</a>.
+  Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. · <a href="#sec-about">Sources &amp; terms</a> · <a href="https://ziondata.link/">All projects</a></div>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
@@ -478,9 +483,10 @@
     map: null, markers: new Map(), byHex: new Map(), names: new Map(),
     lastPlanes: [], lastDoc: null, flewFor: '',
     prevIsraeli: null, prevEmergency: new Set(), events: [], charts: {},
-    fleets: null, fleetSel: '',
+    fleets: null, fleetSel: '', fleetsShowUnknown: false,
     trails: new Map(), trailLines: new Map(),
     followHex: '', paused: false, pollGen: 0, worldAt: '', worldCount: null,
+    linkHex: '', linkShown: false, linkMsg: '',
   };
 
   const colorOf = p => p.emergency ? COL.red : p.group === 'el_al' ? COL.el_al : p.group === 'israeli' ? COL.israeli : COL.foreign;
@@ -526,7 +532,8 @@
       `<span class="t-k">${esc(p.where)}</span>` +
       (p.eta_min != null ? `<br>${esc(phaseText(p))} · about ${p.eta_min} min to land` : '') + sq +
       `<br><span class="t-k">Last seen ${ageText((p.seen_s || 0) + sinceFetch())} · Source: adsb.lol live positions${p.israeli_why ? ' · Israeli: ' + esc(p.israeli_why) : ''}</span>` +
-      `<br><button class="follow-btn" type="button" data-follow="${esc(p.hex)}">${S.followHex === p.hex ? 'Following this plane' : 'Follow this plane'}</button></div>`;
+      `<br><button class="follow-btn" type="button" data-follow="${esc(p.hex)}">${S.followHex === p.hex ? 'Following this plane' : 'Follow this plane'}</button>` +
+      `<button class="share-btn" type="button" data-share-hex="${esc(p.hex)}">Copy link to this plane</button></div>`;
   };
   const timeOf = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit'}) : '–';
 
@@ -599,6 +606,7 @@
       if (!m) {
         m = L.marker([p.lat, p.lon], {icon, zIndexOffset: p.israeli ? 1000 : 0}).addTo(S.map);
         m.bindPopup(tipHtml(p), {autoPan: true});
+        m.on('popupopen', () => setHexParam(p.hex));
         if (!L.Browser.mobile) m.bindTooltip(tipHtml(p), {direction: 'top', offset: [0, -10]});
         S.markers.set(p.hex, m);
       } else {
@@ -644,9 +652,29 @@
   }
 
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Per-plane link: ?hex=<ICAO hex> names one aircraft, unlike the ?plane=
+  // search text, which can match several planes or a reused flight number.
+  const HEX_RE = /^[0-9a-f]{6}$/;
+  const planeLink = hex => location.origin + location.pathname + '?hex=' + hex;
+  function setHexParam(hex) {
+    if (!HEX_RE.test(hex)) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('hex') !== hex) {
+      url.searchParams.set('hex', hex);
+      history.replaceState(null, '', url);
+    }
+  }
+  function clearHexParam() {
+    const url = new URL(location.href);
+    if (url.searchParams.has('hex')) {
+      url.searchParams.delete('hex');
+      history.replaceState(null, '', url);
+    }
+  }
   function focusPlane(hex) {
     const p = S.byHex.get(hex);
     if (!p) return;
+    setHexParam(hex);
     if (reducedMotion()) S.map.setView([p.lat, p.lon], 10);
     else S.map.flyTo([p.lat, p.lon], 10, {duration: .8});
     const m = S.markers.get(hex);
@@ -667,6 +695,7 @@
     const p = S.byHex.get(hex);
     if (!p) return;
     S.followHex = hex;
+    setHexParam(hex);
     S.map.closePopup();
     followText(`Following ${label(p)}${p.eta_min != null ? ' · about ' + p.eta_min + ' min to land' : ''}`);
     if (reducedMotion()) S.map.setView([p.lat, p.lon], Math.max(S.map.getZoom(), 9));
@@ -737,7 +766,8 @@
       ? `${esc(r.from_city || r.from || '?')} (${esc(r.from || '?')}) → ${esc(r.to_city || r.to || '?')} (${esc(r.to || '?')})`
       : 'Route not known';
     return `<div class="fc-sum"><div class="fc-h"><b>${esc(label(p))}</b> <span class="muted">${esc(opLabel(p))}</span>` +
-      ` <button type="button" data-hex="${esc(p.hex)}">Show on map</button></div>` +
+      ` <button type="button" data-hex="${esc(p.hex)}">Show on map</button>` +
+      ` <button type="button" data-share-hex="${esc(p.hex)}">Copy link to this plane</button></div>` +
       `<div class="fc-grid">` +
       `<span><span class="t-k">Registration</span> ${esc(p.reg || 'not known')}</span>` +
       `<span><span class="t-k">Flight</span> ${esc(p.flight || 'not known')}</span>` +
@@ -861,29 +891,50 @@
       body.innerHTML = '<tr><td colspan="5" class="muted">Fleet register not loaded on the server yet. Checking again shortly; the live map above is unaffected.</td></tr>';
       $('fleets-count').textContent = 'register not loaded yet';
       if (note) note.hidden = true;
+      const toggle0 = $('fleets-unknown-toggle');
+      if (toggle0) toggle0.hidden = true;
       return;
     }
-    // Honest hollow-data guard: if owners are mostly missing, say so
-    // instead of presenting "Unknown owner" as the biggest fleet.
+    // Sparse-coverage disclosure + collapse: "Unknown owner" is not a
+    // fleet. Whenever any registration has no owner loaded, say how
+    // many owners are known (count and share), keep the unknown group
+    // collapsed until the visitor asks for it (toggle, or the explicit
+    // "Unknown owner" kind filter), and never rank it among fleets.
     const unknown = d.fleets.filter(f => f.kind === 'unknown').reduce((n, f) => n + f.count, 0);
     const totalReg = d.registry.entries || d.fleets.reduce((n, f) => n + f.count, 0);
+    const known = Math.max(totalReg - unknown, 0);
+    const knownPct = totalReg > 0 ? Math.round(known / totalReg * 100) : 0;
     if (note) {
-      const hollow = totalReg > 0 && unknown / totalReg >= 0.5;
-      note.hidden = !hollow;
-      if (hollow) note.innerHTML = `<b>Owners are mostly missing.</b> ${N.format(unknown)} of ${N.format(totalReg)} registrations have no owner loaded, so this is a register of tail numbers, not a ranking of fleets yet.`;
+      note.hidden = unknown === 0;
+      if (unknown > 0) {
+        const hollow = totalReg > 0 && unknown / totalReg >= 0.5;
+        note.innerHTML = `<b>${hollow ? 'Owners are mostly missing.' : 'Owner coverage is partial.'}</b> ` +
+          `Owner known for ${N.format(known)} of ${N.format(totalReg)} registrations (${knownPct}%). ` +
+          `${N.format(unknown)} have no owner loaded; they are collapsed below and are not a fleet or a ranking` +
+          `${hollow ? ', so this is a register of tail numbers yet' : ''}.`;
+      }
     }
     const kind = $('fleet-kind').value, sort = $('fleet-sort').value;
-    let rows = d.fleets.filter(f => kind === 'all' || f.kind === kind);
+    const showUnknown = kind === 'unknown' || S.fleetsShowUnknown;
+    let rows = d.fleets.filter(f => (kind === 'all' || f.kind === kind) && (showUnknown || f.kind !== 'unknown'));
     if (sort === 'label') rows.sort((a, b) => a.label.localeCompare(b.label));
     else if (sort === 'kind') rows.sort((a, b) => a.kind.localeCompare(b.kind) || (b.count - a.count) || a.label.localeCompare(b.label));
     else rows.sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
-    $('fleets-count').textContent = `${rows.length} of ${d.fleets.length} fleets · ${N.format(d.registry.entries)} registrations · updated ${timeOf(d.updated)}`;
+    rows.sort((a, b) => (a.kind === 'unknown') - (b.kind === 'unknown'));  // stable: unknown last, never ranked
+    const named = d.fleets.filter(f => f.kind !== 'unknown').length;
+    $('fleets-count').textContent = `${rows.length} shown · ${named} named fleets · ${N.format(d.registry.entries)} registrations · owner known for ${knownPct}% · updated ${timeOf(d.updated)}`;
+    const toggle = $('fleets-unknown-toggle');
+    if (toggle) {
+      toggle.hidden = unknown === 0 || kind === 'unknown';
+      toggle.setAttribute('aria-expanded', S.fleetsShowUnknown ? 'true' : 'false');
+      toggle.textContent = `${S.fleetsShowUnknown ? 'Hide' : 'Show'} aircraft with no owner loaded (${N.format(unknown)})`;
+    }
     body.innerHTML = rows.map(f => {
       const seen = f.aircraft.filter(a => S.byHex.has(a.hex)).length;
       return `<tr data-fkey="${esc(f.key)}"${S.fleetSel === f.key ? ' class="sel"' : ''}><td>${esc(f.label)}</td><td>${esc(KIND_LABELS[f.kind] || f.kind)}</td>` +
         `<td class="num">${f.count}</td><td class="num">${seen}</td><td class="wrap">${esc((f.types || []).join(', '))}</td></tr>`;
-    }).join('') || '<tr><td colspan="5" class="muted">No fleet matches that filter.</td></tr>';
-    const sel = d.fleets.find(f => f.key === S.fleetSel);
+    }).join('') || `<tr><td colspan="5" class="muted">${unknown > 0 && !showUnknown ? 'No named fleet matches that filter. Aircraft with no owner loaded are collapsed above.' : 'No fleet matches that filter.'}</td></tr>`;
+    const sel = d.fleets.find(f => f.key === S.fleetSel && (showUnknown || f.kind !== 'unknown'));
     const det = $('fleet-detail');
     if (!sel) { det.hidden = true; det.innerHTML = ''; return; }
     det.hidden = false;
@@ -1108,6 +1159,7 @@
     renderFleets();
     renderAll(d);
     updateFollow();
+    checkLinkedPlane(d);
     $('status').dataset.updated = d.fetched_at || '';
     updateTrust(d);
   }
@@ -1192,6 +1244,26 @@
     }
   }
 
+  // A ?hex= link focuses its plane as soon as the feed holds it. Until
+  // then it says so plainly instead of silently showing the whole map;
+  // the watch stays on, so a plane entering the area is still shown.
+  function checkLinkedPlane(d) {
+    if (!S.linkHex || S.linkShown) return;
+    const p = S.byHex.get(S.linkHex);
+    if (p) {
+      S.linkShown = true;
+      presetMsg('Showing the linked plane ' + label(p) + ' (' + S.linkHex + ').');
+      focusPlane(S.linkHex);
+      return;
+    }
+    const waiting = d.feed && (d.feed.state === 'waiting' || d.feed.state === 'down');
+    const msg = waiting
+      ? 'Waiting for the aircraft feed to look for the linked plane (' + S.linkHex + ').'
+      : 'The linked plane (' + S.linkHex + ') is not in the Israel area right now. ' +
+        'It will be shown here if it appears; flights further away are on Sky Radar.';
+    if (msg !== S.linkMsg) { S.linkMsg = msg; presetMsg(msg); }
+  }
+
   async function poll(gen) {
     if (gen !== undefined && gen !== S.pollGen) return;  // a resume superseded this loop
     if (S.paused || document.hidden) { setTimeout(() => poll(gen), 10000); return; }
@@ -1221,6 +1293,8 @@
     const url = new URL(location.href);
     const v = $('find').value.trim();
     if (v) url.searchParams.set('plane', v); else url.searchParams.delete('plane');
+    url.searchParams.delete('hex');
+    S.linkHex = ''; S.linkShown = false; S.linkMsg = '';
     history.replaceState(null, '', url);
     S.flewFor = '';
     if (S.lastDoc) { renderFleet(S.lastDoc); renderFind(S.lastPlanes); renderAll(S.lastDoc); }
@@ -1255,9 +1329,26 @@
 
   const initialPlane = new URLSearchParams(location.search).get('plane');
   if (initialPlane) $('find').value = initialPlane;
+  const initialHex = (new URLSearchParams(location.search).get('hex') || '').toLowerCase();
+  if (initialHex && HEX_RE.test(initialHex)) S.linkHex = initialHex;
+  else if (initialHex) presetMsg('That plane link code (' + initialHex + ') is not a valid aircraft code, so no plane was selected.');
 
   // Delegated clicks on fleet / inbound rows.
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
+    const sb = e.target.closest('[data-share-hex]');
+    if (sb) {
+      const hex = sb.dataset.shareHex;
+      setHexParam(hex);
+      const link = planeLink(hex);
+      try {
+        await navigator.clipboard.writeText(link);
+        sb.textContent = 'Link copied';
+        presetMsg('Link copied: ' + link);
+      } catch (err) {
+        presetMsg('Copy this link: ' + link);
+      }
+      return;
+    }
     const fb = e.target.closest('[data-follow]');
     if (fb) { startFollow(fb.dataset.follow); return; }
     const row = e.target.closest('[data-hex]');
@@ -1279,6 +1370,7 @@
     if (fr) { S.fleetSel = S.fleetSel === fr.dataset.fkey ? '' : fr.dataset.fkey; renderFleets(); }
   });
   for (const id of ['fleet-kind', 'fleet-sort']) $(id).addEventListener('change', renderFleets);
+  $('fleets-unknown-toggle').addEventListener('click', () => { S.fleetsShowUnknown = !S.fleetsShowUnknown; renderFleets(); });
   for (const id of ['all-sort', 'all-israeli', 'all-military']) {
     $(id).addEventListener('change', () => { if (S.lastDoc) renderAll(S.lastDoc); });
   }
@@ -1305,6 +1397,10 @@
   const links = [...document.querySelectorAll('.cat-nav a[href^="#"]')];
   const mark = (id) => links.forEach((a) => a.setAttribute('aria-current', String(a.hash === '#' + id)));
   links.forEach((a) => a.addEventListener('click', () => mark(a.hash.slice(1))));
+  document.querySelectorAll('a[href^="#sec-"]').forEach((a) => a.addEventListener('click', () => {
+    const el = document.querySelector(a.hash);
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  }));
   const seen = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) mark(e.target.id);
   }, { rootMargin: '-70px 0px -65% 0px' });

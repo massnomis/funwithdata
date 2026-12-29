@@ -45,18 +45,40 @@ from db import Store, default_path
 from urban import normalize
 
 st.set_page_config(page_title="Israel Property Prices", page_icon="🏠", layout="wide")
+# What the page says before its JavaScript runs (site_polish shell): what the
+# site shows, where the figures come from and how they are dated, in the same
+# words the trust line, footer and About text use after load. No date, count
+# or figure is hardcoded here: the page dates its release when it loads.
+SHELL_TEXT = (
+    "What homes in Israel really sold for: average sale prices and rents by "
+    "town and neighbourhood, a map, rankings, town comparison, resale deals, "
+    "history since 1998, urban renewal and discounted-lottery homes.\n\n"
+    "Figures are averages of declared closed sale prices and reported rents "
+    "from the Israel Tax Authority (nadlan.gov.il), with resale deals as "
+    "republished by over.org.il. Asking prices are not closing prices, and "
+    "an average is not an appraisal. Town outlines are from OpenStreetMap "
+    "contributors (ODbL), urban-renewal data from mitar.co.il (CC BY 4.0), "
+    "and price indices from the Central Bureau of Statistics. Places with "
+    "too few sales are shown without a figure, never guessed.\n\n"
+    "The Tax Authority refreshes its figures about once a month; the page "
+    "shows the release and data-as-of dates when it loads, so check the "
+    "date shown with a figure. A newer main version, Nadlan 2, is at "
+    "nadlan2.ziondata.link and shows medians instead of averages, so its "
+    "figures will not match these. This site stays available."
+)
 site_polish.apply(
     site_polish.Preview(
         title="Israel Property Prices",
         description="Home prices across Israel: map, town rankings, rents, resale deals, "
         "history since 1998, urban renewal and discounted-lottery homes.",
         url="https://nadlan.ziondata.link",
+        shell=SHELL_TEXT,
     )
 )
 # Canonical-site banner: nadlan2 is the main property site now (see README.md "Canonical
-# sites"). This site stays live and is not redirected; remove this line if that changes.
-st.info("✨ New main version: [Nadlan 2](https://nadlan2.ziondata.link) — try it. "
-        "This site stays available for now.")
+# sites"). This site stays live and is not redirected. The banner itself renders below the
+# headline price (search "Two Nadlan sites" below) so a phone visitor sees a price first;
+# it also needs the coverage counts, which are only known once the data is loaded.
 
 ACCENT = ui.ACCENT
 ROOM_LABELS = {"3": "3 rooms", "4": "4 rooms", "5": "5 rooms", "all": "All apartments"}
@@ -339,15 +361,43 @@ RELEASE = pr.day(cover["data_version"])
 NEWEST = pr.day(newest_deal) if newest_deal else RELEASE
 COUNTS, _ = deal_counts(stamp)
 
-COV_TOWNS = int(places("settlement", "buy", "all", stamp)["price"].notna().sum())
+_towns_all = places("settlement", "buy", "all", stamp)
+COV_TOWNS = int(_towns_all["price"].notna().sum())
 COV_HOODS = int(places("neighborhood", "buy", "all", stamp)["price"].notna().sum())
+# Headline figure for the first screen: the national average already carried on every
+# town row (country_price, all apartments, buy). Same number the "Against the Israel
+# average" view divides by, so the headline and the pages below cannot disagree.
+_country = _towns_all["country_price"].dropna()
+HEADLINE = pr.full_money(_country.iloc[0]) if len(_country) else None
 
 st.title("Israel Property Prices")
 st.markdown(
     "<p class='promise'>What homes in Israel really sold for.</p>"
     "<p class='he-under' lang='he' dir='rtl'>מה נמכרו הבתים בישראל — מחירי עסקאות סגורות, ממוצעים לפי יישוב</p>"
-    f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · averages from the {RELEASE} release · "
-    "<span class='honesty-badge'>Closed deals only — asking prices are not closing prices</span></p>"
+    + (
+        f"<p class='promise'>Israel average, all apartments: {HEADLINE} "
+        "<span class='he-inline' lang='he' dir='rtl'>ממוצע ארצי, כל הדירות</span></p>"
+        if HEADLINE
+        else ""
+    )
+    + f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · averages from the {RELEASE} release · "
+    "<span class='honesty-badge'>Closed deals only — asking prices are not closing prices</span></p>",
+    unsafe_allow_html=True,
+)
+# Two Nadlan sites, two different measures: say so plainly, with this site's live counts
+# and Nadlan 2's verified coverage (apps/nadlan2/data/meta.json: deals to 2026-09-17,
+# 193 towns with reliable full-year figures — re-check those two numbers if Nadlan 2's
+# data is rebuilt). No redirect: this site stays available.
+st.info(
+    "✨ **Two Nadlan sites, different numbers.** This older site shows **averages** for "
+    f"{COV_TOWNS:,} towns, from records to {NEWEST}. "
+    "[Nadlan 2](https://nadlan2.ziondata.link), the new main version, shows **medians** "
+    "for 193 towns with reliable full-year figures, from records to 17 Sep 2026 — so its "
+    "figures will not match the averages here. This site stays available for now.\n\n"
+    "שני אתרי נדל״ן, מספרים שונים: האתר הישן הזה מציג ממוצעים, ונדל״ן 2 מציג חציונים "
+    "ליותר יישובים ועם רשומות חדשות יותר — לכן המספרים לא יתאימו."
+)
+st.markdown(
     "<p class='trust-line'><strong>Source:</strong> Israel Tax Authority (nadlan.gov.il), resale deals via over.org.il "
     f"<span aria-hidden='true'>·</span> <strong>Data as of:</strong> {NEWEST} (figures release {RELEASE}) "
     f"<span aria-hidden='true'>·</span> <strong>Coverage:</strong> {COV_TOWNS:,} of {cover['settlements_known']:,} towns and "

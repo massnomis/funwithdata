@@ -90,6 +90,15 @@
     .attrib a { color: inherit; }
     .maplibregl-ctrl-attrib { display: none; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .feed-banner { position: absolute; z-index: 6; top: .6rem; left: 50%;
+      transform: translateX(-50%); width: min(430px, calc(100vw - 1.2rem));
+      background: #fdf6e0; color: #6b5a1e; border: 1px solid #e3d29a;
+      border-radius: 11px; padding: .55rem .7rem; font-size: .84rem;
+      line-height: 1.4; box-shadow: 0 6px 24px rgba(10,30,28,.28); }
+    .feed-banner button, .state-retry { font: inherit; font-size: .82rem;
+      border: 1px solid #b9c4c0; background: #fff; color: #0b4a4f;
+      border-radius: 999px; padding: .2rem .65rem; cursor: pointer;
+      margin-inline-start: .45rem; }
     [hidden] { display: none !important; }
     @media (max-width: 640px) {
       .panel { inset-inline: .5rem; top: auto; bottom: .5rem; width: auto; max-height: 52%; }
@@ -98,6 +107,8 @@
       .attrib { bottom: auto; top: .4rem; inset-inline-end: auto; left: .4rem;
         max-width: calc(100vw - 5rem); }
       .brand small { display: none; }
+      /* Below the top-left attribution, above the bottom panel. */
+      .feed-banner { top: 2.9rem; }
     }
   </style>
 </head>
@@ -126,7 +137,7 @@
       <h2 id="layers-h" data-i18n="layersH">Map layers</h2>
       <p class="muted" data-i18n="layersIntro">Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.</p>
       <div class="trust-strip" id="trust-strip"></div>
-      <div id="layer-list"><p class="muted" data-i18n="loading">Loading layers…</p></div>
+      <div id="layer-list" aria-live="polite"><p class="muted" data-i18n="loading">Loading layers…</p></div>
     </section>
 
     <section class="panel" id="panel-find" aria-labelledby="find-h" hidden>
@@ -155,7 +166,7 @@
         <li data-i18n="limit4">Unit: geometry only — parcels are drawn as shapes; a registered area (m²) appears in the parcel card only when the layer returns it.</li>
         <li data-i18n="limit5">Citation: Survey of Israel (המרכז למיפוי ישראל) / GovMap, open cadastral layers, open.govmap.gov.il GeoServer, viewed through this site.</li>
       </ul>
-      <div id="status-list"><p class="muted" data-i18n="loading">Loading…</p></div>
+      <div id="status-list" aria-live="polite"><p class="muted" data-i18n="loading">Loading…</p></div>
       <p class="disclaimer" data-i18n="disclaimer">Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).</p>
       <p style="font-size:.86rem">
         <a href="https://api.govmap.gov.il" target="_blank" rel="noopener" data-i18n="apiDocs">GovMap API documentation</a> ·
@@ -164,6 +175,7 @@
       <p class="muted" style="font-size:.8rem" data-i18n="attribution">Data: המרכז למיפוי ישראל / GovMap (per-layer owner as published). Basemap: © OpenStreetMap contributors, OpenFreeMap.</p>
     </section>
 
+    <div class="feed-banner" id="feed-banner" role="alert" hidden></div>
     <div class="attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · המרכז למיפוי ישראל / GovMap</div>
   </main>
 
@@ -216,7 +228,16 @@
       tapHint:"Tap a parcel on the map, or search by block and parcel number.",
       hide:"Hide", show:"Show", noPlace:"No place found for that search.",
       blockResults:"{n} parcels in this block — pick one, or add a parcel number.",
-      blockTruncated:"Showing the first {n}; add a parcel number to narrow it down." },
+      blockTruncated:"Showing the first {n}; add a parcel number to narrow it down.",
+      layersSlow:"Still loading — the layer list is taking longer than usual. The GovMap feed may be slow; you can keep waiting or try again.",
+      layersError:"The layer list could not be loaded — the GovMap feed did not answer. The map background may still work; parcel layers are unavailable until this succeeds.",
+      layersEmpty:"No layers were returned by the feed, so there is nothing to draw yet.",
+      statusSlow:"Still checking — the GovMap services are taking longer than usual to answer.",
+      statusError:"Service status could not be checked — the status feed did not answer. This does not prove the layers are down; try again in a moment.",
+      feedError:"Some GovMap parcel/layer tiles failed to load — the open GeoServer feed may be down or slow. Shapes may be missing from the map.",
+      statusChecked:"Services checked at {time}. Layer update dates are not published by the open feed, so no layer freshness date can be shown.",
+      parcelFetched:"Fetched from GovMap's open feed on {time} — retrieval time only, not the layer's update date (GovMap publishes none). Answers may be served from a short cache.",
+      retry:"Try again", dismiss:"Dismiss" },
     he: { title:"סייר GovMap", subtitle:"חלקות וגושים בישראל · המרכז למיפוי ישראל",
       navLayers:"שכבות", navFind:"איתור חלקה", navAbout:"אודות ונתונים",
       layersH:"שכבות מפה", layersIntro:"שכבות פתוחות מ-GovMap (המרכז למיפוי ישראל). חלקות מוצגות מקנה מידה עירוני — הקישו על המפה כדי לראות חלקה.",
@@ -257,12 +278,68 @@
       tapHint:"הקישו על חלקה במפה, או חפשו לפי גוש וחלקה.",
       hide:"הסתרה", show:"הצגה", noPlace:"לא נמצא מקום לחיפוש הזה.",
       blockResults:"{n} חלקות בגוש הזה — בחרו אחת, או הוסיפו מספר חלקה.",
-      blockTruncated:"מוצגות {n} הראשונות; הוסיפו מספר חלקה לצמצום." }
+      blockTruncated:"מוצגות {n} הראשונות; הוסיפו מספר חלקה לצמצום.",
+      layersSlow:"עדיין טוען — רשימת השכבות מתעכבת מהרגיל. ייתכן שהפיד של GovMap איטי; אפשר להמשיך להמתין או לנסות שוב.",
+      layersError:"לא ניתן היה לטעון את רשימת השכבות — הפיד של GovMap לא ענה. רקע המפה עשוי עדיין לעבוד; שכבות החלקות אינן זמינות עד שהטעינה תצליח.",
+      layersEmpty:"הפיד לא החזיר שכבות, כך שאין עדיין מה לצייר.",
+      statusSlow:"עדיין בודק — שירותי GovMap מתעכבים מהרגיל במענה.",
+      statusError:"לא ניתן היה לבדוק את סטטוס השירותים — פיד הסטטוס לא ענה. זה לא מוכיח שהשכבות מושבתות; נסו שוב בעוד רגע.",
+      feedError:"חלק מאריחי החלקות/השכבות של GovMap לא נטענו — ייתכן שפיד ה-GeoServer הפתוח מושבת או איטי. ייתכן שצורות חסרות במפה.",
+      statusChecked:"השירותים נבדקו בשעה {time}. תאריכי עדכון של שכבות אינם מפורסמים בפיד הפתוח, ולכן לא ניתן להציג תאריך עדכניות לשכבות.",
+      parcelFetched:"נשלף מהפיד הפתוח של GovMap ב-{time} — זמן שליפה בלבד, לא תאריך עדכון השכבה (GovMap אינו מפרסם תאריך כזה). ייתכן שהתשובה הוגשה ממטמון קצר.",
+      retry:"נסו שוב", dismiss:"סגירה" }
   };
   const params = new URLSearchParams(location.search);
   let lang = params.get("lang") === "he" ? "he" : "en";
   const t = (k) => (I18N[lang][k] || I18N.en[k] || k);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  // Feed states: a failed, empty or slow GeoServer answer must say so
+  // on screen (with a retry), never sit on "Loading…" forever. Slow
+  // is named after 4s; the fetch itself gives up at its timeout.
+  const SLOW_AFTER_MS = 4000;
+  let layersState = "loading", layersSlow = false, layersGen = 0;
+  let statusState = "loading", statusSlow = false, statusGen = 0;
+  let mapReady = false, feedErrorShown = false;
+  async function fetchJson(url, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const resp = await fetch(url, { signal: ctrl.signal });
+      const doc = await resp.json();
+      if (!resp.ok) throw new Error(doc.error || resp.status);
+      return doc;
+    } finally { clearTimeout(timer); }
+  }
+  function stateBox(box, msgKey, retryFn) {
+    box.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "muted"; p.textContent = t(msgKey); box.append(p);
+    if (retryFn) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "state-retry";
+      b.textContent = t("retry");
+      b.addEventListener("click", retryFn); box.append(b);
+    }
+  }
+  function renderFeedBanner() {
+    const box = document.getElementById("feed-banner");
+    if (!feedErrorShown) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false; box.innerHTML = "";
+    const span = document.createElement("span");
+    span.textContent = t("feedError"); box.append(span);
+    const retry = document.createElement("button");
+    retry.type = "button"; retry.textContent = t("retry");
+    retry.addEventListener("click", () => {
+      feedErrorShown = false; renderFeedBanner(); reloadActiveLayers();
+    });
+    const dismiss = document.createElement("button");
+    dismiss.type = "button"; dismiss.textContent = t("dismiss");
+    dismiss.addEventListener("click", () => {
+      feedErrorShown = false; renderFeedBanner();
+    });
+    box.append(retry, dismiss);
+  }
 
   let layers = [];
   const openCards = new Set();
@@ -284,6 +361,7 @@
     renderStatus(lastStatus);
     renderTrustStrip();
     renderPanelToggles();
+    renderFeedBanner();
   }
   document.getElementById("lang-toggle").addEventListener("click", () => {
     lang = lang === "he" ? "en" : "he"; applyLang(); saveState();
@@ -329,12 +407,27 @@
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), "top-right");
+  map.on("error", (e) => {
+    if (e && typeof e.sourceId === "string" && e.sourceId.startsWith("wms-")) {
+      feedErrorShown = true; renderFeedBanner();
+    }
+  });
+  function reloadActiveLayers() {
+    if (!mapReady) return;
+    layers.filter((l) => active.has(l.name)).forEach((l) => {
+      const id = "wms-" + l.name;
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
+      ensureLayer(l);
+    });
+  }
 
   function wmsTiles(name) {
     return WMS + "?layers=" + name +
       "&bbox={bbox-epsg-3857}&width=256&height=256";
   }
   function ensureLayer(layer) {
+    if (!mapReady) return;
     const id = "wms-" + layer.name;
     if (!map.getSource(id)) {
       map.addSource(id, { type: "raster", tiles: [wmsTiles(layer.name)], tileSize: 256,
@@ -347,7 +440,13 @@
   }
   function renderLayerList() {
     const box = document.getElementById("layer-list");
-    if (!layers.length) { box.innerHTML = "<p class='muted'>" + esc(t("loading")) + "</p>"; return; }
+    if (layersState !== "ready") {
+      if (layersState === "error") stateBox(box, "layersError", loadLayers);
+      else if (layersState === "empty") stateBox(box, "layersEmpty", loadLayers);
+      else stateBox(box, layersSlow ? "layersSlow" : "loading",
+                    layersSlow ? loadLayers : null);
+      return;
+    }
     box.innerHTML = "";
     layers.forEach((layer) => {
       const row = document.createElement("div"); row.className = "layer-row";
@@ -393,13 +492,28 @@
     });
   }
   async function loadLayers() {
+    const gen = ++layersGen;
+    layersState = "loading"; layersSlow = false; renderLayerList();
+    const slowTimer = setTimeout(() => {
+      if (gen === layersGen && layersState === "loading") {
+        layersSlow = true; renderLayerList();
+      }
+    }, SLOW_AFTER_MS);
     try {
-      const resp = await fetch("/api/layers");
-      layers = (await resp.json()).layers || [];
-    } catch (e) { layers = []; }
-    const known = new Set(layers.map((l) => l.name));
-    [...active].forEach((n) => { if (!known.has(n)) active.delete(n); });
-    layers.forEach((layer) => { if (active.has(layer.name)) ensureLayer(layer); });
+      const doc = await fetchJson("/api/layers", 10000);
+      if (gen !== layersGen) return;
+      layers = Array.isArray(doc.layers) ? doc.layers : [];
+      layersState = layers.length ? "ready" : "empty";
+    } catch (e) {
+      if (gen !== layersGen) return;
+      layers = []; layersState = "error";
+    } finally { clearTimeout(slowTimer); }
+    if (gen !== layersGen) return;
+    if (layersState === "ready") {
+      const known = new Set(layers.map((l) => l.name));
+      [...active].forEach((n) => { if (!known.has(n)) active.delete(n); });
+      layers.forEach((layer) => { if (active.has(layer.name)) ensureLayer(layer); });
+    }
     renderLayerList();
   }
 
@@ -417,6 +531,7 @@
   }
   map.on("moveend", () => { saveState(); renderLayerList(); });
   map.on("load", () => {
+    mapReady = true;
     map.addSource("highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // Selected parcel: thick outline + label, no fill wash.
     map.addLayer({ id: "highlight-casing", type: "line", source: "highlight",
@@ -427,7 +542,7 @@
       layout: { "text-field": ["get", "label"], "text-size": 13,
         "text-font": ["Noto Sans Regular"], "text-anchor": "center" },
       paint: { "text-color": "#7a4a08", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
-    loadLayers();
+    layers.forEach((layer) => { if (active.has(layer.name)) ensureLayer(layer); });
     if (/^\d{1,6}$/.test(startGush)) {
       document.getElementById("hero-q").value = startGush + (/^\d{1,6}$/.test(startHelka) ? "/" + startHelka : "");
       lookupParcel(startGush, /^\d{1,6}$/.test(startHelka) ? startHelka : "");
@@ -463,12 +578,25 @@
       lngLat.lat.toFixed(6) + "&z=" + Math.max(10, Math.round(map.getZoom())) + "&b=0&lay=PARCEL_ALL";
     const area = (v) => v == null ? "—" : Number(v).toLocaleString(lang === "he" ? "he-IL" : "en-US",
       { maximumFractionDigits: 0 }) + " " + t("sqm");
+    // Retrieval time only: when this page received the answer (stamped
+    // in wfsFetch), never dressed up as the layer's update date.
+    const retrievedText = feature._retrievedAt
+      ? new Date(feature._retrievedAt).toLocaleString(
+          lang === "he" ? "he-IL" : "en-GB",
+          { day: "numeric", month: "short", year: "numeric",
+            hour: "2-digit", minute: "2-digit" })
+      : "";
+    const retrievedLine = retrievedText
+      ? "<p class='muted' style='font-size:.76rem;margin:.4rem 0 0'>" +
+        esc(t("parcelFetched").replace("{time}", retrievedText)) + "</p>"
+      : "";
     document.getElementById("find-result").innerHTML =
       "<div class='card'><h3>" + esc(t("parcelCard")) + " " + esc(p.parcel ?? "—") +
       " · " + esc(t("gush")) + " " + esc(p.gush_num ?? "—") + "</h3><dl>" +
       "<dt>" + esc(t("legalArea")) + "</dt><dd>" + esc(area(p.legal_area)) + "</dd>" +
       "<dt>" + esc(t("shapeArea")) + "</dt><dd>" + esc(area(p.shape_area)) + "</dd>" +
       "<dt>" + esc(t("status")) + "</dt><dd>" + esc(p.status_text || "—") + "</dd></dl>" +
+      retrievedLine +
       "<p class='disclaimer'>" + esc(t("disclaimer")) + "</p>" +
       "<p><a href='" + esc(govmapUrl) + "' target='_blank' rel='noopener'>" +
       esc(t("openGovmap")) + "</a></p></div>";
@@ -480,9 +608,9 @@
     showPanel("find");
   }
   async function wfsFetch(qs) {
-    const resp = await fetch("/api/wfs?" + qs);
-    const doc = await resp.json();
-    if (!resp.ok) throw new Error(doc.error || resp.status);
+    const doc = await fetchJson("/api/wfs?" + qs, 20000);
+    const retrievedAt = Date.now();
+    (doc.features || []).forEach((f) => { f._retrievedAt = retrievedAt; });
     return doc;
   }
   async function parcelAt(lng, lat) {
@@ -612,20 +740,47 @@
   let lastStatus = null;
   function renderStatus(doc) {
     const box = document.getElementById("status-list");
-    if (!doc) return;
-    box.innerHTML = Object.values(doc.services || {}).map((s) =>
+    if (statusState === "error") { stateBox(box, "statusError", loadStatus); return; }
+    if (statusState !== "ready" || !doc) {
+      stateBox(box, statusSlow ? "statusSlow" : "loading",
+               statusSlow ? loadStatus : null);
+      return;
+    }
+    const rows = Object.values(doc.services || {}).map((s) =>
       "<div class='status-row'><span>" + esc(s.label) +
       "<br><span class='muted' style='font-size:.76rem'>" + esc(s.detail || "") + "</span></span>" +
       "<span class='badge " + esc(s.state) + "'>" + esc(t(s.state)) + "</span></div>").join("");
+    const checked = doc.checked_at ? new Date(doc.checked_at) : null;
+    const time = checked && !isNaN(checked)
+      ? checked.toLocaleTimeString(lang === "he" ? "he-IL" : "en-GB",
+          { hour: "2-digit", minute: "2-digit" })
+      : "—";
+    box.innerHTML = rows + "<p class='muted' style='font-size:.78rem'>" +
+      esc(t("statusChecked").replace("{time}", time)) + "</p>";
   }
   async function loadStatus() {
+    const gen = ++statusGen;
+    statusState = "loading"; statusSlow = false; renderStatus(lastStatus);
+    const slowTimer = setTimeout(() => {
+      if (gen === statusGen && statusState === "loading") {
+        statusSlow = true; renderStatus(lastStatus);
+      }
+    }, SLOW_AFTER_MS);
     try {
-      const resp = await fetch("/api/status");
-      lastStatus = await resp.json();
-      renderStatus(lastStatus);
-    } catch (e) { /* panel keeps its loading text; the map still works */ }
+      const doc = await fetchJson("/api/status", 15000);
+      if (gen !== statusGen) return;
+      if (!doc.services || !Object.keys(doc.services).length) {
+        throw new Error("empty status");
+      }
+      lastStatus = doc; statusState = "ready";
+    } catch (e) {
+      if (gen !== statusGen) return;
+      statusState = "error";
+    } finally { clearTimeout(slowTimer); }
+    if (gen === statusGen) renderStatus(lastStatus);
   }
   applyLang();
+  loadLayers();
   });
   </script>
 </body>

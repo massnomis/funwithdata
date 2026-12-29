@@ -8,6 +8,13 @@ wrapping Starlette's FileResponse for Streamlit's index.html only; every other f
 The page script calls it, so after a restart it takes effect once the first visitor has opened
 the app; until then a shared link still shows "Streamlit".
 
+First-screen shell. That same index.html is blank until the app's JavaScript runs, so on a slow
+connection (or with JavaScript off, or read as plain text) a visitor saw nothing at all. A
+Preview may carry `shell` text: plain paragraphs saying what the app shows and where its data
+comes from. `inject()` puts them, with a loading line, a retry link and a no-JavaScript note,
+inside Streamlit's <div id="root">, which the app replaces when it renders; a CSS rule hides
+the shell if the app renders beside it instead. Apps that pass no shell are served as before.
+
 Phone menus. Tabs, pills and segmented choices wrap instead of scrolling sideways, so every
 category stays visible at 360px. Phone hover boxes. deck.gl draws a map's hover box at the finger, up to ~360px wide, so on a
 narrow phone it ran off the right of the screen. On screens up to 640px wide the box is pinned to
@@ -73,13 +80,16 @@ PHONE_CSS = """
 
 @dataclass(frozen=True)
 class Preview:
-    """What a shared link to this app shows."""
+    """What a shared link to this app shows, and optionally what the page itself
+    says before the app's JavaScript runs (`shell`: plain paragraphs, blank line
+    between them; empty means no shell)."""
 
     title: str
     description: str
     url: str  # the site's address, e.g. "https://bus.ziondata.link"
     site_name: str = "ziondata.link"
     locale: str = "en_IL"
+    shell: str = ""
 
 
 def page_url(preview: Preview, path: str = "/") -> str:
@@ -112,16 +122,54 @@ def head_tags(preview: Preview, path: str = "/") -> str:
     return "\n    ".join(tags)
 
 
+def shell_html(preview: Preview) -> str:
+    """The static first screen: title, the shell paragraphs, a loading line with a
+    retry link (empty href reloads the current address, query string included),
+    and a no-JavaScript note. All text escaped; inline styles only, in the
+    shared dark theme colours, so it needs no stylesheet to be readable."""
+    esc = lambda value: html.escape(value, quote=True)  # noqa: E731
+    paragraphs = "".join(
+        f'<p style="line-height:1.5;margin:0 0 1rem">{esc(p.strip())}</p>'
+        for p in preview.shell.split("\n\n")
+        if p.strip()
+    )
+    title = esc(preview.title)
+    return (
+        '<main id="ziondata-shell" style="max-width:44rem;margin:0 auto;padding:2.5rem 1rem;'
+        "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;"
+        'color:#efefef;background:#0b0b0b">'
+        # If the app renders beside the shell instead of replacing it, hide it.
+        # (The style lives inside the shell: as a #root child it would match
+        # the :not() itself and hide the shell before the app even loads.)
+        "<style>#root:has(> :not(#ziondata-shell)) #ziondata-shell{display:none}</style>"
+        f'<h1 style="font-size:1.9rem;line-height:1.15;margin:0 0 .75rem">{title}</h1>'
+        f"{paragraphs}"
+        '<p role="status" style="color:#a6a6a6;margin:0">Loading\u2026 '
+        'If this does not load, <a href="" style="color:#efefef">try again</a>.</p>'
+        f"<noscript><p style=\"line-height:1.5;margin:1rem 0 0\">{title} needs JavaScript "
+        "to show its live data. Turn it on, then reload this page.</p></noscript>"
+        "</main>"
+    )
+
+
+_ROOT = '<div id="root">'
+
+
 def inject(page: str, preview: Preview, path: str = "/") -> str:
     """`page` with its <title> replaced by our title and meta tags (added before </head> if it
-    has no title). A page that already has them, or has no <head>, is returned unchanged."""
+    has no title), and the static shell inside <div id="root"> when the preview carries one.
+    A page that already has them, or has no <head>, is returned unchanged."""
     if MARK in page:
         return page
     tags = head_tags(preview, path)
     if _TITLE.search(page):
-        return _TITLE.sub(lambda _m: tags, page, count=1)
-    if _HEAD_END.search(page):
-        return _HEAD_END.sub(lambda _m: tags + "\n  </head>", page, count=1)
+        page = _TITLE.sub(lambda _m: tags, page, count=1)
+    elif _HEAD_END.search(page):
+        page = _HEAD_END.sub(lambda _m: tags + "\n  </head>", page, count=1)
+    else:
+        return page
+    if preview.shell.strip() and _ROOT in page:
+        page = page.replace(_ROOT, _ROOT + shell_html(preview), 1)
     return page
 
 

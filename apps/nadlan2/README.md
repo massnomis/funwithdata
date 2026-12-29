@@ -1,5 +1,7 @@
 # Nadlan 2
 
+> **Status: canonical** — Nadlan 2, nadlan2.ziondata.link. See `REGISTRY.md`.
+
 A static site showing what homes in Israel sold for, by town and neighbourhood. It is the redesigned front end for the figures built by `nadlan_prices/`.
 
 No server is needed to run it: `index.html` loads small JSON files from `data/` and draws the maps with MapLibre GL over OpenFreeMap's dark basemap.

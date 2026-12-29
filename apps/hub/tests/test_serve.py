@@ -430,7 +430,7 @@ def test_page_never_calls_unknown_age_or_redirect_live():
     assert "Age unknown" in page
     assert "redirect:'Redirecting'" in page
     assert "redirect:'Live'" not in page
-    assert "sites are responding" in page
+    assert "countsLine(live)" in page  # counts by state, not a blanket claim
     assert "AbortController" in page
     # Duplicate pairs get a guide line; no sibling is removed.
     assert "Which one?" in page
@@ -545,3 +545,14 @@ def test_hub_has_trust_strip_about_data_and_nojs_answer():
     about = page[page.index('<footer id="about">'):page.index("</footer>")]
     for item in ("Source", "Vintage", "Unit", "Caveats", "Citation", "What this can't tell you"):
         assert item in about
+
+
+def test_status_summary_counts_by_state_without_raw_http():
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    # Summary is counts by state, never a blanket all-up-to-date claim.
+    assert "function countsLine(live)" in page
+    assert "live now" in page and "on schedule" in page and "age unknown" in page
+    assert "sites are responding" not in page
+    # Visitor hover text carries no raw response code or timing.
+    tip = page[page.index("function techTip"):page.index("// Counts by state")]
+    assert "HTTP" not in tip and "info.ms" not in tip and "info.code" not in tip

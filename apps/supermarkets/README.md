@@ -1,5 +1,7 @@
 # Supermarket Explorer
 
+> **Status: legacy explorer** — still live at supermarkets.ziondata.link and the price-collection pipeline; canonical site is Basket Map (supermarket2.ziondata.link). See `REGISTRY.md`.
+
 Israel's grocery prices, in the open. A Streamlit app on top of the
 [Open Israeli Supermarkets](https://www.openisraelisupermarkets.co.il) API: the
 prices, stores and promotions that every Israeli food chain must publish daily

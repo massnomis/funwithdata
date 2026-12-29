@@ -19,6 +19,18 @@ LIVE_STALE_S = 60
 SNAPSHOT_STALE_MIN = 20
 DEFAULT_RADIUS_NM = 250
 DEFAULT_VIEW_SLUG = "europe"
+# What the page says before its JavaScript runs (site_polish shell): what Sky
+# Radar shows, which layer is live and which is a snapshot, and the sources,
+# in the same words the hero, coverage line and trust strip use after load.
+SHELL_TEXT = (
+    "Every Israeli airline flight in the air, over Israel and worldwide.\n\n"
+    "Live positions come from adsb.lol, within 250 NM of the chosen centre, "
+    "filled in tile by tile. The worldwide layer is the OpenSky Network "
+    "snapshot, refreshed at most every 15 minutes, so those positions can be "
+    "up to 15 minutes old and the plane has moved since. Routes come from "
+    "adsbdb, and the Ben Gurion schedule from the Israel Airports Authority "
+    "via data.gov.il. Nothing here is for navigation or emergencies."
+)
 
 
 def _world_dt(world_at: str | None) -> datetime | None:
@@ -131,6 +143,11 @@ def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
         "so a schedule match can be wrong.\n\n"
         "**Citation** — adsb.lol; OpenSky Network; adsbdb; Israel Airports Authority (data.gov.il). "
         "Credit the sources, not this page.\n\n"
+        "**Attribution and terms** — Live positions are shown with credit to adsb.lol and its "
+        "volunteer receivers; the worldwide snapshot with credit to the OpenSky Network; routes "
+        "with credit to adsbdb. The Airports Authority table is published on data.gov.il under "
+        "licence \"Other (Open)\". No licence is claimed here for the other feeds: reusing their "
+        "data is under each source's own terms, so check with the source before reusing it.\n\n"
         "**What this can't tell you** — weather, terminal crowding or delay causes; official landing "
         "or passenger totals; any aircraft the receivers do not hear; and it is not for "
         "navigation, dispatch or emergency use; it is not for navigation."

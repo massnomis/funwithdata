@@ -423,9 +423,26 @@ options (ntfy, Telegram bot, Pushover, WhatsApp) are listed in
 `ops/alert-hook.sh.example`. Until one is chosen, alerts reach only the log
 and the hook on the PC itself.
 
-# Hourly health check (macOS launchd)
+**This PC path is the authoritative health check.** The systemd
+`ziondata-health.timer` above runs every 3 minutes: it restarts a site
+after 3 failed process checks in a row, judges data freshness, and
+appends every alert to `~/run-logs/alerts.log` (plus the optional hook).
+When a site looks down or stale, trust this timer's log first. The Mac
+launchd checker below is retired and kept only as a rollback/manual
+fallback; it is not authoritative and its alerts do not replace the PC
+timer's.
 
-`health_check.py` checks every ziondata.link site once an hour, two ways:
+# Hourly health check (macOS launchd) — retired, rollback only
+
+> **Retired.** The authoritative health path is the PC systemd
+> `ziondata-health.timer` (every 3 minutes; see "Data freshness and
+> alerts" above). This Mac launchd checker is kept only as a
+> rollback/manual fallback if the PC path itself is unavailable. Do not
+> treat its hourly result as the live health state, and do not install
+> it as a second always-on checker alongside the PC timer.
+
+When run manually as that fallback, `health_check.py` checks every
+ziondata.link site once an hour, two ways:
 
 - **local**: the app's own port on `127.0.0.1` (is the process running?);
 - **public**: the same health path at its hostname, through the Cloudflare tunnel

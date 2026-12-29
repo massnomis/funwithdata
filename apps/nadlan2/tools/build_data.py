@@ -44,6 +44,31 @@ def clean(v):
     return v
 
 
+def pct_change(a, b):
+    """Percent change from b to a, one decimal; None when either side is
+    missing or zero (never an invented change)."""
+    if a is None or b is None or not a or not b:
+        return None
+    return round((a / b - 1) * 100, 1)
+
+
+def comparable(a, b):
+    """Five-year change is headline-worthy only like-for-like: both years
+    reliable with >=20 sales, neither year's typical home plot-sized
+    (>250 m2), and typical size not shifting materially (mix artefact)."""
+    if a is None or b is None:
+        return False
+    vals = [a.clean_sales, b.clean_sales, a.median_area_m2, b.median_area_m2]
+    if any(v is None or (isinstance(v, float) and math.isnan(v)) for v in vals):
+        return False
+    return bool(
+        a.reliable and b.reliable
+        and a.clean_sales >= 20 and b.clean_sales >= 20
+        and a.median_area_m2 <= 250 and b.median_area_m2 <= 250
+        and 0.7 <= a.median_area_m2 / b.median_area_m2 <= 1.43
+    )
+
+
 EN_OVERRIDES = {
     "תל אביב -יפו": "Tel Aviv-Yafo",
 }
@@ -168,28 +193,8 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
         prev = by_year.get(LATEST_FULL_YEAR - 1)
         five = by_year.get(LATEST_FULL_YEAR - 5)
 
-        def pct(a, b):
-            if a is None or b is None or not a or not b:
-                return None
-            return round((a / b - 1) * 100, 1)
-
         head = full if full is not None else last
 
-        def comparable(a, b):
-            """Five-year change is headline-worthy only like-for-like: both years
-            reliable with >=20 sales, neither year's typical home plot-sized
-            (>250 m2), and typical size not shifting materially (mix artefact)."""
-            if a is None or b is None:
-                return False
-            vals = [a.clean_sales, b.clean_sales, a.median_area_m2, b.median_area_m2]
-            if any(v is None or (isinstance(v, float) and math.isnan(v)) for v in vals):
-                return False
-            return bool(
-                a.reliable and b.reliable
-                and a.clean_sales >= 20 and b.clean_sales >= 20
-                and a.median_area_m2 <= 250 and b.median_area_m2 <= 250
-                and 0.7 <= a.median_area_m2 / b.median_area_m2 <= 1.43
-            )
         summaries.append(
             {
                 "code": code,
@@ -209,11 +214,11 @@ def build_towns() -> tuple[list[dict], dict[str, list]]:
                 "p75_ppm": clean(head.p75_ppm_nis),
                 "clean_sales": clean(head.clean_sales),
                 "reliable": bool(head.reliable),
-                "chg_1y": pct(
+                "chg_1y": pct_change(
                     full.median_ppm_nis if full is not None else None,
                     prev.median_ppm_nis if prev is not None else None,
                 ),
-                "chg_5y": pct(
+                "chg_5y": pct_change(
                     full.median_ppm_nis if full is not None else None,
                     five.median_ppm_nis if five is not None else None,
                 ),
