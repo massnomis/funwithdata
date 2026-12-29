@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import logging
 import math
@@ -271,7 +272,7 @@ class Upstream:
                     retry_after_s=RATE_LIMIT_BACKOFF_S,
                 ) from err
             raise UpstreamError(f"The upstream map service answered HTTP {err.code}.") from err
-        except (urllib.error.URLError, TimeoutError, OSError) as err:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as err:
             raise UpstreamError("The upstream map service did not answer.") from err
         if len(body) > MAX_UPSTREAM_BYTES:
             raise UpstreamError("The upstream answer was too large to show.")
@@ -295,6 +296,14 @@ UPSTREAM = Upstream()
 # ---------------------------------------------------------------- WFS proxy
 
 
+def _reject_duplicates(params: dict[str, list[str]]) -> None:
+    """A repeated parameter is ambiguous (?layer=a&layer=b): refuse it
+    instead of silently taking the first value."""
+    for key, values in params.items():
+        if len(values) > 1:
+            raise BadRequest(f"duplicate parameter: {key}")
+
+
 def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], int]:
     """Validate /api/wfs parameters; returns (layer, upstream params, limit).
 
@@ -304,6 +313,7 @@ def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], 
     Unknown parameters are refused, as on /api/wms, rather than silently
     ignored.
     """
+    _reject_duplicates(params)
     unknown = set(params) - {"layer", "limit", "bbox", "gush", "parcel"}
     if unknown:
         raise BadRequest(f"unsupported parameter: {sorted(unknown)[0]}")
@@ -368,8 +378,26 @@ def parse_wfs_query(params: dict[str, list[str]]) -> tuple[str, dict[str, str], 
     return layer, upstream, limit
 
 
-def clean_geojson(body: bytes) -> bytes:
+def _num_eq(value: object, wanted: int) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return value == wanted
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip()) == wanted
+    return False
+
+
+def clean_geojson(
+    body: bytes, gush: int | None = None, parcel: int | None = None
+) -> bytes:
     """Parse the WFS answer and drop internal identifier properties.
+
+    When gush (and optionally parcel) were requested, post-filter to
+    them: the upstream CQL name filter does not always narrow (a
+    6904/106 search returned parcel 1 first, 2026-12-29), and serving
+    a different parcel than asked for is worse than serving none.
+    The bbox/tap path passes neither and is untouched.
 
     The answer served to the browser must be strict JSON: Python's json
     module otherwise accepts (and re-emits) NaN/Infinity, which the
@@ -388,6 +416,17 @@ def clean_geojson(body: bytes) -> bytes:
     features = doc.get("features")
     if not isinstance(features, list) or not all(isinstance(f, dict) for f in features):
         raise UpstreamError("The upstream map service sent an unexpected answer.")
+    if gush is not None:
+        features = [
+            f for f in features
+            if isinstance(f.get("properties"), dict)
+            and _num_eq(f["properties"].get("gush_num"), gush)
+            and (parcel is None or _num_eq(f["properties"].get("parcel"), parcel))
+        ]
+        doc["features"] = features
+        for key in ("totalFeatures", "numberReturned"):
+            if key in doc:
+                doc[key] = len(features)
     for feature in features:
         props = feature.get("properties")
         if isinstance(props, dict):
@@ -421,13 +460,17 @@ def wfs_query_with_age(
     (cache-store time on a hit) so the page can label retrieval time
     honestly instead of implying a fresh fetch."""
     _layer, upstream_params, _limit = parse_wfs_query(params)
+    # Selector already validated as whole numbers by parse_wfs_query.
+    gush = int(params["gush"][0]) if params.get("gush") else None
+    parcel = int(params["parcel"][0]) if params.get("parcel") else None
     url = OPEN_WFS + "?" + urllib.parse.urlencode(upstream_params)
     # Validate before caching (clean_geojson runs again to produce the
     # served body; answers are small and correctness beats the re-parse).
     body, from_cache, fetched_at = upstream.fetch_with_age(
-        url, cache_ttl_s=WFS_CACHE_TTL_S, validate=clean_geojson
+        url, cache_ttl_s=WFS_CACHE_TTL_S,
+        validate=lambda b: clean_geojson(b, gush, parcel),
     )
-    return clean_geojson(body), from_cache, fetched_at
+    return clean_geojson(body, gush, parcel), from_cache, fetched_at
 
 
 # ---------------------------------------------------------------- WMS proxy
@@ -441,6 +484,7 @@ def parse_wms_query(params: dict[str, list[str]]) -> dict[str, str]:
     fixed constant here, so nothing user-supplied can widen the request
     (no other WMS operation, format, style or layer stack).
     """
+    _reject_duplicates(params)
     unknown = set(params) - {"layers", "bbox", "width", "height"}
     if unknown:
         raise BadRequest(f"unsupported parameter: {sorted(unknown)[0]}")
@@ -501,6 +545,16 @@ def wms_tile(params: dict[str, list[str]], upstream: Upstream = UPSTREAM) -> tup
     )
     _require_png(body)  # cached bodies were validated on store; belt and braces
     return body, from_cache
+
+
+def parse_search_query(params: dict[str, list[str]]) -> str:
+    """Validate /api/search parameters; returns the search text.
+    Unknown and duplicate parameters are refused, as on /api/wms."""
+    _reject_duplicates(params)
+    unknown = set(params) - {"q"}
+    if unknown:
+        raise BadRequest(f"unsupported parameter: {sorted(unknown)[0]}")
+    return (params.get("q") or [""])[0]
 
 
 def place_search(query: str, upstream: Upstream = UPSTREAM) -> tuple[bytes, bool]:
@@ -781,6 +835,7 @@ class Handler(BaseHTTPRequestHandler):
         cache: str = "no-store",
         extra: list[tuple[str, str]] | None = None,
     ) -> None:
+        self._response_started = True
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -813,11 +868,23 @@ class Handler(BaseHTTPRequestHandler):
         # X-Forwarded-For is client-spoofable, so it is not trusted here.
         return self.headers.get("CF-Connecting-IP", "").strip() or self.client_address[0]
 
+    # Routes whose GET can spend rate-limit budget or call upstream.
+    # HEAD must never do either, so it is refused there (405, Allow:
+    # GET) and served normally (headers only) on the cheap local routes.
+    _HEAD_REFUSED = frozenset({"/api/wms", "/api/wfs", "/api/search", "/api/status"})
+
     def do_GET(self) -> None:  # noqa: N802
+        self._response_started = False
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
-        params = urllib.parse.parse_qs(parsed.query)
+        params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         try:
+            if self.command == "HEAD" and path in self._HEAD_REFUSED:
+                return self._json(
+                    405,
+                    {"error": "HEAD is not supported here; use GET"},
+                    extra=[("Allow", "GET")],
+                )
             if path in ("/", "/index.html"):
                 return self._send(
                     200,
@@ -832,6 +899,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 return self._json(200, STATUS.document())
             if path == "/api/wms":
+                parse_wms_query(params)  # refuse bad input before spending budget
                 if not TILE_LIMITER.allow(self._client_key()):
                     return self._json(
                         429,
@@ -847,6 +915,12 @@ class Handler(BaseHTTPRequestHandler):
                     [("X-Cache", "hit" if from_cache else "miss")],
                 )
             if path in ("/api/wfs", "/api/search"):
+                # Refuse bad/duplicate input before spending rate-limit
+                # budget or touching upstream.
+                if path == "/api/wfs":
+                    parse_wfs_query(params)
+                else:
+                    parse_search_query(params)
                 if not LIMITER.allow(self._client_key()):
                     return self._json(
                         429,
@@ -863,7 +937,7 @@ class Handler(BaseHTTPRequestHandler):
                         ),
                     ))
                 else:
-                    body, from_cache = place_search((params.get("q") or [""])[0])
+                    body, from_cache = place_search(parse_search_query(params))
                 extra.append(("X-Cache", "hit" if from_cache else "miss"))
                 return self._send(
                     200,
@@ -895,8 +969,53 @@ class Handler(BaseHTTPRequestHandler):
             if err.retry_after_s:
                 extra.append(("Retry-After", str(int(err.retry_after_s))))
             return self._json(err.status, {"error": str(err)}, extra=extra)
+        except (BrokenPipeError, ConnectionResetError):
+            # The visitor went away mid-answer; nobody is left to tell.
+            log.debug("client disconnected during %s", path)
+            return None
+        except Exception:
+            # Never drop the connection silently: log the detail here,
+            # tell the visitor only that it failed. If headers already
+            # went out, a second response would corrupt the first.
+            log.exception("unhandled error serving %s", path)
+            if getattr(self, "_response_started", False):
+                self.close_connection = True
+                return None
+            return self._json(500, {"error": "internal error"})
 
     do_HEAD = do_GET  # noqa: N815
+
+    def _method_not_allowed(self) -> None:
+        self._response_started = False
+        self._json(
+            405,
+            {"error": "method not allowed; use GET"},
+            extra=[("Allow", "GET, HEAD")],
+        )
+
+    do_POST = _method_not_allowed  # noqa: N815
+    do_PUT = _method_not_allowed  # noqa: N815
+    do_PATCH = _method_not_allowed  # noqa: N815
+    do_DELETE = _method_not_allowed  # noqa: N815
+    do_OPTIONS = _method_not_allowed  # noqa: N815
+    do_TRACE = _method_not_allowed  # noqa: N815
+    do_CONNECT = _method_not_allowed  # noqa: N815
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        # BaseHTTPRequestHandler's default is an HTML page with no
+        # security headers (unknown method -> 501, over-long URI,
+        # malformed request line). Keep the same JSON error shape as
+        # every other answer from this server.
+        if getattr(self, "_response_started", False):
+            self.close_connection = True
+            return
+        self._response_started = False
+        extra = [("Allow", "GET, HEAD")] if code in (405, 501) else []
+        try:
+            self._json(code, {"error": message or self.responses.get(code, ("error",))[0]},
+                       extra=extra)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def log_message(self, fmt: str, *args) -> None:
         log.debug("%s - %s", self.address_string(), fmt % args)
