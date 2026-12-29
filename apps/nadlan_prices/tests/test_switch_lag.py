@@ -55,3 +55,44 @@ def test_placeholder_names_the_section():
     assert ui.view_label("place") == "Town"
     assert ui.view_label("rankings") == "Map · Rankings"
     assert ".section-loading" in ui.CSS
+
+
+def test_placeholder_container_is_not_collapsed_by_style_rule():
+    # Regression (live PR #270): the hide-stale <style> shared the
+    # placeholder's markdown, and the rule collapsing style-holding
+    # containers to zero height clipped the loading banner itself --
+    # in the DOM, never visibly rendered. Both guards must stay.
+    assert ":has(style):not(:has(.section-loading))" in ui.CSS
+    source = (HERE / "ui.py").read_text()
+    placeholder = source.split("def loading_placeholder")[1].split("\n\n\n")[0]
+    assert 'slot.markdown(\n        f"<p class=\'section-loading\'' in placeholder
+    assert "style +" not in placeholder
+
+
+def test_placeholder_is_a_visible_banner():
+    # Real height, contrast and a spinner -- not muted aria-only text.
+    assert ".section-loading{display:flex" in ui.CSS
+    assert "min-height:52px" in ui.CSS
+    assert "section-spin" in ui.CSS
+
+
+def test_both_phases_hide_stale():
+    assert ui.PHASE1_HIDE_STALE is True
+    app = (HERE / "app.py").read_text()
+    assert "ui.loading_placeholder(page, hide_stale=ui.PHASE1_HIDE_STALE)" in app
+    assert "ui.loading_placeholder(page, hide_stale=True)" in app
+
+
+def test_click_feedback_banner_and_dim_installed():
+    js = ui.SWITCH_FEEDBACK_JS
+    assert "nadlan-switch-banner" in js
+    assert '.st-key-nav button' in js
+    assert 'st-key-view_' in js
+    assert 'aria-checked' in js  # already-selected section: no banner
+    assert "data-nadlan-dimmed" in js
+    # Cleanup: hand over to the server placeholder, clear when the run
+    # finishes, hard cap so it can never stick.
+    assert ".section-loading" in js
+    assert "8000" in js
+    app = (HERE / "app.py").read_text()
+    assert "ui.switch_feedback()" in app
