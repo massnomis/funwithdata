@@ -20,8 +20,14 @@ Stale data never restarts anything: restarting a site does not fix an
 upstream feed, and a restart loop would hide the real problem.
 
 A site whose freshness document cannot be fetched, or carries no timestamp,
-is "unknown": logged every run, never alerted. The process checks already
-alert when a site is down, and "unknown" must not read as "fresh".
+is "unknown": logged every run, and alerted once it has stayed unknown for
+FRESHNESS_UNKNOWN_AFTER_MIN (default 30) minutes, then repeated like stale.
+Brief unknowns stay silent (the process checks already alert when a site is
+down), but a collector that stops publishing must page, not just log, and
+"unknown" must never read as "fresh". Flapping is deduped: a recovery inside
+FRESHNESS_FLAP_COOLDOWN_MIN (default 60) minutes of the stale alert sends no
+recovery and no fresh stale alert if it flips back; the recovery is sent
+once the site is still ok after the cooldown.
 
 Standard library only. Usage:
     python3 ops/data_freshness.py            # one run, alerts on changes
@@ -71,6 +77,8 @@ LOCAL_PORTS = {
     "govmap": 8820,
 }
 ALERTABLE = {"stale", "degraded"}
+UNKNOWN_AFTER_MIN = float(os.environ.get("FRESHNESS_UNKNOWN_AFTER_MIN", "30"))
+FLAP_COOLDOWN_MIN = float(os.environ.get("FRESHNESS_FLAP_COOLDOWN_MIN", "60"))
 
 
 def _interpret_data():
@@ -139,16 +147,34 @@ def decide(state: dict, results: list[dict], now: float,
                  "alerted": prev.get("alerted")}
         if r["status"] != prev.get("status"):
             entry["since"] = now
+        alerted = prev.get("alerted")
         if r["status"] in ALERTABLE:
-            due = prev.get("status") not in ALERTABLE or not prev.get("alerted") or \
-                now - prev["alerted"] >= repeat_hours * 3600
+            due = not alerted or now - alerted >= repeat_hours * 3600
+            # Flap dedupe: brief ok between stale runs does not re-page
+            # inside the cooldown; the 6 h repeat still applies after it.
+            if due and alerted and prev.get("status") == "ok" and \
+                    now - alerted < FLAP_COOLDOWN_MIN * 60:
+                due = False
             if due:
                 entry["alerted"] = now
                 alerts.append({**r, "event": "stale", "severity": "warning"})
-        elif r["status"] == "ok" and prev.get("status") in ALERTABLE:
-            entry["alerted"] = None
-            alerts.append({**r, "event": "recovery", "severity": "info",
-                           "detail": f"data fresh again; {r['detail']}"})
+        elif r["status"] == "unknown":
+            persistent = now - entry["since"] >= UNKNOWN_AFTER_MIN * 60
+            due = persistent and (not alerted or
+                                  now - alerted >= repeat_hours * 3600)
+            if due:
+                entry["alerted"] = now
+                alerts.append({**r, "event": "unknown", "severity": "warning",
+                               "detail": f"freshness unknown for "
+                                         f"{(now - entry['since']) / 60:.0f} min; "
+                                         f"{r['detail']}"})
+        elif r["status"] == "ok" and alerted:
+            if now - alerted >= FLAP_COOLDOWN_MIN * 60:
+                entry["alerted"] = None
+                alerts.append({**r, "event": "recovery", "severity": "info",
+                               "detail": f"data fresh again; {r['detail']}"})
+            # else: keep alerted; recovery (or a deduped re-stale) is
+            # decided on a later run once the cooldown has passed.
         sites[r["site"]] = entry
     return {"sites": sites, "last_run": now}, alerts
 

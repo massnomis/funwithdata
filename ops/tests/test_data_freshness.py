@@ -61,7 +61,7 @@ def test_alerts_on_transition_repeat_and_recovery_only():
     state, alerts = df.decide(state, [_result("ok")], now=1000.0 + 8 * 3600)
     assert [a["event"] for a in alerts] == ["recovery"]
     state, alerts = df.decide(state, [_result("unknown")], now=1000.0 + 9 * 3600)
-    assert alerts == []  # unknown is logged, never alerted
+    assert alerts == []  # brief unknown is logged, not yet alerted
 
 
 def test_send_alert_writes_log_and_json_payload_to_hook(tmp_path, monkeypatch):
@@ -92,3 +92,31 @@ def test_hotstreets_shares_nadlan2_local_document():
     assert sites["hotstreets"]["data_url"] == sites["nadlan2"]["data_url"]
     assert df.local_url(sites["hotstreets"]) == df.local_url(sites["nadlan2"]) \
         == "http://127.0.0.1:8785/data/meta.json"
+
+
+def test_persistent_unknown_pages_once_then_recovers():
+    t0 = 1000.0
+    state, alerts = df.decide({}, [_result("unknown")], now=t0)
+    assert alerts == []
+    state, alerts = df.decide(state, [_result("unknown")], now=t0 + 29 * 60)
+    assert alerts == []
+    state, alerts = df.decide(state, [_result("unknown")], now=t0 + 31 * 60)
+    assert [a["event"] for a in alerts] == ["unknown"]
+    state, alerts = df.decide(state, [_result("unknown")], now=t0 + 40 * 60)
+    assert alerts == []  # deduped until the 6 h repeat
+    state, alerts = df.decide(state, [_result("ok")], now=t0 + 31 * 60 + 3600)
+    assert [a["event"] for a in alerts] == ["recovery"]
+
+
+def test_flapping_stale_ok_stale_pages_once():
+    t0 = 1000.0
+    state, alerts = df.decide({}, [_result("stale")], now=t0)
+    assert [a["event"] for a in alerts] == ["stale"]
+    state, alerts = df.decide(state, [_result("ok")], now=t0 + 600)
+    assert alerts == []  # recovery inside cooldown is held
+    state, alerts = df.decide(state, [_result("stale")], now=t0 + 1200)
+    assert alerts == []  # flip back inside cooldown does not re-page
+    state, alerts = df.decide(state, [_result("ok")], now=t0 + 1800)
+    assert alerts == []
+    state, alerts = df.decide(state, [_result("ok")], now=t0 + 3700)
+    assert [a["event"] for a in alerts] == ["recovery"]
