@@ -106,3 +106,30 @@ def test_age_text_rounding_matches_english():
     assert i18n.age_text(150, "en") == "2 min ago"
     assert _has_hebrew(i18n.age_text(45, "he"))
     assert _has_hebrew(i18n.age_text(150, "he"))
+
+
+def test_footer_follows_selected_language():
+    from ui_components import footer_html
+
+    en = footer_html("en")
+    assert "Live positions run a minute or two behind" in en
+    assert "All projects" in en
+    assert not _has_hebrew(en)
+    # Default and junk values are English, never Hebrew.
+    assert footer_html() == en
+    assert footer_html("junk") == en
+    he = footer_html("he")
+    assert _has_hebrew(he)
+    assert "Live positions" not in he
+    assert "Open Bus Stride API" in he  # source name stays Latin
+
+
+def test_app_footer_uses_the_toggles_language_not_session_state():
+    # Regression pin: footer(current_lang()) re-read session state after
+    # nav.run() and a stale Hebrew footer survived in English mode live.
+    # The footer must take the same `lang` the banner/brand/menu use.
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "footer(lang)" in source
+    assert "footer(current_lang())" not in source

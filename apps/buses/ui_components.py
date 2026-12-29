@@ -2221,11 +2221,17 @@ def column_chart(
     st.altair_chart(chart, theme=None, width="stretch")
 
 
+def footer_html(lang: str = "en") -> str:
+    """The attribution line in the selected language (English by default)."""
+    return f"<div class='footer'>{_t('footer', normalize_lang(lang))}</div>"
+
+
 def footer(lang: str = "en") -> None:
-    st.markdown(
-        f"<div class='footer'>{_t('footer', lang)}</div>",
-        unsafe_allow_html=True,
-    )
+    # Stable container key: the footer updates in place when the language
+    # toggle flips, instead of a stale element from the previous language
+    # surviving a fragment-refresh race.
+    with st.container(key="site_footer"):
+        st.markdown(footer_html(lang), unsafe_allow_html=True)
 
 
 # ===========================================================================

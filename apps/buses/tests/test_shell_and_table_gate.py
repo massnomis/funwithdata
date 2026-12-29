@@ -89,3 +89,16 @@ def test_table_payload_the_gate_skips_is_material_at_339_rows():
     ]
     payload = pd.DataFrame(rows).to_json(orient="records").encode("utf-8")
     assert len(payload) > 30_000
+
+
+def test_shell_banner_wording_matches_in_app_banner():
+    # The pre-load shell and the in-app banner must say the same thing.
+    text = _shell_text()
+    assert "Bus Map is the main everyday version." in text
+    assert (
+        "This deeper explorer stays for lines, transfers, corridors and delays."
+        in text
+    )
+    assert "bus2.ziondata.link" in text
+    assert "newer main version" not in text
+    assert "stays available for now" not in text
