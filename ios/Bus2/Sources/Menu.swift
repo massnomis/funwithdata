@@ -7,6 +7,13 @@ import ZiondataKit
 /// now", so every app ends with the same More tab and the saved and
 /// data screens have a named home instead of hiding inside other tabs.
 enum BusMenu {
+    /// Attribution shown under "About this data". Credit only: the
+    /// cross-check runs server-side, so no API key ships in the client.
+    static var liveArrivalsCredit: String {
+        tr("Live arrivals cross-check: israel-public-transport-api by Benyamin Ginzburg",
+           "בדיקת הגעות חיות: israel-public-transport-api מאת Benyamin Ginzburg")
+    }
+
     static var categories: [MenuCategory] {
         [
             MenuCategory(
@@ -90,7 +97,11 @@ struct MoreScreen: View {
                         ForEach(category.items) { item in
                             row(item)
                         }
-                        if category.id == "data" { feedRows }
+                        if category.id == "data" {
+                            feedRows
+                            Text(BusMenu.liveArrivalsCredit)
+                                .font(.footnote).foregroundStyle(Theme.ink2)
+                        }
                     }
                 }
             }

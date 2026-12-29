@@ -23,6 +23,13 @@ final class MenuTests: XCTestCase {
         }
     }
 
+    func testLiveArrivalsCreditNamesSourceAndAuthor() {
+        // Locale-independent: the API name and author stay verbatim
+        // in both the English and Hebrew credit lines.
+        XCTAssertTrue(BusMenu.liveArrivalsCredit.contains("israel-public-transport-api"))
+        XCTAssertTrue(BusMenu.liveArrivalsCredit.contains("Benyamin Ginzburg"))
+    }
+
     func testOldTabLaunchNamesStillOpen() {
         XCTAssertEqual(Screen(launchValue: "alerts"), .more)
         XCTAssertEqual(Screen(launchValue: "more"), .more)
