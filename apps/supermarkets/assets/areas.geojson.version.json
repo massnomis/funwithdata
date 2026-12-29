@@ -1,0 +1,8 @@
+{
+  "version": "sha256:707a59335b17 (גיבוב תוכן)",
+  "version_kind": "content-hash",
+  "sha256": "707a59335b178ff860f5a90be67a83060ca856c75dd2b146c6eb653168d6c4f9",
+  "source_file": "areas.geojson",
+  "built_at": null,
+  "note": "sidecar for the file as committed; build scripts rewrite built_at on rebuild"
+}

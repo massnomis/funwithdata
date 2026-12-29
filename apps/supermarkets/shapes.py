@@ -18,9 +18,10 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.append(str(_REPO))  # appended, so this folder's own modules win
 try:
-    from shared import provenance, towns
+    from shared import provenance, shape_version, towns
 except ImportError:  # no shared package: areas stay on the file, maps still work
     provenance = None
+    shape_version = None
     towns = None
 
 
@@ -80,6 +81,13 @@ def areas_provenance() -> dict[str, Any]:
         except Exception:
             pass  # provenance stays unknown; the line below says so
         prov = towns.areas_provenance()
+    if prov.get("version") is None and shape_version is not None:
+        # File-served (or core without a version): name the areas file by
+        # its content hash, labelled as such, instead of "unknown". The
+        # sidecar written at build time is verified against the bytes.
+        found = shape_version.file_version(AREAS_FILE)
+        if found is not None:
+            prov = {**prov, "version": found["version"]}
     return {
         **prov,
         "line_he": provenance.provenance_line_he(
