@@ -4152,8 +4152,15 @@ async def limit_and_headers(request: Request, call_next):
         _hits[key] = _hits.get(key, 0) + 1
     response = await call_next(request)
     if not (api or admin or path == "/healthz"):
-        # Static files must revalidate, so a new deploy is not hidden behind a stale cached page.
-        response.headers["Cache-Control"] = "no-cache"
+        # HTML shell: two fresh minutes at edge/browser, then stale while
+        # revalidating (StaticFiles already sends ETag and answers 304).
+        # Other static files are unhashed, so they revalidate every time;
+        # /api/, /admin and /healthz are never given shell caching.
+        response.headers["Cache-Control"] = (
+            "public, max-age=120, stale-while-revalidate=600"
+            if path == "/" or path.endswith(".html")
+            else "no-cache"
+        )
     return response
 
 

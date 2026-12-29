@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,13 +32,17 @@
     .lead{margin:6px 0 0;color:var(--mute);max-width:44rem}
     .summary{display:flex;gap:10px;align-items:center}
     .summary .btn{flex:none}
+    .lang-btn[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+    .state-icon{font-weight:800;flex:none}
+    [dir="rtl"] .jump-label{letter-spacing:0}
+    [dir="rtl"] body{font-family:-apple-system,"Segoe UI",system-ui,Arial,sans-serif}
     .chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
     .chip.up,.chip.stale,.chip.down{color:var(--ink)}
     .chip.stale{border-color:rgba(255,184,77,.5)}
     .chip .lines{display:grid;gap:2px;min-width:0}
     .problem{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px}
     .names{display:flex;flex-wrap:wrap;column-gap:14px}
-    .chip a{display:inline-flex;align-items:center;min-height:28px;color:inherit;text-underline-offset:3px}
+    .chip a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
     .chip a:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:4px}
     .chip.down{border-color:var(--red);background:rgba(255,77,109,.14)}
     .dot{width:9px;height:9px;border-radius:50%;background:var(--grey);flex:none}
@@ -55,10 +59,12 @@
     .btn.main{background:#2b5cc8;border-color:#2b5cc8;color:#fff}
     .btn.main:hover{background:#3a70e4;border-color:#3a70e4}
     .btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-    .btn:disabled{color:#b3c0de;cursor:default}
+    .btn:disabled,.btn[aria-disabled="true"]{color:#b3c0de;cursor:default}
+    .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+    a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:4px}
     .btn[hidden]{display:none}
-    .skip{position:absolute;left:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
-    .skip:focus{left:16px}
+    .skip{position:absolute;inset-inline-start:-999px;top:8px;background:var(--card2);color:var(--ink);padding:8px 12px;border-radius:8px;z-index:5}
+    .skip:focus{inset-inline-start:16px}
     main{max-width:1320px;margin:0 auto;padding:18px 24px 40px}
     /* Category menu: jump straight to a topic instead of scrolling the whole page.
        Chips wrap, so a phone never scrolls sideways. */
@@ -70,7 +76,20 @@
     .jump a:focus-visible{outline:3px solid #fff;outline-offset:3px}
     .jump a[aria-current="location"]{background:var(--gold);border-color:var(--gold);color:#0a1330}
     .topic,footer{scroll-margin-top:16px}
-    .role{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700}
+    /* First-screen choices: the canonical site for each job, tappable before
+       the status check or the full card list has loaded. Static HTML, so it
+       also works with JavaScript off. */
+    .start{max-width:1320px;margin:0 auto;padding:8px 24px 2px}
+    .start h2{margin:8px 0 8px;font-size:16px}
+    .start h2 span{color:var(--mute);font-weight:400}
+    .start-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+    .start a{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:10px 14px;
+      border:1px solid rgba(230,195,106,.45);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none}
+    .start a:hover{border-color:var(--gold);background:var(--card2)}
+    .start a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    .start b{font-size:15.5px;line-height:1.3}
+    .start small{color:var(--mute);font-size:13px;line-height:1.3}
+    .role{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700}
     .role.start{background:rgba(230,195,106,.18);color:var(--gold);border:1px solid rgba(230,195,106,.55)}
     .role.deeper{background:rgba(147,164,201,.14);color:#c9d4ee;border:1px solid var(--line)}
     .site-h .titles{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
@@ -86,12 +105,13 @@
     }
     @media (max-width:760px){
       .grid{grid-template-columns:1fr;gap:12px}
+      iframe{height:min(520px,70vh)}
     }
     article.site{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
     .site-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:14px 16px 6px}
     @media (max-width:760px){.site-h{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding-bottom:10px}}
     .site-h h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
-    .status{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 9px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+    .status{display:inline-flex;align-items:center;gap:8px;padding-block:3px;padding-inline:9px 10px;border-radius:7px;background:rgba(147,164,201,.14);color:#c9d4ee;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
     .status[hidden],.chip[hidden]{display:none}
     .status.up,.status.redirect{background:rgba(61,220,151,.13);color:#7fe9bd}
     .status.stale,.status.degraded,.status.age-unknown{background:rgba(255,184,77,.16);color:#ffce85}
@@ -100,21 +120,20 @@
     article.site.stale,article.site.degraded,article.site.age-unknown{border-color:rgba(255,184,77,.5)}
     article.site.down{border-color:var(--red)}
     .site-d{margin:0;padding:0 16px 6px;color:#bcc8e4;font-size:15px;line-height:1.45}
-    .site-src{margin:0;padding:0 16px 12px;color:#8fa3c8;font-size:13px;line-height:1.4}
+    .site-src{margin:0;padding:0 16px 12px;color:#8fa3c8;font-size:13.5px;line-height:1.4}
     iframe{width:100%;height:520px;border:0;border-top:1px solid var(--line);background:#0a1330;display:block}
     .placeholder{margin:auto 0 0;padding:44px 16px;text-align:center;color:var(--mute);border-top:1px solid var(--line);font-size:14px;background:rgba(0,0,0,.12);flex:1}
     .placeholder b{color:var(--ink);display:block;margin-bottom:6px}
-    footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13px}
+    footer{max-width:1320px;margin:0 auto;padding:6px 24px 36px;color:var(--mute);font-size:13.5px}
     footer a{display:inline-flex;align-items:center;min-height:44px;color:#bcc8e4;font-size:14px;text-underline-offset:3px}
     .notice{max-width:1320px;margin:10px auto 0;padding:0 24px}
     /* Plain-text trust strip and static first-screen answer: readable without JS. */
     .trust,.answer{max-width:1320px;margin:0 auto;padding:6px 24px 0}
     .trust p{margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:#c9d4ee;font-size:13.5px;line-height:1.5}
     .trust strong{color:var(--ink)}
-    .trust a{color:#bcc8e4;text-underline-offset:3px}
+    .trust a,.answer a,footer .about-data a{display:inline-block;padding-block:12px;margin-block:-12px;color:#bcc8e4;text-underline-offset:3px}
     .answer h2{margin:14px 0 4px;font-size:18px}
     .answer p{margin:0 0 6px;color:#bcc8e4;max-width:60rem}
-    .answer a{color:#bcc8e4;text-underline-offset:3px}
     .about-data{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:8px 0;max-width:60rem}
     .about-data dt{color:var(--ink);font-weight:600}
     .about-data dd{margin:0}
@@ -127,11 +146,16 @@
     .actions{margin-top:auto;padding:2px 16px 16px;display:flex;gap:10px}
     /* Phones: title and Refresh share a row, the summary gets its own, with room kept for its result. */
     @media (max-width:760px){
-      header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:18px 16px 6px}
+      header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:14px 16px 2px}
       header>div,header>.summary{display:contents}
-      .lead{grid-column:1/-1;grid-row:2}
-      .summary .btn{grid-column:2;grid-row:1}
-      .summary .chip{grid-column:1/-1;margin-top:14px;align-items:flex-start;padding:12px 14px;min-height:92px}
+      .lead{grid-column:1;grid-row:2}
+      .summary .btn{grid-row:1}
+      #refresh{grid-column:2}
+      #lang-toggle{grid-column:2;grid-row:2;align-self:center}
+      .summary .chip{grid-column:1/-1;margin-top:10px;align-items:flex-start;padding:10px 12px}
+      .start{padding:4px 16px 0}
+      .start-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .start a{min-height:60px;padding:8px 12px}
       .summary .chip .dot{margin-top:6px}
       .names{flex-basis:100%}
       .chip a{min-height:44px}
@@ -142,31 +166,35 @@
   </style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to sites</a>
+<a class="skip" href="#start" data-i18n="skip">Skip to sites</a>
 <div class="stripe"></div>
 
 <header>
   <div>
     <h1>ziondata.link</h1>
-    <p class="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
+    <p class="lead" data-i18n="lead">Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.</p>
   </div>
   <div class="summary">
-    <span class="chip" id="chip-up"><span class="dot"></span>Checking the sites…</span>
-    <button class="btn" id="refresh" type="button">Refresh</button>
+    <span class="chip" id="chip-up"><span class="dot"></span><span data-i18n="checkingSites">Checking the sites…</span></span>
+    <span class="sr-only" id="chip-live" role="status"></span>
+    <button class="btn lang-btn" id="lang-toggle" type="button" aria-pressed="false" aria-label="Switch to Hebrew" lang="he" dir="rtl">עברית</button>
+    <button class="btn" id="refresh" type="button" data-i18n="refresh">Refresh</button>
   </div>
 </header>
 
+<section class="start" id="start" aria-labelledby="start-h">
+  <h2 id="start-h" data-i18n="startHeading">Start here <span>— pick a job, open the site for it</span></h2>
+  <div class="start-grid">
+    <a href="https://bus2.ziondata.link/" data-i18n="tileBuses"><b>Live buses</b><small>Bus Map</small></a>
+    <a href="https://supermarket2.ziondata.link/" data-i18n="tileBasket"><b>Cheapest basket</b><small>Basket Map</small></a>
+    <a href="https://nadlan2.ziondata.link/" data-i18n="tileHome"><b>Home sale prices</b><small>Nadlan</small></a>
+    <a href="https://planes.ziondata.link/" data-i18n="tilePlanes"><b>Planes overhead</b><small>Sky over Israel</small></a>
+    <a href="https://mappingaliya.ziondata.link/" data-i18n="tileTowns"><b>When towns began</b><small>Mapping Aliyah</small></a>
+    <a href="https://govmap.ziondata.link/" data-i18n="tileParcels"><b>Land parcels</b><small>GovMap Explorer</small></a>
+  </div>
+</section>
+
 <div class="notice"><div class="warn" id="warn" role="status" hidden></div></div>
-
-<section class="trust" aria-label="Data provenance at a glance">
-  <p><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 11 listings in the hub catalog (10 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
-</section>
-
-<section class="answer" aria-label="What this site is">
-  <h2>What is ziondata.link?</h2>
-  <p>A directory of 10 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
-  <p><strong>Example:</strong> <a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live, built on the open-bus data feed. Or <a href="https://nadlan2.ziondata.link/">Nadlan</a> — median sale prices per square metre from Tax Authority deal records.</p>
-</section>
 
 <nav class="jump" id="jump" aria-label="Categories"></nav>
 
@@ -185,18 +213,30 @@
     <li><a href="https://nadlan.ziondata.link/">Israel Property Prices</a> — deeper property explorer</li>
   </ul></nav></noscript>
 
+<section class="trust" aria-label="Data provenance at a glance">
+  <p data-i18n="trust"><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 11 listings in the hub catalog (10 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
+</section>
+
+<section class="answer" aria-label="What this site is">
+  <h2 data-i18n="whatTitle">What is ziondata.link?</h2>
+  <p data-i18n="whatBody">A directory of 10 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
+  <p data-i18n="example"><strong>Example:</strong> <a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live, built on the open-bus data feed. Or <a href="https://nadlan2.ziondata.link/">Nadlan</a> — median sale prices per square metre from Tax Authority deal records.</p>
+</section>
+
+
 <footer id="about">
-  <h2 style="font-size:15px;margin:0 0 4px;color:var(--ink)">About this data &amp; reuse</h2>
+  <h2 style="font-size:15px;margin:0 0 4px;color:var(--ink)" data-i18n="aboutTitle">About this data &amp; reuse</h2>
   <dl class="about-data">
-    <dt>Source</dt><dd>This hub holds no measurements of its own. It lists projects from its catalog (<a href="/sites.json">/sites.json</a>) and shows each project's own status response (its <code>data_url</code> in the catalog).</dd>
-    <dt>Vintage</dt><dd>The catalog is the copy committed in this repository; statuses and ages are fetched live in your browser on each load, and each project reports its own data age. Nothing is kept between visits.</dd>
-    <dt>Unit</dt><dd>Projects, not measurements: one card per project. Numbers inside a project (prices, ages, counts) are defined and labelled with their unit on that project's own page.</dd>
-    <dt>Caveats</dt><dd>Status is best-effort. &quot;Age unknown&quot; or &quot;Status unknown&quot; means the check could not confirm an age, not that data is fresh; &quot;Live&quot; means the endpoint answered and published an age, not that the data is current.</dd>
-    <dt>Citation</dt><dd>Cite the project you used and the source its page names, e.g. &quot;Bus Map (ziondata.link), built on the open-bus data&quot;. Reuse of links and figures is welcome with attribution to ziondata.link; see <a href="/llms.txt">/llms.txt</a> for reuse and polite-use notes.</dd>
-    <dt>What this can't tell you</dt><dd>Whether a project's data is complete or accurate, whether a status is delayed, or how a figure was computed. Open the project and read its own caveats before relying on a number.</dd>
+    <dt data-i18n="aboutSourceT">Source</dt><dd data-i18n="aboutSource">This hub holds no measurements of its own. It lists projects from its catalog (<a href="/sites.json">/sites.json</a>) and shows each project's own status response (its <code>data_url</code> in the catalog).</dd>
+    <dt data-i18n="aboutVintageT">Vintage</dt><dd data-i18n="aboutVintage">The catalog is the copy committed in this repository; the hub server re-checks every project at most every 30 seconds and shares that one snapshot with every visitor, labelled with its age when a re-check is overdue; each project reports its own data age. Nothing about you is kept between visits.</dd>
+    <dt data-i18n="aboutUnitT">Unit</dt><dd data-i18n="aboutUnit">Projects, not measurements: one card per project. Numbers inside a project (prices, ages, counts) are defined and labelled with their unit on that project's own page.</dd>
+    <dt data-i18n="aboutCaveatsT">Caveats</dt><dd data-i18n="aboutCaveats">Status is best-effort. &quot;Age unknown&quot; or &quot;Status unknown&quot; means the check could not confirm an age, not that data is fresh; &quot;Live&quot; means the endpoint answered and published an age, not that the data is current.</dd>
+    <dt data-i18n="aboutCitationT">Citation</dt><dd data-i18n="aboutCitation">Cite the project you used and the source its page names, e.g. &quot;Bus Map (ziondata.link), built on the open-bus data&quot;. Reuse of links and figures is welcome with attribution to ziondata.link; see <a href="/llms.txt">/llms.txt</a> for reuse and polite-use notes.</dd>
+    <dt data-i18n="aboutAttributionT">Attribution</dt><dd data-i18n="aboutAttribution">Each card names its own source. Across these projects they include the open-bus live feed and the Ministry of Transport GTFS timetable; prices published by Israel's food chains via the Open Israeli Supermarkets API; adsb.lol and OpenSky Network aircraft data and adsbdb routes; the Israel Airports Authority schedule and CBS files via data.gov.il; Israel Tax Authority sale-deal records (nadlan.gov.il); and Survey of Israel / GovMap open cadastral layers. Each project's page is the authority on its sources and terms: reuse is subject to each upstream source's own terms, and this hub grants no rights in upstream data.</dd>
+    <dt data-i18n="aboutLimitsT">What this can't tell you</dt><dd data-i18n="aboutLimits">Whether a project's data is complete or accurate, whether a status is delayed, or how a figure was computed. Open the project and read its own caveats before relying on a number.</dd>
   </dl>
-  <p style="margin:0">The code for all of them is open:</p>
-  <a href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener">Source code</a>
+  <p style="margin:0" data-i18n="codeOpen">The code for all of them is open:</p>
+  <a id="source-code" href="https://github.com/massnomis/funwithdata" target="_blank" rel="noopener" aria-label="Source code (opens in a new tab)" data-i18n="sourceCode">Source code</a>
 </footer>
 
 <script>
@@ -204,24 +244,85 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const LABEL = {up:'Live', redirect:'Redirecting', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL_HE = {up:'פעיל', redirect:'מפנה', stale:'מאחור', degraded:'מוגבל', 'sign-in':'נדרשת כניסה', down:'לא מגיב', planned:'מתוכנן', unknown:'בודק…'};
+  // Non-colour cue per state: shape + the text label, never colour alone.
+  const STATE_ICON = {up:'✓', redirect:'↪', stale:'!', degraded:'!', 'age-unknown':'?', 'sign-in':'🔒', down:'✕', planned:'○', unknown:'…'};
+  const stateIcon = cls => `<span class="state-icon" aria-hidden="true">${STATE_ICON[cls] || STATE_ICON.unknown}</span>`;
+  const STR = {
+    en: {skip:'Skip to sites', lead:'Open-data projects about Israel: buses, groceries, flights, settlement history and property prices.',
+      checkingSites:'Checking the sites…', refresh:'Refresh', checking:'Checking…', explore:'Jump to', about:'About & data', more:'Other projects',
+      source:'Source', open:'Open', preview:'Preview', start:'Start here', deeper:'Deeper explorer',
+      title:'ziondata.link · open data projects about Israel'},
+    he: {skip:'דלגו לאתרים', lead:'פרויקטי נתונים פתוחים על ישראל: אוטובוסים, קניות בסופר, טיסות, היסטוריית יישובים ומחירי נדל״ן.',
+      checkingSites:'בודקים את האתרים…', refresh:'רענון', checking:'בודקים…', explore:'קפצו אל', about:'אודות ונתונים', more:'פרויקטים נוספים',
+      source:'מקור', open:'פתיחה', preview:'תצוגה מקדימה', start:'מתחילים כאן', deeper:'חוקר מעמיק',
+      title:'ziondata.link · פרויקטי נתונים פתוחים על ישראל',
+      trust:'<strong>מקור:</strong> נקודת הסטטוס הציבורית של כל פרויקט (מופיעה ב־<a href="/sites.json" dir="ltr">/sites.json</a>) &middot; <strong>נתונים נכון ל:</strong> הבדיקה החיה שמופיעה ליד כל פרויקט, לא תאריך קבוע &middot; <strong>כיסוי:</strong> 11 הרשומות בקטלוג (10 פרויקטים ועוד Hot Streets, תצוגה בתוך נדל״ן) &middot; <strong>הסתייגות:</strong> הסטטוס הוא במיטב המאמצים; ״גיל הנתונים לא ידוע״ פירושו שהפרויקט לא פרסם גיל, לא שהנתונים טריים.',
+      whatTitle:'מה זה ziondata.link?',
+      whatBody:'מדריך של 10 פרויקטי נתונים פתוחים על ישראל, ועוד Hot Streets בתוך פרויקט מחירי הדיור: אוטובוסים, מחירי מצרכים, מטוסים וטיסות, מחירי מכירה של בתים ומועדי הקמה של יישובים. כל פרויקט מציין את המקור, הגיל והמגבלות שלו.',
+      example:'<strong>לדוגמה:</strong> <a href="https://bus2.ziondata.link/">מפת אוטובוסים</a> — האוטובוסים של ישראל, בשידור חי, על בסיס הזנת האוטובוסים הפתוחה. או <a href="https://nadlan2.ziondata.link/">נדל״ן</a> — מחיר מכירה חציוני למ״ר מרשומות העסקאות של רשות המסים.',
+      aboutTitle:'אודות הנתונים ושימוש חוזר',
+      aboutSourceT:'מקור', aboutSource:'האתר הזה לא מחזיק מדידות משלו. הוא רושם פרויקטים מהקטלוג שלו (<a href="/sites.json" dir="ltr">/sites.json</a>) ומציג את תגובת הסטטוס של כל פרויקט (ה־<code dir="ltr">data_url</code> שלו בקטלוג).',
+      aboutVintageT:'עדכניות', aboutVintage:'הקטלוג הוא העותק ששמור במאגר; שרת האתר בודק מחדש כל פרויקט לכל היותר כל 30 שניות ומשתף את אותה תמונת מצב עם כל מבקר, עם ציון גילה כשבדיקה חוזרת מתעכבת; כל פרויקט מדווח על גיל הנתונים שלו. שום דבר עליכם לא נשמר בין ביקורים.',
+      aboutUnitT:'יחידה', aboutUnit:'פרויקטים, לא מדידות: כרטיס אחד לכל פרויקט. מספרים בתוך פרויקט (מחירים, גילים, ספירות) מוגדרים ומסומנים עם היחידה שלהם בדף של אותו פרויקט.',
+      aboutCaveatsT:'הסתייגויות', aboutCaveats:'הסטטוס הוא במיטב המאמצים. ״גיל הנתונים לא ידוע״ או ״סטטוס לא ידוע״ פירושם שהבדיקה לא הצליחה לאשר גיל, לא שהנתונים טריים; ״פעיל״ פירושו שנקודת הקצה ענתה ופרסמה גיל, לא שהנתונים עדכניים.',
+      aboutCitationT:'ציטוט', aboutCitation:'צטטו את הפרויקט שהשתמשתם בו ואת המקור שהדף שלו מציין, למשל ״מפת אוטובוסים (ziondata.link), על בסיס נתוני האוטובוסים הפתוחים״. שימוש חוזר בקישורים ובמספרים מתקבל בברכה עם ייחוס ל־ziondata.link; ראו <a href="/llms.txt" dir="ltr">/llms.txt</a> להערות שימוש חוזר ושימוש מנומס.',
+      aboutLimitsT:'מה זה לא יכול להגיד לכם', aboutLimits:'האם הנתונים של פרויקט שלמים או מדויקים, האם סטטוס מתעכב, או איך חושב מספר. פתחו את הפרויקט וקראו את ההסתייגויות שלו לפני שמסתמכים על מספר.',
+      startHeading:'מתחילים כאן <span>— בחרו משימה, פתחו את האתר שלה</span>',
+      tileBuses:'<b>אוטובוסים חיים</b><small>מפת אוטובוסים</small>',
+      tileBasket:'<b>הסל הזול ביותר</b><small>מפת סל הקניות</small>',
+      tileHome:'<b>מחירי מכירת בתים</b><small>נדל״ן</small>',
+      tilePlanes:'<b>מטוסים מעל הראש</b><small>שמי ישראל</small>',
+      tileTowns:'<b>מתי יישובים החלו</b><small>מיפוי עלייה</small>',
+      tileParcels:'<b>חלקות קרקע</b><small>חוקר GovMap</small>',
+      aboutAttributionT:'ייחוס', aboutAttribution:'כל כרטיס מציין את המקור שלו. בין הפרויקטים: הזנת האוטובוסים החיה ולוח הזמנים GTFS של משרד התחבורה; מחירים שמפרסמות רשתות המזון בישראל דרך Open Israeli Supermarkets API; נתוני מטוסים מ־adsb.lol ומ־OpenSky Network ומסלולים מ־adsbdb; לוח רשות שדות התעופה וקבצי הלמ״ס דרך data.gov.il; רשומות עסקאות המכירה של רשות המסים (<span dir="ltr">nadlan.gov.il</span>); ושכבות הקדסטר הפתוחות של המרכז למיפוי ישראל / GovMap. הדף של כל פרויקט הוא הסמכות לגבי מקורותיו ותנאיו: השימוש החוזר כפוף לתנאים של כל מקור, והאתר הזה לא מעניק זכויות בנתוני המקור.',
+      codeOpen:'הקוד של כולם פתוח:', sourceCode:'קוד מקור'},
+  };
+  // Hebrew card copy, keyed by catalog id. Catalog (sites.json) is unchanged;
+  // a listing without an entry falls back to its English name/desc/source.
+  const HE_SITES = {
+    busmap:{name:'מפת אוטובוסים', desc:'מתחילים כאן: המפה החיה של האוטובוסים בישראל.', source:'הזנת האוטובוסים החיה הפתוחה — מתחילים כאן למפה החיה'},
+    buses:{name:'תחבורה ציונית', desc:'חוקר מעמיק: איפה האוטובוסים בישראל עכשיו, מסלול ותחנות של כל קו, המסדרונות העמוסים ועיכובים חריגים.', source:'Open Bus Stride API ולוח הזמנים GTFS של משרד התחבורה — החוקר המעמיק לקווים, תחנות ועיכובים'},
+    supermarket2:{name:'מפת סל הקניות', desc:'מתחילים כאן: הדרך לתמחר סל קניות ברשתות הישראליות, לפי יישוב ושכונה, ולראות איפה הכי זול.', source:'מחירים שמפרסמות רשתות המזון בישראל (Open Israeli Supermarkets API) — לתמחור סל שלם ולמציאת המחיר הזול ביותר'},
+    supermarkets:{name:'חוקר הסופרמרקטים', desc:'חוקר מעמיק: מחירי מצרכים, חנויות ומבצעים מכל רשת ישראלית, לפי מוצר, יישוב ועונה.', source:'מחירים, חנויות ומבצעים שמפרסמות רשתות המזון בישראל (Open Israeli Supermarkets API) — לעיון לפי מוצר, יישוב ועונה'},
+    planes:{name:'שמי ישראל', desc:'הצי הישראלי מעל הראש, מי הבעלים והמפעיל שלו, ומה נכנס לנתב״ג.', source:'מיקומים חיים מ־adsb.lol, תמונת מצב עולמית של OpenSky Network, לוח טיסות רשות שדות התעופה דרך data.gov.il'},
+    flights:{name:'מכ״ם טיסות', desc:'כל טיסות אל על, ארקיע, ישראייר, סאן דור ואייר חיפה באוויר, חי מעל ישראל ובעולם.', source:'מיקומים חיים מ־adsb.lol, תמונת מצב עולמית של OpenSky Network, מסלולים מ־adsbdb, לוח טיסות רשות שדות התעופה דרך data.gov.il'},
+    nadlan2:{name:'נדל״ן', desc:'מתחילים כאן: מחיר מכירה חציוני למ״ר ליישובים ושכונות ברחבי ישראל, מרשומות העסקאות של רשות המסים.', source:'רשומות עסקאות המכירה של רשות המסים (nadlan.gov.il)'},
+    hotstreets:{name:'רחובות חמים', desc:'איפה חם: הרחובות היקרים והשכונות הסקסיות, ירוק (זול יותר) עד אדום (יקר יותר). בחרו רחוב והתקרבו אליו.', source:'רשומות עסקאות המכירה של רשות המסים (nadlan.gov.il), תצוגת הרחובות בתוך נדל״ן'},
+    nadlan:{name:'מחירי נדל״ן בישראל', desc:'חוקר מעמיק: מחירי בתים ברחבי ישראל — מפה, דירוגי יישובים, שכירויות, עסקאות יד שנייה, היסטוריה מ־1998, התחדשות עירונית ודירות בהגרלה מוזלת.', source:'רשומות העסקאות של רשות המסים (nadlan.gov.il) ומדדי המחירים של הלמ״ס — החוקר המעמיק להיסטוריה, שכירויות ומפות'},
+    mappingaliya:{name:'מיפוי עלייה', desc:'מתי הוקם כל אחד מ־1,708 יישובים: יישובים יהודיים, ערביים, דרוזיים, בדואיים ופלסטיניים, קיבוצים ומושבים בישראל, בגולן, ביהודה ושומרון ובעזה.', source:'קובץ היישובים של הלמ״ס ומפקד 2022, דרך data.gov.il'},
+    govmap:{name:'חוקר GovMap', desc:'מפת הקדסטר הפתוחה של ישראל: חלקות, גושים ורשויות מקומיות מ־GovMap. הקישו על חלקה כדי לראות את הגוש, המספר והשטח הרשום שלה.', source:'המרכז למיפוי ישראל / שרת ה־GeoServer הפתוח של GovMap (שכבות קדסטר פתוחות)'},
+  };
+  let lang = new URLSearchParams(location.search).get('lang') === 'he' ? 'he' : 'en';
+  const t = key => STR[lang][key] ?? STR.en[key] ?? key;
+  const siteName = site => (lang === 'he' && HE_SITES[site.id]?.name) || site.name;
+  const siteDesc = site => (lang === 'he' && HE_SITES[site.id]?.desc) || site.desc;
+  const siteSource = site => (lang === 'he' && HE_SITES[site.id]?.source) || site.source;
+  const label = st => (lang === 'he' ? LABEL_HE[st] : LABEL[st]) || st;
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
-  // How the page is laid out. A site that is not listed here still shows, under "More".
+  // How the page is laid out. A site that is not listed here still shows, under "Other projects".
   // In each overlapping pair the canonical site comes first and is the place to start;
-  // the older site stays linked second as the deeper legacy explorer.
+  // the older site stays linked second as the deeper legacy explorer. Topic ids are
+  // language-independent, so anchors are the same in English and Hebrew.
   const TOPICS = [
-    {title: 'Buses', ids: ['busmap', 'buses'],
-     guide: 'Start here: Bus Map is the canonical live map. Zion Transport is the deeper legacy explorer for lines, stops and delays, still linked here.'},
-    {title: 'Flights', ids: ['planes', 'flights'],
-     guide: 'Which one? Sky over Israel for the fleet, owners and arrivals; Sky Radar for Israeli airlines worldwide.'},
-    {title: 'Groceries', ids: ['supermarket2', 'supermarkets'],
-     guide: 'Start here: Basket Map is the canonical way to price a whole basket. Supermarket Explorer is the deeper legacy explorer for browsing prices and promotions, still linked here.'},
-    {title: 'Property', ids: ['nadlan2', 'hotstreets', 'nadlan'],
-     guide: 'Start here: Nadlan is the canonical view of median price per square metre; Hot Streets shows where it is hot, street by street. Israel Property Prices is the deeper legacy explorer for history, rents and maps, still linked here.'},
-    {title: 'Places', ids: ['mappingaliya']},
-  ];
-  // In each overlapping pair the first site is where a visitor should start;
-  // the second is the deeper legacy explorer. Flights/Places have no pair, no badge.
+    {id: 'topic-buses', title: 'Buses', heTitle: 'אוטובוסים', ids: ['busmap', 'buses'],
+     guide: 'Start here: Bus Map is the canonical live map. Zion Transport is the deeper legacy explorer for lines, stops and delays, still linked here.',
+     heGuide: 'מתחילים כאן: מפת האוטובוסים היא המפה החיה. תחבורה ציונית היא החוקר המעמיק לקווים, תחנות ועיכובים, ועדיין מקושרת כאן.'},
+    {id: 'topic-flights', title: 'Flights', heTitle: 'טיסות', ids: ['planes', 'flights'],
+     guide: 'Which one? Sky over Israel for the fleet, owners and arrivals; Sky Radar for Israeli airlines worldwide.',
+     heGuide: 'איזה מהם? שמי ישראל לצי, לבעלים ולנחיתות; מכ״ם טיסות לחברות הישראליות בעולם.'},
+    {id: 'topic-food-prices', title: 'Food prices', heTitle: 'מחירי מזון', ids: ['supermarket2', 'supermarkets'],
+     guide: 'Start here: Basket Map is the canonical way to price a whole basket. Supermarket Explorer is the deeper legacy explorer for browsing prices and promotions, still linked here.',
+     heGuide: 'מתחילים כאן: מפת סל הקניות היא הדרך לתמחר סל שלם. חוקר הסופרמרקטים הוא החוקר המעמיק לעיון במחירים ובמבצעים, ועדיין מקושר כאן.'},
+    {id: 'topic-home-prices', title: 'Home prices', heTitle: 'מחירי דיור', ids: ['nadlan2', 'hotstreets', 'nadlan'],
+     guide: 'Start here: Nadlan is the canonical view of median price per square metre; Hot Streets shows where it is hot, street by street. Israel Property Prices is the deeper legacy explorer for history, rents and maps, still linked here.',
+     heGuide: 'מתחילים כאן: נדל״ן הוא התצוגה של מחיר חציוני למ״ר; רחובות חמים מראה איפה חם, רחוב אחר רחוב. מחירי נדל״ן בישראל הוא החוקר המעמיק להיסטוריה, שכירויות ומפות, ועדיין מקושר כאן.'},
+    {id: 'topic-towns-maps', title: 'Towns & maps', heTitle: 'יישובים ומפות', ids: ['mappingaliya', 'govmap'],
+     guide: 'Which one? Mapping Aliyah for when each locality was founded; GovMap Explorer for land parcels, blocks and local authorities.',
+     heGuide: 'איזה מהם? מיפוי עלייה למועד ההקמה של כל יישוב; חוקר GovMap לחלקות קרקע, גושים ורשויות מקומיות.'},
+  ];  // In each overlapping pair the first site is where a visitor should start;
+  // the second is the deeper legacy explorer. Flights/Towns & maps have no pair, no badge.
   const ROLE = {busmap: ['start', 'Start here'], buses: ['deeper', 'Deeper explorer'],
     supermarket2: ['start', 'Start here'], supermarkets: ['deeper', 'Deeper explorer'],
     nadlan2: ['start', 'Start here'], nadlan: ['deeper', 'Deeper explorer']};
@@ -229,6 +330,12 @@
 
   function ageText(seconds) {
     const s = Math.max(0, Math.round(seconds));
+    if (lang === 'he') {
+      if (s < 90) return 'עכשיו';
+      if (s < 3600) return 'לפני ' + Math.round(s / 60) + ' דק׳';
+      if (s < 86400 * 2) return 'לפני ' + Math.round(s / 3600) + ' שעות';
+      return 'לפני ' + Math.round(s / 86400) + ' ימים';
+    }
     if (s < 90) return 'just now';
     if (s < 3600) return Math.round(s / 60) + ' min ago';
     if (s < 86400 * 2) return Math.round(s / 3600) + ' hours ago';
@@ -246,16 +353,18 @@
 
   function labelFor(site) {
     const st = stateOf(site);
-    if (st === 'unknown') return statusState === 'loading' ? 'Checking…' : 'Status unknown';
+    if (st === 'unknown') return statusState === 'loading' ? t('checking') : (lang === 'he' ? 'סטטוס לא ידוע' : 'Status unknown');
     const info = status?.sites?.[site.id];
     const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
-    if (st === 'degraded' && info?.data_label) return LABEL[st] + ', ' + info.data_label;
-    if (ageUnknown(site)) return 'Age unknown';
-    if (!age && st === 'up' && info?.data_label) return 'Live, ' + info.data_label;
-    if (!age) return LABEL[st] || st;
-    if (st === 'stale') return 'Behind, updated ' + age;
-    // Up means the data is within that site's own refresh limit, which is weeks for the property releases.
-    return 'Updated ' + age + (info.data_age_s >= 86400 ? ', on schedule' : '');
+    if (st === 'degraded' && info?.data_label) return label(st) + ', ' + info.data_label;
+    if (ageUnknown(site)) return lang === 'he' ? 'גיל הנתונים לא ידוע' : 'Age unknown';
+    if (!age && st === 'up' && info?.data_label) return label('up') + ', ' + info.data_label;
+    if (!age) return label(st);
+    if (st === 'stale') return (lang === 'he' ? 'מאחור, עודכן ' : 'Behind, updated ') + age;
+    // "On schedule" only when a known refresh limit covers the age (weeks
+    // for the property releases); an old age with no known limit is just old.
+    const withinLimit = info.data_stale_after_s != null && info.data_age_s <= info.data_stale_after_s;
+    return (lang === 'he' ? 'עודכן ' : 'Updated ') + age + (info.data_age_s >= 86400 && withinLimit ? (lang === 'he' ? ', לפי לוח הזמנים' : ', on schedule') : '');
   }
 
   function stateOf(site) {
@@ -268,41 +377,43 @@
     const tip = techTip(site);
     const showFrame = site.embed && !site.planned && st !== 'down';
     const body = showFrame
-      ? `<iframe data-src="${esc(site.url)}" title="${esc(site.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
-      : `<div class="placeholder"><b>${st === 'down' ? 'Not responding right now' : st === 'planned' ? 'Coming later' : 'Open it in a new tab'}</b>${esc(site.desc)}` +
-        (site.embed && st === 'down' ? '<br>The preview is hidden while the site is down.' : '') +
-        (!site.embed && !site.planned ? '<br>It asks you to sign in, so it is not shown here.' : '') + `</div>`;
+      ? `<iframe data-src="${esc(site.url)}" title="${esc(siteName(site))}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      : `<div class="placeholder"><b>${st === 'down' ? (lang === 'he' ? 'לא מגיב כרגע' : 'Not responding right now') : st === 'planned' ? (lang === 'he' ? 'יגיע בהמשך' : 'Coming later') : (lang === 'he' ? 'פתחו בלשונית חדשה' : 'Open it in a new tab')}</b>${esc(siteDesc(site))}` +
+        (site.embed && st === 'down' ? (lang === 'he' ? '<br>התצוגה המקדימה מוסתרת כשהאתר לא מגיב.' : '<br>The preview is hidden while the site is down.') : '') +
+        (!site.embed && !site.planned ? (lang === 'he' ? '<br>האתר מבקש כניסה, לכן הוא לא מוצג כאן.' : '<br>It asks you to sign in, so it is not shown here.') : '') + `</div>`;
     const cls = st + (ageUnknown(site) ? ' age-unknown' : '');
     return `<article class="site ${cls}" id="site-${esc(site.id)}">
       <div class="site-h">
-        <span class="titles"><h3>${esc(site.name)}</h3>${ROLE[site.id] ? `<span class="role ${ROLE[site.id][0]}">${ROLE[site.id][1]}</span>` : ''}</span>
-        <span class="status ${cls}" title="${esc(tip)}"><span class="dot ${cls}"></span><span class="state">${esc(labelFor(site))}</span></span>
+        <span class="titles"><h3><bdi>${esc(siteName(site))}</bdi></h3>${ROLE[site.id] ? `<span class="role ${ROLE[site.id][0]}">${esc(t(ROLE[site.id][0]))}</span>` : ''}</span>
+        <span class="status ${cls}" title="${esc(tip)}"><span class="dot ${cls}"></span>${stateIcon(ageUnknown(site) ? 'age-unknown' : st)}<span class="state">${esc(labelFor(site))}</span><span class="sr-only status-note">${esc(noteText(site))}</span></span>
       </div>
-      <p class="site-d">${esc(site.desc)}</p>
-      ${site.source ? `<p class="site-src">Source: ${esc(site.source)}</p>` : ''}
-      ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(site.name)} in a new tab">Open</a></div>`}
+      <p class="site-d">${esc(siteDesc(site))}</p>
+      ${site.source ? `<p class="site-src">${esc(t('source'))}: <bdi>${esc(siteSource(site))}</bdi></p>` : ''}
+      ${site.planned ? '' : `<div class="actions"><a class="btn main" href="${esc(site.url)}" target="_blank" rel="noopener" aria-label="${lang === 'he' ? 'פתיחת' : 'Open'} ${esc(siteName(site))}${lang === 'he' ? ' בלשונית חדשה' : ' in a new tab'}">${esc(t('open'))}</a></div>`}
       ${body}
     </article>`;
   }
 
   // Built once: the embedded sites are not reloaded when the status refreshes.
   function build() {
-    const slug = title => 'topic-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const section = (title, items, guide) => items.length ? `<section class="topic" id="${slug(title)}" aria-labelledby="${slug(title)}-h">
-        <div><h2 id="${slug(title)}-h">${esc(title)}</h2>${guide ? `<p class="topic-guide">${esc(guide)}</p>` : ''}</div>
+    const section = (id, title, items, guide) => items.length ? `<section class="topic" id="${id}" aria-labelledby="${id}-h">
+        <div><h2 id="${id}-h">${esc(title)}</h2>${guide ? `<p class="topic-guide">${esc(guide)}</p>` : ''}</div>
         <div class="grid">${items.map(card).join('')}</div>
       </section>` : '';
-    const placed = new Set(TOPICS.flatMap(t => t.ids));
-    const extra = groups.map(g => [groups.length > 1 && g.id !== 'ziondata' ? g.title : 'More',
-      sites.filter(s => s.group === g.id && !placed.has(s.id))]).filter(([, items]) => items.length);
-    $('main').innerHTML = TOPICS.map(t => section(t.title, t.ids.map(id => sites.find(s => s.id === id)).filter(Boolean), t.guide)).join('') +
-      extra.map(([title, items]) => section(title, items)).join('');
+    const placed = new Set(TOPICS.flatMap(topic => topic.ids));
+    const extra = groups.map(g => [g.id, groups.length > 1 && g.id !== 'ziondata' ? g.title : t('more'),
+      sites.filter(site => site.group === g.id && !placed.has(site.id))]).filter(([, , items]) => items.length);
+    $('main').innerHTML = TOPICS.map(topic => section(topic.id, lang === 'he' ? topic.heTitle : topic.title,
+        topic.ids.map(id => sites.find(site => site.id === id)).filter(Boolean), lang === 'he' ? topic.heGuide : topic.guide)).join('') +
+      extra.map(([id, title, items]) => section('topic-' + id, title, items)).join('');
     // Category menu, same order as the sections, About & data last.
-    const cats = TOPICS.filter(t => t.ids.some(id => sites.some(s => s.id === id))).map(t => t.title)
-      .concat(extra.map(([title]) => title));
-    $('jump').innerHTML = '<span class="jump-label">Explore</span>' +
-      cats.map(title => `<a href="#${slug(title)}">${esc(title)}</a>`).join('') +
-      '<a href="#about">About &amp; data</a>';
+    const cats = TOPICS.filter(topic => topic.ids.some(id => sites.some(site => site.id === id)))
+      .map(topic => [topic.id, lang === 'he' ? topic.heTitle : topic.title])
+      .concat(extra.map(([id, title]) => ['topic-' + id, title]));
+    $('jump').innerHTML = `<span class="jump-label">${esc(t('explore'))}</span>` +
+      cats.map(([id, title]) => `<a href="#${id}">${esc(title)}</a>`).join('') +
+      `<a href="#about">${esc(t('about'))}</a>`;
+    $('jump').setAttribute('aria-label', lang === 'he' ? 'קטגוריות' : 'Categories');
     armPreviews();
     updateStatus();
     watchSections();
@@ -330,8 +441,8 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn';
-      btn.textContent = 'Preview';
-      btn.setAttribute('aria-label', 'Show live preview of ' + title);
+      btn.textContent = t('preview');
+      btn.setAttribute('aria-label', (lang === 'he' ? 'הצגת תצוגה מקדימה חיה של ' : 'Show live preview of ') + title);
       btn.addEventListener('click', () => {
         const live = document.createElement('iframe');
         live.src = src;
@@ -345,19 +456,32 @@
     }
   }
 
+  // The data note + behind-limit in plain words, for the visually-hidden
+  // span inside each status pill (the title attribute alone is hover-only).
+  function noteText(site) {
+    const info = status?.sites?.[site.id];
+    const limit = info?.data_stale_after_s >= 86400
+      ? (lang === 'he' ? 'נחשב מאחור אחרי ' + Math.round(info.data_stale_after_s / 86400) + ' ימים'
+                       : 'counts as behind after ' + Math.round(info.data_stale_after_s / 86400) + ' days') : '';
+    return [info?.data_note || '', limit].filter(Boolean).join(' · ');
+  }
+
   // Hover text in plain words: what state the site is in and what its
   // data note says. Raw response codes and timings stay off the page.
   function techTip(site) {
     const info = status?.sites?.[site.id];
     const data = info?.data_note ? ' · ' + info.data_note : '';
-    return labelFor(site) + data;
+    const limit = info?.data_stale_after_s >= 86400
+      ? (lang === 'he' ? ' · נחשב מאחור אחרי ' + Math.round(info.data_stale_after_s / 86400) + ' ימים'
+                       : ' · counts as behind after ' + Math.round(info.data_stale_after_s / 86400) + ' days') : '';
+    return labelFor(site) + data + limit;
   }
 
   // Counts by state for the summary line, so "responding" is never
   // dressed up as "up to date": live now, on schedule (older data that
   // is within that site's own refresh limit), age unknown, and problems.
   function statusCounts(live) {
-    const counts = {live: 0, schedule: 0, unknownAge: 0, behind: 0, degraded: 0, down: 0, checking: 0};
+    const counts = {live: 0, schedule: 0, older: 0, unknownAge: 0, behind: 0, degraded: 0, down: 0, checking: 0};
     for (const s of live) {
       const st = stateOf(s);
       if (st === 'down') counts.down++;
@@ -365,7 +489,11 @@
       else if (st === 'degraded') counts.degraded++;
       else if (st === 'unknown') counts.checking++;
       else if (ageUnknown(s)) counts.unknownAge++;
-      else if ((status?.sites?.[s.id]?.data_age_s ?? 0) >= 86400) counts.schedule++;
+      else if ((status?.sites?.[s.id]?.data_age_s ?? 0) >= 86400) {
+        const info = status.sites[s.id];
+        if (info.data_stale_after_s != null && info.data_age_s <= info.data_stale_after_s) counts.schedule++;
+        else counts.older++;
+      }
       else counts.live++;
     }
     return counts;
@@ -374,8 +502,20 @@
   function countsLine(live) {
     const c = statusCounts(live);
     const parts = [];
+    if (lang === 'he') {
+      if (c.live) parts.push(c.live + ' פעילים עכשיו');
+      if (c.schedule) parts.push(c.schedule + ' לפי לוח הזמנים');
+      if (c.older) parts.push(c.older + ' נתונים ישנים יותר');
+      if (c.unknownAge) parts.push(c.unknownAge + ' גיל לא ידוע');
+      if (c.behind) parts.push(c.behind + ' מאחור');
+      if (c.degraded) parts.push(c.degraded + ' מוגבלים');
+      if (c.down) parts.push(c.down + ' לא מגיבים');
+      if (c.checking) parts.push(c.checking + ' עדיין בבדיקה');
+      return `<b>${live.length} אתרים: ${parts.join(' · ') || 'אין סטטוס עדיין'}</b>`;
+    }
     if (c.live) parts.push(c.live + ' live now');
     if (c.schedule) parts.push(c.schedule + ' on schedule');
+    if (c.older) parts.push(c.older + ' older data');
     if (c.unknownAge) parts.push(c.unknownAge + ' age unknown');
     if (c.behind) parts.push(c.behind + ' behind');
     if (c.degraded) parts.push(c.degraded + ' degraded');
@@ -385,6 +525,17 @@
   }
 
   const clock = iso => new Date(iso).toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'});
+
+  // Screen-reader announcer: the chip itself contains links and is
+  // rewritten every refresh, so it must not be the live region. Mirror a
+  // stable plain-text summary into #chip-live, only when it changed, so
+  // the 30s rewrite does not re-announce and ages do not chatter.
+  let lastAnnounced = '';
+  function announce(text) {
+    if (text === lastAnnounced) return;
+    lastAnnounced = text;
+    $('chip-live').textContent = text;
+  }
 
   // Only the indicators change on each refresh.
   function updateStatus() {
@@ -399,6 +550,8 @@
         el.querySelector('.status').title = techTip(s);
         el.querySelector('.status').hidden = statusState === 'failed' && !s.planned;
         el.querySelector('.state').textContent = labelFor(s);
+        el.querySelector('.status-note').textContent = noteText(s);
+        el.querySelector('.state-icon').textContent = STATE_ICON[ageUnknown(s) ? 'age-unknown' : st] || STATE_ICON.unknown;
       }
     }
     // Sign-in pages are not "up": they are counted separately (owner view only).
@@ -408,8 +561,9 @@
     const degraded = live.filter(s => stateOf(s) === 'degraded').length;
     $('chip-up').hidden = statusState === 'failed';  // the notice below says it once
     if (!status) {
+      announce(t('checkingSites'));
       $('chip-up').className = 'chip';
-      $('chip-up').innerHTML = `<span class="dot"></span>Checking the sites…`;
+      $('chip-up').innerHTML = `<span class="dot"></span>${stateIcon('unknown')}${esc(t('checkingSites'))}`;
       return;
     }
     const down = live.filter(s => stateOf(s) === 'down');
@@ -417,24 +571,30 @@
     const problem = (state, one, many) => {
       const hit = live.filter(s => stateOf(s) === state);
       return hit.length ? `<span class="problem"><b>${hit.length} ${hit.length === 1 ? one : many}</b><span class="names">` +
-        hit.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
+        hit.map(s => `<a href="#site-${esc(s.id)}"><bdi>${esc(siteName(s))}</bdi></a>`).join('') + '</span></span>' : '';
     };
     const unknownAge = live.filter(ageUnknown);
-    const ageLine = unknownAge.length ? `<span class="problem"><b>${unknownAge.length} ${unknownAge.length === 1 ? "site's age is unknown" : "sites' ages are unknown"}</b><span class="names">` +
-      unknownAge.map(s => `<a href="#site-${esc(s.id)}">${esc(s.name)}</a>`).join('') + '</span></span>' : '';
+    const ageLine = unknownAge.length ? `<span class="problem"><b>${unknownAge.length} ${lang === 'he' ? 'אתרים שגיל הנתונים שלהם לא ידוע' : unknownAge.length === 1 ? "site's age is unknown" : "sites' ages are unknown"}</b><span class="names">` +
+      unknownAge.map(s => `<a href="#site-${esc(s.id)}"><bdi>${esc(siteName(s))}</bdi></a>`).join('') + '</span></span>' : '';
     const stillChecking = live.some(s => stateOf(s) === 'unknown');
     // Always the counts by state first; problem lines below name the sites.
-    const lines = countsLine(live) +
-      problem('down', 'site is down', 'sites are down') +
-      problem('stale', 'site is behind', 'sites are behind') +
-      problem('degraded', 'site is degraded', 'sites are degraded') +
+    const snapshotLine = status.snapshot_stale && status.snapshot_age_s != null
+      ? `<span class="problem"><b>${lang === 'he' ? 'הסטטוס נבדק ' + ageText(status.snapshot_age_s) + ' — בודקים שוב' : 'Status checked ' + ageText(status.snapshot_age_s) + ' — re-checking'}</b></span>` : '';
+    const lines = countsLine(live) + snapshotLine +
+      problem('down', lang === 'he' ? 'אתר לא מגיב' : 'site is down', lang === 'he' ? 'אתרים לא מגיבים' : 'sites are down') +
+      problem('stale', lang === 'he' ? 'אתר מאחור' : 'site is behind', lang === 'he' ? 'אתרים מאחור' : 'sites are behind') +
+      problem('degraded', lang === 'he' ? 'אתר מוגבל' : 'site is degraded', lang === 'he' ? 'אתרים מוגבלים' : 'sites are degraded') +
       ageLine +
-      (TOKEN && signIn ? `<span>${signIn} behind a sign-in</span>` : '');
+      (TOKEN && signIn ? `<span>${signIn} ${lang === 'he' ? 'מאחורי כניסה' : 'behind a sign-in'}</span>` : '');
     // The dot takes the colour of the worst state, so an outage never looks green.
-    const worst = down.length ? 'down' : old || degraded || unknownAge.length ? 'stale' : stillChecking ? 'unknown' : 'up';
+    const worst = down.length ? 'down' : old || degraded || unknownAge.length || status.snapshot_stale ? 'stale' : stillChecking ? 'unknown' : 'up';
     $('chip-up').className = 'chip ' + worst;
-    $('chip-up').innerHTML = `<span class="dot ${worst}"></span><span class="lines">${lines}</span>`;
-    $('chip-up').title = `Checked at ${clock(status.checked)}`;
+    $('chip-up').innerHTML = `<span class="dot ${worst}"></span>${stateIcon(worst === 'stale' && unknownAge.length && !old && !degraded && !status.snapshot_stale ? 'age-unknown' : worst)}<span class="lines">${lines}</span>`;
+    const problemNames = live.filter(s => ['down', 'stale', 'degraded'].includes(stateOf(s)) || ageUnknown(s))
+      .map(s => siteName(s) + ': ' + (ageUnknown(s) ? (lang === 'he' ? 'גיל הנתונים לא ידוע' : 'age unknown') : label(stateOf(s)))).join('; ');
+    announce(countsLine(live).replace(/<[^>]+>/g, '') + (problemNames ? '. ' + problemNames : ''));
+    $('chip-up').title = (lang === 'he' ? 'נבדק בשעה ' : 'Checked at ') + clock(status.checked) +
+      (status.snapshot_age_s != null ? ` (${ageText(status.snapshot_age_s)})` : '');
   }
 
   let lastGood = '', checking = false, timer = null;
@@ -443,8 +603,8 @@
     if (checking) return;
     checking = true;
     clearTimeout(timer);
-    $('refresh').disabled = true;
-    $('refresh').textContent = 'Checking…';
+    $('refresh').setAttribute('aria-disabled', 'true');
+    $('refresh').textContent = t('checking');
     try {
       const abort = new AbortController();
       const deadline = setTimeout(() => abort.abort(), 10000);
@@ -459,15 +619,15 @@
       // Keep the last good status on screen; only a first-load failure hides it.
       $('warn').hidden = false;
       if (status) {
-        $('warn').textContent = `We can't re-check the sites right now, so this is the status from ${lastGood}. The links below still work.`;
+        $('warn').textContent = lang === 'he' ? `אי אפשר לבדוק שוב את האתרים כרגע, אז זה הסטטוס משעה ${lastGood}. הקישורים למטה עדיין עובדים.` : `We can't re-check the sites right now, so this is the status from ${lastGood}. The links below still work.`;
       } else {
         statusState = 'failed';
-        $('warn').textContent = 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work. Try Refresh in a minute.';
+        $('warn').textContent = lang === 'he' ? 'אי אפשר לבדוק את האתרים כרגע, אז הסטטוס שלהם לא מוצג. הקישורים למטה עדיין עובדים. נסו רענון בעוד דקה.' : 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work. Try Refresh in a minute.';
       }
     }
     checking = false;
-    $('refresh').disabled = false;
-    $('refresh').textContent = 'Refresh';
+    $('refresh').removeAttribute('aria-disabled');
+    $('refresh').textContent = t('refresh');
     updateStatus();
     // The server answers at once and probes behind the answer, so while any site is
     // still "unknown" ask again in seconds instead of waiting the usual 30.
@@ -500,7 +660,11 @@
       console.error('site list failed to load', err);
       $('chip-up').hidden = true;
       $('refresh').hidden = true;
-      $('main').innerHTML = `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
+      $('main').innerHTML = lang === 'he'
+        ? `<div class="failed" role="alert"><h2>רשימת האתרים לא נטענה</h2>
+        <p>האתרים עצמם אולי עדיין עובדים. בדקו את החיבור ונסו שוב.</p>
+        <button class="btn main" id="retry" type="button">נסו שוב</button></div>`
+        : `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
         <p>The sites themselves may still be working. Check your connection and try again.</p>
         <button class="btn main" id="retry" type="button">Try again</button></div>`;
       $('retry').addEventListener('click', () => {
@@ -511,6 +675,32 @@
       });
     });
   }
+  const staticEn = new Map([...document.querySelectorAll('[data-i18n]')].map(el => [el, el.innerHTML]));
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+    document.title = t('title');
+    for (const el of document.querySelectorAll('[data-i18n]')) {
+      const key = el.getAttribute('data-i18n');
+      el.innerHTML = lang === 'he' && STR.he[key] ? STR.he[key] : staticEn.get(el);
+    }
+    const btn = $('lang-toggle');
+    btn.textContent = lang === 'he' ? 'English' : 'עברית';
+    btn.lang = lang === 'he' ? 'en' : 'he';
+    btn.dir = lang === 'he' ? 'ltr' : 'rtl';
+    btn.setAttribute('aria-pressed', lang === 'he' ? 'true' : 'false');
+    btn.setAttribute('aria-label', lang === 'he' ? 'מעבר לאנגלית' : 'Switch to Hebrew');
+    $('source-code').setAttribute('aria-label', lang === 'he' ? 'קוד מקור (נפתח בלשונית חדשה)' : 'Source code (opens in a new tab)');
+    if (sites.length) build(); else updateStatus();
+  }
+  $('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'he' ? 'en' : 'he';
+    const url = new URL(location.href);
+    if (lang === 'he') url.searchParams.set('lang', 'he'); else url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+    applyLanguage();
+  });
+  applyLanguage();
   start();
 })();
 </script>

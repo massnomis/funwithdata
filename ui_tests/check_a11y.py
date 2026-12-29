@@ -44,6 +44,7 @@ class _Parser(HTMLParser):
         self._named: list[dict] = []  # open a/button collecting text
         self.labelledby: list[str] = []
         self.live_summary_ok = False
+        self.chip_live_itself = False
         self.has_skip_link = False
 
     # -- helpers ---------------------------------------------------------
@@ -82,14 +83,16 @@ class _Parser(HTMLParser):
             self._err("aria-label-empty", f"<{tag}> line {line} has an empty aria-label")
         if attrs.get("aria-labelledby"):
             self.labelledby += attrs["aria-labelledby"].split()
-        # The summary chip contains links, so the preferred pattern is a
-        # separate text-only live announcer (#chip-live); making #chip-up
-        # itself live also satisfies the check.
-        if attrs.get("id") in {"chip-up", "chip-live"} and (
-            attrs.get("aria-live", "").lower() in {"polite", "assertive"}
-            or attrs.get("role", "").lower() in {"status", "alert"}
-        ):
+        # The summary chip contains links and is rewritten on every
+        # refresh, so it must not be the live region itself: the pattern
+        # is a separate text-only announcer (#chip-live role="status")
+        # whose text changes only when the summary actually changes.
+        is_live = (attrs.get("aria-live", "").lower() in {"polite", "assertive"}
+                   or attrs.get("role", "").lower() in {"status", "alert"})
+        if attrs.get("id") == "chip-live" and is_live:
             self.live_summary_ok = True
+        if attrs.get("id") == "chip-up" and is_live:
+            self.chip_live_itself = True
         if tag == "img" and "alt" not in attrs:
             self._err("img-alt", f"<img> line {line} has no alt attribute "
                                  "(use alt=\"\" only for purely decorative images)")
@@ -132,6 +135,8 @@ class _Parser(HTMLParser):
                                        "new tab without saying so in its accessible name")
 
     def handle_data(self, data: str) -> None:
+        if {t for t, _ in self.stack} & {"script", "style"}:
+            return
         if self._named:
             self._named[-1]["text"] += data
         if HEBREW.search(data):
@@ -174,9 +179,15 @@ def check_html(html: str, require_live_summary: bool = False) -> list[Issue]:
     if not p.has_skip_link:
         p._warn("skip-link", "no skip link (a.skip / class containing 'skip' to a fragment)")
     if require_live_summary and not p.live_summary_ok:
-        p._warn("live-summary", "no live status announcer (#chip-live role=\"status\", "
-                                "or #chip-up aria-live=\"polite\"); status changes "
-                                "are never announced to screen-reader users")
+        if p.chip_live_itself:
+            p._warn("live-summary", "#chip-up is itself the live region, but it "
+                                    "contains links and is rewritten every refresh; "
+                                    "mirror a stable text summary into a separate "
+                                    "#chip-live role=\"status\" announcer instead")
+        else:
+            p._warn("live-summary", "no live status announcer (#chip-live "
+                                    "role=\"status\"); status changes are never "
+                                    "announced to screen-reader users")
     return p.issues
 
 

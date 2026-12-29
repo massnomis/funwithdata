@@ -163,11 +163,20 @@ class HttpLayer(unittest.TestCase):
         self.assertEqual((r.status_code, r.json()), (200, {"ok": True}))
         self.assertEqual(r.headers["cache-control"], "no-store")
 
-    def test_map_page_revalidates(self):
+    def test_map_page_short_cache_with_etag(self):
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
         self.assertIn("text/html", r.headers["content-type"])
-        self.assertEqual(r.headers["cache-control"], "no-cache")
+        self.assertEqual(
+            r.headers["cache-control"],
+            "public, max-age=120, stale-while-revalidate=600",
+        )
+        self.assertTrue(r.headers.get("etag"))
+        again = self.client.get("/", headers={"If-None-Match": r.headers["etag"]})
+        self.assertEqual(again.status_code, 304)
+        self.assertEqual(again.headers["cache-control"], r.headers["cache-control"])
+        js = self.client.get("/cool-mode.js")
+        self.assertEqual(js.headers["cache-control"], "no-cache")
 
     def test_manifest_has_its_own_type(self):
         r = self.client.get("/manifest.webmanifest")

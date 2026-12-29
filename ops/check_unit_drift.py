@@ -12,8 +12,14 @@ Clinic/leahmass units are metadata-only: listed, contents never read.
 Template-only repo units (deliberately not installed) are not drift.
 
 Usage:
+  check_unit_drift.py --installed DIR --repo-root DIR [--repo-root DIR ...]
   check_unit_drift.py --installed DIR --repo DIR [--repo DIR ...]
   check_unit_drift.py --repo-only DIR   # sanity-check repo units alone
+
+--repo-root discovers every unit dir under a checkout (ops/systemd and
+apps/*/ops/systemd), matching ops/drift-check.sh scope. Pass it once per
+checkout (site repo + core repo): checking only one ops/systemd dir
+reports units owned by the other checkout as missing.
 Exit: 0 = no drift, 1 = drift, 2 = secret-bearing unit found.
 """
 import argparse
@@ -58,13 +64,29 @@ def _units(directory):
     return found
 
 
+def discover_repo_dirs(root):
+    """Unit dirs under a checkout: ops/systemd + apps/*/ops/systemd."""
+    root = Path(root)
+    found = []
+    for candidate in [root / "ops" / "systemd",
+                      *sorted(root.glob("apps/*/ops/systemd"))]:
+        if candidate.is_dir():
+            found.append(candidate)
+    return found
+
+
 def check(installed_dir, repo_dirs):
     """Return (problems, secret_names, ok_count). Problems are strings."""
     problems, secrets, ok = [], [], 0
     installed = _units(installed_dir)
     repo = {}
     for d in repo_dirs:
-        repo.update(_units(d))
+        for name, path in _units(d).items():
+            if name in repo and repo[name].read_bytes() != path.read_bytes():
+                problems.append(
+                    f"DUPLICATE-REPO-UNIT {name} ({repo[name]} vs {path})")
+            else:
+                repo[name] = path
     for name, path in sorted(installed.items()):
         if CLINIC_RE.match(name):
             continue  # metadata-only, contents never read
@@ -111,15 +133,24 @@ def main(argv=None):
     ap.add_argument("--installed", help="installed units dir (~/.config/systemd/user)")
     ap.add_argument("--repo", action="append", default=[],
                     help="repo unit dir (repeatable), e.g. ops/systemd")
+    ap.add_argument("--repo-root", action="append", default=[],
+                    help="checkout root (repeatable); discovers ops/systemd "
+                         "and apps/*/ops/systemd under it")
     ap.add_argument("--repo-only", help="sanity-check one repo unit dir, no installed side")
     args = ap.parse_args(argv)
     if args.repo_only:
         problems, secrets = check_repo_only(args.repo_only)
         ok = len(_units(args.repo_only)) - len(problems)
-    elif args.installed and args.repo:
-        problems, secrets, ok = check(args.installed, args.repo)
+    elif args.installed and (args.repo or args.repo_root):
+        repo_dirs = list(args.repo)
+        for root in args.repo_root:
+            discovered = discover_repo_dirs(root)
+            if not discovered:
+                ap.error(f"no unit dirs found under --repo-root {root}")
+            repo_dirs.extend(discovered)
+        problems, secrets, ok = check(args.installed, repo_dirs)
     else:
-        ap.error("give --repo-only DIR, or --installed DIR with at least one --repo DIR")
+        ap.error("give --repo-only DIR, or --installed DIR with --repo-root/--repo")
     for problem in problems:
         print(problem)
     print(f"ok={ok} drift={1 if problems else 0} secret_flag={1 if secrets else 0}")

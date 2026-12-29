@@ -63,14 +63,22 @@ def test_missing_asset_is_a_real_404_not_the_front_page(client):
     assert "text/html" not in r.headers["content-type"]
 
 
-def test_front_page_is_rechecked_and_hashed_assets_are_kept(client):
+def test_front_page_short_cache_and_hashed_assets_are_kept(client):
     from app.main import WEB_DIST
 
     if not WEB_DIST.is_dir():
         pytest.skip("web dist is built on the serving machine, not in the repo")
     page = client.get("/")
     assert page.status_code == 200
-    assert page.headers["cache-control"] == "no-cache"
+    assert page.headers["cache-control"] == (
+        "public, max-age=120, stale-while-revalidate=600"
+    )
+    assert page.headers["etag"]
+    again = client.get("/", headers={"If-None-Match": page.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == page.headers["cache-control"]
+    api = client.get("/api/health")
+    assert "stale-while-revalidate" not in api.headers.get("cache-control", "")
     asset = next((WEB_DIST / "assets").glob("*.js"), None)
     if asset is None:
         pytest.skip("no built asset to check")
