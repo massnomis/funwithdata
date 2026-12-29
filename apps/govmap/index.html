@@ -852,7 +852,15 @@
     try {
       const doc = await wfsFetch(qs);
       if (gen !== findGen) return;
-      const features = doc.features || [];
+      // Defence in depth: upstream filtering does not always narrow
+      // (6904/106 once returned parcel 1 first). Never show a parcel
+      // other than the one asked for; no match is an honest notFound.
+      const features = (doc.features || []).filter((f) => {
+        const p = f.properties || {};
+        if (p.gush_num != null && Number(p.gush_num) !== Number(g)) return false;
+        if (parcel && Number(p.parcel) !== Number(parcel)) return false;
+        return true;
+      });
       if (!features.length) { selectedParcel = null; saveState(); showMessage("notFound"); return; }
       const bounds = featureBounds(features);
       if (map && bounds) map.fitBounds(
