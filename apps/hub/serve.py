@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -42,6 +42,12 @@ REFRESH_BACKOFF_BASE_S = 30.0
 REFRESH_BACKOFF_MAX_S = 300.0
 UA = "ziondata-hub/1.0"
 TZ = ZoneInfo("Asia/Jerusalem")
+# Nadlan deal records lag reality (82 days on the 2026-12-08 snapshot) and the
+# archive snapshot itself is stale 30 days after retrieval, so the visitor-
+# visible deals-through date gets 120 days: a normal monthly refresh never
+# trips it, a missed one does. Same limit as
+# apps/nadlan2/tools/check_freshness.py, which stays the standalone drill.
+DEALS_THROUGH_MAX_AGE_DAYS = 120
 APEX = "https://ziondata.link"
 log = logging.getLogger("hub")
 
@@ -146,6 +152,26 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         # Static price build: same 30-day limit that nadlan publishes.
         at_raw, forced, stale_after = doc.get("archive_retrieved"), False, 30 * 86400
         note = f"deal archive snapshot; deals through {doc.get('deals_through') or 'unknown'}"
+        # Retrieval can stay fresh while the records themselves stop moving
+        # (upstream lag, a refresh that re-fetches the same archive), so the
+        # date visitors see is judged too. An unreadable or future date is
+        # degraded, never silently fresh.
+        try:
+            through = date.fromisoformat(str(doc.get("deals_through")))
+        except ValueError:
+            through = None
+        if through is None:
+            extra["data_degraded"] = True
+            note += "; deals-through date unreadable"
+        else:
+            deals_age = (now.date() - through).days
+            if deals_age < 0:
+                extra["data_degraded"] = True
+                note += "; deals-through date is in the future"
+            elif deals_age > DEALS_THROUGH_MAX_AGE_DAYS:
+                forced = True
+                note += (f"; deals-through date is {deals_age} days old "
+                         f"(limit {DEALS_THROUGH_MAX_AGE_DAYS})")
     elif "fetched_at" in doc and "feed" in doc:
         at_raw = doc.get("fetched_at")
         feed = doc.get("feed") or {}

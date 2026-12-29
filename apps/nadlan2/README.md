@@ -39,13 +39,31 @@ OpenStreetMap points. Floor bands come from the GovMap deal layer as
 served on over.org.il. The About page (`#/about`) carries the same
 credits for visitors.
 
-Reuse terms are **not stated in this repository** for the Tax
-Authority records, the CBS boundaries, or the GovMap layer, and no
-licence file covers this folder — do not assume a reuse licence from
-the fact of publication. The site asks reusers to credit the Tax
-Authority and link back. Confirming the actual terms (and stating
-them on the About page) is an open item for Samuel; until then this
-README records the gap rather than inventing terms.
+Reuse terms, checked against the official sources on 2026-12-29:
+
+- **Sale and rent figures:** Israel Tax Authority deal records,
+  published on gov.il (official source: nadlan.gov.il) and copied for
+  public use by over.org.il, which places no terms on reuse. No reuse
+  licence for the underlying deal records is published by the Tax
+  Authority; figures here are aggregates computed by this site — credit
+  the Tax Authority and link back if you reuse them, and check with the
+  official source for bulk or commercial reuse of the records
+  themselves.
+- **Town names, outlines and clusters:** Central Bureau of Statistics,
+  via data.gov.il, used under the data.gov.il licence (commercial use
+  and derivatives allowed; source credited here):
+  https://data.gov.il/he/terms-of-use. The cluster list is the CBS
+  dataset "אשכול כלכלי חברתי של מועצות מקומיות ויישובים לשנת 2019"
+  (socio-economic cluster of localities and local councils, 2019) on
+  data.gov.il, fetched by `tools/build_socioeconomic.py`; the access
+  date is not recorded in this repository.
+- **Base map and nearby places:** OpenFreeMap © OpenMapTiles, data
+  © OpenStreetMap contributors, available under the Open Database
+  License: https://www.openstreetmap.org/copyright
+
+Floor bands come from the GovMap deal layer as served on over.org.il;
+no reuse terms for that layer are stated here, so check with the
+official source before reusing it. No licence file covers this folder.
 
 Freshness is data, not prose: `data/meta.json` holds
 `deals_through`, `latest_full_year`, `archive_retrieved`, `built_at`

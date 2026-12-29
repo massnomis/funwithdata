@@ -120,3 +120,20 @@ def test_flapping_stale_ok_stale_pages_once():
     assert alerts == []
     state, alerts = df.decide(state, [_result("ok")], now=t0 + 3700)
     assert [a["event"] for a in alerts] == ["recovery"]
+
+
+def test_nadlan2_deals_through_stale_alerts_through_existing_runner():
+    # Fresh retrieval, unmoving archive: classify must say stale so the
+    # existing decide/send_alert path (alerts.log + hook, 6 h repeat,
+    # recovery) fires. No new timer or alert destination.
+    interpret = df._interpret_data()
+    site = {"id": "nadlan2", "data_url": "https://nadlan2.ziondata.link/data/meta.json"}
+    meta = {"archive_retrieved": "2026-12-26T09:00:00+00:00",
+            "deals_through": "2026-08-01"}
+    got = df.classify(site, meta, NOW, interpret)
+    assert got["status"] == "stale"
+    assert "days old" in got["detail"]
+    state, alerts = df.decide({}, [got], now=1000.0)
+    assert [a["event"] for a in alerts] == ["stale"]
+    fresh = df.classify(site, {**meta, "deals_through": "2026-11-01"}, NOW, interpret)
+    assert fresh["status"] == "ok"

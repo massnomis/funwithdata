@@ -233,6 +233,28 @@ def test_static_build_metadata_gives_data_age():
     assert old["data_stale"] is True
 
 
+def test_deals_through_age_alerts_even_when_retrieval_is_fresh():
+    # Retrieved yesterday, but the records stopped moving: the visitor date
+    # is past the 120-day limit, so this is stale, with the reason named.
+    meta = {"archive_retrieved": "2026-12-21T09:25:32+00:00", "deals_through": "2026-08-01"}
+    got = serve.interpret_data(meta, _now())
+    assert got["data_stale"] is True
+    assert "143 days old" in got["data_note"] and "limit 120" in got["data_note"]
+    # Exactly at the limit is still fresh; one day past it is not.
+    at_limit = serve.interpret_data({**meta, "deals_through": "2026-08-24"}, _now())
+    assert at_limit["data_stale"] is False
+    past = serve.interpret_data({**meta, "deals_through": "2026-08-23"}, _now())
+    assert past["data_stale"] is True
+
+
+def test_deals_through_unreadable_or_future_is_degraded_never_fresh():
+    base = {"archive_retrieved": "2026-12-21T09:25:32+00:00"}
+    for bad in ("not-a-date", None, "2027-01-01"):
+        got = serve.interpret_data({**base, "deals_through": bad}, _now())
+        assert got["data_degraded"] is True, bad
+        assert got["data_stale"] is False, bad
+
+
 def test_price_pipeline_health():
     doc = {
         "status": "healthy",
