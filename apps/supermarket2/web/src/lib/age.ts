@@ -13,7 +13,23 @@ export function ageLabel(days: number): string {
   return `${Math.floor(days / 365)} years ago`
 }
 
-// "Prices as of 26 Dec 2026, 14:30 (5 hours ago)." Past a day the wording says so plainly:
+// Collection times are Israel times, so the clock is pinned to
+// Asia/Jerusalem and labelled. In the visitor's own timezone with no
+// label, a UTC browser read "06:24 (under an hour ago)" at 08:50 in
+// Israel: the age was right and the clock read wrong. Null when the
+// time is unknown or unparseable — never a guessed date.
+export function israelWhen(iso: string | null | undefined): string | null {
+  const at = iso ? Date.parse(iso) : NaN
+  if (!Number.isFinite(at)) return null
+  const asOf = new Date(at).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Jerusalem',
+  })
+  return `${asOf} Israel time`
+}
+
+// "Prices as of 26 Dec 2026, 14:30 Israel time (5 hours ago)." Past a day the wording says so plainly:
 // old prices shown as current are worse than no prices. An unknown collection date is said
 // out loud too — silence would read as fresh.
 function agoLabel(at: number, now: number): string {
@@ -36,8 +52,7 @@ export function priceAge(iso: string | null | undefined, now = Date.now()): stri
       : hours > 24
         ? ' These prices are over a day old, so treat them as a guide.'
         : ''
-  const asOf = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-  return `Prices as of ${asOf} (${ago}).${stale}`
+  return `Prices as of ${israelWhen(iso)} (${ago}).${stale}`
 }
 
 // A search answer is a product list, not prices: its collection time dates
@@ -47,6 +62,5 @@ export function listAge(iso: string | null | undefined, now = Date.now()): strin
   const at = iso ? Date.parse(iso) : NaN
   if (!Number.isFinite(at))
     return "We don't know when this product list was collected. Open a product to see its prices and when they were collected."
-  const asOf = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-  return `Product list collected ${asOf} (${agoLabel(at, now)}). Open a product to see its prices and when they were collected.`
+  return `Product list collected ${israelWhen(iso)} (${agoLabel(at, now)}). Open a product to see its prices and when they were collected.`
 }

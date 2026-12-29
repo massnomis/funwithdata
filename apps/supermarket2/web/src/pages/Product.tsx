@@ -94,6 +94,8 @@ function ProductPage({ barcode }: { barcode: string }) {
             {' '}· <span dir="auto">{data.cheapest.city}</span>
           </>
         )}
+        {/eilat|אילת/i.test(data.cheapest.city ?? '') &&
+          ' — Eilat prices carry no VAT, so an Eilat store often looks cheapest nationally.'}
       </p>
 
       <Section title="Banners, cheapest first">
@@ -105,7 +107,7 @@ function ProductPage({ barcode }: { barcode: string }) {
             { header: 'Banner', dir: 'auto', search: true, value: (b) => b.banner, render: (b) => <Link to={`/chains/${encodeURIComponent(b.brand)}`}>{b.banner}</Link> },
             { header: 'Stores', num: true, value: (b) => b.stores, render: (b) => count(b.stores) },
             { header: 'Median', num: true, value: (b) => b.median, render: (b) => money(b.median) },
-            { header: 'Range', num: true, value: (b) => b.min, render: (b) => `${money(b.min)} – ${money(b.max)}` },
+            { header: 'Range', num: true, value: (b) => b.min, render: (b) => <span dir="ltr">{money(b.min)} – {money(b.max)}</span> },
             { header: 'Vs typical', num: true, value: (b) => b.vs_typical, render: (b) => pct(b.vs_typical) },
           ]}
         />

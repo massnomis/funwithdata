@@ -69,10 +69,36 @@ def _with_directory(stores):
     return stores.merge(directory, on="store_id", how="left")
 
 
-def _prices_as_of(barcodes: list[int]) -> tuple[str | None, int]:
-    """Oldest collection time among the priced barcodes, and how many have no
-    known collection time. Dating the basket by its oldest price is the honest
-    bound: no total here is fresher than that. None when nothing is dated."""
+def _stamp(value) -> float | None:
+    """One collection time as epoch seconds, or None when it is not a time.
+    Produce rows carry pandas timestamps or ISO strings; a missing update
+    (NaT/None/blank) must stay unknown, never become now."""
+    if value is None:
+        return None
+    try:
+        stamp = float(value.timestamp())  # datetime / pandas Timestamp
+    except Exception:
+        try:
+            text = str(value).strip()
+            if not text or text in ("NaT", "nan", "None"):
+                return None
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            stamp = parsed.timestamp()
+        except Exception:
+            return None
+    return stamp if stamp == stamp and stamp > 0 else None  # NaT -> nan
+
+
+def _prices_as_of(barcodes: list[int], produce_std=None, produce_keys=()) -> tuple[str | None, int]:
+    """Oldest collection time among every priced item, and how many items
+    have no known collection time. Product prices date from their
+    cross-chain cache fetch; produce prices date from each row's own
+    lastUpdated in the standard produce frame. Dating the basket by its
+    oldest price is the honest bound: no total here is fresher than that.
+    None when nothing is dated. A produce-only basket used to answer None
+    here, so its total read as undated while the homepage showed a date."""
     stamps = []
     unknown = 0
     for bc in barcodes:
@@ -84,6 +110,22 @@ def _prices_as_of(barcodes: list[int]) -> tuple[str | None, int]:
             unknown += 1
         else:
             stamps.append(float(fetched))
+    keys = [key for key in dict.fromkeys(produce_keys) if key]
+    if keys:
+        rows = {}
+        try:
+            if produce_std is not None and not produce_std.empty:
+                wanted = produce_std[produce_std["key"].isin(keys)]
+                for key, group in wanted.groupby("key"):
+                    rows[str(key)] = group["updated"].tolist() if "updated" in group else []
+        except Exception:
+            rows = {}
+        for key in keys:
+            dated = [s for s in (_stamp(v) for v in rows.get(str(key), [])) if s is not None]
+            if dated:
+                stamps.extend(dated)
+            else:
+                unknown += 1
     if not stamps:
         return None, unknown
     return datetime.fromtimestamp(min(stamps), UTC).isoformat(), unknown
@@ -140,7 +182,10 @@ def _core(req: BasketRequest) -> dict:
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
     ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
     names = hoods.hood_names()
-    prices_as_of, undated = _prices_as_of([bc for bc in barcodes if bc in prices])
+    produce_keys = [item.key for item in req.items if item.kind == "produce" and item.key]
+    prices_as_of, undated = _prices_as_of(
+        [bc for bc in barcodes if bc in prices], produce_std, produce_keys
+    )
     core = {
         "res": res,
         "barcodes": barcodes,
