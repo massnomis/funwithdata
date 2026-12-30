@@ -91,6 +91,7 @@ def test_every_fixed_server_label_and_note_segment_has_hebrew():
         "live bus feed unhealthy since 2026-12-23T13:00:00+00:00", "median bus report 78s old",
         "pipeline healthy", "pipeline unknown", "30 of 33 chain feeds fresh",
         "age is of the newest file", "deal archive snapshot", "deals through 2026-08-01",
+        "66 of 78 chain feeds fresh, 8 no data, 2 stale", "age is median chain feed",
         "deals-through date unreadable", "deals-through date is in the future",
         "deals-through date is 143 days old (limit 120)", "live feed delayed", "live feed down",
     ):

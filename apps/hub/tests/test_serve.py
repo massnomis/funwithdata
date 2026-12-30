@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import threading
+from datetime import timedelta
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -290,6 +291,51 @@ def test_price_pipeline_health():
     assert "66 of 78" in got["data_note"]
     assert "data_degraded" not in got
     assert serve.interpret_data({**doc, "status": "warning"}, _now())["data_degraded"]
+
+
+def test_planes_feed_is_behind_only_past_300s():
+    def got(age_s):
+        at = (_now() - timedelta(seconds=age_s)).isoformat()
+        return serve.interpret_data({"fetched_at": at, "feed": {"state": "ok"}}, _now())
+
+    assert got(240)["data_stale"] is False and got(240)["data_age_s"] == 240
+    assert got(301)["data_stale"] is True
+    assert got(240)["data_stale_after_s"] == 300
+
+
+def _basket_doc():
+    # _now() is 08:00 UTC. Ages of the dated feeds: 10, 60 and 180 minutes.
+    return {
+        "status": "healthy",
+        "newest_file": "2026-12-22T07:50:00+00:00",
+        "total_chains": 5,
+        "counts": {"Fresh": 2, "No data": 2, "Stale": 1},
+        "feeds": [
+            {"last_update": "2026-12-22T07:50:00+00:00"},
+            {"last_update": "2026-12-22T07:00:00+00:00"},
+            {"last_update": "2026-12-22T05:00:00+00:00"},
+            {"last_update": None},
+            {"last_update": "not-a-date"},
+        ],
+    }
+
+
+def test_basket_age_is_the_median_chain_feed_and_names_the_gaps():
+    got = serve.interpret_data(_basket_doc(), _now())
+    assert got["data_age_s"] == 3600 and got["data_stale"] is False
+    assert got["data_note"] == (
+        "pipeline healthy; 2 of 5 chain feeds fresh, 2 no data, 1 stale; "
+        "age is median chain feed"
+    )
+    assert "data_degraded" not in got
+    assert serve.interpret_data({**_basket_doc(), "status": "warning"}, _now())["data_degraded"]
+
+
+def test_basket_age_falls_back_to_newest_file_without_dated_feeds():
+    for feeds in (None, [], [{"last_update": None}]):
+        got = serve.interpret_data({**_basket_doc(), "feeds": feeds}, _now())
+        assert got["data_age_s"] == 600, feeds
+        assert got["data_note"].endswith("age is of the newest file"), feeds
 
 
 def test_live_bus_feed_health():

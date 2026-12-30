@@ -19,6 +19,7 @@ import hmac
 import json
 import logging
 import os
+import statistics
 import sys
 import threading
 import time
@@ -74,6 +75,22 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _median_feed_time(feeds: object) -> str | None:
+    """Median ``last_update`` of the feeds that have a readable one, else None."""
+    if not isinstance(feeds, list):
+        return None
+    times = []
+    for feed in feeds:
+        try:
+            at = datetime.fromisoformat(str(feed["last_update"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        times.append((at if at.tzinfo else at.replace(tzinfo=TZ)).timestamp())
+    if not times:
+        return None
+    return datetime.fromtimestamp(statistics.median(times), TZ).isoformat()
 
 
 def interpret_data(doc: dict, now: datetime) -> dict:
@@ -142,13 +159,21 @@ def interpret_data(doc: dict, now: datetime) -> dict:
         if newest is not None:
             extra["data_at"] = newest.isoformat(timespec="seconds")
     elif "newest_file" in doc:
-        # Price pipeline: age of the newest chain file received.
-        at_raw, forced, stale_after = doc.get("newest_file"), False, 36 * 3600
-        fresh = (doc.get("counts") or {}).get("Fresh", 0)
+        # Price pipeline: age of the median chain feed. The newest file alone
+        # would let one chain hide every late or silent one.
+        forced, stale_after = False, 36 * 3600
+        counts = doc.get("counts") or {}
         note = (
             f"pipeline {doc.get('status') or 'unknown'}; "
-            f"{fresh} of {doc.get('total_chains')} chain feeds fresh; age is of the newest file"
+            f"{counts.get('Fresh', 0)} of {doc.get('total_chains')} chain feeds fresh"
         )
+        at_raw = _median_feed_time(doc.get("feeds"))
+        if at_raw:
+            note += (f", {counts.get('No data', 0)} no data, {counts.get('Stale', 0)} stale; "
+                     "age is median chain feed")
+        else:
+            at_raw = doc.get("newest_file")
+            note += "; age is of the newest file"
         if doc.get("status") != "healthy":
             extra["data_degraded"] = True
     elif "archive_retrieved" in doc:
@@ -183,7 +208,8 @@ def interpret_data(doc: dict, now: datetime) -> dict:
             forced = True
         else:
             forced = False
-        stale_after = 90
+        # The positions publish about every 133-240 s (quota-paced collector).
+        stale_after = 300
     else:
         at_raw = doc.get("at")
         note = str(doc.get("note") or "")

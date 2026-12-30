@@ -33,7 +33,7 @@ inbound to Ben Gurion. Served at **https://planes.ziondata.link** on port 8750.
 - `server.py --port N` (or `PLANES_PORT`) picks another port, default 8750. Routes for hover text come from adsbdb, looked up in the background and cached.
 - `store.py`: SQLite log of low descents near Ben Gurion, kept per Israel day.
 - `timetable.py`: the Airports Authority flight table (data.gov.il), matching and board. Refreshed every 5 minutes.
-- `web/index.html`: the dashboard (Leaflet, Chart.js). Polls `/api/live` every 10 s.
+- `web/index.html`: the dashboard (Leaflet, Chart.js). Polls `/api/live` every 10 s; new positions arrive every few minutes from the quota-paced collector, and are stale after 300 s.
 - `tools/fetch_aircraft_db.py`: builds `data/israeli_registry.json` from the public ADS-B
   Exchange aircraft database (503 Israeli registrations, with owner where listed).
 
