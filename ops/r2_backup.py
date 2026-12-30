@@ -26,7 +26,7 @@ CONFIG = Path.home() / ".config/ziondata/r2-backup.env"
 GATE = Path.home() / ".config/ziondata/r2-upload-enabled"
 IDENTITY = Path.home() / ".config/ziondata/age-identity.txt"
 HC_PING = Path.home() / ".config/ziondata/healthchecks-r2-url"
-ALERT_HOOK = Path.home() / ".config/ziondata/alert-hook.sh"
+ALERT_HOOK = Path(os.environ.get("ALERT_HOOK", Path.home() / "run-logs" / "alert-hook.sh"))
 SOURCE_DIR = Path(os.environ.get("R2_SOURCE_DIR", "/mnt/d/ziondata-backups/daily"))
 PREFIX = "ziondata/weekly/"
 
@@ -53,7 +53,7 @@ def load_config():
 
 def alert(event, msg):
     if ALERT_HOOK.exists():
-        subprocess.run([str(ALERT_HOOK), event, msg], timeout=20, check=False)
+        subprocess.run([str(ALERT_HOOK), event, "ziondata-r2-backup", msg], timeout=20, check=False)
 
 def hc_ping(ok=True):
     if HC_PING.exists():
