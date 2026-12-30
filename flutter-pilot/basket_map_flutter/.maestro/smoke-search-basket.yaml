@@ -1,0 +1,13 @@
+# Maestro smoke flow — same file on Android emulator and iOS simulator.
+# appId is the pilot bundle id on both platforms.
+appId: link.ziondata.basketmap.flutter
+---
+- launchApp
+- assertVisible: "מפת הסל"
+- tapOn: "חיפוש"
+- tapOn:
+    id: "search-field"
+- inputText: "חלב"
+- pressKey: Enter
+- assertVisible:
+    text: ".*חלב תנובה.*"
