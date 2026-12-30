@@ -73,7 +73,7 @@ class ServerPostFilterTest(unittest.TestCase):
 class ClientPostFilterTest(unittest.TestCase):
     def test_lookup_filters_before_showing(self):
         start = HTML.index("async function lookupParcel")
-        seg = HTML[start:HTML.index("function parseGushParcel", start)]
+        seg = HTML[start:HTML.index("function renderPlaceResults", start)]
         self.assertIn(".filter(", seg)
         self.assertLess(seg.index(".filter("), seg.index("showParcel(features[0]"))
         # Numeric compare against requested parcel, honest notFound.

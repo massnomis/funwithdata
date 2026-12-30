@@ -65,7 +65,7 @@ class FirstScreenTest(unittest.TestCase):
         helper = INDEX[INDEX.index("function openFindAndFocus()"):]
         helper = helper[:helper.index("}")]
         self.assertIn('showPanel("find")', helper)
-        self.assertIn('getElementById("hero-q").focus()', helper)
+        self.assertIn('getElementById("gush-q").focus()', helper)
         # Phone-only: on desktop the open layer panel already
         # carries the tap hint in its intro.
         phone = CSS[CSS.index("@media (max-width: 640px)"):]

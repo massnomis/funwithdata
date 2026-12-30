@@ -74,6 +74,13 @@ class RunbookTest(unittest.TestCase):
         self.assertIn("token_pending", README)
         self.assertIn("rate_limited", README)
 
+    def test_api_section_documents_the_proxy_routes(self):
+        api = README.split("\n## API\n", 1)[1].split("\n## ", 1)[0]
+        for route in ("health", "layers", "status", "wms", "wfs", "search"):
+            self.assertIn(f"/api/{route}", api)
+        for text in ("max-age=60", "{error", "token_pending"):
+            self.assertIn(text, api)
+
     def test_documented_numbers_match_server_constants(self):
         ttl = re.search(r"STATUS_TTL_S = ([\d.]+)", SERVER).group(1)
         stale = re.search(r"STATUS_STALE_AFTER_S = (\d+)", SERVER).group(1)

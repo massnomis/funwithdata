@@ -75,6 +75,79 @@ Deep links out to the official map use
   Neither timestamp is a layer update date — the open feed publishes
   none, and the page says so.
 
+## API
+
+These are the page's own same-origin proxy routes, as implemented in
+`server.py`. They exist for this site and are not a supported public API:
+they can change with the page, and no CORS header is sent, so browser
+code on another origin cannot read the answers.
+
+| Route | Parameters | Success answer | `Cache-Control` |
+|---|---|---|---|
+| `GET`/`HEAD /api/health` | none | `{"ok": true}` | `no-store` |
+| `GET`/`HEAD /api/layers` | none | `{layers: [{name, en, he, min_zoom, default?}], wms: "/api/wms"}` (15 layers) | `public, max-age=3600` |
+| `GET /api/status` | none | `{ok, at, stale_after_s, note, checked_at, layer_update_dates, cache_ttl_s, services, layers, attribution}` | `no-store` |
+| `GET /api/wms` | `layers`, `bbox`, `width`, `height` | PNG tile, with `X-Cache` | `public, max-age=3600` |
+| `GET /api/wfs` | `layer`, `limit`, `bbox` or `gush` (+ `parcel`) | GeoJSON `FeatureCollection`, with `X-Cache` and `X-Upstream-Fetched-At` | `public, max-age=60` |
+| `GET /api/search` | `q` | `{results: [{name, lat, lon}]}`, with `X-Cache` | `public, max-age=60` |
+
+`X-Cache` is `hit` or `miss` and describes this server's in-memory cache.
+`HEAD` on `/api/status`, `/api/wms`, `/api/wfs` or `/api/search` answers
+405 with `Allow: GET`.
+
+### Parameters
+
+- `/api/status`: `layer_update_dates` is always `null`. With upstream
+  down it still answers HTTP 200 with `ok: false`. The official basemap,
+  search and catalogue report `token_pending`. See
+  [Health and status](#health-and-status-what-each-endpoint-actually-means).
+- `/api/wms`: `layers` is exactly one layer name from `/api/layers`.
+  `bbox` is `min_x,min_y,max_x,max_y` in EPSG:3857 metres, inside a
+  generous box around Israel, each side spanning at most 400 km. `width`
+  and `height` are whole numbers 1–512 (default 256).
+- `/api/wfs`: `layer` defaults to `parcel_all`. `limit` defaults to 50
+  and is clamped to 1–200. Give exactly one of `bbox` or `gush`.
+  `bbox` is `min_lon,min_lat,max_lon,max_lat` inside a generous box
+  around Israel, each side spanning at most 0.5°. `gush` works only on
+  `parcel_all`; `parcel` needs `gush`; both are whole numbers 1–999999.
+  Feature properties `globalid`, `blockuniqueid`, `blockid`, `owner` and
+  `objectid` are removed (any letter case), as are `legal_area` and
+  `shape_area` values that are not positive numbers. A feature's
+  top-level GeoJSON `id`, if upstream sends one, is passed through.
+  Parcel features carry the fields the card reads, such as `gush_num`,
+  `parcel`, `legal_area` and `status_text`; upstream decides which are
+  present.
+- `/api/search`: `q` is 2–120 characters after whitespace is collapsed.
+  Returns up to 5 places, Israel only, from OpenStreetMap Nominatim
+  (credit: © OpenStreetMap contributors). The page calls it only on
+  submit; the server cannot enforce that for other callers.
+
+`/api/wms`, `/api/wfs` and `/api/search` reject unknown or repeated
+parameters.
+
+### Errors and limits
+
+Errors are JSON `{error: string}` with `Cache-Control: no-store`:
+
+- 400: bad, unknown or repeated parameter
+- 404: unknown route
+- 405: wrong method (a method the server does not recognise gets 501)
+- 429: per-IP rate limit, with `Retry-After: 60`
+- 500: internal error
+- 502: upstream failed or sent an unusable answer
+- 503: upstream backoff, or the place-search queue is full, with
+  `Retry-After`
+
+Per IP, `/api/wfs` and `/api/search` share 120 requests per minute;
+`/api/wms` has its own 600 per minute. A 429 from any upstream becomes a
+503 and starts a 300 s backoff shared by all outbound calls, so a
+Nominatim 429 also blocks uncached `/api/wms` and `/api/wfs` requests.
+Cached answers are still served.
+
+Results are a graphic reference only: the registered area is not legal
+proof of a parcel's area, and the data must not be used to restore
+boundaries. The page opens in English by default and has a Hebrew toggle.
+
 ## The official token: requested, pending approval
 
 The token would unlock the real GovMap basemap (including orthophoto),

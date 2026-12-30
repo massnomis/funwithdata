@@ -59,6 +59,12 @@
     input[type="number"], input[type="search"] { font: inherit; width: 100%; padding: .5rem .6rem;
       border: 1px solid #b9c4c0; border-radius: 9px; min-width: 0; min-height: 44px; }
     .field { flex: 1; min-width: 0; }
+    .form-h { font-size: .9rem; margin: .2rem 0 .4rem; }
+    .credit { font-size: .76rem !important; }
+    #place-form { border-top: 1px solid #edf0ed; padding-top: .5rem; }
+    /* Held open so busy, message and card states don't jump the panel. */
+    #find-result { min-height: 9rem; }
+    .state-retry[disabled] { opacity: .5; cursor: default; }
     .primary { font: inherit; font-weight: 600; background: #0b4a4f; color: #f6f2ea; border: 0;
       border-radius: 9px; padding: .55rem 1rem; cursor: pointer; width: 100%; margin-top: .6rem;
       min-height: 44px; }
@@ -178,11 +184,26 @@
     <section class="panel" id="panel-find" aria-labelledby="find-h" hidden>
       <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="panel-find">Hide</button>
       <h2 id="find-h" data-i18n="findH">Find a parcel</h2>
-      <form id="hero-form">
-        <label for="hero-q" data-i18n="heroLbl">Search an address, or a block/parcel</label>
-        <input id="hero-q" type="search" autocomplete="off" data-i18n-ph="heroPh" placeholder="Street or place — or gush/parcel like 6904/106">
-        <button class="primary" type="submit" data-i18n="heroBtn">Search</button>
-        <p class="muted" style="font-size:.76rem" data-i18n="heroCredit">Place search by OpenStreetMap (Nominatim), one request when you press Search, never as you type. Block/parcel lookup by the GovMap open WFS (parcel_all layer).</p>
+      <form id="parcel-form" aria-labelledby="parcel-form-h">
+        <h3 class="form-h" id="parcel-form-h" data-i18n="parcelFormH">By block and parcel</h3>
+        <div class="row">
+          <div class="field">
+            <label for="gush-q" data-i18n="gush">Block (gush)</label>
+            <input id="gush-q" type="number" min="1" max="999999" step="1" inputmode="numeric" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="helka-q" data-i18n="parcel">Parcel</label>
+            <input id="helka-q" type="number" min="1" max="999999" step="1" inputmode="numeric" autocomplete="off">
+          </div>
+        </div>
+        <button class="primary" type="submit" data-i18n="searchParcel">Show on map</button>
+        <p class="muted credit" data-i18n="parcelCredit">Block/parcel lookup by the GovMap open WFS (parcel_all layer). Leave the parcel number empty to list the block.</p>
+      </form>
+      <form id="place-form" aria-labelledby="place-lbl">
+        <label id="place-lbl" for="place-q" data-i18n="place">Or search a place</label>
+        <input id="place-q" type="search" autocomplete="off" data-i18n-ph="placePh" placeholder="Town, street, place…">
+        <button class="primary" type="submit" data-i18n="searchPlace">Search place</button>
+        <p class="muted credit" data-i18n="placeCredit">Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type. Address results are OSM points, not GovMap's own search — that needs a token and is not used here.</p>
         <ul class="results" id="place-results" aria-live="polite"></ul>
       </form>
       <div id="find-result" aria-live="polite"></div>
@@ -228,12 +249,13 @@
       navLayers:"Explore layers", navFind:"Find parcel", navAbout:"About & data",
       layersH:"Map layers", layersIntro:"Open layers from GovMap (Survey of Israel). Parcels show from city zoom — tap the map to see a parcel.",
       loading:"Loading…", findH:"Find a parcel", gush:"Block (gush)", parcel:"Parcel",
-      heroLbl:"Search an address, or a block/parcel", heroPh:"Street or place — or gush/parcel like 6904/106",
-      heroBtn:"Search",
-      heroCredit:"Place search by OpenStreetMap (Nominatim), one request when you press Search, never as you type. Block/parcel lookup by the GovMap open WFS (parcel_all layer). Address results are OSM points, not GovMap's own search — that needs a token and is not used here.",
+      parcelFormH:"By block and parcel",
+      parcelCredit:"Block/parcel lookup by the GovMap open WFS (parcel_all layer). Leave the parcel number empty to list the block.",
+      searchBusy:"Search is busy — try again in a moment.",
+      searchBusyWait:"Search is busy — try again in about {n} seconds.",
       noPlaceParcel:"No parcel at that place on the open parcel layer — zoom in and tap inside a parcel.",
       searchParcel:"Show on map", place:"Or search a place", placePh:"Town, street, place…",
-      searchPlace:"Search place", placeCredit:"Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type.", aboutH:"About & data",
+      searchPlace:"Search place", placeCredit:"Place search by OpenStreetMap (Nominatim) — one request when you press Search, never as you type. Address results are OSM points, not GovMap's own search — that needs a token and is not used here.", aboutH:"About & data",
       aboutBody:"This site draws the open cadastral layers published by the Survey of Israel (המרכז למיפוי ישראל) through GovMap's open GeoServer. The official GovMap basemap, search and catalogue need a registered domain token, which is still pending — the status below says exactly what is live.",
       disclaimer:"Cadastral lines are for graphic reference only. The registered area shown is not legal proof of a parcel's area, and this map must not be used to restore boundaries. For the legal record, contact the Land Registry (משרד המשפטים).",
       trustSource: "Source: Survey of Israel (המרכז למיפוי ישראל) / GovMap open GeoServer (WMS/WFS)",
@@ -258,7 +280,7 @@
       layerCaveatVal: "Graphic reference only — not a legal boundary record",
       apiDocs:"GovMap API documentation",
       attribution:"Data: המרכז למיפוי ישראל / GovMap (per-layer owner as published). Basemap: © OpenStreetMap contributors, OpenFreeMap.",
-      zoomHint:"zoom in to see", parcelCard:"Parcel", legalArea:"Registered area", shapeArea:"Drawn area",
+      zoomHint:"zoom in to see", parcelCard:"Parcel", legalArea:"Registered area",
       status:"Status", sqm:"m²", openGovmap:"Open this point in GovMap", noParcel:"No parcel found there. Zoom in and tap inside a parcel.",
       notFound:"Nothing found for that block/parcel.", error:"Something went wrong. Try again in a moment.",
       live:"live", token_pending:"token pending", down:"down", rate_limited:"rate-limited",
@@ -291,12 +313,13 @@
       navLayers:"שכבות", navFind:"איתור חלקה", navAbout:"אודות ונתונים",
       layersH:"שכבות מפה", layersIntro:"שכבות פתוחות מ-GovMap (המרכז למיפוי ישראל). חלקות מוצגות מקנה מידה עירוני — הקישו על המפה כדי לראות חלקה.",
       loading:"טוען…", findH:"איתור חלקה", gush:"גוש", parcel:"חלקה",
-      heroLbl:"חיפוש כתובת, או גוש/חלקה", heroPh:"רחוב או מקום — או גוש/חלקה כמו 6904/106",
-      heroBtn:"חיפוש",
-      heroCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה. איתור גוש/חלקה: WFS הפתוח של GovMap (שכבת parcel_all). תוצאות הכתובת הן נקודות מ-OSM, לא החיפוש הרשמי של GovMap — זה דורש טוקן ואינו בשימוש כאן.",
+      parcelFormH:"לפי גוש וחלקה",
+      parcelCredit:"איתור גוש/חלקה: WFS הפתוח של GovMap (שכבת parcel_all). השאירו את מספר החלקה ריק לקבלת רשימת הגוש.",
+      searchBusy:"החיפוש עמוס כרגע — נסו שוב בעוד רגע.",
+      searchBusyWait:"החיפוש עמוס כרגע — נסו שוב בעוד {n} שניות בערך.",
       noPlaceParcel:"לא נמצאה חלקה במקום הזה בשכבת החלקות הפתוחה — הגדילו והקישו בתוך חלקה.",
       searchParcel:"הצגה במפה", place:"או חיפוש מקום", placePh:"יישוב, רחוב, מקום…",
-      searchPlace:"חיפוש מקום", placeCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה.", aboutH:"אודות ונתונים",
+      searchPlace:"חיפוש מקום", placeCredit:"חיפוש מקומות: OpenStreetMap (Nominatim) — בקשה אחת בלחיצה על חיפוש, לא תוך כדי הקלדה. תוצאות הכתובת הן נקודות מ-OSM, לא החיפוש הרשמי של GovMap — זה דורש טוקן ואינו בשימוש כאן.", aboutH:"אודות ונתונים",
       aboutBody:"אתר זה מציג את שכבות הקדסטר הפתוחות של המרכז למיפוי ישראל דרך שרת ה-GeoServer הפתוח של GovMap. מפת הבסיס, החיפוש והקטלוג הרשמיים של GovMap דורשים טוקן דומיין רשום, שטרם הונפק — הסטטוס למטה מפרט בדיוק מה פעיל.",
       disclaimer:"קווי הקדסטר הם להמחשה גרפית בלבד. השטח הרשום המוצג אינו אסמכתה חוקית לשטח החלקה, ואין להשתמש במפה זו לשחזור גבולות. לרישום החוקי יש לפנות ללשכות המרשם במשרד המשפטים.",
       trustSource: "מקור: המרכז למיפוי ישראל / GovMap — שירות GeoServer הפתוח (WMS/WFS)",
@@ -321,7 +344,7 @@
       layerCaveatVal: "לעיון גרפי בלבד — אינו תיעוד גבולות מחייב",
       apiDocs:"תיעוד ה-API של GovMap",
       attribution:"נתונים: המרכז למיפוי ישראל / GovMap. מפת בסיס: © תורמי OpenStreetMap, OpenFreeMap.",
-      zoomHint:"יש להגדיל כדי לראות", parcelCard:"חלקה", legalArea:"שטח רשום", shapeArea:"שטח משורטט",
+      zoomHint:"יש להגדיל כדי לראות", parcelCard:"חלקה", legalArea:"שטח רשום",
       status:"סטטוס", sqm:"מ\"ר", openGovmap:"פתיחת הנקודה ב-GovMap", noParcel:"לא נמצאה חלקה שם. הגדילו והקישו בתוך חלקה.",
       notFound:"לא נמצא דבר עבור הגוש/החלקה.", error:"משהו השתבש. נסו שוב בעוד רגע.",
       live:"פעיל", token_pending:"ממתין לטוקן", down:"לא זמין", rate_limited:"מוגבל קצב",
@@ -355,6 +378,8 @@
   let lang = params.get("lang") === "he" ? "he" : "en";
   const t = (k) => (I18N[lang][k] || I18N.en[k] || k);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  // Block/parcel numbers stay left-to-right inside Hebrew text.
+  const ltr = (v) => "<bdi dir='ltr'>" + esc(v) + "</bdi>";
 
   // Feed states: a failed, empty or slow GeoServer answer must say so
   // on screen (with a retry), never sit on "Loading…" forever. Slow
@@ -368,6 +393,14 @@
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const resp = await fetch(url, { signal: ctrl.signal });
+      // 503 means "busy, ask again later", not "down". Read before the
+      // body, which need not be JSON.
+      if (resp.status === 503) {
+        const busy = new Error("busy");
+        busy.status = 503;
+        busy.retryAfter = parseInt(resp.headers.get("Retry-After"), 10) || 0;
+        throw busy;
+      }
       const doc = await resp.json();
       if (!resp.ok) throw new Error(doc.error || resp.status);
       // When the server fetched this answer from upstream (older than
@@ -376,6 +409,16 @@
       doc._upstreamFetchedAt = isNaN(fetchedAt) ? null : fetchedAt;
       return doc;
     } finally { clearTimeout(timer); }
+  }
+  const busyText = (seconds) => seconds
+    ? t("searchBusyWait").replace("{n}", seconds) : t("searchBusy");
+  // Honour Retry-After: the retry button unlocks when it has passed.
+  // The visitor still has to press it; nothing retries by itself.
+  function holdRetry(btn, retryAt) {
+    const wait = retryAt - Date.now();
+    if (wait <= 0) return;
+    btn.disabled = true;
+    setTimeout(() => { btn.disabled = false; }, wait);
   }
   function stateBox(box, msgKey, retryFn) {
     box.innerHTML = "";
@@ -504,7 +547,7 @@
   }
   function openFindAndFocus() {
     showPanel("find");
-    document.getElementById("hero-q").focus();
+    document.getElementById("gush-q").focus();
   }
   document.getElementById("skip-find").addEventListener("click", openFindAndFocus);
   document.getElementById("map-hint").addEventListener("click", openFindAndFocus);
@@ -667,7 +710,8 @@
       paint: { "text-color": "#7a4a08", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
     layers.forEach((layer) => { if (active.has(layer.name)) ensureLayer(layer); });
     if (/^\d{1,6}$/.test(startGush)) {
-      document.getElementById("hero-q").value = startGush + (/^\d{1,6}$/.test(startHelka) ? "/" + startHelka : "");
+      document.getElementById("gush-q").value = startGush;
+      document.getElementById("helka-q").value = /^\d{1,6}$/.test(startHelka) ? startHelka : "";
       lookupParcel(startGush, /^\d{1,6}$/.test(startHelka) ? startHelka : "");
     }
   });
@@ -691,6 +735,7 @@
   function showParcel(feature, lngLat, switchPanel = true) {
     lastParcelView = { feature, lngLat };
     lastFind = { kind: "parcel", feature, lngLat };
+    findPending = false;
     const p = feature.properties || {};
     selectedParcel = (p.gush_num != null && p.parcel != null)
       ? { gush: String(p.gush_num), helka: String(p.parcel) } : null;
@@ -716,10 +761,9 @@
         esc(t("parcelFetched").replace("{time}", retrievedText)) + "</p>"
       : "";
     document.getElementById("find-result").innerHTML =
-      "<div class='card'><h3>" + esc(t("parcelCard")) + " " + esc(p.parcel ?? "—") +
-      " · " + esc(t("gush")) + " " + esc(p.gush_num ?? "—") + "</h3><dl>" +
+      "<div class='card'><h3>" + esc(t("parcelCard")) + " " + ltr(p.parcel ?? "—") +
+      " · " + esc(t("gush")) + " " + ltr(p.gush_num ?? "—") + "</h3><dl>" +
       "<dt>" + esc(t("legalArea")) + "</dt><dd>" + esc(area(p.legal_area)) + "</dd>" +
-      "<dt>" + esc(t("shapeArea")) + "</dt><dd>" + esc(area(p.shape_area)) + "</dd>" +
       "<dt>" + esc(t("status")) + "</dt><dd>" + esc(p.status_text || "—") + "</dd></dl>" +
       retrievedLine +
       "<p class='disclaimer'>" + esc(t("disclaimer")) + "</p>" +
@@ -731,27 +775,50 @@
   // visible busy line, slow named after 4s, error with a retry of the
   // exact action, and a generation guard so a superseded lookup (an
   // earlier tap/search finishing late) can never overwrite a newer one.
-  let findGen = 0;
+  let findGen = 0, findPending = false;
+  // Every new action starts here: it outdates whatever is in flight
+  // and takes down that action's busy line, which would otherwise
+  // never be replaced.
+  function supersede() {
+    const gen = ++findGen;
+    if (findPending) {
+      findPending = false;
+      document.getElementById("find-result").innerHTML = "";
+    }
+    if (lastPlace && lastPlace.kind === "busy") {
+      lastPlace = null; renderPlaceResults();
+    }
+    return gen;
+  }
   function findBusy(gen, retryFn) {
     lastParcelView = null;
     lastFind = null;
+    findPending = true;
     const box = document.getElementById("find-result");
     stateBox(box, "findingParcel", null);
     showPanel("find");
+    box.scrollIntoView({ block: "nearest" });
     return setTimeout(() => {
       if (gen === findGen) stateBox(box, "findingSlow", retryFn);
     }, SLOW_AFTER_MS);
   }
-  function findError(gen, msgKey, retryFn) {
+  function findError(gen, msgKey, retryFn, err) {
     if (gen !== findGen) return;
     lastParcelView = null;
     lastFind = null;
-    stateBox(document.getElementById("find-result"), msgKey, retryFn);
+    findPending = false;
+    const box = document.getElementById("find-result");
+    stateBox(box, msgKey, retryFn);
+    if (err && err.status === 503) {
+      box.querySelector("p").textContent = busyText(err.retryAfter);
+      holdRetry(box.querySelector("button"), Date.now() + err.retryAfter * 1000);
+    }
     showPanel("find");
   }
   // Key, not rendered text, so the message can switch language.
   function showMessage(key, switchPanel = true) {
     lastParcelView = null;
+    findPending = false;
     lastFind = { kind: "message", key };
     document.getElementById("find-result").innerHTML =
       "<div class='card'><p style='margin:0'>" + esc(t(key)) + "</p></div>";
@@ -774,18 +841,18 @@
     return (doc.features || []).find((f) => featureContains(f, [lng, lat])) || null;
   }
   async function parcelFromTap(lngLat) {
-    const gen = ++findGen;
+    const gen = supersede();
     const slowTimer = findBusy(gen, () => parcelFromTap(lngLat));
     try {
       const hit = await parcelAt(lngLat.lng, lngLat.lat);
       if (gen !== findGen) return;
       if (hit) showParcel(hit, lngLat);
       else { selectedParcel = null; saveState(); showMessage("noParcel"); }
-    } catch (err) { findError(gen, "parcelError", () => parcelFromTap(lngLat)); }
+    } catch (err) { findError(gen, "parcelError", () => parcelFromTap(lngLat), err); }
     finally { clearTimeout(slowTimer); }
   }
   if (map) map.on("click", (e) => {
-    if (map.getZoom() < 12) { findGen++; showMessage("tapHint"); return; }
+    if (map.getZoom() < 12) { supersede(); showMessage("tapHint"); return; }
     parcelFromTap(e.lngLat);
   });
 
@@ -809,20 +876,22 @@
   }
   function renderBlockList(g, features, bounds, switchPanel = true) {
     lastFind = { kind: "block", g, features, bounds };
+    findPending = false;
     selectedParcel = { gush: g, helka: "" };
     saveState();
     const hl = map ? map.getSource("highlight") : null;
     if (hl) hl.setData({ type: "FeatureCollection", features });
     const box = document.getElementById("find-result");
-    box.innerHTML = "<div class='card'><h3>" + esc(t("gush")) + " " + esc(g) +
+    box.innerHTML = "<div class='card'><h3>" + esc(t("gush")) + " " + ltr(g) +
       "</h3><p style='margin:0 0 .5rem'>" +
       esc(t(features.length >= 200 ? "blockTruncated" : "blockResults")
-        .replace("{n}", features.length)) + "</p><ul class='results'></ul></div>";
+        .replace("{n}", features.length)) + "</p><ul class='results'></ul>" +
+      "<p class='disclaimer'>" + esc(t("disclaimer")) + "</p></div>";
     const list = box.querySelector(".results");
     features.forEach((f) => {
       const li = document.createElement("li");
       const btn = document.createElement("button"); btn.type = "button";
-      btn.textContent = t("parcelCard") + " " + ((f.properties || {}).parcel ?? "—");
+      btn.innerHTML = esc(t("parcelCard")) + " " + ltr((f.properties || {}).parcel ?? "—");
       btn.addEventListener("click", () => {
         const centre = featureBounds([f])?.center ?? bounds?.center
           ?? { lng: startLon, lat: startLat };
@@ -843,11 +912,11 @@
 
   async function lookupParcel(gush, helka) {
     const g = String(gush || "").trim(), h = String(helka || "").trim();
+    const gen = supersede();
     if (!/^\d{1,6}$/.test(g)) { showMessage("notFound"); return; }
     const parcel = /^\d{1,6}$/.test(h) ? h : "";
     const qs = new URLSearchParams({ layer: "parcel_all", gush: g, limit: parcel ? "20" : "200" });
     if (parcel) qs.set("parcel", parcel);
-    const gen = ++findGen;
     const slowTimer = findBusy(gen, () => lookupParcel(g, parcel));
     try {
       const doc = await wfsFetch(qs);
@@ -874,18 +943,8 @@
       // Gush-only with many parcels: list them; features[0] is not "the"
       // answer. Highlight the whole block meanwhile.
       renderBlockList(g, features, bounds);
-    } catch (err) { findError(gen, "parcelError", () => lookupParcel(g, parcel)); }
+    } catch (err) { findError(gen, "parcelError", () => lookupParcel(g, parcel), err); }
     finally { clearTimeout(slowTimer); }
-  }
-
-  // Accepts "gush/helka" (6904/106, 6904-106, 6904.106) or
-  // "גוש 6904 חלקה 106" / "block 6904 parcel 106" as a parcel query.
-  function parseGushParcel(q) {
-    let m = q.match(/^\s*(\d{1,6})\s*[\/\\\-.,]\s*(\d{1,6})\s*$/);
-    if (!m) m = q.match(/(?:גוש|block|gush)\s*(\d{1,6})\D{1,8}(?:חלקה|parcel|helka)\s*(\d{1,6})/i);
-    if (m) return { gush: m[1], helka: m[2] };
-    m = q.match(/^\s*(?:גוש|block|gush)?\s*(\d{1,6})\s*$/i);
-    return m ? { gush: m[1], helka: "" } : null;
   }
 
   // Submit-triggered only: the OSMF Nominatim policy forbids
@@ -902,13 +961,16 @@
     }
     if (lastPlace.kind === "message") {
       const li = document.createElement("li");
-      li.className = "muted"; li.textContent = t(lastPlace.key);
-      if (lastPlace.key === "placeError") {
+      li.className = "muted";
+      li.textContent = lastPlace.key === "searchBusy"
+        ? busyText(lastPlace.retryAfter) : t(lastPlace.key);
+      if (lastPlace.q) {
         const q = lastPlace.q;
         const b = document.createElement("button");
         b.type = "button"; b.className = "state-retry";
         b.textContent = t("retry");
         b.addEventListener("click", () => searchPlace(q));
+        if (lastPlace.retryAt) holdRetry(b, lastPlace.retryAt);
         li.append(b);
       }
       list.append(li);
@@ -925,19 +987,19 @@
   async function placeParcel(r) {
     lastPlace = null; renderPlaceResults();
     if (map) map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 14) });
-    const pgen = ++findGen;
+    const pgen = supersede();
     const slowTimer = findBusy(pgen, () => placeParcel(r));
     try {
       const hit = await parcelAt(r.lon, r.lat);
       if (pgen !== findGen) return;
       if (hit) showParcel(hit, { lng: r.lon, lat: r.lat });
       else { selectedParcel = null; saveState(); showMessage("noPlaceParcel"); }
-    } catch (err) { findError(pgen, "parcelError", () => placeParcel(r)); }
+    } catch (err) { findError(pgen, "parcelError", () => placeParcel(r), err); }
     finally { clearTimeout(slowTimer); }
   }
   async function searchPlace(q) {
+    const gen = supersede();
     if (q.length < 2) { lastPlace = null; renderPlaceResults(); return; }
-    const gen = ++findGen;
     lastPlace = { kind: "busy" };
     renderPlaceResults();
     try {
@@ -950,16 +1012,22 @@
     } catch (err) {
       if (gen !== findGen) return;
       lastPlace = { kind: "message", key: "placeError", q };
+      if (err.status === 503) {
+        lastPlace = { kind: "message", key: "searchBusy", q,
+          retryAfter: err.retryAfter, retryAt: Date.now() + err.retryAfter * 1000 };
+      }
     }
     renderPlaceResults();
   }
 
-  document.getElementById("hero-form").addEventListener("submit", async (e) => {
+  document.getElementById("parcel-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const q = document.getElementById("hero-q").value.trim();
-    const gp = parseGushParcel(q);
-    if (gp) { await lookupParcel(gp.gush, gp.helka); return; }
-    await searchPlace(q);
+    lookupParcel(document.getElementById("gush-q").value,
+                 document.getElementById("helka-q").value);
+  });
+  document.getElementById("place-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    searchPlace(document.getElementById("place-q").value.trim());
   });
 
   let lastStatus = null;
