@@ -12,9 +12,10 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 def test_national_headline_carries_period_source_release_and_sample_basis():
     for needle in (
         "published average, last 12 months",
-        "Israel Tax Authority (nadlan.gov.il), averages from the",
-        "release, gathered {pr.day(cover['last_fetched'])}",
-        "the source does not publish the number of sales behind this average",
+        "Israel Tax Authority (nadlan.gov.il) · ",
+        "Averages from the {RELEASE} release, gathered",
+        "{pr.day(cover['last_fetched'])}; the source does not publish",
+        "sales behind this average. Asking prices are not closing prices.",
         "Data as of {NEWEST}",
     ):
         assert needle in APP, needle

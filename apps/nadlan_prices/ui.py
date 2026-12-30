@@ -110,7 +110,7 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .keys{{display:flex;flex-wrap:wrap;gap:.2rem .9rem;font-size:.85rem;margin:0 0 .2rem}}
 .keys i{{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:.3rem}}
 .rows{{list-style:none;margin:0;padding:0}}
-.rows li{{display:grid;grid-template-columns:1fr auto;gap:.1rem .8rem;padding:.55rem 0;border-bottom:1px solid {LINE};margin:0}}
+.rows li{{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem .8rem;padding:.55rem 0;border-bottom:1px solid {LINE};margin:0}}
 .rows b{{text-align:right;white-space:nowrap}} .rows small{{color:{MUTED};font-size:.82rem}}
 .rows small.r{{text-align:right}}
 .estimate .range{{position:relative;height:10px;border-radius:5px;background:{LINE};margin:.9rem 0 .3rem}}
@@ -123,7 +123,12 @@ h1::before{{content:"";display:inline-block;width:.95em;height:.95em;margin-righ
 .card .price{{font-size:2.5rem;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:{INK}}}
 .card .what{{font-size:.82rem;color:{MUTED}}}
 .facts{{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.55rem 0 0}}
-.chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;overflow-wrap:anywhere}}
+.chip{{border:1px solid {LINE};border-radius:999px;padding:.1rem .65rem;font-size:.85rem;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}}
+.heat-list{{list-style:none;margin:0;padding:0}}
+.heat-list li{{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.42rem 0;border-bottom:1px solid {LINE};margin:0;min-width:0}}
+.heat-name{{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}}
+.heat-chip{{flex:0 1 auto;min-width:0;max-width:62%;height:28px;line-height:28px;box-sizing:border-box;border-radius:999px;padding:0 .65rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}}
+.row-chip{{display:inline-block;max-width:100%;height:28px;line-height:28px;box-sizing:border-box;border-radius:999px;padding:0 .6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}}
 .chip.up{{color:{UP};border-color:{UP};background:#fff}}
 .chip.down{{color:{DOWN};border-color:{DOWN};background:#fff}}
 .rooms{{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem;border-top:1px solid {LINE};padding-top:.7rem}}
@@ -563,8 +568,8 @@ def phone_rows(key: str, rows: list[tuple[str, str, str, str]], fills=None) -> N
             return f"<b>{esc(b)}</b>"
         r, g, bl = fill[:3]
         return (
-            f"<b style='background:rgb({r},{g},{bl});color:{ink_on(r, g, bl)};"
-            f"border-radius:999px;padding:.1rem .6rem;white-space:nowrap'>{esc(b)}</b>"
+            f"<b class='row-chip' title='{esc(b)}' style='background:rgb({r},{g},{bl});"
+            f"color:{ink_on(r, g, bl)}'>{esc(b)}</b>"
         )
 
     body = "".join(

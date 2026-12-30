@@ -426,20 +426,20 @@ def _sexy_hoods_html(hoods: pd.DataFrame, town: str) -> str:
         zip(hoods.iterrows(), rgba, strict=True), start=1
     ):
         name = pr.neighbourhood_name(str(r["neighbourhood"]), town)
+        chip = f"{pr.full_money(r['hood_median_ppm'])} per m\u00b2 \u00b7 {int(r['hood_sales']):,} sales"
         items.append(
-            "<li style='display:flex;justify-content:space-between;gap:.8rem;"
-            "padding:.42rem 0;border-bottom:1px solid #d9e0e2;margin:0'>"
-            f"<span><b>#{i}</b> {ui.esc_bidi(name)}</span>"
-            f"<span style='background:rgb({red},{green},{blue});color:{_ink_on(red, green, blue)};"
-            "border-radius:999px;padding:.1rem .65rem;font-weight:700;white-space:nowrap'>"
-            f"{pr.full_money(r['hood_median_ppm'])} per m\u00b2 \u00b7 {int(r['hood_sales']):,} sales</span></li>"
+            "<li>"
+            f"<span class='heat-name'><b>#{i}</b> {ui.esc_bidi(name)}</span>"
+            f"<span class='heat-chip' title='{ui.esc(chip)}' "
+            f"style='background:rgb({red},{green},{blue});color:{_ink_on(red, green, blue)}'>"
+            f"{ui.esc(chip)}</span></li>"
         )
     return (
         "<h3>Sexy Neighbourhoods</h3>"
         "<p style='margin:.2rem 0 .4rem'>Ranked neighbourhoods in this town, dearest first. "
         "Chip colour runs green (cheaper) to red (dearer/hotter); the number is the "
         "neighbourhood median.</p>"
-        f"<ul style='list-style:none;margin:0;padding:0'>{''.join(items)}</ul>"
+        f"<ul class='heat-list'>{''.join(items)}</ul>"
     )
 
 

@@ -87,3 +87,29 @@ def test_showing_counts_and_deal_window_labels():
 def test_map_legend_padding_and_gentler_stale_fade():
     assert ".map-legend{padding-right:3rem" in ui.CSS
     assert '[data-stale="true"]{opacity:.6' in ui.CSS
+
+
+def test_heat_chips_are_single_line_pills():
+    # Sexy/Hot chips: fixed height, ellipsis, never push past the right edge.
+    assert ".heat-chip{flex:0 1 auto;min-width:0;max-width:62%;height:28px" in ui.CSS
+    assert "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" in ui.CSS
+    assert ".heat-name{flex:1 1 auto;min-width:0" in ui.CSS
+    assert ".row-chip{display:inline-block;max-width:100%;height:28px" in ui.CSS
+    ranks = (APP / "street_ranks.py").read_text()
+    assert "class='heat-chip'" in ranks and "class='heat-list'" in ranks
+    assert "class='row-chip'" in (APP / "ui.py").read_text()
+
+
+def test_town_search_first_screen_and_source_detail_collapsed():
+    app = (APP / "app.py").read_text()
+    assert app.index('"Search a town"') < app.index("About these figures")
+    assert 'st.expander("About these figures' in app
+    assert "<bdi>{HEADLINE}</bdi>" in app
+    # Headline/date/source stay visible above the expander.
+    assert app.index("Data as of {NEWEST}") < app.index("About these figures")
+
+
+def test_rent_beside_yield_or_absent_stated():
+    app = (APP / "app.py").read_text()
+    assert "rent {pr.money(row['other_price'], True)} a month" in app
+    assert "monthly rent not published for this place" in app

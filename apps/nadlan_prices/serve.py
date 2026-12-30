@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import sys
 
+import health_csp
 import preview
 import site_polish
 
@@ -41,6 +42,14 @@ def main(argv: list[str] | None = None) -> None:
             "Link preview/static shell off: couldn't install before Streamlit starts.",
             file=sys.stderr,
         )
+    # Real /health, honest 404s and a CSP (health_csp.py). Installed
+    # after the preview so it wraps it; same never-take-the-app-down guard.
+    try:
+        health_installed = health_csp.install()
+    except Exception:  # noqa: BLE001
+        health_installed = False
+    if not health_installed:
+        print("Health/CSP off: couldn't install before Streamlit starts.", file=sys.stderr)
     sys.argv = streamlit_argv(list(sys.argv[1:] if argv is None else argv))
     from streamlit.web import cli
 
