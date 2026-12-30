@@ -56,9 +56,11 @@ from data_processor import (
     humanize_age,
     iso,
     latest_per_vehicle,
+    vehicle_info_lines,
 )
 from transfer import WALK_KM_PER_MIN
 from ui_components import (
+    current_lang,
     day_timetable,
     fetch_line_pings_adaptive,
     israel_now,
@@ -73,6 +75,7 @@ from ui_components import (
     scroll_to_anchor,
     section,
     tooltip_html,
+    vehicle_prefs,
 )
 
 from modes.route_explorer import _fit_view
@@ -1671,6 +1674,7 @@ def _map(
     ]
 
     buses = []
+    prefs = vehicle_prefs()
     if live is not None and not live.empty:
         for r in live.itertuples():
             buses.append(
@@ -1679,7 +1683,18 @@ def _map(
                     "color": hex_to_rgb(LEG_COLORS[r.leg % len(LEG_COLORS)]),
                     "title_html": f"Line {r.line}",
                     "to_html": f"{r.delay_min:+.0f} min against its timetable",
-                    "info": "On the trip you'd take" if r.mine else "Another vehicle on the line",
+                    "info": "\n".join(
+                        [
+                            "On the trip you'd take" if r.mine else "Another vehicle on the line",
+                            *vehicle_info_lines(
+                                r._asdict(),
+                                show=prefs["details"],
+                                accessible_only=prefs["accessible_only"],
+                                electric_only=prefs["electric_only"],
+                                lang=current_lang(),
+                            ),
+                        ]
+                    ),
                     "label": f"{r.delay_min:+.0f}",
                 }
             )
@@ -1909,9 +1924,24 @@ def _live_eta(
                     "lon": b.lon,
                     "delay_min": b.delay_min,
                     "mine": b.trip == leg.trip,
+                    **{
+                        c: getattr(b, c, None)
+                        for c in (
+                            "vehicle_plate", "vehicle_year", "vehicle_country",
+                            "vehicle_flag", "vehicle_propulsion", "vehicle_seats",
+                            "vehicle_accessible", "vehicle_urban",
+                        )
+                    },
                 }
             )
-    live = pd.DataFrame(live_rows, columns=["leg", "line", "lat", "lon", "delay_min", "mine"])
+    live = pd.DataFrame(
+        live_rows,
+        columns=[
+            "leg", "line", "lat", "lon", "delay_min", "mine",
+            "vehicle_plate", "vehicle_year", "vehicle_country", "vehicle_flag",
+            "vehicle_propulsion", "vehicle_seats", "vehicle_accessible", "vehicle_urban",
+        ],
+    )
     _map(table, stops, it, origin, destination, live=live)
     freshness = f"Updated {now:%H:%M:%S}"
     if lookbacks:

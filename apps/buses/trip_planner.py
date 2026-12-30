@@ -1346,9 +1346,14 @@ def bus_delays(
     `pings` is the latest ping of each vehicle on this route (lat, lon, recorded_at_time in
     UTC, siri_ride__scheduled_start_time). A bus is matched to the route's trip that
     starts at the time the ride was scheduled to; its delay comes from `trip_delay`.
-    Columns: vehicle, trip, delay_min, lat, lon, recorded_at_time. Delays beyond two hours
+    Columns: vehicle, trip, delay_min, lat, lon, recorded_at_time, plus the
+    vehicle_* detail fields when the ping carries them. Delays beyond two hours
     late or half an hour early are left out as bad data."""
-    cols = ["vehicle", "trip", "delay_min", "lat", "lon", "recorded_at_time"]
+    vehicle_cols = [
+        "vehicle_plate", "vehicle_year", "vehicle_country", "vehicle_flag",
+        "vehicle_propulsion", "vehicle_seats", "vehicle_accessible", "vehicle_urban",
+    ]
+    cols = ["vehicle", "trip", "delay_min", "lat", "lon", "recorded_at_time", *vehicle_cols]
     need = {"lat", "lon", "recorded_at_time", "siri_ride__scheduled_start_time"}
     if pings.empty or not need.issubset(pings.columns):
         return pd.DataFrame(columns=cols)
@@ -1387,6 +1392,7 @@ def bus_delays(
                     "lat": float(r.lat),
                     "lon": float(r.lon),
                     "recorded_at_time": r.recorded_at_time,
+                    **{c: getattr(r, c, None) for c in vehicle_cols},
                 }
             )
     return pd.DataFrame(out, columns=cols)

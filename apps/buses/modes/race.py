@@ -40,8 +40,17 @@ import streamlit as st
 import trip_planner as tp
 from api_client import StrideAPIError
 from config import INK, LEG_COLORS, LIVE_REFRESH_EVERY, SURFACE, hex_to_rgb
-from data_processor import bilingual_text, distance_km, esc, humanize_age, latest_per_vehicle
+from data_processor import (
+    bilingual_text,
+    distance_km,
+    esc,
+    humanize_age,
+    latest_per_vehicle,
+    vehicle_info_lines,
+    vehicle_line,
+)
 from ui_components import (
+    current_lang,
     day_timetable,
     fetch_line_pings_adaptive,
     israel_now,
@@ -50,6 +59,7 @@ from ui_components import (
     map_deck,
     page_intro,
     tooltip_html,
+    vehicle_prefs,
 )
 
 from modes import route_planner as rp
@@ -81,6 +91,7 @@ class VehicleNow:
     bearing: float | None  # compass degrees the vehicle is heading; None = not reported
     delay_min: float
     age_min: float | None  # age of its last report
+    vehicle: dict | None = None  # vehicle_* detail fields, when known
 
 
 @dataclasses.dataclass(frozen=True)
@@ -320,6 +331,7 @@ def _vehicle_now(pings, leg: tp.Leg, buses, delay: float, age: float | None) -> 
     return VehicleNow(
         lat=float(row["lat"]), lon=float(row["lon"]), bearing=bearing,
         delay_min=float(delay), age_min=age,
+        vehicle={c: row.get(c) for c in row.index if str(c).startswith("vehicle_")},
     )
 
 
@@ -605,11 +617,20 @@ def _race_map(table, stops, ends: list[tp.Place], results: list[RacerResult]) ->
                         "title_html": f"Racer {number} vehicle now",
                         "to_html": f"{rp._ride(table, leg.route)} · {heading} · "
                         f"{vehicle.delay_min:+.0f} min against its timetable",
-                        "info": (
-                            f"Last report {humanize_age(vehicle.age_min * 60)}"
-                            if vehicle.age_min is not None
-                            else ""
-                        ),
+                        "info": "\n".join(
+                            [
+                                f"Last report {humanize_age(vehicle.age_min * 60)}"
+                                if vehicle.age_min is not None
+                                else "",
+                                *vehicle_info_lines(
+                                    vehicle.vehicle or {},
+                                    show=vehicle_prefs()["details"],
+                                    accessible_only=vehicle_prefs()["accessible_only"],
+                                    electric_only=vehicle_prefs()["electric_only"],
+                                    lang=current_lang(),
+                                ),
+                            ]
+                        ).strip(),
                     }
                 )
                 fit.append([vehicle.lon, vehicle.lat])
@@ -1166,7 +1187,16 @@ def _card(table, stops, index: tp.StopIndex, number: int, origin: tp.Place,
                 if vehicle.age_min is not None
                 else ""
             )
-            st.caption(f"Vehicle now: {heading}{age}; it is marked on the map below.")
+            prefs = vehicle_prefs()
+            detail = (
+                vehicle_line(vehicle.vehicle or {}, current_lang())
+                if prefs["details"]
+                else ""
+            )
+            detail_text = f" {detail}." if detail else ""
+            st.caption(
+                f"Vehicle now: {heading}{age}; it is marked on the map below.{detail_text}"
+            )
         with st.expander(f"Stops on this ride, in order ({rp._ride(table, leg.route)})"):
             rows = leg_stops(table, stops, leg)
             for pos, (_stop, minute, name) in enumerate(rows):

@@ -75,6 +75,8 @@ from data_processor import (
     next_lookback_min,
     speed_band_index,
     speed_band_labels,
+    vehicle_filter_mask,
+    vehicle_line,
 )
 from ui_components import (
     FONT_STACK,
@@ -106,6 +108,8 @@ from ui_components import (
     stat_tiles,
     street_shapes,
     tooltip_html,
+    vehicle_prefs,
+    vehicle_toggles,
     you_are_here_layers,
 )
 
@@ -319,6 +323,7 @@ def _render() -> None:
         "- A prototype signal: vehicles at stops or lights count as stopped, and a cell needs "
         "at least 3 moving vehicles.",
     )
+    vehicle_toggles(options, lang)
     options.button(
         i18n.t("reset_map_view", lang),
         icon=":material/center_focus_strong:",
@@ -686,8 +691,26 @@ def _live_body(place: Place, lookback: int) -> None:
     now_utc = pd.Timestamp.now(tz="UTC")
     fetched_utc = fetched_at.tz_convert("UTC")
     catalog = line_catalog()
+    prefs = vehicle_prefs()
+    # A followed line's buses stay visible (marked) even when the
+    # vehicle filters would hide them; they are not counted below.
+    followed_key = st.session_state.get(LINE_KEY, ALL_LINES)
+    outside_ids: set[str] = set()
+    if followed_key != ALL_LINES and (prefs["accessible_only"] or prefs["electric_only"]):
+        mask_all = vehicle_filter_mask(
+            buses,
+            accessible_only=prefs["accessible_only"],
+            electric_only=prefs["electric_only"],
+        )
+        outside_ids = {
+            str(v)
+            for v in buses.loc[~mask_all & (_line_keys(buses) == followed_key), "vehicle"]
+        }
     # Ages are as of the check (query start), matching the freshness line.
-    buses = _decorate(buses, fetched_utc, pings, lookback, catalog)
+    buses = _decorate(
+        buses, fetched_utc, pings, lookback, catalog,
+        prefs=prefs, outside_ids=outside_ids, lang=lang,
+    )
     pings = pings.assign(line_key=_line_keys(pings))
     stats = live_age_stats(buses, fetched_utc)
     stale = stats.newest_age_s is not None and stats.newest_age_s > LIVE_STALE_NEWEST_MIN * 60
@@ -705,6 +728,26 @@ def _live_body(place: Place, lookback: int) -> None:
     full_buses = buses
     if not stale:
         buses = buses[buses["age_s"] <= LIVE_TAIL_MAX_AGE_MIN * 60].reset_index(drop=True)
+    # Vehicle filters (AND-combined, unknown excluded) apply to the map,
+    # the lists and every count below. Freshness above stays the feed's
+    # own, unfiltered. Kept followed-line buses ride along for the map
+    # only, marked in their tooltip and captioned under the headline.
+    shown_all = buses
+    mask = vehicle_filter_mask(
+        shown_all,
+        accessible_only=prefs["accessible_only"],
+        electric_only=prefs["electric_only"],
+    )
+    buses = shown_all[mask].reset_index(drop=True)
+    kept = (
+        shown_all[~mask & shown_all["vehicle"].astype(str).isin(outside_ids)]
+        if outside_ids
+        else shown_all.iloc[0:0]
+    )
+    map_buses = (
+        pd.concat([buses, kept], ignore_index=True) if not kept.empty else buses
+    )
+    stats_shown = live_age_stats(buses, fetched_utc)
 
     # ---- Headline ---------------------------------------------------------
     if place.is_country:
@@ -713,10 +756,13 @@ def _live_body(place: Place, lookback: int) -> None:
         where = f"within {NEAR_ME_RADIUS_KM:g} km of you"
     else:
         where = f"around {place.name}"
-    per_line = _per_line(buses)
+    per_line_all = _per_line(shown_all)
+    per_line = _per_line(buses) if not buses.empty else per_line_all.iloc[0:0]
     map_key = _current_map_key()
-    _apply_map_click(set(per_line["line_key"]), map_key)
+    _apply_map_click(set(per_line["line_key"]) | {followed_key}, map_key)
     labels = _line_labels(per_line)
+    for key, label in _line_labels(per_line_all).items():
+        labels.setdefault(key, label)  # a followed line stays selectable
 
     # ---- Headline, area, "follow a line" and filters in one toolbar row -----
     with c_filter.popover(i18n.t("filter", lang), icon=":material/filter_list:", width="stretch"):
@@ -741,11 +787,11 @@ def _live_body(place: Place, lookback: int) -> None:
     # report within LIVE_ACTIVE_MAX_AGE_MIN); the older tail is named
     # separately in the freshness line instead of inflating either figure.
     if highlight:
-        line_buses = full_buses.loc[full_buses["line_key"] == followed]
+        line_buses = buses.loc[buses["line_key"] == followed]
         headline = live_age_stats(line_buses, fetched_utc)
     else:
-        line_buses = full_buses
-        headline = stats
+        line_buses = buses
+        headline = stats_shown
     updated = freshness_line(
         fetched_at,
         full_buses["recorded_at_time"].max(),
@@ -759,7 +805,7 @@ def _live_body(place: Place, lookback: int) -> None:
     )
     with c_count:
         if highlight:
-            row = per_line.loc[per_line["line_key"] == followed].iloc[0]
+            row = per_line_all.loc[per_line_all["line_key"] == followed].iloc[0]
             hero(
                 f"{headline.active:,}",
                 f"{fleet_word(line_buses, headline.active)} on {row['line_name'].lower()}, "
@@ -772,10 +818,20 @@ def _live_body(place: Place, lookback: int) -> None:
         else:
             hero(
                 f"{headline.active:,}",
-                f"{fleet_word(full_buses, headline.active)} {where}, heard from in "
+                f"{fleet_word(buses, headline.active)} {where}, heard from in "
                 f"the last {LIVE_ACTIVE_MAX_AGE_MIN} min",
                 updated,
             )
+        if not kept.empty:
+            st.caption(i18n.t("vehicle_kept_visible", lang, n=f"{len(kept):,}"))
+
+    if map_buses.empty:
+        # Plain empty state: the feed answered, the filters hid it all.
+        st.info(i18n.t("vehicle_filter_empty", lang), icon=":material/filter_alt_off:")
+        _base_map(place, here)
+        if near_me:
+            _nearby_board(place, here, pings)
+        return
 
     # ---- Map and figures ----------------------------------------------------
     with st.container(key="live_stage"):
@@ -792,7 +848,7 @@ def _live_body(place: Place, lookback: int) -> None:
                 )
             layers = _map_layers(
                 pings,
-                buses,
+                map_buses,
                 followed if highlight else None,
                 place.is_country,
                 place.zoom,
@@ -875,7 +931,7 @@ def _live_body(place: Place, lookback: int) -> None:
                 )
             # Normal compositing always; pin alpha itself carries report age.
             st.html("<style>.st-key-live_page #deckgl-overlay { mix-blend-mode: normal; }</style>")
-            _map_key(buses, followed if highlight else None, here)
+            _map_key(map_buses, followed if highlight else None, here)
 
             if near_me:
                 _nearby_board(place, here, pings)
@@ -890,9 +946,9 @@ def _live_body(place: Place, lookback: int) -> None:
                 f"All lines {where}",
                 figures_basis(
                     total_n,
-                    stats.active,
-                    tail_n=stats.tail,
-                    older_n=stats.older,
+                    stats_shown.active,
+                    tail_n=stats_shown.tail,
+                    older_n=stats_shown.older,
                     stale=stale,
                     lookback_min=lookback,
                 ),
@@ -1037,7 +1093,11 @@ def _live_body(place: Place, lookback: int) -> None:
                 ],
                 operator_text=lambda d: d["operator"].map(iso),
                 speed=lambda d: d["velocity"].round().astype(int),
-            )[["line_name", "vehicle", "speed", "operator_text", "service", "to_text", "age"]]
+            )
+            cols = ["line_name", "vehicle", "speed", "operator_text", "service", "to_text", "age"]
+            if prefs["details"] and table["vehicle_text"].astype(bool).any():
+                cols.insert(2, "vehicle_text")
+            table = table[cols]
             st.markdown(
                 "<div class='live-table-hint'>"
                 "<div>Swipe sideways for type, heading and last report →</div>"
@@ -1065,6 +1125,7 @@ def _live_body(place: Place, lookback: int) -> None:
                     ),
                     "age": st.column_config.TextColumn("Last report"),
                     "vehicle": st.column_config.TextColumn("Vehicle #", width="small"),
+                    "vehicle_text": st.column_config.TextColumn("Vehicle details", width="large"),
                 },
             )
 
@@ -1089,7 +1150,7 @@ def _map_key(buses: pd.DataFrame, followed: str | None, here: dict | None) -> No
     """What the colours and sizes on the map mean, right under it."""
     lang = current_lang()
     you = [("You", INK, "ring")] if here else []
-    if followed:
+    if followed and not buses.loc[buses["line_key"] == followed].empty:
         sample = buses.loc[buses["line_key"] == followed].iloc[0]
         legend(
             "",
@@ -1147,6 +1208,10 @@ def _decorate(
     pings: pd.DataFrame,
     lookback: int,
     catalog: pd.DataFrame,
+    *,
+    prefs: dict | None = None,
+    outside_ids: set | None = None,
+    lang: str = "en",
 ) -> pd.DataFrame:
     age_s = (now_utc - buses["recorded_at_time"]).dt.total_seconds()
     velocity = buses["velocity"].fillna(0).clip(lower=0)
@@ -1157,7 +1222,11 @@ def _decorate(
     )
     speed = velocity.round().astype(int)
     ages = [humanize_age(s) for s in age_s]
-    tip = bus_tooltip_fields(buses, now_utc, pings, lookback)
+    show_vehicle = True if prefs is None else bool(prefs.get("details", True))
+    tip = bus_tooltip_fields(
+        buses, now_utc, pings, lookback,
+        show_vehicle=show_vehicle, lang=lang, outside_filter_ids=outside_ids,
+    )
     has_number = ~buses["route_short_name"].isin(["", "?"])
     return buses.assign(
         velocity=velocity,
@@ -1169,6 +1238,10 @@ def _decorate(
         speed_txt=speed.astype(str) + " km/h",
         age=ages,
         age_s=age_s,
+        vehicle_text=[
+            vehicle_line(rec, lang) if show_vehicle else ""
+            for rec in buses.to_dict("records")
+        ],
         band=speed_band_index(velocity),
         **{col: tip[col].to_numpy() for col in ("title_html", "to_html", "info")},
     )
@@ -1711,6 +1784,16 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         report_api_error(e, where="the timetable at stops near you")
         return
     names = english_names()
+    prefs = vehicle_prefs()
+    lang = current_lang()
+    if not pings.empty:
+        pings = pings[
+            vehicle_filter_mask(
+                pings,
+                accessible_only=prefs["accessible_only"],
+                electric_only=prefs["electric_only"],
+            )
+        ]
     board = nearby_departures_board(
         rows,
         (float(here["lat"]), float(here["lon"])),
@@ -1718,6 +1801,7 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
         pings,
         names=names,
         schedules=fetch_trip_schedules(rows, pings),
+        lang=lang,
     )
     if board.empty:
         nearest = stops.iloc[0]
@@ -1728,8 +1812,11 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
             f"{NEARBY_WINDOW_MIN} minutes."
         )
         return
+    board_cols = ["line", "to", "next", "expected", "live", "later", "stop", "walk", "operator"]
+    if prefs["details"] and "vehicle" in board.columns and board["vehicle"].astype(bool).any():
+        board_cols.insert(5, "vehicle")
     st.dataframe(
-        board[["line", "to", "next", "expected", "live", "later", "stop", "walk", "operator"]],
+        board[board_cols],
         hide_index=True,
         width="stretch",
         height=min(460, 35 * len(board) + 38),
@@ -1759,5 +1846,6 @@ def _nearby_board(place: Place, here: dict | None, pings: pd.DataFrame) -> None:
                 "Walk", width="small", help="Straight-line distance."
             ),
             "operator": st.column_config.TextColumn("Operator", width="small"),
+            "vehicle": st.column_config.TextColumn("Vehicle details", width="large"),
         },
     )

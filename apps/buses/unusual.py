@@ -62,6 +62,19 @@ class AnomalyType(NamedTuple):
     details: dict
 
 
+VEHICLE_FIELDS = (
+    "vehicle_plate", "vehicle_year", "vehicle_country", "vehicle_flag",
+    "vehicle_propulsion", "vehicle_seats", "vehicle_accessible", "vehicle_urban",
+)
+
+
+def _vehicle_details(row) -> dict:
+    """Vehicle detail fields from a ping row (Series or dict), for display
+    and vehicle filtering on the delays page. Missing stays None."""
+    get = row.get if hasattr(row, "get") else lambda _k, _d=None: None
+    return {field: get(field) for field in VEHICLE_FIELDS}
+
+
 def detect_all(
     live: pd.DataFrame,
     window_start: pd.Timestamp,
@@ -172,7 +185,7 @@ def detect_ahead(live: pd.DataFrame, table, index) -> list[AnomalyType]:
                 lat=float(r["lat"]),
                 lon=float(r["lon"]),
                 timestamp=_local(pd.Timestamp(r["recorded_at_time"])),
-                details={"early_min": early},
+                details={"early_min": early, "vehicle": _vehicle_details(r)},
             )
         )
     return anomalies
@@ -267,7 +280,11 @@ def detect_bunching(live: pd.DataFrame) -> list[AnomalyType]:
                         lat=(float(a["lat"]) + float(b["lat"])) / 2,
                         lon=(float(a["lon"]) + float(b["lon"])) / 2,
                         timestamp=_local(pd.Timestamp(newer["recorded_at_time"])),
-                        details={"gap_m": dist, "gap_min": gap},
+                        details={
+                            "gap_m": dist,
+                            "gap_min": gap,
+                            "vehicle": _vehicle_details(newer),
+                        },
                     )
                 )
                 break
@@ -350,7 +367,7 @@ def detect_late_starts(live: pd.DataFrame, window_start: pd.Timestamp) -> list[A
                 lat=float(row["lat"]),
                 lon=float(row["lon"]),
                 timestamp=_local(row["recorded_at_time"]),
-                details={"late_sec": late},
+                details={"late_sec": late, "vehicle": _vehicle_details(row)},
             )
         )
     return anomalies
@@ -406,7 +423,7 @@ def detect_long_stops(live: pd.DataFrame, shapes=None) -> list[AnomalyType]:
                 lat=float(last["lat"]),
                 lon=float(last["lon"]),
                 timestamp=_local(last["recorded_at_time"]),
-                details={"wait_min": minutes},
+                details={"wait_min": minutes, "vehicle": _vehicle_details(last)},
             )
         )
     return anomalies
@@ -504,7 +521,11 @@ def detect_off_route(
                 lat=float(last["lat"]),
                 lon=float(last["lon"]),
                 timestamp=_local(last["recorded_at_time"]),
-                details={"off_m": float(last["off_m"]), "pings_off": int(len(off))},
+                details={
+                    "off_m": float(last["off_m"]),
+                    "pings_off": int(len(off)),
+                    "vehicle": _vehicle_details(last),
+                },
             )
         )
     return anomalies

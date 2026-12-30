@@ -1739,6 +1739,86 @@ def language_toggle() -> str:
     return lang
 
 
+# ---------------------------------------------------------------------------
+# Vehicle details / filters (shared by the pages that show individual buses)
+# ---------------------------------------------------------------------------
+# (session key, query param, default). Details default on; the two
+# filters default off and combine with AND. Persistence is session
+# state plus the URL: a shared link (?accessible=1&electric=1, or
+# ?veh=0 to hide details) opens with the same choices, and changing a
+# toggle rewrites the address bar. Honest limits: Streamlit has no
+# localStorage here, so a fresh session without the params starts from
+# the defaults again, and editing the params mid-session does not
+# override choices already made in that session.
+VEHICLE_PREFS = (
+    ("vehicle_details", "veh", True),
+    ("vehicle_accessible_only", "accessible", False),
+    ("vehicle_electric_only", "electric", False),
+)
+
+
+def _query_bool(raw: object) -> bool | None:
+    text = str(raw).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
+def vehicle_prefs() -> dict[str, bool]:
+    """Current vehicle choices, seeding session state from the URL once."""
+    prefs: dict[str, bool] = {}
+    for key, param, default in VEHICLE_PREFS:
+        if key not in st.session_state:
+            from_url = _query_bool(st.query_params.get(param))
+            st.session_state[key] = default if from_url is None else from_url
+        prefs[key] = bool(st.session_state[key])
+    return {
+        "details": prefs["vehicle_details"],
+        "accessible_only": prefs["vehicle_accessible_only"],
+        "electric_only": prefs["vehicle_electric_only"],
+    }
+
+
+def _sync_vehicle_query_params() -> None:
+    """Write non-default choices to the URL; defaults leave no param."""
+    for key, param, default in VEHICLE_PREFS:
+        value = bool(st.session_state.get(key, default))
+        if value == default:
+            st.query_params.pop(param, None)
+        else:
+            st.query_params[param] = "1" if value else "0"
+
+
+def vehicle_toggles(container, lang: str = "en") -> dict[str, bool]:
+    """The three vehicle toggles in an existing settings container.
+
+    Render once per page run (the widget keys are shared); other code
+    on the page reads vehicle_prefs().
+    """
+    vehicle_prefs()  # seed from the URL before the widgets exist
+    container.toggle(
+        _t("vehicle_details", lang),
+        key="vehicle_details",
+        help=_t("vehicle_details_help", lang),
+        on_change=_sync_vehicle_query_params,
+    )
+    container.toggle(
+        _t("accessible_only", lang),
+        key="vehicle_accessible_only",
+        help=_t("accessible_only_help", lang),
+        on_change=_sync_vehicle_query_params,
+    )
+    container.toggle(
+        _t("electric_only", lang),
+        key="vehicle_electric_only",
+        help=_t("electric_only_help", lang),
+        on_change=_sync_vehicle_query_params,
+    )
+    return vehicle_prefs()
+
+
 def brand_bar(lang: str = "en") -> None:
     """The app's name, at the top of every page (the hub calls it Zion Transport)."""
     st.markdown(

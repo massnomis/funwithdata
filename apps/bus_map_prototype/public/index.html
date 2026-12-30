@@ -261,6 +261,10 @@
       <p class="muted" id="shapes-note" aria-live="polite"></p>
       <label for="operator" data-i18n="lbl_operator">Operator</label>
       <select id="operator"><option value="" data-i18n="all_operators">All operators</option></select>
+      <label class="check"><input type="checkbox" id="vehicle-details" checked><span data-i18n="lbl_vehicle_details">Vehicle details</span></label>
+      <label class="check"><input type="checkbox" id="accessible-only"><span data-i18n="lbl_accessible_only">♿ Accessible only</span></label>
+      <label class="check"><input type="checkbox" id="electric-only"><span data-i18n="lbl_electric_only">⚡ Electric only</span></label>
+      <p class="muted" id="vehicle-empty" role="status" hidden></p>
       <label class="check"><input type="checkbox" id="traffic"><span data-i18n="lbl_traffic">Traffic speed discs</span></label>
       <p class="muted" data-i18n="traffic_help">Median speed of moving buses in each 300 m square (all buses, ignoring the filter). Green 30+ km/h, amber 15–30, red under 15. Tap a disc for its number.</p>
 
@@ -350,6 +354,12 @@ const STRINGS = {
     clear_trip: "Clear trip", trip_results_label: "Trip results",
     h_filter: "Filter the map", lbl_line: "Line number", ph_line: "e.g. 480", clear: "Clear",
     loading_buses: "Loading live buses…",
+    lbl_vehicle_details: "Vehicle details", lbl_accessible_only: "♿ Accessible only",
+    lbl_electric_only: "⚡ Electric only",
+    vehicle_empty: "No buses match the vehicle filters. Buses with unknown details are hidden while a filter is on.",
+    vehicle_accessible: "♿ Accessible", vehicle_electric: "⚡ Electric",
+    vehicle_diesel: "Diesel", vehicle_seats: "{n} seats",
+    vehicle_kept: "Kept visible: outside the vehicle filters",
     lbl_traffic: "Traffic speed discs",
     traffic_help: "Median speed of moving buses in each 300 m square (all buses, ignoring the filter). Green 30+ km/h, amber 15–30, red under 15. Tap a disc for its number.",
     traffic_popup: "~{speed} km/h · median of {n} moving buses",
@@ -492,6 +502,12 @@ const STRINGS = {
     clear_trip: "נקה נסיעה", trip_results_label: "תוצאות נסיעה",
     h_filter: "סינון המפה", lbl_line: "מספר קו", ph_line: "למשל 480", clear: "נקה",
     loading_buses: "טוען אוטובוסים בזמן אמת…",
+    lbl_vehicle_details: "פרטי רכב", lbl_accessible_only: "♿ נגישים בלבד",
+    lbl_electric_only: "⚡ חשמליים בלבד",
+    vehicle_empty: "אין אוטובוסים שמתאימים למסנני הרכב. אוטובוסים שפרטיהם אינם ידועים מוסתרים כשמסנן פעיל.",
+    vehicle_accessible: "♿ נגיש", vehicle_electric: "⚡ חשמלי",
+    vehicle_diesel: "דיזל", vehicle_seats: "{n} מושבים",
+    vehicle_kept: "נשאר גלוי: מחוץ למסנני הרכב",
     lbl_traffic: "דיסקיות מהירות תנועה",
     traffic_help: "מהירות חציונית של אוטובוסים בתנועה בכל ריבוע של 300 מ׳ (כל האוטובוסים, בלי הסינון). ירוק 30+ קמ״ש, צהוב 15–30, אדום מתחת ל-15. הקישו על דיסקית למספר.",
     traffic_popup: "כ-{speed} קמ״ש · חציון של {n} אוטובוסים בתנועה",
@@ -634,6 +650,12 @@ const STRINGS = {
     clear_trip: "مسح الرحلة", trip_results_label: "نتائج الرحلة",
     h_filter: "تصفية الخريطة", lbl_line: "رقم الخط", ph_line: "مثلاً 480", clear: "مسح",
     loading_buses: "جارٍ تحميل الحافلات المباشرة…",
+    lbl_vehicle_details: "تفاصيل المركبة", lbl_accessible_only: "♿ الميسّرة فقط",
+    lbl_electric_only: "⚡ الكهربائية فقط",
+    vehicle_empty: "لا توجد حافلات تطابق مرشحات المركبة. تُخفى الحافلات ذات التفاصيل غير المعروفة أثناء تشغيل مرشح.",
+    vehicle_accessible: "♿ ميسّرة", vehicle_electric: "⚡ كهربائية",
+    vehicle_diesel: "ديزل", vehicle_seats: "{n} مقعدًا",
+    vehicle_kept: "تبقى ظاهرة: خارج مرشحات المركبة",
     lbl_traffic: "أقراص سرعة المرور",
     traffic_help: "السرعة الوسيطة للحافلات المتحركة في كل مربع 300 م (كل الحافلات، دون التصفية). أخضر 30+ كم/س، كهرماني 15–30، أحمر أقل من 15. المس قرصًا لعرض رقمه.",
     traffic_popup: "نحو {speed} كم/س · وسيط {n} حافلات متحركة",
@@ -817,6 +839,65 @@ let lastBuses = [];
 let stopTimer = null;
 let activeStop = null, activeRoute = null, pendingOp = new URLSearchParams(location.search).get("op") || "";
 
+// Vehicle details/filters: details on by default, filters off, AND-combined,
+// remembered in localStorage. Unknown details are excluded while a filter
+// is on; buses on the selected route stay visible, marked in their popup,
+// and are not counted.
+const vehiclePrefs = (() => {
+  const read = (key, fallback) => {
+    try {
+      const value = localStorage.getItem(key);
+      return value === null ? fallback : value === "1";
+    } catch (_) { return fallback; }
+  };
+  return {
+    details: read("bus2-vehicle-details", true),
+    accessibleOnly: read("bus2-accessible-only", false),
+    electricOnly: read("bus2-electric-only", false),
+  };
+})();
+function saveVehiclePrefs() {
+  try {
+    localStorage.setItem("bus2-vehicle-details", vehiclePrefs.details ? "1" : "0");
+    localStorage.setItem("bus2-accessible-only", vehiclePrefs.accessibleOnly ? "1" : "0");
+    localStorage.setItem("bus2-electric-only", vehiclePrefs.electricOnly ? "1" : "0");
+  } catch (_) {}
+}
+function vehicleLine(b) {
+  if (!b) return "";
+  const parts = [];
+  if (b.vehicle_plate) parts.push(String(b.vehicle_plate));
+  if (b.vehicle_year) parts.push(String(b.vehicle_year));
+  const origin = [b.vehicle_flag, b.vehicle_country].filter(Boolean).join(" ");
+  if (origin) parts.push(origin);
+  if (b.vehicle_accessible === true) parts.push(t("vehicle_accessible"));
+  if (b.vehicle_propulsion === "electric") parts.push(t("vehicle_electric"));
+  else if (b.vehicle_propulsion === "diesel") parts.push(t("vehicle_diesel"));
+  else if (b.vehicle_propulsion) parts.push(String(b.vehicle_propulsion));
+  if (b.vehicle_seats) parts.push(t("vehicle_seats", { n: b.vehicle_seats }));
+  return parts.join(" · ");
+}
+function matchesVehicle(b) {
+  if (vehiclePrefs.accessibleOnly && b.vehicle_accessible !== true) return false;
+  if (vehiclePrefs.electricOnly && b.vehicle_propulsion !== "electric") return false;
+  return true;
+}
+function isKeptRouteBus(b) {
+  return Boolean(activeRoute) && `${b.line_ref}|${b.operator_ref}` === activeRoute;
+}
+for (const [id, key] of [["vehicle-details", "details"],
+                         ["accessible-only", "accessibleOnly"],
+                         ["electric-only", "electricOnly"]]) {
+  const box = $(id);
+  box.checked = vehiclePrefs[key];
+  box.addEventListener("change", () => {
+    vehiclePrefs[key] = box.checked;
+    saveVehiclePrefs();
+    applyFilter();
+    renderUnusual();
+  });
+}
+
 $("toggle").addEventListener("click", () => {
   const collapsed = $("panel").classList.toggle("collapsed");
   $("toggle").textContent = collapsed ? t("show") : t("hide");
@@ -968,6 +1049,9 @@ map.on("load", () => {
       `<div dir="auto">${esc(p.operator)}</div>` +
       (p.from || p.to ? `<div dir="auto" style="color:#a3a3a3">${esc(p.from)} → ${esc(p.to)}</div>` : "") +
       `<div>${esc(t("speed", { speed: p.speed }))}</div>` +
+      (vehiclePrefs.details && vehicleLine(p) ? `<div dir="auto">${esc(vehicleLine(p))}</div>` : "") +
+      ((vehiclePrefs.accessibleOnly || vehiclePrefs.electricOnly) && !matchesVehicle(p)
+        ? `<div style="color:#a3a3a3">${esc(t("vehicle_kept"))}</div>` : "") +
       (p.bearing != null ? `<div>${esc(t("race_direction", { compass: ["N","NE","E","SE","S","SW","W","NW"][Math.round(p.bearing / 45) % 8], deg: Math.round(p.bearing) }))}</div>` : "") +
       (Number(p.delay) >= 5 ? `<div style="color:#ff6b6b">${esc(p.note || t("late_min", { delay: p.delay }))}</div>` : "") +
       (p.line_ref && p.operator_ref ? `<button class="popup-btn" type="button" data-route="${esc(p.line_ref)}|${esc(p.operator_ref)}">${esc(t("show_route"))}</button>` : "") +
@@ -1068,12 +1152,31 @@ async function loadLineShapes(line) {
   }
 }
 
-function applyFilter() {
+function applyFilter({ shapes = true } = {}) {
   const conditions = [];
   const line = lineInput.value.trim();
   const op = operatorSelect.value;
   if (line) conditions.push(["==", ["get", "line"], line]);
   if (op) conditions.push(["==", ["get", "operator_ref"], op]);
+  const vehicleConditions = [];
+  if (vehiclePrefs.accessibleOnly) {
+    vehicleConditions.push(["==", ["get", "vehicle_accessible"], true]);
+  }
+  if (vehiclePrefs.electricOnly) {
+    vehicleConditions.push(["==", ["get", "vehicle_propulsion"], "electric"]);
+  }
+  if (vehicleConditions.length) {
+    const matching = vehicleConditions.length === 1
+      ? vehicleConditions[0] : ["all", ...vehicleConditions];
+    if (activeRoute) {
+      const [routeLine, routeOp] = activeRoute.split("|");
+      const kept = ["all", ["==", ["get", "line_ref"], routeLine],
+                    ["==", ["get", "operator_ref"], routeOp]];
+      conditions.push(["any", matching, kept]);
+    } else {
+      conditions.push(matching);
+    }
+  }
   const f = conditions.length ? ["all", ...conditions] : null;
   for (const layer of ["buses", "buses-glow"]) if (map.getLayer(layer)) map.setFilter(layer, f);
   if (map.getLayer("bus-arrows")) map.setFilter("bus-arrows",
@@ -1081,7 +1184,7 @@ function applyFilter() {
   // Labels only for public line numbers, never long internal references.
   if (map.getLayer("bus-labels")) map.setFilter("bus-labels",
     ["all", ["<=", ["length", ["get", "line"]], 4], ...conditions]);
-  scheduleShapes(line);
+  if (shapes) scheduleShapes(line);
   updateCounts(lastBuses);
   writeUrl();
 }
@@ -1111,7 +1214,26 @@ async function loadOperators() {
 // ---- Unusual buses (bunched, standing still, off route) -------------------
 
 let lastUnusual = [];
+let unusualLoaded = false;
 const unusualKind = (kind) => t({ bunched: "unusual_bunched", long_stop: "unusual_stood", off_route: "unusual_off" }[kind] || kind);
+
+function renderUnusual() {
+  if (!unusualLoaded) return;
+  const help = $("unusual-help");
+  const shown = lastUnusual.filter((u) => matchesVehicle(u));
+  const bunched = shown.filter((u) => u.kind === "bunched").length;
+  const stood = shown.filter((u) => u.kind === "long_stop").length;
+  const off = shown.filter((u) => u.kind === "off_route").length;
+  help.textContent = shown.length
+    ? t("unusual_summary", { bunched, stood, off })
+    : (lastUnusual.length ? t("vehicle_empty") : t("unusual_none"));
+  $("unusual").innerHTML = shown.slice(0, 20).map((u) => {
+    const i = lastUnusual.indexOf(u);
+    const detail = vehiclePrefs.details && vehicleLine(u) ? ` · ${vehicleLine(u)}` : "";
+    return `<li><button type="button" data-unusual="${i}"><strong>${esc(unusualKind(u.kind))}</strong>` +
+      `${esc(t("line_short", { line: u.line }))}<small>${esc(u.description)} · ${esc(israelTime(u.at))}${esc(detail)}</small></button></li>`;
+  }).join("");
+}
 
 async function loadUnusual() {
   const help = $("unusual-help");
@@ -1120,16 +1242,8 @@ async function loadUnusual() {
     const data = await res.json();
     if (!res.ok || !data.available) throw new Error("unavailable");
     lastUnusual = data.unusual || [];
-    const bunched = lastUnusual.filter((u) => u.kind === "bunched").length;
-    const stood = lastUnusual.filter((u) => u.kind === "long_stop").length;
-    const off = lastUnusual.filter((u) => u.kind === "off_route").length;
-    help.textContent = lastUnusual.length
-      ? t("unusual_summary", { bunched, stood, off })
-      : t("unusual_none");
-    $("unusual").innerHTML = lastUnusual.slice(0, 20).map((u, i) =>
-      `<li><button type="button" data-unusual="${i}"><strong>${esc(unusualKind(u.kind))}</strong>` +
-      `${esc(t("line_short", { line: u.line }))}<small>${esc(u.description)} · ${esc(israelTime(u.at))}</small></button></li>`
-    ).join("");
+    unusualLoaded = true;
+    renderUnusual();
   } catch (_) {
     help.textContent = t("unusual_unavailable");
   }
@@ -1205,10 +1319,18 @@ async function refresh() {
           age_s: b.at && !Number.isNaN(Date.parse(b.at))
             ? Math.max(0, (Date.now() - Date.parse(b.at)) / 1000) : 0,
           delay: b.delay_min || 0, note: b.delay_note || "",
-          ...(b.bearing == null ? {} : { bearing: b.bearing }) },
+          ...(b.bearing == null ? {} : { bearing: b.bearing }),
+          ...(b.vehicle_plate == null ? {} : { vehicle_plate: b.vehicle_plate }),
+          ...(b.vehicle_year == null ? {} : { vehicle_year: b.vehicle_year }),
+          ...(b.vehicle_country == null ? {} : { vehicle_country: b.vehicle_country }),
+          ...(b.vehicle_flag == null ? {} : { vehicle_flag: b.vehicle_flag }),
+          ...(b.vehicle_propulsion == null ? {} : { vehicle_propulsion: b.vehicle_propulsion }),
+          ...(b.vehicle_seats == null ? {} : { vehicle_seats: b.vehicle_seats }),
+          ...(b.vehicle_accessible == null ? {} : { vehicle_accessible: b.vehicle_accessible }),
+          ...(b.vehicle_urban == null ? {} : { vehicle_urban: b.vehicle_urban }) },
       })),
     });
-    updateCounts(lastBuses);
+    applyFilter({ shapes: false });
     drawTraffic();
     statusEl.classList.remove("error");
     $("status-retry").hidden = true;
@@ -1281,6 +1403,11 @@ $("traffic").addEventListener("change", () => {
 
 function updateCounts(buses) {
   const visible = buses.filter((b) => matchesFilter(b));
+  const empty = $("vehicle-empty");
+  const showEmpty = buses.length > 0 && visible.length === 0 &&
+    (vehiclePrefs.accessibleOnly || vehiclePrefs.electricOnly);
+  empty.hidden = !showEmpty;
+  empty.textContent = showEmpty ? t("vehicle_empty") : "";
   const moving = visible.filter((b) => b.speed >= 3).length;
   $("count").textContent = fmt.format(visible.length);
   $("moving").textContent = visible.length ? `${Math.round((100 * moving) / visible.length)}%` : "–";
@@ -1291,7 +1418,7 @@ function updateCounts(buses) {
 function matchesFilter(b) {
   const line = lineInput.value.trim();
   const op = operatorSelect.value;
-  return (!line || b.line === line) && (!op || b.operator_ref === op);
+  return (!line || b.line === line) && (!op || b.operator_ref === op) && matchesVehicle(b);
 }
 
 // ---- Stops ---------------------------------------------------------------
@@ -1858,7 +1985,7 @@ async function showRoute(lineRef, opRef) {
     });
     setRouteArrows(shape.arrows || []);
     activeRoute = `${lineRef}|${opRef}`;
-    writeUrl();
+    applyFilter({ shapes: false });
     $("route-line").textContent = t("route_line", { line: data.line });
     $("route-meta").textContent = `${data.operator_name} · ${data.from} → ${data.to} · ${t(street ? "route_geometry" : "route_geometry_missing")}`;
     $("route-count").textContent = t("route_stops", { n: shape.stops.length });
@@ -1879,7 +2006,7 @@ $("clear-route").addEventListener("click", () => {
   setRouteArrows([]);
   routeCard.hidden = true;
   activeRoute = null;
-  writeUrl();
+  applyFilter({ shapes: false });
 });
 
 // ---- Stop boards ---------------------------------------------------------
