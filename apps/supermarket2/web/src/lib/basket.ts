@@ -53,6 +53,11 @@ export function normalizeBasket(raw: unknown): BasketResult {
   }
 }
 
+// No store came back at all: there is no basket to compare, so totals mean nothing.
+export function nothingPriced(result: Pick<BasketResult, 'stores'>): boolean {
+  return result.stores.length === 0
+}
+
 export function readBasket(saved: string | null): BasketLine[] {
   try {
     return list<BasketLine>(JSON.parse(saved ?? '[]')).filter(

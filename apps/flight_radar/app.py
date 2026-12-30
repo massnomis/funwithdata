@@ -669,10 +669,10 @@ def card_html(r) -> str:
         progress = "On the ground"
     else:
         progress = f"{pct}% of the way" if pct is not None else "route not known"
-    eta = getattr(r, "eta_min", None)
     extra = ""
-    if eta is not None and not pd.isna(eta):
-        extra += f" · about {int(eta)} min to land"
+    eta = trust.eta_text(getattr(r, "eta_min", None), bool(r.world))
+    if eta:
+        extra += f" · {eta}"
     owner = getattr(r, "Owner", "")
     if owner:
         extra += f" · {e(owner)}"
@@ -776,9 +776,7 @@ def board_tab(table: pd.DataFrame | None, now: datetime) -> None:
         width="stretch",
         column_config={"Status": st.column_config.TextColumn(help=STATUS_HELP)},
     )
-    st.caption(
-        "From 2 hours ago to 6 hours ahead, Israel time. Source: Israel Airports Authority, data.gov.il."
-    )
+    st.caption(trust.BOARD_CAPTION)
     st.markdown(f"[Open the Airports Authority flight table on data.gov.il ↗]({trust.IAA_BOARD_URL})")
 
 

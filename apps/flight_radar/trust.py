@@ -41,6 +41,21 @@ SHELL_TEXT = (
 )
 
 
+BOARD_CAPTION = (
+    "From 2 hours ago to 6 hours ahead, Israel time. Source: Israel Airports Authority, data.gov.il. "
+    "Expected is the Authority's estimate and can still change. The table is re-read every five "
+    "minutes; its own last-update time is UNKNOWN."
+)
+
+
+def eta_text(eta: float | None, snapshot: bool) -> str:
+    """Time to land with its basis, or nothing. A snapshot position is already
+    minutes old, so no time to land is worked out from it."""
+    if snapshot or eta is None or eta != eta:  # eta != eta: NaN
+        return ""
+    return f"roughly {int(eta)} min to land (estimate: straight-line distance at current speed)"
+
+
 def _world_dt(world_at: str | None) -> datetime | None:
     """The snapshot's ISO timestamp as an aware datetime, or None."""
     if not world_at:
@@ -216,7 +231,8 @@ def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
         "**Caveats** — Coverage depends on volunteer receivers, so gaps are normal and aircraft "
         "without ADS-B are missing. A plane counts as Israeli by tail number (4X-), Israeli ICAO "
         "address or Israeli airline flight code (see 'What the numbers mean' in the list tabs). "
-        "An ETA is estimated from distance and speed, not a timetable. A flight number can be reused, "
+        "An ETA is estimated from distance and speed, not a timetable; it is a straight-line figure "
+        "and is not shown for snapshot positions. A flight number can be reused, "
         "so a schedule match can be wrong.\n\n"
         "**Citation** — adsb.lol; OpenSky Network; adsbdb; Israel Airports Authority (data.gov.il). "
         "Credit the sources, not this page.\n\n"

@@ -590,6 +590,7 @@
 
   // Only the indicators change on each refresh.
   function updateStatus() {
+    if (listFailed) return;  // the failed-list message is already on screen
     for (const s of sites) {
       const st = stateOf(s);
       const el = document.getElementById('site-' + s.id);
@@ -648,7 +649,34 @@
       (status.snapshot_age_s != null ? ` (${ageText(status.snapshot_age_s)})` : '');
   }
 
-  let lastGood = '', checking = false, timer = null;
+  let lastGood = '', checking = false, timer = null, listFailed = false;
+
+  // Error copy is written by functions so the language toggle can redraw it.
+  function renderWarn() {
+    if ($('warn').hidden) return;
+    if (status) {
+      $('warn').textContent = lang === 'he' ? `אי אפשר לבדוק שוב את האתרים כרגע, אז זה הסטטוס משעה ${lastGood}. הקישורים למטה עדיין עובדים.` : `We can't re-check the sites right now, so this is the status from ${lastGood}. The links below still work.`;
+    } else {
+      $('warn').textContent = lang === 'he' ? 'אי אפשר לבדוק את האתרים כרגע, אז הסטטוס שלהם לא מוצג. הקישורים למטה עדיין עובדים. נסו רענון בעוד דקה.' : 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work. Try Refresh in a minute.';
+    }
+  }
+
+  function renderFailed() {
+    $('main').innerHTML = lang === 'he'
+      ? `<div class="failed" role="alert"><h2>רשימת האתרים לא נטענה</h2>
+      <p>האתרים עצמם אולי עדיין עובדים. בדקו את החיבור ונסו שוב.</p>
+      <button class="btn main" id="retry" type="button">נסו שוב</button></div>`
+      : `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
+      <p>The sites themselves may still be working. Check your connection and try again.</p>
+      <button class="btn main" id="retry" type="button">Try again</button></div>`;
+    $('retry').addEventListener('click', () => {
+      listFailed = false;
+      $('main').innerHTML = '';
+      $('refresh').hidden = false;
+      $('chip-up').hidden = false;
+      start();
+    });
+  }
 
   async function loadStatus() {
     if (checking) return;
@@ -669,12 +697,8 @@
     } catch (err) {
       // Keep the last good status on screen; only a first-load failure hides it.
       $('warn').hidden = false;
-      if (status) {
-        $('warn').textContent = lang === 'he' ? `אי אפשר לבדוק שוב את האתרים כרגע, אז זה הסטטוס משעה ${lastGood}. הקישורים למטה עדיין עובדים.` : `We can't re-check the sites right now, so this is the status from ${lastGood}. The links below still work.`;
-      } else {
-        statusState = 'failed';
-        $('warn').textContent = lang === 'he' ? 'אי אפשר לבדוק את האתרים כרגע, אז הסטטוס שלהם לא מוצג. הקישורים למטה עדיין עובדים. נסו רענון בעוד דקה.' : 'We can\'t check the sites right now, so their status isn\'t shown. The links below still work. Try Refresh in a minute.';
-      }
+      if (!status) statusState = 'failed';
+      renderWarn();
     }
     checking = false;
     $('refresh').removeAttribute('aria-disabled');
@@ -700,6 +724,8 @@
     } finally {
       clearTimeout(deadline);
     }
+    // An empty catalog would leave a blank page: treat it as a list that didn't load.
+    if (!Array.isArray(cfg.sites) || !cfg.sites.length) throw new Error('empty site list');
     sites = cfg.sites; groups = cfg.groups;
     build();
     loadStatus();
@@ -709,21 +735,10 @@
   function start() {
     init().catch(err => {
       console.error('site list failed to load', err);
+      listFailed = true;
       $('chip-up').hidden = true;
       $('refresh').hidden = true;
-      $('main').innerHTML = lang === 'he'
-        ? `<div class="failed" role="alert"><h2>רשימת האתרים לא נטענה</h2>
-        <p>האתרים עצמם אולי עדיין עובדים. בדקו את החיבור ונסו שוב.</p>
-        <button class="btn main" id="retry" type="button">נסו שוב</button></div>`
-        : `<div class="failed" role="alert"><h2>The list of sites didn't load</h2>
-        <p>The sites themselves may still be working. Check your connection and try again.</p>
-        <button class="btn main" id="retry" type="button">Try again</button></div>`;
-      $('retry').addEventListener('click', () => {
-        $('main').innerHTML = '';
-        $('refresh').hidden = false;
-        $('chip-up').hidden = false;
-        start();
-      });
+      renderFailed();
     });
   }
   const staticEn = new Map([...document.querySelectorAll('[data-i18n]')].map(el => [el, el.innerHTML]));
@@ -744,7 +759,8 @@
     $('source-code').setAttribute('aria-label', lang === 'he' ? 'קוד מקור (נפתח בלשונית חדשה)' : 'Source code (opens in a new tab)');
     document.querySelector('section.trust').setAttribute('aria-label', lang === 'he' ? 'מקורות הנתונים במבט מהיר' : 'Data provenance at a glance');
     document.querySelector('section.answer').setAttribute('aria-label', lang === 'he' ? 'מה זה האתר הזה' : 'What this site is');
-    if (sites.length) build(); else updateStatus();
+    if (listFailed) renderFailed(); else if (sites.length) build(); else updateStatus();
+    renderWarn();
   }
   $('lang-toggle').addEventListener('click', () => {
     lang = lang === 'he' ? 'en' : 'he';
