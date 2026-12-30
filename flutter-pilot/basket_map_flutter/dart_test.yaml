@@ -1,0 +1,4 @@
+tags:
+  golden:
+    # Goldens are pinned to Linux: font rendering differs per platform.
+    # Regenerate on Linux only: flutter test --update-goldens

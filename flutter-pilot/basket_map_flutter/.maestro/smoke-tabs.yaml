@@ -1,0 +1,12 @@
+# Maestro smoke flow — same file on Android emulator and iOS simulator.
+appId: link.ziondata.basketmap.flutter
+---
+- launchApp
+- assertVisible: "בית"
+- tapOn: "מבצעים"
+- tapOn: "חנויות"
+- assertVisible:
+    text: ".*מוצללים.*"
+- tapOn: "סל"
+- assertVisible:
+    text: ".*הסל ריק.*"
