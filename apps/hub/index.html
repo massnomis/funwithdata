@@ -211,15 +211,16 @@
     <li><a href="https://bus.ziondata.link/">Zion Transport</a> — deeper bus explorer</li>
     <li><a href="https://supermarkets.ziondata.link/">Supermarket Explorer</a> — deeper grocery explorer</li>
     <li><a href="https://nadlan.ziondata.link/">Israel Property Prices</a> — deeper property explorer</li>
+    <li><a href="https://mcp.ziondata.link/">ziondata MCP</a> — for AI assistants: one read-only MCP over all these sites</li>
   </ul></nav></noscript>
 
 <section class="trust" aria-label="Data provenance at a glance">
-  <p data-i18n="trust"><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 11 listings in the hub catalog (10 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
+  <p data-i18n="trust"><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 12 listings in the hub catalog (11 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
 </section>
 
 <section class="answer" aria-label="What this site is">
   <h2 data-i18n="whatTitle">What is ziondata.link?</h2>
-  <p data-i18n="whatBody">A directory of 10 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
+  <p data-i18n="whatBody">A directory of 11 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
   <p data-i18n="example"><strong>Example:</strong> <a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live, built on the open-bus data feed. Or <a href="https://nadlan2.ziondata.link/">Nadlan</a> — median sale prices per square metre from Tax Authority deal records.</p>
 </section>
 
@@ -233,6 +234,7 @@
     <dt data-i18n="aboutCaveatsT">Caveats</dt><dd data-i18n="aboutCaveats">Status is best-effort. &quot;Age unknown&quot; or &quot;Status unknown&quot; means the check could not confirm an age, not that data is fresh; &quot;Live&quot; means the endpoint answered and published an age, not that the data is current.</dd>
     <dt data-i18n="aboutCitationT">Citation</dt><dd data-i18n="aboutCitation">Cite the project you used and the source its page names, e.g. &quot;Bus Map (ziondata.link), built on the open-bus data&quot;. Reuse of links and figures is welcome with attribution to ziondata.link; see <a href="/llms.txt">/llms.txt</a> for reuse and polite-use notes.</dd>
     <dt data-i18n="aboutAttributionT">Attribution</dt><dd data-i18n="aboutAttribution">Each card names its own source. Across these projects they include the open-bus live feed and the Ministry of Transport GTFS timetable; prices published by Israel's food chains via the Open Israeli Supermarkets API; adsb.lol and OpenSky Network aircraft data and adsbdb routes; the Israel Airports Authority schedule and CBS files via data.gov.il; Israel Tax Authority sale-deal records (nadlan.gov.il); and Survey of Israel / GovMap open cadastral layers. Each project's page is the authority on its sources and terms: reuse is subject to each upstream source's own terms, and this hub grants no rights in upstream data.</dd>
+    <dt data-i18n="aboutMcpT">For AI assistants</dt><dd data-i18n="aboutMcp">All of these sites are also one read-only <a href="https://mcp.ziondata.link/">MCP server</a> (no account needed): <code dir="ltr">claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp</code></dd>
     <dt data-i18n="aboutLimitsT">What this can't tell you</dt><dd data-i18n="aboutLimits">Whether a project's data is complete or accurate, whether a status is delayed, or how a figure was computed. Open the project and read its own caveats before relying on a number.</dd>
   </dl>
   <p style="margin:0" data-i18n="codeOpen">The code for all of them is open:</p>
@@ -257,9 +259,9 @@
       checkingSites:'בודקים את האתרים…', refresh:'רענון', checking:'בודקים…', explore:'קפצו אל', about:'אודות ונתונים', more:'פרויקטים נוספים',
       source:'מקור', open:'פתיחה', preview:'תצוגה מקדימה', start:'מתחילים כאן', deeper:'חוקר מעמיק',
       title:'ziondata.link · פרויקטי נתונים פתוחים על ישראל',
-      trust:'<strong>מקור:</strong> נקודת הסטטוס הציבורית של כל פרויקט (מופיעה ב־<a href="/sites.json" dir="ltr">/sites.json</a>) &middot; <strong>נתונים נכון ל:</strong> הבדיקה החיה שמופיעה ליד כל פרויקט, לא תאריך קבוע &middot; <strong>כיסוי:</strong> 11 הרשומות בקטלוג (10 פרויקטים ועוד Hot Streets, תצוגה בתוך נדל״ן) &middot; <strong>הסתייגות:</strong> הסטטוס הוא במיטב המאמצים; ״גיל הנתונים לא ידוע״ פירושו שהפרויקט לא פרסם גיל, לא שהנתונים טריים.',
+      trust:'<strong>מקור:</strong> נקודת הסטטוס הציבורית של כל פרויקט (מופיעה ב־<a href="/sites.json" dir="ltr">/sites.json</a>) &middot; <strong>נתונים נכון ל:</strong> הבדיקה החיה שמופיעה ליד כל פרויקט, לא תאריך קבוע &middot; <strong>כיסוי:</strong> 12 הרשומות בקטלוג (11 פרויקטים ועוד Hot Streets, תצוגה בתוך נדל״ן) &middot; <strong>הסתייגות:</strong> הסטטוס הוא במיטב המאמצים; ״גיל הנתונים לא ידוע״ פירושו שהפרויקט לא פרסם גיל, לא שהנתונים טריים.',
       whatTitle:'מה זה ziondata.link?',
-      whatBody:'מדריך של 10 פרויקטי נתונים פתוחים על ישראל, ועוד Hot Streets בתוך פרויקט מחירי הדיור: אוטובוסים, מחירי מצרכים, מטוסים וטיסות, מחירי מכירה של בתים ומועדי הקמה של יישובים. כל פרויקט מציין את המקור, הגיל והמגבלות שלו.',
+      whatBody:'מדריך של 11 פרויקטי נתונים פתוחים על ישראל, ועוד Hot Streets בתוך פרויקט מחירי הדיור: אוטובוסים, מחירי מצרכים, מטוסים וטיסות, מחירי מכירה של בתים ומועדי הקמה של יישובים. כל פרויקט מציין את המקור, הגיל והמגבלות שלו.',
       example:'<strong>לדוגמה:</strong> <a href="https://bus2.ziondata.link/">מפת אוטובוסים</a> — האוטובוסים של ישראל, בשידור חי, על בסיס הזנת האוטובוסים הפתוחה. או <a href="https://nadlan2.ziondata.link/">נדל״ן</a> — מחיר מכירה חציוני למ״ר מרשומות העסקאות של רשות המסים.',
       aboutTitle:'אודות הנתונים ושימוש חוזר',
       aboutSourceT:'מקור', aboutSource:'האתר הזה לא מחזיק מדידות משלו. הוא רושם פרויקטים מהקטלוג שלו (<a href="/sites.json" dir="ltr">/sites.json</a>) ומציג את תגובת הסטטוס של כל פרויקט (ה־<code dir="ltr">data_url</code> שלו בקטלוג).',
@@ -267,6 +269,7 @@
       aboutUnitT:'יחידה', aboutUnit:'פרויקטים, לא מדידות: כרטיס אחד לכל פרויקט. מספרים בתוך פרויקט (מחירים, גילים, ספירות) מוגדרים ומסומנים עם היחידה שלהם בדף של אותו פרויקט.',
       aboutCaveatsT:'הסתייגויות', aboutCaveats:'הסטטוס הוא במיטב המאמצים. ״גיל הנתונים לא ידוע״ או ״סטטוס לא ידוע״ פירושם שהבדיקה לא הצליחה לאשר גיל, לא שהנתונים טריים; ״פעיל״ פירושו שנקודת הקצה ענתה ופרסמה גיל, לא שהנתונים עדכניים.',
       aboutCitationT:'ציטוט', aboutCitation:'צטטו את הפרויקט שהשתמשתם בו ואת המקור שהדף שלו מציין, למשל ״מפת אוטובוסים (ziondata.link), על בסיס נתוני האוטובוסים הפתוחים״. שימוש חוזר בקישורים ובמספרים מתקבל בברכה עם ייחוס ל־ziondata.link; ראו <a href="/llms.txt" dir="ltr">/llms.txt</a> להערות שימוש חוזר ושימוש מנומס.',
+      aboutMcpT:'לעוזרי AI', aboutMcp:'כל האתרים האלה הם גם שרת <a href="https://mcp.ziondata.link/">MCP</a> אחד לקריאה בלבד (בלי חשבון): <code dir="ltr">claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp</code>',
       aboutLimitsT:'מה זה לא יכול להגיד לכם', aboutLimits:'האם הנתונים של פרויקט שלמים או מדויקים, האם סטטוס מתעכב, או איך חושב מספר. פתחו את הפרויקט וקראו את ההסתייגויות שלו לפני שמסתמכים על מספר.',
       startHeading:'מתחילים כאן <span>— בחרו משימה, פתחו את האתר שלה</span>',
       tileBuses:'<b>אוטובוסים חיים</b><small>מפת אוטובוסים</small>',
@@ -291,6 +294,7 @@
     hotstreets:{name:'רחובות חמים', desc:'איפה חם: הרחובות היקרים והשכונות הסקסיות, ירוק (זול יותר) עד אדום (יקר יותר). בחרו רחוב והתקרבו אליו.', source:'רשומות עסקאות המכירה של רשות המסים (nadlan.gov.il), תצוגת הרחובות בתוך נדל״ן'},
     nadlan:{name:'מחירי נדל״ן בישראל', desc:'חוקר מעמיק: מחירי בתים ברחבי ישראל — מפה, דירוגי יישובים, שכירויות, עסקאות יד שנייה, היסטוריה מ־1998, התחדשות עירונית ודירות בהגרלה מוזלת.', source:'רשומות העסקאות של רשות המסים (nadlan.gov.il) ומדדי המחירים של הלמ״ס — החוקר המעמיק להיסטוריה, שכירויות ומפות'},
     mappingaliya:{name:'מיפוי עלייה', desc:'מתי הוקם כל אחד מ־1,708 יישובים: יישובים יהודיים, ערביים, דרוזיים, בדואיים ופלסטיניים, קיבוצים ומושבים בישראל, בגולן, ביהודה ושומרון ובעזה.', source:'קובץ היישובים של הלמ״ס ומפקד 2022, דרך data.gov.il'},
+    mcp:{name:'שרת MCP של ziondata', desc:'לעוזרי AI: שרת MCP אחד לקריאה בלבד מעל כל האתרים האלה — אוטובוסים, מחירי סל, מחירי בתים ועסקאות, סיכום שמיים, חלקות. בלי חשבון.', source:'הממשקים הציבוריים של הפרויקטים שלמעלה, מוגבלים ועם הגבלת קצב; כל תשובה נושאת מקור וגיל'},
     govmap:{name:'חוקר GovMap', desc:'מפת הקדסטר הפתוחה של ישראל: חלקות, גושים ורשויות מקומיות מ־GovMap. הקישו על חלקה כדי לראות את הגוש, המספר והשטח הרשום שלה.', source:'המרכז למיפוי ישראל / שרת ה־GeoServer הפתוח של GovMap (שכבות קדסטר פתוחות)'},
   };
   let lang = new URLSearchParams(location.search).get('lang') === 'he' ? 'he' : 'en';
@@ -362,6 +366,9 @@
     {id: 'topic-home-prices', title: 'Home prices', heTitle: 'מחירי דיור', ids: ['nadlan2', 'hotstreets', 'nadlan'],
      guide: 'Start here: Nadlan is the canonical view of median price per square metre; Hot Streets shows where it is hot, street by street. Israel Property Prices is the deeper legacy explorer for history, rents and maps, still linked here.',
      heGuide: 'מתחילים כאן: נדל״ן הוא התצוגה של מחיר חציוני למ״ר; רחובות חמים מראה איפה חם, רחוב אחר רחוב. מחירי נדל״ן בישראל הוא החוקר המעמיק להיסטוריה, שכירויות ומפות, ועדיין מקושר כאן.'},
+    {id: 'topic-ai', title: 'For AI assistants', heTitle: 'לעוזרי AI', ids: ['mcp'],
+     guide: 'One read-only MCP server over all of these sites, no account needed: claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp',
+     heGuide: 'שרת MCP אחד לקריאה בלבד מעל כל האתרים האלה, בלי חשבון: claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp'},
     {id: 'topic-towns-maps', title: 'Towns & maps', heTitle: 'יישובים ומפות', ids: ['mappingaliya', 'govmap'],
      guide: 'Which one? Mapping Aliyah for when each locality was founded; GovMap Explorer for land parcels, blocks and local authorities.',
      heGuide: 'איזה מהם? מיפוי עלייה למועד ההקמה של כל יישוב; חוקר GovMap לחלקות קרקע, גושים ורשויות מקומיות.'},

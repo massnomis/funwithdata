@@ -64,6 +64,9 @@ TIMEOUT = float(os.environ.get("FRESHNESS_TIMEOUT", "8"))
 # Local ports from ops/README.md. The data_url path is kept; only the origin
 # changes, so the check does not depend on the tunnel. Sites missing here
 # (new ones) are checked at their public data_url until added.
+# A card can publish another site's document: the legacy buses card shows the
+# core bus feed live on bus2. Follow the document's host, not the card's port.
+HOST_PORTS = {"bus2.ziondata.link": 8795}
 LOCAL_PORTS = {
     "buses": 8720,
     "supermarkets": 8730,
@@ -92,10 +95,11 @@ def _interpret_data():
 
 def local_url(site: dict) -> str:
     url = site["data_url"]
-    port = LOCAL_PORTS.get(site.get("id", ""))
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    port = HOST_PORTS.get(host, LOCAL_PORTS.get(site.get("id", "")))
     if port is None or os.environ.get("FRESHNESS_BASE") == "public":
         return url
-    parts = urlsplit(url)
     return f"http://127.0.0.1:{port}{parts.path}" + (f"?{parts.query}" if parts.query else "")
 
 

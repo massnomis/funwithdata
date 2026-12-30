@@ -627,7 +627,9 @@ def test_hub_has_trust_strip_about_data_and_nojs_answer():
     # Static first screen: headline answer and an example before any script runs.
     pre_script = page[:page.index("<script>")]
     assert "What is ziondata.link?" in pre_script
-    assert "directory of 10 open-data projects" in pre_script
+    assert "directory of 11 open-data projects" in pre_script
+    assert "https://mcp.ziondata.link/" in pre_script
+    assert "claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp" in page
     example = pre_script.index("<strong>Example:</strong>")
     assert 'href="https://bus2.ziondata.link/"' in pre_script[example:]
     for site in public:

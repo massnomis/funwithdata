@@ -1,6 +1,6 @@
 {
   "groups": [
-    {"id": "ziondata", "title": "ziondata.link", "lead": "Ten open-data projects about Israel, each a separate app."}
+    {"id": "ziondata", "title": "ziondata.link", "lead": "Eleven open-data projects about Israel, each a separate app."}
   ],
   "sites": [
     {"id": "busmap", "group": "ziondata", "emoji": "🗺️", "name": "Bus Map",
@@ -46,6 +46,10 @@
     {"id": "govmap", "group": "ziondata", "emoji": "🧭", "name": "GovMap Explorer",
      "desc": "Israel's open cadastral map: parcels, blocks and local authorities from GovMap. Tap a parcel to see its gush, number and registered area.",
      "source": "Survey of Israel / GovMap open GeoServer (open cadastral layers)",
-     "url": "https://govmap.ziondata.link/", "data_url": "https://govmap.ziondata.link/api/status", "health_required": true, "embed": true}
+     "url": "https://govmap.ziondata.link/", "data_url": "https://govmap.ziondata.link/api/status", "health_required": true, "embed": true},
+    {"id": "mcp", "group": "ziondata", "emoji": "🤖", "name": "ziondata MCP",
+     "desc": "For AI assistants: one read-only MCP server over all of these sites — buses, basket prices, home prices and deals, sky summary, parcels. No account needed.",
+     "source": "The public APIs of the projects above, bounded and rate-limited; every answer carries its source and age",
+     "url": "https://mcp.ziondata.link/", "data_url": "https://mcp.ziondata.link/healthz", "health_required": true, "embed": false}
   ]
 }
