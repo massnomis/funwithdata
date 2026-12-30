@@ -452,38 +452,48 @@ def stale_banner_text(
     fetched_at: pd.Timestamp,
     lookback_min: int,
     country_wide: bool = False,
+    lang: str = "en",
 ) -> str:
     """The explicit stale warning, with the measured newest-report age.
 
     Only a country-wide window can call the feed itself stalled; an area
     window says only that the newest report in this area is that old.
     """
-    if country_wide:
-        lead = f"The live feed looks stalled: its newest report is {humanize_age(newest_age_s)}"
-    else:
-        lead = f"The newest report in this area is {humanize_age(newest_age_s)}"
-    return (
-        f"{lead} (checked {fetched_at:%H:%M:%S}). Showing the last {lookback_min} "
-        "minutes, so these are the last known positions, not necessarily where "
-        "vehicles are now."
+    lead = i18n.t(
+        "stale_country" if country_wide else "stale_area",
+        lang,
+        age=i18n.age_text(newest_age_s, lang),
+    )
+    return lead + i18n.t(
+        "stale_rest",
+        lang,
+        checked=_num(f"{fetched_at:%H:%M:%S}", lang),
+        m=_num(lookback_min, lang),
     )
 
 
-def _why_quiet(now: pd.Timestamp) -> str:
+def _num(value: object, lang: str) -> str:
+    """Numbers and times keep reading left-to-right inside a Hebrew sentence."""
+    return i18n.ltr(value) if lang == "he" else str(value)
+
+
+def _why_quiet(now: pd.Timestamp, lang: str = "en") -> str:
     """The likely reason there are no vehicles, for this hour of this day."""
     if now.hour >= 23 or now.hour < 5:
-        return "Most lines don't run late at night."
+        return i18n.t("why_night", lang)
     if (now.weekday() == 4 and now.hour >= 16) or (now.weekday() == 5 and now.hour < 18):
-        return "Most lines don't run on Shabbat."
-    return "Vehicles normally run at this hour, so try a wider area or a longer look-back."
+        return i18n.t("why_shabbat", lang)
+    return i18n.t("why_normal", lang)
 
 
-def empty_feed_text(lookback_min: int, fetched_at: pd.Timestamp) -> str:
+def empty_feed_text(lookback_min: int, fetched_at: pd.Timestamp, lang: str = "en") -> str:
     """Feed answered, area quiet: say so, never blame the feed."""
-    return (
-        f"No vehicles have reported in this area in the last {lookback_min} minutes. "
-        f"The feed answered at {fetched_at:%H:%M:%S}, so this is a quiet area or "
-        f"no service reporting here, not a feed failure. {_why_quiet(fetched_at)}"
+    return i18n.t(
+        "quiet",
+        lang,
+        m=_num(lookback_min, lang),
+        checked=_num(f"{fetched_at:%H:%M:%S}", lang),
+        why=_why_quiet(fetched_at, lang),
     )
 
 
@@ -492,30 +502,23 @@ def feed_failed_text(
     checked_at: pd.Timestamp,
     last_success_at: pd.Timestamp | None = None,
     paused: bool = False,
+    lang: str = "en",
 ) -> str:
     """Feed failed: what kind, when checked, when it last worked."""
     if isinstance(err, StrideTimeoutError):
-        lead = "The live vehicle feed didn't answer in time"
+        lead = i18n.t("failed_timeout", lang)
     elif isinstance(err, StrideServerError):
-        lead = "The live vehicle feed is returning errors"
+        lead = i18n.t("failed_server", lang)
     else:
-        lead = "The live vehicle feed isn't answering"
-    text = f"{lead}, so no vehicles are shown. Checked at {checked_at:%H:%M:%S}."
+        lead = i18n.t("failed_other", lang)
+    checked = _num(f"{checked_at:%H:%M:%S}", lang)
+    text = i18n.t("failed_checked", lang, lead=lead, checked=checked)
     if last_success_at is not None:
-        text += (
-            f" Last successful check was {last_success_at:%H:%M:%S}; "
-            "positions from then are not shown as current."
-        )
+        text += i18n.t("failed_last", lang, at=_num(f"{last_success_at:%H:%M:%S}", lang))
     else:
-        text += (
-            " No successful check yet in this session, so there are no "
-            "last known positions to show."
-        )
+        text += i18n.t("failed_never", lang)
     if not paused:
-        text += (
-            f" This page tries again every "
-            f"{LIVE_REFRESH_EVERY.rstrip('s')} seconds."
-        )
+        text += i18n.t("failed_again", lang, s=_num(LIVE_REFRESH_EVERY.rstrip("s"), lang))
     return text
 
 
@@ -536,6 +539,7 @@ def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
     if isinstance(err, StrideValidationError):
         report_api_error(err, where="live vehicle positions")
         return
+    lang = current_lang()
     raw_last = st.session_state.get("_live_last_success_at")
     try:
         last_success = pd.Timestamp(raw_last) if raw_last else None
@@ -547,10 +551,11 @@ def _feed_failed(err: StrideAPIError, place: Place, here: dict | None) -> None:
             israel_now(),
             last_success,
             paused=bool(st.session_state.get("pause_live", False)),
+            lang=lang,
         ),
         icon=":material/warning:",
     )
-    st.button("Try again now", icon=":material/refresh:", key="live_retry")
+    st.button(i18n.t("retry_now", lang), icon=":material/refresh:", key="live_retry")
     _base_map(place, here)
 
 
@@ -669,7 +674,7 @@ def _live_body(place: Place, lookback: int) -> None:
     buses = latest_per_vehicle(pings)
     if buses.empty:
         st.info(
-            empty_feed_text(lookback, fetched_at),
+            empty_feed_text(lookback, fetched_at, lang),
             icon=":material/info:",
         )
         # Still show where "here" is: the base map and, if shared, your position.
@@ -688,7 +693,9 @@ def _live_body(place: Place, lookback: int) -> None:
     stale = stats.newest_age_s is not None and stats.newest_age_s > LIVE_STALE_NEWEST_MIN * 60
     if stale:
         st.warning(
-            stale_banner_text(stats.newest_age_s, fetched_at, lookback, place.is_country),
+            stale_banner_text(
+                stats.newest_age_s, fetched_at, lookback, place.is_country, lang
+            ),
             icon=":material/warning:",
         )
     # The map, figures and table show active + tail vehicles. Anything not

@@ -15,9 +15,9 @@ NOW = datetime(2026, 12, 28, 18, 0, 0, tzinfo=TZ)
 
 def test_fresh_strip_has_all_four_parts_and_no_stale_word():
     out = trust.trust_strip_html(NOW, NOW.timestamp() - 5, "2026-12-28T15:55:00+00:00", True, 250)
-    for part in ("<b>Source · מקור:</b>", "<b>Updated / data as of · עודכן / נכון ל:</b>",
-                 "<b>Coverage · כיסוי:</b>", "<b>Caveat · הסתייגות:</b>"):
-        assert part in out
+    for english, hebrew in (("Source", "מקור"), ("Updated / data as of", "עודכן / נכון ל"),
+                            ("Coverage", "כיסוי"), ("Caveat", "הסתייגות")):
+        assert f"<b>{english} · <span lang='he' dir='rtl'>{hebrew}</span>:</b>" in out
     assert "adsb.lol" in out and "OpenSky Network" in out
     assert "5 s old" in out and "5 min old" in out
     assert "Stale" not in out
@@ -33,7 +33,7 @@ def test_nothing_loaded_says_so_instead_of_a_clock():
 def test_old_live_and_old_snapshot_are_flagged_in_words():
     out = trust.trust_strip_html(NOW, NOW.timestamp() - 600, "2026-12-28T14:00:00+00:00", True, 250)
     assert "10 min old" in out and "120 min old" in out
-    assert "<b>Stale · לא עדכני:</b>" in out and "last good copy" in out
+    assert "<b>Stale · <span lang='he' dir='rtl'>לא עדכני</span>:</b>" in out and "last good copy" in out
 
 
 def test_world_off_leaves_the_snapshot_out():
@@ -107,7 +107,7 @@ def test_future_dated_live_and_snapshot_are_flagged_not_just_now():
     )
     assert "in the future" in out and "real age is unknown" in out
     assert "just now" not in out and "0 min old" not in out
-    assert "<b>Stale · לא עדכני:</b>" in out and "future-dated" in out
+    assert "<b>Stale · <span lang='he' dir='rtl'>לא עדכני</span>:</b>" in out and "future-dated" in out
 
 
 def test_small_clock_skew_still_reads_as_fresh():

@@ -15,28 +15,32 @@ copy the pattern: one STRINGS dict, `t()` lookup with English fallback, and
 
 from __future__ import annotations
 
-LANGS = ("en", "he")
-DEFAULT_LANG = "en"
+from i18n_core import (
+    COMMON,
+    DEFAULT_LANG,
+    LANGS,
+    dir_for,
+    html_lang,
+    isolate,
+    lookup,
+    ltr,
+    normalize_lang,
+    resolve_lang,
+)
+
+__all__ = [
+    "COMMON", "DEFAULT_LANG", "LANGS", "PAGE_TITLES_HE", "SECTION_TITLES_HE", "SESSION_KEY",
+    "STRINGS", "age_text", "dir_for", "freshness_text", "html_lang", "isolate", "ltr",
+    "normalize_lang", "page_title", "resolve_lang", "section_title", "t",
+]
+
 SESSION_KEY = "lang"
 
 # Bidi isolates keep times and counts reading left-to-right inside Hebrew.
 _LRI, _PDI = "\u2066", "\u2069"
 
 
-def normalize_lang(value: object) -> str:
-    """Anything that is not a known language code falls back to English."""
-    return value if value in LANGS else DEFAULT_LANG
-
-
-def dir_for(lang: str) -> str:
-    return "rtl" if normalize_lang(lang) == "he" else "ltr"
-
-
-def html_lang(lang: str) -> str:
-    return "he" if normalize_lang(lang) == "he" else "en"
-
-
-STRINGS: dict[str, dict[str, str]] = {
+_APP_STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "brand_tagline": "Israel's transit, live",
         "banner": "✨ [Bus Map](https://bus2.ziondata.link) is the main everyday "
@@ -86,6 +90,31 @@ STRINGS: dict[str, dict[str, str]] = {
         "target='_blank'>Hasadna</a>, <a href='https://gtfs.mot.gov.il/gtfsfiles/' "
         "target='_blank'>Ministry of Transport GTFS</a>. "
         "<a href='https://ziondata.link/' target='_blank'>All projects</a>",
+        "stale_country": "The live feed looks stalled: its newest report is {age}",
+        "stale_area": "The newest report in this area is {age}",
+        "stale_rest": " (checked {checked}). Showing the last {m} minutes, so these are "
+        "the last known positions, not necessarily where vehicles are now.",
+        "quiet": "No vehicles have reported in this area in the last {m} minutes. "
+        "The feed answered at {checked}, so this is a quiet area or "
+        "no service reporting here, not a feed failure. {why}",
+        "why_night": "Most lines don't run late at night.",
+        "why_shabbat": "Most lines don't run on Shabbat.",
+        "why_normal": "Vehicles normally run at this hour, so try a wider area or a longer "
+        "look-back.",
+        "failed_timeout": "The live vehicle feed didn't answer in time",
+        "failed_server": "The live vehicle feed is returning errors",
+        "failed_other": "The live vehicle feed isn't answering",
+        "failed_checked": "{lead}, so no vehicles are shown. Checked at {checked}.",
+        "failed_last": " Last successful check was {at}; positions from then are not "
+        "shown as current.",
+        "failed_never": " No successful check yet in this session, so there are no "
+        "last known positions to show.",
+        "failed_again": " This page tries again every {s} seconds.",
+        "retry_now": "Try again now",
+        "map_loading": "Loading map…",
+        "map_slow": "The map is taking too long.",
+        "map_slow_hint": "Check your connection and try again.",
+        "map_retry": "Retry map",
     },
     "he": {
         "brand_tagline": "התחבורה הציבורית בישראל, בזמן אמת",
@@ -136,7 +165,36 @@ STRINGS: dict[str, dict[str, str]] = {
         "target='_blank'>הסדנא לידע ציבורי</a>, "
         "<a href='https://gtfs.mot.gov.il/gtfsfiles/' target='_blank'>GTFS של משרד "
         "התחבורה</a>. <a href='https://ziondata.link/' target='_blank'>כל הפרויקטים</a>",
+        "stale_country": "נראה שהשידור החי נתקע: הדיווח החדש ביותר הוא {age}",
+        "stale_area": "הדיווח החדש ביותר באזור הזה הוא {age}",
+        "stale_rest": " (נבדק {checked}). מוצגות {m} הדקות האחרונות, כך שאלה המיקומים "
+        "האחרונים הידועים, לא בהכרח המקום שבו הרכבים עכשיו.",
+        "quiet": "אף רכב לא דיווח באזור הזה ב־{m} הדקות האחרונות. השידור ענה ב־{checked}, "
+        "כך שזה אזור שקט או שאין כאן שירות שמדווח, לא תקלה בשידור. {why}",
+        "why_night": "רוב הקווים לא פועלים מאוחר בלילה.",
+        "why_shabbat": "רוב הקווים לא פועלים בשבת.",
+        "why_normal": "בשעה הזו בדרך כלל יש רכבים, אז נסו אזור רחב יותר או טווח זמן ארוך "
+        "יותר.",
+        "failed_timeout": "שידור הרכבים החי לא ענה בזמן",
+        "failed_server": "שידור הרכבים החי מחזיר שגיאות",
+        "failed_other": "שידור הרכבים החי לא עונה",
+        "failed_checked": "{lead}, ולכן לא מוצגים רכבים. נבדק ב־{checked}.",
+        "failed_last": " הבדיקה המוצלחת האחרונה הייתה ב־{at}; המיקומים מאז לא מוצגים "
+        "כעדכניים.",
+        "failed_never": " עדיין לא הייתה בדיקה מוצלחת בביקור הזה, ולכן אין מיקומים "
+        "אחרונים ידועים להצגה.",
+        "failed_again": " הדף מנסה שוב כל {s} שניות.",
+        "retry_now": "נסו שוב עכשיו",
+        "map_loading": "טוען מפה…",
+        "map_slow": "המפה נטענת יותר מדי זמן.",
+        "map_slow_hint": "בדקו את החיבור ונסו שוב.",
+        "map_retry": "טעינת המפה מחדש",
     },
+}
+
+# The shared words come first, so this app's own wording wins where both define one.
+STRINGS: dict[str, dict[str, str]] = {
+    code: {**COMMON[code], **_APP_STRINGS[code]} for code in LANGS
 }
 
 # Phone-menu names. Keys are the English page/section titles app.py declares;
@@ -163,9 +221,7 @@ SECTION_TITLES_HE = {
 
 def t(key: str, lang: str = DEFAULT_LANG, **fmt: object) -> str:
     """The string for `key` in `lang`, English if that language lacks it."""
-    lang = normalize_lang(lang)
-    text = STRINGS[lang].get(key) or STRINGS[DEFAULT_LANG][key]
-    return text.format(**fmt) if fmt else text
+    return lookup(STRINGS, key, lang, **fmt)
 
 
 def page_title(title: str, lang: str = DEFAULT_LANG) -> str:

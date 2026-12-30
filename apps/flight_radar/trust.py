@@ -112,19 +112,21 @@ def trust_strip_html(
                 stale.append(f"the worldwide snapshot is {minutes} min old")
 
     parts = [
-        "<b>Source · מקור:</b> adsb.lol live positions; OpenSky Network worldwide snapshot; "
-        "Israel Airports Authority via data.gov.il (schedule).",
-        "<b>Updated / data as of · עודכן / נכון ל:</b> " + "; ".join(as_of) + ".",
-        f"<b>Coverage · כיסוי:</b> live positions {int(radius_nm)} NM (about {int(radius_nm) * 2} km) around "
+        "<b>Source · <span lang='he' dir='rtl'>מקור</span>:</b> adsb.lol live positions; "
+        "OpenSky Network worldwide snapshot; Israel Airports Authority via data.gov.il (schedule).",
+        "<b>Updated / data as of · <span lang='he' dir='rtl'>עודכן / נכון ל</span>:</b> "
+        + "; ".join(as_of) + ".",
+        "<b>Coverage · <span lang='he' dir='rtl'>כיסוי</span>:</b> "
+        f"live positions {int(radius_nm)} NM (about {int(radius_nm) * 2} km) around "
         "the chosen centre, filled in from the nearest live tiles first; the worldwide layer is every "
         "aircraft in the snapshot, whatever the distance.",
-        "<b>Caveat · הסתייגות:</b> volunteer ADS-B receivers, so gaps are normal; snapshot positions are up to "
+        "<b>Caveat · <span lang='he' dir='rtl'>הסתייגות</span>:</b> volunteer ADS-B receivers, so gaps are normal; snapshot positions are up to "
         "15 minutes old and the plane has moved since; counts are aircraft in view, not official "
         "movements; nothing here is for navigation or emergencies.",
     ]
     if stale:
         parts.append(
-            "<b>Stale · לא עדכני:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
+            "<b>Stale · <span lang='he' dir='rtl'>לא עדכני</span>:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
             "not as current."
         )
     return "<div class='fr-trust'>" + " ".join(parts) + "</div>"

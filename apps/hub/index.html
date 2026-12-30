@@ -299,6 +299,48 @@
   const siteDesc = site => (lang === 'he' && HE_SITES[site.id]?.desc) || site.desc;
   const siteSource = site => (lang === 'he' && HE_SITES[site.id]?.source) || site.source;
   const label = st => (lang === 'he' ? LABEL_HE[st] : LABEL[st]) || st;
+  // The status server writes its labels and notes in English; the fixed ones are
+  // translated here, segment by segment. Anything else (a project's own free-text
+  // note) is shown as sent, so the response format does not change.
+  const num = v => '\u2066' + v + '\u2069';
+  const HE_NOTES = [
+    [/^feed ok$/, () => 'ההזנה תקינה'],
+    [/^feed running late$/, () => 'ההזנה מתעכבת'],
+    [/^few or no buses reporting$/, () => 'מעט אוטובוסים מדווחים, או אף אחד'],
+    [/^upstream not answering$/, () => 'המקור לא עונה'],
+    [/^health check failed$/, () => 'בדיקת התקינות נכשלה'],
+    [/^health check did not answer$/, () => 'בדיקת התקינות לא ענתה'],
+    [/^reports ~(\d+) min old$/, m => 'דיווחים מלפני כ־' + num(m[1]) + ' דק׳'],
+    [/^unreadable$/, () => 'לא ניתן לקריאה'],
+    [/^freshness not published$/, () => 'עדכניות הנתונים לא מפורסמת'],
+    [/^live bus feed ok$/, () => 'הזנת האוטובוסים החיה תקינה'],
+    [/^live bus feed running late since (.+)$/, m => 'הזנת האוטובוסים החיה מתעכבת מאז ' + num(m[1])],
+    [/^live bus feed unhealthy since (.+)$/, m => 'הזנת האוטובוסים החיה לא תקינה מאז ' + num(m[1])],
+    [/^median bus report (\d+)s old$/, m => 'דיווח אוטובוס חציוני מלפני ' + num(m[1]) + ' שניות'],
+    [/^pipeline healthy$/, () => 'צינור הנתונים תקין'],
+    [/^pipeline (.+)$/, m => 'מצב צינור הנתונים: ' + num(m[1])],
+    [/^(\d+) of (\d+) chain feeds fresh$/, m => num(m[1]) + ' מתוך ' + num(m[2]) + ' הזנות רשתות עדכניות'],
+    [/^age is of the newest file$/, () => 'הגיל הוא של הקובץ החדש ביותר'],
+    [/^deal archive snapshot$/, () => 'תמונת מצב של ארכיון העסקאות'],
+    [/^deals through unknown$/, () => 'תאריך העסקה האחרונה לא ידוע'],
+    [/^deals through (.+)$/, m => 'עסקאות עד ' + num(m[1])],
+    [/^deals-through date unreadable$/, () => 'תאריך העסקה האחרונה לא ניתן לקריאה'],
+    [/^deals-through date is in the future$/, () => 'תאריך העסקה האחרונה הוא בעתיד'],
+    [/^deals-through date is (\d+) days old \(limit (\d+)\)$/, m => 'העסקה האחרונה מלפני ' + num(m[1]) + ' ימים (המגבלה: ' + num(m[2]) + ')'],
+    [/^live feed (?:ok|live)$/, () => 'ההזנה החיה תקינה'],
+    [/^live feed delayed$/, () => 'ההזנה החיה מתעכבת'],
+    [/^live feed down$/, () => 'ההזנה החיה לא זמינה'],
+  ];
+  function serverText(text) {
+    if (lang !== 'he' || !text) return text || '';
+    return String(text).split('; ').map(part => {
+      for (const [pattern, say] of HE_NOTES) {
+        const m = part.match(pattern);
+        if (m) return say(m);
+      }
+      return '\u2068' + part + '\u2069';
+    }).join('; ');
+  }
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
   const Q = TOKEN ? ('?token=' + encodeURIComponent(TOKEN)) : '';
   // How the page is laid out. A site that is not listed here still shows, under "Other projects".
@@ -356,9 +398,9 @@
     if (st === 'unknown') return statusState === 'loading' ? t('checking') : (lang === 'he' ? 'סטטוס לא ידוע' : 'Status unknown');
     const info = status?.sites?.[site.id];
     const age = info?.data_age_s != null ? ageText(info.data_age_s) : '';
-    if (st === 'degraded' && info?.data_label) return label(st) + ', ' + info.data_label;
+    if (st === 'degraded' && info?.data_label) return label(st) + ', ' + serverText(info.data_label);
     if (ageUnknown(site)) return lang === 'he' ? 'גיל הנתונים לא ידוע' : 'Age unknown';
-    if (!age && st === 'up' && info?.data_label) return label('up') + ', ' + info.data_label;
+    if (!age && st === 'up' && info?.data_label) return label('up') + ', ' + serverText(info.data_label);
     if (!age) return label(st);
     if (st === 'stale') return (lang === 'he' ? 'מאחור, עודכן ' : 'Behind, updated ') + age;
     // "On schedule" only when a known refresh limit covers the age (weeks
@@ -463,14 +505,14 @@
     const limit = info?.data_stale_after_s >= 86400
       ? (lang === 'he' ? 'נחשב מאחור אחרי ' + Math.round(info.data_stale_after_s / 86400) + ' ימים'
                        : 'counts as behind after ' + Math.round(info.data_stale_after_s / 86400) + ' days') : '';
-    return [info?.data_note || '', limit].filter(Boolean).join(' · ');
+    return [serverText(info?.data_note), limit].filter(Boolean).join(' · ');
   }
 
   // Hover text in plain words: what state the site is in and what its
   // data note says. Raw response codes and timings stay off the page.
   function techTip(site) {
     const info = status?.sites?.[site.id];
-    const data = info?.data_note ? ' · ' + info.data_note : '';
+    const data = info?.data_note ? ' · ' + serverText(info.data_note) : '';
     const limit = info?.data_stale_after_s >= 86400
       ? (lang === 'he' ? ' · נחשב מאחור אחרי ' + Math.round(info.data_stale_after_s / 86400) + ' ימים'
                        : ' · counts as behind after ' + Math.round(info.data_stale_after_s / 86400) + ' days') : '';
@@ -691,6 +733,8 @@
     btn.setAttribute('aria-pressed', lang === 'he' ? 'true' : 'false');
     btn.setAttribute('aria-label', lang === 'he' ? 'מעבר לאנגלית' : 'Switch to Hebrew');
     $('source-code').setAttribute('aria-label', lang === 'he' ? 'קוד מקור (נפתח בלשונית חדשה)' : 'Source code (opens in a new tab)');
+    document.querySelector('section.trust').setAttribute('aria-label', lang === 'he' ? 'מקורות הנתונים במבט מהיר' : 'Data provenance at a glance');
+    document.querySelector('section.answer').setAttribute('aria-label', lang === 'he' ? 'מה זה האתר הזה' : 'What this site is');
     if (sites.length) build(); else updateStatus();
   }
   $('lang-toggle').addEventListener('click', () => {

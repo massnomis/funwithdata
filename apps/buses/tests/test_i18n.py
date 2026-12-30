@@ -124,6 +124,39 @@ def test_footer_follows_selected_language():
     assert "Open Bus Stride API" in he  # source name stays Latin
 
 
+def test_feed_state_messages_follow_language():
+    from api_client import StrideTimeoutError
+
+    at = pd.Timestamp("2026-12-29 09:15:30", tz="Asia/Jerusalem")
+    error = StrideTimeoutError("x")
+    for text in (
+        live_traffic.stale_banner_text(18 * 60, at, 30, lang="he"),
+        live_traffic.empty_feed_text(30, at, "he"),
+        live_traffic.feed_failed_text(error, at, at, lang="he"),
+        live_traffic.feed_failed_text(error, at, lang="he"),
+    ):
+        assert _has_hebrew(text)
+        assert "\u206609:15:30\u2069" in text
+        assert "vehicle" not in text
+    assert live_traffic.empty_feed_text(30, at, "junk") == live_traffic.empty_feed_text(30, at)
+
+
+def test_translated_titles_keep_explicit_addresses():
+    # A page without url_path would take its address from the title, which now
+    # changes with the language.
+    import ast
+
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    pages = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Page"
+    ]
+    assert len(pages) >= 11
+    for node in pages:
+        assert "url_path" in {kw.arg for kw in node.keywords}
+
+
 def test_app_footer_uses_the_toggles_language_not_session_state():
     # Regression pin: footer(current_lang()) re-read session state after
     # nav.run() and a stale Hebrew footer survived in English mode live.

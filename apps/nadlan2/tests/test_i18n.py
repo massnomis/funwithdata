@@ -62,6 +62,12 @@ def test_toggle_banner_and_lang_param():
             or f'data-i18n-ph="{key}"' in INDEX, key
 
 
+def test_trust_strip_screen_reader_label_is_translated():
+    assert 'aria-label="Data trust summary" data-i18n-aria="trust.label"' in INDEX
+    assert '"trust.label": "Data trust summary"' in APP
+    assert '"trust.label": "תקציר אמינות הנתונים"' in APP
+
+
 def test_plural_and_number_forms():
     assert '"עסקה אחת"' in APP and '"שתי עסקאות"' in APP
     assert "const salesWord = (n) =>" in APP

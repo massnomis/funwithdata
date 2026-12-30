@@ -27,6 +27,15 @@ def test_language_switcher_rtl_and_persistence():
     assert "#map{direction:ltr}" in PAGE  # Leaflet stays LTR inside RTL page
     assert 'html[dir="rtl"] .follow-chip' in PAGE
 
+def test_hebrew_mode_keeps_title_and_translates_first_screen():
+    assert 'html[lang="he"] .he-h' not in PAGE  # the Hebrew title stays visible
+    assert 'html[lang="he"] .he-l{display:none}' in PAGE
+    trust = PAGE[PAGE.index('id="trust-live"'):]
+    trust = trust[:trust.index("</p>")]
+    assert trust.count("data-he=") == 7
+    assert "עדכון אחרון" in PAGE and "ממתין לעדכון הראשון" in PAGE
+    assert "updateTrust(S.lastDoc);\n    if (S.lastDoc)" in PAGE  # redrawn on toggle
+
 def _board(snap, error=None):
     b = server.Board.__new__(server.Board)
     b._lock = threading.RLock(); b._snap = snap; b._error = error

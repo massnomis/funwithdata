@@ -1527,8 +1527,17 @@ def page_fixes() -> None:
     st.html(_PAGE_JS, unsafe_allow_javascript=True)
 
 
+# Map loader wording, from the i18n table. The script reads the document language
+# each time it draws an overlay, so a toggle applies to the next one.
+_MAP_TEXT = {
+    code: {k: _t(k, code) for k in ("map_loading", "map_slow", "map_slow_hint", "map_retry")}
+    for code in ("en", "he")
+}
+
 _PAGE_JS = r"""<script>
 (() => {
+  const MAP_TEXT = __MAP_TEXT__;
+  const mapText = () => MAP_TEXT[document.documentElement.lang] || MAP_TEXT.en;
   const fix = () => {
     // mapbox-gl labels its attribution box as a list while its children are links;
     // axe reports aria-required-children. The links stay, the wrong role goes.
@@ -1621,7 +1630,7 @@ _PAGE_JS = r"""<script>
       spinner.className = 'spinner';
       spinner.setAttribute('aria-hidden', 'true');
       const label = document.createElement('b');
-      label.textContent = 'Loading map…';
+      label.textContent = mapText().map_loading;
       overlay.append(spinner, label);
       chart.appendChild(overlay);
       const started = Date.now();
@@ -1634,12 +1643,12 @@ _PAGE_JS = r"""<script>
         overlay.setAttribute('role', 'alert');
         overlay.textContent = '';
         const title = document.createElement('b');
-        title.textContent = 'The map is taking too long.';
+        title.textContent = mapText().map_slow;
         const hint = document.createElement('span');
-        hint.textContent = 'Check your connection and try again.';
+        hint.textContent = mapText().map_slow_hint;
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = 'Retry map';
+        button.textContent = mapText().map_retry;
         button.addEventListener('click', () => window.location.reload());
         overlay.append(title, hint, button);
       };
@@ -1679,7 +1688,7 @@ _PAGE_JS = r"""<script>
   }
   fix();
 })();
-</script>"""
+</script>""".replace("__MAP_TEXT__", json.dumps(_MAP_TEXT, ensure_ascii=False))
 
 
 def _esc(text: object) -> str:

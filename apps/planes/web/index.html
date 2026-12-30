@@ -222,7 +222,7 @@
     .card-h{flex-wrap:wrap;gap:4px 10px}
   }
   .lang-btn{min-height:44px;min-width:64px;font-weight:700}
-  html[lang="he"] .he-l,html[lang="he"] .he-h{display:none}
+  html[lang="he"] .he-l{display:none}
   html[dir="rtl"] .follow-chip{left:auto;right:10px}
   html[dir="rtl"] .tip .share-btn{margin-left:0;margin-inline-start:6px}
   #map{direction:ltr}
@@ -264,7 +264,7 @@
 <main>
   <div id="alarm" class="alarm" hidden role="alert"></div>
   <div id="feednote" class="feednote" hidden role="status"></div>
-  <p class="trust" id="trust-live"><b>Source:</b> adsb.lol live positions (worldwide snapshot: OpenSky Network) · <b>Updated/data as of:</b> <span id="trust-at">waiting for the first update</span> · <b>Coverage:</b> 250 nm (about 460 km) around the middle of Israel, every 10 s; the worldwide snapshot covers the whole world and is up to 15 min old · <b>Caveat:</b> volunteer ADS-B receivers, so gaps are normal; counts are aircraft in view, not official movements; not for navigation.</p>
+  <p class="trust" id="trust-live"><b data-he="מקור:">Source:</b> <span data-he="מיקומים חיים מ־adsb.lol (תמונת מצב עולמית: OpenSky Network)">adsb.lol live positions (worldwide snapshot: OpenSky Network)</span> · <b data-he="עודכן / נכון ל:">Updated/data as of:</b> <span id="trust-at">waiting for the first update</span> · <b data-he="כיסוי:">Coverage:</b> <span data-he="250 מיל ימי (כ־460 ק״מ) סביב מרכז ישראל, כל 10 שניות; תמונת המצב העולמית מכסה את כל העולם ובת עד 15 דקות">250 nm (about 460 km) around the middle of Israel, every 10 s; the worldwide snapshot covers the whole world and is up to 15 min old</span> · <b data-he="הסתייגות:">Caveat:</b> <span data-he="מקלטי ADS-B של מתנדבים, ולכן פערים הם דבר רגיל; הספירות הן מטוסים בשדה הראייה, לא תנועות רשמיות; לא לניווט.">volunteer ADS-B receivers, so gaps are normal; counts are aircraft in view, not official movements; not for navigation.</span></p>
 
   <form class="find" id="find-form" role="search">
     <label for="find" data-he="חיפוש מטוס">Find a plane</label>
@@ -365,19 +365,19 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2 data-he="מטוסים ישראליים">Israeli aircraft</h2><span class="muted small">in view: El Al and every other Israeli aircraft</span></div>
+      <div class="card-h"><h2 data-he="מטוסים ישראליים">Israeli aircraft</h2><span class="muted small" data-he="בשדה הראייה: אל על וכל מטוס ישראלי אחר">in view: El Al and every other Israeli aircraft</span></div>
       <p class="muted empty-note" id="ops-empty" hidden></p>
       <div class="donut-wrap" id="donut-wrap"><canvas id="donut" role="img" aria-label="Israeli aircraft in view"></canvas></div>
       <div id="ops" class="bars"></div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2 data-he="גובה">Altitude</h2><span class="muted small">how high all planes in view are (feet)</span></div>
+      <div class="card-h"><h2 data-he="גובה">Altitude</h2><span class="muted small" data-he="באיזה גובה טסים כל המטוסים בשדה הראייה (ברגל)">how high all planes in view are (feet)</span></div>
       <canvas id="bands" height="220" role="img" aria-label="Altitude bands"></canvas>
     </div>
 
     <div class="card" id="sec-tlv">
-      <div class="card-h"><h2 data-he="בדרך לנתב״ג">Inbound to Ben Gurion</h2><span class="muted small" id="inbound-count">soonest first · ETA = estimated minutes to land</span></div>
+      <div class="card-h"><h2 data-he="בדרך לנתב״ג">Inbound to Ben Gurion</h2><span class="muted small" id="inbound-count" data-he="הקרובים ביותר קודם · ETA = דקות משוערות לנחיתה">soonest first · ETA = estimated minutes to land</span></div>
       <div id="inbound" class="list" style="max-height:240px"></div>
     </div>
 
@@ -404,17 +404,17 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2 data-he="מעקב">Watch</h2><span class="muted small">Israeli planes entering or leaving the area</span></div>
+      <div class="card-h"><h2 data-he="מעקב">Watch</h2><span class="muted small" data-he="מטוסים ישראליים שנכנסים לאזור או יוצאים ממנו">Israeli planes entering or leaving the area</span></div>
       <ol id="events" class="ticker"><li class="muted">Waiting for the first update…</li></ol>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2 data-he="נחיתות נמוכות בנתב״ג">Low descents at TLV</h2><span class="muted small" id="landings-count">rough count, not official landings</span></div>
+      <div class="card-h"><h2 data-he="נחיתות נמוכות בנתב״ג">Low descents at TLV</h2><span class="muted small" id="landings-count" data-he="ספירה גסה, לא נחיתות רשמיות">rough count, not official landings</span></div>
       <ol id="landings" class="ticker"><li class="muted">None recorded yet today.</li></ol>
     </div>
 
     <div class="card" id="sec-fleets" style="grid-column:1/-1">
-      <div class="card-h"><h2 data-he="ציים">Fleets</h2><span class="muted small" id="fleets-count">Israeli 4X- registrations by owner</span></div>
+      <div class="card-h"><h2 data-he="ציים">Fleets</h2><span class="muted small" id="fleets-count" data-he="רישומי 4X- ישראליים לפי בעלים">Israeli 4X- registrations by owner</span></div>
       <p class="muted small" style="margin:0 0 8px">Click a fleet to see its aircraft.</p>
       <p class="feednote" id="fleets-note" hidden role="status" style="margin:0 0 10px"></p>
       <p style="margin:0 0 10px"><button type="button" class="fleets-unknown-toggle" id="fleets-unknown-toggle" aria-expanded="false" hidden>Show aircraft with no owner loaded</button></p>
@@ -486,6 +486,7 @@
   const N = new Intl.NumberFormat('en-GB');
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isHe = () => document.documentElement.lang === 'he';
   const slug = s => String(s || '').toLowerCase().replace(/\s+/g, '-');
   const COL = {el_al:'#3d7dff', israeli:'#f4f6fb', foreign:'#6f86b3', red:'#ff4d6d', gold:'#e6c36a', blue2:'#3d7dff', mute:'#93a4c9'};
   const PLANE = 'M12 2 L13.5 9 L22 14 L22 16 L13.5 13.5 L13.5 19 L16 21 L16 22.5 L12 21.5 L8 22.5 L8 21 L10.5 19 L10.5 13.5 L2 16 L2 14 L10.5 9 Z';
@@ -838,7 +839,9 @@
     const q = planeQuery();
     const total = mine.length;
     if (q) mine = mine.filter(p => planeHay(p).includes(q));
-    $('fleet-count').textContent = q ? `${mine.length} of ${total} match` : `${total} in view`;
+    $('fleet-count').textContent = isHe()
+      ? (q ? `${mine.length} מתוך ${total} תואמים` : `${total} בשדה הראייה`)
+      : (q ? `${mine.length} of ${total} match` : `${total} in view`);
     $('fleet').innerHTML = mine.length ? mine.map(p => `
       <button class="row" data-hex="${esc(p.hex)}" type="button">
         <span class="row-main"><b>${esc(p.reg || p.hex)}</b> <span class="muted">${esc(p.flight || '')}</span><br>
@@ -854,7 +857,9 @@
     const all = planes.filter(p => p.israeli && p.phase === 'Inbound TLV')
       .sort((a, b) => (a.eta_min ?? 1e9) - (b.eta_min ?? 1e9));
     const list = all.slice(0, 8);
-    $('inbound-count').textContent = all.length ? `${all.length} Israeli · soonest first · ETA = minutes to land` : 'soonest first · ETA = estimated minutes to land';
+    $('inbound-count').textContent = isHe()
+      ? (all.length ? `${all.length} ישראליים · הקרובים ביותר קודם · ETA = דקות לנחיתה` : $('inbound-count').dataset.he)
+      : (all.length ? `${all.length} Israeli · soonest first · ETA = minutes to land` : 'soonest first · ETA = estimated minutes to land');
     $('inbound').innerHTML = list.length ? list.map(p => `
       <button class="row" data-hex="${esc(p.hex)}" type="button">
         <span class="row-main"><b>${esc(label(p))}</b> <span class="muted small">${esc(p.reg || '')}</span><br>
@@ -885,9 +890,11 @@
 
   function renderLandings(landings) {
     const t = landings?.today || {all: 0, israeli: 0}, recent = landings?.recent || [];
-    $('landings-count').textContent = t.all
-      ? `${t.all} today (${t.israeli} Israeli)${recent.length < t.all ? ` · latest ${recent.length} shown` : ''}`
-      : 'rough count, not official landings';
+    $('landings-count').textContent = isHe()
+      ? (t.all ? `${t.all} היום (${t.israeli} ישראליים)${recent.length < t.all ? ` · מוצגות ${recent.length} האחרונות` : ''}`
+        : $('landings-count').dataset.he)
+      : (t.all ? `${t.all} today (${t.israeli} Israeli)${recent.length < t.all ? ` · latest ${recent.length} shown` : ''}`
+        : 'rough count, not official landings');
     const rows = recent.map(r =>
       `<li class="landed"><span class="muted small">${timeOf(new Date(r.seen_at * 1000).toISOString())}</span> ` +
       `${esc(r.reg || r.flight || 'Unidentified plane')}${r.flight && r.reg ? ' · ' + esc(r.flight) : ''} ` +
@@ -904,7 +911,7 @@
     const note = $('fleets-note');
     if (!d.registry || !d.registry.loaded || !d.fleets || !d.fleets.length) {
       body.innerHTML = '<tr><td colspan="5" class="muted">Fleet register not loaded on the server yet. Checking again shortly; the live map above is unaffected.</td></tr>';
-      $('fleets-count').textContent = 'register not loaded yet';
+      $('fleets-count').textContent = isHe() ? 'המרשם עדיין לא נטען' : 'register not loaded yet';
       if (note) note.hidden = true;
       const toggle0 = $('fleets-unknown-toggle');
       if (toggle0) toggle0.hidden = true;
@@ -937,7 +944,9 @@
     else rows.sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
     rows.sort((a, b) => (a.kind === 'unknown') - (b.kind === 'unknown'));  // stable: unknown last, never ranked
     const named = d.fleets.filter(f => f.kind !== 'unknown').length;
-    $('fleets-count').textContent = `${rows.length} shown · ${named} named fleets · ${N.format(d.registry.entries)} registrations · owner known for ${knownPct}% · updated ${timeOf(d.updated)}`;
+    $('fleets-count').textContent = isHe()
+      ? `${rows.length} מוצגים · ${named} ציים עם שם · ${N.format(d.registry.entries)} רישומים · הבעלים ידועים ל־${knownPct}% · עודכן ${timeOf(d.updated)}`
+      : `${rows.length} shown · ${named} named fleets · ${N.format(d.registry.entries)} registrations · owner known for ${knownPct}% · updated ${timeOf(d.updated)}`;
     const toggle = $('fleets-unknown-toggle');
     if (toggle) {
       toggle.hidden = unknown === 0 || kind === 'unknown';
@@ -977,7 +986,9 @@
     else if (sort === 'phase') rows.sort((a, b) => a.phase.localeCompare(b.phase) || byLabel(a, b));
     else rows.sort(byLabel);
     const show = rows.slice(0, 150);
-    $('all-count').textContent = `${rows.length} aircraft` + (rows.length > show.length ? ` · first ${show.length} shown` : '');
+    $('all-count').textContent = isHe()
+      ? `${rows.length} מטוסים` + (rows.length > show.length ? ` · מוצגים ${show.length} הראשונים` : '')
+      : `${rows.length} aircraft` + (rows.length > show.length ? ` · first ${show.length} shown` : '');
     body.innerHTML = show.length ? show.map(p => `<tr data-hex="${esc(p.hex)}"${p.military ? ' class="mil"' : ''}>` +
       `<td>${esc(label(p))}</td><td>${esc(airlineOf(p) || '–')}</td><td>${esc(p.owner || '–')}</td><td>${esc(p.reg || '–')}</td><td>${esc(typeText(p))}</td>` +
       `<td class="num">${p.on_ground ? 'ground' : N.format(p.alt)}</td><td class="num">${N.format(p.gs)}</td><td>${esc(phaseText(p))}</td><td>${esc(p.where)}</td></tr>`).join('')
@@ -1141,7 +1152,8 @@
   function updateTrust(d) {
     const el = $('trust-at');
     if (!el) return;
-    if (!d || !d.fetched_at) { el.textContent = 'waiting for the first update'; el.className = ''; return; }
+    const he = isHe();
+    if (!d || !d.fetched_at) { el.textContent = he ? 'ממתין לעדכון הראשון' : 'waiting for the first update'; el.className = ''; return; }
     // Age from the feed's own timestamp when present: re-fetching an
     // unchanged upstream document must not make old positions look fresh.
     const feedAt = d.feed_time_ms || Date.parse(d.fetched_at);
@@ -1151,6 +1163,13 @@
     const down = d.feed && d.feed.state === 'down';
     const stale = down || d.stale || age > 60;
     el.className = stale ? 'stale' : '';
+    if (he) {
+      const ago = age < 3 ? 'ממש עכשיו' : age < 90 ? `לפני \u2066${age}\u2069 שניות` : `לפני \u2066${Math.round(age / 60)}\u2069 דקות`;
+      el.textContent = `עדכון אחרון \u2066${at}\u2069 שעון ישראל (${ago})` +
+        (down ? ' · לא עדכני: ההזנה לא זמינה, אלה הנתונים התקינים האחרונים, לא הנוכחיים' :
+         stale ? ' · לא עדכני: ההזנה לא ענתה מאז, והמטוסים זזו' : ' · הנתונים טריים');
+      return;
+    }
     el.textContent = `last update ${at} Israel time (${word})` +
       (down ? ' · STALE: the feed is unavailable, so this is the last good data, not current' :
        stale ? ' · STALE: the feed has not answered since, planes have moved' : ' · data is fresh');
@@ -1453,6 +1472,13 @@
     const url = new URL(location.href);
     if (he) url.searchParams.set('lang', 'he'); else url.searchParams.delete('lang');
     history.replaceState(null, '', url);
+    // Counts and the feed-age line are written by script: redraw them now.
+    updateTrust(S.lastDoc);
+    if (S.lastDoc) {
+      renderFleet(S.lastDoc); renderInbound(S.lastDoc); renderLandings(S.lastDoc.landings);
+      renderAll(S.lastDoc);
+    }
+    renderFleets();
   }
   let initialLang = new URLSearchParams(location.search).get('lang');
   if (initialLang !== 'he' && initialLang !== 'en') {

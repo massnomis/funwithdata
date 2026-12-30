@@ -107,49 +107,55 @@ SECTIONS = {
     "Explore the network": ["corridors", "stations", "delays"],
     "Data tools": ["data", "api"],  # only listed when STRIDE_ADMIN=1 (below)
 }
+# Titles follow the language toggle in the desktop bar; url_path (the page's
+# address and identity) never changes.
+def _title(english: str) -> str:
+    return i18n.page_title(english, lang)
+
+
 pages = [
     st.Page(
         live_traffic.render,
-        title="Live map",
+        title=_title("Live map"),
         icon=":material/map:",
         url_path="home",
         default=True,
     ),
-    st.Page(route_explorer.render, title="Lines", icon=":material/route:", url_path="lines"),
+    st.Page(route_explorer.render, title=_title("Lines"), icon=":material/route:", url_path="lines"),
     st.Page(
         transfer_planner.render,
-        title="Transfer",
+        title=_title("Transfer"),
         icon=":material/transfer_within_a_station:",
         url_path="transfer",
     ),
     st.Page(
         route_planner.render,
-        title="Route planner",
+        title=_title("Route planner"),
         icon=":material/alt_route:",
         url_path="planner",
     ),
-    st.Page(race.render, title="Race", icon=":material/sports_score:", url_path="race"),
+    st.Page(race.render, title=_title("Race"), icon=":material/sports_score:", url_path="race"),
     st.Page(
         busy_corridors.render,
-        title="Busy corridors",
+        title=_title("Busy corridors"),
         icon=":material/commute:",
         url_path="busy-corridors",
     ),
     st.Page(
         network_graph.render,
-        title="Busiest corridors",
+        title=_title("Busiest corridors"),
         icon=":material/hub:",
         url_path="corridors",
     ),
     st.Page(
         busiest_stations.render,
-        title="Busiest stations",
+        title=_title("Busiest stations"),
         icon=":material/directions_bus:",
         url_path="stations",
     ),
     st.Page(
         suspicious_activity.render,
-        title="Unusual delays",
+        title=_title("Unusual delays"),
         icon=":material/schedule:",
         url_path="delays",
     ),
@@ -161,13 +167,13 @@ if os.environ.get("STRIDE_ADMIN") == "1":
     pages += [
         st.Page(
             data_manager.render,
-            title="Data cache",
+            title=_title("Data cache"),
             icon=":material/storage:",
             url_path="data",
         ),
         st.Page(
             api_explorer.render,
-            title="API explorer",
+            title=_title("API explorer"),
             icon=":material/terminal:",
             url_path="api",
         ),
@@ -196,7 +202,9 @@ grouped = {
 }
 # Hidden aliases (/live, /suspicious) ride along unlisted so old links keep working.
 grouped[""] += [page for page in pages if page.visibility == "hidden"]
-grouped = {title: group for title, group in grouped.items() if group}
+grouped = {
+    i18n.section_title(title, lang): group for title, group in grouped.items() if group
+}
 assert sorted(_path(page) for group in grouped.values() for page in group) == sorted(
     _path(page) for page in pages
 ), "every page belongs to exactly one section"
