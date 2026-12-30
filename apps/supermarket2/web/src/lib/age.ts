@@ -47,12 +47,22 @@ export function priceAge(iso: string | null | undefined, now = Date.now()): stri
   const hours = Math.max(0, (now - at) / 3_600_000)
   const ago = agoLabel(at, now)
   const stale =
-    hours > 72
-      ? ' These prices are over three days old and may have changed.'
-      : hours > 24
-        ? ' These prices are over a day old, so treat them as a guide.'
-        : ''
+    hours > 168
+      ? ' These prices are over a week old and are likely to have changed.'
+      : hours > 72
+        ? ' These prices are over three days old and may have changed.'
+        : hours > 26
+          ? ' These prices are over a day old, so treat them as a guide.'
+          : ''
   return `Prices as of ${israelWhen(iso)} (${ago}).${stale}`
+}
+
+// The spread of the dates behind a total, said only when oldest and newest read
+// differently. The oldest stays the headline; either end unknown means no range.
+export function priceRange(oldest: string | null | undefined, newest: string | null | undefined): string | null {
+  const from = israelWhen(oldest)
+  const to = israelWhen(newest)
+  return from && to && from !== to ? `Dated prices behind this total range from ${from} to ${to}.` : null
 }
 
 // A search answer is a product list, not prices: its collection time dates

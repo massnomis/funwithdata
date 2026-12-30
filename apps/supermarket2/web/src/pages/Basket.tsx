@@ -20,7 +20,7 @@ import { api, count, money, notCollected, when, type Json } from '../api'
 import MapView from '../components/MapView'
 import { findHood, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
-import { priceAge } from '../lib/age'
+import { priceAge, priceRange } from '../lib/age'
 
 const STORAGE = 'supermarket2.basket'
 
@@ -302,7 +302,8 @@ function Results({
                 answer.missing === 1 ? 'is' : 'are'
               } estimated at the typical price.`}{' '}
           {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}{' '}
-          {priceAge(result.prices_as_of)}
+          {priceAge(result.prices_as_of)}{' '}
+          {priceRange(result.prices_as_of, result.prices_newest)}
         </p>
       )}
       <Stats>
@@ -339,8 +340,8 @@ function Results({
       </p>
       <p className="small muted">
         Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app · Prices as of:{' '}
-        {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price behind the cheapest basket above; the chains publish
-        no per-branch date) · Coverage:{' '}
+        {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price behind the cheapest basket above,
+        not a date for each branch) · Coverage:{' '}
         {count(result.compared_stores ?? result.stores.length)} stores compared · Caveat: an item a store does not list is
         estimated at the typical price, and promotions at the till are not included.
       </p>
@@ -358,7 +359,7 @@ function Results({
       )}
       <Section
         title="Cheapest stores"
-        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind the cheapest basket above; the chains publish no per-branch date."
+        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind the cheapest basket above, not a date for each branch."
       >
         <StoreTotals
           label="Cheapest stores"
@@ -511,8 +512,8 @@ function Results({
         <ul className="small muted">
           <li>Source: Open Israeli Supermarkets chain price feeds, collected by the Supermarket Explorer app.</li>
           <li>
-            Vintage: {result.prices_as_of ? `oldest price behind the cheapest basket collected ${when(result.prices_as_of)}` : 'collection time not published'};
-            the chains publish no per-branch collection date.
+            Vintage: {result.prices_as_of ? `oldest price behind the cheapest basket collected ${when(result.prices_as_of)}` : 'collection time not published'}.{' '}
+            {priceRange(result.prices_as_of, result.prices_newest)} The oldest date is not a separate date for each branch.
           </li>
           <li>Unit: shekels per item as each chain lists it, times the quantity you entered; no per-kilo normalisation.</li>
           <li>Caveats: a store total includes the typical price for items that store does not list, so stores that list less are not made to look cheaper; promotion conditions are shown separately and are never subtracted from the totals.</li>

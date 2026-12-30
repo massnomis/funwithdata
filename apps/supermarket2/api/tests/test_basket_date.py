@@ -103,6 +103,8 @@ def test_old_row_at_another_store_does_not_date_the_cheapest_total(client, fake,
         {"kind": "produce", "label": "Tomatoes", "qty": 1, "key": "tomato"},
     ])
     assert answer["prices_as_of"] == "2026-12-28T06:00:00+00:00"
+    # Newest of the same stamps: other stores' rows never enter the range.
+    assert answer["prices_newest"] == "2026-12-29T06:00:00+00:00"
     assert answer["undated_barcodes"] == 0
 
 
@@ -230,6 +232,7 @@ def test_item_priced_nowhere_counts_undated_and_unknown_stays_unknown(client, fa
     # NaT at the cheapest store stays unknown, never becomes now; the mango
     # has no price anywhere and is counted, not dated by the rest.
     assert answer["prices_as_of"] is None
+    assert answer["prices_newest"] is None
     assert answer["undated_barcodes"] == 2
 
 

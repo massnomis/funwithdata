@@ -20,6 +20,7 @@ export type BasketResult = {
   compared_stores: number | null
   eligible_stores: number | null
   prices_as_of: string | null
+  prices_newest: string | null
   undated_barcodes: number
   // False when the server is an older version that does not send places at all.
   hasPlaces: boolean
@@ -46,6 +47,7 @@ export function normalizeBasket(raw: unknown): BasketResult {
     compared_stores: typeof r.compared_stores === 'number' ? r.compared_stores : null,
     eligible_stores: typeof r.eligible_stores === 'number' ? r.eligible_stores : null,
     prices_as_of: typeof r.prices_as_of === 'string' ? r.prices_as_of : null,
+    prices_newest: typeof r.prices_newest === 'string' ? r.prices_newest : null,
     undated_barcodes: typeof r.undated_barcodes === 'number' ? r.undated_barcodes : 0,
     hasPlaces: Array.isArray(r.areas),
   }
@@ -167,7 +169,7 @@ export function cheapestBasket(stores: Row[], items: number): { store: Row; miss
 }
 
 // The date a store row's prices were collected, when the server sends one;
-// otherwise the basket-wide oldest date (the chains publish no per-branch date).
+// otherwise the basket-wide oldest date, which is not a date for that branch alone.
 export function branchPriceDate(store: Row, fallback: string | null): string | null {
   for (const key of ['prices_as_of', 'price_date', 'price_at']) {
     const v = store[key]

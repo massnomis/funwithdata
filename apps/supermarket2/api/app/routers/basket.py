@@ -206,9 +206,11 @@ def _cheapest_store_id(ranked, n_items: int):
     return min(shown)[4] if shown else None
 
 
-def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | None, int]:
-    """Oldest collection time among the price rows behind the cheapest
-    basket total shown, and how many items have no known collection time.
+def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | None, str | None, int]:
+    """Oldest and newest collection time among the price rows behind the
+    cheapest basket total shown, and how many items have no known collection
+    time. The oldest is the headline date; the newest of the same stamps only
+    closes the range.
 
     The date describes the total the visitor is reading: that store's own
     row for each item it lists (produce rows carry their own lastUpdated;
@@ -222,7 +224,7 @@ def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | N
     Unknown stays unknown, never now. None when nothing is dated."""
     store_id = _cheapest_store_id(ranked, len(items))
     if store_id is None:
-        return None, len(items)
+        return None, None, len(items)
     carried = {}
     try:
         lines = res.lines
@@ -254,8 +256,9 @@ def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | N
         else:
             stamps.append(stamp)
     if not stamps:
-        return None, unknown
-    return datetime.fromtimestamp(min(stamps), UTC).isoformat(), unknown
+        return None, None, unknown
+    oldest, newest = (datetime.fromtimestamp(s, UTC).isoformat() for s in (min(stamps), max(stamps)))
+    return oldest, newest, unknown
 
 
 @router.post("/basket")
@@ -309,7 +312,7 @@ def _core(req: BasketRequest) -> dict:
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
     ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
     names = hoods.hood_names()
-    prices_as_of, undated = _prices_as_of(payload, res, ranked, prices, produce_std)
+    prices_as_of, prices_newest, undated = _prices_as_of(payload, res, ranked, prices, produce_std)
     core = {
         "res": res,
         "barcodes": barcodes,
@@ -323,6 +326,7 @@ def _core(req: BasketRequest) -> dict:
         "country_hoods": towns.hood_summary(stores, None, names, res.n_items),
         "names": names,
         "prices_as_of": prices_as_of,
+        "prices_newest": prices_newest,
         "undated_barcodes": undated,
     }
     CORE_CACHE.set(key, core)
@@ -352,6 +356,7 @@ def _price_basket(req: BasketRequest) -> dict:
         "compared_stores": int(len(stores)),
         "eligible_stores": int(len(core["ranked"])),
         "prices_as_of": core["prices_as_of"],
+        "prices_newest": core["prices_newest"],
         "undated_barcodes": core["undated_barcodes"],
         "stores": records(core["ranked"].head(20)),
         "banners": records(core["banners"]),

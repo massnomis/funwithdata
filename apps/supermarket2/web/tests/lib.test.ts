@@ -11,7 +11,7 @@ import {
   readBasket,
 } from '../src/lib/basket.ts'
 import { compareValues, filterRows, pageOf, sortRows } from '../src/lib/table.ts'
-import { ageDays, ageLabel, listAge, priceAge } from '../src/lib/age.ts'
+import { ageDays, ageLabel, listAge, priceAge, priceRange } from '../src/lib/age.ts'
 import { gapPct } from '../src/lib/gap.ts'
 
 // What the API running before areas and neighbourhoods returns for POST /api/basket.
@@ -86,6 +86,27 @@ test('unknown price age is said out loud, not silence', () => {
   const now = Date.parse('2026-12-26T14:30:00Z')
   assert.match(priceAge('2026-12-26T09:30:00Z', now), /^Prices as of .* \(5 hours ago\)\.$/)
   assert.match(priceAge('2026-12-20T14:30:00Z', now), /over three days old/)
+})
+
+test('price age steps at 26 hours, 72 hours and 7 days', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z')
+  const at = (hours: number) => priceAge(new Date(now - hours * 3_600_000).toISOString(), now)
+  assert.doesNotMatch(at(26), / old/)
+  assert.match(at(27), /over a day old/)
+  assert.match(at(72), /over a day old/)
+  assert.match(at(73), /over three days old/)
+  assert.match(at(168), /over three days old/)
+  assert.match(at(169), /over a week old/)
+})
+
+test('a date range is worded only when oldest and newest differ', () => {
+  assert.equal(
+    priceRange('2026-12-26T06:00:00Z', '2026-12-28T06:00:00Z'),
+    'Dated prices behind this total range from 26 Dec 2026, 08:00 Israel time to 28 Dec 2026, 08:00 Israel time.',
+  )
+  assert.equal(priceRange('2026-12-26T06:00:00Z', '2026-12-26T06:00:30Z'), null)
+  assert.equal(priceRange(null, '2026-12-28T06:00:00Z'), null)
+  assert.equal(priceRange('2026-12-26T06:00:00Z', undefined), null)
 })
 
 
