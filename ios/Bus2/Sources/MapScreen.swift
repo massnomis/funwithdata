@@ -2,7 +2,9 @@ import CoreLocation
 import SwiftUI
 import ZiondataKit
 
-func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date = Date()) -> MapItem {
+func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date = Date(),
+             vehicleDetails: Bool = UserDefaults.standard.object(forKey: VehiclePrefs.detailsKey) as? Bool ?? true,
+             filteredOut: Bool = false) -> MapItem {
     // Same colours as the bus2 website: grey stopped, green moving,
     // orange fast, red ring when late by 5+ minutes. Between reports a
     // white-ringed marker is estimated: projected forward from the last
@@ -18,7 +20,10 @@ func busItem(_ bus: Bus, clusters: Bool = false, label: Bool = true, now: Date =
     let going = heading.flatMap { RouteDirection.compass($0) }
         .map { tr("heading \($0)", "נוסע ל\($0)") }
     let subtitle = [bus.to.map { tr("to \($0)", "אל \($0)") }, going,
-                    estimated.map { _ in tr("estimated position", "מיקום משוער") }]
+                    estimated.map { _ in tr("estimated position", "מיקום משוער") },
+                    VehicleRules.detailLine(bus, detailsOn: vehicleDetails),
+                    filteredOut ? tr("hidden by the vehicle filter — shown because it is selected",
+                                     "מוסתר על ידי מסנן הרכב — מוצג כי הוא נבחר") : nil]
         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     // No public line number: a plain dot, not a long internal reference.
     return MapItem(id: bus.id, lat: estimated?.lat ?? bus.lat, lon: estimated?.lon ?? bus.lon,
@@ -55,6 +60,11 @@ struct LiveMapScreen: View {
     @State private var selectedDisc: TrafficDisc?
     @State private var filter = Launch.value("line") ?? ""
     @AppStorage("coolMap") private var cool = CoolMapToggle.initial
+    /// Vehicle details + accessible/electric filters, as on the
+    /// website's Layers sheet; same keys as More → Map options.
+    @AppStorage(VehiclePrefs.detailsKey) private var vehicleDetails = true
+    @AppStorage(VehiclePrefs.accessibleKey) private var accessibleOnly = false
+    @AppStorage(VehiclePrefs.electricKey) private var electricOnly = false
     @State private var clustersOn = false
     @State private var location = LocationProvider()
     @State private var focus: MapArea?
@@ -93,19 +103,44 @@ struct LiveMapScreen: View {
     /// cap what is drawn. One filtered line always shows in full.
     private var clusters: Bool { clustersOn && filterEmpty }
 
+    private var vehicleFilterOn: Bool { accessibleOnly || electricOnly }
+
+    private func matchesVehicleFilters(_ bus: Bus) -> Bool {
+        VehicleRules.matches(bus, accessibleOnly: accessibleOnly, electricOnly: electricOnly)
+    }
+
     private var inside: [Bus] {
         let wanted = filter.trimmingCharacters(in: .whitespaces)
         // Sorted by id so the capped subset is stable between refreshes,
         // not whichever buses the dictionary happened to yield first.
+        // Counts, KPIs and clusters rest on this filtered set.
         return found.filter {
             area.contains(lat: $0.lat, lon: $0.lon) && (wanted.isEmpty || $0.lineName == wanted)
+                && matchesVehicleFilters($0)
                 && !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge($0, now: now))
         }
         .sorted { $0.id < $1.id }
     }
 
+    /// The selected bus, kept on the map even when a vehicle filter
+    /// would hide it (marked as filtered out, not counted), so turning
+    /// a filter on never silently loses the bus being looked at.
+    private var selectedKept: Bus? {
+        guard vehicleFilterOn, let selected,
+              let fresh = found.first(where: { $0.id == selected.id }),
+              !matchesVehicleFilters(fresh),
+              area.contains(lat: fresh.lat, lon: fresh.lon),
+              !LiveMapRules.isDropped(ageSeconds: LiveMapRules.pingAge(fresh, now: now))
+        else { return nil }
+        return fresh
+    }
+
     private var shown: [Bus] {
-        Array(inside.prefix(LiveMapRules.cap(span: area.latSpan, filterEmpty: filterEmpty)))
+        let capped = Array(inside.prefix(LiveMapRules.cap(span: area.latSpan, filterEmpty: filterEmpty)))
+        guard let kept = selectedKept, !capped.contains(where: { $0.id == kept.id }) else {
+            return capped
+        }
+        return [kept] + capped
     }
 
     /// Traffic discs rest on every bus in view, not the capped/filtered
@@ -130,7 +165,7 @@ struct LiveMapScreen: View {
     }
 
     private var countryCells: [CountryCell] {
-        tooWide ? CountryClusters.cells(from: found) : []
+        tooWide ? CountryClusters.cells(from: found.filter(matchesVehicleFilters)) : []
     }
 
     private var countryItems: [MapItem] {
@@ -192,8 +227,9 @@ struct LiveMapScreen: View {
     /// Say when the cap hides buses: "350 buses shown" alone reads as all of them.
     private var shownNote: String {
         if tooWide {
-            return tr("All of Israel: \(found.count) buses — tap a cluster to zoom in",
-                      "כל ישראל: \(found.count) אוטובוסים — הקישו על קבוצה כדי להתקרב")
+            let count = found.filter(matchesVehicleFilters).count
+            return tr("All of Israel: \(count) buses — tap a cluster to zoom in",
+                      "כל ישראל: \(count) אוטובוסים — הקישו על קבוצה כדי להתקרב")
         }
         if shown.count < inside.count {
             return tr("\(shown.count) of \(inside.count) buses shown — zoom in or filter a line",
@@ -204,7 +240,7 @@ struct LiveMapScreen: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ZiondataMap(items: tooWide ? countryItems : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty), now: now) },
+            ZiondataMap(items: tooWide ? countryItems : shown.map { busItem($0, clusters: clusters, label: LiveMapRules.showsLabels(span: area.latSpan, filterEmpty: filterEmpty), now: now, vehicleDetails: vehicleDetails, filteredOut: $0.id == selectedKept?.id) },
                         lines: traceLines,
                         circles: discs.map { disc in
                             MapCircle(id: disc.id, lat: disc.lat, lon: disc.lon,
@@ -249,7 +285,10 @@ struct LiveMapScreen: View {
         .onChange(of: location.location?.timestamp) { _, _ in
             if wantNearMe, let here = location.location { goNearMe(here) }
         }
-        .sheet(item: $selected) { BusDetail(bus: $0).presentationDetents([.medium, .large]) }
+        .sheet(item: $selected) { bus in
+            BusDetail(bus: bus, filteredOut: vehicleFilterOn && !matchesVehicleFilters(bus))
+                .presentationDetents([.medium, .large])
+        }
         .sheet(item: $selectedDisc) { TrafficDiscDetail(disc: $0, asOf: asOf).presentationDetents([.medium]) }
         .onChange(of: traffic) { _, on in if !on { selectedDisc = nil } }
         .task(id: "\(tileKey)|\(tooWide)|\(phase == .active)") {
@@ -362,6 +401,11 @@ struct LiveMapScreen: View {
                 HStack(spacing: 8) { legend; trafficToggle }
                 VStack(alignment: .leading, spacing: 8) { legend; trafficToggle }
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            vehicleToggles
+            if vehicleFilterOn, asOf != nil, inside.isEmpty, !found.isEmpty {
+                notice(tr("No buses here match the vehicle filter. Turn it off to see every bus.",
+                          "אין כאן אוטובוסים שמתאימים למסנן הרכב. כבו אותו כדי לראות את כל האוטובוסים."))
             }
             if traffic && !tooWide {
                 if discs.isEmpty && asOf != nil {
@@ -485,6 +529,41 @@ struct LiveMapScreen: View {
         .accessibilityValue(traffic ? tr("On", "פעיל") : tr("Off", "כבוי"))
         .accessibilityHint(tr("Colour the map by how fast buses are moving, from their own GPS reports",
                               "צביעת המפה לפי מהירות האוטובוסים, מדיווחי ה־GPS שלהם"))
+    }
+
+    /// The website Layers sheet's three vehicle toggles, as chips:
+    /// details on by default, accessible/electric filters off,
+    /// persisted and shared with More → Map options.
+    private var vehicleToggles: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                vehicleChip(tr("Vehicle details", "פרטי רכב"), on: vehicleDetails) {
+                    vehicleDetails.toggle()
+                }
+                vehicleChip(tr("♿ Accessible only", "♿ נגיש בלבד"), on: accessibleOnly) {
+                    accessibleOnly.toggle()
+                }
+                vehicleChip(tr("⚡ Electric only", "⚡ חשמלי בלבד"), on: electricOnly) {
+                    electricOnly.toggle()
+                }
+            }
+        }
+    }
+
+    private func vehicleChip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Circle().fill(on ? Theme.green : Theme.grey).frame(width: 10, height: 10)
+                Text(title).font(.caption2)
+                    .foregroundStyle(on ? Theme.green : Theme.ink2)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(on ? Theme.green : Color.clear, lineWidth: 1))
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(on ? tr("On", "פעיל") : tr("Off", "כבוי"))
     }
 
     private var trafficLegend: some View {
@@ -695,6 +774,10 @@ func shareURL(line: String, operatorRef: String?) -> URL {
 
 struct BusDetail: View {
     let bus: Bus
+    /// True when a vehicle filter would hide this bus; it stays
+    /// visible because it is selected, and says so.
+    var filteredOut = false
+    @AppStorage(VehiclePrefs.detailsKey) private var vehicleDetails = true
     /// Ticks so the real report age (and whether the pin is still an
     /// estimate) stays true while the sheet is open.
     @State private var now = Date()
@@ -738,6 +821,21 @@ struct BusDetail: View {
                                        value: tr("unknown — not measured for this bus",
                                                  "לא ידוע — לא נמדד לאוטובוס הזה"))
                             .foregroundStyle(Theme.ink2)
+                    }
+                }
+                if let vehicle = VehicleRules.detailLine(bus, detailsOn: vehicleDetails) {
+                    Section(tr("Vehicle", "רכב")) {
+                        Text(vehicle)
+                        if filteredOut {
+                            Text(tr("Hidden by the vehicle filter — shown because it is selected.",
+                                    "מוסתר על ידי מסנן הרכב — מוצג כי הוא נבחר."))
+                                .font(.footnote).foregroundStyle(Theme.amber)
+                        }
+                        if vehicleDetails {
+                            Text(tr("By license plate, from the Ministry of Transport bus-fleet registry. ♿ means wheelchair-accessible; it does not promise the ramp works or the space is free.",
+                                    "לפי מספר הרישוי, ממאגר ציי האוטובוסים של משרד התחבורה. ♿ פירושו נגיש לכיסאות גלגלים; אין בכך הבטחה שהרמפה תקינה או שהמקום פנוי."))
+                                .font(.footnote).foregroundStyle(Theme.ink2)
+                        }
                     }
                 }
                 if let line = bus.lineName {

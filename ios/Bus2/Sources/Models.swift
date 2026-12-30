@@ -76,6 +76,19 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
     /// unknown, never on time. Nil (older server) is not read as unknown,
     /// matching the web map.
     var delayKnown: Bool? = nil
+    /// Vehicle details by license plate (2026-12-30, same contract as
+    /// the bus2 website): the server joins the plate to the Ministry of
+    /// Transport bus-fleet registry. All optional; nil is unknown and
+    /// stays unknown. vehicleAccessible is true only for urban buses;
+    /// intercity is nil, never false.
+    var vehiclePlate: String? = nil
+    var vehicleYear: Int? = nil
+    var vehicleCountry: String? = nil
+    var vehicleFlag: String? = nil
+    var vehiclePropulsion: String? = nil
+    var vehicleSeats: Int? = nil
+    var vehicleAccessible: Bool? = nil
+    var vehicleUrban: Bool? = nil
 
     /// The public line number. The server falls back to the internal line
     /// reference (4-5 digits, e.g. 39163) when it cannot name the route;
@@ -94,6 +107,87 @@ struct Bus: Decodable, Sendable, Identifiable, Equatable {
         case id, lat, lon, speed, line, lineRef, operatorRef, from, to, at, delayMin
         case headingDeg, moveSpeedMps, bearing, delayKnown
         case operatorName = "operator"
+        case vehiclePlate
+        case vehicleYear
+        case vehicleCountry
+        case vehicleFlag
+        case vehiclePropulsion
+        case vehicleSeats
+        case vehicleAccessible
+        case vehicleUrban
+    }
+}
+
+extension Bus {
+    /// Defensive decoding: the vehicle fields are additive, so a junk
+    /// value in one of them (wrong type, a year as text) drops that
+    /// field to unknown instead of failing the whole feed. Older
+    /// payloads and the disk cache simply have none of them.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        lat = try c.decode(Double.self, forKey: .lat)
+        lon = try c.decode(Double.self, forKey: .lon)
+        speed = try c.decodeIfPresent(Double.self, forKey: .speed)
+        line = try c.decodeIfPresent(String.self, forKey: .line)
+        lineRef = try c.decodeIfPresent(Int.self, forKey: .lineRef)
+        operatorRef = try c.decodeIfPresent(String.self, forKey: .operatorRef)
+        operatorName = try c.decodeIfPresent(String.self, forKey: .operatorName)
+        from = try c.decodeIfPresent(String.self, forKey: .from)
+        to = try c.decodeIfPresent(String.self, forKey: .to)
+        at = try c.decodeIfPresent(String.self, forKey: .at)
+        delayMin = try c.decodeIfPresent(Int.self, forKey: .delayMin)
+        headingDeg = try c.decodeIfPresent(Double.self, forKey: .headingDeg)
+        moveSpeedMps = try c.decodeIfPresent(Double.self, forKey: .moveSpeedMps)
+        bearing = try c.decodeIfPresent(Double.self, forKey: .bearing)
+        delayKnown = try c.decodeIfPresent(Bool.self, forKey: .delayKnown)
+        vehiclePlate = Self.flexibleText(c, .vehiclePlate)
+        vehicleYear = Self.flexibleInt(c, .vehicleYear)
+        vehicleCountry = Self.flexibleText(c, .vehicleCountry)
+        vehicleFlag = Self.flexibleText(c, .vehicleFlag)
+        vehiclePropulsion = Self.flexibleText(c, .vehiclePropulsion)
+        vehicleSeats = Self.flexibleInt(c, .vehicleSeats)
+        vehicleAccessible = Self.flexibleBool(c, .vehicleAccessible)
+        vehicleUrban = Self.flexibleBool(c, .vehicleUrban)
+    }
+
+    private static func flexibleText(_ c: KeyedDecodingContainer<CodingKeys>,
+                                     _ key: CodingKeys) -> String? {
+        if let text = try? c.decodeIfPresent(String.self, forKey: key) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let number = try? c.decodeIfPresent(Int.self, forKey: key) {
+            return String(number)
+        }
+        return nil
+    }
+
+    private static func flexibleInt(_ c: KeyedDecodingContainer<CodingKeys>,
+                                    _ key: CodingKeys) -> Int? {
+        if let value = try? c.decodeIfPresent(Int.self, forKey: key) {
+            return value > 0 ? value : nil
+        }
+        if let text = try? c.decodeIfPresent(String.self, forKey: key),
+           let value = Int(text.trimmingCharacters(in: .whitespaces)) {
+            return value > 0 ? value : nil
+        }
+        return nil
+    }
+
+    private static func flexibleBool(_ c: KeyedDecodingContainer<CodingKeys>,
+                                     _ key: CodingKeys) -> Bool? {
+        if let value = try? c.decodeIfPresent(Bool.self, forKey: key) {
+            return value
+        }
+        if let text = try? c.decodeIfPresent(String.self, forKey: key) {
+            switch text.lowercased() {
+            case "true": return true
+            case "false": return false
+            default: return nil
+            }
+        }
+        return nil
     }
 }
 

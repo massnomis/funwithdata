@@ -97,6 +97,9 @@ struct MoreScreen: View {
                         ForEach(category.items) { item in
                             row(item)
                         }
+                        if category.id == "map" {
+                            VehicleMenuToggles()
+                        }
                         if category.id == "data" {
                             feedRows
                             Text(BusMenu.liveArrivalsCredit)
