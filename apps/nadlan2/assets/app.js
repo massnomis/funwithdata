@@ -289,6 +289,12 @@
       "footer.figures": "Figures are medians of declared sale prices from the Israel Tax Authority's public deal records (gov.il), processed by this site. Closed deals only — asking prices are not closing prices. Not an appraisal and not advice.",
       "footer.about": "About the data", "footer.method": "Method & limitations",
       "footer.official": "Official source: nadlan.gov.il",
+      "val.h": "Statistical estimate from recorded deals", "val.label": "A statistical estimate from recorded deals, not an appraisal. It does not know the street, floor or condition.",
+      "val.rooms": "Rooms", "val.built": "Year built", "val.range": "Range: {lo} to {hi}",
+      "val.invalid": "Enter a size of 20 to 400 m², 1 to 10 rooms and a build year from 1900 to 2030.",
+      "val.basisDistrict": "District-level estimate: this smaller town has no town effect of its own, so its district average is used.",
+      "val.fit": "Fitted on {n} deals ({towns} towns with their own effect, district fallback for smaller towns), {from} to {to}. R² {r2}; on held-out sales the typical (median) miss was {err}%. Source: Tax Authority via nadlan.gov.il.",
+      "val.otherH": "Another view: town median and comparable sales",
       "est.title": "Estimate a home price", "est.lede": "A rough figure from the town's median price per m² for {year}, scaled for size, age and new builds using the coefficients from our price model. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
       "est.town": "Town", "est.fewSales": " (few sales)",
       "est.size": "Size, m²", "est.yearBuilt": "Year built (optional)",
@@ -787,6 +793,12 @@
       "footer.figures": "הנתונים הם חציונים של מחירי מכירה מוצהרים מרשומות העסקאות הציבוריות של רשות המסים (gov.il), בעיבוד האתר הזה. עסקאות שנסגרו בלבד — מחירי ביקוש אינם מחירי סגירה. לא הערכת שווי ולא ייעוץ.",
       "footer.about": "על הנתונים", "footer.method": "שיטה ומגבלות",
       "footer.official": "מקור רשמי: nadlan.gov.il",
+      "val.h": "אומדן סטטיסטי מעסקאות רשומות", "val.label": "אומדן סטטיסטי מעסקאות שנרשמו, לא שמאות. הוא לא יודע מה הרחוב, הקומה או מצב הדירה.",
+      "val.rooms": "חדרים", "val.built": "שנת בנייה", "val.range": "טווח: {lo} עד {hi}",
+      "val.invalid": "הזינו גודל בין 20 ל־400 מ״ר, בין 1 ל־10 חדרים ושנת בנייה בין 1900 ל־2030.",
+      "val.basisDistrict": "אומדן ברמת מחוז: ליישוב הקטן הזה אין אפקט משלו, אז נעשה שימוש בממוצע המחוז.",
+      "val.fit": "המודל נאמד על {n} עסקאות ({towns} יישובים עם אפקט משלהם, וליישובים קטנים יותר ממוצע המחוז), מ־{from} עד {to}. R² {r2}; במכירות שלא שימשו לאמידה הסטייה החציונית הייתה {err}%. מקור: רשות המסים, דרך nadlan.gov.il.",
+      "val.otherH": "מבט נוסף: חציון היישוב ועסקאות דומות",
       "est.title": "הערכת מחיר דירה", "est.lede": "נתון גס מחציון המחיר למ״ר ביישוב לשנת {year}, מותאם לגודל, לגיל ולבנייה חדשה לפי המקדמים ממודל המחירים שלנו. הוא לא יודע מה הרחוב, הקומה, המצב, החניה או המרפסת, אז התייחסו אליו כנקודת פתיחה, לא כהערכת שווי.",
       "est.town": "יישוב", "est.fewSales": " (מעט עסקאות)",
       "est.size": "גודל, מ״ר", "est.yearBuilt": "שנת בנייה (לא חובה)",
@@ -1262,7 +1274,8 @@
      Promise.all, so the hero answer and town outlines paint first.
      series: explorer year/layer figures, town history, compare, analyst.
      hoods: neighbourhood polygons (town, Hot streets, explorer select).
-     amenities / hood_extra: town Nearby blocks only. */
+     amenities / hood_extra: town Nearby blocks only.
+     valuation: estimate page model coefficients (all towns). */
   const LAZY_FILES = {
     series: { path: "data/series.json", apply: (series) => {
       S.series = series;
@@ -1280,6 +1293,7 @@
     } },
     amenities: { path: "data/amenities.json", apply: (v) => { S.amenities = v; } },
     hoodExtra: { path: "data/hood_extra.json", optional: true, apply: (v) => { S.hoodExtra = v; } },
+    valuation: { path: "data/valuation.json", optional: true, apply: (v) => { S.valuation = v; } },
   };
   const lazyPromises = new Map();
   const lazyReady = (name) => lazyPromises.has(name) && LAZY_FILES[name].done === true;
@@ -2701,6 +2715,8 @@
     render(`
       <section class="wrap">
         <h1>${tr("est.title")}</h1>
+        ${valuationCard(town)}
+        <h2 style="margin-top:28px">${tr("val.otherH")}</h2>
         <p class="lede muted" style="max-width:72ch">${tr("est.lede", { year: S.meta.latest_full_year })}</p>
         <form class="form card" id="est" style="margin:18px 0">
           <label class="field">${tr("est.town")}<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
@@ -2870,6 +2886,44 @@
     $("#est").addEventListener("change", calc);
     $("#est").addEventListener("submit", (e) => e.preventDefault());
     calc();
+    wireValuation();
+  }
+
+  /* Tax Authority model (assets/valuation-core.js, data/valuation.json). */
+  function valuationCard(picked) {
+    const m = S.valuation;
+    if (!m) return "";
+    const sel = m.towns.some((x) => String(x.code) === picked) ? picked : "5000";
+    const options = [...m.towns]
+      .sort((a, b) => (isHe() ? a.he.localeCompare(b.he, "he") : a.en.localeCompare(b.en)))
+      .map((x) => `<option value="${x.code}" ${String(x.code) === sel ? "selected" : ""}>${esc(isHe() ? x.he : x.en)}</option>`).join("");
+    return `
+      <div class="card" style="margin-top:14px">
+        <h2 class="card-title">${tr("val.h")}</h2>
+        <p class="muted" style="margin:0 0 10px">${tr("val.label")}</p>
+        <form class="form" id="val">
+          <label class="field">${tr("est.town")}<select name="t">${options}</select></label>
+          <label class="field">${tr("est.size")}<input type="number" name="a" inputmode="decimal" min="20" max="400" step="1" value="80"></label>
+          <label class="field">${tr("val.rooms")}<input type="number" name="rm" inputmode="decimal" min="1" max="10" step="0.5" value="3"></label>
+          <label class="field">${tr("val.built")}<input type="number" name="b" inputmode="numeric" min="1900" max="2030" step="1" value="2000"></label>
+        </form>
+        <div id="val-out" aria-live="polite" style="margin-top:12px"></div>
+        <p class="muted" style="font-size:.9rem;margin:10px 0 0">${tr("val.fit", { n: num(m.fit.n), towns: m.fit.towns, from: isoNum(m.fit.from), to: isoNum(m.fit.to), r2: isoNum(m.fit.r2), err: isoNum(m.fit.holdout_median_abs_pct_error) })}</p>
+      </div>`;
+  }
+  function wireValuation() {
+    const f = $("#val");
+    if (!f) return;
+    const paint = () => {
+      const got = window.NadlanValuation.estimate(S.valuation, { code: f.t.value, size: Number(f.a.value), rooms: Number(f.rm.value), built: Number(f.b.value) });
+      const r = (v) => ils(Math.round(v / 1000) * 1000);
+      $("#val-out").innerHTML = got
+        ? `<p class="result num" style="margin:0 0 2px">${r(got.mid)}</p><p class="result-range num" style="margin:0">${tr("val.range", { lo: r(got.low), hi: r(got.high) })}</p>${got.basis === "district" ? `<p class="muted" style="margin:4px 0 0">${tr("val.basisDistrict")}</p>` : ""}`
+        : `<p class="note calm">${tr("val.invalid")}</p>`;
+    };
+    f.addEventListener("input", paint);
+    f.addEventListener("submit", (e) => e.preventDefault());
+    paint();
   }
 
   /* ---------- optional live service (see config.js) ---------- */
@@ -3737,7 +3791,7 @@
     if (head === "streets") return gatedRoute(seq, ["hoods"], tr("streets.title"), () => streetsPage(params));
     if (head === "rankings") return rankingsPage(params);
     if (head === "compare") return gatedRoute(seq, ["series"], tr("cmp.title"), () => comparePage(params));
-    if (head === "estimate") return estimatePage(params);
+    if (head === "estimate") return gatedRoute(seq, ["valuation"], tr("est.title"), () => estimatePage(params));
     if (head === "analyst") return gatedRoute(seq, ["series"], tr("nav.analyst"), () => analystPage(params));
     if (head === "parcel") return parcelPage(params);
     if (head === "saved") return savedPage(params);

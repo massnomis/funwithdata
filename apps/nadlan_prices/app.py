@@ -41,6 +41,7 @@ import street_ranks
 import tenders
 import ui
 import urban
+import valuation
 from db import Store, default_path
 from urban import normalize
 
@@ -1954,6 +1955,8 @@ if True:
 
 if True:
     if page == "estimate":
+        valuation.render()
+        st.markdown("### Another view: comparable recent sales")
         pro.render("estimate")
 
     if page == "pro":

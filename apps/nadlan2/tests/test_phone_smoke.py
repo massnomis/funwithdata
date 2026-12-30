@@ -33,7 +33,8 @@ DATA = SITE / "data"
 # not a target: current eager gzip total is ~345 KB.
 INITIAL_GZIP_BUDGET = 380_000
 LAZY_DATA = ["data/series.json", "data/hoods.geojson",
-             "data/amenities.json", "data/hood_extra.json"]
+             "data/amenities.json", "data/hood_extra.json",
+             "data/valuation.json"]
 
 
 def _json(name):
@@ -171,7 +172,7 @@ def test_heavy_files_are_lazy_not_in_initial_load():
 def test_initial_payload_stays_within_budget():
     refs = _eager_refs()
     files = ["index.html", "assets/site.css", "assets/config.js",
-             "assets/analyst-core.js", "assets/app.js", *refs]
+             "assets/analyst-core.js", "assets/valuation-core.js", "assets/app.js", *refs]
     total = sum(len(gzip.compress((SITE / f).read_bytes(), 9)) for f in files)
     assert total <= INITIAL_GZIP_BUDGET, (
         f"initial gzip payload {total:,} B over budget {INITIAL_GZIP_BUDGET:,} B; "
