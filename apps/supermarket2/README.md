@@ -90,4 +90,5 @@ rebuild never replaces a complete answer. Two optional settings:
 | `GET /api/brands`, `GET /api/brands/{brand}` | Chains and their banners, towns, index |
 | `GET /api/stores?town=&brand=&q=&area=&hood=` | Store directory |
 | `GET /api/pipeline` | Feed freshness and processing status |
+| `POST /api/basket` | A shopping list priced per store: see [docs/api.md](docs/api.md) |
 | `GET /api/health` | Liveness |

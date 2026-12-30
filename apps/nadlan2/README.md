@@ -6,6 +6,8 @@ A static site showing what homes in Israel sold for, by town and neighbourhood. 
 
 No server is needed to run it: `index.html` loads small JSON files from `data/` and draws the maps with MapLibre GL over OpenFreeMap's dark basemap.
 
+Language: English by default, with a Hebrew (right-to-left) toggle. `?lang=he` makes a shareable Hebrew link (`?lang=en` forces English); without it, the visitor's last choice is remembered.
+
 ## Pages
 
 - **Hot streets** (`#/streets`): dearest streets by median ₪/m² over 24 months (8+ sales), fitted lines + sale-parcel dots + top-10 rank badges on a zoomable map, top-50 nationwide toggle, and Sexy Neighbourhoods (ranked hoods, 5+ sales, solid green→red heat underlay, grey = too few sales). Street data is built on the PC by `tools/build_streets.py` into gitignored `data/streets/`; until then the page says so and still shows Sexy Neighbourhoods.
@@ -90,7 +92,9 @@ Figures are labelled, never silently ranked, below these counts:
   size, else it is shown greyed and unranked.
 - Quarters, room bands and size bands: written only with at least
   10 sales (`min_sales` in the bundled file); the newest quarter is
-  partial and says so.
+  partial and says so. A room or size band with fewer than 10 sales in the
+  latest full year is left out for that town. This is separate from the town
+  headline figure above (shown from 5 sales, reliable from 30).
 - Comparable-sales confidence: High at 10+, Medium at 5–9, Low below
   5 matches. It describes how much the figure rests on, not accuracy.
 

@@ -16,13 +16,13 @@ class ParcelFlowStates(unittest.TestCase):
 
     def test_generation_guard_on_every_lookup_path(self):
         # tap, block/parcel lookup, place search, place->parcel
-        self.assertGreaterEqual(INDEX.count("++findGen"), 4)
+        self.assertGreaterEqual(INDEX.count("= supersede();"), 4)
         self.assertGreaterEqual(INDEX.count("gen !== findGen"), 3)
         self.assertIn("pgen !== findGen", INDEX)
 
     def test_errors_are_distinct_and_retry_exact_action(self):
-        self.assertIn('findError(gen, "parcelError", () => parcelFromTap(lngLat))', INDEX)
-        self.assertIn('findError(gen, "parcelError", () => lookupParcel(g, parcel))', INDEX)
+        self.assertIn('findError(gen, "parcelError", () => parcelFromTap(lngLat), err)', INDEX)
+        self.assertIn('findError(gen, "parcelError", () => lookupParcel(g, parcel), err)', INDEX)
         self.assertIn('"placeError"', INDEX)  # key form, re-renders on lang switch
         self.assertIn("() => searchPlace(q)", INDEX)
         # the old generic dead-end is gone from lookup paths

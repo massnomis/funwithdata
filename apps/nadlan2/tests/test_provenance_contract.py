@@ -133,5 +133,7 @@ def test_readme_documents_source_gates_and_shell_update():
         "licence for the underlying deal records is published",
         "אשכול כלכלי חברתי של מועצות מקומיות ויישובים לשנת 2019",
         "access",
+        "?lang=he",
+        "fewer than 10 sales in the",
     ):
         assert phrase in readme, phrase
