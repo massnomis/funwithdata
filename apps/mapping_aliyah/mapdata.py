@@ -1199,6 +1199,8 @@ MEASURES = {
     "socio2023": ("Money & work · Socioeconomic cluster (CBS 2023, new formula)", "socio2023_cluster", "cluster"),
     "periph2020": ("Place · Peripherality index (CBS 2020; higher = more central)", "periph2020_value", "index"),
     "pop_growth_2024": ("People · Population growth 2023–2024 (CBS end-of-year)", "pop_growth_2023_2024_pcnt", "pcnt"),
+    "population2025": ("People · Population end-2025 (CBS estimate, incl. foreigners)", "pop_2025", "count"),
+    "pop_growth_2025": ("People · Population growth 2024–2025 (CBS end-of-year)", "pop_growth_2024_2025_pcnt", "pcnt"),
     "education_per_1000": ("Education · Institutions per 1,000 residents (Education Ministry table; vintage in catalogue)", "education_per_1000", "ratio"),
     "dira_units": ("Housing · Dira BeHanacha lottery units, all years in file (historical; continuation lotteries can double-count)", "dira_units_total", "count"),
     "lightrail_km": ("Transport · Distance to nearest light-rail station, existing or planned (MOT)", "nearest_lightrail_km", "km"),
@@ -1212,8 +1214,8 @@ MEASURE_COLUMNS = tuple({col for _, col, _ in MEASURES.values() if col})
 # one group; the picker shows one group at a time instead of one giant list.
 MEASURE_GROUPS: dict[str, tuple[str, ...]] = {
     "Founding": ("era",),
-    "People": ("age_median", "household_size", "children", "elderly", "working_age",
-               "dependency", "change", "pop_growth", "pop_growth_2024", "density",
+    "People": ("population2025", "age_median", "household_size", "children", "elderly", "working_age",
+               "dependency", "change", "pop_growth", "pop_growth_2024", "pop_growth_2025", "density",
                "married_young", "difficulty65"),
     "Voting": ("turnout2022", "turnout_change", "largest_party_share"),
     "Money & work": ("socio2023", "socio", "degree", "wage", "worked", "top_decile",

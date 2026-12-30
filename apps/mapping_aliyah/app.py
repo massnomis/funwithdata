@@ -955,7 +955,7 @@ with st.expander("Sources and caveats"):
         )
     st.markdown(
         f"""
-- **Founding year, kind of place, settlement movement, religion, population:** CBS
+- **Founding year, kind of place, settlement movement, religion:** CBS
   localities file (2023), via [data.gov.il](https://data.gov.il) (bulk mirror:
   [over.org.il](https://over.org.il)). CBS gives a year,
   not a date. **Settlement movement** is the movement CBS lists the place under today.

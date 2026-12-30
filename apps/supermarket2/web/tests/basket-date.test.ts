@@ -10,6 +10,16 @@ test('the cheapest basket total carries its collection date beside it', () => {
   assert.match(answer, /priceAge\(result\.prices_as_of\)/)
 })
 
+test('the answer keeps the oldest date as headline and adds the range', () => {
+  const answer = basket.slice(basket.indexOf('className="answer"'), basket.indexOf('<Stats>'))
+  assert.match(answer, /priceRange\(result\.prices_as_of, result\.prices_newest\)/)
+  assert.doesNotMatch(basket, /priceAge\(result\.prices_newest\)/)
+})
+
+test('the copy does not claim the chains publish no per-branch date', () => {
+  assert.doesNotMatch(basket, /publish\s+no\s+per-branch/)
+})
+
 test('the basket date is described as behind the cheapest basket, not the whole list', () => {
   assert.match(basket, /oldest price behind the cheapest basket/)
   assert.doesNotMatch(basket, /oldest price in this basket/)
