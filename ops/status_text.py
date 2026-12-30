@@ -159,3 +159,20 @@ def alert_text(
             else " Check the service status on the PC."
         )
     return title, body
+
+
+def freshness_as_of(
+    age_seconds: float | None,
+    stale_after: float | None,
+    lang: str = "en",
+) -> str:
+    """'Fresh/Stale/Freshness unknown' as-of wording for operations.
+
+    Fresh/stale are claimed only with both a confirmed age and a
+    confirmed threshold; either missing is unknown, never fresh.
+    """
+    if age_seconds is None or stale_after is None or age_seconds < 0:
+        return "טריות לא ידועה" if lang == "he" else "Freshness unknown"
+    if age_seconds <= stale_after:
+        return f"עדכני · עודכן {age_words(age_seconds, lang)}" if lang == "he" else f"Fresh · updated {age_words(age_seconds, lang)}"
+    return f"ישן · עודכן {age_words(age_seconds, lang)}" if lang == "he" else f"Stale · updated {age_words(age_seconds, lang)}"

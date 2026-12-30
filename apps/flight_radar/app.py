@@ -726,12 +726,19 @@ def schedule_panel(il: pd.DataFrame, table: pd.DataFrame, now: datetime) -> None
         hide_index=True,
         width="stretch",
         column_config={
-            "Delay (min)": st.column_config.NumberColumn(format="%+d"),
+            "Delay (min)": st.column_config.NumberColumn(
+                format="%+d",
+                help="Expected time minus scheduled time, both from the Israel Airports "
+                "Authority flight table (data.gov.il). Blank means the table gives no expected "
+                "time for this leg, so the delay is UNKNOWN.",
+            ),
             "Status": st.column_config.TextColumn(help=STATUS_HELP),
         },
     )
     st.caption(
-        "Israel time, matched by flight number. Source: Israel Airports Authority, data.gov.il."
+        "Israel time, matched by flight number. Source: Israel Airports Authority, data.gov.il. "
+        "Delay = expected time minus scheduled time from the same table; a blank delay is UNKNOWN. "
+        "The table's own last-update time is not read from the feed here, so it is UNKNOWN too."
     )
     st.markdown(f"[Open the Airports Authority flight table on data.gov.il ↗]({trust.IAA_BOARD_URL})")
 
@@ -1189,7 +1196,7 @@ def live_view(
             "<div class='fr-degraded' role='status'>"
             + html.escape(
                 trust.degraded_line(
-                    datetime.now(TZ), adsb.quota_wait_seconds(), show_world, world_at
+                    datetime.now(TZ), adsb.quota_wait_seconds(), show_world, world_at, paused
                 )
             )
             + "</div>",

@@ -73,7 +73,14 @@ Deep links out to the official map use
   `stale_after_s` is 900: the hub marks the card stale when `at` is
   older than that.
   Neither timestamp is a layer update date — the open feed publishes
-  none, and the page says so.
+  none, and the page says so. The trust strip carries an explicit
+  freshness label (EN/HE) in three states plus a threshold note: it
+  reads `layer_update_dates` only if the status document carries one
+  (today always null → "missing · as of: not published"), and it only
+  calls a dated layer fresh/stale when a confirmed age threshold
+  (`layer_update_threshold_s`) is published — absent, it says "unknown"
+  with the threshold marked unknown rather than borrowing the probe
+  time.
 
 ## API
 

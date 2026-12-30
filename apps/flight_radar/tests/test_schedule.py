@@ -93,3 +93,20 @@ def test_empty_table_is_safe():
     assert schedule.parse([]).empty
     assert schedule.match("ELY1", schedule.parse([]), NOW) is None
     assert schedule.board(schedule.parse([]), NOW).empty
+
+
+def test_delay_labels_name_source_and_unknown_fallback():
+    """Slice 2: the Delay column and its caption say where the number comes
+    from and that a blank / unread timestamp is UNKNOWN, from the app's own
+    wording (app.py is a Streamlit script, checked as source)."""
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert (
+        "Expected time minus scheduled time, both from the Israel Airports "
+        in app
+    )
+    assert "so the delay is UNKNOWN." in app
+    assert "Source: Israel Airports Authority, data.gov.il." in app
+    assert "The table's own last-update time is not read from the feed here, so it is UNKNOWN too." in app
+    # The number itself is still expected minus scheduled, never invented.
+    assert schedule.delay_minutes({"scheduled": pd.Timestamp("2026-12-08 09:30"),
+                                    "expected": pd.Timestamp("2026-12-08 09:50")}) == 20
