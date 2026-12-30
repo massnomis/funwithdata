@@ -19,7 +19,7 @@ def _he_sites_block() -> str:
 
 
 def test_english_is_the_default_and_nojs_page_is_unchanged():
-    assert '<html lang="en">' in PAGE
+    assert '<html lang="en" dir="ltr">' in PAGE
     assert "get('lang') === 'he' ? 'he' : 'en'" in PAGE
     pre_script = PAGE[:PAGE.index("<script>")]
     assert "Open-data projects about Israel" in pre_script
@@ -73,6 +73,34 @@ def test_status_is_never_colour_alone():
 def test_bidi_isolation_for_names_and_sources():
     assert "<bdi>${esc(siteName(site))}</bdi>" in PAGE
     assert "<bdi>${esc(siteSource(site))}</bdi>" in PAGE
+
+
+def _he_note_patterns() -> list:
+    start = PAGE.index("const HE_NOTES = [")
+    block = PAGE[start:PAGE.index("\n  ];", start)]
+    return [re.compile(p) for p in re.findall(r"\[/(\^.*?\$)/, ", block)]
+
+
+def test_every_fixed_server_label_and_note_segment_has_hebrew():
+    patterns = _he_note_patterns()
+    for text in (
+        "feed ok", "feed running late", "few or no buses reporting", "upstream not answering",
+        "health check failed", "health check did not answer", "reports ~2 min old",
+        "unreadable", "freshness not published", "live bus feed ok",
+        "live bus feed running late since 2026-12-23T13:00:00+00:00",
+        "live bus feed unhealthy since 2026-12-23T13:00:00+00:00", "median bus report 78s old",
+        "pipeline healthy", "pipeline unknown", "30 of 33 chain feeds fresh",
+        "age is of the newest file", "deal archive snapshot", "deals through 2026-08-01",
+        "deals-through date unreadable", "deals-through date is in the future",
+        "deals-through date is 143 days old (limit 120)", "live feed delayed", "live feed down",
+    ):
+        assert any(p.search(text) for p in patterns), text
+
+
+def test_server_notes_and_section_labels_are_translated_client_side():
+    assert PAGE.count("serverText(info") == 4
+    assert "if (lang !== 'he' || !text) return text || '';" in PAGE
+    assert "מקורות הנתונים במבט מהיר" in PAGE and "מה זה האתר הזה" in PAGE
 
 
 def test_fallback_is_explicit_for_untranslated_listings():

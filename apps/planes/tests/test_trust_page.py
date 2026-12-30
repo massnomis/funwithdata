@@ -1,13 +1,14 @@
 """Slice E1: Sky over Israel trust strip, Hebrew labels, About, link-out, presets, noscript."""
 
+import re
 from pathlib import Path
 
 HTML = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
 
 
 def test_live_trust_strip_has_source_age_coverage_caveat():
-    for part in ("<b>Source:</b>", "<b>Updated/data as of:</b>", "<b>Coverage:</b>", "<b>Caveat:</b>"):
-        assert part in HTML
+    for label in ("Source", "Updated/data as of", "Coverage", "Caveat"):
+        assert re.search(rf'<b data-he="[^"]+">{label}:</b>', HTML), label
     assert 'id="trust-at"' in HTML and "adsb.lol" in HTML and "not for navigation" in HTML
 
 
