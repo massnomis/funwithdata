@@ -262,3 +262,69 @@ def test_core_eta_inputs_pass_through():
     bare = buses._stride_record(_row(60, "v2"))
     assert bare["distance_from_journey_start"] is None
     assert bare["siri_ride__scheduled_start_time"] is None
+
+
+def test_vehicle_fields_pass_through_from_core():
+    row = _row(60, "v1")
+    row.update(
+        vehicle_plate="12-345-67",
+        vehicle_year=2021,
+        vehicle_country="סין",
+        vehicle_flag="🇨🇳",
+        vehicle_propulsion="electric",
+        vehicle_seats=45,
+        vehicle_accessible=True,
+        vehicle_urban=False,
+    )
+    out = buses.fetch_positions(
+        10, client=FakeClient(_payload([row])), now=NOW, environ={}
+    )
+    record = out.records[0]
+    assert record["vehicle_plate"] == "12-345-67"
+    assert record["vehicle_year"] == 2021
+    assert record["vehicle_country"] == "סין"
+    assert record["vehicle_flag"] == "🇨🇳"
+    assert record["vehicle_propulsion"] == "electric"
+    assert record["vehicle_seats"] == 45
+    assert record["vehicle_accessible"] is True
+    assert record["vehicle_urban"] is False
+
+
+def test_vehicle_fields_missing_are_null():
+    record = buses._stride_record(_row(60, "v1"))
+    for field in buses.VEHICLE_FIELDS:
+        assert record[field] is None, field
+
+
+def test_bad_vehicle_fields_become_null_and_bus_is_kept():
+    row = _row(60, "v1")
+    row.update(
+        vehicle_plate={"plate": 1},
+        vehicle_year="banana",
+        vehicle_country=12,
+        vehicle_flag="",
+        vehicle_propulsion="   ",
+        vehicle_seats=0,
+        vehicle_accessible="yes",
+        vehicle_urban=1,
+    )
+    out = buses.fetch_positions(
+        10, client=FakeClient(_payload([row])), now=NOW, environ={}
+    )
+    assert len(out.records) == 1
+    for field in buses.VEHICLE_FIELDS:
+        assert out.records[0][field] is None, field
+
+
+def test_vehicle_propulsion_raw_and_case_normalised():
+    assert buses.vehicle_fields({"vehicle_propulsion": " Electric "})[
+        "vehicle_propulsion"
+    ] == "electric"
+    assert buses.vehicle_fields({"vehicle_propulsion": "DIESEL"})[
+        "vehicle_propulsion"
+    ] == "diesel"
+    assert buses.vehicle_fields({"vehicle_propulsion": "hybrid"})[
+        "vehicle_propulsion"
+    ] == "hybrid"
+    assert buses.vehicle_fields({"vehicle_year": "2020"})["vehicle_year"] == 2020
+    assert buses.vehicle_fields({"vehicle_year": 1800})["vehicle_year"] is None

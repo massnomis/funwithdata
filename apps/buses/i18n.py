@@ -55,6 +55,21 @@ _APP_STRINGS: dict[str, dict[str, str]] = {
         "minutes_short": "{m} min",
         "pause_live_updates": "Pause live updates",
         "traffic_speed": "Traffic speed from vehicles",
+        "vehicle_details": "Vehicle details",
+        "vehicle_details_help": "Show each bus's plate, year, country, "
+        "accessibility, propulsion and seats where the feed knows them.",
+        "accessible_only": "♿ Accessible only",
+        "accessible_only_help": "Only buses known to be accessible. "
+        "Buses whose accessibility is unknown are hidden while this is on.",
+        "electric_only": "⚡ Electric only",
+        "electric_only_help": "Only buses known to be electric. "
+        "Buses whose propulsion is unknown are hidden while this is on.",
+        "vehicle_filter_empty": "No buses match the vehicle filters here. "
+        "Buses with unknown details are hidden while a filter is on; "
+        "turn the filter off in Options to see every bus.",
+        "vehicle_kept_visible": "{n} followed-line buses are kept visible "
+        "on the map even though they are outside the vehicle filters; "
+        "they are not counted in the figures.",
         "reset_map_view": "Reset map view",
         "reset_view": "Reset view",
         "area": "Area",
@@ -130,6 +145,20 @@ _APP_STRINGS: dict[str, dict[str, str]] = {
         "minutes_short": "{m} דק׳",
         "pause_live_updates": "השהיית עדכונים חיים",
         "traffic_speed": "מהירות תנועה מהרכבים",
+        "vehicle_details": "פרטי רכב",
+        "vehicle_details_help": "להציג מספר רישוי, שנה, מדינה, נגישות, "
+        "הנעה ומושבים של כל אוטובוס, כשהמידע ידוע.",
+        "accessible_only": "♿ נגישים בלבד",
+        "accessible_only_help": "רק אוטובוסים שידוע שהם נגישים. "
+        "אוטובוסים שנגישותם אינה ידועה מוסתרים כשהאפשרות פעילה.",
+        "electric_only": "⚡ חשמליים בלבד",
+        "electric_only_help": "רק אוטובוסים שידוע שהם חשמליים. "
+        "אוטובוסים שהנעתם אינה ידועה מוסתרים כשהאפשרות פעילה.",
+        "vehicle_filter_empty": "אין אוטובוסים שמתאימים למסנני הרכב כאן. "
+        "אוטובוסים שפרטיהם אינם ידועים מוסתרים כשמסנן פעיל; "
+        "כבו את המסנן באפשרויות כדי לראות את כל האוטובוסים.",
+        "vehicle_kept_visible": "{n} אוטובוסים מהקו שבמעקב נשארים "
+        "גלויים במפה אף שאינם במסנני הרכב; הם אינם נספרים בנתונים.",
         "reset_map_view": "איפוס תצוגת המפה",
         "reset_view": "איפוס תצוגה",
         "area": "אזור",

@@ -40,9 +40,11 @@ from data_processor import (
     latest_per_vehicle,
     line_directions,
     nearby_departures_board,
+    vehicle_info_lines,
 )
 from transfer import chain_connection, meeting_points, visits_frame, walk_minutes
 from ui_components import (
+    current_lang,
     english_names,
     example_line_number,
     example_transfer_pair,
@@ -62,6 +64,7 @@ from ui_components import (
     section,
     street_shapes,
     tooltip_html,
+    vehicle_prefs,
     you_are_here_layers,
 )
 
@@ -660,6 +663,7 @@ def _boards(
                 pings,
                 names=names,
                 schedules=fetch_trip_schedules(mine, pings),
+                lang=current_lang(),
             )
             if mine
             else pd.DataFrame()
@@ -686,7 +690,9 @@ def _boards(
                 eta = "now" if b["expected"] == "now" else f"in {b['expected']}"
                 live += f" · expected **{esc(eta)}**"
             later = f"  \nThen {esc(b['later'])}" if b["later"] else ""
-            st.markdown(head + f"  \n{nxt}{live}{later}", unsafe_allow_html=True)
+            vehicle = b.get("vehicle") if vehicle_prefs()["details"] else ""
+            vehicle_text = f"  \n{esc(vehicle)}" if vehicle else ""
+            st.markdown(head + f"  \n{nxt}{live}{later}{vehicle_text}", unsafe_allow_html=True)
 
 
 def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
@@ -766,6 +772,7 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
         fit += [s["coordinates"] for s in leg["stops"][lo : hi + 1]]
 
         mine = live[live["line_ref"].isin(leg["own_refs"])] if not live.empty else live
+        prefs = vehicle_prefs()
         for r in mine.itertuples():
             age = (now_utc - r.recorded_at_time).total_seconds()
             buses.append(
@@ -776,7 +783,18 @@ def _map(legs: list[dict], live: pd.DataFrame, here: dict | None) -> None:
                     "label": leg["num"],
                     "title_html": f"Line {leg['num']} to {bilingual_text(leg['to'])}",
                     "to_html": f"{max(0, round(r.velocity))} km/h" if pd.notna(r.velocity) else "",
-                    "info": f"Reported {int(age // 60)} min {int(age % 60)} s ago",
+                    "info": "\n".join(
+                        [
+                            f"Reported {int(age // 60)} min {int(age % 60)} s ago",
+                            *vehicle_info_lines(
+                                r._asdict(),
+                                show=prefs["details"],
+                                accessible_only=prefs["accessible_only"],
+                                electric_only=prefs["electric_only"],
+                                lang=current_lang(),
+                            ),
+                        ]
+                    ),
                 }
             )
     if here:

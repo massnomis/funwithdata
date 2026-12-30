@@ -674,6 +674,178 @@ def refine_line_distances(
 # ---------------------------------------------------------------------------
 
 SIRI_NUMERIC_COLS = ("lat", "lon", "bearing", "velocity")
+
+# Vehicle enrichment from ziondata-core (shared/buses.py contract, all
+# optional). Stride records do not carry these, so sanitize_siri adds
+# them as None: downstream code can always read the columns, and an
+# unknown detail is None, never invented.
+VEHICLE_FIELDS = (
+    "vehicle_plate",
+    "vehicle_year",
+    "vehicle_country",
+    "vehicle_flag",
+    "vehicle_propulsion",
+    "vehicle_seats",
+    "vehicle_accessible",
+    "vehicle_urban",
+)
+
+
+def _clean_vehicle_text(value: object, max_len: int, *, allow_int: bool = False) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if allow_int and isinstance(value, (int, np.integer)):
+        value = str(int(value))
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or len(text) > max_len or "<" in text or ">" in text:
+        return None
+    if text.lower() in ("nan", "none", "<na>", "null"):
+        return None
+    return text
+
+
+def _clean_vehicle_int(value: object, low: int, high: int) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text.lstrip("-").isdigit():
+            return None
+        value = int(text)
+    if isinstance(value, (float, np.floating)):
+        if not math.isfinite(float(value)) or float(value) != int(float(value)):
+            return None
+        value = int(float(value))
+    if not isinstance(value, (int, np.integer)):
+        return None
+    value = int(value)
+    return value if low <= value <= high else None
+
+
+def clean_vehicle_fields(row) -> dict:
+    """One record's vehicle fields, validated; bad/missing -> None.
+
+    Accepts a dict, a pandas Series or anything with .get. Never raises:
+    a junk detail must not lose the bus.
+    """
+    get = row.get if hasattr(row, "get") else lambda _k, _d=None: None
+    propulsion = _clean_vehicle_text(get("vehicle_propulsion"), 40)
+    if propulsion is not None and propulsion.lower() in ("electric", "diesel"):
+        propulsion = propulsion.lower()
+    accessible = get("vehicle_accessible")
+    urban = get("vehicle_urban")
+    return {
+        "vehicle_plate": _clean_vehicle_text(get("vehicle_plate"), 32, allow_int=True),
+        "vehicle_year": _clean_vehicle_int(get("vehicle_year"), 1950, 2100),
+        "vehicle_country": _clean_vehicle_text(get("vehicle_country"), 80),
+        "vehicle_flag": _clean_vehicle_text(get("vehicle_flag"), 16),
+        "vehicle_propulsion": propulsion,
+        "vehicle_seats": _clean_vehicle_int(get("vehicle_seats"), 1, 200),
+        "vehicle_accessible": bool(accessible)
+        if isinstance(accessible, (bool, np.bool_))
+        else None,
+        "vehicle_urban": bool(urban) if isinstance(urban, (bool, np.bool_)) else None,
+    }
+
+
+def vehicle_line(row, lang: str = "en") -> str:
+    """'12-345-67 · 2021 · 🇨🇳 סין · ♿ Accessible · ⚡ Electric · 45 seats'.
+
+    Only the parts the feed knows; "" when it knows none, so callers can
+    drop the line entirely instead of showing placeholders.
+    """
+    f = clean_vehicle_fields(row)
+    he = lang == "he"
+    parts: list[str] = []
+    if f["vehicle_plate"]:
+        parts.append(f["vehicle_plate"])
+    if f["vehicle_year"]:
+        parts.append(str(f["vehicle_year"]))
+    origin = " ".join(x for x in (f["vehicle_flag"], f["vehicle_country"]) if x)
+    if origin:
+        parts.append(iso(origin))
+    if f["vehicle_accessible"] is True:
+        parts.append("♿ נגיש" if he else "♿ Accessible")
+    propulsion = f["vehicle_propulsion"]
+    if propulsion == "electric":
+        parts.append("⚡ חשמלי" if he else "⚡ Electric")
+    elif propulsion == "diesel":
+        parts.append("דיזל" if he else "Diesel")
+    elif propulsion:
+        parts.append(propulsion)
+    if f["vehicle_seats"]:
+        seats = f["vehicle_seats"]
+        parts.append(f"{seats} מושבים" if he else f"{seats} seat" + ("" if seats == 1 else "s"))
+    return " · ".join(parts)
+
+
+def vehicle_matches(row, *, accessible_only: bool = False, electric_only: bool = False) -> bool:
+    """AND-combined vehicle filters for one record.
+
+    Unknown is excluded while a filter is on: accessible means known
+    accessible (True), electric means known electric.
+    """
+    f = clean_vehicle_fields(row)
+    return not (
+        (accessible_only and f["vehicle_accessible"] is not True)
+        or (electric_only and f["vehicle_propulsion"] != "electric")
+    )
+
+
+def vehicle_info_lines(
+    row,
+    *,
+    show: bool = True,
+    accessible_only: bool = False,
+    electric_only: bool = False,
+    lang: str = "en",
+) -> list[str]:
+    """Tooltip lines for a tracked/selected bus: its vehicle line (when
+    details are on and known), plus a kept-visible mark when the vehicle
+    filters would otherwise hide it. Tracked buses are never filtered
+    out of their own trip view; they are marked instead."""
+    lines: list[str] = []
+    if show:
+        line = vehicle_line(row, lang)
+        if line:
+            lines.append(line)
+    if (accessible_only or electric_only) and not vehicle_matches(
+        row, accessible_only=accessible_only, electric_only=electric_only
+    ):
+        lines.append(
+            "נשאר גלוי: מחוץ למסנני הרכב"
+            if lang == "he"
+            else "Kept visible: outside the vehicle filters"
+        )
+    return lines
+
+
+def vehicle_filter_mask(
+    df: pd.DataFrame, *, accessible_only: bool = False, electric_only: bool = False
+) -> pd.Series:
+    """Row mask for vehicle_matches; all True when no filter is on."""
+    if df.empty or not (accessible_only or electric_only):
+        return pd.Series(True, index=df.index)
+    mask = pd.Series(True, index=df.index)
+    if accessible_only:
+        col = df.get("vehicle_accessible")
+        mask &= (
+            pd.Series(False, index=df.index)
+            if col is None
+            else col.map(lambda v: v is True)
+        )
+    if electric_only:
+        col = df.get("vehicle_propulsion")
+        mask &= (
+            pd.Series(False, index=df.index)
+            if col is None
+            else col.map(
+                lambda v: isinstance(v, str) and v.strip().lower() == "electric"
+            )
+        )
+    return mask
 # The feed contains pings stamped 2033–2038. Anything from this year on is that junk,
 # even if a caller passes a clock that is itself wrong.
 JUNK_FROM_YEAR = 2030
@@ -726,6 +898,14 @@ def sanitize_siri(
         & (df["recorded_at_time"] <= now + pd.Timedelta(minutes=2))
         & (df["recorded_at_time"].dt.year < JUNK_FROM_YEAR)
     ]
+
+    # Vehicle fields: present on core records, absent on Stride ones.
+    # Normalise to the contract types (bad -> None) and always create
+    # the columns, so every later reader sees the same shape.
+    cleaned = [clean_vehicle_fields(r) for r in df.to_dict("records")]
+    for field in VEHICLE_FIELDS:
+        # dtype=object keeps unknown as None, not NaN/<NA>.
+        df[field] = pd.Series([c[field] for c in cleaned], index=df.index, dtype=object)
 
     vehicle = df.get("siri_ride__vehicle_ref")
     ride = df.get("siri_ride__id")
@@ -1016,11 +1196,20 @@ def _delay_text(sched: str, delay) -> str:
 
 
 def bus_tooltip_fields(
-    buses: pd.DataFrame, now_utc: pd.Timestamp, pings: pd.DataFrame, lookback_min: int
+    buses: pd.DataFrame,
+    now_utc: pd.Timestamp,
+    pings: pd.DataFrame,
+    lookback_min: int,
+    *,
+    show_vehicle: bool = True,
+    lang: str = "en",
+    outside_filter_ids: set | None = None,
 ) -> pd.DataFrame:
     """Tooltip HTML for one row per vehicle (its latest ping, route info attached):
     title_html (line · operator), to_html (destination, English · Hebrew),
-    info (speed, report age, scheduled start and start delay when known, vehicle)."""
+    info (speed, report age, vehicle details when known and shown, scheduled
+    start and start delay when known, vehicle). A bus kept visible outside
+    the vehicle filters (followed line) says so in its info."""
     if buses.empty:
         return pd.DataFrame(columns=["title_html", "to_html", "info"], index=buses.index)
     age_s = (now_utc - buses["recorded_at_time"]).dt.total_seconds()
@@ -1039,9 +1228,23 @@ def bus_tooltip_fields(
         ride_delay = buses["siri_ride__id"].map(delay)
     else:
         ride_delay = pd.Series(np.nan, index=buses.index)
+    records = buses.to_dict("records")
     info = []
-    for sp, a, sc, dl, v in zip(speed, age_s, sched, ride_delay, buses["vehicle"], strict=False):
-        rows = [f"{sp:,} km/h · reported {humanize_age(a)}", _delay_text(sc, dl), f"Vehicle {v}"]
+    for sp, a, sc, dl, v, rec in zip(
+        speed, age_s, sched, ride_delay, buses["vehicle"], records, strict=False
+    ):
+        rows = [f"{sp:,} km/h · reported {humanize_age(a)}"]
+        if show_vehicle:
+            line = vehicle_line(rec, lang)
+            if line:
+                rows.append(line)
+        if outside_filter_ids and str(v) in outside_filter_ids:
+            rows.append(
+                "נשאר גלוי: מחוץ למסנני הרכב"
+                if lang == "he"
+                else "Kept visible: outside the vehicle filters"
+            )
+        rows += [_delay_text(sc, dl), f"Vehicle {v}"]
         info.append("\n".join(r for r in rows if r))
     return pd.DataFrame(
         {
@@ -1282,6 +1485,7 @@ def nearby_departures_board(
     live_max_age_s: int = 240,
     names: dict | None = None,
     schedules: dict[int, Schedule] | None = None,
+    lang: str = "en",
 ) -> pd.DataFrame:
     """A departures board for the stops around `here`.
 
@@ -1337,6 +1541,7 @@ def nearby_departures_board(
 
     live_togo: dict[str, float] = {}
     live_seen: dict[str, pd.Timestamp] = {}
+    live_vehicle: dict[str, str] = {}
     if live_pings is not None and not live_pings.empty and "siri_ride__journey_ref" in live_pings:
         fresh = live_pings[
             (now_utc - live_pings["recorded_at_time"]).dt.total_seconds() <= live_max_age_s
@@ -1348,6 +1553,12 @@ def nearby_departures_board(
         trips = _siri_trip(fresh["siri_ride__journey_ref"])
         live_togo = dict(zip(trips, dist, strict=False))
         live_seen = dict(zip(trips, fresh["recorded_at_time"], strict=False))
+        # The matched vehicle's details, when the feed knows them; the
+        # board row is a departure, so this is display-only here.
+        live_vehicle = {
+            trip: vehicle_line(rec, lang)
+            for trip, rec in zip(trips, fresh.to_dict("records"), strict=False)
+        }
 
     def live_status(trip_row: pd.Series) -> tuple[str, bool]:
         """(text, has_passed) for a trip whose bus we can see."""
@@ -1405,6 +1616,7 @@ def nearby_departures_board(
                 "next_min": float(first["mins"]),
                 "next": _minutes_text(first["mins"]),
                 "live": live,
+                "vehicle": live_vehicle.get(first["trip"], "") if live else "",
                 "expected_min": expected_min,
                 "expected": "" if expected_min is None else _minutes_text(expected_min),
                 "expected_range": expected_range,

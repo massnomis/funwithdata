@@ -18,15 +18,17 @@ Missed trips are not checked yet: the live feed cannot be matched to the timetab
 
 from __future__ import annotations
 
+import i18n
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import trip_planner as tp
 from api_client import StrideAPIError
 from config import DEFAULT_PLACE, INK, PLACES, SURFACE, hex_to_rgb
-from data_processor import bilingual_text, iso
+from data_processor import bilingual_text, iso, vehicle_line, vehicle_matches
 from ui_components import (
     area_option_label,
+    current_lang,
     day_timetable,
     fetch_live_window,
     get_routes,
@@ -41,6 +43,8 @@ from ui_components import (
     stat_tiles,
     street_shapes,
     tooltip_html,
+    vehicle_prefs,
+    vehicle_toggles,
 )
 from unusual import (
     DELAY_WARNING_SEC,
@@ -163,6 +167,9 @@ def render() -> None:
         if not inputs_open:
             st.html("<style>.st-key-delay_inputs{display:none;}</style>")
 
+    lang = current_lang()
+    with st.expander(i18n.t("vehicle_details", lang), expanded=False):
+        prefs = vehicle_toggles(st, lang)
     with st.expander("How a vehicle gets flagged"):
         st.markdown(EXPLAINER)
 
@@ -208,6 +215,19 @@ def render() -> None:
         st.warning(f"Could not analyze data: {e}")
         return
 
+    # Vehicle filters apply to the flagged list, map and counts alike;
+    # unknown details are excluded while a filter is on.
+    found = len(anomalies)
+    if prefs["accessible_only"] or prefs["electric_only"]:
+        anomalies = [
+            a
+            for a in anomalies
+            if vehicle_matches(
+                (a.details or {}).get("vehicle") or {},
+                accessible_only=prefs["accessible_only"],
+                electric_only=prefs["electric_only"],
+            )
+        ]
     buses = live["vehicle"].nunique() if "vehicle" in live.columns else 0
     if requested or not st.session_state.get(SCAN_AT_KEY):
         st.session_state[SCAN_AT_KEY] = f"{pd.Timestamp.now(tz='Asia/Jerusalem'):%H:%M}"
@@ -226,11 +246,14 @@ def render() -> None:
     result_slot.markdown(f"**{checked}**")
 
     if not anomalies:
-        st.info(
-            "No late or early vehicles, long stops, bunched vehicles or vehicles off their route were "
-            f"found in this area in the last {lookback_min} minutes.",
-            icon="✅",
-        )
+        if found and (prefs["accessible_only"] or prefs["electric_only"]):
+            st.info(i18n.t("vehicle_filter_empty", lang), icon=":material/filter_alt_off:")
+        else:
+            st.info(
+                "No late or early vehicles, long stops, bunched vehicles or vehicles off their route were "
+                f"found in this area in the last {lookback_min} minutes.",
+                icon="✅",
+            )
         if just_scanned:
             scroll_to_anchor("delay_results")
         return
@@ -398,6 +421,18 @@ def _anomaly_map(anomalies: list[AnomalyType], info: dict, place_name: str, shap
                 "info": "\n".join(
                     [
                         f"{TYPE_LABEL[a.type_name]} ({SEVERITY_LABEL[a.severity].lower()}): {a.description}",
+                        *(
+                            [
+                                vehicle_line(
+                                    (a.details or {}).get("vehicle") or {}, current_lang()
+                                )
+                            ]
+                            if vehicle_prefs()["details"]
+                            and vehicle_line(
+                                (a.details or {}).get("vehicle") or {}, current_lang()
+                            )
+                            else []
+                        ),
                         f"Last report {a.timestamp:%H:%M}"
                         + (f" · vehicle {a.bus_id}" if a.bus_id else "")
                         if a.timestamp
@@ -485,11 +520,19 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType], info: dict) 
                 "Route": _route_text(line) or "—",
                 "Operator": iso(line.get("operator", "")) or "—",
                 "Vehicle": a.bus_id or "—",
+                "Vehicle details": vehicle_line(
+                    (a.details or {}).get("vehicle") or {}, current_lang()
+                )
+                if vehicle_prefs()["details"]
+                else "",
                 "Last report": a.timestamp.strftime("%H:%M") if a.timestamp else "—",
             }
         )
+    frame = pd.DataFrame(data)
+    if not frame["Vehicle details"].astype(bool).any():
+        frame = frame.drop(columns=["Vehicle details"])
     st.dataframe(
-        pd.DataFrame(data),
+        frame,
         width="stretch",
         hide_index=True,
         column_config={
@@ -501,6 +544,9 @@ def _show_anomalies_table(title: str, anomalies: list[AnomalyType], info: dict) 
             "Route": st.column_config.TextColumn("Route", width="medium"),
             "Operator": st.column_config.TextColumn("Operator", width="small"),
             "Vehicle": st.column_config.TextColumn("Vehicle", width="small"),
+            "Vehicle details": st.column_config.TextColumn(
+                "Vehicle details", width="large"
+            ),
             "Last report": st.column_config.TextColumn("Last report", width="small"),
         },
     )

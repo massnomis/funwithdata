@@ -31,7 +31,7 @@ Core route (B5 contract):
         [&min_lat=<float>&max_lat=<float>&min_lon=<float>&max_lon=<float>]
         [&line_ref=<int>]
         {data: [{vehicle_id, lat, lon, recorded_at, line_ref,
-                 operator_ref, speed}, ...],
+                 operator_ref, speed, ...vehicle fields}, ...],
          meta: {status, source_time, fetched_at,
                 coverage: {median_age_s, newest_age_s, active_5m,
                            truncated}}}
@@ -68,6 +68,16 @@ truncated=True``, so a capped core is visible in the compare log and
 never reads as a plain outage. If a serving status ever arrives with
 coverage.truncated set, the flag is propagated to the caller's
 existing "oldest reports cut off" note.
+
+Vehicle fields (all optional, additive): vehicle_plate, vehicle_year,
+vehicle_country (Hebrew), vehicle_flag, vehicle_propulsion
+("electric" | "diesel" | a raw string | null), vehicle_seats,
+vehicle_accessible (true | null), vehicle_urban (bool | null). They
+pass through into the records under the same names after defensive
+type validation: a bad value becomes None, never a dropped bus or a
+crash. Stride-shaped records carry the same keys as None (see
+apps/buses sanitize_siri), so downstream code can rely on the keys
+existing whichever source served.
 
 Core is reached only through the vendored client
 (shared/ziondata_client.py). Env: ZIONDATA_CORE_URL, ZION_API_TOKEN,
@@ -213,6 +223,80 @@ def _in_backoff() -> bool:
         return time.monotonic() < _backoff_until
 
 
+# -- vehicle fields ---------------------------------------------------------
+# Optional enrichment from core. Same names in and out; anything that
+# does not look like the contract type becomes None (unknown), and the
+# bus itself is always kept.
+
+VEHICLE_FIELDS = (
+    "vehicle_plate",
+    "vehicle_year",
+    "vehicle_country",
+    "vehicle_flag",
+    "vehicle_propulsion",
+    "vehicle_seats",
+    "vehicle_accessible",
+    "vehicle_urban",
+)
+
+
+def _vehicle_text(value: Any, max_len: int, *, allow_int: bool = False) -> str | None:
+    if isinstance(value, bool):
+        return None
+    if allow_int and isinstance(value, int):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or len(text) > max_len or any(ord(c) < 32 for c in text):
+        return None
+    if "<" in text or ">" in text:
+        return None
+    return text
+
+
+def _vehicle_int(value: Any, low: int, high: int) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text.lstrip("-").isdigit():
+            return None
+        value = int(text)
+    if isinstance(value, float):
+        if not math.isfinite(value) or value != int(value):
+            return None
+        value = int(value)
+    if not isinstance(value, int):
+        return None
+    return value if low <= value <= high else None
+
+
+def _vehicle_bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def vehicle_fields(row: dict) -> dict:
+    """The contract vehicle fields of one core row, validated.
+
+    Bad or missing values are None (unknown); this never raises and
+    never decides whether the bus itself is usable.
+    """
+    propulsion = _vehicle_text(row.get("vehicle_propulsion"), 40)
+    if propulsion is not None and propulsion.lower() in ("electric", "diesel"):
+        propulsion = propulsion.lower()
+    return {
+        "vehicle_plate": _vehicle_text(row.get("vehicle_plate"), 32, allow_int=True),
+        "vehicle_year": _vehicle_int(row.get("vehicle_year"), 1950, 2100),
+        "vehicle_country": _vehicle_text(row.get("vehicle_country"), 80),
+        "vehicle_flag": _vehicle_text(row.get("vehicle_flag"), 16),
+        "vehicle_propulsion": propulsion,
+        "vehicle_seats": _vehicle_int(row.get("vehicle_seats"), 1, 200),
+        "vehicle_accessible": _vehicle_bool(row.get("vehicle_accessible")),
+        "vehicle_urban": _vehicle_bool(row.get("vehicle_urban")),
+    }
+
+
 # -- row shaping ------------------------------------------------------------
 
 
@@ -236,6 +320,8 @@ def _stride_record(row: dict) -> dict | None:
         # cannot match a live bus to its scheduled ride. Additive.
         "distance_from_journey_start": _finite(row.get("distance_from_journey_start_m")),
         "siri_ride__scheduled_start_time": row.get("scheduled_start_time"),
+        # Vehicle enrichment, same names as the core contract.
+        **vehicle_fields(row),
     }
 
 

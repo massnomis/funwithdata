@@ -199,6 +199,66 @@ def _ts(value) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+VEHICLE_FIELDS = (
+    "vehicle_plate", "vehicle_year", "vehicle_country", "vehicle_flag",
+    "vehicle_propulsion", "vehicle_seats", "vehicle_accessible", "vehicle_urban",
+)
+
+
+def _vehicle_text(value, max_len: int, *, allow_int: bool = False):
+    if isinstance(value, bool):
+        return None
+    if allow_int and isinstance(value, int):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or len(text) > max_len or "<" in text or ">" in text:
+        return None
+    return text
+
+
+def _vehicle_int(value, low: int, high: int):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text.lstrip("-").isdigit():
+            return None
+        value = int(text)
+    if isinstance(value, float):
+        if value != value or value != int(value):
+            return None
+        value = int(value)
+    if not isinstance(value, int):
+        return None
+    return value if low <= value <= high else None
+
+
+def vehicle_fields(row: dict) -> dict:
+    """Optional vehicle enrichment, same names as the core contract.
+
+    This copy reads Stride directly, whose rows do not carry these
+    today, so they are None (unknown) until an upstream row does.
+    Bad values become None; the bus is always kept.
+    """
+    propulsion = _vehicle_text(row.get("vehicle_propulsion"), 40)
+    if propulsion is not None and propulsion.lower() in ("electric", "diesel"):
+        propulsion = propulsion.lower()
+    accessible = row.get("vehicle_accessible")
+    urban = row.get("vehicle_urban")
+    return {
+        "vehicle_plate": _vehicle_text(row.get("vehicle_plate"), 32, allow_int=True),
+        "vehicle_year": _vehicle_int(row.get("vehicle_year"), 1950, 2100),
+        "vehicle_country": _vehicle_text(row.get("vehicle_country"), 80),
+        "vehicle_flag": _vehicle_text(row.get("vehicle_flag"), 16),
+        "vehicle_propulsion": propulsion,
+        "vehicle_seats": _vehicle_int(row.get("vehicle_seats"), 1, 200),
+        "vehicle_accessible": accessible if isinstance(accessible, bool) else None,
+        "vehicle_urban": urban if isinstance(urban, bool) else None,
+    }
+
+
 def vehicle_key(r: dict) -> str:
     """Stable id for a vehicle. Some rows have no vehicle id: fall back to the ride, then the row."""
     if r.get("siri_ride__vehicle_ref"):
@@ -295,6 +355,7 @@ def left_late_delays(rows: list[dict], now: datetime, window_start: datetime) ->
             "line_ref": ping["row"].get("siri_route__line_ref"),
             "operator_ref": ping["row"].get("siri_route__operator_ref"),
             "at": ping["rec"].isoformat(timespec="seconds"),
+            **vehicle_fields(ping["row"]),
         }
         if key not in best or entry["at"] > best[key]["at"]:
             best[key] = entry  # one entry per vehicle: its most recent late ride
@@ -357,6 +418,7 @@ def bunched_buses(rows: list[dict]) -> list[dict]:
                         "lat": round((a["lat"] + b["lat"]) / 2, 6),
                         "lon": round((a["lon"] + b["lon"]) / 2, 6),
                         "at": newer["rec"].isoformat(timespec="seconds"),
+                        **vehicle_fields(newer["row"]),
                     }
                 )
                 break
@@ -422,6 +484,7 @@ def long_stops(rows: list[dict], length_of=lambda row: None) -> list[dict]:
                 "lat": round(last["lat"], 6),
                 "lon": round(last["lon"], 6),
                 "at": last["rec"].isoformat(timespec="seconds"),
+                **vehicle_fields(last["row"]),
             }
         )
     return found
@@ -490,6 +553,7 @@ def off_route_buses(rows: list[dict], now: datetime, path_of) -> list[dict]:
                 "lat": round(last["lat"], 6),
                 "lon": round(last["lon"], 6),
                 "at": last["rec"].isoformat(timespec="seconds"),
+                **vehicle_fields(last["row"]),
             }
         )
     return found
@@ -621,6 +685,7 @@ def build_buses(rows: list[dict], index: dict[tuple, dict]) -> list[dict]:
             "bearing": _num(r.get("bearing")),
             "distance_from_journey_start_m": _num(r.get("distance_from_journey_start")),
             "scheduled_start_time": r.get("siri_ride__scheduled_start_time"),
+            **vehicle_fields(r),
         }
     return list(by_id.values())
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 
 import altair as alt
+import i18n
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
@@ -47,10 +48,12 @@ from data_processor import (
     nearby_departures_board,
     refine_line_distances,
     summarize_line_groups,
+    vehicle_filter_mask,
 )
 from ui_components import (
     LIVE_NOTE,
     column_chart,
+    current_lang,
     english_names,
     example_lines,
     fetch_departures,
@@ -78,6 +81,8 @@ from ui_components import (
     stat_tiles,
     street_shapes,
     tooltip_html,
+    vehicle_prefs,
+    vehicle_toggles,
     you_are_here_layers,
 )
 
@@ -725,7 +730,19 @@ def _render_line(
     except StrideAPIError as e:
         report_api_error(e, where=str(v["line_name"]).lower())
         return
-    live = latest_per_vehicle(line_pings)
+    live_all = latest_per_vehicle(line_pings)
+    lang = current_lang()
+    with st.expander(i18n.t("vehicle_details", lang), expanded=False):
+        prefs = vehicle_toggles(st, lang)
+    live = live_all[
+        vehicle_filter_mask(
+            live_all,
+            accessible_only=prefs["accessible_only"],
+            electric_only=prefs["electric_only"],
+        )
+    ]
+    if not live_all.empty and live.empty and (prefs["accessible_only"] or prefs["electric_only"]):
+        st.info(i18n.t("vehicle_filter_empty", lang), icon=":material/filter_alt_off:")
 
     name = str(v.get("line_name") or "").strip()
     if not name or name.lower() in ("nan", "line nan", info["kind"].lower()):
@@ -852,6 +869,8 @@ def _render_line(
             str(v.get("operator") or ""),
             [o["path"] for o in other_paths if o["path"]],
             lookback_min=lookback,
+            prefs=prefs,
+            lang=lang,
         )
     else:
         st.info("No stop list for this variant today.")
@@ -993,6 +1012,7 @@ def _your_stop_text(
             line_pings,
             names=english_names(),
             schedules=fetch_trip_schedules(rows, line_pings),
+            lang=current_lang(),
         )
     if board.empty:
         return f"{where}. Nothing more going this way stops there in the next 3 hours."
@@ -1003,7 +1023,9 @@ def _your_stop_text(
         eta = "now" if b["expected"] == "now" else f"in {b['expected']}"
         live += f", expected {eta}"
     later = f", then {b['later']}" if b["later"] else ""
-    return f"{where}: {nxt}{live}{later}."
+    vehicle = b.get("vehicle") if vehicle_prefs()["details"] else ""
+    vehicle_text = f" Vehicle: {vehicle}." if vehicle else ""
+    return f"{where}: {nxt}{live}{later}.{vehicle_text}"
 
 
 def _both_ways(
@@ -1073,6 +1095,8 @@ def _line_map(
     operator: str = "",
     other_paths: list[list[list[float]]] | None = None,
     lookback_min: int = 10,
+    prefs: dict | None = None,
+    lang: str = "en",
 ) -> None:
     near = here is not None and mine is not None and mine["km"] <= YOUR_STOP_MAX_KM
     shapes = street_shapes()
@@ -1088,7 +1112,11 @@ def _line_map(
         if df.empty:
             return []
         df = df.reset_index(drop=True)
-        tip = bus_tooltip_fields(df, now_utc, line_pings, lookback_min)
+        tip = bus_tooltip_fields(
+            df, now_utc, line_pings, lookback_min,
+            show_vehicle=True if prefs is None else bool(prefs.get("details", True)),
+            lang=lang,
+        )
         return pd.DataFrame(
             {
                 "lon": df["lon"],
