@@ -42,12 +42,12 @@ def _iso(ms):
     return datetime.fromtimestamp(ms / 1000, server.TZ).isoformat(timespec="seconds")
 
 def test_frozen_feed_is_stale_delayed_and_last_good_does_not_advance(monkeypatch):
-    frozen_ms = int((time.time() - 360) * 1000)  # positions ~6 min old
+    frozen_ms = int((time.time() - 600) * 1000)  # positions ~10 min old
     b = _board(monkeypatch, [([{}], frozen_ms), ([{}], frozen_ms)])
     first = b.snapshot()
     assert first["stale"] is True
     assert first["feed"]["state"] == "delayed" and first["feed"]["stale"] is True
-    assert first["feed"]["age_s"] >= 359
+    assert first["feed"]["age_s"] >= 599
     assert first["feed"]["last_good"] == _iso(frozen_ms)
     assert first["fetched_at"] == _iso(frozen_ms)  # not re-stamped to now
     b._at = 0.0  # next poll re-fetches the same unchanged document
@@ -66,12 +66,14 @@ def test_fresh_feed_is_not_stale(monkeypatch):
 
 def test_stale_threshold_boundary(monkeypatch):
     b = _board(monkeypatch, [])
-    for age_s, state in [(59, "ok"), (61, "delayed")]:
+    # The source publishes about every 133-240 s, so 240 s is normal.
+    for age_s, state in [(59, "ok"), (240, "ok"), (301, "delayed")]:
         ms = int((time.time() - age_s) * 1000)
         b._snap = {"fetched_at": _iso(ms), "feed_time_ms": ms,
                    "planes": [], "summary": {"israeli": 1}}
         feed = b._feed_state(b._snap)
-        assert feed["state"] == state and feed["stale"] is (age_s > 60)
+        assert feed["state"] == state and feed["stale"] is (age_s > 300)
+        assert feed["age_s"] in (age_s, age_s + 1)  # the age is still shown
 
 def test_older_document_does_not_replace_newer(monkeypatch):
     now_ms = int(time.time() * 1000)
@@ -82,14 +84,24 @@ def test_older_document_does_not_replace_newer(monkeypatch):
     assert doc["feed_time_ms"] == now_ms and doc["stale"] is False
 
 def test_health_degraded_on_frozen_feed(monkeypatch):
-    frozen_ms = int((time.time() - 360) * 1000)
+    frozen_ms = int((time.time() - 600) * 1000)
     b = _board(monkeypatch, [([{}], frozen_ms)])
     b.snapshot()
     health = b.health()
     assert health["status"] == "degraded" and health["ok"] is False
-    assert health["feed_state"] == "delayed" and health["age_s"] >= 359
+    assert health["feed_state"] == "delayed" and health["age_s"] >= 599
     assert health["last_good"] == _iso(frozen_ms)
 
 def test_page_ages_from_feed_time_and_never_caches_stale_as_live():
     assert "d.feed_time_ms || Date.parse(d.fetched_at)" in PAGE
     assert "!feedDown(d) && !d.stale" in PAGE
+
+def test_page_copy_matches_the_real_publish_cadence():
+    assert "const STALE_AFTER_S = 300;" in PAGE
+    assert "age > STALE_AFTER_S" in PAGE and "age > 60" not in PAGE
+    for claim in ("Updates every 10 seconds", "refreshed every 10 seconds",
+                  "fetched every 10 seconds", "every 10 s;", "מתעדכן כל 10 שניות",
+                  "ישראל, כל 10 שניות", "data is fresh", "הנתונים טריים"):
+        assert claim not in PAGE, claim
+    assert "new positions arrive every few minutes" in PAGE
+    assert "מיקומים חדשים מגיעים כל כמה דקות" in PAGE

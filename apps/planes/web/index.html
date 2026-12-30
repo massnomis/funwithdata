@@ -241,14 +241,14 @@
 </head>
 <body>
 <div class="stripe"></div>
-<noscript><div class="noscript-card"><strong>Sky over Israel · a summary without JavaScript</strong><br>This page draws its map, tables and live counts in your browser with JavaScript, so without it nothing is drawn. What the page is: a live view of aircraft over Israel from adsb.lol (positions within 250 nm of the middle of Israel, refreshed every 10 seconds), a worldwide snapshot of every aircraft from the OpenSky Network taken at most every 15 minutes (not live), the Israeli 4X- registry grouped into fleets from ADS-B Exchange and airport-data.com, and the Airports Authority flight table from data.gov.il (published schedules, not radar). Coverage depends on volunteer receivers and gaps are normal; counts are aircraft in view, not official movements; not for navigation. More Israeli flights worldwide: <a href="https://flights.ziondata.link">Sky Radar</a>. All projects: <a href="https://ziondata.link/">ziondata.link</a>.</div></noscript>
+<noscript><div class="noscript-card"><strong>Sky over Israel · a summary without JavaScript</strong><br>This page draws its map, tables and live counts in your browser with JavaScript, so without it nothing is drawn. What the page is: a live view of aircraft over Israel from adsb.lol (positions within 250 nm of the middle of Israel; the page checks every 10 seconds, and new positions arrive every few minutes from a quota-paced source), a worldwide snapshot of every aircraft from the OpenSky Network taken at most every 15 minutes (not live), the Israeli 4X- registry grouped into fleets from ADS-B Exchange and airport-data.com, and the Airports Authority flight table from data.gov.il (published schedules, not radar). Coverage depends on volunteer receivers and gaps are normal; counts are aircraft in view, not official movements; not for navigation. More Israeli flights worldwide: <a href="https://flights.ziondata.link">Sky Radar</a>. All projects: <a href="https://ziondata.link/">ziondata.link</a>.</div></noscript>
 
 <header>
   <div class="brand">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L21 17.5 H3 Z M12 22 L3 6.5 H21 Z" fill="none" stroke="#e6c36a" stroke-width="1.6" stroke-linejoin="round"/></svg>
     <div>
       <h1>Sky over Israel <span class="he-h" dir="rtl" lang="he">השמיים מעל ישראל</span></h1>
-      <p class="sub" data-he="תמונת מצב חיה של המטוסים מעל ישראל, עם דגש על מטוסים ישראליים ואל על ועל הנוחתים בנתב״ג. מתעדכן כל 10 שניות.">Live view of the planes over Israel, with Israeli and El Al aircraft picked out and the ones coming in to land at Ben Gurion airport. Updates every 10 seconds.</p>
+      <p class="sub" data-he="תמונת מצב חיה של המטוסים מעל ישראל, עם דגש על מטוסים ישראליים ואל על ועל הנוחתים בנתב״ג. הדף בודק כל 10 שניות; מיקומים חדשים מגיעים כל כמה דקות ממקור שקצב הפניות אליו מוגבל במכסה.">Live view of the planes over Israel, with Israeli and El Al aircraft picked out and the ones coming in to land at Ben Gurion airport. The page checks every 10 seconds; new positions arrive every few minutes from a quota-paced source.</p>
     </div>
   </div>
   <div class="status">
@@ -264,7 +264,7 @@
 <main>
   <div id="alarm" class="alarm" hidden role="alert"></div>
   <div id="feednote" class="feednote" hidden role="status"></div>
-  <p class="trust" id="trust-live"><b data-he="מקור:">Source:</b> <span data-he="מיקומים חיים מ־adsb.lol (תמונת מצב עולמית: OpenSky Network)">adsb.lol live positions (worldwide snapshot: OpenSky Network)</span> · <b data-he="עודכן / נכון ל:">Updated/data as of:</b> <span id="trust-at">waiting for the first update</span> · <b data-he="כיסוי:">Coverage:</b> <span data-he="250 מיל ימי (כ־460 ק״מ) סביב מרכז ישראל, כל 10 שניות; תמונת המצב העולמית מכסה את כל העולם ובת עד 15 דקות">250 nm (about 460 km) around the middle of Israel, every 10 s; the worldwide snapshot covers the whole world and is up to 15 min old</span> · <b data-he="הסתייגות:">Caveat:</b> <span data-he="מקלטי ADS-B של מתנדבים, ולכן פערים הם דבר רגיל; הספירות הן מטוסים בשדה הראייה, לא תנועות רשמיות; לא לניווט.">volunteer ADS-B receivers, so gaps are normal; counts are aircraft in view, not official movements; not for navigation.</span></p>
+  <p class="trust" id="trust-live"><b data-he="מקור:">Source:</b> <span data-he="מיקומים חיים מ־adsb.lol (תמונת מצב עולמית: OpenSky Network)">adsb.lol live positions (worldwide snapshot: OpenSky Network)</span> · <b data-he="עודכן / נכון ל:">Updated/data as of:</b> <span id="trust-at">waiting for the first update</span> · <b data-he="כיסוי:">Coverage:</b> <span data-he="250 מיל ימי (כ־460 ק״מ) סביב מרכז ישראל; הדף בודק כל 10 שניות, ומיקומים חדשים מגיעים כל כמה דקות ממקור שקצב הפניות אליו מוגבל במכסה; תמונת המצב העולמית מכסה את כל העולם ובת עד 15 דקות">250 nm (about 460 km) around the middle of Israel; the page checks every 10 s, and new positions arrive every few minutes from a quota-paced source; the worldwide snapshot covers the whole world and is up to 15 min old</span> · <b data-he="הסתייגות:">Caveat:</b> <span data-he="מקלטי ADS-B של מתנדבים, ולכן פערים הם דבר רגיל; הספירות הן מטוסים בשדה הראייה, לא תנועות רשמיות; לא לניווט.">volunteer ADS-B receivers, so gaps are normal; counts are aircraft in view, not official movements; not for navigation.</span></p>
 
   <form class="find" id="find-form" role="search">
     <label for="find" data-he="חיפוש מטוס">Find a plane</label>
@@ -323,7 +323,7 @@
     <summary data-he="על הנתונים">About this data</summary>
     <dl>
       <dt>Source</dt><dd>Live positions: adsb.lol (volunteer ADS-B receivers). Worldwide snapshot: OpenSky Network, refreshed at most every 15 minutes. Israeli aircraft registry: ADS-B Exchange and airport-data.com. Routes: adsbdb. Flight table: Israel Airports Authority via data.gov.il.</dd>
-      <dt>Vintage</dt><dd>Live positions are fetched every 10 seconds while the page is open and the age of the last update is shown in the trust strip above the map. The worldwide snapshot is taken at the time shown (up to 15 minutes old, not live). The flight table is the published schedule, read on each page refresh.</dd>
+      <dt>Vintage</dt><dd>The page checks every 10 seconds while it is open; new positions arrive every few minutes from a quota-paced source, and their age is shown in the trust strip above the map. They are marked stale after 5 minutes. The worldwide snapshot is taken at the time shown (up to 15 minutes old, not live). The flight table is the published schedule, read on each page refresh.</dd>
       <dt>Coverage</dt><dd>250 nm (about 460 km) around the middle of Israel for live positions and the fleet lists; the worldwide layer covers every aircraft in the snapshot, with Israeli carriers picked out in gold. Coverage depends on volunteer receivers and on aircraft sending ADS-B.</dd>
       <dt>Unit</dt><dd>Altitude in feet (ft), speed in knots (kt) with km/h in brackets, distance in nautical miles (nm) with km in brackets. Counts are aircraft in view, not flights or passengers.</dd>
       <dt>Caveats</dt><dd>Receiver coverage has gaps. A plane counts as Israeli by tail number, ICAO address or airline flight code (see "What the numbers mean"). ETA is estimated from distance and speed. A reused flight number can match the wrong scheduled leg.</dd>
@@ -1149,6 +1149,8 @@
   }
 
   // Data age and honest stale state for the trust strip: plain text, refreshed on every tick.
+  // Matches FEED_STALE_S in server.py: the source publishes only every few minutes.
+  const STALE_AFTER_S = 300;
   function updateTrust(d) {
     const el = $('trust-at');
     if (!el) return;
@@ -1161,18 +1163,18 @@
     const at = new Date(feedAt).toLocaleTimeString('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit'});
     const word = age < 3 ? 'just now' : age < 90 ? age + ' s old' : Math.round(age / 60) + ' min old';
     const down = d.feed && d.feed.state === 'down';
-    const stale = down || d.stale || age > 60;
+    const stale = down || d.stale || age > STALE_AFTER_S;
     el.className = stale ? 'stale' : '';
     if (he) {
       const ago = age < 3 ? 'ממש עכשיו' : age < 90 ? `לפני \u2066${age}\u2069 שניות` : `לפני \u2066${Math.round(age / 60)}\u2069 דקות`;
       el.textContent = `עדכון אחרון \u2066${at}\u2069 שעון ישראל (${ago})` +
         (down ? ' · לא עדכני: ההזנה לא זמינה, אלה הנתונים התקינים האחרונים, לא הנוכחיים' :
-         stale ? ' · לא עדכני: ההזנה לא ענתה מאז, והמטוסים זזו' : ' · הנתונים טריים');
+         stale ? ' · לא עדכני: ההזנה לא ענתה מאז, והמטוסים זזו' : ' · בקצב הרגיל של המקור');
       return;
     }
     el.textContent = `last update ${at} Israel time (${word})` +
       (down ? ' · STALE: the feed is unavailable, so this is the last good data, not current' :
-       stale ? ' · STALE: the feed has not answered since, planes have moved' : ' · data is fresh');
+       stale ? ' · STALE: the feed has not answered since, planes have moved' : ' · normal for this source');
   }
 
   function render(d) {

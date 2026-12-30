@@ -35,11 +35,11 @@ LOG_DB = DATA / "landings.sqlite"
 # 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets PLANES_HOST=0.0.0.0.
 HOST, PORT = os.environ.get("PLANES_HOST", "127.0.0.1"), int(os.environ.get("PLANES_PORT", "8750"))
 TTL = 8.0
-# Positions older than this are stale, however recently we re-fetched them:
-# the page polls every 10 s and its trust line already calls data over 60 s
-# old STALE, so the API must use the same line. (sky/adsb.py's 300 s tile
-# line is how long a tile may be kept, not a freshness claim.)
-FEED_STALE_S = 60.0
+# Positions older than this are stale, however recently we re-fetched them.
+# The page checks every 10 s, but the quota-paced core collector publishes
+# only about every 133-240 s, so 300 s is the first age that means something
+# is wrong. The page's STALE_AFTER_S must match.
+FEED_STALE_S = 300.0
 RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
 RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
 TIMETABLE_TTL = 300.0  # the Airports Authority table changes slowly
