@@ -40,7 +40,7 @@ One blue ramp, darkest for the oldest; grey means no year is recorded.
 
 | Field | Source |
 |---|---|
-| Founding year, kind of place, settlement movement, religion, population | CBS localities file 2023, via the data.gov.il datastore (`d47a54ff-…`) |
+| Founding year, kind of place, settlement movement, religion | CBS localities file 2023, via the data.gov.il datastore (`d47a54ff-…`) |
 | Code labels (kind, movement, religion) | CBS dictionary API, `api.cbs.gov.il/Dictionary/geo/…` |
 | Socioeconomic cluster, places in regional councils | CBS 2019 clusters by locality, data.gov.il (`7c860e04-…`) |
 | Socioeconomic cluster, towns and cities | CBS clusters by local authority, as published by the welfare ministry on data.gov.il (`b6dcbb4c-…`), latest year (2019) |
@@ -101,7 +101,8 @@ python tools/build_data.py --offline  # rebuilds from .cache/ only
 ```
 
 Then, to refresh populations to CBS 2024 and add each place's local authority (city, local council or
-regional council) from over.org.il's open settlements list:
+regional council) from over.org.il's open settlements list. The shipped headline population is already
+CBS 2024; end-2025 is on the town card and as a colour measure, not the headline:
 
 ```bash
 python tools/over_settlements.py

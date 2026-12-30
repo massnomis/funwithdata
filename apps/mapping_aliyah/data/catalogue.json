@@ -118,10 +118,10 @@
    "vintage": "End-of-year; 2023 provisional",
    "coverage": "1,210–1,221 towns",
    "join_key": "CBS locality code",
-   "notes": "2024 file not on data.gov.il/over.org.il yet."
+   "notes": "End-2024 and end-2025 population are not on data.gov.il/over.org.il; they come from CBS website localities files (see the CBS socio-economic / peripherality / population entry), not data.gov.il."
   },
   {
-   "name": "CBS socio-economic index 2023 + peripherality index 2020",
+   "name": "CBS socio-economic index 2023 + peripherality index 2020 + population end-2023 final–2025",
    "status": "live",
    "source": "CBS website tables: media release 418/2026 Tables A1+B (socio 2023), publication 1917 Table 2 (peripherality 2020), localities files bycode2023Sofi/2024/2025 (population)",
    "licence": "CBS Open Licence v2.1 — copy/distribute/derivatives, commercial allowed; no distortion, no implied endorsement, source acknowledgement required. Not CC BY, not data.gov.il other-open",
