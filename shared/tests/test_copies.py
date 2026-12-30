@@ -36,6 +36,12 @@ COPIES = {
     ],
     "shared/map/polygons.js": ["apps/nadlan2/assets/polygons.js"],
     "shared/map/cool-mode.js": ["apps/bus_map_prototype/public/cool-mode.js"],
+    # Valuation coefficients. iOS is listed too: it is model code, not snapshot data.
+    "shared/valuation.json": [
+        "apps/nadlan2/data/valuation.json",
+        "apps/nadlan_prices/sources/valuation.json",
+        "ios/Nadlan/Data/valuation.json",
+    ],
 }
 
 

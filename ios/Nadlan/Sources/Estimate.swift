@@ -69,7 +69,9 @@ struct EstimateForm: View {
 
     var body: some View {
         List {
-            Section(tr("The flat", "הדירה")) {
+            // id: restart from the new town when the screen's town changes.
+            TaxValuationSection(townCode: town.code).id(town.code)
+            Section(tr("Another view: town median", "מבט נוסף: חציון היישוב")) {
                 Text(tr("A rough figure from the \(usesTown ? "town's" : "national") median ₪/m² for \(snapshot.meta.latestFullYear), scaled for size, age and new builds with the price-model coefficients. It does not know the street, floor, condition, parking or balcony, so treat it as a starting point, not a valuation.",
                         "נתון גס מה־₪/מ\"ר החציוני ה\(usesTown ? "יישובי" : "ארצי") ל־\(snapshot.meta.latestFullYear), מותאם לגודל, גיל ובנייה חדשה לפי מקדמי מודל המחירים. הוא לא מכיר את הרחוב, הקומה, המצב, החניה או המרפסת — נקודת פתיחה, לא הערכת שווי."))
                     .font(.footnote).foregroundStyle(Theme.ink2)
