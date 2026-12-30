@@ -29,8 +29,15 @@ systemctl --user stop nadlan                   # stop it; the health check leave
 After a Windows restart, the scheduled task "WSL keep-alive Ubuntu-24.04" starts Linux at sign-in, and
 these units start with it. The other sites and the tunnel have their own units: see `ops/README.md`.
 
-Health and freshness, for monitors: `/_stcore/health` answers `ok` when the
-process serves; `/app/static/freshness.json` carries the price-crawl time,
+Health and freshness, for monitors: `/health` (or `/healthz`) answers JSON
+`{"status": "ok", "data_at": ..., "data_stale": ...}` — process up plus the
+published price-crawl time and whether it is past its stale window;
+`/_stcore/health` answers plain `ok` when the process serves. Unknown
+addresses answer 404, not the app shell, so a monitor cannot be fooled by a
+typo. The page also carries a Content-Security-Policy (`health_csp.py`;
+Streamlit's front end still needs inline script/style, everything else is pinned to
+this origin, Google Fonts and the basemap tiles). Both need the app started
+through `serve.py`, as the unit does. `/app/static/freshness.json` carries the price-crawl time,
 the newest deal date and how old the data may get before it counts as stale
 (`at: null` means no data collected yet). Visitors never see tracebacks
 (`.streamlit/config.toml`: `showErrorDetails = "none"`; details stay in

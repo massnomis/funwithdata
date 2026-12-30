@@ -364,46 +364,78 @@ st.markdown(
     "<p class='promise'>What homes in Israel really sold for.</p>"
     "<p class='he-under' lang='he' dir='rtl'>מה נמכרו הבתים בישראל — מחירי עסקאות סגורות, ממוצעים לפי יישוב</p>"
     + (
-        f"<p class='promise'>Israel average, all apartments: {HEADLINE} "
+        f"<p class='promise'>Israel average, all apartments: <bdi>{HEADLINE}</bdi> "
         "<span class='he-inline' lang='he' dir='rtl'>ממוצע ארצי, כל הדירות</span></p>"
         if HEADLINE
         else ""
     )
     + f"<p class='fresh'><span class='chip-dot' aria-hidden='true'></span>Data as of {NEWEST} · "
-    f"published average, last 12 months · Israel Tax Authority (nadlan.gov.il), averages from the "
-    f"{RELEASE} release, gathered {pr.day(cover['last_fetched'])} · "
-    "the source does not publish the number of sales behind this average · "
-    "<span class='honesty-badge'>Closed deals only — asking prices are not closing prices</span></p>",
+    "published average, last 12 months · Israel Tax Authority (nadlan.gov.il) · "
+    "<span class='honesty-badge'>Closed deals only</span></p>",
     unsafe_allow_html=True,
 )
-# Two Nadlan sites, two different measures: say so plainly, with this site's live counts
-# and Nadlan 2's verified coverage (apps/nadlan2/data/meta.json: deals to 2026-09-17,
-# 193 towns with reliable full-year figures — re-check those two numbers if Nadlan 2's
-# data is rebuilt). No redirect: this site stays available.
-st.info(
-    "✨ **Two Nadlan sites, different numbers.** This older site shows **averages** for "
-    f"{COV_TOWNS:,} towns, from records to {NEWEST}. "
-    "[Nadlan 2](https://nadlan2.ziondata.link), the new main version, shows **medians** "
-    "for 193 towns with reliable full-year figures, from records to 17 Sep 2026 — so its "
-    "figures will not match the averages here. This site stays available for now."
+
+# Town search on the first phone screen, above the source detail: picking a
+# town opens its Town page (the picker there reseeds from ?town=).
+def _quick_town_jump() -> None:
+    town_id = st.session_state.get("quick_town")
+    if town_id is None:
+        return
+    st.query_params["town"] = str(int(town_id))
+    st.session_state["section"] = "town"
+    st.session_state["f_level"] = "settlement"
+    for key in list(st.session_state):
+        if key.startswith("find_settlement_"):
+            del st.session_state[key]
+
+
+_quick_towns = _towns_all.dropna(subset=["price"]).sort_values("name")
+st.selectbox(
+    "Search a town",
+    _quick_towns["id"].astype(int).tolist(),
+    index=None,
+    placeholder="Search a town — e.g. Haifa, חיפה",
+    format_func=lambda i, names=dict(zip(_quick_towns["id"].astype(int), _quick_towns["name"], strict=True)): pr.town(names[i]),
+    key="quick_town",
+    on_change=_quick_town_jump,
+    help="Type an English or Hebrew name; opens that town's page.",
 )
-st.markdown(
-    "<p class='he-under' lang='he' dir='rtl'>שני אתרי נדל״ן, מספרים שונים: "
-    "האתר הישן הזה מציג ממוצעים, ונדל״ן 2 מציג חציונים "
-    "ליותר יישובים ועם רשומות חדשות יותר — לכן המספרים לא יתאימו.</p>",
-    unsafe_allow_html=True,
-)
-st.markdown(
-    "<p class='trust-line'><strong>Source:</strong> Israel Tax Authority (nadlan.gov.il), resale deals via over.org.il "
-    f"<span aria-hidden='true'>·</span> <strong>Data as of:</strong> {NEWEST} (figures release {RELEASE}) "
-    f"<span aria-hidden='true'>·</span> <strong>Coverage:</strong> {COV_TOWNS:,} of {cover['settlements_known']:,} towns and "
-    f"{COV_HOODS:,} of {cover['neighborhoods_known']:,} neighbourhoods have a figure; the rest have too few sales and are not guessed. "
-    f"<span aria-hidden='true'>·</span> <strong>Caveat:</strong> declared closed sale prices and reported rents, not asking prices; an average is not an appraisal. "
-    "<a href='https://www.nadlan.gov.il/' target='_blank' rel='noopener noreferrer'>Official source: nadlan.gov.il</a></p>"
-    "<p class='he-under' lang='he' dir='rtl'>מקור: רשות המסים — עסקאות סגורות · "
-    f"מעודכן לתאריך {NEWEST} · כיסוי: ערים ושכונות עם מספיק עסקאות · הסתייגות: מחירים מוצהרים, לא מחיר מבוקש ולא הערכת שווי</p>",
-    unsafe_allow_html=True,
-)
+
+with st.expander("About these figures — source, coverage, and the two Nadlan sites"):
+    st.markdown(
+        f"<p class='fresh'>Averages from the {RELEASE} release, gathered "
+        f"{pr.day(cover['last_fetched'])}; the source does not publish the number of "
+        "sales behind this average. Asking prices are not closing prices.</p>",
+        unsafe_allow_html=True,
+    )
+    # Two Nadlan sites, two different measures: say so plainly, with this site's live counts
+    # and Nadlan 2's verified coverage (apps/nadlan2/data/meta.json: deals to 2026-09-17,
+    # 193 towns with reliable full-year figures — re-check those two numbers if Nadlan 2's
+    # data is rebuilt). No redirect: this site stays available.
+    st.info(
+        "✨ **Two Nadlan sites, different numbers.** This older site shows **averages** for "
+        f"{COV_TOWNS:,} towns, from records to {NEWEST}. "
+        "[Nadlan 2](https://nadlan2.ziondata.link), the new main version, shows **medians** "
+        "for 193 towns with reliable full-year figures, from records to 17 Sep 2026 — so its "
+        "figures will not match the averages here. This site stays available for now."
+    )
+    st.markdown(
+        "<p class='he-under' lang='he' dir='rtl'>שני אתרי נדל״ן, מספרים שונים: "
+        "האתר הישן הזה מציג ממוצעים, ונדל״ן 2 מציג חציונים "
+        "ליותר יישובים ועם רשומות חדשות יותר — לכן המספרים לא יתאימו.</p>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<p class='trust-line'><strong>Source:</strong> Israel Tax Authority (nadlan.gov.il), resale deals via over.org.il "
+        f"<span aria-hidden='true'>·</span> <strong>Data as of:</strong> {NEWEST} (figures release {RELEASE}) "
+        f"<span aria-hidden='true'>·</span> <strong>Coverage:</strong> {COV_TOWNS:,} of {cover['settlements_known']:,} towns and "
+        f"{COV_HOODS:,} of {cover['neighborhoods_known']:,} neighbourhoods have a figure; the rest have too few sales and are not guessed. "
+        f"<span aria-hidden='true'>·</span> <strong>Caveat:</strong> declared closed sale prices and reported rents, not asking prices; an average is not an appraisal. "
+        "<a href='https://www.nadlan.gov.il/' target='_blank' rel='noopener noreferrer'>Official source: nadlan.gov.il</a></p>"
+        "<p class='he-under' lang='he' dir='rtl'>מקור: רשות המסים — עסקאות סגורות · "
+        f"מעודכן לתאריך {NEWEST} · כיסוי: ערים ושכונות עם מספיק עסקאות · הסתייגות: מחירים מוצהרים, לא מחיר מבוקש ולא הערכת שווי</p>",
+        unsafe_allow_html=True,
+    )
 page = ui.navigation()
 
 # Two-phase switch: finish a header+nav+placeholder run first so the old
@@ -719,7 +751,17 @@ def place_card(row: pd.Series, full: bool) -> None:
     )
     chips = ui.change_chip(row["change_pct"]) + ui.against_average(row["vs_country"])
     if full and not rent and pd.notna(row["yield"]):
-        chips += f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)}</span>"
+        if pd.notna(row.get("other_price")):
+            chips += (
+                f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)} a year · "
+                f"rent {pr.money(row['other_price'], True)} a month "
+                f"(published average, all sizes, {RELEASE} release)</span>"
+            )
+        else:
+            chips += (
+                f"<span class='chip'>Rental yield {pr.pct(row['yield'], signed=False)} a year · "
+                "monthly rent not published for this place</span>"
+            )
     if pd.notna(row["deals_n"]):
         where = "" if level == "settlement" else " in the town"
         size = "" if rooms == "all" else f", {ROOM_LABELS[rooms].lower()}"
