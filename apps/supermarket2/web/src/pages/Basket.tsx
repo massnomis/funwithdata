@@ -9,6 +9,7 @@ import {
   decodeBasket,
   encodeBasket,
   missingCount,
+  nothingPriced,
   rankCompleteFirst,
   readBasket,
   type BasketLine,
@@ -306,8 +307,13 @@ function Results({
           {priceRange(result.prices_as_of, result.prices_newest)}
         </p>
       )}
+      {nothingPriced(result) && (
+        <Notice>
+          No store could be priced for this list. Try removing an item, or add a different product and compare again.
+        </Notice>
+      )}
       <Stats>
-        <Stat label="Typical total" value={money(result.typical_total)} hint="Median price for each item" />
+        <Stat label="Typical total" value={result.typical_total > 0 ? money(result.typical_total) : '—'} hint="Median price for each item" />
         {best && (
           <Stat
             label="Cheapest basket"
