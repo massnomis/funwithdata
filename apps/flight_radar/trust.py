@@ -124,6 +124,14 @@ def trust_strip_html(
         "15 minutes old and the plane has moved since; counts are aircraft in view, not official "
         "movements; nothing here is for navigation or emergencies.",
     ]
+    parts.append(
+        "<b>Credit · <span lang='he' dir='rtl'>קרדיט</span>:</b> "
+        "Contains information from <a href='https://adsb.lol'>adsb.lol</a>, which is made "
+        "available here under the "
+        "<a href='https://opendatacommons.org/licenses/odbl/1-0/'>Open Database License "
+        "(ODbL)</a>. Worldwide snapshot: OpenSky Network; routes: adsbdb; schedule: Israel "
+        "Airports Authority via data.gov.il. No licence is claimed here for those three."
+    )
     if stale:
         parts.append(
             "<b>Stale · <span lang='he' dir='rtl'>לא עדכני</span>:</b> " + e("; ".join(stale)) + ". Treat what is shown as the last good copy, "
@@ -162,10 +170,11 @@ def flight_url(callsign: str) -> str:
 
 
 def degraded_line(now: datetime, quota_wait_s: float, show_world: bool,
-                  world_at: str | None) -> str:
+                  world_at: str | None, paused: bool = False) -> str:
     """What the page says when the live feed returns nothing: why, what is still
-    shown instead (with its age), and that retrying is automatic. Never claims
-    the shown positions are current."""
+    shown instead (with its age), and whether retrying happens on its own. The
+    retry sentence is used only when the page really is retrying (its fragment
+    runs every few seconds); with Pause updates on it says retry is paused."""
     if quota_wait_s and quota_wait_s > 0:
         why = ("Live feed paused — the live source is rate-limiting us, so no new "
                "live positions are being fetched")
@@ -182,7 +191,12 @@ def degraded_line(now: datetime, quota_wait_s: float, show_world: bool,
         shown = "The worldwide snapshot has not loaded either, so little or nothing is shown"
     else:
         shown = "The worldwide layer is off, so little or nothing is shown"
-    return (f"{why}. {shown}.{resume} This page retries automatically; anything "
+    tail = (
+        "Automatic retry is paused while Pause updates is on; turn it off to retry."
+        if paused
+        else "This page retries automatically;"
+    )
+    return (f"{why}. {shown}.{resume} {tail} anything "
             "shown is the last good copy, not current. "
             "השידור החי מושהה; מה שמוצג הוא העותק האחרון, לא מיקום עדכני.")
 
@@ -206,9 +220,15 @@ def about_markdown(board_url: str = IAA_BOARD_URL) -> str:
         "so a schedule match can be wrong.\n\n"
         "**Citation** — adsb.lol; OpenSky Network; adsbdb; Israel Airports Authority (data.gov.il). "
         "Credit the sources, not this page.\n\n"
-        "**Attribution and terms** — Live positions are shown with credit to adsb.lol and its "
-        "volunteer receivers; the worldwide snapshot with credit to the OpenSky Network; routes "
-        "with credit to adsbdb. The Airports Authority table is published on data.gov.il under "
+        "**Attribution and terms** — Live positions: contains information from "
+        "[adsb.lol](https://adsb.lol), which is made available here under the "
+        "[Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/) "
+        "(adsb.lol's API docs and OpenAPI licence field state ODbL 1.0; checked 29 December 2026). "
+        "Volunteer ADS-B receivers are credited through adsb.lol. The worldwide snapshot is shown "
+        "with credit to the OpenSky Network; routes with credit to adsbdb. The adsbdb README "
+        "states its flight-route data may not be copied, published or incorporated into other "
+        "databases without permission, so routes are shown only as its lookup returns them. "
+        "The Airports Authority table is published on data.gov.il under "
         "licence \"Other (Open)\". No licence is claimed here for the other feeds: reusing their "
         "data is under each source's own terms, so check with the source before reusing it.\n\n"
         "**What this can't tell you** — weather, terminal crowding or delay causes; official landing "

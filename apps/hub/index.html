@@ -245,8 +245,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const LABEL = {up:'Live', redirect:'Redirecting', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
-  const LABEL_HE = {up:'פעיל', redirect:'מפנה', stale:'מאחור', degraded:'מוגבל', 'sign-in':'נדרשת כניסה', down:'לא מגיב', planned:'מתוכנן', unknown:'בודק…'};
+  const LABEL = {up:'Live', estimated:'Estimated', scheduled:'Scheduled', redirect:'Redirecting', stale:'Behind', degraded:'Degraded', 'sign-in':'Sign-in required', down:'Not responding', planned:'Planned', unknown:'Checking…'};
+  const LABEL_HE = {up:'פעיל', estimated:'משוער', scheduled:'מתוכנן', redirect:'מפנה', stale:'מאחור', degraded:'מוגבל', 'sign-in':'נדרשת כניסה', down:'לא מגיב', planned:'מתוכנן', unknown:'בודק…'};
   // Non-colour cue per state: shape + the text label, never colour alone.
   const STATE_ICON = {up:'✓', redirect:'↪', stale:'!', degraded:'!', 'age-unknown':'?', 'sign-in':'🔒', down:'✕', planned:'○', unknown:'…'};
   const stateIcon = cls => `<span class="state-icon" aria-hidden="true">${STATE_ICON[cls] || STATE_ICON.unknown}</span>`;

@@ -153,3 +153,48 @@ def test_app_hebrew_a11y_and_phone_smoke():
         'st.query_params.get("flight", "")',
     ):
         assert phrase in app, phrase
+
+
+def test_trust_strip_credits_adsb_lol_under_odbl_with_a_link():
+    """Slice 3: the licence fragment (ops/licences/frag-aircraft.md, section 1)
+    confirms adsb.lol is ODbL 1.0 and prescribes the Credit sentence; the other
+    feeds carry no licence claim because none is confirmed."""
+    out = trust.trust_strip_html(NOW, NOW.timestamp() - 1, None, False, 250)
+    assert "Contains information from <a href='https://adsb.lol'>adsb.lol</a>" in out
+    assert "which is made available here under the " in out
+    assert (
+        "<a href='https://opendatacommons.org/licenses/odbl/1-0/'>Open Database License "
+        "(ODbL)</a>"
+    ) in out
+    assert "No licence is claimed here for those three." in out
+    assert "<span lang='he' dir='rtl'>קרדיט</span>" in out  # Hebrew credit label stays marked
+    # Stale sentence still comes after the credit, never replacing it.
+    stale = trust.trust_strip_html(
+        NOW, NOW.timestamp() - 600, "2026-12-28T14:00:00+00:00", True, 250
+    )
+    assert stale.index("Contains information from") < stale.index("last good copy")
+
+
+def test_about_adsb_lol_odbl_and_adsbdb_route_restriction():
+    text = trust.about_markdown()
+    assert "[Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/)" in text
+    assert "state ODbL 1.0" in text
+    assert "may not be copied, published or incorporated into other " in text
+    # The unconfirmed feeds stay without a licence claim.
+    assert "No licence is claimed here for the other feeds" in text
+
+
+def test_degraded_line_paused_does_not_promise_automatic_retry():
+    """Slice 1: retry is promised only when the fragment really reruns."""
+    running = trust.degraded_line(NOW, 0, False, None)
+    assert "This page retries automatically;" in running
+    paused = trust.degraded_line(NOW, 0, False, None, paused=True)
+    assert "retries automatically" not in paused
+    assert "Automatic retry is paused while Pause updates is on" in paused
+    assert "last good copy, not current" in paused
+    assert "השידור החי מושהה" in paused
+
+
+def test_app_passes_paused_to_the_degraded_line():
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "adsb.quota_wait_seconds(), show_world, world_at, paused" in app

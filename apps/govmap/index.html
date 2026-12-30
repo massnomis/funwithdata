@@ -262,6 +262,11 @@
       trustUpdated: "Updated / data as of: not published by the open layer service — no per-layer update date exists, so none is shown",
       trustCoverage: "Coverage: 15 layers, national; zoom visibility differs per layer (see each layer's details)",
       trustCaveat: "Caveat: graphic reference only — not a legal boundary or area record",
+      freshLabel: "Data freshness",
+      freshFresh: "fresh", freshStale: "stale", freshMissing: "missing", freshUnknown: "unknown",
+      freshAsOfUnknown: "as of: not published",
+      freshStateAsOf: "as of {date}",
+      freshThresholdUnknown: "Freshness threshold: unknown — the open feed publishes no update date, so these layers are never labelled fresh or stale here",
       limitsH: "Limitations — what this data can't tell you",
       limit1: "No update date or version is published per layer in the open feed, so freshness cannot be shown.",
       limit2: "Shapes and areas are for graphic reference — not proof of ownership, rights or registered area.",
@@ -326,6 +331,11 @@
       trustUpdated: "עדכון / תאריך הנתונים: אינו מפורסם בשירות הפתוח — אין תאריך עדכון לכל שכבה, ולכן אינו מוצג",
       trustCoverage: "כיסוי: 15 שכבות, ארצי; זמינות הזום משתנה לפי שכבה (ראו פרטים בכל שכבה)",
       trustCaveat: "הסתייגות: לעיון גרפי בלבד — אינו תיעוד גבולות או שטחים מחייב",
+      freshLabel: "עדכניות הנתונים",
+      freshFresh: "עדכני", freshStale: "לא עדכני", freshMissing: "חסר", freshUnknown: "לא ידוע",
+      freshAsOfUnknown: "נכון ל: אינו מפורסם",
+      freshStateAsOf: "נכון ל-{date}",
+      freshThresholdUnknown: "סף עדכניות: לא ידוע — השירות הפתוח אינו מפרסם תאריך עדכון, ולכן השכבות כאן אינן מסומנות כעדכניות או כלא עדכניות",
       limitsH: "מגבלות — מה הנתונים האלה לא יכולים לומר",
       limit1: "אין תאריך עדכון או גרסה לכל שכבה בפיד הפתוח, ולכן לא ניתן להציג עדכניות.",
       limit2: "צורות ושטחים הם לעיון גרפי בלבד — לא הוכחה לבעלות, לזכויות או לשטח רשום.",
@@ -649,9 +659,40 @@
       box.append(row);
     });
   }
+  // Freshness label: reads a layer update date only when the status
+  // document actually carries one (`layer_update_dates`, null by
+  // contract — the open feed publishes none) and a confirmed age
+  // threshold (`layer_update_threshold_s`, not published). No date ->
+  // "missing" with an unknown as-of; date without a confirmed
+  // threshold -> "unknown"; both present -> fresh/stale. Never fresh
+  // just because a probe answered.
+  function freshnessLabelHTML(doc) {
+    const dates = doc && doc.layer_update_dates;
+    let asOf = null;
+    if (dates && typeof dates === "object") {
+      const v = dates.parcel_all || Object.values(dates).find((x) => typeof x === "string");
+      if (typeof v === "string" && !isNaN(Date.parse(v))) asOf = v;
+    }
+    const thresholdS = doc ? Number(doc.layer_update_threshold_s) : NaN;
+    let stateKey, detail;
+    if (!asOf) {
+      stateKey = "freshMissing"; detail = t("freshAsOfUnknown");
+    } else if (!(isFinite(thresholdS) && thresholdS > 0)) {
+      stateKey = "freshUnknown";
+      detail = t("freshStateAsOf").replace("{date}", asOf.slice(0, 10));
+    } else {
+      const ageS = (Date.now() - Date.parse(asOf)) / 1000;
+      stateKey = ageS <= thresholdS ? "freshFresh" : "freshStale";
+      detail = t("freshStateAsOf").replace("{date}", asOf.slice(0, 10));
+    }
+    const thresholdNote = stateKey === "freshFresh" || stateKey === "freshStale"
+      ? "" : "<div>" + esc(t("freshThresholdUnknown")) + "</div>";
+    return "<div>" + esc(t("freshLabel")) + ": " + esc(t(stateKey)) + " · " + esc(detail) + "</div>" + thresholdNote;
+  }
   function renderTrustStrip() {
     const html = ["trustSource", "trustUpdated", "trustCoverage", "trustCaveat"]
-      .map((k) => "<div>" + esc(t(k)) + "</div>").join("");
+      .map((k) => "<div>" + esc(t(k)) + "</div>").join("") +
+      freshnessLabelHTML(lastStatus);
     ["trust-strip", "trust-strip-about"].forEach((id) => {
       const el = document.getElementById(id); if (el) el.innerHTML = html;
     });
@@ -1032,6 +1073,7 @@
 
   let lastStatus = null;
   function renderStatus(doc) {
+    renderTrustStrip();
     const box = document.getElementById("status-list");
     if (statusState === "error") { stateBox(box, "statusError", loadStatus); return; }
     if (statusState !== "ready" || !doc) {

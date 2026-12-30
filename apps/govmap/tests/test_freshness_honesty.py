@@ -75,6 +75,27 @@ class FreshnessHonesty(unittest.TestCase):
         # wording still retrieval-only, never a layer update claim
         self.assertIn("retrieval time only, not the layer's", INDEX)
 
+    def test_freshness_label_states_in_both_languages(self):
+        for key in ("freshLabel", "freshFresh", "freshStale", "freshMissing",
+                    "freshUnknown", "freshAsOfUnknown", "freshThresholdUnknown"):
+            self.assertEqual(INDEX.count(key + ":"), 2, key)
+        self.assertIn("function freshnessLabelHTML(doc)", INDEX)
+        self.assertIn("freshnessLabelHTML(lastStatus)", INDEX)
+
+    def test_freshness_label_never_invents_a_date_or_threshold(self):
+        fn = INDEX[INDEX.index("function freshnessLabelHTML"):INDEX.index("function renderTrustStrip")]
+        # Date comes only from the status document's layer_update_dates.
+        self.assertIn("doc.layer_update_dates", fn)
+        # Threshold comes only from a published field; absent -> unknown.
+        self.assertIn("doc.layer_update_threshold_s", fn)
+        # Missing date wins over threshold: never fresh without a date.
+        self.assertLess(fn.index("if (!asOf)"), fn.index("isFinite(thresholdS)"))
+        self.assertIn('stateKey = "freshMissing"', fn)
+        self.assertIn('stateKey = "freshUnknown"', fn)
+        # No date -> missing; the server publishes neither field today.
+        server_src = (pathlib.Path(__file__).resolve().parents[1] / "server.py").read_text()
+        self.assertNotIn("layer_update_threshold_s", server_src)
+
 
 if __name__ == "__main__":
     unittest.main()
