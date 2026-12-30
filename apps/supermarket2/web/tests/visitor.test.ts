@@ -92,6 +92,8 @@ test('visitor: basket answer prefers the complete store and says what is missing
   assert.deepEqual(r.missing_barcodes, [7290000000003])
   assert.equal(r.undated_barcodes, 1)
   assert.equal(r.prices_as_of, STALE)
+  assert.equal(r.prices_newest, null) // not sent stays unknown
+  assert.equal(normalizeBasket({ ...basketAnswer, prices_newest: STALE }).prices_newest, STALE)
 
   const answer = cheapestBasket(r.stores, r.items.length)
   assert.ok(answer)
