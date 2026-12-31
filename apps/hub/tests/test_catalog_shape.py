@@ -112,7 +112,7 @@ def test_catalog_lead_count_matches_listings():
     # listings = lead number + 1. Adding a project without updating the
     # lead (and the page's directory line) fails here.
     words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-             "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+             "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13}
     lead = CATALOG["groups"][0]["lead"].lower()
     stated = next((n for word, n in words.items() if lead.startswith(word + " ")), None)
     assert stated is not None, f"lead does not start with a count: {lead!r}"

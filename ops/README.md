@@ -21,6 +21,7 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-govmap` | govmap (stdlib server, `apps/govmap`) | 8820 | `govmap.log` |
 | `ziondata-weather` | weather.ziondata.link (stdlib server, `apps/weather`); not 8830, which `ziondata-borsa-internal` holds | 8832 | `weather.log` |
 | `ziondata-weather-streamlit` | weather-app.ziondata.link (`apps/weather_streamlit`) | 8831 | `weather-streamlit.log` |
+| `ziondata-nachalot` | nachalot.ziondata.link (stdlib server, `apps/nachalot`) | 8840 | `nachalot.log` |
 | `ziondata-tunnel` | the Cloudflare tunnel for all of them | n/a | `tunnel-funwithdata.log` |
 | `ziondata-supermarkets-import.timer` | hourly: publish supermarket chains/stores/prices into ziondata-core (unit in the core repo) | n/a | journal |
 | `ziondata-property-import.timer` | daily: publish property aggregates into ziondata-core (unit in the core repo) | n/a | journal |
@@ -41,7 +42,7 @@ Install, or update after editing a unit:
 ```bash
 cp ~/funwithdata/ops/systemd/ziondata-* ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,other,govmap,weather,weather-streamlit,tunnel}.service ziondata-health.timer
+systemctl --user enable --now ziondata-{hub,buses,supermarkets,supermarkets-jobs,mapping-aliyah,planes,flights,flights-api,nadlan2,busmap,supermarket2,other,govmap,weather,weather-streamlit,nachalot,tunnel}.service ziondata-health.timer
 loginctl enable-linger "$USER"
 ```
 
@@ -323,6 +324,7 @@ any of them.
 | `ziondata-govmap` | 205M | 256M | not measured yet (stdlib server, planes sizing) |
 | `ziondata-weather` | 205M | 256M | not measured yet (stdlib server, planes sizing) |
 | `ziondata-weather-streamlit` | 410M | 512M | not measured yet |
+| `ziondata-nachalot` | 205M | 256M | not measured yet (stdlib server, planes sizing) |
 | `ziondata-hub` | 102M | 128M | 2026-12-26 snapshot only (understated) |
 | `ziondata-tunnel` | 102M | 128M | 2026-12-26 snapshot only (understated) |
 | `ziondata-osrm` (the `docker run` client only) | 102M | 128M | 2026-12-26 snapshot only (understated) |
@@ -472,6 +474,7 @@ ziondata.link site once an hour, two ways:
 | GovMap Explorer | 8820 | `/api/health` | govmap.ziondata.link |
 | Weather | 8832 | `/api/health` | weather.ziondata.link |
 | Weather Streamlit | 8831 | `/_stcore/health` | weather-app.ziondata.link |
+| Nachalot | 8840 | `/api/health` | nachalot.ziondata.link |
 
 Every site is checked locally and publicly, and the body must match that app's health
 reply (or, for static Nadlan, its brand), so a wrong app on a port fails the check.
