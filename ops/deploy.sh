@@ -142,7 +142,7 @@ done
 # ops/data_freshness.py already alerts on it).
 unit=""; port=""; health_path=""; host=""; expect=""; repo="$REPO_DIR"; warm_marker=""
 case "$site" in
-    hub)          unit="ziondata-hub.service";          port=8790; health_path="/api/health";    host="ziondata.link";            expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    hub)          unit="ziondata-hub.service";          port=8790; health_path="/api/health";    host="ziondata.link";            expect='^\{"ok":[[:space:]]*true[,}]' ;;
     buses)        unit="ziondata-buses.service";        port=8720; health_path="/_stcore/health"; host="bus.ziondata.link";        expect='^ok[[:space:]]*$'; warm_marker="ziondata link preview" ;;
     busmap)       unit="ziondata-busmap.service";       port=8795; health_path="/";              host="bus2.ziondata.link";       repo="$BUSMAP_REPO_DIR"; expect="^<![Dd][Oo][Cc][Tt][Yy][Pp][Ee] html>.*<title>Israel's buses, live" ;;
     supermarkets) unit="ziondata-supermarkets.service"; port=8730; health_path="/_stcore/health"; host="supermarkets.ziondata.link"; expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
@@ -151,8 +151,8 @@ case "$site" in
     nadlan)       unit="nadlan.service";                port=8760; health_path="/_stcore/health"; host="nadlan.ziondata.link";     expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
     nadlan2)      unit="ziondata-nadlan2.service";      port=8785; health_path="/";              host="nadlan2.ziondata.link";    expect='^<![Dd][Oo][Cc][Tt][Yy][Pp][Ee] html>.*<title>Nadlan · What homes in Israel sold for</title>' ;;
     flights)      unit="ziondata-flights.service";      port=8770; health_path="/_stcore/health"; host="flights.ziondata.link";    expect='^ok[[:space:]]*$'; warm_marker="ziondata-shell" ;;
-    flights-api)  unit="ziondata-flights-api.service";  port=8765; health_path="/api/health";    host="flights.ziondata.link";    expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
-    planes)       unit="ziondata-planes.service";       port=8750; health_path="/api/health";    host="planes.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    flights-api)  unit="ziondata-flights-api.service";  port=8765; health_path="/api/health";    host="flights.ziondata.link";    expect='^\{"ok":[[:space:]]*true[,}]' ;;
+    planes)       unit="ziondata-planes.service";       port=8750; health_path="/api/health";    host="planes.ziondata.link";     expect='^\{"ok":[[:space:]]*true[,}]' ;;
     other)        unit="ziondata-other.service";        port=8810; health_path="/_stcore/health"; host="other.ziondata.link";        expect='^ok[[:space:]]*$' ;;
     govmap)       unit="ziondata-govmap.service";       port=8820; health_path="/api/health";    host="govmap.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
     *)

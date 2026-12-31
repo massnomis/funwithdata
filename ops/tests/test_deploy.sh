@@ -147,7 +147,7 @@ case "$url" in
             body='<!DOCTYPE html>
 <html><head><title>Some other site</title></head><body>wrong</body></html>' ;;
     */api/pipeline) body='{"status": "ok", "total_chains": 3}' ;;
-    */api/health)   body='{"ok": true}' ;;
+    */api/health)   body='{"ok": true, "status": "ok", "age_s": 42}' ;;  # real hub/planes/flights-api shape; govmap exact body also matches
     */_stcore/health) body='ok' ;;
     *) body='ok' ;;
 esac
