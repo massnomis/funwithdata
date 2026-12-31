@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
@@ -272,12 +274,46 @@ def basket(req: BasketRequest) -> dict:
     return result
 
 
+_FLIGHT_GUARD = threading.Lock()
+_FLIGHTS: dict[str, list] = {}
+
+
+@contextmanager
+def _single_flight(key: str):
+    """One pricing run per list at a time. A repeat of a list still being priced
+    (a retry after the browser gave up, or a second tap) waits for that run and
+    reads its cached answer, instead of repricing every store again."""
+    with _FLIGHT_GUARD:
+        flight = _FLIGHTS.get(key)
+        if flight is None:
+            flight = _FLIGHTS[key] = [threading.Lock(), 0]
+        flight[1] += 1
+    try:
+        with flight[0]:
+            yield
+    finally:
+        with _FLIGHT_GUARD:
+            flight[1] -= 1
+            if flight[1] == 0:
+                del _FLIGHTS[key]
+
+
 def _core(req: BasketRequest) -> dict:
     """Price the list once, place-independent. Cached by the items alone."""
     key = key_for([item.model_dump() for item in req.items])
     cached = CORE_CACHE.get(key)
     if cached is not MISS:
         return cached
+    with _single_flight(key):
+        cached = CORE_CACHE.get(key)
+        if cached is not MISS:
+            return cached
+        core = _price_core(req)
+        CORE_CACHE.set(key, core)
+        return core
+
+
+def _price_core(req: BasketRequest) -> dict:
     products = [i for i in req.items if i.kind == "product"]
     for item in products:
         if not item.barcodes:
@@ -329,7 +365,6 @@ def _core(req: BasketRequest) -> dict:
         "prices_newest": prices_newest,
         "undated_barcodes": undated,
     }
-    CORE_CACHE.set(key, core)
     return core
 
 
