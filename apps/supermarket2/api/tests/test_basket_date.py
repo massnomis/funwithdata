@@ -125,7 +125,14 @@ def test_genuinely_old_rows_at_the_cheapest_store_still_date_it_old(client, fake
         lines=[{"store_id": "1", 0: 4.0}, {"store_id": "2", 0: 9.0}],
     )
     answer = _post(client, [{"kind": "produce", "label": "Potatoes", "qty": 1, "key": "potato"}])
-    assert answer["prices_as_of"] == "2021-02-14T06:00:00+00:00"
+    # Samuel 2026-12-31: the 2021 store is stale (>7 days) — kept listed and
+    # flagged, but the fresh store headlines, dated by its own rows.
+    assert answer["prices_as_of"] == "2026-12-29T06:00:00+00:00"
+    assert answer["prices_stale"] is False
+    assert answer["stale_stores"] == 1
+    stale = [s for s in answer["stores"] if s["store_id"] == "1"]
+    assert stale and stale[0]["stale"] is True
+    assert stale[0]["prices_as_of"].startswith("2021-02-14")
     assert answer["undated_barcodes"] == 0
 
 

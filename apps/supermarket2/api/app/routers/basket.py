@@ -22,7 +22,10 @@ CACHE = TTLCache(maxsize=256, ttl=600.0)
 # which town or neighbourhood the visitor then picks, so it is cached by the list
 # alone: tapping a town on the map reuses it instead of repricing every store.
 CORE_CACHE = TTLCache(maxsize=64, ttl=600.0)
-DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en", "address", "city"]
+DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en", "address", "city", "feed_at"]
+# Samuel 2026-12-31: a price file older than a week is stale — warned, kept
+# listed, but never allowed to silently win cheapest.
+STALE_DAYS = 7
 AREA_COLUMNS = [
     "store_id",
     "banner",
@@ -38,6 +41,8 @@ AREA_COLUMNS = [
     "lon",
     "dot_lat",
     "dot_lon",
+    "prices_as_of",
+    "stale",
 ]
 
 
@@ -202,8 +207,75 @@ def _cheapest_store_id(ranked, n_items: int):
         carried = _finite(row.get("carried")) or 0
         if total is not None:
             # Ranked order breaks ties, as the page's stable sort does.
-            shown.append((max(0, n_items - carried), total, -carried, order, row.get("store_id")))
-    return min(shown)[4] if shown else None
+            # Stale stores rank below fresh ones at the same completeness.
+            stale_tier = 1 if row.get("stale") else 0
+            shown.append(
+                (max(0, n_items - carried), stale_tier, total, -carried, order, row.get("store_id"))
+            )
+    return min(shown)[5] if shown else None
+
+
+def _store_stamp(item, prices, produce_std, store_id) -> float | None:
+    """Price-file time behind one item at one store: the chain feed time for
+    products, the row's own lastUpdated for produce."""
+    if item["kind"] == "produce":
+        return _produce_stamp_at_store(produce_std, item.get("key"), store_id)
+    stamps = []
+    for bc in item.get("barcodes") or []:
+        for row in _records(getattr(prices.get(int(bc)), "stores", None)):
+            if str(row.get("store_id")) == str(store_id) and _finite(row.get("price")) is not None:
+                stamp = _stamp(row.get("feed_at"))
+                if stamp is not None:
+                    stamps.append(stamp)
+    return min(stamps) if stamps else None
+
+
+def _annotate_staleness(stores, items, res, prices, produce_std, now=None):
+    """Add per-store prices_as_of / price_age_days / stale columns.
+
+    A store's date is the oldest price-file time behind the items it lists
+    (falling back to its directory feed time). Older than STALE_DAYS, or
+    undated, is stale: kept listed and flagged, demoted in ranking."""
+    if stores is None or stores.empty:
+        return stores
+    now = now if now is not None else datetime.now(UTC).timestamp()
+    carried_by_store = {}
+    try:
+        lines = res.lines
+        if lines is not None and not lines.empty:
+            for sid, row in lines.iterrows():
+                carried_by_store[str(sid)] = row.to_dict()
+    except Exception:
+        carried_by_store = {}
+    dates, ages, stale_flags = [], [], []
+    for row in _records(stores):
+        sid = row.get("store_id")
+        carried = carried_by_store.get(str(sid), {})
+        stamps = []
+        for item in items:
+            if _finite(carried.get(item["id"])) is not None:
+                stamp = _store_stamp(item, prices, produce_std, sid)
+                if stamp is not None:
+                    stamps.append(stamp)
+        if not stamps:
+            feed = _stamp(row.get("feed_at"))
+            if feed is not None:
+                stamps.append(feed)
+        if stamps:
+            oldest = min(stamps)
+            age_days = max(0.0, (now - oldest) / 86400)
+            dates.append(datetime.fromtimestamp(oldest, UTC).isoformat())
+            ages.append(round(age_days, 1))
+            stale_flags.append(age_days > STALE_DAYS)
+        else:
+            dates.append(None)
+            ages.append(None)
+            stale_flags.append(True)
+    stores = stores.copy()
+    stores["prices_as_of"] = dates
+    stores["price_age_days"] = ages
+    stores["stale"] = stale_flags
+    return stores
 
 
 def _prices_as_of(items, res, ranked, prices, produce_std=None) -> tuple[str | None, str | None, int]:
@@ -310,6 +382,7 @@ def _core(req: BasketRequest) -> dict:
         stores = _with_directory(stores)
         hood_of = hoods.store_hoods()
         stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
+    stores = _annotate_staleness(stores, payload, res, prices, produce_std)
     ranked = towns.ranked_stores(stores, res.n_items) if not stores.empty else stores
     names = hoods.hood_names()
     prices_as_of, prices_newest, undated = _prices_as_of(payload, res, ranked, prices, produce_std)
@@ -328,6 +401,12 @@ def _core(req: BasketRequest) -> dict:
         "prices_as_of": prices_as_of,
         "prices_newest": prices_newest,
         "undated_barcodes": undated,
+        "prices_stale": bool(
+            prices_as_of
+            and (datetime.now(UTC) - datetime.fromisoformat(prices_as_of)).days > STALE_DAYS
+        ),
+        "stale_stores": int(stores["stale"].sum()) if "stale" in stores else 0,
+        "stale_days": STALE_DAYS,
     }
     CORE_CACHE.set(key, core)
     return core
@@ -358,6 +437,9 @@ def _price_basket(req: BasketRequest) -> dict:
         "prices_as_of": core["prices_as_of"],
         "prices_newest": core["prices_newest"],
         "undated_barcodes": core["undated_barcodes"],
+        "prices_stale": core["prices_stale"],
+        "stale_stores": core["stale_stores"],
+        "stale_days": core["stale_days"],
         "stores": records(core["ranked"].head(20)),
         "banners": records(core["banners"]),
         "pairs": records(core["pairs"].head(10)),

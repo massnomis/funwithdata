@@ -7,6 +7,11 @@ A store listing 1 of 20 items is mostly estimated at typical prices, so it
 must not headline as cheapest; it is left out of the ranked list entirely.
 A group where no store reaches half still shows its best-carrying store, so a
 town never vanishes from the map.
+
+Stale stores (price file older than the caller's threshold, or undated) stay
+listed and flagged, but rank below every fresh eligible store: a stale total
+must never silently win cheapest. When every eligible store is stale the
+cheapest stale store still headlines, flagged.
 """
 
 from __future__ import annotations
@@ -24,10 +29,21 @@ def usable_areas(stores: pd.DataFrame) -> pd.DataFrame:
     return stores[area.notna() & (area.astype(str) != "")]
 
 
+def _ranked(pool: pd.DataFrame) -> pd.DataFrame:
+    """Fresh before stale, then cheapest, then listing more of the basket."""
+    if "stale" in pool.columns:
+        pool = pool.assign(_stale_tier=pool["stale"].fillna(True).astype(bool).astype(int))
+        out = pool.sort_values(
+            ["_stale_tier", "est_total", "carried"], ascending=[True, True, False]
+        )
+        return out.drop(columns="_stale_tier")
+    return pool.sort_values(["est_total", "carried"], ascending=[True, False])
+
+
 def _pool(group: pd.DataFrame, n_items: int | None) -> pd.DataFrame:
     """Stores in one group eligible to headline as cheapest, cheapest first."""
     if group.empty or not n_items or n_items <= 1 or "carried" not in group.columns:
-        return group.sort_values(["est_total", "carried"], ascending=[True, False])
+        return _ranked(group)
     floor = max(1, math.ceil(n_items / 2))
     used = max(math.ceil(n_items * 0.75), floor)
     while True:
@@ -37,7 +53,7 @@ def _pool(group: pd.DataFrame, n_items: int | None) -> pd.DataFrame:
         used -= 1
     if pool.empty:  # nobody carries half: best-carrying stores only, town stays visible
         pool = group[group["carried"] == group["carried"].max()]
-    return pool.sort_values(["est_total", "carried"], ascending=[True, False])
+    return _ranked(pool)
 
 
 def ranked_stores(stores: pd.DataFrame, n_items: int | None = None) -> pd.DataFrame:
@@ -59,7 +75,7 @@ def area_summary(stores: pd.DataFrame, n_items: int | None = None) -> pd.DataFra
     best = _cheapest_per_group(usable, "area_id", n_items)
     cols = [
         c
-        for c in ("area_id", "city_en", "city", "banner", "store_name", "address", "est_total", "carried")
+        for c in ("area_id", "city_en", "city", "banner", "store_name", "address", "est_total", "carried", "prices_as_of", "stale")
         if c in best
     ]
     out = best[cols].merge(counts, left_on="area_id", right_index=True)
@@ -95,7 +111,7 @@ def hood_summary(
     best = _cheapest_per_group(usable, "hood", n_items)
     cols = [
         c
-        for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried")
+        for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried", "prices_as_of", "stale")
         if c in best
     ]
     out = best[cols].merge(counts, left_on="hood", right_index=True)

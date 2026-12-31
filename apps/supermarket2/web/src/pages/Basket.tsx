@@ -10,7 +10,7 @@ import {
   encodeBasket,
   missingCount,
   nothingPriced,
-  rankCompleteFirst,
+  isStale, rankCompleteFirst,
   readBasket,
   type BasketLine,
   type BasketResult as Result,
@@ -303,9 +303,17 @@ function Results({
                 answer.missing === 1 ? 'is' : 'are'
               } estimated at the typical price.`}{' '}
           {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}{' '}
-          {priceAge(result.prices_as_of)}{' '}
-          {priceRange(result.prices_as_of, result.prices_newest)}
+          <strong>Prices as of {result.prices_as_of ? when(result.prices_as_of) : 'date not published'}</strong>{' '}
+          {priceAge(result.prices_as_of)} {priceRange(result.prices_as_of, result.prices_newest)}
         </p>
+      )}
+      {result.prices_stale && (
+        <Notice>
+          Stale prices: the cheapest basket above rests on a price file more than {result.stale_days} days old
+          {result.prices_as_of ? ` (as of ${when(result.prices_as_of)})` : ''}. Shelf prices may have changed since.
+          {result.stale_stores > 0 &&
+            ` ${count(result.stale_stores)} compared store(s) are stale; they stay listed, flagged, below fresh stores.`}
+        </Notice>
       )}
       {nothingPriced(result) && (
         <Notice>
@@ -365,7 +373,7 @@ function Results({
       )}
       <Section
         title="Cheapest stores"
-        note="Complete lists first: stores that list every item of your list, cheapest first, then stores that list fewer with how many they miss. Missing items are estimated at the typical price. Price date is the oldest collection time behind the cheapest basket above, not a date for each branch."
+        note="Complete lists first, fresh stores before stale ones (price file over 7 days old, flagged stale and never silently cheapest), then cheapest. Missing items are estimated at the typical price. Prices as of is each store's own oldest price-file date behind its total."
       >
         <StoreTotals
           label="Cheapest stores"
@@ -460,17 +468,24 @@ function Results({
             {
               header: 'Usual unit price',
               num: true,
-              value: (it) => Number(it.typical),
+              value: (it) => (it.typical == null ? null : Number(it.typical)),
               render: (it) => {
+                if (it.typical == null) return <span className="muted">price unknown — left out of totals</span>
                 const u = String(it.unit ?? '')
                 return (
                   <>
-                    {money(Number(it.typical))} <span className="muted small">{u === 'kg' ? 'per kg' : u === 'unit' ? 'per unit' : 'each'}</span>
+                    <bdi dir="ltr">{money(Number(it.typical))}</bdi>{' '}
+                    <span className="muted small">{u === 'kg' ? 'per kg' : u === 'unit' ? 'per unit' : 'each'}</span>
                   </>
                 )
               },
             },
-            { header: 'Line at usual', num: true, value: (it) => Number(it.line_typical), render: (it) => money(Number(it.line_typical)) },
+            {
+              header: 'Line at usual',
+              num: true,
+              value: (it) => (it.line_typical == null ? null : Number(it.line_typical)),
+              render: (it) => (it.line_typical == null ? <span className="muted">unknown</span> : <bdi dir="ltr">{money(Number(it.line_typical))}</bdi>),
+            },
             {
               header: 'Cheapest listed now',
               num: true,
@@ -480,7 +495,8 @@ function Results({
                   '—'
                 ) : (
                   <>
-                    {money(Number(it.cheapest_price))} <span className="muted small" dir="auto">{String(it.cheapest_banner ?? '')}</span>
+                    <bdi dir="ltr">{money(Number(it.cheapest_price))}</bdi>{' '}
+                    <span className="muted small" dir="auto">{String(it.cheapest_banner ?? '')}</span>
                   </>
                 ),
             },
@@ -592,7 +608,13 @@ function StoreTotals({
       columns={[
         { header: 'Store', dir: 'auto', search: true, value: (s) => `${String(s.store_name)} ${String(s.city_en ?? '')}`, render: (s) => <>{String(s.store_name)}{s.city_en ? <span className="muted">, {String(s.city_en)}</span> : null}</> },
         { header: 'Banner', dir: 'auto', search: true, value: (s) => String(s.banner), render: (s) => String(s.banner) },
-        { header: 'Estimated total', num: true, value: (s) => Number(s.est_total), render: (s) => money(Number(s.est_total)) },
+        {
+          header: 'Estimated total',
+          num: true,
+          value: (s) => (s.est_total == null ? null : Number(s.est_total)),
+          render: (s) =>
+            s.est_total == null ? <span className="muted">price unknown</span> : <bdi dir="ltr">{money(Number(s.est_total))}</bdi>,
+        },
         { header: 'Items listed', num: true, value: (s) => Number(s.carried), render: (s) => `${count(Number(s.carried))} of ${count(items)}` },
         {
           header: 'Missing (estimated)',
@@ -604,11 +626,16 @@ function StoreTotals({
           },
         },
         {
-          header: 'Prices as of (basket)',
+          header: 'Prices as of',
           value: (s) => branchPriceDate(s, pricesAsOf) ?? '',
           render: (s) => {
             const d = branchPriceDate(s, pricesAsOf)
-            return d ? <>{when(d)}</> : <span className="muted">not published</span>
+            return (
+              <>
+                {d ? when(d) : <span className="muted">not published</span>}
+                {isStale(s) && <span className="stale-badge"> stale</span>}
+              </>
+            )
           },
         },
         {
@@ -696,7 +723,12 @@ function BasketMap({
       }))}
       legend={
         <span className="small">
-          cheaper {money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #0f7a45, #8cc63f, #f2c14e, #ef8a4c, #d63b3b)' }} /> {money(hi)} dearer; grey = no data. Click a place to see its stores.
+          <bdi dir="ltr">
+            cheaper {money(lo)}{' '}
+            <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #0f7a45, #8cc63f, #f2c14e, #ef8a4c, #d63b3b)' }} />{' '}
+            {money(hi)} dearer
+          </bdi>
+          ; grey = no data. Click a place to see its stores.
         </span>
       }
     />
