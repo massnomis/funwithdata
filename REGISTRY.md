@@ -23,6 +23,7 @@ their banner linking to the canonical site.
 | Mapping Aliyah | `apps/mapping_aliyah/` — mappingaliya.ziondata.link | — | `ziondata-mapping-aliyah` runs `apps/mapping_aliyah/` | — | Live | No retire/redirect proposed |
 | GovMap | `apps/govmap/` — govmap.ziondata.link | — | `ziondata-govmap` runs `apps/govmap/` | — | Live | No retire/redirect proposed |
 | Other open data | `apps/other_open_data/` — other.ziondata.link | — | `ziondata-other` runs `apps/other_open_data/` | — | Live | No retire/redirect proposed |
+| Weather | `apps/weather/` — weather.ziondata.link, and its Streamlit version `apps/weather_streamlit/` — weather-app.ziondata.link | — | `ziondata-weather` runs `apps/weather/`; `ziondata-weather-streamlit` runs `apps/weather_streamlit/` | Both import `apps/weather/weather_core.py` | Built, not deployed; DNS pending | DNS: awaiting Samuel |
 | Hub | `apps/hub/` — ziondata.link | — | `ziondata-hub` runs `apps/hub/`; catalog in `apps/hub/sites.json` | — | Live | No retire/redirect proposed |
 | iOS apps | `ios/` (Bus2, BasketMap, Nadlan, Sky Radar templates judged against the canonical sites above) | — | Installed on Samuel's iPhone from his Mac; not a server deploy | — | Code live in repo; publishing is a separate decision | Apple publishing: not approved here |
 
@@ -32,7 +33,7 @@ Same name does not mean same code. Verified by checksum 2026-12-28:
 
 - `site_polish.py` and `freshness.py`: canonical in `shared/`, byte-identical
   copies in `apps/buses/`, `apps/flight_radar/`, `apps/mapping_aliyah/`,
-  `apps/nadlan_prices/`, `apps/other_open_data/`, `apps/supermarkets/` (each app's build context is
+  `apps/nadlan_prices/`, `apps/other_open_data/`, `apps/supermarkets/`, `apps/weather_streamlit/` (each app's build context is
   its own folder). Drift is guarded by `shared/tests/test_copies.py`.
   Edit `shared/` and re-copy; never edit one copy alone.
 - `cache.py` ×3, all different: `apps/supermarket2/api/app/cache.py`,

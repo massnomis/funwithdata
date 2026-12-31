@@ -1,0 +1,26 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Streamlit version of weather.ziondata.link; shares apps/weather/weather_core.py.
+# Health: /_stcore/health. WEATHER_DAILY_BUDGET: this unit's share of
+# Open-Meteo's 10,000 free calls a day (the other unit has 7000).
+[Unit]
+Description=weather Streamlit (weather-app.ziondata.link)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/weather_streamlit
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 WEATHER_DAILY_BUDGET=2500
+ExecStart=%h/funwithdata/.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8831 --server.headless true
+# Warm the first-screen shell/link preview (ops/warm_shell.py). Best effort.
+ExecStartPost=-%h/funwithdata/.venv/bin/python %h/funwithdata/ops/warm_shell.py --port 8831 --marker "ziondata link preview"
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/weather-streamlit.log
+StandardError=append:%h/run-logs/weather-streamlit.log
+MemoryHigh=410M
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

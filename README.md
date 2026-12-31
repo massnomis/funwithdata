@@ -18,6 +18,7 @@ of a topic is canonical, legacy or dormant is in [`REGISTRY.md`](REGISTRY.md).
 | Bus Map | private `massnomis/bus-map-prototype` repo (live); stale in-repo copy pending port-then-delete | A live map of Israel's buses, on a small API with a MapLibre front end | bus2.ziondata.link | Open Bus Stride API (Hasadna) |
 | Other open data | [`apps/other_open_data/`](apps/other_open_data/README.md) | Playground for live Israeli open-data resources | other.ziondata.link | Israel-Open-Data-Resources index |
 | GovMap Explorer | [`apps/govmap/`](apps/govmap/README.md) | Israel's open cadastral layers: parcels, blocks, local authorities; tap a parcel for its gush, number and registered area | govmap.ziondata.link | GovMap open GeoServer (Survey of Israel), OpenStreetMap |
+| Israel Weather | [`apps/weather/`](apps/weather/README.md), Streamlit version [`apps/weather_streamlit/`](apps/weather_streamlit/README.md) | Temperature map by town, forecasts, rain radar, sea and Shabbat times | weather.ziondata.link (not yet in DNS) | Open-Meteo, RainViewer, Hebcal, OpenStreetMap |
 
 ## Canonical sites
 
@@ -78,6 +79,8 @@ apps/
   supermarket2/         Basket Map API + React front end         live at supermarket2.ziondata.link
   govmap/               GovMap Explorer (static page + server)   govmap.ziondata.link
   other_open_data/      open-data playground (Streamlit app)     live at other.ziondata.link
+  weather/              Israel Weather (static page + server)    weather.ziondata.link (DNS pending)
+  weather_streamlit/    Israel Weather (Streamlit app)           weather-app.ziondata.link (DNS pending)
 shared/                 place names and ziondata-core adapters used by the sites
 deploy/Caddyfile        stale alternative, kept as rollback: not the live setup
 docker-compose.yml      stale alternative, kept as rollback: live is PC systemd (ops/README.md)

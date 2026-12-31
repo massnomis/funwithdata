@@ -32,6 +32,7 @@ COPIES = {
             "nadlan_prices",
             "supermarkets",
             "other_open_data",
+            "weather_streamlit",
         )
     ],
     "shared/map/polygons.js": ["apps/nadlan2/assets/polygons.js"],

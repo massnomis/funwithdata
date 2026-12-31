@@ -8,7 +8,7 @@ import site_polish
 from site_polish import MARK, PHONE_CSS, Preview, head_tags, inject, page_url, shell_html
 
 REPO = Path(__file__).resolve().parents[3]
-APPS = ["buses", "supermarkets", "flight_radar", "nadlan_prices", "mapping_aliyah"]
+APPS = ["buses", "supermarkets", "flight_radar", "nadlan_prices", "mapping_aliyah", "weather_streamlit"]
 PREVIEW = Preview(
     title="Zion Transport · Israel's transit, live",
     description='Buses "now" & <later>',

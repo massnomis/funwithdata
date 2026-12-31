@@ -104,6 +104,7 @@ each. The live ones are served from the Mac `Sams-MacBook-Pro-2` through a Cloud
 | Basket Map | `supermarket2/`; runs from `~/supermarket2` | https://supermarket2.ziondata.link | Live, supervised by `com.funwithdata.supermarket2`. **Canonical** supermarket site and iOS Basket Map template |
 | Bus Map | private `massnomis/bus-map-prototype` repo; runs from `~/bus-map-prototype` | https://bus2.ziondata.link | Live; reports its feed health at `/api/status`. **Canonical** bus site and iOS Bus2 template. Stale in-repo copy at `apps/bus_map_prototype/` is not live; delete after porting unported work |
 | GovMap Explorer | `govmap/` | https://govmap.ziondata.link | Built 2026-12-28 (not Streamlit: stdlib `server.py` + static page, port 8820). Open GovMap WMS/WFS live; official tiles/search/catalogue wait for Samuel's domain apiToken registration; DNS/tunnel hostname still to add before deploy |
+| Israel Weather | `weather/` (port 8832), `weather_streamlit/` (port 8831) | https://weather.ziondata.link | Built 2026-12-31, not deployed. DNS/tunnel hostnames `weather` and `weather-app` still to add. 8830 is avoided (borsa-internal) |
 | Car TCO | removed | n/a | Removed on purpose; code is in history at commit `deab236` |
 
 **The apps moved into `apps/` on 23 December 2026** (`buses/` is now `apps/buses/`, and so on). Folder
