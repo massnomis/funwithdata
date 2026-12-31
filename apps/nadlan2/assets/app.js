@@ -49,7 +49,20 @@
       "trust.sourceLabel": "Source:", "trust.source": "Israel Tax Authority deal records (gov.il), via over.org.il",
       "trust.asOf": "Data as of:", "trust.latestFullYear": "latest full year {year}",
       "trust.coverageLabel": "Coverage:",
-      "trust.coverage": "{rel} of {tot} towns have a figure (5+ clean sales; called reliable only at {min}+ sales); neighbourhoods only where {hoodMin}+ sales",
+      "trust.coverage": "{rel} of {tot} towns have a figure (5+ sales; under 10 flagged, not ranked; reliable at {min}+); neighbourhoods at {hoodMin}+ sales",
+      "thin.badge": "few sales", "thin.sub": "{sales} · median {median}",
+      "exp.thinLegend": "Muted + dashed outline = under 10 sales, not ranked.",
+      "exp.thinNote": "Not ranked: {towns} under 10 sales.",
+      "rank.thinCount": "{ranked} ranked · {thin} few-sales below",
+      "rank.thinH": "Few sales, not ranked",
+      "rank.thinNote": "Under 10 clean sales in {year}, records to {date}. Middle half shown, name order — no price order implied.",
+      "rank.noneRanked": "No town here has 10+ sales.",
+      "cmp.window": "{year} figures unless shown otherwise. Records to {date}.",
+      "town.answerThin": "{name}: middle half of {year} sales: {range}/m²",
+      "town.answerThinOne": "{name}: {year} sales: {range}/m²",
+      "town.answerThinSub": " · {sales} · median {median}",
+      "town.statRange": "Middle half ₪/m², {year}",
+      "est.thinTown": "Only {sales} in {year} — weak median base.",
       "trust.caveatLabel": "Caveat:",
       "trust.caveat": "declared closed sale prices, not asking prices; a median is not an appraisal",
       "trust.official": "Official source: nadlan.gov.il",
@@ -88,7 +101,7 @@
       "exp.greyLegend": "Grey = no figure / too few sales to rank. Values are in the panel and list, not colour alone.",
       "exp.compare": "Compare", "exp.pickFour": "pick up to four towns", "exp.compareN": "Compare {n} →",
       "exp.topInView": "Top in this view",
-      "exp.topHint": "{label}, {year}. Click a town on the map for its figures.",
+      "exp.topHint": "{label}, {year}, records to {date}. Click a town on the map for its figures.",
       "exp.noMatch": "No towns match these filters.", "exp.closeTown": "Close town",
       "exp.fewNotRanked": " · few sales, not ranked", "exp.townPage": "Town page →",
       "exp.removeCompare": "Remove from compare", "exp.addCompare": "Add to compare",
@@ -101,7 +114,7 @@
       "common.scrollableTable": "Scrollable table", "common.median": "Median", "common.israel": "Israel",
       "home.h1": "What homes in Israel sold for",
       "home.lede": "Median price per square metre for every town and neighbourhood with enough sales, built from the Tax Authority's public deal records. Pick a layer, a year and filters, then click any town.",
-      "home.heroAnswer": "{ppm} national median, {year} · {n} towns with a figure (5+ sales, reliable at {min}+) · records to {date}",
+      "home.heroAnswer": "{ppm} national median, {year} · {n} towns with a figure (5+ sales, reliable at {min}+; under 10 not ranked) · records to {date}",
       "home.closedOnly": "Closed deals only: asking prices are not closing prices.",
       "home.searchTown": "Search a town", "home.searchPlaceholder": "Search a town, e.g. Haifa or חיפה",
       "home.go": "Go", "home.hotTitle": "Hot streets & Sexy Neighbourhoods",
@@ -115,14 +128,14 @@
       "home.statCleanSales": "Clean sales, {year}",
       "home.statCleanSub": "after removing partial shares and non-homes",
       "home.statTowns": "Towns with a figure",
-      "home.statTownsSub": "5+ clean sales in {year}; {n} of them reliable ({min}+ sales)",
+      "home.statTownsSub": "5+ sales in {year}; {n} reliable ({min}+), {thin} few-sales (under 10)",
       "home.nationalH": "National price per m²",
       "home.nationalSub": "Median with the middle half of sales shaded, {from} to {to}.",
       "home.highestH": "Highest price per m²",
-      "home.highestSub": "Towns with a {year} figure (5+ sales; small samples are flagged on each town page) and typical homes (median size up to 250 m²). Towns where the typical sale is a large or plot-like home are labelled in the rankings instead of ranked here.",
+      "home.highestSub": "Towns with 10+ clean sales in {year}, records to {date}, typical homes (median up to 250 m²). Large/plot-like-home towns are labelled in rankings, not ranked here.",
       "home.allRankings": "All town rankings →",
       "home.risesH": "Biggest rises over five years",
-      "home.risesSub": "Median ₪/m² in {year} compared with {base}. Only towns with at least 20 sales in both years and a similar typical home size in both years are ranked, so a change in what sold is not shown as a price rise.",
+      "home.risesSub": "Median ₪/m² {year} vs {base}. Only towns with 20+ sales both years and similar home size are ranked. Records to {date}.",
       "home.riseDetail": "{n1} sales at {a1} m² → {n2} at {a2} m²",
       "home.mapFailed": "Map figures did not load. The national answer above still stands.",
       "town.quartersH": "Last {n} quarters",
@@ -260,7 +273,7 @@
       "streets.loadFailCaption": "Street figures for this town could not be loaded. Sexy Neighbourhoods below still works.",
       "streets.loadFailEmpty": "This town's street file did not load, so no ranking is shown rather than a guessed one.",
       "rank.title": "Town rankings", "rank.h1": "Town rankings",
-      "rank.lede": "Towns with at least 5 clean sales in {year}. Five-year rises and falls rank only comparable towns (20+ sales in both years, similar typical home size); other towns sit below them, greyed. Towns marked “large homes” have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns.",
+      "rank.lede": "Towns with 10+ clean sales in {year} are ranked, records to {date}; 5–9 are listed below, not ranked. Five-year moves rank only comparable towns (20+ sales both years, similar home size); others sit below, greyed. “Large homes” towns (typical sale over 250 m²) are not comparable with apartment towns.",
       "rank.sortBy": "Sort by", "rank.district": "District", "rank.allDistricts": "All districts", "rank.region": "Region", "rank.allRegions": "All regions", "rank.subdistrict": "Subdistrict", "rank.allSubdistricts": "All subdistricts",
       "rank.townsCount": "{n} towns", "rank.caption": "Towns, ranked by price", "rank.town": "Town",
       "rank.typicalSize": "Typical size", "rank.y1": "1 year", "rank.y5": "5 years",
@@ -353,7 +366,7 @@
       "about.h1": "About the data", "aboutSum.h": "Summary",
       "aboutSum.what": "This site shows median sale prices per m² for towns and neighbourhoods across Israel, Hot Streets and Sexy Neighbourhoods rankings, a rough home-price estimate, and the sales recorded on one parcel (block and parcel).", "aboutSum.source": "Every sale is a deal record published by the Israel Tax Authority (gov.il), copied for public use by over.org.il. Deals run from 1998 to {date}.",
       "aboutSum.closed": "Closed deals only: declared sale prices, not asking prices. A median is not an appraisal, a valuation or advice, and a declared price may not match the final price paid.", "aboutSum.counted": "Homes only (apartments, cottages and houses), whole properties only, and prices or sizes that are clearly wrong are removed — the clean sales behind each figure.",
-      "aboutSum.reliable": "A town figure is published from 5 clean sales in the year, but it is only called reliable at {min} or more sales. Below that it stays visible with a caution, because a few unusual sales can move a median a long way; places under 5 sales are shown for reference only and are not ranked.", "aboutSum.englishH": "The full explanation, in English",
+      "aboutSum.reliable": "A town figure is published from 5 clean sales, called reliable only at {min}+. Below that it stays visible with a caution; under 5 is reference only. Under 10: marked few sales, shown as the middle half, not ranked.", "aboutSum.englishH": "The full explanation, in English",
       "aboutSum.englishNote": "The full method, limits, licence and attribution below are in English.",
       "sv.title": "Saved search",
       "sv.titlePlural": "Saved searches",
@@ -554,7 +567,20 @@
       "trust.sourceLabel": "מקור:", "trust.source": "רשומות עסקאות של רשות המסים (gov.il), דרך over.org.il",
       "trust.asOf": "נתונים עד:", "trust.latestFullYear": "השנה המלאה האחרונה {year}",
       "trust.coverageLabel": "כיסוי:",
-      "trust.coverage": "ל־{rel} מתוך {tot} יישובים יש נתון (5+ עסקאות תקינות; ״אמין״ רק מ־{min}+ עסקאות); שכונות רק כשיש {hoodMin}+ עסקאות",
+      "trust.coverage": "ל־{rel} מתוך {tot} יישובים יש נתון (5+ עסקאות; מתחת ל־10 מסומן ולא מדורג; אמין מ־{min}+); שכונות מ־{hoodMin}+ עסקאות",
+      "thin.badge": "מעט עסקאות", "thin.sub": "{sales} · חציון {median}",
+      "exp.thinLegend": "עמום + מקווקו = מתחת ל־10 עסקאות, לא מדורג.",
+      "exp.thinNote": "לא מדורגים: {towns} מתחת ל־10 עסקאות.",
+      "rank.thinCount": "{ranked} מדורגים · {thin} מעט־עסקאות למטה",
+      "rank.thinH": "מעט עסקאות, לא מדורגים",
+      "rank.thinNote": "פחות מ־10 עסקאות תקינות ב־{year}, רשומות עד {date}. מוצגת המחצית האמצעית, בסדר שמות — בלי דירוג מחיר.",
+      "rank.noneRanked": "אין כאן יישוב עם 10+ עסקאות.",
+      "cmp.window": "נתוני {year} אלא אם צוין אחרת. רשומות עד {date}.",
+      "town.answerThin": "{name}: המחצית האמצעית ב־{year}: {range} למ״ר",
+      "town.answerThinOne": "{name}: מכירות {year}: {range} למ״ר",
+      "town.answerThinSub": " · {sales} · חציון {median}",
+      "town.statRange": "המחצית האמצעית, מחיר למ״ר, {year}",
+      "est.thinTown": "רק {sales} ב־{year} — בסיס חציון חלש.",
       "trust.caveatLabel": "שימו לב:",
       "trust.caveat": "מחירי מכירה מוצהרים של עסקאות שנסגרו, לא מחירי ביקוש; חציון אינו הערכת שווי",
       "trust.official": "מקור רשמי: nadlan.gov.il",
@@ -593,7 +619,7 @@
       "exp.greyLegend": "אפור = אין נתון / מעט מדי עסקאות לדירוג. הערכים נמצאים בחלונית וברשימה, לא רק בצבע.",
       "exp.compare": "השוואה", "exp.pickFour": "בחרו עד ארבעה יישובים", "exp.compareN": "השוואת {n} ←",
       "exp.topInView": "המובילים בתצוגה הזו",
-      "exp.topHint": "{label}, {year}. לחצו על יישוב במפה כדי לראות את הנתונים שלו.",
+      "exp.topHint": "{label}, {year}, רשומות עד {date}. לחצו על יישוב במפה כדי לראות את הנתונים שלו.",
       "exp.noMatch": "אין יישובים שמתאימים למסננים האלה.", "exp.closeTown": "סגירת יישוב",
       "exp.fewNotRanked": " · מעט עסקאות, לא מדורג", "exp.townPage": "עמוד היישוב ←",
       "exp.removeCompare": "הסרה מההשוואה", "exp.addCompare": "הוספה להשוואה",
@@ -606,7 +632,7 @@
       "common.scrollableTable": "טבלה נגללת", "common.median": "חציון", "common.israel": "ישראל",
       "home.h1": "בכמה נמכרו דירות בישראל",
       "home.lede": "חציון מחיר למ״ר לכל יישוב ושכונה עם מספיק עסקאות, על בסיס רשומות העסקאות הציבוריות של רשות המסים. בחרו שכבה, שנה ומסננים, ולחצו על יישוב.",
-      "home.heroAnswer": "{ppm} חציון ארצי, {year} · {n} יישובים עם נתון (5+ עסקאות, אמין מ־{min}+) · רשומות עד {date}",
+      "home.heroAnswer": "{ppm} חציון ארצי, {year} · {n} יישובים (5+ עסקאות, אמין {min}+; מתחת ל־10 לא מדורג) · רשומות עד {date}",
       "home.closedOnly": "עסקאות שנסגרו בלבד: מחירי ביקוש אינם מחירי סגירה.",
       "home.searchTown": "חיפוש יישוב", "home.searchPlaceholder": "חיפוש יישוב, למשל חיפה או Haifa",
       "home.go": "חיפוש", "home.hotTitle": "רחובות חמים ושכונות מבוקשות",
@@ -620,14 +646,14 @@
       "home.statCleanSales": "עסקאות תקינות, {year}",
       "home.statCleanSub": "לאחר הסרת חלקי בעלות ונכסים שאינם דירות",
       "home.statTowns": "יישובים עם נתון",
-      "home.statTownsSub": "5+ עסקאות תקינות ב־{year}; {n} מהם אמינים ({min}+ עסקאות)",
+      "home.statTownsSub": "5+ עסקאות ב־{year}; {n} אמינים ({min}+), {thin} מעט־עסקאות (מתחת ל־10)",
       "home.nationalH": "מחיר למ״ר בארץ",
       "home.nationalSub": "חציון עם המחצית האמצעית של העסקאות מוצללת, {from} עד {to}.",
       "home.highestH": "המחיר הגבוה ביותר למ״ר",
-      "home.highestSub": "יישובים עם נתון ל־{year} (5+ עסקאות; מדגמים קטנים מסומנים בעמוד כל יישוב) ודירות טיפוסיות (גודל חציוני עד 250 מ״ר). יישובים שבהם המכירה הטיפוסית היא בית גדול או דמוי מגרש מסומנים בדירוג במקום להיות מדורגים כאן.",
+      "home.highestSub": "יישובים עם 10+ עסקאות תקינות ב־{year}, רשומות עד {date}, דירות טיפוסיות (חציון עד 250 מ״ר). יישובי בתים גדולים מסומנים בדירוג, לא מדורגים כאן.",
       "home.allRankings": "כל דירוג היישובים ←",
       "home.risesH": "העליות הגדולות בחמש שנים",
-      "home.risesSub": "חציון ₪ למ״ר ב־{year} לעומת {base}. מדורגים רק יישובים עם לפחות 20 עסקאות בשתי השנים וגודל דירה טיפוסי דומה בשתי השנים, כדי ששינוי במה שנמכר לא יוצג כעליית מחיר.",
+      "home.risesSub": "חציון ₪ למ״ר {year} לעומת {base}. מדורגים רק יישובים עם 20+ עסקאות בשתי השנים וגודל דירה דומה. רשומות עד {date}.",
       "home.riseDetail": "{n1} עסקאות ב־{a1} מ״ר ← {n2} ב־{a2} מ״ר",
       "home.mapFailed": "נתוני המפה לא נטענו. התשובה הארצית למעלה עדיין תקפה.",
       "town.quartersH": "{n} הרבעונים האחרונים",
@@ -765,7 +791,7 @@
       "streets.loadFailCaption": "נתוני הרחובות ליישוב הזה לא נטענו. שכונות מבוקשות למטה עדיין עובד.",
       "streets.loadFailEmpty": "קובץ הרחובות של היישוב הזה לא נטען, ולכן לא מוצג דירוג במקום דירוג מנוחש.",
       "rank.title": "דירוג יישובים", "rank.h1": "דירוג יישובים",
-      "rank.lede": "יישובים עם לפחות 5 עסקאות תקינות ב־{year}. עליות וירידות בחמש שנים מדרגות רק יישובים בני־השוואה (20+ עסקאות בשתי השנים, גודל דירה טיפוסי דומה); יישובים אחרים יושבים מתחתם, באפור. יישובים המסומנים ״בתים גדולים״ — המכירה הטיפוסית שלהם מעל 250 מ״ר, ולכן ה־₪ למ״ר שלהם אינו בר־השוואה ליישובי דירות.",
+      "rank.lede": "מדורגים יישובים עם 10+ עסקאות תקינות ב־{year}, רשומות עד {date}; 5–9 מופיעים למטה, לא מדורגים. שינויי חמש שנים מדרגים רק בני־השוואה (20+ עסקאות בשתי השנים, גודל דירה דומה); אחרים מתחתם באפור. ״בתים גדולים״ (מכירה טיפוסית מעל 250 מ״ר) אינם בני־השוואה ליישובי דירות.",
       "rank.sortBy": "מיון לפי", "rank.district": "מחוז", "rank.allDistricts": "כל המחוזות", "rank.region": "אזור", "rank.allRegions": "כל האזורים", "rank.subdistrict": "נפה", "rank.allSubdistricts": "כל הנפות",
       "rank.townsCount": "{n} יישובים", "rank.caption": "יישובים, מדורגים לפי מחיר", "rank.town": "יישוב",
       "rank.typicalSize": "גודל טיפוסי", "rank.y1": "שנה", "rank.y5": "5 שנים",
@@ -858,7 +884,7 @@
       "about.h1": "על הנתונים", "aboutSum.h": "תקציר בעברית",
       "aboutSum.what": "האתר מציג חציון מחיר למ״ר ליישובים ולשכונות בישראל, דירוגי רחובות חמים ושכונות מבוקשות, הערכה גסה של מחיר דירה, ואת המכירות הרשומות בחלקה אחת (גוש וחלקה).", "aboutSum.source": "כל מכירה היא רשומת עסקה שפרסמה רשות המסים (gov.il), והועתקה לשימוש ציבורי על ידי over.org.il. העסקאות מ־1998 עד {date}.",
       "aboutSum.closed": "עסקאות שנסגרו בלבד: מחירי מכירה מוצהרים, לא מחירי ביקוש. חציון אינו הערכת שווי, שומה או ייעוץ, ומחיר מוצהר לא בהכרח זהה למחיר הסופי ששולם.", "aboutSum.counted": "דירות ובתים בלבד, נכסים שלמים בלבד, ומחירים או גדלים שברור שהם שגויים מוסרים — אלה העסקאות התקינות שמאחורי כל נתון.",
-      "aboutSum.reliable": "נתון ליישוב מתפרסם מ־5 עסקאות תקינות בשנה, אבל הוא נקרא אמין רק מ־{min} עסקאות ומעלה. מתחת לזה הוא נשאר גלוי עם אזהרה, כי כמה עסקאות חריגות יכולות להזיז חציון הרבה; מקומות עם פחות מ־5 עסקאות מוצגים לעיון בלבד ואינם מדורגים.", "aboutSum.englishH": "ההסבר המלא, באנגלית",
+      "aboutSum.reliable": "נתון ליישוב מתפרסם מ־5 עסקאות תקינות, ונקרא אמין רק מ־{min}+. מתחת לזה הוא גלוי עם אזהרה; פחות מ־5 לעיון בלבד. פחות מ־10: מסומן ״מעט עסקאות״, מוצג כמחצית האמצעית, לא מדורג.", "aboutSum.englishH": "ההסבר המלא, באנגלית",
       "aboutSum.englishNote": "השיטה המלאה, המגבלות, הרישיון והייחוס למטה מופיעים באנגלית.",
       "sv.title": "חיפוש שמור",
       "sv.titlePlural": "חיפושים שמורים",
@@ -1160,6 +1186,17 @@
     ? tr("sample.reliable", { n: num(n) })
     : tr("sample.care", { n: num(n) }));
 
+  const THIN_BELOW_SALES = 10;
+  const isThinCount = (n) => (n || 0) < THIN_BELOW_SALES;
+  const isThin = (t) => t.ppm != null && isThinCount(t.clean_sales);
+  const thinBadge = () => `<span class="thin-badge">${tr("thin.badge")}</span>`;
+  const rangeText = (t) => (t.p25_ppm == null || t.p75_ppm == null ? null : t.p25_ppm === t.p75_ppm ? ils(t.p25_ppm) : `${ils(t.p25_ppm)}–${ils(t.p75_ppm)}`);
+  const townFigureHTML = (t) => {
+    if (!isThin(t)) return ils(t.ppm);
+    const r = rangeText(t);
+    return `<span class="thin-fig">${r || ils(t.ppm)} ${thinBadge()}<span class="thin-sub">${r ? tr("thin.sub", { sales: salesWord(t.clean_sales), median: ils(t.ppm) }) : salesWord(t.clean_sales)}</span></span>`;
+  };
+
   // Shared trust language: Source / Data as of / Coverage / Caveat. Plain text, never colour alone.
   const trustSource = () => tr("trust.source");
   function freshnessText() {
@@ -1267,7 +1304,7 @@
         ${isHe() ? "" : `<p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר בשכונה · 12 החודשים האחרונים</p>`}
         <div class="table-wrap"><table><thead><tr><th scope="col">${tr("bench.benchmark")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("bench.change1y")}</th><th scope="col" class="num">${tr("bench.vsIt")}</th></tr></thead><tbody>
           <tr><td>${tr("bench.thisPlace12", { n: num(p.deals) })}</td><td class="num">${ils(p.ppm)}</td><td class="num">${chgCell(p.chg)}</td><td class="num">—</td></tr>
-          <tr><td>${tr("bench.city", { name: nameEn(t), year: esc(String(t.ppm_year)) })}</td><td class="num">${ils(t.ppm)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
+          <tr><td>${tr("bench.city", { name: nameEn(t), year: esc(String(t.ppm_year)) })}</td><td class="num">${townFigureHTML(t)}</td><td class="num">${chgCell(townChg)}</td><td class="num ${pctClass(vs)}">${pct(vs)}</td></tr>
           <tr><td>${tr("bench.israel", { year: yrH })}</td><td class="num">${ils(natH ? natH.median_ppm : null)}</td><td class="num">${chgCell(isrChg)}</td><td class="num ${pctClass(vsNat)}">${pct(vsNat)}</td></tr>
         </tbody></table></div>${extra}`;
   }
@@ -1527,8 +1564,10 @@
         const v = valueOf(t.code, year, ex.layer);
         const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district)) && (!ex.subdistricts.size || ex.subdistricts.has(t.subdistrict))
           && v != null;
-        const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : NO_DATA);
-        return { t, v, show: !!pass, c };
+        const thin = !!(r && r[1] != null && isThinCount(r[3]));
+        let c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : NO_DATA);
+        if (thin && c !== NO_DATA) c = mix(hexToRgb(c), hexToRgb(NO_DATA), 0.6);
+        return { t, v, show: !!pass, c, thin };
       });
     };
 
@@ -1539,7 +1578,7 @@
       const dots = { type: "FeatureCollection", features: [] };
       const labels = { type: "FeatureCollection", features: [] };
       rows.forEach((x) => {
-        const common = { code: String(x.t.code), show: x.show, c: x.c, en: x.t.en || "", he: x.t.he };
+        const common = { code: String(x.t.code), show: x.show, c: x.c, thin: x.thin, en: x.t.en || "", he: x.t.he };
         if (x.t.lat != null) labels.features.push({ type: "Feature", properties: common, geometry: { type: "Point", coordinates: [x.t.lon, x.t.lat] } });
         const sh = shapesByCode.get(x.t.code);
         if (sh) polys.features.push({ type: "Feature", properties: common, geometry: sh.geometry });
@@ -1557,7 +1596,8 @@
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "town-fill", type: "fill", source: "towns", paint: { "fill-color": ["get", "c"], "fill-opacity": ["case", ["get", "show"], SOLID_OPACITY, 0] } });
       map.addLayer({ id: "town-line", type: "line", source: "towns", paint: { "line-color": "#1b1d1a", "line-width": 0.6, "line-opacity": ["case", ["get", "show"], 0.9, 0] } });
-      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": 0.8, "circle-stroke-color": "#1b1d1a", "circle-opacity": ["case", ["get", "show"], SOLID_OPACITY, 0] } });
+      map.addLayer({ id: "town-pt", type: "circle", source: "towns-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 9, 6], "circle-color": ["get", "c"], "circle-stroke-width": ["case", ["get", "thin"], 1.6, 0.8], "circle-stroke-color": ["case", ["get", "thin"], "#ece8df", "#1b1d1a"], "circle-opacity": ["case", ["get", "show"], SOLID_OPACITY, 0], "circle-stroke-opacity": ["case", ["get", "show"], 1, 0] } });
+      map.addLayer({ id: "town-thin", type: "line", source: "towns", filter: ["all", ["==", ["get", "show"], true], ["==", ["get", "thin"], true]], paint: { "line-color": "#ece8df", "line-width": 1.2, "line-dasharray": [2, 2] } });
       map.addLayer({ id: "hood-fill", type: "fill", source: "hoods", paint: { "fill-color": ["get", "c"], "fill-opacity": SOLID_OPACITY } });
       map.addLayer({ id: "hood-line", type: "line", source: "hoods", paint: { "line-color": "#1b1d1a", "line-width": 0.6 } });
       map.addLayer({ id: "sel-line", type: "line", source: "sel", paint: { "line-color": "#ece8df", "line-width": 2.8 } });
@@ -1573,8 +1613,11 @@
           const t = S.byCode.get(String(p.code));
           const v = valueOf(t.code, ex.year, ex.layer);
           const r = S.idx[t.code] && S.idx[t.code][ex.year];
-          const val = v == null ? tr("exp.noFigure") : METRICS[ex.layer].fmt(v);
-          pop.setLngLat(e.lngLat).setHTML(`<strong>${nameEn(t)}</strong><br><span class="he" lang="he" dir="rtl">${esc(t.he)}</span><br>${esc(tr(METRICS[ex.layer].labelKey))}: ${esc(val)}<br><span class="muted">${r && r[4] ? salesWord(r[3]) : tr("exp.salesFew", { n: num(r ? r[3] : 0) })}</span>`).addTo(map);
+          const thin = !!(r && r[1] != null && isThinCount(r[3]));
+          const val = v == null ? tr("exp.noFigure") : thin && ex.layer === "ppm"
+            ? ((ex.year === t.ppm_year && rangeText(t)) || salesWord(r[3]))
+            : METRICS[ex.layer].fmt(v);
+          pop.setLngLat(e.lngLat).setHTML(`<strong>${nameEn(t)}</strong> ${thin ? thinBadge() : ""}<br><span class="he" lang="he" dir="rtl">${esc(t.he)}</span><br>${esc(tr(METRICS[ex.layer].labelKey))}, ${ex.year}: ${esc(val)}<br><span class="muted">${r && r[4] ? salesWord(r[3]) : tr("exp.salesFew", { n: num(r ? r[3] : 0) })}<br>${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}</span>`).addTo(map);
         });
         map.on("click", layer, (e) => select(Number(e.features[0].properties.code)));
       });
@@ -1630,7 +1673,8 @@
         <div class="exp-ramp" style="background:linear-gradient(90deg,${stops.join(",")})"></div>
         <div class="exp-ramp-labels"><span>${esc(edge[0])}</span><span>${esc(edge[edge.length - 1])}</span></div>
         <div style="font-size:.8rem">${esc(tr(m.dirKey))}</div>
-        <div class="muted" style="font-size:.8rem"><span class="grey-swatch" aria-hidden="true"></span> ${tr("exp.greyLegend")}</div>`;
+        <div class="muted" style="font-size:.8rem"><span class="grey-swatch" aria-hidden="true"></span> ${tr("exp.greyLegend")}</div>
+        <div class="muted" style="font-size:.8rem">${tr("exp.thinLegend")} ${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}</div>`;
     };
 
     const renderPanel = () => {
@@ -1640,9 +1684,12 @@
       const basketHTML = `<div class="exp-basket"><strong>${tr("exp.compare")}</strong> ${basket.length ? basket.map((t) => `<span class="exp-tag">${nameEn(t)}</span>`).join(" ") : `<span class="muted">${tr("exp.pickFour")}</span>`}
         ${basket.length >= 2 ? `<p style="margin:8px 0 0"><a class="btn" href="#/compare?c=${basket.map((t) => t.code).join(",")}">${tr("exp.compareN", { n: basket.length })}</a></p>` : ""}</div>`;
       if (!ex.sel) {
-        const list = rowsNow().filter((x) => x.show).sort((a, b) => (m.lim ? Math.abs(b.v) - Math.abs(a.v) : b.v - a.v)).slice(0, 10);
-        panel.innerHTML = `<h3>${tr("exp.topInView")}</h3><p class="muted">${tr("exp.topHint", { label: esc(tr(m.labelKey)), year: ex.year })}</p>
+        const inView = rowsNow().filter((x) => x.show);
+        const thinN = inView.filter((x) => x.thin).length;
+        const list = inView.filter((x) => !x.thin).sort((a, b) => (m.lim ? Math.abs(b.v) - Math.abs(a.v) : b.v - a.v)).slice(0, 10);
+        panel.innerHTML = `<h3>${tr("exp.topInView")}</h3><p class="muted">${tr("exp.topHint", { label: esc(tr(m.labelKey)), year: ex.year, date: esc(S.meta.deals_through) })}</p>
           <ol class="top-list">${list.map((x, i) => `<li><button class="exp-pick" type="button" data-code="${x.t.code}"><span class="rank">${i + 1}</span>${nameBoth(x.t)}</button><span class="num ${m.lim ? pctClass(x.v) : ""}">${esc(m.fmt(x.v))}</span></li>`).join("") || `<li><span class="muted">${tr("exp.noMatch")}</span></li>`}</ol>
+          ${thinN ? `<p class="muted">${tr("exp.thinNote", { towns: townsWord(thinN) })} <a class="thin-link" href="#/rankings">${tr("rank.title")}</a></p>` : ""}
           ${basketHTML}`;
       } else {
         const t = S.byCode.get(String(ex.sel));
@@ -1650,10 +1697,14 @@
         const r = S.idx[t.code] && S.idx[t.code][ex.year];
         const rows = (S.series[t.code] || []).filter((x) => x[1] != null && x[0] >= 2005).map((x) => [x[0], x[1]]);
         const inBasket = ex.basket.includes(t.code);
-        panel.innerHTML = `<div class="exp-head"><div><h3>${nameBoth(t)}</h3><p class="muted">${esc(districtName(t))}</p></div>
+        const thin = !!(r && r[1] != null && isThinCount(r[3]));
+        const big = v == null ? "—" : thin && ex.layer === "ppm"
+          ? ((ex.year === t.ppm_year && rangeText(t)) || salesWord(r[3]))
+          : m.fmt(v);
+        panel.innerHTML = `<div class="exp-head"><div><h3>${nameBoth(t)}</h3>${thin ? thinBadge() : ""}<p class="muted">${esc(districtName(t))}</p></div>
             <button class="chip" id="exp-close" type="button" aria-label="${tr("exp.closeTown")}">×</button></div>
-          <div class="exp-big num">${v == null ? "—" : esc(m.fmt(v))}</div>
-          <div class="muted">${esc(tr(m.labelKey))}, ${ex.year}${r && !r[4] ? tr("exp.fewNotRanked") : ""}</div>
+          <div class="exp-big num${thin ? " thin" : ""}">${esc(big)}</div>
+          <div class="muted">${esc(tr(m.labelKey))}, ${ex.year} · ${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}${thin ? ` · ${salesWord(r[3])}` : ""}${(r && !r[4]) || thin ? tr("exp.fewNotRanked") : ""}</div>
           <div class="exp-actions">
             <a class="btn" href="#/town/${t.code}">${tr("exp.townPage")}</a>
             <button class="btn ghost" id="exp-basket" type="button">${inBasket ? tr("exp.removeCompare") : tr("exp.addCompare")}</button>
@@ -1973,7 +2024,8 @@
     const chg = L && P ? (L.median_ppm / P.median_ppm - 1) * 100 : null;
     const hist = S.national.filter((r) => r.median_ppm != null).map((r) => [r.year, r.median_ppm, r.p25_ppm, r.p75_ppm]);
     const cur = S.towns.filter(isCurrent);
-    const top = cur.filter((t) => !t.large_homes).sort((a, b) => b.ppm - a.ppm).slice(0, 8);
+    const thinN = cur.filter(isThin).length;
+    const top = cur.filter((t) => !t.large_homes && !isThin(t)).sort((a, b) => b.ppm - a.ppm).slice(0, 8);
     const risers = cur.filter((t) => t.chg_5y != null && t.chg_5y_comparable).sort((a, b) => b.chg_5y - a.chg_5y).slice(0, 8);
     render(`
       <section class="wrap hero" aria-labelledby="h1">
@@ -2005,7 +2057,7 @@
           <div class="stat"><div class="label">${tr("home.statMedianPpm", { year: S.meta.latest_full_year })}</div><div class="value num">${ils(L.median_ppm)}</div><div class="sub ${pctClass(chg)}">${tr("home.statOnYear", { pct: pct(chg), year: S.meta.latest_full_year - 1 })}</div></div>
           <div class="stat"><div class="label">${tr("home.statMedianPrice", { year: S.meta.latest_full_year })}</div><div class="value num">${ils(L.median_price)}</div><div class="sub">${tr("home.statTypicalSize", { n: num(L.median_area) })}</div></div>
           <div class="stat"><div class="label">${tr("home.statCleanSales", { year: S.meta.latest_full_year })}</div><div class="value num">${num(L.clean_sales)}</div><div class="sub">${tr("home.statCleanSub")}</div></div>
-          <div class="stat"><div class="label">${tr("home.statTowns")}</div><div class="value num">${num(S.meta.towns_reliable_full_year)}</div><div class="sub">${tr("home.statTownsSub", { year: S.meta.latest_full_year, n: num(cur.filter((t) => t.clean_sales >= RELIABLE_MIN_SALES).length), min: RELIABLE_MIN_SALES })}</div></div>
+          <div class="stat"><div class="label">${tr("home.statTowns")}</div><div class="value num">${num(S.meta.towns_reliable_full_year)}</div><div class="sub">${tr("home.statTownsSub", { year: S.meta.latest_full_year, n: num(cur.filter((t) => t.clean_sales >= RELIABLE_MIN_SALES).length), min: RELIABLE_MIN_SALES, thin: num(thinN) })}</div></div>
         </div>
       </section>
       <section class="wrap block grid2">
@@ -2016,14 +2068,15 @@
         </div>
         <div class="card">
           <h2>${tr("home.highestH")}</h2>
-          <p class="muted">${tr("home.highestSub", { year: S.meta.latest_full_year })}</p>
+          <p class="muted">${tr("home.highestSub", { year: S.meta.latest_full_year, date: esc(S.meta.deals_through) })}</p>
+          ${thinN ? `<p class="muted">${tr("exp.thinNote", { towns: townsWord(thinN) })}</p>` : ""}
           <ol class="top-list">${top.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num">${ils(t.ppm)}</span></li>`).join("")}</ol>
           <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">${tr("home.allRankings")}</a></p>
         </div>
       </section>
       <section class="wrap block card" style="margin-bottom:0">
         <h2>${tr("home.risesH")}</h2>
-        <p class="muted">${tr("home.risesSub", { year: S.meta.latest_full_year, base: S.meta.latest_full_year - 5 })}</p>
+        <p class="muted">${tr("home.risesSub", { year: S.meta.latest_full_year, base: S.meta.latest_full_year - 5, date: esc(S.meta.deals_through) })}</p>
         <ol class="top-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px">${risers.map((t, i) => `<li style="flex-wrap:wrap"><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num up">${pct(t.chg_5y)}</span><span class="muted" style="font-size:.82rem">${tr("home.riseDetail", { n1: num(t.base_clean_sales), a1: num(t.base_area), n2: num(t.clean_sales), a2: num(t.area) })}</span></li>`).join("")}</ol>
       </section>
     `);
@@ -2151,10 +2204,14 @@
       : (t.reliable
         ? tr("town.relReference", { sample: sampleWording(t.clean_sales), year: yr })
         : tr("town.relTooFew", { year: yr }));
-    const spread = t.p25_ppm != null && t.p75_ppm != null
+    const range = isThin(t) ? rangeText(t) : null;
+    const spread = !range && t.p25_ppm != null && t.p75_ppm != null
       ? tr("town.spread", { lo: ils(t.p25_ppm), hi: ils(t.p75_ppm) })
       : "";
-    return `<p class="place-answer"><strong>${tr("town.answer", { name, ppm: ppmFmt(t.ppm), year: yr })}</strong>${chg1 == null ? "" : tr("town.answerChg", { pct: pct(chg1), year: yr - 1 })}${vsNat == null ? "" : tr("town.answerVs", { pct: pct(vsNat) })}${tr("town.answerSales", { n: num(t.clean_sales) })}${!isCurrent(t) ? tr("town.answerFew") : ""}</p>
+    const headline = range
+      ? `<strong>${tr(t.p25_ppm === t.p75_ppm ? "town.answerThinOne" : "town.answerThin", { name, range, year: yr })}</strong> ${thinBadge()}${tr("town.answerThinSub", { sales: salesWord(t.clean_sales), median: ppmFmt(t.ppm) })}`
+      : `<strong>${tr("town.answer", { name, ppm: ppmFmt(t.ppm), year: yr })}</strong>${chg1 == null ? "" : tr("town.answerChg", { pct: pct(chg1), year: yr - 1 })}${vsNat == null ? "" : tr("town.answerVs", { pct: pct(vsNat) })}${tr("town.answerSales", { n: num(t.clean_sales) })}`;
+    return `<p class="place-answer">${headline}${!isCurrent(t) ? tr("town.answerFew") : ""}</p>
         <p class="muted town-trust">${tr("town.trustLine", { n: num(t.clean_sales), year: yr, date: cutoff, rel: reliability, spread, source: trustSource() })}</p>
         ${isHe() ? "" : `<p class="he-under" lang="he" dir="rtl">חציון מחיר למ״ר · ${esc(String(yr))}</p>`}`;
   }
@@ -2186,7 +2243,7 @@
     return `<section class="wrap block">
         <div class="row-head"><h2>${tr("bench.h")}</h2><span class="muted">${tr("bench.sub", { year: yr })}</span></div>
         <div class="table-wrap"><table><thead><tr><th scope="col">${tr("bench.where")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("bench.change1y")}</th><th scope="col" class="num">${tr("bench.vsIt")}</th></tr></thead><tbody>
-          <tr><td>${tr("bench.thisPlace", { name: nameEn(t) })}${isCurrent(t) ? tr("bench.thisPlaceSales", { n: num(t.clean_sales), care: t.clean_sales < RELIABLE_MIN_SALES ? tr("bench.onlyFewCare") : "" }) : tr("bench.tooFewRank")}</td><td class="num">${ils(t.ppm)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
+          <tr><td>${tr("bench.thisPlace", { name: nameEn(t) })}${isCurrent(t) ? tr("bench.thisPlaceSales", { n: num(t.clean_sales), care: t.clean_sales < RELIABLE_MIN_SALES ? tr("bench.onlyFewCare") : "" }) : tr("bench.tooFewRank")}</td><td class="num">${townFigureHTML(t)}</td><td class="num">${cell(chg1)}</td><td class="num">—</td></tr>
           ${d ? `<tr><td>${tr("bench.districtRow", { name: esc(d.name), n: num(d.n) })}</td><td class="num">${ils(d.ppm)}</td><td class="num">${cell(d.chg)}</td>${vsCell(d.ppm)}</tr>` : `<tr><td>${tr("bench.district")}</td><td colspan="3" class="muted">${tr("bench.districtMissing")}</td></tr>`}
           <tr><td>${tr("bench.israelSales", { n: num(nat ? nat.clean_sales : null) })}</td><td class="num">${ils(nat ? nat.median_ppm : null)}</td><td class="num">${cell(isrChg)}</td>${vsCell(nat ? nat.median_ppm : null)}</tr>
         </tbody></table></div>
@@ -2228,12 +2285,14 @@
     const chg1 = isCurrent(t) && prevRow && prevRow[4] ? t.chg_1y : null;
     const chg5 = isCurrent(t) && t.chg_5y_comparable ? t.chg_5y : null;
     const flagged = !isCurrent(t);
+    const range = isThin(t) ? rangeText(t) : null;
     render(`
       <section class="wrap">
         <p class="crumbs"><a href="#/">${tr("town.mapCrumb")}</a> / ${t.district ? `${esc(districtName(t))} / ` : ""}${nameEn(t)}</p>
         <div class="title">
           <div>
             <h1>${nameBoth(t)}</h1>
+            ${isThin(t) ? thinBadge() : ""}
             ${isHe() ? "" : `<p class="he-under" lang="he" dir="rtl">מחירי עסקאות סגורות</p>`}
             <p class="sub">${t.district ? esc(districtName(t)) : ""}${t.subdistrict && t.subdistrict !== t.district ? ` · <bdi lang="he" dir="rtl">${esc(t.subdistrict)}</bdi>` : ""}</p>
           </div>
@@ -2241,8 +2300,10 @@
         </div>
         ${answerHTML(t, yr, vsNat, chg1)}
         ${flagged ? `<p class="note" style="margin-top:14px">${t.ppm == null ? tr("town.flagNoMedian") : tr("town.flagFew", { year: yr })}</p>` : ""}
-        <div class="stats">
-          <div class="stat"><div class="label">${tr("town.statPpm", { year: yr })} ${isHe() ? "" : `<span class="he-inline" lang="he" dir="rtl">חציון מחיר למ״ר</span>`}</div><div class="value num">${ils(t.ppm)}</div><div class="sub">${tr("town.middleHalf", { lo: ils(t.p25_ppm), hi: ils(t.p75_ppm) })}</div></div>
+        <div class="stats${isThin(t) ? " thin" : ""}">
+          ${range
+            ? `<div class="stat"><div class="label">${tr("town.statRange", { year: yr })}</div><div class="value num">${range}</div><div class="sub">${tr("thin.sub", { sales: salesWord(t.clean_sales), median: ils(t.ppm) })}</div></div>`
+            : `<div class="stat"><div class="label">${tr("town.statPpm", { year: yr })} ${isHe() ? "" : `<span class="he-inline" lang="he" dir="rtl">חציון מחיר למ״ר</span>`}</div><div class="value num">${ils(t.ppm)}</div><div class="sub">${tr("town.middleHalf", { lo: ils(t.p25_ppm), hi: ils(t.p75_ppm) })}</div></div>`}
           <div class="stat"><div class="label">${tr("town.statPrice", { year: yr })} ${isHe() ? "" : `<span class="he-inline" lang="he" dir="rtl">חציון מחיר</span>`}</div><div class="value num">${ils(t.price)}</div><div class="sub">${tr("town.typicalSize", { n: num(t.area) })}${t.large_homes ? tr("town.largeHomes") : ""}</div></div>
           <div class="stat"><div class="label">${tr("town.statChg", { from: yr - 1, to: yr })} ${isHe() ? "" : `<span class="he-inline" lang="he" dir="rtl">שינוי</span>`}</div><div class="value ${pctClass(chg1)}">${pct(chg1)}</div><div class="sub">${chg1 == null ? tr("town.chgNotShown") : tr("town.chgYoy")}</div></div>
           <div class="stat"><div class="label">${tr("town.statChg5")}</div><div class="value ${chg5 == null ? "muted" : pctClass(chg5)}">${pct(chg5)}</div><div class="sub">${tr("town.chg5Sub", { from: yr - 5, to: yr })}${t.chg_5y != null && !t.chg_5y_comparable ? tr("town.chg5NotRanked", { n1: num(t.base_clean_sales), a1: num(t.base_area), n2: num(t.clean_sales), a2: num(t.area) }) : ""}</div></div>
@@ -2285,7 +2346,7 @@
       <section class="wrap block">
         <details><summary>${tr("town.allYears", { name: nameEn(t) })}</summary>
           <div class="table-wrap"><table><thead><tr><th scope="col">${tr("town.year")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("town.medianPrice")}</th><th scope="col" class="num">${tr("exp.kvCleanSales")}</th><th scope="col">${tr("town.sample")}</th></tr></thead><tbody>
-            ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}${r[0] === S.meta.ytd_year ? " " + tr("town.partial") : ""}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[0] === S.meta.ytd_year ? tr("town.partialYear") : r[3] >= RELIABLE_MIN_SALES ? tr("town.reliable") : r[4] ? tr("town.fewCare") : tr("town.tooFew")}</td></tr>`).join("") || `<tr><td colspan="5">${tr("town.noYears")}</td></tr>`}
+            ${rows.slice().reverse().map((r) => `<tr><td>${r[0]}${r[0] === S.meta.ytd_year ? " " + tr("town.partial") : ""}</td><td class="num">${ils(r[1])}</td><td class="num">${ils(r[2])}</td><td class="num">${num(r[3])}</td><td>${r[0] === S.meta.ytd_year ? tr("town.partialYear") : r[3] >= RELIABLE_MIN_SALES ? tr("town.reliable") : r[4] ? (isThinCount(r[3]) ? thinBadge() : tr("town.fewCare")) : tr("town.tooFew")}</td></tr>`).join("") || `<tr><td colspan="5">${tr("town.noYears")}</td></tr>`}
           </tbody></table></div>
         </details>
         <p class="muted" style="margin-top:12px">${tr("town.basedNote")} <a href="#/about">${tr("town.methodLimits")}</a> · <a href="https://www.nadlan.gov.il/" target="_blank" rel="noopener noreferrer">${tr("trust.official")}</a></p>
@@ -2693,11 +2754,13 @@
       fall: [tr("rank.sortFall"), (a, b) => ((a.chg_5y_comparable ? a.chg_5y : null) ?? 1e9) - ((b.chg_5y_comparable ? b.chg_5y : null) ?? 1e9)],
       sales: [tr("rank.sortSales"), (a, b) => (b.clean_sales ?? 0) - (a.clean_sales ?? 0)],
     };
-    const rows = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district) && (!region || REGIONS[region].includes(t.district)) && (!subdistrict || t.subdistrict === subdistrict)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
+    const current = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district) && (!region || REGIONS[region].includes(t.district)) && (!subdistrict || t.subdistrict === subdistrict));
+    const rows = current.filter((t) => !isThin(t)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
+    const thinRows = current.filter(isThin).sort((a, b) => plainName(a).localeCompare(plainName(b)));
     render(`
       <section class="wrap">
         <h1>${tr("rank.h1")}</h1>
-        <p class="lede muted" style="max-width:70ch">${tr("rank.lede", { year: S.meta.latest_full_year })}</p>
+        <p class="lede muted" style="max-width:70ch">${tr("rank.lede", { year: S.meta.latest_full_year, date: esc(S.meta.deals_through) })}</p>
         <div class="form" style="margin:18px 0">
           <label class="field">${tr("rank.sortBy")}
             <select id="sort">${Object.entries(sorters).map(([k, v]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${v[0]}</option>`).join("")}</select>
@@ -2711,15 +2774,17 @@
           <label class="field">${tr("rank.subdistrict")}
             <select id="subdistrict"><option value="">${tr("rank.allSubdistricts")}</option>${subdistricts.map((sd) => `<option value="${esc(sd)}" ${sd === subdistrict ? "selected" : ""}>${esc(subdistrictName(sd))}</option>`).join("")}</select>
           </label>
-          <p class="muted" style="margin:0">${tr("rank.townsCount", { n: num(rows.length) })}</p>
+          <p class="muted" style="margin:0">${thinRows.length ? `<a class="thin-link" href="#thin-towns" id="thin-jump">${tr("rank.thinCount", { ranked: num(rows.length), thin: num(thinRows.length) })}</a>` : tr("rank.townsCount", { n: num(rows.length) })}</p>
         </div>
         <div class="table-wrap">
           <table><caption class="sr">${tr("rank.caption")}</caption>
             <thead><tr><th scope="col">#</th><th scope="col">${tr("rank.town")}</th><th scope="col">${tr("rank.district")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("town.medianPrice")}</th><th scope="col" class="num">${tr("rank.typicalSize")}</th><th scope="col" class="num">${tr("rank.y1")}</th><th scope="col" class="num">${tr("rank.y5")}</th><th scope="col" class="num">${tr("town.sales")}</th></tr></thead>
-            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="${tr("rank.fewTitle")}"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a>${t.large_homes ? ` <span class="muted" title="${tr("rank.largeHomesTitle")}">${tr("rank.largeHomes")}</span>` : ""}</td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? cls(t.chg_5y) : "muted"}" title="${t.chg_5y_comparable ? tr("rank.salesInYears", { n1: num(t.base_clean_sales), y1: S.meta.latest_full_year - 5, n2: num(t.clean_sales), y2: S.meta.latest_full_year }) : tr("rank.notComparable")}">${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
+            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="${tr("rank.fewTitle")}"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a>${t.large_homes ? ` <span class="muted" title="${tr("rank.largeHomesTitle")}">${tr("rank.largeHomes")}</span>` : ""}</td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? cls(t.chg_5y) : "muted"}" title="${t.chg_5y_comparable ? tr("rank.salesInYears", { n1: num(t.base_clean_sales), y1: S.meta.latest_full_year - 5, n2: num(t.clean_sales), y2: S.meta.latest_full_year }) : tr("rank.notComparable")}">${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("") || `<tr><td colspan="9">${tr("rank.noneRanked")}</td></tr>`}</tbody>
           </table>
         </div>
+        ${thinRows.length ? `<div class="thin-section" id="thin-towns" tabindex="-1"><h2>${tr("rank.thinH")}</h2><p class="muted">${tr("rank.thinNote", { year: S.meta.latest_full_year, date: esc(S.meta.deals_through) })}</p><ul class="plain thin-list">${thinRows.map((t) => `<li class="thin-row"><a href="#/town/${t.code}">${nameBoth(t)}</a><span class="num">${townFigureHTML(t)}</span></li>`).join("")}</ul></div>` : ""}
       </section>`);
+    $("#thin-jump")?.addEventListener("click", (e) => { e.preventDefault(); $("#thin-towns").scrollIntoView(); $("#thin-towns").focus(); });
     const go = () => {
       const q = new URLSearchParams();
       const d = $("#district").value, s = $("#sort").value, r = $("#region").value, sd = $("#subdistrict").value;
@@ -2764,9 +2829,10 @@
           ${chart}
           <div class="legend-line">${codes.map((c, i) => `<span style="--c:${colors[i]}">${nameEn(S.byCode.get(c))}</span>`).join("")}</div>
         </div>
-        ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">${tr("cmp.caption")}</caption>
+        ${codes.length ? `<p class="muted" style="margin:16px 0 0">${tr("cmp.window", { year: S.meta.latest_full_year, date: esc(S.meta.deals_through) })}</p>
+        <div class="table-wrap" style="margin-top:8px"><table><caption class="sr">${tr("cmp.caption")}</caption>
           <thead><tr><th scope="col">${tr("rank.town")}</th><th scope="col">${tr("rank.district")}</th><th scope="col" class="num">${tr("bench.medianPpm")} ${S.meta.latest_full_year}</th><th scope="col" class="num">${tr("town.medianPrice")}</th><th scope="col" class="num">${tr("cmp.size")}</th><th scope="col" class="num">${tr("rank.y1")}</th><th scope="col" class="num">${tr("rank.y5")}</th><th scope="col">${tr("cmp.sample")}</th></tr></thead>
-          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="${tr("rank.notComparable")}"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? (t.clean_sales >= RELIABLE_MIN_SALES ? tr("cmp.reliable") : tr("cmp.onlyCare", { n: num(t.clean_sales) })) : tr("cmp.fewSales")}</td></tr>`; }).join("")}</tbody>
+          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr${isThin(t) ? ' class="thin-row"' : ""}><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${townFigureHTML(t)}${t.ppm_year === S.meta.latest_full_year ? "" : `<span class="thin-sub">${t.ppm_year}</span>`}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="${tr("rank.notComparable")}"`}>${pct(t.chg_5y)}</td><td>${isThin(t) ? thinBadge() : isCurrent(t) ? (t.clean_sales >= RELIABLE_MIN_SALES ?tr("cmp.reliable") : tr("cmp.onlyCare", { n: num(t.clean_sales) })) : tr("cmp.fewSales")}</td></tr>`; }).join("")}</tbody>
         </table></div>` : ""}
       </section>`);
     document.querySelectorAll("[data-cmp]").forEach((sel) => sel.addEventListener("change", () => {
@@ -2813,7 +2879,7 @@
         <h2 style="margin-top:28px">${tr("val.otherH")}</h2>
         <p class="lede muted" style="max-width:72ch">${tr("est.lede", { year: S.meta.latest_full_year })}</p>
         <form class="form card" id="est" style="margin:18px 0">
-          <label class="field">${tr("est.town")}<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
+          <label class="field">${tr("est.town")}<select name="t">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === town ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) && !isThin(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
           <label class="field">${tr("est.size")}<input type="number" name="a" min="20" max="400" step="1" value="${area}"></label>
           <label class="field">${tr("est.yearBuilt")}<input type="number" name="b" min="1900" max="${S.meta.ytd_year}" step="1" value="${esc(built)}" placeholder="${tr("est.egYear")}"></label>
           <label class="field">${tr("est.roomsOpt")}<input type="number" name="rm" min="1" max="10" step="0.5" value="${esc(rooms)}" placeholder="${tr("est.egRooms")}"></label>
@@ -2864,6 +2930,8 @@
             <p class="result-range num" style="margin:0">${tr("est.middleHalf", { lo: ils(r(lo)), hi: ils(r(hi)) })}</p>
             <p class="muted" id="est-conf" style="margin:10px 0 0"></p>
             ${usingTown ? "" : `<div class="note" style="margin-top:12px">${tr("est.tooFewTown", { year: S.meta.latest_full_year })}</div>`}
+            ${usingTown && isThin(t) ? `<div class="note" style="margin-top:12px">${thinBadge()} ${tr("est.thinTown", { sales: salesWord(t.clean_sales), year: S.meta.latest_full_year })}</div>` : ""}
+            <p class="muted" style="margin:10px 0 0">${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}</p>
           </div>
           <div class="card">
             <h2 class="card-title">${tr("est.howH")}</h2>
@@ -3428,7 +3496,7 @@
       </li>`;
     const top = ranked.slice(0, 10);
     const rest = ranked.slice(10);
-    return `<p class="muted">${tr("an.yieldNote", { year: S.meta.latest_full_year, below: townsWord(below) })}</p>
+    return `<p class="muted">${tr("an.yieldNote", { year: S.meta.latest_full_year, below: townsWord(below) })} ${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}</p>
       <div class="legend"><span>${tr("an.yieldLow", { y: isoNum(lo.toFixed(2) + "%") })}</span><span class="yield-ramp" aria-hidden="true"></span><span>${tr("an.yieldHigh", { y: isoNum(hi.toFixed(2) + "%") })}</span></div>
       <ol class="yield-list">${top.map(bar).join("")}</ol>
       ${rest.length ? `<details class="an-expand"><summary>${tr("an.yieldShowAll", { n: num(ranked.length) })}</summary><ol class="yield-list" start="11">${rest.map((x, i) => bar(x, i + 10)).join("")}</ol></details>` : ""}`;
@@ -3544,7 +3612,7 @@
     const priced = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)));
     const tabs = [["analyse", "an.tabAnalyse"], ["compare", "an.tabCompare"], ["watch", "an.tabWatch"]];
     const prefill = town
-      ? tr("an.prefill", { town: nameBoth(town), price: ils(town.price), year: town.ppm_year, n: isoNum(`n=${num(town.clean_sales)}`), rent: rentRow && rentRow.rent ? tr("an.prefillRent", { rent: ils(rentRow.rent) }) : tr("an.prefillNoRent") })
+      ? tr("an.prefill", { town: nameBoth(town), price: ils(town.price), year: town.ppm_year, n: isoNum(`n=${num(town.clean_sales)}`) + (isThin(town) ? ` ${thinBadge()}` : ""), rent: rentRow && rentRow.rent ? tr("an.prefillRent", { rent: ils(rentRow.rent) }) : tr("an.prefillNoRent") })
       : "";
     render(`<section class="wrap">
       <h1>${tr("nav.analyst")}</h1>
@@ -3553,7 +3621,7 @@
         ${tabs.map(([id, labelKey]) => { const tq = new URLSearchParams(params); tq.set("tab", id); tq.set("t", code); return `<a class="chip" data-an-tab="${id}" href="#/analyst?${tq.toString()}" ${id === tab ? 'aria-current="page"' : ""}>${tr(labelKey)}</a>`; }).join("")}
       </nav>
       <form class="form card" id="an-town-form" style="margin-bottom:14px">
-        <label class="field">${tr("an.townLabel")}<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
+        <label class="field">${tr("an.townLabel")}<select id="an-town">${priced.map((t) => `<option value="${t.code}" ${String(t.code) === code ? "selected" : ""}>${esc(plainNameIso(t))}${isCurrent(t) && !isThin(t) ? "" : tr("est.fewSales")}</option>`).join("")}</select></label>
         <p class="muted" style="margin:0">${prefill}</p>
       </form>
       <details class="card an-glossary"><summary>${tr("an.glossarySummary")}</summary>
@@ -3692,13 +3760,13 @@
           : `<div class="table-wrap"><table class="an-compact"><thead><tr><th scope="col">${tr("rank.town")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("an.watchYieldCol")}</th><th scope="col" class="num">${tr("bench.change1y")}</th><th scope="col" class="num">${tr("an.watchSinceCol")}</th><th scope="col">${tr("an.watchSavedCol")}</th><th scope="col"></th></tr></thead>
              <tbody>${rows.map(({ w, t, r, since }) => `<tr>
                <td><a href="#/town/${t.code}">${nameBoth(t)}</a><div class="muted" style="font-size:.85rem">${tr("an.watchRowSub", { year: t.ppm_year, n: num(t.clean_sales) })}</div></td>
-               <td class="num">${ils(t.ppm)}</td>
+               <td class="num">${townFigureHTML(t)}</td>
                <td class="num">${(() => { const gy = grossYieldPct(r && r.rent, t.price); return gy == null ? "—" : isoNum(gy.toFixed(2) + "%"); })()}${r && r.yield != null ? `<div class="muted" style="font-size:.82rem">${tr("an.watchPipeline", { y: isoNum(r.yield.toFixed(2) + "%") })}</div>` : ""}</td>
                <td class="num ${pctClass(t.chg_1y)}">${pctIso(t.chg_1y)}</td>
                <td class="num ${pctClass(since)}">${pctIso(since)}</td>
                <td>${isoNum(esc(String(w.savedAt || "").slice(0, 10)))}</td>
                <td><button class="btn ghost" type="button" data-unwatch="${t.code}">${tr("an.watchRemove")}</button></td></tr>`).join("")}</tbody></table></div>
-             <p class="muted">${tr("an.watchFoot", { year: S.meta.latest_full_year })}</p>`;
+             <p class="muted">${tr("an.watchFoot", { year: S.meta.latest_full_year })} ${tr("hood.recordsTo", { date: esc(S.meta.deals_through) })}</p>`;
         document.querySelectorAll("[data-unwatch]").forEach((b) => b.addEventListener("click", () => {
           saveWatch(watchItems().filter((x) => String(x.code) !== b.dataset.unwatch));
           paintWatch();
@@ -3766,7 +3834,7 @@
         </ul>
 
         <h2>How much a figure rests on</h2>
-        <p>A town figure is published from 5 clean sales in the year, but it is only called reliable at ${RELIABLE_MIN_SALES} or more sales — the same gate the analyst views use. Below that the figure stays visible, flagged as based on only a few sales, because a handful of unusual sales can move a median a long way. Each town page also shows the middle half of its sales (25th to 75th percentile) so the spread is visible, not just the middle. Places under 5 sales show a figure only for reference, and they are not ranked. The ${esc(String(m.latest_full_year))} figure is the latest full year. The ${m.ytd_year} figure covers the months so far and can move as more deals are recorded.</p>
+        <p>A town figure is published from 5 clean sales in the year, but it is only called reliable at ${RELIABLE_MIN_SALES} or more sales — the same gate the analyst views use. Below that the figure stays visible, flagged as based on only a few sales, because a handful of unusual sales can move a median a long way. Each town page also shows the middle half of its sales (25th to 75th percentile) so the spread is visible, not just the middle. Places under 5 sales show a figure only for reference. Under 10 sales: marked “few sales”, headlined as the middle half with the count, not ranked. The ${esc(String(m.latest_full_year))} figure is the latest full year. The ${m.ytd_year} figure covers the months so far and can move as more deals are recorded.</p>
 
         <h2>Hot streets</h2>
         <p>The <a href="#/streets">Hot streets</a> page ranks streets by median ₪/m² over the last 24 months, keeping only streets with at least 8 sales. Each street line is fitted through the centres of its sale parcels — it is not a surveyed street centreline, and it breaks across long gaps with no sales. The dots are the sale parcels themselves. Green is cheaper per m² and red is dearer, within the streets shown; the figures are always in the list and panel too. Sexy Neighbourhoods ranks neighbourhoods the same way over the last 12 months, with at least 5 sales; grey neighbourhoods have too few sales and show no figure.</p>
@@ -3826,6 +3894,14 @@
     dl.dataset.hoodsAdded = "1";
     dl.insertAdjacentHTML("beforeend", placeIndex().filter((e) => e.kind === "hood").sort((a, b) => a.he.localeCompare(b.he, "he"))
       .map((e) => `<option value="${esc(e.label)}">${esc(e.he)}</option>`).join(""));
+  }
+
+  function fillTownOptions() {
+    const dl = $("#town-list"); if (!dl) return;
+    const f = (t) => (isThin(t) ? ` · ${tr("thin.badge")}` : "");
+    dl.innerHTML = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)))
+      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}${f(t)}</option><option value="${esc(t.he)}">${esc(plainName(t))}${f(t)}</option>`).join("");
+    delete dl.dataset.hoodsAdded; addHoodOptions();
   }
 
   function goToTown(value, statusEl) {
@@ -3910,10 +3986,7 @@
       if (retry) retry.addEventListener("click", () => location.reload());
       return;
     }
-    const dl = $("#town-list");
-    dl.innerHTML = S.towns.filter((t) => t.ppm != null).sort((a, b) => plainName(a).localeCompare(plainName(b)))
-      .map((t) => `<option value="${esc(plainName(t))}">${esc(t.he)}</option><option value="${esc(t.he)}">${esc(plainName(t))}</option>`).join("");
-    addHoodOptions();
+    fillTownOptions();
     $("#find-form").addEventListener("submit", (e) => { e.preventDefault(); goToTown($("#find-input").value, $("#find-status")); });
     $("#find-input").addEventListener("focus", () => { ensureLazy(["hoods"]).catch(() => {}); }, { once: true });
     const trustEl = $("#trust");
@@ -3976,6 +4049,7 @@
     if (LANG === "he") url.searchParams.set("lang", "he"); else url.searchParams.delete("lang");
     history.replaceState(null, "", url.pathname + url.search + url.hash);
     applyShellLang();
+    if (S.meta) fillTownOptions();
     if (rerender && S.meta) route();
   }
   function wireLang() {
