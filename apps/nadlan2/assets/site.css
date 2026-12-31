@@ -377,13 +377,14 @@ table.an-compact th, table.an-compact td { padding: 8px 6px; white-space: normal
 .chip { display: inline-flex; align-items: center; justify-content: center; }
 #exp-close { min-width: 44px; }
 .exp-check { min-height: 44px; padding-bottom: 0; }
-.exp-check input[type="checkbox"], input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.exp-check input[type="checkbox"], input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
 .exp-label input[type="range"] { min-height: 44px; }
 details summary { min-height: 44px; display: flex; align-items: center; }
 th button { min-height: 44px; padding: 6px 4px; font: inherit; color: inherit; }
 th button:focus-visible, .exp-pick:focus-visible, .street-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .exp-pick { min-height: 44px; padding: 6px 4px; text-align: start; }
 ol.top-list a, ul.plain a { display: inline-flex; align-items: center; min-height: 44px; }
+.rankings-all { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 2px; }
 ol.top-list li > *, ul.plain li > * { min-width: 0; }
 .foot a, .crumbs a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 2px; }
 .btn:focus-visible, nav a[aria-current="page"]:focus-visible,
