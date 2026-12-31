@@ -27,7 +27,8 @@ Cache policy, from how the site is built:
   asset gets a new URL from the shell, so the old one never needs
   revalidating. The same asset without ``?v=`` revalidates.
 - Other data files: one hour, then revalidate. The deal archive is
-  rebuilt by hand on a monthly-ish cadence (the hub already calls the
+  rebuilt weekly by ops/refresh_nadlan2.sh into the run-data overlay
+  (the hub already calls the
   snapshot stale after 30 days), so an hour is fresh enough for the
   large town/hood files while a refresh still lands the same day.
 
@@ -55,6 +56,11 @@ from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
+# Weekly refresh overlay (ops/refresh_nadlan2.sh, mapping-refresh pattern):
+# rebuilt shell + data land in ~/run-data/nadlan2/{index.html,data/} and are
+# preferred over the committed snapshot when present, so a refresh never
+# dirties the git checkout. Absent overlay = committed snapshot serves.
+OVERLAY = Path(os.environ.get("NADLAN2_OVERLAY", Path.home() / "run-data" / "nadlan2"))
 HOST = os.environ.get("NADLAN2_HOST", "127.0.0.1")
 PORT = int(os.environ.get("NADLAN2_PORT", "8785"))
 
@@ -126,7 +132,7 @@ def health_payload(today: date | None = None, meta_path: Path | None = None) -> 
         "max_age_days": DEALS_THROUGH_MAX_AGE_DAYS,
     }
     try:
-        meta = json.loads((meta_path or ROOT / "data" / "meta.json").read_text(encoding="utf-8"))
+        meta = json.loads((meta_path or _served_meta_path()).read_text(encoding="utf-8"))
         raw = meta["deals_through"]
         through = date.fromisoformat(raw)
     except (OSError, ValueError, KeyError, TypeError):
@@ -140,6 +146,23 @@ def health_payload(today: date | None = None, meta_path: Path | None = None) -> 
         stale=age < 0 or age > DEALS_THROUGH_MAX_AGE_DAYS,
     )
     return payload
+
+
+def _overlay_file(rel: str) -> Path | None:
+    """A refresh-overlay file, or None. Same escape/dotfile rules as ROOT."""
+    candidate = OVERLAY / rel
+    try:
+        resolved = candidate.resolve()
+        resolved.relative_to(OVERLAY.resolve())
+    except (OSError, ValueError):
+        return None
+    if any(part.startswith(".") for part in resolved.relative_to(OVERLAY.resolve()).parts):
+        return None
+    return resolved if resolved.is_file() else None
+
+
+def _served_meta_path() -> Path:
+    return _overlay_file("data/meta.json") or ROOT / "data" / "meta.json"
 
 
 def security_headers() -> list[tuple[str, str]]:
@@ -178,10 +201,16 @@ def public_file(path: str) -> Path | None:
     dotfiles) is not public, and ``..`` cannot escape the site folder.
     """
     if path in ("/", "/index.html"):
+        overlay = _overlay_file("index.html")
+        if overlay is not None:
+            return overlay
         candidate = ROOT / "index.html"
     elif path.startswith("/assets/") and Path(path).suffix in (".js", ".css"):
         candidate = ROOT / path.lstrip("/")
     elif path.startswith("/data/") and Path(path).suffix in (".json", ".geojson"):
+        overlay = _overlay_file(path.lstrip("/"))
+        if overlay is not None:
+            return overlay
         candidate = ROOT / path.lstrip("/")
     else:
         return None

@@ -1,0 +1,18 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Weekly nadlan2 snapshot refresh; script in
+# apps/nadlan2/ops/refresh_nadlan2.sh (mapping-refresh pattern).
+[Unit]
+Description=Weekly refresh of the nadlan2 property-price snapshot
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/bin/bash %h/funwithdata/apps/nadlan2/ops/refresh_nadlan2.sh
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+# The script logs to ~/run-logs/nadlan2-refresh.log, writes
+# ~/run-logs/nadlan2-refresh-FAILED and appends ~/run-logs/alerts.log on
+# failure, and exits non-zero, so `systemctl --user status
+# ziondata-nadlan2-refresh` and the journal also show failures.
