@@ -28,3 +28,27 @@ def test_tap_targets_and_filters_word_label():
     assert 'content:"Filters"' in APP
     assert APP.count("min-height:44px") >= 5
     assert '[data-testid="stTooltipIcon"]' in APP
+
+
+def test_inner_controls_are_real_tap_targets():
+    # Measured live at 390px (2026-12-31 sweep, 1 pass / 39 fail): the
+    # help wrapper was 44px but its button 16px, select Open 32x38,
+    # multiselect Open 32x22, combobox inputs 38/28px, slider inputs
+    # 16px tall, switch inputs 13px, tag remove buttons 15x7.
+    assert '[data-testid="stTooltipIcon"] button' in APP
+    assert '[data-testid="stSelectbox"] button[aria-label="Open"]' in APP
+    assert '[data-testid="stMultiSelect"] button[aria-label="Clear all"]' in APP
+    assert '[data-testid="stSelectbox"] input' in APP
+    assert '[data-testid="stMultiSelect"] input' in APP
+    assert '[data-testid="stSlider"] input[type="range"]' in APP
+    assert '[data-testid="stCheckbox"] input[type="checkbox"]' in APP
+    assert "stMultiSelectTagsContainer" in APP
+    assert "min-width:28px; min-height:28px" in APP
+
+
+def test_closed_sidebar_controls_are_not_reachable():
+    # Streamlit translates a collapsed sidebar off-canvas but leaves its
+    # controls focusable/enumerable at negative x; phone sweeps timed
+    # out clicking Open/Clear all in a sidebar nobody had opened.
+    assert '[data-testid="stSidebar"][data-collapsed="true"]' in APP
+    assert "display:none !important" in APP

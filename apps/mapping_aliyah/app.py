@@ -62,12 +62,44 @@ st.markdown(
 [data-testid="stTooltipIcon"], [data-testid="stTooltipHoverTarget"] {
   min-width:44px; min-height:44px; display:inline-flex; align-items:center;
   justify-content:center; }
+/* The help wrapper was 44px but the button inside it stayed 16px, so the
+   actual tap target was the icon. The button now fills its wrapper. */
+[data-testid="stTooltipIcon"] button {
+  width:44px; height:44px; min-width:44px; min-height:44px;
+  display:inline-flex; align-items:center; justify-content:center; }
 .stButton button, .stDownloadButton button { min-height:44px; }
 [data-testid="stExpander"] summary { min-height:44px; }
 [data-baseweb="select"] > div, [data-testid="stTextInput"] input,
 [data-testid="stNumberInput"] input { min-height:44px; }
+/* Selects: the combobox input was 38px (28px for multiselect) and the
+   Open/Clear-all buttons 32x38 / 32x22. All are 44px targets now. The
+   tag remove buttons inside a multiselect were 15x7; 28px keeps the
+   tags compact while staying tappable. */
+[data-testid="stSelectbox"] input, [data-testid="stMultiSelect"] input {
+  min-height:44px; }
+/* The multiselect filter input is squeezed to ~12px wide after the tags. */
+[data-testid="stMultiSelect"] input { min-width:44px; }
+[data-testid="stSelectbox"] button[aria-label="Open"],
+[data-testid="stMultiSelect"] button[aria-label="Open"],
+[data-testid="stMultiSelect"] button[aria-label="Clear all"] {
+  min-width:44px; min-height:44px; }
+[data-testid="stMultiSelect"] [data-testid="stMultiSelectTagsContainer"] button {
+  min-width:28px; min-height:28px; }
+/* The year slider's range inputs were 16px tall. */
+[data-testid="stSlider"] input[type="range"] { min-height:44px; }
 [data-testid="stToggle"] label, [data-testid="stCheckbox"] label {
   min-height:44px; display:flex; align-items:center; }
+/* Toggle switches: the real input is visually hidden inside a clipped
+   span and measured 13px; size it to the label's 44px target (the clip
+   keeps it invisible) and show focus on the label instead. */
+[data-testid="stCheckbox"] input[type="checkbox"] { width:44px; height:44px; }
+[data-testid="stCheckbox"] label:focus-within {
+  outline:2px solid #f2a600; outline-offset:2px; }
+/* A closed sidebar is a closed drawer. Streamlit only translates it
+   off-canvas, leaving every filter control focusable and enumerable
+   at negative x (phone sweeps timed out clicking Open/Clear all in a
+   sidebar nobody had opened). Hide it until Filters opens it. */
+[data-testid="stSidebar"][data-collapsed="true"] { display:none !important; }
 @media (max-width: 640px) {
   [data-testid="stDeckGlJsonChart"] { height: 70vw !important; min-height: 320px; max-height: 520px; }
   /* The frame Streamlit wraps the chart in keeps the chart's created
