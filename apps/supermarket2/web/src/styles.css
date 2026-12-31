@@ -195,6 +195,9 @@ ul.notes { padding-inline-start: 18px; display: grid; gap: 6px; }
 .map svg:active { cursor: grabbing; }
 .map-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: var(--step--1); color: var(--ink-2); margin-top: 6px; }
 .legend-bar { display: inline-block; width: 120px; height: 10px; border-radius: 5px; vertical-align: middle; }
+/* Price figures stay LTR-isolated inside Hebrew/RTL lines so ₪ amounts never scramble. */
+bdi[dir='ltr'] { unicode-bidi: isolate; direction: ltr; }
+.stale-badge { color: var(--amber, #b45309); font-weight: 600; white-space: nowrap; }
 .map-tiles image { filter: brightness(0.75) saturate(0.6); }
 .map-area.picks { cursor: pointer; }
 .map-frame { position: relative; }

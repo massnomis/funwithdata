@@ -22,6 +22,11 @@ export type BasketResult = {
   prices_as_of: string | null
   prices_newest: string | null
   undated_barcodes: number
+  // Headline prices older than the stale threshold (7 days), and how many
+  // compared stores are stale. Older servers omit both: treated as fresh/0.
+  prices_stale: boolean
+  stale_stores: number
+  stale_days: number
   // False when the server is an older version that does not send places at all.
   hasPlaces: boolean
 }
@@ -49,6 +54,9 @@ export function normalizeBasket(raw: unknown): BasketResult {
     prices_as_of: typeof r.prices_as_of === 'string' ? r.prices_as_of : null,
     prices_newest: typeof r.prices_newest === 'string' ? r.prices_newest : null,
     undated_barcodes: typeof r.undated_barcodes === 'number' ? r.undated_barcodes : 0,
+    prices_stale: r.prices_stale === true,
+    stale_stores: typeof r.stale_stores === 'number' ? r.stale_stores : 0,
+    stale_days: typeof r.stale_days === 'number' ? r.stale_days : 7,
     hasPlaces: Array.isArray(r.areas),
   }
 }
@@ -146,11 +154,19 @@ function estTotal(row: Row): number | null {
 
 // Complete baskets first: stores that list every item, then the fewest missing
 // (never hiding a missing count), then the cheapest, then the one listing more.
+// Stale (price file over a week old, or undated) stores stay listed and
+// flagged, but rank below fresh stores at the same completeness: a stale
+// total must never silently win cheapest.
+export function isStale(store: Row): boolean {
+  return store.stale === true
+}
+
 export function rankCompleteFirst(stores: Row[], items: number): Row[] {
   return [...stores].sort((a, b) => {
     const ma = missingCount(a, items)
     const mb = missingCount(b, items)
     if (ma !== mb) return ma - mb
+    if (isStale(a) !== isStale(b)) return isStale(a) ? 1 : -1
     const ta = estTotal(a)
     const tb = estTotal(b)
     if ((ta === null) !== (tb === null)) return ta === null ? 1 : -1
