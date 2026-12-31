@@ -2071,7 +2071,7 @@
           <p class="muted">${tr("home.highestSub", { year: S.meta.latest_full_year, date: esc(S.meta.deals_through) })}</p>
           ${thinN ? `<p class="muted">${tr("exp.thinNote", { towns: townsWord(thinN) })}</p>` : ""}
           <ol class="top-list">${top.map((t, i) => `<li><span><span class="rank">${i + 1}</span><a href="#/town/${t.code}">${nameBoth(t)}</a></span><span class="num">${ils(t.ppm)}</span></li>`).join("")}</ol>
-          <p style="margin-top:14px"><a href="#/rankings?sort=ppm_desc">${tr("home.allRankings")}</a></p>
+          <p style="margin-top:14px"><a class="rankings-all" href="#/rankings?sort=ppm_desc">${tr("home.allRankings")}</a></p>
         </div>
       </section>
       <section class="wrap block card" style="margin-bottom:0">

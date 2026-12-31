@@ -65,6 +65,30 @@ def test_skip_link_and_landmarks():
         assert label in HTML, label
 
 
+def test_all_town_rankings_link_has_its_own_44px_target():
+    """GCP-VM 390px sweep 20261231T121001Z: the home-page "All town rankings"
+    link was a bare inline link (~20px tall). It now carries its own class
+    with a 44px minimum height, in both languages (same markup)."""
+    assert 'class="rankings-all" href="#/rankings?sort=ppm_desc"' in JS
+    body = _rule(".rankings-all")
+    assert "min-height: 44px" in body, body
+    assert "display: inline-flex" in body, body
+    # both language strings still render inside that same link
+    assert '"home.allRankings"' in JS
+
+
+def test_checkbox_tap_targets_are_at_least_24px():
+    """Sweep 20261231T121001Z: the explorer "on" checkbox measured under 24px."""
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", CSS)
+    bodies = [b for sel, b in rules
+              if 'input[type="checkbox"]' in [s.strip() for s in sel.split(",")]]
+    assert bodies, "no global checkbox rule"
+    for b in bodies:
+        for prop in ("width", "height"):
+            m = re.search(prop + r":\s*(\d+)px", b)
+            assert m and int(m.group(1)) >= 24, (b, prop)
+
+
 def test_every_bdi_hebrew_name_carries_lang_and_dir():
     assert '<bdi dir="rtl">' not in JS  # bdi without lang mispronounces in screen readers
     assert JS.count('<bdi lang="he" dir="rtl">') >= 12
