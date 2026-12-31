@@ -323,7 +323,7 @@
     <summary data-he="על הנתונים">About this data</summary>
     <dl>
       <dt>Source</dt><dd>Live positions: adsb.lol (volunteer ADS-B receivers). Worldwide snapshot: OpenSky Network, refreshed at most every 15 minutes. Israeli aircraft registry: ADS-B Exchange and airport-data.com. Routes: adsbdb. Flight table: Israel Airports Authority via data.gov.il.</dd>
-      <dt>Vintage</dt><dd>The page checks every 10 seconds while it is open; new positions arrive every few minutes from a quota-paced source, and their age is shown in the trust strip above the map. They are marked stale after 5 minutes. The worldwide snapshot is taken at the time shown (up to 15 minutes old, not live). The flight table is the published schedule, read on each page refresh.</dd>
+      <dt>Vintage</dt><dd>The page checks every 10 seconds while it is open; new positions arrive every few minutes from a quota-paced source, and their age is shown in the trust strip above the map. They are marked stale after 2½ minutes, because local traffic moves on inside one quota-paced cycle. The worldwide snapshot is taken at the time shown (up to 15 minutes old, not live). The flight table is the published schedule, read on each page refresh.</dd>
       <dt>Coverage</dt><dd>250 nm (about 460 km) around the middle of Israel for live positions and the fleet lists; the worldwide layer covers every aircraft in the snapshot, with Israeli carriers picked out in gold. Coverage depends on volunteer receivers and on aircraft sending ADS-B.</dd>
       <dt>Unit</dt><dd>Altitude in feet (ft), speed in knots (kt) with km/h in brackets, distance in nautical miles (nm) with km in brackets. Counts are aircraft in view, not flights or passengers.</dd>
       <dt>Caveats</dt><dd>Receiver coverage has gaps. A plane counts as Israeli by tail number, ICAO address or airline flight code (see "What the numbers mean"). ETA is estimated from distance and speed. A reused flight number can match the wrong scheduled leg.</dd>
@@ -1149,8 +1149,9 @@
   }
 
   // Data age and honest stale state for the trust strip: plain text, refreshed on every tick.
-  // Matches FEED_STALE_S in server.py: the source publishes only every few minutes.
-  const STALE_AFTER_S = 300;
+  // Matches FEED_STALE_S in server.py: past 150 s local traffic has
+  // already churned, so the snapshot reads stale near a cycle's end.
+  const STALE_AFTER_S = 150;
   function updateTrust(d) {
     const el = $('trust-at');
     if (!el) return;

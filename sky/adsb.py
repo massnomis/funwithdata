@@ -95,7 +95,7 @@ TILES_FILE = Path(
 SHARED_TILES_MAX = 24  # newest cells kept in the shared file
 MAX_TILES_IN_MEMORY = 200
 MAX_TILE_AGE_S = 1800  # a live tile older than this is expired, never served as live
-STALE_TILE_S = 300  # a served tile older than this is reported as stale
+STALE_TILE_S = 150  # a served tile older than this is reported as stale (local traffic churns inside one ~170s quota cycle)
 
 
 def _quota_doc() -> dict:
