@@ -1954,6 +1954,116 @@ def build_itinerary(
     return Itinerary(option, tuple(walks), int(leave), int(arrive), conf)
 
 
+
+# ---------------------------------------------------------------------------
+# Start route: the chosen itinerary as follow-along steps
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ActiveStep:
+    """One follow-along step of a started route.
+
+    kind: 'walk' (to a boarding stop, or the final walk), 'wait' (at the
+    boarding stop), 'ride' (on the vehicle), 'arrive'. Times are scheduled
+    minutes of the day; live delays are applied by the caller, never baked
+    in here, so a step never claims a live position it does not have.
+    """
+
+    kind: str
+    title: str
+    detail: str
+    start_min: int
+    end_min: int
+    leg_index: int = -1  # ride/wait steps: which leg of the option
+    advance_label: str = "Next step"
+
+
+def active_steps(
+    it: "Itinerary",
+    origin_label: str,
+    destination_label: str,
+    stop_name,
+    ride_name,
+    walk_text,
+) -> list[ActiveStep]:
+    """The itinerary as Start-route steps: walk, wait, ride, (change walk,
+    wait, ride), final walk, arrive. `stop_name(stop_index)`,
+    `ride_name(route_index)` and `walk_text(WalkLeg)` supply display text,
+    so this stays free of table/UI knowledge and is unit-testable."""
+    legs = it.option.legs
+    steps: list[ActiveStep] = []
+    first = legs[0]
+    steps.append(ActiveStep(
+        "walk",
+        f"Walk to {stop_name(first.board_stop)}",
+        f"{walk_text(it.start_walk)} from {origin_label}. "
+        f"Leave by {clock(it.leave_min)} for the {clock(first.board_min)} departure.",
+        it.leave_min, first.board_min, 0, "I'm at the stop",
+    ))
+    for n, leg in enumerate(legs):
+        n_stops = leg.alight_row - leg.board_row
+        steps.append(ActiveStep(
+            "wait",
+            f"Wait for {ride_name(leg.route)} at {stop_name(leg.board_stop)}",
+            f"Scheduled {clock(leg.board_min)}. Get off at "
+            f"{stop_name(leg.alight_stop)} ({n_stops} stop{'s' if n_stops != 1 else ''}).",
+            leg.board_min, leg.board_min, n, "I'm on the bus",
+        ))
+        steps.append(ActiveStep(
+            "ride",
+            f"Ride {ride_name(leg.route)} to {stop_name(leg.alight_stop)}",
+            f"{n_stops} stop{'s' if n_stops != 1 else ''}, scheduled off at "
+            f"{clock(leg.alight_min)}. We warn you one stop before.",
+            leg.board_min, leg.alight_min, n, "I got off",
+        ))
+        if n + 1 < len(legs):
+            nxt = legs[n + 1]
+            cw = it.change_walks[n]
+            steps.append(ActiveStep(
+                "walk",
+                f"Change: walk to {stop_name(nxt.board_stop)}",
+                f"{walk_text(cw)}. Next departure {clock(nxt.board_min)} "
+                f"({nxt.board_min - leg.alight_min - cw.minutes} min to spare).",
+                leg.alight_min, nxt.board_min, n + 1, "I'm at the stop",
+            ))
+    last = legs[-1]
+    steps.append(ActiveStep(
+        "walk",
+        f"Walk to {destination_label}",
+        f"{walk_text(it.end_walk)}, arriving about {clock(it.arrive_min)}.",
+        last.alight_min, it.arrive_min, -1, "I'm here",
+    ))
+    steps.append(ActiveStep(
+        "arrive", f"You've arrived at {destination_label}",
+        f"Scheduled arrival {clock(it.arrive_min)}.", it.arrive_min, it.arrive_min,
+        -1, "Done",
+    ))
+    return steps
+
+
+def scheduled_step_index(steps: list[ActiveStep], now_min: float) -> int:
+    """Where the timetable alone says you should be (an estimate, labelled
+    as such in the UI; manual advance stays authoritative)."""
+    idx = 0
+    for i, step in enumerate(steps):
+        if now_min >= step.start_min:
+            idx = i
+    return idx
+
+
+def ride_progress(stop_minutes: list[int], now_min: float) -> tuple[int, int]:
+    """(stops remaining incl. the alighting stop, index of next stop) by
+    scheduled stop minutes. Before boarding every stop remains; at/after
+    the alighting minute, zero remain and the index points at alighting."""
+    if not stop_minutes:
+        return 0, 0
+    nxt = next((i for i, m in enumerate(stop_minutes) if m > now_min), len(stop_minutes) - 1)
+    if now_min >= stop_minutes[-1]:
+        return 0, len(stop_minutes) - 1
+    return len(stop_minutes) - 1 - nxt + 1 if nxt else len(stop_minutes) - 1, nxt
+
+
 def sort_itineraries(items: list[Itinerary], mode: str = "best") -> list[Itinerary]:
     """Rank itineraries (best first), ties broken by the next criteria below.
 
