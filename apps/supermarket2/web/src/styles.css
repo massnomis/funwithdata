@@ -103,6 +103,8 @@ h3 { font-size: var(--step-1); margin: 20px 0 8px; }
 .examples a, .shortcuts a, .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
 .examples a:hover, .shortcuts a:hover, .chip:hover { border-color: var(--green); }
 .shortcuts { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+/* In-sentence browse links still get a full 44px tap target. */
+.browse-links a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; margin-inline: -8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 input.qty { width: 92px; }
 

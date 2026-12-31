@@ -71,7 +71,7 @@ export default function Overview() {
         <p className="muted small">Every store that publishes its prices, one dot each.</p>
         <StoreMap label="All stores that publish prices" height={480} />
       </section>
-      <p className="muted small">
+      <p className="muted small browse-links">
         Browse by <Link to="/chains">chain</Link>, the <Link to="/index">staples index</Link>, or today's{' '}
         <Link to="/deals">deals</Link>.
       </p>

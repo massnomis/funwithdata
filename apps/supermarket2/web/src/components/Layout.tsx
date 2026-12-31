@@ -112,7 +112,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <button ref={menuButton} type="button" className="menu-button" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>
           {open ? 'Close' : <>Menu{current ? <span className="menu-current"> · {current.label}</span> : null}</>}
         </button>
-        <Link to="/" className="brand" aria-label="Basket Map home">
+        <Link to="/" className="brand" aria-label="Basket Map home" onClick={() => setOpen(false)}>
           Basket<span className="brand-2"> Map</span>
         </Link>
         <Link to="/search" className="top-link">Compare prices</Link>
