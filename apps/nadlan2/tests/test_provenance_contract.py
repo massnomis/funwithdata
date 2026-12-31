@@ -40,7 +40,7 @@ def test_shell_headline_matches_bundled_data():
     # Both the no-script block and the pre-script main block carry it.
     assert shell.count(f"median ₪{_fmt(row['median_ppm'])} per m² in {row['year']}") == 2
     assert f"from {_fmt(row['clean_sales'])} clean home sales" in shell
-    assert f"across {_fmt(meta['towns_reliable_full_year'])} towns with a figure (5+ sales; reliable at 30+)" in shell
+    assert f"across {_fmt(meta['towns_reliable_full_year'])} towns with a figure (5+ sales; under 10 not ranked; reliable at 30+)" in shell
     assert shell.count(meta["deals_through"]) == 2
     assert "Tax Authority deal records" in shell
     assert "Not an appraisal" in shell

@@ -13,7 +13,7 @@ Language: English by default, with a Hebrew (right-to-left) toggle. `?lang=he` m
 - **Hot streets** (`#/streets`): dearest streets by median ₪/m² over 24 months (8+ sales), fitted lines + sale-parcel dots + top-10 rank badges on a zoomable map, top-50 nationwide toggle, and Sexy Neighbourhoods (ranked hoods, 5+ sales, solid green→red heat underlay, grey = too few sales). Street data is built on the PC by `tools/build_streets.py` into gitignored `data/streets/`; until then the page says so and still shows Sexy Neighbourhoods.
 - **Map** (home): national figures, a map of towns coloured by ₪/m², highest prices, biggest five-year rises.
 - **Town** (`#/town/<code>`): headline figures, price history against the national line, neighbourhood map with a detail panel, all years.
-- **Rankings** (`#/rankings`): towns with a figure (5+ sales), filterable by district and sortable.
+- **Rankings** (`#/rankings`): towns with 10+ sales, filterable by district and sortable; towns with 5-9 sales are listed below, unranked.
 - **Compare** (`#/compare?c=<code>,<code>`): up to four towns on one chart.
 - **Estimate a home price** (`#/estimate`): a rough figure from the town median, scaled for size, age and new builds with the price-model coefficients.
 - **Sales on one plot** (`#/parcel`): the residential sales recorded on one parcel, by block (gush) and parcel number (helka). The address search holds one index per town in memory and suggests street names from the register (Hebrew only; the register gives no English street names) and matches the town name in Hebrew and English; each parcel shows its 10 most recent reported deals. The place search offers towns in Hebrew and English and neighbourhoods in Hebrew.
@@ -86,6 +86,10 @@ Figures are labelled, never silently ranked, below these counts:
 - Hot streets: at least 8 sales per street over 24 months; street
   lines are fitted through sale-parcel centres, not surveyed
   centrelines.
+- Thin towns (**under 10** clean sales): badged "few sales" and muted
+  wherever the town figure shows, headlined as the middle half (p25-p75)
+  with the sale count (median secondary), and left out of price
+  orderings (home list, map top list, town rankings).
 - Rankings that compare places (analyst yield/momentum, comparable
   change): **n ≥ 30** clean sales, current year; five-year town
   change needs 20+ sales in both years and a similar typical home

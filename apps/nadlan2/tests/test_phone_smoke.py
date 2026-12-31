@@ -30,8 +30,9 @@ DATA = SITE / "data"
 # Everything the first route waits on: shell + assets + eager load() files.
 # Heavy files (series, hoods, amenities, hood_extra; ~336 KB gzip) lazy-load
 # on the first route/control that needs them. Budget is a regression guard,
-# not a target: current eager gzip total is ~345 KB.
-INITIAL_GZIP_BUDGET = 380_000
+# not a target. Raised 380k->382k 2026-12-31 for geography hierarchy +
+# thin-town honesty (badges/ranges/unranked, HE+EN); copy trimmed first.
+INITIAL_GZIP_BUDGET = 382_000
 LAZY_DATA = ["data/series.json", "data/hoods.geojson",
              "data/amenities.json", "data/hood_extra.json",
              "data/valuation.json"]
