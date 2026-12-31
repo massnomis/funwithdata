@@ -335,6 +335,7 @@ struct MoreScreen: View {
                         }
                     }
                 }
+                Section { BuildStampFooter() }
             }
             .ziondataList()
             .safeAreaInset(edge: .bottom) { AsOfBar(asOf: overview.asOf, cached: overview.isCached) }

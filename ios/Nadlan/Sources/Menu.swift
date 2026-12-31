@@ -164,6 +164,7 @@ struct MoreScreen: View {
                         }
                     }
                 }
+                Section { BuildStampFooter() }
             }
             .ziondataList()
             .safeAreaInset(edge: .bottom) { DealsThroughBar(snapshot: snapshot).padding(.bottom, 4) }

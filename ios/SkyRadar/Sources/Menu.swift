@@ -72,6 +72,7 @@ struct MoreScreen: View {
                         }
                     }
                 }
+                Section { BuildStampFooter() }
             }
             .ziondataList()
             .navigationTitle(tr("More", "עוד"))
