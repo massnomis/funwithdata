@@ -438,3 +438,32 @@ def test_plan_two_changes_uses_three_rides_and_keeps_change_slack():
     assert best.arrive_min == 638
     for prev, nxt in zip(best.legs, best.legs[1:], strict=False):
         assert nxt.board_min >= prev.alight_min + 2  # change slack kept
+
+
+def test_active_steps_direct_and_change():
+    from functools import partial
+
+    from trip_planner import active_steps, ride_progress, scheduled_step_index
+
+    table = make_table()
+    walker = partial(street_walk, use_streets=False)
+    options = plan_trips(table, table.stops, build_index(table), place(0), place(2), 590)
+    change = [o for o in options if o.transfers][0]
+    it = build_itinerary(table.stops, change, place(0), place(2), 590, walker)
+    steps = active_steps(
+        it, "A", "B",
+        lambda s: f"Stop {s}", lambda r: f"Line {r + 1}",
+        lambda w: f"{w.km:.1f} km · {w.minutes} min",
+    )
+    assert [s.kind for s in steps] == [
+        "walk", "wait", "ride", "walk", "wait", "ride", "walk", "arrive",
+    ]
+    assert steps[1].advance_label == "I'm on the bus"
+    assert steps[2].advance_label == "I got off"
+    assert "Leave by" in steps[0].detail
+    assert scheduled_step_index(steps, steps[0].start_min - 5) == 0
+    assert scheduled_step_index(steps, steps[-1].start_min + 5) == len(steps) - 1
+    # ride progress: board 600, stops 605, alight 610
+    assert ride_progress([600, 605, 610], 600) == (2, 1)
+    assert ride_progress([600, 605, 610], 606) == (1, 2)
+    assert ride_progress([600, 605, 610], 610) == (0, 2)

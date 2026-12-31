@@ -132,3 +132,30 @@ route_planner._leave_countdown({minute - 60})
     assert any(re.search(r"Leave by .* 2[45] min to go", c) for c in captions), captions
     assert any("Time to leave" in w.value for w in at.warning)
     assert any("has passed" in c for c in _texts(at.caption))
+
+
+def test_active_panel_steps_and_advance():
+    script = PATHS + """
+import dataclasses
+import numpy as np
+import streamlit as st
+from modes import route_planner
+from test_trip_planner import make_table, place
+from trip_planner import build_index, build_itinerary, plan_trips, street_walk
+from functools import partial
+
+table = make_table()
+table = dataclasses.replace(table, inst_trip_id=np.array([f"T{i}" for i in range(len(table.inst_route))]))
+index = build_index(table)
+options = [o for o in plan_trips(table, table.stops, index, place(0), place(2), 590) if o.transfers]
+it = build_itinerary(table.stops, options[0], place(0), place(2), 590,
+                     partial(street_walk, use_streets=False))
+route_planner._start_route(it.signature)
+route_planner._active_panel(table, table.stops, index, it, place(0), place(2), "2026-12-17")
+"""
+    at = AppTest.from_string(script).run()
+    assert not at.exception
+    assert any("Route started" in m.value for m in at.markdown)
+    assert any("Walk to" in m.value for m in at.markdown)
+    labels = [b.label for b in at.button]
+    assert "I'm at the stop" in labels and "End trip" in labels

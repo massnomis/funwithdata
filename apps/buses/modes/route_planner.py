@@ -82,6 +82,8 @@ from modes.route_explorer import _fit_view
 
 MAP_HEIGHT = 520
 PICK_KEY = "rp_pick"  # the signature of the itinerary shown on the map
+ACTIVE_KEY = "rp_active_sig"  # signature of the started route, if any
+ACTIVE_STEP_KEY = "rp_active_step"
 SORT_KEY = "rp_sort"
 STREETS_KEY = "rp_streets"
 WHEELCHAIR_KEY = "rp_wheelchair"  # only buses and trains a wheelchair can take
@@ -398,7 +400,7 @@ def render() -> None:
         planning_slot.empty()
 
     with tabs[0]:
-        _options_tab(table, stops, origin, destination, itineraries)
+        _options_tab(table, stops, origin, destination, itineraries, day, index)
     with tabs[1]:
         _eta_tab(table, stops, itineraries, origin, destination, day)
     # Saving and sharing sit below the results so "N ways to go" stays above the fold.
@@ -1295,12 +1297,148 @@ def _access_text(table, option: tp.Option) -> str:
     return "Not known"
 
 
+
+def _t(en: str, he: str) -> str:
+    return he if current_lang() == "he" else en
+
+
+def _start_route(sig: str) -> None:
+    st.session_state[ACTIVE_KEY] = sig
+    st.session_state[ACTIVE_STEP_KEY] = 0
+
+
+def _end_route() -> None:
+    st.session_state.pop(ACTIVE_KEY, None)
+    st.session_state.pop(ACTIVE_STEP_KEY, None)
+
+
+def _active_advance(delta: int, total: int) -> None:
+    cur = int(st.session_state.get(ACTIVE_STEP_KEY, 0))
+    st.session_state[ACTIVE_STEP_KEY] = max(0, min(total - 1, cur + delta))
+
+
+@st.fragment(run_every=30)
+def _active_panel(table, stops, index, it, origin, destination, day) -> None:
+    """Follow-along view for a started route. Manual advance is the reliable
+    mechanism in a browser tab; times/progress are scheduled estimates,
+    labelled as such, with the live delay applied where vehicles report."""
+    steps = tp.active_steps(
+        it, origin.label, destination.label,
+        lambda s: _stop_name(stops, s),
+        lambda r: _ride(table, r),
+        _walk_text,
+    )
+    total = len(steps)
+    cur = max(0, min(total - 1, int(st.session_state.get(ACTIVE_STEP_KEY, 0))))
+    step = steps[cur]
+    now = israel_now()
+    now_min = now.hour * 60 + now.minute + now.second / 60
+    sched_idx = tp.scheduled_step_index(steps, now_min)
+
+    with st.container(border=True):
+        st.markdown(f"### {_t('Route started', 'המסלול התחיל')} · {cur + 1}/{total}")
+        st.progress((cur + 1) / total)
+        st.markdown(f"**{esc(step.title)}**")
+        st.markdown(esc(step.detail))
+        if step.kind == "walk" and cur == 0:
+            left = it.leave_min - now_min
+            if left > 0:
+                st.caption(_t(f"Leave by {tp.clock(it.leave_min)} — {left:.0f} min to go.",
+                              f"לצאת עד {tp.clock(it.leave_min)} — עוד {left:.0f} דקות."))
+            elif left > -5:
+                st.warning(_t("Time to leave now.", "הזמן לצאת עכשיו."),
+                           icon=":material/directions_walk:")
+        if step.kind in ("wait", "ride") and step.leg_index >= 0:
+            leg = it.option.legs[step.leg_index]
+            delay, basis = 0.0, "timetable only"
+            if day == israel_today():
+                try:
+                    route_id = int(table.routes["route_id"].iat[leg.route])
+                    pings, _used, _age = fetch_line_pings_adaptive((route_id,), 10)
+                    mine = pings[pings["line_ref"] == route_id] if not pings.empty else pings
+                    buses = tp.bus_delays(table, index, leg.route,
+                                          latest_per_vehicle(mine), "Asia/Jerusalem")
+                    delay, basis = tp.leg_delay(leg, buses)
+                except Exception:
+                    _LOG.debug("No live delay for active leg.", exc_info=True)
+            if basis == "timetable only":
+                st.caption(_t(
+                    f"Scheduled {tp.clock(leg.board_min)} — no live vehicle reporting, "
+                    "so this is the timetable, not a live ETA.",
+                    f"מתוכנן {tp.clock(leg.board_min)} — אין דיווח חי, זה לוח הזמנים."))
+            else:
+                st.caption(_t(
+                    f"Live-adjusted departure about {tp.clock(leg.board_min + delay)} "
+                    f"({delay:.0f} min late, {basis}).",
+                    f"יציאה מעודכנת בערך {tp.clock(leg.board_min + delay)} "
+                    f"({delay:.0f} דקות איחור)."))
+            if step.kind == "ride":
+                rows = range(leg.board_row, leg.alight_row + 1)
+                minutes = [int(table.minute[r]) for r in rows]
+                stop_ids = [int(table.stop[r]) for r in rows]
+                remaining, nxt = tp.ride_progress(minutes, now_min)
+                if remaining > 0:
+                    st.markdown(_t(
+                        f"**{remaining} stop{'s' if remaining != 1 else ''} to go** "
+                        f"(by the timetable, estimated) · next: "
+                        f"**{esc(_stop_name(stops, stop_ids[nxt]))}** "
+                        f"{tp.clock(minutes[nxt])}",
+                        f"**עוד {remaining} תחנות** (לפי לוח הזמנים, משוער) · הבאה: "
+                        f"**{esc(_stop_name(stops, stop_ids[nxt]))}** {tp.clock(minutes[nxt])}"))
+                if remaining == 2:
+                    st.warning(_t(
+                        f"Get ready — you get off at the stop after next: "
+                        f"{_stop_name(stops, leg.alight_stop)}.",
+                        f"להתכונן — יורדים בתחנה שאחרי הבאה: "
+                        f"{_stop_name(stops, leg.alight_stop)}."),
+                        icon=":material/notifications_active:")
+                elif remaining == 1:
+                    st.error(_t(
+                        f"Next stop is yours — get off at {_stop_name(stops, leg.alight_stop)}!",
+                        f"התחנה הבאה שלך — לרדת ב{_stop_name(stops, leg.alight_stop)}!"),
+                        icon=":material/notifications_active:")
+                elif remaining == 0:
+                    st.warning(_t("By the timetable you should be off now — tap "
+                                  "\"I got off\" when you are.",
+                                  "לפי לוח הזמנים כבר היית צריך לרדת."),
+                               icon=":material/directions_bus:")
+        if sched_idx != cur and step.kind != "arrive":
+            st.caption(_t(
+                "Progress here is by the timetable (estimated) — tap the button "
+                "below as you actually move; that is what counts.",
+                "ההתקדמות לפי לוח הזמנים (משוער) — ללחוץ על הכפתור כשזזים בפועל."))
+        c_back, c_next, c_end = st.columns([1, 2, 1])
+        with c_back:
+            st.button(_t("Back", "חזרה"), key="rp_active_back", width="stretch",
+                      disabled=cur == 0, on_click=_active_advance, args=(-1, total))
+        with c_next:
+            if step.kind == "arrive":
+                st.button(_t("Done", "סיום"), key="rp_active_done", type="primary",
+                          width="stretch", on_click=_end_route)
+            else:
+                st.button(step.advance_label, key="rp_active_next", type="primary",
+                          width="stretch", on_click=_active_advance, args=(1, total))
+        with c_end:
+            st.button(_t("End trip", "סיום מסלול"), key="rp_active_end",
+                      width="stretch", on_click=_end_route)
+        with st.expander(_t("All steps", "כל השלבים")):
+            for i, s in enumerate(steps):
+                mark = "✅" if i < cur else "➡️" if i == cur else "▫️"
+                st.markdown(f"{mark} {i + 1}. {esc(s.title)} — {esc(s.detail)}")
+        st.caption(_t(
+            "Keep this tab open: warnings show here only (a browser tab cannot "
+            "buzz your pocket like the app).",
+            "להשאיר את הלשונית פתוחה: האזהרות מופיעות כאן בלבד."))
+
+
 def _options_tab(
     table,
     stops: pd.DataFrame,
     origin: tp.Place | None,
     destination: tp.Place | None,
     itineraries: list[tp.Itinerary],
+    day: str | None = None,
+    index=None,
 ) -> None:
     if origin is None or destination is None:
         st.info(
@@ -1377,6 +1515,20 @@ def _options_tab(
         selection_mode="single",
     )
     chosen = chosen_itinerary(itineraries)
+    if st.session_state.get(ACTIVE_KEY) == chosen.signature:
+        _active_panel(table, stops, index, chosen, origin, destination, day)
+    else:
+        st.button(
+            _t("Start route", "התחל מסלול"),
+            icon=":material/navigation:",
+            type="primary",
+            width="stretch",
+            key="rp_start_route",
+            on_click=_start_route,
+            args=(chosen.signature,),
+            help=_t("Follow this trip step by step: walk, wait, ride, get-off warning.",
+                    "לעקוב אחרי המסלול שלב אחר שלב."),
+        )
     _steps(table, stops, chosen, origin, destination)
     _leave_countdown(chosen.leave_min)
     _official_feed(table, stops, chosen)
