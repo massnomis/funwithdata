@@ -131,13 +131,40 @@ After any refresh, update the headline numbers in the `index.html`
 shell to the new `meta.json`/`national.json` values and run the
 tests — `test_provenance_contract.py` checks shell against data, so
 a stale shell fails the suite instead of reaching visitors. The
-refresh itself is manual (runbook below); what is scheduled is the
-watching: the hub and ops freshness runner judge `meta.json` every
-3 minutes and alert when it goes stale (see Freshness under
+refresh itself is automated weekly (below); what is also scheduled
+is the watching: the hub and ops freshness runner judge `meta.json`
+every 3 minutes and alert when it goes stale (see Freshness under
 Hosting), and the trust line shows the deals-through date on every
 page meanwhile.
 
-### Refresh runbook
+### Weekly automated refresh (PC)
+
+`ops/refresh_nadlan2.sh` under
+`ops/systemd/ziondata-nadlan2-refresh.{service,timer}` (Mon 06:17
+Asia/Jerusalem, after the daily 05:15 nadlan deal refresh; Samuel
+2026-12-31). It first asks over.org.il for the archive schema row
+total: unchanged since the last build means no ~520 MB download and
+no rebuild, just a logged check in `~/run-data/nadlan2/status.json`.
+Changed means a full staging rebuild (pipeline archive + CBS,
+hedonic refit from the deal database, every builder above, shell
+headline), delta guards (deals-through never backwards, towns and
+clean sales never materially shrinking, quarters/meta cut-offs
+agreeing), publish by directory swap into the runtime overlay
+`~/run-data/nadlan2/{index.html,data/}` — `serve.py` prefers the
+overlay over the committed snapshot, so the git checkout is never
+dirtied — restart of `ziondata-nadlan2` only, and a health gate on
+the new `deals_through`, with rollback to the previous overlay on
+failure. Failure leaves `~/run-logs/nadlan2-refresh-FAILED`, an
+`alerts.log` line, a non-zero exit and last-good data serving; log
+at `~/run-logs/nadlan2-refresh.log`. The valuation coefficients are
+carried over unchanged: refitting them is the legal pipeline's job
+(`tools/fit_valuation.py` refuses), not this refresh's. Run by hand:
+`apps/nadlan2/ops/refresh_nadlan2.sh [--force]`. Install:
+`cp ops/systemd/ziondata-nadlan2-refresh.* ~/.config/systemd/user/
+&& systemctl --user daemon-reload && systemctl --user enable --now
+ziondata-nadlan2-refresh.timer`.
+
+### Refresh runbook (manual fallback)
 
 Prerequisite, outside this folder: the `nadlan_prices` pipeline has
 fetched a new deal archive and rebuilt `history_data/`, `sources/`

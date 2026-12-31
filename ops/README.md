@@ -25,6 +25,7 @@ Live since 24 December 2026. One user unit per site, in `ops/systemd/`; nadlan h
 | `ziondata-supermarkets-import.timer` | hourly: publish supermarket chains/stores/prices into ziondata-core (unit in the core repo) | n/a | journal |
 | `ziondata-property-import.timer` | daily: publish property aggregates into ziondata-core (unit in the core repo) | n/a | journal |
 | `ziondata-health.timer` | every 3 minutes: restarts a site after 3 failed checks in a row, and alerts when a site's data goes stale | n/a | `ziondata-health.log` |
+| `ziondata-nadlan2-refresh.timer` | weekly Mon 06:17 Israel time: rebuild the nadlan2 snapshot into the `~/run-data/nadlan2` overlay when the Tax Authority archive grows (schema-total gate; script `apps/nadlan2/ops/refresh_nadlan2.sh`) | n/a | `nadlan2-refresh.log` |
 
 ```bash
 systemctl --user list-units 'ziondata-*' 'nadlan*'    # what is running

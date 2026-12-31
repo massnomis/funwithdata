@@ -1,0 +1,15 @@
+# Monday 06:17 Israel time: after the daily 05:15 nadlan deal refresh
+# (database the builders read) and the 05:47 mapping refresh.
+# Persistent=true: a run missed while WSL/Windows was off happens at
+# next start (nadlan/mapping pattern). RandomizedDelaySec spreads load.
+[Unit]
+Description=Refresh the nadlan2 snapshot weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 06:17:00 Asia/Jerusalem
+RandomizedDelaySec=10min
+Persistent=true
+Unit=ziondata-nadlan2-refresh.service
+
+[Install]
+WantedBy=timers.target
