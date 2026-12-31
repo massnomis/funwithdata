@@ -37,7 +37,7 @@ CATALOG = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
 # would be silently ignored, so it must be added here deliberately.
 ALLOWED_SITE_KEYS = {
     "id", "group", "emoji", "name", "desc", "source",
-    "url", "data_url", "health_required", "embed", "planned",
+    "url", "data_url", "health_required", "embed", "planned", "geolocation",
 }
 REQUIRED_SITE_KEYS = {"id", "group", "emoji", "name", "desc", "url", "data_url", "embed"}
 
@@ -72,7 +72,7 @@ def test_every_site_has_the_fields_the_hub_reads():
         assert isinstance(site["name"], str) and site["name"].strip()
         assert isinstance(site["desc"], str) and len(site["desc"].strip()) >= 40
         assert isinstance(site["embed"], bool)
-        for flag in ("health_required", "planned"):
+        for flag in ("health_required", "planned", "geolocation"):
             if flag in site:
                 assert isinstance(site[flag], bool), f"{site['id']}.{flag}"
         if "source" in site:

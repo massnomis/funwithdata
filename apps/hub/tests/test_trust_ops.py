@@ -117,6 +117,31 @@ def test_security_headers_on_every_response(tmp_path, monkeypatch):
         httpd.shutdown()
 
 
+def test_permissions_policy_geolocation_scoped_to_flagged_embeds():
+    # Samuel approved 2026-12-31: hub previews of sites that actually
+    # use navigator.geolocation may ask for location; all other embeds
+    # stay blocked, never "*".
+    expected = {
+        f"{urlsplit(s['url']).scheme}://{urlsplit(s['url']).netloc}"
+        for s in CATALOG["sites"] if s.get("embed") and s.get("geolocation")
+    }
+    assert expected == {
+        "https://bus2.ziondata.link",
+        "https://bus.ziondata.link",
+        "https://weather.ziondata.link",
+    }
+    assert set(serve.geolocation_origins()) == expected
+    pp = serve.permissions_policy()
+    assert pp.startswith("camera=(), microphone=(), geolocation=(self ")
+    for origin in expected:
+        assert f'"{origin}"' in pp
+    assert pp.endswith("), payment=()")
+    assert "*" not in pp
+    # Iframe delegation mirrors the same catalog flag.
+    assert "site.geolocation ? ' allow=\"geolocation\"' : ''" in PAGE
+    assert "live.allow = frame.getAttribute('allow')" in PAGE
+
+
 def test_csp_frame_src_is_exactly_the_embed_origins(tmp_path, monkeypatch):
     httpd = _start(tmp_path, monkeypatch, _catalog())
     try:

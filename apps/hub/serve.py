@@ -524,6 +524,32 @@ def embed_origins() -> list[str]:
     return origins
 
 
+def geolocation_origins() -> list[str]:
+    """Embed origins allowed geolocation in the hub preview.
+
+    Samuel approved 2026-12-31: previews of sites that actually use
+    navigator.geolocation (Bus Map near-me, Zion Transport, Weather)
+    may ask for location; every other embed stays blocked. The
+    catalog `geolocation` flag is the single source: it drives both
+    this Permissions-Policy allowlist and the iframe allow attribute
+    in index.html. Never "*".
+    """
+    origins: list[str] = []
+    for site in load_config(False)["sites"]:
+        if not site.get("embed") or not site.get("geolocation"):
+            continue
+        parts = urlsplit(site["url"])
+        origin = f"{parts.scheme}://{parts.netloc}"
+        if origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+def permissions_policy() -> str:
+    geo = " ".join(['self'] + [f'"{o}"' for o in geolocation_origins()])
+    return f"camera=(), microphone=(), geolocation=({geo}), payment=()"
+
+
 def content_security_policy() -> str:
     frames = " ".join(embed_origins()) or "'none'"
     return (
@@ -546,7 +572,7 @@ def security_headers() -> list[tuple[str, str]]:
         ("Referrer-Policy", "strict-origin-when-cross-origin"),
         ("X-Frame-Options", "DENY"),
         ("Content-Security-Policy", content_security_policy()),
-        ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
+        ("Permissions-Policy", permissions_policy()),
         ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
         ("Cross-Origin-Opener-Policy", "same-origin"),
     ]
