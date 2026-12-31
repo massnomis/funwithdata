@@ -41,8 +41,9 @@ TZ = ZoneInfo("Asia/Jerusalem")
 CENTER = (31.5, 34.9)  # app.py's default live centre
 RADIUS_NM = 250  # one adsb.lol cell
 BOARD_TTL_S = 300
-# A feed older than this reads stale in /api/health: live tiles use the
-# same 5 minutes as sky/adsb STALE_TILE_S, the world snapshot the same
+# A feed older than this reads stale in /api/health: live tiles use
+# 5 minutes (a missed quota slot; the reader-facing stale line in
+# sky/adsb STALE_TILE_S is 150 s), the world snapshot the same
 # 20 minutes freshness.publish uses, the board twice its cache TTL.
 LIVE_STALE_S = 300
 WORLD_STALE_S = 20 * 60

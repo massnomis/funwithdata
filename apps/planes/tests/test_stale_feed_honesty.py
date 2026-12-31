@@ -66,14 +66,29 @@ def test_fresh_feed_is_not_stale(monkeypatch):
 
 def test_stale_threshold_boundary(monkeypatch):
     b = _board(monkeypatch, [])
-    # The source publishes about every 133-240 s, so 240 s is normal.
-    for age_s, state in [(59, "ok"), (240, "ok"), (301, "delayed")]:
+    # The source publishes about every 160-180 s, and local traffic
+    # churns inside that age (2026-12-31: aircraft missing at
+    # 165-200 s while stale read false). Past 150 s the reader is
+    # told stale/delayed, even though the collector is healthy.
+    for age_s, state in [(59, "ok"), (149, "ok"), (200, "delayed"), (301, "delayed")]:
         ms = int((time.time() - age_s) * 1000)
         b._snap = {"fetched_at": _iso(ms), "feed_time_ms": ms,
                    "planes": [], "summary": {"israeli": 1}}
         feed = b._feed_state(b._snap)
-        assert feed["state"] == state and feed["stale"] is (age_s > 300)
+        assert feed["state"] == state and feed["stale"] is (age_s > 150)
         assert feed["age_s"] in (age_s, age_s + 1)  # the age is still shown
+
+def test_health_ok_at_reader_stale_age_but_degraded_when_broken(monkeypatch):
+    # 200 s: stale for the reader, normal end of a quota cycle, so
+    # health must not flap. 400 s: a missed slot, health degrades.
+    for age_s, status in [(200, "ok"), (400, "degraded")]:
+        ms = int((time.time() - age_s) * 1000)
+        b = _board(monkeypatch, [([{}], ms)])
+        doc = b.snapshot()
+        assert doc["stale"] is True and doc["feed"]["state"] == "delayed"
+        health = b.health()
+        assert health["status"] == status and health["ok"] is (status == "ok")
+        assert health["feed_state"] == "delayed"
 
 def test_older_document_does_not_replace_newer(monkeypatch):
     now_ms = int(time.time() * 1000)
@@ -97,7 +112,7 @@ def test_page_ages_from_feed_time_and_never_caches_stale_as_live():
     assert "!feedDown(d) && !d.stale" in PAGE
 
 def test_page_copy_matches_the_real_publish_cadence():
-    assert "const STALE_AFTER_S = 300;" in PAGE
+    assert "const STALE_AFTER_S = 150;" in PAGE
     assert "age > STALE_AFTER_S" in PAGE and "age > 60" not in PAGE
     for claim in ("Updates every 10 seconds", "refreshed every 10 seconds",
                   "fetched every 10 seconds", "every 10 s;", "מתעדכן כל 10 שניות",

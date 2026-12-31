@@ -1165,7 +1165,7 @@ def live_view(
         if live["cells_total"] > 1:
             live_state += f" · {live['cells_live']}/{live['cells_total']} live tiles"
         if live.get("stale_cells"):
-            live_state += f" · {live['stale_cells']} tiles over 5 min old"
+            live_state += f" · {live['stale_cells']} tiles over 2½ min old"
         live_state += f" · updated {updated}"
         oldest = live.get("oldest_fetched_at")
         if oldest and live.get("fetched_at") and live["fetched_at"] - oldest > 300:

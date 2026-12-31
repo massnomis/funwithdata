@@ -35,11 +35,19 @@ LOG_DB = DATA / "landings.sqlite"
 # 127.0.0.1 on the Mac, where the tunnel connects locally. Docker sets PLANES_HOST=0.0.0.0.
 HOST, PORT = os.environ.get("PLANES_HOST", "127.0.0.1"), int(os.environ.get("PLANES_PORT", "8750"))
 TTL = 8.0
-# Positions older than this are stale, however recently we re-fetched them.
-# The page checks every 10 s, but the quota-paced core collector publishes
-# only about every 133-240 s, so 300 s is the first age that means something
-# is wrong. The page's STALE_AFTER_S must match.
-FEED_STALE_S = 300.0
+# Positions older than this are stale for the reader, however recently we
+# re-fetched them. The quota-paced core collector publishes about every
+# 160-180 s (500 adsb.lol calls/day), and local traffic churns inside
+# that age: at 165-200 s on 2026-12-31 three aircraft near Tel Aviv were
+# already missing while the feed still said ok/stale=false. So the
+# reader-facing stale line is 150 s, near the end of a normal cycle.
+# The page's STALE_AFTER_S must match.
+FEED_STALE_S = 150.0
+# Health is a different question: is the collector broken? A normal
+# cycle crosses 150 s before the next publish, so health only reads
+# degraded past 300 s (a missed slot), or on a fetch error. Otherwise
+# the health check would flap every cycle and alert on a healthy feed.
+FEED_BROKEN_S = 300.0
 RETRY_S = 30.0  # after a failed positions fetch, wait this long before trying again
 RATE_LIMIT_RETRY_S = 90.0  # after a 429, back off longer
 TIMETABLE_TTL = 300.0  # the Airports Authority table changes slowly
@@ -300,7 +308,17 @@ class Board:
                 age_s = round(time.time() - self._at)
             registry = {"loaded": bool(self.registry), "entries": len(self.registry)}
             has_snap = self._snap is not None
-        status = "ok" if state in ("ok", "no_israeli") else "degraded" if has_snap else "down"
+        # Delayed past FEED_STALE_S is honest labelling for the reader,
+        # not a broken collector: health degrades only past
+        # FEED_BROKEN_S or on a fetch error (see FEED_BROKEN_S).
+        broken = self._error is not None or (age_s is not None and age_s > FEED_BROKEN_S)
+        status = (
+            "ok"
+            if state in ("ok", "no_israeli") or (state == "delayed" and not broken)
+            else "degraded"
+            if has_snap
+            else "down"
+        )
         return {"ok": status == "ok", "status": status, "feed_state": state,
                 "last_good": snap_at, "age_s": age_s, "registry": registry}
 
