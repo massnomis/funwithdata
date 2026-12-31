@@ -19,6 +19,7 @@ another, except the two weather apps, which share `weather/weather_core.py` (the
 | `other_open_data` (Other open data) — **canonical**, other.ziondata.link | Streamlit | `cd apps/other_open_data && streamlit run app.py` | `cd apps/other_open_data && python3.11 -m pytest -q` |
 | `weather` (Israel Weather), weather.ziondata.link | Stdlib Python server + static page | `cd apps/weather && python3 server.py` | `cd apps/weather && python3 -m unittest discover -s tests` |
 | `weather_streamlit` (Israel Weather, Streamlit version) | Streamlit | `cd apps/weather_streamlit && streamlit run app.py` | `cd apps/weather_streamlit && python3.11 -m pytest -q` |
+| `nachalot` (Nachalot), nachalot.ziondata.link | Stdlib Python server + static page | `cd apps/nachalot && python3 server.py` | `cd apps/nachalot && python3 -m pytest tests -q` |
 | `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
 
 Install each app's own requirements first (for example `pip install -r requirements.txt`, or
