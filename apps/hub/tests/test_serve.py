@@ -650,17 +650,18 @@ def test_status_summary_counts_by_state_without_raw_http():
     tip = page[page.index("function techTip"):page.index("// Counts by state")]
     assert "HTTP" not in tip and "info.ms" not in tip and "info.code" not in tip
 
-def test_busmap_card_is_link_only_because_bus2_refuses_framing():
-    # bus2.ziondata.link answers with `Content-Security-Policy: frame-ancestors 'self'`
-    # and `X-Frame-Options: SAMEORIGIN` (checked 2026-12-31), so a hub Preview
-    # iframe there can never paint: the browser blocks it and logs one console
-    # error. Keep the card, the link and the health data, drop the embed.
+def test_busmap_card_embeds_because_bus2_allows_hub_framing():
+    # Samuel approved 2026-12-31 loosening bus2 framing over a link-only
+    # card (reverses PR #303): bus2.ziondata.link now sends
+    # `Content-Security-Policy: frame-ancestors 'self' https://ziondata.link`
+    # and no X-Frame-Options (bus-map-prototype PR #58), so the hub Preview
+    # iframe paints. Preview stays click-to-load, never auto-loaded.
     cfg = json.loads((ROOT / "sites.json").read_text(encoding="utf-8"))
     busmap = {s["id"]: s for s in cfg["sites"]}["busmap"]
     assert busmap["url"] == "https://bus2.ziondata.link/"
     assert busmap["data_url"] == "https://bus2.ziondata.link/api/status"
-    assert busmap["embed"] is False
-    assert "https://bus2.ziondata.link" not in serve.embed_origins()
+    assert busmap["embed"] is True
+    assert "https://bus2.ziondata.link" in serve.embed_origins()
     page = (ROOT / "index.html").read_text(encoding="utf-8")
     # A non-embedded card must not claim the site asks for a sign-in.
     assert "It asks you to sign in" not in page
