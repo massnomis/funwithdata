@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nachalot — farmstead businesses, yields &amp; prices in Israel | ziondata</title>
+<meta name="description" content="What a nachala (moshav farmstead) business actually earns in Israel: egg quota, tzimmerim, solar, PLACH storage, orchards, moshav collective shares, sale comps and closed deals. Dated, sourced, unverified claims flagged.">
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{--bg:#0f1410;--card:#1a221b;--ink:#eef3ec;--mut:#a7b8a4;--acc:#7fc96b;--warn:#e8b34b;--bad:#e06c5a;--line:#2c3a2d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+header{padding:14px 16px 8px;max-width:980px;margin:auto}
+h1{font-size:1.55rem;margin:.2em 0}.sub{color:var(--mut);margin:.2em 0 10px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+nav button,.lang{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:.95rem;min-height:44px;cursor:pointer}
+nav button.on{background:var(--acc);color:#10240c;font-weight:700}
+main{max-width:980px;margin:auto;padding:0 16px 40px}
+section{display:none}section.on{display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat b{font-size:1.35rem;display:block;color:var(--acc)}.stat span{color:var(--mut);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{cursor:pointer;color:var(--acc);white-space:nowrap}
+.wrap{overflow-x:auto}
+input,select{background:#111a12;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;font-size:1rem;width:100%}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:.78rem;color:var(--mut)}
+.tag.u{color:var(--warn);border-color:var(--warn)}
+a{color:var(--acc)}small{color:var(--mut)}
+label{display:block;margin:14px 0 4px;font-weight:600}
+label output{color:var(--acc);font-weight:700}
+input[type=range]{padding:0;accent-color:var(--acc)}
+.verdict{font-size:1.3rem;font-weight:800;padding:14px;border-radius:14px;text-align:center;margin:14px 0}
+.Green{background:#1d3a1a;color:#a8e69a}.Amber{background:#3d3013;color:#f2cd7e}.Red{background:#3d1d16;color:#f0a08e}
+footer{max-width:980px;margin:auto;padding:0 16px 30px;color:var(--mut);font-size:.88rem}
+[dir=rtl] th,[dir=rtl] td{text-align:right}
+</style>
+</head>
+<body>
+<header>
+<button class="lang" id="langBtn" aria-label="Language">עברית</button>
+<h1 id="t-title">🌾 Nachalot: what a farmstead business really earns</h1>
+<p class="sub" id="t-sub">A nachala is a moshav farmstead: house + agricultural land + rights. Nowhere in Israel does a buyable family nachala reliably yield over ~4% passive. This page shows the businesses, yields, sale comps, closed deals and moshav collective shares — dated and sourced.</p>
+<nav id="tabs"></nav>
+</header>
+<main>
+<section id="tab-overview" class="on">
+ <div class="stats" id="stats"></div>
+ <div class="card"><h2 id="t-headline-h">The short answer</h2><div id="headline"></div></div>
+ <div class="card"><h2 id="t-plach-h">PLACH (פל"ח) and the second dwelling</h2><div id="plach"></div></div>
+</section>
+<section id="tab-business">
+ <div class="filters"><input id="bizQ" type="search" placeholder="Search business…">
+ <select id="bizMode"><option value="">Passive + operator</option><option value="passive">Passive</option><option value="operator">Operator</option></select></div>
+ <div class="card wrap"><table id="bizTable"></table></div>
+</section>
+<section id="tab-comps">
+ <div class="filters"><input id="compQ" type="search" placeholder="Search place / business…">
+ <select id="compRegion"><option value="">All regions</option></select>
+ <select id="compKind"><option value="">Asks + closes</option><option value="ask">Asks</option><option value="close">Closed</option></select>
+ <select id="compPrice"><option value="0">Any price</option><option value="3000000">≤ ₪3m</option><option value="4500000">≤ ₪4.5m</option><option value="7000000">≤ ₪7m</option></select></div>
+ <p><small id="compNote"></small></p>
+ <div class="card wrap"><table id="compTable"></table></div>
+ <div class="card"><h2 id="t-closed-h">Closed-deal aggregates (Tax Authority)</h2><div id="closed"></div></div>
+ <div class="card"><h2 id="t-plain-h">Plain house &amp; plain land</h2><div id="plain"></div></div>
+</section>
+<section id="tab-moshav">
+ <div class="card wrap"><table id="moshavTable"></table></div>
+ <div class="card" id="moshavNote"></div>
+</section>
+<section id="tab-calc">
+ <div class="card">
+ <h2 id="t-calc-h">Family-structure calculator (anonymous example)</h2>
+ <p><small id="t-calc-note">Example only, nothing is sent or stored. Slide the family contribution and how it is split between gift, deferred loan and equity, plus mortgage and income, to see the annual loss and the income needed to break even.</small></p>
+ <div id="sliders"></div>
+ <div class="verdict" id="verdict"></div>
+ <div id="calcOut"></div>
+ </div>
+</section>
+<section id="tab-method"><div class="card" id="method"></div></section>
+</main>
+<footer><span id="foot"></span> · <a href="https://ziondata.link/">ziondata.link</a></footer>
+<script>
+let D=null, lang=localStorage.getItem('nachalot-lang')||'en';
+const T={
+ en:{tabs:[['overview','Overview'],['business','Businesses & yields'],['comps','Comps & prices'],['moshav','Moshav collective'],['calc','Calculator'],['method','Method']],
+ biz:['#','Business','Mode','Net anchor','Premium / capex','Risk','2nd dwelling'],comp:['Place','Region','Business','Price','Kind','Claimed income','Yield','Date','Source'],
+ mos:['Moshav','Region','Type','Collective','Est. member value','Basis'],unv:'unverified claim',src:'source',
+ calc:{price:'Purchase price, all-in (₪)',fam:'Family contribution (%)',gift:'Of family money: gift (%)',loan:'Of family money: deferred loan (%) — rest is equity',mort:'Mortgage (₪)',rate:'Mortgage rate (%/yr)',term:'Mortgage term (years)',income:'Verified business/rental income (₪/yr)',rent:'Avoided rent, two households (₪/yr)',carry:'Carrying costs: taxes, aguda, insurance, upkeep (₪/yr)'},
+ out:{annual:'Net annual position',monthly:'per month',be:'Break-even verified income needed',debt:'Debt service (mortgage + deferred-loan interest at 0% until due)',equity:'Family equity share of price',green:'GREEN — low loss',amber:'AMBER — moderate loss',red:'RED — heavy loss'}},
+ he:{tabs:[['overview','סקירה'],['business','עסקים ותשואות'],['comps','עסקאות ומחירים'],['moshav','האגודה'],['calc','מחשבון'],['method','שיטה']],
+ biz:['#','עסק','סוג','הכנסה נטו','פרמיה / השקעה','סיכון','יחידה שנייה'],comp:['מקום','אזור','עסק','מחיר','סוג','הכנסה מוצהרת','תשואה','תאריך','מקור'],
+ mos:['מושב','אזור','סוג','אגודה','ערך משוער לחבר','בסיס'],unv:'טענה לא מאומתת',src:'מקור',
+ calc:{price:'מחיר כולל (₪)',fam:'תרומת המשפחה (%)',gift:'מכסף המשפחה: מתנה (%)',loan:'מכסף המשפחה: הלוואה דחויה (%) — השאר הון',mort:'משכנתא (₪)',rate:'ריבית משכנתא (%/שנה)',term:'תקופת משכנתא (שנים)',income:'הכנסה מאומתת מעסק/שכירות (₪/שנה)',rent:'שכירות נחסכת, שני משקי בית (₪/שנה)',carry:'עלויות אחזקה: מסים, אגודה, ביטוח, תחזוקה (₪/שנה)'},
+ out:{annual:'מצב שנתי נטו',monthly:'לחודש',be:'הכנסה מאומתת לאיזון',debt:'שירות חוב (משכנתא; הלוואה דחויה 0% עד פירעון)',equity:'חלק ההון המשפחתי במחיר',green:'ירוק — הפסד נמוך',amber:'כתום — הפסד בינוני',red:'אדום — הפסד כבד'}}
+};
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null?'—':'₪'+Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function tabs(){ $('tabs').innerHTML=T[lang].tabs.map(([id,label],i)=>`<button data-tab="${id}" class="${i==0?'on':''}">${label}</button>`).join('');
+ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('main section').forEach(s=>s.classList.toggle('on',s.id==='tab-'+b.dataset.tab));});}
+function table(el,heads,rows){el.innerHTML='<tr>'+heads.map((h,i)=>`<th data-i="${i}">${h} ↕</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+ el.querySelectorAll('th').forEach(th=>th.onclick=()=>{const i=+th.dataset.i;const trs=[...el.rows].slice(1);
+ const num=s=>parseFloat(s.replace(/[^0-9.\-]/g,''));trs.sort((a,b)=>{const x=a.cells[i].innerText,y=b.cells[i].innerText;
+ return isNaN(num(x))||isNaN(num(y))?x.localeCompare(y):num(x)-num(y)});trs.forEach(r=>el.appendChild(r));});}
+function render(){ if(!D)return; const he=lang==='he';
+ document.documentElement.lang=lang;document.documentElement.dir=he?'rtl':'ltr';$('langBtn').textContent=he?'English':'עברית';
+ tabs();
+ $('stats').innerHTML=(D.headline_stats_list||[]).map(s=>`<div class="stat"><b>${esc(he?s.value_he||s.value:s.value)}</b><span>${esc(he?s.label_he||s.label_en:s.label_en)}</span></div>`).join('');
+ $('headline').innerHTML='<ul>'+(D.headline||[]).map(h=>`<li>${esc(he?h.he||h.en:h.en)}</li>`).join('')+'</ul>';
+ $('plach').innerHTML=`<p>${esc(he?D.plach?.he:D.plach?.en)}</p>`;
+ const q=$('bizQ').value.toLowerCase(),mode=$('bizMode').value;
+ const biz=(D.business_types||[]).filter(b=>(!mode||b.passive_operator===mode)&&JSON.stringify(b).toLowerCase().includes(q));
+ table($('bizTable'),T[lang].biz,biz.map((b,i)=>[i+1,`<b>${esc(he?b.name_he||b.name_en:b.name_en)}</b><br><small>${esc(he?b.check_he||b.check_en||'':b.check_en||'')}</small>`,esc(b.passive_operator),esc(he?b.net_anchor_he||b.net_anchor_en:b.net_anchor_en),esc(b.premium||b.capex||''),esc(b.risk||''),esc(b.second_dwelling_compatible||'')]));
+ const cq=$('compQ').value.toLowerCase(),reg=$('compRegion').value,kind=$('compKind').value,maxP=+$('compPrice').value;
+ const comps=(D.comps||[]).filter(c=>(!reg||c.region===reg)&&(!kind||c.price_kind===kind)&&(!maxP||c.price_ils<=maxP)&&JSON.stringify(c).toLowerCase().includes(cq));
+ table($('compTable'),T[lang].comp,comps.map(c=>[`<b>${esc(c.place)}</b><br><small>${esc(c.note_en||'')}</small>`,esc(c.region),esc(c.business_type),fmt(c.price_ils),esc(c.price_kind),
+  c.claimed_income_ils?fmt(c.claimed_income_ils)+(c.unverified?` <span class="tag u">${T[lang].unv}</span>`:''):'—',
+  c.claimed_yield_pct!=null?c.claimed_yield_pct+'%':'—',esc(c.date||''),c.source_url?`<a href="${esc(c.source_url)}" rel="noopener">${T[lang].src}</a>`:'—']));
+ $('compNote').textContent=he?'הכנסות מוצהרות של מוכרים אינן מאומתות אלא אם צוין אחרת. נטו/ברוטו כפי שצוין במקור.':'Seller income claims are unverified unless stated. Net vs gross as stated in the source.';
+ $('closed').innerHTML='<ul>'+(D.closed_aggregates||[]).map(c=>`<li><b>${esc(he?c.label_he||c.label_en:c.label_en)}</b> ${c.median_ils?fmt(c.median_ils):''} <small>${esc(c.iqr_en||'')} ${esc(c.date||'')} ${esc(c.note_en||'')}</small></li>`).join('')+'</ul>';
+ $('plain').innerHTML='<ul>'+[...(D.plain_house||[]),...(D.plain_land||[])].map(c=>`<li><b>${esc(c.place)}</b> (${esc(c.region)}) ${c.price_ils?fmt(c.price_ils):c.price_per_dunam_ils?fmt(c.price_per_dunam_ils)+'/dunam':''} <small>${esc(c.date||'')} ${esc(c.note_en||'')}</small></li>`).join('')+'</ul>';
+ table($('moshavTable'),T[lang].mos,(D.moshavim||[]).map(m=>[`<b>${esc(m.name)}</b>`,esc(m.region),esc(m.type),esc(m.collective_strength),esc(he?m.est_member_value_he||m.est_member_value_en:m.est_member_value_en),esc(he?m.basis_he||m.basis_en:m.basis_en)]));
+ $('moshavNote').innerHTML=`<p>${he?'אף אגודה לא מפרסמת רווח/חלוקה לחבר. הערכים הם הערכות מסומנות; לתקצב ₪0 ללא דוחות מבוקרים.':'No aguda publishes P&L or distributions per member. Values are labelled estimates; budget ₪0 without audited accounts.'}</p>`;
+ $('method').innerHTML=`<p>${esc(he?D.methodology?.he:D.methodology?.en)}</p>`;
+ $('foot').textContent=(he?'נתונים נכון ל־':'Data as of ')+(D.meta?.as_of||'');
+ calc();
+}
+const SLIDERS=[['price',1000000,12000000,50000,4500000],['fam',0,100,5,80],['gift',0,100,5,50],['loan',0,100,5,30],
+['mort',0,4000000,50000,500000],['rate',0,9,0.1,5],['term',5,30,1,25],['income',0,400000,5000,60000],
+['rent',0,240000,6000,90000],['carry',0,200000,5000,60000]];
+function buildSliders(){$('sliders').innerHTML=SLIDERS.map(([k,min,max,step,val])=>
+ `<label>${T[lang].calc[k]} <output id="o-${k}"></output></label><input type="range" id="s-${k}" min="${min}" max="${max}" step="${step}" value="${val}">`).join('');
+ SLIDERS.forEach(([k])=>$('s-'+k).oninput=calc);}
+function calc(){ if(!$('s-price'))return; const v={};SLIDERS.forEach(([k])=>{v[k]=+$('s-'+k).value;$('o-'+k).textContent=
+ k==='price'||k==='mort'||k==='income'||k==='rent'||k==='carry'?fmt(v[k]):v[k]+(k==='term'?'':'%');});
+ if(v.gift+v.loan>100){v.loan=100-v.gift;$('s-loan').value=v.loan;$('o-loan').textContent=v.loan+'%';}
+ const fam=v.price*v.fam/100, equityPct=v.fam*(100-v.gift-v.loan)/100;
+ const r=v.rate/100/12,n=v.term*12,pmt=v.mort&&r?v.mort*r/(1-Math.pow(1+r,-n)):(v.mort?v.mort/n:0);
+ const debt=pmt*12, annual=v.income+v.rent-v.carry-debt, be=Math.max(0,v.carry+debt-v.rent);
+ const band=annual>=-0?'Green':annual>=-36000?'Amber':'Red';
+ $('verdict').className='verdict '+band;$('verdict').textContent=T[lang].out[band.toLowerCase()]+' · '+fmt(annual)+(lang==='he'?' / שנה':' / yr');
+ $('calcOut').innerHTML=`<table>
+ <tr><td>${T[lang].out.annual}</td><td><b>${fmt(annual)}</b> (${fmt(annual/12)} ${T[lang].out.monthly})</td></tr>
+ <tr><td>${T[lang].out.be}</td><td><b>${fmt(be)}</b></td></tr>
+ <tr><td>${T[lang].out.debt}</td><td>${fmt(debt)}/yr</td></tr>
+ <tr><td>${T[lang].out.equity}</td><td>${equityPct.toFixed(0)}% (${fmt(v.price*equityPct/100)})</td></tr></table>`;}
+$('langBtn').onclick=()=>{lang=lang==='en'?'he':'en';localStorage.setItem('nachalot-lang',lang);
+ document.querySelector('#t-title').textContent=lang==='he'?'🌾 נחלות: מה עסק במשק באמת מרוויח':'🌾 Nachalot: what a farmstead business really earns';
+ buildSliders();render();};
+['bizQ','bizMode','compQ','compRegion','compKind','compPrice'].forEach(id=>$(id).oninput=render);
+buildSliders();
+fetch('/data.json').then(r=>r.json()).then(d=>{D=d;
+ [...new Set((d.comps||[]).map(c=>c.region))].sort().forEach(r=>{const o=document.createElement('option');o.value=o.textContent=r;$('compRegion').appendChild(o);});
+ render();}).catch(()=>{$('headline').textContent='Data failed to load.';});
+</script>
+</body>
+</html>
