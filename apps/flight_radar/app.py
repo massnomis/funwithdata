@@ -253,6 +253,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, [role="tab"]:focus-v
   [data-testid="stToggle"] label {min-height: 44px; align-items: center;}
   /* 16px stops iOS Safari zooming the page when the Find box is tapped. */
   [data-testid="stTextInput"] input {font-size: 16px; min-height: 44px;}
+  /* Tiny tap targets (GCP phone sweep 2026-12-31, measured at 390px): help
+     icons were 16x16, slider value boxes 129x16, toggle inputs 13x13 and the
+     map zoom buttons 29x29. Enlarge the actual boxes; verified by injecting
+     this CSS into the live page and re-measuring (no target under 24px,
+     no sideways scroll). */
+  [data-testid="stTooltipIcon"] button {min-width: 32px !important; min-height: 32px !important;
+    padding: 8px !important; box-sizing: border-box;}
+  [data-testid="stSlider"] input {min-height: 28px !important; font-size: 16px;}
+  [data-testid="stNumberInputField"] {min-height: 44px !important; font-size: 16px;}
+  [data-testid="stNumberInputContainer"] {min-height: 44px;}
+  [data-testid="stCheckbox"] input {width: 24px !important; height: 24px !important;}
+  .mapboxgl-ctrl-group button {width: 44px !important; height: 44px !important;}
+  [data-testid="stDeckGlJsonChart"] .mapboxgl-ctrl-attrib-button {width: 32px !important;
+    height: 32px !important;}
+  [data-testid="stMarkdownContainer"] a {display: inline-block; padding: 4px 0;}
 }
 </style>
 """
