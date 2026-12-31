@@ -160,3 +160,20 @@ core data, locally and publicly ([README.md](README.md) table).
   set deliberately.
 - If the restore was needed because of a bad deploy, roll the code back
   too ([site-down.md](site-down.md) step 4) so code and data match.
+
+## 4. Isolated drill (quarterly, proven 2026-12-31)
+
+Restore into a throwaway PostGIS container, never production:
+`docker run -d --name zd-drill-scratch --network none -e POSTGRES_PASSWORD=drillonly -e POSTGRES_DB=drill postgis/postgis:16-3.6`,
+wait for the PostGIS init restart to settle (first pg_isready can precede
+it; restoring then fails with "terminating connection due to administrator
+command"), then pre-create roles `ziondata`, `ziondata_migrator`,
+`ziondata_writer`, `ziondata_api` — the dump GRANTs to them and
+`--exit-on-error` stops without them. Then
+`pg_restore --no-owner --exit-on-error` the newest daily dump.
+Proven 2026-12-31: exit 0 in ~3s, 30 public tables, row counts sane
+(supermarket_prices 373,743; spatial_ref_sys 8,500 — the old
+spatial_ref_sys COPY failure was restoring into a DB where PostGIS
+already owned it; a fresh DB restores clean). Remove the scratch
+container after. RTO target: core DB back within 1h of deciding;
+RPO: 24h local daily, 7d off-PC weekly once R2 gate opens.

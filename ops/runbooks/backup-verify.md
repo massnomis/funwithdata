@@ -12,7 +12,7 @@ custom-format archive (PGDMP magic), the SQLite copy passes
 `PRAGMA integrity_check` read-only, and neither is older than 48h
 (`--max-age-hours 0` disables the age gate).
 
-Record the date of each run here after a real run: last verified: _not yet run on the PC_.
+Record the date of each run here after a real run: last verified: 2026-12-31 (ok, core+nadlan age 8.5h).
 
 Limits, stated plainly: this proves the files on this PC are intact. It
 does not prove a full restore works, and it is not an off-PC copy. The
