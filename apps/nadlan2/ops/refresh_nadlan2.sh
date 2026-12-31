@@ -158,6 +158,12 @@ fi
 
 # --- 2. rebuild in staging ----------------------------------------------
 echo "$(stamp) rebuilding in staging"
+# Keep the downloaded archive cache across staging rebuilds: a retry
+# after a late-step failure must not re-download ~520 MB.
+if [ -d "$STAGING/apps/nadlan_prices/.cache" ]; then
+  rm -rf "$BASE/archive-cache"
+  mv "$STAGING/apps/nadlan_prices/.cache" "$BASE/archive-cache"
+fi
 rm -rf "$STAGING"
 mkdir -p "$STAGING/apps"
 rsync -a --exclude '__pycache__' "$REPO/apps/nadlan2/" "$STAGING/apps/nadlan2/" \
@@ -168,8 +174,25 @@ rsync -a --exclude '__pycache__' --exclude '.cache' \
   || fail "staging copy of nadlan_prices failed"
 
 step() { echo "$(stamp) step: $*"; "$@" || fail "step failed: $*"; }
+if [ -d "$BASE/archive-cache" ]; then
+  mv "$BASE/archive-cache" "$STAGING/apps/nadlan_prices/.cache"
+fi
 cd "$STAGING/apps/nadlan_prices" || fail "staging cd failed"
-step "$PYTHON" -m pipeline.build --fetch
+# Reuse the cached archive when it already matches the schema total
+# (forced rerun / retry); a grown archive always re-downloads.
+FETCH=--fetch
+if [ -f .cache/archive.csv ] && "$PYTHON" - "$TOTAL" <<'PYEOF'
+import json, sys
+from pathlib import Path
+try:
+    entries = json.loads(Path(".cache/manifest.json").read_text())
+    total = [e for e in entries if e.get("source") == "over.org.il archive"][-1].get("schema_total_rows")
+except Exception:
+    total = None
+sys.exit(0 if total == int(sys.argv[1]) else 1)
+PYEOF
+then FETCH=""; echo "$(stamp) cached archive matches schema total; skipping download"; fi
+step "$PYTHON" -m pipeline.build $FETCH
 step "$PYTHON" build_hedonic.py --db "$DB"
 cd "$STAGING" || fail "staging cd failed"
 export NADLAN_DB="$DB" NADLAN_PRICES="$STAGING/apps/nadlan_prices"
