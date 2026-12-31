@@ -50,6 +50,17 @@ def failing_open(req, timeout=None):
     raise TimeoutError
 
 
+@pytest.fixture(autouse=True)
+def one_core(monkeypatch):
+    """The page must import the same weather_core that the tests patch.
+
+    Run from the repo root, the root conftest.py drops other projects' modules
+    before each test, and weather_core lives in apps/weather. Without this the
+    page imports a fresh copy and calls the real sources.
+    """
+    monkeypatch.setitem(sys.modules, "weather_core", core)
+
+
 def run(opener, lang="en"):
     with mock.patch.object(core, "UPSTREAM", core.Upstream(opener=opener)):
         at = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
