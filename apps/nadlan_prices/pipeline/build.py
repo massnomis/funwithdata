@@ -122,7 +122,7 @@ def run(fetch: bool = False) -> dict:
         "outputs": {
             p.name: {"bytes": p.stat().st_size, "sha256": _sha256(p)}
             for p in DATA.iterdir()
-            if p.name != "build_manifest.json"
+            if p.is_file() and p.name != "build_manifest.json"
         },
     }
     (DATA / "build_manifest.json").write_text(
