@@ -16,6 +16,8 @@ ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarkets.service NADLAN_HEALTH_
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-hub.service NADLAN_HEALTH_URL=http://127.0.0.1:8790/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-planes.service NADLAN_HEALTH_URL=http://127.0.0.1:8750/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-govmap.service NADLAN_HEALTH_URL=http://127.0.0.1:8820/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-weather.service NADLAN_HEALTH_URL=http://127.0.0.1:8832/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-weather-streamlit.service NADLAN_HEALTH_URL=http://127.0.0.1:8831/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-nadlan2.service NADLAN_HEALTH_URL=http://127.0.0.1:8785/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-busmap.service NADLAN_HEALTH_URL=http://127.0.0.1:8795/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarket2.service NADLAN_HEALTH_URL=http://127.0.0.1:8800/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
@@ -28,6 +30,6 @@ ExecStart=-/usr/bin/env HEALTH_MODE=container HEALTH_CONTAINER=ziondata-core-col
 # Data freshness: alert (never restart) when a site's data goes stale, judged
 # with the hub's thresholds. See ops/data_freshness.py.
 ExecStart=-/usr/bin/python3 %h/funwithdata/ops/data_freshness.py
-# 14 checks x 8s curl timeout = 112s worst case, plus restart time and the
-# freshness fetches (10 sites x 8s).
+# 16 checks x 8s curl timeout = 128s worst case, plus restart time and the
+# freshness fetches (12 sites x 8s).
 TimeoutStartSec=360

@@ -27,7 +27,7 @@ ops/deploy.sh buses --rollback # back to the commit from before the last deploy
 ```
 
 Sites: `hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2
-flights flights-api planes govmap`. The script refuses anything else, refuses a
+flights flights-api planes govmap other weather weather-streamlit`. The script refuses anything else, refuses a
 dirty or diverged checkout (including assume-unchanged / skip-worktree
 files, which hide changes from `git status`; cleanliness is re-checked
 immediately before the merge and before every reset), restarts only that
@@ -92,6 +92,8 @@ systemctl --user start ziondata-health.timer
 | planes | `ziondata-planes` | 8750 | `http://127.0.0.1:8750/api/health` | https://planes.ziondata.link |
 | other | `ziondata-other` | 8810 | `http://127.0.0.1:8810/_stcore/health` | https://other.ziondata.link |
 | govmap | `ziondata-govmap` | 8820 | `http://127.0.0.1:8820/api/health` | https://govmap.ziondata.link |
+| weather | `ziondata-weather` | 8832 | `http://127.0.0.1:8832/api/health` | https://weather.ziondata.link |
+| weather-streamlit | `ziondata-weather-streamlit` | 8831 | `http://127.0.0.1:8831/_stcore/health` | https://weather-app.ziondata.link |
 | core api (not a site) | Docker compose, no unit | 8805 | `http://127.0.0.1:8805/health` | loopback only |
 
 Quick status of everything:

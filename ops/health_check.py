@@ -85,6 +85,8 @@ SITES = [
     ("Bus Map", 8795, "/healthz", "bus2.ziondata.link"),
     ("GovMap Explorer", 8820, "/api/health", "govmap.ziondata.link"),
     ("Other open data", 8810, "/_stcore/health", "other.ziondata.link"),
+    ("Weather", 8832, "/api/health", "weather.ziondata.link"),
+    ("Weather Streamlit", 8831, "/_stcore/health", "weather-app.ziondata.link"),
 ]
 
 

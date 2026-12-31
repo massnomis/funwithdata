@@ -208,6 +208,7 @@
     <li><a href="https://flights.ziondata.link/">Sky Radar</a> — Israeli flights worldwide</li>
     <li><a href="https://mappingaliya.ziondata.link/">Mapping Aliyah</a> — when each locality was founded</li>
     <li><a href="https://govmap.ziondata.link/">GovMap Explorer</a> — parcels and local authorities</li>
+    <li><a href="https://weather.ziondata.link/">Israel Weather</a> — temperature by town, forecasts and radar</li>
     <li><a href="https://bus.ziondata.link/">Zion Transport</a> — deeper bus explorer</li>
     <li><a href="https://supermarkets.ziondata.link/">Supermarket Explorer</a> — deeper grocery explorer</li>
     <li><a href="https://nadlan.ziondata.link/">Israel Property Prices</a> — deeper property explorer</li>
@@ -215,12 +216,12 @@
   </ul></nav></noscript>
 
 <section class="trust" aria-label="Data provenance at a glance">
-  <p data-i18n="trust"><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 12 listings in the hub catalog (11 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
+  <p data-i18n="trust"><strong>Source:</strong> each project's own public status endpoint (listed in <a href="/sites.json">/sites.json</a>) &middot; <strong>Data as of:</strong> the live check shown beside each project, not a fixed date &middot; <strong>Coverage:</strong> the 13 listings in the hub catalog (12 projects plus Hot Streets, a view inside Nadlan) &middot; <strong>Caveat:</strong> status is best-effort; &quot;Age unknown&quot; means a project published no age, not that its data is fresh.</p>
 </section>
 
 <section class="answer" aria-label="What this site is">
   <h2 data-i18n="whatTitle">What is ziondata.link?</h2>
-  <p data-i18n="whatBody">A directory of 11 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, and when localities were founded. Each project states its own source, age and limits.</p>
+  <p data-i18n="whatBody">A directory of 12 open-data projects about Israel, plus Hot Streets inside the home-prices project: buses, grocery prices, aircraft and flights, home sale prices, when localities were founded, and the weather. Each project states its own source, age and limits.</p>
   <p data-i18n="example"><strong>Example:</strong> <a href="https://bus2.ziondata.link/">Bus Map</a> — Israel's buses, live, built on the open-bus data feed. Or <a href="https://nadlan2.ziondata.link/">Nadlan</a> — median sale prices per square metre from Tax Authority deal records.</p>
 </section>
 
@@ -233,7 +234,7 @@
     <dt data-i18n="aboutUnitT">Unit</dt><dd data-i18n="aboutUnit">Projects, not measurements: one card per project. Numbers inside a project (prices, ages, counts) are defined and labelled with their unit on that project's own page.</dd>
     <dt data-i18n="aboutCaveatsT">Caveats</dt><dd data-i18n="aboutCaveats">Status is best-effort. &quot;Age unknown&quot; or &quot;Status unknown&quot; means the check could not confirm an age, not that data is fresh; &quot;Live&quot; means the endpoint answered and published an age, not that the data is current.</dd>
     <dt data-i18n="aboutCitationT">Citation</dt><dd data-i18n="aboutCitation">Cite the project you used and the source its page names, e.g. &quot;Bus Map (ziondata.link), built on the open-bus data&quot;. Reuse of links and figures is welcome with attribution to ziondata.link; see <a href="/llms.txt">/llms.txt</a> for reuse and polite-use notes.</dd>
-    <dt data-i18n="aboutAttributionT">Attribution</dt><dd data-i18n="aboutAttribution">Each card names its own source. Across these projects they include the open-bus live feed and the Ministry of Transport GTFS timetable; prices published by Israel's food chains via the Open Israeli Supermarkets API; adsb.lol and OpenSky Network aircraft data and adsbdb routes; the Israel Airports Authority schedule and CBS files via data.gov.il; Israel Tax Authority sale-deal records (nadlan.gov.il); and Survey of Israel / GovMap open cadastral layers. Each project's page is the authority on its sources and terms: reuse is subject to each upstream source's own terms, and this hub grants no rights in upstream data.</dd>
+    <dt data-i18n="aboutAttributionT">Attribution</dt><dd data-i18n="aboutAttribution">Each card names its own source. Across these projects they include the open-bus live feed and the Ministry of Transport GTFS timetable; prices published by Israel's food chains via the Open Israeli Supermarkets API; adsb.lol and OpenSky Network aircraft data and adsbdb routes; the Israel Airports Authority schedule and CBS files via data.gov.il; Israel Tax Authority sale-deal records (nadlan.gov.il); Survey of Israel / GovMap open cadastral layers; and Open-Meteo.com weather data (CC BY 4.0), RainViewer radar and Hebcal. Each project's page is the authority on its sources and terms: reuse is subject to each upstream source's own terms, and this hub grants no rights in upstream data.</dd>
     <dt data-i18n="aboutMcpT">For AI assistants</dt><dd data-i18n="aboutMcp">All of these sites are also one read-only <a href="https://mcp.ziondata.link/">MCP server</a> (no account needed): <code dir="ltr">claude mcp add --transport http ziondata https://mcp.ziondata.link/mcp</code></dd>
     <dt data-i18n="aboutLimitsT">What this can't tell you</dt><dd data-i18n="aboutLimits">Whether a project's data is complete or accurate, whether a status is delayed, or how a figure was computed. Open the project and read its own caveats before relying on a number.</dd>
   </dl>
@@ -259,9 +260,9 @@
       checkingSites:'בודקים את האתרים…', refresh:'רענון', checking:'בודקים…', explore:'קפצו אל', about:'אודות ונתונים', more:'פרויקטים נוספים',
       source:'מקור', open:'פתיחה', preview:'תצוגה מקדימה', start:'מתחילים כאן', deeper:'חוקר מעמיק',
       title:'ziondata.link · פרויקטי נתונים פתוחים על ישראל',
-      trust:'<strong>מקור:</strong> נקודת הסטטוס הציבורית של כל פרויקט (מופיעה ב־<a href="/sites.json" dir="ltr">/sites.json</a>) &middot; <strong>נתונים נכון ל:</strong> הבדיקה החיה שמופיעה ליד כל פרויקט, לא תאריך קבוע &middot; <strong>כיסוי:</strong> 12 הרשומות בקטלוג (11 פרויקטים ועוד Hot Streets, תצוגה בתוך נדל״ן) &middot; <strong>הסתייגות:</strong> הסטטוס הוא במיטב המאמצים; ״גיל הנתונים לא ידוע״ פירושו שהפרויקט לא פרסם גיל, לא שהנתונים טריים.',
+      trust:'<strong>מקור:</strong> נקודת הסטטוס הציבורית של כל פרויקט (מופיעה ב־<a href="/sites.json" dir="ltr">/sites.json</a>) &middot; <strong>נתונים נכון ל:</strong> הבדיקה החיה שמופיעה ליד כל פרויקט, לא תאריך קבוע &middot; <strong>כיסוי:</strong> 13 הרשומות בקטלוג (12 פרויקטים ועוד Hot Streets, תצוגה בתוך נדל״ן) &middot; <strong>הסתייגות:</strong> הסטטוס הוא במיטב המאמצים; ״גיל הנתונים לא ידוע״ פירושו שהפרויקט לא פרסם גיל, לא שהנתונים טריים.',
       whatTitle:'מה זה ziondata.link?',
-      whatBody:'מדריך של 11 פרויקטי נתונים פתוחים על ישראל, ועוד Hot Streets בתוך פרויקט מחירי הדיור: אוטובוסים, מחירי מצרכים, מטוסים וטיסות, מחירי מכירה של בתים ומועדי הקמה של יישובים. כל פרויקט מציין את המקור, הגיל והמגבלות שלו.',
+      whatBody:'מדריך של 12 פרויקטי נתונים פתוחים על ישראל, ועוד Hot Streets בתוך פרויקט מחירי הדיור: אוטובוסים, מחירי מצרכים, מטוסים וטיסות, מחירי מכירה של בתים, מועדי הקמה של יישובים ומזג האוויר. כל פרויקט מציין את המקור, הגיל והמגבלות שלו.',
       example:'<strong>לדוגמה:</strong> <a href="https://bus2.ziondata.link/">מפת אוטובוסים</a> — האוטובוסים של ישראל, בשידור חי, על בסיס הזנת האוטובוסים הפתוחה. או <a href="https://nadlan2.ziondata.link/">נדל״ן</a> — מחיר מכירה חציוני למ״ר מרשומות העסקאות של רשות המסים.',
       aboutTitle:'אודות הנתונים ושימוש חוזר',
       aboutSourceT:'מקור', aboutSource:'האתר הזה לא מחזיק מדידות משלו. הוא רושם פרויקטים מהקטלוג שלו (<a href="/sites.json" dir="ltr">/sites.json</a>) ומציג את תגובת הסטטוס של כל פרויקט (ה־<code dir="ltr">data_url</code> שלו בקטלוג).',
@@ -278,7 +279,7 @@
       tilePlanes:'<b>מטוסים מעל הראש</b><small>שמי ישראל</small>',
       tileTowns:'<b>מתי יישובים החלו</b><small>מיפוי עלייה</small>',
       tileParcels:'<b>חלקות קרקע</b><small>חוקר GovMap</small>',
-      aboutAttributionT:'ייחוס', aboutAttribution:'כל כרטיס מציין את המקור שלו. בין הפרויקטים: הזנת האוטובוסים החיה ולוח הזמנים GTFS של משרד התחבורה; מחירים שמפרסמות רשתות המזון בישראל דרך Open Israeli Supermarkets API; נתוני מטוסים מ־adsb.lol ומ־OpenSky Network ומסלולים מ־adsbdb; לוח רשות שדות התעופה וקבצי הלמ״ס דרך data.gov.il; רשומות עסקאות המכירה של רשות המסים (<span dir="ltr">nadlan.gov.il</span>); ושכבות הקדסטר הפתוחות של המרכז למיפוי ישראל / GovMap. הדף של כל פרויקט הוא הסמכות לגבי מקורותיו ותנאיו: השימוש החוזר כפוף לתנאים של כל מקור, והאתר הזה לא מעניק זכויות בנתוני המקור.',
+      aboutAttributionT:'ייחוס', aboutAttribution:'כל כרטיס מציין את המקור שלו. בין הפרויקטים: הזנת האוטובוסים החיה ולוח הזמנים GTFS של משרד התחבורה; מחירים שמפרסמות רשתות המזון בישראל דרך Open Israeli Supermarkets API; נתוני מטוסים מ־adsb.lol ומ־OpenSky Network ומסלולים מ־adsbdb; לוח רשות שדות התעופה וקבצי הלמ״ס דרך data.gov.il; רשומות עסקאות המכירה של רשות המסים (<span dir="ltr">nadlan.gov.il</span>); שכבות הקדסטר הפתוחות של המרכז למיפוי ישראל / GovMap; ונתוני מזג אוויר מ־<span dir="ltr">Open-Meteo.com (CC BY 4.0)</span>, מכ״ם גשם מ־RainViewer וזמני שבת מ־Hebcal. הדף של כל פרויקט הוא הסמכות לגבי מקורותיו ותנאיו: השימוש החוזר כפוף לתנאים של כל מקור, והאתר הזה לא מעניק זכויות בנתוני המקור.',
       codeOpen:'הקוד של כולם פתוח:', sourceCode:'קוד מקור'},
   };
   // Hebrew card copy, keyed by catalog id. Catalog (sites.json) is unchanged;
@@ -296,6 +297,7 @@
     mappingaliya:{name:'מיפוי עלייה', desc:'מתי הוקם כל אחד מ־1,708 יישובים: יישובים יהודיים, ערביים, דרוזיים, בדואיים ופלסטיניים, קיבוצים ומושבים בישראל, בגולן, ביהודה ושומרון ובעזה.', source:'קובץ היישובים של הלמ״ס ומפקד 2022, דרך data.gov.il'},
     mcp:{name:'שרת MCP של ziondata', desc:'לעוזרי AI: שרת MCP אחד לקריאה בלבד מעל כל האתרים האלה — אוטובוסים, מחירי סל, מחירי בתים ועסקאות, סיכום שמיים, חלקות. בלי חשבון.', source:'הממשקים הציבוריים של הפרויקטים שלמעלה, מוגבלים ועם הגבלת קצב; כל תשובה נושאת מקור וגיל'},
     govmap:{name:'חוקר GovMap', desc:'מפת הקדסטר הפתוחה של ישראל: חלקות, גושים ורשויות מקומיות מ־GovMap. הקישו על חלקה כדי לראות את הגוש, המספר והשטח הרשום שלה.', source:'המרכז למיפוי ישראל / שרת ה־GeoServer הפתוח של GovMap (שכבות קדסטר פתוחות)'},
+    weather:{name:'מזג האוויר בישראל', desc:'מפה של ישראל הצבועה לפי הטמפרטורה בכל יישוב, עם תחזית לפי שעה ולשבעה ימים, מכ״ם גשם, מצב הים וזמני שבת.', source:'נתוני מזג אוויר מ־Open-Meteo.com (CC BY 4.0), מכ״ם גשם מ־RainViewer וזמני שבת מ־Hebcal'},
   };
   let lang = new URLSearchParams(location.search).get('lang') === 'he' ? 'he' : 'en';
   const t = key => STR[lang][key] ?? STR.en[key] ?? key;
@@ -372,6 +374,9 @@
     {id: 'topic-towns-maps', title: 'Towns & maps', heTitle: 'יישובים ומפות', ids: ['mappingaliya', 'govmap'],
      guide: 'Which one? Mapping Aliyah for when each locality was founded; GovMap Explorer for land parcels, blocks and local authorities.',
      heGuide: 'איזה מהם? מיפוי עלייה למועד ההקמה של כל יישוב; חוקר GovMap לחלקות קרקע, גושים ורשויות מקומיות.'},
+    {id: 'topic-weather', title: 'Weather', heTitle: 'מזג אוויר', ids: ['weather'],
+     guide: 'Temperature by town, forecasts, rain radar, sea and Shabbat times.',
+     heGuide: 'טמפרטורה לפי יישוב, תחזיות, מכ״ם גשם, ים וזמני שבת.'},
   ];  // In each overlapping pair the first site is where a visitor should start;
   // the second is the deeper legacy explorer. Flights/Towns & maps have no pair, no badge.
   const ROLE = {busmap: ['start', 'Start here'], buses: ['deeper', 'Deeper explorer'],

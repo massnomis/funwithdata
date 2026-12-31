@@ -79,6 +79,7 @@ LOCAL_PORTS = {
     "busmap": 8795,
     "supermarket2": 8800,
     "govmap": 8820,
+    "weather": 8832,
 }
 ALERTABLE = {"stale", "degraded"}
 UNKNOWN_AFTER_MIN = float(os.environ.get("FRESHNESS_UNKNOWN_AFTER_MIN", "30"))

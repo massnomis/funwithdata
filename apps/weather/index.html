@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Israel Weather · town by town</title>
+<meta name="description" content="Israel weather on a map shaded town by town: now, hourly and 7 days, rain radar, sea conditions and Shabbat times. Hebrew and English.">
+<meta property="og:title" content="Israel Weather · town by town">
+<meta property="og:description" content="A map of Israel shaded by temperature, with forecasts, rain radar, sea and Shabbat times.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://weather.ziondata.link/">
+<link rel="canonical" href="https://weather.ziondata.link/">
+<meta name="theme-color" content="#143a5a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23143a5a'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23f2cf2e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<style>
+  :root { --ink: #14222f; --muted: #4d6274; --line: #d8e0e8; --ground: #eef2f6; --card: #fff; --head: #143a5a; --act: #0a62b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; overflow-x: hidden; }
+  [hidden] { display: none !important; }
+  header { background: var(--head); color: #fff; }
+  .bar { display: flex; align-items: center; gap: .5rem; max-width: 1100px; margin: 0 auto; padding: .5rem .75rem; }
+  h1 { font-size: 1.15rem; margin: 0; margin-inline-end: auto; }
+  h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+  h3 { font-size: .95rem; margin: .5rem 0 .25rem; }
+  button, input { font: inherit; min-height: 44px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--act); border-radius: 10px; padding: .4rem .8rem; min-width: 44px; }
+  header button { background: transparent; color: #fff; border-color: rgba(255,255,255,.55); }
+  :focus-visible { outline: 3px solid #e08a00; outline-offset: 2px; }
+  main { max-width: 1100px; margin: 0 auto; padding: .6rem; display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .8rem; min-width: 0; }
+  .search { display: flex; gap: .5rem; }
+  .search input { flex: 1; min-width: 0; border: 1px solid #9fb0c0; border-radius: 10px; padding: .4rem .7rem; }
+  #results { list-style: none; margin: .4rem 0 0; padding: 0; }
+  #results button, .rank button { width: 100%; text-align: start; margin-bottom: .3rem; color: var(--ink); }
+  .note { font-size: .82rem; color: var(--muted); margin: .4rem 0 0; }
+  .warn { font-size: .85rem; background: #fff3d6; color: #6b4a00; border-radius: 9px; padding: .45rem .6rem; margin: .4rem 0; }
+  /* The selected town carries the colour its polygon has on the map. */
+  #now { border-inline-start: 10px solid #b9c2cc; }
+  .now-row { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+  .big { font-size: 3.4rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 1rem; font-size: .88rem; color: var(--muted); margin: .4rem 0 0; }
+  .map-card { padding: 0; overflow: hidden; }
+  #map { height: 58vh; min-height: 340px; background: #dbe5ee; }
+  .map-foot { padding: .6rem .8rem; }
+  .ramp { height: 14px; border-radius: 7px; background: linear-gradient(to right, #1b8a4e, #8fbf3f, #f2cf2e, #ee8322, #c4271f); }
+  [dir="rtl"] .ramp { background: linear-gradient(to left, #1b8a4e, #8fbf3f, #f2cf2e, #ee8322, #c4271f); }
+  .ticks { display: flex; justify-content: space-between; font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .radar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: .4rem; }
+  .radar button[aria-pressed="true"] { background: var(--act); color: #fff; }
+  .city { font: 600 12px/1.2 system-ui, sans-serif; background: rgba(255,255,255,.9); color: #14222f; border-radius: 6px; padding: 1px 5px; pointer-events: none; white-space: nowrap; }
+  .hours { display: flex; gap: .3rem; overflow-x: auto; padding-bottom: .4rem; }
+  .hour { flex: 0 0 4.2rem; text-align: center; font-size: .82rem; border: 1px solid var(--line); border-radius: 10px; padding: .35rem .2rem; }
+  .hour b { display: block; font-size: 1.05rem; }
+  .day { display: grid; grid-template-columns: 4.6rem 28px 2.6rem minmax(0,1fr) 2.6rem; gap: .4rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .day small { grid-column: 1 / -1; color: var(--muted); }
+  .track { height: 8px; background: var(--ground); border-radius: 4px; position: relative; }
+  .track i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #5b7c99; }
+  svg.wx { width: 28px; height: 28px; flex: none; }
+  .ranks { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .rank button { display: flex; justify-content: space-between; gap: .3rem; font-size: .88rem; padding-inline: .5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: start; padding: .4rem .25rem; border-bottom: 1px solid var(--line); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 600; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 .8rem 1.5rem; font-size: .82rem; color: var(--muted); }
+  footer a { color: var(--act); display: inline-block; padding: .7rem 0; margin-inline-end: 1rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (min-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    .top { grid-column: 1 / -1; }
+    .map-card { grid-column: 1; grid-row: 2 / span 6; position: sticky; top: .6rem; }
+    #map { height: 70vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1 data-i="title">Israel Weather</h1>
+    <button type="button" id="lang" lang="he">עברית</button>
+  </div>
+</header>
+
+<main>
+  <section class="card top" aria-labelledby="search-label">
+    <label class="sr" id="search-label" for="q" data-i="searchLabel">Find a town</label>
+    <div class="search">
+      <input id="q" type="search" autocomplete="off" data-ph="searchPh" placeholder="Town name, Hebrew or English">
+      <button type="button" id="locate" data-i="locate">My location</button>
+    </div>
+    <ul id="results"></ul>
+    <p class="note" id="search-note" role="status" hidden></p>
+  </section>
+
+  <section class="card top" id="now" aria-live="polite"><p data-i="loading">Loading…</p></section>
+
+  <section class="card map-card" aria-label="Temperature map">
+    <div id="map"></div>
+    <div class="map-foot">
+      <div class="ramp" aria-hidden="true"></div>
+      <div class="ticks" id="ticks"></div>
+      <p class="note" data-i="legend">Colours compare towns right now: green is coolest, red warmest. Grey means no reading.</p>
+      <div class="radar">
+        <button type="button" id="radar-btn" aria-pressed="false" data-i="radar">Rain radar</button>
+        <button type="button" id="radar-play" hidden data-i="play">Play</button>
+        <span id="radar-time" class="note" role="status"></span>
+      </div>
+      <p class="note" id="map-note" role="status"></p>
+    </div>
+  </section>
+
+  <section class="card" id="hourly"></section>
+  <section class="card" id="daily"></section>
+  <section class="card" id="shabbat"></section>
+  <section class="card" id="extremes"></section>
+  <section class="card" id="sea"></section>
+</main>
+
+<footer>
+  <p data-i="footer">Forecasts are model output, not official warnings. For warnings use the Israel Meteorological Service. Town areas are municipal boundaries; land outside them is not shaded, and nearby towns (about 11 km) share one forecast point.</p>
+  <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+  <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar: RainViewer</a>
+  <a href="https://www.hebcal.com/" target="_blank" rel="noopener">Hebcal</a>
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+</footer>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  const STR = {
+    en: {title:'Israel Weather', searchLabel:'Find a town', searchPh:'Town name, Hebrew or English', locate:'My location', locating:'Finding you…', noMatch:'No town matches. Try another spelling.', locDenied:'Location was not shared. Search for your town instead.', locOutside:'You are outside the covered towns. Search for one instead.',
+      loading:'Loading…', retry:'Try again', unavailable:'Not available right now.', stale:'The source is not answering. This is older data, fetched', fetched:'Fetched', feels:'Feels like', humidity:'Humidity', wind:'Wind', kmh:'km/h', rainNow:'Rain', mm:'mm',
+      legend:'Colours compare towns right now: green is coolest, red warmest. Grey means no reading.', radar:'Rain radar', play:'Play', pause:'Pause', radarAt:'Radar at', mapFail:'The map could not load. Forecasts below still work.', missing:'towns have no reading.', two:'Use two fingers to move the map',
+      hourly:'Next 24 hours', daily:'7 days', today:'Today', rainChance:'Rain', uv:'UV', sun:'Sun',
+      shabbat:'Shabbat times', candles:'Candle lighting', havdalah:'Havdalah', approx:'Approximate. Candle lighting is {n} minutes before sunset. Source: Hebcal.com. Check your community’s calendar.',
+      extremes:'Heat and cold today', hottest:'Warmest highs', coldest:'Coldest lows', sea:'Sea', place:'Coast', waves:'Waves', water:'Water', period:'Period', sec:'s', seaNote:'Wave height in metres, from a marine model offshore. Not a bathing flag: follow lifeguards.',
+      footer:'Forecasts are model output, not official warnings. For warnings use the Israel Meteorological Service. Town areas are municipal boundaries; land outside them is not shaded, and nearby towns (about 11 km) share one forecast point.'},
+    he: {title:'מזג האוויר בישראל', searchLabel:'חיפוש יישוב', searchPh:'שם יישוב, בעברית או באנגלית', locate:'המיקום שלי', locating:'מאתרים…', noMatch:'לא נמצא יישוב. נסו איות אחר.', locDenied:'המיקום לא שותף. חפשו את היישוב שלכם.', locOutside:'אתם מחוץ ליישובים שמכוסים כאן. חפשו יישוב.',
+      loading:'טוען…', retry:'נסו שוב', unavailable:'לא זמין כרגע.', stale:'המקור לא עונה. אלה נתונים ישנים יותר, שנמשכו', fetched:'נמשך', feels:'מרגיש כמו', humidity:'לחות', wind:'רוח', kmh:'קמ״ש', rainNow:'גשם', mm:'מ״מ',
+      legend:'הצבעים משווים בין יישובים עכשיו: ירוק הקריר ביותר, אדום החם ביותר. אפור: אין נתון.', radar:'מכ״ם גשם', play:'הפעלה', pause:'עצירה', radarAt:'מכ״ם משעה', mapFail:'המפה לא נטענה. התחזיות למטה עובדות.', missing:'יישובים ללא נתון.', two:'הזיזו את המפה בשתי אצבעות',
+      hourly:'24 השעות הקרובות', daily:'7 ימים', today:'היום', rainChance:'גשם', uv:'קרינה', sun:'שמש',
+      shabbat:'זמני שבת', candles:'הדלקת נרות', havdalah:'הבדלה', approx:'זמנים משוערים. הדלקת נרות {n} דקות לפני השקיעה. מקור: Hebcal.com. בדקו בלוח הקהילה שלכם.',
+      extremes:'חום וקור היום', hottest:'המקסימום הגבוה', coldest:'המינימום הנמוך', sea:'הים', place:'חוף', waves:'גלים', water:'מים', period:'מחזור', sec:'ש׳', seaNote:'גובה גלים במטרים, ממודל ימי מול החוף. אינו תחליף לדגל החוף: הישמעו למצילים.',
+      footer:'התחזיות הן תוצר של מודל ולא אזהרות רשמיות. לאזהרות פנו לשירות המטאורולוגי. שטחי היישובים הם גבולות מוניציפליים; מה שמחוץ להם אינו צבוע, ויישובים סמוכים (כ־11 ק״מ) חולקים נקודת תחזית אחת.'},
+  };
+  const WEATHER = [
+    [[0], 'sun', 'Clear', 'בהיר'], [[1,2], 'part', 'Partly cloudy', 'מעונן חלקית'], [[3], 'cloud', 'Cloudy', 'מעונן'],
+    [[45,48], 'fog', 'Fog', 'ערפל'], [[51,53,55,56,57], 'rain', 'Drizzle', 'טפטוף'], [[61,63,65,66,67], 'rain', 'Rain', 'גשם'],
+    [[71,73,75,77,85,86], 'snow', 'Snow', 'שלג'], [[80,81,82], 'rain', 'Showers', 'ממטרים'], [[95,96,99], 'storm', 'Thunderstorm', 'סופת רעמים'],
+  ];
+  const CLOUD = '<path d="M7 19h13a4.5 4.5 0 0 0 .6-9A7 7 0 0 0 7.3 11 4 4 0 0 0 7 19z" fill="#8ea3b8"/>';
+  const SUN = '<circle cx="14" cy="14" r="6" fill="#e9a400"/><path d="M14 2v4M14 22v4M2 14h4M22 14h4M5.5 5.5l3 3M19.5 19.5l3 3M22.5 5.5l-3 3M8.5 19.5l-3 3" stroke="#e9a400" stroke-width="2"/>';
+  const ICON = {
+    sun: SUN, part: '<circle cx="19" cy="9" r="5" fill="#e9a400"/>' + CLOUD, cloud: CLOUD,
+    fog: '<path d="M4 9h20M4 14h20M4 19h20" stroke="#8ea3b8" stroke-width="2.5"/>',
+    rain: CLOUD + '<path d="M10 22l-2 4M15 22l-2 4M20 22l-2 4" stroke="#0a62b8" stroke-width="2"/>',
+    snow: CLOUD + '<path d="M9 24h.1M14 26h.1M19 24h.1" stroke="#0a62b8" stroke-width="3.5" stroke-linecap="round"/>',
+    storm: CLOUD + '<path d="M15 17l-4 6h4l-2 5 7-8h-4l2-3z" fill="#e9a400"/>',
+  };
+  const CITIES = ['חיפה', 'תל־אביב–יפו', 'ירושלים', 'באר שבע', 'אילת', 'טבריה'];
+
+  const params = new URLSearchParams(location.search);
+  let lang = params.get('lang') === 'he' ? 'he' : 'en';
+  let towns = [], byId = new Map(), selected = params.get('town') || '';
+  let areas = null, map = null, mapReady = false, markers = [];
+  const data = {overview: null, forecast: null, shabbat: null, sea: null};
+  const failed = {};
+  let radar = null, radarOn = false, radarIndex = 0, radarTimer = null;
+
+  const t = k => STR[lang][k];
+  const nameOf = town => town ? (lang === 'he' ? town.he : town.en) : '';
+  const deg = v => v == null ? '—' : `<bdi dir="ltr">${Math.round(v)}°</bdi>`;
+  const val = (v, unit, digits = 0) => v == null ? '—' : `<bdi>${v.toFixed(digits)} ${unit}</bdi>`;
+  const clock = iso => new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-GB', {timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'}).format(new Date(iso));
+  const dayName = date => new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-GB', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'numeric'}).format(new Date(date + 'T12:00:00Z'));
+
+  function weather(code) {
+    const hit = WEATHER.find(w => w[0].includes(code));
+    if (!hit) return {svg: '<svg class="wx" viewBox="0 0 28 28" aria-hidden="true"></svg>', text: '—'};
+    const text = lang === 'he' ? hit[3] : hit[2];
+    return {svg: `<svg class="wx" viewBox="0 0 28 28" role="img" aria-label="${text}">${ICON[hit[1]]}</svg>`, text};
+  }
+
+  // Older data is always said out loud, next to the data it applies to.
+  const freshness = d => d.stale
+    ? `<p class="warn">${t('stale')} ${clock(d.fetched_at)}</p>`
+    : `<p class="note">${t('fetched')} ${clock(d.fetched_at)}</p>`;
+
+  function placeholder(el, key, title, retry) {
+    const head = title ? `<h2>${title}</h2>` : '';
+    el.innerHTML = failed[key]
+      ? `${head}<p class="warn" role="alert">${t('unavailable')}</p><button type="button">${t('retry')}</button>`
+      : `${head}<p>${t('loading')}</p>`;
+    if (failed[key]) el.querySelector('button').onclick = retry;
+  }
+
+  async function getJSON(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    return res.json();
+  }
+
+  async function load(key, url, forTown) {
+    failed[key] = false;
+    try {
+      const doc = await getJSON(url);
+      if (forTown && forTown !== selected) return;  // a late answer for another town
+      data[key] = doc;
+    } catch (err) {
+      if (forTown && forTown !== selected) return;
+      // Keep what is on screen, but never let it pass as current.
+      if (data[key]) data[key] = {...data[key], stale: true};
+      else failed[key] = true;
+    }
+    render();
+  }
+
+  const loadOverview = () => load('overview', 'api/overview');
+  const loadSea = () => load('sea', 'api/sea');
+  const loadForecast = () => load('forecast', 'api/forecast?town=' + encodeURIComponent(selected), selected);
+  const loadShabbat = () => load('shabbat', 'api/shabbat?town=' + encodeURIComponent(selected), selected);
+
+  function select(id) {
+    if (!byId.has(id)) return;
+    selected = id;
+    data.forecast = data.shabbat = null;
+    const url = new URL(location.href);
+    url.searchParams.set('town', id);
+    history.replaceState(null, '', url);
+    $('q').value = '';
+    $('results').innerHTML = '';
+    $('search-note').hidden = true;
+    render();
+    loadForecast();
+    loadShabbat();
+  }
+
+  // ---------- rendering
+
+  function scale() {
+    const temps = Object.values(data.overview?.towns || {}).map(v => v.t).filter(v => v != null);
+    if (!temps.length) return null;
+    let lo = Math.min(...temps), hi = Math.max(...temps);
+    if (hi - lo < 8) { const mid = (lo + hi) / 2; lo = mid - 4; hi = mid + 4; }  // don't dramatise tiny gaps
+    return {lo, hi};
+  }
+
+  const RAMP = ['#1b8a4e', '#8fbf3f', '#f2cf2e', '#ee8322', '#c4271f'];
+  function colourOf(temp, s) {
+    if (temp == null || !s) return '#b9c2cc';
+    return RAMP[Math.max(0, Math.min(4, Math.round((temp - s.lo) / (s.hi - s.lo) * 4)))];
+  }
+
+  function renderNow() {
+    const el = $('now'), town = byId.get(selected), f = data.forecast;
+    if (!town) return;  // the loading or town-list error text stays
+    el.style.borderInlineStartColor = colourOf(data.overview?.towns[selected]?.t, scale());
+    if (!f) return placeholder(el, 'forecast', town ? esc(nameOf(town)) : '', loadForecast);
+    const c = f.current, w = weather(c.weather_code), d = f.daily[0];
+    el.innerHTML = `<h2>${esc(nameOf(town))}</h2>
+      <div class="now-row"><span class="big">${deg(c.temperature_2m)}</span>${w.svg}<span>${w.text}${d ? `<br>${deg(d.temperature_2m_min)} – ${deg(d.temperature_2m_max)}` : ''}</span></div>
+      <p class="facts"><span>${t('feels')} ${deg(c.apparent_temperature)}</span><span>${t('humidity')} ${val(c.relative_humidity_2m, '%')}</span><span>${t('wind')} ${val(c.wind_speed_10m, t('kmh'))}</span><span>${t('rainNow')} ${val(c.precipitation, t('mm'), 1)}</span></p>
+      ${freshness(f)}`;
+  }
+
+  function renderHourly() {
+    const el = $('hourly'), f = data.forecast;
+    if (!f) return placeholder(el, 'forecast', t('hourly'), loadForecast);
+    el.innerHTML = `<h2>${t('hourly')}</h2><div class="hours" tabindex="0">` + f.hourly.map(h => {
+      const w = weather(h.weather_code);
+      return `<div class="hour"><bdi>${esc(h.time.slice(11, 16))}</bdi>${w.svg}<b>${deg(h.temperature_2m)}</b><span aria-label="${t('rainChance')}">${val(h.precipitation_probability, '%')}</span></div>`;
+    }).join('') + '</div>';
+  }
+
+  function renderDaily() {
+    const el = $('daily'), f = data.forecast;
+    if (!f) return placeholder(el, 'forecast', t('daily'), loadForecast);
+    const lows = f.daily.map(d => d.temperature_2m_min).filter(v => v != null);
+    const highs = f.daily.map(d => d.temperature_2m_max).filter(v => v != null);
+    const min = Math.min(...lows), span = Math.max(1, Math.max(...highs) - min);
+    el.innerHTML = `<h2>${t('daily')}</h2>` + f.daily.map((d, i) => {
+      const w = weather(d.weather_code);
+      const lo = d.temperature_2m_min, hi = d.temperature_2m_max;
+      const bar = lo == null || hi == null ? '' : `<i style="inset-inline-start:${(lo - min) / span * 100}%;width:${Math.max(4, (hi - lo) / span * 100)}%"></i>`;
+      return `<div class="day"><span>${i === 0 ? t('today') : esc(dayName(d.time))}</span>${w.svg}<span>${deg(lo)}</span><span class="track">${bar}</span><span>${deg(hi)}</span>
+        <small>${w.text} · ${t('rainChance')} ${val(d.precipitation_probability_max, '%')}, ${val(d.precipitation_sum, t('mm'), 1)} · ${t('wind')} ${val(d.wind_speed_10m_max, t('kmh'))} · ${t('uv')} ${d.uv_index_max == null ? '—' : Math.round(d.uv_index_max)} · ${t('sun')} <bdi dir="ltr">${esc((d.sunrise || '').slice(11, 16) || '—')}–${esc((d.sunset || '').slice(11, 16) || '—')}</bdi></small></div>`;
+    }).join('');
+  }
+
+  function renderShabbat() {
+    const el = $('shabbat'), s = data.shabbat;
+    if (!s) return placeholder(el, 'shabbat', t('shabbat'), loadShabbat);
+    el.innerHTML = `<h2>${t('shabbat')} · ${esc(nameOf(s.town))}</h2><dl>` + s.items.map(item => {
+      const label = item.category === 'candles' ? t('candles') : item.category === 'havdalah' ? t('havdalah') : ((lang === 'he' && item.he) || item.en);
+      const time = item.date.length > 10 ? `<bdi dir="ltr">${esc(item.date.slice(11, 16))}</bdi> · ` : '';
+      return `<dt>${esc(label)}</dt><dd>${time}${esc(dayName(item.date.slice(0, 10)))}</dd>`;
+    }).join('') + `</dl><p class="note">${t('approx').replace('{n}', s.candle_minutes)}</p>${freshness(s)}`;
+  }
+
+  function renderExtremes() {
+    const el = $('extremes'), o = data.overview;
+    if (!o) return placeholder(el, 'overview', t('extremes'), loadOverview);
+    const list = rows => rows.map(r => `<button type="button" data-town="${esc(r.id)}"><span>${esc(nameOf(byId.get(r.id)))}</span>${deg(r.value)}</button>`).join('');
+    el.innerHTML = `<h2>${t('extremes')}</h2><div class="ranks"><div class="rank"><h3>${t('hottest')}</h3>${list(o.hottest)}</div><div class="rank"><h3>${t('coldest')}</h3>${list(o.coldest)}</div></div>${freshness(o)}`;
+    el.querySelectorAll('[data-town]').forEach(b => b.onclick = () => { select(b.dataset.town); $('now').scrollIntoView({block: 'nearest'}); });
+  }
+
+  function renderSea() {
+    const el = $('sea'), s = data.sea;
+    if (!s) return placeholder(el, 'sea', t('sea'), loadSea);
+    el.innerHTML = `<h2>${t('sea')}</h2><table><thead><tr><th>${t('place')}</th><th>${t('waves')}</th><th>${t('period')}</th><th>${t('water')}</th></tr></thead><tbody>` +
+      s.places.map(p => `<tr><th scope="row">${esc(lang === 'he' ? p.he : p.en)}</th><td>${p.wave_height == null ? '—' : p.wave_height.toFixed(1)}</td><td>${val(p.wave_period, t('sec'))}</td><td>${deg(p.sea_surface_temperature)}</td></tr>`).join('') +
+      `</tbody></table><p class="note">${t('seaNote')}</p>${freshness(s)}`;
+  }
+
+  function renderMap() {
+    const s = scale();
+    $('ticks').innerHTML = s ? `<span>${deg(s.lo)}</span><span>${deg((s.lo + s.hi) / 2)}</span><span>${deg(s.hi)}</span>` : '';
+    const o = data.overview;
+    if (!mapReady) return;
+    $('map-note').innerHTML = !o ? (failed.overview ? t('unavailable') : t('loading'))
+      : (o.stale ? `${t('stale')} ${clock(o.fetched_at)}. ` : `${t('fetched')} ${clock(o.fetched_at)}. `) + (o.missing ? `${o.missing} ${t('missing')}` : '');
+    if (!areas) return;
+    for (const feature of areas.features) {
+      const temp = o?.towns[feature.properties.area_id]?.t;
+      if (temp == null) delete feature.properties.temp; else feature.properties.temp = temp;
+    }
+    map.getSource('towns').setData(areas);
+    if (s) {
+      const stops = RAMP.flatMap((c, i) => [s.lo + (s.hi - s.lo) * i / 4, c]);
+      map.setPaintProperty('town-fill', 'fill-color', ['case', ['has', 'temp'], ['interpolate', ['linear'], ['get', 'temp'], ...stops], '#b9c2cc']);
+    }
+    map.setFilter('town-picked', ['==', ['get', 'area_id'], selected]);
+    markers.forEach(m => m.remove());
+    markers = towns.filter(town => CITIES.includes(town.he)).map(town => {
+      const el = document.createElement('div');
+      el.className = 'city';
+      el.dir = lang === 'he' ? 'rtl' : 'ltr';
+      el.innerHTML = `${esc(nameOf(town))} ${deg(o?.towns[town.id]?.t)}`;
+      return new maplibregl.Marker({element: el}).setLngLat([town.lon, town.lat]).addTo(map);
+    });
+  }
+
+  function render() {
+    renderNow(); renderHourly(); renderDaily(); renderShabbat(); renderExtremes(); renderSea(); renderMap();
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+    document.title = t('title');
+    document.querySelectorAll('[data-i]').forEach(el => el.textContent = t(el.dataset.i));
+    document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
+    const btn = $('lang');
+    btn.textContent = lang === 'he' ? 'English' : 'עברית';
+    btn.lang = lang === 'he' ? 'en' : 'he';
+    if (radarTimer) $('radar-play').textContent = t('pause');
+    showRadarTime();
+    render();
+  }
+
+  $('lang').onclick = () => {
+    lang = lang === 'he' ? 'en' : 'he';
+    const url = new URL(location.href);
+    if (lang === 'he') url.searchParams.set('lang', 'he'); else url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+    applyLanguage();
+  };
+
+  // ---------- search and location (both run in the browser)
+
+  const norm = s => s.replace(/['"’׳״]/g, '').replace(/[-\u2010-\u2015\u05be]/g, ' ').toLowerCase().split(/\s+/).join(' ').trim();
+
+  function matches(query) {
+    const q = norm(query);
+    if (!q) return [];
+    const rank = town => [norm(town.en), norm(town.he)].some(n => n.startsWith(q)) ? 0 : 1;
+    return towns.filter(town => norm(town.en).includes(q) || norm(town.he).includes(q))
+      .sort((a, b) => rank(a) - rank(b) || a.regional - b.regional || a.en.localeCompare(b.en)).slice(0, 8);
+  }
+
+  function searchNote(key) {
+    $('search-note').textContent = key ? t(key) : '';
+    $('search-note').hidden = !key;
+  }
+
+  $('q').addEventListener('input', () => {
+    const hits = matches($('q').value);
+    searchNote($('q').value.trim() && !hits.length && towns.length ? 'noMatch' : '');
+    $('results').innerHTML = hits.map(town => `<li><button type="button" data-town="${esc(town.id)}">${esc(town.he)} · <bdi>${esc(town.en)}</bdi></button></li>`).join('');
+    $('results').querySelectorAll('button').forEach(b => b.onclick = () => select(b.dataset.town));
+  });
+  $('q').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const hit = matches($('q').value)[0]; if (hit) select(hit.id); }
+  });
+
+  function inRing(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function townAt(lon, lat) {
+    for (const f of areas?.features || []) {
+      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+      if (polys.some(p => inRing(lon, lat, p[0]) && !p.slice(1).some(hole => inRing(lon, lat, hole)))) return f.properties.area_id;
+    }
+    let best = null, bestKm = 15;  // just outside a boundary still counts
+    for (const town of towns) {
+      const km = Math.hypot((town.lat - lat) * 111, (town.lon - lon) * 94);
+      if (km < bestKm) { best = town.id; bestKm = km; }
+    }
+    return best;
+  }
+
+  $('locate').onclick = () => {
+    if (!navigator.geolocation) return searchNote('locDenied');
+    searchNote('locating');
+    navigator.geolocation.getCurrentPosition(
+      pos => { const id = townAt(pos.coords.longitude, pos.coords.latitude); if (id) select(id); else searchNote('locOutside'); },
+      () => searchNote('locDenied'),
+      {timeout: 10000, maximumAge: 600000});
+  };
+
+  // ---------- radar
+
+  function showRadarTime() {
+    const frame = radarOn && radar?.frames[radarIndex];
+    $('radar-time').textContent = frame ? `${t('radarAt')} ${clock(frame.time * 1000)}` : '';
+  }
+
+  function showFrame(i) {
+    radarIndex = i;
+    radar.frames.forEach((f, n) => map.setPaintProperty('radar-' + f.time, 'raster-opacity', radarOn && n === i ? 0.8 : 0));
+    showRadarTime();
+  }
+
+  function stopRadar() {
+    clearInterval(radarTimer);
+    radarTimer = null;
+    $('radar-play').textContent = t('play');
+  }
+
+  function removeRadar() {
+    for (const f of radar?.frames || []) {
+      if (map.getLayer('radar-' + f.time)) map.removeLayer('radar-' + f.time);
+      if (map.getSource('radar-' + f.time)) map.removeSource('radar-' + f.time);
+    }
+  }
+
+  $('radar-btn').onclick = async () => {
+    if (!mapReady) return;
+    radarOn = !radarOn;
+    $('radar-btn').setAttribute('aria-pressed', String(radarOn));
+    stopRadar();
+    $('radar-play').hidden = true;
+    map.setPaintProperty('town-fill', 'fill-opacity', radarOn ? 0.45 : 0.85);
+    removeRadar();
+    radar = null;
+    showRadarTime();
+    if (!radarOn) return;
+    $('radar-time').textContent = t('loading');
+    try {
+      const doc = await getJSON('api/radar');
+      if (!radarOn || radar) return;
+      radar = doc;
+    } catch (err) {
+      $('radar-time').textContent = t('unavailable');
+      return;
+    }
+    for (const f of radar.frames) {
+      // Free RainViewer tiles stop at zoom 7; the map stretches them beyond that.
+      map.addSource('radar-' + f.time, {type: 'raster', tiles: [`${radar.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`], tileSize: 256, maxzoom: 7});
+      map.addLayer({id: 'radar-' + f.time, type: 'raster', source: 'radar-' + f.time, paint: {'raster-opacity': 0, 'raster-fade-duration': 0}});
+    }
+    $('radar-play').hidden = false;
+    showFrame(radar.frames.length - 1);
+    if (radar.stale) $('radar-time').textContent = `${t('stale')} ${clock(radar.fetched_at)}`;
+  };
+
+  $('radar-play').onclick = () => {
+    if (radarTimer) return stopRadar();
+    $('radar-play').textContent = t('pause');
+    radarTimer = setInterval(() => showFrame((radarIndex + 1) % radar.frames.length), 600);
+  };
+
+  // ---------- map
+
+  function initMap() {
+    try {
+      map = new maplibregl.Map({
+        container: 'map', style: 'https://tiles.openfreemap.org/styles/positron',
+        bounds: [[34.2, 29.45], [35.95, 33.35]], fitBoundsOptions: {padding: 8},
+        attributionControl: {compact: true}, cooperativeGestures: matchMedia('(max-width: 899px)').matches,
+        locale: {'CooperativeGesturesHandler.MobileHelpText': t('two')},
+        dragRotate: false, pitchWithRotate: false,
+      });
+    } catch (err) {
+      $('map').hidden = true;
+      $('map-note').textContent = t('mapFail');
+      return;
+    }
+    map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
+    map.on('load', () => {
+      // Basemap labels are hidden: Hebrew would render reversed without an
+      // extra plugin. The city markers above carry names in either language.
+      map.getStyle().layers.filter(l => l.type === 'symbol').forEach(l => map.setLayoutProperty(l.id, 'visibility', 'none'));
+      map.addSource('towns', {type: 'geojson', data: areas || {type: 'FeatureCollection', features: []}, attribution: '© OpenStreetMap contributors'});
+      map.addLayer({id: 'town-fill', type: 'fill', source: 'towns', paint: {'fill-color': '#b9c2cc', 'fill-opacity': 0.85}});
+      map.addLayer({id: 'town-line', type: 'line', source: 'towns', paint: {'line-color': '#fff', 'line-width': 0.7}});
+      map.addLayer({id: 'town-picked', type: 'line', source: 'towns', filter: ['==', ['get', 'area_id'], selected], paint: {'line-color': '#14222f', 'line-width': 3}});
+      map.on('click', 'town-fill', e => select(e.features[0].properties.area_id));
+      mapReady = true;
+      renderMap();
+    });
+  }
+
+  // ---------- start
+
+  async function start() {
+    applyLanguage();
+    if (window.maplibregl) initMap();
+    else { $('map').hidden = true; $('map-note').textContent = t('mapFail'); }
+    loadOverview();
+    loadSea();
+    getJSON('api/areas').then(doc => { areas = doc; renderMap(); }).catch(() => { $('map-note').textContent = t('mapFail'); });
+    try {
+      towns = (await getJSON('api/towns')).towns;
+    } catch (err) {
+      $('now').innerHTML = `<p class="warn" role="alert">${t('unavailable')}</p><button type="button">${t('retry')}</button>`;
+      $('now').querySelector('button').onclick = () => location.reload();
+      return;
+    }
+    byId = new Map(towns.map(town => [town.id, town]));
+    select(byId.has(selected) ? selected : (towns.find(town => town.en === 'Jerusalem') || towns[0]).id);
+  }
+
+  // The deferred map script runs before DOMContentLoaded.
+  document.addEventListener('DOMContentLoaded', start);
+
+  setInterval(() => {
+    if (document.hidden || !selected) return;
+    loadOverview(); loadSea(); loadForecast(); loadShabbat();
+  }, 15 * 60 * 1000);
+})();
+</script>
+</body>
+</html>

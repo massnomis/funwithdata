@@ -18,7 +18,7 @@
 # Sites (allowlist — anything else is refused, including clinic/leahmass
 # units and the tunnel, which this script must never restart):
 #   hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2
-#   flights flights-api planes govmap other
+#   flights flights-api planes govmap other weather weather-streamlit
 #
 # Safety properties:
 #   - Refuses to run with uncommitted changes to tracked files, with
@@ -112,7 +112,7 @@ for var in HEALTH_DELAY CURL_TIMEOUT; do
     esac
 done
 
-SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes govmap other"
+SITES="hub buses busmap supermarkets supermarket2 mapping nadlan nadlan2 flights flights-api planes govmap other weather weather-streamlit"
 
 usage() {
     echo "usage: $0 <site> [--rollback] [--dry-run]" >&2
@@ -155,6 +155,8 @@ case "$site" in
     planes)       unit="ziondata-planes.service";       port=8750; health_path="/api/health";    host="planes.ziondata.link";     expect='^\{"ok":[[:space:]]*true[,}]' ;;
     other)        unit="ziondata-other.service";        port=8810; health_path="/_stcore/health"; host="other.ziondata.link";        expect='^ok[[:space:]]*$' ;;
     govmap)       unit="ziondata-govmap.service";       port=8820; health_path="/api/health";    host="govmap.ziondata.link";     expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    weather)      unit="ziondata-weather.service";      port=8832; health_path="/api/health";    host="weather.ziondata.link";    expect='^\{"ok":[[:space:]]*true\}[[:space:]]*$' ;;
+    weather-streamlit) unit="ziondata-weather-streamlit.service"; port=8831; health_path="/_stcore/health"; host="weather-app.ziondata.link"; expect='^ok[[:space:]]*$'; warm_marker="ziondata link preview" ;;
     *)
         echo "refusing unknown site: $site" >&2
         echo "allowed sites: $SITES" >&2

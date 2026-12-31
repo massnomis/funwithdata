@@ -41,6 +41,8 @@ COPIES = [
     ("apps/mapping_aliyah", "canonical", "mappingaliya.ziondata.link"),
     ("apps/govmap", "canonical", "govmap.ziondata.link"),
     ("apps/other_open_data", "canonical", "other.ziondata.link"),
+    ("apps/weather", "canonical", "weather.ziondata.link"),
+    ("apps/weather_streamlit", "canonical", "weather-app.ziondata.link"),
     ("apps/hub", "canonical", "ziondata.link"),
 ]
 TEXT_SUFFIXES = {".py", ".md", ".json", ".toml", ".yml", ".yaml", ".sh", ".html", ".js", ".ts", ".tsx"}

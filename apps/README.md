@@ -1,7 +1,7 @@
 # Ziondata apps
 
 Each directory is a self-contained Ziondata.link application. Apps import nothing from one
-another. Two of them read map shapes through `shared/` when it is there, and their own files otherwise; shared Python lint settings live in the repository-level `ruff.toml`.
+another, except the two weather apps, which share `weather/weather_core.py` (the server also reads the municipal boundaries in `supermarkets/assets/`). Two of them read map shapes through `shared/` when it is there, and their own files otherwise; shared Python lint settings live in the repository-level `ruff.toml`.
 
 | App | Stack | Build / run | Tests |
 |---|---|---|---|
@@ -17,6 +17,8 @@ another. Two of them read map shapes through `shared/` when it is there, and the
 | `bus_map_prototype` (Bus Map) — **stale copy, not live**; live bus2 is the private `massnomis/bus-map-prototype` repo, do not edit this copy for bus2 (see its README) | FastAPI + MapLibre | `cd apps/bus_map_prototype && .venv/bin/python server.py` | `cd apps/bus_map_prototype && .venv/bin/python -m unittest tests.test_server tests.test_backends` |
 | `govmap` (GovMap Explorer) | Stdlib Python server + static page | `cd apps/govmap && python3 server.py` | `cd apps/govmap && python3 -m unittest discover -s tests` |
 | `other_open_data` (Other open data) — **canonical**, other.ziondata.link | Streamlit | `cd apps/other_open_data && streamlit run app.py` | `cd apps/other_open_data && python3.11 -m pytest -q` |
+| `weather` (Israel Weather), weather.ziondata.link | Stdlib Python server + static page | `cd apps/weather && python3 server.py` | `cd apps/weather && python3 -m unittest discover -s tests` |
+| `weather_streamlit` (Israel Weather, Streamlit version) | Streamlit | `cd apps/weather_streamlit && streamlit run app.py` | `cd apps/weather_streamlit && python3.11 -m pytest -q` |
 | `supermarket2` (Basket Map) | FastAPI + React/Vite | `cd apps/supermarket2/web && npm ci && npm run build`; API: `cd apps/supermarket2/api && uvicorn app.main:app` | `cd apps/supermarket2/web && npm test`; `cd apps/supermarket2/api && python3.11 -m pytest -q` |
 
 Install each app's own requirements first (for example `pip install -r requirements.txt`, or

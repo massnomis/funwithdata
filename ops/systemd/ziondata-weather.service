@@ -1,0 +1,25 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Stdlib only: system python3, no venv. Needs the weather.ziondata.link
+# tunnel hostname + DNS before it is reachable publicly.
+# Port 8832: 8830 belongs to ziondata-borsa-internal (private, never tunnel it).
+# WEATHER_DAILY_BUDGET: this unit's share of Open-Meteo's 10,000 free calls a day.
+[Unit]
+Description=weather.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/weather
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 WEATHER_PORT=8832 WEATHER_DAILY_BUDGET=7000
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/weather.log
+StandardError=append:%h/run-logs/weather.log
+MemoryHigh=205M
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

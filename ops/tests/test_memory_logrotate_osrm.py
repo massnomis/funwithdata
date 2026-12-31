@@ -26,6 +26,8 @@ EXPECTED_MAX_MIB = {
     "ziondata-nadlan2.service": 256,
     "ziondata-planes.service": 256,
     "ziondata-govmap.service": 256,
+    "ziondata-weather.service": 256,
+    "ziondata-weather-streamlit.service": 512,
     "ziondata-supermarket2.service": 768,
     "ziondata-supermarkets.service": 1280,
     "ziondata-tunnel.service": 128,
@@ -188,6 +190,7 @@ def test_readme_records_measurements_and_rollout_warnings():
 EXPECTED_LOGS = {
     "hub.log", "buses.log", "bus-map.log", "supermarkets.log",
     "supermarket2-api.log", "mapping.log", "planes.log", "govmap.log", "nadlan.log",
+    "weather.log", "weather-streamlit.log",
     "nadlan2.log", "nadlan-health.log", "nadlan-refresh.log", "flights.log",
     "flights-api.log", "tunnel-funwithdata.log", "ziondata-health.log",
     "ziondata-freshness.log", "ziondata-backup.log", "alerts.log",
