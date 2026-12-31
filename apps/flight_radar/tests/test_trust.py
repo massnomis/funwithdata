@@ -150,6 +150,12 @@ def test_app_hebrew_a11y_and_phone_smoke():
         "trust.degraded_line(", "trust.flight_url(", "fr-sr-only",
         "Map legend · מקרא המפה", ":focus-visible", "prefers-reduced-motion",
         "@media (max-width: 640px)", "min-height: 44px", "font-size: 16px",
+        # Tiny-tap-target fixes (390px sweep 2026-12-31): help icons, slider
+        # value boxes, number fields, toggle inputs, map zoom buttons.
+        '[data-testid="stTooltipIcon"] button', "min-width: 32px",
+        '[data-testid="stSlider"] input', "min-height: 28px",
+        '[data-testid="stNumberInputField"]',
+        '[data-testid="stCheckbox"] input', ".mapboxgl-ctrl-group button",
         'st.query_params.get("flight", "")',
     ):
         assert phrase in app, phrase
