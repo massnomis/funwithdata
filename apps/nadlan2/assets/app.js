@@ -77,7 +77,8 @@
       "metric.salesDir": "Red = fewer sales · Green = more sales (more sales = greener, more reliable)",
       "exp.mapLabel": "Interactive map of towns", "exp.options": "Map options", "exp.layers": "Map layers",
       "exp.filters": "Filters", "exp.year": "Year", "exp.minSales": "Minimum sales",
-      "exp.figureOnly": "Towns with a figure only (5+ sales)", "exp.districts": "Districts",
+      "exp.figureOnly": "Towns with a figure only (5+ sales)", "exp.districts": "Districts", "exp.regions": "Regions", "exp.subdistricts": "Subdistricts",
+      "region.north": "North (incl. Haifa)", "region.centre": "Centre (incl. Tel Aviv)", "region.jerusalem": "Jerusalem", "region.south": "South", "region.js": "Judea and Samaria",
       "exp.findTools": "Find & tools", "exp.findTown": "Find a town", "exp.typeName": "Type a name",
       "exp.reset": "Reset", "exp.csv": "Export CSV", "exp.full": "Full screen",
       "exp.loadingFigures": "Loading map figures…",
@@ -260,7 +261,7 @@
       "streets.loadFailEmpty": "This town's street file did not load, so no ranking is shown rather than a guessed one.",
       "rank.title": "Town rankings", "rank.h1": "Town rankings",
       "rank.lede": "Towns with at least 5 clean sales in {year}. Five-year rises and falls rank only comparable towns (20+ sales in both years, similar typical home size); other towns sit below them, greyed. Towns marked “large homes” have a typical sale over 250 m², so their ₪/m² is not comparable with apartment towns.",
-      "rank.sortBy": "Sort by", "rank.district": "District", "rank.allDistricts": "All districts",
+      "rank.sortBy": "Sort by", "rank.district": "District", "rank.allDistricts": "All districts", "rank.region": "Region", "rank.allRegions": "All regions", "rank.subdistrict": "Subdistrict", "rank.allSubdistricts": "All subdistricts",
       "rank.townsCount": "{n} towns", "rank.caption": "Towns, ranked by price", "rank.town": "Town",
       "rank.typicalSize": "Typical size", "rank.y1": "1 year", "rank.y5": "5 years",
       "rank.sortPpmDesc": "Highest ₪/m²", "rank.sortPpmAsc": "Lowest ₪/m²",
@@ -581,7 +582,8 @@
       "metric.salesDir": "אדום = פחות עסקאות · ירוק = יותר עסקאות (יותר עסקאות = ירוק יותר, אמין יותר)",
       "exp.mapLabel": "מפה אינטראקטיבית של יישובים", "exp.options": "אפשרויות מפה", "exp.layers": "שכבות מפה",
       "exp.filters": "מסננים", "exp.year": "שנה", "exp.minSales": "מינימום עסקאות",
-      "exp.figureOnly": "רק יישובים עם נתון (5+ עסקאות)", "exp.districts": "מחוזות",
+      "exp.figureOnly": "רק יישובים עם נתון (5+ עסקאות)", "exp.districts": "מחוזות", "exp.regions": "אזורים", "exp.subdistricts": "נפות",
+      "region.north": "צפון (כולל חיפה)", "region.centre": "מרכז (כולל תל אביב)", "region.jerusalem": "ירושלים", "region.south": "דרום", "region.js": "יהודה ושומרון",
       "exp.findTools": "חיפוש וכלים", "exp.findTown": "חיפוש יישוב", "exp.typeName": "הקלידו שם",
       "exp.reset": "איפוס", "exp.csv": "ייצוא CSV", "exp.full": "מסך מלא",
       "exp.loadingFigures": "טוען נתוני מפה…",
@@ -764,7 +766,7 @@
       "streets.loadFailEmpty": "קובץ הרחובות של היישוב הזה לא נטען, ולכן לא מוצג דירוג במקום דירוג מנוחש.",
       "rank.title": "דירוג יישובים", "rank.h1": "דירוג יישובים",
       "rank.lede": "יישובים עם לפחות 5 עסקאות תקינות ב־{year}. עליות וירידות בחמש שנים מדרגות רק יישובים בני־השוואה (20+ עסקאות בשתי השנים, גודל דירה טיפוסי דומה); יישובים אחרים יושבים מתחתם, באפור. יישובים המסומנים ״בתים גדולים״ — המכירה הטיפוסית שלהם מעל 250 מ״ר, ולכן ה־₪ למ״ר שלהם אינו בר־השוואה ליישובי דירות.",
-      "rank.sortBy": "מיון לפי", "rank.district": "מחוז", "rank.allDistricts": "כל המחוזות",
+      "rank.sortBy": "מיון לפי", "rank.district": "מחוז", "rank.allDistricts": "כל המחוזות", "rank.region": "אזור", "rank.allRegions": "כל האזורים", "rank.subdistrict": "נפה", "rank.allSubdistricts": "כל הנפות",
       "rank.townsCount": "{n} יישובים", "rank.caption": "יישובים, מדורגים לפי מחיר", "rank.town": "יישוב",
       "rank.typicalSize": "גודל טיפוסי", "rank.y1": "שנה", "rank.y5": "5 שנים",
       "rank.sortPpmDesc": "ה־₪ למ״ר הגבוה ביותר", "rank.sortPpmAsc": "ה־₪ למ״ר הנמוך ביותר",
@@ -1124,6 +1126,29 @@
     "Parks": "פארקים", "Schools": "בתי ספר", "Kindergartens": "גני ילדים", "Viewpoints": "נקודות תצפית",
   };
   const bandLabel = (v) => (isHe() && BAND_HE[v] ? BAND_HE[v] : v);
+  // Region presets group CBS districts, so e.g. "North" covers the North
+  // and Haifa districts together (incl. northern regional-council towns).
+  const REGIONS = {
+    north: ["הצפון", "חיפה"], centre: ["המרכז", "תל אביב"],
+    jerusalem: ["ירושלים"], south: ["הדרום"], js: ["אזור יהודה ושומרון"],
+  };
+  // Geography hierarchy: region preset > CBS district (מחוז) > subdistrict
+  // (נפה) > town. Town data carries district + subdistrict; each
+  // subdistrict sits in exactly one district. English subdistrict names
+  // live here because the data file only has the Hebrew ones.
+  const SUBDISTRICT_EN = {
+    "אשקלון": "Ashkelon", "באר שבע": "Beersheba", "בית לחם": "Bethlehem",
+    "ג'נין": "Jenin", "גולן": "Golan", "השרון": "Sharon", "חברון": "Hebron",
+    "חדרה": "Hadera", "חיפה": "Haifa", "טול כרם": "Tulkarm",
+    "יזרעאל": "Jezreel", "ירדן-יריחו": "Jordan-Jericho", "ירושלים": "Jerusalem",
+    "כנרת": "Kinneret", "עכו": "Acre", "פתח תקווה": "Petah Tikva",
+    "צפת": "Safed", "ראמאללה": "Ramallah", "רחובות": "Rehovot",
+    "רמלה": "Ramla", "שכם": "Nablus", "תל אביב": "Tel Aviv",
+  };
+  const subdistrictName = (sd) => (isHe() ? sd : (SUBDISTRICT_EN[sd] || sd));
+  // subdistrict (Hebrew) -> its district (Hebrew), derived from the data.
+  const subdistrictDistrict = () => Object.fromEntries(
+    S.towns.filter((t) => t.subdistrict && t.district).map((t) => [t.subdistrict, t.district]));
   const districtName = (town) => (isHe() ? (town.district || town.district_en || "") : (town.district_en || town.district || ""));
   const isCurrent = (t) => t.reliable && t.ppm_year === S.meta.latest_full_year;
   // "Reliable" is a sample-size claim, not just "a figure exists": a
@@ -1431,6 +1456,10 @@
     const dis = pending ? " disabled" : "";
     const districts = [...new Set(S.towns.filter((t) => t.district).map((t) => [t.district, t.district_en || t.district]))];
     const uniq = [...new Map(districts.map((d) => [d[0], d])).values()].sort((a, b) => a[1].localeCompare(b[1]));
+    const sdDistrict = subdistrictDistrict();
+    const subdistricts = Object.keys(sdDistrict).sort((a, b) =>
+      (uniq.findIndex(([d]) => d === sdDistrict[a]) - uniq.findIndex(([d]) => d === sdDistrict[b]))
+      || subdistrictName(a).localeCompare(subdistrictName(b)));
     return `
       <div class="exp" id="exp">
         <div class="exp-map" id="country-map" role="region" aria-label="${tr("exp.mapLabel")}"></div>
@@ -1450,9 +1479,18 @@
             </label>
             <label class="exp-check"><input type="checkbox" id="exp-rel"${dis}> ${tr("exp.figureOnly")}</label>
           </div>
+          <p class="exp-head2" id="exp-regions-h">${tr("exp.regions")}</p>
+          <div class="exp-chips" role="group" aria-labelledby="exp-regions-h">
+            ${Object.keys(REGIONS).map((k) => `<button class="chip" type="button" aria-pressed="false" data-region="${k}"${dis}>${esc(tr("region." + k))}</button>`).join("")}
+          </div>
           <details class="exp-districts"><summary>${tr("exp.districts")}</summary>
             <div class="exp-chips" id="exp-districts">
               ${uniq.map(([d, en]) => `<button class="chip" type="button" aria-pressed="false" data-d="${esc(d)}"${dis}>${esc(isHe() ? d : en)}</button>`).join("")}
+            </div>
+          </details>
+          <details class="exp-districts"><summary>${tr("exp.subdistricts")}</summary>
+            <div class="exp-chips" id="exp-subdistricts">
+              ${subdistricts.map((sd) => `<button class="chip" type="button" aria-pressed="false" data-sub="${esc(sd)}" data-sub-district="${esc(sdDistrict[sd])}"${dis}>${esc(subdistrictName(sd))}</button>`).join("")}
             </div>
           </details>
           <p class="exp-head2">${tr("exp.findTools")}</p>
@@ -1487,7 +1525,7 @@
       return S.towns.map((t) => {
         const r = S.idx[t.code] && S.idx[t.code][year];
         const v = valueOf(t.code, year, ex.layer);
-        const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district))
+        const pass = r && r[1] != null && r[3] >= ex.minSales && (!ex.reliableOnly || r[4]) && (!ex.districts.size || ex.districts.has(t.district)) && (!ex.subdistricts.size || ex.subdistricts.has(t.subdistrict))
           && v != null;
         const c = v == null ? NO_DATA : (r[4] ? colourOf(v, scaleFor(ex.layer, year)) : NO_DATA);
         return { t, v, show: !!pass, c };
@@ -1660,6 +1698,7 @@
       if (ex.minSales !== 5) q.set("min", ex.minSales);
       if (!ex.reliableOnly) q.set("rel", "0");
       if (ex.districts.size) q.set("d", [...ex.districts].join(","));
+      if (ex.subdistricts.size) q.set("sd", [...ex.subdistricts].join(","));
       if (ex.sel) q.set("sel", ex.sel);
       if (ex.basket.length) q.set("basket", ex.basket.join(","));
       history.replaceState(null, "", `#/?${q}`);
@@ -1682,15 +1721,51 @@
     $m("#exp-min").addEventListener("change", (e) => { ex.minSales = Number(e.target.value); refresh(); });
     $m("#exp-rel").checked = ex.reliableOnly;
     $m("#exp-rel").addEventListener("change", (e) => { ex.reliableOnly = e.target.checked; refresh(); });
+    const sdDistrict = subdistrictDistrict();
+    // Cascade: a chosen subdistrict must sit inside the chosen districts
+    // (when any are chosen), so narrowing a level never empties the map
+    // by contradiction; subdistrict chips outside the chosen districts hide.
+    const pruneSubdistricts = () => {
+      if (!ex.districts.size) return;
+      [...ex.subdistricts].forEach((sd) => { if (!ex.districts.has(sdDistrict[sd])) ex.subdistricts.delete(sd); });
+    };
+    const syncDistrictChips = () => {
+      root.querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", String(ex.districts.has(b.dataset.d))));
+      root.querySelectorAll("[data-region]").forEach((b) => b.setAttribute("aria-pressed",
+        String(REGIONS[b.dataset.region].every((d) => ex.districts.has(d)))));
+      root.querySelectorAll("[data-sub]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(ex.subdistricts.has(b.dataset.sub)));
+        b.hidden = ex.districts.size > 0 && !ex.districts.has(b.dataset.subDistrict);
+      });
+    };
     root.querySelectorAll("[data-d]").forEach((b) => {
-      b.setAttribute("aria-pressed", String(ex.districts.has(b.dataset.d)));
       b.addEventListener("click", () => {
         const d = b.dataset.d;
         ex.districts.has(d) ? ex.districts.delete(d) : ex.districts.add(d);
-        b.setAttribute("aria-pressed", String(ex.districts.has(d)));
+        pruneSubdistricts();
+        syncDistrictChips();
         refresh();
       });
     });
+    root.querySelectorAll("[data-region]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const ds = REGIONS[b.dataset.region];
+        if (ds.every((d) => ex.districts.has(d))) ds.forEach((d) => ex.districts.delete(d));
+        else ds.forEach((d) => ex.districts.add(d));
+        pruneSubdistricts();
+        syncDistrictChips();
+        refresh();
+      });
+    });
+    root.querySelectorAll("[data-sub]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const sd = b.dataset.sub;
+        ex.subdistricts.has(sd) ? ex.subdistricts.delete(sd) : ex.subdistricts.add(sd);
+        syncDistrictChips();
+        refresh();
+      });
+    });
+    syncDistrictChips();
     $m("#exp-search").addEventListener("change", (e) => {
       const v = e.target.value.trim().toLowerCase();
       const t = S.towns.find((x) => (x.en || "").toLowerCase() === v || x.he.trim().toLowerCase() === v);
@@ -1704,8 +1779,9 @@
     $m("#exp-reset").addEventListener("click", () => {
       Object.assign(ex, { layer: "ppm", year: S.meta.latest_full_year, minSales: 5, reliableOnly: true, sel: null });
       ex.districts = new Set();
+      ex.subdistricts = new Set();
       yr.value = ex.year; $m("#exp-min").value = "5"; $m("#exp-rel").checked = true;
-      root.querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      syncDistrictChips();
       map.flyTo({ center: [35.0, 31.75], zoom: window.innerWidth > 880 ? 7.7 : 6.9, duration: MOTION_MS ?? 600 });
       select(null);
       setLayer("ppm");
@@ -1713,10 +1789,10 @@
     });
     $m("#exp-csv").addEventListener("click", () => {
       const rows = rowsNow().filter((x) => x.show);
-      const head = ["code", "english", "hebrew", "district", "year", "median_ppm", "median_price", "clean_sales", "reliable", "change_1y_pct", "change_5y_pct", "vs_national_pct"];
+      const head = ["code", "english", "hebrew", "district", "subdistrict", "year", "median_ppm", "median_price", "clean_sales", "reliable", "change_1y_pct", "change_5y_pct", "vs_national_pct"];
       const body = rows.map((x) => {
         const r = S.idx[x.t.code][ex.year];
-        return [x.t.code, x.t.en || "", x.t.he, x.t.district_en || x.t.district || "", ex.year, r[1], r[2], r[3], r[4],
+        return [x.t.code, x.t.en || "", x.t.he, x.t.district_en || x.t.district || "", x.t.subdistrict ? (SUBDISTRICT_EN[x.t.subdistrict] || x.t.subdistrict) : "", ex.year, r[1], r[2], r[3], r[4],
           valueOf(x.t.code, ex.year, "chg1") ?? "", valueOf(x.t.code, ex.year, "chg5") ?? "", valueOf(x.t.code, ex.year, "vsnat") ?? ""]
           .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
       });
@@ -1885,7 +1961,8 @@
     const min = MIN_CHOICES.includes(Number(params.get("min"))) ? Number(params.get("min")) : 5;
     const sel = S.byCode.has(params.get("sel")) ? Number(params.get("sel")) : null;
     const districts = new Set((params.get("d") || "").split(",").filter(Boolean));
-    return { layer, year, minSales: min, reliableOnly: params.get("rel") !== "0", districts, sel, basket: (params.get("basket") || "").split(",").map(Number).filter((c) => S.byCode.has(String(c))).slice(0, 4) };
+    const subdistricts = new Set((params.get("sd") || "").split(",").filter(Boolean));
+    return { layer, year, minSales: min, reliableOnly: params.get("rel") !== "0", districts, subdistricts, sel, basket: (params.get("basket") || "").split(",").map(Number).filter((c) => S.byCode.has(String(c))).slice(0, 4) };
   }
 
   function homePage(params = new URLSearchParams()) {
@@ -2601,6 +2678,12 @@
     setTitle(tr("rank.title"));
     const districts = [...new Set(S.towns.filter(isCurrent).map((t) => t.district).filter(Boolean))].sort();
     const district = params.get("district") || "";
+    const region = REGIONS[params.get("region")] ? params.get("region") : "";
+    const sdDistrict = subdistrictDistrict();
+    const inScope = (d) => (!district || d === district) && (!region || REGIONS[region].includes(d));
+    const subdistricts = Object.keys(sdDistrict).filter((sd) => inScope(sdDistrict[sd]))
+      .sort((a, b) => subdistrictName(a).localeCompare(subdistrictName(b)));
+    const subdistrict = subdistricts.includes(params.get("subdistrict")) ? params.get("subdistrict") : "";
     const districtLabel = Object.fromEntries(S.towns.filter((t) => t.district).map((t) => [t.district, t.district_en || t.district]));
     const sort = params.get("sort") || "ppm_desc";
     const sorters = {
@@ -2610,7 +2693,7 @@
       fall: [tr("rank.sortFall"), (a, b) => ((a.chg_5y_comparable ? a.chg_5y : null) ?? 1e9) - ((b.chg_5y_comparable ? b.chg_5y : null) ?? 1e9)],
       sales: [tr("rank.sortSales"), (a, b) => (b.clean_sales ?? 0) - (a.clean_sales ?? 0)],
     };
-    const rows = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
+    const rows = S.towns.filter((t) => isCurrent(t) && (!district || t.district === district) && (!region || REGIONS[region].includes(t.district)) && (!subdistrict || t.subdistrict === subdistrict)).sort(sorters[sort] ? sorters[sort][1] : sorters.ppm_desc[1]);
     render(`
       <section class="wrap">
         <h1>${tr("rank.h1")}</h1>
@@ -2619,27 +2702,38 @@
           <label class="field">${tr("rank.sortBy")}
             <select id="sort">${Object.entries(sorters).map(([k, v]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${v[0]}</option>`).join("")}</select>
           </label>
+          <label class="field">${tr("rank.region")}
+            <select id="region"><option value="">${tr("rank.allRegions")}</option>${Object.keys(REGIONS).map((k) => `<option value="${k}" ${k === region ? "selected" : ""}>${esc(tr("region." + k))}</option>`).join("")}</select>
+          </label>
           <label class="field">${tr("rank.district")}
             <select id="district"><option value="">${tr("rank.allDistricts")}</option>${districts.map((d) => `<option value="${esc(d)}" ${d === district ? "selected" : ""}>${esc(isHe() ? d : (districtLabel[d] || d))}</option>`).join("")}</select>
+          </label>
+          <label class="field">${tr("rank.subdistrict")}
+            <select id="subdistrict"><option value="">${tr("rank.allSubdistricts")}</option>${subdistricts.map((sd) => `<option value="${esc(sd)}" ${sd === subdistrict ? "selected" : ""}>${esc(subdistrictName(sd))}</option>`).join("")}</select>
           </label>
           <p class="muted" style="margin:0">${tr("rank.townsCount", { n: num(rows.length) })}</p>
         </div>
         <div class="table-wrap">
           <table><caption class="sr">${tr("rank.caption")}</caption>
             <thead><tr><th scope="col">#</th><th scope="col">${tr("rank.town")}</th><th scope="col">${tr("rank.district")}</th><th scope="col" class="num">${tr("bench.medianPpm")}</th><th scope="col" class="num">${tr("town.medianPrice")}</th><th scope="col" class="num">${tr("rank.typicalSize")}</th><th scope="col" class="num">${tr("rank.y1")}</th><th scope="col" class="num">${tr("rank.y5")}</th><th scope="col" class="num">${tr("town.sales")}</th></tr></thead>
-            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="${tr("rank.fewTitle")}"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a>${t.large_homes ? ` <span class="muted" title="${tr("rank.largeHomesTitle")}">${tr("rank.largeHomes")}</span>` : ""}</td><td>${esc(districtName(t))}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? cls(t.chg_5y) : "muted"}" title="${t.chg_5y_comparable ? tr("rank.salesInYears", { n1: num(t.base_clean_sales), y1: S.meta.latest_full_year - 5, n2: num(t.clean_sales), y2: S.meta.latest_full_year }) : tr("rank.notComparable")}">${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
+            <tbody>${rows.map((t, i) => { const small = (t.clean_sales || 0) < 20; const cls = (v) => (small ? "muted" : pctClass(v)); const tip = small ? ` title="${tr("rank.fewTitle")}"` : ""; return `<tr><td>${i + 1}</td><td><a href="#/town/${t.code}">${nameBoth(t)}</a>${t.large_homes ? ` <span class="muted" title="${tr("rank.largeHomesTitle")}">${tr("rank.largeHomes")}</span>` : ""}</td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${cls(t.chg_1y)}"${tip}>${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? cls(t.chg_5y) : "muted"}" title="${t.chg_5y_comparable ? tr("rank.salesInYears", { n1: num(t.base_clean_sales), y1: S.meta.latest_full_year - 5, n2: num(t.clean_sales), y2: S.meta.latest_full_year }) : tr("rank.notComparable")}">${pct(t.chg_5y)}</td><td class="num">${num(t.clean_sales)}</td></tr>`; }).join("")}</tbody>
           </table>
         </div>
       </section>`);
     const go = () => {
       const q = new URLSearchParams();
-      const d = $("#district").value, s = $("#sort").value;
+      const d = $("#district").value, s = $("#sort").value, r = $("#region").value, sd = $("#subdistrict").value;
+      if (r) q.set("region", r);
       if (d) q.set("district", d);
+      // Drop a subdistrict the new region/district scope excludes.
+      if (sd && (!d || sdDistrict[sd] === d) && (!r || REGIONS[r].includes(sdDistrict[sd]))) q.set("subdistrict", sd);
       if (s !== "ppm_desc") q.set("sort", s);
       location.hash = `#/rankings${q.toString() ? "?" + q.toString() : ""}`;
     };
     $("#sort").addEventListener("change", go);
     $("#district").addEventListener("change", go);
+    $("#region").addEventListener("change", go);
+    $("#subdistrict").addEventListener("change", go);
   }
 
   function comparePage(params) {
@@ -2672,7 +2766,7 @@
         </div>
         ${codes.length ? `<div class="table-wrap" style="margin-top:16px"><table><caption class="sr">${tr("cmp.caption")}</caption>
           <thead><tr><th scope="col">${tr("rank.town")}</th><th scope="col">${tr("rank.district")}</th><th scope="col" class="num">${tr("bench.medianPpm")} ${S.meta.latest_full_year}</th><th scope="col" class="num">${tr("town.medianPrice")}</th><th scope="col" class="num">${tr("cmp.size")}</th><th scope="col" class="num">${tr("rank.y1")}</th><th scope="col" class="num">${tr("rank.y5")}</th><th scope="col">${tr("cmp.sample")}</th></tr></thead>
-          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(districtName(t))}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="${tr("rank.notComparable")}"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? (t.clean_sales >= RELIABLE_MIN_SALES ? tr("cmp.reliable") : tr("cmp.onlyCare", { n: num(t.clean_sales) })) : tr("cmp.fewSales")}</td></tr>`; }).join("")}</tbody>
+          <tbody>${codes.map((c) => { const t = S.byCode.get(c); return `<tr><td><a href="#/town/${t.code}">${nameBoth(t)}</a></td><td>${esc(districtName(t))}${t.subdistrict && t.subdistrict !== t.district ? ` · ${esc(subdistrictName(t.subdistrict))}` : ""}</td><td class="num">${ils(t.ppm)}</td><td class="num">${ils(t.price)}</td><td class="num">${num(t.area)} m²</td><td class="num ${pctClass(t.chg_1y)}">${pct(t.chg_1y)}</td><td class="num ${t.chg_5y_comparable ? pctClass(t.chg_5y) : "muted"}"${t.chg_5y_comparable ? "" : ` title="${tr("rank.notComparable")}"`}>${pct(t.chg_5y)}</td><td>${isCurrent(t) ? (t.clean_sales >= RELIABLE_MIN_SALES ? tr("cmp.reliable") : tr("cmp.onlyCare", { n: num(t.clean_sales) })) : tr("cmp.fewSales")}</td></tr>`; }).join("")}</tbody>
         </table></div>` : ""}
       </section>`);
     document.querySelectorAll("[data-cmp]").forEach((sel) => sel.addEventListener("change", () => {
