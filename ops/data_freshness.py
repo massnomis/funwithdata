@@ -80,6 +80,7 @@ LOCAL_PORTS = {
     "supermarket2": 8800,
     "govmap": 8820,
     "weather": 8832,
+    "nachalot": 8840,
     "mcp": 8815,
 }
 ALERTABLE = {"stale", "degraded"}

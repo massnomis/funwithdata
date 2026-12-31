@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nachalot.ziondata.link/sitemap.xml

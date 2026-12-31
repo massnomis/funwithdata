@@ -1,0 +1,22 @@
+# On the PC (WSL). Install and operate: see ops/README.md
+# Stdlib only: system python3, no venv. Static research dataset in data.json.
+[Unit]
+Description=nachalot.ziondata.link
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/funwithdata/apps/nachalot
+Environment=LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 NACHALOT_PORT=8840
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=append:%h/run-logs/nachalot.log
+StandardError=append:%h/run-logs/nachalot.log
+MemoryHigh=205M
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

@@ -16,6 +16,7 @@ ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-supermarkets.service NADLAN_HEALTH_
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-hub.service NADLAN_HEALTH_URL=http://127.0.0.1:8790/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-planes.service NADLAN_HEALTH_URL=http://127.0.0.1:8750/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-govmap.service NADLAN_HEALTH_URL=http://127.0.0.1:8820/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
+ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-nachalot.service NADLAN_HEALTH_URL=http://127.0.0.1:8840/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-weather.service NADLAN_HEALTH_URL=http://127.0.0.1:8832/api/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-weather-streamlit.service NADLAN_HEALTH_URL=http://127.0.0.1:8831/_stcore/health LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh
 ExecStart=-/usr/bin/env NADLAN_UNIT=ziondata-nadlan2.service NADLAN_HEALTH_URL=http://127.0.0.1:8785/ LOG=%h/run-logs/ziondata-health.log /bin/bash %h/funwithdata/apps/nadlan_prices/ops/health_restart.sh

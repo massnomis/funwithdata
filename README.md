@@ -19,6 +19,8 @@ of a topic is canonical, legacy or dormant is in [`REGISTRY.md`](REGISTRY.md).
 | Other open data | [`apps/other_open_data/`](apps/other_open_data/README.md) | Playground for live Israeli open-data resources | other.ziondata.link | Israel-Open-Data-Resources index |
 | GovMap Explorer | [`apps/govmap/`](apps/govmap/README.md) | Israel's open cadastral layers: parcels, blocks, local authorities; tap a parcel for its gush, number and registered area | govmap.ziondata.link | GovMap open GeoServer (Survey of Israel), OpenStreetMap |
 | Israel Weather | [`apps/weather/`](apps/weather/README.md), Streamlit version [`apps/weather_streamlit/`](apps/weather_streamlit/README.md) | Temperature map by town, forecasts, rain radar, sea and Shabbat times | weather.ziondata.link (not yet in DNS) | Open-Meteo, RainViewer, Hebcal, OpenStreetMap |
+  nachalot/             Nachalot (static page + server)          nachalot.ziondata.link
+| Nachalot | [`apps/nachalot/`](apps/nachalot/README.md) | Farmstead business yields, sale comps, closed deals, moshav collective shares, calculator | nachalot.ziondata.link | Public listings, Tax Authority aggregates, Ministry of Agriculture budgets |
 
 ## Canonical sites
 
