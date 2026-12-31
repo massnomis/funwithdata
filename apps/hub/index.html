@@ -433,7 +433,7 @@
     const tip = techTip(site);
     const showFrame = site.embed && !site.planned && st !== 'down';
     const body = showFrame
-      ? `<iframe data-src="${esc(site.url)}" title="${esc(siteName(site))}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      ? `<iframe data-src="${esc(site.url)}" title="${esc(siteName(site))}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"${site.geolocation ? ' allow="geolocation"' : ''}></iframe>`
       : `<div class="placeholder"><b>${st === 'down' ? (lang === 'he' ? 'לא מגיב כרגע' : 'Not responding right now') : st === 'planned' ? (lang === 'he' ? 'יגיע בהמשך' : 'Coming later') : (lang === 'he' ? 'פתחו בלשונית חדשה' : 'Open it in a new tab')}</b>${esc(siteDesc(site))}` +
         (site.embed && st === 'down' ? (lang === 'he' ? '<br>התצוגה המקדימה מוסתרת כשהאתר לא מגיב.' : '<br>The preview is hidden while the site is down.') : '') +
         (!site.embed && !site.planned ? (lang === 'he' ? '<br>האתר הזה לא מאפשר תצוגה מקדימה כאן.' : '<br>This site does not allow a preview here.') : '') + `</div>`;
@@ -504,6 +504,9 @@
         live.src = src;
         live.title = title;
         live.referrerPolicy = 'strict-origin-when-cross-origin';
+        // Delegate geolocation only to previews flagged for it in the
+        // catalog (serve.py mirrors the same list in Permissions-Policy).
+        if (frame.hasAttribute('allow')) live.allow = frame.getAttribute('allow');
         btn.closest('article').append(live);
         btn.remove();
       });
